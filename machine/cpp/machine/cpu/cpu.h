@@ -430,6 +430,8 @@ private:
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
 	PreparedCode& codeForFrame(CallFrame& frame);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
+	CallResultPlacement callReceiver(CallFrame& caller);
+	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
 	u8 selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
 	void refreshAllCode(Blua32ExecutionImage& image);
@@ -453,8 +455,7 @@ private:
 	bool retargetsHaltedFrame(const Thread& thread, int depth) const {
 		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
 	}
-	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
-		CallResultPlacement result);
+	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count, bool canonical);

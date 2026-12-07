@@ -65,8 +65,11 @@ constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
 // flags word it reads anyway instead of loading a sentinel on every return.
 constexpr u32 FRAME_PROTECTED = 1u << 6;
 // Frames whose RET leaves the ordinary caller-receives-results path (and
-// restores EntryMultres). Operator receivers are implicit placements.
-constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT;
+// restores EntryMultres): every activation that a CALL word did not enter.
+// The ordinary RET reads its receiver from the caller's CALL word
+// (CPU::callReceiver); only these frames keep one in ReturnBase/ReturnCount
+// (CallFrame::setReceiver). Operator receivers are implicit placements.
+constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 constexpr u32 frameBankWord(ExecutionDomainId domain) {
 	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
 }
@@ -130,17 +133,14 @@ struct CallResultPlacement {
 struct FrameEntryControl {
 	u32 pc, flags;
 	i32 varargBase, varargCount;
-	CallResultPlacement result;
 	u32 closure;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
-		write(FrameField::Flags, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u));
+		write(FrameField::Flags, flags);
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
 		write(FrameField::VarargCount, static_cast<u32>(varargCount));
-		write(FrameField::ReturnBase, static_cast<u32>(result.base));
-		write(FrameField::ReturnCount, result.countWord());
 		write(FrameField::Closure, closure);
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
@@ -195,6 +195,12 @@ struct CallFrame {
 		writeControl(FrameField::Flags, (readControl(FrameField::Flags) & ~FRAME_BANK_MASK) | frameBankWord(domain));
 	}
 	void initializeControl(const FrameEntryControl& entry);
+	// The receiver of an activation that no CALL word entered.
+	void setReceiver(CallResultPlacement result) {
+		writeControl(FrameField::ReturnBase, static_cast<u32>(result.base));
+		writeControl(FrameField::ReturnCount, result.countWord());
+		if (result.implicit()) addControlFlags(FRAME_IMPLICIT_RESULT);
+	}
 	inline void saveEntryMultres();
 	void enterProtected(u32 continuation) {
 		writeControl(FrameField::Protected, continuation);

@@ -17,7 +17,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueIsClosure(callee)) {
-		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount, result);
+		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
@@ -34,6 +34,18 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
+// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base (RA)
+// and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
+// by a CALL stores no receiver. The dispatch copy keeps a word's operands
+// and only replaces its op byte.
+inline CallResultPlacement CPU::callReceiver(CallFrame& caller) {
+	PreparedCode& code = caller.code ? *caller.code : codeForFrame(caller);
+	const u32 index = code.index(caller.readControl(FrameField::Pc)) - 1u;
+	u32 word = code.words[index];
+	if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] word = refreshCallWord(caller, code, index);
+	return {static_cast<i32>(instructionA(word)), instructionC(word)};
+}
+
 // LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the
 // ordinary Lua-to-Lua return inline (copy results, restore BASE) and leaves
 // for vmeta/C frames on the frame-type bits. Same shape here: one Flags read,
@@ -44,8 +56,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const u32 flags = frame.readControl(FrameField::Flags);
 	CallFrame* caller = frame.previous;
 	if ((flags & FRAME_SPECIAL_RETURN) != 0u || !caller) return executeSpecialReturn(frame, a, count, flags);
-	const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
-		frame.readWindow(FrameField::ReturnCount), flags);
+	const auto result = callReceiver(*caller);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

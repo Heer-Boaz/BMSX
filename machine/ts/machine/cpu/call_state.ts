@@ -58,8 +58,10 @@ const FRAME_IMPLICIT_RESULT = 1 << 5;
 // The activation is a protected call's target; FrameField.Protected is written
 // only for such a frame (C++ FRAME_PROTECTED, LuaJIT FRAME_PCALL).
 const FRAME_PROTECTED = 1 << 6;
-// Frames that leave the ordinary return path and restore EntryMultres (C++ FRAME_SPECIAL_RETURN).
-const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT;
+// Frames that leave the ordinary return path and restore EntryMultres: every activation that a
+// CALL word did not enter. Only these keep a receiver in ReturnBase/ReturnCount (setReceiver); an
+// ordinary frame's receiver is its caller's CALL word (C++ FRAME_SPECIAL_RETURN, CPU::callReceiver).
+const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
@@ -100,17 +102,14 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(pc: number, completion: boolean, domain: ExecutionDomainId,
-		varargBase: number, varargCount: number, returnBase: number, returnCount: number, closureAddress: number, base: number, capacity: number): void {
+		varargBase: number, varargCount: number, closureAddress: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		const bank = frameBankWord(domain);
-		const placement = (returnCount & CALL_RESULT_IMPLICIT) !== 0 ? FRAME_IMPLICIT_RESULT : 0;
-		writeLE32(ram, offset + FrameField.Flags, bank | placement | (completion ? FRAME_COMPLETION : 0));
+		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
 		writeLE32(ram, offset + FrameField.Pc, pc);
 		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
 		writeLE32(ram, offset + FrameField.VarargCount, varargCount);
-		writeLE32(ram, offset + FrameField.ReturnBase, returnBase);
-		writeLE32(ram, offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_IMPLICIT);
 		writeLE32(ram, offset + FrameField.Closure, closureAddress);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
@@ -134,6 +133,14 @@ export class CallFrame {
 	}
 	public get varargBase(): number { return this.readWindow(FrameField.VarargBase); }
 	public get varargCount(): number { return this.readWindow(FrameField.VarargCount); }
+	/** The receiver of an activation that no CALL word entered (C++ CallFrame::setReceiver). */
+	public setReceiver(returnBase: number, returnCount: number): void {
+		const memory = this.controlMemory, offset = this.controlOffset;
+		memory.writeRamRecordWord(offset + FrameField.ReturnBase, returnBase);
+		memory.writeRamRecordWord(offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_IMPLICIT);
+		if ((returnCount & CALL_RESULT_IMPLICIT) !== 0)
+			memory.writeRamRecordWord(offset + FrameField.Flags, memory.readRamRecordWord(offset + FrameField.Flags) | FRAME_IMPLICIT_RESULT);
+	}
 	public get returnBase(): number { return this.readWindow(FrameField.ReturnBase); }
 	public get returnCount(): number {
 		const count = this.readWindow(FrameField.ReturnCount);
@@ -174,7 +181,7 @@ export class CallFrame {
 	public get returnToCompletionLatch(): boolean {
 		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_COMPLETION) !== 0;
 	}
-	public get restoresEntryMultres(): boolean {
+	public get hasSpecialReturn(): boolean {
 		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_SPECIAL_RETURN) !== 0;
 	}
 	public get isExceptionFrame(): boolean {

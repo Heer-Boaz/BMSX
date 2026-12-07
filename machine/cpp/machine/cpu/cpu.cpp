@@ -740,6 +740,15 @@ u8 CPU::selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 in
 	}
 }
 
+// The CALL word was not prepared: its function's code was prepared again or
+// its RAM word was written while the callee ran. Verify it as a fetch would.
+// A word that is no longer backed selects no results; the caller's next
+// fetch reports that fault.
+BMSX_NOINLINE u32 CPU::refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index) {
+	if (!refreshWord(*caller.executionImage, code, index, false)) return instructionABC(0u, 0u, 0u, static_cast<u32>(encodeFixedValueCount(0)));
+	return code.base[index];
+}
+
 // Words [first, end) of a function changed or must select their dispatch again.
 void CPU::refreshCodeWords(PreparedCode& code, u32 first, u32 end) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -1410,7 +1419,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	const auto supplied = arguments.tail(1);
 	if (fresh) {
 		const u32 closure = target->entry();
-		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count, {});
+		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count);
 		else pushFrame(closure, supplied.values(), {});
 		target->setEntry(0u);
 	} else {
@@ -1498,7 +1507,7 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 	if (valueIsClosure(target)) {
 		const u32 closure = asClosure(target);
 		auto* frame = arguments.frame
-			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count, {})
+			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count)
 			: pushFrame(closure, arguments.values(), {});
 		if (frame) frame->enterProtected(continuationIndex);
 		return;
@@ -2647,7 +2656,7 @@ void CPU::unwindToDepth(int targetDepth) {
 		// Leaving a host- or exception-entered activation puts back the
 		// MULTRES it interrupted.
 		const CallFrame& bottom = *m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth));
-		if (bottom.hasControlFlag(FRAME_SPECIAL_RETURN | FRAME_EXCEPTION)) m_activeThread->setMultres(bottom.readWindow(FrameField::EntryMultres));
+		if (bottom.hasControlFlag(FRAME_SPECIAL_RETURN)) m_activeThread->setMultres(bottom.readWindow(FrameField::EntryMultres));
 		m_activeThread->closeFrameUpvalues(targetDepth);
 		for (int n = count; n; --n) m_activeThread->leaveFrame();
 		resumeFrameBank();
@@ -2880,8 +2889,7 @@ BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(u32 clos
 	return {image, &romCode(*image, image->romFunctions.closureVersion(prototype))};
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
-	CallResultPlacement result) {
+CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount) {
 	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
@@ -2896,7 +2904,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->initializeControl({
 		code->firstPc,
 		frameBankWord(image->executionDomainId),
-		placement.varargBase, placement.varargCount, result,
+		placement.varargBase, placement.varargCount,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -2929,9 +2937,10 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->initializeControl({
 		code->firstPc,
 		frameBankWord(image->executionDomainId) | flags,
-		placement.varargBase, placement.varargCount, result,
+		placement.varargBase, placement.varargCount,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
+	frame->setReceiver(result);
 	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;
 	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);

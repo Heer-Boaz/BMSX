@@ -54,13 +54,11 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 }
 
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc) const noexcept {
-	const auto& site = *frame.pendingNativeCall;
-	const auto& call = site.operands.call;
 	const auto base = frame.pendingNativeStackBase;
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
 	const FrameEntryControl entry{pc, frameBank,
-		varargBase, std::max(base - varargBase, 0), CallResultPlacement::call(call.callee, call.requested),
+		varargBase, std::max(base - varargBase, 0),
 		closure, base, static_cast<i32>(frame.registers.size())};
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }

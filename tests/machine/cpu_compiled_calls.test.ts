@@ -393,13 +393,54 @@ test('generated CALL/RET preserve full state and fault boundaries', () => {
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 });
 
+// RET reads its receiver from the word before the caller's Pc (LuaJIT's BC_RET reads the CALL at
+// PC-4): a frame entered by a CALL stores none. Guest RAM code is writable, so the word in force at
+// the return selects the receiver (C++ cpu_decoded_operand_test rewrittenCallWord).
+test('RET delivers through the caller\'s current, verified CALL word', () => {
+	const recordAddress = DYNAMIC_RAM_BASE + 0x1800, calleeCode = DYNAMIC_RAM_BASE + 0x2000;
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSUREREG, 4, 5);
+	writeAD(text, 1, Bc.MOV, 0, 4);
+	writeABC(text, 2, Bc.CALL, 0, 1, 2);
+	writeAD(text, 3, Bc.HALT, 0, 0);
+	writeAJ(text, 4, Bc.JMP, 0, -2);
+	const callee = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeAD(callee, 0, Bc.KSMI, 0, 7);
+	writeAD(callee, 1, Bc.KSMI, 1, 9);
+	writeAD(callee, 2, Bc.RET, 0, 3);
+	const image = linkRamFunctionHostImage();
+	const states = [];
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu, memory } = createTestSystemCpu(image, backend);
+		installRamFunction(memory, text, 5, { maxStack: 8 });
+		writeRamFunction(memory, recordAddress, calleeCode, callee, { maxStack: 2 });
+		const caller = cpu.rootThread.frameAtDepth(0);
+		caller.registers.setInteger(5, recordAddress);
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
+		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
+		assert.equal(cpu.getFrameDepth(), 2, 'the funded CALL enters its callee');
+		const closure = cpu.readFrameRegister(0, 0);
+		// Two results at register 2 instead of one at register 0.
+		const replacement = new Uint8Array(INSTRUCTION_BYTES);
+		writeABC(replacement, 0, Bc.CALL, 2, 1, 3);
+		memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, replacement);
+		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+		assert.equal(cpu.getFrameDepth(), 1);
+		assert.equal(cpu.readFrameRegister(0, 2), valueInteger(7));
+		assert.equal(cpu.readFrameRegister(0, 3), valueInteger(9));
+		assert.equal(cpu.readFrameRegister(0, 0), closure, 'the issued CALL\'s receiver is not kept');
+		states.push(cpu.captureRuntimeState());
+	}
+	assertPublishedCpuState(states[1], states[0]);
+});
+
 for (const editReturn of [false, true]) test(`CALL keeps its bound record when the suspended caller's ${editReturn ? 'return address' : 'call instruction'} is rewritten`, () => {
 	const recordAddress = DYNAMIC_RAM_BASE + 0x1800, calleeCode = DYNAMIC_RAM_BASE + 0x2000;
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.CLOSUREREG, 4, 5);
 	writeAD(text, 1, Bc.MOV, 0, 4);
 	writeABC(text, 2, Bc.CALL, 0, 1, 2);
-	writeAD(text, 3, Bc.MOV, 6, 0);
+	writeAD(text, 3, Bc.MOV, 3, 0);
 	writeAJ(text, 4, Bc.JMP, 0, -4);
 	const callee = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeAD(callee, 0, Bc.KSMI, 0, 1);
@@ -425,7 +466,7 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		assert.equal(cpu.getFrameDepth(), 2);
 		const caller = cpu.rootThread.frameAtDepth(0), returnPc = DYNAMIC_RAM_BASE + 3 * INSTRUCTION_BYTES;
 		assert.equal(caller.pc, returnPc);
-		caller.registers.setInteger(6, 73);
+		caller.registers.setInteger(3, 73);
 		const edit = editReturn ? 3 : 2;
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(page.compiledBlocks!.entries[editReturn ? 3 : 1]);
 		memory.writeBytes(DYNAMIC_RAM_BASE + edit * INSTRUCTION_BYTES, replacement);
@@ -434,7 +475,10 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + (edit + 1) * INSTRUCTION_BYTES);
-		assert.equal(cpu.readFrameRegister(0, 6), valueInteger(73), 'the obsolete MOV must not run');
+		assert.equal(cpu.readFrameRegister(0, 3), valueInteger(73), 'the obsolete MOV must not run');
+		// RET reads its receiver from the word before the caller's Pc (LuaJIT BC_RET), not from
+		// the CALL that was issued: the retargeted caller receives through CLOSUREREG's A and C.
+		if (!editReturn) assert.equal(cpu.readFrameRegister(0, 4), valueInteger(1), 'a retargeted caller receives through the word before its new Pc');
 		if (editReturn) assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1), 'RET delivers its result before fetching the new instruction');
 		const state = cpu.captureRuntimeState();
 		const ram = memory.captureSaveState();

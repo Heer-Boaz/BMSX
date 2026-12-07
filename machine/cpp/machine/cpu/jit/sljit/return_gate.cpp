@@ -2,6 +2,7 @@
 #include "machine/cpu/jit/sljit/abi.h"
 
 #include "machine/cpu/thread.h"
+#include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/runtime/execution.h"
 
 namespace bmsx {
@@ -9,7 +10,9 @@ namespace bmsx {
 namespace {
 constexpr auto returnContinuation = NativeBlockAbi::helperResultOffset;
 
-// R0: RET, R3: pending CALL or physical frame controls, transitionExit: receiving frame. Decline
+// R0: RET, R3: pending CALL site or, for a physical frame, the caller's CALL word
+// (its A is the result base and its C the wanted count, CPU::callReceiver);
+// transitionExit: receiving frame. Decline
 // before the first architectural write, with R0 intact. On success R3 holds the caller's new top.
 template<bool physical>
 void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
@@ -38,16 +41,18 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(fixed, supplied);
 	sljit_set_label(nonnegative, supplied);
 	if constexpr (physical) {
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnCount));
+		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R3, 0, SLJIT_IMM, 16);
+		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 0xff);
 		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
 	} else
 		sljit_emit_op1(c, SLJIT_MOV32_S16, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), requested);
 	auto* selected = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_R1, 0);
 	sljit_set_label(selected, sljit_emit_label(c));
-	if constexpr (physical)
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::ReturnBase));
-	else
+	if constexpr (physical) {
+		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 8);
+		sljit_emit_op2(c, SLJIT_AND, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 0xff);
+	} else
 		sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), callee);
 	auto* discard = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
@@ -155,6 +160,19 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), returnContinuation, SLJIT_R2, 0);
+	// R3 = the caller's CALL word, the one before its continuation Pc
+	// (LuaJIT's `ldr INS, [PC, #-4]` in BC_RET). The dispatch copy keeps the
+	// operands; a word that must be prepared again takes the semantic return.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(target), offsetof(CallFrame, code));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, firstPc));
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationPc));
+	sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, words));
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), -INSTRUCTION_BYTES);
+	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R3, 0, SLJIT_IMM, 0xff);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, dispatchByte(DispatchOp::Refresh)), semanticReturn);
 	emitReturnResults<true>(c, semanticReturn);
 
 	// R3 (result base + placed count) becomes the caller's MULTRES below,

@@ -25,10 +25,11 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 		if (valueIsClosure(target)) {
 			const auto closure = asClosure(target);
 			if (source.frame) {
-				// The caller-relative push is the ordinary CALL path; only an
-				// implicit receiver saves MULTRES (CallFrame::saveEntryMultres).
-				CallFrame* pushed = pushFrame(*source.frame, closure, source.base, source.count, result);
-				if (pushed && result.implicit()) pushed->saveEntryMultres();
+				// The caller-relative push is the ordinary CALL path: its receiver
+				// is the CALL word. Only an implicit receiver is stored, with the
+				// MULTRES it interrupts.
+				CallFrame* pushed = pushFrame(*source.frame, closure, source.base, source.count);
+				if (pushed && result.implicit()) { pushed->setReceiver(result); pushed->saveEntryMultres(); }
 				return pushed != nullptr;
 			}
 			return pushFrame(closure, source.values(), result) != nullptr;

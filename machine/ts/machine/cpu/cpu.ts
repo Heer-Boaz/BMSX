@@ -23,7 +23,7 @@ import {
 } from '../memory/bus_signals';
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
-import { OpCode, decodeValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
+import { OpCode, decodeValueCount, encodeFixedValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
 import {
 	BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VV, BC_COUNT, BC_COMPARE_EXPECTED, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VK,
 	BC_COMPARE_FIRST_VV, BC_COMPARE_OPERATIONS, BC_COMPARE_COUNT, BC_CYCLES, BC_MEMORY_KINDS, BC_LOAD_FIRST, BC_STORE_FIRST, Bc,
@@ -562,7 +562,8 @@ export class CPU implements MappedPageInvalidator {
 			}
 			if (continuation >= 0) { this.invokeProtectedTarget(continuation, target, base, count, detached); return false; }
 			if (tag === ValueTag.Closure) {
-				this.pushFrame(valuePayload(target), detached ?? frame, dest, result, false, false, base, count);
+				const pushed = this.pushFrame(valuePayload(target), detached ?? frame, false, false, base, count);
+				if ((result & CALL_RESULT_IMPLICIT) !== 0) this.receiveImplicit(pushed, dest, result);
 				return true;
 			}
 			if (this.runBuiltinFunction(valuePayload(target), frame, dest, result, count, detached, base)) this.finishConcatReturns();
@@ -585,7 +586,7 @@ export class CPU implements MappedPageInvalidator {
 			switch (valueTag(method)) {
 				case ValueTag.Closure: {
 					const closure = valuePayload(method);
-					this.pushFrame(closure, args.registers, destination, result, false, false, 0, args.length);
+					this.receiveImplicit(this.pushFrame(closure, args.registers, false, false, 0, args.length), destination, result);
 					return false;
 				}
 				case ValueTag.BuiltinFunction:
@@ -848,8 +849,6 @@ export class CPU implements MappedPageInvalidator {
 		this.pushFrame(
 			this.staticClosureFromLatch(),
 			EMPTY_CALL_ARGS,
-			0,
-			0,
 			false,
 		);
 		this.collectTrackedHeapBytes();
@@ -1542,7 +1541,7 @@ export class CPU implements MappedPageInvalidator {
 		this.hardHalted = false;
 		this.yieldRequested = false;
 		const closure = this.staticClosureFromLatch();
-		this.pushFrame(closure, EMPTY_CALL_ARGS, 0, 0, false);
+		this.pushFrame(closure, EMPTY_CALL_ARGS, false);
 	}
 
 	private setProgramHeapFloor(staticEnd: number): boolean {
@@ -1567,7 +1566,7 @@ export class CPU implements MappedPageInvalidator {
 			this.clearCompletionValues();
 			this.completionThread = this.activeThread.address;
 			this.yieldRequested = false;
-			this.pushFrame(closure, args, 0, 0, true);
+			this.pushFrame(closure, args, true);
 		} finally {
 			this.releaseLocalRoots(roots);
 		}
@@ -1820,7 +1819,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		try {
 			const closure = this.staticClosureFromLatch();
-			const frame = this.pushFrame(closure, EMPTY_CALL_ARGS, 0, 0, false, true);
+			const frame = this.pushFrame(closure, EMPTY_CALL_ARGS, false, true);
 			frame.enterException(causeWord === CPU_CAUSE_NMI);
 			return frame;
 		} catch (error) {
@@ -2010,7 +2009,7 @@ export class CPU implements MappedPageInvalidator {
 			this.abortStalledMemoryWrite();
 			// Leaving a host- or exception-entered activation puts back the MULTRES it interrupted.
 			const bottom = this.activeThread.frameAtDepth(targetDepth);
-			if (bottom.restoresEntryMultres || bottom.isExceptionFrame) this.activeThread.multres = bottom.entryMultres;
+			if (bottom.hasSpecialReturn) this.activeThread.multres = bottom.entryMultres;
 			this.activeThread.closeFrameUpvalues(targetDepth);
 			for (let n = count; n; --n) this.activeThread.leaveFrame();
 			this.resumeFrameBank();
@@ -2318,7 +2317,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case ValueTag.Closure: {
 				const closure = registers.getPayload(a);
-				this.pushFrame(closure, frame, a, c, false, false, a + 1, argCount);
+				this.pushFrame(closure, frame, false, false, a + 1, argCount);
 				return true;
 			}
 			case ValueTag.Table: return this.invokeCallableTable(frame, a, c, registers.get(a), a + 1, argCount, -1, true);
@@ -2335,7 +2334,7 @@ export class CPU implements MappedPageInvalidator {
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
 		const frameIndex = this.activeThread.frameDepth - 1;
-		if (frame.restoresEntryMultres) frame.thread.multres = frame.entryMultres;
+		if (frame.hasSpecialReturn) frame.thread.multres = frame.entryMultres;
 		if (frame.protectedContinuationIndex >= 0) {
 			const index = frame.protectedContinuationIndex;
 			const flags = this.activeThread.protectedWord(index, ProtectedField.Flags);
@@ -2381,12 +2380,35 @@ export class CPU implements MappedPageInvalidator {
 			return true;
 		}
 		const caller = frame.previous!;
-		const dest = frame.returnBase;
-		this.writeReturnValues(caller, dest, frame.returnCount, registers, a, total);
+		// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
+		let dest: number, wanted: number;
+		if (frame.hasSpecialReturn) { dest = frame.returnBase; wanted = frame.returnCount; }
+		else { const word = this.callWord(caller); dest = instructionA(word); wanted = instructionC(word); }
+		this.writeReturnValues(caller, dest, wanted, registers, a, total);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
 		if (dest & CONCAT_RESULT_BASE) { this.finishConcatReturns(); return false; }
 		return true;
+	}
+
+	/**
+	 * The CALL word a frame entered by a CALL returns through: A is the result base, C the wanted
+	 * count (C++ CPU::callReceiver). The dispatch copy keeps a word's operands. A word that is not
+	 * prepared (its code was prepared again, or its RAM word was written) is verified as a fetch
+	 * would; one that is no longer backed selects no results and the caller's next fetch faults.
+	 */
+	private callWord(caller: CallFrame): number {
+		const code = caller.code ?? this.codeForFrame(caller);
+		const index = ((caller.pc - code.firstPc) >>> 0) / INSTRUCTION_BYTES - 1;
+		const word = code.words[index];
+		if ((word & 0xff) !== DispatchOp.Refresh) return word;
+		return this.refreshWord(caller.executionImage, code, index, false) ? code.base[index] : encodeFixedValueCount(0) << 16;
+	}
+
+	/** An implicit invocation stores its receiver and the MULTRES it interrupts (C++ CallFrame::setReceiver). */
+	private receiveImplicit(frame: CallFrame, destination: number, result: number): void {
+		frame.setReceiver(destination, result);
+		frame.entryMultres = frame.thread.multres;
 	}
 
 	/** A receiver may discard part or all of the produced range without reading it. */
@@ -2401,7 +2423,8 @@ export class CPU implements MappedPageInvalidator {
 			return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
 		}
 		if (frame.returnToCompletionLatch) return produced;
-		if (frame.previous !== null) return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
+		if (frame.previous !== null)
+			return Math.min(produced, selectedCallResultCount(frame.hasSpecialReturn ? frame.returnCount : instructionC(this.callWord(frame.previous)), produced));
 		const resumer = thread.resumer;
 		if (resumer === 0) return produced;
 		const wanted = this.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
@@ -3158,8 +3181,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private pushFrame(
 		closure: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
-		returnBase: number, returnCount: number, returnToCompletionLatch: boolean,
-		exception = false, argBase = 0, supplied = 0,
+		returnToCompletionLatch: boolean, exception = false, argBase = 0, supplied = 0,
 	): CallFrame {
 		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
 		// A call inside the latched domain reuses its image, and a ROM
@@ -3191,8 +3213,9 @@ export class CPU implements MappedPageInvalidator {
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
 		frame.initializeControl(codeAddress, returnToCompletionLatch,
-			domain, varargBase, extras, returnBase, returnCount, closure, stackBase, capacity);
-		if (returnToCompletionLatch || exception || (returnCount & CALL_RESULT_IMPLICIT) !== 0) frame.entryMultres = thread.multres;
+			domain, varargBase, extras, closure, stackBase, capacity);
+		// No CALL word entered this activation: it has no receiver in a caller's code.
+		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);
 		if (fromSlots) {
 			const slots = fromFrame ? args.thread.stackRegisters : args;
@@ -3637,7 +3660,7 @@ export class CPU implements MappedPageInvalidator {
 		this.activeThread = target;
 		if (fresh) {
 			const closure = target.entry;
-			this.pushFrame(closure, detached ?? caller, 0, 0, false, false, argumentBase + 1, argCount - 1);
+			this.pushFrame(closure, detached ?? caller, false, false, argumentBase + 1, argCount - 1);
 			target.entry = 0;
 		} else {
 			this.resumeFrameBank();
@@ -3737,7 +3760,7 @@ export class CPU implements MappedPageInvalidator {
 		switch (valueTag(target)) {
 			case ValueTag.Closure: {
 				const closure = valuePayload(target);
-				const frame = this.pushFrame(closure, detached ?? caller, 0, 0, false, false, argumentBase, argumentCount);
+				const frame = this.pushFrame(closure, detached ?? caller, false, false, argumentBase, argumentCount);
 				frame.enterProtected(continuationIndex);
 				return;
 			}

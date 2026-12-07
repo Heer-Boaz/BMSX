@@ -43,10 +43,20 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const auto& returned = exit->operands.returned;
 	const int source = returned.first;
 	const int produced = returned.produced < 0 ? std::max(state.registerTop - source, 0) : returned.produced;
+	const u32 pc = pending ? pending->nextPc : caller->readAdmittedControl(FrameField::Pc);
+	// A published frame's receiver is its caller's CALL word (CPU::callReceiver).
+	// A word that must be prepared again is the semantic return's work.
+	u32 callWord = 0u;
+	if (!pending) {
+		const PreparedCode* code = caller->code;
+		if (!code || instructionOp(callWord = code->words[code->index(pc) - 1u]) == dispatchByte(DispatchOp::Refresh)) {
+			BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Window;)
+			return nullptr;
+		}
+	}
 	const auto result = pending
 		? CallResultPlacement::call(pending->operands.call.callee, pending->operands.call.requested)
-		: CallResultPlacement::frame(leaving.readAdmittedWindow(FrameField::ReturnBase),
-			leaving.readAdmittedWindow(FrameField::ReturnCount), flags);
+		: CallResultPlacement{static_cast<i32>(instructionA(callWord)), instructionC(callWord)};
 	const auto placement = ValuePlacement::fit(produced, result.selected(produced));
 	const int count = placement.count();
 	const int extent = result.base + count;
@@ -56,7 +66,6 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		return nullptr;
 	}
 
-	const u32 pc = pending ? pending->nextPc : caller->readAdmittedControl(FrameField::Pc);
 	auto cell = pending ? pending->continuationCell : caller->nativeContinuationCell;
 	if (!cell || (!pending && caller->nativeContinuationPc != pc))
 		cell = caller->code ? caller->code->entryCell(pc) : nullptr;

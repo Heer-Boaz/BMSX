@@ -195,11 +195,15 @@ private:
 			const u32 af = x.frameAddress(i), bf = y.frameAddress(i);
 			// These controls describe the activation and its continuation. Window
 			// bases and reservation capacities only locate each owner's storage.
-			for (const auto field : {FrameField::Protected,
-				FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
+			for (const auto field : {FrameField::Protected, FrameField::Pc})
 				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
 			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_IMPLICIT_RESULT;
 			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
+			// A frame entered by a CALL has no stored receiver: it is the caller's
+			// CALL word, which the Pc comparison covers (CPU::callReceiver).
+			if (a.readRamRecordWord(af + u32(FrameField::Flags)) & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION))
+				for (const auto field : {FrameField::ReturnBase, FrameField::ReturnCount})
+					if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
 			const u32 ac = a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), bc = b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure));
 			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)) return false;
 			// A frame's register roots are its whole window, as the GC scans them

@@ -279,3 +279,50 @@ affine_visuals catalog budget, three `tests/studio` actor tests
 (`actor_live_play`, `actor_render_frames`, `actor_workspace_controls`),
 `test:gc-stress`, and `test:frame-evaluation-parity` (the Lua compiler
 rejects the fixture: "function or expression too complex").
+
+### Stage B1d: the receiver from the caller's CALL word (C++ + TS)
+
+A frame entered by a CALL stores no receiver. `CPU::callReceiver` /
+`CPU.callWord` read A (result base) and C (wanted count) from the word
+before the caller's saved Pc, as LuaJIT's BC_RET (`ldr INS, [PC, #-4]`,
+vm_arm.dasc). `pushFrame` for an ordinary call takes and writes no
+receiver; the native tier's `FrameEntryControl` loses the two words, and
+the return gate (`return_gate.cpp`) and `tryReturnNativeFrame` read the
+word through `CallFrame::code` (`PreparedCode::words`; the dispatch copy
+keeps a word's operands and only replaces its op byte).
+
+`ReturnBase`/`ReturnCount` remain only for activations that no CALL word
+entered (`setReceiver`: implicit invocations, exception and host entries).
+Those are exactly `FRAME_SPECIAL_RETURN`, which now includes
+`FRAME_EXCEPTION`. They become the Cont slot in B2.
+
+Evidence before the change: a probe over the C++ sets and the parity
+scripts compared every non-implicit frame's stored receiver with the
+caller's word: 25,796 equal (510 published by native code), none
+unprepared; the only differences were the empty placements of protected
+targets, which return through their protected record.
+
+BMSX departure from LuaJIT, and its consequence: guest RAM code is
+writable and a prepared word can be withdrawn (a RAM write, an observation
+point, code prepared again). A CALL word that is not prepared is verified
+as a fetch would (`refreshCallWord`; the native paths decline to the
+semantic return). The word in force at the return selects the receiver,
+so rewriting the caller's CALL word, or moving a suspended caller's Pc
+(`writeFrameExecution`), changes where an in-flight call delivers. This
+is deterministic and identical in the interpreters, the TS compiled
+blocks and the native tier. Hot Resume maps continuations, so the word
+before a relocated continuation is the same CALL.
+
+Tests: new `rewrittenCallWord` (C++ `cpu_decoded_operand_test`, scalar
+and native; it fails when the re-verification is disabled) and "RET
+delivers through the caller's current, verified CALL word" (TS, both
+backends). `cpu_compiled_calls` "CALL keeps its bound record ..." keeps
+its subjects (bound callee code, refetch of rewritten words) and now
+states the receiver rule for its retargeted caller. The C++ parity helper
+compares stored receivers only for frames that have one.
+
+Checks: C++ ctest interpreter-only 105/105, native blocks 96/96,
+`build-cpp-tests` 113/113; `tsc` for `machine/ts` and `ide`;
+`test:machine`; `test:studio`; table-iteration, coroutine,
+cartridge-conformance, runtime-replay and hot-resume scripts. Only the
+failures listed under B1c as predating the branch remain.
