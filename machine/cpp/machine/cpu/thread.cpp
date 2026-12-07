@@ -220,9 +220,12 @@ void Thread::bindFrameViews() {
 void Thread::closeUpvaluesAbove(u32 base) {
 	if (const u32 head = read(ThreadField::OpenHead)) {
 		// The lowest frame above that base: its window and everything above it.
-		const CallFrame* first = currentFrame;
-		for (const CallFrame* frame = first; frame && static_cast<u32>(frame->stackBase()) > base; frame = frame->previous) first = frame;
-		closeOpenPrefix(head, static_cast<u32>(first->stackBase()));
+		u32 first = 0u, left = static_cast<u32>(frameDepth());
+		for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) {
+			first = frame.base;
+			if (--left == 0u) break;
+		}
+		closeOpenPrefix(head, first);
 	}
 }
 

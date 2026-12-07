@@ -465,7 +465,7 @@ private:
 	void publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
 	void writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags);
-	void restoreEntryMultres(const CallFrame& frame);
+	void restoreEntryMultres(const Value* linkSlot);
 	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

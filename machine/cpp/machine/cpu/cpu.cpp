@@ -2654,21 +2654,27 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 
 // A depth names its frames by index: the frame below the first discarded one survives.
 void CPU::unwindToDepth(int targetDepth) {
-	unwindToBase(targetDepth > 0 ? static_cast<u32>(m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth) - 1u)->stackBase()) : 0u);
+	unwindToBase(targetDepth > 0 ? activeFrame(targetDepth - 1).base : 0u);
 }
 
 // Discard every frame above the one with this base (0: every frame), and the protected
 // records they issued.
 void CPU::unwindToBase(u32 base) {
 	Thread& thread = *m_activeThread;
-	CallFrame* first = nullptr;
+	// The lowest frame to discard, found from the running frame down.
+	FrameCursor first{};
 	int count = 0;
-	for (auto* frame = thread.currentFrame; frame && static_cast<u32>(frame->stackBase()) > base; frame = frame->previous) { first = frame; ++count; }
+	if (u32 left = static_cast<u32>(thread.frameDepth())) {
+		for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base > base; frame.toCaller()) {
+			first = frame; ++count;
+			if (--left == 0u) break;
+		}
+	}
 	if (count > 0) {
 		abortStalledMemoryWrite();
 		// Leaving a detached activation puts back the MULTRES it interrupted.
-		restoreEntryMultres(*first);
-		thread.closeUpvalues(static_cast<u32>(first->stackBase()));
+		restoreEntryMultres(first.linkSlot());
+		thread.closeUpvalues(first.base);
 		// Only the surviving frame resumes: the discarded ones need no position or registers.
 		for (int n = count; n > 1; --n) thread.leaveFrame();
 		leaveFrame(thread);
@@ -3008,8 +3014,7 @@ void CPU::writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement 
 
 // The MULTRES a detached activation interrupted is put back when it is left.
 // A protected target on a callee register saved none (FRAME_TYPE_PROTECTED).
-void CPU::restoreEntryMultres(const CallFrame& frame) {
-	const Value* slot = frame.linkSlot();
+void CPU::restoreEntryMultres(const Value* slot) {
 	if ((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && (frameLinkFlags(*slot) & FRAME_SPECIAL_RETURN) != 0u)
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }

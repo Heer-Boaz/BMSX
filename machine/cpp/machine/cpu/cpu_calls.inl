@@ -81,7 +81,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};
-	restoreEntryMultres(frame);
+	restoreEntryMultres(frame.linkSlot());
 	if ((flags & FRAME_PROTECTED) != 0u) {
 		const u32 continuation = frame.protectedIndex();
 		const u32 protectedFlags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);

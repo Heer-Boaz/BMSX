@@ -94,8 +94,9 @@ bool CPU::handleProtectedCallError(u32 reason, Value error) {
 		if (kind == ProtectedCallKind::ClosingSlot || kind == ProtectedCallKind::CloseJump || kind == ProtectedCallKind::CloseUnwind) continue;
 		const u32 caller = thread.protectedWord(index, ProtectedField::Caller);
 		if (caller > thread.base()) return false;
-		for (auto* frame = thread.currentFrame; static_cast<u32>(frame->stackBase()) > caller; frame = frame->previous)
-			if (frame->hasControlFlag(FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
+		// The issuer is live: the walk ends at its base.
+		for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base > caller; frame.toCaller())
+			if ((frame.flags() & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
 		if (kind == ProtectedCallKind::XPCallBody || kind == ProtectedCallKind::XPCallHandler) {
 			const u32 nesting = (flags >> PROTECTED_HANDLER_SHIFT) & MAX_MESSAGE_HANDLER_DEPTH;
 			if (reason != LUA_FAULT_REASON_OUT_OF_MEMORY && nesting < MAX_MESSAGE_HANDLER_DEPTH) {

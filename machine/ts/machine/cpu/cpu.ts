@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_DETACHED_SLOTS, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { FrameCursor, ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -2102,20 +2102,28 @@ export class CPU implements MappedPageInvalidator {
 
 	/** A depth names its frames by index: the frame below the first discarded one survives. */
 	private unwindToDepth(targetDepth: number): void {
-		this.unwindToBase(targetDepth > 0 ? this.activeThread.frameAtDepth(targetDepth - 1).stackBase : 0);
+		this.unwindToBase(targetDepth > 0 ? this.threadFrame(this.activeThread.address, targetDepth - 1).base : 0);
 	}
 
 	/** Discard every frame above the one with this base (0: every frame), and the protected
 	 * records they issued. */
 	private unwindToBase(base: number): void {
 		const thread = this.activeThread;
-		let first: CallFrame | null = null, count = 0;
-		for (let frame = thread.currentFrame; frame !== null && frame.stackBase > base; frame = frame.previous) { first = frame; ++count; }
-		if (first !== null) {
+		// The lowest frame to discard, found from the running frame down.
+		let firstBase = 0, firstLink = 0, count = 0, left = thread.frameDepth;
+		if (left !== 0) {
+			for (const frame = this.indexedFrame.toRunning(thread.address); frame.base > base; frame.toCaller()) {
+				firstBase = frame.base; firstLink = frame.linkIndex; ++count;
+				if (--left === 0) break;
+			}
+		}
+		if (count !== 0) {
 			this.abortStalledMemoryWrite();
 			// Leaving a detached activation puts back the MULTRES it interrupted.
-			if (first.restoresEntryMultres) thread.multres = first.entryMultres;
-			thread.closeUpvalues(first.stackBase);
+			const slots = thread.stackRegisters, link = slots.getTag(firstLink);
+			if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_SPECIAL_RETURN) !== 0)
+				thread.multres = slots.getInteger(firstLink - FRAME_SLOT_ENTRY_MULTRES);
+			thread.closeUpvalues(firstBase);
 			// Only the surviving frame resumes: the discarded ones need no position or registers.
 			for (let n = count; n > 1; --n) thread.leaveFrame();
 			this.leaveFrame(thread);
@@ -4113,8 +4121,9 @@ export class CPU implements MappedPageInvalidator {
 			if (kind === ProtectedCallKind.ClosingSlot || kind === ProtectedCallKind.CloseJump || kind === ProtectedCallKind.CloseUnwind) continue;
 			const caller = thread.protectedWord(index, ProtectedField.Caller);
 			if (caller > thread.base) return false;
-			for (let frame = thread.currentFrame!; frame.stackBase > caller; frame = frame.previous!) {
-				if (frame.isExceptionFrame || frame.returnToCompletionLatch) return false;
+			// The issuer is live: the walk ends at its base.
+			for (const frame = this.indexedFrame.toRunning(thread.address); frame.base > caller; frame.toCaller()) {
+				if ((frame.flags & (FRAME_EXCEPTION | FRAME_COMPLETION)) !== 0) return false;
 			}
 			if (kind === ProtectedCallKind.XPCallBody || kind === ProtectedCallKind.XPCallHandler) {
 				const nesting = (flags >>> PROTECTED_HANDLER_SHIFT) & MAX_MESSAGE_HANDLER_DEPTH;

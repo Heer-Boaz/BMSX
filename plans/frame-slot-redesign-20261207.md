@@ -1289,3 +1289,57 @@ Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
 failure); `test:studio` (only the three known actor failures);
 `test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
 `test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.
+
+## Progress: stage B3 step 4b part 2, unwinding reads the stack (2026-12-08, C++ + TS)
+
+`CPU::unwindToBase`, `unwindToDepth`'s conversion,
+`Thread::closeUpvaluesAbove` and `handleProtectedCallError` find their
+frames with `FrameCursor` instead of walking `previous`.
+`restoreEntryMultres` takes the leaving frame's link slot.
+
+### How the node chain is removed (part 3, worked out from the code)
+
+Facts found while reading `cpu_calls.inl`, `CPU::pushFrame`,
+`ensureRegisterCapacity`, `Thread::resizeStack`:
+
+- A return needs the leaving window and the caller's window at the same
+  time (results are copied between them), and several semantic paths
+  hand `{&frame, ...}` on as a value source before `leaveFrame`.
+- `resizeStack` rebinds only views the thread knows. A view of the
+  caller that the thread does not own stays valid across growth only
+  because `ensureRegisterCapacity` rebinds the view it was given
+  (`growRegisterWindow`) right after the resize.
+- `resolveClosureActivation(closure)` already yields image and code for
+  a closure; `closureCodeAddress` / `closureRegisterCapacity` give the
+  position and extent without preparing code, which is what a return
+  into a function whose record is no longer published needs today.
+
+Shape:
+
+- A thread owns two views: the running frame, and "the frame a return
+  hands over to". `CPU::publishCaller(frame, link)` fills the second
+  from the link (base, extent, position; image by the closure's domain;
+  code bound lazily as the interpreter does for a null `code`) and
+  returns it, or null for a thread's first frame. `Thread::leaveFrame`
+  installs it as the running view. Callers that today take
+  `frame.previous` take that result.
+- A call rebinds the running view in place. `pushFrame` copies
+  arguments by absolute stack index, so it does not need the caller's
+  view once the callee's window is known.
+- Unwinding several frames clears the link bits of each discarded frame
+  slot from a cursor walk and installs the survivor's view once.
+- `protectedCaller` returns the running view when the issuer runs, else
+  the hand-over view bound to the issuer's base.
+- Loops that reset `code` or continuations in every node of a thread
+  (image replacement, refresh, publication) reset the running view;
+  nothing else caches translation state.
+- `writeFrameExecution` on a suspended frame writes the closure through
+  the cursor; `setFramePc` rewrites the link of the frame above by index.
+- Tests that follow `currentFrame->previous` or `frameAtDepth` read the
+  frame through the CPU's index readers instead.
+
+Checks run for part 2: C++ ctest interpreter 105/105, native blocks
+96/96, full 113/113; `test:machine` (only the known `affine_visuals`
+catalog failure); `test:studio` (only the three known actor failures);
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.

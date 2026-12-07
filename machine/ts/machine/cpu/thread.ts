@@ -224,9 +224,12 @@ export class Thread {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) {
 			// The lowest frame above that base: its window and everything above it.
-			let first = this.currentFrame!;
-			for (let frame: CallFrame | null = first; frame !== null && frame.stackBase > base; frame = frame.previous) first = frame;
-			this.closeOpenPrefix(head, first.stackBase);
+			let first = 0, left = this.frameDepth;
+			for (const frame = this.cursor.toRunning(this.address); frame.base > base; frame.toCaller()) {
+				first = frame.base;
+				if (--left === 0) break;
+			}
+			this.closeOpenPrefix(head, first);
 		}
 	}
 	/** The running frame's base (ThreadField.Base); 0 without a frame. */
