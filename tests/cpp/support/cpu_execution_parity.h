@@ -209,13 +209,16 @@ private:
 			// A frame's register roots are its whole window, as the GC scans them
 			// (gc_heap.cpp). Top is MULTRES, not an extent, and is not compared:
 			// outside an open producer/consumer pair its value is unspecified.
-			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::StackCapacity}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
-				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));
-				if (count != b.readRamRecordWord(bf + static_cast<u32>(countField))) return false;
-				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField));
-				const u32 bbase = b.readRamRecordWord(bf + static_cast<u32>(baseField));
-				if (!slots(x.slots(a).subspan(abase, count), y.slots(b).subspan(bbase, count), count)) return false;
-			}
+			const auto word = [&](const Memory& memory, u32 frame, FrameField field) { return memory.readRamRecordWord(frame + static_cast<u32>(field)); };
+			const u32 abase = word(a, af, FrameField::StackBase), bbase = word(b, bf, FrameField::StackBase);
+			const u32 capacity = word(a, af, FrameField::StackCapacity);
+			if (capacity != word(b, bf, FrameField::StackCapacity)
+				|| !slots(x.slots(a).subspan(abase, capacity), y.slots(b).subspan(bbase, capacity), capacity)) return false;
+			// Extras lie between VarargBase and the window (CallFrame::varargCount).
+			const u32 avararg = word(a, af, FrameField::VarargBase), bvararg = word(b, bf, FrameField::VarargBase);
+			const u32 extras = abase > avararg ? abase - avararg : 0u;
+			if (extras != (bbase > bvararg ? bbase - bvararg : 0u)
+				|| !slots(x.slots(a).subspan(avararg, extras), y.slots(b).subspan(bvararg, extras), extras)) return false;
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
 		for (u32 i = 0; i < protectedDepth; ++i) {

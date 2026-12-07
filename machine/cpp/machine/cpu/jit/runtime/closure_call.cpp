@@ -58,7 +58,7 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc) const noexce
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
 	const FrameEntryControl entry{pc, frameBank,
-		varargBase, std::max(base - varargBase, 0),
+		varargBase,
 		closure, base, static_cast<i32>(frame.registers.size())};
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
@@ -251,7 +251,7 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	auto& frame = *state->frame;
 	const bool pending = frame.pendingNativeCall != nullptr;
 	const int available = pending ? std::max(state->stackBase - frame.pendingNativeVarargBase, 0)
-		: frame.readAdmittedWindow(FrameField::VarargCount);
+		: std::max(frame.readAdmittedWindow(FrameField::StackBase) - frame.readAdmittedWindow(FrameField::VarargBase), 0);
 	const bool open = requested < 0;
 	const auto placement = ValuePlacement::fit(available, open ? available : requested);
 	const int count = placement.count();

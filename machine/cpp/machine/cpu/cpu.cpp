@@ -2904,7 +2904,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->initializeControl({
 		code->firstPc,
 		frameBankWord(image->executionDomainId),
-		placement.varargBase, placement.varargCount,
+		placement.varargBase,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -2937,7 +2937,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->initializeControl({
 		code->firstPc,
 		frameBankWord(image->executionDomainId) | flags,
-		placement.varargBase, placement.varargCount,
+		placement.varargBase,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	frame->setReceiver(result);

@@ -48,8 +48,11 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // A frame's call site is not stored: it is the word before its caller's saved
 // Pc (LuaJIT reads the CALL at PC-4, BC_RET in vm_arm.dasc), or that Pc itself
 // for an exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
-enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, VarargCount = 16, ReturnBase = 20, ReturnCount = 24, EntryMultres = 28, Closure = 32, StackBase = 36, StackCapacity = 40 };
-constexpr u32 FRAME_CONTROL_BYTES = 44;
+// A variadic activation's window starts after all supplied arguments and its
+// extras lie between VarargBase and that window (ArgumentPlacement), so their
+// count is the distance (CallFrame::varargCount), as LuaJIT's FRAME_VARG delta.
+enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, Closure = 28, StackBase = 32, StackCapacity = 36 };
+constexpr u32 FRAME_CONTROL_BYTES = 40;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -132,7 +135,7 @@ struct CallResultPlacement {
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
 	u32 pc, flags;
-	i32 varargBase, varargCount;
+	i32 varargBase;
 	u32 closure;
 	i32 stackBase, capacity;
 
@@ -140,7 +143,6 @@ struct FrameEntryControl {
 		write(FrameField::Flags, flags);
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
-		write(FrameField::VarargCount, static_cast<u32>(varargCount));
 		write(FrameField::Closure, closure);
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
@@ -222,6 +224,7 @@ struct CallFrame {
 #endif
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
 	i32 stackCapacity() const { return readWindow(FrameField::StackCapacity); }
+	i32 varargCount() const { return std::max(stackBase() - readWindow(FrameField::VarargBase), 0); }
 	void growRegisterWindow(i32 capacity);
 	bool hasControlFlag(u32 mask) const { return (readControl(FrameField::Flags) & mask) != 0; }
 	void addControlFlags(u32 flags);

@@ -26,9 +26,11 @@ export const enum ProtectedCallKind {
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
 // A frame's call site is not stored: the word before its caller's saved Pc, or that Pc itself for
 // an exception frame (C++ call_state.h; LuaJIT reads the CALL at PC-4).
-export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, VarargCount = 16, ReturnBase = 20, ReturnCount = 24, EntryMultres = 28, Closure = 32, StackBase = 36, StackCapacity = 40 }
+// A variadic activation's extras lie between VarargBase and its window: their count is the
+// distance (CallFrame.varargCount; C++ call_state.h).
+export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, Closure = 28, StackBase = 32, StackCapacity = 36 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 44;
+export const FRAME_CONTROL_BYTES = 40;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -102,14 +104,13 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(pc: number, completion: boolean, domain: ExecutionDomainId,
-		varargBase: number, varargCount: number, closureAddress: number, base: number, capacity: number): void {
+		varargBase: number, closureAddress: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		const bank = frameBankWord(domain);
 		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
 		writeLE32(ram, offset + FrameField.Pc, pc);
 		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
-		writeLE32(ram, offset + FrameField.VarargCount, varargCount);
 		writeLE32(ram, offset + FrameField.Closure, closureAddress);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
@@ -132,7 +133,7 @@ export class CallFrame {
 		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
 	public get varargBase(): number { return this.readWindow(FrameField.VarargBase); }
-	public get varargCount(): number { return this.readWindow(FrameField.VarargCount); }
+	public get varargCount(): number { return Math.max(this.stackBase - this.varargBase, 0); }
 	/** The receiver of an activation that no CALL word entered (C++ CallFrame::setReceiver). */
 	public setReceiver(returnBase: number, returnCount: number): void {
 		const memory = this.controlMemory, offset = this.controlOffset;

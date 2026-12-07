@@ -3213,7 +3213,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
 		frame.initializeControl(codeAddress, returnToCompletionLatch,
-			domain, varargBase, extras, closure, stackBase, capacity);
+			domain, varargBase, closure, stackBase, capacity);
 		// No CALL word entered this activation: it has no receiver in a caller's code.
 		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);

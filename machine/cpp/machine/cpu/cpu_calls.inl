@@ -147,7 +147,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 }
 
 inline void CPU::executeVararg(CallFrame& frame, int a, int requested) {
-	const int available = frame.readWindow(FrameField::VarargCount);
+	const int available = frame.varargCount();
 	const auto placement = ValuePlacement::fit(available, requested < 0 ? available : requested);
 	const int count = placement.count();
 	if (count != 0) {

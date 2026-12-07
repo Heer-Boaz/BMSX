@@ -326,3 +326,21 @@ Checks: C++ ctest interpreter-only 105/105, native blocks 96/96,
 `test:machine`; `test:studio`; table-iteration, coroutine,
 cartridge-conformance, runtime-replay and hot-resume scripts. Only the
 failures listed under B1c as predating the branch remain.
+
+### Stage B1e: the vararg count from the window distance (C++ + TS)
+
+`FrameField::VarargCount` is gone (frame control 44 -> 40 bytes). A
+variadic activation's window starts after all supplied arguments and its
+extras lie between `VarargBase` and the window (`ArgumentPlacement`), so
+the count is `max(StackBase - VarargBase, 0)` (`CallFrame::varargCount`),
+which the native pending path already computed. This is the quantity
+LuaJIT keeps as the FRAME_VARG delta. Checks: the same sets as B1d, same
+result.
+
+State of the frame record after B1 (40 bytes): Protected, Flags, Pc,
+VarargBase, ReturnBase/ReturnCount (special frames only), EntryMultres
+(special frames only), Closure, StackBase, StackCapacity. What is left
+needs the base-pointer model: Pc moves to the callee's link word,
+VarargBase becomes the Varg delta, StackBase is the base itself,
+StackCapacity the prototype's frame size plus a thread maxstack check,
+Flags the link type bits. That is B2 and B3.
