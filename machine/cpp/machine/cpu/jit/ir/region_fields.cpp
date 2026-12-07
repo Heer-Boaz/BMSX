@@ -28,7 +28,8 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 		if (x == y) return true;
 		const auto& ir = blocks[i];
 		if (ir.entry != NativeIrBlock::Local || x.site != ir.values.parameterSite || y.site != ir.values.parameterSite) return false;
-		const auto [left, right] = std::minmax(x.lane, y.lane);
+		const auto [minLane, maxLane] = std::minmax(x.lane, y.lane);
+		const auto left = static_cast<i16>(minLane), right = static_cast<i16>(maxLane);
 		auto& seen = m_visited[i];
 		if (seen.serial == m_serial) return left == seen.left && right == seen.right;
 		seen = {m_serial, left, right};

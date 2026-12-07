@@ -51,7 +51,7 @@ int runPressureStage(bmsx::CPU& cpu) {
 	throw std::runtime_error("allocation pressure fixture exceeded its bounded grants");
 }
 
-void exercisePressure(bmsx::CPU& cpu, bool compiled) {
+void exercisePressure(bmsx::CPU& cpu, [[maybe_unused]] bool compiled) {
 	using namespace bmsx;
 	auto& memory = cpu.memory();
 	const auto global = [&](std::string_view name) { return cpu.getGlobalByKey(*cpu.stringPool().find(name)); };

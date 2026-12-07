@@ -20,7 +20,7 @@ void NativeIrRegion::planRecordConstructors(std::span<const NativeBlockSource> s
 		const auto& source = sources[i];
 		const auto& head = source.instructions.back();
 		const auto& d = *head.decoded;
-		if (d.op != u8(OpCode::NEWT) || d.b || d.c < 2 || d.c > TABLE_RECORD_FIELDS_MAX
+		if (d.op != u8(OpCode::NEWT) || d.b || d.c < 2 || static_cast<u32>(d.c) > TABLE_RECORD_FIELDS_MAX
 			|| source.instructions.size() + d.c > NATIVE_BLOCK_MAX_INSTRUCTIONS) continue;
 		const auto* frame = source.frame ? &specs.inlineFrames[source.frame - 1] : nullptr;
 		if (frame && d.requiredSlots > frame->target.capacity) continue;

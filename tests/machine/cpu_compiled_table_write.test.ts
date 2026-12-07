@@ -21,17 +21,20 @@ for (const pressure of ['fragmented', 'exhausted']) test(`SETFIELD under ${press
 	const image = linkRawTestSystemBlua32({ text: code, constants: ['field'], functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] }, 0x10000);
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const tables = cpu.gc.tables, arena = cpu.heapAllocator, budget = cpu.luaHeap;
-	const table = cpu.createTable(512, 1), beforeKey = cpu.stringPool.intern('before'), field = cpu.stringPool.find('field')!;
+	// Two keys fill the smallest hash part; the written field must grow it.
+	const table = cpu.createTable(512, 2), beforeKey = cpu.stringPool.intern('before'), field = cpu.stringPool.find('field')!;
 	tables.setStringKey(table, beforeKey, valueInteger(9));
+	tables.setStringKey(table, cpu.stringPool.intern('beside'), valueInteger(10));
 	const regs = cpu.rootThread.frameAtDepth(0).registers;
 	regs.setTable(0, table); regs.setInteger(1, 73);
 	budget.setCollectionTarget(budget.capacity());
 	const backing = TableRecords.storageBytes(0, 64);
 	cpu.createTable(1024, 0); // Reclaimable when rehash cannot allocate its backing.
-	const minimum = TableRecords.storageBytes(0, 2);
-	const hole = arena.allocate(minimum, true);
+	// The grown hash part (three keys) is the only allocation the store needs.
+	const grown = TableRecords.storageBytes(0, TableRecords.hashCapacity(3));
+	const hole = arena.allocate(grown, true);
 	while (arena.allocate(backing, true) !== 0) {}
-	while (arena.allocate(minimum, true) !== 0) {}
+	while (arena.allocate(grown, true) !== 0) {}
 	if (pressure === 'fragmented') arena.free(hole);
 	const pc = cpu.readFramePc(0);
 	const result = cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled);

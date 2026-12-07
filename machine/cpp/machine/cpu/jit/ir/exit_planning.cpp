@@ -115,7 +115,7 @@ struct NativeCheckedExit {
 	}
 
 	NativeExitPlan operator()(const NativeMemoryAccess& access) const {
-		const NativeExitOperands operands{.memory = {access.displacement, access.slot, access.address, access.format, access.wordCount}};
+		const NativeExitOperands operands{.memory = {access.displacement, access.slot, static_cast<i16>(access.address), access.format, access.wordCount}};
 		switch (access.mode) {
 		case NativeMemoryMode::Load: return {NativeBlockExit::ReadMemory, operands};
 		case NativeMemoryMode::Store: return {NativeBlockExit::WriteMemory, operands};

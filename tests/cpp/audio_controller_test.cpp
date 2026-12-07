@@ -699,7 +699,7 @@ void testLoopCursorPcmAcrossLargeAndReverseSteps() {
 			const auto sample = bmsx::interpolateApuPcmSample(
 				(static_cast<int>(source[index]) - 128) * 256,
 				(static_cast<int>(source[next]) - 128) * 256, static_cast<bmsx::u32>(cursor % one));
-			harness.output.renderMachineFrames(1, frame);
+			require(harness.output.renderMachineFrames(1, frame) == 0u, "a looped PCM voice never ends");
 			const bmsx::u32 word = static_cast<bmsx::u16>(sample);
 			require(harness.output.outputRing.readFramePacked() == (word | (word << 16u)),
 				"looped PCM must preserve interpolation across fractional, reverse and large steps");

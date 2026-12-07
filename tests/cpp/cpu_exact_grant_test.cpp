@@ -404,7 +404,7 @@ void rewriteAndObserveAfterShortGrant() {
 			test::installRamFunction(machine->memory, image.text, 4, {.maxStack = 4});
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 			for (int n = 0; n < 30; ++n) machine->cpu.runUntilDepth(0, 128);
-			auto* frame = machine->cpu.activeThread()->frameAtDepth(0);
+			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->frameAtDepth(0);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native) {
 				waitForNativeEntries(*machine, DYNAMIC_RAM_BASE, {0});

@@ -33,7 +33,7 @@ struct CpuMachine {
   cpu.reset();
   if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
  }
- void warm(bool scalar) {
+ void warm([[maybe_unused]] bool scalar) {
   cpu.runUntilDepth(0, 10000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
   if (!scalar) {

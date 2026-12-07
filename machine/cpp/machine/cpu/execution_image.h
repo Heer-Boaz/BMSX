@@ -103,7 +103,7 @@ struct PreparedCode {
 	// Dispatch copy: the op byte selects Refresh, fusion, observation or a native tier.
 	std::unique_ptr<u32[]> words;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::unique_ptr<NativeFunctionCode> native;
+	std::unique_ptr<NativeFunctionCode> native{};
 	NativeBlock* compiledEntry(u32 pc) const { return native ? native->entry(index(pc)) : nullptr; }
 	void* const* entryCell(u32 pc) const { return native ? native->cell(index(pc)) : nullptr; }
 #endif

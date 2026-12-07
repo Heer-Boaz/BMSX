@@ -108,7 +108,7 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 	static_assert(NATIVE_BLOCK_MAX_INSTRUCTIONS <= std::numeric_limits<u64>::digits);
 	m_instructions = instructions;
 	m_observers = 0;
-	m_deadAfter = count == block.instructions.size() ? Interval{block.deadAfter.first, block.deadAfter.end} : Interval{};
+	m_deadAfter = count == block.instructions.size() ? Interval{static_cast<int>(block.deadAfter.first), static_cast<int>(block.deadAfter.end)} : Interval{};
 	m_nextUses.clear();
 	m_homeReads.fill(0); m_homeDefs.fill(0);
 	for (size_t i = 0; i < instructions.size(); ++i) {
