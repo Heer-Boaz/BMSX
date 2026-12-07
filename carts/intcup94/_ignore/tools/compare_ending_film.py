@@ -11,7 +11,8 @@ from pathlib import Path
 import struct
 
 import numpy as np
-from stadium_pixels import sample, pixels, ref, parse_driver, audit_roms, reconstruct, flipped_tile
+from raster_capture import rgb555, pixels
+from stadium_pixels import sample, ref, parse_driver, audit_roms, reconstruct, flipped_tile
 
 
 def clock(folder):
@@ -61,6 +62,21 @@ def compare(rom,world,manual,guest):
         assert natural['stop']==(5805,5805,5809)[i]
         raster={}
         ages=(340,900,1500,2400,*sorted((mid,3300)),5170)
+        if i==2:
+            # 26022 writes two 32-pen rows per player. Read the actual
+            # palette after all exchanges, not the colours as drawn by BMSX.
+            pal=rgb555(np.fromfile(src/f'film-{mid}.pal','>u4').astype(np.int32))
+            kits=np.stack([pal[(bank+2*n)*16:(bank+2*n)*16+32]
+                           for bank in (0x180,0x1a0,0x1c0,0x1e0) for n in range(11)]).reshape(4,11,32)
+            for side in range(2):
+                assert np.array_equal(kits[side+2,:,1:6],kits[1-side,:,1:6])
+                assert np.array_equal(kits[side+2,:,6:],kits[side,:,6:])
+            # At these two close views there is no stand: exclude the
+            # field, lettering and confetti colours, including shared black.
+            pf_colours={int(pal[(bank<<4)|pen]) for bank in (0x1a,0x2a,0x30,0x68,6,0xc0,0xe0)
+                        for pen in range(32)}
+            shirt=set(kits[2:,:,1:6].ravel())-pf_colours
+            figure=set(kits[:,:,1:].ravel())-pf_colours
         for j,age in enumerate(ages):
             prefix=src/f'film-{age:04}'
             arcade=pixels(prefix.with_suffix('.png'),False)
@@ -79,6 +95,12 @@ def compare(rom,world,manual,guest):
                 for k,frame in [('world_grass',arcade),('guest_grass',bmsx)]:
                     obs[k]=[int(np.median((frame[190:220]>>shift)&31)) for shift in (0,5,10)]
                 assert max(abs(a-b) for a,b in zip(obs['world_grass'],obs['guest_grass']))<=1,obs
+            if i==2 and age in (900,1500):
+                for title,colours in [('fabric',shirt),('exchange_actors',figure)]:
+                    mask=np.isin(arcade,list(colours))
+                    total=int(np.sum(mask));same=int(np.sum(arcade[mask]==bmsx[mask]))
+                    obs[title]=[same,total]
+                    assert total>=60 and same>=.92*total,(title,age,same,total)
             if age==5170:assert obs['equal']==arcade.size
         result.append(dict(film=i+1,natural=natural,pad=pad,actors=state(src),pictures=raster))
     return result
