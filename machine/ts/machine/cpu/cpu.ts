@@ -1128,7 +1128,7 @@ export class CPU implements MappedPageInvalidator {
 					if (!prefix) continue;
 					const directory = cpu.executionImagesByDomain[cpu.readThreadFrameExecutionDomain(address, i) + 1]?.romFunctions;
 					if (!directory) continue;
-					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, cpu.readThreadFrameWord(address, i, FrameField.Closure)));
+					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, cpu.readThreadFrameClosure(address, i)));
 					if (lane >= 0) directory.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(directory.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
 				}
 			} else if ((header & 0xff) === ValueTag.Closure
@@ -1179,7 +1179,7 @@ export class CPU implements MappedPageInvalidator {
 				if (next === null) continue;
 				replaced = true;
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
-				const record = Closure.prototypeAddress(this.memory, this.readThreadFrameWord(address, i, FrameField.Closure));
+				const record = Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, i));
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
 				const pc = this.readThreadFrameWord(address, i, FrameField.Pc);
 				const nextRecord = target?.functionAddress ?? record, nextPc = target?.pc ?? pc;
@@ -1425,8 +1425,13 @@ export class CPU implements MappedPageInvalidator {
 		const at = block + slot * VALUE_SLOT_BYTES;
 		return valueFromTag(this.memory.readRamRecordWord(at + 4), this.memory.readRamRecordWord(at));
 	}
+	/** A frame's function: the closure in the slot below its window. */
+	public readThreadFrameClosure(address: number, index: number): number {
+		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
+		return this.memory.readRamRecordWord(block + (this.readThreadFrameWord(address, index, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES);
+	}
 	public readThreadFrameFunctionAddress(address: number, index: number): number {
-		return Closure.prototypeAddress(this.memory, this.readThreadFrameWord(address, index, FrameField.Closure));
+		return Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, index));
 	}
 	/** The call site of a suspended thread's child frame (CallFrame.callSitePc). */
 	public readThreadFrameCallSitePc(address: number, childIndex: number): number {
@@ -3220,6 +3225,10 @@ export class CPU implements MappedPageInvalidator {
 		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
 		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
+		// A capture still open on a frame slot could store to it, so such a CALL
+		// is refused (C++ Thread::capturesFrameSlot).
+		if (shared && this.gc.threads.capturesFrameSlot(thread.address, argumentBase, stackBase - 1))
+			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		this.ensureStackCapacity(stackBase + capacity, valueClosure(closure), true, exception);
@@ -3227,7 +3236,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
 		frame.initializeControl(codeAddress, returnToCompletionLatch,
-			domain, varargBase, closure, stackBase, capacity);
+			domain, varargBase, stackBase, capacity);
 		// No CALL word entered this activation: it has no receiver in a caller's code.
 		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);
@@ -4284,7 +4293,7 @@ export class CPU implements MappedPageInvalidator {
 					this.inspectionThreadValues.bindRam(this.memory, layout.offset, layout.capacity);
 					addSlots(this.inspectionThreadValues, layout.top);
 					for (let index = layout.depth - 1; index >= 0; --index) {
-						add(valueClosure(this.readThreadFrameWord(address, index, FrameField.Closure)));
+						add(valueClosure(this.readThreadFrameClosure(address, index)));
 					}
 					break;
 				}

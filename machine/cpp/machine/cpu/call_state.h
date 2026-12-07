@@ -52,8 +52,13 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // arguments and its extras lie between VarargBase and that slot
 // (ArgumentPlacement), so their count is the distance (frameVarargCount), as
 // LuaJIT's FRAME_VARG delta.
-enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, Closure = 28, StackBase = 32, StackCapacity = 36 };
-constexpr u32 FRAME_CONTROL_BYTES = 40;
+// A frame's function is not a control word: it is the closure in the frame
+// slot below its window (CallFrame::closureAddress), as LuaJIT's frame_func
+// reads base-1 (lj_frame.h). A CALL refuses a frame slot that is an open
+// capture (Thread::capturesFrameSlot), so guest code cannot store to a live
+// frame slot.
+enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 };
+constexpr u32 FRAME_CONTROL_BYTES = 36;
 constexpr i32 frameVarargCount(i32 stackBase, i32 varargBase) { return std::max(stackBase - 1 - varargBase, 0); }
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
@@ -138,14 +143,12 @@ struct CallResultPlacement {
 struct FrameEntryControl {
 	u32 pc, flags;
 	i32 varargBase;
-	u32 closure;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::Flags, flags);
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
-		write(FrameField::Closure, closure);
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
 	}
@@ -184,13 +187,15 @@ struct CallFrame {
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.open()) setTop(result.base + count);
 	}
-	u32 closureAddress() const { return readControl(FrameField::Closure); }
+	// The frame slot directly below the bound window.
+	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
+	inline void setClosure(u32 closure);
 	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
 	u32 captureAddress(u32 index) const {
-		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(readControl(FrameField::Closure), index));
+		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(closureAddress(), index));
 	}
 	u32 captureCount() const {
-		return ClosureRecord::captureCount(*controlMemory, readControl(FrameField::Closure));
+		return ClosureRecord::captureCount(*controlMemory, closureAddress());
 	}
 	ExecutionDomainId savedExecutionBank() const {
 		return frameExecutionBank(readControl(FrameField::Flags));

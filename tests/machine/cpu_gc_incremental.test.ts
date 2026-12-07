@@ -1013,11 +1013,13 @@ test('sweep shrinks cold stacks with hysteresis, preserves caller windows and re
 	frame.growRegisterWindow(200);
 	thread.reserveFrame(thread.stackRegisters.capacity());
 	const child = thread.acquireFrame();
-	child.controlMemory.writeRamRecordPair(child.controlOffset + FrameField.StackBase, 2, 8);
+	// The child's frame slot is the parent's register 1, its window starts at register 2.
+	const childBase = frame.stackBase + 2;
+	child.controlMemory.writeRamRecordPair(child.controlOffset + FrameField.StackBase, childBase, 8);
 	child.top = 0;
 	child.closureAddress = frame.closureAddress; child.executionImage = frame.executionImage;
-	child.registers.rebind(thread.stackRegisters, 2, 8);
-	thread.enterFrame(child); thread.stackTop = 10;
+	child.registers.rebind(thread.stackRegisters, childBase, 8);
+	thread.enterFrame(child); thread.stackTop = childBase + 8;
 	cpu.collectTrackedHeapBytes();
 	assert.equal(thread.stackRegisters.capacity(), 512, 'the overlapping caller window, not just current stackTop, prevents shrinking');
 	thread.leaveFrame();

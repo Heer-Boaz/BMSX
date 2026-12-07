@@ -29,7 +29,7 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 	switch (id) {
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = field(FrameField::Flags);
-			out.push_back(valueInteger(ClosureRecord::prototype(memory, field(FrameField::Closure))));
+			out.push_back(valueInteger(ClosureRecord::prototype(memory, layout.frameClosure(memory, index))));
 			out.push_back(valueInteger(field(FrameField::Pc)));
 			// The call site is the word before the caller's saved Pc; an exception
 			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
@@ -50,6 +50,10 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 			if (id == BuiltinFunctionId::GetFrameRegister) out.push_back(registers.get(slot));
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				// A later activation's frame slot is not this frame's variable.
+				for (u32 later = index + 1u; later < depth; ++later)
+					if (slot + 1u == memory.readRamRecordWord(layout.frameAddress(later) + static_cast<u32>(FrameField::StackBase)))
+						throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				registers.set(slot, args[3]);
 			}
 			return;
@@ -57,7 +61,7 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 		case BuiltinFunctionId::GetFrameUpvalue:
 		case BuiltinFunctionId::SetFrameUpvalue: {
 			const u32 capture = static_cast<u32>(integerOperand(args[2]));
-			const u32 closure = field(FrameField::Closure);
+			const u32 closure = layout.frameClosure(memory, index);
 			if (capture >= ClosureRecord::captureCount(memory, closure))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const u32 cell = ClosureRecord::captureAddress(memory, closure, capture);

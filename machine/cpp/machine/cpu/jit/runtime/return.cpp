@@ -86,7 +86,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	// implicit request it is dead, and the same unconditional store is
 	// cheaper than a test (same rule as the sljit return gate).
 	state.registerTop = extent;
-	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->readAdmittedControl(FrameField::Closure);
+	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->closureAddress();
 	state.stackBase = caller->pendingNativeCall ? caller->pendingNativeStackBase : caller->readAdmittedWindow(FrameField::StackBase);
 	if (target) return target;
 	void* const scalar = resumeScalarAfterNativeTransfer(*run, *exit, pc);

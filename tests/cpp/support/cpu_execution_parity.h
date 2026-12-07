@@ -204,7 +204,7 @@ private:
 			if (a.readRamRecordWord(af + u32(FrameField::Flags)) & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION))
 				for (const auto field : {FrameField::ReturnBase, FrameField::ReturnCount})
 					if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
-			const u32 ac = a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), bc = b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure));
+			const u32 ac = x.frameClosure(a, i), bc = y.frameClosure(b, i);
 			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)) return false;
 			// A frame's register roots are its whole window, as the GC scans them
 			// (gc_heap.cpp). Top is MULTRES, not an extent, and is not compared:

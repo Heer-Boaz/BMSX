@@ -59,7 +59,9 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc) const noexce
 	const auto closure = frame.pendingNativeClosure;
 	const FrameEntryControl entry{pc, frameBank,
 		varargBase,
-		closure, base, static_cast<i32>(frame.registers.size())};
+		base, static_cast<i32>(frame.registers.size())};
+	// An inlined call never stored its callee: the frame slot names it now.
+	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, valueClosure(closure));
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
 
@@ -180,6 +182,8 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto admitted = ArgumentPlacement::forEntry(state.stackBase + base + 1, supplied, *function);
 	if (!admitted) return nullptr;
 	const auto& placement = *admitted;
+	// The semantic CALL refuses a captured frame slot.
+	if (thread.capturesFrameSlot(placement.argumentBase, placement.frameSlot())) return nullptr;
 	const size_t stackBase = placement.stackBase;
 	if (stackBase > thread.stackCapacity || placement.capacity > thread.stackCapacity - stackBase) return nullptr;
 
@@ -240,6 +244,8 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	if (!callee || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
 	const i32 stackBase = state.stackBase + base + 1;
 	if (static_cast<size_t>(stackBase) + plan.capacity > thread.stackCapacity) return nullptr;
+	// The semantic CALL refuses a captured frame slot.
+	if (thread.capturesFrameSlot(stackBase, stackBase - 1)) return nullptr;
 
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);

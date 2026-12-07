@@ -2,6 +2,7 @@
 #include "machine/cpu/jit/sljit/gate.h"
 
 #include "machine/cpu/call_state.h"
+#include "machine/cpu/thread.h"
 #include "machine/cpu/jit/runtime/execution.h"
 
 namespace bmsx {
@@ -37,6 +38,13 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		static_cast<sljit_sw>(NativeCallStrategy::Fixed)), semanticCall);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0,
 		SLJIT_IMM, 0), semanticCall);
+	// A CALL refuses a captured frame slot (CPU::pushFrame). Any open capture
+	// on the thread takes the semantic call, which compares the slots.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, nativeRecord));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R1),
+		static_cast<int>(ThreadField::OpenHead), SLJIT_IMM, 0), semanticCall);
 
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), base);
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_IMM, 3);

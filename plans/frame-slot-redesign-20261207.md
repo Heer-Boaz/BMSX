@@ -481,3 +481,58 @@ could pose as a table or string tag over a closure address and break heap
 privacy. The zero-result header restore follows from the same point:
 `valuesEqual` and table keys compare whole slots, so the function read
 back from register A must equal the function that was called.
+
+## Progress: stage B2 step 2a, the function leaves the record (2026-12-07, C++ + TS)
+
+`FrameField::Closure` is gone (`FRAME_CONTROL_BYTES` 36). A frame's
+function is the payload of the slot below its window
+(`CallFrame::closureAddress`, `ThreadStorageLayout::frameClosure`, TS
+`readThreadFrameClosure`). The collector has no frame stage any more: the
+linear Values scan marks the slot. The native return gate loads the
+caller's closure from `registers.slots - 8`; publishing a pending native
+frame writes the slot, because an inlined call never stored its callee.
+
+### Frame slots are protected from guest stores (new machine rule)
+
+The frame slot is a caller register, and an open capture refers to a
+register by address. A cart could capture the callee register, call
+through it, and let the callee store to its own frame slot through the
+capture. With the function (and in B3 the return position) in that slot
+this forges a function reference. LuaJIT has no defence; its compiler
+never emits such code.
+
+Rule: **a CALL faults (invalid argument) when its frame slot is an open
+capture** (`Thread::capturesFrameSlot`, checked in `CPU::pushFrame` for
+calls on the caller's stack; a variadic window's upper slot included).
+A capture on any other register at or above the callee keeps its old
+meaning (it aliases the callee's register). Both compilers call through a
+temporary above the live locals, so compiled carts do not hit it; the
+cartridge, replay, coroutine and Hot Resume suites run clean.
+
+- Cost now: `openSlotTop` on every call (1 load when the thread has no
+  open capture, 3 when it has); the slot comparison only when a capture
+  lies at or above the arguments.
+- Native tier: the runtime call helpers use the same exact test. The
+  emitted fixed-call gate and inlined call entries leave for the semantic
+  call when the thread has *any* open capture. That is correct but
+  coarse, and it is the first thing to tighten in the performance pass:
+  a cached per-thread "highest open slot" word (1 load + compare), and a
+  compile-time proof for call sites whose function captures no register
+  at or above the callee.
+- `SetFrameRegister` refuses a slot that is a later activation's frame
+  slot. In B3 this must also cover a variadic frame's lower slot.
+- Not covered, cold host paths: `writeFrameExecution` growing a suspended
+  frame's window over a later frame's slot.
+
+Tests added: TS `cpu_frame_chain` "CALL refuses a callee register that is
+an open capture" (both backends, with a capture one register higher as
+the control), C++ `cpu_shared_stack_test` `capturedCalleeRegister`.
+Test rewritten: TS `cpu_gc_incremental` shrink test (child window placed
+above its frame slot).
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (the three actor tests), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`. The cartridge and
+replay suites caught a dropped state load in the inline guard that the
+C++ unit sets did not exercise: they are required for native-tier edits.

@@ -58,7 +58,7 @@ const TABLE_MODE_PENDING = 4 << TRACE_CURSOR_BITS;
 // Only a retry reverses the hash scan; ordinary table tracing saves its cursor.
 const EPHEMERON_REVERSE_MODE = 5;
 const EPHEMERON_REVERSE = 1 << GC_GRAY_INDEX_BITS, EPHEMERON_MARKED = EPHEMERON_REVERSE << 1;
-const enum ThreadTraceStage { Frames, Protected, Values, Clear }
+const enum ThreadTraceStage { Protected, Values, Clear }
 const enum RemarkStage { None, Threads, Weak, Roots, OpenValues, Trace, Ephemerons, ClearWeak }
 export const GC_VISIT_HEADER_BYTE = 3;
 export const GC_VISIT_MEMBER = 0x40;
@@ -336,13 +336,8 @@ export class GcHeap {
 		let complete = false;
 		// Only the logical indices survive this call; storage may grow while
 		// another CPU grant owns the Thread.
-		if (stage === ThreadTraceStage.Frames) {
-			while (next < layout.depth && work < limit) {
-				this.markClosure(memory.readRamRecordWord(this.threads.frameAddress(layout, next++) + FrameField.Closure));
-				work += FRAME_CONTROL_BYTES >>> 2;
-			}
-			if (next >= layout.depth) { stage = ThreadTraceStage.Protected; next = 0; }
-		}
+		// No frame stage: a frame's function is the closure in its frame slot, which
+		// the Values stage marks with every other slot (C++ gc_heap.cpp).
 		if (stage === ThreadTraceStage.Protected) {
 			while (next < layout.protectedDepth && work < limit) {
 				const continuation = layout.protectedOffset + next++ * PROTECTED_CALL_BYTES;

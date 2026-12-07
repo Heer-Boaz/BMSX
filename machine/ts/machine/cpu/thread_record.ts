@@ -74,7 +74,7 @@ export class ThreadRecords {
 		const frame = this.frameAddress(layout, index);
 		if (id === BuiltinFunctionId.FrameHeader) {
 			const flags = memory.readRamRecordWord(frame + FrameField.Flags);
-			out.push(valueInteger(Closure.prototypeAddress(memory, memory.readRamRecordWord(frame + FrameField.Closure))));
+			out.push(valueInteger(Closure.prototypeAddress(memory, this.frameClosure(layout, frame))));
 			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Pc)));
 			// Derived as CallFrame.callSitePc (C++ thread_record.cpp).
 			const callerPc = index ? memory.readRamRecordWord(this.frameAddress(layout, index - 1) + FrameField.Pc) : 0;
@@ -93,10 +93,16 @@ export class ThreadRecords {
 			if (operand >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const slot = memory.readRamRecordWord(frame + FrameField.StackBase) + operand;
 			this.values.bindRam(memory, layout.offset, layout.capacity);
-			if (writing) this.values.set(slot, registers.get(base + 3));
+			if (writing) {
+				// A later activation's frame slot is not this frame's variable.
+				for (let later = index + 1; later < depth; ++later)
+					if (slot + 1 === memory.readRamRecordWord(this.frameAddress(layout, later) + FrameField.StackBase))
+						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				this.values.set(slot, registers.get(base + 3));
+			}
 			else out.push(this.values.get(slot));
 		} else {
-			const closure = memory.readRamRecordWord(frame + FrameField.Closure);
+			const closure = this.frameClosure(layout, frame);
 			if (operand >= Closure.captureCount(memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const cell = Closure.captureAddress(memory, closure, operand);
 			if (writing) Upvalue.store(heap, cell, registers.getTag(base + 3), registers.getPayload(base + 3));
@@ -138,6 +144,24 @@ export class ThreadRecords {
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
+	}
+	/** A frame's function: the closure in the slot below its window. */
+	public frameClosure(layout: ThreadLayout, frame: number): number {
+		return this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES);
+	}
+	/** A frame slot that is an open capture (C++ Thread::capturesFrameSlot). */
+	public capturesFrameSlot(address: number, argumentBase: number, frameSlot: number): boolean {
+		if (this.openSlotTop(address) < argumentBase) return false;
+		return this.hasOpenCapture(address, argumentBase - 1) || (frameSlot !== argumentBase - 1 && this.hasOpenCapture(address, frameSlot));
+	}
+	private hasOpenCapture(address: number, slot: number): boolean {
+		const memory = this.memory;
+		const word = (memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) + slot * THREAD_STACK_SLOT_BYTES;
+		for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
+			const open = memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF);
+			if (open <= word) return open === word;
+		}
+		return false;
 	}
 	public frameAddress(layout: ThreadLayout, index: number): number {
 		return layout.frameOffset + index * FRAME_CONTROL_BYTES;

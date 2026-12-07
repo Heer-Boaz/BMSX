@@ -210,9 +210,11 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	auto* rebind = sljit_emit_jump(c, SLJIT_JUMP);
 	sljit_set_label(materialized, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), offsetof(NativeCpuRunState, firstPendingFrame), SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
+	// The caller's function: the payload word of its frame slot (base - 1).
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::slotsOffset());
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
-		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::Closure));
+		SLJIT_MEM1(SLJIT_R1), static_cast<sljit_sw>(VALUE_LOW_WORD_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
 		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::StackBase));
 	sljit_set_label(rebind, sljit_emit_label(c));

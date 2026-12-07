@@ -44,6 +44,17 @@ struct Thread {
 	void bindFrameViews();
 	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
 	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
+	// One past the highest slot an open capture refers to; 0 without one.
+	u32 openSlotTop() const { return ThreadRecord::openSlotTop(memory, address); }
+	// A frame slot must not be an open capture: guest code could then store to
+	// it through the capture. The list is ordered from the highest slot down,
+	// so a call above every open capture decides on the head alone.
+	bool capturesFrameSlot(i32 argumentBase, i32 frameSlot) const {
+		if (openSlotTop() < static_cast<u32>(argumentBase)) [[likely]] return false;
+		return hasOpenCapture(static_cast<u32>(argumentBase) - 1u)
+			|| (frameSlot != argumentBase - 1 && hasOpenCapture(static_cast<u32>(frameSlot)));
+	}
+	bool hasOpenCapture(u32 slot) const;
 	i32 multres() const { return static_cast<i32>(read(ThreadField::Multres)); }
 	void setMultres(i32 top) { write(ThreadField::Multres, static_cast<u32>(top)); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
@@ -181,6 +192,7 @@ private:
 
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
+inline void CallFrame::setClosure(u32 closure) { thread->stack.set(static_cast<size_t>(stackBase()) - 1u, valueClosure(closure)); }
 inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
 
 // Inline with the call path (CPU::pushFrame); the record is written

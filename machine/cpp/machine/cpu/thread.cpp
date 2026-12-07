@@ -274,6 +274,16 @@ void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
 	}
 }
 
+bool Thread::hasOpenCapture(u32 slot) const {
+	auto& memory = heap.memory;
+	const u32 word = stack.slotAddress() + slot * sizeof(Value);
+	for (u32 cell = read(ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
+		const u32 open = memory.readRamRecordWord(cell + UPVALUE_REF);
+		if (open <= word) return open == word;
+	}
+	return false;
+}
+
 CallFrame* Thread::frameAtDepth(size_t depth) const {
 	auto* frame = firstFrame;
 	for (size_t index = 0; index < depth; ++index) frame = frame->next;

@@ -3,6 +3,7 @@
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/cpu/jit/sljit/closure_layout.h"
+#include "machine/cpu/thread.h"
 
 namespace bmsx {
 
@@ -100,6 +101,16 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	auto& slow = *sideExit(row.slow);
 	if (m_ir[m_current].groupEdge != 0) fault(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32,
 		NativeBlockAbi::credit, 0, SLJIT_IMM, slow.cycles), slow, m_cache.state());
+	{
+		// A CALL refuses a captured frame slot (CPU::pushFrame). Any open capture
+		// on the thread takes the semantic call, which compares the slots.
+		NativeBlockAbi::loadState(c, SLJIT_R2);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, frame));
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, thread));
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), SLJIT_OFFSETOF(Thread, nativeRecord));
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_MEM1(SLJIT_R2), int(ThreadField::OpenHead), SLJIT_IMM, 0),
+			slow, m_cache.state());
+	}
 	if (enter.call.supplied < 0) {
 		const int end = slow.operands.call.callee + 1 + enter.copied;
 		guardFrameTop(slow, enter.copied ? end : 0, enter.padded ? end : INT_MAX);

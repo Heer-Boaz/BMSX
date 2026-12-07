@@ -2,6 +2,7 @@ import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, captureCount, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
+import { valueClosure } from './value';
 
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
@@ -28,9 +29,12 @@ export const enum ProtectedCallKind {
 // an exception frame (C++ call_state.h; LuaJIT reads the CALL at PC-4).
 // A variadic activation's extras lie between VarargBase and the frame slot below its window:
 // their count is the distance (CallFrame.varargCount; C++ call_state.h).
-export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, Closure = 28, StackBase = 32, StackCapacity = 36 }
+// A frame's function is not a control word: it is the closure in the frame slot below its window
+// (CallFrame.closureAddress; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
+// is an open capture, so guest code cannot store to a live frame slot.
+export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 40;
+export const FRAME_CONTROL_BYTES = 36;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -104,14 +108,13 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(pc: number, completion: boolean, domain: ExecutionDomainId,
-		varargBase: number, closureAddress: number, base: number, capacity: number): void {
+		varargBase: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		const bank = frameBankWord(domain);
 		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
 		writeLE32(ram, offset + FrameField.Pc, pc);
 		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
-		writeLE32(ram, offset + FrameField.Closure, closureAddress);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
@@ -125,8 +128,9 @@ export class CallFrame {
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
 		memory.invalidateRamWrite(address, 4);
 	}
-	public get closureAddress(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Closure); }
-	public set closureAddress(address: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Closure, address); }
+	/** The frame slot directly below the bound window. */
+	public get closureAddress(): number { return this.registers.getPayload(-1); }
+	public set closureAddress(address: number) { this.thread.stackRegisters.set(this.stackBase - 1, valueClosure(address)); }
 	public get closure(): number { return this.closureAddress; }
 	public get captureCount(): number { return captureCount(this.controlMemory, this.closureAddress); }
 	public captureAddress(index: number): number {

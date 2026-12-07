@@ -47,6 +47,11 @@ struct ThreadStorageLayout {
 	ValueSpan slots(Memory& memory) const {
 		return {memory, offset(), valueCapacity};
 	}
+	// A frame's function: the closure in the slot below its window.
+	u32 frameClosure(const Memory& memory, u32 index) const {
+		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));
+		return valuePayload(*reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES));
+	}
 };
 
 namespace ThreadRecord {

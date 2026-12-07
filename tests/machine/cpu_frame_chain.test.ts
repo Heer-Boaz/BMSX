@@ -10,7 +10,7 @@ import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -210,7 +210,7 @@ test('reusing a frame view does not publish it before activation', () => {
 	for (let index = 0; index < 8; ++index) {
 		const frame = thread.acquireFrame();
 		thread.reserveFrame(thread.stackRegisters.capacity());
-		frame.initializeControl(0, false, -1, 0, 0, 0, 0);
+		frame.initializeControl(0, false, -1, 0, 0, 0);
 		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
 		thread.enterFrame(frame); frames.push(frame);
 		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
@@ -359,3 +359,30 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.stackCapacity, 8);
 	});
 }
+
+// A frame slot holds the activation's function. A capture open on it would let the callee store to
+// its own frame slot; a capture on any other register only aliases a value.
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
+for (const captured of [0, 1]) test(`CALL refuses a callee register that is an open capture (${backend}, capture R${captured})`, () => {
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeABC(text, 1, Bc.CALL, 0, 1, 1);
+	writeAJ(text, 2, Bc.JMP, 0, -1);
+	writeAD(text, 3, Bc.RET, 0, 1);
+	writeAJ(text, 4, Bc.JMP, 0, -1);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 3, maxStack: 8 },
+		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: captured, immutable: false }] },
+		{ firstWord: 4, wordCount: 1, maxStack: 8 },
+	], exceptionFunctionIndex: 2, closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
+	const { cpu } = createTestSystemCpu(image, backend), thread = cpu.rootThread;
+	cpu.runUntilDepth(0, 50);
+	if (captured === 0) {
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+		assert.equal(thread.frameDepth, 2);
+		assert.equal(thread.currentFrame!.functionAddress, image.symbols.functionAddresses[2], 'the fault handler runs, not the callee');
+	} else {
+		assert.equal(cpu.readLuaFaultReasonWord(), 0);
+		assert.equal(thread.frameDepth, 1, 'the call returned');
+	}
+});

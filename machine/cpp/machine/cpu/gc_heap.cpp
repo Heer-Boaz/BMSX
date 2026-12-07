@@ -80,7 +80,7 @@ constexpr u32 TABLE_MODE_PENDING = 4u << TRACE_CURSOR_BITS;
 // Only a retry reverses the hash scan; its cursor is saved by ordinary table tracing.
 constexpr u8 kEphemeronReverse = 5;
 constexpr u32 EPHEMERON_REVERSE = 1u << GC_GRAY_INDEX_BITS, EPHEMERON_MARKED = EPHEMERON_REVERSE << 1;
-enum class ThreadTraceStage : u32 { Frames, Protected, Values, Clear };
+enum class ThreadTraceStage : u32 { Protected, Values, Clear };
 }
 bool GcHeap::markValue(Value v, u32 queue) {
 	switch (valueTag(v)) {
@@ -319,13 +319,10 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 	bool complete = false;
 	// Rebind logical indices every time. The frame and value allocations can
 	// move between grants, but neither a span nor a frame pointer is saved.
-	if (stage == ThreadTraceStage::Frames) {
-		while (next < depth && work < limit) {
-			markClosure(memory.readRamRecordWord(layout.frameAddress(next++) + static_cast<u32>(FrameField::Closure)));
-			work += FRAME_CONTROL_BYTES / sizeof(u32);
-		}
-		if (next >= depth) { stage = ThreadTraceStage::Protected; next = 0u; }
-	}
+	// No frame stage: a frame's function is the closure in its frame slot,
+	// which the Values stage marks with every other slot (LuaJIT's two-slot
+	// layout likewise marks no function from its frame walk, lj_gc.c
+	// gc_traverse_frames).
 	if (stage == ThreadTraceStage::Protected) {
 		const u32 depth = ThreadRecord::count(memory, address, ThreadField::ProtectedDepth);
 		while (next < depth && work < limit) {

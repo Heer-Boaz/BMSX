@@ -167,6 +167,38 @@ void capturedSlotSurvivesOpenTop(int top) {
 	require(values.size() == 1 && valueIsTable(values.get(0)), "closing the capture retains its value after the source frame returns");
 }
 
+// A frame slot holds the activation's function. A capture open on it would let
+// the callee store to its own frame slot; a capture on any other register only
+// aliases a value.
+void capturedCalleeRegister(bool interpreted, int captured) {
+	test::Blua32TestImage image;
+	image.text.resize(5 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 1, Bc::CALL, 0, 1, 1);
+	writeAJ(image.text, 2, Bc::JMP, 0, -1);
+	writeAD(image.text, 3, Bc::RET, 0, 1);
+	writeAJ(image.text, 4, Bc::JMP, 0, -1);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8},
+		{.firstWord = 3, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, captured}}},
+		{.firstWord = 4, .wordCount = 1, .maxStack = 8}};
+	image.exceptionFunctionIndex = 2;
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	cpu.runUntilDepth(0, 50);
+	auto* thread = cpu.activeThread();
+	if (captured == 0) {
+		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && thread->frameDepth() == 2
+			&& thread->currentFrame->functionAddress() == rom.functionAddresses[2],
+			"CALL refuses a callee register that is an open capture");
+	} else {
+		require(cpu.readLuaFaultReasonWord() == 0u && thread->frameDepth() == 1,
+			"a capture above the callee register does not stop the call");
+	}
+}
+
 void privatePhysicalStack() {
 	test::Blua32TestImage image;
 	image.text.resize(3 * INSTRUCTION_BYTES);
@@ -223,6 +255,7 @@ int main() {
 		slidingFixedCall(false);
 		formalReservationRoots(true); formalReservationRoots(false);
 		privatePhysicalStack();
+		for (bool interpreted : {true, false}) for (int captured : {0, 1}) capturedCalleeRegister(interpreted, captured);
 		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);
 		std::cout << "shared stack tests passed\n";

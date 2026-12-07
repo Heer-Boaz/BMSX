@@ -436,7 +436,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
 				replaced = true;
-				const u32 function = ClosureRecord::prototype(memory, memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Closure)));
+				const u32 function = ClosureRecord::prototype(memory, storage.frameClosure(memory, i));
 				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
 				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
 				const auto* next = image.romFunctions.find(function);
@@ -1003,7 +1003,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 				if (!prefix) continue;
 				const auto domain = frameExecutionBank(cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags)));
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
-				const u32 function = ClosureRecord::prototype(cpu.m_memory, cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Closure)));
+				const u32 function = ClosureRecord::prototype(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
 				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
 					v->retainedOpenSlots = std::max(v->retainedOpenSlots, prefix);
 			}
@@ -2826,13 +2826,13 @@ void CPU::writeFrameExecution(
 	if (frame.functionAddress() == functionAddress) {
 	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
 		&& functionRecord.upvalueCount == 0u) {
-		frame.writeControl(FrameField::Closure, staticClosureForRecord(prototype));
+		frame.setClosure(staticClosureForRecord(prototype));
 	} else {
 		const u32 count = frame.captureCount();
 		u32 replacement = allocateClosure(prototype, count, false);
 		for (u32 index = 0; index < count; ++index)
 			ClosureRecord::setCaptureAddress(m_memory, replacement, index, frame.captureAddress(index));
-		frame.writeControl(FrameField::Closure, replacement);
+		frame.setClosure(replacement);
 	}
 	frame.executionImage = functionRecord.image;
 	frame.saveExecutionBank(executionDomainId);
@@ -2898,6 +2898,13 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
+	// A capture still open on the callee register (or on a variadic window's
+	// frame slot) could store to a live frame slot, so such a CALL is refused.
+	// Both compilers call through a temporary above every live local. LuaJIT
+	// has no check: its frame slots are safe only because its own compiler
+	// emits every instruction.
+	if (sharedStack && m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
+		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
@@ -2907,7 +2914,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 		code->firstPc,
 		frameBankWord(image->executionDomainId),
 		placement.varargBase,
-		closure, placement.stackBase, static_cast<int>(placement.capacity),
+		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
 	if (placement.relocatesFormals || !sharedStack)
@@ -2943,7 +2950,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 		code->firstPc,
 		frameBankWord(image->executionDomainId) | flags,
 		placement.varargBase,
-		closure, placement.stackBase, static_cast<int>(placement.capacity),
+		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), valueClosure(closure));
