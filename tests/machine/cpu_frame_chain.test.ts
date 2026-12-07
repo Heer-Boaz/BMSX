@@ -386,3 +386,25 @@ for (const captured of [0, 1]) test(`CALL refuses a callee register that is an o
 		assert.equal(thread.frameDepth, 1, 'the call returned');
 	}
 });
+
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
+test(`a live frame slot links to its caller and is the plain function again after the call (${backend})`, () => {
+	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeABC(text, 1, Bc.CALL, 0, 1, 1);
+	writeAJ(text, 2, Bc.JMP, 0, -1);
+	writeAD(text, 3, Bc.RET, 0, 1);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 3, maxStack: 8 }, { firstWord: 3, wordCount: 1, maxStack: 2 },
+	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
+	const { cpu } = createTestSystemCpu(image, backend), thread = cpu.rootThread;
+	while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
+	const caller = thread.firstFrame!, callee = thread.currentFrame!;
+	assert.equal(callee.stackBase, caller.stackBase + 1, 'the frame slot is the callee register');
+	assert.equal(callee.callerResumeIndex, 2, 'the link is the word after the CALL');
+	const during = cpu.readFrameRegister(0, 0);
+	assert.equal(valueTag(during), ValueTag.Closure);
+	assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+	assert.equal(caller.registers.getTag(0), ValueTag.Closure, 'no link remains in the register');
+	assert.equal(caller.registers.get(0), during, 'a host reader saw the same function during the call');
+});

@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -1423,7 +1423,8 @@ export class CPU implements MappedPageInvalidator {
 		const slot = this.readThreadFrameWord(address, frameIndex, FrameField.StackBase) + registerIndex;
 		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
 		const at = block + slot * VALUE_SLOT_BYTES;
-		return valueFromTag(this.memory.readRamRecordWord(at + 4), this.memory.readRamRecordWord(at));
+		// A live frame slot reads as its function, without the link.
+		return valueFromTag(this.memory.readRamRecordWord(at + 4) & FRAME_SLOT_TAG_MASK, this.memory.readRamRecordWord(at));
 	}
 	/** A frame's function: the closure in the slot below its window. */
 	public readThreadFrameClosure(address: number, index: number): number {
@@ -2110,7 +2111,9 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFrameRegister(frameIndex: number, registerIndex: number): Value {
-		return this.activeThread.frameAtDepth(frameIndex).registers.get(registerIndex);
+		// A live frame slot reads as its function, without the link.
+		const registers = this.activeThread.frameAtDepth(frameIndex).registers;
+		return valueFromTag(registers.getTag(registerIndex) & FRAME_SLOT_TAG_MASK, registers.getPayload(registerIndex));
 	}
 
 	public getFrameUpvalueCount(frameIndex: number): number {
@@ -3251,8 +3254,13 @@ export class CPU implements MappedPageInvalidator {
 			frame.registers.clear(numParams - copied, copied);
 			for (let i = 0; i < extras; ++i) thread.stackRegisters.set(varargBase + i, args[numParams + i]);
 		}
-		thread.stackRegisters.set(argumentBase - 1, valueClosure(closure));
-		if (vararg) thread.stackRegisters.set(stackBase - 1, valueClosure(closure));
+		// The link belongs to the slot below the window: the running frame's published
+		// resume position inside its function. Below a variadic window's arguments the
+		// callee register holds the plain closure.
+		const caller = thread.currentFrame;
+		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
+		thread.stackRegisters.setEncoded(stackBase - 1, ((resume << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, closure);
+		if (vararg) thread.stackRegisters.set(argumentBase - 1, valueClosure(closure));
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
 		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);

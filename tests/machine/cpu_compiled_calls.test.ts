@@ -285,7 +285,7 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		assert.equal(thread.stackRegisters.getTag(first), ValueTag.Nil, 'moved fixed parameters do not retain duplicate roots');
 		assert.equal(thread.stackRegisters.get(first + 1), valueInteger(72));
 		assert.equal(thread.stackRegisters.get(first + 2), valueInteger(73));
-		assert.equal(thread.stackRegisters.get(first + 3), thread.frameAtDepth(0).registers.get(7), 'the slot below a variadic window names its function');
+		assert.equal(callee.closureAddress, thread.frameAtDepth(0).registers.getPayload(7), 'the slot below a variadic window names its function');
 		callee.registers.setInteger(0, 99);
 		assert.equal(thread.stackRegisters.get(first + 2), valueInteger(73), 'working parameter writes cannot alter saved extras');
 	}

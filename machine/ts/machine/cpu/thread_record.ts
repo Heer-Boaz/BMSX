@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -14,7 +14,7 @@ import type { LuaHeap } from './lua_heap';
 import * as Closure from './closure';
 import * as Upvalue from './upvalue';
 import { LuaExecutionError } from './errors';
-import { ValueTag, valueBool, valueInteger } from './value';
+import { ValueTag, valueBool, valueFromTag, valueInteger } from './value';
 import { integerOperand } from './value_arithmetic';
 
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
@@ -100,7 +100,8 @@ export class ThreadRecords {
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				this.values.set(slot, registers.get(base + 3));
 			}
-			else out.push(this.values.get(slot));
+			// A live frame slot reads as its function, without the link.
+			else out.push(valueFromTag(this.values.getTag(slot) & FRAME_SLOT_TAG_MASK, this.values.getPayload(slot)));
 		} else {
 			const closure = this.frameClosure(layout, frame);
 			if (operand >= Closure.captureCount(memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);

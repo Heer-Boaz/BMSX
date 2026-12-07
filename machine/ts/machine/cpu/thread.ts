@@ -1,7 +1,7 @@
 import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, FrameField, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, FrameField, FRAME_CONTROL_BYTES, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
@@ -266,6 +266,9 @@ export class Thread {
 	 * no meaning and need not be updated or cleared. */
 	public leaveFrame(): void {
 		const frame = this.currentFrame!;
+		// The frame slot becomes the plain closure again. A result already placed on it has no link bits.
+		const slot = frame.stackBase - 1, linked = this.stackRegisters.getTag(slot);
+		if (linked >>> FRAME_LINK_SHIFT !== 0) this.stackRegisters.setEncoded(slot, linked & FRAME_SLOT_TAG_MASK, this.stackRegisters.getPayload(slot));
 		this.currentFrame = frame.previous;
 		this.stackTop = this.currentFrame === null ? 0 : this.currentFrame.stackBase + this.currentFrame.stackCapacity;
 		this.publishDepth(this.frameDepth - 1);

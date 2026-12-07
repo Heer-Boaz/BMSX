@@ -35,6 +35,11 @@ struct Thread {
 	void closeFrameUpvalues(u32 firstFrame);
 	void leaveFrame() {
 		auto* frame = currentFrame;
+		// The frame slot becomes the plain closure again. A result already
+		// placed on it has no link bits.
+		const size_t slot = static_cast<size_t>(frame->stackBase()) - 1u;
+		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u)
+			stack.set(slot, valueFromTag(valueTag(linked), valuePayload(linked)));
 		currentFrame = frame->previous;
 		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
 		// Inactive pointers are not roots; active paths establish them before use.
@@ -192,7 +197,9 @@ private:
 
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
-inline void CallFrame::setClosure(u32 closure) { thread->stack.set(static_cast<size_t>(stackBase()) - 1u, valueClosure(closure)); }
+inline void CallFrame::setClosure(u32 closure) {
+	thread->stack.set(static_cast<size_t>(stackBase()) - 1u, frameSlotValue(closure, callerResumeIndex()));
+}
 inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
 
 // Inline with the call path (CPU::pushFrame); the record is written

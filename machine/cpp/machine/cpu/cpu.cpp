@@ -2747,7 +2747,8 @@ int CPU::getFrameRegisterCount(int frameIndex) const {
 
 Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
 	const CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
-	return frame.registers.get(static_cast<size_t>(registerIndex));
+	// A live frame slot reads as its function, without the link.
+	return valueFromTag(frame.registers.tag(static_cast<size_t>(registerIndex)), frame.registers.payload(static_cast<size_t>(registerIndex)));
 }
 
 int CPU::getFrameUpvalueCount(int frameIndex) const {
@@ -2889,6 +2890,15 @@ BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(u32 clos
 	return {image, &romCode(*image, image->romFunctions.closureVersion(prototype))};
 }
 
+// The running frame's published resume position inside its function: the link
+// of the activation being entered above it. 0 for a thread's first frame.
+u32 CPU::callerResumeIndex() {
+	CallFrame* caller = m_activeThread->currentFrame;
+	if (!caller) return 0u;
+	const PreparedCode& code = caller->code ? *caller->code : codeForFrame(*caller);
+	return code.index(caller->readControl(FrameField::Pc));
+}
+
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount) {
 	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
@@ -2907,7 +2917,10 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
-	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
+	// The link belongs to the slot below the window. Below a variadic
+	// window's arguments the callee register holds the plain closure.
+	m_activeThread->stack.set(placement.frameSlot(), frameSlotValue(closure, callerResumeIndex()));
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
@@ -2925,7 +2938,6 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 			m_activeThread->stack.clear(placement.argumentBase, copied);
 		else
 			m_activeThread->stack.copyFrom(caller.thread->stack, placement.varargBase, callerArgBase + placement.top(), placement.varargCount);
-		m_activeThread->stack.set(placement.frameSlot(), valueClosure(closure));
 	}
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
@@ -2953,7 +2965,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), valueClosure(closure));
+	m_activeThread->stack.set(placement.frameSlot(), frameSlotValue(closure, callerResumeIndex()));
 	frame->setReceiver(result);
 	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;

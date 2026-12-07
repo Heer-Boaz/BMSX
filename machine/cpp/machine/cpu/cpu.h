@@ -455,6 +455,7 @@ private:
 	bool retargetsHaltedFrame(const Thread& thread, int depth) const {
 		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
 	}
+	u32 callerResumeIndex();
 	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

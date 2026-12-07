@@ -59,6 +59,19 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // frame slot.
 enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 };
 constexpr u32 FRAME_CONTROL_BYTES = 36;
+// A live frame slot is its function's closure Value with a link in the header
+// bits above the tag byte: three type bits (all zero until the special
+// activations become link types) and the caller's resume position as a word
+// index inside the caller's function (LuaJIT keeps the caller's PC in the
+// frame slot, lj_frame.h frame_pc; an index because a guest code address
+// does not fit beside the tag). Leaving the frame turns the slot back into
+// the plain closure before a result can be placed on it.
+constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_INDEX_SHIFT = 11u;
+constexpr u32 FRAME_LINK_INDEX_LIMIT = 1u << (32u - FRAME_LINK_INDEX_SHIFT);
+constexpr Value frameSlotValue(u32 closure, u32 resumeIndex) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+}
+constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
 constexpr i32 frameVarargCount(i32 stackBase, i32 varargBase) { return std::max(stackBase - 1 - varargBase, 0); }
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
@@ -190,6 +203,8 @@ struct CallFrame {
 	// The frame slot directly below the bound window.
 	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
 	inline void setClosure(u32 closure);
+	// The caller's resume position, from this frame's link.
+	u32 callerResumeIndex() const { return frameLinkIndex(registers.slots()[-1]); }
 	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
 	u32 captureAddress(u32 index) const {
 		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(closureAddress(), index));

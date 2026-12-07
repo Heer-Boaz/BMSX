@@ -53,15 +53,16 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 	state.registerTop = exit->top.resolve(state.registerTop);
 }
 
-void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc) const noexcept {
+void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, u32 callerResumeIndex) const noexcept {
 	const auto base = frame.pendingNativeStackBase;
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
 	const FrameEntryControl entry{pc, frameBank,
 		varargBase,
 		base, static_cast<i32>(frame.registers.size())};
-	// An inlined call never stored its callee: the frame slot names it now.
-	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, valueClosure(closure));
+	// An inlined call never stored its callee: the frame slot names it now,
+	// with the link to its caller's resume position.
+	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, frameSlotValue(closure, callerResumeIndex));
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
 
@@ -80,11 +81,13 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	thread.setAdmittedMultres(state.registerTop);
 	parent.nativeContinuationCell = firstCall.continuationCell;
 	parent.nativeContinuationPc = firstCall.nextPc;
+	u32 callerResumeIndex = parent.code->index(firstCall.nextPc);
 	for (;;) {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
-		writePendingFrame(*callee, resume);
+		writePendingFrame(*callee, resume, callerResumeIndex);
+		if (!current) callerResumeIndex = callee->code->index(resume);
 		callee->pendingNativeCall = nullptr;
 		callee->nativeContinuationPc = resume;
 		callee->nativeContinuationCell = current ? decltype(callee->nativeContinuationCell){} : nextCall->continuationCell;

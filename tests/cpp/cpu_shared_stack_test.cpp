@@ -199,6 +199,31 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 	}
 }
 
+void frameSlotLink(bool interpreted) {
+	test::Blua32TestImage image;
+	image.text.resize(4 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 1, Bc::CALL, 0, 1, 1);
+	writeAJ(image.text, 2, Bc::JMP, 0, -1);
+	writeAD(image.text, 3, Bc::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1, .maxStack = 2}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	auto* thread = cpu.activeThread();
+	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
+	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
+	require(callee->stackBase() == caller->stackBase() + 1 && callee->callerResumeIndex() == 2u,
+		"the callee register is the frame slot and links to the word after the CALL");
+	const Value during = cpu.readFrameRegister(0, 0);
+	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
+	cpu.runUntilDepth(1, 100);
+	require(thread->frameDepth() == 1 && caller->registers.get(0) == during, "the register holds the plain function again after the call");
+}
+
 void privatePhysicalStack() {
 	test::Blua32TestImage image;
 	image.text.resize(3 * INSTRUCTION_BYTES);
@@ -255,6 +280,7 @@ int main() {
 		slidingFixedCall(false);
 		formalReservationRoots(true); formalReservationRoots(false);
 		privatePhysicalStack();
+		frameSlotLink(true); frameSlotLink(false);
 		for (bool interpreted : {true, false}) for (int captured : {0, 1}) capturedCalleeRegister(interpreted, captured);
 		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);

@@ -2,7 +2,6 @@ import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, captureCount, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
-import { valueClosure } from './value';
 
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
@@ -35,6 +34,11 @@ export const enum ProtectedCallKind {
 export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 36;
+// A live frame slot is its function's closure with a link in the tag word above the tag byte: three
+// type bits (zero for now) and the caller's resume position as a word index in the caller's function
+// (C++ call_state.h). A Value number cannot carry these bits: host readers of a suspended frame's
+// registers mask the tag word (FRAME_SLOT_TAG_MASK).
+export const FRAME_LINK_SHIFT = 8, FRAME_LINK_INDEX_SHIFT = 11, FRAME_SLOT_TAG_MASK = 0xff;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -130,7 +134,9 @@ export class CallFrame {
 	}
 	/** The frame slot directly below the bound window. */
 	public get closureAddress(): number { return this.registers.getPayload(-1); }
-	public set closureAddress(address: number) { this.thread.stackRegisters.set(this.stackBase - 1, valueClosure(address)); }
+	public set closureAddress(address: number) { this.thread.stackRegisters.setEncoded(this.stackBase - 1, this.registers.getTag(-1), address); }
+	/** The caller's resume position, from this frame's link. */
+	public get callerResumeIndex(): number { return this.registers.getTag(-1) >>> FRAME_LINK_INDEX_SHIFT; }
 	public get closure(): number { return this.closureAddress; }
 	public get captureCount(): number { return captureCount(this.controlMemory, this.closureAddress); }
 	public captureAddress(index: number): number {

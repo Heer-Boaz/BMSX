@@ -536,3 +536,45 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 `test:hot-resume`; `tsc -p machine/ts`, `-p ide`. The cartridge and
 replay suites caught a dropped state load in the inline guard that the
 C++ unit sets did not exercise: they are required for native-tier edits.
+
+## Progress: stage B2 step 2b-i, the link is written (2026-12-07, C++ + TS)
+
+A live frame slot now carries its link: header = `(resume index << 11) |
+(type << 8) | Closure`, type 0 for every frame until B3. The index is the
+running frame's published `Pc` inside its function at the moment the next
+activation is entered (`CPU::callerResumeIndex`, TS `pushFrame`); 0 for a
+thread's first frame. A variadic frame's link is on the slot below its
+window; the callee register below its arguments holds the plain closure.
+
+- Leaving a frame turns its slot back into the plain closure
+  (`Thread::leaveFrame`: only when link bits are still there, so a result
+  already placed on the slot is kept). The native return helper and the
+  emitted return gate store the plain header before they copy results;
+  every decline to the semantic return lies before that store.
+- Publishing pending native frames writes each frame's link from its
+  parent's resume position (`NativeCpuRunState::publishActivation`).
+- Host readers of a suspended frame's registers return the function
+  without the link (`readFrameRegister`, `GetFrameRegister`, TS
+  `readThreadRegister`); the TS collector masks the tag word, because a
+  TS `Value` number cannot carry header bits above the tag.
+- The record's `Pc` is still the reader's source. A temporary probe at
+  every interpreter and native-helper return and unwind compared the link
+  with the caller's record `Pc`: no deviation and no index out of range
+  in the three C++ sets (the probe fired 1816 times in one test binary
+  when its comparison was inverted). Not probed: the emitted return gate,
+  and writes to a suspended frame's `Pc` after its child was entered
+  (`writeFrameExecution` on a lower frame, image replacement); 2b-ii
+  must route those through the link.
+
+Tests added: TS `cpu_frame_chain` and C++ `cpu_shared_stack_test`
+`frameSlotLink` (link value, host read during the call, plain function
+after a zero-result return). Tests changed: the rewritten-CALL-word tests
+read the function from its source register, not from the live slot.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (the three actor tests), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`.
+
+Next (2b-ii): a thread word for the running frame's position; readers of
+a suspended frame's position use the child's link; `FrameField::Pc` goes.

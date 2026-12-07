@@ -73,6 +73,12 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 
 	// Place the return once even if the caller's next instruction needs
 	// scalar dispatch. The admitted stack needs no growth or bus access.
+	if (!pending) {
+		// A published frame slot becomes the plain closure before a result
+		// can be placed on it (Thread::leaveFrame).
+		const size_t slot = static_cast<size_t>(state.stackBase) - 1u;
+		thread.stack.setAdmitted(slot, valueClosure(thread.stack.admittedPayload(slot)));
+	}
 	caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
 	if (pending) {
 		if (run->firstPendingFrame == &leaving) run->firstPendingFrame = nullptr;

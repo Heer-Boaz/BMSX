@@ -12,7 +12,7 @@ import {
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
-import { FRAME_CONTROL_BYTES, FrameField, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_SLOT_TAG_MASK, FrameField, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
@@ -370,7 +370,8 @@ export class GcHeap {
 				const stop = Math.min(liveTop, next + Math.max(1, ((limit - work) / 3) | 0));
 				const words = ceilDiv4(stop * THREAD_STACK_SLOT_BYTES) - ceilDiv4(next * THREAD_STACK_SLOT_BYTES);
 				for (; next < stop; ++next)
-					this.markValue(valueFromTag(ram[slots + 2 * next + 1], ram[slots + 2 * next]));
+					// A live frame slot carries a link above its tag byte (call_state.ts).
+					this.markValue(valueFromTag(ram[slots + 2 * next + 1] & FRAME_SLOT_TAG_MASK, ram[slots + 2 * next]));
 				work += words + strings.takeMarkWork();
 			}
 			if (next >= liveTop) {

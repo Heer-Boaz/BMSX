@@ -69,6 +69,13 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, registerCapacity)), semanticReturn);
 
+	// A published frame slot becomes the plain closure before a result can
+	// be placed on it (Thread::leaveFrame). Every decline to the semantic
+	// return lies before this store.
+	if constexpr (physical)
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots),
+			static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)), SLJIT_IMM, static_cast<sljit_sw>(ValueTag::Closure));
+
 	// BC_RET copies forward. A shared callee starts above the CALL slot;
 	// a detached callee starts above the receiving frame's entire window.
 	// One 8-byte Value per slot: two word moves at index * 8.
