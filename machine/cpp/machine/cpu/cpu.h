@@ -399,7 +399,9 @@ private:
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
-	void resumeFrameBank();
+	void resumeFrameBank() {
+		if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
+	}
 	// A return within one execution domain keeps the latched image: one
 	// compare, like every other LuaJIT return that never leaves its VM.
 	void resumeFrameBank(CallFrame& frame) {
@@ -453,6 +455,7 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
+	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int requested);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
 	template<class Values> void writeReturnValues(CallFrame& frame, CallResultPlacement, const Values& values, Value root = valueNil());

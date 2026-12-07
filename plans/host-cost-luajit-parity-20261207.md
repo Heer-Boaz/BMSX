@@ -36,6 +36,28 @@ for save states: a state may be captured at a safe boundary instead.
      change, and a same-domain return is one inline compare
      (`resumeFrameBank` / `switchFrameBank`). actor_update_calls
      22.09 M -> 20.56 M ARM instructions (cumulative -11.1%);
+   - done (2c-1): the call/return path is straight-line code. Per-
+     instruction ARM counts showed the 13 control-word stores were not the
+     cost; the structure was: a FrameEntryControl marshalled through the
+     stack into out-of-line initializeControl, and out-of-line
+     acquireFrame/reserveFrame/Thread::write/publishDepth/leaveFrame/
+     resumeFrameBank/hasControlFlag. Now inline with cold slow paths
+     (bindNextFrame, growFrameStorage); a frame field read is one load off
+     the bound control pointer (LuaJIT reads frame slots off BASE) instead
+     of the four-instruction RAM-port path; RET takes LuaJIT BC_RET's shape:
+     one Flags read, the root test is the missing caller node, results are
+     copied inline, and protected/completion/thread-root/operator receivers
+     leave for executeSpecialReturn. Protected is a frame-type bit
+     (FRAME_PROTECTED, LuaJIT FRAME_PCALL): the word is written only for a
+     protected target, and RET, the JIT return runtime and the sljit return
+     gate test one Flags mask. LT/LE compare integers inline and leave for
+     strings (BC_ISLT/vmeta_comp). The structural inlining is C++ host code
+     generation; the Protected contract changed in TS and C++.
+     actor_update_calls 20.56 M -> 17.89 M ARM instructions (cumulative
+     -22.7%), field_loop 663.5 k -> 643.0 k; checksums and guest cycles
+     unchanged. The harness's Ubuntu cross gcc enables
+     -fstack-protector-strong by default (the Mini's Debian gcc-10 does not),
+     so canary checks in pushFrame/executeReturn are harness-only cost;
    - frame state: guest RAM already owns it (13-word FrameField control
      record per frame; host CallFrame nodes are views). The cost is writing
      13 words plus thread depth and stack top per call. LuaJIT writes one

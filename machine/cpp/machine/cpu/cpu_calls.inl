@@ -35,15 +35,41 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
+// LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the
+// ordinary Lua-to-Lua return inline (copy results, restore BASE) and leaves
+// for vmeta/C frames on the frame-type bits. Same shape here: one Flags read,
+// the root test is the missing caller node, and only protected, completion,
+// thread-root and operator receivers leave this path.
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.readWindow(FrameField::Top) - a, 0) : produced;
+	const u32 flags = frame.readControl(FrameField::Flags);
+	CallFrame* caller = frame.previous;
+	if ((flags & FRAME_SPECIAL_RETURN) != 0u || !caller) return executeSpecialReturn(frame, a, count, flags);
+	const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
+		frame.readWindow(FrameField::ReturnCount), flags);
+	if (result.isOperator()) return executeSpecialReturn(frame, a, count, flags);
+	const auto placement = ValuePlacement::fit(count, result.selected(count));
+	const int placed = placement.count();
+	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	if (placed > 0) {
+		ValueSpan& registers = result.base + placed > caller->stackCapacity()
+			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
+		registers.copyFrom(frame.registers, result.base, a, placement.copied, placement.padded);
+	}
+	caller->placeResultTop(result, placed);
+	m_activeThread->leaveFrame();
+	resumeFrameBank(*caller);
+	return true;
+}
+
+BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};
-	const u32 continuation = frame.readControl(FrameField::Protected);
-	if (static_cast<i32>(continuation) >= 0) {
-		const u32 flags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);
-		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
+	if ((flags & FRAME_PROTECTED) != 0u) {
+		const u32 continuation = frame.readControl(FrameField::Protected);
+		const u32 protectedFlags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);
+		const auto kind = static_cast<ProtectedCallKind>(protectedFlags & PROTECTED_CALL_KIND_MASK);
 		if (kind >= ProtectedCallKind::XPCallHandler) {
 			const bool first = kind == ProtectedCallKind::XPCallHandler && count;
 			admitResults(first ? 1 : 0);
@@ -55,7 +81,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 			return false;
 		}
 		const auto result = m_activeThread->protectedResult(continuation);
-		if ((flags & PROTECTED_CALL_PARENT) != 0u && result.implicit()) {
+		if ((protectedFlags & PROTECTED_CALL_PARENT) != 0u && result.implicit()) {
 			m_activeThread->leaveFrame();
 			resumeFrameBank();
 			finishImplicitProtectedHandler(continuation, true);
@@ -69,7 +95,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		resumeFrameBank(); finishConcatReturns();
 		return false;
 	}
-	if (frame.hasControlFlag(FRAME_COMPLETION)) {
+	if ((flags & FRAME_COMPLETION) != 0u) {
 		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
@@ -78,8 +104,8 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		resumeFrameBank();
 		return false;
 	}
-	const bool root = m_activeThread->frameDepth() == 1;
-	const u32 resumer = root ? m_activeThread->resumer() : 0u;
+	CallFrame* caller = frame.previous;
+	const u32 resumer = caller ? 0u : m_activeThread->resumer();
 	if (resumer != 0u) {
 		Thread* thread = m_activeThread;
 		const CallResultPlacement result{0, ThreadRecord::read(m_memory, resumer, ThreadField::ReturnCount)};
@@ -92,18 +118,17 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		return false;
 	}
 	bool concat = false;
-	if (root) {
+	if (!caller) {
 		admitResults(count);
 		m_completionValues.reserveCapacity(count);
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
 	} else {
-		CallFrame& caller = *frame.previous;
 		const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
-			frame.readWindow(FrameField::ReturnCount), frame.readControl(FrameField::Flags));
+			frame.readWindow(FrameField::ReturnCount), flags);
 		concat = result.isConcat();
 		admitResults(std::min(count, result.selected(count)));
-		writeReturnValuesFromRegisters(caller, result, frame, a, count);
+		writeReturnValuesFromRegisters(*caller, result, frame, a, count);
 	}
 	m_activeThread->leaveFrame();
 	resumeFrameBank();

@@ -24,12 +24,11 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		flags = leaving.readAdmittedControl(FrameField::Flags);
 		if (!caller || caller->executionImage != leaving.executionImage
 			|| (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank
-			|| static_cast<i32>(leaving.readAdmittedControl(FrameField::Protected)) >= 0
-			|| (flags & FRAME_COMPLETION) != 0) {
+			|| (flags & FRAME_SPECIAL_RETURN) != 0) {
 			BMSX_TRACE_ONLY(run->returnCheck = !caller ? NativeReturnCheck::NoCaller :
 				caller->executionImage != leaving.executionImage ? NativeReturnCheck::Image :
 				(caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank ? NativeReturnCheck::Bank :
-				static_cast<i32>(leaving.readAdmittedControl(FrameField::Protected)) >= 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
+				(flags & FRAME_PROTECTED) != 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
 			return nullptr;
 		}
 	}

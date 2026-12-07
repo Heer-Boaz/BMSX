@@ -49,6 +49,13 @@ constexpr u32 FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 // The activation was entered by an implicit invocation (metamethod, operator,
 // protected handler): its results go to a fixed receiving slot.
 constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
+// The activation is the target of a protected call; FrameField::Protected
+// names its continuation and is written only for such a frame. Like LuaJIT's
+// FRAME_PCALL type bits in the frame link (lj_frame.h), a return tests the
+// flags word it reads anyway instead of loading a sentinel on every return.
+constexpr u32 FRAME_PROTECTED = 1u << 6;
+// Frames whose RET leaves the ordinary caller-receives-results path.
+constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED;
 constexpr u32 frameBankWord(ExecutionDomainId domain) {
 	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
 }
@@ -120,7 +127,6 @@ struct FrameEntryControl {
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::Function, function);
 		write(FrameField::CallSite, callSite);
-		write(FrameField::Protected, static_cast<u32>(-1));
 		write(FrameField::Flags, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u));
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
@@ -142,8 +148,10 @@ struct CallFrame {
 	u32 controlOffset = 0;
 	u8* nativeControl = nullptr;
 	void bindControl(Memory& memory, u32 offset);
+	// A live frame's view is bound to its control words (Thread::bindFrameControl),
+	// so a field read is one load, as LuaJIT reads its frame slots off BASE.
 	u32 readControl(FrameField field) const {
-		return controlMemory->readRamRecordWord(controlOffset + static_cast<u32>(field));
+		return readLE32(nativeControl + static_cast<u32>(field));
 	}
 	i32 readWindow(FrameField field) const {
 		return static_cast<i32>(readControl(field));
@@ -180,6 +188,10 @@ struct CallFrame {
 		writeControl(FrameField::Flags, (readControl(FrameField::Flags) & ~FRAME_BANK_MASK) | frameBankWord(domain));
 	}
 	void initializeControl(const FrameEntryControl& entry);
+	void enterProtected(u32 continuation) {
+		writeControl(FrameField::Protected, continuation);
+		addControlFlags(FRAME_PROTECTED);
+	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Only used inside a grant that already admitted the linear frame/stack
 	// backing and recorded those ranges for history.
@@ -199,7 +211,7 @@ struct CallFrame {
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
 	i32 stackCapacity() const { return readWindow(FrameField::StackCapacity); }
 	void growRegisterWindow(i32 capacity);
-	bool hasControlFlag(u32 mask) const;
+	bool hasControlFlag(u32 mask) const { return (readControl(FrameField::Flags) & mask) != 0; }
 	void addControlFlags(u32 flags);
 	Blua32ExecutionImage* executionImage = nullptr;
 	// Prepared code of the frame's function; null until the interpreter binds it.

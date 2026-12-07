@@ -49,6 +49,9 @@ const FRAME_BANK_SECOND = 1 << 4;
 const FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 // The activation was entered by an implicit invocation (C++ FRAME_IMPLICIT_RESULT).
 const FRAME_IMPLICIT_RESULT = 1 << 5;
+// The activation is a protected call's target; FrameField.Protected is written
+// only for such a frame (C++ FRAME_PROTECTED, LuaJIT FRAME_PCALL).
+const FRAME_PROTECTED = 1 << 6;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
@@ -94,7 +97,6 @@ export class CallFrame {
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		writeLE32(ram, offset + FrameField.Function, fn);
 		writeLE32(ram, offset + FrameField.CallSite, callSite);
-		writeLE32(ram, offset + FrameField.Protected, -1);
 		const bank = frameBankWord(domain);
 		const placement = (returnCount & CALL_RESULT_IMPLICIT) !== 0 ? FRAME_IMPLICIT_RESULT : 0;
 		writeLE32(ram, offset + FrameField.Flags, bank | placement | (completion ? FRAME_COMPLETION : 0));
@@ -156,8 +158,15 @@ export class CallFrame {
 	public set functionAddress(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Function, word); }
 	public get callSitePc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.CallSite); }
 	public set callSitePc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.CallSite, word); }
-	public get protectedContinuationIndex(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Protected) | 0; }
-	public set protectedContinuationIndex(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Protected, word); }
+	public get protectedContinuationIndex(): number {
+		const memory = this.controlMemory, offset = this.controlOffset;
+		return (memory.readRamRecordWord(offset + FrameField.Flags) & FRAME_PROTECTED) !== 0 ? memory.readRamRecordWord(offset + FrameField.Protected) : -1;
+	}
+	public enterProtected(continuation: number): void {
+		const memory = this.controlMemory, offset = this.controlOffset;
+		memory.writeRamRecordWord(offset + FrameField.Protected, continuation);
+		memory.writeRamRecordWord(offset + FrameField.Flags, memory.readRamRecordWord(offset + FrameField.Flags) | FRAME_PROTECTED);
+	}
 	public get returnToCompletionLatch(): boolean {
 		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_COMPLETION) !== 0;
 	}

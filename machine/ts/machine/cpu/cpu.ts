@@ -3718,7 +3718,7 @@ export class CPU implements MappedPageInvalidator {
 				const closure = valuePayload(target);
 				const frame = this.pushFrame(closure, detached ?? caller, 0, 0, false, false,
 					detached === undefined ? caller.pc - INSTRUCTION_BYTES : this.currentInstructionPc, argumentBase, argumentCount);
-				frame.protectedContinuationIndex = continuationIndex;
+				frame.enterProtected(continuationIndex);
 				return;
 			}
 			case ValueTag.BuiltinFunction: {

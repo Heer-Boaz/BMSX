@@ -7,7 +7,7 @@
 
 namespace bmsx {
 Thread::Thread(GcHeap& heap, u32 address) : address(address),
-	nativeRecord(address != 0u ? heap.memory.ramData() + (address & RAM_RECORD_WORD_MASK) : nullptr), heap(heap) {}
+	nativeRecord(address != 0u ? heap.memory.ramData() + (address & RAM_RECORD_WORD_MASK) : nullptr), heap(heap), memory(heap.memory) {}
 
 void Thread::select(u32 selected) {
 	if (m_lastBoundFrame) {
@@ -28,8 +28,6 @@ void Thread::select(u32 selected) {
 #endif
 	recordedWriteEpoch = 0;
 }
-
-void Thread::write(ThreadField field, u32 word) { heap.memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 
 ThreadStatus Thread::status() const { return static_cast<ThreadStatus>(read(ThreadField::Status)); }
 void Thread::setStatus(ThreadStatus status) { write(ThreadField::Status, static_cast<u32>(status)); }
@@ -177,10 +175,7 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	recordedWriteEpoch = 0;
 }
 
-void Thread::reserveFrame(size_t valueEnd, Value root, bool exception) {
-	// The last control slot is reserved for an exception activation.
-	const size_t wanted = std::max<size_t>(THREAD_INITIAL_FRAMES, frameDepth() + (exception ? 1u : 2u));
-	if (valueEnd <= stackCapacity && wanted <= boundFrameCapacity) return;
+void Thread::growFrameStorage(size_t valueEnd, Value root, size_t wanted) {
 	u32 frames = std::max(THREAD_INITIAL_FRAMES, boundFrameCapacity);
 	while (frames < wanted) frames *= 2;
 	const u32 valueChange = valueEnd <= stackCapacity ? 0u : static_cast<u32>(std::max<size_t>(8, nextPowerOfTwo(valueEnd)));
@@ -222,8 +217,7 @@ CallFrame* Thread::frameNode(CallFrame* previous) {
 	return frame;
 }
 
-CallFrame* Thread::acquireFrame() {
-	if (auto* frame = currentFrame ? currentFrame->next : firstFrame) return frame;
+CallFrame* Thread::bindNextFrame() {
 	auto* frame = frameNode(currentFrame);
 	const auto index = static_cast<u32>(frameDepth());
 	bindFrameControl(*frame, frameControlAddress(index), index);
@@ -256,12 +250,6 @@ void Thread::bindFrameViews() {
 	bindStack();
 }
 
-void Thread::publishDepth(u32 depth) {
-	const u32 offset = (address + static_cast<u32>(ThreadField::FrameDepth)) & RAM_RECORD_WORD_MASK;
-	writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
-	heap.memory.invalidateRamWrite(offset, sizeof(u32));
-}
-
 void Thread::closeFrameUpvalues(u32 first) {
 	if (const u32 head = read(ThreadField::OpenHead)) {
 		const u32 base = first ? heap.memory.readRamRecordWord(frameControlAddress(first) + static_cast<u32>(FrameField::StackBase)) : 0u;
@@ -284,15 +272,6 @@ void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
 		memory.writeRamRecordWord(link, cell);
 		if (cell) memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
 	}
-}
-
-void Thread::leaveFrame() {
-	auto* frame = currentFrame;
-	currentFrame = frame->previous;
-	setStackTop(currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
-	publishDepth(static_cast<u32>(frameDepth()) - 1u);
-	// Inactive pointers are not roots; active paths establish them before use.
-	releaseFrameView(*frame);
 }
 
 CallFrame* Thread::frameAtDepth(size_t depth) const {

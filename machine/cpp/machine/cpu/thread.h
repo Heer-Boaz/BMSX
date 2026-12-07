@@ -1,6 +1,9 @@
 #pragma once
 
 #include "machine/cpu/thread_record.h"
+#include "common/compiler.h"
+
+#include <algorithm>
 
 namespace bmsx {
 
@@ -11,7 +14,12 @@ struct Thread {
 	Thread& operator=(const Thread&) = delete;
 	~Thread();
 
-	CallFrame* acquireFrame();
+	// The call path (CPU::pushFrame, leaveFrame) is straight-line inline code:
+	// only a missing frame view or storage growth leaves it.
+	CallFrame* acquireFrame() {
+		if (auto* frame = currentFrame ? currentFrame->next : firstFrame) return frame;
+		return bindNextFrame();
+	}
 	void enterFrame(CallFrame* frame) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		// Ordinary/interpreter and exception entries have no compiled callsite.
@@ -24,7 +32,14 @@ struct Thread {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
 	}
 	void closeFrameUpvalues(u32 firstFrame);
-	void leaveFrame();
+	void leaveFrame() {
+		auto* frame = currentFrame;
+		currentFrame = frame->previous;
+		setStackTop(currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
+		publishDepth(static_cast<u32>(frameDepth()) - 1u);
+		// Inactive pointers are not roots; active paths establish them before use.
+		releaseFrameView(*frame);
+	}
 	void detachFrameViews();
 	void bindFrameViews();
 	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
@@ -32,7 +47,11 @@ struct Thread {
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
 	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());
-	void reserveFrame(size_t valueEnd, Value root = valueNil(), bool exception = false);
+	void reserveFrame(size_t valueEnd, Value root = valueNil(), bool exception = false) {
+		// The last control slot is reserved for an exception activation.
+		const size_t wanted = std::max<size_t>(THREAD_INITIAL_FRAMES, frameDepth() + (exception ? 1u : 2u));
+		if (valueEnd > stackCapacity || wanted > boundFrameCapacity) growFrameStorage(valueEnd, root, wanted);
+	}
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
@@ -125,14 +144,19 @@ private:
 	u32 protectedCapacity() const;
 	u32 frameControlAddress(u32 index) const;
 	CallFrame* frameNode(CallFrame* previous);
+	CallFrame* bindNextFrame();
+	void growFrameStorage(size_t valueEnd, Value root, size_t wantedFrames);
 	void bindFrameControl(CallFrame& frame, u32 address, u32 index);
 	void bindFrameControls();
 	void rebindRegisters();
 	void closeOpenPrefix(u32 head, u32 firstSlot);
-	void publishDepth(u32 depth);
+	void publishDepth(u32 depth) {
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
+		memory.invalidateRamWrite((address + static_cast<u32>(ThreadField::FrameDepth)) & RAM_RECORD_WORD_MASK, sizeof(u32));
+	}
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
-	void write(ThreadField field, u32 word);
+	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 	u32 boundFrameOffset = 0;
 	u32 boundProtectedOffset = 0;
 	u32 boundFrameCapacity = 0;
@@ -141,6 +165,21 @@ private:
 #endif
 	u32 recordedWriteEpoch = 0;
 	GcHeap& heap;
+	Memory& memory;
 };
+
+// Inline with the call path (CPU::pushFrame); the record is written
+// straight into its bound RAM words.
+BMSX_ALWAYS_INLINE void CallFrame::initializeControl(const FrameEntryControl& entry) {
+	hotCallEntry = true;
+	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
+	// A local base: stores through u8* may alias this node, so the member
+	// would be reloaded before every word.
+	u8* const control = nativeControl;
+	entry.writeWords([control](FrameField field, u32 word) {
+		writeLE32(control + static_cast<u32>(field), word);
+	});
+	controlMemory->invalidateRamWrite(controlOffset, FRAME_CONTROL_BYTES);
+}
 
 } // namespace bmsx

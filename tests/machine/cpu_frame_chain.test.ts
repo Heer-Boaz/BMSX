@@ -221,7 +221,7 @@ test('reusing a frame view does not publish it before activation', () => {
 	assert.equal(thread.frameIndex(prepared), -1, 'retained but inactive frames are not diagnostic stack entries');
 	assert.equal(thread.currentFrame, frames[0]);
 	assert.equal(prepared.controlOffset, frames[0].controlOffset + FRAME_CONTROL_BYTES);
-	thread.enterFrame(prepared); prepared.protectedContinuationIndex = 3; thread.leaveFrame();
+	thread.enterFrame(prepared); prepared.enterProtected(3); thread.leaveFrame();
 	assert.equal(thread.currentFrame, frames[0], 'the retired protected slot is not active');
 	thread.leaveFrame();
 	assert.equal(thread.frameDepth, 0); assert.equal(thread.currentFrame, null);

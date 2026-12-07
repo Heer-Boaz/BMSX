@@ -493,10 +493,6 @@ void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionIma
 	m_executionBusSignals = executionBusSignalsForDomain(domain);
 }
 
-void CPU::resumeFrameBank() {
-	if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
-}
-
 void CPU::switchFrameBank(CallFrame& frame) {
 	const auto domain = frame.savedExecutionBank();
 	auto* image = executionImageForDomain(domain);
@@ -1505,7 +1501,7 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		auto* frame = arguments.frame
 			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count, {}, caller.readControl(FrameField::Pc) - INSTRUCTION_BYTES)
 			: pushFrame(closure, arguments.values(), {}, 0u, m_currentInstructionPc);
-		if (frame) frame->writeControl(FrameField::Protected, continuationIndex);
+		if (frame) frame->enterProtected(continuationIndex);
 		return;
 	}
 	if (valueIsBuiltinFunction(target)) {
@@ -2287,7 +2283,8 @@ dispatch_fetch: {
 #endif
 			}
 
-dispatch_word:
+// Reached only from scalar handlers; the instrumented instantiation has none.
+dispatch_word: __attribute__((unused));
 			// LuaJIT ins_NEXT: one post-indexed load, then the row jump in
 			// dispatch_select. Control stays inside the function: every word
 			// was verified when it was prepared (lj_parse.c guarantees, not
@@ -2404,7 +2401,10 @@ dispatch_select:
 #endif
 dispatch_op:
 			BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, op);)
-			if constexpr (Instrumented) {
+			// A plain if, not if constexpr: the row jumps (dispatch_select)
+			// enter the handler labels below, and C++ forbids jumping into a
+			// constexpr-if branch. The copy without an entry is dropped.
+			if (Instrumented) {
 #define DISPATCH_OP() goto dispatch_op
 #define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
 #define DISPATCH_INTERNAL(name) case dispatchByte(DispatchOp::name):
@@ -2423,8 +2423,9 @@ dispatch_op:
 				goto *ordinaryTargets[op];
 #endif
 #pragma GCC diagnostic pop
-#define DISPATCH_LABEL(name) op_##name: DISPATCH_CHARGE(name);
-#define DISPATCH_INTERNAL(name) op_##name:
+				// The instrumented instantiation keeps these labels without entries.
+#define DISPATCH_LABEL(name) op_##name: __attribute__((unused)); DISPATCH_CHARGE(name);
+#define DISPATCH_INTERNAL(name) op_##name: __attribute__((unused));
 				{
 #else
 #define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
@@ -2440,7 +2441,7 @@ dispatch_op:
 			goto dispatch_continue;
 
 #if defined(BMSX_COMPUTED_DISPATCH)
-dispatch_exit:
+dispatch_exit: __attribute__((unused));
 			// Every entry of the exit row lands here, before its word, as
 			// ->vm_inshook runs before the hooked instruction. The word was
 			// fetched (ip advanced) but not issued and not charged (charges are
@@ -2456,7 +2457,7 @@ dispatch_exit:
 #endif
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-dispatch_record:
+dispatch_record: __attribute__((unused));
 			if constexpr (!Instrumented) {
 				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, CURRENT_PC, op);
 			}

@@ -10,21 +10,8 @@ void CallFrame::bindControl(Memory& memory, u32 offset) {
 	nativeControl = memory.ramData() + controlOffset;
 }
 
-bool CallFrame::hasControlFlag(u32 mask) const {
-	return (readControl(FrameField::Flags) & mask) != 0;
-}
-
 void CallFrame::addControlFlags(u32 flags) {
 	writeControl(FrameField::Flags, readControl(FrameField::Flags) | flags);
-}
-
-void CallFrame::initializeControl(const FrameEntryControl& entry) {
-	hotCallEntry = true;
-	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
-	entry.writeWords([this](FrameField field, u32 word) {
-		writeLE32(nativeControl + static_cast<u32>(field), word);
-	});
-	controlMemory->invalidateRamWrite(controlOffset, FRAME_CONTROL_BYTES);
 }
 
 void CallFrame::growRegisterWindow(i32 capacity) {
