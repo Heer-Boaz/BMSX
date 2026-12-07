@@ -1438,3 +1438,66 @@ Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
 
 Next: step 4c (run-loop stop condition by base; `FrameDepth` counter
 removed), then the performance pass.
+
+## Stage B3 step 4c: finding before implementation (2026-12-08; not implemented)
+
+The step 4 design replaces the depth stop condition with a base boundary
+and then removes `ThreadField::FrameDepth`. Checked against the code, the
+base boundary is not equivalent to the depth test.
+
+Who uses a depth:
+
+- The scheduled run (`cpu_executor.cpp`, `runCpuSlice(0, ...)`): stop when
+  the thread has no frame.
+- A host completion call (`Runtime::callClosure`, the IDE): stop when the
+  completion frame has returned.
+- Debugger stepping and the tests: an arbitrary depth.
+- The HALT latch (`m_haltedUntilIrqFrameDepth`, also in the saved state)
+  and the native tier's `targetDepth`/`haltedCallDepth` compares.
+- `frameDepth() == 0` / `== 1` tests (empty thread, first frame). These do
+  not need a counter: `ThreadField::Base` is 0 exactly when the thread has
+  no frame, and a thread's first frame has a detached link with caller
+  base 0.
+
+Why a base boundary differs from "depth <= k". Let the boundary be the
+base of frame k (stop when the running base is below it), or the base of
+frame k-1 (stop when the running base is not above it). Within one
+instruction an error can discard frame k and push a `__close` method or a
+message handler at the same index (`unwindLuaScopes` -> `unwindToBase` ->
+`invokeUnwindMethod`). The new frame is detached: it is placed above the
+survivor's extent, and `unwindToBase` re-derives that extent from the
+survivor's function (the old one may have been grown by open results).
+So the new frame's base can be lower than the old frame k's base (first
+form stops while a handler frame is live, depth k+1) or, after an unwind
+below k-1, higher than the old base of frame k-1 (second form runs on at
+depth k). A base identifies a live frame; it does not identify "the frame
+that was at index k when the run started" once frames below the top have
+been replaced. The depth counter is exact in both cases.
+
+What LuaJIT does: it has no depth counter and no base boundary. The VM
+is left when a return crosses a frame whose type marks a C boundary
+(`FRAME_C`/`FRAME_CP`, `->vm_leave_unw` / `->vm_return` in vm_arm.dasc),
+and `lj_vm_call` pushes that frame. The stop is an event of the special
+return path, never a compare on the ordinary one.
+
+BMSX already has those events for both production stops: a
+`FRAME_COMPLETION` frame returning and a thread's first frame returning
+both go through `executeSpecialReturn`. Only debugger stepping and tests
+pass other depths.
+
+Options (decision is the user's; not started):
+
+1. Keep `FrameDepth`. It is exact, and costs one word store per call and
+   per return plus the native `frameDepth` increment and compares. Measure
+   that cost in the performance pass before deciding anything further.
+2. Stop by event, as LuaJIT: the two production stops become results of
+   the special return; the ordinary return and the native gates lose the
+   depth compare and the counter. Debugger stepping and tests then need
+   their own exact mechanism (a walk at an instruction boundary, or a
+   marked frame). The HALT latch becomes (thread, base), which is exact
+   because the halted frame is the running one when the latch is set.
+   This is a new design step, larger than 4c as planned.
+3. The base boundary as planned: not recommended, for the reason above.
+
+Recommendation: option 1 now, and decide on option 2 with the measured
+cost of the counter in hand.
