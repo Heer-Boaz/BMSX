@@ -1119,3 +1119,116 @@ failure); `test:studio` (only the three known actor failures);
 Next: step 4 (host `CallFrame` nodes gone; `ProtectedField::Caller` and
 `runUntilDepth` change from a depth to a base), then the performance
 re-check.
+
+## Stage B3 step 4 design: one running view, no node per frame (2026-12-07; not implemented)
+
+### What a node still holds after step 3b
+
+Read in `call_state.h` (`struct CallFrame`), `thread.h/.cpp`,
+`cpu_calls.inl`, `jit/runtime/closure_call.cpp`, `jit/runtime/return.cpp`
+and the two emitted gates.
+
+| node state | used for | where it comes from without a node |
+|---|---|---|
+| `registers` (pointer + size) | every register access of the running frame | one view per thread: `Base` and `StackTop` |
+| `stackBaseSlot` | the same view | `ThreadField::Base` |
+| `code` (`PreparedCode*`) | dispatch; on a return, the caller's words, capacity and entry cells | the caller's closure in its frame slot |
+| `executionImage` | constants, ROM directory | the closure's domain (`m_executionImagesByDomain`) |
+| `hotCallEntry` | "this is an activation, not a jump to word 0" | a property of the transition into the running frame: one flag |
+| `previous` / `next`, parked chain, `m_retainedFrameDepth` | reaching the caller on a return; a prepared node for the next call | not needed |
+| `nativeContinuationCell` / `Pc` | where a published caller continues natively | `code->entryCell(pc)`, an array index by word index; the index is the link's resume field |
+| `pendingNativeCall`, `pendingNativeClosure`, `pendingNativeVarargDistance` | native activations whose frame slot is not written yet | the native run state (below) |
+
+### What LuaJIT does (read for this step)
+
+- `vm_arm.dasc` `BC_RET` / `->BC_RET_Z` (lines 4367-4403): results are
+  copied down first; the caller's base is `BASE - 8 - RA*8` with RA from
+  the CALL word before the return PC; then `LFUNC` is loaded from the
+  caller's frame slot (`FRAME_FUNC`), `LFUNC->field_pc`, and `KBASE`
+  from the prototype. Two loads re-create the caller's whole
+  interpreter state. No structure per frame exists outside the stack.
+- `lj_snap.c` `snapshot_framelinks` (lines 114-148) and
+  `lj_snap_restore` (945-1006): frames entered inside a trace exist
+  only in the snapshot map; an exit writes their frame slots and links.
+  Nothing per frame is kept in host memory while the trace runs.
+- `lj_record.c` `lj_record_ret` (IR_RETF at line 1004): a return to a
+  frame below the trace's start is guarded on the caller's prototype
+  and PC, both read from the frame slot.
+
+### Design
+
+1. **One running view per thread bank.** The thread keeps a single
+   view of the running activation: its register window, prepared code,
+   execution image and the activation flag. This is the counterpart of
+   the interpreter registers BASE, KBASE and PC in `vm_arm.dasc`. A
+   call rebinds it to the callee's window; a return rebinds it to the
+   caller. The chain (`previous`, `next`), parking, `frameNode`,
+   `bindFrameViews`' chain walk, `frameAtDepth`, `retainedFrameDepth`
+   and `m_lastBoundFrame` are removed in C++ and TS.
+2. **Return.** `executeReturn` reads the leaving frame's link, takes
+   the caller's base and resume index from it (`FrameCursor::toCaller`
+   rule), resolves the caller's code from the closure in the caller's
+   frame slot and its image from the closure's domain, sets the view,
+   and only then places the results (the leaving window stays readable
+   as a local span). For a ROM-backed closure the code is
+   `functions.prepared[closureVersion(prototype)]`, the step that
+   `execution_image.h` already documents as the equal of
+   `LFUNC->field_pc`.
+   Departure: a closure of a RAM function resolves through
+   `image.ramCode[functionAddress]` and a compare of the latched entry
+   (`CPU::ramCode`), which is a map lookup. BMSX requirement: function
+   records may live in ordinary RAM and can be rewritten, so a host
+   pointer cannot be stored in the guest closure. This step uses that
+   lookup as it is; whether a return into a RAM function needs a small
+   host cache is a question for the performance pass, with a
+   measurement.
+3. **Suspended frames are read from the stack only.** Every reader of
+   a frame that is not running (debugger `readFrame*` by index,
+   `protectedCaller`, unwind, the diagnostics builtins, GC shrink, Hot
+   Resume relocation) uses `FrameCursor`. The active thread and an
+   unbound thread are read the same way; the two sets of readers in
+   the CPU (`readFrame*` on nodes, `readThreadFrame*` on the record)
+   become one.
+4. **Depth-based contracts become base-based.**
+   - `ProtectedField::Caller` holds the base of the frame that made the
+     protected call. A base identifies a live frame and grows with
+     depth, so the existing equality and ordering tests keep their
+     meaning. Unwinding to a record pops frames until the running base
+     is that base.
+   - The run loop's stop condition (`runUntilDepth`, the native tier's
+     `targetDepth`, `retargetsHaltedFrame`) becomes a base boundary of
+     the target thread: the base of the frame that has to return,
+     found once at entry by a walk. A return below that base stops.
+   - `ThreadField::FrameDepth` then has no reader on a hot path. The
+     counter is removed; `FrameCount` and the IDE's depth are walks.
+     Callers that pass a depth (tests, IDE stepping, the executor)
+     keep doing so: the conversion to a base is inside the entry.
+     To verify before removing the counter: no limit on call depth
+     depends on it (the stack bound `MAX_THREAD_VALUE_SLOTS` is the
+     limit, as `LJ_STACK_MAX` is LuaJIT's).
+5. **Native tier.** Pending activations move from nodes to a fixed
+   array in `NativeCpuRunState`: per entry the call's exit site, the
+   closure, the base, the variadic distance and the prepared code.
+   `publishActivation` writes their frame slots from that array, as
+   `lj_snap_restore` does from the snapshot map. The array's size is a
+   static bound of the execution group; a call that would exceed it
+   takes the semantic route, which publishes first. The return gate
+   takes the caller of a *published* frame from the link (base,
+   resume index), resolves the code as in point 2 and continues at
+   `code->entryCell(resume)`; the per-node continuation pair and its
+   PC compare disappear. A pending caller is the array entry below.
+   Departure from LuaJIT: LuaJIT has no native-to-native call between
+   separately compiled units; BMSX's block tier does, because it
+   compiles functions rather than traces. The array is the state that
+   LuaJIT keeps in the trace's snapshot.
+
+### Order
+
+- 4a: `ProtectedField::Caller` by base; readers of suspended frames on
+  the active thread through the cursor (one set of readers).
+- 4b: the single running view in the interpreter, both languages; the
+  native pending array and the gates.
+- 4c: the stop condition by base; `FrameDepth` removed.
+
+Each lands in C++ and TS together with the tests of the contract it
+changes. The performance re-check follows 4c.
