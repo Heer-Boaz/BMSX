@@ -36,7 +36,7 @@ local penalty<const> = function(match,keys)
 		if n>=64 and n<185 then
 			match.score.caption=2;match.score.slide=(restart.side==0 and 1 or -1)*slide(n-64)
 		end
-		if n==185 then set.whistle(match);match.ref.busy=false
+		if n==185 then set.whistle(match);match.referee.busy=false
 		else restart.kickoff=n+1 end
 		return
 	end
@@ -51,7 +51,7 @@ local penalty<const> = function(match,keys)
 	match.shootout=nil;match.score.caption=0
 	local tracking<const> = match.tracking
 	tracking.angle,tracking.height,tracking.focal=128,120,344;camera.latch(tracking)
-	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false;match.ref.busy=false
+	tracking.offset_x,tracking.offset_y,tracking.locked=0,0,false;match.referee.busy=false
 	if match.owner then match.owner.has_ball=false end
 	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 	ball.flags=ball.flags&0xe400;ball.parked=false

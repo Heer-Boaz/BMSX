@@ -32,6 +32,22 @@ local compare<const> = function(t,last,s,f,poses)
 	assert(hp==poses,'attacking composites '..hp)
 end
 return {kind='unit',phase_cycles={from_kickoff_to_intercepted_pass=67737600},tests={
+	-- CF10 -> A66A / A69E: a physical A + left in open play, then
+	-- observe the four composite bases and the first free actor tick.
+	human_shot_releases_actor=function()
+		local game<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+		local kicker<const> = game.cup.pads[0].actor
+		game.phase=1;game.owner=kicker;kicker.has_ball=true;game.ball.flags=0x8000
+		kicker.x,kicker.y,kicker.facing=0,0xe00,128;kicker.command=63~24
+		kicker:update(game,0)
+		assert(game.ball.kicks==1 and not kicker.has_ball)
+		local start<const> = {0x171,0x179,0x181,0x189}
+		for tick=0,24 do
+			assert(kicker.action==start[1+math.min(tick//3,3)],'shot pose at '..tick)
+			assert(kicker:resume_action(game)==(tick~=24),'shot recovery at '..tick)
+		end
+		assert(kicker.action==0)
+	end,
 	from_kickoff_to_intercepted_pass=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.rng=0x908e

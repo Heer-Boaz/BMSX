@@ -4,7 +4,7 @@ local bearing<const> = require('game/geometry').polar
 -- when in grabbing range release the stick and press B. No state writes.
 local play<const> = function(m)
 	local a<const> = m.cup.pads[0].actor
-	local r<const> = m.ref
+	local r<const> = m.referee
 	local rx<const>,ry<const> = r.x//65536,r.y//65536
 	local d,dx,dy,range=0x7fffffff,0,0,0
 	for i=12,21 do

@@ -1,9 +1,11 @@
+local field_kit<const> = require('content/footballer_poses')
+local timing<const> = require('content/action_timing')
 local possession<const> = require('services/possession')
 local match_phase<const> = require('rules/match_phase')
 local claim<const> = require('game/controls').claim
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
-local pose<const> = require('game/poses')
+local pose<const> = require('actors/footballer/pose')
 local pass<const> = require('game/kick').pass_to
 local random<const> = require('game/random').advance
 local sound<const> = require('game/sound')
@@ -89,8 +91,8 @@ local take<const> = function(footballer,match,restart)
 	pass(match,footballer,math.max(-0x1980,math.min(0x1980,restart.x+kx//65536)),
 		math.max(0x180,math.min(0x1880,restart.y+ky//65536)),long and 44 or 32)
 	ball.flags=ball.flags|0x400
-	set.whistle(match);match.ref.busy=false;c.regular=true
-	pose.start(footballer,0x159,249)
+	set.whistle(match);match.referee.busy=false;c.regular=true
+	pose.start(footballer,field_kit.pass,timing.restart_kick)
 	repeat footballer:publish_pose();wait();pose.advance(footballer) until footballer.action==0
 	footballer:stand(((h+16)&255)>>5)
 	for n=1,30 do wait() end

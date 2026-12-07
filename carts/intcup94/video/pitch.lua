@@ -1,3 +1,5 @@
+local activity<const> = require('actors/referee/states')
+local ref_kit<const> = require('content/referee_poses')
 local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local gpu<const> = require('cartlib/gx/gpu')
@@ -17,7 +19,7 @@ local art<const> = require('video/indexed')
 local special<const> = require('video/special_shot')
 bss pitch_packets: word[3072]
 local rom<const> = require('cartlib/rom_dir')
-local ball_spin<const>: *u8 = rom.resource('ic_animation').addr
+local ball_spin<const>: *u8 = rom.resource('ic_ball_spin').addr
 local batch<const> = list.new(&pitch_packets[0],3072)
 local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},{}
 
@@ -122,7 +124,7 @@ local present<const> = function(game,target)
 			if not split then goto next_entity end
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
-			y=game.ref.y//65536;scale,sx,sy=camera.project(game,game.ref.x//65536,y,0)
+			y=game.referee.y//65536;scale,sx,sy=camera.project(game,game.referee.x//65536,y,0)
 		end
 		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
@@ -151,27 +153,27 @@ local present<const> = function(game,target)
 			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
 			art.draw(batch,a.pose,a.kit*2,a.double and x-a.offset or x,y,unit,unit,a.mirror)
 		elseif i==24 then
-			local r<const> = game.ref
-			local oct<const> = (r.facing+16)>>5&7
-			if r.mode==2 or r.mode==3 then
-				local n<const> = r.mode==2 and oct or (r.facing==192 and 3 or 0)
-				art.draw(batch,(r.mode==2 and 0x1209 or 0x12ae)+n+lod,0,x,y,unit,unit)
-				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
-			elseif r.mode>=4 and r.mode<=6 then art.draw(batch,r.pose+lod,0,x,y,unit,unit,r.facing==128)
-			elseif r.mode==12 then
-				local n<const> = r.facing==192 and 4 or 0
+			local official<const> = game.referee
+			local facing_octant<const> = (official.facing+16)>>5&7
+			if official.activity==activity.whistling or official.activity==activity.gesturing then
+				local n<const> = official.activity==activity.whistling and facing_octant or (official.facing==192 and 3 or 0)
+				art.draw(batch,(official.activity==activity.whistling and ref_kit.stand_front or ref_kit.gesture_body)+n+lod,0,x,y,unit,unit)
+				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
+			elseif official.activity>=activity.evading and official.activity<=activity.slowing then art.draw(batch,official.pose+lod,0,x,y,unit,unit,official.facing==128)
+			elseif official.activity==activity.showing_card then
+				local n<const> = official.facing==192 and 4 or 0
 				local ink<const> = (game.set_piece.red and 0x165 or 0x164)-0x18
-				art.draw(batch,0x1288+n+lod,ink,x,y,unit,unit)
-				art.draw(batch,r.pose+n+lod,ink,x,y,unit,unit)
-			elseif r.mode==11 then
-				local n<const> = r.facing==192 and 3 or 0
-				art.draw(batch,0x12a8+n+lod,0,x,y,unit,unit,r.mirror)
-				art.draw(batch,r.pose+n+lod,0,x,y,unit,unit)
-			elseif r.mode==8 or r.mode==9 then art.draw(batch,0x1211+((r.cycle>>2)<<3)+oct+lod,0,x,y,unit,unit)
+				art.draw(batch,ref_kit.card_body+n+lod,ink,x,y,unit,unit)
+				art.draw(batch,official.pose+n+lod,ink,x,y,unit,unit)
+			elseif official.activity==activity.indicating_restart then
+				local n<const> = official.facing==192 and 3 or 0
+				art.draw(batch,ref_kit.pointing_body+n+lod,0,x,y,unit,unit,official.mirror)
+				art.draw(batch,official.pose+n+lod,0,x,y,unit,unit)
+			elseif official.activity==activity.following_ball or official.activity==activity.running_to_mark then art.draw(batch,ref_kit.run+((official.cycle>>2)<<3)+facing_octant+lod,0,x,y,unit,unit)
 			else
-				art.draw(batch,0x1209+oct+lod,0,x,y,unit,unit)
-				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
-				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
+				art.draw(batch,ref_kit.stand_front+facing_octant+lod,0,x,y,unit,unit)
+				art.draw(batch,ref_kit.stand_middle+facing_octant+lod,0,x,y,unit,unit)
+				art.draw(batch,ref_kit.stand_back+facing_octant+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
 		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or game.players[i].is_goalkeeper and game.players[i].after_impact) then

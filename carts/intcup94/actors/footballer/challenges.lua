@@ -4,8 +4,7 @@ local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
 local reaction<const> = require('actors/footballer/hit_reactions')
 local geo<const> = require('game/geometry')
-local poses<const> = require('game/poses')
-local slide_program<const>: *u16 = poses.program+38
+local moves<const> = require('content/contact_poses')
 local s16<const> = require('game/words').signed16
 
 -- a2a8, a722, a9d2, acbc: a close opponent changes the *boot* as
@@ -96,7 +95,8 @@ local slide<const> = function(challenger)
 	sound.play(0x18) -- b360, at the beginning of the slide, not its hit
 	challenger.sliding=true;challenger.z=1;challenger.facing=challenger.target;challenger.remaining=0;challenger.pursuing=false
 	challenger.slide_speed=challenger.captain and 124 or 94
-	challenger.pose_pc=0;challenger.pose_wait=slide_program[0];challenger.action=slide_program[1]&0x7fff
+	challenger.slide_strip=moves.slide;challenger.slide_cell=1
+	challenger.pose_wait=moves.slide[1].ticks-1;challenger.action=moves.slide[1].pose
 end
 local drift<const> = function(challenger)
 	local dx<const>,dy<const> = geo.vector(challenger.facing,challenger.slide_speed)
@@ -104,8 +104,8 @@ local drift<const> = function(challenger)
 	challenger.slide_speed=math.max(0,challenger.slide_speed-4)
 end
 local resume<const> = function(match,challenger)
-	local pc=challenger.pose_pc
-	if slide_program[pc+1]&0x8000~=0 then
+	local strip=challenger.slide_strip
+	if strip==moves.slide then
 		-- 7692/770e scans positive opposing records holding the ball.
 		-- Exactly one actor can satisfy that invariant.
 		local other<const> = match.owner
@@ -122,15 +122,16 @@ local resume<const> = function(match,challenger)
 		end
 	end
 	if challenger.pose_wait==0 then
-		pc=pc+2
-		if slide_program[pc]==65535 then
-			if pc~=6 then
+		local cell=challenger.slide_cell+1
+		if cell>#strip then
+			if strip==moves.slide_recovery then
 				challenger.sliding=false;challenger.z=0;challenger.action=0;challenger.task=0
 				return false
 			end
-			pc=challenger.has_ball and 9 or 7
+			strip=moves.slide_recovery;challenger.slide_strip=strip
+			cell=challenger.has_ball and 2 or 1
 		end
-		challenger.pose_pc=pc;challenger.action=slide_program[pc+1]&0x7fff;challenger.pose_wait=slide_program[pc]
+		challenger.slide_cell=cell;challenger.action=strip[cell].pose;challenger.pose_wait=strip[cell].ticks-1
 	else challenger.pose_wait=challenger.pose_wait-1 end
 	drift(challenger)
 	return true

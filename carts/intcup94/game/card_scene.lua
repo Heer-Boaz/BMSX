@@ -1,54 +1,13 @@
+local rng<const> = require('game/random').advance
 local cues<const> = require('audio/field_cues')
 local controls<const> = require('game/controls')
 local available<const> = require('game/relations').available
-local actors<const> = require('game/card_actors')
-local info<const> = require('game/player_info')
-local geo<const> = require('game/geometry')
 local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
-local divs<const> = require('game/words').divs
 local slide<const> = require('game/score').slide
 local wait<const> = coroutine.yield
-local whistle<const>: *u16 = require('game/poses').program+62
-rodata card: u16[] = {6,0x1289,6,0x128a,64,0x128b,6,0x128a,6,0x1289,0}
-
--- 20926 / 20e8c / 214da: the official whistles, walks to the
--- offender (one body length short), faces him, then raises the card.
-local show<const> = function(match,restart)
-	local r<const>,offender<const> = match.ref,restart.offender
-	r.facing=restart.heading;r.mode=2
-	for pc=0,4,2 do
-		r.pose=whistle[pc+1]
-		for left=whistle[pc],1,-1 do
-			if left==20 then sound.play(cues.whistle) end
-			wait()
-		end
-	end
-	local x<const>,y<const> = r.x//65536,r.y//65536
-	local dx<const>,dy<const> = offender.x-x,offender.y+(offender.y>=y and -256 or 256)-y
-	local h<const>,d<const> = geo.polar(dx,dy)
-	local n<const> = d//32
-	r.mode=9;r.cycle=0
-	if n>0 then
-		local vx<const>,vy<const> = divs(dx<<16,n),divs(dy<<16,n)
-		local frac=0;r.x=x<<16;r.y=y<<16
-		for i=1,n do
-			r.x,r.y=r.x+vx,r.y+vy;frac=frac+37449
-			if frac>=65536 then r.cycle=(r.cycle+4)&31;frac=frac-65536 end
-			r.facing=geo.turn_toward(r.facing,h);wait()
-		end
-	end
-	r.facing=offender.y>=r.y//65536 and 64 or 192;r.mode=12;restart.raised=true
-	info.publish(match,offender) -- 20986: only once the official has reached the offender
-	for pc=0,8,2 do
-		r.pose=card[pc+1]
-		for i=1,card[pc] do wait() end
-	end
-	r.mode=0;r.remaining=0;r.show=nil
-end
-
 -- Task 31 runs concurrently with the protesting actors and the exit.
 -- Its signed playfield motion and its voice have their own issue tick.
 local announce<const> = function(restart,id,cue)
@@ -89,6 +48,26 @@ local dismiss<const> = function(match,offender)
 	end
 end
 
+-- 1ae40/1ae86: choose teammates by Manhattan distance to the referee
+-- (ties go to the last record); retain the sign/side of each running actor.
+local gather_protesters<const> = function(match,restart)
+	local footballer<const>,official<const> = restart.offender,match.referee
+	local count=rng(match)&3
+	if count==3 then count=1 end
+	restart.protesters=count+1
+	for n=0,count do
+		local best,closest_distance=nil,65535
+		for i=footballer.side*11+1,footballer.side*11+10 do
+			local teammate<const> = match.players[i]
+			if teammate~=footballer and not teammate.sent_off and not teammate.set_task then
+				local distance<const> = math.abs(teammate.x-official.x//65536)+math.abs(teammate.y-official.y//65536)
+				if distance<=closest_distance then closest_distance,best=distance,teammate end
+			end
+		end
+		best.protest=n;best.set_task=coroutine.wrap(best.protest_card)
+	end
+end
+
 -- 1aec0/1af34 checks the controller's foul byte, NOT a pair of yellows
 -- on the same actor. The two counts have different owners.
 local run<const> = function(match,restart)
@@ -101,8 +80,8 @@ local run<const> = function(match,restart)
 	if restart.officiated then restart.officiated.fouls=(restart.officiated.fouls+1)&255;n=restart.officiated.fouls end
 	restart.red=team.dismissals<4 and (n==3 or n==6 or n==9)
 	c.lock=offender;c.locked=true;c.offset_y=48;restart.closeup=true
-	offender.set_task=coroutine.wrap(actors.cautioned)
-	match.ref.show=coroutine.wrap(show)
+	offender.set_task=coroutine.wrap(offender.receive_card)
+	restart.card_requested=true
 	-- 1af9c: FOUL begins on the yellow decision, not on the card pose.
 	if not restart.red then music.band.start(music.foul,apu.sample_sequence()) end
 	announce(restart,10,3);repeat wait() until not restart.banner
@@ -119,7 +98,7 @@ local run<const> = function(match,restart)
 		-- Red launches the next caption directly at +124 (1b03a).
 		for i=1,2 do wait() end
 		stands.start(0x3e);stands.start(0x3c);stands.start(0x6b) -- 1b050..1b068
-		actors.gather(match,restart)
+		gather_protesters(match,restart)
 		-- 1b0ac..1b0e2: the second signal waits for the first
 		-- protester, then for the remaining group (at most 281 ticks).
 		announce(restart,12,6)

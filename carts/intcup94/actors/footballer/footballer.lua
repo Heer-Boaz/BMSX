@@ -1,10 +1,12 @@
+local discipline<const> = require('actors/footballer/discipline')
+local timing<const> = require('content/action_timing')
 local ball_flags<const> = require('rules/ball_flags')
 local field_kit<const> = require('content/footballer_poses')
 local match_phase<const> = require('rules/match_phase')
 local regroup<const> = require('game/formation').regroup
 local geometry<const> = require('game/geometry')
 local kick<const> = require('game/kick')
-local poses<const> = require('game/poses')
+local poses<const> = require('actors/footballer/pose')
 local relations<const> = require('game/relations')
 local outfield<const> = require('actors/footballer/off_ball_ai')
 local aerial<const> = require('actors/footballer/aerial')
@@ -16,6 +18,7 @@ local s16<const> = require('game/words').signed16
 
 -- The twenty outfield slots share these methods, not mutable actor state.
 local footballer_actor<const> = {
+	receive_card=discipline.receive_card, protest_card=discipline.protest_card,
 	turn_toward=movement.turn, step_for_input=movement.move, step_for_ai=movement.run,
 	run_to_mark=movement.run_to_mark, face_restart=movement.face_restart,
 	enter_formation=movement.approach, set_ready_stance=movement.ready,
@@ -31,7 +34,7 @@ function footballer_actor.new(team,side,slot)
 	local footballer<const> = setmetatable({is_goalkeeper=false,slot=slot,last_port=0,goals=0,fouls=0,face=0,role=rows[idx],lanes=team.lanes+12*rows[idx],receivers=team.receivers+8*rows[idx],
 		attack_bonus=team.attack,defend_bonus=team.defend,side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
 		facing=0,target=0,walk=team.walk,dribble=team.dribble,challenge_skill=team.challenge,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,place=0,pose_stride=8,kick_graphic=0,
-		plain=0,gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=field_kit.ready,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
+		plain=0,gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=field_kit.ready,layer2=0,layer3=0,moving=false,action=0,pose_next=0,pose_wait=0,kit=side,approach=false,
 		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
 		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
 		command=63,last_command=63,turn_graphic=0,turn_hold=0,pivot_left=0,pivot_frames=0,pivot_base=0,pivot_face=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil},footballer_actor)
@@ -68,7 +71,7 @@ local play_controlled_turn<const> = function(footballer,match,field_clock)
 		relations.scan(match,footballer,x,y)
 		if keys&16~=0 and stick~=15 then kick.shoot(match,footballer,field_clock)
 		elseif keys&32~=0 then
-			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500);poses.start(footballer,field_kit.pass,5)
+			kick.pass(match,footballer,x,y,stick==15 and 32 or 35,stick==15 and 0x800 or 0x1500);poses.start(footballer,field_kit.pass,timing.pass)
 		elseif moving then challenge.carry(match,footballer,x,y,previous_facing)
 		else relations.scan(match,footballer,x,y);footballer.x,footballer.y=x,y;ball.radius,ball.inner=0xe0,0x58 end
 	else

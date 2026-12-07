@@ -1,8 +1,6 @@
 local field_entry<const> = require('tests/field_entry').players
 local match<const> = require('game/match')
 local cup<const> = require('game/cup')
-local referee<const> = require('game/referee')
-local actors<const> = require('game/card_actors')
 
 local play<const> = require('tests/discipline_driver').play
 
@@ -15,8 +13,8 @@ local box<const> = function(side,score_goal)
 	local a<const>,v<const> = m.players[(1-side)*11+3],m.players[side*11+4]
 	local x<const> = 0x1500*sign
 	a.x,a.y,a.screen_x,a.screen_y=x,0xe00,0,96;v.x,v.y=x,0xe00
-	m.ref.x,m.ref.y=(x-0x200)<<16,0xe00<<16;m.ref.busy=false;m.ref.facing=0
-	referee.notice(m,a,v);assert(m.phase==6)
+	m.referee.x,m.referee.y=(x-0x200)<<16,0xe00<<16;m.referee.busy=false;m.referee.facing=0
+	m.referee:judge_contact(m,a,v);assert(m.phase==6)
 	local entered,verdict,returned=false,0,false
 	local clock<const> = m.score.fraction
 	for i=1,2400 do
@@ -47,9 +45,9 @@ local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	local g<const> = {raised=true,release_actor=true,red=true}
 	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
 	local a<const> = m.players[3]
-	m.rng,m.ref.y=seed,0x1900<<16
+	m.rng,m.referee.y=seed,0x1900<<16
 	a.x,a.y,a.facing=x,y,64
-	local step<const> = coroutine.wrap(actors.cautioned)
+	local step<const> = coroutine.wrap(a.receive_card)
 	for i=1,ticks do
 		step(a,m,g)
 		if i==steps then assert(a.x==-0xb00 and a.y==0x18ff)
@@ -114,13 +112,13 @@ return {kind='unit',phase_cycles={field_discipline=2032128000,penalty_scored=190
 	penalty_missed=function() box(0,false) end,
 	seen_contact=function()
 		local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
-		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.ref
+		local a<const>,v<const>,r<const> = m.players[3],m.players[21],m.referee
 		m.phase=1;r.busy=false;r.x,r.y=0,0x1000<<16
 		a.x,a.y,a.screen_x,a.screen_y=0x200,0x1000,0,100;v.x,v.y=0x220,0x1000
-		r.facing=128;referee.notice(m,a,v);assert(m.phase==1)
-		r.facing=0;a.screen_x=176;referee.notice(m,a,v);assert(m.phase==1)
-		a.screen_x=0;r.busy=true;referee.notice(m,a,v);assert(m.phase==1)
-		r.busy=false;referee.notice(m,a,v)
+		r.facing=128;m.referee:judge_contact(m,a,v);assert(m.phase==1)
+		r.facing=0;a.screen_x=176;m.referee:judge_contact(m,a,v);assert(m.phase==1)
+		a.screen_x=0;r.busy=true;m.referee:judge_contact(m,a,v);assert(m.phase==1)
+		r.busy=false;m.referee:judge_contact(m,a,v)
 		assert(m.phase==6 and m.set_piece.offender==a and m.set_piece.side==1)
 		assert(m.stop_x==0x210 and m.stop_y==0x1000)
 	end,

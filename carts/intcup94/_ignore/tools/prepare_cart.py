@@ -134,14 +134,6 @@ for begin,end in ((0x2235f,0x22368),(0x2236d,0x22372),(0x22377,0x22385),(0x2238e
     reactions+=program[begin:end]
 (out / 'ic_touchline.bin').write_bytes(sideline+reactions)
 
-# 81b0 ball spin lookup, followed by the two c7fa DBRA pose programs.
-animation = program[0x81B0:0x81D0]
-for address, words in ((0xA69E, 5), (0xA9CA, 4), (0xC688, 10), (0xB3D4, 12),
-                       (0x2157A, 7), (0x215CE, 5), (0x21100, 8), (0x21110, 11), (0xC0A4, 27),
-                       (0xAE98, 7), (0xA716, 6), (0xA64C, 15),
-                       (0xAEF0,9), (0xAD98,10), (0xAE3A,10), (0xAE36,2),
-                       (0xAF6A,16), (0xB014,44), (0xB100,11), (0xB18E,6),
-                       (0xB19A,9), (0xB288,15), (0x17C92,4),
-                       (0xBB56,5), (0xB43C,12), (0xB488,4), (0xB6C2,20), (0xC58A,8)):
-    animation += struct.pack(f'<{words}H', *struct.unpack_from(f'>{words}H', program, address))
-(out / 'ic_animation.bin').write_bytes(animation)
+# 81B0: only the ball's projection-dependent spin cells are art lookup data.
+# Player actions and referee gestures are authored in the cart, not a joined PC space.
+(out / 'ic_ball_spin.bin').write_bytes(program[0x81B0:0x81D0])

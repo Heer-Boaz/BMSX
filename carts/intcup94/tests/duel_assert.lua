@@ -34,7 +34,7 @@ local compare<const> = function(measured)
 						teams=(teams~a.distance)*16777619;teams=(teams~a.bearing)*16777619
 					end
 				end
-				local r<const> = m.ref
+				local r<const> = m.referee
 				official=(official~(r.x>>16))*16777619;official=(official~(r.y>>16))*16777619
 				official=(official~r.facing)*16777619;official=(official~m.rng)*16777619
 			end

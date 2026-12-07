@@ -1,12 +1,13 @@
+local timing<const> = require('content/action_timing')
 local field_kit<const> = require('content/footballer_poses')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
-local poses<const> = require('game/poses')
+local poses<const> = require('actors/footballer/pose')
 local aerial<const> = require('actors/footballer/aerial')
 local challenge<const> = require('actors/footballer/challenges')
 local scan<const> = require('game/relations').scan
-local fast_program<const>: *u16 = poses.program+204
+local running_feint<const> = require('content/aerial_poses').running_feint
 
 -- 2e8ec: one cursor per team, not one random receiver per tick.
 local choose<const> = function(match,striker)
@@ -32,12 +33,13 @@ local resume<const> = function(match,striker)
 	local ball<const> = match.ball
 	if striker.play==fast then
 		if striker.play_wait==0 then
-			if fast_program[striker.play_pc]==65535 then striker.play=0;striker.kick_graphic=0;return false end
-			striker.play_wait=fast_program[striker.play_pc]+1;striker.play_pc=striker.play_pc+2
+			striker.feint_cell=striker.feint_cell+1
+			if striker.feint_cell>#running_feint then striker.play=0;striker.kick_graphic=0;return false end
+			striker.play_wait=running_feint[striker.feint_cell].ticks
 		end
 		local dx<const>,dy<const> = geo.vector(striker.target,striker.dribble)
 		striker.x,striker.y=striker.x+dx//65536,striker.y+dy//65536
-		striker.kick_graphic=fast_program[striker.play_pc-1]+(((striker.facing+16)&255)>>5)
+		striker.kick_graphic=running_feint[striker.feint_cell].pose+(((striker.facing+16)&255)>>5)
 		striker.play_wait=striker.play_wait-1
 		return true
 	end
@@ -47,15 +49,15 @@ local resume<const> = function(match,striker)
 			striker.play_wait=striker.play_wait-1;return true
 		end
 		if match.owner==striker then kick.pass(match,striker,striker.x,striker.y,32+match.round,striker.pass_reach) end
-		poses.start(striker,field_kit.pass,5)
+		poses.start(striker,field_kit.pass,timing.pass)
 	elseif striker.play==heel then
 		local face<const> = striker.facing
 		if match.owner==striker then kick.pass(match,striker,striker.x,striker.y,32+match.round,striker.pass_reach) end
 		sound.play(0x30);sound.play(0x07) -- a6f6/a700: SUPER TECH, FINE PLAY
-		striker.facing=face;poses.start(striker,striker.heel_base+3,100,1)
+		striker.facing=face;poses.start(striker,striker.heel_base+3,timing.backheel_follow,1)
 	else
 		if match.owner==striker then ball.z=ball.z&65535;kick.launch(match,striker,striker.target,63,0x220000) end
-		poses.start(striker,0x171,0)
+		poses.start(striker,field_kit.straight_kick,timing.straight_kick)
 	end
 	striker.play=0
 	return true
@@ -76,7 +78,7 @@ local shot<const> = function(match,striker,t,h,weight)
 		-- a606 / cdd8, unlike a66a: continue moving throughout the
 		-- kick and follow-through. The ROM supplies duration/graphic pairs.
 		striker.facing=h;match.ball.z=match.ball.z&65535;kick.launch(match,striker,h,63,0x220000)
-		striker.play=fast;striker.play_wait=0;striker.play_pc=0;resume(match,striker)
+		striker.play=fast;striker.play_wait=0;striker.feint_cell=0;resume(match,striker)
 	end
 end
 
@@ -94,8 +96,8 @@ local pass<const> = function(match,striker,t,h,reach)
 		sound.play(0x3a) -- a6b2
 		local ball<const> = match.ball
 		ball.flags=ball.flags|0x800;ball.x=(striker.x<<16)|(ball.x&65535);ball.y=(striker.y<<16)|(ball.y&65535);ball.vx,ball.vy=0,0
-		striker.heel_base=0x693+(((h+64)&128)~=0 and 0 or 4)
-		striker.play=heel;poses.start(striker,striker.heel_base,96,1)
+		striker.heel_base=field_kit.backheel+(((h+64)&128)~=0 and 0 or 4)
+		striker.play=heel;poses.start(striker,striker.heel_base,timing.backheel_windup,1)
 	elseif ((prev-h+32)&255)>64 then
 		striker.command=63;striker.play=pass_wait;striker.play_wait=0;challenge.pivot(striker,prev,false)
 	else

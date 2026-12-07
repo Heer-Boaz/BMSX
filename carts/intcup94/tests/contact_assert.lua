@@ -9,7 +9,7 @@ local setup<const> = function()
 	local a<const>,v<const> = m.players[1],m.players[12]
 	m.phase=1;m.tick=300;m.owner=m.players[2];m.ball.flags=0x8000;m.owner.has_ball=true
 	a.x,a.y,a.screen_x,a.screen_y=0,0x1000,0,100;a.facing,a.target=0,0
-	m.ref.x,m.ref.y,m.ref.facing,m.ref.busy=-0x40<<16,0x1000<<16,0,false
+	m.referee.x,m.referee.y,m.referee.facing,m.referee.busy=-0x40<<16,0x1000<<16,0,false
 	for i=12,21 do m.players[i].x=0x1600;m.players[i].y=0x800 end
 	v.y=a.y
 	return m,a,v
@@ -27,7 +27,7 @@ local compare_throw<const> = function(west)
 	local direction<const> = west and -1 or 1
 	local facing<const> = west and 128 or 0
 	thrower.target=facing;thrower.mark=opponent;opponent.x=64*direction
-	match.ref.busy=true
+	match.referee.busy=true
 	match.owner.has_ball=false;match.owner=opponent;opponent.has_ball=true
 	assert(grapple.try_standing_throw(match,thrower,thrower.x))
 	assert(not opponent.has_ball and match.ball.flags&0x8000==0)
@@ -54,7 +54,7 @@ return {kind='unit',tests={
 	jump_lands_in_view=function()
 		local m<const>,a<const>,v<const> = setup()
 		a.x,a.y=-0x4a7,0xe3e;v.x,v.y=-0x380,0xdd0
-		a.facing=128;m.ref.x,m.ref.y=-0x540<<16,0xe30<<16
+		a.facing=128;m.referee.x,m.referee.y=-0x540<<16,0xe30<<16
 		hit(v,a,9)
 		for i=0,16 do
 			assert(v:resume_action(m) and v.draw_z==height[i],'World flight tick '..i)
@@ -93,7 +93,7 @@ return {kind='unit',tests={
 		for i=2,9 do a:resume_action(m);assert(not v.reaction) end
 		a:resume_action(m)
 		assert(v.attacker==a and v.hit_flags==9 and m.owner~=v,'signed B reach at x=200')
-		m.ref.facing=128 -- a knockdown behind the official is not awarded
+		m.referee.facing=128 -- a knockdown behind the official is not awarded
 		for i=1,125 do a:resume_action(m);v:resume_action(m);assert(m.phase==1) end
 		assert(not a.duel and not v.reaction)
 	end,

@@ -1,6 +1,8 @@
+local field_kit<const> = require('content/footballer_poses')
+local timing<const> = require('content/action_timing')
 local possession<const> = require('services/possession')
 local set<const> = require('game/set_piece_actor')
-local pose<const> = require('game/poses')
+local pose<const> = require('actors/footballer/pose')
 local pair<const> = require('actors/footballer/ball_pose').show
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
@@ -87,7 +89,7 @@ local take<const> = function(taker,match,restart)
 		local dx<const>,dy<const> = geo.vector(taker.facing,1)
 		pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
 		ball.flags=ball.flags|0x400;set.whistle(match)
-		pose.start(taker,0x159,249)
+		pose.start(taker,field_kit.pass,timing.restart_kick)
 		repeat taker:publish_pose();wait();pose.advance(taker) until taker.action==0
 	end
 	taker:stand(((taker.facing+16)&255)>>5)

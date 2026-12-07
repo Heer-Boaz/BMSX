@@ -15,7 +15,7 @@ local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
 local discipline<const> = require('game/discipline')
-local referee<const> = require('game/referee')
+local referee<const> = require('actors/referee/referee')
 local score<const> = require('game/score')
 local restart<const> = require('game/goal_restart')
 local finish<const> = require('game/full_time')
@@ -30,7 +30,7 @@ local new<const> = function(cup,away,round,difficulty,turf,rng,field_clock)
 	local squads<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
 	local match<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball_physics.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=match_phase.field_entry,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=squads,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),referee=referee.new(),cup=cup,teams=squads,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
 	for side=0,1 do
 		match.score.panels[side].coach=squads[side].coach
 		for i=0,9 do
@@ -166,8 +166,7 @@ local advance<const> = function(match,keys)
 	local previous_phase<const> = match.phase
 	touchline.advance(match)
 	goal_line.advance(match)
-	if match.ref.show then match.ref.show(match,match.set_piece)
-	elseif match.phase~=match_phase.foul or match.set_piece.restart then referee.advance(match) end
+	match.referee:update(match)
 	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
 	local cutaway<const> = match.special
 	local receiver<const> = cutaway and not cutaway.done and cutaway.actor

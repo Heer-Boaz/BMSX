@@ -23,7 +23,7 @@ local begin<const> = function(match)
 		match.stop_x,match.stop_y=restart.x,restart.y
 	end
 	stands.interruption();match.set_piece=restart;match.phase=match_phase.ball_out;ball.flags=ball.flags|0x800;match.line_pending=false
-	if kind~=goal_kick then match.ref.signal=restart end
+	if kind~=goal_kick then match.referee.signal=restart end
 end
 
 -- At +30 the controller interrupts task 08/09/0a; those actors issue on

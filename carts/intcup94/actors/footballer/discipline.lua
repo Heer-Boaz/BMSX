@@ -14,14 +14,14 @@ rodata protest_hold: u8[] = {45,8,36,7,42,7,30,7,39,8,40,8,30,8,44,7}
 -- 24542: one to three teammates approach the official from their own
 -- side, then play their authored four-cell objection while task 30 waits.
 local protest<const> = function(footballer,match,restart)
-	local r<const> = match.ref
-	local x<const>,y<const> = r.x//65536,r.y//65536
+	local official<const> = match.referee
+	local x<const>,y<const> = official.x//65536,official.y//65536
 	local i<const> = footballer.protest*2
 	footballer.scene_step,footballer.scene_frac=0,0
 	motion.line(match,footballer,x+protest_offset[i]*(x<footballer.x and 1 or -1),
-		y+protest_offset[i+1]*(x>=footballer.x and r.facing>=128 and -1 or 1),24,false)
+		y+protest_offset[i+1]*(x>=footballer.x and official.facing>=128 and -1 or 1),24,false)
 	restart.protesters=restart.protesters-1
-	local k<const> = (footballer.x<r.x//65536 and 1 or 0)+(footballer.y<r.y//65536 and 2 or 0)
+	local k<const> = (footballer.x<official.x//65536 and 1 or 0)+(footballer.y<official.y//65536 and 2 or 0)
 	footballer.facing=protest_face[k]
 	local base<const> = protest_base[k]
 	repeat
@@ -34,39 +34,19 @@ local protest<const> = function(footballer,match,restart)
 	footballer.protest=nil;footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
 end
 
--- 1ae40/1ae86: choose teammates by Manhattan distance to the referee
--- (ties go to the last record); retain the sign/side of each running actor.
-local gather<const> = function(match,restart)
-	local footballer<const>,r<const> = restart.offender,match.ref
-	local count=rng(match)&3
-	if count==3 then count=1 end
-	restart.protesters=count+1
-	for n=0,count do
-		local best,d=nil,65535
-		for i=footballer.side*11+1,footballer.side*11+10 do
-			local p<const> = match.players[i]
-			if p~=footballer and not p.sent_off and not p.set_task then
-				local dist<const> = math.abs(p.x-r.x//65536)+math.abs(p.y-r.y//65536)
-				if dist<=d then d,best=dist,p end
-			end
-		end
-		best.protest=n;best.set_task=coroutine.wrap(protest)
-	end
-end
-
 -- 24448: the offender faces the official. His reaction begins when the
 -- official actually raises the card, independent of the scrolling caption.
 local cautioned<const> = function(footballer,match,restart)
 	-- 1af90 diverts the field task; a positive bb24 pose must not
 	-- resume after the official releases its player at the free kick.
 	footballer.action=0;footballer.pose_stride=8;footballer.play=0;footballer.sliding=false;footballer.z=0;footballer.turn_graphic=0;footballer.pivot_left=0
-	local h<const> = footballer.y<match.ref.y//65536 and 64 or 192
+	local heading<const> = footballer.y<match.referee.y//65536 and 64 or 192
 	footballer.facing=footballer.facing&0xf8
-	while footballer.facing~=h do
-		motion.turn(footballer,h);footballer:stand(((footballer.facing+16)&255)>>5);wait()
+	while footballer.facing~=heading do
+		motion.turn(footballer,heading);footballer:stand(((footballer.facing+16)&255)>>5);wait()
 	end
-	while not restart.raised do footballer:stand(h>>5);wait() end
-	local base<const> = restart.red and 0x4d7+(h==192 and 4 or 0) or 0x4d1+(h==192 and 3 or 0)
+	while not restart.raised do footballer:stand(heading>>5);wait() end
+	local base<const> = restart.red and 0x4d7+(heading==192 and 4 or 0) or 0x4d1+(heading==192 and 3 or 0)
 	local pose,age=0,0
 	while not restart.release_actor do
 		footballer.graphic=base+pose;footballer.layer2,footballer.layer3=0,0;wait()
@@ -113,4 +93,4 @@ local cautioned<const> = function(footballer,match,restart)
 	end
 	footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
 end
-return {cautioned=cautioned,gather=gather}
+return {receive_card=cautioned,protest_card=protest}

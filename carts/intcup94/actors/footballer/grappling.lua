@@ -1,13 +1,14 @@
+local field_kit<const> = require('content/footballer_poses')
+local timing<const> = require('content/action_timing')
 local moves<const> = require('content/grapples')
 local contact<const> = require('rules/contact')
 local cues<const> = require('audio/field_cues')
 local reaction<const> = require('actors/footballer/hit_reactions')
 local opponents<const> = require('game/relations')
-local poses<const> = require('game/poses')
+local poses<const> = require('actors/footballer/pose')
 local signed16<const> = require('game/words').signed16
 local drop_ball<const> = require('game/ball').drop
 local sound<const> = require('game/sound')
-local report_foul<const> = require('game/referee').notice
 local next_tick<const> = coroutine.yield
 
 -- C442/CA18: the referee sees the release. The picture moves through the air
@@ -15,7 +16,7 @@ local next_tick<const> = coroutine.yield
 local fly_from_throw<const> = function(match,opponent,thrower)
 	sound.play(cues.body_hit)
 	opponent.face=2
-	report_foul(match,thrower,opponent)
+	match.referee:judge_contact(match,thrower,opponent)
 	local direction<const> = opponent.facing==0 and 1 or -1
 	local flight_poses<const> = (direction>0 and moves.east or moves.west).throw.airborne
 	local release_y<const> = opponent.y
@@ -80,13 +81,13 @@ local stagger_from_shove<const> = function(match,opponent,challenger)
 	local direction<const> = opponent.facing==0 and 1 or -1
 	sound.play(cues.body_hit)
 	opponent.face=2
-	report_foul(match,challenger,opponent)
+	match.referee:judge_contact(match,challenger,opponent)
 	opponent.x=signed16(opponent.x+direction*96)
 	opponent.kick_graphic=(direction>0 and moves.east or moves.west).lunge.shoved
 	for tick=1,moves.shove_stagger_ticks do next_tick() end
 	opponent.x=signed16(opponent.x+direction*128)
 	opponent.kick_graphic=0
-	poses.start(opponent,poses.get_up_sprite,poses.get_up_program)
+	poses.start(opponent,field_kit.get_up,timing.stand_back_up)
 	repeat next_tick();poses.advance(opponent) until opponent.action==0
 	opponent.duel=nil;opponent.reaction=false;opponent.face=0;opponent.z=0
 	opponent.target=opponent.facing;opponent.hit_flags=0
