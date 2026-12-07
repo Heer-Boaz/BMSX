@@ -25,22 +25,29 @@ export const enum ProtectedCallKind {
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
 // A frame's call site is not stored: the word before its caller's resume position, or that position
 // itself for an exception frame (CPU.readFrameCallSitePc; LuaJIT reads the CALL at PC-4).
-// A variadic activation's extras lie between VarargBase and the frame slot below its window:
-// their count is the distance (CallFrame.varargCount; C++ call_state.h).
+// A variadic window is relocated above its supplied arguments. The slot directly below it is a
+// copy of the function with type Varg and the distance down to the frame's real slot, which lies
+// below the arguments and carries the link (C++ call_state.h; LuaJIT BC_IFUNCV and BC_RETV2_Z).
+// The extras lie between: a frame stores neither their base nor their count.
 // A frame's function is not a control word: it is the closure in the frame slot below its window
 // (CallFrame.closureAddress; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
 // is an open capture, so guest code cannot store to a live frame slot.
 // A frame's position is not a control word either: the running frame publishes it in its thread
 // (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.framePc;
 // C++ call_state.h, LuaJIT frame_pc).
-export const enum FrameField { Protected = 0, Flags = 4, VarargBase = 8, ReturnBase = 12, ReturnCount = 16, EntryMultres = 20, StackBase = 24, StackCapacity = 28 }
+export const enum FrameField { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 32;
+export const FRAME_CONTROL_BYTES = 28;
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: three
 // type bits (zero for now) and the caller's resume position as a word index in the caller's function
 // (C++ call_state.h). A Value number cannot carry these bits: host readers of a suspended frame's
 // registers mask the tag word (FRAME_SLOT_TAG_MASK).
 export const FRAME_LINK_SHIFT = 8, FRAME_LINK_INDEX_SHIFT = 11, FRAME_LINK_INDEX_LIMIT = 1 << (32 - FRAME_LINK_INDEX_SHIFT), FRAME_SLOT_TAG_MASK = 0xff;
+export const FRAME_TYPE_MASK = 7 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
+/** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). */
+export function frameVarargDistance(tagWord: number): number {
+	return (tagWord & FRAME_TYPE_MASK) === FRAME_TYPE_VARG ? tagWord >>> FRAME_LINK_INDEX_SHIFT : 0;
+}
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -114,12 +121,11 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(completion: boolean, domain: ExecutionDomainId,
-		varargBase: number, base: number, capacity: number): void {
+		base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		const bank = frameBankWord(domain);
 		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
-		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
@@ -135,16 +141,23 @@ export class CallFrame {
 	}
 	/** The frame slot directly below the bound window. */
 	public get closureAddress(): number { return this.registers.getPayload(-1); }
-	public set closureAddress(address: number) { this.thread.stackRegisters.setEncoded(this.stackBase - 1, this.registers.getTag(-1), address); }
+	public set closureAddress(address: number) {
+		const below = this.stackBase - 1, distance = this.varargDistance, slots = this.thread.stackRegisters;
+		slots.setEncoded(below, slots.getTag(below), address);
+		if (distance !== 0) slots.setEncoded(below - distance, slots.getTag(below - distance), address);
+	}
 	/** The caller's resume position, from this frame's link. */
-	public get callerResumeIndex(): number { return this.registers.getTag(-1) >>> FRAME_LINK_INDEX_SHIFT; }
+	public get callerResumeIndex(): number { return this.registers.getTag(-1 - this.varargDistance) >>> FRAME_LINK_INDEX_SHIFT; }
+	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
 	public get closure(): number { return this.closureAddress; }
 	public get captureCount(): number { return captureCount(this.controlMemory, this.closureAddress); }
 	public captureAddress(index: number): number {
 		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
-	public get varargBase(): number { return this.readWindow(FrameField.VarargBase); }
-	public get varargCount(): number { return Math.max(this.stackBase - 1 - this.varargBase, 0); }
+	// The extras start numParams above the real frame slot (LuaJIT BC_VARG reads numparams from
+	// the prototype). The frame's code is bound: an executing VARARG belongs to it.
+	public get varargBase(): number { return this.stackBase - this.varargDistance + this.code!.numParams; }
+	public get varargCount(): number { return Math.max(this.varargDistance - 1 - this.code!.numParams, 0); }
 	/** The receiver of an activation that no CALL word entered (C++ CallFrame::setReceiver). */
 	public setReceiver(returnBase: number, returnCount: number): void {
 		const memory = this.controlMemory, offset = this.controlOffset;

@@ -59,8 +59,8 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // frame slot.
 // Nor is its position: the running frame's is ThreadField::Pc, a suspended
 // frame's is the link of the activation above it (CPU::framePc).
-enum class FrameField : u32 { Protected = 0, Flags = 4, VarargBase = 8, ReturnBase = 12, ReturnCount = 16, EntryMultres = 20, StackBase = 24, StackCapacity = 28 };
-constexpr u32 FRAME_CONTROL_BYTES = 32;
+enum class FrameField : u32 { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 };
+constexpr u32 FRAME_CONTROL_BYTES = 28;
 // A live frame slot is its function's closure Value with a link in the header
 // bits above the tag byte: three type bits (all zero until the special
 // activations become link types) and the caller's resume position as a word
@@ -74,7 +74,24 @@ constexpr Value frameSlotValue(u32 closure, u32 resumeIndex) {
 	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
 }
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
-constexpr i32 frameVarargCount(i32 stackBase, i32 varargBase) { return std::max(stackBase - 1 - varargBase, 0); }
+// A variadic window is relocated above its supplied arguments. The slot
+// directly below it is a copy of the function with type Varg and the distance
+// down to the frame's real slot, which lies below the arguments and carries
+// the link (LuaJIT BC_IFUNCV stores `delta + FRAME_VARG` on the upper slot
+// and BC_RETV2_Z walks down by it, vm_arm.dasc). The extras lie between: a
+// frame stores neither their base nor their count.
+constexpr u32 FRAME_TYPE_MASK = 7u << FRAME_LINK_SHIFT;
+constexpr u32 FRAME_TYPE_VARG = 1u << FRAME_LINK_SHIFT;
+constexpr Value frameVarargSlotValue(u32 closure, u32 distance) {
+	return (static_cast<Value>((distance << FRAME_LINK_INDEX_SHIFT) | FRAME_TYPE_VARG | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+}
+// 0 for the slot below a fixed window.
+constexpr u32 frameVarargDistance(Value slot) {
+	const u32 header = valueHeader(slot);
+	return (header & FRAME_TYPE_MASK) == FRAME_TYPE_VARG ? header >> FRAME_LINK_INDEX_SHIFT : 0u;
+}
+// distance = supplied arguments + 1.
+constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(static_cast<i32>(distance) - 1 - static_cast<i32>(numParams), 0); }
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -157,12 +174,10 @@ struct CallResultPlacement {
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
 	u32 flags;
-	i32 varargBase;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::Flags, flags);
-		write(FrameField::VarargBase, static_cast<u32>(varargBase));
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
 	}
@@ -209,7 +224,11 @@ struct CallFrame {
 	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
 	inline void setClosure(u32 closure);
 	// The caller's resume position, from this frame's link.
-	u32 callerResumeIndex() const { return frameLinkIndex(registers.slots()[-1]); }
+	u32 callerResumeIndex() const {
+		const Value* below = registers.slots() - 1;
+		return frameLinkIndex(below[-static_cast<ptrdiff_t>(frameVarargDistance(*below))]);
+	}
+	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
 	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
 	u32 captureAddress(u32 index) const {
 		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(closureAddress(), index));
@@ -251,7 +270,6 @@ struct CallFrame {
 #endif
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
 	i32 stackCapacity() const { return readWindow(FrameField::StackCapacity); }
-	i32 varargCount() const { return frameVarargCount(stackBase(), readWindow(FrameField::VarargBase)); }
 	void growRegisterWindow(i32 capacity);
 	bool hasControlFlag(u32 mask) const { return (readControl(FrameField::Flags) & mask) != 0; }
 	void addControlFlags(u32 flags);
@@ -265,8 +283,8 @@ struct CallFrame {
 	const NativeBlockExitSite* pendingNativeCall = nullptr;
 	u32 pendingNativeClosure;
 	i32 pendingNativeStackBase;
-	// Excess arguments, if any, occupy [varargBase, stackBase - 1).
-	i32 pendingNativeVarargBase;
+	// 0, or a variadic window's distance to its real frame slot.
+	u32 pendingNativeVarargDistance;
 	// Host translation binding for the suspended caller. Not guest/saved state.
 	void* const* nativeContinuationCell = nullptr;
 	u32 nativeContinuationPc = 0;

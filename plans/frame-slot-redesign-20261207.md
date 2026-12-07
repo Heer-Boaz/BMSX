@@ -737,3 +737,44 @@ bank bits go.
    is gone.
 4. The host `CallFrame` nodes go; the native tier keeps its translation
    state in the run state keyed by base.
+
+## Progress: stage B3 step 1, the vararg layout (2026-12-07, C++ + TS)
+
+A variadic activation is laid out as LuaJIT's `BC_IFUNCV`. The slot below
+the arguments (the callee register of a CALL, or the reserved slot of a
+detached entry) carries the link, like every other frame. The slot
+directly below the relocated window is a copy of the function with type
+Varg (`FRAME_TYPE_VARG`, the first use of the type bits) and the distance
+down to that real slot (supplied arguments + 1). `FrameField::VarargBase`
+is gone (record: 28 bytes).
+
+- The extras are found as `BC_VARG` does: base − distance + numParams,
+  count = distance − 1 − numParams, with numParams from the frame's
+  prepared code (`CPU::executeVararg`, `placeNativeVarargs`, TS
+  `CallFrame.varargBase/varargCount`).
+- Readers of a frame's link walk down by the distance first
+  (`CallFrame::callerResumeIndex`, `ThreadStorageLayout::
+  frameResumeIndex`, `setFramePc`); leaving a variadic frame restores
+  both slots to the plain function.
+- `SetFrameRegister` refuses both slots of a later variadic frame.
+- Native tier: a pending frame keeps its distance
+  (`pendingNativeVarargDistance`, 0 for a fixed call) and publishing it
+  writes both slots; the return helper restores both; the emitted return
+  gate takes only an ordinary link and sends any other type to the
+  semantic return (LuaJIT `BC_RET`: `ands CARG1, PC, #FRAME_TYPE; bne`).
+  This is the test that step 2 extends to every special frame, replacing
+  the `FRAME_SPECIAL_RETURN` flags test.
+
+Tests added: TS `cpu_frame_chain` "a variadic frame links below its
+arguments…", C++ `cpu_shared_stack_test` `variadicFrameSlots` (both
+slots during the call, the plain function on both after it, scalar and
+native). The C++ execution-parity support compares each variadic frame's
+distance and its supplied-argument slots.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (the three actor tests), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`, tests typecheck.
+
+Next: step 2 (header split, Detached type with control slots), after the
+user confirms the header split.

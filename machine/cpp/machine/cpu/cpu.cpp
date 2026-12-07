@@ -2717,7 +2717,7 @@ void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
 	if (index >= FRAME_LINK_INDEX_LIMIT) throw BMSX_RUNTIME_ERROR("A suspended frame's continuation lies outside its function.");
 	CallFrame& child = *frame.next;
-	child.thread->stack.set(static_cast<size_t>(child.stackBase()) - 1u, frameSlotValue(child.closureAddress(), index));
+	child.thread->stack.set(static_cast<size_t>(child.stackBase()) - 1u - child.varargDistance(), frameSlotValue(child.closureAddress(), index));
 }
 
 // The same for a thread that is not bound to frame nodes.
@@ -2973,14 +2973,13 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	// The link belongs to the slot below the window. Below a variadic
 	// window's arguments the callee register holds the plain closure.
-	m_activeThread->stack.set(placement.frameSlot(), frameSlotValue(closure, callerResumeIndex()));
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
+	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, callerResumeIndex()));
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
 	m_activeThread->setPc(code->firstPc);
 	frame->initializeControl({
 		frameBankWord(image->executionDomainId),
-		placement.varargBase,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -3014,11 +3013,10 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->code = code;
 	frame->initializeControl({
 		frameBankWord(image->executionDomainId) | flags,
-		placement.varargBase,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
-	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
-	m_activeThread->stack.set(placement.frameSlot(), frameSlotValue(closure, callerResumeIndex()));
+	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, callerResumeIndex()));
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);
 	frame->setReceiver(result);
 	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();

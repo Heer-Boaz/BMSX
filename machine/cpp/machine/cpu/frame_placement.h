@@ -46,6 +46,8 @@ struct ArgumentPlacement {
 
 	constexpr int top() const { return formals.count(); }
 	constexpr int frameSlot() const { return stackBase - 1; }
+	// 0, or a variadic window's distance from the slot below it to its real frame slot.
+	constexpr u32 varargDistance() const { return static_cast<u32>(stackBase - argumentBase); }
 	constexpr size_t stackEnd() const { return static_cast<size_t>(stackBase) + capacity; }
 
 private:

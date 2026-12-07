@@ -167,6 +167,11 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::slots),
 		static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
+	// Only an ordinary link returns here; a variadic window walks down to
+	// its real slot in the semantic return (LuaJIT BC_RET: `ands CARG1, PC,
+	// #FRAME_TYPE; bne ->BC_RETV1_Z`).
+	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_IMM, FRAME_TYPE_MASK);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, FRAME_LINK_INDEX_SHIFT - 2);
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, ~static_cast<sljit_sw>(INSTRUCTION_BYTES - 1));
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, firstPc));

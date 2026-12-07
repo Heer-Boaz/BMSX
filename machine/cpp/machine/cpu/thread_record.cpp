@@ -52,9 +52,11 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				// A later activation's frame slot is not this frame's variable.
-				for (u32 later = index + 1u; later < depth; ++later)
-					if (slot + 1u == memory.readRamRecordWord(layout.frameAddress(later) + static_cast<u32>(FrameField::StackBase)))
+				for (u32 later = index + 1u; later < depth; ++later) {
+					const u32 below = memory.readRamRecordWord(layout.frameAddress(later) + static_cast<u32>(FrameField::StackBase)) - 1u;
+					if (slot == below || slot == below - layout.frameVarargDistance(memory, later))
 						throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				}
 				registers.set(slot, args[3]);
 			}
 			return;

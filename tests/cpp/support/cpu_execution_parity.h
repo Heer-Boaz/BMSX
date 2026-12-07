@@ -216,11 +216,11 @@ private:
 			const u32 capacity = word(a, af, FrameField::StackCapacity);
 			if (capacity != word(b, bf, FrameField::StackCapacity)
 				|| !slots(x.slots(a).subspan(abase, capacity), y.slots(b).subspan(bbase, capacity), capacity)) return false;
-			// Extras lie between VarargBase and the frame slot (frameVarargCount).
-			const u32 avararg = word(a, af, FrameField::VarargBase), bvararg = word(b, bf, FrameField::VarargBase);
-			const u32 extras = static_cast<u32>(frameVarargCount(static_cast<i32>(abase), static_cast<i32>(avararg)));
-			if (extras != static_cast<u32>(frameVarargCount(static_cast<i32>(bbase), static_cast<i32>(bvararg)))
-				|| !slots(x.slots(a).subspan(avararg, extras), y.slots(b).subspan(bvararg, extras), extras)) return false;
+			// A variadic window's supplied arguments lie between its real frame
+			// slot and the slot below the window (frameVarargDistance).
+			const u32 distance = x.frameVarargDistance(a, i);
+			if (distance != y.frameVarargDistance(b, i)) return false;
+			if (distance != 0u && !slots(x.slots(a).subspan(abase - distance, distance - 1u), y.slots(b).subspan(bbase - distance, distance - 1u), distance - 1u)) return false;
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
 		for (u32 i = 0; i < protectedDepth; ++i) {

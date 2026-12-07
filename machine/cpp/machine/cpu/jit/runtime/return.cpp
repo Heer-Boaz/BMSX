@@ -81,7 +81,9 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		// A published frame slot becomes the plain closure before a result
 		// can be placed on it (Thread::leaveFrame).
 		const size_t slot = static_cast<size_t>(state.stackBase) - 1u;
+		const u32 distance = leaving.varargDistance();
 		thread.stack.setAdmitted(slot, valueClosure(thread.stack.admittedPayload(slot)));
+		if (distance != 0u) thread.stack.setAdmitted(slot - distance, valueClosure(thread.stack.admittedPayload(slot)));
 	}
 	caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
 	if (pending) {

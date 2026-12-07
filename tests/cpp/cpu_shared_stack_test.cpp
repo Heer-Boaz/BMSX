@@ -224,6 +224,39 @@ void frameSlotLink(bool interpreted) {
 	require(thread->frameDepth() == 1 && caller->registers.get(0) == during, "the register holds the plain function again after the call");
 }
 
+// LuaJIT BC_IFUNCV: the real link stays below the arguments; the slot below
+// the relocated window is a copy of the function with the distance down.
+void variadicFrameSlots(bool interpreted) {
+	test::Blua32TestImage image;
+	image.text.resize(6 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeASD(image.text, 1, Bc::KSMI, 1, 5);
+	writeASD(image.text, 2, Bc::KSMI, 2, 6);
+	writeABC(image.text, 3, Bc::CALL, 0, 3, 1);
+	writeAJ(image.text, 4, Bc::JMP, 0, -1);
+	writeAD(image.text, 5, Bc::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}, {.firstWord = 5, .wordCount = 1, .numParams = 1, .maxStack = 2, .isVararg = true}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	auto* thread = cpu.activeThread();
+	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	require(thread->frameDepth() == 2, "the funded CALL enters its variadic callee");
+	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
+	require(callee->stackBase() == caller->stackBase() + 4 && callee->varargDistance() == 3u && callee->callerResumeIndex() == 4u
+		&& callee->registers.get(0) == valueInteger(5),
+		"the window lies above the supplied arguments, its lower slot points down to the callee register, which links to the word after the CALL");
+	const Value during = cpu.readFrameRegister(0, 0);
+	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure) && cpu.readFrameRegister(0, 3) == during,
+		"a host reader sees the function on both slots");
+	cpu.runUntilDepth(1, 100);
+	require(thread->frameDepth() == 1 && caller->registers.get(0) == during && caller->registers.get(3) == during
+		&& caller->registers.get(2) == valueInteger(6),
+		"both slots hold the plain function again after the call and the extra argument is untouched");
+}
+
 void privatePhysicalStack() {
 	test::Blua32TestImage image;
 	image.text.resize(3 * INSTRUCTION_BYTES);
@@ -281,6 +314,7 @@ int main() {
 		formalReservationRoots(true); formalReservationRoots(false);
 		privatePhysicalStack();
 		frameSlotLink(true); frameSlotLink(false);
+		variadicFrameSlots(true); variadicFrameSlots(false);
 		for (bool interpreted : {true, false}) for (int captured : {0, 1}) capturedCalleeRegister(interpreted, captured);
 		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);

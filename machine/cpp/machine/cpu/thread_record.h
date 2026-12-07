@@ -53,7 +53,13 @@ struct ThreadStorageLayout {
 	// The link of a frame: where the frame below it resumes (call_state.h).
 	u32 frameResumeIndex(const Memory& memory, u32 index) const {
 		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));
-		return frameLinkIndex(*reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES));
+		const Value* below = reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES);
+		return frameLinkIndex(below[-static_cast<ptrdiff_t>(bmsx::frameVarargDistance(*below))]);
+	}
+	// 0, or a variadic frame's distance from the slot below its window to its real frame slot.
+	u32 frameVarargDistance(const Memory& memory, u32 index) const {
+		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));
+		return bmsx::frameVarargDistance(*reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES));
 	}
 	// A frame's function: the closure in the slot below its window.
 	u32 frameClosure(const Memory& memory, u32 index) const {

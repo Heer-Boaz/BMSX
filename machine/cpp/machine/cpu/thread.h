@@ -38,8 +38,14 @@ struct Thread {
 		// The frame slot becomes the plain closure again. A result already
 		// placed on it has no link bits.
 		const size_t slot = static_cast<size_t>(frame->stackBase()) - 1u;
-		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u)
+		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u) {
 			stack.set(slot, valueFromTag(valueTag(linked), valuePayload(linked)));
+			// A variadic window: the real slot below its arguments as well.
+			if (const u32 distance = frameVarargDistance(linked)) {
+				const Value real = stack.get(slot - distance);
+				if ((valueHeader(real) >> FRAME_LINK_SHIFT) != 0u) stack.set(slot - distance, valueFromTag(valueTag(real), valuePayload(real)));
+			}
+		}
 		currentFrame = frame->previous;
 		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
 		// Inactive pointers are not roots; active paths establish them before use.
@@ -203,7 +209,10 @@ inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
 inline void CallFrame::setClosure(u32 closure) {
-	thread->stack.set(static_cast<size_t>(stackBase()) - 1u, frameSlotValue(closure, callerResumeIndex()));
+	const size_t below = static_cast<size_t>(stackBase()) - 1u;
+	const u32 distance = varargDistance(), resume = callerResumeIndex();
+	if (distance != 0u) thread->stack.set(below, frameVarargSlotValue(closure, distance));
+	thread->stack.set(below - distance, frameSlotValue(closure, resume));
 }
 inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
 

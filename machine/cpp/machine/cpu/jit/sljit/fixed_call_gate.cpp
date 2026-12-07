@@ -122,7 +122,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callStack);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), stack, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeStackBase), SLJIT_R1, 0);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeVarargBase), SLJIT_R1, 0, SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeVarargDistance), SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callClosure);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), closure, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeClosure), SLJIT_R1, 0);

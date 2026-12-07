@@ -150,12 +150,17 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 }
 
 inline void CPU::executeVararg(CallFrame& frame, int a, int requested) {
-	const int available = frame.varargCount();
+	// LuaJIT's BC_VARG: the extras start numparams above the real frame slot,
+	// which the Varg distance below the window locates.
+	const u32 distance = frame.varargDistance();
+	const u32 numParams = (frame.code ? *frame.code : codeForFrame(frame)).entry.numParams;
+	const int available = frameVarargCount(distance, numParams);
 	const auto placement = ValuePlacement::fit(available, requested < 0 ? available : requested);
 	const int count = placement.count();
 	if (count != 0) {
+		const int source = frame.stackBase() - static_cast<int>(distance) + static_cast<int>(numParams);
 		ValueSpan& registers = ensureRegisterCapacity(frame, a + count - 1);
-		registers.copyFrom(m_activeThread->stack, a, frame.readWindow(FrameField::VarargBase), placement.copied, placement.padded);
+		registers.copyFrom(m_activeThread->stack, a, source, placement.copied, placement.padded);
 	}
 	// An open VARARG is an open producer (MULTRES, call_state.h).
 	if (requested < 0) frame.setTop(a + count);

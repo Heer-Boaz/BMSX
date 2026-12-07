@@ -14,7 +14,7 @@ import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } fro
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function callImage(maxStack: number, returns: number, base = 0) {
@@ -210,7 +210,7 @@ test('reusing a frame view does not publish it before activation', () => {
 	for (let index = 0; index < 8; ++index) {
 		const frame = thread.acquireFrame();
 		thread.reserveFrame(thread.stackRegisters.capacity());
-		frame.initializeControl(false, -1, 0, 0, 0);
+		frame.initializeControl(false, -1, 0, 0);
 		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
 		thread.enterFrame(frame); frames.push(frame);
 		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
@@ -407,4 +407,32 @@ test(`a live frame slot links to its caller and is the plain function again afte
 	assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 	assert.equal(caller.registers.getTag(0), ValueTag.Closure, 'no link remains in the register');
 	assert.equal(caller.registers.get(0), during, 'a host reader saw the same function during the call');
+});
+
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
+test(`a variadic frame links below its arguments and carries its distance below its window (${backend})`, () => {
+	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeASD(text, 1, Bc.KSMI, 1, 5);
+	writeASD(text, 2, Bc.KSMI, 2, 6);
+	writeABC(text, 3, Bc.CALL, 0, 3, 1);
+	writeAJ(text, 4, Bc.JMP, 0, -1);
+	writeAD(text, 5, Bc.RET, 0, 1);
+	const image = linkRawTestSystemBlua32({ text, functions: [
+		{ firstWord: 0, wordCount: 5, maxStack: 8 }, { firstWord: 5, wordCount: 1, numParams: 1, maxStack: 2, isVararg: true },
+	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
+	const { cpu } = createTestSystemCpu(image, backend), thread = cpu.rootThread;
+	while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
+	const caller = thread.firstFrame!, callee = thread.currentFrame!;
+	assert.equal(callee.stackBase, caller.stackBase + 4, 'two supplied arguments, the slot below the window, then the window');
+	assert.equal(callee.varargDistance, 3, 'the slot below the window points down to the callee register');
+	assert.equal(callee.callerResumeIndex, 4, 'the link on the callee register is the word after the CALL');
+	assert.equal(callee.registers.get(0), valueInteger(5), 'the fixed parameter moved into the window');
+	const during = cpu.readFrameRegister(0, 0);
+	assert.equal(valueTag(during), ValueTag.Closure);
+	assert.equal(cpu.readFrameRegister(0, 3), during, 'a host reader sees the function on both slots');
+	assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+	assert.equal(caller.registers.get(0), during, 'no link remains on the callee register');
+	assert.equal(caller.registers.get(3), during, 'no distance remains below the departed window');
+	assert.equal(caller.registers.get(2), valueInteger(6), 'the extra argument is untouched');
 });

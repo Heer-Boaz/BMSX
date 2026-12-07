@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -98,9 +98,11 @@ export class ThreadRecords {
 			this.values.bindRam(memory, layout.offset, layout.capacity);
 			if (writing) {
 				// A later activation's frame slot is not this frame's variable.
-				for (let later = index + 1; later < depth; ++later)
-					if (slot + 1 === memory.readRamRecordWord(this.frameAddress(layout, later) + FrameField.StackBase))
+				for (let later = index + 1; later < depth; ++later) {
+					const laterFrame = this.frameAddress(layout, later), below = memory.readRamRecordWord(laterFrame + FrameField.StackBase) - 1;
+					if (slot === below || slot === below - this.frameVarargDistance(layout, laterFrame))
 						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				}
 				this.values.set(slot, registers.get(base + 3));
 			}
 			// A live frame slot reads as its function, without the link.
@@ -151,7 +153,12 @@ export class ThreadRecords {
 	}
 	/** The link of a frame: where the frame below it resumes (call_state.ts). */
 	public frameResumeIndex(layout: ThreadLayout, frame: number): number {
-		return this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
+		const below = this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1;
+		return this.memory.readRamRecordWord(layout.offset + (below - this.frameVarargDistance(layout, frame)) * THREAD_STACK_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
+	}
+	/** 0, or a variadic frame's distance from the slot below its window to its real frame slot. */
+	public frameVarargDistance(layout: ThreadLayout, frame: number): number {
+		return frameVarargDistance(this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES + 4));
 	}
 	/** A frame's function: the closure in the slot below its window. */
 	public frameClosure(layout: ThreadLayout, frame: number): number {

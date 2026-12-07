@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -1460,13 +1460,14 @@ export class CPU implements MappedPageInvalidator {
 		const index = ((pc - codeAddress) >>> 0) / INSTRUCTION_BYTES;
 		if (index >= FRAME_LINK_INDEX_LIMIT) throw new Error("A suspended frame's continuation lies outside its function.");
 		const child = frame.next!;
-		child.thread.stackRegisters.setEncoded(child.stackBase - 1, ((index << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, child.closureAddress);
+		child.thread.stackRegisters.setEncoded(child.stackBase - 1 - child.varargDistance, ((index << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, child.closureAddress);
 	}
 	/** The same for a thread that is not bound to frame nodes. */
 	public readThreadFramePc(address: number, index: number): number {
 		if (index + 1 === this.readThreadFrameDepth(address)) return this.memory.readRamRecordWord(address + ThreadField.Pc);
 		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const link = this.memory.readRamRecordWord(block + (this.readThreadFrameWord(address, index + 1, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
+		const below = block + (this.readThreadFrameWord(address, index + 1, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES;
+		const link = this.memory.readRamRecordWord(below - frameVarargDistance(this.memory.readRamRecordWord(below + 4)) * VALUE_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
 		return (this.closureCodeAddress(this.readThreadFrameClosure(address, index)) + link * INSTRUCTION_BYTES) >>> 0;
 	}
 	/** A leaving frame first hands the thread's position back to its caller, from its link
@@ -2501,6 +2502,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeVararg(frame: CallFrame, a: number, b: number): void {
+		if (frame.code === null) this.codeForFrame(frame);
 		const count = decodeValueCount(b, frame.varargCount);
 		if (count !== 0) {
 			this.ensureRegisterCapacity(frame, a + count - 1);
@@ -3290,7 +3292,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(returnToCompletionLatch, domain, varargBase, stackBase, capacity);
+		frame.initializeControl(returnToCompletionLatch, domain, stackBase, capacity);
 		// No CALL word entered this activation: it has no receiver in a caller's code.
 		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);
@@ -3305,14 +3307,14 @@ export class CPU implements MappedPageInvalidator {
 			frame.registers.clear(numParams - copied, copied);
 			for (let i = 0; i < extras; ++i) thread.stackRegisters.set(varargBase + i, args[numParams + i]);
 		}
-		// The link belongs to the slot below the window: the running frame's published
-		// resume position inside its function. Below a variadic window's arguments the
-		// callee register holds the plain closure.
+		// The link is the running frame's published resume position inside its function.
+		// It belongs to the slot below the arguments; a variadic window has a second
+		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
 		const caller = thread.currentFrame;
 		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
-		thread.stackRegisters.setEncoded(stackBase - 1, ((resume << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, closure);
+		thread.stackRegisters.setEncoded(argumentBase - 1, ((resume << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, closure);
+		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_INDEX_SHIFT) | FRAME_TYPE_VARG | ValueTag.Closure) >>> 0, closure);
 		thread.pc = codeAddress;
-		if (vararg) thread.stackRegisters.set(argumentBase - 1, valueClosure(closure));
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
 		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);
