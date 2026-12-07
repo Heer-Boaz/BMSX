@@ -79,7 +79,14 @@ for save states: a state may be captured at a safe boundary instead.
    JIT grant contract, instead of load/sub/store/test per instruction.
 4. One 8-byte register/stack slot instead of separate tag and payload lanes
    (interpreter, JIT, GC scan, TS).
-5. Handler state: pinned RAM base, KBASE-style constant pointer, fewer live
+5. Done (dispatch shape): cpu.cpp is built as ARM code with
+   --param=max-goto-duplication-insns=24 on 32-bit ARM GCC, like LuaJIT's
+   ARM-mode VM: each handler ends in its own ins_NEXT-style dispatch instead
+   of a branch to one shared Thumb block that ORs the interworking bit.
+   ARM count: actor_update_calls 17.34 M -> 16.34 M, field_loop 643 k ->
+   589 k. SNES Mini wall time, gcc-10 static runner, five interleaved runs
+   (+-0.01 s): field_loop 2.17 -> 2.10 s, actor_update_calls 2.96 -> 2.79 s.
+   Remaining handler state: pinned RAM base, KBASE-style constant pointer, fewer live
    values so Thumb-2 handlers stop spilling.
 6. Write watch and history recording as dispatch state: no test per record
    write while disarmed.

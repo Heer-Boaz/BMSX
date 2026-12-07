@@ -374,6 +374,17 @@ add_library(bmsx_core STATIC
 	machine/cpu/string_pool.cpp
 )
 
+# The scalar interpreter (CPU::runLoop) is built as ARM, not Thumb-2, code on
+# 32-bit ARM, like LuaJIT's ARM VM (vm_arm.dasc). Each handler then ends in its
+# own dispatch (ldr/uxtb/ldr/mov pc, LuaJIT ins_NEXT) instead of a jump to one
+# shared Thumb dispatch block that sets the interworking bit per instruction;
+# GCC duplicates a computed goto only up to max-goto-duplication-insns.
+# Measured on the SNES Mini (Cortex-A7, Debian gcc-10, five interleaved runs):
+# field_loop -3.2%, actor_update_calls -5.7% wall time.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU" AND CMAKE_SYSTEM_PROCESSOR MATCHES "^arm" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+	set_source_files_properties(machine/cpu/cpu.cpp PROPERTIES COMPILE_OPTIONS "-marm;--param=max-goto-duplication-insns=24")
+endif()
+
 
 # Required for linking static library into shared library.
 set_target_properties(bmsx_core PROPERTIES
