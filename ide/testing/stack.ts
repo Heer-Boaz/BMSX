@@ -17,12 +17,12 @@ export class TestStack {
 		const physical: RuntimeStackFrame[] = [];
 		for (let index = 0, depth = cpu.readThreadFrameDepth(thread); index < depth; ++index) {
 			const domain = cpu.readThreadFrameExecutionDomain(thread, index), image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridgeSlots[domain])!;
-			const functionAddress = cpu.readThreadFrameWord(thread, index, FrameField.Function);
+			const functionAddress = cpu.readThreadFrameFunctionAddress(thread, index);
 			const hasChild = index + 1 < depth;
 			physical.push({ executionDomainId: domain, toolingImage: image, functionAddress,
 				functionIndex: blua32FunctionIndexAtAddress(image.layout, functionAddress),
 				tracePc: hasChild && (cpu.readThreadFrameWord(thread, index + 1, FrameField.Flags) & FRAME_COMPLETION) === 0
-					? cpu.readThreadFrameWord(thread, index + 1, FrameField.CallSite)
+					? cpu.readThreadFrameCallSitePc(thread, index + 1)
 					: cpu.readThreadFrameWord(thread, index, FrameField.Pc) - (origin === 'failed-thread' && !hasChild ? INSTRUCTION_BYTES : 0) });
 		}
 		this.physical = physical;

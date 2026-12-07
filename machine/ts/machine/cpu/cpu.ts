@@ -562,7 +562,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			if (continuation >= 0) { this.invokeProtectedTarget(continuation, target, base, count, detached); return false; }
 			if (tag === ValueTag.Closure) {
-				this.pushFrame(valuePayload(target), detached ?? frame, dest, result, false, false, this.currentInstructionPc, base, count);
+				this.pushFrame(valuePayload(target), detached ?? frame, dest, result, false, false, base, count);
 				return true;
 			}
 			if (this.runBuiltinFunction(valuePayload(target), frame, dest, result, count, detached, base)) this.finishConcatReturns();
@@ -585,7 +585,7 @@ export class CPU implements MappedPageInvalidator {
 			switch (valueTag(method)) {
 				case ValueTag.Closure: {
 					const closure = valuePayload(method);
-					this.pushFrame(closure, args.registers, destination, result, false, false, this.currentInstructionPc, 0, args.length);
+					this.pushFrame(closure, args.registers, destination, result, false, false, 0, args.length);
 					return false;
 				}
 				case ValueTag.BuiltinFunction:
@@ -1417,6 +1417,14 @@ export class CPU implements MappedPageInvalidator {
 		const at = block + slot * VALUE_SLOT_BYTES;
 		return valueFromTag(this.memory.readRamRecordWord(at + 4), this.memory.readRamRecordWord(at));
 	}
+	public readThreadFrameFunctionAddress(address: number, index: number): number {
+		return Closure.prototypeAddress(this.memory, this.readThreadFrameWord(address, index, FrameField.Closure));
+	}
+	/** The call site of a suspended thread's child frame (CallFrame.callSitePc). */
+	public readThreadFrameCallSitePc(address: number, childIndex: number): number {
+		const callerPc = this.readThreadFrameWord(address, childIndex - 1, FrameField.Pc);
+		return (this.readThreadFrameWord(address, childIndex, FrameField.Flags) & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES;
+	}
 	public readThreadFrameExecutionDomain(address: number, index: number): ExecutionDomainId {
 		return frameExecutionBank(this.readThreadFrameWord(address, index, FrameField.Flags));
 	}
@@ -1813,7 +1821,6 @@ export class CPU implements MappedPageInvalidator {
 		try {
 			const closure = this.staticClosureFromLatch();
 			const frame = this.pushFrame(closure, EMPTY_CALL_ARGS, 0, 0, false, true);
-			frame.callSitePc = epcWord;
 			frame.enterException(causeWord === CPU_CAUSE_NMI);
 			return frame;
 		} catch (error) {
@@ -2157,7 +2164,10 @@ export class CPU implements MappedPageInvalidator {
 			this.ensureRegisterCapacity(frame, registerCount - 1);
 		}
 		const record = this.functionRecordLatch;
-		if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) frame.closureAddress = this.staticClosureFromLatch();
+		// A closure of this function stays (C++ CPU::writeFrameExecution): image replacement
+		// rewrites closure records in place and keeps their identity.
+		if (frame.functionAddress === functionAddress) {
+		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) frame.closureAddress = this.staticClosureFromLatch();
 		else {
 			const count = frame.captureCount, latched = !record.romBacked;
 			const replacement = this.luaHeap.allocateRecord(Closure.closureRecordBytes(count, latched), true, 0, 0);
@@ -2174,9 +2184,6 @@ export class CPU implements MappedPageInvalidator {
 		frame.pc = pc;
 	}
 
-	public writeFrameCallSitePc(childFrameIndex: number, pc: number): void {
-		this.activeThread.frameAtDepth(childFrameIndex).callSitePc = pc;
-	}
 
 	public setGlobalByKey(
 		key: StringId, value: Value,
@@ -2311,7 +2318,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case ValueTag.Closure: {
 				const closure = registers.getPayload(a);
-				this.pushFrame(closure, frame, a, c, false, false, frame.pc - INSTRUCTION_BYTES, a + 1, argCount);
+				this.pushFrame(closure, frame, a, c, false, false, a + 1, argCount);
 				return true;
 			}
 			case ValueTag.Table: return this.invokeCallableTable(frame, a, c, registers.get(a), a + 1, argCount, -1, true);
@@ -3152,7 +3159,7 @@ export class CPU implements MappedPageInvalidator {
 	private pushFrame(
 		closure: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
 		returnBase: number, returnCount: number, returnToCompletionLatch: boolean,
-		exception = false, callSitePc?: number, argBase = 0, supplied = 0,
+		exception = false, argBase = 0, supplied = 0,
 	): CallFrame {
 		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
 		// A call inside the latched domain reuses its image, and a ROM
@@ -3183,7 +3190,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(codeAddress, callSitePc ?? codeAddress, returnToCompletionLatch,
+		frame.initializeControl(codeAddress, returnToCompletionLatch,
 			domain, varargBase, extras, returnBase, returnCount, closure, stackBase, capacity);
 		if (returnToCompletionLatch || exception || (returnCount & CALL_RESULT_IMPLICIT) !== 0) frame.entryMultres = thread.multres;
 		const copied = Math.min(numParams, count);
@@ -3630,7 +3637,7 @@ export class CPU implements MappedPageInvalidator {
 		this.activeThread = target;
 		if (fresh) {
 			const closure = target.entry;
-			this.pushFrame(closure, detached ?? caller, 0, 0, false, false, 0, argumentBase + 1, argCount - 1);
+			this.pushFrame(closure, detached ?? caller, 0, 0, false, false, argumentBase + 1, argCount - 1);
 			target.entry = 0;
 		} else {
 			this.resumeFrameBank();
@@ -3730,8 +3737,7 @@ export class CPU implements MappedPageInvalidator {
 		switch (valueTag(target)) {
 			case ValueTag.Closure: {
 				const closure = valuePayload(target);
-				const frame = this.pushFrame(closure, detached ?? caller, 0, 0, false, false,
-					detached === undefined ? caller.pc - INSTRUCTION_BYTES : this.currentInstructionPc, argumentBase, argumentCount);
+				const frame = this.pushFrame(closure, detached ?? caller, 0, 0, false, false, argumentBase, argumentCount);
 				frame.enterProtected(continuationIndex);
 				return;
 			}

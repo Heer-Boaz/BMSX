@@ -1215,17 +1215,15 @@ halt_until_irq
 	assert.equal(cpu.readNmiReturnEpcWord(), nmiReturnEpcWord);
 });
 
-test('Hot Resume does not invent a guest call site beneath an external completion root', () => {
+test('Hot Resume relocates past an external completion root, which has no guest call site', () => {
 	const { cpu } = makeHaltCpu();
 	const baseDepth = cpu.getFrameDepth();
 	cpu.beginCompletionCallInExecutionDomain(-1, HALT_TEST_IMAGES.systemSymbols.functionAddresses[1]);
-	const callSiteWord = cpu.readFrameCallSitePc(baseDepth);
 	const relocation = buildHotResumeRelocation(cpu, [
 		identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
 		identityHotResumeRevision(HALT_TEST_IMAGES.cartImage), null,
 	], cpu.getFrameDepth());
 	applyHotResumeRelocation(cpu, relocation);
-	assert.equal(cpu.readFrameCallSitePc(baseDepth), callSiteWord, 'the unused raw word is not interpreted as a parent CALL');
 	assert.equal(cpu.readFrameReturnsToCompletionLatch(baseDepth), true);
 });
 

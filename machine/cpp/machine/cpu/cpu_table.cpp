@@ -27,11 +27,11 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 			if (source.frame) {
 				// The caller-relative push is the ordinary CALL path; only an
 				// implicit receiver saves MULTRES (CallFrame::saveEntryMultres).
-				CallFrame* pushed = pushFrame(*source.frame, closure, source.base, source.count, result, m_currentInstructionPc);
+				CallFrame* pushed = pushFrame(*source.frame, closure, source.base, source.count, result);
 				if (pushed && result.implicit()) pushed->saveEntryMultres();
 				return pushed != nullptr;
 			}
-			return pushFrame(closure, source.values(), result, 0u, m_currentInstructionPc) != nullptr;
+			return pushFrame(closure, source.values(), result) != nullptr;
 		}
 		if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
 		return false;
@@ -53,7 +53,7 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	trackLocalRoot(method);
 	for (const Value arg : args) trackLocalRoot(arg);
 	if (valueIsClosure(method)) {
-		pushFrame(asClosure(method), BuiltinArgsView(args.data(), args.size()), placement, 0u, m_currentInstructionPc);
+		pushFrame(asClosure(method), BuiltinArgsView(args.data(), args.size()), placement);
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
 		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,

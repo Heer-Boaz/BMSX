@@ -210,7 +210,7 @@ test('reusing a frame view does not publish it before activation', () => {
 	for (let index = 0; index < 8; ++index) {
 		const frame = thread.acquireFrame();
 		thread.reserveFrame(thread.stackRegisters.capacity());
-		frame.initializeControl(0, 0, false, -1, 0, 0, 0, 0, 0, 0, 0, 0);
+		frame.initializeControl(0, false, -1, 0, 0, 0, 0, 0, 0, 0);
 		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
 		thread.enterFrame(frame); frames.push(frame);
 		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
@@ -300,8 +300,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const control = cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.FrameBlock);
 		const protectedControl = cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.ProtectedBlock);
 		const target = cpu.rootThread.currentFrame!.previous!;
-		cpu.memory.writeRamRecordWord(control + FRAME_CONTROL_BYTES + FrameField.CallSite, 0x1234);
-		assert.equal(target.callSitePc, 0x1234, 'a raw write updates the suspended frame diagnostic');
 		cpu.memory.writeRamRecordWord(protectedControl + ProtectedField.Wanted, 4);
 		// Wanted 4 selects three results: the third slot is nil padding that
 		// the original Wanted 3 would not have written.

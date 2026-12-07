@@ -340,7 +340,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded,
 		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
-	require(child->previous && child->readControl(FrameField::CallSite) == storePc
+	require(child->previous && child->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == storePc
 		&& child->previous->readControl(FrameField::Pc) == successor
 		&& child->registers.get(0) == valueTable(root.address()) && child->registers.get(1) == valueString(field)
 		&& child->registers.get(2) == valueInteger(41) && isNil(root.getStringKey(field)),
@@ -374,7 +374,7 @@ void callableNewIndexDiscardsAllResults() {
 		}
 		parity(generated, scalar, 1);
 		const auto* child = generated.cpu.activeThread()->currentFrame;
-		require(child->previous && child->readControl(FrameField::CallSite) == generated.rom.textAddress
+		require(child->previous && child->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == generated.rom.textAddress
 			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
 			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");

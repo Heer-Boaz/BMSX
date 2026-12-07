@@ -31,7 +31,10 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 			const u32 flags = field(FrameField::Flags);
 			out.push_back(valueInteger(ClosureRecord::prototype(memory, field(FrameField::Closure))));
 			out.push_back(valueInteger(field(FrameField::Pc)));
-			out.push_back(valueInteger(field(FrameField::CallSite)));
+			// The call site is the word before the caller's saved Pc; an exception
+			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
+			const u32 callerPc = index ? memory.readRamRecordWord(layout.frameAddress(index - 1) + static_cast<u32>(FrameField::Pc)) : 0u;
+			out.push_back(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
 			out.push_back(valueInteger(static_cast<u32>(frameExecutionBank(flags))));
 			out.push_back(valueBool((flags & FRAME_EXCEPTION) != 0u));

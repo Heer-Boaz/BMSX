@@ -1410,8 +1410,8 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	const auto supplied = arguments.tail(1);
 	if (fresh) {
 		const u32 closure = target->entry();
-		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count, {}, 0u);
-		else pushFrame(closure, supplied.values(), {}, 0u, 0u);
+		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count, {});
+		else pushFrame(closure, supplied.values(), {});
 		target->setEntry(0u);
 	} else {
 		resumeFrameBank();
@@ -1498,8 +1498,8 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 	if (valueIsClosure(target)) {
 		const u32 closure = asClosure(target);
 		auto* frame = arguments.frame
-			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count, {}, caller.readControl(FrameField::Pc) - INSTRUCTION_BYTES)
-			: pushFrame(closure, arguments.values(), {}, 0u, m_currentInstructionPc);
+			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count, {})
+			: pushFrame(closure, arguments.values(), {});
 		if (frame) frame->enterProtected(continuationIndex);
 		return;
 	}
@@ -1830,7 +1830,7 @@ CallFrame* CPU::enterException(
 	}
 	try {
 		u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
-		return pushFrame(closure, {}, {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0), epcWord);
+		return pushFrame(closure, {}, {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
 	} catch (const LuaOutOfMemorySignal&) {
 		// Failure to admit an exception vector cannot recursively trap.
 		hardHalt();
@@ -2686,7 +2686,9 @@ u32 CPU::readFramePc(int frameIndex) const {
 }
 
 u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(childFrameIndex))->readControl(FrameField::CallSite);
+	const CallFrame& child = *m_activeThread->frameAtDepth(static_cast<size_t>(childFrameIndex));
+	const u32 callerPc = child.previous->readControl(FrameField::Pc);
+	return child.hasControlFlag(FRAME_EXCEPTION) ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
 bool CPU::completionCallPending() const {
@@ -2809,7 +2811,11 @@ void CPU::writeFrameExecution(
 	if (registerCount > static_cast<u32>(frame.stackCapacity())) {
 		ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
 	}
-	if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
+	// A frame's function is its closure's prototype. A closure of this
+	// function stays (image replacement rewrites closure records in place and
+	// keeps their identity); only a real retarget installs another closure.
+	if (frame.functionAddress() == functionAddress) {
+	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
 		&& functionRecord.upvalueCount == 0u) {
 		frame.writeControl(FrameField::Closure, staticClosureForRecord(prototype));
 	} else {
@@ -2828,10 +2834,6 @@ void CPU::writeFrameExecution(
 #endif
 	frame.hotCallEntry = pc == prototype.entry.codeAddress;
 	frame.writeControl(FrameField::Pc, pc);
-}
-
-void CPU::writeFrameCallSitePc(int childFrameIndex, u32 pc) {
-	m_activeThread->frameAtDepth(static_cast<size_t>(childFrameIndex))->writeControl(FrameField::CallSite, pc);
 }
 
 u32 CPU::createClosure(CallFrame& frame) {
@@ -2879,7 +2881,7 @@ BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(u32 clos
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
-	CallResultPlacement result, u32 callSitePc) {
+	CallResultPlacement result) {
 	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
@@ -2892,7 +2894,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		code->firstPc, callSitePc,
+		code->firstPc,
 		frameBankWord(image->executionDomainId),
 		placement.varargBase, placement.varargCount, result,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
@@ -2913,7 +2915,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 }
 
 CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
-	CallResultPlacement result, u32 flags, std::optional<u32> callSitePc) {
+	CallResultPlacement result, u32 flags) {
 	const auto [image, code] = resolveClosureActivation(closure);
 	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
@@ -2925,7 +2927,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		code->firstPc, callSitePc.value_or(code->firstPc),
+		code->firstPc,
 		frameBankWord(image->executionDomainId) | flags,
 		placement.varargBase, placement.varargCount, result,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),

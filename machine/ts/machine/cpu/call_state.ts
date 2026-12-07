@@ -9,6 +9,7 @@ import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import { decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 
 export const enum ProtectedCallKind {
 	PCall,
@@ -23,9 +24,11 @@ export const enum ProtectedCallKind {
 // A frame's function is its closure's prototype (Closure.prototypeAddress).
 // EntryMultres: written only by an activation that can start between a MULTRES producer and its
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
-export const enum FrameField { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, EntryMultres = 32, Closure = 36, StackBase = 40, StackCapacity = 44 }
+// A frame's call site is not stored: the word before its caller's saved Pc, or that Pc itself for
+// an exception frame (C++ call_state.h; LuaJIT reads the CALL at PC-4).
+export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, VarargCount = 16, ReturnBase = 20, ReturnCount = 24, EntryMultres = 28, Closure = 32, StackBase = 36, StackCapacity = 40 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 48;
+export const FRAME_CONTROL_BYTES = 44;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -96,11 +99,10 @@ export class CallFrame {
 	}
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
+	public initializeControl(pc: number, completion: boolean, domain: ExecutionDomainId,
 		varargBase: number, varargCount: number, returnBase: number, returnCount: number, closureAddress: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		writeLE32(ram, offset + FrameField.CallSite, callSite);
 		const bank = frameBankWord(domain);
 		const placement = (returnCount & CALL_RESULT_IMPLICIT) !== 0 ? FRAME_IMPLICIT_RESULT : 0;
 		writeLE32(ram, offset + FrameField.Flags, bank | placement | (completion ? FRAME_COMPLETION : 0));
@@ -158,8 +160,7 @@ export class CallFrame {
 	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
 	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }
 	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
-	public get callSitePc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.CallSite); }
-	public set callSitePc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.CallSite, word); }
+	public get callSitePc(): number { return this.isExceptionFrame ? this.previous!.pc : this.previous!.pc - INSTRUCTION_BYTES; }
 	public get protectedContinuationIndex(): number {
 		const memory = this.controlMemory, offset = this.controlOffset;
 		return (memory.readRamRecordWord(offset + FrameField.Flags) & FRAME_PROTECTED) !== 0 ? memory.readRamRecordWord(offset + FrameField.Protected) : -1;

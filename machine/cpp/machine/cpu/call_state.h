@@ -45,8 +45,11 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // target. A closing JMP runs __close between VARARG/CALL and RET B=0; Lua 5.5
 // keeps that count in the CallInfo across luaF_close (OP_RETURN, ci->u2.nres).
 // The value is put back when the activation is left.
-enum class FrameField : u32 { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, EntryMultres = 32, Closure = 36, StackBase = 40, StackCapacity = 44 };
-constexpr u32 FRAME_CONTROL_BYTES = 48;
+// A frame's call site is not stored: it is the word before its caller's saved
+// Pc (LuaJIT reads the CALL at PC-4, BC_RET in vm_arm.dasc), or that Pc itself
+// for an exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
+enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, VarargCount = 16, ReturnBase = 20, ReturnCount = 24, EntryMultres = 28, Closure = 32, StackBase = 36, StackCapacity = 40 };
+constexpr u32 FRAME_CONTROL_BYTES = 44;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -125,14 +128,13 @@ struct CallResultPlacement {
 // Architectural words for a new activation. The same record is published
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
-	u32 pc, callSite, flags;
+	u32 pc, flags;
 	i32 varargBase, varargCount;
 	CallResultPlacement result;
 	u32 closure;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
-		write(FrameField::CallSite, callSite);
 		write(FrameField::Flags, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u));
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));

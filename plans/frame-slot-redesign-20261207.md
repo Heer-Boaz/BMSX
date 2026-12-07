@@ -236,3 +236,46 @@ per-frame top contract were rewritten. Checks: C++ ctest native blocks
 96/96, `build-cpp-tests` 113/113, interpreter-only 105/105; `test:machine`
 (only the known catalog budget failure), table-iteration (both engines),
 coroutine, cartridge-conformance, runtime-replay and hot-resume parity.
+
+### Stage B1c: the call site from the caller's saved Pc (C++ + TS)
+
+`FrameField::CallSite` is gone (frame control 48 -> 44 bytes) together
+with the `callSitePc` argument of both `pushFrame` variants, the native
+`FrameEntryControl` word and `writeFrameCallSitePc`. A frame's call site
+is the word before its caller's saved Pc, or that Pc itself for an
+exception frame (`CPU::readFrameCallSitePc`, `CallFrame.callSitePc`, the
+`FrameHeader` builtin). Evidence before removing the word: a probe in both
+`pushFrame` variants over the interpreter test set found no frame with a
+caller whose stored word differed (ordinary and implicit calls: caller Pc
+- 4; all 5108 exception entries: caller Pc = EPC); the native tier stores
+`lastPc`, which `compiler.cpp` defines as `nextPc - INSTRUCTION_BYTES`.
+For an instruction of several words the derived site is its last word (as
+the native tier already stored), not its first. A host-entered frame stored
+its own entry Pc there; every consumer already skips those frames.
+
+Hot Resume (frozen, consumer kept consistent): relocating a caller's
+continuation relocates the derived call site, which is what
+`relocatedCallSitePc` computed (continuation - 4), so the separate
+call-site observations and that helper are removed.
+
+Found while validating, fixed here:
+
+- `writeFrameExecution` (B1a) installed a new closure even when the frame's
+  closure already belonged to the requested function. Image replacement
+  rewrites closure records in place, so that lost closure identity
+  (`hot_resume_ram` "direct-entry record count"). Both runtimes now keep a
+  closure of the requested function and install one only for a retarget.
+- `ide/` and the tests are outside `tsc -p machine/ts`: `ide/` still read
+  `FrameField.Function` and passed a removed `asClosure` argument; tests
+  still used `FrameField.Top` and old `initializeControl` arguments. All
+  consumers are updated; `ide`, `hosts/common` and both toolchain projects
+  typecheck, and the test tree was typechecked ad hoc.
+
+Checks: C++ ctest interpreter-only 105/105, native blocks 96/96,
+`build-cpp-tests` 113/113; `test:machine`; `test:studio`; table-iteration,
+coroutine, cartridge-conformance, runtime-replay and hot-resume scripts.
+Failing before this branch as well (316a555b0), unchanged: the
+affine_visuals catalog budget, three `tests/studio` actor tests
+(`actor_live_play`, `actor_render_frames`, `actor_workspace_controls`),
+`test:gc-stress`, and `test:frame-evaluation-parity` (the Lua compiler
+rejects the fixture: "function or expression too complex").

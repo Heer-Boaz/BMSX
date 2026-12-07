@@ -448,7 +448,7 @@ void callableIndexUsesARealDetachedActivation() {
 		const auto nextPc = generated.rom.textAddress + program.starts[2] * INSTRUCTION_BYTES;
 		require(generated.cpu.instructionBudgetRemaining == grant - callCycles
 			&& handler->previous == caller && handler->stackBase() >= caller->stackBase() + caller->stackCapacity()
-			&& handler->readControl(FrameField::CallSite) == readPc && caller->readControl(FrameField::Pc) == nextPc,
+			&& handler->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == readPc && caller->readControl(FrameField::Pc) == nextPc,
 			"the indexed read charges one traversal and admits a non-overlapping frame at the original opcode PC");
 		require(handler->registers.get(0) == caller->registers.get(2) && handler->registers.get(1) == caller->registers.get(1)
 			&& caller->registers.get(6) == caller->registers.get(0)

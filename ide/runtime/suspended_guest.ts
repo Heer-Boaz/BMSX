@@ -151,7 +151,7 @@ export class SuspendedGuestSession {
 		args: ReadonlyArray<SuspendedGuestValue> = EMPTY_CALL_ARGS,
 	): ReadonlyArray<SuspendedGuestValue> {
 		this.invalidate();
-		return this.runtime.callClosure(asClosure(value, this.cpu.gc), args);
+		return this.runtime.callClosure(asClosure(value), args);
 	}
 
 	public kind(value: SuspendedGuestValue): SuspendedGuestValueKind {
@@ -202,7 +202,7 @@ export class SuspendedGuestSession {
 	/** A closure carries the execution domain in which its function record was bound. */
 	public functionLocation(value: SuspendedGuestValue, target?: RuntimeFunctionLocationBuffer): RuntimeFunctionLocation | undefined {
 		if (valueTag(value) !== ValueTag.Closure) return undefined;
-		const closure = asClosure(value, this.cpu.gc);
+		const closure = asClosure(value);
 		const address = this.cpu.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 		const domain = executionDomain(this.cpu.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS));
 		if (target === undefined) return { domain, address };

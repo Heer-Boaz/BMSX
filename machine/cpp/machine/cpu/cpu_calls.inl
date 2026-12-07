@@ -17,8 +17,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueIsClosure(callee)) {
-		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount, result,
-			frame.readControl(FrameField::Pc) - INSTRUCTION_BYTES);
+		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount, result);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {

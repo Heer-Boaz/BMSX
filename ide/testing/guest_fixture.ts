@@ -109,7 +109,7 @@ export class GuestFixture {
 		const execution = valuePayload(cpu.getGlobalByKey(pool.intern(EXECUTION_SLOT)));
 		this.returnThread = cpu.activeThread.address;
 		this.returnDepth = cpu.getFrameDepth();
-		cpu.beginCompletionCall(asClosure(cpu.gc.tables.getStringKey(execution, pool.intern(method)), cpu.gc), args);
+		cpu.beginCompletionCall(asClosure(cpu.gc.tables.getStringKey(execution, pool.intern(method))), args);
 		this.callPending = true;
 	}
 }

@@ -918,7 +918,6 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	memory.writeRamRecordWord(address + ThreadField.StackTop, 1);
 	const frame = memory.readRamRecordWord(address + ThreadField.FrameBlock);
 	memory.writeRamRecordWord(frame + FrameField.StackCapacity, THREAD_INITIAL_VALUES);
-	memory.writeRamRecordWord(frame + FrameField.Top, 1);
 	const child = cpu.createTable();
 	memory.writeRamRecordWord(block, child);
 	memory.writeRamRecordWord(block + 4, ValueTag.Table);
@@ -941,7 +940,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(memory.readRamRecordWord(reducedBlock), child);
 	assert.equal(memory.readRamRecordWord(reducedBlock + 4), ValueTag.Table);
 	assert.equal(memory.readRamRecordWord(address + ThreadField.FrameBlock), frame, 'shrinking values leaves the frame allocation in place');
-	assert.equal(memory.readRamRecordWord(frame + FrameField.Top), 1);
+	assert.equal(memory.readRamRecordWord(frame + FrameField.StackCapacity), THREAD_INITIAL_VALUES);
 	assert.equal(arena.occupiedBytes(), baselineBytes + controlBytes + arena.allocationBytes(reducedBlock) + childBytes);
 	while (gc.phase() !== GcPhase.Sweep) gc.step();
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();

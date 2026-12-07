@@ -173,7 +173,7 @@ export function readRuntimeLuaModuleCapture(
 		upvalueIndex = index;
 	}
 	return upvalueIndex === -1 ? NOT_IN_SCOPE : {
-		kind: 'value', value: guest.cpu.readClosureUpvalue(asClosure(closure, guest.cpu.gc), upvalueIndex),
+		kind: 'value', value: guest.cpu.readClosureUpvalue(asClosure(closure), upvalueIndex),
 	};
 }
 

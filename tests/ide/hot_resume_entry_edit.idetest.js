@@ -79,12 +79,11 @@ t.assert(dataOnlyCartridge.rom.header.blua32ImageOffset === 0, 'second cartridge
 
 const originalMedia = sourceState.currentBlua32Media;
 const frameDepthBeforeRejectedEdit = cpu.getFrameDepth();
-const frameWordsBeforeRejectedEdit = new Uint32Array(frameDepthBeforeRejectedEdit * 3);
+const frameWordsBeforeRejectedEdit = new Uint32Array(frameDepthBeforeRejectedEdit * 2);
 for (let frameIndex = 0; frameIndex < frameDepthBeforeRejectedEdit; frameIndex += 1) {
-	const wordOffset = frameIndex * 3;
+	const wordOffset = frameIndex * 2;
 	frameWordsBeforeRejectedEdit[wordOffset] = cpu.readFrameFunctionAddress(frameIndex);
 	frameWordsBeforeRejectedEdit[wordOffset + 1] = cpu.readFramePc(frameIndex);
-	frameWordsBeforeRejectedEdit[wordOffset + 2] = cpu.readFrameCallSitePc(frameIndex);
 }
 const initCountBeforeRejectedEdit = value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_init_count')));
 t.openLuaSource('entry.lua', cartridge.contextId);
@@ -100,11 +99,10 @@ t.assert(rejected.status === 'rejected' && rejected.phase === 'relocation' && !r
 t.assert(sourceState.currentBlua32Media === originalMedia, 'rejected edit replaced tooling media');
 t.assert(cpu.getFrameDepth() === frameDepthBeforeRejectedEdit, 'rejected edit changed frame depth');
 for (let frameIndex = 0; frameIndex < frameDepthBeforeRejectedEdit; frameIndex += 1) {
-	const wordOffset = frameIndex * 3;
+	const wordOffset = frameIndex * 2;
 	t.assert(
 		cpu.readFrameFunctionAddress(frameIndex) === frameWordsBeforeRejectedEdit[wordOffset]
-			&& cpu.readFramePc(frameIndex) === frameWordsBeforeRejectedEdit[wordOffset + 1]
-			&& cpu.readFrameCallSitePc(frameIndex) === frameWordsBeforeRejectedEdit[wordOffset + 2],
+			&& cpu.readFramePc(frameIndex) === frameWordsBeforeRejectedEdit[wordOffset + 1],
 		`rejected edit changed frame ${frameIndex}`,
 	);
 }

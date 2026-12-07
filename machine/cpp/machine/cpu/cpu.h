@@ -327,7 +327,6 @@ public:
 		u32 functionAddress,
 		u32 pc
 	);
-	void writeFrameCallSitePc(int childFrameIndex, u32 pc);
 
 	// Current runUntilDepth grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
@@ -455,9 +454,9 @@ private:
 		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
 	}
 	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
-		CallResultPlacement result, u32 callSitePc);
+		CallResultPlacement result);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
-		CallResultPlacement result, u32 flags = 0u, std::optional<u32> callSitePc = {});
+		CallResultPlacement result, u32 flags = 0u);
 	u32 allocateClosure(const FunctionPrototype&, u32 count, bool canonical);
 	u32 createClosure(CallFrame& frame);
 	void executeClosure(CallFrame& frame, int destination, u32 functionAddress);

@@ -7,6 +7,7 @@ import { ValueSlots } from './value_slots';
 import { VALUE_SLOT_BYTES } from './value_storage';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
 import type { GcHeap } from './gc_heap';
 import type { LuaHeap } from './lua_heap';
@@ -75,7 +76,9 @@ export class ThreadRecords {
 			const flags = memory.readRamRecordWord(frame + FrameField.Flags);
 			out.push(valueInteger(Closure.prototypeAddress(memory, memory.readRamRecordWord(frame + FrameField.Closure))));
 			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Pc)));
-			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.CallSite)));
+			// Derived as CallFrame.callSitePc (C++ thread_record.cpp).
+			const callerPc = index ? memory.readRamRecordWord(this.frameAddress(layout, index - 1) + FrameField.Pc) : 0;
+			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
 			out.push(valueInteger(frameExecutionBank(flags) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));

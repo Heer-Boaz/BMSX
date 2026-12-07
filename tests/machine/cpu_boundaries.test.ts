@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
+import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -68,13 +69,13 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 	const write = memory.writeRamRecordWord.bind(memory);
 	memory.writeRamRecordWord = (address, word) => {
 		if (address === frame.controlOffset + FrameField.Pc) pcs.push(word);
-		if (address === frame.controlOffset + FrameField.Top) tops.push(word);
+		if (address === frame.thread.address + ThreadField.Multres) tops.push(word);
 		write(address, word);
 	};
 	const prefix = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.ADD];
 	assert.equal(cpu.runUntilDepth(0, prefix), RunResult.Yielded);
 	assert.deepEqual(pcs, [entry + 3 * INSTRUCTION_BYTES]);
-	// KSMI/ADD are ordinary stores: no Top (MULTRES) write at all, not even at
+	// KSMI/ADD are ordinary stores: no MULTRES write at all, not even at
 	// publication (CPU.publishScalarFrontier, C++ CPU::runLoop rule 7).
 	assert.deepEqual(tops, []);
 	assert.equal(frame.pc, pcs[0]);

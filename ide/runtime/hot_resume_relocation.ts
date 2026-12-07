@@ -1,5 +1,5 @@
 import type { FunctionPrototype } from '../../machine/ts/machine/cpu/closure';
-import { FrameField, type FrameExecutionTarget } from '../../machine/ts/machine/cpu/call_state';
+import type { FrameExecutionTarget } from '../../machine/ts/machine/cpu/call_state';
 import type { ExecutionImageRelocation } from '../../machine/ts/machine/cpu/execution_image';
 import {
 	blua32FunctionIndexAtAddress,
@@ -7,7 +7,6 @@ import {
 } from '../../toolchain/ts/rompack/blua32_image';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import {
-	relocatedCallSitePc,
 	relocatedContinuationPc,
 	type Blua32ExecutionImageRevision,
 } from '../../toolchain/ts/rompack/blua32_revision';
@@ -28,10 +27,6 @@ export type HotResumeRelocation = ExecutionImageRelocation & {
 	readonly observations: Uint32Array;
 };
 
-const FRAME_CALL_SITE_WORDS = 2;
-const FRAME_CALL_SITE_WRITE = 0;
-const FRAME_CALL_SITE_PC = 1;
-
 const EPC_WRITE = 0;
 const EPC_WORD = 1;
 const NMI_RETURN_EPC_WRITE = 2;
@@ -43,8 +38,7 @@ export function buildHotResumeRelocation(
 	revisions: HotResumeRevisions,
 	frameCount: number,
 ): HotResumeRelocation {
-	const latchBase = frameCount * FRAME_CALL_SITE_WORDS;
-	const observations = new Uint32Array(latchBase + LATCH_WORDS);
+	const observations = new Uint32Array(LATCH_WORDS);
 	const frames = new Array<FrameExecutionTarget | null>(frameCount).fill(null);
 	const closures = new Map<number, number>();
 	const unmappedWords: string[] = [];
@@ -69,7 +63,7 @@ export function buildHotResumeRelocation(
 		if (thread === cpu.activeThread.address) return;
 		for (let index = 0; index < depth; ++index) {
 			const target = revisions[cpu.readThreadFrameExecutionDomain(thread, index) + 1];
-			if (target !== null && blua32FunctionIndexAtAddress(target.previousImage, cpu.readThreadFrameWord(thread, index, FrameField.Function)) !== -1)
+			if (target !== null && blua32FunctionIndexAtAddress(target.previousImage, cpu.readThreadFrameFunctionAddress(thread, index)) !== -1)
 				unmappedWords.push(`inactive thread 0x${thread.toString(16)} frame ${index}`);
 		}
 	});
@@ -100,24 +94,8 @@ export function buildHotResumeRelocation(
 		frames[frameIndex] = { domain: executionDomain, functionAddress, pc };
 	}
 
-	for (let childFrameIndex = 1; childFrameIndex < frameCount; childFrameIndex += 1) {
-		// External completion roots have no guest CALL in the frame below them.
-		if (cpu.readFrameReturnsToCompletionLatch(childFrameIndex)) continue;
-		const parent = frames[childFrameIndex - 1];
-		if (parent === null) continue;
-		const target = revisions[parent.domain + 1]!;
-		const rawPc = cpu.readFrameCallSitePc(childFrameIndex);
-		const pc = cpu.isExceptionFrame(childFrameIndex)
-			? relocatedContinuationPc(target.revision, target.previousImage, rawPc)
-			: relocatedCallSitePc(target.revision, target.previousImage, rawPc);
-		if (pc < 0) {
-			unmappedWords.push(`frame ${childFrameIndex} call site 0x${rawPc.toString(16)}`);
-			continue;
-		}
-		const writeOffset = childFrameIndex * FRAME_CALL_SITE_WORDS;
-		observations[writeOffset + FRAME_CALL_SITE_WRITE] = 1;
-		observations[writeOffset + FRAME_CALL_SITE_PC] = pc;
-	}
+	// A frame's call site is the word before its caller's continuation (CallFrame.callSitePc):
+	// relocating that continuation relocates the call site.
 
 	let activeExceptionFrameIndex = -1;
 	for (let frameIndex = frameCount - 1; frameIndex >= 0; frameIndex -= 1) {
@@ -134,8 +112,8 @@ export function buildHotResumeRelocation(
 		if (pc < 0) {
 			unmappedWords.push(`exception EPC 0x${cpu.readEpcWord().toString(16)}`);
 		} else {
-			observations[latchBase + EPC_WRITE] = 1;
-			observations[latchBase + EPC_WORD] = pc;
+			observations[EPC_WRITE] = 1;
+			observations[EPC_WORD] = pc;
 		}
 	}
 
@@ -156,8 +134,8 @@ export function buildHotResumeRelocation(
 			if (pc < 0) {
 				unmappedWords.push(`NMI return EPC 0x${cpu.readNmiReturnEpcWord().toString(16)}`);
 			} else {
-				observations[latchBase + NMI_RETURN_EPC_WRITE] = 1;
-				observations[latchBase + NMI_RETURN_EPC_WORD] = pc;
+				observations[NMI_RETURN_EPC_WRITE] = 1;
+				observations[NMI_RETURN_EPC_WORD] = pc;
 			}
 		}
 	}
@@ -175,25 +153,12 @@ export function buildHotResumeRelocation(
 }
 
 export function applyHotResumeObservations(cpu: CPU, relocation: HotResumeRelocation): void {
-	const { frames, observations } = relocation;
-	const frameCount = frames.length;
-	const latchBase = frameCount * FRAME_CALL_SITE_WORDS;
-	for (let childFrameIndex = 1; childFrameIndex < frameCount; childFrameIndex += 1) {
-		// External completion roots have no guest CALL in the frame below them.
-		if (cpu.readFrameReturnsToCompletionLatch(childFrameIndex)) continue;
-		const readOffset = childFrameIndex * FRAME_CALL_SITE_WORDS;
-		if (observations[readOffset + FRAME_CALL_SITE_WRITE] !== 0) {
-			cpu.writeFrameCallSitePc(
-				childFrameIndex,
-				observations[readOffset + FRAME_CALL_SITE_PC],
-			);
-		}
+	const { observations } = relocation;
+	if (observations[EPC_WRITE] !== 0) {
+		cpu.writeEpcWord(observations[EPC_WORD]);
 	}
-	if (observations[latchBase + EPC_WRITE] !== 0) {
-		cpu.writeEpcWord(observations[latchBase + EPC_WORD]);
-	}
-	if (observations[latchBase + NMI_RETURN_EPC_WRITE] !== 0) {
-		cpu.writeNmiReturnEpcWord(observations[latchBase + NMI_RETURN_EPC_WORD]);
+	if (observations[NMI_RETURN_EPC_WRITE] !== 0) {
+		cpu.writeNmiReturnEpcWord(observations[NMI_RETURN_EPC_WORD]);
 	}
 }
 
