@@ -1,0 +1,660 @@
+{
+  "date": "2026-12-07",
+  "build_test_revisions": {
+    "cart_first_release": "c280787045b33efc991c6716650a43fd834c2e19",
+    "prior_upstream": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947",
+    "cart_measured_current": "ce7f3a7b1a1dba459415e9fcf43094f41cdb9380",
+    "upstream_measured": "9eb137cfc6a76992159d99e4fb6d64bc779043db"
+  },
+  "source": {
+    "cabinet": "International Cup ’94 (World, v2.2O), factory CHEERS WITHOUT",
+    "emulator": "MAME 0.285",
+    "regions": {
+      "maincpu": {
+        "bytes": 524288,
+        "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+      },
+      "taito_en:audiocpu": {
+        "bytes": 1310720,
+        "sha256": "081cce355012056f39ab93690ae9c6b71fb32cd1024c4c3b118d533b7e981727"
+      }
+    }
+  },
+  "banks": {
+    "ending": {
+      "command_hex": "7B",
+      "en_sequence_hex": "10",
+      "score_hex": "C29308",
+      "settings_hex": "C2F606",
+      "bpm": 112,
+      "pulses": 20736,
+      "physical_lanes": 8,
+      "authored_keys": 3143,
+      "issued_events": 3143,
+      "articulations": 771,
+      "stereo_instrument_frames": 12958815,
+      "instrument_rate_hz": 29761,
+      "on_card_bytes": {
+        "ic_ending_keys": 13463323,
+        "ic_ending_music": 17480
+      },
+      "keys_metadata_bytes": 11,
+      "music_slots": 14,
+      "master_points_44100": 60,
+      "last_master_sample_and_gain": [
+        [
+          577694,
+          0
+        ]
+      ]
+    },
+    "game_over": {
+      "command_hex": "56",
+      "en_sequence_hex": "06",
+      "score_hex": "C2157E",
+      "settings_hex": "C2DE66",
+      "bpm": 102,
+      "pulses": 768,
+      "physical_lanes": 6,
+      "authored_keys": 175,
+      "issued_events": 118,
+      "articulations": 62,
+      "stereo_instrument_frames": 1255508,
+      "instrument_rate_hz": 29761,
+      "on_card_bytes": {
+        "ic_game_over_keys": 1299036,
+        "ic_game_over_music": 884
+      },
+      "keys_metadata_bytes": 11,
+      "music_slots": 14,
+      "master_points_44100": 0,
+      "last_master_sample_and_gain": []
+    }
+  },
+  "assets": {
+    "files": 112,
+    "byte_identical_generations": 2,
+    "sorted_sha256sum_list": "b110045405aa98b52976340ff1fba5d00f3ae3059b0af1c68a41b9e4ba33135d"
+  },
+  "artifacts": {
+    "intcup94.rom": {
+      "bytes": 41152888,
+      "sha256": "0a888e69e1ab19cb176bba20b15242a6e853f995193792109872887c84a60ded"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 44416602,
+      "sha256": "e445d8848d3d81241540417995cb6100100bfb0b616168664fbd9f14ffae9951"
+    },
+    "system/bmsx-bios.rom": {
+      "bytes": 320522,
+      "sha256": "e163541bc1bd974bebebbaa6bf022556dba6df8e7a134fec6a9c327e786ba4f7"
+    },
+    "system/bmsx-bios.debug.rom": {
+      "bytes": 2793088,
+      "sha256": "9bdff59e0b3423290d9fc714edebc7a4e5adfd26b59031c7a920ff1f186cf98b"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5067512,
+      "sha256": "c66edd01f244553224cd0287aec2af63e9b51faf381a10bc54a964d81ac4dab2"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795352,
+      "sha256": "e17d64175ed146477e736cadd3c9afa1369acb2db1b04b2669913fed23c7ac93"
+    }
+  },
+  "pedal_es_stop_samples_after_attack": {
+    "8018": {
+      "source": [
+        100894,
+        100919,
+        101638
+      ],
+      "off": [
+        72681,
+        72705,
+        73424
+      ],
+      "held": []
+    },
+    "8594": {
+      "source": [
+        11969,
+        11993,
+        12712
+      ],
+      "off": [
+        11969,
+        11993,
+        12712
+      ],
+      "held": []
+    }
+  },
+  "world_clock_hz": "1667875/28296",
+  "world_command_ticks": {
+    "cup": {
+      "staff": 10399,
+      "fade": [
+        15379
+      ],
+      "stop": 15986,
+      "game_over": 16012,
+      "exit_edge": 15921,
+      "action": false
+    },
+    "skip": {
+      "staff": 14173,
+      "fade": [],
+      "stop": 14418,
+      "game_over": 14444,
+      "exit_edge": 14353,
+      "action": true
+    },
+    "late": {
+      "staff": 10399,
+      "fade": [
+        15379
+      ],
+      "stop": 15421,
+      "game_over": 15447,
+      "exit_edge": 15349,
+      "action": true
+    },
+    "loss": {
+      "stadium": 11948,
+      "start": 11966,
+      "voice": 12008,
+      "voice_stop": 12308,
+      "attract": 12309
+    }
+  },
+  "world_fader_level_relative_to_uncut": {
+    "2": 0.99,
+    "44.9": 0.9972,
+    "82": 0.9735,
+    "86": 0.7057,
+    "88": 0.4423,
+    "91.5": 0.201,
+    "94": 0.0752
+  },
+  "world_mixed_voice_correlation": 0.8372,
+  "isolated_world": {
+    "ending": {
+      "first_48k_pcm_frame": 531283,
+      "es_attacks": 5630,
+      "seconds_first_to_last_es_attack": 115.332807588342
+    },
+    "game_over": {
+      "first_48k_pcm_frame": 531254,
+      "es_attacks": 337,
+      "seconds_first_to_last_es_attack": 4.596716123828999
+    },
+    "speech": {
+      "first_48k_pcm_frame": 559404,
+      "es_attacks": 2,
+      "seconds_first_to_last_es_attack": 0.12430219272799903
+    }
+  },
+  "release_input": {
+    "file": "aftiteling-beker-input.json.gz",
+    "sha256": "a580da195699092dc34871a406d74e1e25483430753a20a229dd2b5fcb1ce163",
+    "paid_credits": 1,
+    "physical_events": 3690,
+    "match_scores": {
+      "1": "11-0",
+      "2": "10-0",
+      "3": "3-0",
+      "4": "5-0",
+      "5": "4-0",
+      "6": "7-0",
+      "7": "6-0"
+    },
+    "entrance_and_title_frames": [
+      79310,
+      84526
+    ]
+  },
+  "current_native_routes": {
+    "cup": {
+      "identical_pictures": 6,
+      "game_over_world_pixels": 71680,
+      "ending": {
+        "keys": 2703,
+        "seconds": 94.773,
+        "stop_minus_world_ms": -12.348,
+        "fade_batches": 51,
+        "max_issue_error_ms": 0.088,
+        "stereo": [
+          {
+            "seconds": [
+              0.25,
+              2.25
+            ],
+            "stereo": [
+              0.9491,
+              0.9446
+            ],
+            "shifted": [
+              -0.1463,
+              -0.0282
+            ]
+          },
+          {
+            "seconds": [
+              12,
+              15
+            ],
+            "stereo": [
+              0.901,
+              0.8819
+            ],
+            "shifted": [
+              -0.1003,
+              -0.1328
+            ]
+          },
+          {
+            "seconds": [
+              35,
+              38
+            ],
+            "stereo": [
+              0.9287,
+              0.9209
+            ],
+            "shifted": [
+              -0.0763,
+              -0.0383
+            ]
+          },
+          {
+            "seconds": [
+              44.8,
+              47.8
+            ],
+            "stereo": [
+              0.9186,
+              0.9191
+            ],
+            "shifted": [
+              0.0027,
+              0.0787
+            ]
+          },
+          {
+            "seconds": [
+              48,
+              51
+            ],
+            "stereo": [
+              0.9261,
+              0.9203
+            ],
+            "shifted": [
+              0.0721,
+              0.1045
+            ]
+          },
+          {
+            "seconds": [
+              72,
+              75
+            ],
+            "stereo": [
+              0.8519,
+              0.8248
+            ],
+            "shifted": [
+              -0.1308,
+              -0.0916
+            ]
+          },
+          {
+            "seconds": [
+              80.5,
+              83.5
+            ],
+            "stereo": [
+              0.8732,
+              0.8556
+            ],
+            "shifted": [
+              -0.1013,
+              -0.0964
+            ]
+          }
+        ],
+        "rms": [
+          154.787,
+          5.415,
+          0.0
+        ]
+      },
+      "game_over": {
+        "keys": 118,
+        "voice_after_ms": 723.496,
+        "mix_and_isolated_voice": [
+          0.7918,
+          0.9403
+        ],
+        "stereo": [
+          {
+            "seconds": [
+              0.15,
+              1.65
+            ],
+            "stereo": [
+              0.7992,
+              0.6854
+            ],
+            "shifted": [
+              0.027,
+              0.0055
+            ]
+          },
+          {
+            "seconds": [
+              1.65,
+              3.15
+            ],
+            "stereo": [
+              0.8188,
+              0.7627
+            ],
+            "shifted": [
+              -0.0303,
+              -0.1286
+            ]
+          },
+          {
+            "seconds": [
+              3.25,
+              4.75
+            ],
+            "stereo": [
+              0.7441,
+              0.7196
+            ],
+            "shifted": [
+              0.1211,
+              0.1156
+            ]
+          }
+        ],
+        "max_issue_error_ms": 0.073
+      }
+    },
+    "skip": {
+      "identical_pictures": 4,
+      "game_over_world_pixels": 71680,
+      "ending": {
+        "keys": 96,
+        "seconds": 4.16,
+        "stop_minus_world_ms": 3.411,
+        "fade_batches": 0,
+        "max_issue_error_ms": 0.076,
+        "stereo": [
+          {
+            "seconds": [
+              0.25,
+              2.25
+            ],
+            "stereo": [
+              0.9491,
+              0.9446
+            ],
+            "shifted": [
+              -0.1463,
+              -0.0282
+            ]
+          }
+        ],
+        "rms": [
+          164.868,
+          0.0
+        ]
+      },
+      "game_over": {
+        "keys": 118,
+        "voice_after_ms": 723.496,
+        "mix_and_isolated_voice": [
+          0.7921,
+          0.9404
+        ],
+        "stereo": [
+          {
+            "seconds": [
+              0.15,
+              1.65
+            ],
+            "stereo": [
+              0.7986,
+              0.6865
+            ],
+            "shifted": [
+              0.0263,
+              0.007
+            ]
+          },
+          {
+            "seconds": [
+              1.65,
+              3.15
+            ],
+            "stereo": [
+              0.8194,
+              0.7641
+            ],
+            "shifted": [
+              -0.0304,
+              -0.1288
+            ]
+          },
+          {
+            "seconds": [
+              3.25,
+              4.75
+            ],
+            "stereo": [
+              0.7438,
+              0.7189
+            ],
+            "shifted": [
+              0.1204,
+              0.1155
+            ]
+          }
+        ],
+        "max_issue_error_ms": 0.117
+      }
+    },
+    "late": {
+      "identical_pictures": 4,
+      "game_over_world_pixels": 71680,
+      "ending": {
+        "keys": 2403,
+        "seconds": 85.066,
+        "stop_minus_world_ms": -133.328,
+        "fade_batches": 3,
+        "max_issue_error_ms": 0.088,
+        "stereo": [
+          {
+            "seconds": [
+              0.25,
+              2.25
+            ],
+            "stereo": [
+              0.9491,
+              0.9446
+            ],
+            "shifted": [
+              -0.1463,
+              -0.0282
+            ]
+          }
+        ],
+        "rms": [
+          107.484,
+          0.0
+        ]
+      },
+      "game_over": {
+        "keys": 118,
+        "voice_after_ms": 723.475,
+        "mix_and_isolated_voice": [
+          0.7923,
+          0.9405
+        ],
+        "stereo": [
+          {
+            "seconds": [
+              0.15,
+              1.65
+            ],
+            "stereo": [
+              0.7991,
+              0.6866
+            ],
+            "shifted": [
+              0.0266,
+              0.0071
+            ]
+          },
+          {
+            "seconds": [
+              1.65,
+              3.15
+            ],
+            "stereo": [
+              0.8187,
+              0.7632
+            ],
+            "shifted": [
+              -0.0311,
+              -0.1301
+            ]
+          },
+          {
+            "seconds": [
+              3.25,
+              4.75
+            ],
+            "stereo": [
+              0.7447,
+              0.7197
+            ],
+            "shifted": [
+              0.1205,
+              0.1165
+            ]
+          }
+        ],
+        "max_issue_error_ms": 0.125
+      }
+    },
+    "loss": {
+      "identical_pictures": 4,
+      "game_over_world_pixels": 71680,
+      "game_over": {
+        "keys": 118,
+        "voice_after_ms": 723.496,
+        "mix_and_isolated_voice": [
+          0.7917,
+          0.9399
+        ],
+        "stereo": [
+          {
+            "seconds": [
+              0.15,
+              1.65
+            ],
+            "stereo": [
+              0.7986,
+              0.6851
+            ],
+            "shifted": [
+              0.0263,
+              0.0076
+            ]
+          },
+          {
+            "seconds": [
+              1.65,
+              3.15
+            ],
+            "stereo": [
+              0.8197,
+              0.7634
+            ],
+            "shifted": [
+              -0.03,
+              -0.1278
+            ]
+          },
+          {
+            "seconds": [
+              3.25,
+              4.75
+            ],
+            "stereo": [
+              0.743,
+              0.718
+            ],
+            "shifted": [
+              0.1204,
+              0.1159
+            ]
+          }
+        ],
+        "max_issue_error_ms": 0.093
+      }
+    }
+  },
+  "pre_cutover_native_crosscheck": {
+    "cup": {
+      "ending_attacks": 2703,
+      "ending_stop_minus_world_ms": 7.736,
+      "game_over_events": 118
+    },
+    "skip": {
+      "ending_attacks": 96,
+      "ending_stop_minus_world_ms": 23.494,
+      "game_over_events": 118
+    },
+    "late": {
+      "ending_attacks": 2406,
+      "ending_stop_minus_world_ms": -93.14,
+      "game_over_events": 118
+    },
+    "loss": {
+      "ending_attacks": null,
+      "ending_stop_minus_world_ms": null,
+      "game_over_events": 118
+    }
+  },
+  "regression": {
+    "guest_suites": 36,
+    "guest_pass": 129,
+    "rompacker_tests_pass": 7,
+    "wsl_host_port_ctests_pass": 2,
+    "paid_versus_p2_shootout": {
+      "attacks": 1900,
+      "full_loops": 2,
+      "seconds": 61.534,
+      "max_issue_error_ms": 0.233,
+      "fade_publications": 45,
+      "kicks": 6,
+      "net": 3,
+      "saves": 0
+    }
+  },
+  "performance": {
+    "route": "unpaced WSL x86-64 software core, ongoing credit roll, no debugger, no ALSA output",
+    "host": [
+      "retro_run count=1000 avg_ms=0.632 p95_ms=0 p99_ms=1 max_ms=1.283 buckets_ms=0:983,1:17",
+      "over_period=0 paced_runs=0 missed_deadlines=0",
+      "presented=1000 dropped=0 warmup_frames=80310"
+    ]
+  },
+  "known_difference": "Action 30 World ticks before 9E: World keeps its active palette divider; teardown takes 72 ticks after the edge, versus 65 in the current film task. Output timestamps also include sampling in the two different display clocks."
+}

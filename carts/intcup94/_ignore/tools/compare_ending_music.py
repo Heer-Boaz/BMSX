@@ -9,6 +9,7 @@ from compare_selection_music import RATE,corr,timed_spectrum
 from card_music_reference import read_csv
 from music_bank import MusicBank
 from music_bus import score_runs
+from raster_capture import pixels
 from round_music_reference import TICK,world_rounds,ending
 
 
@@ -89,15 +90,21 @@ def compare(work,assets,source):
     section=samples(field/'field.wav',round((speech_tick-.05)*RATE),len(voice)+RATE//4)[:,0]
     world_voice=round(locate(section,voice,0,len(section))[0],4)
     assert world_voice>.65
+    stadium=pixels(work/'loss-world/12360.png',False)
     result={}
     for name in ('cup','skip','late','loss'):
         folder=work/name;mute=work/(name+'-quiet')
         port=np.memmap(folder/'output.raw','<i2','r').reshape(-1,2)
         quiet=np.memmap(mute/'output.raw','<i2','r').reshape(-1,2)
         assert quiet.shape==port.shape
-        pictures=sorted((folder/'screenshots').glob('*.png'))
-        assert pictures and all(p.read_bytes()==(mute/'screenshots'/p.name).read_bytes() for p in pictures)
-        out=result[name]=dict(identical_pictures=len(pictures))
+        marks=[r for r in json.loads((folder/'input.json').read_bytes()) if r.get('capture')]
+        for r in marks:
+            p=folder/'screenshots'/('frame_%05d.png'%r['frame'])
+            assert p.read_bytes()==(mute/'screenshots'/p.name).read_bytes()
+        over_frame,=[r['frame'] for r in marks if r['description']=='GAME OVER']
+        screen=pixels(folder/'screenshots'/('frame_%05d.png'%over_frame),True)
+        assert np.array_equal(screen,stadium),(name,over_frame)
+        out=result[name]=dict(identical_pictures=len(marks),game_over_world_pixels=screen.size)
         last=None
         if name!='loss':
             last,=score_runs(folder,ending_score)
