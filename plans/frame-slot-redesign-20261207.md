@@ -1232,3 +1232,36 @@ and the two emitted gates.
 
 Each lands in C++ and TS together with the tests of the contract it
 changes. The performance re-check follows 4c.
+
+## Progress: stage B3 step 4a, protected records name their caller by base (2026-12-07, C++ + TS)
+
+`ProtectedField::Caller` holds the base of the frame that issued the
+record (`Thread::callerKey`; `PROTECTED_NO_CALLER` for a record issued
+without a frame) instead of that frame's depth index.
+
+- `closingIndex` compares with the running base; the stale-record test
+  is `Caller > running base` (was `Caller >= depth`). The two are
+  equivalent: a deeper frame always has a greater base, and a record is
+  dropped when its issuer is discarded.
+- `CPU::unwindToBase(base)` is the unwind primitive: it discards every
+  frame above the one with that base (0: every frame) and the records
+  they issued. `unwindToDepth` converts its depth to a base and calls
+  it; its remaining caller is the completion abort, which names a frame
+  by index (step 4c).
+- `Thread::closeUpvaluesAbove(base)` replaces
+  `closeFrameUpvalues(depth)`; `handleProtectedCallError` and
+  `Thread::protectedCaller` find frames by base.
+
+Not done in this step, against the design's 4a: the debugger's
+`readFrame*` readers of the active thread still go through the nodes.
+They change with the nodes in 4b, where the two sets of readers become
+one.
+
+Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` catalog
+failure); `test:studio` (only the three known actor failures);
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.
+
+Next: 4b (single running view in the interpreter, native pending
+array, gates), then 4c.

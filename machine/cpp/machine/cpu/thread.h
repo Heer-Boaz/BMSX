@@ -32,7 +32,12 @@ struct Thread {
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
 	}
-	void closeFrameUpvalues(u32 firstFrame);
+	// Close the captures of every frame above the one with this base (0: of all frames).
+	void closeUpvaluesAbove(u32 base);
+	// The running frame's base (ThreadField::Base); 0 without a frame.
+	u32 base() const { return read(ThreadField::Base); }
+	// How a protected record names the frame that issues it.
+	u32 callerKey() const { return frameDepth() ? base() : PROTECTED_NO_CALLER; }
 	void leaveFrame() {
 		auto* frame = currentFrame;
 		// The frame slot becomes the plain closure again. A result already

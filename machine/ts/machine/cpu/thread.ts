@@ -1,7 +1,7 @@
 import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
@@ -84,16 +84,17 @@ export class Thread {
 		this.heap.memory.writeRamRecordByte(this.protectedAddress(index) + ProtectedField.Flags, kind | (depth << PROTECTED_HANDLER_SHIFT));
 	}
 	public protectedCaller(index: number): CallFrame | null {
-		const depth = this.protectedWord(index, ProtectedField.Caller);
-		if (depth >= this.frameDepth) return null;
-		let frame = this.currentFrame!;
-		for (let at = this.frameDepth - 1; at > depth; --at) frame = frame.previous!;
-		return frame;
+		const caller = this.protectedWord(index, ProtectedField.Caller);
+		// A base above the running frame's has no activation any more.
+		for (let frame = this.currentFrame; frame !== null; frame = frame.previous) {
+			if (frame.stackBase <= caller) return frame.stackBase === caller ? frame : null;
+		}
+		return null;
 	}
 	public closingIndex(level: number): number {
 		const index = this.protectedDepth - 1;
 		return index >= 0 && (this.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) === ProtectedCallKind.ClosingSlot
-			&& this.protectedWord(index, ProtectedField.Caller) === this.frameDepth - 1
+			&& this.protectedWord(index, ProtectedField.Caller) === this.callerKey
 			&& this.protectedWord(index, ProtectedField.Base) >= level ? index : -1;
 	}
 	public protectedValue(index: number): Value {
@@ -113,7 +114,7 @@ export class Thread {
 		const memory = this.heap.memory, ram = memory.ramData();
 		const valueFlag = valueTag(value) << PROTECTED_VALUE_TAG_SHIFT;
 		writeLE32(ram, address + ProtectedField.Flags, kind | (parent ? PROTECTED_CALL_PARENT : 0) | valueFlag);
-		writeLE32(ram, address + ProtectedField.Caller, this.frameDepth - 1);
+		writeLE32(ram, address + ProtectedField.Caller, this.callerKey);
 		writeLE32(ram, address + ProtectedField.Base, base);
 		writeLE32(ram, address + ProtectedField.Wanted, wanted);
 		writeLE32(ram, address + ProtectedField.ValueWord, valuePayload(value));
@@ -218,13 +219,20 @@ export class Thread {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) this.closeOpenPrefix(head, firstSlot);
 	}
-	public closeFrameUpvalues(first: number): void {
+	/** Close the captures of every frame above the one with this base (0: of all frames). */
+	public closeUpvaluesAbove(base: number): void {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) {
-			const base = first ? this.frameAtDepth(first).stackBase : 0;
-			this.closeOpenPrefix(head, base);
+			// The lowest frame above that base: its window and everything above it.
+			let first = this.currentFrame!;
+			for (let frame: CallFrame | null = first; frame !== null && frame.stackBase > base; frame = frame.previous) first = frame;
+			this.closeOpenPrefix(head, first.stackBase);
 		}
 	}
+	/** The running frame's base (ThreadField.Base); 0 without a frame. */
+	public get base(): number { return this.read(ThreadField.Base); }
+	/** How a protected record names the frame that issues it. */
+	public get callerKey(): number { return this.frameDepth !== 0 ? this.base : PROTECTED_NO_CALLER; }
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
 		const level = this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;

@@ -72,12 +72,13 @@ void Thread::setMessageHandlerDepth(u32 index, u32 depth) {
 	heap.memory.writeRamRecordByte(protectedAddress(index) + static_cast<u32>(ProtectedField::Flags), static_cast<u8>(kind) | (depth << PROTECTED_HANDLER_SHIFT));
 }
 CallFrame* Thread::protectedCaller(u32 index) const {
-	const u32 depth = protectedWord(index, ProtectedField::Caller);
-	// An index outside the active window has no activation.
-	if (depth >= frameDepth()) return nullptr;
-	CallFrame* frame = currentFrame;
-	for (size_t at = frameDepth() - 1; at > depth; --at) frame = frame->previous;
-	return frame;
+	const u32 caller = protectedWord(index, ProtectedField::Caller);
+	// A base above the running frame's has no activation any more.
+	for (CallFrame* frame = currentFrame; frame; frame = frame->previous) {
+		const u32 at = static_cast<u32>(frame->stackBase());
+		if (at <= caller) return at == caller ? frame : nullptr;
+	}
+	return nullptr;
 }
 CallResultPlacement Thread::protectedResult(u32 index) const {
 	return {static_cast<i32>(protectedWord(index, ProtectedField::Base)), protectedWord(index, ProtectedField::Wanted)};
@@ -87,7 +88,7 @@ int Thread::closingIndex(u32 level) const {
 	if (!depth) return -1;
 	const u32 index = depth - 1;
 	return (protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::ClosingSlot)
-		&& protectedWord(index, ProtectedField::Caller) == frameDepth() - 1
+		&& protectedWord(index, ProtectedField::Caller) == callerKey()
 		&& protectedWord(index, ProtectedField::Base) >= level ? static_cast<int>(index) : -1;
 }
 Value Thread::protectedValue(u32 index) const {
@@ -108,7 +109,7 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Flags),
 		static_cast<u32>(kind) | (parent ? PROTECTED_CALL_PARENT : 0u)
 		| (static_cast<u32>(valueTag(value)) << PROTECTED_VALUE_TAG_SHIFT));
-	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), static_cast<u32>(frameDepth() - 1));
+	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Caller), callerKey());
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Base), static_cast<u32>(result.base));
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::Wanted), result.word);
 	writeLE32(ram + addr + static_cast<u32>(ProtectedField::ValueWord), valuePayload(value));
@@ -216,10 +217,12 @@ void Thread::bindFrameViews() {
 	}
 }
 
-void Thread::closeFrameUpvalues(u32 first) {
+void Thread::closeUpvaluesAbove(u32 base) {
 	if (const u32 head = read(ThreadField::OpenHead)) {
-		const u32 base = first ? static_cast<u32>(frameAtDepth(first)->stackBase()) : 0u;
-		closeOpenPrefix(head, base);
+		// The lowest frame above that base: its window and everything above it.
+		const CallFrame* first = currentFrame;
+		for (const CallFrame* frame = first; frame && static_cast<u32>(frame->stackBase()) > base; frame = frame->previous) first = frame;
+		closeOpenPrefix(head, static_cast<u32>(first->stackBase()));
 	}
 }
 

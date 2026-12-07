@@ -399,6 +399,7 @@ private:
 	bool handleProtectedCallError(u32 reason, Value error);
 	Value propagatedError(Value error) const;
 	void unwindToDepth(int targetDepth);
+	void unwindToBase(u32 base);
 	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
 	void releaseImageData(Blua32ExecutionImage& image);
 	void registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination);

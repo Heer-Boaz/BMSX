@@ -234,7 +234,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.rootThread.resizeStack(2048);
 		assert.notEqual(cpu.rootThread.stackOffset(), oldStack);
 		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Flags), 0);
-		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Caller), 0);
+		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Caller), cpu.rootThread.firstFrame!.stackBase, 'the record names its issuer by base');
 		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Wanted), 3);
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(snapshot);

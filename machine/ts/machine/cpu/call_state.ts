@@ -229,4 +229,7 @@ export const PROTECTED_HANDLER_SHIFT = 3;
 export const PROTECTED_CALL_KIND_MASK = (1 << PROTECTED_HANDLER_SHIFT) - 1;
 export const MAX_MESSAGE_HANDLER_DEPTH = 0xff >>> PROTECTED_HANDLER_SHIFT;
 export const PROTECTED_CALL_PARENT = 1 << 8;
+// ProtectedField.Caller names the frame that issued the record by its base: a base identifies a
+// live frame and grows with depth. A record issued without a frame has none (C++ PROTECTED_NO_CALLER).
+export const PROTECTED_NO_CALLER = 0xffffffff;
 export const PROTECTED_VALUE_TAG_SHIFT = 9;

@@ -60,20 +60,21 @@ void CPU::finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result) {
 // only suspension point; its continuation is part of the thread, not C++.
 void CPU::unwindLuaScopes(i32 target, Value error) {
 	Thread& thread = *m_activeThread;
-	const u32 keep = target < 0 ? 0u : thread.protectedWord(target, ProtectedField::Caller) + 1u;
+	// Frames above this base go: all of them for a thread that ends.
+	const u32 keep = target < 0 ? 0u : thread.protectedWord(target, ProtectedField::Caller);
 	const i32 top = static_cast<i32>(thread.protectedDepth()) - 1;
-	if (top > target && thread.frameDepth() > keep) thread.closeFrameUpvalues(keep);
+	if (top > target && thread.base() > keep) thread.closeUpvaluesAbove(keep);
 	for (i32 index = top; index > target; --index) {
 		if ((thread.protectedWord(index, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) != static_cast<u32>(ProtectedCallKind::ClosingSlot)) continue;
 		const u32 owner = thread.protectedWord(index, ProtectedField::Caller);
 		const Value value = thread.protectedValue(index);
 		thread.setProtectedDepth(index);
-		if (thread.frameDepth() > owner + 1) unwindToDepth(owner + 1);
+		if (thread.base() > owner) unwindToBase(owner);
 		const auto kind = target >= 0 ? ProtectedCallKind::CloseUnwind : ProtectedCallKind::CloseThread;
 		if (!invokeUnwindMethod(kind, target, error, TableRecord(m_heap, valuePayload(value)).metatableField(m_heap.closeKey), value)) return;
 	}
 	thread.setProtectedDepth(target + 1);
-	unwindToDepth(keep);
+	unwindToBase(keep);
 	if (target >= 0) { finishProtectedCallWithError(target, error); return; }
 	thread.setStatus(ThreadStatus::Dead);
 	thread.setEntry(0u);
@@ -92,9 +93,8 @@ bool CPU::handleProtectedCallError(u32 reason, Value error) {
 		const auto kind = static_cast<ProtectedCallKind>(flags & PROTECTED_CALL_KIND_MASK);
 		if (kind == ProtectedCallKind::ClosingSlot || kind == ProtectedCallKind::CloseJump || kind == ProtectedCallKind::CloseUnwind) continue;
 		const u32 caller = thread.protectedWord(index, ProtectedField::Caller);
-		if (caller >= thread.frameDepth()) return false;
-		auto* frame = thread.currentFrame;
-		for (u32 at = thread.frameDepth() - 1; at > caller; --at, frame = frame->previous)
+		if (caller > thread.base()) return false;
+		for (auto* frame = thread.currentFrame; static_cast<u32>(frame->stackBase()) > caller; frame = frame->previous)
 			if (frame->hasControlFlag(FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
 		if (kind == ProtectedCallKind::XPCallBody || kind == ProtectedCallKind::XPCallHandler) {
 			const u32 nesting = (flags >> PROTECTED_HANDLER_SHIFT) & MAX_MESSAGE_HANDLER_DEPTH;

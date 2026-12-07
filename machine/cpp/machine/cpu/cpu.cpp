@@ -2652,21 +2652,31 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 		: &CPU::runUntilDepthInstrumented;
 }
 
+// A depth names its frames by index: the frame below the first discarded one survives.
 void CPU::unwindToDepth(int targetDepth) {
-	const int count = static_cast<int>(m_activeThread->frameDepth()) - targetDepth;
+	unwindToBase(targetDepth > 0 ? static_cast<u32>(m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth) - 1u)->stackBase()) : 0u);
+}
+
+// Discard every frame above the one with this base (0: every frame), and the protected
+// records they issued.
+void CPU::unwindToBase(u32 base) {
+	Thread& thread = *m_activeThread;
+	CallFrame* first = nullptr;
+	int count = 0;
+	for (auto* frame = thread.currentFrame; frame && static_cast<u32>(frame->stackBase()) > base; frame = frame->previous) { first = frame; ++count; }
 	if (count > 0) {
 		abortStalledMemoryWrite();
 		// Leaving a detached activation puts back the MULTRES it interrupted.
-		restoreEntryMultres(*m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth)));
-		m_activeThread->closeFrameUpvalues(targetDepth);
+		restoreEntryMultres(*first);
+		thread.closeUpvalues(static_cast<u32>(first->stackBase()));
 		// Only the surviving frame resumes: the discarded ones need no position or registers.
-		for (int n = count; n > 1; --n) m_activeThread->leaveFrame();
-		leaveFrame(*m_activeThread);
+		for (int n = count; n > 1; --n) thread.leaveFrame();
+		leaveFrame(thread);
 		resumeFrameBank();
 	}
-	u32 depth = m_activeThread->protectedDepth();
-	while (depth > 0 && m_activeThread->protectedWord(depth - 1, ProtectedField::Caller) >= m_activeThread->frameDepth()) --depth;
-	m_activeThread->setProtectedDepth(depth);
+	u32 depth = thread.protectedDepth();
+	while (depth > 0 && thread.protectedWord(depth - 1, ProtectedField::Caller) > thread.base()) --depth;
+	thread.setProtectedDepth(depth);
 }
 
 void CPU::collectHeap(Value root0, Value root1, Value root2, u32 growingThread) {

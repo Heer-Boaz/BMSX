@@ -36,6 +36,9 @@ constexpr u32 PROTECTED_HANDLER_SHIFT = 3u;
 constexpr u32 PROTECTED_CALL_KIND_MASK = (1u << PROTECTED_HANDLER_SHIFT) - 1u;
 constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 0xffu >> PROTECTED_HANDLER_SHIFT;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
+// ProtectedField::Caller names the frame that issued the record by its base: a base identifies
+// a live frame and grows with depth. A record issued without a frame has none.
+constexpr u32 PROTECTED_NO_CALLER = 0xffffffffu;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
 // A frame's function is not a control word: it is the closure in the frame

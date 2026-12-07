@@ -2105,22 +2105,30 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
+	/** A depth names its frames by index: the frame below the first discarded one survives. */
 	private unwindToDepth(targetDepth: number): void {
-		const count = this.activeThread.frameDepth - targetDepth;
-		if (count > 0) {
+		this.unwindToBase(targetDepth > 0 ? this.activeThread.frameAtDepth(targetDepth - 1).stackBase : 0);
+	}
+
+	/** Discard every frame above the one with this base (0: every frame), and the protected
+	 * records they issued. */
+	private unwindToBase(base: number): void {
+		const thread = this.activeThread;
+		let first: CallFrame | null = null, count = 0;
+		for (let frame = thread.currentFrame; frame !== null && frame.stackBase > base; frame = frame.previous) { first = frame; ++count; }
+		if (first !== null) {
 			this.abortStalledMemoryWrite();
 			// Leaving a detached activation puts back the MULTRES it interrupted.
-			const bottom = this.activeThread.frameAtDepth(targetDepth);
-			if (bottom.restoresEntryMultres) this.activeThread.multres = bottom.entryMultres;
-			this.activeThread.closeFrameUpvalues(targetDepth);
+			if (first.restoresEntryMultres) thread.multres = first.entryMultres;
+			thread.closeUpvalues(first.stackBase);
 			// Only the surviving frame resumes: the discarded ones need no position or registers.
-			for (let n = count; n > 1; --n) this.activeThread.leaveFrame();
-			this.leaveFrame(this.activeThread);
+			for (let n = count; n > 1; --n) thread.leaveFrame();
+			this.leaveFrame(thread);
 			this.resumeFrameBank();
 		}
-		let depth = this.activeThread.protectedDepth;
-		while (depth > 0 && this.activeThread.protectedWord(depth - 1, ProtectedField.Caller) >= this.activeThread.frameDepth) --depth;
-		this.activeThread.protectedDepth = depth;
+		let depth = thread.protectedDepth;
+		while (depth > 0 && thread.protectedWord(depth - 1, ProtectedField.Caller) > thread.base) --depth;
+		thread.protectedDepth = depth;
 	}
 
 	private charge(cycles: number): void {
@@ -4076,20 +4084,21 @@ export class CPU implements MappedPageInvalidator {
 	// Nil means a normal thread reset (one actual argument).
 	private unwindLuaScopes(target: number, error: Value): void {
 		const thread = this.activeThread;
-		const keep = target < 0 ? 0 : thread.protectedWord(target, ProtectedField.Caller) + 1;
+		// Frames above this base go: all of them for a thread that ends.
+		const keep = target < 0 ? 0 : thread.protectedWord(target, ProtectedField.Caller);
 		const top = thread.protectedDepth - 1;
-		if (top > target && thread.frameDepth > keep) thread.closeFrameUpvalues(keep);
+		if (top > target && thread.base > keep) thread.closeUpvaluesAbove(keep);
 		for (let index = top; index > target; --index) {
 			if ((thread.protectedWord(index, ProtectedField.Flags) & PROTECTED_CALL_KIND_MASK) !== ProtectedCallKind.ClosingSlot) continue;
 			const owner = thread.protectedWord(index, ProtectedField.Caller);
 			const value = thread.protectedValue(index);
 			thread.protectedDepth = index;
-			if (thread.frameDepth > owner + 1) this.unwindToDepth(owner + 1);
+			if (thread.base > owner) this.unwindToBase(owner);
 			const kind = target >= 0 ? ProtectedCallKind.CloseUnwind : ProtectedCallKind.CloseThread;
 			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), this.closeKey), value)) return;
 		}
 		thread.protectedDepth = target + 1;
-		this.unwindToDepth(keep);
+		this.unwindToBase(keep);
 		if (target >= 0) { this.finishProtectedCallWithError(target, error); return; }
 		thread.status = ThreadStatus.Dead;
 		thread.entry = 0;
@@ -4107,9 +4116,8 @@ export class CPU implements MappedPageInvalidator {
 			const kind = flags & PROTECTED_CALL_KIND_MASK;
 			if (kind === ProtectedCallKind.ClosingSlot || kind === ProtectedCallKind.CloseJump || kind === ProtectedCallKind.CloseUnwind) continue;
 			const caller = thread.protectedWord(index, ProtectedField.Caller);
-			if (caller >= thread.frameDepth) return false;
-			let frame = thread.currentFrame!;
-			for (let at = thread.frameDepth - 1; at > caller; --at, frame = frame.previous!) {
+			if (caller > thread.base) return false;
+			for (let frame = thread.currentFrame!; frame.stackBase > caller; frame = frame.previous!) {
 				if (frame.isExceptionFrame || frame.returnToCompletionLatch) return false;
 			}
 			if (kind === ProtectedCallKind.XPCallBody || kind === ProtectedCallKind.XPCallHandler) {
