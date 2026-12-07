@@ -20,7 +20,12 @@ def write_bank(path,period,carry,den,prefix,rate,voices,gains,ends,perm,attacks,
             assert 0<=delay<1<<18 and 0<=key<1<<10 and 0<=slot<voices
             f.write(struct.pack('<I',delay | key<<18 | slot<<28))
             previous=sample
-        for at,level in slew:f.write(struct.pack('<I',at | level<<19))
+        previous=0
+        for at,level in slew:
+            delay=at-previous
+            assert 0<=delay<1<<19
+            f.write(struct.pack('<I',delay | level<<19))
+            previous=at
 
 
 class MusicBank:
@@ -39,4 +44,9 @@ class MusicBank:
         for word, in struct.iter_unpack('<I',memoryview(data)[p:p+4*count]):
             at+=word&0x3ffff
             self.attacks.append((at,(word>>18)&1023,word>>28))
-        self.slew=[(w&0x7ffff,w>>19) for w in struct.unpack_from(f'<{nfade}I',data,p+4*count)]
+        self.slew=[]
+        at=0
+        for word, in struct.iter_unpack('<I',memoryview(data)[p+4*count:]):
+            at+=word&0x7ffff
+            self.slew.append((at,word>>19))
+        assert len(self.slew)==nfade

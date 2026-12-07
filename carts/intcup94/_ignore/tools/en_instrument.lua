@@ -90,7 +90,12 @@ handles[#handles+1]=emu.add_machine_frame_notifier(function()
   if f==next_frame+35 then
    baseline=regs[flat][8]>>8;measure=m.time:as_double();fade:write(string.pack('<I4B',0,baseline))
    packet(7,0x89,0x2c,from,to,dwell,fine)
-  elseif f==next_frame+240 then fade:close();out:close();keys:close();m:exit() end
+  -- C12a46/C12fcc: 89 owns a Q8 ramp and signed step in the
+  -- addressed sequence record. 9E lasts longer than the old flat probe.
+  elseif measure and en:read_u8(0x5e5c+0x28*0x2c+0x20)==to
+      and en:read_u16(0x5e5c+0x28*0x2c+0x22)==0 then
+   fade:close();out:close();keys:close();m:exit()
+  end
   return
  end
  if f==stop_frame then

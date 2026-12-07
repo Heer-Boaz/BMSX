@@ -38,7 +38,7 @@ def compare(rom,probe):
     clock=track+struct.unpack_from('>I',en,track+4)[0]
     pulses,=struct.unpack_from('>H',en,clock+6)
     authored={}
-    for tempo,strip,data in tracks(en,3):
+    for _,tempo,strip,data in tracks(en,3):
         notes=authored[strip[1]]=[]
         for at,op,x,y in events(data):
             if op==0xd9: program=y

@@ -19,7 +19,7 @@ def tracks(en, seq):
             p = score+offset
             size, = struct.unpack_from('>I', en, p)
             # Each lane owns its preset and mixer strip (C128c6/C12942).
-            yield tempo, en[settings+32+14*lane:settings+46+14*lane], en[p+4:p+size]
+            yield lane, tempo, en[settings+32+14*lane:settings+46+14*lane], en[p+4:p+size]
 
 
 def events(track):
@@ -37,7 +37,7 @@ def events(track):
         if op == 0xe6:
             ticks += (a<<8)|b
         else:
-            assert delay & 128 and (op < 0x58 or op in (0xb0,0xb1,0xb5,0xd9))
+            assert delay & 128 and (op < 0x58 or op in (0xb0,0xb1,0xb5,0xb6,0xd9))
             yield ticks, op, a, b
             ticks += delay & 127
         p += 4

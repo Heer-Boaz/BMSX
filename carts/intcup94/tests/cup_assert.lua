@@ -71,6 +71,23 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 		for t=1,338 do match.advance(m,0) end
 		assert(m.result.scene==finish.credits_roll)
 	end,
+	p2_champion_owns_the_staff_skip=function()
+		local m<const> = field_entry(cup.new(0x0b,7,1),0x13,7,21,2)
+		full_time(m,0,1)
+		for i=1,480+338 do match.advance(m,0) end
+		assert(m.result.scene==finish.credits_roll)
+		for i=1,270 do
+			local keys=0
+			if i==212 then keys=16<<8 elseif i==230 then keys=16 elseif i==250 then keys=32<<8 end
+			match.advance(m,keys)
+		end
+		-- 27220 ignores P2 before the task launches, and P1 is no
+		-- participating member. Only P2's second edge starts this exit.
+		for i=271,314 do match.advance(m,0) end
+		assert(m.result.scene==finish.credits_roll)
+		match.advance(m,0)
+		assert(m.result.scene==finish.game_over)
+	end,
 	credits_end_without_input_and_return_unspent_coins=function()
 		local m=field_entry(cup.new(0x13,0,0),0xb,7,21,2)
 		m.credits=2;m.rng=0x2a2f
@@ -84,7 +101,8 @@ return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_field
 			if t==5808 then assert(m.result.scene==finish.credits_roll) end
 		end
 		assert(presented and m.result.scene==finish.game_over)
-		for t=1,360 do local _,next<const> = cabinet.advance(m,0);if next then m=next end end
+		for t=1,368 do local _,next<const> = cabinet.advance(m,0);assert(not next) end
+		local _,next<const> = cabinet.advance(m,0);m=next
 		assert(m.phase==cabinet.start and m.credits==2)
 	end,
 	roulette_times_out_without_player_and_continue_keeps_country=function()

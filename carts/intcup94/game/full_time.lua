@@ -90,12 +90,18 @@ local advance<const> = function(m,pressed)
 		-- The coach and stopped watch remain on the field during the fade.
 		if age==109 then f.scene=over;f.age=0 end -- 281c8 lays out the stadium
 	elseif f.scene==over then
-		if age==60 then sound.play(0x88) end -- 237fa[10], 23cce
-		if age>=20 and age<=60 then s.caption=7;s.slide=320-8*(age-20) end
-		-- 23e80 holds GAME OVER for 300 ticks. The attract controller
-		-- is outside the match; do not silently start a paid game.
-		if age==360 then f.scene=attract end
-		return age>=20 and age<=60
+		-- 281c8 to 3eac: 18 ticks on the existing match field, 26
+		-- after 25c90 returns. The banner owns its clock from cue 56.
+		local t<const> = age-(f.ending and 26 or 18)
+		if t==0 then
+			sound.use_slots(music.game_over.voices,15);music.band.start(music.game_over,apu.sample_sequence())
+		end
+		if t>=2 and t<=42 then s.caption=7;s.slide=320-8*(t-2) end
+		if t==42 then sound.play(0x88) end -- 23cce: speech over the score
+		-- 23e80 holds 300 ticks; 3ebc returns on the next tick.
+		-- There is no STOP 56: its last keys release on the EN board.
+		if t==343 then f.scene=attract end
+		return t>=2 and t<=42
 	elseif f.scene==accepted then
 		-- eaae: paid CONTINUE has a different coach program from refusal.
 		f.portrait=age<120 and 0 or (age<140 and 6 or 7)

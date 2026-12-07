@@ -99,7 +99,7 @@ def pack_effects(program, regions, out, machine, env):
         kind,seq,volume = program[descriptor:descriptor+3]
         assert kind==0
         notes = []
-        for tempo,strip,track in tracks(en,seq):
+        for _,tempo,strip,track in tracks(en,seq):
             patch = strip[1]
             for at,op,x,y in events(track):
                 if op==0xd9:

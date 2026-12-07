@@ -1,3 +1,6 @@
+local apu<const> = require('cartlib/apu')
+local music<const> = require('game/music')
+local sound<const> = require('game/sound')
 local script<const>: *u16 = require('cartlib/rom_dir').resource('ic_staff').addr
 local lens<const> = require('video/camera').latch
 local optics<const>: *u16 = require('cartlib/rom_dir').resource('ic_ending_lens').addr
@@ -37,8 +40,13 @@ local advance<const> = function(m,f,pressed)
 	-- hold. 27220, 27494 and 27c46 then run concurrently.
 	local tick<const> = f.age-222
 	if tick<0 then return false end
+	-- 27494 is a separate task: an action skips the film, it does not
+	-- send 9E. 25db2 stops the score when the film actually retires.
+	if tick==0 then
+		sound.use_slots(music.ending.voices,15);music.band.start(music.ending,apu.sample_sequence())
+	elseif tick==0x1374 then music.band.fade(apu.sample_sequence()) end
 	if not f.out and tick>0 and (pressed&48~=0 or tick==0x1374+0x21c+2) then f.out=f.age end
-	if f.out and f.age==f.out+65 then return true end
+	if f.out and f.age==f.out+65 then music.band.stop();return true end
 	if tick<2 or f.pc<0 then return false end
 	if f.wait>0 then
 		f.wait=f.wait-1

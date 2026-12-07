@@ -24,7 +24,7 @@ local watch_route<const> = function(skip)
 	local f<const> = m.result
 	local h,n=0x811c9dc5,0
 	local last<const> = skip and 0x2a33 or 0x2e3f
-	for t=0x28ec,last+127+342 do
+	for t=0x28ec,last+127+343 do
 		local keys=0
 		if skip and t>=0x29ef and t<=0x2a53 and ((t-0x29ef)&3)<2 then keys=16 end
 		match.advance(m,keys)
@@ -39,6 +39,7 @@ local watch_route<const> = function(skip)
 		if t==last+15 then assert(f.portrait==5) end
 		if t==last+109 then assert(f.scene==finish.game_over) end
 		if t==last+169 then assert(m.score.caption==7 and m.score.slide==0) end
+		if t==last+127+342 then assert(f.scene==finish.game_over) end
 	end
 	assert(n==(skip and 164 or 1200))
 	assert(h==(skip and 0x29a04c35 or 0x1be6273b),'published watch: '..h)

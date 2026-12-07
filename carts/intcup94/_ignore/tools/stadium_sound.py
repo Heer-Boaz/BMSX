@@ -64,7 +64,7 @@ def pack_stands(program,regions,out):
             assert program[p:p+4]==bytes((3,4,4,0x86))
             seq,volume=program[p+4:p+6]
         if seq not in strips:
-            (tempo,_,track),=tracks(en,seq)
+            (_,tempo,_,track),=tracks(en,seq)
             attacks=[]
             for pulse,op,x,y in events(track):
                 if op==0xd9:patch=y

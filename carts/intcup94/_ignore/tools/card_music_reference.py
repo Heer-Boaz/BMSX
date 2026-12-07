@@ -30,7 +30,7 @@ def read_csv(path):
 
 def source_keys(en, seq, probe):
     notes=defaultdict(list)
-    for tempo,strip,data in tracks(en,seq):
+    for _,tempo,strip,data in tracks(en,seq):
         program=strip[1]
         for tick,op,x,y in events(data):
             if op==0xd9: program=y

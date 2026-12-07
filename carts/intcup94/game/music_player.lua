@@ -46,8 +46,9 @@ local new<const> = function(capacity)
 		if not active then return end
 		if fade_pos>=0 then
 			local gain=master
-			while fade_pos<fade_count and now-fade_at>=(fader[fade_pos]&0x7ffff) do
+			while fade_pos<fade_count and now-fade_at>=0 do
 				gain=fader[fade_pos]>>19;fade_pos=fade_pos+1
+				if fade_pos<fade_count then fade_at=fade_at+(fader[fade_pos]&0x7ffff) end
 			end
 			if gain~=master then
 				master=gain
@@ -65,7 +66,12 @@ local new<const> = function(capacity)
 				ends[id]+prefix+(now-due)*rate//output,0,apu.filter_coefficient_one,0,0)
 			pos=pos+1
 			if pos==notes then
-				if period==0 then return end -- one-shot: let the held keys release
+				if period==0 then
+					-- The APU owns the releases. A one-shot with no master
+					-- automation has no further conductor work (also in attract).
+					if fade_count==0 then active=false end
+					return
+				end
 				for i=0,voices-1 do next_slots[i]=slots[perm[i]] end
 				slots,next_slots=next_slots,slots
 				pos=0;base=base+period;carry=carry+fraction
