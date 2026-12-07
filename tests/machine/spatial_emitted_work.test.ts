@@ -206,7 +206,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 			const code = frame.code!;
 			const c = instructionC(code.base[(pc - code.firstPc) / INSTRUCTION_BYTES]);
 			const field = read.op === OpCode.GETFIELD
-				? cpu.stringPool.toString(frame.executionImage.constWords[code.constantBase + c])
+				? cpu.stringPool.toString(frame.executionImage.constSlots[2 * (code.constantBase + c)])
 				: registers.getTag(c) === ValueTag.String ? cpu.stringPool.toString(registers.getStringId(c)) : undefined;
 			if (coefficientFields.has(field as string)) {
 				assert.equal(registers.getTag(read.tableSlot), ValueTag.Table);

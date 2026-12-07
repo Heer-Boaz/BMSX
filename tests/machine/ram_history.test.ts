@@ -63,7 +63,7 @@ test('rewind shares clean pages, tracks DMA and mirrors, and branches from the i
 
 test('a private slot preserves numeric bits through copy and rewind', () => {
 	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	const page = MAPPED_PAGE_BYTE_SIZE, boundary = MAIN_RAM_SIZE - 8 * page, slots = 2 * page / 4;
+	const page = MAPPED_PAGE_BYTE_SIZE, boundary = MAIN_RAM_SIZE - 8 * page, slots = page / 8;
 	memory.setRamBusEnd(RAM_BASE + boundary);
 	const watches = memory.ramWriteWatches();
 	const dirty = (offset: number) => watches.historyPageDirty(offset >>> MAPPED_PAGE_BYTE_SHIFT, (offset >>> MAPPED_PAGE_BYTE_SHIFT) + 1);
@@ -76,7 +76,6 @@ test('a private slot preserves numeric bits through copy and rewind', () => {
 	assert.equal(memory.readRamRecordWord(boundary), 0x80000000);
 	assert.equal(dirty(boundary), true);
 	assert.equal(dirty(boundary + page), false, 'the private fast path must not publish a covering span');
-	assert.equal(dirty(boundary + 2 * page), true);
 	const copy = new ValueSlots(0);
 	copy.bindRam(memory, boundary + 3 * page, slots);
 	copy.copySlotFrom(registers, 0, 0);

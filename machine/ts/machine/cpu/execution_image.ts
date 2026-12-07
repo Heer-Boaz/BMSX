@@ -347,13 +347,14 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 
 /** Image-wide state the verifier consumes. */
 export type PreparationImage = {
-	readonly constTags: Uint8Array;
+	// Constant k: payload at constSlots[2k], tag at constSlots[2k + 1].
+	readonly constSlots: Uint32Array;
 	readonly globalSlots: Uint32Array;
 	readonly systemSlots: Uint32Array;
 };
 
 function constantIsString(image: PreparationImage, code: PreparedCode, k: number): boolean {
-	return k < code.constantCount && image.constTags[code.constantBase + k] === ValueTag.String;
+	return k < code.constantCount && image.constSlots[2 * (code.constantBase + k) + 1] === ValueTag.String;
 }
 
 const verifyOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
@@ -387,7 +388,7 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		case Bc.SETFIELDK: if (!constantIsString(image, code, b) || c >= count) return invalid; break;
 		case Bc.SETTK: case Bc.SETIK: if (c >= count) return invalid; break;
 		case Bc.CLOSURE:
-			if (d >= count || image.constTags[code.constantBase + d] !== ValueTag.Integer) return invalid;
+			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer) return invalid;
 			break;
 		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlots.length) return invalid; break;
 		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemSlots.length) return invalid; break;
@@ -452,8 +453,7 @@ export type Blua32ExecutionImage = {
 	irqFunctionAddress: number;
 	staticEnd: number;
 	constantBase: number;
-	constTags: Uint8Array;
-	constWords: Uint32Array;
+	constSlots: Uint32Array;
 	// Derived from the immutable pool, including during restore.
 	readonly constantStringRoots: readonly StringId[];
 	globalMapBase: number;

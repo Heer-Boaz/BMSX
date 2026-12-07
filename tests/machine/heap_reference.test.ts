@@ -53,10 +53,10 @@ test('32-bit object payloads survive heap growth and collection', () => {
 	frame.registers.setTable(0, roots); frame.top = 2;
 	for (let i = 0; i < slots.capacity; ++i) {
 		const object = cpu.createTable(); cpu.gc.tables.setInteger(roots, i + 1, valueTable(object));
-		slots.words[i] = object; slots.tags[i] = ValueTag.Table;
+		slots.words[2 * i] = object; slots.words[2 * i + 1] = ValueTag.Table;
 	}
 	cpu.collectTrackedHeapBytes();
-	for (let i = 0; i < slots.capacity; ++i) assert.equal(cpu.gc.tableRecordAddress(slots.words[i]), valuePayload(cpu.gc.tables.getInteger(roots, i + 1)));
+	for (let i = 0; i < slots.capacity; ++i) assert.equal(cpu.gc.tableRecordAddress(slots.words[2 * i]), valuePayload(cpu.gc.tables.getInteger(roots, i + 1)));
 	checkReferences(cpu);
 });
 

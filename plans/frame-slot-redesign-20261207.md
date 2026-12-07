@@ -165,8 +165,23 @@ cells their own Value at +16 (record 24 bytes, LuaJIT GCupval `v`/`tv`);
 the sljit ABI keeps one guest base (`NativeBlockAbi::slots`, S0;
 `slotWord`/`slotTag` offsets), and snapshot maps encode the guest slot
 index as `offset / 8`. C++ test sets green: native blocks 96/96,
-interpreter-only 111/111. TS is not converted yet (stage A + B together
-next).
+interpreter-only 111/111.
+
+TS (same checkpoint series): `ValueStorage`/`ValueSlots` hold one
+`Uint32Array` with two words per slot (payload, tag word); the image's
+constant pool is one `constSlots` view (generated regions read `k[2i]`/
+`k[2i+1]`); upvalues, thread stacks, the global bank (20 bytes per entry)
+and the GC stack scan use the C++ layout; private value writes record one
+slot (`recordPrivateValueWrite`). Checks run: `npm run test:machine`
+(192 pass; the one failure, the image-catalog retained-bytes budget in
+affine_visuals, fails identically at HEAD before this TS change), the
+value-storage C++/TS trace, and the coroutine, table-iteration,
+runtime-replay and cartridge-conformance parity scripts (pass).
+`test:gc-stress` faults on the TS interpreter at HEAD as well (unchanged
+TS); not caused by this stage.
+
+Order from here (decided 2026-12-07): each stage-B substep lands in C++
+and TS together, so both runtimes stay on one model per checkpoint.
 
 Runner (Thumb-2, interpreter only, qemu count plugin), HEAD 316a555b0 ->
 stage A:

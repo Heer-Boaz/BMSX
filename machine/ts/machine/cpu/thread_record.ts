@@ -4,6 +4,7 @@ import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, PROTECTED_CALL_
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
+import { VALUE_SLOT_BYTES } from './value_storage';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../spec/blua32/cop0';
 import type { BuiltinArgsView, BuiltinResults } from './builtin_values';
@@ -26,7 +27,7 @@ export const enum ThreadField {
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
 export const THREAD_HEAP_BYTES = 80;
-export const THREAD_STACK_SLOT_BYTES = 5;
+export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
 export const THREAD_INITIAL_FRAMES = 2;
@@ -111,8 +112,8 @@ export class ThreadRecords {
 		ram.fill(0, control, control + THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
 		memory.invalidateRamWrite(control, THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
 		memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
-		ram.fill(0, start + THREAD_INITIAL_VALUES * 4, start + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
-		memory.invalidateRamWrite(start + THREAD_INITIAL_VALUES * 4, THREAD_INITIAL_VALUES);
+		ram.fill(0, start, start + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
+		memory.invalidateRamWrite(start, THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
 	}
 	public readLayout(address: number, target: ThreadLayout): void {
 		const memory = this.memory;
@@ -131,7 +132,7 @@ export class ThreadRecords {
 	}
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
-		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_WORD_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / 4 + 1 : 0;
+		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
 	}
 	public frameAddress(layout: ThreadLayout, index: number): number {
 		return layout.frameOffset + index * FRAME_CONTROL_BYTES;
@@ -144,10 +145,9 @@ export class ThreadRecords {
 			+ (layout.protectedBlock !== 0 ? this.arena.allocationBytes(layout.protectedBlock) : 0);
 	}
 	public clearStackRange(layout: ThreadLayout, first: number, end: number): void {
-		const count = end - first;
-		const tag = layout.offset + layout.capacity * 4 + first;
-		this.memory.ramData().fill(0, tag, tag + count);
-		this.memory.invalidateRamWrite(tag, count);
+		const start = layout.offset + first * THREAD_STACK_SLOT_BYTES, bytes = (end - first) * THREAD_STACK_SLOT_BYTES;
+		this.memory.ramData().fill(0, start, start + bytes);
+		this.memory.invalidateRamWrite(start, bytes);
 	}
 	public resizeStackBacking(address: number, capacity: number): boolean {
 		const memory = this.memory;
@@ -156,16 +156,20 @@ export class ThreadRecords {
 		const bytes = capacity * THREAD_STACK_SLOT_BYTES;
 		const block = capacity > previous ? this.arena.resizeBacking(old, bytes) : old;
 		if (block === 0) return false;
-		const ram = memory.ramData(), offset = block & RAM_RECORD_WORD_MASK;
-		const oldTags = offset + previous * 4, tags = offset + capacity * 4, kept = Math.min(previous, capacity);
-		ram.copyWithin(tags, oldTags, oldTags + kept);
-		if (capacity > previous) ram.fill(0, tags + previous, offset + bytes);
-		memory.invalidateRamWrite(tags, capacity);
+		const offset = block & RAM_RECORD_WORD_MASK;
+		// realloc keeps the slots; new ones are nil (the all-zero Value).
+		if (capacity > previous) {
+			const added = offset + previous * THREAD_STACK_SLOT_BYTES;
+			memory.ramData().fill(0, added, offset + bytes);
+			memory.invalidateRamWrite(added, offset + bytes - added);
+		}
 		if (capacity < previous) this.arena.shrinkBacking(old, bytes);
-		// An in-place resize also moves the tag plane.
-		for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
-			const slot = (memory.readRamRecordWord(cell + Upvalue.UPVALUE_WORD_REF) - (old & RAM_RECORD_WORD_MASK)) / 4;
-			memory.writeRamRecordPair(cell + Upvalue.UPVALUE_WORD_REF, offset + 4 * slot, tags + slot);
+		// A moved block moves the open cells' slots with it.
+		if (block !== old) {
+			for (let cell = memory.readRamRecordWord(address + ThreadField.OpenHead); cell; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
+				const slot = (memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) - (old & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES;
+				memory.writeRamRecordWord(cell + Upvalue.UPVALUE_REF, offset + slot * THREAD_STACK_SLOT_BYTES);
+			}
 		}
 		memory.writeRamRecordPair(address + ThreadField.StackBlock, block, capacity);
 		this.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);

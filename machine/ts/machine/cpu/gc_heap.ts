@@ -370,12 +370,12 @@ export class GcHeap {
 				const capacity = memory.readRamRecordWord(current + FrameField.StackCapacity);
 				liveTop = Math.max(liveTop, base + capacity);
 			}
-			const tags = layout.offset + layout.capacity * 4;
+			const ram = memory.ramWords, slots = layout.offset >>> 2;
 			while (next < liveTop && work < limit) {
 				const stop = Math.min(liveTop, next + Math.max(1, ((limit - work) / 3) | 0));
 				const words = ceilDiv4(stop * THREAD_STACK_SLOT_BYTES) - ceilDiv4(next * THREAD_STACK_SLOT_BYTES);
 				for (; next < stop; ++next)
-					this.markValue(valueFromTag(memory.readRamRecordByte(tags + next), memory.readRamRecordWord(layout.offset + next * 4)));
+					this.markValue(valueFromTag(ram[slots + 2 * next + 1], ram[slots + 2 * next]));
 				work += words + strings.takeMarkWork();
 			}
 			if (next >= liveTop) {

@@ -158,6 +158,7 @@ import {
 import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
+import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
 import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
 import {
@@ -875,42 +876,44 @@ export class CPU implements MappedPageInvalidator {
 	private decodeConstantPool(
 		executionDomainId: ExecutionDomainId,
 		tableAddress: number,
-		constTags: Uint8Array,
-		constWords: Uint32Array,
+		constSlots: Uint32Array,
 	): void {
-		if (constTags.length === 0) {
+		if ((constSlots.length >>> 1) === 0) {
 			return;
 		}
 		this.executionAddressSpace.bindReadOnlyView(
 			executionDomainId,
 			tableAddress,
-			constTags.length * BLUA32_CONSTANT_RECORD_SIZE,
+			(constSlots.length >>> 1) * BLUA32_CONSTANT_RECORD_SIZE,
 			this.executionTableView,
 		);
 		const bytes = this.executionTableView.bytes;
 		const byteOffset = this.executionTableView.byteOffset;
-		for (let index = 0; index < constTags.length; index += 1) {
+		for (let index = 0; index < (constSlots.length >>> 1); index += 1) {
 			const recordOffset = index * BLUA32_CONSTANT_RECORD_SIZE;
 			const recordByteOffset = byteOffset + recordOffset;
 			switch (readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_TAG_OFFSET)) {
 				case Blua32ConstantTag.Nil:
-					constTags[index] = ValueTag.Nil;
+					constSlots[2 * index] = 0;
+					constSlots[2 * index + 1] = ValueTag.Nil;
 					break;
 				case Blua32ConstantTag.False:
-					constTags[index] = ValueTag.False;
+					constSlots[2 * index] = 0;
+					constSlots[2 * index + 1] = ValueTag.False;
 					break;
 				case Blua32ConstantTag.True:
-					constTags[index] = ValueTag.True;
+					constSlots[2 * index] = 0;
+					constSlots[2 * index + 1] = ValueTag.True;
 					break;
 				case Blua32ConstantTag.Integer:
-					constTags[index] = ValueTag.Integer;
-					constWords[index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
+					constSlots[2 * index + 1] = ValueTag.Integer;
+					constSlots[2 * index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
 				case Blua32ConstantTag.Float:
-					constTags[index] = ValueTag.Float;
-					constWords[index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
+					constSlots[2 * index + 1] = ValueTag.Float;
+					constSlots[2 * index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
 				case Blua32ConstantTag.String:
-					constTags[index] = ValueTag.String;
-					constWords[index] = this.stringPool.resolveImageRecord(
+					constSlots[2 * index + 1] = ValueTag.String;
+					constSlots[2 * index] = this.stringPool.resolveImageRecord(
 						executionDomainId,
 						readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET),
 					);
@@ -930,7 +933,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (constants !== 0) {
 			image.constantBase = 0;
-			this.luaHeap.releaseRecord(constants, 5 * image.constTags.length);
+			this.luaHeap.releaseRecord(constants, VALUE_SLOT_BYTES * (image.constSlots.length >>> 1));
 		}
 	}
 
@@ -1003,19 +1006,18 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}
 		const constantBase = restoring ? restoredConstantBase : constantCount === 0 ? 0
-			: this.luaHeap.allocateRecord(constantCount * 5, false, 0, 0);
+			: this.luaHeap.allocateRecord(constantCount * VALUE_SLOT_BYTES, false, 0, 0);
 		const offset = constantBase & RAM_RECORD_WORD_MASK, mapOffset = globalMapBase & RAM_RECORD_WORD_MASK;
 		const buffer = this.memory.ramData().buffer;
-		const constWords = new Uint32Array(buffer, offset, constantCount);
-		const constTags = new Uint8Array(buffer, offset + constantCount * 4, constantCount);
+		const constSlots = new Uint32Array(buffer, offset, constantCount * VALUE_SLOT_WORDS);
 		if (!restoring) {
-			this.decodeConstantPool(executionDomainId, constantTableAddress, constTags, constWords);
-			this.memory.invalidateRamWrite(offset, constantCount * 5);
+			this.decodeConstantPool(executionDomainId, constantTableAddress, constSlots);
+			this.memory.invalidateRamWrite(offset, constantCount * VALUE_SLOT_BYTES);
 		}
 		const constantStringRoots: StringId[] = [];
 		for (let slot = 0; slot < constantCount; ++slot) {
-			if (constTags[slot] === ValueTag.String && isRamStringId(constWords[slot])) {
-				constantStringRoots.push(constWords[slot]);
+			if (constSlots[2 * slot + 1] === ValueTag.String && isRamStringId(constSlots[2 * slot])) {
+				constantStringRoots.push(constSlots[2 * slot]);
 			}
 		}
 		const image: Blua32ExecutionImage = {
@@ -1023,8 +1025,7 @@ export class CPU implements MappedPageInvalidator {
 			irqFunctionAddress: executionBoot.irqFunctionAddress,
 			staticEnd: executionBoot.staticEnd,
 			constantBase,
-			constTags,
-			constWords,
+			constSlots,
 			constantStringRoots,
 			globalMapBase, globalNameCount, systemNameCount: systemGlobalNameCount,
 			globalSlots: new Uint32Array(buffer, mapOffset, globalNameCount),
@@ -1415,8 +1416,8 @@ export class CPU implements MappedPageInvalidator {
 	public readThreadRegister(address: number, frameIndex: number, registerIndex: number): Value {
 		const slot = this.readThreadFrameWord(address, frameIndex, FrameField.StackBase) + registerIndex;
 		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const capacity = this.memory.readRamRecordWord(address + ThreadField.StackCapacity);
-		return valueFromTag(this.memory.readRamRecordByte(block + capacity * 4 + slot), this.memory.readRamRecordWord(block + slot * 4));
+		const at = block + slot * VALUE_SLOT_BYTES;
+		return valueFromTag(this.memory.readRamRecordWord(at + 4), this.memory.readRamRecordWord(at));
 	}
 	public readThreadFrameExecutionDomain(address: number, index: number): ExecutionDomainId {
 		return frameExecutionBank(this.readThreadFrameWord(address, index, FrameField.Flags));
@@ -2578,7 +2579,7 @@ export class CPU implements MappedPageInvalidator {
 			const run = this.compiledRunState;
 			for (;;) {
 				run.remainingCycles = remaining;
-				exit = current.region.exits[current.region.execute(registers, image.constWords, current.code, frame, current.entry, run)];
+				exit = current.region.exits[current.region.execute(registers, image.constSlots, current.code, frame, current.entry, run)];
 				remaining = run.remainingCycles;
 				if (exit.exit !== CompiledBlockExit.Continue) break;
 				const target = exit.linkedBlock;
@@ -2617,7 +2618,7 @@ export class CPU implements MappedPageInvalidator {
 					this.executeFunctionAddress(wordOperand(registers.get(exit.exitA))); redispatch = true; break;
 				case CompiledBlockExit.ExceptionReturn: this.returnFromException(frame); redispatch = true; break;
 				case CompiledBlockExit.CreateClosure:
-					this.executeClosure(frame, exit.exitA, exit.exitC !== 0 ? wordOperand(registers.get(exit.exitBx)) : image.constWords[exit.exitBx]);
+					this.executeClosure(frame, exit.exitA, exit.exitC !== 0 ? wordOperand(registers.get(exit.exitBx)) : image.constSlots[2 * exit.exitBx]);
 					redispatch = true; break;
 				case CompiledBlockExit.Concat:
 					redispatch = this.executeConcat(frame, exit.exitA, exit.exitB, exit.exitC); break;
@@ -2663,7 +2664,7 @@ export class CPU implements MappedPageInvalidator {
 					redispatch = true; break;
 				}
 				case CompiledBlockExit.ReadField:
-					redispatch = this.finishTableRead(frame, exit.exitA, valueString(image.constWords[exit.exitC]), this.gc.tables.lookup);
+					redispatch = this.finishTableRead(frame, exit.exitA, valueString(image.constSlots[2 * exit.exitC]), this.gc.tables.lookup);
 					break;
 				case CompiledBlockExit.ReadInteger:
 				case CompiledBlockExit.ReadIndex: {
@@ -2676,7 +2677,7 @@ export class CPU implements MappedPageInvalidator {
 				case CompiledBlockExit.WriteInteger:
 				case CompiledBlockExit.WriteIndex: {
 					const base = registers.get(exit.exitA), value = this.readRKValue(frame, exit.exitC);
-					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constWords[exit.exitB])
+					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constSlots[2 * exit.exitB])
 						: exit.exit === CompiledBlockExit.WriteInteger ? valueInteger(exit.exitB) : this.readRKValue(frame, exit.exitB);
 					const invoked = valueTag(key) === ValueTag.String
 						? this.storeTableFieldIndex(frame, base, valuePayload(key), value)
@@ -2732,7 +2733,7 @@ export class CPU implements MappedPageInvalidator {
 	// Normal and instrumented execution share the operation, not a second set of opcode bodies.
 	// Selecting the authored row for a debug step also disables fusion and region entry.
 	private constantValue(image: Blua32ExecutionImage, index: number): Value {
-		return valueFromTag(image.constTags[index], image.constWords[index]);
+		return valueFromTag(image.constSlots[2 * index + 1], image.constSlots[2 * index]);
 	}
 
 	// Operand kinds are part of the opcode (lj_bc.h ADDVN/ADDNV/ADDVV): VK, KV, VV.
@@ -2795,13 +2796,13 @@ export class CPU implements MappedPageInvalidator {
 					}
 					case Bc.LOADK: {
 						const index = k + (word >>> 16);
-						registers.setEncoded(a, image.constTags[index], image.constWords[index]);
+						registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
 						break;
 					}
 					case Bc.LOADKR: {
 						const index = wordOperand(registers.get(word >>> 16));
-						if (index >= image.constTags.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-						registers.setEncoded(a, image.constTags[index], image.constWords[index]);
+						if (index >= (image.constSlots.length >>> 1)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+						registers.setEncoded(a, image.constSlots[2 * index + 1], image.constSlots[2 * index]);
 						break;
 					}
 					case Bc.KSMI: registers.setInteger(a, word >> 16); break;
@@ -2947,7 +2948,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 					case Bc.GETFIELD:
 					case Bc.SELF: {
-						const b = word >>> 24, base = registers.get(b), key = image.constWords[k + ((word >>> 16) & 0xff)];
+						const b = word >>> 24, base = registers.get(b), key = image.constSlots[2 * (k + ((word >>> 16) & 0xff))];
 						if (op === Bc.SELF) {
 							registers.copySlot(a + 1, b);
 						}
@@ -2967,7 +2968,7 @@ export class CPU implements MappedPageInvalidator {
 						return;
 					}
 					case Bc.SETFIELD: case Bc.SETFIELDK: {
-						const c = (word >>> 16) & 0xff, base = registers.get(a), key = image.constWords[k + (word >>> 24)];
+						const c = (word >>> 16) & 0xff, base = registers.get(a), key = image.constSlots[2 * (k + (word >>> 24))];
 						const value = op === Bc.SETFIELDK ? this.constantValue(image, k + c) : registers.get(c);
 						const tables = this.gc.tables;
 						if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
@@ -3110,7 +3111,7 @@ export class CPU implements MappedPageInvalidator {
 				this.returnFromException(frame);
 				return;
 			case Bc.CLOSURE:
-				this.executeClosure(frame, a, frame.executionImage.constWords[code.constantBase + instructionD(word)]); return;
+				this.executeClosure(frame, a, frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))]); return;
 			case Bc.CLOSUREREG:
 				this.executeClosure(frame, a, wordOperand(registers.get(instructionD(word)))); return;
 			case Bc.VARARG:
@@ -3255,7 +3256,7 @@ export class CPU implements MappedPageInvalidator {
 
 
 	private readRKValue(frame: CallFrame, rk: number): Value {
-		return rk < 0 ? valueFromTag(frame.executionImage.constTags[-1 - rk], frame.executionImage.constWords[-1 - rk]) : frame.registers.get(rk);
+		return rk < 0 ? valueFromTag(frame.executionImage.constSlots[2 * (-1 - rk) + 1], frame.executionImage.constSlots[2 * (-1 - rk)]) : frame.registers.get(rk);
 	}
 
 	private callBuiltinFunction(id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults, resultLimit: number): void {

@@ -116,16 +116,9 @@ export class MappedPageWriteWatches {
 		this.epoch = (this.epoch & ~1) >>> 0;
 	}
 	public historyEpoch(): number { return this.epoch; }
-	// A private slot has one aligned word and one tag; neither can be code.
-	public recordPrivateValueWrites(word: number, tag: number, count: number, tags = count): void {
-		if (!(this.epoch & 1)) return;
-		if (tags === 1) {
-			this.values[word >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
-			this.values[tag >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
-		} else {
-			this.consumeHistoryWrites(word, count * 4);
-			this.consumeHistoryWrites(tag, tags);
-		}
+	// A private slot is one aligned 8-byte Value: it cannot straddle a page and is never code.
+	public recordPrivateValueWrite(offset: number): void {
+		if (this.epoch & 1) this.values[offset >>> MAPPED_PAGE_BYTE_SHIFT] &= CODE_GROUPS;
 	}
 	public consumeHistoryWrites(offset: number, byteLength: number): void {
 		if (byteLength === 0) return;

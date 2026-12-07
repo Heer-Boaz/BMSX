@@ -48,8 +48,8 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 		next = entries.get(compare.terminal.nextPc);
 	}
 	const literal = -1 - (left === a ? right : right === a ? left : 0);
-	if (literal < 0 || image.constTags[literal] !== ValueTag.String) return '';
-	const id = image.constWords[literal];
+	if (literal < 0 || image.constSlots[2 * literal + 1] !== ValueTag.String) return '';
+	const id = image.constSlots[2 * literal];
 	if (strings.byteLength(id) !== 1) return '';
 	const r = call.registers, same = r.valueIdentity(a + 2) === r.valueIdentity(a + 3);
 	const record = directory.tableAddress + version / RomFunctionLane.Count * BLUA32_FUNCTION_RECORD_SIZE;

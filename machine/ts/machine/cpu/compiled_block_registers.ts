@@ -60,15 +60,15 @@ export class JavaScriptRegisterCache {
 		return identity;
 	}
 	public tagOperand(selector: number): string {
-		if (selector < 0) return `${this.constants.constTags[-selector - 1]}`;
+		if (selector < 0) return `${this.constants.constSlots[2 * (-selector - 1) + 1]}`;
 		return this.locals.get(selector)?.tag ?? (this.residents.has(selector) ? `y${selector}` : `r.t(${selector})`);
 	}
 	/** Facts come from constants or definitions in this admitted block, never feedback. */
 	public knownTag(selector: number): ValueTag | undefined {
-		return selector < 0 ? this.constants.constTags[-selector - 1] : this.locals.get(selector)?.knownTag;
+		return selector < 0 ? this.constants.constSlots[2 * (-selector - 1) + 1] : this.locals.get(selector)?.knownTag;
 	}
 	public wordOperand(selector: number): string {
-		if (selector < 0) return `${this.constants.constWords[-selector - 1]}`;
+		if (selector < 0) return `${this.constants.constSlots[2 * (-selector - 1)]}`;
 		const local = this.locals.get(selector);
 		// Only a consumer of a complete transport value needs an arbitrary word.
 		return local ? local.word ?? '0' : this.residents.has(selector) ? `z${selector}` : `r.p(${selector})`;
@@ -76,8 +76,8 @@ export class JavaScriptRegisterCache {
 	/** Exact int/f32 value for comparisons; arithmetic rounds Integer inputs separately. */
 	public numberOperand(selector: number): string {
 		if (selector < 0) {
-			const slot = -selector - 1, bits = this.constants.constWords[slot];
-			if (this.constants.constTags[slot] === ValueTag.Integer) return `${bits | 0}`;
+			const slot = -selector - 1, bits = this.constants.constSlots[2 * slot];
+			if (this.constants.constSlots[2 * slot + 1] === ValueTag.Integer) return `${bits | 0}`;
 			const number = f32BitsToNumber(bits);
 			return Object.is(number, -0) ? '-0' : `${number}`;
 		}

@@ -1,5 +1,6 @@
 import { CLOSURE_CAPTURE_WORDS } from './closure';
-import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_TAG_REF, UPVALUE_WORD_REF } from './upvalue';
+import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_REF } from './upvalue';
+import { VALUE_SLOT_BYTES } from './value_storage';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
@@ -23,7 +24,7 @@ export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: numbe
 			return registers.clearRange(a, b);
 		case OpCode.LOADKR: {
 			const failure = registers.exit(exit);
-			return `{const i=${registers.tagOperand(b)}===${ValueTag.Integer}?${registers.wordOperand(b)}:(${registers.tagOperand(b)}===${ValueTag.Float}?fw(${registers.wordOperand(b)}):null);if(i===null||i>=kt.length) ${failure} ${registers.writeEncoded(a, 'kt[i]', 'k[i]')}}`;
+			return `{const i=${registers.tagOperand(b)}===${ValueTag.Integer}?${registers.wordOperand(b)}:(${registers.tagOperand(b)}===${ValueTag.Float}?fw(${registers.wordOperand(b)}):null);if(i===null||i>=(k.length>>>1)) ${failure} ${registers.writeEncoded(a, 'k[2*i+1]', 'k[2*i]')}}`;
 		}
 		case OpCode.GETGL:
 			return registers.copyFrom(a, b ? 'sy' : 'gl', `${decoded.bx[word]}`);
@@ -37,14 +38,14 @@ export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: numbe
 		case OpCode.SETUP: {
 			const load = op === OpCode.GETUP;
 			const base = `const m=h.memory,cap=(F.closureAddress+${CLOSURE_CAPTURE_WORDS + b * 4})&${RAM_RECORD_WORD_MASK};
-				const c=m.rd(cap)&${UPVALUE_ADDRESS_MASK},w=m.rd(c+${UPVALUE_WORD_REF});`;
-			const aliasesFrame = '((w-r.ramOffset())>>>0)<r.capacity()*4';
+				const c=m.rd(cap)&${UPVALUE_ADDRESS_MASK},w=m.rd(c+${UPVALUE_REF});`;
+			const aliasesFrame = `((w-r.ramOffset())>>>0)<r.capacity()*${VALUE_SLOT_BYTES}`;
 			if (load) {
 				const published = registers.writeBack(true);
 				// Only a live frame alias can require a write-back before the load.
 				const onAlias = importCapture ? `LH=false;${published}` : published;
 				const flush = onAlias && `if(${aliasesFrame}){${onAlias}}`;
-				return `{${base}${flush}${registers.writeEncoded(a, `m.rb(m.rd(c+${UPVALUE_TAG_REF}))`, 'm.rd(w)')}}`;
+				return `{${base}${flush}${registers.writeEncoded(a, 'm.rd(w+4)', 'm.rd(w)')}}`;
 			}
 			const failure = registers.exit(exit);
 			const tag = registers.tagOperand(a), word = registers.wordOperand(a);
@@ -52,8 +53,8 @@ export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: numbe
 				`if(!(m.rb(c+${UPVALUE_FLAGS})&${UPVALUE_OPEN})&&m.rb(c+${GC_COLOR_OFFSET})===3)h.writeBlackClosedValue(c,t,v);`);
 			return `{${base}
 				if(${aliasesFrame}) ${failure}
-				const t=${tag},v=${word},b=m.rd(c+${UPVALUE_TAG_REF});
-				${barrier}m.ramWords[w>>>2]=v;m.ramData()[b]=t;m.ramWriteWatches().recordPrivateValueWrites(w,b,1);}`;
+				const t=${tag},v=${word};
+				${barrier}m.ramWords[w>>>2]=v;m.ramWords[(w>>>2)+1]=t;m.ramWriteWatches().recordPrivateValueWrite(w);}`;
 		}
 		case OpCode.VARARG: {
 			if (b === 1) return '';

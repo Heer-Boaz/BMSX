@@ -48,8 +48,8 @@ export function emitTableOperation(op: TableOpCode, decoded: DecodedCode, word: 
 	const self = op === OpCode.SELF ? r.copy(a + 1, b) : '';
 	const table = ValueTag.Table, nil = ValueTag.Nil;
 	if (load && same && prev.present && prev.stored === r.valueIdentity(prev.source)) { out.push(self + r.copy(a, prev.source)); return; }
-	const K = field ? `tv(${ValueTag.String},k[${key}])` : immediate ? `tv(${ValueTag.Integer},${key}>>>0)` : `ck(tv(${keyTag},${keyWord}))`;
-	const probe = field ? `tb.stringNode(O,k[${key}])`
+	const K = field ? `tv(${ValueTag.String},k[${2 * key}])` : immediate ? `tv(${ValueTag.Integer},${key}>>>0)` : `ck(tv(${keyTag},${keyWord}))`;
+	const probe = field ? `tb.stringNode(O,k[${2 * key}])`
 		: immediate ? `(${key-1}>>>0)<m.getUint32(A+${TableHeader.Array},true)?(m.getUint32(A+${TableHeader.ArrayStorage},true)&${RAM_RECORD_WORD_MASK})+(${key-1})*${VALUE_BYTES}:tb.valueSlot(O,K)` : 'tb.valueSlot(O,K)';
 	const ref = same ? prev.slot : `ts${word}`;
 	if (load) {

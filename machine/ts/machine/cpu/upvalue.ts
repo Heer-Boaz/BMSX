@@ -4,22 +4,23 @@ import type { GcHeap } from './gc_heap';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_MASK } from './gc_object';
 import { LuaAllocationRecovery } from './lua_heap';
 import { ThreadField } from './thread_record';
-import { type Value, type ValueTag, valueClosure, valueFromTag, valuePayload, valueTag, valueTagHasGcEdge } from './value';
+import { type Value, type ValueTag, valueClosure, valueFromTag, valueTagHasGcEdge } from './value';
+import { VALUE_SLOT_BYTES } from './value_storage';
 import type { ValueSlots } from './value_slots';
 
 export const UPVALUE_HEAP_BYTES = 16; // logical charge
-export const UPVALUE_RECORD_BYTES = 20;
+// LuaJIT's GCupval (lj_obj.h): `v` names the 8-byte value, a stack slot while
+// open and the cell's own `tv` once closed. One reference, one Value.
+export const UPVALUE_RECORD_BYTES = 24;
 export const UPVALUE_ADDRESS_MASK = GC_RECORD_MASK;
 export const UPVALUE_RECORD_KIND = 11;
 export const UPVALUE_FLAGS = 2;
 export const UPVALUE_OPEN = 1;
 export const UPVALUE_IMMUTABLE = 2;
-export const UPVALUE_VALUE_TAG = 3;
-export const UPVALUE_VALUE_WORD = 4;
-export const UPVALUE_OWNER = UPVALUE_VALUE_WORD; // open owner or closed payload
-export const UPVALUE_NEXT = 16;
-export const UPVALUE_WORD_REF = 8;
-export const UPVALUE_TAG_REF = 12;
+export const UPVALUE_OWNER = 4; // the open cell's thread
+export const UPVALUE_REF = 8; // RAM offset of the Value
+export const UPVALUE_NEXT = 12;
+export const UPVALUE_VALUE = 16; // the closed Value (record-aligned)
 export const UPVALUE_PREV_LINK_BEFORE = GC_OBJECT_PREFIX;
 
 /** Cold image replacement/restore. Descending frames can overlap: a fixed
@@ -32,7 +33,7 @@ export class OpenCaptureWindows {
 		const end = base + capacity;
 		let top = this.lowest < end ? Math.min(end, this.highestTop) : base;
 		while (this.next) {
-			const slot = (memory.readRamRecordWord(this.next + UPVALUE_WORD_REF) - this.stackOffset) / 4;
+			const slot = (memory.readRamRecordWord(this.next + UPVALUE_REF) - this.stackOffset) / VALUE_SLOT_BYTES;
 			if (slot < base) break;
 			this.highestTop = Math.max(this.highestTop, slot + 1);
 			if (slot < end && top === base) top = slot + 1;
@@ -48,10 +49,10 @@ export function capture(heap: GcHeap, thread: number, slot: number, immutable: b
 	let recovery = LuaAllocationRecovery.CurrentOrFresh;
 	for (;;) {
 		const block = memory.readRamRecordWord(thread + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const word = block + 4 * slot;
+		const word = block + VALUE_SLOT_BYTES * slot;
 		let link = thread + ThreadField.OpenHead, next = memory.readRamRecordWord(link);
 		while (next !== 0) {
-			const open = memory.readRamRecordWord(next + UPVALUE_WORD_REF);
+			const open = memory.readRamRecordWord(next + UPVALUE_REF);
 			if (open === word) {
 				if (heap.sweepGarbage(next)) memory.writeRamRecordByte(next + GC_COLOR_OFFSET, heap.white());
 				return next;
@@ -64,8 +65,7 @@ export function capture(heap: GcHeap, thread: number, slot: number, immutable: b
 		if (cell !== 0) {
 			const flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0);
 			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (heap.white() << 8) | (flags << 16), thread);
-			memory.writeRamRecordWord(cell + UPVALUE_NEXT, next);
-			memory.writeRamRecordPair(cell + UPVALUE_WORD_REF, word, block + memory.readRamRecordWord(thread + ThreadField.StackCapacity) * 4 + slot);
+			memory.writeRamRecordPair(cell + UPVALUE_REF, word, next);
 			memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
 			if (next) memory.writeRamRecordWord(next - UPVALUE_PREV_LINK_BEFORE, cell + UPVALUE_NEXT);
 			memory.writeRamRecordWord(link, cell);
@@ -94,33 +94,33 @@ export function forgetImmutable(memory: Memory, address: number): void {
 }
 
 export function close(heap: GcHeap, address: number): void {
-	const memory = heap.memory, captured = load(memory, address);
-	const tag = valueTag(captured);
+	const memory = heap.memory, words = memory.ramWords;
 	const offset = address & UPVALUE_ADDRESS_MASK;
-	const ram = memory.ramData();
-	ram[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
-	ram[offset + UPVALUE_VALUE_TAG] = tag;
-	memory.ramWords[(offset + UPVALUE_VALUE_WORD) >>> 2] = valuePayload(captured);
-	memory.invalidateRamWrite(offset, UPVALUE_VALUE_WORD + 4);
-	memory.writeRamRecordPair(offset + UPVALUE_WORD_REF, offset + UPVALUE_VALUE_WORD, offset + UPVALUE_VALUE_TAG);
+	const from = words[(offset + UPVALUE_REF) >>> 2] >>> 2, to = (offset + UPVALUE_VALUE) >>> 2;
+	const tag: ValueTag = words[from + 1];
+	memory.ramData()[offset + UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
+	words[to] = words[from]; words[to + 1] = tag;
+	words[(offset + UPVALUE_REF) >>> 2] = offset + UPVALUE_VALUE;
+	memory.invalidateRamWrite(offset, UPVALUE_RECORD_BYTES);
 	if (valueTagHasGcEdge(tag)) heap.writeBarrier(offset, UPVALUE_NEXT);
 }
 
+// The reference is a RAM offset: a stack slot when open, the cell's own
+// Value when closed.
 export function load(memory: Memory, address: number): Value {
-	const words = memory.ramWords, cell = (address & UPVALUE_ADDRESS_MASK) >>> 2;
-	return valueFromTag(memory.ramData()[words[cell + (UPVALUE_TAG_REF >>> 2)]], words[words[cell + (UPVALUE_WORD_REF >>> 2)] >>> 2]);
+	const words = memory.ramWords, slot = words[((address & UPVALUE_ADDRESS_MASK) + UPVALUE_REF) >>> 2] >>> 2;
+	return valueFromTag(words[slot + 1], words[slot]);
 }
 
-export function loadInto(memory: Memory, address: number, registers: ValueSlots, slot: number): void {
-	const words = memory.ramWords, cell = (address & UPVALUE_ADDRESS_MASK) >>> 2;
-	registers.setEncoded(slot, memory.ramData()[words[cell + (UPVALUE_TAG_REF >>> 2)]], words[words[cell + (UPVALUE_WORD_REF >>> 2)] >>> 2]);
+export function loadInto(memory: Memory, address: number, registers: ValueSlots, index: number): void {
+	const words = memory.ramWords, slot = words[((address & UPVALUE_ADDRESS_MASK) + UPVALUE_REF) >>> 2] >>> 2;
+	registers.setEncoded(index, words[slot + 1], words[slot]);
 }
 
 export function store(heap: GcHeap, address: number, tag: ValueTag, word: number): void {
 	const memory = heap.memory, words = memory.ramWords, cell = address & UPVALUE_ADDRESS_MASK;
 	if (!isOpen(memory, cell)) heap.writeClosedValue(cell, tag, word);
-	const dstWord = words[(cell + UPVALUE_WORD_REF) >>> 2], dstTag = words[(cell + UPVALUE_TAG_REF) >>> 2];
-	words[dstWord >>> 2] = word;
-	memory.ramData()[dstTag] = tag;
-	memory.ramWriteWatches().recordPrivateValueWrites(dstWord, dstTag, 1);
+	const slot = words[(cell + UPVALUE_REF) >>> 2];
+	words[slot >>> 2] = word; words[(slot >>> 2) + 1] = tag;
+	memory.ramWriteWatches().recordPrivateValueWrite(slot);
 }

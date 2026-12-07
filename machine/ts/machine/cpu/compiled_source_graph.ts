@@ -47,7 +47,7 @@ export class CompiledSourceGraph {
 		}
 	}
 
-	private record(decoded: DecodedCode, word: number, instructions: number, image: Pick<Blua32ExecutionImage, 'constTags' | 'constWords'>): CompiledRecord | undefined {
+	private record(decoded: DecodedCode, word: number, instructions: number, image: Pick<Blua32ExecutionImage, 'constSlots'>): CompiledRecord | undefined {
 		const count = decoded.c[word], destination = decoded.a[word];
 		if (decoded.b[word] !== 0 || count < 2 || count > TABLE_RECORD_FIELDS_MAX
 			|| instructions + count > COMPILED_BLOCK_MAX_INSTRUCTIONS) return;
@@ -56,8 +56,8 @@ export class CompiledSourceGraph {
 		for (let i = 0; i < count; ++i) {
 			if (end >= this.end || !(this.flags[end] & SourceWord.Available)
 				|| decoded.ops[end] !== OpCode.SETFIELD || decoded.a[end] !== destination || decoded.c[end] === destination) return;
-			const k = decoded.b[end], key = image.constWords[k];
-			if (image.constTags[k] !== ValueTag.String) return;
+			const k = decoded.b[end], key = image.constSlots[2 * k];
+			if (image.constSlots[2 * k + 1] !== ValueTag.String) return;
 			for (let j = 0; j < i; ++j) if (keys[j] === key) return;
 			keys[i] = key; operands[i] = decoded.c[end];
 			last = end; ++end;
@@ -69,7 +69,7 @@ export class CompiledSourceGraph {
 		return { template: TableRecords.planStringRecord(keys), operands, end, last };
 	}
 
-	public plan(decoded: DecodedCode, image: Pick<Blua32ExecutionImage, 'constTags' | 'constWords'>): CompiledBlockSource[] {
+	public plan(decoded: DecodedCode, image: Pick<Blua32ExecutionImage, 'constSlots'>): CompiledBlockSource[] {
 		const plans: CompiledBlockSource[] = [];
 		for (let head = nextSetBit(this.leaders, 0, this.end); head < this.end;
 			head = nextSetBit(this.leaders, head + 1, this.end)) {

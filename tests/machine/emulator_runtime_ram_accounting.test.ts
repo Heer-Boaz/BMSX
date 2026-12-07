@@ -71,7 +71,7 @@ test('builtin primitive save-state uses VM id instead of stable global path', ()
 	const words = bank.base + 12 * bank.capacity;
 	assert.equal(bank.count, 1);
 	assert.equal(cpu.memory.readRamRecordWord(words), BuiltinFunctionId.Next);
-	assert.equal(cpu.memory.readRamRecordByte(words + 4 * bank.capacity), ValueTag.BuiltinFunction);
+	assert.equal(cpu.memory.readRamRecordWord(words + 4), ValueTag.BuiltinFunction);
 
 	const restoredCpu = createTestSystemCpu(EMPTY_TEST_IMAGE).cpu;
 	restoredCpu.memory.restoreSaveState(cpu.memory.captureSaveState());

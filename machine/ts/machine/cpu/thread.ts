@@ -1,5 +1,6 @@
 import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
 export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
+import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, FrameField, FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
@@ -243,10 +244,10 @@ export class Thread {
 	}
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
-		const level = this.stackOffset() + firstSlot * 4;
+		const level = this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
 		let cell = head;
 		do {
-			if (memory.readRamRecordWord(cell + Upvalue.UPVALUE_WORD_REF) < level) break;
+			if (memory.readRamRecordWord(cell + Upvalue.UPVALUE_REF) < level) break;
 			const next = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT);
 			Upvalue.close(this.heap, cell);
 			cell = next;

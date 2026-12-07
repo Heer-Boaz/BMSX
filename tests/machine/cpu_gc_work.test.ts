@@ -491,7 +491,7 @@ test('absolute ROM String references resolve even when backing and directory own
 	runGuestToHalt(cpu, 100);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(19), 'the system-ROM name reuses the existing slot');
 	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'socket one does not retag a system-ROM String ID');
-	assert.equal(bank0.constWords[1], local);
+	assert.equal(bank0.constSlots[2], local);
 	assert.equal(cpu.readFrameRegister(0, 2), valueString((local | 0x80000000) >>> 0));
 	assert.equal(cpu.stringPool.toString(local), 'slot-zero');
 	assert.equal(cpu.stringPool.toString((local | 0x80000000) >>> 0), 'slot-one!');

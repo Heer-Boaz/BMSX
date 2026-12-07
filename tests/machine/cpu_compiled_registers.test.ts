@@ -36,7 +36,7 @@ test('output locals become observable only after their definition, including hel
 		const writes = new Uint32Array(22);
 		observeRegisterStores(r, register => { ++writes[register]; });
 		const state = { remainingCycles: grant, memoryAddress: 0 };
-		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
+		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constSlots, page, frame, block.entry, state)];
 		if (!mapped) {
 			assert.equal(exit.exit, CompiledBlockExit.ReadMemory);
 			assert.equal(r.getTag(0), ValueTag.False); assert.equal(r.getPayload(0), 37);

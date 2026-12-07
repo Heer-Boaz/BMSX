@@ -79,7 +79,7 @@ export class GlobalBank {
 		let oldBase = 0;
 		if (this.count === this.capacity) {
 			const capacity = this.capacity === 0 ? 8 : 2 * this.capacity;
-			const base = this.gc.budget.reserveBacking(17 * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
+			const base = this.gc.budget.reserveBacking(20 * capacity, GLOBAL_NAME_BUDGET_BYTES, valueString(key), pending);
 			oldBase = this.base;
 			this.grow(base, capacity);
 		} else {
