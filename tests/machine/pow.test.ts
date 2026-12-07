@@ -51,7 +51,7 @@ for (const optLevel of [3] as const) test(`Float POW folding and runtime match r
 	const source = `function dynamic_pow(x, y) return x ^ y end\nreturn ${vectors.map(([x, y]) => `(${x}) ^ (${y})`).join(', ')}`;
 	const cpu = runCompiledTestSystem(compileLuaSource(source, 'pow.lua', optLevel), 100000);
 	const folded = materializeCpuCompletionValues(cpu);
-	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('dynamic_pow')!), cpu.gc);
+	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('dynamic_pow')!));
 	for (let i = 0; i < vectors.length; ++i) {
 		const [x, y, left, right, word] = vectors[i];
 		runCompletionClosure(cpu, fn, [left, right]);

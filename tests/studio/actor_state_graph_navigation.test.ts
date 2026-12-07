@@ -54,7 +54,7 @@ function fixture(worldSource = WORLD) {
 	refresh(); graph.viewport.layout(0, 0, 100, 100);
 	const snapshot = captureCpuCheckpoint(cpu);
 	const restore = () => { tree.release(); guest.invalidate('history-restored'); restoreCpuCheckpoint(cpu, snapshot); refresh(); };
-	const execute = (name: string) => { tree.release(); guest.invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name), guest.cpu.gc), []); refresh(); };
+	const execute = (name: string) => { tree.release(); guest.invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name)), []); refresh(); };
 	return { graph, target, tree, guest, font, refresh, restore, execute };
 }
 

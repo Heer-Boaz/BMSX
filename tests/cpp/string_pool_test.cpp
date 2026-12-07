@@ -532,7 +532,7 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the real image returns a dynamic callee");
 		const auto completion = cpu.readCompletionValues();
 		require(valueIsClosure(completion.get(0)), "call admission receives an actual guest closure");
-		auto closure = asClosure(completion.get(0), cpu.gcHeap());
+		auto closure = asClosure(completion.get(0));
 		const std::string text(4096, 'a');
 		const auto id = cpu.stringPool().intern(text);
 		const std::array args{valueString(id)};

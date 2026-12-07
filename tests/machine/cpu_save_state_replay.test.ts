@@ -94,7 +94,7 @@ return function() return root end
 	cpu.runUntilDepth(0, 1000);
 	const state = cpu.captureRuntimeState();
 	const result = state.completionValues[0];
-	const descriptor = asClosure(result, cpu.gc);
+	const descriptor = asClosure(result);
 	assert.equal(valuePayload(result), descriptor);
 	const cell = ClosureRecord.captureAddress(cpu.memory, descriptor, 0);
 	assert.notEqual(cell, descriptor);

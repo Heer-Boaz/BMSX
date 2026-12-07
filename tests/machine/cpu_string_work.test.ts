@@ -76,7 +76,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		for (let i = 0; i < 3; ++i) r.setInteger(i + 2, i + 10);
 		cpu.runUntilDepth(0, 1);
 		const count = wanted === 0 ? 3 : wanted - 1;
-		assert.equal(frame.top, count);
+		// Only the open request (C=0) is a MULTRES producer.
+		if (wanted === 0) assert.equal(frame.top, count);
 		assert.deepEqual(Array.from({ length: count }, (_, i) => publishedValue(r.get(i))), [valueInteger(10), valueInteger(11), valueInteger(12), valueNil(), valueNil()].slice(0, count));
 	});
 
@@ -135,7 +136,6 @@ test(`StringSub copies the inclusive raw byte span and resumes at the next instr
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
 			'CALL and the StringSub primitive');
 		assert.equal(f.pc, pc + INSTRUCTION_BYTES);
-		assert.equal(f.top, 1);
 		assert.equal(cpu.stringPool.bytes(f.registers.getStringId(0)), expected);
 	}
 });

@@ -9,20 +9,42 @@
 
 namespace bmsx {
 
-// A snapshot describes either an exact Lua top (fixed placement), or the
-// incoming top raised by completed writes. A zero floor leaves even an
-// unusual incoming top untouched. One signed word also serves the shared gate.
+// MULTRES of the traced frame at an exit or block edge. NOT a register extent.
+//
+// Contract (rule 7 of CPU::runLoop, FrameField::Top in call_state.h): the
+// frame's Top word holds MULTRES, the count an open producer (a CALL or
+// VARARG requesting all results, a RET into such a CALL) hands to the next
+// open consumer (a CALL supplying open arguments, an open RET, an open
+// SETLIST). Ordinary
+// register writes do not change it, and outside such a producer/consumer pair
+// its value is dead: no consumer can read it before the next producer
+// overwrites it. The GC no longer derives liveness from it (it scans a frame
+// to base + capacity), so the trace need not raise it on stores.
+//
+// This mirrors LuaJIT's snapshot restore (lj_snap.c, lj_snap_restore, "Compute
+// current stack top"): only a MULTRES consumer (BC_CALLM, BC_CALLMT, BC_RETM,
+// BC_TSETM) resumes with an exact L->top = frame + snap->nslots; every other
+// resume point gets curr_topL(L), the frame extent, i.e. a don't-care for Lua
+// semantics. LuaJIT's recorder never tracks a running "highest written slot".
+//
+// Two states, one signed word (shared with the sljit leave gate, gate.cpp):
+//   placed(n)  operand < 0 (= ~n): the trace itself set MULTRES to n at a
+//              statically known point (inline frame entry/return); the exit
+//              or edge stores n to NativeBlockRunState::registerTop.
+//   {}         operand == 0: registerTop already holds the value, either the
+//              incoming one loaded at grant entry or one a runtime datapath
+//              (open VARARG, open builtin result) wrote. Nothing is stored.
+// History: an earlier contract carried a third "floor" state raised by
+// written() after every completed register write, which cost a compare and
+// store at each exit/edge and a floor guard before open inline calls. Do not
+// reintroduce it; nothing reads an extent from this word any more.
 struct NativeFrameTop {
 	i32 operand = 0;
 	static constexpr NativeFrameTop placed(int slots) { return {~slots}; }
 	constexpr bool exact() const { return operand < 0; }
-	constexpr int extent() const { return exact() ? ~operand : operand; }
-	constexpr NativeFrameTop written(int end) const {
-		return end <= extent() ? *this : exact() ? placed(end) : NativeFrameTop{end};
-	}
-	constexpr int resolve(int incoming) const {
-		return exact() ? extent() : operand && operand > incoming ? operand : incoming;
-	}
+	// The placed MULTRES. Only meaningful when exact().
+	constexpr int value() const { return ~operand; }
+	constexpr int resolve(int incoming) const { return exact() ? value() : incoming; }
 };
 
 // Physical extents relative to the root frame base/depth. Neither is the

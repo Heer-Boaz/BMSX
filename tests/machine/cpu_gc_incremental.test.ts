@@ -95,7 +95,7 @@ test('the second mark traces newly inserted edges and does not retain weak value
 	tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(weak, meta);
 	const prototype = cpu.captureClosureBinding(frame.closureAddress);
-	const holder = frame.registers.getClosure(2, gc), cell = Closure.captureAddress(memory, holder, 0);
+	const holder = frame.registers.getClosure(2), cell = Closure.captureAddress(memory, holder, 0);
 	frame.registers.setTable(0, strong);
 	frame.registers.setTable(1, weak);
 	frame.registers.setEncoded(2, ValueTag.Closure, holder);
@@ -579,7 +579,9 @@ for (const reuseHome of [false, true]) test(`weak Table admission uses the survi
 	frame.registers.setTable(0, weak);
 	frame.top = 1;
 	cpu.collectTrackedHeapBytes();
-	const weakKey = reuseHome ? 3 : 2, strongKey = reuseHome ? 2 : 3, incoming = 4;
+	// Band 2 (keys 5-8): three live keys pass LuaJIT's array density test
+	// (2*3 > 4), the two survivors do not (2*2 = 4). Keys 5 and 8 share a home.
+	const weakKey = reuseHome ? 5 : 6, strongKey = reuseHome ? 6 : 5, incoming = 8;
 	const home = (key: number) => hashCanonicalTableKey(valueInteger(key)) & (hash - 1);
 	assert.equal(home(weakKey) === home(incoming), reuseHome);
 	const occupant = cpu.createTable();
@@ -596,11 +598,11 @@ for (const reuseHome of [false, true]) test(`weak Table admission uses the survi
 	assert.equal(gc.tables.hashSize(weak), hash);
 	const storage = gc.tables.hashAddress(weak);
 	// Hold the rest of the logical budget without filling the physical arena.
-	// Keys 2, 3 and 4 would reserve a four-slot array while keeping eight hash slots.
+	// Keys 5, 6 and 8 would reserve an eight-slot array while keeping eight hash slots.
 	cpu.memory.writeRamRecordWord(cpu.heapAllocator.managementOffset() + HEAP_LOGICAL_OCCUPIED_OFFSET, heap.capacity());
 	gc.tables.setInteger(weak, incoming, valueInteger(incoming));
 	assert.ok(heap.usedBytes() <= heap.capacity(), 'weak removal must not finance a stale capacity projection');
-	assert.equal(gc.tables.arrayCapacity(weak), 0, 'only two of four positive keys survive');
+	assert.equal(gc.tables.arrayCapacity(weak), 0, 'only two of the three band keys survive');
 	assert.equal(gc.tables.hashSize(weak), hash);
 	assert.equal(gc.tables.hashAddress(weak) === storage, reuseHome, 'only a vacancy at the incoming home permits an in-place retry');
 	assert.equal(gc.tableRecordAddress(occupant), 0);

@@ -86,7 +86,7 @@ for (const optLevel of [0, 3] as const) {
 				const image = cpu.rootThread.currentFrame!.executionImage;
 				const cartEnd = CART_ROM_BASE + images.cartRomBytes.length;
 				for (let evaluator = 0; evaluator < (phase >= 5 ? 2 : 1); evaluator++) {
-					const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!), cpu.gc);
+					const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!));
 					const binding = cpu.captureClosureBinding(closure);
 					assert.equal(binding.executionDomainId, image.executionDomainId);
 					const address = binding.functionAddress;
@@ -102,7 +102,7 @@ for (const optLevel of [0, 3] as const) {
 				if (phase >= 4) {
 					const bindings = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('fsm_bindings')!));
 					for (let index = 1; index <= 3; index++)
-						assert.equal(cpu.captureClosureBinding(asClosure(cpu.gc.tables.getInteger(bindings, index), cpu.gc)).functionAddress, primaryFunction);
+						assert.equal(cpu.captureClosureBinding(asClosure(cpu.gc.tables.getInteger(bindings, index))).functionAddress, primaryFunction);
 				}
 			}
 			if (phase !== 8) cpu.clearHaltUntilIrq();

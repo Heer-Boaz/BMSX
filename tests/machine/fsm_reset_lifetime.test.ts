@@ -44,9 +44,9 @@ end
 `, { optLevel });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), cpu.gc);
-	const resetLocal = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_local')!), cpu.gc);
-	const resetTree = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_tree')!), cpu.gc);
+	const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!));
+	const resetLocal = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_local')!));
+	const resetTree = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_tree')!));
 	const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
 	const data = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('data')!));
 	const childData = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('child_data')!));

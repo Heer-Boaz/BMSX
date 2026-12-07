@@ -16,7 +16,11 @@ import { luaPow } from '../../spec/blua32/pow';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
 
-export type CompiledRegionRunState = { remainingCycles: number; registerTop: number; memoryAddress: number };
+// No register top travels through the run state: FrameField.Top is MULTRES
+// (call_state.ts). The only MULTRES producer this tier compiles, an open
+// VARARG, stores F.top itself (compiled_block_context.ts); ordinary writes
+// leave it alone (C++ CPU::runLoop rule 7, NativeFrameTop).
+export type CompiledRegionRunState = { remainingCycles: number; memoryAddress: number };
 type RegionBody = (registers: ValueSlots, constants: Uint32Array, code: PreparedCode,
 	frame: CallFrame, entry: number, state: CompiledRegionRunState) => number;
 
@@ -30,7 +34,7 @@ aliasGeneratedMethods(ValueSlots.prototype, { t: 'getTag', p: 'getPayload', s: '
 aliasGeneratedMethods(Memory.prototype, { rb: 'readRamRecordByte', rd: 'readRamRecordWord',
 	wb: 'writeRamRecordByte', wd: 'writeRamRecordWord' });
 
-// Generated names: B budget, T register top, X exit, N entry, F frame, S run
+// Generated names: B budget, X exit, N entry, F frame, S run
 // state, R the region loop, yN/zN the tag/payload of resident register N and
 // tN/wN block locals.
 
@@ -73,7 +77,7 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	// store them. Each block assigns a local before any read of it.
 	const locals = Math.max(0, ...blocks.map(block => block.registers.localCount));
 	const source = ['"use strict";return function(r,k,p,F,N,S){',
-		'let B=S.remainingCycles,T=S.registerTop,X;',
+		'let B=S.remainingCycles,X;',
 		...(loops.maxHomes ? ['let LH=false;', ...Array.from({ length: loops.maxHomes }, (_, i) => `let it${i},iw${i};`)] : []),
 		...[...bindings].map(register => `let y${register},z${register};`),
 		...Array.from({ length: locals }, (_, index) => `let t${index},w${index};`),
@@ -96,12 +100,10 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 		if (exit.exit === CompiledBlockExit.Continue) {
 			const target = entries.get(exit.nextPc);
 			if (target !== undefined) {
-				const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
-					: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
 				const owner = from < publicCount ? from : loops.copies[from - publicCount], loop = loops.imports.get(owner);
 				const next = loop && target === loop.first && owner === loop.last
 					? (from < publicCount ? `LH?${loop.body}:${target}` : loop.body) : target;
-				return `if(B>${exit.cycles}){B-=${exit.cycles};${top}${block.registers.transferResidents(residents[target])}N=${next};continue R;}${block.registers.leaveResidents(index)}`;
+				return `if(B>${exit.cycles}){B-=${exit.cycles};${block.registers.transferResidents(residents[target])}N=${next};continue R;}${block.registers.leaveResidents(index)}`;
 			}
 		}
 		return block.registers.leaveResidents(index);
@@ -111,12 +113,10 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 		const start = loops.imports.get(index)?.first === index ? 'LH=true;' : '';
 		if (plans[index].fallthrough) {
 			const exit = block.terminal;
-			const top = exit.resetsRegisterTop ? `T=Math.max(F.top,${exit.registerTop});`
-				: exit.registerTop === 0 ? '' : `if(T<${exit.registerTop})T=${exit.registerTop};`;
 			// A private successor keeps its residents. Only an exhausted group
 			// publishes; source length and variable charges cannot hide a yield.
 			const frontier = `if(B<=${exit.cycles}){${block.registers.leaveResidents(block.terminalIndex)}}`;
-			source.push(`case ${index}:{${start}${block.body}\n${frontier}B-=${exit.cycles};${top}}`);
+			source.push(`case ${index}:{${start}${block.body}\n${frontier}B-=${exit.cycles};}`);
 		} else {
 			const finish = (exit: number) => transfer(index, exit);
 			let slice = '';
@@ -128,8 +128,7 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 			source.push(`case ${index}:{${start}${block.body}\n${slice}${finishJavaScriptBlock(plans[index].decoded, block, finish)}}`);
 		}
 	}
-	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;',
-		'S.registerTop=Math.max(e.resetsRegisterTop?F.top:T,e.registerTop);return X;}');
+	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;return X;}');
 	// The only string literal in generated code is the directive, so template
 	// indentation carries no meaning.
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');

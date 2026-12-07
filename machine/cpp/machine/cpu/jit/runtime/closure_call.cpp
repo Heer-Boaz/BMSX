@@ -143,8 +143,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 		default: return nullptr;
 	}
 
-	const u32 closure = cpu.m_heap.closureRecordAddress(caller.registers.admittedPayload(base));
-	if (!closure) return nullptr;
+	const u32 closure = caller.registers.admittedPayload(base);
 	const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	auto& image = *caller.executionImage;
 	if (binding.domain() != image.executionDomainId) return nullptr;
@@ -226,10 +225,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	if (static_cast<ValueTag>(caller.registers.tags()[base]) != ValueTag::Closure) {
 		return miss();
 	}
-	const u32 closure = cpu.m_heap.closureRecordAddress(caller.registers.admittedPayload(base));
-	if (!closure) {
-		return miss();
-	}
+	const u32 closure = caller.registers.admittedPayload(base);
 	const ClosureRecord::BindingFlags flags{cpu.m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	if (flags.latched() || flags.domain() != caller.executionImage->executionDomainId
 		|| cpu.m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) != plan.prototype) {

@@ -52,7 +52,7 @@ end
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100_000);
 			const [closure] = materializeCpuCompletionValues(cpu);
-			cpu.beginCompletionCall(asClosure(closure, cpu.gc), [valueBuiltinFunction(BuiltinFunctionId.Next)]);
+			cpu.beginCompletionCall(asClosure(closure), [valueBuiltinFunction(BuiltinFunctionId.Next)]);
 			runGuestToHalt(cpu, 100_000);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [80, 80, 55, 9, 2].map(valueInteger));
 		}
@@ -408,7 +408,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		const root = cpu.rootThread.frameAtDepth(0);
-		assert.equal(root.top, 8); assert.equal(root.registers.get(7), root.registers.get(9));
+		assert.equal(root.registers.get(7), root.registers.get(9));
 		assert.equal(root.registers.get(6), root.registers.get(9), 'failed lookup does not replace the method destination with a transient missing value');
 	}
 });
@@ -448,7 +448,6 @@ for (const [op, key] of [
 		assert.equal(r.getInteger(3), 91, 'an exhausted lookup has no result to publish');
 		assert.equal(r.getInteger(4), 57, 'the following instruction did not execute');
 		assert.equal(r.getInteger(6), 17, 'the completed prefix remains visible');
-		assert.equal(frame.top, 7);
 	}
 });
 

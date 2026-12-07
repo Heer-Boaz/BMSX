@@ -143,14 +143,14 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 		'inspection neither allocates guest storage nor executes the guest');
 
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('unbuild'), cpu.gc), []);
+	runCompletionClosure(cpu, asClosure(guest.global('unbuild')), []);
 	const rebound = readBehaviorTreeInstances(sources, guest, 0).items.find(item => item.label === 'board')!;
 	const unbound = inspectBehaviorTreeInstance(sources, guest, rebound.component);
 	for (const field of ['_layout', '_values'])
 		assert.equal(unbound.find(item => item.identity?.section === 'blackboard' && item.identity.field === field)!.value, 'nil',
 			'an actual unbound blackboard exposes its stored Nil values, not invented named slots');
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('drop'), cpu.gc), []);
+	runCompletionClosure(cpu, asClosure(guest.global('drop')), []);
 	assert.equal(readStateMachineInstances(sources, guest, 0).items.length, 0);
 	assert.equal(findStateMachineState(sources, guest, 0, componentId, machineId, machineId), undefined);
 	assert.equal(readBehaviorTreeInstances(sources, guest, 0).items.length, 0);

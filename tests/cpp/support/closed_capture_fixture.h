@@ -32,7 +32,7 @@ inline u32 makeClosedCapture(CPU& cpu) {
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, closedCaptureRom().functionAddresses.front());
 	if (cpu.runUntilDepth(depth, 100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0)
 		throw std::runtime_error("capture factory did not return");
-	return asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
+	return asClosure(cpu.readCompletionValues().get(0));
 }
 
 } // namespace bmsx::test

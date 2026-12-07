@@ -113,7 +113,7 @@ void widenedNumericSitesHaveOnlyAnOperandFaultCheckpoint() {
 			const auto& fault = exits[*instruction.slow];
 			require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == pc + INSTRUCTION_BYTES
 				&& fault.lastPc == pc + 2u * INSTRUCTION_BYTES && fault.nextPc == pc + 3u * INSTRUCTION_BYTES
-				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles && fault.top.extent() == 5,
+				&& fault.cycles == prefix.baseCycles + arithmetic.baseCycles && !fault.top.exact(),
 				"the arithmetic fault pays the WIDE instruction, preserves its prefix PC and does not publish its destination");
 		}
 	};
@@ -166,7 +166,7 @@ void fieldChainHasAnExplicitResumePoint() {
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.operands.replay.hasCompletedInstruction
 		&& replay.operands.replay.arithmetic == NativeArithmeticFeedback{ValueTag::Float, ValueTag::Integer}
 		&& replay.currentPc == pc && replay.lastPc == pc && replay.nextPc == pc + 4
-		&& replay.cycles == decoded[0].baseCycles && replay.top.extent() == 10,
+		&& replay.cycles == decoded[0].baseCycles && !replay.top.exact(),
 		"a type miss retires only GETFIELD before replaying the WIDE sum");
 }
 
@@ -207,7 +207,7 @@ void fieldSelectionPreservesColdCodeAndContinuation() {
 			"the generic sum samples in its kernel without an exit to rebuild the region");
 		const auto& fault = exits[*sum.slow];
 		require(fault.exit == NativeBlockExit::InvalidOperand && fault.currentPc == sum.pc
-			&& fault.nextPc == sum.pc + INSTRUCTION_BYTES && fault.top.extent() == 10
+			&& fault.nextPc == sum.pc + INSTRUCTION_BYTES && !fault.top.exact()
 			&& fault.cycles == block.terminal.cycles,
 			"passive sampling does not remove the generic sum's exact semantic fault");
 	}
@@ -861,7 +861,7 @@ void admissionReplaysPreserveTheExactFusedPredecessor() {
 		"a positive successor grant needs no prefix-sized replay descriptor on either fused outcome");
 	const auto& replay = replays[target.entryReplay];
 	require(replay.exit == NativeBlockExit::ScalarBoundary && replay.nextPc == successorPc
-		&& replay.cycles == 0 && replay.top.extent() == 0 && !replay.operands.replay.hasCompletedInstruction,
+		&& replay.cycles == 0 && !replay.top.exact() && !replay.operands.replay.hasCompletedInstruction,
 		"an independent window/type admission still precedes every target effect");
 	const auto& withoutJump = region.sideExits(source)[*source.taken];
 	require(source.terminal.currentPc == pc + 4 && source.terminal.lastPc == pc + 8
@@ -1488,8 +1488,8 @@ void knownFaultEndsOnlyTheNativePath() {
 		&& fault.terminal.exit == NativeBlockExit::InvalidOperand && fault.terminal.currentPc == target + 4
 		&& fault.terminal.lastPc == target + 8 && fault.terminal.nextPc == target + 12
 		&& fault.terminal.cycles == decoded[2].baseCycles + decoded[3].baseCycles
-		&& fault.terminal.top.extent() == 2 && fault.sourceWords == 4 && blocks[2].firstPc == independent,
-		"the fault is the only terminal: the dead LEN cannot add an exit, charge or top, and source dependencies stay intact");
+		&& !fault.terminal.top.exact() && fault.sourceWords == 4 && blocks[2].firstPc == independent,
+		"the fault is the only terminal: the dead LEN cannot add an exit, charge or MULTRES, and source dependencies stay intact");
 
 	// Recording the fault stops at the faulting instruction. An independent
 	// trace starting at the ADD's block does not inherit KBOOL from outside.

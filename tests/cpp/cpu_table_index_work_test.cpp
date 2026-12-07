@@ -116,8 +116,6 @@ void grantsAndRestore() {
 					"each completed prefix pays the fixed own or inherited lookup price, including debt");
 				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
 					"the completed read frontier precedes every unadmitted marker");
-				const int top = completed >= 3 ? 9 : completed == 2 && op == OpCode::SELF ? 8 : completed != 0 ? 7 : 2;
-				require(frame->readWindow(FrameField::Top) == top, "each exhausted grant publishes its own admitted writes");
 				if (completed == 2) {
 					const auto readPc = m->rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
 					require(m->cpu.readCurrentInstructionPc() == readPc && m->cpu.lastPc == readPc,
@@ -374,10 +372,8 @@ void warmedOneHopUsesLiveMappings() {
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
 				require(charged == consumed && completed > 0, "the live lookup and completed suffix pay their fixed charges");
 				const auto r = frame->registers;
-				const u32 top = completed >= 3 ? 9u : completed == 2 && op == OpCode::SELF ? 8u : 7u;
-				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES
-					&& frame->readControl(FrameField::Top) == top,
-					"the live lookup publishes its own completed PC and register top");
+				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
+					"the live lookup publishes its own completed PC");
 				require(test::samePublishedValue(r.get(6), completed >= 2 ? result : r.get(0))
 					&& test::samePublishedValue(r.get(7), op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
 					&& test::samePublishedValue(r.get(8), completed >= 3 ? result : valueInteger(57)),
@@ -475,7 +471,7 @@ void callableIndexUsesARealDetachedActivation() {
 			const auto* frame = generated.cpu.activeThread()->currentFrame;
 			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
 			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
-				&& frame->readControl(FrameField::Pc) == frontier && frame->readControl(FrameField::Top) == 11u
+				&& frame->readControl(FrameField::Pc) == frontier
 				&& frame->registers.get(6) == frame->registers.get(2)
 				&& frame->registers.get(8) == (successorCycles != 0 ? frame->registers.get(2) : valueInteger(57))
 				&& frame->registers.get(9) == valueInteger(99),
@@ -503,9 +499,8 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		const auto* frame = generated.cpu.activeThread()->firstFrame;
-		require(frame->registers.get(7) == frame->registers.get(0) && frame->registers.get(8) == valueInteger(57)
-			&& frame->readControl(FrameField::Top) == 11u,
-			"method lookup preserves SELF's receiver and the original caller top even when invocation faults");
+		require(frame->registers.get(7) == frame->registers.get(0) && frame->registers.get(8) == valueInteger(57),
+			"method lookup preserves SELF's receiver and adjacent slots even when invocation faults");
 		if (fault) {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_EXPLICIT_ERROR
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES
@@ -540,7 +535,7 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 	const auto* frame = generated.cpu.activeThread()->currentFrame;
 	require(generated.cpu.readCauseWord() == 0 && generated.cpu.activeThread()->protectedDepth() == 0
 		&& valueTag(frame->registers.get(6)) == ValueTag::False && frame->registers.get(7) == valueInteger(44)
-		&& frame->registers.get(8) == valueInteger(57) && frame->readControl(FrameField::Top) == 11u,
+		&& frame->registers.get(8) == valueInteger(57),
 		"the nested protected result is adjusted to one without clobbering adjacent slots or leaving a continuation");
 	require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 		"published CPU latches agree at the declared fixture checkpoint");
@@ -578,7 +573,6 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 		frame->registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineCreate));
 		frame->registers.set(12, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineResume));
 		frame->registers.set(13, valueTable(root.address()));
-		frame->extendTop(14);
 	}
 	for (auto* m : machines) {
 		auto& cpu = m->cpu;
@@ -601,7 +595,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 			const auto* resumed = cpu.activeThread()->currentFrame;
 			require(cpu.activeThread()->address != rootThread
 				&& resumed->readControl(FrameField::Pc) == m->rom.textAddress + 67 * INSTRUCTION_BYTES
-				&& resumed->readWindow(FrameField::Top) == 11 && resumed->registers.get(0) == valueInteger(1)
+				&& resumed->registers.get(0) == valueInteger(1)
 				&& resumed->registers.get(10) == valueInteger(1),
 				"resume fills only the suspended index result without truncating its live guest window");
 			cpu.clearHaltUntilIrq();
@@ -705,9 +699,8 @@ void stringReceiver() {
 		// receiving MOV. The earlier run exhausted its grant in the helper.
 		test::runFixedOffer(generated.cpu, scalar.cpu, 2 + BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)] + 2);
 		require(generated.cpu.instructionBudgetRemaining == 0
-			&& isNil(generated.cpu.readFrameRegister(0, 6)) && isNil(generated.cpu.readFrameRegister(0, 8))
-			&& generated.cpu.activeThread()->currentFrame->readControl(FrameField::Top) == 9u,
-			"the updated String lookup resumes its receiving window, publishes its extent, and charges the marker once");
+			&& isNil(generated.cpu.readFrameRegister(0, 6)) && isNil(generated.cpu.readFrameRegister(0, 8)),
+			"the updated String lookup resumes its receiving window and charges the marker once");
 		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 			"published CPU latches agree at the declared fixture checkpoint");
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "published table mappings, values and active frames agree");

@@ -55,8 +55,8 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		const { images } = compileCartlibProgram(inputSource, { optLevel, modules: inputModules });
 		const { cpu, memory } = createTestBlua32PairCpu(images, backend); cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 20_000_000);
-		const read = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('word32_read_axis')!), cpu.gc);
-		const sample = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('word32_sample_axis')!), cpu.gc);
+		const read = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('word32_read_axis')!));
+		const sample = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('word32_sample_axis')!));
 		// Supply the ICU's retained raw word at the CPU/MMIO boundary. This
 		// exercises cartlib, not the physical controller or host input transport.
 		const axis = 0x080000a0;

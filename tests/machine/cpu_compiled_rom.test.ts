@@ -161,7 +161,7 @@ test('one ROM function translates through a physical page boundary with field fe
 	const probe = new ValueSlots(frame.stackCapacity);
 	probe.setTable(0, frame.registers.getPayload(0));
 	const table = probe.getPayload(0), key = js.stringPool.intern('field');
-	const run = { remainingCycles: cycles, registerTop: frame.top, memoryAddress: 0 };
+	const run = { remainingCycles: cycles, memoryAddress: 0 };
 	const exit = head.region.exits[head.region.execute(probe, frame.executionImage.constWords, code, frame, head.entry, run)];
 	assert.equal(exit.exit, CompiledBlockExit.Continue);
 	assert.equal(exit.nextPc, pc, 'one generated entry executes the complete loop across the page boundary');
@@ -527,7 +527,7 @@ test('closure records bind their selected socket and survive cross-domain calls 
 			frame.registers.setInteger(1, record);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemSymbols.functionAddresses[0], entry);
 			cpu.runUntilDepth(0, 1);
-			closures.push(frame.registers.getClosure(0, cpu.gc));
+			closures.push(frame.registers.getClosure(0));
 		}
 		assert.notEqual(closures[0], closures[1]);
 		assert.equal(cpu.captureClosureBinding(closures[0]).executionDomainId, 0);
@@ -540,7 +540,7 @@ test('closure records bind their selected socket and survive cross-domain calls 
 		cpu.restoreRuntimeState(state);
 		for (const slot of [0, 1]) {
 			memory.writeMappedWord(IO_CART_SELECT, 1 - slot);
-			const closure = cpu.rootThread.frameAtDepth(0).registers.getClosure(slot, cpu.gc);
+			const closure = cpu.rootThread.frameAtDepth(0).registers.getClosure(slot);
 			cpu.beginCompletionCall(closure);
 			cpu.runUntilDepth(1, 100);
 			const result: Value[] = [];

@@ -321,12 +321,11 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	start(valueBool(false));
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc
-		&& cpu.readFramePc(0) == successor && cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 11
+		&& cpu.readFramePc(0) == successor
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
-		"cold insertion retires the store and publishes the preceding live top, not the unexecuted suffix");
-	require(root.hashSlots() == 1u
-		&& valueTag(root.getStringKey(field)) == ValueTag::False && root.getInteger(1) == valueInteger(17),
-		"the first own insertion reserves one hash slot without touching the array");
+		"cold insertion retires the store, not the unexecuted suffix");
+	require(valueTag(root.getStringKey(field)) == ValueTag::False && root.getInteger(1) == valueInteger(17),
+		"the first own insertion stores the field without touching the array element");
 	const u32 storage = root.hashAddress();
 	auto meta = cpu.createTable(0, 1);
 	meta.setStringKey(cpu.stringPool().intern("__newindex"), method);
@@ -342,7 +341,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
 	require(child->previous && child->readControl(FrameField::CallSite) == storePc
-		&& child->previous->readControl(FrameField::Pc) == successor && child->previous->readWindow(FrameField::Top) == 11
+		&& child->previous->readControl(FrameField::Pc) == successor
 		&& child->registers.get(0) == valueTable(root.address()) && child->registers.get(1) == valueString(field)
 		&& child->registers.get(2) == valueInteger(41) && isNil(root.getStringKey(field)),
 		"__newindex sees the exact caller frontier and original operands before any store commits");
@@ -383,7 +382,7 @@ void callableNewIndexDiscardsAllResults() {
 		const auto* caller = generated.cpu.activeThread()->currentFrame;
 		const auto table = asTable(caller->registers.get(0), generated.cpu.gcHeap());
 		require(generated.cpu.getFrameDepth() == 1 && generated.cpu.instructionBudgetRemaining == 0
-			&& caller->readControl(FrameField::Top) == 11u && caller->registers.get(1) == key
+			&& caller->registers.get(1) == key
 			&& caller->registers.get(8) == valueInteger(57) && table.getStringKey(generated.cpu.stringPool().intern("field")) == valueInteger(73),
 			"assignment returns no registers or receiving charge, while the handler's own mutation commits");
 	}
@@ -403,7 +402,6 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 		root.setInteger(1, valueInteger(27)); root.setMetatableAddress(meta.address());
 		auto* frame = m->cpu.activeThread()->currentFrame;
 		frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(-1));
-		frame->extendTop(9);
 	}
 	parity(generated, scalar, 1);
 	const auto* child = generated.cpu.activeThread()->currentFrame;

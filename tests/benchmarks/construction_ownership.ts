@@ -57,7 +57,7 @@ for (const [workload, code] of Object.entries(workloads)) {
 		const modules = [...WORLD_CPU_MODULES, ...owners.map(path => ({ path, source: source(path, previous) }))];
 		const { cpu } = createCartlibProgramHarness(code, { optLevel: 3, modules });
 		runGuestToHalt(cpu, 30_000_000);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
+		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
 		const result = profileWarmGuestKernel(cpu, kernel, iterations, 30_000_000);
 		console.log(JSON.stringify({ workload, owners: previous ? baseline : 'working-tree',
 			scope: 'O3 guest work and successful heap reservations; not physical A7 timing', ...result }));

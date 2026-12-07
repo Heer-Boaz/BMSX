@@ -23,7 +23,6 @@ inline void CPU::executeMemoryLoad(CallFrame& frame, int destination, MemoryAcce
 		return;
 	}
 	frame.registers.setEncoded(destination, tag, payload);
-	frame.extendTop(destination + 1);
 }
 
 inline bool CPU::executeMemoryStore(CallFrame& frame, int source, MemoryAccessKind kind, u32 address) {

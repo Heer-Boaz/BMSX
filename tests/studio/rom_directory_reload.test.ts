@@ -78,7 +78,7 @@ end`;
 	}, backend);
 	cpu.installBootPrimitives();
 	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted, 'cold boot');
-	const read = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	const read = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const lookup = (id: string, system = false) => {
 		runCompletionClosure(cpu, read, [valueString(cpu.stringPool.intern(id)), valueBool(system)]);
 		return materializeCpuCompletionValues(cpu);

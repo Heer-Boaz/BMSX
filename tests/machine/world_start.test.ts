@@ -230,7 +230,7 @@ end
 	cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, 20 * 0x10000);
 	runGuestToHalt(cpu, 25_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const repeat = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('repeat_start')!), cpu.gc);
+	const repeat = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('repeat_start')!));
 	runCompletionClosure(cpu, repeat, []);
 	const before = allocatedObjectRecords(cpu).length;
 	const bytes = cpu.luaHeap.usedBytes();

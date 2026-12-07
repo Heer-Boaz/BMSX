@@ -226,7 +226,7 @@ return true
 test(`Rectangle geometry owns its dimensions and composes the retained visual affine (O${optLevel})`, t => {
 	const cpu = rom.run(rectangleAffine);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
+	const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
 	const profile = profileWarmGuestKernel(cpu, kernel, 256);
 	assert.equal(profile.reservations, 0);
 	assert.equal(profile.reservedBytes, 0);
@@ -609,7 +609,7 @@ probe = {
 	runGuestToHalt(cpu, 20_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	for (const lane of ['translation', 'affine']) {
-		const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!), cpu.gc);
+		const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!));
 		const profile = profileWarmGuestKernel(cpu, kernel, 256);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

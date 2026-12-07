@@ -37,7 +37,7 @@ end
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 20_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!), cpu.gc);
+	const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!));
 	let warmed = 0;
 	for (let cycle = 0; cycle < 3; cycle++) {
 		runCompletionClosure(cpu, churn, [valueInteger(128)]);

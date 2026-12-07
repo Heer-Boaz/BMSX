@@ -30,8 +30,8 @@ return trig_roots[1], trig_roots[2], trig_roots[3], trig_roots[4]`;
 		cpu.installBootPrimitives();
 		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
 		const completed = materializeCpuCompletionValues(cpu);
-		const functions = completed.slice(0, 3).map(value => v.asClosure(value, cpu.gc));
-		const protectedCall = v.asClosure(completed[3], cpu.gc);
+		const functions = completed.slice(0, 3).map(value => v.asClosure(value));
+		const protectedCall = v.asClosure(completed[3]);
 		const maximum = [0, 0, 0];
 		for (const [index, reference] of [Math.sin, Math.cos, Math.tan].entries()) {
 			for (const word of TRIG32_INPUT_WORDS) {

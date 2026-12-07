@@ -52,7 +52,7 @@ test('compiled CP0 loads retain raw words as Integers and consume the live regis
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress); cpu.runUntilDepth(0, 18);
 		}
 		assertParity(js, ref); assert.equal(js.readFrameRegister(0, 0), valueInteger(73)); assert.equal(js.readFrameRegister(0, 8), valueInteger(1));
-		assert.equal(js.rootThread.frameAtDepth(0).top, 9); assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
+		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 	}
 });
 
@@ -82,7 +82,6 @@ test('compiled CP0 writes convert words without changing their sources or ignore
 		assert.equal(js.readEpcWord(), word); assert.equal(js.readCauseWord(), 0);
 		assert.equal(js.readFrameRegister(0, 0), source);
 		assert.equal(js.readFrameRegister(0, 5), valueInteger(word)); assert.equal(js.readFrameRegister(0, 6), result);
-		assert.equal(js.rootThread.frameAtDepth(0).top, 7, 'ignored writes do not make their source a destination');
 	}
 });
 
@@ -132,7 +131,6 @@ test('a later unknown selector keeps its own sparse fault edge after the privile
 	}
 	assertParity(js, ref); assert.equal(js.readCurrentInstructionPc(), image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES);
 	assert.equal(js.readFrameRegister(0, 6), valueInteger(image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES));
-	assert.equal(js.rootThread.frameAtDepth(0).top, 7);
 });
 
 for (const op of [Bc.MFC0, Bc.MTC0] as const) {
@@ -150,7 +148,6 @@ for (const op of [Bc.MFC0, Bc.MTC0] as const) {
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 			assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.readFrameRegister(0, 12), original);
-			assert.equal(cpu.rootThread.frameAtDepth(0).top, 4);
 		}
 		const blocks = preparedCodes(js.rootThread.frameAtDepth(0).executionImage).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null) ?? []);
 		assert.ok(blocks.some(block => block.region.exits.some(exit => exit.exit === CompiledBlockExit.ControlFault && exit.currentPc === js.readEpcWord())));
@@ -162,7 +159,7 @@ for (const op of [Bc.MFC0, Bc.MTC0] as const) {
 		}
 		assertParity(js, ref);
 		assert.equal(js.captureRuntimeState().hardHalted, true); assert.equal(js.readCauseWord(), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
-		assert.equal(js.readFrameRegister(0, 12), op === Bc.MTC0 ? valueInteger(-1) : original); assert.equal(js.rootThread.frameAtDepth(0).top, 4);
+		assert.equal(js.readFrameRegister(0, 12), op === Bc.MTC0 ? valueInteger(-1) : original);
 	});
 }
 

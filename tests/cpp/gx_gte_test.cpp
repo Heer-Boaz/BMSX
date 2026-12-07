@@ -786,11 +786,15 @@ void testPlusCpuBurstSaveRestoreInterlock() {
 	first.scheduler.advanceTo(2);
 	const bmsx::GxGteState gteState = first.gte.captureState();
 	const bmsx::CpuRuntimeState cpuState = first.cpu.captureRuntimeState();
+	const bmsx::MemorySaveState ramState = first.memory.captureSaveState();
 	require(gteState.plusPendingCycles == 3u, "GTE+ blocked save retains remaining cycles");
 	require(gteState.plusInterlockArmed, "GTE+ blocked save retains its armed interlock edge");
 
 	GteHarness restored(makeGtePlusBurstImage(burstWords));
 	restored.scheduler.setNowCycles(100);
+	// A save state carries guest RAM: the blocked burst retries from the
+	// interrupted frame's registers, which live there.
+	restored.memory.restoreSaveState(ramState);
 	restored.gte.restoreState(gteState);
 	restored.cpu.restoreRuntimeState(cpuState);
 	require(restored.scheduler.nextDeadline() == 103, "GTE+ blocked restore rearms its interlock edge");

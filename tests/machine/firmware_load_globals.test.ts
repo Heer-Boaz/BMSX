@@ -106,7 +106,7 @@ advance = assert(load('for i = 1, 10000 do score = score + 1 end; return score')
 	const heap = cpu.collectTrackedHeapBytes(), globals = cpu.globalSlotCount;
 	const ram = cpu.memory.captureSaveState(), saved = cpu.captureRuntimeState();
 	for (let index = 0; index < 2; index++) {
-		runCompletionClosure(cpu, asClosure(cpu.getGlobalByKey(name), cpu.gc), []);
+		runCompletionClosure(cpu, asClosure(cpu.getGlobalByKey(name)), []);
 		assert.equal(cpu.getGlobalByKey(score), valueInteger(10000));
 		assert.equal(cpu.globalSlotCount, globals);
 		assert.equal(cpu.luaHeap.usedBytes(), heap, 'no transient guest allocation between explicit collections');
@@ -169,7 +169,7 @@ return assert(load([=[
 	return read, outer()
 ]=]))()`);
 	runGuestToHalt(cpu, 30_000_000);
-	const [read, write] = materializeCpuCompletionValues(cpu).map(value => asClosure(value, cpu.gc));
+	const [read, write] = materializeCpuCompletionValues(cpu).map(value => asClosure(value));
 	const x = Closure.captureAddress(cpu.memory, read, 0);
 	const y = Closure.captureAddress(cpu.memory, read, 1);
 	assert.equal(cpu.memory.readRamRecordByte(x + UPVALUE_FLAGS), UPVALUE_IMMUTABLE);

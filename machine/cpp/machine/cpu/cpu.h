@@ -343,7 +343,7 @@ private:
 	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles);
 	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
 	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
-	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int top, int publishedTop);
+	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc);
 	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(
@@ -536,7 +536,7 @@ private:
 	NativeSourceWorkspace m_nativeSourceWorkspace;
 	NativeTraceRecording m_nativeTrace;
 	NativeTraceHotCounts m_nativeHotCounts;
-	u8 recordNativeInstruction(CallFrame&, PreparedCode&, u32 pc, u8 dispatch, int liveTop);
+	u8 recordNativeInstruction(CallFrame&, PreparedCode&, u32 pc, u8 dispatch);
 	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
 	void submitNativeRecording();
 	bool m_nativeHistoryWrites = false;

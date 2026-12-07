@@ -113,7 +113,7 @@ for (const kernel of kernels) test(`O3 scalar replacement removes runtime alloca
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100_000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+			const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 			for (const count of [0, 1, 2, 19]) {
 				runCompletionClosure(cpu, closure, [valueInteger(count)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(count))], `O${opt}, backend ${backend}, count ${count}`);

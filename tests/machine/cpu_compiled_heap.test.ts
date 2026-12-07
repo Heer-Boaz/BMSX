@@ -52,7 +52,6 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 			const root = cpu.rootThread.frameAtDepth(0);
 			assert.equal(root.registers.getTag(destination), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(destination)), expected + '!');
-			assert.equal(root.top, 9);
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.instructionBudgetRemaining, 4 - BASE_CYCLES[OpCode.KSMI] - BASE_CYCLES[OpCode.CONCAT],
 				'each backend pays the fixed opcode cost once');
@@ -91,7 +90,6 @@ for (const count of [0, 3, 128]) test(`compiled CONCATN reads exactly its regist
 			const root = cpu.rootThread.frameAtDepth(0);
 			assert.equal(root.registers.getTag(33), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(33)), expected);
-			assert.equal(root.top, 34, 'reading the sources does not extend top through the counted range');
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
 		}
 	}
@@ -135,12 +133,12 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 	assertParity(js, ref);
 	for (const cpu of [js, ref]) {
 		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, retained = r.getPayload(7);
-		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.getTag(9), ValueTag.Nil); assert.equal(root.top, 10);
+		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.getTag(9), ValueTag.Nil);
 		cpu.gc.collect();
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		if (closure) {
 			assert.equal(r.getTag(0), ValueTag.Closure);
-			assert.equal(cpu.readClosureUpvalue(r.getClosure(0, cpu.gc), 0), r.get(7));
+			assert.equal(cpu.readClosureUpvalue(r.getClosure(0), 0), r.get(7));
 		} else {
 			assert.equal(r.getTag(0), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(r.getStringId(0)), 'fresh-result');
@@ -169,8 +167,8 @@ test('hot immediate CLOSURE resolves the function constant to a canonical static
 		const root = cpu.rootThread.frameAtDepth(0);
 		assert.equal(root.registers.getTag(0), ValueTag.Closure);
 		assert.equal(root.registers.get(0), root.registers.get(1)); assert.equal(root.registers.get(0), root.registers.get(2));
-		assert.equal(cpu.captureClosureBinding(root.registers.getClosure(0, cpu.gc)).functionAddress, target);
-		assert.equal(root.top, 8); assert.equal(root.pc, image.image.functions[0].codeAddress);
+		assert.equal(cpu.captureClosureBinding(root.registers.getClosure(0)).functionAddress, target);
+		assert.equal(root.pc, image.image.functions[0].codeAddress);
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'each complete STATIC loop pays two closure bases and no captures');
 	}
 	assertParity(js, ref);
@@ -209,7 +207,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 		assert.equal(cpu.runUntilDepth(0, 6), RunResult.Halted);
 		const root = cpu.rootThread.frameAtDepth(0);
 		assert.equal(cpu.captureRuntimeState().hardHalted, true);
-		assert.equal(root.registers.get(8), valueInteger(73)); assert.equal(root.top, 8);
+		assert.equal(root.registers.get(8), valueInteger(73));
 		assert.equal(cpu.readCurrentInstructionPc(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 		assert.equal(cpu.instructionBudgetRemaining, 6 - BASE_CYCLES[OpCode.KSMI] - BASE_CYCLES[OpCode.GETGL] - BASE_CYCLES[OpCode.CLOSURE],
@@ -244,8 +242,8 @@ for (const source of [0, 249]) test(`compiled CLOSURE reads its live register ad
 			assert.equal(cpu.runUntilDepth(0, 4), RunResult.Yielded);
 			const root = cpu.rootThread.frameAtDepth(0);
 			assert.equal(root.registers.getTag(source), ValueTag.Closure);
-			assert.equal(cpu.captureClosureBinding(root.registers.getClosure(source, cpu.gc)).functionAddress, image.symbols.functionAddresses[index]);
-			assert.equal(root.top, source + 1); assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
+			assert.equal(cpu.captureClosureBinding(root.registers.getClosure(source)).functionAddress, image.symbols.functionAddresses[index]);
+			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.instructionBudgetRemaining, 4 - BASE_CYCLES[OpCode.GETGL] - BASE_CYCLES[OpCode.CLOSURE]);
 		}
 		assertParity(js, ref);
@@ -282,7 +280,7 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
 		assert.equal(cpu.getFrameDepth(), 2);
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'OOM adds no collector debit');
-		assert.equal(root.registers.get(0), valueInteger(73)); assert.equal(root.top, 9);
+		assert.equal(root.registers.get(0), valueInteger(73));
 	}
 	assertParity(js, ref);
 });

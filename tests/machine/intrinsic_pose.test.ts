@@ -148,7 +148,7 @@ end}
 test('intrinsic native semantic edits and tuple queries reserve no guest heap storage warm', t => {
 	const cpu = rom.run(warmQueries, 30_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const measured = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!), cpu.gc), 256);
+	const measured = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!)), 256);
 	assert.equal(measured.reservations, 0); assert.equal(measured.reservedBytes, 0);
 	assert.equal(measured.retainedAfter, measured.retainedBefore);
 	t.diagnostic(JSON.stringify(measured));

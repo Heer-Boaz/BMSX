@@ -57,7 +57,7 @@ void requireParity(CpuMachine& native, CpuMachine& scalar) {
 		"completed calls and returns preserve exact frame, PC, execution-domain and fault observations");
 	const CallFrame* firstFrame = first.firstFrame; const CallFrame* secondFrame = second.firstFrame;
 	const auto sameValue = [&](Value left, Value right) {
-		if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(asClosure(left, native.cpu.gcHeap())).functionAddress == scalar.cpu.readClosureBinding(asClosure(right, scalar.cpu.gcHeap())).functionAddress,
+		if (valueIsClosure(left)) require(valueIsClosure(right) && native.cpu.readClosureBinding(asClosure(left)).functionAddress == scalar.cpu.readClosureBinding(asClosure(right)).functionAddress,
 			"corresponding closures retain the same raw function address");
 		else require(left == right, "every published numeric/tagged value agrees across call transitions");
 	};
@@ -163,7 +163,7 @@ void inactiveFrameMetadata() {
 	for (auto* machine : {&generated, &scalar}) {
 		auto& cpu = machine->cpu;
 		auto* root = cpu.activeThread()->currentFrame;
-		cpu.beginCompletionCall(asClosure(root->registers.get(0), cpu.gcHeap()));
+		cpu.beginCompletionCall(asClosure(root->registers.get(0)));
 	}
 	test::runFixedOffer(generated.cpu, scalar.cpu, 1, 1);
 	auto* spare = generated.cpu.activeThread()->currentFrame;
@@ -205,7 +205,7 @@ void inactiveFrameMetadata() {
 		auto& cpu = machine->cpu;
 		auto* thread = cpu.activeThread();
 		auto* reused = thread->currentFrame->next;
-		auto closure = asClosure(thread->currentFrame->registers.get(1), cpu.gcHeap());
+		auto closure = asClosure(thread->currentFrame->registers.get(1));
 		const auto capacity = thread->stackCapacity;
 		cpu.beginCompletionCall(closure);
 		require(thread->currentFrame == reused && thread->stackCapacity > capacity
@@ -318,7 +318,7 @@ void closureBindingAndClosingCycles() {
 		if (pressure) require(cpu.gcHeap().tableRecordAddress(garbage) == 0, "the capture survived real memory pressure");
 		const auto pair = cpu.readCompletionValues();
 		require(pair.size() == 2, "factory returns two siblings");
-		const u32 first = asClosure(pair.get(0), cpu.gcHeap()), second = asClosure(pair.get(1), cpu.gcHeap());
+		const u32 first = asClosure(pair.get(0)), second = asClosure(pair.get(1));
 		cpu.setGlobalByKey(cpu.stringPool().intern("sibling"), valueClosure(second));
 		cpu.beginCompletionCall(first);
 		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.readCompletionValues().get(0) == valueInteger(47)
@@ -655,7 +655,7 @@ void retainedOpenSlotOutlivesItsSource() {
 	CpuMachine machine(image, false);
 	auto& cpu = machine.cpu;
 	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.getFrameDepth() == 2, "stopped in a callee borrowing the old reader's R5");
-	const u32 reader = asClosure(cpu.readFrameRegister(0, 0), cpu.gcHeap());
+	const u32 reader = asClosure(cpu.readFrameRegister(0, 0));
 	// Newly created closures would capture R1. The published branch proof
 	// for that source need not name R5. The existing closure still can.
 	image.functions[1].upvalues[0].index = 1;
@@ -1054,7 +1054,7 @@ void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profi
 	writeLE32(replacement.data() + prototype + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, 1u);
 	writeLE32(replacement.data() + prototype + BLUA32_FUNCTION_MAX_STACK_OFFSET, 7u);
 	for (auto* machine : {&generated, &scalar}) {
-		const auto closure = asClosure(machine->cpu.readFrameRegister(0, 2), machine->cpu.gcHeap());
+		const auto closure = asClosure(machine->cpu.readFrameRegister(0, 2));
 		machine->memory.installSystemRom(replacement);
 		require(machine->cpu.readClosureBinding(closure).entry.maxStack == 3u, "unpublished physical bytes do not change the bound version");
 		machine->cpu.replaceExecutionImage(machine->addresses.resolveSystemDomain());
@@ -1577,7 +1577,7 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 		for (size_t i = thread->stackTop(); i < thread->stackCapacity; ++i) thread->stack.set(i, valueInteger(63));
 		const std::array<Value, 5> payloads{valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueBool(true),
 			valueString(machine->cpu.stringPool().intern("frame-argument")), valueInteger(99)};
-		machine->cpu.beginCompletionCall(asClosure(caller->registers.get(6), machine->cpu.gcHeap()), BuiltinArgsView(payloads.data(), args));
+		machine->cpu.beginCompletionCall(asClosure(caller->registers.get(6)), BuiltinArgsView(payloads.data(), args));
 		auto* callee = thread->currentFrame;
 		require(callee->stackCapacity() == std::max({maxStack, params, 1}) && static_cast<bmsx::i32>(callee->readControl(bmsx::FrameField::Top)) == params && callee->hasControlFlag(FRAME_COMPLETION),
 			"raw argument calls retain the same frame sizing and completion owner");
@@ -1642,7 +1642,7 @@ void failedCallAdmission() {
 		auto* caller = thread->currentFrame;
 		if (completion) {
 			bool rejected = false;
-			try { machine.cpu.beginCompletionCall(asClosure(caller->registers.get(0), machine.cpu.gcHeap())); }
+			try { machine.cpu.beginCompletionCall(asClosure(caller->registers.get(0))); }
 			catch (const LuaOutOfMemorySignal&) { rejected = true; }
 			require(rejected && thread->frameDepth() == 1 && thread->stackTop() == 8,
 				"failed completion admission never publishes an unallocated stack extent");
@@ -1702,7 +1702,7 @@ void weakCanonicalClosuresAndStaticEntry() {
 		machine.cpu.collectHeap();
 		require(countVersions() == 1 && machine.cpu.luaHeap().usedBytes() < bytesBefore,
 			"guest GC removes unreachable record versions from the weak index and heap");
-		const auto last = asClosure(machine.cpu.readFrameRegister(0, 0), machine.cpu.gcHeap());
+		const auto last = asClosure(machine.cpu.readFrameRegister(0, 0));
 		require(machine.cpu.readClosureBinding(last).entry.maxStack == 64, "the live closure survives guest GC");
 		machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
 		machine.cpu.runUntilDepth(0, 1);
@@ -1937,18 +1937,18 @@ void crossPageCalls(bool open, u32 recordOffset) {
 		require(machine->cpu.readFrameRegister(0, 4) == valueInteger(-1), "the new closure calls its separate prototype");
 		const auto oldFunction = machine->cpu.readFrameRegister(0, 1);
 		const auto newFunction = machine->cpu.readFrameRegister(0, 0);
-		require(oldFunction != newFunction && machine->cpu.readClosureBinding(asClosure(oldFunction, machine->cpu.gcHeap())) != machine->cpu.readClosureBinding(asClosure(newFunction, machine->cpu.gcHeap()))
-			&& machine->cpu.readClosureBinding(asClosure(oldFunction, machine->cpu.gcHeap())).entry.codeAddress != machine->cpu.readClosureBinding(asClosure(newFunction, machine->cpu.gcHeap())).entry.codeAddress,
+		require(oldFunction != newFunction && machine->cpu.readClosureBinding(asClosure(oldFunction)) != machine->cpu.readClosureBinding(asClosure(newFunction))
+			&& machine->cpu.readClosureBinding(asClosure(oldFunction)).entry.codeAddress != machine->cpu.readClosureBinding(asClosure(newFunction)).entry.codeAddress,
 			"different static prototypes have distinct canonical closures");
-		const u32 oldCode = machine->cpu.readClosureBinding(asClosure(oldFunction, machine->cpu.gcHeap())).entry.codeAddress;
-		const u32 newCode = machine->cpu.readClosureBinding(asClosure(newFunction, machine->cpu.gcHeap())).entry.codeAddress;
+		const u32 oldCode = machine->cpu.readClosureBinding(asClosure(oldFunction)).entry.codeAddress;
+		const u32 newCode = machine->cpu.readClosureBinding(asClosure(newFunction)).entry.codeAddress;
 		const auto snapshot = machine->cpu.captureRuntimeState();
 		const auto ram = machine->memory.captureSaveState();
 		machine->cpu.restoreRuntimeState(snapshot);
 		const auto restoredOld = machine->cpu.readFrameRegister(0, 1);
 		const auto restoredNew = machine->cpu.readFrameRegister(0, 0);
-		require(restoredOld != restoredNew && machine->cpu.readClosureBinding(asClosure(restoredOld, machine->cpu.gcHeap())).entry.codeAddress == oldCode
-			&& machine->cpu.readClosureBinding(asClosure(restoredNew, machine->cpu.gcHeap())).entry.codeAddress == newCode,
+		require(restoredOld != restoredNew && machine->cpu.readClosureBinding(asClosure(restoredOld)).entry.codeAddress == oldCode
+			&& machine->cpu.readClosureBinding(asClosure(restoredNew)).entry.codeAddress == newCode,
 			"snapshot restores both distinct canonical prototypes");
 		// A hot-resume relocation can bind two previously distinct closures to
 		// identical records. Their identities and hash keys must still survive.
@@ -1959,8 +1959,8 @@ void crossPageCalls(bool open, u32 recordOffset) {
 				machine->memory.readRamRecordWord(ClosureRecord::captureWordAddress(newAddress, 0) + field));
 		}
 		machine->cpu.restoreRuntimeState(snapshot);
-		const auto relocatedOld = asClosure(machine->cpu.readFrameRegister(0, 1), machine->cpu.gcHeap());
-		const auto relocatedNew = asClosure(machine->cpu.readFrameRegister(0, 0), machine->cpu.gcHeap());
+		const auto relocatedOld = asClosure(machine->cpu.readFrameRegister(0, 1));
+		const auto relocatedNew = asClosure(machine->cpu.readFrameRegister(0, 0));
 		require(relocatedOld != relocatedNew && machine->cpu.readClosureBinding(relocatedOld) == machine->cpu.readClosureBinding(relocatedNew),
 			"restore preserves distinct physical identities even when bound records coincide");
 		machine->memory.restoreSaveState(ram);

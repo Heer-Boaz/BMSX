@@ -248,11 +248,11 @@ test('physical occupancy advances a large live epoch before a table replacement 
 	const { gc, heapAllocator: arena } = cpu, { tables } = gc;
 	const owner = cpu.createTable(512, 0);
 	const frame = cpu.rootThread.currentFrame!;
-	frame.registers.setTable(0, owner); frame.top = 1;
+	frame.registers.setTable(0, owner);
 	for (let key = 1; key <= 512; ++key) tables.setInteger(owner, key, valueInteger(key));
-	frame.registers.setTable(1, cpu.createTable(225280, 0)); frame.top = 2;
+	frame.registers.setTable(1, cpu.createTable(225280, 0));
 	const garbage = cpu.createTable(65536, 0);
-	frame.registers.setTable(2, garbage); frame.top = 3;
+	frame.registers.setTable(2, garbage);
 	// One 4096-byte chunk, including its header, without stranding a hole.
 	const initialIntervals = 140, pressureBytes = 4088;
 	let ballast: number;
@@ -264,7 +264,9 @@ test('physical occupancy advances a large live epoch before a table replacement 
 	} while (arena.unoccupiedBytes() > initialIntervals * pressureBytes);
 	gc.assistPhysicalPressureAtTick();
 	gc.collect();
-	frame.top = 2;
+	// Drop the only reference. The GC scans the frame to its capacity (Top is
+	// MULTRES, not a root bound), so a dead register is cleared, as Lua would.
+	frame.registers.clear(1, 2);
 	const white = gc.white();
 	cpu.instructionBudgetRemaining = 89;
 	let physicalSteps = 0, exercisedHalt = false;

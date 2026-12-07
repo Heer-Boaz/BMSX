@@ -15,7 +15,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const machines = ([0, 3] as const).map(optLevel => {
 			const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource(source, 'identities.lua', optLevel)), backend);
 			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
-			return { cpu, closure: asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc) };
+			return { cpu, closure: asClosure(materializeCpuCompletionValues(cpu)[0]) };
 		});
 		for (const input of [
 			...[0, 1, -1, 16777217, -2147483648, 2147483647].map(valueInteger),
@@ -44,7 +44,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		for (const [index, expr] of expressions.entries()) for (const input of [valueNil(), valueBool(false), valueBool(true)]) {
 			cpu.memory.restoreSaveState(initialRam);
 			cpu.restoreRuntimeState(initial);
-			const fn = asClosure(materializeCpuCompletionValues(cpu)[index], cpu.gc);
+			const fn = asClosure(materializeCpuCompletionValues(cpu)[index]);
 			cpu.beginCompletionCall(fn, [input]);
 			// Stop on exception entry, before the fixture's exception vector executes.
 			for (let grant = 0; grant < 16 && cpu.readExceptionReturnFrameDepth() === -1; ++grant) {

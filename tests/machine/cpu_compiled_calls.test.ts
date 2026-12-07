@@ -27,14 +27,17 @@ for (const open of [false, true]) {
 		writeAD(text, 1, Bc.MOV, 4, 0);
 		writeAD(text, 2, Bc.LOADK, 5, 0);
 		writeAD(text, 3, Bc.LOADK, 6, 1);
-		writeABC(text, 4, Bc.CALL, 4, open ? 0 : 3, open ? 0 : 3);
+		// The open variant requests all results (C=0): the CALL is a MULTRES
+		// producer. Its arguments stay fixed: an open-argument CALL (B=0) is only
+		// well formed after an open producer, never after ordinary stores.
+		writeABC(text, 4, Bc.CALL, 4, 3, open ? 0 : 3);
 		writeABC(text, 5, Bc.ADDVV, 3, 4, 5);
 		writeAD(text, 6, Bc.HALT, 0, 0);
 		writeAJ(text, 7, Bc.JMP, 0, -2);
 		const callee = new Uint8Array(3 * INSTRUCTION_BYTES);
 		writeABC(callee, 0, Bc.ADDVV, 2, 0, 1);
 		writeAD(callee, 1, Bc.MOV, 3, 0);
-		writeAD(callee, 2, Bc.RET, 2, open ? 0 : 3);
+		writeAD(callee, 2, Bc.RET, 2, 3);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 8, maxStack: 8 }],
 			constants: [integerConstant(3), integerConstant(4)], closureRelocations: [{ wordIndex: 0, functionAddress: record }] }, RAM_CODE_FIXTURE_BYTES);
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
@@ -47,6 +50,7 @@ for (const open of [false, true]) {
 			if (visit > 0) cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry - INSTRUCTION_BYTES);
 			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 			assert.equal(cpu.readFrameRegister(0, 3), valueInteger(10));
+			if (open) assert.equal(cpu.rootThread.frameAtDepth(0).top, 6, 'the open CALL publishes its result count as MULTRES');
 		}
 		const frame = machines[0].cpu.rootThread.frameAtDepth(0);
 		const blocks = preparedCodes(frame.executionImage).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null) ?? []);
@@ -87,7 +91,7 @@ for (const open of [false, true]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry - INSTRUCTION_BYTES);
 			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + callEntryCycles), RunResult.Yielded);
 			assert.ok(cpu.rootThread.stackRegisters.capacity() > capacity, 'a recycled prototype supplies its new stack extent');
-			const closure = cpu.rootThread.frameAtDepth(0).registers.getClosure(0, cpu.gc);
+			const closure = cpu.rootThread.frameAtDepth(0).registers.getClosure(0);
 			const state = cpu.captureRuntimeState();
 			cpu.restoreRuntimeState(state);
 			const restored = cpu.rootThread.currentFrame!.closure!;
@@ -187,7 +191,7 @@ for (const { numParams, maxStack, argCount } of [
 			const argumentsByMachine = machines.map(({ cpu }) => {
 				const thread = cpu.rootThread;
 				const caller = thread.frameAtDepth(0);
-				const closure = caller.registers.getClosure(0, cpu.gc);
+				const closure = caller.registers.getClosure(0);
 				const closureValue = caller.registers.get(0);
 				const args: Value[] = [valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueString(cpu.stringPool.intern('call-initialization')), valueBool(false), valueBool(true), closureValue].slice(0, argCount);
 				assert.equal(thread.stackTop, 8);

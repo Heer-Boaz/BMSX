@@ -303,9 +303,12 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.memory.writeRamRecordWord(control + FRAME_CONTROL_BYTES + FrameField.CallSite, 0x1234);
 		assert.equal(target.callSitePc, 0x1234, 'a raw write updates the suspended frame diagnostic');
 		cpu.memory.writeRamRecordWord(protectedControl + ProtectedField.Wanted, 4);
+		// Wanted 4 selects three results: the third slot is nil padding that
+		// the original Wanted 3 would not have written.
+		cpu.rootThread.currentFrame!.previous!.registers.setInteger(2, 99);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		const caller = cpu.rootThread.currentFrame!;
-		assert.equal(caller.top, 3, 'return placement consumes the RAM record, not a cached host continuation');
+		assert.equal(caller.registers.getTag(2), ValueTag.Nil, 'return placement consumes the RAM record, not a cached host continuation');
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 	});
 
@@ -336,7 +339,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		assert.equal(cpu.stringPool.find('returning-frame-only'), result);
-		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64); assert.equal(caller.top, 62);
+		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64);
 		for (let index = 1; index < 62; ++index) assert.equal(caller.registers.getTag(index), ValueTag.Nil);
 		assert.equal(thread.currentFrame, caller); assert.equal(caller.next, callee);
 	});
@@ -346,7 +349,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.runUntilDepth(0, 1);
 		const caller = thread.currentFrame!;
 		if (completion) {
-			assert.throws(() => cpu.beginCompletionCall(caller.registers.getClosure(0, cpu.gc)), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
+			assert.throws(() => cpu.beginCompletionCall(caller.registers.getClosure(0)), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
 			assert.equal(thread.frameDepth, 1); assert.equal(thread.stackTop, 8);
 			assert.equal(caller.next!.executionImage, null);
 		} else {

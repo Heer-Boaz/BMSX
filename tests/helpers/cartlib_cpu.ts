@@ -249,7 +249,7 @@ ${cases}
 return function(index) return test_cases[index]() end
 `, options);
 				runGuestToHalt(cpu, budget);
-				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc), checkpoint: captureCpuCheckpoint(cpu) };
+				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0]), checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);
 			runCompletionClosure(booted.cpu, booted.runner, [valueInteger(index)], budget);
 			assert.equal(booted.cpu.completionCallPending(), false, 'the guest case returned to its runner');

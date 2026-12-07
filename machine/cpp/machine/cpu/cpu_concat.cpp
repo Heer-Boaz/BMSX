@@ -37,11 +37,10 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 			};
 			for (int i = first; i < end; ++i) append(frame.registers.get(i));
 			append(left); append(right);
-			if (first > base) frame.extendTop(first); // Protect unread operands across interning.
 			right = valueString(m_stringPool.intern(bytes)); end = first;
 		}
 		if (end == base) {
-			frame.registers.set(dest, right); frame.extendTop(dest + 1); return false;
+			frame.registers.set(dest, right); return false;
 		}
 		left = frame.registers.get(--end); // The next operand was not a string or number.
 	}
@@ -51,7 +50,6 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 		method = TableRecord(m_heap, valuePayload(right)).metatableField(m_heap.concatKey);
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = end == base ? CallResultPlacement::single(dest) : CallResultPlacement::concat(dest, base, end - base);
-	if (end > base) frame.extendTop(end);
 	const Value args[] = {left, right};
 	invokeImplicit(frame, result, method, args); return true;
 }
@@ -76,7 +74,7 @@ bool CPU::executeConcat(CallFrame& frame, int dest, int b, int c) {
 bool CPU::executeConcatRange(CallFrame& frame, int dest, int base, int count) {
 	if (count < 2) {
 		frame.registers.set(dest, count ? frame.registers.get(base) : valueString(m_stringPool.intern("")));
-		frame.extendTop(dest + 1); return false;
+		return false;
 	}
 	const int end = base + count - 2;
 	if (!concatOperands(frame, dest, base, end, frame.registers.get(end), frame.registers.get(end + 1))) return false;

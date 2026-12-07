@@ -776,8 +776,8 @@ void testMappedRamFunctionExecution() {
 		cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted,
 		"ROM creates a closure for a mapped RAM function record"
 	);
-	bmsx::u32 directClosure = bmsx::asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
-	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(1), cpu.gcHeap());
+	bmsx::u32 directClosure = bmsx::asClosure(cpu.readCompletionValues().get(0));
+	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(1));
 	require(
 		cpu.readClosureBinding(directClosure).functionAddress == RAM_FUNCTION_ADDRESS
 			&& cpu.readClosureBinding(closure).functionAddress == RAM_FUNCTION_ADDRESS,
@@ -1230,7 +1230,7 @@ void testBoundClosureArguments() {
 	CpuTestMachine machine(std::move(image));
 	auto& cpu = machine.cpu;
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "capture factory returns");
-	auto closure = bmsx::asClosure(cpu.readCompletionValues().get(0), cpu.gcHeap());
+	auto closure = bmsx::asClosure(cpu.readCompletionValues().get(0));
 	for (const auto [argument, expected] : {std::pair{3, 10}, std::pair{5, 15}}) {
 		const std::array args{bmsx::valueInteger(argument)};
 		cpu.beginCompletionCall(closure, {args.data(), args.size()});

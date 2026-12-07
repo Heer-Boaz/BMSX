@@ -44,7 +44,7 @@ function checkReferences(cpu: CPU): void {
 
 test('32-bit object payloads survive heap growth and collection', () => {
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
-	const captured = frame.registers.getClosure(1, cpu.gc);
+	const captured = frame.registers.getClosure(1);
 	const cell = ClosureRecord.captureAddress(cpu.memory, captured, 0);
 	assert.equal(frame.registers.getPayload(1), captured);
 	assert.equal(cpu.gc.closureRecordAddress(cell), 0);
@@ -139,7 +139,7 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	const cpu = machine(), frame = cpu.rootThread.currentFrame!;
 	const key = cpu.stringPool.intern('saved_capture');
 	cpu.setGlobalByKey(key, frame.registers.get(1));
-	const closure = frame.registers.getClosure(1, cpu.gc);
+	const closure = frame.registers.getClosure(1);
 	const address = ClosureRecord.captureAddress(cpu.memory, closure, 0);
 	const open = captureCpuCheckpoint(cpu);
 	const oldCapacity = frame.thread.stackRegisters.capacity();
@@ -159,7 +159,7 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	cpu.rootThread.currentFrame!.registers.setInteger(0, 44);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueInteger(44));
 	restoreCpuCheckpoint(cpu, checkpoint);
-	const restored = asClosure(cpu.getGlobalByKey(key), cpu.gc);
+	const restored = asClosure(cpu.getGlobalByKey(key));
 	assert.equal(cpu.readClosureUpvalue(restored, 0), valueFloatBits(0xffa12345));
 	cpu.collectTrackedHeapBytes();
 	const arena = cpu.heapAllocator, occupied = arena.occupiedBytes();

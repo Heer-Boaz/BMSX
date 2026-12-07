@@ -18,7 +18,7 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 	if (a + 4 > extent) return '';
 	let definitions: Map<number, number> | undefined;
 	const operand = (slot: number) => definitions?.get(slot) ?? slot;
-	let firstDiscard = a, priorTop = a + 1, rows = 0, priorCycles = site.cycles + BUILTIN_CYCLES[BuiltinFunctionId.StringSub];
+	let firstDiscard = a, rows = 0, priorCycles = site.cycles + BUILTIN_CYCLES[BuiltinFunctionId.StringSub];
 	let next = entries.get(site.nextPc), compare: EmittedJavaScriptBlock, left: number, right: number, preceding: number, expected: boolean;
 	// All segments and the skipped instruction are dependencies of this
 	// same installed region.
@@ -26,7 +26,7 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 		if (next === undefined) return '';
 		const plan = plans[next], p = plan.decoded;
 		compare = blocks[next];
-		let cycles = 0, top = priorTop;
+		let cycles = 0;
 		for (let w = plan.firstWord; w < plan.endWord; ++w) {
 			if (++rows > COMPILED_BLOCK_MAX_INSTRUCTIONS) return '';
 			const op = p.ops[w], dst = p.a[w];
@@ -42,9 +42,9 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 			if (op === OpCode.MOV && p.c[w] === ValueMoveKind.Copy) (definitions ??= new Map()).set(dst, operand(p.b[w]));
 			else if (op === OpCode.LOADK) (definitions ??= new Map()).set(dst, -1 - p.bx[w]);
 			else return ''; // An effect or guard could observe the real String.
-			cycles += BASE_CYCLES[op]; top = Math.max(top, dst + 1); firstDiscard = Math.min(firstDiscard, dst);
+			cycles += BASE_CYCLES[op]; firstDiscard = Math.min(firstDiscard, dst);
 		}
-		priorCycles += cycles; priorTop = top;
+		priorCycles += cycles;
 		next = entries.get(compare.terminal.nextPc);
 	}
 	const literal = -1 - (left === a ? right : right === a ? left : 0);
@@ -57,11 +57,11 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 		: `if(B>${compare.terminal.cycles - BASE_CYCLES[OpCode.JMP]}){${transfer(compare.terminalIndex)}}else{${transfer(compare.deferredJumpIndex)}}`;
 	const skip = transfer(compare.takenIndex);
 	// Exits from the consumer include the MOV/LOADK/EQ charges and tops;
-	// start them with the exact top after one CALL result. No virtual slot
+	// start them after the fixed one-result CALL (MULTRES untouched). No virtual slot
 	// crosses a builtin observer boundary, even when the grant is short.
 	return `if(B>${preceding}&&F.functionAddress===${record}&&${r.tagOperand(a)}===${ValueTag.BuiltinFunction}&&${r.wordOperand(a)}===${BuiltinFunctionId.StringSub}
 		&&${r.tagOperand(a + 1)}===${ValueTag.String}&&${r.tagOperand(a + 2)}===${ValueTag.Integer}${same ? '' : `&&${r.tagOperand(a + 3)}===${ValueTag.Integer}&&${r.wordOperand(a + 2)}===${r.wordOperand(a + 3)}`}&&!cpu.compiledCallNeedsDispatch()){
 		const s=${r.wordOperand(a + 1)},i=(${r.wordOperand(a + 2)}-1)>>>0;
-		if(i<q.byteLength(s)){B-=${priorCycles};T=${priorTop};
+		if(i<q.byteLength(s)){B-=${priorCycles};
 		if(q.byteAt(s,i)===${strings.byteAt(id, 0)}){${expected ? normal : skip}}else{${expected ? skip : normal}}}}`;
 }

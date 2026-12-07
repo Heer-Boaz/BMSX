@@ -57,7 +57,9 @@ export function asFloat(value: Value): number { return f32BitsToNumber(valuePayl
 export function numberToHost(value: Value): number { return valueIsInteger(value) ? asInteger(value) : asFloat(value); }
 export function asStringId(value: Value): StringId { return valuePayload(value); }
 export function asBuiltinFunctionId(value: Value): BuiltinFunctionId { return valuePayload(value); }
-export function asClosure(value: Value, heap: GcHeap): number { return heap.closureRecordAddress(valuePayload(value))!; }
+// A Closure tag is proof: only the VM makes one, from the record it allocated
+// (LuaJIT funcV). The payload is that record's address.
+export function asClosure(value: Value): number { return valuePayload(value); }
 export function asThread(value: Value, heap: GcHeap): number { return heap.threadRecordAddress(valuePayload(value)); }
 export function numberAsFloat(value: Value): number { return valueIsInteger(value) ? Math.fround(asInteger(value)) : asFloat(value); }
 export function valueToWord(value: Value): number | null {

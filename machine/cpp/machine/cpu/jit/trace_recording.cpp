@@ -224,7 +224,7 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 	return 0;
 }
 
-u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8 dispatch, int liveTop) {
+u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8 dispatch) {
 	auto& trace = m_nativeTrace;
 	const auto depth = m_activeThread->frameDepth() - trace.depth;
 	const u32 prototype = code.functionAddress;
@@ -454,7 +454,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}
 	if (id && row.op == u8(OpCode::RET) && decodeValueCount(row.b, -1) < 0) {
-		const int produced = std::max(liveTop - row.a, 0);
+		// Open RET: FrameField::Top is the MULTRES of the open producer before it.
+		const int produced = std::max(frame.readWindow(FrameField::Top) - row.a, 0);
 		const int requested = trace.frames[id - 1].requested;
 		const int selected = requested < 0 ? produced : std::min(requested, produced);
 		if (selected <= NATIVE_TRACE_MAX_RESULT_REFS) step.observation.index = static_cast<u16>(selected + 1);

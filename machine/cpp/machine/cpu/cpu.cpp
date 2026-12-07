@@ -1139,6 +1139,19 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueTable(table.address()));
 			break;
 		}
+		case BuiltinFunctionId::TableCreate: {
+			// Lua 5.5 table.create(nseq [, nrec]); LuaJIT table.new (lib_table.c
+			// lj_tab_new). Presizes both parts so filling the table never rehashes.
+			// A size no RAM could hold is refused before the byte count can wrap.
+			i32 nseq, nrec = 0;
+			if (args.size() < 1 || !valueToInteger(args[0], nseq) || nseq < 0
+				|| (args.size() > 1 && !isNil(args[1]) && (!valueToInteger(args[1], nrec) || nrec < 0)))
+				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (static_cast<u32>(nseq) > MAIN_RAM_SIZE / sizeof(Value) || static_cast<u32>(nrec) > MAIN_RAM_SIZE / HASH_NODE_BYTES)
+				throw LuaOutOfMemorySignal{};
+			out.push_back(valueTable(createTable(nseq, nrec).address()));
+			break;
+		}
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -1276,9 +1289,8 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			m_heap.stringIndexTable = args[0];
 			break;
 		case BuiltinFunctionId::CoroutineCreate: {
-			u32 closure = !args.empty() && valueIsClosure(args[0]) ? asClosure(args[0], m_heap) : 0u;
-			if (!closure) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueThread(createThread(closure)));
+			if (args.empty() || !valueIsClosure(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueThread(createThread(asClosure(args[0]))));
 			break;
 		}
 		case BuiltinFunctionId::CoroutineRunning:
@@ -1404,7 +1416,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	m_activeThread = target;
 	const auto supplied = arguments.tail(1);
 	if (fresh) {
-		const auto closure = m_heap.closureRecordAddress(target->entry());
+		const u32 closure = target->entry();
 		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count, {}, 0u);
 		else pushFrame(closure, supplied.values(), {}, 0u, 0u);
 		target->setEntry(0u);
@@ -1491,8 +1503,7 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
 	CallFrame& caller = protectedCaller(continuationIndex);
 	if (valueIsClosure(target)) {
-		u32 closure = asClosure(target, m_heap);
-		if (!closure) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+		const u32 closure = asClosure(target);
 		auto* frame = arguments.frame
 			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count, {}, caller.readControl(FrameField::Pc) - INSTRUCTION_BYTES)
 			: pushFrame(closure, arguments.values(), {}, 0u, m_currentInstructionPc);
@@ -1504,7 +1515,7 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		instructionBudgetRemaining -= BUILTIN_CYCLES[static_cast<size_t>(builtin)];
 		if (builtin == BuiltinFunctionId::PCall || builtin == BuiltinFunctionId::XPCall) {
 			const auto parent = m_activeThread->protectedResult(continuationIndex);
-			const bool implicit = parent.extendsTop() || (m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
+			const bool implicit = parent.implicit() || (m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags) & PROTECTED_CALL_KIND_MASK) == static_cast<u32>(ProtectedCallKind::XPCallHandler);
 			startProtectedCall(builtin, implicit ? CallResultPlacement{static_cast<i32>(continuationIndex), CallResultPlacement::discard().word}
 				: CallResultPlacement::call(parent.base, -1), arguments, true);
 			return;
@@ -1590,7 +1601,7 @@ void CPU::finishProtectedCallWithError(u32 continuationIndex, Value errorValue) 
 
 bool CPU::finishImplicitProtectedHandler(u32 continuationIndex, bool succeeded, bool inIssuer) {
 	const u32 flags = m_activeThread->protectedWord(continuationIndex, ProtectedField::Flags);
-	if ((flags & PROTECTED_CALL_PARENT) == 0u || !m_activeThread->protectedResult(continuationIndex).extendsTop()) return false;
+	if ((flags & PROTECTED_CALL_PARENT) == 0u || !m_activeThread->protectedResult(continuationIndex).implicit()) return false;
 	// The enclosing implicit xpcall receives only its handler's first value.
 	// A nested protected builtin delivers its status directly, without staging
 	// it in the caller's live operand window or charging a write not performed.
@@ -1873,11 +1884,13 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 
 // Keep the cold frame/history writes out of each opcode's boundary path.
 // Pass the resident state by value: ordinary dispatch need not spill it for a callee.
-BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int top, int publishedTop) {
+// The frontier is the PC pair only: the loop keeps no register extent, because
+// FrameField::Top is MULTRES (call_state.h), written by open producers inside
+// helpers, never by the loop's register stores.
+BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc) {
 	m_currentInstructionPc = pc;
 	lastPc = pc;
 	frame.writeControl(FrameField::Pc, nextPc);
-	if (top != publishedTop) frame.setTop(top);
 }
 
 // Instruction observation executes each guest word as itself: no fused pair
@@ -1945,17 +1958,49 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //     register write. Admitted stores go through AdmittedWord/AdmittedTag
 //     (value_slots.h), whose type-based aliasing lets the compiler keep them.
 //
+//  7. A live register extent ("register top") maintained on stores. The loop
+//     has no registerTop: FrameField::Top is LuaJIT's MULTRES, written only by
+//     open producers (CALL/VARARG/RET into an open receiver) inside helpers
+//     and read only by the open consumer that follows. The GC scans the
+//     running frame up to its capacity, as LuaJIT scans to framesize
+//     (lj_gc.c gc_traverse_frames), and clears everything above in the atomic
+//     phase, so every slot always holds a live value or nil. The old
+//     max-tracking cost a compare and select on every register write.
+//
+//  8. Re-reading the grant after a register store. Even with rule 6 the
+//     u32 payload store (AdmittedWord holds an unsigned int, which shares the
+//     alias set of int) may alias instructionBudgetRemaining, so testing the
+//     member after the store reloads it. DISPATCH_CHARGE also leaves the
+//     charged value in the loop-local `charged`, and handlers whose body can
+//     NOT debit the grant again end with DISPATCH_NEXT_CHARGED, which tests
+//     that value. `charged` is dead outside one handler, so it lives in a
+//     scratch register (unlike the rejected loop-local grant below).
+//     A handler that calls anything able to run a builtin or a metamethod
+//     (table/length/concat/comparison helpers, CALL, JMP's close, VARARG),
+//     or that debits more itself (fused pair, Refresh, STWORDS), must keep
+//     DISPATCH_NEXT: a further debit must stop the run before the next issue
+//     (no new group without credit). When adding a handler, use
+//     DISPATCH_NEXT unless its body is plain register/value work.
+//
 // Measured and rejected: keeping the grant in a loop-local `int` synchronized
 // at publish/resume. On Thumb-2 the eight callee-saved registers are already
-// taken by ip, code, frame, this, registerTop, etc., so the local was spilled
+// taken by ip, code, frame, this, the row pointer, etc., so the local was spilled
 // to the stack and the loop got slower than with the member. Re-measure on the
 // A7 before trying it again (and on another microarchitecture too).
 //
+// Measured and rejected: dropping the `word` local and letting handlers
+// re-read their word as ip[-1] (LuaJIT keeps INS in a register instead, and
+// Thumb-2 has none to spare). It removes the `word` spill store per dispatch,
+// but GCC then spilled ip itself: every fetch became a stack load plus store
+// of ip, and every handler a stack load of ip plus a load of ip[-1].
+// scalar_loop went 143,163 -> 153,924 host instructions, with more stores.
+//
 // Host instructions for one measured call, against the format before the
 // LuaJIT-style cutover (guest cycles and checksums identical throughout):
-//     scalar_loop          259,076 -> 160,114   (-38%)
-//     field_loop           987,452 -> 727,688   (-26%)
-//     actor_update_calls   28.08 M -> 24.34 M   (-13%)
+//                        before     rules 1-6   + rule 7    + rule 8
+//     scalar_loop        259,076    160,114     147,776     143,163  (-45%)
+//     field_loop         987,452    727,688     689,754     682,069  (-31%)
+//     actor_update_calls 28.08 M    24.34 M     23.18 M     23.14 M  (-18%)
 // ============================================================================
 template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
@@ -1988,8 +2033,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	u32 branchSource = 0;
 	u32 word = 0;
 	u8 op = 0;
-	int registerTop = 0;
-	int publishedTop = 0;
+	// The grant right after the current handler's charge (rule 8).
+	[[maybe_unused]] int charged = 0;
 	CallFrame* scalarFrame = nullptr;
 // Guest PC of a prepared word pointer. Cold: used only when publishing.
 #define PC_OF(word) (code->firstPc + static_cast<u32>((word) - code->words.get()) * INSTRUCTION_BYTES)
@@ -2016,12 +2061,12 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// that is "this instruction issued, continue at its successor"; after
 	// TRANSFER_WORDS it is "this instruction issued, continue at the target".
 	// scalarFrame != nullptr means "the loop holds unpublished state" (the
-	// frontier and registerTop); it is set only at fetch and RESUME, and every
+	// frontier); it is set only at fetch and RESUME, and every
 	// PUBLISH in a handler is followed by DISPATCH_CONTINUE or a RESUME.
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			publishScalarFrontier(*scalarFrame, PREDECESSOR_PC(ip), PC_OF(ip), registerTop, publishedTop); \
+			publishScalarFrontier(*scalarFrame, PREDECESSOR_PC(ip), PC_OF(ip)); \
 			scalarFrame = nullptr; \
 		} \
 	} \
@@ -2030,7 +2075,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// entry, hot counters, a failed Refresh). lastPc is the predecessor of
 	// ip - 1 and the frame PC is the fetched word's own PC.
 #define PUBLISH_UNISSUED_FRONTIER() \
-	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC, registerTop, publishedTop)
+	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC)
 	// Take the frontier back after a helper published it. Re-derives ip and
 	// the branch state from the frame (the helper may have moved the PC),
 	// reloads Top, re-records the window for rewind history (the helper may
@@ -2041,7 +2086,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #define RESUME_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		ENTER_PUBLISHED_PC(); \
-		publishedTop = registerTop = frame->readWindow(FrameField::Top); \
 		scalarFrame = frame; \
 		frame->thread->recordWindowWrites(m_memory.ramWriteWatches()); \
 		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
@@ -2222,7 +2266,6 @@ dispatch_fetch: {
 			code = frame->code ? frame->code : &codeForFrame(*frame);
 			ENTER_PUBLISHED_PC();
 			if constexpr (!Instrumented) {
-				publishedTop = registerTop = frame->readWindow(FrameField::Top);
 				scalarFrame = frame;
 				// Rule 5: record this thread's whole window for rewind history
 				// once per epoch, so the handlers' register stores need no
@@ -2265,10 +2308,6 @@ dispatch_word:
 #define IMAGE (*image)
 #define CODE (*code)
 #define REG(index) frame->registers.get(static_cast<size_t>(index))
-#define EXTEND_TOP(extent) do { \
-	if constexpr (Instrumented) FRAME.extendTop(extent); \
-	else registerTop = std::max(registerTop, static_cast<int>(extent)); \
-} while (0)
 // Rules 5 and 6: register stores of the scalar loop are admitted stores. They
 // skip the rewind-history test (the window was recorded for this epoch by
 // Thread::recordWindowWrites at fetch/RESUME) and they store through
@@ -2287,10 +2326,8 @@ dispatch_word:
 	if constexpr (Instrumented) frame->registers.setPrimitive(static_cast<size_t>(index), (tag)); \
 	else frame->registers.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
 } while (0)
-#define SET_REGISTER_FAST(index, valueExpr) do { \
-	STORE_REGISTER(index, valueExpr); \
-	EXTEND_TOP((index) + 1); \
-} while (0)
+// No register extent is tracked per store (rule 7): FrameField::Top is MULTRES.
+#define SET_REGISTER_FAST(index, valueExpr) STORE_REGISTER(index, valueExpr)
 // Rule 2: every taken transfer must go through here. It records the issuing
 // PC as the predecessor of the new straight-line run, which is what keeps the
 // published lastPc exact without a per-instruction store. J counts words from
@@ -2323,7 +2360,22 @@ dispatch_word:
 // Rule 4: the issue tariff is a constant of the handler (an immediate), not a
 // table lookup by opcode at dispatch. It is charged at the handler label,
 // before the handler's work, so helpers and faults see the charged grant.
-#define DISPATCH_CHARGE(name) (instructionBudgetRemaining -= BC_CYCLES[static_cast<size_t>(Bc::name)])
+#define DISPATCH_CHARGE(name) (charged = (instructionBudgetRemaining -= BC_CYCLES[static_cast<size_t>(Bc::name)]))
+// Rule 8: DISPATCH_NEXT for a handler whose body cannot debit the grant
+// again. It tests the value the label's charge produced instead of reloading
+// the member after register stores. Same exit behavior as DISPATCH_NEXT.
+#if defined(BMSX_COMPUTED_DISPATCH)
+#define CHARGED_CONTINUES() (charged > 0)
+#else
+#define CHARGED_CONTINUES() (!scalarExitRequested && charged > 0)
+#endif
+#define DISPATCH_NEXT_CHARGED() do { \
+	if constexpr (!Instrumented) { \
+		if (CHARGED_CONTINUES()) goto dispatch_word; \
+		PUBLISH_SCALAR_FRONTIER(); \
+	} \
+	goto dispatch_continue; \
+} while (0)
 #define DISPATCH_REBIND_FRAME() do { \
 	goto dispatch_rebind_frame; \
 } while (0)
@@ -2408,7 +2460,7 @@ dispatch_exit:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 dispatch_record:
 			if constexpr (!Instrumented) {
-				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, CURRENT_PC, op, registerTop);
+				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, CURRENT_PC, op);
 			}
 			goto dispatch_op;
 
@@ -2463,6 +2515,8 @@ dispatch_continue:
 #undef DISPATCH_CHARGE
 #undef DISPATCH_REBIND_FRAME
 #undef DISPATCH_NEXT
+#undef DISPATCH_NEXT_CHARGED
+#undef CHARGED_CONTINUES
 #undef DISPATCH_CONTINUE
 #undef DISPATCH_SKIP_NEXT
 #undef DISPATCH_JUMP
@@ -2470,7 +2524,6 @@ dispatch_continue:
 #undef SET_REGISTER_FAST
 #undef STORE_PRIMITIVE
 #undef STORE_REGISTER
-#undef EXTEND_TOP
 #undef REG
 #undef CODE
 #undef IMAGE
@@ -2649,7 +2702,8 @@ bool CPU::isNonMaskableExceptionFrame(int frameIndex) const {
 }
 
 int CPU::getFrameRegisterCount(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->readWindow(FrameField::Top);
+	// The frame's register window. FrameField::Top is MULTRES, not a live extent.
+	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->stackCapacity();
 }
 
 Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
@@ -2891,10 +2945,6 @@ void CPU::writeReturnValues(CallFrame& frame, CallResultPlacement result, const 
 void CPU::setRegister(CallFrame& frame, int index, Value value) {
 	ValueSpan& registers = ensureRegisterCapacity(frame, index);
 	registers.set(static_cast<size_t>(index), value);
-	const int nextTop = index + 1;
-	if (nextTop > frame.readWindow(FrameField::Top)) {
-		frame.setTop(nextTop);
-	}
 }
 
 ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) {

@@ -563,7 +563,7 @@ async function main(): Promise<void> {
 	} finally {
 		if (profile) {
 			console.log('[bootrom:headless] Fantasy CPU profiler report:');
-			console.log(formatCpuProfilerReport(profile.snapshot()));
+			console.log(formatCpuProfilerReport(profile.snapshot(), { topPaths: 60, topFunctions: 60 }));
 		}
 	}
 }

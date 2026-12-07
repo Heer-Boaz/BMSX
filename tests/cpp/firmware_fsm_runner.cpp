@@ -80,7 +80,7 @@ int main(int argc, char** argv) {
 				const u32 cartEnd = CART_ROM_BASE + static_cast<u32>(cart.size());
 				const auto count = phase >= 5 ? 2 : 1;
 				for (int evaluator = 0; evaluator < count; ++evaluator) {
-					const auto closure = asClosure(cpu.getGlobalByKey(*cpu.stringPool().find(evaluator == 0 ? "fsm_evaluator" : "fsm_other")), cpu.gcHeap());
+					const auto closure = asClosure(cpu.getGlobalByKey(*cpu.stringPool().find(evaluator == 0 ? "fsm_evaluator" : "fsm_other")));
 					require(cpu.readClosureBinding(closure).executionDomainId == image->executionDomainId, "inspect the evaluator in its cartridge execution image");
 					const u32 address = cpu.readClosureBinding(closure).functionAddress;
 					const u32 code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
@@ -106,7 +106,7 @@ int main(int argc, char** argv) {
 				if (phase >= 4) {
 					const auto& bindings = asTable(cpu.getGlobalByKey(*cpu.stringPool().find("fsm_bindings")), cpu.gcHeap());
 					for (int index = 1; index <= 3; ++index)
-						require(cpu.readClosureBinding(asClosure(bindings.getInteger(index), cpu.gcHeap())).functionAddress == primaryFunction,
+						require(cpu.readClosureBinding(asClosure(bindings.getInteger(index))).functionAddress == primaryFunction,
 							"binding did not retain its ROM evaluator");
 				}
 			}

@@ -151,7 +151,8 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 			.preMaskableInterruptDomainMask = 0u,
 		});
 		require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped, "stop after zero-result CALL");
-		require(cpu.getFrameRegisterCount(0) == 4, "open result top stays exact");
+		// CALL C=0 is a MULTRES producer: zero results leave Top at the call slot.
+		require(cpu.activeThread()->frameAtDepth(0)->readWindow(bmsx::FrameField::Top) == 4, "open result MULTRES stays exact");
 		if (op == bmsx::OpCode::NEWT) {
 			auto weak = cpu.createTable(1, 0);
 			auto mode = cpu.createTable(0, 1);
@@ -189,20 +190,20 @@ void inspectOpenAndClosedClosure() {
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped, "stop after capture, before the defining frame returns");
 	const auto open = cpu.captureRuntimeState();
 	const auto openRam = cpu.memory().captureSaveState();
-	auto closure = bmsx::asClosure(cpu.readFrameRegister(0, 1), cpu.gcHeap());
+	auto closure = bmsx::asClosure(cpu.readFrameRegister(0, 1));
 
 	const auto table = cpu.readFrameRegister(0, 0);
 	require(cpu.readClosureUpvalue(closure, 0) == table, "read the live defining register without calling the closure");
 	cpu.setExecutionHook({});
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "defining frame returns normally");
-	closure = bmsx::asClosure(cpu.readCompletionValues().get(1), cpu.gcHeap());
+	closure = bmsx::asClosure(cpu.readCompletionValues().get(1));
 	const std::array args{bmsx::valueInteger(99)};
 	cpu.beginCompletionCall(closure, {args.data(), args.size()});
 	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted && cpu.readClosureUpvalue(closure, 0) == table,
 		"reusing the defining slot does not change the returned closure");
 	cpu.memory().restoreSaveState(openRam);
 	cpu.restoreRuntimeState(open);
-	closure = bmsx::asClosure(cpu.readFrameRegister(0, 1), cpu.gcHeap());
+	closure = bmsx::asClosure(cpu.readFrameRegister(0, 1));
 	cpu.activeThread()->currentFrame->registers.set(0, bmsx::valueInteger(73));
 	require(cpu.readClosureUpvalue(closure, 0) == bmsx::valueInteger(73), "restoring before scope exit restores the live binding");
 }

@@ -181,7 +181,7 @@ assert(owner.hud_health_level==48 and owner.hud_weapon_level==40)
 	] });
 	cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, 20 * 0x10000);
 	runGuestToHalt(cpu, 25_000_000);
-	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!), cpu.gc);
+	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
 	const shared = profileWarmGuestKernel(cpu, closure('animate_hud'), 64, 30_000_000);
 	const dynamic = profileWarmGuestKernel(cpu, closure('animate_dynamic'), 64, 30_000_000);
 	assert.equal(shared.reservations, 0, 'retained bytes alone must not hide construction/collection churn');

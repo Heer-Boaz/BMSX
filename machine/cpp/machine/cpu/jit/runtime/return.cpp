@@ -66,8 +66,6 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	// Place the return once even if the caller's next instruction needs
 	// scalar dispatch. The admitted stack needs no growth or bus access.
 	caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
-	const int nextTop = result.extendsTop()
-		? result.topAfter(caller->readAdmittedWindow(FrameField::Top), count) : extent;
 	if (pending) {
 		if (run->firstPendingFrame == &leaving) run->firstPendingFrame = nullptr;
 		thread.discardPendingFrame(leaving);
@@ -76,7 +74,10 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	}
 	state.frame = caller;
 	state.frameDepth = receivingDepth;
-	state.registerTop = nextTop;
+	// The caller's MULTRES. Exact for an open request; for a fixed or
+	// implicit request it is dead, and the same unconditional store is
+	// cheaper than a test (same rule as the sljit return gate).
+	state.registerTop = extent;
 	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->readAdmittedControl(FrameField::Closure);
 	state.stackBase = caller->pendingNativeCall ? caller->pendingNativeStackBase : caller->readAdmittedWindow(FrameField::StackBase);
 	if (target) return target;

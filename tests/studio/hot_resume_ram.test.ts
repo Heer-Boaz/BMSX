@@ -105,7 +105,7 @@ return run(17)
 	assert.ok(cpu.isHaltedUntilIrq());
 	const key = cpu.stringPool.find('observed_handler')!;
 	const handler = cpu.getGlobalByKey(key);
-	const address = cpu.captureClosureBinding(asClosure(handler, cpu.gc)).functionAddress;
+	const address = cpu.captureClosureBinding(asClosure(handler)).functionAddress;
 	cpu.setGlobalByKey(key, valueNil());
 	// Remove ordinary stack copies so only the active xpcall can retain it.
 	for (let frame = cpu.activeThread.firstFrame; frame !== null; frame = frame.next)

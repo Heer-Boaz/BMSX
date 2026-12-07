@@ -51,7 +51,6 @@ void publishedFixtureOracle() {
 	require(a.address() == b.address(), "the shared oracle fixture starts with identical object identities");
 	native.cpu.activeThread()->currentFrame->registers.set(0, valueTable(a.address()));
 	scalar.cpu.activeThread()->currentFrame->registers.set(0, valueTable(b.address()));
-	for (auto* machine : {&native, &scalar}) machine->cpu.activeThread()->currentFrame->extendTop(2);
 	const std::array keys{valueInteger(-5), valueInteger(-17)};
 	for (auto table : {a, b}) {
 		table.set(keys[0], valueInteger(11)); table.set(keys[1], valueInteger(22));
@@ -503,7 +502,7 @@ void allocationRoots(bool closure) {
 		auto r = m->cpu.activeThread()->frameAtDepth(0)->registers; TableRecord retained = asTable(r.get(7), m->cpu.gcHeap());
 		m->cpu.collectHeap();
 		require(retained.getStringKey(*strings.find("payload")) == valueString(*strings.find("retained")), "a moved reference remains rooted across allocation");
-		if (closure) require(m->cpu.readClosureUpvalue(asClosure(r.get(0), m->cpu.gcHeap()), 0) == r.get(7), "capture observes the published reference value");
+		if (closure) require(m->cpu.readClosureUpvalue(asClosure(r.get(0)), 0) == r.get(7), "capture observes the published reference value");
 		else require(strings.toString(asStringId(r.get(0))) == "fresh-result", "allocation commits the entire concatenation result");
 	}
 }
@@ -610,7 +609,7 @@ void closureAddressAlias(int source) {
 			m->cpu.setGlobalByKey(*m->cpu.stringPool().find("target"), valueInteger(m->rom.functionAddresses[index]));
 		}
 		test::runFixedOffer(native.cpu, scalar.cpu, 4); requireParity(native, scalar);
-		require(native.cpu.readClosureBinding(asClosure(native.cpu.readFrameRegister(0, source), native.cpu.gcHeap())).functionAddress == native.rom.functionAddresses[index], "the full source address is sampled before its slot is replaced");
+		require(native.cpu.readClosureBinding(asClosure(native.cpu.readFrameRegister(0, source))).functionAddress == native.rom.functionAddresses[index], "the full source address is sampled before its slot is replaced");
 	}
 }
 

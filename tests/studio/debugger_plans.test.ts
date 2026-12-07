@@ -168,7 +168,7 @@ function completionFixture() {
 	});
 	const { cpu } = createTestSystemCpu(image);
 	runGuestToHalt(cpu, 100);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	return { cpu, closure };
 }
 
@@ -250,7 +250,7 @@ halt_until_irq`, 0));
 	cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 100000);
 	const thread = cpu.activeThread.address, depth = cpu.getFrameDepth();
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('probe')), cpu.gc));
+	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('probe'))));
 	const plans = new RuntimeDebuggerPlanManager(cpu);
 	const events: RuntimeDebuggerCompletionResult[] = [];
 	plans.pushCompletionBatch(thread, depth, [SYSTEM_EXECUTION_DOMAIN_ID], result => events.push(result));

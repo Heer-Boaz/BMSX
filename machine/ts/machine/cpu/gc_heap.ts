@@ -356,11 +356,19 @@ export class GcHeap {
 			let liveTop = this.threads.openSlotTop(address);
 			if (layout.depth !== 0) {
 				const current = this.threads.frameAddress(layout, layout.depth - 1);
+				// The running frame is scanned to its capacity, as LuaJIT scans each
+				// Lua frame to its framesize (lj_gc.c gc_traverse_frames) and PUC
+				// Lua to ci->top (C++ GcHeap, gc_heap.cpp). FrameField.Top is
+				// MULTRES (call_state.ts), not a live extent, so the interpreter
+				// keeps no per-store extent. Safe because the atomic Clear stage
+				// below nils every slot above this extent: a slot always holds a
+				// live value or nil, never a reference to a swept object. A dead
+				// value in an unused register survives until it is overwritten or
+				// its frame exits. Do not bound this by Top again: Clear would then
+				// wipe live registers above a MULTRES that is not an extent.
 				const base = memory.readRamRecordWord(current + FrameField.StackBase);
-				const top = memory.readRamRecordWord(current + FrameField.Top);
 				const capacity = memory.readRamRecordWord(current + FrameField.StackCapacity);
-				// Unadmitted CONCATN sources still reside in this frame during final marking.
-				liveTop = Math.max(liveTop, base + Math.min(top, capacity));
+				liveTop = Math.max(liveTop, base + capacity);
 			}
 			const tags = layout.offset + layout.capacity * 4;
 			while (next < liveTop && work < limit) {

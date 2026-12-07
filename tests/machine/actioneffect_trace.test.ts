@@ -276,8 +276,8 @@ function createActionEffectCpu(traceStatements: TraceStatementSelection): {
 function measureOrdinaryActionEffectCycles(iterations: number) {
 	const { cpu } = createActionEffectCpu('erase');
 	runGuestToHalt(cpu, 10_000_000);
-	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
-	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!), cpu.gc);
+	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!));
+	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!));
 	const triggerCeiling = 24 + iterations * 705;
 	const activityCeiling = 24 + iterations * 318;
 	const trigger = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerCeiling);
@@ -298,8 +298,8 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	const activityBudget = ordinaryCycles.activity + 2 * iterations * traceCheckCeiling + activityRecorderCeiling;
 	const { cpu } = createActionEffectCpu('emit');
 	runGuestToHalt(cpu, 10_000_000);
-	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!), cpu.gc);
-	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!), cpu.gc);
+	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!));
+	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!));
 	const [channelValue, resultsValue, tagChecks, stateChecks,
 		customGateCalls, cooldownCalculations, innerRuns, finalActiveCount] = materializeCpuCompletionValues(cpu);
 	const channel = valuePayload(channelValue), results = valuePayload(resultsValue);
@@ -398,7 +398,7 @@ test('ActionEffect fact stream preserves trigger and activity commits in produce
 	assert.equal(cpu.luaHeap.usedBytes() - stack.capacity() * THREAD_STACK_SLOT_BYTES, activityHeapBefore);
 	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(30_075));
 
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(strings.find('dispose')!), cpu.gc), []);
+	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(strings.find('dispose')!)), []);
 	runGuestToHalt(cpu, 100_000);
 	const unselectedCycles = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerBudget);
 	const unselectedActivityCycles = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityBudget);

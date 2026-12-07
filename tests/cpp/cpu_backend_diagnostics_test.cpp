@@ -223,7 +223,6 @@ void initializeStrings(Fixture& fixture) {
 	fixture.frame().registers.set(4, valueString(cpu.stringPool().intern(std::string("a\0雪",5))));
 	fixture.frame().registers.set(5, valueString(cpu.stringPool().intern("tail")));
 	fixture.frame().registers.set(7, valueBool(true));
-	fixture.frame().extendTop(8);
 }
 
 std::vector<u8> mixedGrants() {
@@ -279,7 +278,6 @@ void tableWrites() {
 			auto table=cpu.createTable(0,2);
 			table.setStringKey(cpu.stringPool().intern("field"),valueInteger(11));
 			fixture->frame().registers.set(0, valueTable(table.address())); fixture->frame().registers.set(2, valueInteger(73));
-			fixture->frame().extendTop(3);
 		}
 		runCompletedPair(generated,scalar,{1,1024}); // Bind the real generated field-cache fast path.
 		for(auto* fixture : {&generated,&scalar}) {
@@ -417,7 +415,6 @@ void lazyCompilation() {
 		auto& r = fixture.frame().registers;
 		r.set(2, valueInteger(73)); r.set(3, valueInteger(0));
 		r.set(4, valueInteger(1)); r.set(5, valueInteger(iterations));
-		fixture.frame().extendTop(6);
 	};
 	for (auto* fixture : {&generated, &scalar}) initialize(*fixture);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

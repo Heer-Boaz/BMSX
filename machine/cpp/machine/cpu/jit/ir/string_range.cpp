@@ -20,7 +20,7 @@ void NativeIrRegion::foldStringRange(size_t first, const NativeBlockSource& sour
 	if (!discarded(callee)) return;
 
 	int left = compare->left, right = compare->right;
-	u32 top = callee + 1, required = std::max(callee + 4, base + source.instructions.back().decoded->requiredSlots);
+	u32 required = std::max(callee + 4, base + source.instructions.back().decoded->requiredSlots);
 	unsigned preceding = rows[call].baseCycles + BUILTIN_CYCLES[size_t(BuiltinFunctionId::StringSub)];
 	for (size_t r = rows.size() - 1; --r > call;) {
 		const auto& op = rows[r].operation;
@@ -34,7 +34,6 @@ void NativeIrRegion::foldStringRange(size_t first, const NativeBlockSource& sour
 		if (!discarded(dst)) return;
 		if (left == dst) left = from;
 		if (right == dst) right = from;
-		top = std::max(top, u32{dst} + 1);
 		required = std::max(required, base + source.instructions[r].decoded->requiredSlots);
 		preceding += rows[r].baseCycles;
 	}
@@ -46,7 +45,7 @@ void NativeIrRegion::foldStringRange(size_t first, const NativeBlockSource& sour
 
 	auto& range = rows[call];
 	const auto backing = static_cast<StringBacking>(producer.observation.index);
-	compare->strategy = NativeStringSliceEquality{static_cast<u16>(callee), static_cast<u16>(required), static_cast<u16>(top - base),
+	compare->strategy = NativeStringSliceEquality{static_cast<u16>(callee), static_cast<u16>(required),
 		static_cast<u8>(k->byte), rows.back().width, static_cast<u8>(preceding), backing};
 	range.operation = *compare;
 	range.slots = compare->slots();

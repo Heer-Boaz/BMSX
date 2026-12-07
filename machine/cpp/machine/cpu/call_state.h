@@ -46,7 +46,9 @@ constexpr u32 FRAME_NMI = 4u;
 constexpr u32 FRAME_BANK_CART = 1u << 3;
 constexpr u32 FRAME_BANK_SECOND = 1u << 4;
 constexpr u32 FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
-constexpr u32 FRAME_EXTEND_RESULT_TOP = 1u << 5;
+// The activation was entered by an implicit invocation (metamethod, operator,
+// protected handler): its results go to a fixed receiving slot.
+constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
 constexpr u32 frameBankWord(ExecutionDomainId domain) {
 	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
 }
@@ -56,7 +58,7 @@ constexpr ExecutionDomainId frameExecutionBank(u32 flags) {
 }
 
 // The low word still carries CALL's open/fixed result count. An implicit
-// invocation writes its receiving slot without truncating the caller's top.
+// invocation writes its receiving slot and never publishes an open count.
 struct CallResultPlacement {
 	constexpr bool operator==(const CallResultPlacement&) const = default;
 	i32 base;
@@ -82,27 +84,27 @@ struct CallResultPlacement {
 	constexpr int concatFirst() const { return base & fieldMask; }
 	constexpr int concatUnread() const { return (word >> 16) & fieldMask; }
 	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
-	static constexpr u32 extendTopBit = 1u << 31;
+	static constexpr u32 implicitBit = 1u << 31;
 
 	static constexpr CallResultPlacement call(i32 base, i32 requested) {
 		return {base, requested < 0 ? 0u : static_cast<u32>(encodeFixedValueCount(requested))};
 	}
 	static constexpr CallResultPlacement single(i32 base) {
-		return {base, static_cast<u32>(encodeFixedValueCount(1)) | extendTopBit};
+		return {base, static_cast<u32>(encodeFixedValueCount(1)) | implicitBit};
 	}
 	static constexpr CallResultPlacement discard() {
-		return {0, static_cast<u32>(encodeFixedValueCount(0)) | extendTopBit};
+		return {0, static_cast<u32>(encodeFixedValueCount(0)) | implicitBit};
 	}
 	static constexpr CallResultPlacement frame(i32 base, i32 count, u32 flags) {
-		return {base, static_cast<u32>(count) | ((flags & FRAME_EXTEND_RESULT_TOP) != 0u ? extendTopBit : 0u)};
+		return {base, static_cast<u32>(count) | ((flags & FRAME_IMPLICIT_RESULT) != 0u ? implicitBit : 0u)};
 	}
-	constexpr u32 countWord() const { return word & ~extendTopBit; }
+	constexpr u32 countWord() const { return word & ~implicitBit; }
 	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }
 	constexpr int limit() const { return selected(-1); }
-	constexpr bool extendsTop() const { return (word & extendTopBit) != 0u; }
-	constexpr i32 topAfter(i32 before, int count) const {
-		return extendsTop() ? std::max(before, base + count) : base + count;
-	}
+	constexpr bool implicit() const { return (word & implicitBit) != 0u; }
+	// An explicit CALL with an open result count (C == 0): its results are
+	// the open values the next instruction consumes through FrameField::Top.
+	constexpr bool open() const { return word == 0u; }
 };
 
 // Architectural words for a new activation. The same record is published
@@ -119,7 +121,7 @@ struct FrameEntryControl {
 		write(FrameField::Function, function);
 		write(FrameField::CallSite, callSite);
 		write(FrameField::Protected, static_cast<u32>(-1));
-		write(FrameField::Flags, flags | (result.extendsTop() ? FRAME_EXTEND_RESULT_TOP : 0u));
+		write(FrameField::Flags, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u));
 		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
 		write(FrameField::VarargCount, static_cast<u32>(varargCount));
@@ -149,17 +151,20 @@ struct CallFrame {
 	void writeControl(FrameField field, u32 word) {
 		controlMemory->writeRamRecordWord(controlOffset + static_cast<u32>(field), word);
 	}
+	// FrameField::Top is LuaJIT's MULTRES, nothing else: the end of the open
+	// values produced by the last open producer (CALL/VARARG/RET into an open
+	// receiver), read only by the open consumer that follows it (CALL with
+	// B == 0, RET with D == 0, SETLIST with an open count). It is NOT the
+	// extent of live registers: register writes never change it, and the GC
+	// scans a frame up to its capacity (gc_heap.cpp), as LuaJIT scans to
+	// framesize (lj_gc.c gc_traverse_frames). Do not reintroduce a per-write
+	// "extend top": it cost the interpreter a compare and select on every
+	// register store.
 	void setTop(i32 top) {
 		writeControl(FrameField::Top, static_cast<u32>(top));
 	}
-	void extendTop(i32 extent) {
-		const u32 top = readControl(FrameField::Top);
-		if (extent > static_cast<i32>(top))
-			writeControl(FrameField::Top, static_cast<u32>(extent));
-	}
 	void placeResultTop(CallResultPlacement result, int count) {
-		if (result.extendsTop()) extendTop(result.base + count);
-		else setTop(result.base + count);
+		if (result.open()) setTop(result.base + count);
 	}
 	u32 closureAddress() const { return readControl(FrameField::Closure); }
 	u32 captureAddress(u32 index) const {
@@ -208,7 +213,7 @@ struct CallFrame {
 	i32 pendingNativeStackBase;
 	// Excess arguments, if any, occupy [varargBase, stackBase).
 	i32 pendingNativeVarargBase;
-	i32 pendingNativeCallerTop;
+	i32 pendingNativeCallerTop; // The caller's MULTRES at this CALL, published as its Top.
 	// Host translation binding for the suspended caller. Not guest/saved state.
 	void* const* nativeContinuationCell = nullptr;
 	u32 nativeContinuationPc = 0;

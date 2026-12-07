@@ -63,7 +63,7 @@ void liveReferencesAndReclamation() {
 	Machine machine; auto& cpu = machine.cpu; auto& frame = *cpu.rootThread()->currentFrame;
 	static_assert(sizeof(decltype(cpu.rootThread()->address)) == sizeof(u32));
 	const Value captured = frame.registers.get(1);
-	auto closure = asClosure(captured, cpu.gcHeap());
+	auto closure = asClosure(captured);
 	const u32 cell = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
 	require(valuePayload(captured) == closure, "the register contains the raw closure address");
 	require(cpu.gcHeap().closureRecordAddress(cell) == 0u, "a cell address cannot resolve to a closure");
@@ -162,7 +162,7 @@ void builtinIdentitiesStayOutsideTheGcHeap() {
 void escapedCaptureFollowsStackAndRewind() {
 	Machine machine; auto& cpu = machine.cpu; auto& heap = cpu.gcHeap();
 	auto& frame = *cpu.rootThread()->currentFrame;
-	auto closure = asClosure(frame.registers.get(1), heap);
+	auto closure = asClosure(frame.registers.get(1));
 	const u32 key = cpu.stringPool().intern("saved_capture");
 	cpu.setGlobalByKey(key, frame.registers.get(1));
 	const u32 address = ClosureRecord::captureAddress(cpu.memory(), closure, 0);
@@ -193,7 +193,7 @@ void escapedCaptureFollowsStackAndRewind() {
 	require(cpu.readClosureUpvalue(closure, 0) == valueInteger(44), "own rewind reinstates the live alias");
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
-	closure = asClosure(cpu.getGlobalByKey(key), heap);
+	closure = asClosure(cpu.getGlobalByKey(key));
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
 		"restore retains the captured Lua value");
 	cpu.collectHeap();

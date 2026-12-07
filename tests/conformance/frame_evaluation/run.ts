@@ -41,7 +41,7 @@ try {
 			assert.equal(cpu.getFrameDepth(), depth);
 			assert.equal(cpu.readFramePc(depth - 1), pc);
 			if (valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_inject_completion')!)) === ValueTag.True) {
-				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!), cpu.gc), [valueInteger(depth - 1)]);
+				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!)), [valueInteger(depth - 1)]);
 				runGuestToHalt(cpu, 1_000_000, depth);
 				assert.deepEqual(runtime.readCompletionValues().map(publishedValue), [valueBool(true), valueInteger(43), valueNil(), valueBool(false)]);
 				assert.equal(cpu.getFrameDepth(), depth);

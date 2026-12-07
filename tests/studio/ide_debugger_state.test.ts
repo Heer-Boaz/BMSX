@@ -125,7 +125,7 @@ for (const admission of ['quiescent', 'at-stop'] as const) test(`a revoked ${adm
 		{ backend: { finishGxGpuReadbacks: () => readback.promise } } as VideoPresenter);
 	let current = true, cancelled = false;
 	const pending = scheduleRuntimeGuestCall(runtime, guest, state, tasks,
-		{ admission, honorUserStops: false, isCurrent: () => current, prepare: () => ({ domain: -1, closure: asClosure(values[0], cpu.gc), args: () => [] }) },
+		{ admission, honorUserStops: false, isCurrent: () => current, prepare: () => ({ domain: -1, closure: asClosure(values[0]), args: () => [] }) },
 		() => assert.fail('cancelled evaluation started'), completed => { assert.equal(completed, false); cancelled = true; }, assert.fail);
 	current = false; readback.resolve(); await pending;
 	assert.equal(cancelled, true); assert.equal(state.plans.controlActive, false);
@@ -155,7 +155,7 @@ test('at-stop evaluation cannot publish a new frame before accepted CPU time set
 			assert.equal(scheduler.acceptedCpuCycles, 0);
 			assert.equal(scheduler.nowCycles, target, 'prior work settles before looking up the new closure');
 			assert.equal(cpu.getFrameDepth(), depth);
-			return { domain: -1 as const, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] };
+			return { domain: -1 as const, closure: asClosure(guest.global('operation')), args: () => [] };
 		},
 	};
 	const initialCycle = scheduler.nowCycles;
@@ -244,7 +244,7 @@ while true do counters[1] = counters[1] + 1 end
 				assert.equal(cpu.getFrameDepth(), depth);
 				assert.equal(cpu.readFramePc(depth - 1), pc);
 				assert.equal(state.source.stop !== undefined, true);
-				return { domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] };
+				return { domain: -1, closure: asClosure(guest.global('operation')), args: () => [] };
 			},
 		}, () => { started++; }, completed => { finished = completed; if (completed) cpu.readCompletionValues(values); }, assert.fail);
 		assert.equal(started, 1);
@@ -300,7 +300,7 @@ return loops
 	let finished = false;
 	await scheduleRuntimeGuestCall(runtime, guest, state, tasks, {
 		admission: 'quiescent', honorUserStops: true, isCurrent: () => true,
-		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
+		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, completed => { finished = completed; cpu.readCompletionValues(values); }, assert.fail);
 	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
@@ -331,7 +331,7 @@ return work -- caller stop
 	const outcomes: boolean[] = [];
 	await scheduleRuntimeGuestCall(runtime, guest, state, tasks, {
 		admission: 'at-stop', honorUserStops: true, isCurrent: () => true,
-		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
+		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, completed => { outcomes.push(completed); }, assert.fail);
 	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
@@ -388,7 +388,7 @@ while true do counters[1] = counters[1] + 1 end
 			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 			const first = memory.readMappedU32LE(irqCount);
 			assert.equal(first, 1, 'resolve arguments after the handler, not before it');
-			return { domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [valueInteger(first)] };
+			return { domain: -1, closure: asClosure(guest.global('operation')), args: () => [valueInteger(first)] };
 		},
 	}, () => { started++; }, value => { completed = value; if (value) cpu.readCompletionValues(result); }, assert.fail);
 	assert.equal(prepared, 0);
@@ -443,7 +443,7 @@ return actor, advance
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
 	const actor = valuePayload(values[0]);
-	const closure = asClosure(values[1], cpu.gc);
+	const closure = asClosure(values[1]);
 	const key = cpu.stringPool.find('value')!;
 	const depth = cpu.getFrameDepth();
 	let completed = false;
@@ -515,7 +515,7 @@ end
 		didEnter: () => { entered++; assert.equal(runtime.completionCallPending(), true); },
 		boundary: () => {
 			boundaryCalls++;
-			return { request: { domain: -1, closure: asClosure(guest.global('request_boundary'), cpu.gc), args: () => [] },
+			return { request: { domain: -1, closure: asClosure(guest.global('request_boundary')), args: () => [] },
 				condition: values => {
 					const receipt = valuePayload(values[0]), key = cpu.stringPool.find('reached')!;
 					return () => valueTag(cpu.gc.tables.getStringKey(receipt, key)) === ValueTag.True;
@@ -525,7 +525,7 @@ end
 			prepared++;
 			const target = guest.global('actor');
 			assert.notEqual(target, before, 'resolve the replacement, never the popup borrow');
-			return { domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [target] };
+			return { domain: -1, closure: asClosure(guest.global('operation')), args: () => [target] };
 		},
 	}, () => { started++; }, value => { completed = value; if (value) cpu.readCompletionValues(results); }, assert.fail);
 	const execute = async () => {
@@ -578,7 +578,7 @@ end
 	const { cpu, memory } = runtime.machine;
 	cpu.reset(); runGuestToHalt(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	const values: Value[] = []; cpu.readCompletionValues(values);
-	const driver = asClosure(values[0], cpu.gc);
+	const driver = asClosure(values[0]);
 	const guest = new SuspendedGuestSession(runtime);
 	const passesSlot = image.image.globalNames.indexOf('passes'), receiptSlot = image.image.globalNames.indexOf('receipt');
 	assert.ok(passesSlot >= 0 && receiptSlot >= 0);
@@ -601,10 +601,10 @@ end
 	await scheduleRuntimeGuestCall(runtime, guest, state, tasks, {
 		admission: 'quiescent', honorUserStops: false,
 		isCurrent: () => true,
-		boundary: () => ({ request: { domain: -1, closure: asClosure(guest.global('request_boundary'), cpu.gc), args: () => [] },
+		boundary: () => ({ request: { domain: -1, closure: asClosure(guest.global('request_boundary')), args: () => [] },
 			condition: values => { const receipt = valuePayload(values[0]);
 				return () => valueTag(cpu.gc.tables.getInteger(receipt, 1)) === ValueTag.True; } }),
-		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
+		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, ready => { completed = ready; cpu.readCompletionValues(values); }, assert.fail);
 	for (let phase = 0; phase < 3; phase++) {
 		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
@@ -634,7 +634,7 @@ test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user brea
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [2]);
 	assert.ok(state.breakpoints.bindings.pcs[0].size > 0, 'the real source has an emitted breakpoint PC');
 	let finished = 0;
-	cpu.beginCompletionCall(asClosure(values[0], cpu.gc), [valueInteger(1)]);
+	cpu.beginCompletionCall(asClosure(values[0]), [valueInteger(1)]);
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, 0, 'completion', honorUserStops, completed => {
 		assert.equal(completed, true); finished++;
 	}), 'workbench');
@@ -777,7 +777,7 @@ while true do halt_until_irq end
 	const { cpu, memory, irqController } = runtime.machine;
 	cpu.reset(); cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
 	const depth = cpu.getFrameDepth(), guest = new SuspendedGuestSession(runtime);
-	cpu.beginCompletionCall(asClosure(guest.global('operation'), cpu.gc), []);
+	cpu.beginCompletionCall(asClosure(guest.global('operation')), []);
 	let completed = false;
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, depth, 'completion', true, value => { completed = value; }), 'workbench');
 	cpu.runUntilDepth(depth, DEBUG_RUN_CYCLE_BUDGET);
@@ -805,7 +805,7 @@ for (const level of [3] as const) for (const transition of ['source-install', 'h
 	let completed = false;
 	await scheduleRuntimeGuestCall(runtime, guest, state, tasks, {
 		admission: 'at-stop', honorUserStops: true, isCurrent: () => true,
-		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
+		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, result => { completed = result; }, assert.fail);
 	if (transition === 'source-install') {
 		state.sources.currentBlua32Media = { ...state.sources.currentBlua32Media };
@@ -825,7 +825,7 @@ test(`guest call admission roots prepare and recursive arguments across GC (O${o
 	const cpu = runtime.machine.cpu;
 	cpu.reset(); runGuestToHalt(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	const values: Value[] = []; cpu.readCompletionValues(values);
-	const closure = asClosure(values[0], cpu.gc), guest = new SuspendedGuestSession(runtime);
+	const closure = asClosure(values[0]), guest = new SuspendedGuestSession(runtime);
 	const tasks = new RuntimeTaskQueue({ muteRuntimeTask() {} } as unknown as HostAudioOutput,
 		{ backend: { finishGxGpuReadbacks: async () => {} } } as VideoPresenter);
 	const intern = cpu.stringPool.intern.bind(cpu.stringPool);

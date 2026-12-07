@@ -339,7 +339,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::IterateTable: {
 			const auto iterator = exit->operands.iterator;
 			if (cpu.stepTableIterator(frame->registers, iterator.base, iterator.first, iterator.count)) {
-				state.registerTop = std::max(state.registerTop, static_cast<int>(iterator.first) + iterator.count);
+				// Iterator results are fixed-count writes: MULTRES (registerTop)
+				// is unchanged. Top is not a register extent (NativeFrameTop).
 				// Only a skip without a compiled following word reaches
 				// this path. The instruction fetch owner resolves it.
 				cpu.instructionBudgetRemaining = state.remainingCycles;
@@ -374,7 +375,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		case NativeBlockExit::ReadUpvalue: {
 			const auto access = exit->operands.upvalue;
 			frame->registers.set(access.slot, Upvalue::load(cpu.m_memory, frame->captureAddress(access.capture)));
-			frame->extendTop(access.slot + 1);
 			transition = NativeBlockTransition::SameWindow;
 			break;
 		}
@@ -409,8 +409,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				&& result.receiver == valuePayload(base) && !isNil(result.value) && valueIsTable(base)
 				&& valueTag(result.value) != *access.resultProof;
 			if (resolved && !contradicts) {
+				// A fixed one-slot write; MULTRES is unchanged (NativeFrameTop).
 				frame->registers.setAdmitted(access.value, result.value);
-				state.registerTop = std::max(state.registerTop, access.value + 1);
 				// This cell belongs to the installed image and no operation
 				// above can change its bank, stack window or interrupt state.
 				if (state.remainingCycles > 0) {
@@ -549,6 +549,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			BMSX_TRACE_ONLY(if (!target) run->witness.reason = NativeStopReason::NoEntry;)
 			if (target) {
 				state.remainingCycles = cpu.instructionBudgetRemaining;
+				// The semantic helper may have been a MULTRES producer (an open
+				// CALL/VARARG); the frame's Top word is its only owner.
 				state.registerTop = frame->readWindow(FrameField::Top);
 			}
 #if defined(BMSX_NATIVE_GATE_PROFILE)

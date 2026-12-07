@@ -328,7 +328,7 @@ root_value = 1`, optLevel, THREAD_PRIMITIVES);
 		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
 		const depth = f.cpu.getFrameDepth();
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-		f.cpu.beginCompletionCall(asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('invoke')), f.cpu.gc));
+		f.cpu.beginCompletionCall(asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('invoke'))));
 		assert.equal(f.cpu.runUntilDepth(depth, 100_000, f.cpu.rootThread.address), RunResult.ExecutionStopped);
 		assert.equal(f.line(), 2); assert.equal(f.cpu.getFrameDepth(), depth);
 		assert.notEqual(f.state.source.stop!.thread, f.cpu.rootThread.address);

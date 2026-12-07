@@ -101,8 +101,6 @@ export type CompiledBlockExitSite = {
 	readonly exitWord: number;
 	readonly decoded: DecodedCode;
 	readonly cycles: number;
-	readonly registerTop: number;
-	readonly resetsRegisterTop: boolean;
 	readonly nextPc: number;
 	readonly currentPc: number;
 	readonly lastPc: number;
@@ -241,8 +239,6 @@ export function emitJavaScriptBlock(
 	const tableRefs: CompiledTableReferences = {};
 	let cycles = 0;
 	let sourceWords = 0;
-	let registerTop = 0;
-	let resetsRegisterTop = false;
 	let currentPc = pc;
 	let lastPc = pc;
 	let nextPc = pc;
@@ -270,7 +266,6 @@ export function emitJavaScriptBlock(
 		// invalidating its address. Never remove a store across such a guard.
 		if (tableRefs.definition && !compiledTableSupports(op) && sideExitKinds[op] !== undefined)
 			tableRefs.definition.effect = undefined;
-		if (op === OpCode.SELF) registerTop = Math.max(registerTop, decoded.a[word] + 2);
 		const imported = loopImports?.get(currentPc);
 		const control = compiledControlSupports(op);
 		const sideExit = (imported !== undefined && privateLap) || (control && controlAccess && cop0FieldImplemented(decoded.b[word])) || (op === OpCode.VARARG && decoded.b[word] !== 0)
@@ -280,7 +275,7 @@ export function emitJavaScriptBlock(
 			exits.push({ exit: sideExit, resumesFrame: compiledBlockExitResumesFrame(sideExit),
 				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
-				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+				cycles, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 		}
 		const arithmetic = compiledArithmeticSupports(op);
@@ -292,7 +287,7 @@ export function emitJavaScriptBlock(
 			exits.push({ exit: CompiledBlockExit.InvalidOperand, resumesFrame: false,
 				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
-				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+				cycles, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 			numericFault = registers.exit(faultIndex);
 		}
@@ -344,7 +339,6 @@ export function emitJavaScriptBlock(
 				lastPc = nextPc - INSTRUCTION_BYTES;
 			}
 			source.push(registers.writeEncoded(decoded.a[word], `${ValueTag.Table}`, 'A', ValueTag.Table), '}');
-			registerTop = Math.max(registerTop, decoded.a[word] + 1);
 		} else if (arithmetic) {
 			source.push(emitArithmetic(decoded, word, registers, numericFault));
 		} else {
@@ -352,12 +346,8 @@ export function emitJavaScriptBlock(
 		}
 		if (imported !== undefined && !privateLap)
 			source.push(`it${imported}=${registers.tagOperand(decoded.a[word])};iw${imported}=${registers.wordOperand(decoded.a[word])};`);
-		if (op === OpCode.VARARG && decoded.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
-		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
-			const count = decoded.b[word] - (op === OpCode.VARARG ? 1 : 0);
-			if (count > 0) registerTop = Math.max(registerTop, decoded.a[word] + count);
-		} else if (!compiledBlockEndsBlock(op, decoded.b[word]) && op !== OpCode.SETFIELD && op !== OpCode.SETT && op !== OpCode.SETI && !store && !words
-			&& op !== OpCode.TBC && op !== OpCode.MTC0 && op !== OpCode.SETUP && op !== OpCode.SETGL) registerTop = Math.max(registerTop, decoded.a[word] + 1);
+		// No static register-top floor per exit: Top is MULTRES, and an open
+		// VARARG stores F.top in its generated code (compiled_region.ts).
 	}
 	source.push(registers.writeBack());
 	const finalOp = decoded.ops[finalWord];
@@ -383,7 +373,7 @@ export function emitJavaScriptBlock(
 		resumesFrame: compiledBlockExitResumesFrame(terminalExit),
 		exitA: decoded.a[finalWord], exitB: decoded.b[finalWord], exitC: decoded.c[finalWord], exitBx: decoded.bx[finalWord], exitWord: finalWord, decoded,
 		skippedInstructionWidth,
-		cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
+		cycles, nextPc, currentPc, lastPc,
 		linkedBlock: null, previousIncoming: null, nextIncoming: null,
 	};
 	const terminalIndex = exits.length;

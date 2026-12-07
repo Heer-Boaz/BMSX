@@ -1,7 +1,8 @@
-import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { OPCODE_CATEGORY, OPCODE_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
+import { Bc, BC_COUNT, BC_CYCLES, BC_OPERATION } from '../../machine/ts/spec/blua32/bytecode';
+import { BC_NAMES, OPCODE_CATEGORY } from '../../toolchain/ts/lua/opcode_metadata';
 import {
 	INSTRUCTION_BYTES,
+	instructionOp,
 	readInstructionWord,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -130,7 +131,7 @@ function formatLocation(range: SourceRange | null, functionId: string, pc: numbe
 function sumBaseCycles(counts: ArrayLike<number>): number {
 	let total = 0;
 	for (let opcode = 0; opcode < counts.length; opcode += 1) {
-		total += counts[opcode] * BASE_CYCLES[opcode];
+		total += counts[opcode] * BC_CYCLES[opcode];
 	}
 	return total;
 }
@@ -143,7 +144,7 @@ function opcodeCountForPredicate(counts: Uint32Array, predicate: (opcode: number
 			continue;
 		}
 		count += counts[opcode];
-		cycles += counts[opcode] * BASE_CYCLES[opcode];
+		cycles += counts[opcode] * BC_CYCLES[opcode];
 	}
 	return { count, cycles };
 }
@@ -155,17 +156,17 @@ function collectTopOpcodesFromCounts(counts: Uint32Array, totalInstructions: num
 		if (count === 0) {
 			continue;
 		}
-		const baseCost = BASE_CYCLES[opcode];
+		const baseCost = BC_CYCLES[opcode];
 		const cycles = count * baseCost;
 		rows.push({
 			opcode,
-			name: OPCODE_NAMES[opcode as OpCode],
+			name: BC_NAMES[opcode],
 			count,
 			percent: percent(count, totalInstructions),
 			baseCost,
 			cycles,
 			cyclePercent: percent(cycles, totalBaseCycles),
-			category: OPCODE_CATEGORY[opcode],
+			category: OPCODE_CATEGORY[BC_OPERATION[opcode]],
 		});
 	}
 	rows.sort((left, right) => {
@@ -182,14 +183,13 @@ function collectTopOpcodesFromCounts(counts: Uint32Array, totalInstructions: num
 
 export class CpuProfilerSession {
 	private totalInstructions = 0;
-	private readonly opcodeCounts = new Uint32Array(OPCODE_COUNT);
+	private readonly opcodeCounts = new Uint32Array(BC_COUNT);
 	private readonly pcCounts: Uint32Array;
 	private readonly pcByWord: Uint32Array;
 	private readonly opcodeByWord: Uint8Array;
 	private readonly functionByWord: Int32Array;
 	private readonly functionIds: string[];
 	private readonly debugRanges: Array<SourceRange | null>;
-	private readonly instructionWordByLastWord: Int32Array;
 	private readonly wordBaseByDomain = new Int32Array(PROFILE_EXECUTION_DOMAINS.length);
 	private readonly textAddressByDomain = new Uint32Array(PROFILE_EXECUTION_DOMAINS.length);
 	private readonly functionBaseByDomain = new Int32Array(PROFILE_EXECUTION_DOMAINS.length);
@@ -214,8 +214,6 @@ export class CpuProfilerSession {
 		this.opcodeByWord = new Uint8Array(instructionWordCount);
 		this.functionByWord = new Int32Array(instructionWordCount);
 		this.functionByWord.fill(-1);
-		this.instructionWordByLastWord = new Int32Array(instructionWordCount);
-		this.instructionWordByLastWord.fill(-1);
 		this.functionIds = new Array<string>(functionCount);
 		this.debugRanges = new Array<SourceRange | null>(instructionWordCount).fill(null);
 		for (let domainIndex = 0; domainIndex < PROFILE_EXECUTION_DOMAINS.length; domainIndex += 1) {
@@ -230,20 +228,10 @@ export class CpuProfilerSession {
 			for (let localWord = 0; localWord < wordCount; localWord += 1) {
 				this.pcByWord[wordBase + localWord] = image.layout.header.textAddress + localWord * INSTRUCTION_BYTES;
 			}
-			let localWord = 0;
-			while (localWord < wordCount) {
-				const instructionWord = wordBase + localWord;
-				const opcode = (readInstructionWord(image.layout.textBytes, localWord) >>> 18) & 0x3f;
-				if (opcode === OpCode.WIDE && localWord + 1 < wordCount) {
-					this.instructionWordByLastWord[instructionWord + 1] = instructionWord;
-					this.opcodeByWord[instructionWord] =
-						(readInstructionWord(image.layout.textBytes, localWord + 1) >>> 18) & 0x3f;
-					localWord += 2;
-					continue;
-				}
-				this.instructionWordByLastWord[instructionWord] = instructionWord;
-				this.opcodeByWord[instructionWord] = opcode;
-				localWord += 1;
+			// One word per instruction: the executable opcode is the low byte
+			// (lj_bc.h layout), with no prefix words to fold.
+			for (let localWord = 0; localWord < wordCount; localWord += 1) {
+				this.opcodeByWord[wordBase + localWord] = instructionOp(readInstructionWord(image.layout.textBytes, localWord));
 			}
 			for (let functionIndex = 0; functionIndex < image.layout.functions.length; functionIndex += 1) {
 				const fn = image.layout.functions[functionIndex];
@@ -267,9 +255,8 @@ export class CpuProfilerSession {
 
 	public recordInstruction(executionDomainId: ExecutionDomainId, lastPc: number): void {
 		const domainIndex = executionDomainId + 1;
-		const lastWord = this.wordBaseByDomain[domainIndex]
+		const wordIndex = this.wordBaseByDomain[domainIndex]
 			+ (lastPc - this.textAddressByDomain[domainIndex]) / INSTRUCTION_BYTES;
-		const wordIndex = this.instructionWordByLastWord[lastWord];
 		const opcode = this.opcodeByWord[wordIndex];
 		this.totalInstructions += 1;
 		this.opcodeCounts[opcode] += 1;
@@ -298,7 +285,7 @@ export function collectCpuProfilerHotPaths(snapshot: CpuProfilerSnapshot, limit 
 		if (count === 0) {
 			continue;
 		}
-		const cycles = count * BASE_CYCLES[snapshot.opcodeByWord[wordIndex]];
+		const cycles = count * BC_CYCLES[snapshot.opcodeByWord[wordIndex]];
 		const range = snapshot.debugRanges[wordIndex];
 		const path = range !== null ? range.path : '<unknown>';
 		const entry = counts.get(path);
@@ -334,11 +321,11 @@ export function collectCpuProfilerHotPaths(snapshot: CpuProfilerSnapshot, limit 
 export function collectCpuProfilerHotFunctions(snapshot: CpuProfilerSnapshot, limit = 16): CpuProfilerHotFunction[] {
 	const functionCount = snapshot.functionIds.length;
 	const counts = new Int32Array(functionCount);
-	const cycles = new Int32Array(functionCount);
+	const cycles = new Float64Array(functionCount);
 	const paths = new Array<string>(functionCount).fill('<unknown>');
 	visitCountedFunctionWords(snapshot, (wordIndex, functionIndex, count) => {
 		counts[functionIndex] += count;
-		cycles[functionIndex] += count * BASE_CYCLES[snapshot.opcodeByWord[wordIndex]];
+		cycles[functionIndex] += count * BC_CYCLES[snapshot.opcodeByWord[wordIndex]];
 		if (paths[functionIndex] === '<unknown>') {
 			const range = snapshot.debugRanges[wordIndex];
 			if (range !== null) {
@@ -381,8 +368,8 @@ export function collectCpuProfilerCategoryPressure(snapshot: CpuProfilerSnapshot
 		if (count === 0) {
 			continue;
 		}
-		const cycles = count * BASE_CYCLES[opcode];
-		const category = OPCODE_CATEGORY[opcode];
+		const cycles = count * BC_CYCLES[opcode];
+		const category = OPCODE_CATEGORY[BC_OPERATION[opcode]];
 		const entry = counts.get(category);
 		if (entry === undefined) {
 			counts.set(category, { count, cycles });
@@ -427,7 +414,7 @@ export function collectCpuProfilerHotPcs(snapshot: CpuProfilerSnapshot, limit = 
 			wordIndex,
 			pc: snapshot.pcByWord[wordIndex],
 			opcode,
-				opcodeName: OPCODE_NAMES[opcode as OpCode],
+				opcodeName: BC_NAMES[opcode],
 			count,
 			percent: percent(count, snapshot.totalInstructions),
 			functionIndex,
@@ -456,7 +443,7 @@ export function collectCpuProfilerPathOpcodePressure(snapshot: CpuProfilerSnapsh
 		const path = range !== null ? range.path : '<unknown>';
 		let counts = countsByPath.get(path);
 		if (counts === undefined) {
-			counts = new Uint32Array(OPCODE_COUNT);
+			counts = new Uint32Array(BC_COUNT);
 			countsByPath.set(path, counts);
 		}
 		counts[snapshot.opcodeByWord[wordIndex]] += count;
@@ -486,7 +473,7 @@ export function collectCpuProfilerFunctionOpcodePressure(snapshot: CpuProfilerSn
 	visitCountedFunctionWords(snapshot, (wordIndex, functionIndex, count) => {
 		let counts = countsByFunction[functionIndex];
 		if (counts === null) {
-			counts = new Uint32Array(OPCODE_COUNT);
+			counts = new Uint32Array(BC_COUNT);
 			countsByFunction[functionIndex] = counts;
 		}
 		counts[snapshot.opcodeByWord[wordIndex]] += count;
@@ -514,16 +501,16 @@ export function collectCpuProfilerOpcodeGroupFunctions(snapshot: CpuProfilerSnap
 	const functionCount = snapshot.functionIds.length;
 	const countsByFunction = new Array<Uint32Array | null>(functionCount).fill(null);
 	const paths = new Array<string>(functionCount).fill('<unknown>');
-	const totalCyclesByFunction = new Uint32Array(functionCount);
+	const totalCyclesByFunction = new Float64Array(functionCount);
 	visitCountedFunctionWords(snapshot, (wordIndex, functionIndex, count) => {
 		let counts = countsByFunction[functionIndex];
 		if (counts === null) {
-			counts = new Uint32Array(OPCODE_COUNT);
+			counts = new Uint32Array(BC_COUNT);
 			countsByFunction[functionIndex] = counts;
 		}
 		const opcode = snapshot.opcodeByWord[wordIndex];
 		counts[opcode] += count;
-		totalCyclesByFunction[functionIndex] += count * BASE_CYCLES[opcode];
+		totalCyclesByFunction[functionIndex] += count * BC_CYCLES[opcode];
 		if (paths[functionIndex] === '<unknown>') {
 			const range = snapshot.debugRanges[wordIndex];
 			if (range !== null) {
@@ -572,15 +559,16 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	const categoryRows = collectCpuProfilerCategoryPressure(snapshot);
 	const pathOpcodePressure = collectCpuProfilerPathOpcodePressure(snapshot);
 	const functionOpcodePressure = collectCpuProfilerFunctionOpcodePressure(snapshot);
-	const closureGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CLOSURE);
+	const closureGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CLOSURE || opcode === Bc.CLOSUREREG);
 	const tableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
-		opcode === OpCode.GETT || opcode === OpCode.SETT || opcode === OpCode.GETI || opcode === OpCode.SETI || opcode === OpCode.GETFIELD || opcode === OpCode.SETFIELD || opcode === OpCode.SELF
+		(opcode >= Bc.GETGL && opcode <= Bc.SETSGL) || (opcode >= Bc.GETT && opcode <= Bc.SETLIST)
 	);
-	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CALL || opcode === OpCode.RET);
+	const newTableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.NEWT, 24);
+	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CALL || opcode === Bc.RET);
 	const memoryGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
-		opcode === OpCode.LOAD_MEM_D || opcode === OpCode.STORE_MEM_D || opcode === OpCode.STORE_MEM_WORDS || opcode === OpCode.LOAD_MEM_D || opcode === OpCode.STORE_MEM_D
+		opcode >= Bc.LDW && opcode <= Bc.STWORDS
 	);
-	const concatGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === OpCode.CONCAT || opcode === OpCode.CONCATN);
+	const concatGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CONCAT || opcode === Bc.CONCATN);
 	const opcodeRows = collectTopOpcodesFromCounts(snapshot.opcodeCounts, snapshot.totalInstructions, snapshot.totalBaseCycles, topOpcodes);
 	const pcRows = collectCpuProfilerHotPcs(snapshot, topPcs);
 	const lines: string[] = [];
@@ -631,6 +619,12 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	for (let index = 0; index < tableGroupRows.length; index += 1) {
 		const row = tableGroupRows[index];
 		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} table_ops=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
+	}
+	lines.push('');
+	lines.push('Table-Creating Functions');
+	for (let index = 0; index < newTableGroupRows.length; index += 1) {
+		const row = newTableGroupRows[index];
+		lines.push(`${String(index + 1).padStart(2, ' ')}. ${row.functionId} newt=${row.groupCount} cycles=${row.groupCycles} cycle_share=${row.cyclePercent.toFixed(2)}% of_function=${row.ofFunctionCyclePercent.toFixed(2)}% path=${row.path}`);
 	}
 	lines.push('');
 	lines.push('Call/Return Heavy Functions');

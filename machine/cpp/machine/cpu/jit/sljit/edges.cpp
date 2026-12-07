@@ -89,15 +89,15 @@ void NativeLowering::emitEntryProofs(size_t index) {
 	}
 }
 
+// A linked edge publishes MULTRES only when the trace placed it statically
+// (NativeFrameTop::placed). An inherited/runtime MULTRES is already in
+// registerTop. There is deliberately no compare: the old "floor" state that
+// raised registerTop to a written extent is gone (see NativeFrameTop).
 void NativeLowering::emitLinkedTop(NativeFrameTop top) {
-	if (!top.operand) return;
+	if (!top.exact()) return;
 	NativeBlockAbi::loadState(m_compiler, SLJIT_R2);
-	constexpr auto home = offsetof(NativeBlockRunState, registerTop);
-	sljit_jump* retained = nullptr;
-	if (!top.exact()) retained = sljit_emit_cmp(m_compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-		SLJIT_MEM1(SLJIT_R2), home, SLJIT_IMM, top.extent());
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), home, SLJIT_IMM, top.extent());
-	if (retained) sljit_set_label(retained, sljit_emit_label(m_compiler));
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, registerTop),
+		SLJIT_IMM, top.value());
 }
 void NativeLowering::emitLeave(NativeBlockExitSite& exit, Charge charge) {
 	m_cache.publish();

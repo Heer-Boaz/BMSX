@@ -533,7 +533,6 @@ test('generated field hits commit their stores and faults publish only the execu
 		frame.registers.setBoolean(0, false); frame.top = 0;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
-		assert.equal(frame.top, 4, 'the failed field load did not write its destination');
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());

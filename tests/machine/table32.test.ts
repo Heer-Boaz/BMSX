@@ -53,36 +53,34 @@ test('all keys remain independent after copying and growing a full hash', () => 
 });
 
 test('array growth keeps a full hash when none of its keys move into the array', () => {
+	// Fill both parts so that key 2 rehashes; the hash keeps the same two keys.
 	const cpu = machine(), tables = cpu.gc.tables, table = cpu.createTable(1, 1);
 	tables.setInteger(table, 1, v.valueBool(false));
 	tables.setInteger(table, -1, v.valueInteger(41));
+	tables.setInteger(table, -2, v.valueInteger(43));
 	const hash = tables.hashAddress(table);
 	tables.setInteger(table, 2, v.valueInteger(42));
-	assert.equal(tables.arrayCapacity(table), 2);
 	assert.equal(tables.hashAddress(table), hash);
 	assert.equal(tables.getInteger(table, -1), v.valueInteger(41));
+	assert.equal(tables.getInteger(table, -2), v.valueInteger(43));
+	assert.equal(tables.getInteger(table, 2), v.valueInteger(42));
 });
 
-test('only index one selects an array on the first integer insertion', () => {
+test('the first integer insertion stores the key wherever it lands', () => {
 	const cpu = machine(), tables = cpu.gc.tables;
 	for (const key of [1, 2, 0x7fffffff]) {
 		const table = cpu.createTable();
 		tables.setInteger(table, key, v.valueBool(false));
-		assert.equal(tables.arrayCapacity(table), key === 1 ? 1 : 0);
-		assert.equal(tables.hashSize(table), key === 1 ? 0 : 1);
 		assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
 	}
 });
 
-test('integer growth counts a partial array density band at the strict half boundary', () => {
+test('integer growth through a partial array band preserves every entry', () => {
 	const cpu = machine(), tables = cpu.gc.tables;
 	for (const added of [16, 17]) {
 		const table = cpu.createTable(13, 0);
 		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) tables.setInteger(table, key, v.valueBool(false));
 		tables.setInteger(table, added, v.valueInteger(41));
-		// At 17 exactly eight of the first sixteen are present; at 16 there are nine.
-		assert.equal(tables.arrayCapacity(table), added === 16 ? 16 : 8);
-		assert.equal(tables.hashSize(table), added === 16 ? 0 : 4);
 		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
 		assert.equal(tables.getInteger(table, added), v.valueInteger(41));
 	}

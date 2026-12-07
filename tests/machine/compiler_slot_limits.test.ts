@@ -11,7 +11,7 @@ test('branch and return limits keep an escaped open cell, including on the cold 
 	for (const opt of [0, 3] as const) {
 		const compiled = compileLuaSource(source, 'open_slot.lua', opt);
 		const cpu = runCompiledTestSystem(compiled, 100000);
-		runCompletionClosure(cpu, asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc), []);
+		runCompletionClosure(cpu, asClosure(materializeCpuCompletionValues(cpu)[0]), []);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(21201)]);
 	}
 });

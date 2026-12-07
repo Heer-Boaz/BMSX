@@ -2,7 +2,6 @@ void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Va
 	if (!result.isPredicate()) {
 		const int slot = result.concatFirst() + result.concatUnread();
 		caller.registers.set(slot, first);
-		caller.extendTop(slot + 1);
 		m_returnedConcat = result;
 		return;
 	}

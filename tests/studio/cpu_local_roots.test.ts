@@ -46,7 +46,7 @@ for (const optLevel of [3] as const) {
 			runGuestToHalt(cpu, 100000);
 			const completion: Value[] = [];
 			cpu.readCompletionValues(completion);
-			const closure = asClosure(completion[0], cpu.gc);
+			const closure = asClosure(completion[0]);
 			const args: Value[] = [];
 			const strings = Array.from({ length: 24 }, (_, index) => `host-argument-${index}`);
 			const roots = cpu.acquireLocalRoots();

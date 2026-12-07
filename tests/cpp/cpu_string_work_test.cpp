@@ -87,7 +87,8 @@ void selectAndChar(bool scalar) {
 				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(test::samePublishedValue(frame.registers.get(0), expected), "a valid selector returns the requested argument suffix");
 				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
 				const int placed = wanted == 0 ? available : wanted - 1;
-				require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select preserves open and fixed receiving ranges");
+				// Only an open request publishes MULTRES; a fixed request leaves Top dead.
+				if (wanted == 0) require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select publishes the open result count");
 				for (int i = available; i < placed; ++i) require(isNil(frame.registers.get(i)), "select retains requested nil padding");
 			}
 		} else {
@@ -131,7 +132,8 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			require(machine.cpu.runUntilDepth(0, cost) == RunResult::Yielded &&
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");
-			require(frame.readWindow(FrameField::Top) == placed, "select publishes the selected top, not the argument top");
+			// Only an open request (C=0) is a MULTRES producer.
+			if (!wanted) require(frame.readWindow(FrameField::Top) == placed, "select publishes the selected count, not the argument top");
 			for (int i = 0; i < placed; ++i) {
 				const Value expected = i >= produced ? valueNil() : countMode ? valueInteger(3) : i == 0 ? number : valueBool(false);
 				require(test::samePublishedValue(frame.registers.get(i), expected), "open select preserves values and pads only the requested tail");
@@ -180,9 +182,8 @@ void stringSlice() {
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
 				"StringSub charges CALL, tier two");
-			require(cpu.readFramePc(0) == machine->rom.textAddress + INSTRUCTION_BYTES
-				&& frame.readControl(FrameField::Top) == 1,
-				"the completed StringSub call publishes its exact successor and single result");
+			require(cpu.readFramePc(0) == machine->rom.textAddress + INSTRUCTION_BYTES,
+				"the completed StringSub call publishes its exact successor");
 			const auto result = frame.registers.get(0);
 			require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == input.substr(slice.offset, slice.bytes),
 				"StringSub preserves its exact raw bytes, including NUL and non-UTF-8");

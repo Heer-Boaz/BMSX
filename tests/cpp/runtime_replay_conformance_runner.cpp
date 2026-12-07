@@ -101,7 +101,7 @@ int main(int argc, char** argv) {
 		const auto booted = observeReplay(runtime);
 		require(booted.domain == 0 && booted.voices == (1u << 4), "fixture has started the APU voice");
 		auto* pendingLookup = runtime.machine.cpu.rootThread()->currentFrame;
-		while (pendingLookup && !pendingLookup->hasControlFlag(bmsx::FRAME_EXTEND_RESULT_TOP))
+		while (pendingLookup && !pendingLookup->hasControlFlag(bmsx::FRAME_IMPLICIT_RESULT))
 			pendingLookup = pendingLookup->previous;
 		require(pendingLookup != nullptr, "the checkpoint includes a suspended implicit table read");
 		const auto anchor = capture();

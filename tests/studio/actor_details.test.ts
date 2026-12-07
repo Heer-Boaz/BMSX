@@ -110,7 +110,7 @@ function fixture(worldSource = WORLD) {
 	update();
 	const target = captureActorTarget(-1, guest.identityScalar(world, ValueTag.Table), tree.roots, tree.roots[0]);
 	const invalidate = (reason: GuestInvalidationReason = 'execution') => { tree.release(); guest.invalidate(reason); details.invalidate(reason); };
-	const execute = (name: string) => { invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name), cpu.gc), []); update(); };
+	const execute = (name: string) => { invalidate(); runCompletionClosure(cpu, asClosure(guest.global(name)), []); update(); };
 	return { cpu, runtime, sources, guest, tree, details, target, update, invalidate, execute, beforeBirth, actorHashId, otherHashId };
 }
 

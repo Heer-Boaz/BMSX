@@ -4,6 +4,8 @@ table.copy = __bmsx_table_copy
 
 table.pack = __bmsx_table_pack
 
+table.create = __bmsx_table_create
+
 local check_integer<const> = require('number/parse').checkinteger
 local fail<const> = __bmsx_error
 

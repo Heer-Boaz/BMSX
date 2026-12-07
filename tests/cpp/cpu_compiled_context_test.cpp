@@ -384,7 +384,7 @@ void hotUpvalueAlias() {
 				"real closure and argument window complete");
 			const auto values = m.cpu.readCompletionValues();
 			require(values.size() == 1 && values.get(0) == valueInteger(22), "GETUP sees R0=9; SETUP changes the same R0 to 13");
-			const auto borrowed = asClosure(m.cpu.getGlobalByKey(key), m.cpu.gcHeap());
+			const auto borrowed = asClosure(m.cpu.getGlobalByKey(key));
 			require(m.cpu.readClosureUpvalue(borrowed, 0) == valueInteger(41), "returning the borrower does not close the caller's variable");
 		}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -607,7 +607,7 @@ void remarkKeepsClosedCaptureReachable() {
 	auto& heap = cpu.gcHeap();
 	auto& memory = machine.memory;
 	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "factory returns the closed capture");
-	const u32 closure = asClosure(cpu.readCompletionValues().get(0), heap);
+	const u32 closure = asClosure(cpu.readCompletionValues().get(0));
 	cpu.beginCompletionCall(closure);
 	auto& frame = *cpu.activeThread()->currentFrame;
 	const u32 cell = frame.captureAddress(0);

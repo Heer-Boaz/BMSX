@@ -630,7 +630,7 @@ test('cold BT channel selection leaves actual FSM transition work identical to e
 		});
 		runGuestToHalt(cpu, 10_000_000);
 		const [runValue, , recorderValue] = materializeCpuCompletionValues(cpu);
-		const run = asClosure(runValue, cpu.gc);
+		const run = asClosure(runValue);
 		const recorder = valuePayload(recorderValue);
 		runCompletionClosure(cpu, run, [valueInteger(20)]);
 		const warmBytes = cpu.luaHeap.usedBytes();
@@ -647,8 +647,8 @@ test('FSM transition recorder publishes ordered fixed-capacity facts without ste
 	const { cpu } = createCartlibProgramHarness(TRANSITION_RECORDER_ENTRY_SOURCE, { traceStatements: 'emit' });
 	runGuestToHalt(cpu, 10_000_000);
 	const [runValue, detachValue, channelValue] = materializeCpuCompletionValues(cpu);
-	const run = asClosure(runValue, cpu.gc);
-	const detach = asClosure(detachValue, cpu.gc);
+	const run = asClosure(runValue);
+	const detach = asClosure(detachValue);
 	const channel = valuePayload(channelValue);
 	const records = valuePayload(cpu.gc.tables.getInteger(channel, 5));
 	const recordSlots = Array.from({ length: 4 }, (_, i) => cpu.gc.tables.getInteger(records, i + 1));

@@ -143,7 +143,9 @@ inline uint32_t hashCanonicalTableKey(Value value) {
 		default: BMSX_UNREACHABLE();
 	}
 }
-uint32_t asClosure(Value value, const GcHeap& heap);
+// A Closure tag is proof: only the VM makes one, from the record it allocated
+// (LuaJIT funcV). The payload is that record's address.
+inline uint32_t asClosure(Value value) { return valuePayload(value); }
 uint32_t asThread(Value value, const GcHeap& heap);
 
 // The caller owns MAX_NUMBER_TEXT_BYTES writable bytes.

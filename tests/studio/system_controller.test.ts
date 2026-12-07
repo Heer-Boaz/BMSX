@@ -558,7 +558,7 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	const selectedClosureResultName = cpu.stringPool.intern(CART_CLOSURE_RESULT_GLOBAL_NAME);
 	assert.equal(cpu.activeCartridgeSlot(), 0);
 	const slot0Closure = cpu.getGlobalByKey(selectedClosureName);
-	const slot0Object = asClosure(slot0Closure, cpu.gc);
+	const slot0Object = asClosure(slot0Closure);
 	const guest = new SuspendedGuestSession(runtime);
 	assert.deepEqual(guest.linkedFunctionLocation(slot0Closure), { domain: 0, address: cpu.captureClosureBinding(slot0Object).functionAddress });
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(111));
@@ -578,13 +578,13 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	const slot1Closure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(slot1Closure, slot0Closure, 'different execution domains own distinct canonical closures');
-	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
+	assert.equal(cpu.captureClosureBinding(asClosure(slot1Closure)).functionAddress, cpu.captureClosureBinding(slot0Object).functionAddress, 'both slots use the same mapped address');
 	assert.equal(cpu.gc.tables.get(closureTable, slot0Closure), valueInteger(77));
 	assert.equal(valueTag(cpu.gc.tables.get(closureTable, slot1Closure)), ValueTag.Nil);
-	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure, cpu.gc)).functionAddress });
+	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure)).functionAddress });
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
-	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure, cpu.gc)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
+	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	const slot1SourceRange = blua32SourceRangeAtPc(
 		slot1.cartSymbols,
@@ -630,8 +630,8 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.equal(guest.linkedFunctionLocation(restoredClosure)!.domain, 0, 'wire restore retains the closure-bound domain');
 	assert.equal(guest.linkedFunctionLocation(restoredPublishedClosure)!.domain, 1);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredClosure, cpu.gc)), [valueInteger(111)]);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredPublishedClosure, cpu.gc)), [valueInteger(222)]);
+	assert.deepEqual(runtime.callClosure(asClosure(restoredClosure)), [valueInteger(111)]);
+	assert.deepEqual(runtime.callClosure(asClosure(restoredPublishedClosure)), [valueInteger(222)]);
 });
 
 test('distinct non-static closures remain distinct table keys through the runtime save-state wire format', () => {
@@ -652,7 +652,7 @@ test('distinct non-static closures remain distinct table keys through the runtim
 	runGuestToHalt(cpu, 100);
 	const secondClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(firstClosure, secondClosure);
-	assert.deepEqual(cpu.captureClosureBinding(asClosure(firstClosure, cpu.gc)), cpu.captureClosureBinding(asClosure(secondClosure, cpu.gc)));
+	assert.deepEqual(cpu.captureClosureBinding(asClosure(firstClosure)), cpu.captureClosureBinding(asClosure(secondClosure)));
 
 	const firstName = cpu.stringPool.intern('first_closure');
 	const secondName = cpu.stringPool.intern('second_closure');
@@ -678,7 +678,7 @@ test('distinct non-static closures remain distinct table keys through the runtim
 	const restoredSecond = cpu.getGlobalByKey(secondName);
 	const restoredTable = valuePayload(cpu.getGlobalByKey(tableName));
 	assert.notEqual(restoredFirst, restoredSecond);
-	assert.deepEqual(cpu.captureClosureBinding(asClosure(restoredFirst, cpu.gc)), cpu.captureClosureBinding(asClosure(restoredSecond, cpu.gc)));
+	assert.deepEqual(cpu.captureClosureBinding(asClosure(restoredFirst)), cpu.captureClosureBinding(asClosure(restoredSecond)));
 	assert.equal(cpu.gc.tables.get(restoredTable, restoredFirst), valueInteger(11));
 	assert.equal(cpu.gc.tables.get(restoredTable, restoredSecond), valueInteger(22));
 });
@@ -710,7 +710,7 @@ test('mixed static and non-static cartridge closures keep their identities acros
 	runGuestToHalt(cpu, 100);
 	const canonicalClosure = cpu.getGlobalByKey(selectedClosureName);
 	assert.notEqual(dynamicClosure, canonicalClosure);
-	assert.equal(cpu.captureClosureBinding(asClosure(dynamicClosure, cpu.gc)).functionAddress, cpu.captureClosureBinding(asClosure(canonicalClosure, cpu.gc)).functionAddress);
+	assert.equal(cpu.captureClosureBinding(asClosure(dynamicClosure)).functionAddress, cpu.captureClosureBinding(asClosure(canonicalClosure)).functionAddress);
 
 	const dynamicName = cpu.stringPool.intern('dynamic_closure');
 	const canonicalName = cpu.stringPool.intern('canonical_closure');

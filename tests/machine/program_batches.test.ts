@@ -306,7 +306,7 @@ function run_individual(count)
 end
 `, { modules });
 	runGuestToHalt(cpu, 40_000_000);
-	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!), cpu.gc);
+	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
 	const batched = closure('run_batched'), individual = closure('run_individual');
 	const evaluator = cpu.captureClosureBinding(closure('batch_evaluator'));
 	runCompletionClosure(cpu, batched, [valueInteger(2)]);

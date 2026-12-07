@@ -125,7 +125,6 @@ test('cached values reach field, memory and fault owners without stale tags or n
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		assert.equal(current.registers.getInteger(0), 5, 'the field fault sees the new cached base, not the old table slot');
 		assert.equal(current.registers.getInteger(2), 22, 'the failed field destination remains unchanged');
-		assert.equal(current.top, 1);
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
@@ -232,7 +231,6 @@ test('a generated MMIO store checks readiness before width faults or source cons
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().memoryWriteBlocked, true);
 		assert.equal(memory.readBusFaultSequence(), 0);
-		assert.equal(frame.top, 5);
 		assert.equal(device.writes, 0);
 		device.ready = true;
 		cpu.resumeMemoryWrite(target);
@@ -255,7 +253,6 @@ test('a generated F64 load retains its destination when the second bus transfer 
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 		assert.equal(frame.registers.getInteger(0), 73);
-		assert.equal(frame.top, 5);
 		assert.equal(cpu.captureRuntimeState().epcWord, image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(memory.readBusFaultSequence(), 1);
 	}
@@ -280,7 +277,6 @@ test('a watched RAM store retires its own generated source only after returning'
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 		assert.equal(cpu.runUntilDepth(0, 5), RunResult.Yielded);
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES);
-		assert.equal(frame.top, 5);
 		assert.equal(frame.registers.getInteger(6), 7, 'the future MOV was not executed');
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
@@ -378,7 +374,6 @@ for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume 
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE + (grant === 5 ? 2 * INSTRUCTION_BYTES : 0));
 		assert.equal(frame.registers.getInteger(0), 11);
 		assert.equal(frame.registers.getInteger(6), grant === 5 ? 7 : 11);
-		assert.equal(frame.top, grant === 5 ? 5 : 7);
 		assert.equal(device.reads, 1);
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
@@ -401,7 +396,6 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 			++state.reads;
 			assert.equal(frame.pc, entry + 2 * INSTRUCTION_BYTES, 'the mapped device sees the continuation PC during the instruction');
 			assert.equal(cpu.lastPc, entry + INSTRUCTION_BYTES, 'the issuing instruction owns lastPc');
-			assert.equal(frame.top, state.reads === 3 ? 7 : 5, 'the mapped device sees the completed register frontier');
 			assert.equal(frame.registers.getInteger(4), 1);
 			if (state.fail) throw failure;
 			return 11;
@@ -410,7 +404,7 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 		assert.throws(() => cpu.runUntilDepth(0, 9), error => error === failure, 'the original host exception is preserved');
 		assert.equal(device.reads, 1); assert.equal(frame.pc, entry + 2 * INSTRUCTION_BYTES);
-		assert.equal(frame.top, 5); assert.equal(cpu.instructionBudgetRemaining, 4);
+		assert.equal(cpu.instructionBudgetRemaining, 4);
 		assert.equal(frame.registers.getInteger(0), 7); assert.equal(frame.registers.getInteger(6), 7);
 		device.fail = false;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);

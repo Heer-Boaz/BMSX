@@ -83,7 +83,7 @@ test('visible behavior inspection compares completed observations, not paused re
 	for (let paint = 0; paint < 1000; paint++) assert.equal(f.inspection.refresh(), undefined);
 	assert.equal(reads, 0);
 	f.guest.invalidate();
-	runCompletionClosure(f.cpu, asClosure(f.guest.global('change'), f.cpu.gc), []);
+	runCompletionClosure(f.cpu, asClosure(f.guest.global('change')), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(current.value, 'b'); assert.equal(current.valueChanged, true);
 	assert.ok(document.every(row => row.valueChanged === (row === current)));
@@ -128,12 +128,12 @@ test('live readback retains rows and skips warmed formatting while still reading
 	assert.ok(document.every((row, index) => row === rows[index]));
 	assert.deepEqual([f.cpu.luaHeap.usedBytes(), f.runtime.machine.scheduler.currentNowCycles()], before);
 	const previous = document.map(row => row.value);
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data')), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(document.filter((row, index) => row.value !== previous[index]).length, 1);
 	assert.equal(formatted, 1, 'changed table text is reformatted, unchanged fields are not');
 	const count = document.length;
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('grow_definition'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('grow_definition')), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(document.length, count + 1, 'mutable definitions are not assumed to have immutable topology');
 });
@@ -144,11 +144,11 @@ test('retained value presentation compares mutable entries, preserves preview se
 	let data = f.guest.readStringMember(f.choice.machine, 'data');
 	const original = retained.update(data);
 	assert.equal(original, f.guest.formatStoredEntries(data));
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('change_data')), []);
 	assert.notEqual(retained.update(data), original);
 	assert.equal(retained.update(data), f.guest.formatStoredEntries(data));
 	const expanded = retained.update(data);
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('trim_nested'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('trim_nested')), []);
 	assert.notEqual(retained.update(data), expanded);
 	assert.equal(retained.update(data), f.guest.formatStoredEntries(data));
 	restoreCpuCheckpoint(f.cpu, alive); f.guest.invalidate('history-restored'); retained.invalidate();
@@ -159,10 +159,10 @@ test('retained value presentation compares mutable entries, preserves preview se
 test('an inspector opened during history review retains absent membership through forward replay', t => {
 	const f = fixture(true); afterTest(t, () => f.inspection.dispose());
 	const document = f.inspection.refresh()!, before = document.map(row => row.value);
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component')), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.ok(document.every(row => row.warning && row.valueChanged === false));
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component')), []);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.deepEqual(document.map(row => row.value), before);
 	assert.ok(document.every(row => row.valueChanged === false));
@@ -223,12 +223,12 @@ test('live admission keeps a restored behavior instance and later live removal r
 	assert.equal(f.inspection.interaction.running, true, 'admission resolves current membership even before the pane observes it');
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.deepEqual(document.map(row => row.value), before);
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('remove_component')), []);
 	assert.equal(readStateMachineInstances(f.sources, f.guest, -1).items.length, 0);
 	assert.strictEqual(f.inspection.refresh(), document);
 	assert.equal(f.inspection.interaction.running, false);
 	assert.ok(document.every(row => row.warning && row.valueChanged === false));
-	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component'), f.cpu.gc), []);
+	f.guest.invalidate(); runCompletionClosure(f.cpu, asClosure(f.guest.global('restore_component')), []);
 	assert.equal(f.guest.identityScalar(readStateMachineInstances(f.sources, f.guest, -1).items[0].component, ValueTag.Table), f.componentHashId);
 	let reads = 0;
 	const read = f.guest.readStringMember.bind(f.guest);

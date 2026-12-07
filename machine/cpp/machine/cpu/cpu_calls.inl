@@ -9,7 +9,6 @@ inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionA
 	const u32 closure = createClosure(frame);
 	if (!closure) return;
 	frame.registers.set(destination, valueClosure(closure));
-	frame.extendTop(destination + 1);
 }
 
 inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {
@@ -18,9 +17,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
 	if (valueIsClosure(callee)) {
-		const u32 closure = asClosure(callee, m_heap);
-		if (!closure) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-		CallFrame* pushed = pushFrame(frame, closure, a + 1, argCount, result,
+		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount, result,
 			frame.readControl(FrameField::Pc) - INSTRUCTION_BYTES);
 		return pushed != nullptr;
 	}
@@ -58,7 +55,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 			return false;
 		}
 		const auto result = m_activeThread->protectedResult(continuation);
-		if ((flags & PROTECTED_CALL_PARENT) != 0u && result.extendsTop()) {
+		if ((flags & PROTECTED_CALL_PARENT) != 0u && result.implicit()) {
 			m_activeThread->leaveFrame();
 			resumeFrameBank();
 			finishImplicitProtectedHandler(continuation, true);
@@ -122,6 +119,6 @@ inline void CPU::executeVararg(CallFrame& frame, int a, int requested) {
 		ValueSpan& registers = ensureRegisterCapacity(frame, a + count - 1);
 		registers.copyFrom(m_activeThread->stack, a, frame.readWindow(FrameField::VarargBase), placement.copied, placement.padded);
 	}
+	// An open VARARG is an open producer (MULTRES, call_state.h).
 	if (requested < 0) frame.setTop(a + count);
-	else if (count != 0) frame.extendTop(a + count);
 }

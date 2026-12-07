@@ -23,18 +23,21 @@ export const enum ProtectedCallKind {
 export const enum FrameField { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 52;
-export const CALL_RESULT_EXTEND_TOP = 0x80000000;
+// The placement word's top bit marks an implicit invocation (metamethod,
+// operator, protected handler): its results go to a fixed receiving slot.
+// C++ CallResultPlacement::implicitBit.
+export const CALL_RESULT_IMPLICIT = 0x80000000;
 // Non-slot result destinations for truth continuations of EQ/LT/LE.
 export const CONCAT_RESULT_BASE = 1 << 29;
 export const PREDICATE_RESULT_BASE = 1 << 30;
-export const SINGLE_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(1);
+export const SINGLE_CALL_RESULT = CALL_RESULT_IMPLICIT | encodeFixedValueCount(1);
 // Fields of a placement word: the selected result count, or an unread
 // concat prefix's register and length.
 export const RESULT_FIELD_MASK = 0x7fff;
 // Only a metamethod with an unread concat prefix uses these placement words.
 export function concatResultBase(dest: number, first: number): number { return CONCAT_RESULT_BASE | (dest << 15) | first; }
 export function concatResultWord(unread: number): number { return SINGLE_CALL_RESULT | (unread << 16); }
-export const DISCARD_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(0);
+export const DISCARD_CALL_RESULT = CALL_RESULT_IMPLICIT | encodeFixedValueCount(0);
 export function selectedCallResultCount(word: number, available: number): number {
 	return decodeValueCount(word & RESULT_FIELD_MASK, available);
 }
@@ -44,7 +47,8 @@ export const FRAME_NMI = 4;
 const FRAME_BANK_CART = 1 << 3;
 const FRAME_BANK_SECOND = 1 << 4;
 const FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
-const FRAME_EXTEND_RESULT_TOP = 1 << 5;
+// The activation was entered by an implicit invocation (C++ FRAME_IMPLICIT_RESULT).
+const FRAME_IMPLICIT_RESULT = 1 << 5;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
@@ -92,13 +96,13 @@ export class CallFrame {
 		writeLE32(ram, offset + FrameField.CallSite, callSite);
 		writeLE32(ram, offset + FrameField.Protected, -1);
 		const bank = frameBankWord(domain);
-		const placement = (returnCount & CALL_RESULT_EXTEND_TOP) !== 0 ? FRAME_EXTEND_RESULT_TOP : 0;
+		const placement = (returnCount & CALL_RESULT_IMPLICIT) !== 0 ? FRAME_IMPLICIT_RESULT : 0;
 		writeLE32(ram, offset + FrameField.Flags, bank | placement | (completion ? FRAME_COMPLETION : 0));
 		writeLE32(ram, offset + FrameField.Pc, pc);
 		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
 		writeLE32(ram, offset + FrameField.VarargCount, varargCount);
 		writeLE32(ram, offset + FrameField.ReturnBase, returnBase);
-		writeLE32(ram, offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_EXTEND_TOP);
+		writeLE32(ram, offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_IMPLICIT);
 		writeLE32(ram, offset + FrameField.Top, top);
 		writeLE32(ram, offset + FrameField.Closure, closureAddress);
 		writeLE32(ram, offset + FrameField.StackBase, base);
@@ -127,10 +131,20 @@ export class CallFrame {
 	public get returnCount(): number {
 		const count = this.readWindow(FrameField.ReturnCount);
 		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
-		return (flags & FRAME_EXTEND_RESULT_TOP) !== 0 ? count | CALL_RESULT_EXTEND_TOP : count;
+		return (flags & FRAME_IMPLICIT_RESULT) !== 0 ? count | CALL_RESULT_IMPLICIT : count;
 	}
-	public setCallResultTop(end: number, word: number): void {
-		if ((word & CALL_RESULT_EXTEND_TOP) === 0 || end > this.top) this.top = end;
+	// FrameField.Top is LuaJIT's MULTRES, nothing else (C++ CallFrame::setTop):
+	// the end of the open values produced by the last open producer (CALL or
+	// VARARG requesting all results, a RET into such a CALL), read only by
+	// the open consumer that follows it (CALL with open arguments, open RET,
+	// open SETLIST). It is NOT the extent of live registers: register writes
+	// never change it, and the GC scans a frame up to its capacity
+	// (gc_heap.ts), as LuaJIT scans to framesize (lj_gc.c gc_traverse_frames).
+	// Outside an open producer/consumer pair its value is unspecified. Do not
+	// reintroduce a per-write "extend top"; it cost every register store.
+	// A placement word of 0 is an open request (C++ CallResultPlacement::open).
+	public placeResultTop(end: number, word: number): void {
+		if (word === 0) this.top = end;
 	}
 	public get top(): number { return this.readWindow(FrameField.Top); }
 	public set top(word: number) {

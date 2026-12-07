@@ -67,26 +67,28 @@ void NativeLowering::emitCallSpecialization(const NativeInlineEnter& enter, Nati
 	}
 }
 
-// BLua's MULTRES lives in the frame top. A preceding placement usually
-// proves the range at compile time. Only an unresolved incoming top needs
-// a load/guard; a mismatch issues the original CALL/RET exactly once.
+// An open inline CALL/RET consumes MULTRES (frame Top) and was recorded for
+// one count range [min, max]. A statically placed MULTRES decides the guard
+// at compile time; otherwise one load/compare per bound checks the runtime
+// registerTop. A mismatch issues the original CALL/RET exactly once.
+// MULTRES is the only meaning of Top (NativeFrameTop); there is no extent
+// floor that could prove a lower bound, so min > 0 always needs a check.
 void NativeLowering::guardFrameTop(NativeBlockExitSite& slow, int min, int max) {
 	const auto top = slow.top;
-	const int floor = top.extent();
 	auto* c = m_compiler;
-	if (floor > max || (top.exact() && floor < min)) {
-		fault(sljit_emit_jump(c, SLJIT_JUMP), slow, m_cache.state());
+	if (top.exact()) {
+		if (top.value() < min || top.value() > max) fault(sljit_emit_jump(c, SLJIT_JUMP), slow, m_cache.state());
 		return;
 	}
-	if (top.exact() || (floor >= min && max == INT_MAX)) return;
+	if (min <= 0 && max == INT_MAX) return;
 	NativeBlockAbi::loadState(c, SLJIT_R2);
 	const auto check = [&](sljit_s32 condition, int limit) {
 		fault(sljit_emit_cmp(c, condition | SLJIT_32, SLJIT_MEM1(SLJIT_R2),
 			offsetof(NativeBlockRunState, registerTop), SLJIT_IMM, limit), slow, m_cache.state());
 	};
-	if (min == max && floor < min) check(SLJIT_NOT_EQUAL, min);
+	if (min == max) check(SLJIT_NOT_EQUAL, min);
 	else {
-		if (floor < min) check(SLJIT_SIG_LESS, min);
+		if (min > 0) check(SLJIT_SIG_LESS, min);
 		if (max < INT_MAX) check(SLJIT_SIG_GREATER, max);
 	}
 }

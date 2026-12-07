@@ -23,7 +23,7 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	const auto invoke = [&](const CallValueSource& source) {
 		if (continuation >= 0) { invokeProtectedTarget(continuation, target, source); return false; }
 		if (valueIsClosure(target)) {
-			const auto closure = asClosure(target, m_heap);
+			const auto closure = asClosure(target);
 			if (source.frame) return pushFrame(*source.frame, closure, source.base, source.count, result, m_currentInstructionPc) != nullptr;
 			return pushFrame(closure, source.values(), result, 0u, m_currentInstructionPc) != nullptr;
 		}
@@ -47,9 +47,7 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	trackLocalRoot(method);
 	for (const Value arg : args) trackLocalRoot(arg);
 	if (valueIsClosure(method)) {
-		const u32 closure = asClosure(method, m_heap);
-		if (!closure) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
-		pushFrame(closure, BuiltinArgsView(args.data(), args.size()), placement, 0u, m_currentInstructionPc);
+		pushFrame(asClosure(method), BuiltinArgsView(args.data(), args.size()), placement, 0u, m_currentInstructionPc);
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
 		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,
@@ -69,7 +67,6 @@ bool CPU::finishTableRead(CallFrame& frame, int destination, Value key, const Ta
 		return true;
 	}
 	frame.registers.set(destination, result.value);
-	frame.extendTop(destination + 1);
 	return false;
 }
 
@@ -108,7 +105,6 @@ u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
 
 void CPU::retireNewTable(CallFrame& frame, int destination, u32 address) {
 	frame.registers.set(destination, valueTable(address));
-	frame.extendTop(destination + 1);
 }
 
 void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
@@ -120,7 +116,6 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);
 		m_memory.invalidateRamWrite(reinterpret_cast<u8*>(slots.data()) - m_memory.ramData(), slots.size_bytes());
 	}
-	frame.setTop(a + 1);
 }
 
 u32 CPU::reserveNewTable(CallFrame& frame, int destination, int arraySize, int hashSize) {
@@ -255,7 +250,6 @@ bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {
 	const auto length = measureValueLength(operand, m_stringPool, &m_heap);
 	if (!length) throw LuaExecutionError(LUA_FAULT_REASON_UNKNOWN);
 	frame.registers.set(destination, valueInteger(*length));
-	frame.extendTop(destination + 1);
 	return false;
 }
 

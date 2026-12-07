@@ -198,10 +198,13 @@ private:
 			for (const auto field : {FrameField::Function, FrameField::CallSite, FrameField::Protected,
 				FrameField::Pc, FrameField::ReturnBase, FrameField::ReturnCount})
 				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
-			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_EXTEND_RESULT_TOP;
+			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_IMPLICIT_RESULT;
 			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
 			if (!reference(ValueTag::Closure, a.readRamRecordWord(af + static_cast<u32>(FrameField::Closure)), b.readRamRecordWord(bf + static_cast<u32>(FrameField::Closure)))) return false;
-			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::Top}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
+			// A frame's register roots are its whole window, as the GC scans them
+			// (gc_heap.cpp). Top is MULTRES, not an extent, and is not compared:
+			// outside an open producer/consumer pair its value is unspecified.
+			for (const auto& [baseField, countField] : {std::pair{FrameField::StackBase, FrameField::StackCapacity}, std::pair{FrameField::VarargBase, FrameField::VarargCount}}) {
 				const u32 count = a.readRamRecordWord(af + static_cast<u32>(countField));
 				if (count != b.readRamRecordWord(bf + static_cast<u32>(countField))) return false;
 				const u32 abase = a.readRamRecordWord(af + static_cast<u32>(baseField));

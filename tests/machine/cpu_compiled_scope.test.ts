@@ -21,7 +21,7 @@ test('generated loops close real iterator resources and captures, preserve empty
 		cpu.setGlobalByKey(cpu.stringPool.intern('fixture'), fn);
 		const debit: number[] = [];
 		for (let i = 0; i < 8; ++i) {
-			cpu.beginCompletionCall(asClosure(fn, cpu.gc));
+			cpu.beginCompletionCall(asClosure(fn));
 			runGuestToHalt(cpu, 100000);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(2304)]);
 			debit.push(100000 - cpu.instructionBudgetRemaining);

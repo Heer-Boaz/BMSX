@@ -34,7 +34,7 @@ end, fixture_bytes`;
 	cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 1_000_000);
 	const [decodeValue, decodeMetadataValue, buffer] = materializeCpuCompletionValues(cpu);
-	const decode = v.asClosure(decodeValue, cpu.gc), decodeMetadata = v.asClosure(decodeMetadataValue, cpu.gc);
+	const decode = v.asClosure(decodeValue), decodeMetadata = v.asClosure(decodeMetadataValue);
 	const address = v.valuePayload(buffer);
 	const read = (bytes: Uint8Array) => {
 		memory.writeBytes(address, bytes);

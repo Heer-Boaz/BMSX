@@ -25,9 +25,11 @@ test('CALL, VARARG and RET keep one price across missing, discarded, padded and 
 		const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 		writeAD(text, 0, Bc.CLOSURE, 0, 0);
 		writeABC(text, 1, Bc.CALL, 0, supplied + 1, wanted);
-		writeAD(text, 2, Bc.RET, 0, 0);
+		// An open RET consumes MULTRES, so it is only well formed after an open
+		// producer. A fixed CALL/VARARG is followed by a RET with an explicit count.
+		writeAD(text, 2, Bc.RET, 0, wanted);
 		writeAD(text, 3, Bc.VARARG, 2, varargs);
-		writeAD(text, 4, Bc.RET, 0, 0);
+		writeAD(text, 4, Bc.RET, 0, varargs === 0 ? 0 : varargs + 2);
 		const image = linkRawTestSystemBlua32({ text, functions: [
 			{ firstWord: 0, wordCount: 3, maxStack: 8 },
 			{ firstWord: 3, wordCount: 2, maxStack: 8, numParams: 2, isVararg: true },

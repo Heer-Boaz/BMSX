@@ -66,6 +66,12 @@ struct NativeBlockRunState {
 	u32* cop0Words = nullptr;
 	StringId tableIndexKey = 0;
 	int remainingCycles = 0;
+	// The running frame's MULTRES (FrameField::Top), held here while native
+	// code owns the frame and published to the Top word on exit. Written only
+	// by open producers (open CALL/VARARG/builtin results, RET) and by
+	// statically placed NativeFrameTop values; read only by open consumers
+	// (open-argument CALL, open RET, open SETLIST). It is NOT a register
+	// extent: ordinary stores never raise it (CPU::runLoop rule 7).
 	int registerTop = 0;
 	u32 closure = 0;
 	i32 stackBase = 0;

@@ -247,8 +247,7 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
 	require(machine.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "factory returns a real captured closure");
 	auto closure = asClosure(suspended ? machine.cpu.activeThread()->currentFrame->registers.get(9)
-										: machine.cpu.readCompletionValues().get(0),
-		machine.cpu.gcHeap());
+										: machine.cpu.readCompletionValues().get(0));
 	machine.cpu.setGlobalByKey(
 		*machine.cpu.stringPool().find("saved"), valueClosure(closure));
 	machine.cpu.beginCompletionCall(closure);

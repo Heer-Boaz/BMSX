@@ -240,7 +240,7 @@ for (const optLevel of [3] as const) {
 		if (optLevel === 3) {
 			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			for (const lane of ['run_candidates', 'run', 'run_callbacks']) {
-				const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!), cpu.gc);
+				const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!));
 				const profile = profileWarmGuestKernel(cpu, run, 512);
 				t.diagnostic(JSON.stringify({ lane, ...profile }));
 				assert.equal(profile.reservations, 0);

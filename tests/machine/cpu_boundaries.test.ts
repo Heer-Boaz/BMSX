@@ -57,7 +57,6 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 		assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Pc), entry + 4 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, entry + 3 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(2), 42);
-		assert.ok(frame.top >= 3);
 		return 73;
 	});
 	frame.registers.setInteger(3, IO_IRQ_MASK);
@@ -75,7 +74,9 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 	const prefix = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.ADD];
 	assert.equal(cpu.runUntilDepth(0, prefix), RunResult.Yielded);
 	assert.deepEqual(pcs, [entry + 3 * INSTRUCTION_BYTES]);
-	assert.deepEqual(tops, [3]);
+	// KSMI/ADD are ordinary stores: no Top (MULTRES) write at all, not even at
+	// publication (CPU.publishScalarFrontier, C++ CPU::runLoop rule 7).
+	assert.deepEqual(tops, []);
 	assert.equal(frame.pc, pcs[0]);
 	assert.equal(device.reads, 1);
 	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
@@ -213,11 +214,14 @@ test('BOR accepts exact signed Integers and never truncates a Float as a word op
 	}
 });
 
-test('zero-count LOADNIL neither writes a slot nor extends the frame top', () => {
+test('zero-count LOADNIL writes no slot', () => {
 	const image = returnImage(instructionAD(Bc.LOADNIL, 6, 0));
 	const { cpu } = createTestSystemCpu(image);
+	const window = cpu.getFrameRegisterCount(0);
+	const registers = cpu.rootThread.frameAtDepth(0).registers;
+	for (let i = 0; i < window; ++i) registers.setInteger(i, 100 + i);
 	cpu.runUntilDepth(0, 1);
-	assert.equal(cpu.getFrameRegisterCount(0), 0);
+	for (let i = 0; i < window; ++i) assert.equal(cpu.readFrameRegister(0, i), valueInteger(100 + i));
 });
 
 test('KSMI signed immediates retain their complete range', () => {
@@ -266,7 +270,8 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
 			assert.equal(cpu.getFrameDepth(), 1);
 			const targetCount = requested === 0 ? produced : requested;
-			assert.equal(cpu.getFrameRegisterCount(0), 2 + targetCount);
+			// Only an open request (C=0) is a MULTRES producer.
+			if (requested === 0) assert.equal(cpu.rootThread.frameAtDepth(0).top, 2 + targetCount);
 			assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 			assert.equal(cpu.readFrameRegister(0, 1), valueTable(table));
 			for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), i < produced ? samples[i % 5] : valueNil());
@@ -276,7 +281,7 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 	}
 });
 
-test('builtin-owned result ranges survive destination growth with exact open/fixed top', () => {
+test('builtin-owned result ranges survive destination growth with an exact open count', () => {
 	for (const instrumented of [false, true]) for (const requested of [0, 1, 4, 48]) for (const kind of [0, 1, 2]) {
 		const text = new Uint8Array(3 * INSTRUCTION_BYTES);
 		writeABC(text, 0, Bc.CALL, 2, kind === 0 ? 2 : 3, requested === 0 ? 0 : requested + 1);
@@ -297,7 +302,8 @@ test('builtin-owned result ranges survive destination growth with exact open/fix
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 		assert.equal(cpu.readCauseWord(), 0);
 		const targetCount = requested === 0 ? kind : requested;
-		assert.equal(cpu.getFrameRegisterCount(0), 2 + targetCount);
+		// Only an open request (C=0) is a MULTRES producer.
+		if (requested === 0) assert.equal(cpu.rootThread.frameAtDepth(0).top, 2 + targetCount);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 		assert.equal(valueTag(cpu.readFrameRegister(0, 1)), ValueTag.True);
 		for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), kind === 2 && i < 2 ? (i === 0 ? valueInteger(1) : result) : valueNil());

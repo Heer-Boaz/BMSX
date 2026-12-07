@@ -655,7 +655,7 @@ void resumesCompletionRootBank() {
 	auto& heap = cpu.gcHeap();
 	auto& memory = machine.memory;
 	require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "bring back an actual guest vararg closure");
-	const auto callee = asClosure(cpu.readCompletionValues().get(0), heap);
+	const auto callee = asClosure(cpu.readCompletionValues().get(0));
 	const auto target = cpu.createTable().address();
 	std::vector<Value> args(GC_STEP_WORDS + 64, valueInteger(7));
 	args.back() = valueTable(target);
@@ -857,7 +857,7 @@ void resumesOpenThreadAfterClosingInstruction() {
 			cpu.clearHaltUntilIrq();
 			require(cpu.runUntilDepth(0, 100000) == RunResult::Halted, "return the closure to the caller");
 			while (cpu.collecting()) cpu.stepHeap(valueNil(), valueNil(), valueNil());
-			const auto closure = asClosure(cpu.readFrameRegister(0, 0), cpu.gcHeap());
+			const auto closure = asClosure(cpu.readFrameRegister(0, 0));
 			const auto captured = cpu.readClosureUpvalue(closure, captures - 1);
 			require(asTable(captured, cpu.gcHeap()).getInteger(1) == valueInteger(73),
 				"the returned variable still holds the original table");

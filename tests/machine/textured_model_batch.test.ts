@@ -91,7 +91,7 @@ return failed
 	const [failure] = materializeCpuCompletionValues(cpu);
 	assert.equal(valueTag(failure), ValueTag.Nil, isNil(failure) ? undefined : cpu.stringPool.toString(asStringId(failure)));
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
-	const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')), cpu.gc), 128);
+	const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady'))), 128);
 	assert.equal(profile.reservations, 0, 'warm clipping/order/residency paths allocate no guest heap');
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(4)]);
 	t.diagnostic(JSON.stringify(profile));

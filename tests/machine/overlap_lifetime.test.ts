@@ -139,7 +139,7 @@ end
 	test(`Overlap releases disposed actors, colliders and their stage after ${retire} retirement (O${optLevel})`, () => {
 		const cpu = rom.run(retirement, 20_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retire')!), cpu.gc), []);
+		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retire')!)), []);
 		cpu.collectTrackedHeapBytes();
 		const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
 		for (let index = 1; index <= 65; index += 1) {
@@ -161,7 +161,7 @@ end
 `);
 test(`Warm overlap history and scalar contacts allocate nothing while pairs enter and leave (O${optLevel})`, t => {
 	const cpu = rom.run(warmHistory, 20_000_000);
-	const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
+	const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
 	const profile = profileWarmGuestKernel(cpu, kernel, 128, 50_000_000);
 	assert.equal(profile.reservations, 0);
 	assert.equal(profile.reservedBytes, 0);

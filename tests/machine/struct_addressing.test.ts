@@ -52,7 +52,7 @@ end`;
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
 			const [pointer, arithmetic] = materializeCpuCompletionValues(cpu);
-			const closure = asClosure(pointer, cpu.gc), reference = asClosure(arithmetic, cpu.gc);
+			const closure = asClosure(pointer), reference = asClosure(arithmetic);
 			for (const index of [valueInteger(1), valueFloat(1), valueInteger(0x40000001), valueInteger(-1),
 				valueFloatBits(0x80000000), valueFloatBits(1), valueFloatBits(0x80000001), valueFloatBits(0x7f7fffff),
 				valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffc00001)]) {
@@ -100,7 +100,7 @@ end`;
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+			const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 			for (const index of [0, 2 ** 30, -(2 ** 30)]) {
 				runCompletionClosure(cpu, closure, [valueInteger(index)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));

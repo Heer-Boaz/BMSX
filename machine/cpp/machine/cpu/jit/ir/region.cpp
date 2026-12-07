@@ -373,15 +373,22 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 				break;
 			}
 		}
-		finalizeBlockExits(block, block.frame ? specializations.inlineFrames[block.frame - 1].base : 0, specializations.imageConstants, recorded);
+		finalizeBlockExits(block, specializations.imageConstants, recorded);
 		if (!m_newReferences.empty()) NativeReferenceValues::eliminateStores(block);
 		if (const auto* enter = std::get_if<NativeInlineEnter>(&block.instructions.back().operation)) {
 			block.terminal.frame = enter->child;
+			// The callee frame starts with Top = its formal count, the same word
+			// FrameEntryControl writes on an interpreted entry (ArgumentPlacement::top).
 			block.terminal.top = NativeFrameTop::placed(enter->copied + enter->padded);
 		} else if (const auto* ret = std::get_if<NativeInlineReturn>(&block.instructions.back().operation)) {
 			block.terminal.frame = specializations.inlineFrames[block.frame - 1].parent;
+			// Only a return into an open request is a MULTRES producer (the
+			// caller's next instruction is an open consumer). A fixed request
+			// leaves MULTRES dead in the caller, so no edge store is emitted:
+			// {} keeps whatever registerTop holds. Do not "restore" the caller's
+			// pre-call value here; nothing can read it (NativeFrameTop).
 			const int callerBase = block.terminal.frame ? specializations.inlineFrames[block.terminal.frame - 1].base : 0;
-			block.terminal.top = NativeFrameTop::placed(ret->result - callerBase + ret->received);
+			block.terminal.top = ret->takesAll ? NativeFrameTop::placed(ret->result - callerBase + ret->received) : NativeFrameTop{};
 		}
 		planNativeHistoryWrites(block);
 		// An independent entry reconstructs an incoming field from its table.

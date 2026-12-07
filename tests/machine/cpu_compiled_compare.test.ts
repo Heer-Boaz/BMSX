@@ -188,7 +188,6 @@ test('comparison constants preserve complete loop work under independently funde
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 				assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
 				assert.equal(current.pc, entry, `completed constant loops: op=${op}, selectors=${selectors}, quantum=${grant}, value=${value}`);
-				assert.equal(current.top, 5);
 				assert.equal(current.registers.get(0), value); assert.equal(current.registers.get(1), value);
 				assert.equal(current.registers.get(3), valueInteger(matched ? 1 : 0));
 				assert.equal(current.registers.get(4), valueInteger(matched ? 1 : 0));
@@ -254,7 +253,6 @@ test('both resolved comparison paths stay in one region and return their full cy
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 			assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE);
-			assert.equal(frame.top, value === 0 ? 5 : 4);
 			assert.equal(frame.registers.get(3), valueInteger(value === 0 ? 0 : 8));
 			assert.equal(frame.registers.get(4), valueInteger(value === 0 ? 8 : 0));
 		}
@@ -343,7 +341,7 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 					r.setInteger(0, value); r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(6, 0); frame.top = 0;
 					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 					assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
-					assert.equal(frame.pc, DYNAMIC_RAM_BASE); assert.equal(frame.top, jumps ? 5 : 4);
+					assert.equal(frame.pc, DYNAMIC_RAM_BASE);
 					assert.equal(r.get(3), valueInteger(jumps ? 0 : 8));
 					assert.equal(r.get(4), valueInteger(jumps ? 8 : 0)); assert.equal(r.get(6), valueInteger(0));
 				}

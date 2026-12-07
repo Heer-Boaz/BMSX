@@ -341,10 +341,17 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		u32 liveTop = ThreadRecord::openSlotTop(memory, address);
 		if (depth != 0u) {
 			const u32 frame = layout.frameAddress(depth - 1u);
+			// The running frame is scanned to its capacity, as LuaJIT scans each
+			// Lua frame to its framesize (lj_gc.c gc_traverse_frames) and PUC
+			// Lua to ci->top. FrameField::Top is MULTRES (call_state.h), not a
+			// live extent, so the interpreter keeps no per-store extent. Safe
+			// because the atomic pass below clears every slot above this
+			// extent: a slot always holds a live value or nil, never a
+			// reference to a swept object. A dead value in an unused register
+			// survives until it is overwritten or its frame exits.
 			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
-			const u32 top = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Top));
 			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
-			liveTop = std::max(liveTop, base + std::min(top, capacity));
+			liveTop = std::max(liveTop, base + capacity);
 		}
 		auto slots = layout.slots(memory);
 		while (next < liveTop && work < limit) {

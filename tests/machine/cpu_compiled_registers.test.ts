@@ -35,22 +35,22 @@ test('output locals become observable only after their definition, including hel
 		memory.writeMappedWord(address, 71);
 		const writes = new Uint32Array(22);
 		observeRegisterStores(r, register => { ++writes[register]; });
-		const state = { remainingCycles: grant, registerTop: 3, memoryAddress: 0 };
+		const state = { remainingCycles: grant, memoryAddress: 0 };
 		const exit = block.region.exits[block.region.execute(r, frame.executionImage.constWords, page, frame, block.entry, state)];
 		if (!mapped) {
 			assert.equal(exit.exit, CompiledBlockExit.ReadMemory);
 			assert.equal(r.getTag(0), ValueTag.False); assert.equal(r.getPayload(0), 37);
 			assert.equal(r.getPayload(20), old); assert.equal(writes[20], 0);
-			assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 3);
+			assert.equal(r.get(21), valueFloatBits(0x80000000));
 		} else {
 			assert.equal(r.getInteger(0), 71);
 			assert.equal(r.getPayload(20), source, 'the successful inline load continues through its admitted source group');
 			if (grant === 1) {
 				assert.equal(writes[20], 1);
 				assert.equal(state.remainingCycles, grant - BASE_CYCLES[OpCode.LOAD_MEM_D] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.JMP]);
-				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 21);
+				assert.equal(r.get(21), valueFloatBits(0x80000000));
 			} else {
-				assert.equal(r.getPayload(21), source); assert.equal(state.registerTop, 22);
+				assert.equal(r.getPayload(21), source);
 			}
 		}
 	}

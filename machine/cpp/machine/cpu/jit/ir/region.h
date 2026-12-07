@@ -193,7 +193,7 @@ private:
 	void planLoopBindings();
 	void foldStringRange(size_t first, const NativeBlockSource& source, NativeCompileSpecializations specs);
 	void buildBlock(std::span<NativeInstruction> operations, bool cpuOwned, u16 frame, const NativeBlockSource* tail);
-	void finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants, bool recorded);
+	void finalizeBlockExits(NativeIrBlock& block, std::span<const NativeImageConstant> constants, bool recorded);
 	const NativeIrExit& completedEdge(const NativeIrBlock& block, size_t edge) const;
 	void planAdmissionReplays(NativeCompileSpecializations specs);
 	void planTraceStack(NativeCompileSpecializations);

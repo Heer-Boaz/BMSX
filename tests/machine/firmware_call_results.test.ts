@@ -76,7 +76,7 @@ advance = factory()
 test('firmware O3: retained tuple forwarding allocates no guest wrappers', () => {
 	const cpu = callResultRom.run(retainedForward, firmwareCycleLimit);
 	// The warmed probe collects the guest heap between calls.
-	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('advance')!), cpu.gc);
+	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('advance')!));
 	const globals = cpu.globalSlotCount;
 	const profile = profileWarmGuestKernel(cpu, closure, 8, firmwareCycleLimit);
 	assert.equal(profile.reservations, 0, 'forwarding an open tuple must not reserve guest heap storage');

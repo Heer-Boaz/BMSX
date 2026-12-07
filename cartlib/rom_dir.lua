@@ -1,6 +1,6 @@
 local bin<const> = require('cartlib/bin')
 local string_lib<const> = string
-local table_lib<const> = table
+local from_bytes<const> = string.from_bytes
 
 local rom_dir<const> = {}
 
@@ -90,26 +90,12 @@ local entry_span<const> = function(rom_base, start, finish)
 	return rom_base + start, finish - start, start, finish
 end
 
+-- One builtin call copies and interns the name (lj_str_new over a byte range).
 local read_toc_string<const> = function(toc_base, string_table_offset, offset, length)
 	if length == 0 then
 		return ''
 	end
-	local source<const>: *u8 = toc_base + string_table_offset + offset
-	local out<const> = {}
-	local chunk<const> = {}
-	local chunk_len = 0
-	for index = 0, length - 1 do
-		chunk_len = chunk_len + 1
-		chunk[chunk_len] = source[index]
-		if chunk_len == 256 then
-			out[#out + 1] = string_lib.char(table_lib.unpack(chunk, 1, chunk_len))
-			chunk_len = 0
-		end
-	end
-	if chunk_len > 0 then
-		out[#out + 1] = string_lib.char(table_lib.unpack(chunk, 1, chunk_len))
-	end
-	return table_lib.concat(out)
+	return from_bytes(toc_base + string_table_offset + offset, length)
 end
 
 local parse_metadata_header<const> = function(header)
@@ -143,18 +129,42 @@ local parse_rom<const> = function(header)
 	return rom
 end
 
+-- 64-bit FNV-1a over the id, as two 32-bit words. string.byte returns four
+-- bytes per builtin call; the per-byte step is spelled out four times so the
+-- loop body has no call besides that one.
+-- Base-2^16 partial products retain the carry without a wider Number; the
+-- two stored words wrap naturally under multiplication and addition.
 local hash_id<const> = function(id)
 	local lo = 0x84222325
 	local hi = 0xcbf29ce4
-	for index = 1, #id do
-		local xored_lo<const> = lo ~ string_lib.byte(id, index)
-		-- Base-2^16 partial products retain the carry without a wider Number.
-		-- The two stored words wrap naturally under multiplication and addition.
-		local low_product<const> = (xored_lo & 0xffff) * hash_prime
-		local middle_product<const> = (xored_lo >> 16) * hash_prime + (low_product >> 16)
-		local carry<const> = middle_product >> 16
-		lo = xored_lo * hash_prime
-		hi = hi * hash_prime + carry + (xored_lo << 8)
+	local length<const> = #id
+	local index = 1
+	while index + 3 <= length do
+		local b1<const>, b2<const>, b3<const>, b4<const> = string_lib.byte(id, index, index + 3)
+		local x = lo ~ b1
+		local low = (x & 0xffff) * hash_prime
+		hi = hi * hash_prime + (((x >> 16) * hash_prime + (low >> 16)) >> 16) + (x << 8)
+		lo = x * hash_prime
+		x = lo ~ b2
+		low = (x & 0xffff) * hash_prime
+		hi = hi * hash_prime + (((x >> 16) * hash_prime + (low >> 16)) >> 16) + (x << 8)
+		lo = x * hash_prime
+		x = lo ~ b3
+		low = (x & 0xffff) * hash_prime
+		hi = hi * hash_prime + (((x >> 16) * hash_prime + (low >> 16)) >> 16) + (x << 8)
+		lo = x * hash_prime
+		x = lo ~ b4
+		low = (x & 0xffff) * hash_prime
+		hi = hi * hash_prime + (((x >> 16) * hash_prime + (low >> 16)) >> 16) + (x << 8)
+		lo = x * hash_prime
+		index = index + 4
+	end
+	while index <= length do
+		local x<const> = lo ~ string_lib.byte(id, index)
+		local low<const> = (x & 0xffff) * hash_prime
+		hi = hi * hash_prime + (((x >> 16) * hash_prime + (low >> 16)) >> 16) + (x << 8)
+		lo = x * hash_prime
+		index = index + 1
 	end
 	return lo, hi
 end

@@ -63,7 +63,7 @@ function fixture(t: TestContext, optLevel: 0 | 3, source = ENTRY, extraModules: 
 	input.instance = choices.find(item => item.identity.tag === ValueTag.Integer)!.identity;
 	const projection = new LuaProgramRuntimeProjection(sources, guest);
 	projection.refresh(input);
-	const invoke = (name: string) => { guest.invalidate(); runCompletionClosure(runtime.machine.cpu, asClosure(guest.global(name), guest.cpu.gc), []); projection.refresh(input); };
+	const invoke = (name: string) => { guest.invalidate(); runCompletionClosure(runtime.machine.cpu, asClosure(guest.global(name)), []); projection.refresh(input); };
 	return {runtime, sources, guest, input, projection, choices, invoke, transport};
 }
 

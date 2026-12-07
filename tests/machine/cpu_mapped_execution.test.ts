@@ -47,7 +47,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		writeAD(ramCode, 2, Bc.RET, 0, 2);
 		writeRamFunction(memory, RAM_FUNCTION_ADDRESS, RAM_CODE_ADDRESS, ramCode, { numParams: 1 });
 		runGuestToHalt(cpu, 100);
-		const closures = materializeCpuCompletionValues(cpu).map(value => asClosure(value, cpu.gc));
+		const closures = materializeCpuCompletionValues(cpu).map(value => asClosure(value));
 		assert.equal(cpu.captureClosureBinding(closures[0]).functionAddress, RAM_FUNCTION_ADDRESS);
 		assert.equal(closures[0], closures[1], 'both forms resolve the same static RAM closure');
 

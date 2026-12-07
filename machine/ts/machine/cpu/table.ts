@@ -134,7 +134,14 @@ export class TableRecords {
 		}
 	}
 
-	public static hashCapacity(size: number): number { return size > 0 ? nextPowerOfTwo(size) : 0; }
+	// Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
+	// LuaJIT never creates a one-node hash part (hsize2hbits(1) is one bit, two
+	// nodes), for the parser's TNEW hint and for rehashtab growth alike, so
+	// `{}` then `t.a = ...; t.b = ...` grows 0 -> 2 -> 4 and the second field
+	// never rehashes. A one-node minimum costs a full resize per table that
+	// gets a second hash key. Mirrors TableRecord::hashCapacity (table.cpp);
+	// keep this the only place that rounds a hash size.
+	public static hashCapacity(size: number): number { return size > 0 ? Math.max(2, nextPowerOfTwo(size)) : 0; }
 	public static hashStorageBytes(count: number): number { return count * HASH_NODE_BYTES; }
 	private hashNext(nodes: number, node: number): number {
 		return this.heap.memory.readRamRecordWord(nodes + (node * HASH_NODE_BYTES) + HASH_NODE_LINK) | 0;
@@ -598,22 +605,34 @@ export class TableRecords {
 		if (this.heap.memory.readRamRecordByte(node + HASH_NODE_VALUE_TAG) !== ValueTag.Nil)
 			this.markHashNodeDead(record, node, key);
 	}
-	// Same power-of-two census as lj_tab.c:rehashtab, with key 1 at slot 0.
+	// LuaJIT rehashtab/bestasize (lj_tab.c), ported directly; mirrors
+	// TableRecord::planRehash (table.cpp), which documents the mechanism. A
+	// slot is key - 1 (BLua32 has no unused slot 0). Keys 1 and 2 share band 0;
+	// band b > 0 holds slots [2^b, 2^(b+1)) and gives an array of 2 << b keys,
+	// so the smallest array part holds two elements (0 -> 2 -> 4, never
+	// 0 -> 1 -> 2). Band b is taken when 2*sum > 2^b (more than a quarter of
+	// its slots, not PUC Lua's half): a Value is 8 bytes and a hash node 24,
+	// LuaJIT's TValue/Node ratio. Do not reintroduce a band for key 1 alone or
+	// the half-density test (plans/frame-spike-measurement-20261207.md).
 	private planRehash(record: number, key: Value): void {
 		const plan = this.resizePlan, added = this.getArrayIndex(key);
 		const array = this.arrayCapacity(record), hash = this.hashSize(record);
 		if (!array && !hash) {
-			plan.array = +(added === 0);
-			plan.hashEntries = +(added !== 0);
-			plan.pureArrayGrowth = added === 0;
+			// Only the new key: keys 1 and 2 pass band 0, any other key fails
+			// the density test of its band and takes one hash entry.
+			const inArray = added >= 0 && added < 2;
+			plan.array = inArray ? 2 : 0;
+			plan.hashEntries = inArray ? 0 : 1;
+			plan.pureArrayGrowth = inArray;
 			return;
 		}
 		const ram = this.heap.memory.ramData(), tags = (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + VALUE_TAG_OFFSET;
 		const bins = TableRecords.rehashIntegerCounts;
 		bins.fill(0);
 		let integers = 0;
+		// countarray: band 0 is slots [0, 2), band b is [2^b, 2^(b+1)).
 		for (let start = 0, bin = 0; start < array; ++bin) {
-			const end = Math.min(array, 2 ** bin);
+			const end = Math.min(array, 2 * 2 ** bin);
 			let live = 0;
 			for (let i = start; i < end; ++i) live += +(ram[tags + i * VALUE_BYTES] !== ValueTag.Nil);
 			bins[bin] = live; integers += live;
@@ -622,6 +641,7 @@ export class TableRecords {
 		const arrayLive = integers;
 		let total = arrayLive + 1;
 		const words = this.hashAddress(record) & RAM_RECORD_WORD_MASK;
+		// counthash: integer keys in the hash count toward their array band.
 		for (let i = 0; i < hash; ++i) {
 			const node = words + (i * HASH_NODE_BYTES);
 			if (ram[node + HASH_NODE_VALUE_TAG] === ValueTag.Nil) continue;
@@ -629,13 +649,13 @@ export class TableRecords {
 			if (ram[node + HASH_NODE_KEY_TAG] !== ValueTag.Integer) continue;
 			const slot = (readLE32(ram, node + HASH_NODE_KEY_WORD) | 0) - 1;
 			if (slot < 0) continue;
-			++bins[32 - Math.clz32(slot)]; ++integers;
+			++bins[slot < 2 ? 0 : 31 - Math.clz32(slot)]; ++integers;
 		}
-		if (added >= 0) { ++bins[32 - Math.clz32(added)]; ++integers; }
+		if (added >= 0) { ++bins[added < 2 ? 0 : 31 - Math.clz32(added)]; ++integers; }
+		// bestasize.
 		let size = 0, kept = 0;
-		for (let bin = 0, sum = 0, power = 1; sum < integers && 2 * integers > power; ++bin, power *= 2) {
-			sum += bins[bin];
-			if (2 * sum > power) { size = power; kept = sum; }
+		for (let bin = 0, sum = 0, power = 1; 2 * integers > power && sum !== integers; ++bin, power *= 2) {
+			if (bins[bin] > 0 && 2 * (sum += bins[bin]) > power) { size = 2 * power; kept = sum; }
 		}
 		plan.array = size; plan.hashEntries = total - kept;
 		plan.pureArrayGrowth = size > array && added >= 0 && added < size && kept === arrayLive + 1;

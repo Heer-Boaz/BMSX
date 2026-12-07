@@ -63,7 +63,6 @@ for (const count of [0, 5, 128]) test(`generated word span preserves conversions
 				const active = cpu.rootThread.frameAtDepth(0); active.registers.set(12, value); active.top = 0;
 				const run = runFixtureSchedule(cpu, [grant, charge]);
 				assert.equal(run.result, RunResult.Halted); assert.equal(run.consumed, charge);
-				assert.equal(active.top, 10, 'the counted source range does not extend top');
 				assert.equal(active.registers.getInteger(7), 2, 'clean cached operands survive the bulk write');
 				for (let index = 0; index < count; ++index)
 					assert.equal(memory.readMappedWord(target + index * 4), index === 0 || index === 4 ? expectedWord : index === 1 ? 1 : index + 100);
@@ -220,7 +219,7 @@ for (const blocked of [false, true]) test(`later counted blocks retain earlier c
 		const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);
 		frame.registers.setInteger(7, 99); frame.registers.setInteger(20, 73);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); cpu.runUntilDepth(0, 20);
-		assert.equal(frame.registers.getInteger(7), 99); assert.equal(frame.top, 7);
+		assert.equal(frame.registers.getInteger(7), 99);
 		if (blocked) assert.equal(cpu.instructionBudgetRemaining, 7);
 		else { assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR); assert.equal(memory.readMappedWord(memory.ramBusEnd() - 4), 73); }
 	}

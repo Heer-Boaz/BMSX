@@ -17,6 +17,10 @@
 //    state again.
 //  - Leave the loop after an instruction with REQUEST_SCALAR_EXIT() (a dispatch
 //    row swap), not with a flag that DISPATCH_NEXT would have to test.
+//  - End with DISPATCH_NEXT_CHARGED() only when the body is plain
+//    register/value work that cannot debit the grant again (no builtin,
+//    metamethod, CALL, close, or extra charge on any path that reaches it).
+//    Otherwise DISPATCH_NEXT(). Rule 8 in cpu.cpp explains why.
 
 #define OP_A static_cast<int>(instructionA(word))
 #define OP_B static_cast<int>(instructionB(word))
@@ -38,7 +42,7 @@ DISPATCH_INTERNAL(Refresh) {
 		const u32 pc = CURRENT_PC;
 		if constexpr (!Instrumented) {
 			const u32 previousPc = PREDECESSOR_PC(ip - 1);
-			if (scalarFrame && previousPc != pc) publishScalarFrontier(*scalarFrame, previousPc, pc, registerTop, publishedTop);
+			if (scalarFrame && previousPc != pc) publishScalarFrontier(*scalarFrame, previousPc, pc);
 			scalarFrame = nullptr;
 		}
 		FRAME.writeControl(FrameField::Pc, pc);
@@ -80,7 +84,6 @@ DISPATCH_INTERNAL(HotCall) {
 		const NativeTraceAnchor anchor{&CODE, CURRENT_PC, NativeTraceEvent::Call};
 		if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
 			PUBLISH_UNISSUED_FRONTIER();
-			publishedTop = registerTop;
 			hotNativeRoot(FRAME, anchor);
 			if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_select;
 		}
@@ -97,7 +100,6 @@ DISPATCH_INTERNAL(HotLoop) {
 			? !isNil(nextNumericFor(FRAME.registers, OP_A)) : isTruthy(REG(OP_A)) == (op == u8(Bc::JMPIF)));
 		if (taken) {
 			PUBLISH_UNISSUED_FRONTIER();
-			publishedTop = registerTop;
 			hotNativeRoot(FRAME, anchor);
 		}
 	}
@@ -152,7 +154,7 @@ DISPATCH_INTERNAL(FusedAddShl) {
 
 DISPATCH_LABEL(MOV) {
 	SET_REGISTER_FAST(OP_A, REG(OP_D));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 #define DISPATCH_NUMERIC_MOVE(label, from, to) \
@@ -160,7 +162,7 @@ DISPATCH_LABEL(MOV) {
 		const Value value = REG(OP_D); \
 		if (valueTag(value) != ValueTag::from) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT); \
 		SET_REGISTER_FAST(OP_A, valueFromTag(ValueTag::to, valuePayload(value))); \
-		DISPATCH_NEXT(); \
+		DISPATCH_NEXT_CHARGED(); \
 	}
 
 DISPATCH_NUMERIC_MOVE(MOVFI, Float, Integer)
@@ -170,25 +172,24 @@ DISPATCH_NUMERIC_MOVE(MOVIF, Integer, Float)
 
 DISPATCH_LABEL(LOADK) {
 	SET_REGISTER_FAST(OP_A, KVALUE(OP_D));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(LOADKR) {
 	const u32 constantIndex = wordOperand(REG(OP_D));
 	if (constantIndex >= IMAGE.constPool.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	SET_REGISTER_FAST(OP_A, IMAGE.constPool.get(constantIndex));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(KSMI) {
 	SET_REGISTER_FAST(OP_A, valueInteger(instructionSD(word)));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(KBOOL) {
 	STORE_PRIMITIVE(OP_A, OP_D ? ValueTag::True : ValueTag::False);
-	EXTEND_TOP(OP_A + 1);
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(LOADNIL) {
@@ -196,9 +197,8 @@ DISPATCH_LABEL(LOADNIL) {
 	const int count = static_cast<int>(OP_D);
 	if (count != 0) {
 		FRAME.registers.clear(a, count);
-		EXTEND_TOP(a + count);
 	}
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(TBC) {
@@ -211,7 +211,7 @@ DISPATCH_LABEL(TBC) {
 		registerClosingSlot(FRAME, a, REG(a));
 		DISPATCH_CONTINUE();
 	}
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(ISNEXT) {
@@ -221,36 +221,35 @@ DISPATCH_LABEL(ISNEXT) {
 		STORE_REGISTER(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
 		DISPATCH_JUMP();
 	}
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(ITERN) {
 	const int b = OP_B, c = OP_C;
 	if (stepTableIterator(FRAME.registers, OP_A, b, c)) {
-		EXTEND_TOP(b + c);
 		DISPATCH_SKIP_NEXT();
 	}
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(GETGL) {
 	SET_REGISTER_FAST(OP_A, m_globalBank.readSlot(IMAGE.globalSlot(m_memory, OP_D)));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(GETSGL) {
 	SET_REGISTER_FAST(OP_A, m_systemGlobalBank.readSlot(IMAGE.systemSlot(m_memory, OP_D)));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(SETGL) {
 	m_globalBank.writeSlot(IMAGE.globalSlot(m_memory, OP_D), REG(OP_A));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(SETSGL) {
 	m_systemGlobalBank.writeSlot(IMAGE.systemSlot(m_memory, OP_D), REG(OP_A));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(GETI) {
@@ -454,9 +453,9 @@ DISPATCH_LABEL(NEWT) {
 
 // Arithmetic in its three operand kinds (lj_bc.h ADDVN/ADDNV/ADDVV).
 #define DISPATCH_ARITHMETIC(name, expression) \
-	DISPATCH_LABEL(name##VK) { const Value left = REG(OP_B), right = KVALUE(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); } \
-	DISPATCH_LABEL(name##KV) { const Value left = KVALUE(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); } \
-	DISPATCH_LABEL(name##VV) { const Value left = REG(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); }
+	DISPATCH_LABEL(name##VK) { const Value left = REG(OP_B), right = KVALUE(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT_CHARGED(); } \
+	DISPATCH_LABEL(name##KV) { const Value left = KVALUE(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT_CHARGED(); } \
+	DISPATCH_LABEL(name##VV) { const Value left = REG(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT_CHARGED(); }
 
 DISPATCH_ARITHMETIC(ADD, valueAdd(left, right))
 DISPATCH_ARITHMETIC(SUB, valueSubtract(left, right))
@@ -495,14 +494,13 @@ DISPATCH_LABEL(CONCATN) {
 
 DISPATCH_LABEL(UNM) {
 	SET_REGISTER_FAST(OP_A, valueNegate(REG(OP_D)));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(NOT) {
 	const int a = OP_A;
 	STORE_PRIMITIVE(a, FRAME.registers.tag(OP_D) <= ValueTag::False ? ValueTag::True : ValueTag::False);
-	EXTEND_TOP(a + 1);
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(LEN) {
@@ -514,7 +512,7 @@ DISPATCH_LABEL(LEN) {
 
 DISPATCH_LABEL(BNOT) {
 	SET_REGISTER_FAST(OP_A, valueInteger(static_cast<i32>(~static_cast<u32>(integerOperand(REG(OP_D))))));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 // A comparison skips its successor unless the result is the expected one.
@@ -588,24 +586,24 @@ DISPATCH_LABEL(JMP) {
 
 DISPATCH_LABEL(FORPREP) {
 	if (!prepareNumericFor(FRAME.registers, OP_A, m_stringPool)) { DISPATCH_JUMP(); }
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(FORLOOP) {
 	const int a = OP_A;
 	const auto next = nextNumericFor(FRAME.registers, a);
 	if (!isNil(next)) { STORE_REGISTER(a, next); DISPATCH_JUMP(); }
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(JMPIF) {
 	if (FRAME.registers.tag(OP_A) > ValueTag::False) DISPATCH_JUMP();
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(JMPIFNOT) {
 	if (FRAME.registers.tag(OP_A) <= ValueTag::False) DISPATCH_JUMP();
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(CLOSURE) {
@@ -625,7 +623,7 @@ DISPATCH_LABEL(GETUP) {
 	const u32 closure = FRAME.closureAddress();
 	if (index >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	SET_REGISTER_FAST(OP_A, Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, closure, index)));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(SETUP) {
@@ -633,7 +631,7 @@ DISPATCH_LABEL(SETUP) {
 	const u32 closure = FRAME.closureAddress();
 	if (index >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	Upvalue::store(m_heap, ClosureRecord::captureAddress(m_memory, closure, index), REG(OP_A));
-	DISPATCH_NEXT();
+	DISPATCH_NEXT_CHARGED();
 }
 
 DISPATCH_LABEL(VARARG) {

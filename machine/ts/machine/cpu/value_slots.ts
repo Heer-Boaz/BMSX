@@ -129,7 +129,7 @@ export class ValueSlots implements ValueWriteTarget {
 	public getFloat(index: number): number { return this.floats[this.wordBase + index]; }
 	public getStringId(index: number): StringId { return this.getPayload(index); }
 	public getBuiltinFunctionId(index: number): BuiltinFunctionId { return this.getPayload(index); }
-	public getClosure(index: number, heap: GcHeap): number { return heap.closureRecordAddress(this.getPayload(index))!; }
+	public getClosure(index: number): number { return this.getPayload(index); }
 	public getThread(index: number, heap: GcHeap): number { return heap.threadRecordAddress(this.getPayload(index)); }
 	public isTruthy(index: number): boolean { return this.getTag(index) > ValueTag.False; }
 	public get(index: number): Value { return valueFromTag(this.getTag(index), this.getPayload(index)); }

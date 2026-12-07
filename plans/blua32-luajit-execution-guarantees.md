@@ -872,19 +872,101 @@ was). The per-word numeric feedback scenarios (adaptive/copied/native
 arithmetic profile) were removed with their registrations: that mechanism no
 longer exists. 9/9 scenarios pass in nojit and native builds.
 
-Item 3 finding (registerTop): BMSX's GC already follows LuaJIT
-(`lj_gc.c` `gc_traverse_thread`/`gc_traverse_frames`): it marks the top
-frame up to `base + min(Top, capacity)` and clears every slot above in the
-atomic phase (`gc_heap.cpp` `ThreadTraceStage::Clear`), so marking to frame
-capacity (LuaJIT `framesize`, `curr_topL`) is safe. The per-write maximum
-exists because `FrameField::Top` is also the open-count carrier (LuaJIT
-`MULTRES`) consumed by CALL/RET/SETLIST and compared as published state
-between TS/C++ and native/scalar. Removing it means splitting those roles in
-TS, C++ interpreter, JIT (return gate, dispatch, recording), GC and tests.
+Step 6 (item 1), typed admitted stores: `ValueSpan::setAdmitted` stores
+through `AdmittedWord`/`AdmittedTag` so a register store no longer forces a
+reload of the frame's span pointers. scalar_loop 169,317 → 160,114,
+field_loop 724,609 → 727,688, actor_update_calls 24,327,494 → 24,341,584.
+
+Step 7 (item 3), `FrameField::Top` is MULTRES only. LuaJIT read:
+`lj_gc.c` `gc_traverse_thread` (marks to `th->top`, nils above it in the
+atomic phase) and `gc_traverse_frames` (each Lua frame to `framesize`);
+`lj_snap.c` `lj_snap_restore` "Compute current stack top" (exact
+`frame + snap->nslots` only before `BC_CALLM/CALLMT/RETM/TSETM`, otherwise
+`curr_topL`). LuaJIT never tracks a highest-written slot; MULTRES is a
+register written by open producers and read by open consumers.
+
+Contract now, in every owner: Top is written only by open producers (CALL or
+VARARG requesting all results, RET into such a CALL, open builtin results)
+and read only by open consumers (open-argument CALL, open RET, open
+SETLIST); elsewhere it is unspecified. The GC scans the running frame to
+`base + capacity` and its atomic Clear stage nils everything above, so a slot
+is always live-or-nil (C++ `gc_heap.cpp`, TS `gc_heap.ts`; the old
+`min(Top, capacity)` bound would wipe live registers under the new contract).
+Removed: the interpreter's per-store `registerTop`/`publishedTop` (C++
+`SET_REGISTER_FAST`, TS `executeCode`), `extendTop`/`topAfter` in helpers
+(table, concat, comparison, memory, calls), SETLIST's trailing Top write, the
+native compiler's `NativeFrameTop::written` floor lattice (exit planning,
+`emitLinkedTop`, leave gate, `guardFrameTop`, return gate `max`, dispatch
+widenings, `NativeStringSliceEquality::top`), and the JS tier's per-exit
+`registerTop`/`resetsRegisterTop` and generated `T` local. `extendTopBit` /
+`FRAME_EXTEND_RESULT_TOP` / `CALL_RESULT_EXTEND_TOP` renamed to the implicit
+invocation marker (`implicitBit`, `FRAME_IMPLICIT_RESULT`,
+`CALL_RESULT_IMPLICIT`). Native returns store the receiving extent
+unconditionally (exact for an open request, dead otherwise: cheaper than a
+test). `getFrameRegisterCount` is the window capacity (IDE fault view lists
+the whole window).
+
+| fixture | B | 6 typed stores | 7 MULTRES only |
+|---|---:|---:|---:|
+| scalar_loop | 259,076 | 160,114 | 147,776 (−43.0%) |
+| field_loop | 987,452 | 727,688 | 689,754 (−30.1%) |
+| actor_update_calls | 28,079,273 | 24,341,584 | 23,182,521 (−17.4%) |
+
+Checksums and guest cycles identical to B. MOV is 16 handler + 8 dispatch
+host instructions (was 30 in total); left in the handler: the grant
+read-modify-write and its reload after the `u8` tag store.
+
+Tests rewritten to the contract: extent assertions removed; open requests
+assert MULTRES; parity compares the whole window, not `[base, base+Top)`.
+Fixtures that relied on extent semantics were malformed Lua bytecode and
+were fixed rather than accommodated: open RET/CALL without an open producer
+(`cpu_compiled_calls`, `cpu_value_placement_cycles`), dropping a GC root by
+lowering Top (`cpu_gc_work` now nils the register), and `gx_gte_test`
+restoring CPU state without RAM (it passed only because the exception
+vector's open RET copied ten registers back into the interrupted frame).
+Ran: nojit 82/82 and native 76/76 fresh CTest, `npm run test:runtime-replay`
+PASS, TS: 29 Top-touching machine files 444 pass/0 fail (6 skipped), 13 further
+`cpu_*`/`compiled*`/`heap*` files 50/50, `cpu_value_placement_cycles` and
+`cpu_string_method_trace` pass;
+`affine_visuals` "large image catalog" fails identically without this change.
+`native_ir_test.cpp` (unmigrated) was moved to `NativeFrameTop::exact()`.
 
 Stack writes: field_loop 145,317 → 89,972. The dispatch tail is now
 `mov; ldr r3,[sb],#4; str (word spill); uxtb; ldr (table from stack); ldr;
 orr; bx` (8, of which 2 are spill traffic and 1 a register shuffle).
+
+### Step 8: test the charged grant, not the member
+
+The `u32` payload store of `AdmittedWord` shares `int`'s alias set, so the
+DISPATCH_NEXT test after a register store reloaded `instructionBudgetRemaining`.
+`DISPATCH_CHARGE` now also leaves the charged value in a loop-local `charged`
+(dead outside one handler, so a scratch register, unlike the rejected
+loop-local grant), and `DISPATCH_NEXT_CHARGED()` tests it. Only handlers whose
+body cannot debit the grant again use it (26: moves, constants, globals,
+upvalues, arithmetic, NOT/BNOT/UNM, conditional jumps, numeric FOR, ISNEXT,
+ITERN's fall-through, TBC's nil path); anything that can reach a builtin,
+metamethod, CALL, close or an extra charge keeps DISPATCH_NEXT, so a further
+debit still stops the run before the next issue. Rule 8 in the runLoop comment.
+
+| fixture | B | 7 MULTRES only | 8 charged grant |
+|---|---:|---:|---:|
+| scalar_loop | 259,076 | 147,776 | 143,163 (−44.7%) |
+| field_loop | 987,452 | 689,754 | 682,069 (−30.9%) |
+| actor_update_calls | 28,079,273 | 23,182,521 | 23,136,295 (−17.6%) |
+
+MOV: 14 handler instructions plus the branch, no grant reload.
+
+Rejected (measured): dropping the `word` local so handlers re-read `ip[-1]`.
+GCC then spilled `ip` (fetch = stack load + post-indexed load + stack store;
+every handler a stack load of `ip` before `ip[-1]`): scalar_loop 153,924,
+field_loop 709,214, actor_update_calls 23,516,943. Documented in the runLoop
+comment. The remaining tail cost (`word` spill, row pointer from the stack,
+Thumb bit `orr`) is register pressure on Thumb-2's eight callee-saved
+registers, not a dispatch-structure issue.
+
+Step 8 tests run: nojit 81/81 and native 76/76 freshly linked CTest,
+`npm run test:runtime-replay` PASS (C++-only change; TS untouched).
+
 
 Remaining per-handler overhead in a MOV (≈30 host instructions; LuaJIT ≈8):
 - grant: load/subtract/store of `instructionBudgetRemaining`, then reload and

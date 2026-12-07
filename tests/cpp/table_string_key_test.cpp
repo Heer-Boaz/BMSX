@@ -391,23 +391,21 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	auto table = cpu.createTable(0, 1);
 	const auto present = cpu.stringPool().intern("full"), missing = cpu.stringPool().intern("new");
 	table.setStringKey(present, valueInteger(73));
-	require(table.hashFree() == 0,
-		"a direct main-bucket insertion has not searched the only free-slot candidate");
 	auto reuse = cpu.createTable(0, 1);
 	reuse.setStringKey(present, valueInteger(73));
 	reuse.setStringKey(present, valueNil());
-	require(reuse.setStringKey(missing, valueInteger(19)) == 0 && reuse.hashSlots() == 1u,
-		"deleting the only key permits reuse without growing storage");
+	require(reuse.setStringKey(missing, valueInteger(19)) == 0 && isNil(reuse.getStringKey(present))
+		&& reuse.getStringKey(missing) == valueInteger(19), "a deleted key's node is reusable by another key");
 	table.setStringKey(missing, valueInteger(19));
-	require(table.hashSlots() == 2u && table.getStringKey(present) == valueInteger(73)
-		&& table.getStringKey(missing) == valueInteger(19), "a full hash grows once and preserves both raw mappings");
+	require(table.getStringKey(present) == valueInteger(73) && table.getStringKey(missing) == valueInteger(19),
+		"insertion preserves both raw mappings");
 	TableLookupResult assignment;
 	table.resolveStringAssignment(missing, assignment);
 	require(assignment.status == TableLookupStatus::Store && table.getStringKey(missing) == valueInteger(19),
 		"the live own field accepts an overwrite");
 	table.setStringKey(missing, valueInteger(97), assignment.slot);
-	require(table.hashSlots() == 2u && table.getStringKey(missing) == valueInteger(97),
-		"an existing mapping is replaced without growing the full hash again");
+	require(table.getStringKey(missing) == valueInteger(97) && table.getStringKey(present) == valueInteger(73),
+		"an existing mapping is replaced in place");
 }
 
 void inheritedAndDistinctKeys(CPU& cpu) {

@@ -223,7 +223,7 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 	if (tail && block.nativeSuccessor) block.deadAfter = tail->deadAfter;
 }
 
-void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::span<const NativeImageConstant> constants, bool recorded) {
+void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const NativeImageConstant> constants, bool recorded) {
 	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
@@ -247,8 +247,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
 		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
-		if (table && table->mode == NativeTableMode::ReadMethod)
-			state.top = state.top.written(instruction.slots.writes.end() - base);
 		const auto [slow, operands] = std::visit(NativeCheckedExit{block, row, constants}, instruction.operation);
 		if (slow == NativeBlockExit::ReadField && recorded && (table->hash.count || table->prototype)) {
 			// HREFK/HLOAD guards have not performed a Lua lookup. Resume at
@@ -289,7 +287,8 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 				appendExit(scalarReplay(before), instruction.replay);
 				appendExit(scalarReplay(before), instruction.slow).hot = true;
 				state.currentPc = state.nextPc - u32(slice->compareWords) * INSTRUCTION_BYTES;
-				state.top = NativeFrameTop::placed(slice->top);
+				// The fused string.sub CALL requests a fixed result: MULTRES
+				// (state.top) is unchanged, exactly as in the interpreter.
 			} else if (strategy && (*strategy == NativeComparisonStrategy::Kernel || (cmp->operation != OpCode::EQ
 				&& (*strategy == NativeComparisonStrategy::LeftInteger || *strategy == NativeComparisonStrategy::RightInteger))))
 				appendExit(scalarReplay(before), instruction.replay);
@@ -300,15 +299,14 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		}
 		// A completed memory transfer pays for its words. Register writes have no slot tariff.
 		if (memory) state.cycles += memory->wordCount;
+		// An open VARARG is a MULTRES producer; its datapath stores the
+		// dynamic count in registerTop (CPU::placeNativeVarargs).
 		if (const auto* vararg = std::get_if<NativeVararg>(&instruction.operation); vararg && vararg->requested < 0)
-			state.top = {}; // The datapath supplies the exact dynamic top.
-		const auto& writes = instruction.slots.writes;
-		// A terminal semantic operation owns its result placement.
-		const bool placesResults = &instruction != &block.instructions.back() || block.terminal.exit == NativeBlockExit::Continue;
-		if (placesResults && !(move && move->capture && move->capture->store)
-			&& !std::holds_alternative<NativeInlineReturn>(instruction.operation) && writes.count != 0 && !writes.open
-			&& !std::holds_alternative<NativeTableIterator>(instruction.operation) && !std::holds_alternative<NativeIsNext>(instruction.operation))
-			state.top = state.top.written(writes.end() - base);
+			state.top = {};
+		// Every other completed write leaves MULTRES alone. Do NOT raise
+		// state.top to the written extent here (see NativeFrameTop): the GC
+		// scans to the frame capacity, and LuaJIT's recorder likewise never
+		// tracks a highest-written slot.
 	}
 
 	const auto& final = block.instructions.back().operation;
@@ -318,7 +316,10 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 			auto& completed = appendExit(state, block.completedCall);
 			completed.exit = NativeBlockExit::CompletedCall;
 			completed.cycles = 0;
-			completed.top = call.requested < 0 ? NativeFrameTop{} : NativeFrameTop::placed(call.callee - base + call.requested);
+			// An open request makes the builtin a MULTRES producer: its
+			// datapath (builtin_call.cpp) stores the count in registerTop.
+			// A fixed request leaves the inherited MULTRES (state.top).
+			if (call.requested < 0) completed.top = {};
 		} else {
 			block.successors[0] = m_blocks.size();
 		}
@@ -348,7 +349,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		// A guard miss executes the untouched generic iterator path at the
 		// following PC. A matching cursor places all results, even at end.
 		auto& taken = appendExit(state, block.taken);
-		taken.top = taken.top.written(iterator->first + iterator->count - base);
 		taken.nextPc += u32{iterator->skipWidth} * INSTRUCTION_BYTES;
 	}
 	for (auto& site : std::span(m_sideExits).subspan(block.firstSideExit, block.sideExitCount)) site.frame = block.frame;

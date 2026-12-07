@@ -38,7 +38,7 @@ test('PLUS history retains accepted operands separately from later writable inpu
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
 	const invoke = (name: string) => {
 		const start = runtime.machine.scheduler.nowCycles;
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!), cpu.gc), []);
+		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!)), []);
 		assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
 		runtime.machine.scheduler.advanceTo(start + BUDGET - cpu.instructionBudgetRemaining);
 	};

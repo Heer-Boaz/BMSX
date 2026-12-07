@@ -28,7 +28,7 @@ for (const [description, fixture, expected] of [
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		runGuestToHalt(cpu, 100000);
-		const entry = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+		const entry = asClosure(materializeCpuCompletionValues(cpu)[0]);
 		for (let n = 0; n < 8; ++n) {
 			runCompletionClosure(cpu, entry, []);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(expected)]);
@@ -53,7 +53,7 @@ end`;
 		for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, mode);
 			runGuestToHalt(cpu, 100000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+			const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 			runCompletionClosure(cpu, closure, [valueInteger(7)]);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(8220)]);
 		}
@@ -93,7 +93,6 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(js.getSystemGlobalByKey(js.stringPool.find('copied')!), frame.registers.get(12));
 		assert.equal(js.getGlobalByKey(js.stringPool.find('copied')!), valueInteger(73));
-		assert.equal(frame.top, 3, 'global stores do not extend top to the source register');
 	}
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.frameAtDepth(0).registers;
@@ -200,7 +199,6 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 			assert.equal(active.registers.get(3), expected[index]);
 			assert.equal(active.registers.getTag(8), ValueTag.Nil);
 			assert.equal(active.registers.getTag(9), ValueTag.Nil);
-			assert.equal(active.top, 10, 'zero-count nil fill does not extend top');
 		}
 	}
 });
@@ -227,7 +225,6 @@ test('a hot LOADKR fault publishes its prefix before trapping without writing th
 		assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(frame.registers.get(10), valueInteger(73));
-		assert.equal(frame.top, 8, 'the trapping load did not extend top');
 	}
 });
 
@@ -329,7 +326,7 @@ test('two descriptors for one local share assignments after the defining frame r
 		runGuestToHalt(cpu, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.RET]);
 		if (pressure) assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 		const [child] = materializeCpuCompletionValues(cpu);
-		runCompletionClosure(cpu, asClosure(child, cpu.gc), []);
+		runCompletionClosure(cpu, asClosure(child), []);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(47)]);
 	}
 });
@@ -361,7 +358,7 @@ test('a compiled callee sees writes to a captured slot overlapping its argument 
 			if (i) cpu.beginCompletionCall(closure);
 			runGuestToHalt(cpu, 1000);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(22)]);
-			const borrowed = asClosure(cpu.getGlobalByKey(key), cpu.gc);
+			const borrowed = asClosure(cpu.getGlobalByKey(key));
 			assert.equal(cpu.readClosureUpvalue(borrowed, 0), valueInteger(41), "returning the borrower does not close the caller's variable");
 		}
 		if (backend === CpuExecutionBackend.JavaScript) {
@@ -386,7 +383,7 @@ function get_captured() return captured[1], captured end
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu, memory } = createTestSystemCpu(image, backend), { gc } = cpu;
 		runGuestToHalt(cpu, 1000);
-		const setter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('set_captured')!), gc);
+		const setter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('set_captured')!));
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i)
 			runCompletionClosure(cpu, setter, [valueNil(), valueNil()], 1000);
 
@@ -399,7 +396,7 @@ function get_captured() return captured[1], captured end
 		assert.equal(gc.isAlive(child), false);
 		runCompletionClosure(cpu, setter, [valueTable(first), valueTable(child)], 1000);
 		gc.collect();
-		const getter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('get_captured')!), gc);
+		const getter = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('get_captured')!));
 		runCompletionClosure(cpu, getter, [], 1000);
 		const [marker, kept] = materializeCpuCompletionValues(cpu);
 		assert.equal(marker, valueInteger(73));

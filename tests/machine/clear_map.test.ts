@@ -23,7 +23,7 @@ function probe.clear() clear(map) end
 		runGuestToHalt(cpu, 10_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		const map = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
-		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!), cpu.gc);
+		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!));
 		const next = cpu.gc.tables.nextStoredEntry;
 		let starts = 0, steps = 0;
 		// A destructive clear must advance one physical traversal. Restarting
@@ -61,8 +61,8 @@ function probe.clear() clear(map) end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), cpu.gc);
-		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!), cpu.gc);
+		const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!));
+		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!));
 		// One integer repartition may move map keys into its array part once;
 		// while the map keeps its shape, historical keys must not grow storage.
 		const mapRecord = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
@@ -98,7 +98,7 @@ kernel = function(count)
 end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!), cpu.gc);
+		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
 		const profile = profileWarmGuestKernel(cpu, kernel, 128);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

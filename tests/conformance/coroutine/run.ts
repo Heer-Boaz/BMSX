@@ -54,7 +54,7 @@ try {
 			runGuestToHalt(cpu, 100_000);
 			assert.ok(cpu.isHaltedUntilIrq());
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!), cpu.gc));
+			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!)));
 			runGuestToHalt(cpu, 100_000, depth);
 			assert.equal(cpu.activeThread, cpu.rootThread);
 			assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.find('entered')!)), ValueTag.True);

@@ -171,19 +171,16 @@ NativeBlockGate::NativeBlockGate() {
 		SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, cycles));
 	auto* leave = sljit_emit_label(compiler);
 	NativeBlockAbi::loadState(compiler, state);
+	// MULTRES at this exit (NativeFrameTop): a negative word is a placed
+	// value ~n and is stored; zero means registerTop already holds it. No
+	// extent comparison: Top is not a register extent any more.
 	sljit_emit_op1(compiler, SLJIT_MOV_S32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), offsetof(NativeBlockExitSite, top));
-	auto* floor = sljit_emit_cmp(compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
+	auto* unchanged = sljit_emit_cmp(compiler, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
 	sljit_emit_op2(compiler, SLJIT_XOR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, -1);
-	auto* placed = sljit_emit_jump(compiler, SLJIT_JUMP);
-	sljit_set_label(floor, sljit_emit_label(compiler));
-	auto* unchanged = sljit_emit_cmp(compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0);
-	auto* retained = sljit_emit_cmp(compiler, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R1, 0,
-		SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop));
-	sljit_set_label(placed, sljit_emit_label(compiler));
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R1, 0);
+	// materializeInline resolves registerTop itself and enters here.
 	auto* deliver = sljit_emit_label(compiler);
 	sljit_set_label(unchanged, deliver);
-	sljit_set_label(retained, deliver);
 	sljit_emit_op1(compiler, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, remainingCycles), NativeBlockAbi::credit, 0);
 	sljit_emit_ijump(compiler, SLJIT_JUMP, SLJIT_MEM1(state), offsetof(NativeBlockRunState, exitCode));
 

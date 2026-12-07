@@ -499,8 +499,8 @@ void exactCallVarargSweep() {
 				"each independent funding schedule completes the same finite work with exact total charges");
 			const auto& frame = *cpu.rootThread()->frameAtDepth(0);
 			require(cpu.activeThread()->frameDepth() == 1 && cpu.readFramePc(0) == machine->rom.textAddress + 5u * INSTRUCTION_BYTES
-				&& frame.readWindow(FrameField::Top) == 1 && frame.registers.get(0) == valueInteger(1),
-				"CALL, open VARARG and RET publish the requested result and reset the live extent");
+				&& frame.registers.get(0) == valueInteger(1),
+				"CALL, open VARARG and RET publish the requested result");
 		}
 	}
 }

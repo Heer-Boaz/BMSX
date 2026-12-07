@@ -300,7 +300,7 @@ int main(int argc, char** argv) {
 		// Keep the returned closure reachable across completion-latch replacement.
 		// This host root is outside the measurement and never read by the fixture.
 		cpu.setGlobalByKey(cpu.stringPool().intern("__bmsx_compare_benchmark"), benchmark);
-		const u32 closure = asClosure(benchmark, cpu.gcHeap());
+		const u32 closure = asClosure(benchmark);
 		const auto binding = cpu.readClosureBinding(closure);
 		std::vector<i64> warmupCycles(static_cast<size_t>(warmups));
 		Value expected = valueNil();

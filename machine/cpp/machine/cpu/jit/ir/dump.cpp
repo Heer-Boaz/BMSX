@@ -243,7 +243,8 @@ struct OperationPlan {
 
 void writeExit(std::ostream& out, const NativeIrExit& exit) {
 	out << " kind=" << unsigned(exit.exit) << " pc=" << exit.currentPc
-		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " top=" << (exit.top.exact() ? "exact:" : "") << exit.top.extent();
+		<< " last-word=" << exit.lastPc << " next=" << exit.nextPc << " charge=" << exit.cycles << " multres=";
+	if (exit.top.exact()) out << exit.top.value(); else out << "inherited";
 	if (exit.exit == NativeBlockExit::ScalarBoundary && exit.operands.replay.arithmetic) {
 		const auto [left, right] = *exit.operands.replay.arithmetic;
 		out << " assumed=" << unsigned(left) << ',' << unsigned(right);
@@ -267,8 +268,8 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 			out << " checked-stack=" << block.checkedStack.slots << " checked-depth=" << block.checkedStack.depth;
 		out << '\n';
 		if (block.grantPrefix || block.entryTop.operand || block.groupEdge) {
-			out << "  grant-prefix=" << block.grantPrefix << " entry-top=" << (block.entryTop.exact() ? "exact:" : "floor:")
-				<< block.entryTop.extent();
+			out << "  grant-prefix=" << block.grantPrefix << " entry-multres=";
+			if (block.entryTop.exact()) out << block.entryTop.value(); else out << "inherited";
 			if (block.groupEdge) out << " carry=b" << block.successors[*block.groupEdge];
 			out << '\n';
 		}

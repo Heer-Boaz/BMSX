@@ -192,6 +192,18 @@ return {
 
 			-- Sequence mutation, holes and comparator failure identity.
 			do
+				-- table.create only reserves storage: the table is empty and
+				-- behaves like {} for every later store.
+				local made<const> = table.create(4, 2)
+				assert(next(made) == nil and #made == 0)
+				for index = 1, 6 do made[index] = index * 10 end
+				made.name, made.other, made.third = 'n', 'o', 't'
+				assert(#made == 6 and made[6] == 60 and made.name == 'n' and made.third == 't')
+				local sequence_only<const> = table.create(3)
+				sequence_only[1], sequence_only[2], sequence_only[3] = 'a', 'b', 'c'
+				assert(#sequence_only == 3 and next(table.create(0)) == nil and next(table.create(0, nil)) == nil)
+				assert(not pcall(table.create, -1) and not pcall(table.create, 2, -1) and not pcall(table.create, 'x'))
+				assert(not pcall(table.create, 0x7fffffff))
 				local packed<const> = table.pack('a', nil, 3, nil)
 				assert(packed.n == 4 and select('#', table.unpack(packed, 1, packed.n)) == 4)
 				assert(not pcall(table.concat, packed, '-', 1, packed.n), 'nil is not a concatenable element')

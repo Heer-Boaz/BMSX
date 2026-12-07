@@ -73,7 +73,7 @@ function bind_large(count)
 end
 `, { modules: [...modules, { path: evaluation.path, source: instrumented }] });
 	runGuestToHalt(cpu, 35_000_000);
-	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!), cpu.gc);
+	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
 	const small = profileWarmGuestKernel(cpu, closure('bind_small'), 64);
 	const large = profileWarmGuestKernel(cpu, closure('bind_large'), 64);
 	assert.equal(cpu.getGlobalByKey(cpu.stringPool.find('input_admissions')!), valueInteger(2));
@@ -99,7 +99,7 @@ function sample_keys()
 end
 `, { modules });
 	runGuestToHalt(cpu, 20_000_000);
-	const sample = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('sample_keys')!), cpu.gc);
+	const sample = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('sample_keys')!));
 	const press = (mask: number, first: boolean, second: boolean) => {
 		cpu.memory.writeIoU32(IO_INP_KEYS, mask);
 		runCompletionClosure(cpu, sample, []);
@@ -109,7 +109,7 @@ end
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(false), valueBool(false)]);
 	};
 	press(1 << 4, false, false); press(1 << 5, false, false);
-	runCompletionClosure(cpu, asClosure(cpu.getGlobalByKey(cpu.stringPool.find('reset_first')!), cpu.gc), []);
+	runCompletionClosure(cpu, asClosure(cpu.getGlobalByKey(cpu.stringPool.find('reset_first')!)), []);
 	press(1 << 4, false, false); press(1 << 5, false, true);
 	press(1 << 4, false, false); press(1 << 5, true, true);
 });

@@ -44,9 +44,10 @@ export const enum BuiltinFunctionId {
 	Metafield = 42,
 	TableJoin = 43,
 	StringReplacement = 44,
+	TableCreate = 45,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 45;
+export const BUILTIN_FUNCTION_COUNT = 46;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	2, 2, 1, 1, 1, 1, 1, 1, // GetMetatable .. Type
@@ -54,7 +55,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	4, 4, 4, 4, 1, 1, 1, 1, // CoroutineStatus .. GetFrameRegister
 	1, 1, 1, 1, 1, 2, 2, 2, // SetFrameRegister .. TableCopy
 	2, 1, 4, 16 * 4, 1, 1, 1, 1, // StringFromBytes .. ScalarLiteral (RandomSeed warms up sixteen rounds)
-	4, 2, 2, 2, 1, // ParseNumber, TablePack, Metafield, TableJoin, StringReplacement
+	4, 2, 2, 2, 1, 2, // ParseNumber, TablePack, Metafield, TableJoin, StringReplacement, TableCreate
 ]);
 
 export interface LuaBootPrimitive {
@@ -96,6 +97,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_string_sub', id: BuiltinFunctionId.StringSub },
 	{ name: '__bmsx_table_copy', id: BuiltinFunctionId.TableCopy },
 	{ name: '__bmsx_table_pack', id: BuiltinFunctionId.TablePack },
+	{ name: '__bmsx_table_create', id: BuiltinFunctionId.TableCreate },
 	{ name: '__bmsx_table_join', id: BuiltinFunctionId.TableJoin },
 	{ name: '__bmsx_string_replacement', id: BuiltinFunctionId.StringReplacement },
 	{ name: '__bmsx_string_from_bytes', id: BuiltinFunctionId.StringFromBytes },

@@ -34,7 +34,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
   const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
   cpu.installBootPrimitives();
   runGuestToHalt(cpu, 1_000_000);
-  const closure = v.asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+  const closure = v.asClosure(materializeCpuCompletionValues(cpu)[0]);
   const call = (...args: v.Value[]) => {
    runCompletionClosure(cpu, closure, args);
    return materializeCpuCompletionValues(cpu);

@@ -27,7 +27,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		assert.equal(cpu.runUntilDepth(0,1_000_000),RunResult.Halted);
 		const roots = v.valuePayload(materializeCpuCompletionValues(cpu)[0]);
 		const fsm = v.valuePayload(cpu.gc.tables.getInteger(roots, 1)), effects = v.valuePayload(cpu.gc.tables.getInteger(roots, 2));
-		const fsmRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 6),cpu.gc), effectRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 7),cpu.gc);
+		const fsmRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 6)), effectRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 7));
 		for (const start of [0x7ffffffd,0xfffffffd]) {
 			for (const channel of [fsm,effects]) cpu.gc.tables.setInteger(channel, 4,v.valueInteger(start));
 			const transitions: unknown[][] = [], facts: unknown[][] = [];

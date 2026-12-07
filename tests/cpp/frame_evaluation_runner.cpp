@@ -41,7 +41,7 @@ void restoreSuspended(Runtime& runtime, bool inspectFrame) {
 	}
 	if (valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("fixture_inject_completion"))) != ValueTag::True) return;
 	const auto argument = valueInteger(depth - 1);
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("stopped_probe")), cpu.gcHeap()), {&argument, 1});
+	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("stopped_probe"))), {&argument, 1});
 	require(cpu.runUntilDepth(depth, 1000000) == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0,
 		"the named completion call must finish without a fault");
 	const auto values = runtime.readCompletionValues();

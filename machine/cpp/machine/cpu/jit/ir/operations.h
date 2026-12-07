@@ -417,7 +417,7 @@ struct NativeTaggedEquality {
 // A recorded SNEW(STRREF(text, index), 1) consumed only by equality.
 // The load is read-only. Source geometry and tariffs belong to NativeInstruction.
 struct NativeStringSliceEquality {
-	u16 callee, required, top;
+	u16 callee, required;
 	u8 byte, compareWords, precedingCycles;
 	StringBacking backing;
 };

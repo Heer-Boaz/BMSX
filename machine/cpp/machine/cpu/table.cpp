@@ -83,9 +83,19 @@ u32 TableRecord::storageBytes(size_t arraySize, size_t hashSize) {
 }
 
 
+// Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
+// LuaJIT never creates a one-node hash part: hsize2hbits(1) is one bit, two
+// nodes. That holds for every producer, the parser's TNEW hint as well as
+// rehashtab's growth (lj_tab.c), so `{}` followed by `t.a = ...; t.b = ...`
+// grows 0 -> 2 -> 4 -> 8 and the second field never rehashes. A one-node
+// minimum would add a full resize (allocate, rebuild, free) to every table
+// that gets a second hash key, which is what a constructor-then-fill object
+// does (measured: one resize per created table in the Pietious boot burst).
+// NEWT hints, rehash growth, JIT allocations and fixed-key records all take
+// their size from here; keep it the only place that rounds a hash size.
 size_t TableRecord::hashCapacity(int hashSize) {
 	return hashSize > 0
-		? nextPowerOfTwo(static_cast<size_t>(hashSize))
+		? std::max<size_t>(2u, nextPowerOfTwo(static_cast<size_t>(hashSize)))
 		: 0;
 }
 
@@ -111,18 +121,40 @@ int TableRecord::HashStorage<BulkWrite>::findFreeIndex(int first) const {
 	return -1;
 }
 
-// LuaJIT rehashtab: count the population in power-of-two bands only when
-// insertion runs out of nodes. BLua32's first array slot is key 1, not 0.
+// LuaJIT rehashtab (lj_tab.c): count the population in power-of-two bands
+// only when insertion runs out of nodes, then pick the array size with
+// bestasize. This is a direct port; BLua32's first array slot is key 1, so a
+// slot here is key - 1 and LuaJIT's unused slot 0 has no counterpart.
+//
+// Bands (countint/countarray): keys 1 and 2 share band 0, and band b > 0
+// holds keys (2^b, 2^(b+1)], i.e. slots [2^b, 2^(b+1)). Band b's array size
+// is 2 << b keys (LuaJIT sz = (2u<<b)+1 including slot 0). So the smallest
+// array part holds two elements and an append-built list grows 0 -> 2 -> 4,
+// never 0 -> 1 -> 2: `t[#t+1] = x` rehashes once less per list.
+//
+// Density (bestasize): band b is taken when 2*sum > 2^b, more than a quarter
+// of its 2^(b+1) slots, not PUC Lua's half. An array slot is one Value
+// (8 bytes) and a hash node three (24 bytes, TableNode), the same 1:3 ratio
+// as LuaJIT's TValue/Node, so the sparser array is also the smaller table.
+//
+// Do not reintroduce a band for key 1 alone or the half-density test: both
+// were measured to add a resize to most appended lists (Pietious boot burst,
+// plans/frame-spike-measurement-20261207.md).
 TableRecord::ResizePlan TableRecord::planRehash(Value key) const {
 	const u32 array = arrayCapacity(), hash = hashSlots(), added = valueIsInteger(key) ? arraySlot(asInteger(key)) : NO_ARRAY_SLOT;
+	// An empty table: the census below would count only the new key. Keys 1
+	// and 2 (band 0, 2*1 > 2^0) give a two-element array; any other key
+	// fails the density test of its band and takes one hash entry.
 	if (!array && !hash)
-		return {added == 0 ? 1u : 0u, added != 0 ? 1u : 0u, added == 0};
+		return added < 2u ? ResizePlan{2u, 0u, true} : ResizePlan{0u, 1u, false};
 
+	const auto band = [](u32 slot) { return slot < 2u ? 0u : static_cast<u32>(std::bit_width(slot)) - 1u; };
 	std::array<u32, 32> bins{};
 	u32 integers = 0;
 	const auto elements = values(array);
+	// countarray: band 0 is slots [0, 2), band b is [2^b, 2^(b+1)).
 	for (u32 start = 0, bin = 0; start < array; ++bin) {
-		const u32 end = std::min(array, 1u << bin);
+		const u32 end = std::min(array, 2u << bin);
 		for (u32 i = start; i < end; ++i) bins[bin] += !isNil(elements[i]);
 		integers += bins[bin];
 		start = end;
@@ -130,19 +162,20 @@ TableRecord::ResizePlan TableRecord::planRehash(Value key) const {
 	const u32 arrayLive = integers;
 	u32 total = arrayLive + 1u;
 	const auto nodes = hashBody(hash).nodes;
+	// counthash: integer keys in the hash count toward their array band.
 	for (u32 i = 0; i < hash; ++i) {
 		if (valueTag(nodes[i].value) == ValueTag::Nil) continue;
 		++total;
 		if (valueTag(nodes[i].key) != ValueTag::Integer) continue;
 		const u32 slot = arraySlot(static_cast<i32>(valuePayload(nodes[i].key)));
 		if (slot == NO_ARRAY_SLOT) continue;
-		++bins[std::bit_width(slot)]; ++integers;
+		++bins[band(slot)]; ++integers;
 	}
-	if (added != NO_ARRAY_SLOT) { ++bins[std::bit_width(added)]; ++integers; }
+	if (added != NO_ARRAY_SLOT) { ++bins[band(added)]; ++integers; }
+	// bestasize.
 	u32 size = 0, kept = 0;
-	for (u32 bin = 0, sum = 0; sum < integers && integers > (1u << bin) / 2u; ++bin) {
-		sum += bins[bin];
-		if (sum > (1u << bin) / 2u) { size = 1u << bin; kept = sum; }
+	for (u32 bin = 0, sum = 0; 2u * integers > (1u << bin) && sum != integers; ++bin) {
+		if (bins[bin] > 0u && 2u * (sum += bins[bin]) > (1u << bin)) { size = 2u << bin; kept = sum; }
 	}
 	// A pure array growth can retain its hash under guest RAM pressure.
 	return {size, total - kept, size > array && added < size && kept == arrayLive + 1u};

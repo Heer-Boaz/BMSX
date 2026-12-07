@@ -102,7 +102,7 @@ return true`;
 	const history = new RuntimeGteHistory(f.host.runtime, f.sources, 2);
 	const source = new GteDebuggerInput(history), receiver = new GteDebuggerInput(history);
 	afterTest(t, () => history.dispose());
-	const issueFunction = asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.find('issue')!), f.cpu.gc);
+	const issueFunction = asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.find('issue')!));
 	const issue = (word: number) => {
 		f.cpu.beginCompletionCall(issueFunction, [valueInteger(word)]);
 		assert.equal(f.host.runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
@@ -138,7 +138,7 @@ return true`;
 
 test('Events move retains actual selected evidence and reading position in a fresh pane until history clears', t => {
 	const f = inspectorWorkbench(t, compileEventHistoryFixture()), history = f.editor.events;
-	const emit = asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.find('emit_for_viewer')!), f.cpu.gc);
+	const emit = asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.find('emit_for_viewer')!));
 	f.cpu.beginCompletionCall(emit, [valueInteger(80)]); runGuestToHalt(f.cpu, 10_000_000);
 	const source = new EventViewerInput(history), receiver = new EventViewerInput(history);
 	f.firstGroup.openEditor(source); f.secondGroup.openEditor(receiver); f.firstGroup.activate(source.id); f.update();

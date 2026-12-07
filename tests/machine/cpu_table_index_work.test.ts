@@ -278,8 +278,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(charged, consumed, `${op}/${kind}/${depth}/${grant}: complete semantic debt`);
 				assert.ok(consumed >= grant && (completed > 0) === (grant > 0));
 				assert.equal(frame.pc, base + starts[completed === 4 ? 0 : completed] * INSTRUCTION_BYTES);
-				const top = completed >= 3 ? 9 : completed === 2 && op === OpCode.SELF ? 8 : completed !== 0 ? 7 : 2;
-				assert.equal(frame.top, top, 'the exhausted grant publishes only results written by admitted instructions');
 				if (completed === 2) {
 					const readPc = base + starts[1] * INSTRUCTION_BYTES;
 					assert.equal(cpu.readCurrentInstructionPc(), readPc);

@@ -76,12 +76,12 @@ probe = {
 	test(`Omitted spawn options have the same guest allocation cost as reused explicit input (O${optLevel})`, () => {
 		const cpu = rom.run(omittedCase);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const omitted = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('omitted')!), cpu.gc);
+		const omitted = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('omitted')!));
 		const state = captureCpuCheckpoint(cpu);
 		const implicitProfile = profileWarmGuestKernel(cpu, omitted, 32);
 		restoreCpuCheckpoint(cpu, state);
 		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const explicit = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('explicit')!), cpu.gc);
+		const explicit = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('explicit')!));
 		const explicitProfile = profileWarmGuestKernel(cpu, explicit, 32);
 		// Fixed identity and immediate retirement isolate input admission from
 		// ID-string growth; the control reuses one real caller-owned input.
@@ -118,12 +118,12 @@ probe = {
 	test(`Construction hooks do not allocate an owner-forwarding context (O${optLevel})`, () => {
 		const cpu = rom.run(hooksCase);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const plain = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('plain')!), cpu.gc);
+		const plain = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('plain')!));
 		const state = captureCpuCheckpoint(cpu);
 		const plainProfile = profileWarmGuestKernel(cpu, plain, 32);
 		restoreCpuCheckpoint(cpu, state);
 		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const hooks = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('hooks')!), cpu.gc);
+		const hooks = asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('hooks')!));
 		const hookProfile = profileWarmGuestKernel(cpu, hooks, 32);
 		assert.equal(hookProfile.reservations, plainProfile.reservations);
 		assert.equal(hookProfile.reservedBytes, plainProfile.reservedBytes);
@@ -160,7 +160,7 @@ probe = {
 		const cpu = rom.run(layeredCase);
 		const kernel = (name: string) => {
 			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-			return asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!), cpu.gc);
+			return asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
 		};
 		const state = captureCpuCheckpoint(cpu);
 		const authored = profileWarmGuestKernel(cpu, kernel('authored'), 32);

@@ -97,7 +97,8 @@ void slidingVarargCall(bool interpreted, bool open) {
 	cpu.restoreRuntimeState(snapshot);
 	cpu.runUntilDepth(1, 100);
 	auto* parent = cpu.activeThread()->currentFrame;
-	require(static_cast<bmsx::i32>(parent->readControl(bmsx::FrameField::Top)) == 7 && parent->registers.get(4) == valueInteger(1)
+	// Only the open CALL is a MULTRES producer; a fixed request leaves Top dead.
+	require((!open || static_cast<bmsx::i32>(parent->readControl(bmsx::FrameField::Top)) == 7) && parent->registers.get(4) == valueInteger(1)
 		&& valueTag(parent->registers.get(5)) == ValueTag::False && parent->registers.get(6) == valueFloatBits(0x80000000u),
 		"fixed and open VARARG/RET retain false and signed zero after parameter mutation and replay");
 }
@@ -160,7 +161,7 @@ void capturedSlotSurvivesOpenTop(int top) {
 	cpu.collectHeap(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	require(valueIsTable(cpu.activeThread()->currentFrame->registers.get(2)), "an open capture owns its slot even above lowered top");
 	cpu.setExecutionHook({}); cpu.runUntilDepth(0, 100);
-	auto closure = asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("read")), cpu.gcHeap());
+	auto closure = asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("read")));
 	cpu.beginCompletionCall(closure); cpu.runUntilDepth(0, 100);
 	const auto values = cpu.readCompletionValues();
 	require(values.size() == 1 && valueIsTable(values.get(0)), "closing the capture retains its value after the source frame returns");

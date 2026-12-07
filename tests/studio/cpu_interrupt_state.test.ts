@@ -678,7 +678,7 @@ function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU,
 test('CPU closure calls that execute HALT without a scheduled interrupt park without host exception', () => {
 	const { cpu, irqController } = createTestBlua32PairCpu(HALT_CLOSURE_TEST_IMAGES);
 	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
-	const haltClosure = asClosure(cpu.readFrameRegister(0, 0), cpu.gc);
+	const haltClosure = asClosure(cpu.readFrameRegister(0, 0));
 	const runtime = makeRuntime(cpu, irqController);
 
 	const out = runtime.callClosure(haltClosure, EMPTY_CALL_ARGS);
@@ -717,7 +717,7 @@ while true do end
 	assert.equal(cpu.runUntilDepth(0, 2000), RunResult.Yielded);
 	const baseDepth = cpu.getFrameDepth();
 	const pc = cpu.readFramePc(baseDepth - 1);
-	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('operation')!), cpu.gc);
+	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('operation')!));
 	for (const [argument, expected] of [[3, 10], [5, 15]]) {
 		cpu.beginCompletionCall(closure, [valueInteger(argument)]);
 		assert.equal(cpu.runUntilDepth(baseDepth, 2000), RunResult.Halted);
@@ -793,7 +793,7 @@ test('IRQ mask starts closed and gates pending maskable IRQs', () => {
 test('completion-call return routing survives save-state through the raw CPU latch', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const closureKey = cpu.stringPool.intern('completion_call');
 	cpu.setGlobalByKey(closureKey, valueClosure(closure));
 
@@ -809,7 +809,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 	cpu.collectTrackedHeapBytes();
 	assert.equal(valuePayload(materializeCpuCompletionValues(cpu)[0]), restoredTable);
 
-	const restoredClosure = asClosure(cpu.getGlobalByKey(closureKey), cpu.gc);
+	const restoredClosure = asClosure(cpu.getGlobalByKey(closureKey));
 	const runtime = makeRuntime(cpu, irqController);
 	const results = runtime.callClosure(restoredClosure);
 	assert.equal(results, runtime.readCompletionValues());
@@ -821,7 +821,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 test('CPU aborts a physical completion call at its marked root', () => {
 	const { cpu } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const completionFrameIndex = cpu.getFrameDepth();
 	cpu.beginCompletionCall(closure);
 	cpu.beginCompletionCall(closure);
@@ -838,7 +838,7 @@ test('CPU aborts a physical completion call at its marked root', () => {
 test('Runtime callClosure leaves its completion frame pending when the shared executor hits a breakpoint', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0], cpu.gc);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const runtime = makeRuntime(cpu, irqController);
 	const closurePc = COMPLETION_LATCH_TEST_IMAGE.image.functions[1].codeAddress;
 	runtime.machine.cpu.setExecutionHook(
