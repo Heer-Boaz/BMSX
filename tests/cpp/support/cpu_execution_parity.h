@@ -21,10 +21,16 @@
 
 namespace bmsx::test {
 
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+template<class Visit> void forEachPreparedCode(const Blua32ExecutionImage& image, Visit visit) {
+	for (const auto& code : image.romFunctions.prepared) if (code) visit(*code);
+	for (const auto& [record, versions] : image.ramCode)
+		for (const auto& code : versions) visit(*code);
+}
+
 // The preceding warm grant must have returned Yielded with no positive budget.
 // A zero-instruction grant lets the CPU owner publish its pending worker result
 // without changing the guest PC, registers, bus effects or remaining budget.
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 // These fixtures enable profiling before running decoded, supported, fault-free
 // code: each preparation request in them submits one worker job. prepareRequests

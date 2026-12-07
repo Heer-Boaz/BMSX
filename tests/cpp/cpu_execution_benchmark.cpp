@@ -2,7 +2,6 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include <chrono>
 #include <algorithm>
-#include <array>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
@@ -13,6 +12,7 @@
 #include "machine/runtime/save_state/codec.h"
 #include "spec/bmsx/memory_map.h"
 #include "spec/bmsx/model.h"
+#include "support/cpu_execution_parity.h"
 
 class BenchmarkInput final : public bmsx::InputControllerInputSource {
 public:
@@ -63,25 +63,23 @@ int main(int argc, char** argv) {
 			if (result != bmsx::RunResult::Halted || cpu.getFrameDepth() != 0 || cpu.readCauseWord() != 0
 				|| cpu.isHaltedUntilIrq() || cpu.isMemoryWriteBlocked()) throw std::runtime_error("benchmark did not return normally");
 		}
-		size_t compiledBlocks = 0, codeBytes = 0, compiledSourceWords = 0, distinctPageSourceWords = 0;
+		size_t compiledBlocks = 0, codeBytes = 0, compiledSourceWords = 0, distinctFunctionSourceWords = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		for (const auto& decodedEntry : image->decodedPages.entries()) {
-			auto& page = decodedEntry->page;
-			if (!page.nativeBlocks) continue;
-			std::unordered_set<const bmsx::NativeCodeRegion*> codeRegions;
-			std::array<bmsx::u8, bmsx::DECODED_PAGE_WORDS> covered{};
-			for (size_t word = 0; word < bmsx::DECODED_PAGE_WORDS; ++word) {
-				const auto& block = page.nativeBlocks->entry(word);
-				if (!block) continue;
-				++compiledBlocks;
-				if (codeRegions.insert(block->region.get()).second) codeBytes += block->region->codeBytes;
-				compiledSourceWords += block->sourceWords;
-				// Source extents include fetched skip dependencies, not only
-				// executed instructions. Count their per-page union separately.
-				std::fill(covered.begin() + word, covered.begin() + std::min(word + block->sourceWords, covered.size()), 1);
+		std::unordered_set<const bmsx::NativeCodeRegion*> regions;
+		bmsx::test::forEachPreparedCode(*image, [&](const bmsx::PreparedCode& code) {
+			if (!code.native) return;
+			std::unordered_set<bmsx::u32> covered;
+			for (auto* use = code.native->users; use; use = use->next) {
+				const auto& region = *use->region;
+				if (regions.insert(&region).second) {
+					codeBytes += region.codeBytes;
+					compiledSourceWords += region.sourceInstructions;
+				}
+				covered.insert(use->footprint.words.begin(), use->footprint.words.end());
+				if (const auto* block = code.compiledEntry(region.traceStartPc); block && block->region.get() == &region) ++compiledBlocks;
 			}
-			distinctPageSourceWords += std::count(covered.begin(), covered.end(), 1);
-		}
+			distinctFunctionSourceWords += covered.size();
+		});
 		constexpr auto backend = "cpp-native";
 #else
 		(void)image;
@@ -109,7 +107,7 @@ int main(int argc, char** argv) {
 			<< ",\"remainingCycles\":" << cpu.instructionBudgetRemaining
 			<< ",\"currentPc\":" << cpu.readCurrentInstructionPc() << ",\"lastPc\":" << cpu.lastPc
 			<< ",\"compiledBlocks\":" << compiledBlocks << ",\"codeBytes\":" << codeBytes
-			<< ",\"compiledSourceWords\":" << compiledSourceWords << ",\"distinctPageSourceWords\":" << distinctPageSourceWords << "}\n";
+			<< ",\"compiledSourceWords\":" << compiledSourceWords << ",\"distinctFunctionSourceWords\":" << distinctFunctionSourceWords << "}\n";
 		return 0;
 	} catch (const std::exception& error) {
 		std::cerr << error.what() << '\n';

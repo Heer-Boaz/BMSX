@@ -31,9 +31,9 @@ class Timing(unittest.TestCase):
 
     def test_crosswalk_does_not_invent_bytecodes(self):
         guest, _, bc = opcode_names()
-        self.assertEqual(len(guest), 64)
         self.assertTrue(set(GROUPS) <= set(guest))
         self.assertTrue(set(" ".join(GROUPS.values()).split()) <= set(bc))
+        self.assertEqual([GROUPS[op] for op in ("ADDVK", "ADDKV", "ADDVV")], ["ADDVN", "ADDNV", "ADDVV"])
         self.assertNotIn("SELF", GROUPS)
         self.assertNotIn("RFE", GROUPS)
 

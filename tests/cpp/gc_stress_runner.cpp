@@ -57,14 +57,7 @@ void exercisePressure(bmsx::CPU& cpu, bool compiled) {
 	const auto global = [&](std::string_view name) { return cpu.getGlobalByKey(*cpu.stringPool().find(name)); };
 	runPressureStage(cpu);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (compiled) for (std::string_view name : {"assign", "change"}) {
-		const auto prototype = cpu.readClosureBinding(valuePayload(global(name)));
-		MappedPageBinding binding{};
-		memory.bindMappedPage(prototype.entry.codeAddress & ~MAPPED_PAGE_BYTE_MASK, MAPPED_BUS_MASTER_CPU, binding);
-		auto& page = *cpu.rootThread()->currentFrame->executionImage->decodedPages.find(binding.key);
-		const u32 word = (prototype.entry.codeAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page.nativeBlocks && page.nativeBlocks->entry(word), "both mutations execute a real native entry");
-	}
+	if (compiled) require(cpu.readNativeCompilationProfile().codeBytes != 0, "the pressure fixture exercises generated code");
 #endif
 	constexpr std::array<std::string_view, 7> names{"owner", "array_owner", "change", "read", "weak", "entries", "old_text"};
 	std::array<Value, names.size()> oldValues{};

@@ -43,18 +43,26 @@ explicitly in the commands below. Each call creates a new closure and calls it
 
 ## TypeScript interpreter on the same ROM
 
-For a host-side scalar comparison run the same `fixture.rom` produced by
-`bmsx_compile.ts`. For example, with the full `field_loop` ROM:
+For host-side scalar timing, bundle the existing runner with the release Node
+build options before running the same `fixture.rom` produced by
+`bmsx_compile.ts`. Running the TypeScript directly with `tsx` is useful for
+diagnostics, but its module export getters can dominate timing and even
+reverse an A/B result. For example, with the full `field_loop` ROM:
 
 ```sh
-npm run test:exec -- node --import tsx tests/benchmarks/luajit_compare/bmsx_ts_interpreter.ts build/dispatch-field512/fixture.rom 1059840
-npm run test:exec -- node --import tsx tests/benchmarks/luajit_compare/bmsx_ts_interpreter.ts build/dispatch-field512/fixture.rom 1059840 pc-writes
+runner=$(mktemp -d)/ts_interpreter.cjs
+npm run test:exec -- ./node_modules/.bin/esbuild \
+  tests/benchmarks/luajit_compare/bmsx_ts_interpreter.ts --bundle --platform=node \
+  --conditions=bmsx-bundle,module --loader:.rgba=binary --target=node22 \
+  --format=cjs --minify --keep-names --outfile="$runner"
+npm run test:exec -- node "$runner" build/dispatch-field512/fixture.rom 1059840
+npm run test:exec -- node "$runner" build/dispatch-field512/fixture.rom 1059840 pc-writes
 ```
 
-The first command reports the median of nine batches of 32 calls after 64
-warm-ups. The second instruments only one call, in a separate process, to
-count frame-PC writes. Both verify the checksum and report guest cycles;
-neither timing nor the number of stores is a pass/fail criterion.
+The first Node invocation reports the median of nine batches of 32 calls
+after 64 warm-ups. The second instruments only one call, in a separate
+process, to count frame-PC writes. Both verify the checksum and report guest
+cycles; neither timing nor the number of stores is a pass/fail criterion.
 
 ## Toolchain and build configuration
 

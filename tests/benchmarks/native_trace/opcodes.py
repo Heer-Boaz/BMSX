@@ -16,14 +16,12 @@ MODEL = Path(__file__).parent / "model/arm_minor.py"
 HARNESS = ROOT / "tests/benchmarks/luajit_compare"
 
 
-def opcode_names(*, native=False):
-    def ops(path):
-        return re.findall(r"^OP\((\w+)\)", path, re.MULTILINE)
-
-    guest = ops((ROOT / "machine/cpp/spec/blua32/opcode_list.inl").read_text())
-    scalar = (ROOT / "machine/cpp/machine/cpu/decoded_dispatch_list.inl").read_text()
-    internal = ops(
-        scalar if native else re.sub(r"#if defined\(BMSX_ENABLE_NATIVE_BLOCKS\).*?#endif", "", scalar, flags=re.DOTALL)
+def opcode_names():
+    guest = re.findall(
+        r"^BC\((\w+)\)", (ROOT / "machine/cpp/spec/blua32/bytecode_list.inl").read_text(), re.MULTILINE
+    )
+    internal = re.findall(
+        r"^OP\((\w+)\)", (ROOT / "machine/cpp/machine/cpu/dispatch_op_list.inl").read_text(), re.MULTILINE
     )
     header = (
         (ROOT / "third_party/luajit/src/lj_bc.h")
@@ -111,29 +109,21 @@ GROUPS = {
     "LOADK": "KSTR KNUM KSHORT KPRI",
     "LOADNIL": "KNIL",
     "KBOOL": "KPRI",
-    "K0": "KSHORT",
-    "K1": "KSHORT",
     "KSMI": "KSHORT",
     "ITERN": "ITERN",
     "ISNEXT": "ISNEXT",
     "GETT": "TGETV",
     "SETT": "TSETV",
+    "SETTK": "TSETV",
     "NEWT": "TNEW TDUP",
-    "POW": "POW",
-    "BAND": "BAND",
-    "BOR": "BOR",
-    "BXOR": "BXOR",
-    "SHL": "BSHL",
-    "SHR": "BSHR",
     "CONCAT": "CAT",
     "CONCATN": "CAT",
     "UNM": "UNM",
     "NOT": "NOT",
     "LEN": "LEN",
     "BNOT": "BNOT",
-    "EQ": "ISEQV ISNEV ISEQS ISNES ISEQN ISNEN ISEQP ISNEP",
-    "LT": "ISLT ISGE",
-    "LE": "ISLE ISGT",
+    "EQVV": "ISEQV",
+    "NEVV": "ISNEV",
     "JMP": "JMP UCLO",
     "JMPIF": "IST ISTC",
     "JMPIFNOT": "ISF ISFC",
@@ -149,17 +139,34 @@ GROUPS = {
     "SETGL": "GSET",
     "GETI": "TGETB",
     "SETI": "TSETB",
+    "SETIK": "TSETB",
     "GETFIELD": "TGETS",
     "SETFIELD": "TSETS",
-    **{op: " ".join(op + variant for variant in ("VV", "VN", "NV")) for op in ("ADD", "SUB", "MUL", "DIV", "MOD")},
+    "SETFIELDK": "TSETS",
+    **{
+        op + kind: op + peer
+        for op in ("ADD", "SUB", "MUL", "DIV", "MOD")
+        for kind, peer in (("VK", "VN"), ("KV", "NV"), ("VV", "VV"))
+    },
+    **{
+        op + kind: peer
+        for op, peer in (("POW", "POW"), ("BAND", "BAND"), ("BOR", "BOR"), ("BXOR", "BXOR"),
+                         ("SHL", "BSHL"), ("SHR", "BSHR"), ("LT", "ISLT"), ("NLT", "ISGE"),
+                         ("LE", "ISLE"), ("NLE", "ISGT"))
+        for kind in ("VK", "KV", "VV")
+    },
+    **{
+        op + kind: peer
+        for op, peer in (("EQ", "ISEQS ISEQN ISEQP"), ("NE", "ISNES ISNEN ISNEP"))
+        for kind in ("VK", "KV")
+    },
 }
 NO_PEER = {
     "SELF": "method lookup + receiver move; no single handler",
     "SETLIST": "list initialization; TSETM only covers multi-result tail",
-    "FLOORDIV": "no floor-division bytecode in pin",
+    **{f"IDIV{kind}": "no floor-division bytecode in pin" for kind in ("VK", "KV", "VV")},
     "TBC": "no to-be-closed bytecode in pin",
     "LOADKR": "dynamic constant-pool index",
-    "WIDE": "instruction encoding prefix",
 }
 
 

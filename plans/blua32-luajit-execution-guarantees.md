@@ -1,9 +1,9 @@
 # BLua32 execution guarantees after LuaJIT
 
-Status: implementation in progress. TypeScript executes the new format; the
-native CPU and JIT still use the old decoded-page model and do not yet build
-against the new spec. The design and integration gates below are not a claim
-that the port is complete.
+Status: both execution cores use the new format. The interpreter performance
+work and full integration are still open. The pre-port notes below are
+historical; see the cutover and interpreter-only measurements for current
+evidence.
 
 Goal: remove per-instruction bookkeeping and checks from the BLua32 interpreters
 (C++ `CPU::runLoop`, TS `CPU.executeCode`) by giving BLua32 code the same
@@ -543,18 +543,260 @@ restore, ~1.3k in inline-frame materialization and ~1.3k in semantic return;
 shared mapped gates account for ~1.1k. Thus call/return escape handling exists
 but overhead outside generated regions does not explain most of the gap.
 
+The compiled ARM32 interpreter comparison is separate from those traced windows:
+
+| Path | Pinned LuaJIT (`lj_vm.o`) | BMSX (`CPU::runLoop`, Thumb-2) |
+| --- | --- | --- |
+| Plain arithmetic | `ADDVV` loads two register values with `ldrd`, checks their numeric tags, then performs the add and dispatches the next opcode. | `ADDVV` extracts B and C from the fetched word and loads both slots. `ADDVK` instead loads the second operand from the function pool. No operand-kind branch; value tags still select numeric semantics. The dispatch reads the opcode's tariff and checks the remaining guest credit. |
+| Compare and skip | `ISEQN` loads its numeric constant from KBASE and folds the following jump displacement into its successor selection. | `EQVK` loads B from the slots and C from the function pool, then either leaves the successor or skips one full word. Deferred equality publishes the frontier and calls the metamethod path. This preserves the BLua32 skip instruction contract and the separate issue price of a taken successor JMP. |
+| Loop backedge | `JMP` adds the biased D displacement; `LOOP`/`FORL` own hot counters and `vm_hotloop` saves state for the recorder. | `JMP` adds the biased displacement and handles an encoded lexical close. Prepared backward edges select the hot path, so a plain forward JMP does not check the recorder's hot counter. |
+| Call and return | `CALL` checks the callee tag and enters via its prototype. `RET` reads the saved frame link and copies result slots. | `CALL` and `RET` publish the BLua32 frame frontier before the actual `executeCall`/`executeReturn` calls. They then rebind the function version as needed. This moves the charged continuation, return range and interrupt-visible frame state across the CPU helper boundary; it is not a second operand decode. |
+
+The BMSX dispatch loads one prepared word, extracts its opcode with `uxtb`,
+indexes the dispatch row and branches to the handler. It also loads and stores
+guest budget state; the compiler spills some dispatch state to the host stack.
+LuaJIT keeps its next bytecode pointer in an ARM register and advances it with a
+post-indexing load. Neither uses a general per-instruction operand-kind decoder.
+
+### Matched cart measurements
+
+Baseline `55ecf80f6`, candidate production tree `3acb4fffc`, each with its own
+fresh BIOS and carts. The local host and the physical SNES Mini both used the
+direct libretro host and GLES2, with no audio or rewind. Only the Mini run was
+paced. Both discarded the first 200 guest ticks. Run logs checked that every
+fixed guest-tick window completed. Time below is the host's measured
+`retro_run`, not time sleeping until the next display deadline.
+
+| Local x86-64, three paired runs | Measured ticks per run | Median of run means in ms (run-mean range), base → cutover | Median p99 bucket, base → cutover | Worst max-frametime in ms, base → cutover |
+| --- | ---: | --- | --- | --- |
+| `nemesis_s` | 905 | 1.801 (1.692–1.879) → 1.739 (1.623–1.848) | [3,4) → [3,4) | 10.794 → 9.731 |
+| `2025` | 5,925 | 1.556 (1.367–1.633) → 1.544 (1.440–1.601) | [3,4) → [3,4) | 10.802 → 25.228 |
+| `pietious` | 2,055 | 1.449 (1.448–1.581) → 1.434 (1.413–1.634) | [3,4) → [2,3) | 22.118 → 17.299 |
+
+The desktop mean changes are within repeat spread. The `2025` desktop long
+frame is real in this set; its cause has not been attributed. The unpaced
+desktop run has no missed-deadline measurement.
+
+| Physical Mini, two AB/BA repeats | Measured ticks per run | Run-mean range in ms, base → cutover | Exact p99 range in ms, base → cutover | Worst max-frametime in ms, base → cutover | Relative to 20.096 ms period: overruns / missed deadlines, base → cutover |
+| --- | ---: | --- | --- | --- | --- |
+| `nemesis_s` | 905 | 4.347–4.368 → 4.226–4.231 | 8.722–8.867 → 8.119–8.365 | 27.675 → 23.848 | 4 / 6 → 3 / 5 |
+| `2025` | 1,365 | 4.184–4.187 → 4.217–4.236 | 6.783–6.880 → 6.439–6.569 | 11.990 → 11.192 | 0 / 0 → 0 / 0 |
+| `pietious` | 2,055 | 5.192–5.349 → 5.335–5.365 | 8.324–8.540 → 8.551–8.596 | 17.255 → 15.306 | 0 / 0 → 0 / 0 |
+
+No presentation was dropped. Exact Mini p99 is the nearest-rank value from
+the retained slow-frame samples, not the rounded histogram bucket. Nemesis
+improved both runs but still exceeded its frame period. `2025` traded a
+slightly higher mean for lower tails; `pietious` had a slightly higher p99
+and lower max. The windows are not a claim about all gameplay or about audio.
+Clover was restarted and staging files were removed after the trials.
+
+Desktop flags: `--video sdl --backend gles2 --hidden-window --no-audio
+--input-timeline <cart-timeline> --timing-warmup 200 --timing-report
+--guest-ticks <1105|6125|2255> --rewind off`. Mini: same host interface with
+`--video fb --paced-timeline --guest-ticks <1105|1565|2255>
+--profile-native-compilation --profile-execution`; 2025 used the shorter
+fixed input window. The Mini cores were ARMhf Release LTO, with the native
+worker and CPU-slice diagnostics on; both passed the target ABI check. Desktop
+used the Release core with synchronous compilation. Scripts, exported binary
+hashes and raw per-run timings are under the evidence directory below.
+
+#### Physical Mini startup retest (ticks 1–160)
+
+The table above is **post-warmup only**. In particular it excludes the
+first-use frames measured in [the earlier Pietious comparison](native-continuation-stitching.md),
+whose pre-change startup max was 70–76 ms. The earlier, longer `2025` run
+at `114519173` also recorded a 52.934 ms call at host frame 4,586, beyond
+the short `2025` Mini window above. Neither older result is an A/B against
+the cutover.
+
+Retested the same two ARMhf binaries without rebuilding them. A was built
+from clean `55ecf80f6` (core SHA-256 `ebd185b79543842bc61f690b5550f4a8ebc214780692896fa4758fed1a991961`),
+B from the cutover production tree `3acb4fffc` (`5e6d283ab5b4c4384a5a5a28ae5b0e5a51ef735edf138232fc8aae536ad1fc8a`).
+The device hashed the core, BIOS, cart, input and host on every run. One
+direct host, fresh process and save directory per run, same audio-off
+GLES2 route and AB/BA ordering; `--timing-warmup 1 --guest-ticks 160`.
+Pietious used the earlier first-use input; the other two inputs retain all
+events below the endpoint and no later events. All twelve runs reached
+the 160-tick endpoint and the startup measurements each contain 159
+host calls. The governor read `performance`, with 1.2 GHz at each start.
+
+| Cart | Run-mean range (ms), A → B | Exact p99 range (ms), A → B | Max-frametime range (ms), A → B | Over-period / missed / dropped totals, A → B |
+| --- | --- | --- | --- | --- |
+| `pietious` | 7.555–7.695 → 6.204–6.237 | 51.842–52.498 → 40.971–41.967 | 64.757–68.319 → 43.231–43.587 | 39 / 50 / 43 → 36 / 44 / 27 |
+| `nemesis_s` | 5.317–5.430 → 4.804–5.062 | 40.837–40.852 → 32.728–34.113 | 52.648–52.759 → 35.772–37.090 | 11 / 17 / 8 → 10 / 12 / 7 |
+| `2025` | 5.425–5.563 → 5.139–5.255 | 38.544–41.256 → 29.501–31.476 | 39.081–41.320 → 37.399–41.767 | 10 / 14 / 10 → 10 / 22 / 19 |
+
+A's startup peak in both Pietious and Nemesis was absolute guest tick
+54→55. B's Pietious maximum moved to 70→71; B's Nemesis maximum was still
+at 54→55. Both improved on the startup measures; `2025` missed more
+deadlines and dropped more presentations despite a lower p99. This does
+not measure package loading before `retro_run`, nor the full late `2025`
+route. The startup logs and command lines are retained under
+`~/.cache/bmsx/bytecode-mini-validation.FrtHvM/cold-check.psR4TE`.
+Clover was restarted and staging files were removed.
+
+### Which proofs the JIT uses today
+
+The handoff specifies function-local constant ranges, verified instruction
+words, and zero function constants in writable RAM functions. It does not
+establish that every proof is consumed once across interpreter, recorder
+and generated code.
+
+- **Fixed K operands already avoid a runtime constant-count check.** Pinned
+  LuaJIT's `lj_bcread.c:lj_bcread_proto` constructs a prototype's constant
+  backing, `lj_obj.h:proto_knumtv/proto_kgc` has only debug assertions under
+  `lj_def.h:check_exp`, and `lj_record.c:lj_record_ins` emits numeric/string
+  IR constants. BMSX's `verifyInstructionWord` checks literal bounds during
+  preparation; C++ `captureImageConstants` collects the referenced immutable
+  values for emission and TS `JavaScriptRegisterCache` emits constant tags
+  and bits as JavaScript literals. The ARM scalar body
+  actually uses `addw …,#3` and `addw …,#5` with no constant-pool load or
+  count check in the backedge. `LOADKR` is different: BLua32's typed static
+  data lowering supplies an index read from memory, not a bytecode K field.
+  The existing dynamic instruction still checks it against the image pool.
+- **A bound fixed-layout proof is not fully reused.** `Blua32RomFunctionDirectory::read`
+  verifies ROM control flow; `refreshWord`/`verifyInstructionWord` recheck
+  the same jump/skip bounds on first preparation. That is cold work, not a
+  repeated loop check. Separately, `NativeLowering::emitPublicEntry` emits a
+  fixed slot-window check: the ARM scalar trace above begins by loading the
+  run-state capacity, comparing it with `8`, and branching to replay. It
+  does not repeat on that trace's local backedge. Audit this separately from
+  real stack growth and inlined-frame capacity (`lj_asm.c:asm_tail_link` /
+  `lj_asm_arm.h:asm_stack_check` in LuaJIT).
+- **Immutable backing is different from mutable memory.** LuaJIT's
+  `lj_record.c:rec_idx_key` guards the facts the trace needs about a live
+  array or hash slot; `lj_opt_fold.c` hands repeated accesses to the
+  memory-optimization passes. BMSX likewise cannot discard the effects of
+  the live bus aperture, MMIO or code write watches. The TS scalar dispatch
+  still lands arithmetic variants in one arm and selects register vs constant
+  in `arithmeticLeft/Right`; C++'s ordinary handlers split the operand modes.
+  That TS difference does not explain the native Mini timings.
+
+No causal link from these gaps to the warm cart results has been measured.
+The generated ARM field spills and actor instruction gap above are separate,
+measured costs; the broader optimization work in
+[the LuaJIT implementation plan](luajit-implementatieplan.md) remains open.
+
+### Interpreter-only A/B against pinned LuaJIT
+
+The earlier 5× figure was **ARM instruction visits**, not elapsed time:
+the [prior scalar field-loop capture](lua55-complexity-review.md#string-fields-the-instruction-does-not-own-a-mutable-hash-slot)
+recorded 1,189,361 BMSX versus 222,479 LuaJIT instructions. JIT-on cart
+timings do not answer that question. Here A is `55ecf80f6`, B is the
+cutover `3acb4fffc`, each with its own `-O3` Lua compiler and native blocks
+**off** at build time. LuaJIT is the repository pin with `-joff`. No debug
+hook, runtime history, rendering or audio. The shared Lua source, eight
+warmups, checksums, and BMSX guest debits match. These are isolated function
+calls, not frame times.
+
+| Lua input | Physical Mini wall time (ms): A, B, LuaJIT | B vs A wall time | B / LuaJIT wall time | QEMU ARM instruction visits: A, B, LuaJIT | BMSX guest cycles (A = B) |
+| --- | --- | ---: | ---: | --- | ---: |
+| `scalar_loop` | 0.473, 0.283, 0.071 | −40.3% | 3.99× | 364,696; 259,076; 44,207 | 8,224 |
+| `field_loop` | 1.397, 1.043, 0.310 | −25.3% | 3.36× | 1,177,068; 987,452; 234,775 | 84,034 |
+| `actor_update_calls` | 40.221, 31.171, 5.510 | −22.5% | 5.66× | 32,248,244; 28,079,273; 4,370,899 | 2,014,310 |
+| `pietious_collect_events` | 6.458, 5.735, 1.806 | −11.2% | 3.18× | 4,315,182; 3,979,896; 1,177,372 | 155,548 |
+
+Physical wall time is the median of nine alternating measurements, at
+1.2 GHz on one Mini CPU core using the ARMhf SDK (`check_abi.py` passed).
+The existing comparison harness limits the call with write markers; a
+test-only clock sampler at those two boundaries records wall and thread CPU
+time, with no counting plugin active on the device. For the field loop the
+wall-time ranges are 1.378–1.423, 1.019–1.098 and 0.304–0.407 ms; the
+thread CPU medians are 1.391, 1.037 and 0.305 ms. The empty calibration was
+17, 19 and 19 µs wall, not subtracted. QEMU counts were obtained separately
+with the existing ARM instruction/transaction plugin, one marked call per
+input. GCC 15.2/Linux ARMhf produces those counting-run ELFs; the physical
+builds use the Mini SDK GCC 10.2. These are not hardware instruction counters.
+
+The executed Thumb-2 fetch-to-dispatch strip at `0x415886..0x4158c0`
+is 22 instructions, including five spills to `[sp,…]` and the separate
+tariff store. It ran 11,274 times in `field_loop` (248,028 visits, **25.1%** of
+B's whole invocation). It reloads the function's base and word pointer,
+subtracts/reshifts the guest PC to a word index, and keeps both the word
+and successor bookkeeping live across dispatch. Pinned LuaJIT
+`vm_arm.dasc:ins_NEXT1/2/3` loads the opcode, advances a live bytecode
+pointer with a post-indexed load, extracts A/D and branches through the
+dispatch table. It has no guest-cycle tariff. The old BMSX path loaded the
+decoded row and its refresh and slot admission state; those checks are
+gone from the repeated BMSX path, but removing them did not produce the
+same ARM dispatch shape.
+
+The exclusive field `runLoop<false>` count dropped from 1,042,747 to
+807,099 (includes inlined operations, not just dispatch). Memory reads
+dropped from 405,262 to 316,604, but writes rose from 103,820 to 145,317;
+LuaJIT used 94,095 reads and 12,506 writes. B still spends 76,800 visits
+in the out-of-line `TableRecord::stringNode` and 59,508 in
+`tryOverwriteString` on that input. On the Pietious input the loop saves
+321,728 exclusive visits while `mspace_malloc` stays at about 138k and
+`TableRecord::resize` at about 137–138k. The measured remaining work is not
+a single constant-count check or a JIT issue.
+
+The TypeScript result depends on how the harness is loaded. Direct `tsx`
+execution reported a field-loop slowdown, 4.295–4.346 → 5.980–6.017 ms;
+its V8 sample profile spends substantial time in the module's opcode/enum
+getters, and the separate write-count probe records one frame-PC store per
+invocation in both builds. With the **same driver and ROMs** bundled using
+the Node release bundler flags, the field loop improves, not regresses.
+Four paired runs pinned to one host CPU, Node v22.23.1, nine batches of 32
+calls after 64 warmups; ranges of per-run medians (ms), A → B:
+scalar 0.060–0.064 → 0.060–0.064, field 0.206–0.242 → 0.178–0.188, and
+Pietious 0.896–0.913 → 0.852–0.888. The comparison README now reproduces
+the bundled run. This is neither a browser nor a game-frame comparison.
+
+`trace:opcodes` previously used the deleted decoded dispatch list. The
+opcode and decision reporters now use the same executable `Bc` and internal
+tables as the CPU. The scalar and native GNU table sizes match the actual
+ARM ELFs; the Python report tests pass. No gem5 executable was available,
+so this is not a fresh gem5 cycle capture.
+
+Raw evidence, commands and timing ranges: `~/.cache/bmsx/bytecode-interpreters.XKQeC6`.
+
 ### Validation scope
 
 Both C++ core configurations build. Focused CPU/tariff/memory/strings/tables
-runs passed 13 CTests in each configuration; a worker-enabled build with
-native exit tracing also built its replay tool and passed the RAM-code test.
-The six owning TS suites using the real C++ interpreter runner passed 49
-cases. Firmware FSM conformance passed at O0 and O3 in both TS and C++ tiers.
+runs passed 25 distinct CTests in each configuration, including branch and RAM
+rewrite/replay, diagnostics, heap floor, controller/frame timing and geometry;
+a worker-enabled build with native exit tracing also built its replay tool and
+passed the RAM-code test. The six owning TS suites using the real C++ runners
+passed 49 cases each with native code enabled and disabled. Firmware FSM
+conformance passed at O0 and O3 in both TS and C++ tiers.
 `npm run test:runtime-replay` passed both cross-core traces, the native host
-rewind path and the libretro pause/rewind/save-load ABI. The full C++ suite is
-not a pass: older C++ test sources still name deleted encoding and page-cache
-structures. Keep valid behavior tests and migrate them rather than reintroduce
-compatibility. Complete integration and the all-artifact rebuild are not yet
-established.
+rewind path and the libretro pause/rewind/save-load ABI. `npm run test:gc-stress`
+passed eleven guest cases and live-collection rewind in both backend pairs.
+`npm run test:gc-pressure` is not a pass: the cutover TS interpreter did not
+reach the pressure barrier within its existing fixed grant schedule; the
+clean baseline reached it but failed the emergency-collection assertion.
+An independent longer diagnostic offer advanced to the barrier (6,824,412
+guest cycles on the baseline, 9,662,412 on the cutover). Afterwards the
+cutover guest failed the weak self-key assertion; the baseline reached its
+return with that diagnostic schedule. The cutover is not stuck at a PC, and
+the original grant, weak reachability and memory assertions were not relaxed.
+The 384-entry table literal above the new 255-index immediate boundary is a
+concrete follow-up for lowering: the pinned `lj_parse.c:expr_table` emits a
+template `TDUP` for constant fields, or packs array/hash size in `TNEW`'s D;
+the BLua32 emitter currently emits separate stores for those fields. This
+checkpoint does not change the format again.
+
+The full C++ suite is not a pass: older C++ test sources still name deleted
+encoding and page-cache structures. Keep valid behavior tests and migrate
+them rather than reintroduce compatibility. The C++ throughput `--comparisons`
+smoke runs passed in both configurations. The broader CPU-execution benchmark
+still has a pointer-workload fault reproduced on the baseline; its filtered
+register workload also fails the current driver’s whole-runtime byte equality
+gate. Those are not ARM32 harness failures.
+
+Fresh artifact store and clean export (`~/.cache/bmsx/bytecode-rebuilt.vDX1Nn`):
+Release and debug BIOS and 62 of 65 tracked carts rebuilt in both modes. The
+three remaining build failures also reproduce on `55ecf80f6`:
+`iterators_manual` and `loops_manual` assign read-only loop variables;
+`repeat_scope_probe` fails cart lint for a duplicate initializer. No old-format
+file was retained in that export, and existing local exports were not deleted.
+
+The old C++ cross-page link fixture is replaced by one independently funded
+loop that takes both paths and checks effects, RAM source rewrite, and replay
+on each backend. Heap floor and geometry exercises use real function entries
+instead of requesting artificial compiled entries at interior PCs. Diagnostic
+workloads warm the real producer and count completed work without relying on
+code-view pointer identity or one native entry per Lua helper.
 
 Evidence for these runs: `/tmp/bmsx-native-continue.FrtHvM`.

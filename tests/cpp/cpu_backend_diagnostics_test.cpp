@@ -50,11 +50,9 @@ struct Fixture {
 		else if (prepare) {
 			runtime.machine.cpu.prepareSystemNativeCode();
 			const auto* frame = runtime.machine.cpu.rootThread()->frameAtDepth(0);
-			const auto& pages = frame->executionImage->decodedPages;
-			const auto page = pages.find(rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
-			require(page && page->nativeBlocks
-				&& page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
-				"the diagnostic native case must execute an actually published native entry");
+			const auto& functions = frame->executionImage->romFunctions;
+			const auto& code = functions.prepared[functions.versionIndex(rom.functionAddresses[0])];
+			require(code->compiledEntry(rom.textAddress), "the diagnostic native case has a published entry");
 		}
 #else
 		(void)prepare;
@@ -414,7 +412,7 @@ void lazyCompilation() {
 	writeAD(image.text, 5, Bc::HALT, 0, 0);
 	writeAJ(image.text, 6, Bc::JMP, 0, -2);
 	Fixture generated(image,false,false),scalar(image,true,false);
-	constexpr int iterations = 2 * NATIVE_BLOCK_COMPILATION_THRESHOLD;
+	constexpr int iterations = 256;
 	const auto initialize = [&](Fixture& fixture) {
 		auto& r = fixture.frame().registers;
 		r.set(2, valueInteger(73)); r.set(3, valueInteger(0));
@@ -434,8 +432,9 @@ void lazyCompilation() {
 	for (auto* fixture : {&generated, &scalar}) { fixture->restart(); initialize(*fixture); run(*fixture, 0); }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	auto& cpu=generated.runtime.machine.cpu;
-	auto& page=*cpu.rootThread()->frameAtDepth(0)->executionImage->decodedPages.find(generated.rom.textAddress & ~MAPPED_PAGE_BYTE_MASK);
-	test::waitForNativeEntry(cpu,page,(generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES);
+	const auto& functions = generated.frame().executionImage->romFunctions;
+	const auto& code = functions.prepared[functions.versionIndex(generated.rom.functionAddresses[0])];
+	test::waitForNativeEntry(cpu, *code, generated.rom.textAddress);
 	require(cpu.readNativeCompilationProfile().prepareRequests>0,"the ordinary lazy/worker producer prepared real code");
 #endif
 	[[maybe_unused]] const auto warm = runCompletedPair(generated, scalar, {1,1000000});
