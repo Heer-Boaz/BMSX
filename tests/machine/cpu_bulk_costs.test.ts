@@ -282,7 +282,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0, 'SETT pays only its opcode tariff, including on OOM');
-   assert.equal(frame.pc, scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);
+   assert.equal(cpu.readFramePc(0), scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);
    if (scenario === 'failed-growth') {
     assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
     assert.ok(isNil(cpu.gc.tables.get(table, key)), 'failed admission performs no insertion');

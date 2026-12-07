@@ -60,7 +60,7 @@ void CPU::finishConcatReturns() {
 	while (m_returnedConcat.base) {
 		const auto result = m_returnedConcat; m_returnedConcat = {};
 		auto& frame = *m_activeThread->currentFrame;
-		m_currentInstructionPc = frame.readControl(FrameField::Pc) - INSTRUCTION_BYTES;
+		m_currentInstructionPc = frame.pc() - INSTRUCTION_BYTES;
 		const int first = result.concatFirst(), right = first + result.concatUnread();
 		concatOperands(frame, result.concatDestination(), first, right - 1, frame.registers.get(right - 1), frame.registers.get(right));
 	}

@@ -159,25 +159,30 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, nativeControl));
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), static_cast<int>(FrameField::Flags), SLJIT_IMM, FRAME_SPECIAL_RETURN);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::Pc));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationPc)), semanticReturn);
+	// The leaving frame's link is the caller's resume position, a word index
+	// in the caller's function (LuaJIT's BC_RET takes the caller's PC from
+	// the frame slot, `ldr PC, [BASE, FRAME_PC]`). R2 = its byte offset; the
+	// caller's compiled continuation must be the one at that position.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(target), offsetof(CallFrame, code));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::slots),
+		static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
+	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, FRAME_LINK_INDEX_SHIFT - 2);
+	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, ~static_cast<sljit_sw>(INSTRUCTION_BYTES - 1));
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, firstPc));
+	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationPc)), semanticReturn);
+	// R3 = the caller's CALL word, the one before that position (LuaJIT's
+	// `ldr INS, [PC, #-4]` in BC_RET). The dispatch copy keeps the operands;
+	// a word that must be prepared again takes the semantic return.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, words));
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), -INSTRUCTION_BYTES);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationCell));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), returnContinuation, SLJIT_R2, 0);
-	// R3 = the caller's CALL word, the one before its continuation Pc
-	// (LuaJIT's `ldr INS, [PC, #-4]` in BC_RET). The dispatch copy keeps the
-	// operands; a word that must be prepared again takes the semantic return.
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(target), offsetof(CallFrame, code));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, firstPc));
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationPc));
-	sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, words));
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), -INSTRUCTION_BYTES);
 	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R3, 0, SLJIT_IMM, 0xff);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, dispatchByte(DispatchOp::Refresh)), semanticReturn);
 	emitReturnResults<true>(c, semanticReturn);

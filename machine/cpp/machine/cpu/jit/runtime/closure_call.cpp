@@ -53,11 +53,11 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 	state.registerTop = exit->top.resolve(state.registerTop);
 }
 
-void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, u32 callerResumeIndex) const noexcept {
+void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callerResumeIndex) const noexcept {
 	const auto base = frame.pendingNativeStackBase;
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
-	const FrameEntryControl entry{pc, frameBank,
+	const FrameEntryControl entry{frameBank,
 		varargBase,
 		base, static_cast<i32>(frame.registers.size())};
 	// An inlined call never stored its callee: the frame slot names it now,
@@ -68,7 +68,7 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, u32 callerRe
 
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	if (!firstPendingFrame) {
-		state.frame->writeAdmittedControl(FrameField::Pc, pc);
+		state.frame->thread->setAdmittedPc(pc);
 		state.frame->thread->setAdmittedMultres(state.registerTop);
 		return;
 	}
@@ -77,7 +77,6 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	auto& parent = *callee->previous;
 	auto& thread = *parent.thread;
 	const auto& firstCall = *callee->pendingNativeCall;
-	parent.writeAdmittedControl(FrameField::Pc, firstCall.nextPc);
 	thread.setAdmittedMultres(state.registerTop);
 	parent.nativeContinuationCell = firstCall.continuationCell;
 	parent.nativeContinuationPc = firstCall.nextPc;
@@ -86,7 +85,7 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
-		writePendingFrame(*callee, resume, callerResumeIndex);
+		writePendingFrame(*callee, callerResumeIndex);
 		if (!current) callerResumeIndex = callee->code->index(resume);
 		callee->pendingNativeCall = nullptr;
 		callee->nativeContinuationPc = resume;
@@ -94,6 +93,8 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 		if (current) break;
 		callee = callee->next;
 	}
+	// The running frame's position; each frame below resumes at the link above it.
+	thread.setAdmittedPc(pc);
 	thread.publishAdmittedFrame(*callee, state.frameDepth, state.stackBase + static_cast<i32>(callee->registers.size()));
 	firstPendingFrame = nullptr;
 }

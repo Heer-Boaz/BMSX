@@ -11,7 +11,7 @@ class BuiltinArgsView;
 class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
-constexpr size_t THREAD_HEAP_BYTES = 84;
+constexpr size_t THREAD_HEAP_BYTES = 88;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
@@ -25,6 +25,9 @@ enum class ThreadField : u32 {
 	// LuaJIT's MULTRES: the end of the open values of the last open producer
 	// (call_state.h, CallFrame::setTop), one word per thread, not per frame.
 	Multres = 80,
+	// The running frame's published position. A suspended frame's position is
+	// the link in the frame slot of the activation above it (call_state.h).
+	Pc = 84,
 };
 
 // Eighteen count bits span the largest control reservation in the RAM bank.
@@ -46,6 +49,11 @@ struct ThreadStorageLayout {
 	u32 protectedAddress(u32 index) const { return (protectedBlock & RAM_RECORD_WORD_MASK) + index * PROTECTED_CALL_BYTES; }
 	ValueSpan slots(Memory& memory) const {
 		return {memory, offset(), valueCapacity};
+	}
+	// The link of a frame: where the frame below it resumes (call_state.h).
+	u32 frameResumeIndex(const Memory& memory, u32 index) const {
+		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));
+		return frameLinkIndex(*reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES));
 	}
 	// A frame's function: the closure in the slot below its window.
 	u32 frameClosure(const Memory& memory, u32 index) const {
@@ -79,7 +87,13 @@ inline Value error(const Memory& memory, u32 address) {
 	return valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(address + static_cast<u32>(ThreadField::ErrorKind))),
 		read(memory, address, ThreadField::ErrorWord));
 }
-void invokeDiagnostic(GcHeap&, BuiltinFunctionId, BuiltinArgsView, BuiltinResults&);
+// A frame's position needs its function's code address, which the CPU's
+// published images own (CPU::readThreadFramePc).
+struct FramePositions {
+	const void* owner;
+	u32 (*read)(const void* owner, u32 thread, u32 index);
+};
+void invokeDiagnostic(GcHeap&, FramePositions, BuiltinFunctionId, BuiltinArgsView, BuiltinResults&);
 void initialize(GcHeap&, u32 address, u32 valueBlock, u32 frameBlock, u32 entry);
 bool resizeStackBacking(GcHeap&, u32 address, u32 capacity);
 u32 growControls(GcHeap&, u32 address, ThreadField field, u32 capacity, u32 staged = 0u);

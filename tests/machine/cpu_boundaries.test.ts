@@ -2,7 +2,6 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -55,7 +54,7 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 	const device = { reads: 0 };
 	memory.mapIoRead(IO_IRQ_MASK, device, probe => {
 		++probe.reads;
-		assert.equal(memory.readRamRecordWord(frame.controlOffset + FrameField.Pc), entry + 4 * INSTRUCTION_BYTES);
+		assert.equal(memory.readRamRecordWord(frame.thread.address + ThreadField.Pc), entry + 4 * INSTRUCTION_BYTES);
 		assert.equal(cpu.lastPc, entry + 3 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(2), 42);
 		return 73;
@@ -68,7 +67,7 @@ test('normal scalar dispatch publishes a warmed arithmetic prefix once before MM
 	const pcs: number[] = [], tops: number[] = [];
 	const write = memory.writeRamRecordWord.bind(memory);
 	memory.writeRamRecordWord = (address, word) => {
-		if (address === frame.controlOffset + FrameField.Pc) pcs.push(word);
+		if (address === frame.thread.address + ThreadField.Pc) pcs.push(word);
 		if (address === frame.thread.address + ThreadField.Multres) tops.push(word);
 		write(address, word);
 	};

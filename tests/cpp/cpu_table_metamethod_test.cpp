@@ -340,8 +340,8 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded,
 		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
-	require(child->previous && child->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == storePc
-		&& child->previous->readControl(FrameField::Pc) == successor
+	require(child->previous && cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == storePc
+		&& cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) == successor
 		&& child->registers.get(0) == valueTable(root.address()) && child->registers.get(1) == valueString(field)
 		&& child->registers.get(2) == valueInteger(41) && isNil(root.getStringKey(field)),
 		"__newindex sees the exact caller frontier and original operands before any store commits");
@@ -374,7 +374,7 @@ void callableNewIndexDiscardsAllResults() {
 		}
 		parity(generated, scalar, 1);
 		const auto* child = generated.cpu.activeThread()->currentFrame;
-		require(child->previous && child->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == generated.rom.textAddress
+		require(child->previous && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == generated.rom.textAddress
 			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
 			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
@@ -415,6 +415,33 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 		&& generated.cpu.lastPc == generated.rom.textAddress + (program.next + 1) * INSTRUCTION_BYTES,
 		"the completed continuation preserves the actual non-integer length result and pays its HALT");
 }
+// A comparison answered by a method selects its caller's arm when the method
+// returns: the caller is suspended below the handler at that moment.
+void comparisonMethodSelectsTheCallersArm() {
+	constexpr u32 handler = 72;
+	for (const bool expected : {true, false}) for (const bool answer : {true, false}) {
+		Program program(OpCode::LEN);
+		writeABC(program.image.text, 0, comparisonBc(BC_COMPARE_FIRST_VV, OpCode::LT, expected), 0, 0, 1);
+		writeAD(program.image.text, 1, Bc::KBOOL, 8, 1);
+		writeAD(program.image.text, handler, Bc::KBOOL, 0, answer ? 1 : 0);
+		writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
+		program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
+		Machine generated(program, false), scalar(program, true);
+		for (auto* m : {&generated, &scalar}) {
+			const Value method = m->bindHandler(handler);
+			auto left = m->cpu.createTable(0, 0), right = m->cpu.createTable(0, 0), meta = m->cpu.createTable(0, 1);
+			meta.setStringKey(m->cpu.stringPool().intern("__lt"), method);
+			left.setMetatableAddress(meta.address()); right.setMetatableAddress(meta.address());
+			auto* frame = m->cpu.activeThread()->currentFrame;
+			frame->registers.set(0, valueTable(left.address())); frame->registers.set(1, valueTable(right.address()));
+			frame->registers.set(8, valueBool(false));
+		}
+		parity(generated, scalar, 64);
+		for (auto* m : {&generated, &scalar})
+			require(m->cpu.activeThread()->frameDepth() == 1 && m->cpu.readFrameRegister(0, 8) == valueBool(answer == expected),
+				"a comparison method's answer executes or skips the caller's next instruction");
+	}
+}
 } // namespace
 
 int main() {
@@ -424,6 +451,7 @@ int main() {
 		fixedFieldAssignmentReusesTheTerminalProof();
 		coldFieldAssignmentPublishesItsFrontierOnce();
 		callableNewIndexDiscardsAllResults(); tableLengthAllowsOrdinaryMetamethodResult();
+		comparisonMethodSelectsTheCallersArm();
 	} catch (const std::exception& error) {
 		std::cerr << error.what() << '\n';
 		return 1;

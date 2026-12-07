@@ -9,7 +9,6 @@ import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import { decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
-import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 
 export const enum ProtectedCallKind {
 	PCall,
@@ -24,21 +23,24 @@ export const enum ProtectedCallKind {
 // A frame's function is its closure's prototype (Closure.prototypeAddress).
 // EntryMultres: written only by an activation that can start between a MULTRES producer and its
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
-// A frame's call site is not stored: the word before its caller's saved Pc, or that Pc itself for
-// an exception frame (C++ call_state.h; LuaJIT reads the CALL at PC-4).
+// A frame's call site is not stored: the word before its caller's resume position, or that position
+// itself for an exception frame (CPU.readFrameCallSitePc; LuaJIT reads the CALL at PC-4).
 // A variadic activation's extras lie between VarargBase and the frame slot below its window:
 // their count is the distance (CallFrame.varargCount; C++ call_state.h).
 // A frame's function is not a control word: it is the closure in the frame slot below its window
 // (CallFrame.closureAddress; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
 // is an open capture, so guest code cannot store to a live frame slot.
-export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 }
+// A frame's position is not a control word either: the running frame publishes it in its thread
+// (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.framePc;
+// C++ call_state.h, LuaJIT frame_pc).
+export const enum FrameField { Protected = 0, Flags = 4, VarargBase = 8, ReturnBase = 12, ReturnCount = 16, EntryMultres = 20, StackBase = 24, StackCapacity = 28 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 36;
+export const FRAME_CONTROL_BYTES = 32;
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: three
 // type bits (zero for now) and the caller's resume position as a word index in the caller's function
 // (C++ call_state.h). A Value number cannot carry these bits: host readers of a suspended frame's
 // registers mask the tag word (FRAME_SLOT_TAG_MASK).
-export const FRAME_LINK_SHIFT = 8, FRAME_LINK_INDEX_SHIFT = 11, FRAME_SLOT_TAG_MASK = 0xff;
+export const FRAME_LINK_SHIFT = 8, FRAME_LINK_INDEX_SHIFT = 11, FRAME_LINK_INDEX_LIMIT = 1 << (32 - FRAME_LINK_INDEX_SHIFT), FRAME_SLOT_TAG_MASK = 0xff;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -111,13 +113,12 @@ export class CallFrame {
 	}
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(pc: number, completion: boolean, domain: ExecutionDomainId,
+	public initializeControl(completion: boolean, domain: ExecutionDomainId,
 		varargBase: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		const bank = frameBankWord(domain);
 		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
-		writeLE32(ram, offset + FrameField.Pc, pc);
 		writeLE32(ram, offset + FrameField.VarargBase, varargBase);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
@@ -175,10 +176,11 @@ export class CallFrame {
 	public set top(word: number) { this.thread.multres = word; }
 	public get entryMultres(): number { return this.readWindow(FrameField.EntryMultres); }
 	public set entryMultres(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.EntryMultres, word); }
-	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
-	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }
+	// The running frame's position (C++ CallFrame::pc): the thread's word. A suspended frame's
+	// position is CPU.framePc.
+	public get pc(): number { return this.thread.pc; }
+	public set pc(word: number) { this.thread.pc = word; }
 	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
-	public get callSitePc(): number { return this.isExceptionFrame ? this.previous!.pc : this.previous!.pc - INSTRUCTION_BYTES; }
 	public get protectedContinuationIndex(): number {
 		const memory = this.controlMemory, offset = this.controlOffset;
 		return (memory.readRamRecordWord(offset + FrameField.Flags) & FRAME_PROTECTED) !== 0 ? memory.readRamRecordWord(offset + FrameField.Protected) : -1;

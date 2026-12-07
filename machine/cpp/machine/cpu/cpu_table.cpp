@@ -160,9 +160,9 @@ void CPU::parkAllocation(CallFrame& frame, PendingAllocation::Operands operands)
 #endif
 	m_pendingAllocation = {
 		m_heap.active() ? AllocationRecovery::Current : AllocationRecovery::Fresh,
-		m_currentInstructionPc, lastPc, frame.readControl(FrameField::Pc), operands
+		m_currentInstructionPc, lastPc, frame.pc(), operands
 	};
-	frame.writeControl(FrameField::Pc, m_pendingAllocation.instructionPc);
+	frame.setPc(m_pendingAllocation.instructionPc);
 	// The final root head visits parked operands after detaching the
 	// changed queue and before clearing weak references.
 }
@@ -199,7 +199,7 @@ void CPU::resumeAllocation() {
 		if (retired) retireNewTable(frame, create.destination, address);
 	}
 	if (retired) {
-		frame.writeControl(FrameField::Pc, pending.nextPc);
+		frame.setPc(pending.nextPc);
 		m_pendingAllocation = {};
 		return;
 	}

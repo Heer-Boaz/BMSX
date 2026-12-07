@@ -74,7 +74,7 @@ void writeRoutes(bool scalar) {
   auto table = prepare(0, 0); machine.restart();
   const int base = BC_CYCLES[static_cast<u8>(bc)] + (op == OpCode::CALL ? 1 : 0);
   if (cpu.runUntilDepth(0, base) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
-   || frame->readControl(bmsx::FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES || table.get(key) != valueInteger(73))
+   || frame->pc() != machine.rom.textAddress + INSTRUCTION_BYTES || table.get(key) != valueInteger(73))
    throw std::runtime_error("table insertion charges its fixed semantic miss independently of growth");
   for (const int hash : {8, 1024}) for (auto kind : {CpuRunKind::Direct, CpuRunKind::Scheduled}) {
    auto full = prepare(integer ? 0 : 512, hash);
@@ -84,10 +84,10 @@ void writeRoutes(bool scalar) {
     machine.restart();
     const int grant = 1;
     const auto result = cpu.runUntilDepth(0, grant, 0u, kind);
-    const bool jumped = frame->readControl(FrameField::Pc) == machine.rom.textAddress;
+    const bool jumped = frame->pc() == machine.rom.textAddress;
     if (result != RunResult::Yielded
      || cpu.instructionBudgetRemaining != grant - base - (jumped ? BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0)
-     || (jumped ? scalar || op == OpCode::CALL : frame->readControl(FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES))
+     || (jumped ? scalar || op == OpCode::CALL : frame->pc() != machine.rom.textAddress + INSTRUCTION_BYTES))
      throw std::runtime_error("only the write and any completed loop jump are charged");
     if (full.get(key) != valueInteger(payload)) throw std::runtime_error("lost triggering assignment");
     for (int i = 1; i <= hash; ++i) if (full.getInteger(-i) != valueInteger(i)) throw std::runtime_error("lost hash entry");
@@ -208,7 +208,7 @@ void rebuildWork(bool scalar) {
   const Value key = r.get(1); machine.restart();
   const auto result = cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
   if (result != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
-   || frame->readControl(bmsx::FrameField::Pc) != machine.rom.textAddress + (scenario == "failed-growth" ? 0u : INSTRUCTION_BYTES))
+   || cpu.readFramePc(0) != machine.rom.textAddress + (scenario == "failed-growth" ? 0u : INSTRUCTION_BYTES))
    throw std::runtime_error("table rebuild pays SETT once, including on OOM: " + scenario);
   if (scenario == "failed-growth") {
    if (cpu.readLuaFaultReasonWord() != LUA_FAULT_REASON_OUT_OF_MEMORY || !isNil(table.get(key)) || table.get(valueFloat(0.5f)) != valueInteger(0))
@@ -285,7 +285,7 @@ int main() {
      throw std::runtime_error("NEXT charges only the primitive");
     if (static_cast<bmsx::i32>(frame->top()) != count)
      throw std::runtime_error("NEXT success returns two values and exhaustion returns one nil");
-    if (frame->readControl(bmsx::FrameField::Pc) != rom.textAddress + INSTRUCTION_BYTES || frame->registers.get(7) != valueInteger(91))
+    if (frame->pc() != rom.textAddress + INSTRUCTION_BYTES || frame->registers.get(7) != valueInteger(91))
      throw std::runtime_error("NEXT finishes the admitted primitive but stops before the next guest instruction");
     const Value key = frame->registers.get(0);
     if (count == 1 && !isNil(key)) throw std::runtime_error("next returns nil on exhaustion");
@@ -341,7 +341,7 @@ int main() {
    const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
    if (cpu.runUntilDepth(0, grant) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0)
     throw std::runtime_error("NEWT must charge its fixed cost independently of the reservation");
-   if (cpu.activeThread()->frameAtDepth(0)->readControl(bmsx::FrameField::Pc) != rom.textAddress + INSTRUCTION_BYTES || !valueIsTable(cpu.readFrameRegister(0, 0)))
+   if (cpu.activeThread()->frameAtDepth(0)->pc() != rom.textAddress + INSTRUCTION_BYTES || !valueIsTable(cpu.readFrameRegister(0, 0)))
     throw std::runtime_error("an exact grant must stop after creating the table and before the next instruction");
    asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap()).forEachEntry([](Value, Value) { throw std::runtime_error("new table contains a mapping"); });
   }

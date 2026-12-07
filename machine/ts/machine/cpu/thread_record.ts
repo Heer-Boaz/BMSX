@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -26,10 +26,12 @@ export const enum ThreadField {
 	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
 	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
 	Multres = 80,
+	// The running frame's position; a suspended frame's is the link above it (C++ ThreadField::Pc).
+	Pc = 84,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 84;
+export const THREAD_HEAP_BYTES = 88;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
@@ -55,7 +57,8 @@ export class ThreadRecords {
 	private readonly layout = new ThreadLayout();
 	private readonly values = new ValueSlots(0);
 	public constructor(private readonly memory: Memory, private readonly arena: HeapAllocator, private readonly budget: LuaHeap) {}
-	public invokeDiagnostic(heap: GcHeap, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
+	/** `positions` reads a frame's position: its function's code address is the CPU's (CPU.readThreadFramePc). */
+	public invokeDiagnostic(heap: GcHeap, positions: (thread: number, index: number) => number, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
 		const { registers, base, length } = args, memory = this.memory;
 		if (length === 0 || registers.getTag(base) !== ValueTag.Thread)
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -75,9 +78,9 @@ export class ThreadRecords {
 		if (id === BuiltinFunctionId.FrameHeader) {
 			const flags = memory.readRamRecordWord(frame + FrameField.Flags);
 			out.push(valueInteger(Closure.prototypeAddress(memory, this.frameClosure(layout, frame))));
-			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Pc)));
-			// Derived as CallFrame.callSitePc (C++ thread_record.cpp).
-			const callerPc = index ? memory.readRamRecordWord(this.frameAddress(layout, index - 1) + FrameField.Pc) : 0;
+			out.push(valueInteger(positions(thread, index)));
+			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp).
+			const callerPc = index ? positions(thread, index - 1) : 0;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
 			out.push(valueInteger(frameExecutionBank(flags) >>> 0));
@@ -145,6 +148,10 @@ export class ThreadRecords {
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
+	}
+	/** The link of a frame: where the frame below it resumes (call_state.ts). */
+	public frameResumeIndex(layout: ThreadLayout, frame: number): number {
+		return this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
 	}
 	/** A frame's function: the closure in the slot below its window. */
 	public frameClosure(layout: ThreadLayout, frame: number): number {

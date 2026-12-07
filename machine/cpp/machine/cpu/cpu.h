@@ -430,7 +430,7 @@ private:
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
 	PreparedCode& codeForFrame(CallFrame& frame);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
-	CallResultPlacement callReceiver(CallFrame& caller);
+	CallResultPlacement callReceiver(CallFrame& caller, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
 	u8 selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse);
 	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
@@ -456,6 +456,12 @@ private:
 		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
 	}
 	u32 callerResumeIndex();
+	u32 closureCodeAddress(u32 closure) const;
+	u32 framePc(const CallFrame& frame) const;
+	void setFramePc(CallFrame& frame, u32 pc, u32 codeAddress);
+	u32 readThreadFramePc(u32 thread, u32 index) const;
+	void publishCallerPc(CallFrame& frame, u32 resume);
+	void leaveFrame(Thread& thread);
 	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

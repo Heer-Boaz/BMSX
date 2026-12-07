@@ -38,9 +38,9 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
 // by a CALL stores no receiver. The dispatch copy keeps a word's operands
 // and only replaces its op byte.
-inline CallResultPlacement CPU::callReceiver(CallFrame& caller) {
+inline CallResultPlacement CPU::callReceiver(CallFrame& caller, u32 resume) {
 	PreparedCode& code = caller.code ? *caller.code : codeForFrame(caller);
-	const u32 index = code.index(caller.readControl(FrameField::Pc)) - 1u;
+	const u32 index = resume - 1u;
 	u32 word = code.words[index];
 	if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] word = refreshCallWord(caller, code, index);
 	return {static_cast<i32>(instructionA(word)), instructionC(word)};
@@ -56,7 +56,9 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const u32 flags = frame.readControl(FrameField::Flags);
 	CallFrame* caller = frame.previous;
 	if ((flags & FRAME_SPECIAL_RETURN) != 0u || !caller) return executeSpecialReturn(frame, a, count, flags);
-	const auto result = callReceiver(*caller);
+	const u32 resume = frame.callerResumeIndex();
+	publishCallerPc(frame, resume);
+	const auto result = callReceiver(*caller, resume);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -72,6 +74,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 }
 
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
+	publishCallerPc(frame, frame.callerResumeIndex());
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};

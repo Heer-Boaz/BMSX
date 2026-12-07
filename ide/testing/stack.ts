@@ -23,7 +23,7 @@ export class TestStack {
 				functionIndex: blua32FunctionIndexAtAddress(image.layout, functionAddress),
 				tracePc: hasChild && (cpu.readThreadFrameWord(thread, index + 1, FrameField.Flags) & FRAME_COMPLETION) === 0
 					? cpu.readThreadFrameCallSitePc(thread, index + 1)
-					: cpu.readThreadFrameWord(thread, index, FrameField.Pc) - (origin === 'failed-thread' && !hasChild ? INSTRUCTION_BYTES : 0) });
+					: cpu.readThreadFramePc(thread, index) - (origin === 'failed-thread' && !hasChild ? INSTRUCTION_BYTES : 0) });
 		}
 		this.physical = physical;
 		const stack = buildLuaStackFrames(this.physical);

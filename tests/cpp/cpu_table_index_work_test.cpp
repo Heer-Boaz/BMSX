@@ -114,7 +114,7 @@ void grantsAndRestore() {
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
 				require(charged == consumed && ((completed > 0) == (grant > 0)),
 					"each completed prefix pays the fixed own or inherited lookup price, including debt");
-				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
+				require(frame->pc() == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
 					"the completed read frontier precedes every unadmitted marker");
 				if (completed == 2) {
 					const auto readPc = m->rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
@@ -372,7 +372,7 @@ void warmedOneHopUsesLiveMappings() {
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
 				require(charged == consumed && completed > 0, "the live lookup and completed suffix pay their fixed charges");
 				const auto r = frame->registers;
-				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
+				require(frame->pc() == m->rom.textAddress + program.starts[completed == 4 ? 0 : completed] * INSTRUCTION_BYTES,
 					"the live lookup publishes its own completed PC");
 				require(test::samePublishedValue(r.get(6), completed >= 2 ? result : r.get(0))
 					&& test::samePublishedValue(r.get(7), op == OpCode::SELF && completed >= 2 ? r.get(0) : valueNil())
@@ -448,7 +448,7 @@ void callableIndexUsesARealDetachedActivation() {
 		const auto nextPc = generated.rom.textAddress + program.starts[2] * INSTRUCTION_BYTES;
 		require(generated.cpu.instructionBudgetRemaining == grant - callCycles
 			&& handler->previous == caller && handler->stackBase() >= caller->stackBase() + caller->stackCapacity()
-			&& handler->previous->readControl(FrameField::Pc) - INSTRUCTION_BYTES == readPc && caller->readControl(FrameField::Pc) == nextPc,
+			&& generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == readPc && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) == nextPc,
 			"the indexed read charges one traversal and admits a non-overlapping frame at the original opcode PC");
 		require(handler->registers.get(0) == caller->registers.get(2) && handler->registers.get(1) == caller->registers.get(1)
 			&& caller->registers.get(6) == caller->registers.get(0)
@@ -471,7 +471,7 @@ void callableIndexUsesARealDetachedActivation() {
 			const auto* frame = generated.cpu.activeThread()->currentFrame;
 			const u32 frontier = generated.rom.textAddress + program.starts[successorCycles != 0 ? 3 : 2] * INSTRUCTION_BYTES;
 			require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.getFrameDepth() == 1
-				&& frame->readControl(FrameField::Pc) == frontier
+				&& frame->pc() == frontier
 				&& frame->registers.get(6) == frame->registers.get(2)
 				&& frame->registers.get(8) == (successorCycles != 0 ? frame->registers.get(2) : valueInteger(57))
 				&& frame->registers.get(9) == valueInteger(99),
@@ -594,7 +594,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 			require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted, "resume reaches the live activation checkpoint");
 			const auto* resumed = cpu.activeThread()->currentFrame;
 			require(cpu.activeThread()->address != rootThread
-				&& resumed->readControl(FrameField::Pc) == m->rom.textAddress + 67 * INSTRUCTION_BYTES
+				&& resumed->pc() == m->rom.textAddress + 67 * INSTRUCTION_BYTES
 				&& resumed->registers.get(0) == valueInteger(1)
 				&& resumed->registers.get(10) == valueInteger(1),
 				"resume fills only the suspended index result without truncating its live guest window");

@@ -62,6 +62,8 @@ struct Thread {
 	bool hasOpenCapture(u32 slot) const;
 	i32 multres() const { return static_cast<i32>(read(ThreadField::Multres)); }
 	void setMultres(i32 top) { write(ThreadField::Multres, static_cast<u32>(top)); }
+	u32 pc() const { return read(ThreadField::Pc); }
+	void setPc(u32 pc) { write(ThreadField::Pc, pc); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
 	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());
@@ -91,6 +93,7 @@ struct Thread {
 		releaseFrameView(leaving);
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
+	void setAdmittedPc(u32 pc) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Pc), pc); }
 	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
 	void discardPendingFrame(CallFrame& leaving) {
 		leaving.pendingNativeCall = nullptr;
@@ -195,6 +198,8 @@ private:
 	Memory& memory;
 };
 
+inline u32 CallFrame::pc() const { return thread->pc(); }
+inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
 inline void CallFrame::setClosure(u32 closure) {

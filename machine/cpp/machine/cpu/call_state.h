@@ -57,8 +57,10 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // reads base-1 (lj_frame.h). A CALL refuses a frame slot that is an open
 // capture (Thread::capturesFrameSlot), so guest code cannot store to a live
 // frame slot.
-enum class FrameField : u32 { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, StackBase = 28, StackCapacity = 32 };
-constexpr u32 FRAME_CONTROL_BYTES = 36;
+// Nor is its position: the running frame's is ThreadField::Pc, a suspended
+// frame's is the link of the activation above it (CPU::framePc).
+enum class FrameField : u32 { Protected = 0, Flags = 4, VarargBase = 8, ReturnBase = 12, ReturnCount = 16, EntryMultres = 20, StackBase = 24, StackCapacity = 28 };
+constexpr u32 FRAME_CONTROL_BYTES = 32;
 // A live frame slot is its function's closure Value with a link in the header
 // bits above the tag byte: three type bits (all zero until the special
 // activations become link types) and the caller's resume position as a word
@@ -154,13 +156,12 @@ struct CallResultPlacement {
 // Architectural words for a new activation. The same record is published
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
-	u32 pc, flags;
+	u32 flags;
 	i32 varargBase;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::Flags, flags);
-		write(FrameField::Pc, pc);
 		write(FrameField::VarargBase, static_cast<u32>(varargBase));
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
@@ -197,6 +198,10 @@ struct CallFrame {
 	// register store.
 	void setTop(i32 top);
 	i32 top() const;
+	// The running frame's published position (ThreadField::Pc). Not valid for
+	// a suspended frame: CPU::framePc reads either.
+	u32 pc() const;
+	void setPc(u32 pc);
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.open()) setTop(result.base + count);
 	}

@@ -190,7 +190,7 @@ void divisionBudget(bool skip) {
 					const std::array<u32, 4> skippedBoundaries{0, second, jumpWord, 0};
 					require(machine->cpu.instructionBudgetRemaining == remaining,
 						"a skipped division has no execution charge");
-					require(frame->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress + skippedBoundaries[completed] * INSTRUCTION_BYTES,
+					require(frame->pc() == machine->rom.textAddress + skippedBoundaries[completed] * INSTRUCTION_BYTES,
 						"a comparison skips the complete division instruction");
 					require(isNil(frame->registers.get(quotient)) && isNil(frame->registers.get(floor)),
 						"skipped divisions do not write destinations");
@@ -203,7 +203,7 @@ void divisionBudget(bool skip) {
 #endif
 						while (remaining > 0) remaining -= charges[completed++];
 					require(machine->cpu.instructionBudgetRemaining == remaining, "each admitted division keeps its complete fixed charge and debt");
-					require(frame->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress + boundaries[completed] * INSTRUCTION_BYTES,
+					require(frame->pc() == machine->rom.textAddress + boundaries[completed] * INSTRUCTION_BYTES,
 						"division debt stops at the executor's next bounded admission point");
 					require(frame->registers.get(quotient) == (completed >= 2 ? valueFloat(-7.0f / 3.0f) : valueNil()), "DIV writes only after admission");
 					require(frame->registers.get(floor) == (completed >= 3 ? valueInteger(-3) : valueNil()), "FLOORDIV writes only after admission");
@@ -225,7 +225,7 @@ void divisionBudget(bool skip) {
 			frame->registers.set(4, valueFloat(values[0])); frame->registers.set(5, valueFloat(values[1]));
 			require(machine->cpu.runUntilDepth(0, 71) == RunResult::Yielded && machine->cpu.instructionBudgetRemaining == 0,
 				"nonfinite and signed-zero operands keep the same fixed division budget");
-			require(frame->readControl(bmsx::FrameField::Pc) == machine->rom.textAddress, "nonfinite results finish the complete generated loop");
+			require(frame->pc() == machine->rom.textAddress, "nonfinite results finish the complete generated loop");
 			require(frame->registers.get(quotient) == valueFloat(values[2]) && frame->registers.get(floor) == valueFloat(values[3]),
 				"division retains NaN, infinity and signed-zero semantics");
 		}

@@ -11,7 +11,7 @@
 
 namespace bmsx::ThreadRecord {
 
-void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
+void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId id, BuiltinArgsView args, BuiltinResults& out) {
 	auto& memory = heap.memory;
 	if (!valueIsThread(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const u32 thread = asThread(args[0], heap);
@@ -30,10 +30,10 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = field(FrameField::Flags);
 			out.push_back(valueInteger(ClosureRecord::prototype(memory, layout.frameClosure(memory, index))));
-			out.push_back(valueInteger(field(FrameField::Pc)));
+			out.push_back(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception
 			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
-			const u32 callerPc = index ? memory.readRamRecordWord(layout.frameAddress(index - 1) + static_cast<u32>(FrameField::Pc)) : 0u;
+			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
 			out.push_back(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
 			out.push_back(valueInteger(static_cast<u32>(frameExecutionBank(flags))));

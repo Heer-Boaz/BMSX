@@ -389,7 +389,7 @@ test('generated CALL/RET preserve full state and fault boundaries', () => {
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 2);
-		assert.equal(cpu.rootThread.frameAtDepth(1).callSitePc, image.image.functions[0].codeAddress + callBody * INSTRUCTION_BYTES);
+		assert.equal(cpu.readFrameCallSitePc(1), image.image.functions[0].codeAddress + callBody * INSTRUCTION_BYTES);
 		assert.equal(cpu.runUntilDepth(0, 5), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 1);
 		cpu.rootThread.frameAtDepth(0).registers.setInteger(4, 77);
@@ -473,7 +473,7 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 2);
 		const caller = cpu.rootThread.frameAtDepth(0), returnPc = DYNAMIC_RAM_BASE + 3 * INSTRUCTION_BYTES;
-		assert.equal(caller.pc, returnPc);
+		assert.equal(cpu.readFramePc(0), returnPc);
 		caller.registers.setInteger(3, 73);
 		const edit = editReturn ? 3 : 2;
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(page.compiledBlocks!.entries[editReturn ? 3 : 1]);

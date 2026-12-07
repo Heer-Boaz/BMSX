@@ -99,7 +99,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		advanceRuntimeTime(runtime, 1);
 		require(memory.readU32(output) == 0u && memory.readIoU32(IO_GEO_STATUS) == GEO_STATUS_DONE
 			&& (memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GEO_DONE) != 0u, "the exact paid edge publishes the summary and IRQ");
-		return {memory.readU32(output), memory.readIoU32(IO_GEO_STATUS), frame.readControl(FrameField::Pc),
+		return {memory.readU32(output), memory.readIoU32(IO_GEO_STATUS), frame.pc(),
 			memory.readIoU32(IO_GEO_PROCESSED), machine.geometryController.captureState().overlap.phase,
 			machine.scheduler.nowCycles(), budget.activeCpuUsedCycles, budget.cycleBudgetRemaining};
 	}
@@ -117,7 +117,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	advanceRuntimeTime(runtime, observationCycle - machine.scheduler.nowCycles());
 	const auto state = machine.geometryController.captureState();
 	require(state.pendingCycles == 13, "GEO second record started at its actual deadline");
-	return {state.xform.vertices[0], memory.readU32(vertex), frame.readControl(bmsx::FrameField::Pc), memory.readIoU32(IO_GEO_PROCESSED), state.xform.phase,
+	return {state.xform.vertices[0], memory.readU32(vertex), frame.pc(), memory.readIoU32(IO_GEO_PROCESSED), state.xform.phase,
 		machine.scheduler.nowCycles(), budget.activeCpuUsedCycles, budget.cycleBudgetRemaining};
 }
 }

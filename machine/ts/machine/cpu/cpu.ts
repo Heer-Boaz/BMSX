@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -368,6 +368,8 @@ export class CPU implements MappedPageInvalidator {
 		byteLength: 0,
 	};
 	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
+	private readonly positionEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
+	private readonly framePositions = (thread: number, index: number): number => this.readThreadFramePc(thread, index);
 	// Operands decoded on demand for native compilation.
 	private readonly decodedOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
 	private readonly canonicalBinding: FunctionPrototype = { functionAddress: 0, codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID };
@@ -793,7 +795,7 @@ export class CPU implements MappedPageInvalidator {
 		for (;;) {
 			this.activeThread.protectedDepth = 0;
 			this.activeThread.closeUpvalues(0);
-			while (this.activeThread.currentFrame !== null) this.activeThread.leaveFrame();
+			while (this.activeThread.currentFrame !== null) this.leaveFrame(this.activeThread);
 			this.activeThread.stackRegisters.clear(this.activeThread.stackRegisters.capacity());
 			this.activeThread.stackTop = 0;
 			const thread = this.activeThread;
@@ -1181,7 +1183,7 @@ export class CPU implements MappedPageInvalidator {
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
 				const record = Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, i));
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
-				const pc = this.readThreadFrameWord(address, i, FrameField.Pc);
+				const pc = this.readThreadFramePc(address, i);
 				const nextRecord = target?.functionAddress ?? record, nextPc = target?.pc ?? pc;
 				const lane = romFunctionVersionLane(next, nextRecord);
 				if ((old >= 0 && lane < 0) || (lane >= 0 && !publishedFunctionAdmitsPc(next, lane, nextPc)))
@@ -1434,9 +1436,56 @@ export class CPU implements MappedPageInvalidator {
 	public readThreadFrameFunctionAddress(address: number, index: number): number {
 		return Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, index));
 	}
-	/** The call site of a suspended thread's child frame (CallFrame.callSitePc). */
+	/** The first word of a closure's function: its latched entry, or the published ROM record of
+	 * its domain. 0 when that record is no longer published (C++ CPU::closureCodeAddress). */
+	private closureCodeAddress(closure: number): number {
+		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
+		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
+			Closure.readLatchedEntry(this.memory, closure, this.positionEntry);
+			return this.positionEntry.codeAddress;
+		}
+		const directory = this.executionImagesByDomain[Closure.executionDomain(flags) + 1]?.romFunctions;
+		const lane = directory === undefined ? -1 : romFunctionVersionLane(directory, this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS));
+		return lane < 0 ? 0 : directory!.versions[lane + RomFunctionLane.FirstPc];
+	}
+	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
+	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
+	 * caller's PC from the callee's frame slot, lj_frame.h frame_pc). */
+	private framePc(frame: CallFrame): number {
+		if (frame === frame.thread.currentFrame) return frame.pc;
+		return (this.closureCodeAddress(frame.closureAddress) + frame.next!.callerResumeIndex * INSTRUCTION_BYTES) >>> 0;
+	}
+	private setFramePc(frame: CallFrame, pc: number, codeAddress: number): void {
+		if (frame === frame.thread.currentFrame) { frame.pc = pc; return; }
+		const index = ((pc - codeAddress) >>> 0) / INSTRUCTION_BYTES;
+		if (index >= FRAME_LINK_INDEX_LIMIT) throw new Error("A suspended frame's continuation lies outside its function.");
+		const child = frame.next!;
+		child.thread.stackRegisters.setEncoded(child.stackBase - 1, ((index << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, child.closureAddress);
+	}
+	/** The same for a thread that is not bound to frame nodes. */
+	public readThreadFramePc(address: number, index: number): number {
+		if (index + 1 === this.readThreadFrameDepth(address)) return this.memory.readRamRecordWord(address + ThreadField.Pc);
+		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
+		const link = this.memory.readRamRecordWord(block + (this.readThreadFrameWord(address, index + 1, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
+		return (this.closureCodeAddress(this.readThreadFrameClosure(address, index)) + link * INSTRUCTION_BYTES) >>> 0;
+	}
+	/** A leaving frame first hands the thread's position back to its caller, from its link
+	 * `resume`, before any result is placed (LuaJIT's BC_RET loads PC from the frame slot before
+	 * it copies results): an ordinary CALL's first result lands on the frame slot itself, and a
+	 * predicate result skips an instruction of the caller (C++ CPU::publishCallerPc). */
+	private publishCallerPc(frame: CallFrame, resume: number): void {
+		const caller = frame.previous;
+		if (caller !== null) frame.thread.pc = ((caller.code !== null ? caller.code.firstPc : this.closureCodeAddress(caller.closureAddress)) + resume * INSTRUCTION_BYTES) >>> 0;
+	}
+	/** Leave the running frame without results. */
+	private leaveFrame(thread: Thread): void {
+		const frame = thread.currentFrame!;
+		this.publishCallerPc(frame, frame.callerResumeIndex);
+		thread.leaveFrame();
+	}
+	/** The call site of a suspended thread's child frame (CPU.readFrameCallSitePc). */
 	public readThreadFrameCallSitePc(address: number, childIndex: number): number {
-		const callerPc = this.readThreadFrameWord(address, childIndex - 1, FrameField.Pc);
+		const callerPc = this.readThreadFramePc(address, childIndex - 1);
 		return (this.readThreadFrameWord(address, childIndex, FrameField.Flags) & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES;
 	}
 	public readThreadFrameExecutionDomain(address: number, index: number): ExecutionDomainId {
@@ -1790,7 +1839,7 @@ export class CPU implements MappedPageInvalidator {
 		const caller = frame.previous;
 		frame.thread.multres = frame.entryMultres;
 		frame.thread.closeUpvalues(frame.stackBase);
-		frame.thread.leaveFrame();
+		this.leaveFrame(frame.thread);
 		this.resumeFrameBank();
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 			| ((this.cop0Words[COP0_STATUS] >> 2) & CPU_STATUS_RFE_RESTORE_MASK)) >>> 0;
@@ -2026,7 +2075,7 @@ export class CPU implements MappedPageInvalidator {
 			const bottom = this.activeThread.frameAtDepth(targetDepth);
 			if (bottom.hasSpecialReturn) this.activeThread.multres = bottom.entryMultres;
 			this.activeThread.closeFrameUpvalues(targetDepth);
-			for (let n = count; n; --n) this.activeThread.leaveFrame();
+			for (let n = count; n; --n) this.leaveFrame(this.activeThread);
 			this.resumeFrameBank();
 		}
 		let depth = this.activeThread.protectedDepth;
@@ -2061,11 +2110,12 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFramePc(frameIndex: number): number {
-		return this.activeThread.frameAtDepth(frameIndex).pc;
+		return this.framePc(this.activeThread.frameAtDepth(frameIndex));
 	}
 
 	public readFrameCallSitePc(childFrameIndex: number): number {
-		return this.activeThread.frameAtDepth(childFrameIndex).callSitePc;
+		const child = this.activeThread.frameAtDepth(childFrameIndex), callerPc = this.framePc(child.previous!);
+		return child.isExceptionFrame ? callerPc : callerPc - INSTRUCTION_BYTES;
 	}
 
 	public completionCallPending(): boolean {
@@ -2197,7 +2247,7 @@ export class CPU implements MappedPageInvalidator {
 		if (frame === this.activeThread.currentFrame) this.latchActiveExecutionImage(executionDomainId, image);
 		frame.code = null;
 		frame.hotCallEntry = pc === this.functionRecordLatch.codeAddress;
-		frame.pc = pc;
+		this.setFramePc(frame, pc, this.functionRecordLatch.codeAddress);
 	}
 
 
@@ -2344,12 +2394,14 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeReturn(frame: CallFrame, a: number, b: number): boolean {
-		const registers = frame.registers;
+		const registers = frame.registers, resume = frame.callerResumeIndex;
 		const total = decodeValueCount(b, Math.max(frame.top - a, 0));
 		if (total !== 0 && a + total > registers.capacity()) {
 			const copied = this.returnSourceCount(frame, total);
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
+		// The return is admitted: from here the thread's position is the caller's.
+		this.publishCallerPc(frame, resume);
 		const frameIndex = this.activeThread.frameDepth - 1;
 		if (frame.hasSpecialReturn) frame.thread.multres = frame.entryMultres;
 		if (frame.protectedContinuationIndex >= 0) {
@@ -2400,7 +2452,7 @@ export class CPU implements MappedPageInvalidator {
 		// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
 		let dest: number, wanted: number;
 		if (frame.hasSpecialReturn) { dest = frame.returnBase; wanted = frame.returnCount; }
-		else { const word = this.callWord(caller); dest = instructionA(word); wanted = instructionC(word); }
+		else { const word = this.callWord(caller, resume); dest = instructionA(word); wanted = instructionC(word); }
 		this.writeReturnValues(caller, dest, wanted, registers, a, total);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
@@ -2414,9 +2466,9 @@ export class CPU implements MappedPageInvalidator {
 	 * prepared (its code was prepared again, or its RAM word was written) is verified as a fetch
 	 * would; one that is no longer backed selects no results and the caller's next fetch faults.
 	 */
-	private callWord(caller: CallFrame): number {
+	private callWord(caller: CallFrame, resume: number): number {
 		const code = caller.code ?? this.codeForFrame(caller);
-		const index = ((caller.pc - code.firstPc) >>> 0) / INSTRUCTION_BYTES - 1;
+		const index = resume - 1;
 		const word = code.words[index];
 		if ((word & 0xff) !== DispatchOp.Refresh) return word;
 		return this.refreshWord(caller.executionImage, code, index, false) ? code.base[index] : encodeFixedValueCount(0) << 16;
@@ -2441,7 +2493,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (frame.returnToCompletionLatch) return produced;
 		if (frame.previous !== null)
-			return Math.min(produced, selectedCallResultCount(frame.hasSpecialReturn ? frame.returnCount : instructionC(this.callWord(frame.previous)), produced));
+			return Math.min(produced, selectedCallResultCount(frame.hasSpecialReturn ? frame.returnCount : instructionC(this.callWord(frame.previous, frame.callerResumeIndex)), produced));
 		const resumer = thread.resumer;
 		if (resumer === 0) return produced;
 		const wanted = this.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
@@ -3238,8 +3290,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(codeAddress, returnToCompletionLatch,
-			domain, varargBase, stackBase, capacity);
+		frame.initializeControl(returnToCompletionLatch, domain, varargBase, stackBase, capacity);
 		// No CALL word entered this activation: it has no receiver in a caller's code.
 		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);
@@ -3260,6 +3311,7 @@ export class CPU implements MappedPageInvalidator {
 		const caller = thread.currentFrame;
 		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
 		thread.stackRegisters.setEncoded(stackBase - 1, ((resume << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, closure);
+		thread.pc = codeAddress;
 		if (vararg) thread.stackRegisters.set(argumentBase - 1, valueClosure(closure));
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
@@ -3451,7 +3503,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.SetFrameRegister:
 			case BuiltinFunctionId.GetFrameUpvalue:
 			case BuiltinFunctionId.SetFrameUpvalue:
-				this.gc.threads.invokeDiagnostic(this.gc, id, args, out);
+				this.gc.threads.invokeDiagnostic(this.gc, this.framePositions, id, args, out);
 				break;
 			case BuiltinFunctionId.StringChar:
 				this.runBuiltinStringChar(args, out);

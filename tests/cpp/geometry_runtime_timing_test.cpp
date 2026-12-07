@@ -75,7 +75,7 @@ void testOverrun(bool scalar, bool restore) {
 	if (scalar) runtime.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	runtime.frameScheduler.runCyclesToNextLogicalTick(runtime, 512);
 	auto& frame = *runtime.machine.cpu.activeThread()->frameAtDepth(0);
-	require(frame.readControl(bmsx::FrameField::Pc) == system.textAddress, "warmup stays in the one-instruction loop");
+	require(frame.pc() == system.textAddress, "warmup stays in the one-instruction loop");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (!scalar) test::waitForNativeEntry(runtime.machine.cpu, *frame.code, system.textAddress);
 #endif

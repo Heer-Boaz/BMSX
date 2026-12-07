@@ -131,7 +131,7 @@ void everyGrant() {
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
 				require(charged == consumed && ((completed > 0) == (grant > 0)),
 					"each backend charges its completed bounded prefix");
-				require(frame->readControl(FrameField::Pc) == m->rom.textAddress + program.starts[completed == 6 ? 0 : completed] * INSTRUCTION_BYTES,
+				require(frame->pc() == m->rom.textAddress + program.starts[completed == 6 ? 0 : completed] * INSTRUCTION_BYTES,
 					"fixed length charge and published group frontier");
 				require(r.get(6) == (completed >= 3 ? valueInteger(test.boundary) : completed >= 2 ? r.get(0) : valueInteger(91))
 					&& asTable(r.get(10), m->cpu.gcHeap()).getInteger(1) == (completed >= 4 ? valueInteger(test.boundary) : valueInteger(-1))

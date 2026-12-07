@@ -578,3 +578,64 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 
 Next (2b-ii): a thread word for the running frame's position; readers of
 a suspended frame's position use the child's link; `FrameField::Pc` goes.
+
+## Progress: stage B2 step 2b-ii, the position leaves the record (2026-12-07, C++ + TS)
+
+`FrameField::Pc` is gone. The frame record is `Protected, Flags,
+VarargBase, ReturnBase, ReturnCount, EntryMultres, StackBase,
+StackCapacity` (32 bytes); the thread record has one new word,
+`ThreadField::Pc` (88 bytes).
+
+- The running frame's position is its thread's `Pc` word
+  (`Thread::pc/setPc`, `CallFrame::pc/setPc` for the running frame only).
+  Each thread has its own word, so a coroutine switch needs no copy.
+- A suspended frame resumes at the link of the activation above it: code
+  address of its function + index × 4 (`CPU::framePc`,
+  `CPU::readThreadFramePc` for a thread without frame nodes; LuaJIT
+  `lj_frame.h` `frame_pc` reads a caller's PC from the callee's frame
+  slot). The code address comes from the closure: its latched entry or
+  the published ROM record of its domain (`CPU::closureCodeAddress`).
+- Entering a frame reads the caller's index from the thread word, writes
+  the link, then sets the word to the callee's first instruction.
+- A return publishes the caller's position before it places anything
+  (`CPU::publishCallerPc`). Read in `third_party/luajit/src/vm_arm.dasc`
+  `BC_RET`: `ldr PC, [BASE, FRAME_PC]` is the first instruction,
+  `ldr INS, [PC, #-4]` and the copy loop follow. Two things need this
+  order here as well: an ordinary CALL's first result lands on the frame
+  slot itself, and a predicate result (a comparison answered by a
+  method) skips an instruction of the caller while the handler is still
+  the running frame. The first version read the link at the top but
+  wrote the word at leave; the skip was then lost. TS
+  `cpu_compiled_compare` caught it; no C++ unit test did, so
+  `cpu_table_metamethod_test` `comparisonMethodSelectsTheCallersArm` now
+  owns it there (verified to fail with the late write).
+- Rewriting a suspended frame's position rewrites the link above it
+  (`CPU::setFramePc`, used by `writeFrameExecution`; an index outside
+  the 21 link bits is a runtime error). Image replacement admits a
+  retained frame by the same derived position.
+- Diagnostics (`FrameHeader`) get positions through a reader the CPU
+  passes in (`ThreadRecord::FramePositions`, TS a bound function),
+  because the code address is the CPU's knowledge.
+- Native tier: the return helper takes the caller's position and CALL
+  word from the leaving frame's link; the emitted return gate reads the
+  header word at `[slots − 8]`, shifts it to a byte offset and compares
+  `firstPc + offset` with the caller's compiled continuation (it used to
+  load the caller's record pointer and its `Pc`). A native exit writes
+  the running frame's position to the thread word, also when it
+  publishes inlined frames. That last store was missing at first:
+  only `test:runtime-replay` (C++ rewind runners, native builds) showed
+  it, the three unit sets did not.
+
+Tests changed to the new contract: host reads of a suspended frame's
+position go through `readFramePc(index)` instead of `frame.pc`; the
+record-word probes in TS `cpu_boundaries` watch `ThreadField.Pc`; the
+C++ execution-parity support compares the thread word and each frame's
+link instead of record words.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (the three actor tests), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`, and an ad hoc
+typecheck of `tests/machine`, `tests/studio`, `tests/helpers`.
+
+Next: B3, remove the frame record and the host `CallFrame` nodes.

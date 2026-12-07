@@ -280,7 +280,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		}
 		case NativeBlockExit::PrepareFor: {
 			const auto control = exit->operands.numericFor;
-			if (!prepareNumericFor(frame->registers, control.base, cpu.m_stringPool)) frame->writeControl(FrameField::Pc, control.target);
+			if (!prepareNumericFor(frame->registers, control.base, cpu.m_stringPool)) frame->setPc(control.target);
 			break;
 		}
 		case NativeBlockExit::ReservedInstruction:
@@ -347,7 +347,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				run->publishActivation(continuationPc);
 				liveFrontier = false;
 				cpu.skipNextInstruction(*frame);
-				BMSX_TRACE_ONLY(run->witness.target = frame->readControl(FrameField::Pc); run->witness.reason = NativeStopReason::NoEntry;)
+				BMSX_TRACE_ONLY(run->witness.target = frame->pc(); run->witness.reason = NativeStopReason::NoEntry;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -540,7 +540,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		// Read-only helpers preserve the admitted window. Other same-frame
 		// helpers can relocate it but leave the image, bank and globals bound.
 		const bool sameFrame = sameWindow || transition == NativeBlockTransition::NextInstruction;
-		const u32 pc = frame->readControl(FrameField::Pc);
+		const u32 pc = frame->pc();
 		BMSX_TRACE_ONLY(run->witness.target = pc; run->witness.credit = cpu.instructionBudgetRemaining;)
 		// A record write can change the physical frame's PC. A cached cell
 		// is an optimization of the sequential continuation, not its owner.

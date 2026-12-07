@@ -63,7 +63,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + readCycles);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.rootThread.frameDepth, 2);
-			assert.equal(callback.callSitePc, read);
+			assert.equal(cpu.readFrameCallSitePc(1), read);
 			assert.equal(callback.registers.get(0), valueTable(forwarded));
 			assert.equal(callback.registers.get(1), key, 'callback gets the original key, not the normalized table key');
 			assert.equal(frame.registers.get(6), valueTable(table), 'aliased destination has not received its result yet');

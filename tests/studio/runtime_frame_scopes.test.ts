@@ -35,7 +35,7 @@ return true`, 0);
 	const initialized = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(initialized, [valueBool(true), valueBool(true)], initialized.map(value => guest.formatValue(value)).join('\t'));
 	const keeper = asThread(guest.global('keeper'), cpu.gc);
-	const pcs = Array.from({ length: cpu.readThreadFrameDepth(keeper) }, (_, index) => cpu.readThreadFrameWord(keeper, index, FrameField.Pc));
+	const pcs = Array.from({ length: cpu.readThreadFrameDepth(keeper) }, (_, index) => cpu.readThreadFramePc(keeper, index));
 	const reader = guest.global('reader');
 	assert.deepEqual(guest.callClosure(reader), [valueInteger(17)]);
 	if (mode === 'completion-unwind') {
@@ -44,7 +44,7 @@ return true`, 0);
 		assert.deepEqual(guest.callClosure(reader), [valueInteger(17)], 'other threads and lower scopes retain their borrow');
 	}
 	retireRuntimeFrameScopes(runtime, sources, guest, mode === 'completion-unwind' ? keeper : undefined);
-	assert.deepEqual(Array.from({ length: cpu.readThreadFrameDepth(keeper) }, (_, index) => cpu.readThreadFrameWord(keeper, index, FrameField.Pc)), pcs, 'retirement neither runs Lua nor unwinds/rewrites the physical stack');
+	assert.deepEqual(Array.from({ length: cpu.readThreadFrameDepth(keeper) }, (_, index) => cpu.readThreadFramePc(keeper, index)), pcs, 'retirement neither runs Lua nor unwinds/rewrites the physical stack');
 	assert.deepEqual(guest.callClosure(guest.global('verify')).map(value => guest.formatValue(value)),
 		['false', 'Selected frame evaluation has ended.']);
 });

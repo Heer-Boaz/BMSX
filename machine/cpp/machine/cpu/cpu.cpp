@@ -396,16 +396,17 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures) {
 	const auto* previous = m_executionImagesByDomain[static_cast<size_t>(image.executionDomainId + 1)].get();
 	struct Admission {
+		const CPU& cpu;
 		const Memory& memory;
 		const GcHeap& heap;
 		const Blua32ExecutionImage* previous;
 		const Blua32ExecutionImage& image;
 		std::vector<u32>& captures;
-	} admission{m_memory, m_heap, previous, image, retainedCaptures};
+	} admission{*this, m_memory, m_heap, previous, image, retainedCaptures};
 	// A dormant coroutine may not have a host Thread view. Walk the allocated
 	// records before changing banks or rebinding any retained frame view.
 	m_heap.visitObjectRecords(&admission, [](void* context, u32 address) {
-		const auto& [memory, heap, previous, image, captures] = *static_cast<const Admission*>(context);
+		const auto& [cpu, memory, heap, previous, image, captures] = *static_cast<const Admission*>(context);
 		const u8 kind = memory.readRamRecordByte(address);
 		if (kind == static_cast<u8>(ValueTag::Closure)) {
 			const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
@@ -437,7 +438,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
 				replaced = true;
 				const u32 function = ClosureRecord::prototype(memory, storage.frameClosure(memory, i));
-				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
+				const u32 pc = cpu.readThreadFramePc(address, i);
 				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
 				const auto* next = image.romFunctions.find(function);
 				if ((prior && !next) || (next && ((pc & (INSTRUCTION_BYTES - 1u)) != 0u || !next->contains(pc)))) {
@@ -777,7 +778,7 @@ void CPU::invalidateRamCode(u32 address, u32 end) {
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {
-	frame.writeControl(FrameField::Pc, frame.readControl(FrameField::Pc) + INSTRUCTION_BYTES);
+	frame.setPc(frame.pc() + INSTRUCTION_BYTES);
 }
 
 // A control transfer into a frame lands on an instruction of the frame's function.
@@ -1177,7 +1178,9 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		case BuiltinFunctionId::SetFrameRegister:
 		case BuiltinFunctionId::GetFrameUpvalue:
 		case BuiltinFunctionId::SetFrameUpvalue:
-			ThreadRecord::invokeDiagnostic(m_heap, id, args, out);
+			ThreadRecord::invokeDiagnostic(m_heap, {this, [](const void* cpu, u32 thread, u32 index) {
+				return static_cast<const CPU*>(cpu)->readThreadFramePc(thread, index);
+			}}, id, args, out);
 			break;
 		case BuiltinFunctionId::StringChar:
 			runBuiltinStringChar(args, out);
@@ -1739,7 +1742,7 @@ bool CPU::enterPendingInterrupt() {
 			*m_systemImage,
 			m_systemExceptionFunctionAddress,
 			CPU_CAUSE_NMI,
-			m_activeThread->currentFrame->readControl(FrameField::Pc)
+			m_activeThread->currentFrame->pc()
 		);
 		m_nmiReturnCauseWord = returnCauseWord;
 		m_nmiReturnEpcWord = returnEpcWord;
@@ -1752,7 +1755,7 @@ bool CPU::enterPendingInterrupt() {
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
 		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
-		enterException(image, image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->readControl(FrameField::Pc));
+		enterException(image, image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
 	}
@@ -1760,7 +1763,7 @@ bool CPU::enterPendingInterrupt() {
 }
 
 CallFrame* CPU::enterSynchronousException(CallFrame& interruptedFrame, u32 causeWord) {
-	interruptedFrame.writeControl(FrameField::Pc, m_currentInstructionPc);
+	interruptedFrame.setPc(m_currentInstructionPc);
 	return enterException(*m_systemImage, m_systemExceptionFunctionAddress, causeWord, m_currentInstructionPc);
 }
 
@@ -1771,7 +1774,7 @@ void CPU::enterSynchronousAddressException(CallFrame& interruptedFrame, u32 caus
 
 void CPU::enterInstructionFetchException(CallFrame& interruptedFrame, u32 causeWord, u32 pc) {
 	instructionBudgetRemaining -= 1;
-	interruptedFrame.writeControl(FrameField::Pc, pc);
+	interruptedFrame.setPc(pc);
 	enterException(*m_systemImage, m_systemExceptionFunctionAddress, causeWord, pc);
 }
 
@@ -1794,13 +1797,13 @@ void CPU::returnFromException(CallFrame& frame) {
 	const u32 returnPc = m_cop0Words[COP0_EPC];
 	m_activeThread->setMultres(frame.readWindow(FrameField::EntryMultres));
 	frame.thread->closeUpvalues(frame.stackBase());
-	m_activeThread->leaveFrame();
+	leaveFrame(*m_activeThread);
 	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 		| ((m_cop0Words[COP0_STATUS] >> 2u) & CPU_STATUS_RFE_RESTORE_MASK);
 	if (m_activeThread->frameDepth() != 0) {
 		auto& caller = *m_activeThread->currentFrame;
-		caller.writeControl(FrameField::Pc, returnPc);
+		caller.setPc(returnPc);
 	}
 	if (returnFromNmi) {
 		m_cop0Words[COP0_CAUSE] = m_nmiReturnCauseWord;
@@ -1854,7 +1857,7 @@ void CPU::clearHaltAfterAcceptedInterrupt() {
 }
 
 void CPU::blockMappedWrite(CallFrame& frame, uint32_t address) {
-	frame.writeControl(FrameField::Pc, m_currentInstructionPc);
+	frame.setPc(m_currentInstructionPc);
 	m_runSignals = (m_runSignals & ~RunYield) | RunMemoryBlocked;
 	m_memoryWriteBlockedAddress = address;
 }
@@ -1894,7 +1897,7 @@ BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 next
 	instructionBudgetRemaining = budget;
 	m_currentInstructionPc = pc;
 	lastPc = pc;
-	frame.writeControl(FrameField::Pc, nextPc);
+	frame.setPc(nextPc);
 }
 
 // Instruction observation executes each guest word as itself: no fused pair
@@ -2066,7 +2069,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// the branch source. Used at fetch and by every RESUME: a helper may have
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
-	ip = code->words.get() + (frame->readControl(FrameField::Pc) - code->firstPc) / INSTRUCTION_BYTES; \
+	ip = code->words.get() + (frame->pc() - code->firstPc) / INSTRUCTION_BYTES; \
 	if constexpr (!Instrumented) regs = frame->registers; \
 	m_runStart = ip; \
 	m_runSource = nullptr; \
@@ -2241,7 +2244,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 						&& hookBinding.hook(
 							hookBinding.context,
 							m_activeExecutionDomainId,
-							interruptedFrame->readControl(FrameField::Pc)
+							interruptedFrame->pc()
 						)) {
 						return RunResult::ExecutionStopped;
 					}
@@ -2263,7 +2266,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 			}
 
 dispatch_fetch: {
-			const u32 pc = frame->readControl(FrameField::Pc);
+			const u32 pc = frame->pc();
 			if constexpr (Instrumented) {
 				if ((hookBinding.domainMask & executionDomainBit(m_activeExecutionDomainId)) != 0u
 					&& hookBinding.hook(hookBinding.context, m_activeExecutionDomainId, pc)) {
@@ -2320,7 +2323,7 @@ dispatch_word: __attribute__((unused));
 			if constexpr (Instrumented) {
 				op = singleStepOp(*code, WORD_INDEX, op);
 				m_currentInstructionPc = lastPc = CURRENT_PC;
-				frame->writeControl(FrameField::Pc, PC_OF(ip));
+				frame->setPc(PC_OF(ip));
 			}
 
 #define FRAME (*frame)
@@ -2356,7 +2359,7 @@ dispatch_word: __attribute__((unused));
 	m_runSource = ip - 1; \
 	ip += (words); \
 	m_runStart = ip; \
-	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, PC_OF(ip)); \
+	if constexpr (Instrumented) FRAME.setPc(PC_OF(ip)); \
 } while (0)
 #define DISPATCH_JUMP() TRANSFER_WORDS(instructionJ(word))
 // The successor of a skipping instruction exists: the word was verified.
@@ -2658,7 +2661,7 @@ void CPU::unwindToDepth(int targetDepth) {
 		const CallFrame& bottom = *m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth));
 		if (bottom.hasControlFlag(FRAME_SPECIAL_RETURN)) m_activeThread->setMultres(bottom.readWindow(FrameField::EntryMultres));
 		m_activeThread->closeFrameUpvalues(targetDepth);
-		for (int n = count; n; --n) m_activeThread->leaveFrame();
+		for (int n = count; n; --n) leaveFrame(*m_activeThread);
 		resumeFrameBank();
 	}
 	u32 depth = m_activeThread->protectedDepth();
@@ -2690,13 +2693,64 @@ u32 CPU::readFrameFunctionAddress(int frameIndex) const {
 	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->functionAddress();
 }
 
+// The first word of a closure's function: its latched entry, or the published
+// ROM record of its domain. 0 when that record is no longer published.
+u32 CPU::closureCodeAddress(u32 closure) const {
+	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
+	if (binding.latched()) return ClosureRecord::readLatchedEntry(m_memory, closure).codeAddress;
+	const auto& image = m_executionImagesByDomain[static_cast<size_t>(binding.domain() + 1)];
+	const auto* version = image ? image->romFunctions.find(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS)) : nullptr;
+	return version ? version->entry.codeAddress : 0u;
+}
+
+// A frame's position. The running frame publishes it in its thread; a
+// suspended frame resumes at the link of the activation above it, a word
+// index inside its own function (LuaJIT reads a caller's PC from the callee's
+// frame slot, lj_frame.h frame_pc).
+u32 CPU::framePc(const CallFrame& frame) const {
+	if (&frame == frame.thread->currentFrame) return frame.pc();
+	return closureCodeAddress(frame.closureAddress()) + frame.next->callerResumeIndex() * INSTRUCTION_BYTES;
+}
+
+void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
+	if (&frame == frame.thread->currentFrame) { frame.setPc(pc); return; }
+	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
+	if (index >= FRAME_LINK_INDEX_LIMIT) throw BMSX_RUNTIME_ERROR("A suspended frame's continuation lies outside its function.");
+	CallFrame& child = *frame.next;
+	child.thread->stack.set(static_cast<size_t>(child.stackBase()) - 1u, frameSlotValue(child.closureAddress(), index));
+}
+
+// The same for a thread that is not bound to frame nodes.
+u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
+	if (index + 1u == ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth)) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
+	const auto layout = ThreadRecord::storageLayout(m_memory, thread);
+	return closureCodeAddress(layout.frameClosure(m_memory, index)) + layout.frameResumeIndex(m_memory, index + 1u) * INSTRUCTION_BYTES;
+}
+
+// A leaving frame first hands the thread's position back to its caller, from
+// its link `resume`, before any result is placed (LuaJIT's BC_RET loads PC
+// from the frame slot before it copies results, vm_arm.dasc): an ordinary
+// CALL's first result lands on the frame slot itself, and a predicate result
+// skips an instruction of the caller.
+void CPU::publishCallerPc(CallFrame& frame, u32 resume) {
+	if (CallFrame* caller = frame.previous)
+		frame.thread->setPc((caller->code ? caller->code->firstPc : closureCodeAddress(caller->closureAddress())) + resume * INSTRUCTION_BYTES);
+}
+
+// Leave the running frame without results.
+void CPU::leaveFrame(Thread& thread) {
+	CallFrame& frame = *thread.currentFrame;
+	publishCallerPc(frame, frame.callerResumeIndex());
+	thread.leaveFrame();
+}
+
 u32 CPU::readFramePc(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->readControl(FrameField::Pc);
+	return framePc(*m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex)));
 }
 
 u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	const CallFrame& child = *m_activeThread->frameAtDepth(static_cast<size_t>(childFrameIndex));
-	const u32 callerPc = child.previous->readControl(FrameField::Pc);
+	const u32 callerPc = framePc(*child.previous);
 	return child.hasControlFlag(FRAME_EXCEPTION) ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
@@ -2843,7 +2897,7 @@ void CPU::writeFrameExecution(
 	frame.nativeContinuationCell = {};
 #endif
 	frame.hotCallEntry = pc == prototype.entry.codeAddress;
-	frame.writeControl(FrameField::Pc, pc);
+	setFramePc(frame, pc, prototype.entry.codeAddress);
 }
 
 u32 CPU::createClosure(CallFrame& frame) {
@@ -2896,7 +2950,7 @@ u32 CPU::callerResumeIndex() {
 	CallFrame* caller = m_activeThread->currentFrame;
 	if (!caller) return 0u;
 	const PreparedCode& code = caller->code ? *caller->code : codeForFrame(*caller);
-	return code.index(caller->readControl(FrameField::Pc));
+	return code.index(caller->pc());
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount) {
@@ -2923,8 +2977,8 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
 	frame->executionImage = image;
 	frame->code = code;
+	m_activeThread->setPc(code->firstPc);
 	frame->initializeControl({
-		code->firstPc,
 		frameBankWord(image->executionDomainId),
 		placement.varargBase,
 		placement.stackBase, static_cast<int>(placement.capacity),
@@ -2959,13 +3013,13 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		code->firstPc,
 		frameBankWord(image->executionDomainId) | flags,
 		placement.varargBase,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
 	m_activeThread->stack.set(placement.frameSlot(), frameSlotValue(closure, callerResumeIndex()));
+	m_activeThread->setPc(code->firstPc);
 	frame->setReceiver(result);
 	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;
@@ -3035,7 +3089,7 @@ void CPU::clearCallStack() {
 	for (;;) {
 		m_activeThread->setProtectedDepth(0);
 		m_activeThread->closeUpvalues(0u);
-		while (m_activeThread->currentFrame) m_activeThread->leaveFrame();
+		while (m_activeThread->currentFrame) leaveFrame(*m_activeThread);
 		m_activeThread->stack.clear(0, m_activeThread->stackCapacity);
 		m_activeThread->setStackTop(0);
 		Thread* thread = m_activeThread;

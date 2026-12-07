@@ -44,7 +44,7 @@ DISPATCH_INTERNAL(Refresh) {
 			scalarFrame = nullptr;
 			instructionBudgetRemaining = budget;
 		}
-		FRAME.writeControl(FrameField::Pc, pc);
+		FRAME.setPc(pc);
 		m_cop0Words[COP0_BAD_ADDRESS] = pc;
 		enterInstructionFetchException(FRAME, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 		DISPATCH_CONTINUE();

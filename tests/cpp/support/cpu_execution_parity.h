@@ -184,7 +184,7 @@ private:
 	bool thread(u32 address) {
 		auto& a = left.memory(); auto& b = right.memory();
 		for (const auto field : {ThreadField::Status, ThreadField::CallBase,
-			ThreadField::ReturnCount, ThreadField::FrameDepth, ThreadField::ProtectedDepth})
+			ThreadField::ReturnCount, ThreadField::FrameDepth, ThreadField::ProtectedDepth, ThreadField::Pc})
 			if (ThreadRecord::read(a, address, field) != ThreadRecord::read(b, address, field)) return false;
 		if (!reference(ValueTag::Thread, ThreadRecord::read(a, address, ThreadField::Resumer), ThreadRecord::read(b, address, ThreadField::Resumer))
 			|| !reference(ValueTag::Closure, ThreadRecord::read(a, address, ThreadField::Entry), ThreadRecord::read(b, address, ThreadField::Entry))
@@ -195,8 +195,10 @@ private:
 			const u32 af = x.frameAddress(i), bf = y.frameAddress(i);
 			// These controls describe the activation and its continuation. Window
 			// bases and reservation capacities only locate each owner's storage.
-			for (const auto field : {FrameField::Protected, FrameField::Pc})
-				if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
+			// The running frame's position is the thread's Pc; a suspended frame
+			// resumes at the link of the activation above it.
+			if (a.readRamRecordWord(af + u32(FrameField::Protected)) != b.readRamRecordWord(bf + u32(FrameField::Protected))) return false;
+			if (i != 0u && x.frameResumeIndex(a, i) != y.frameResumeIndex(b, i)) return false;
 			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_IMPLICIT_RESULT;
 			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
 			// A frame entered by a CALL has no stored receiver: it is the caller's

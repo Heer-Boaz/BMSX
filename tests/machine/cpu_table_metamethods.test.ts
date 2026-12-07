@@ -62,7 +62,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op]);
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			const callback = cpu.rootThread.currentFrame!;
-			assert.equal(callback.callSitePc, opcodePc);
+			assert.equal(cpu.readFrameCallSitePc(1), opcodePc);
 			assert.equal(callback.registers.get(0), valueTable(length ? source : forwarded));
 			assert.equal(callback.registers.get(1), length ? valueTable(source) : originalKey);
 			if (!length) {
