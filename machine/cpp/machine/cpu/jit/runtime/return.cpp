@@ -102,7 +102,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	// cheaper than a test (same rule as the sljit return gate).
 	state.registerTop = extent;
 	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->closureAddress();
-	state.stackBase = caller->pendingNativeCall ? caller->pendingNativeStackBase : caller->readAdmittedWindow(FrameField::StackBase);
+	state.stackBase = caller->stackBase();
 	if (target) return target;
 	void* const scalar = resumeScalarAfterNativeTransfer(*run, *exit, pc);
 	if (pending) {

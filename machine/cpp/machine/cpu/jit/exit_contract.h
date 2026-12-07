@@ -11,7 +11,7 @@ namespace bmsx {
 
 // MULTRES of the traced frame at an exit or block edge. NOT a register extent.
 //
-// Contract (rule 7 of CPU::runLoop, FrameField::Top in call_state.h): the
+// Contract (rule 7 of CPU::runLoop, ThreadField::Multres in call_state.h): the
 // frame's Top word holds MULTRES, the count an open producer (a CALL or
 // VARARG requesting all results, a RET into such a CALL) hands to the next
 // open consumer (a CALL supplying open arguments, an open RET, an open

@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -22,20 +22,23 @@ import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 // Main-RAM Thread header lanes also consumed by the raw capture datapath.
 export const enum ThreadField {
 	Header = 0, Gray = GC_RECORD_LINK, Status = 8, Resumer = 12, Entry = 16, StackTop = 20, StackBlock = 24, StackCapacity = 28,
-	FrameCapacity = 32, ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
+	// The running frame's base: LuaJIT's L->base. No frame stores its own; a frame below is found
+	// from the link of the one above it (FrameCursor; C++ ThreadField::Base).
+	Base = 32,
+	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
+	FrameDepth = 56, ProtectedDepth = 60,
+	// The running frame's position; a suspended frame's is the link above it (C++ ThreadField::Pc).
+	Pc = 64,
+	ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
 	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
 	Multres = 80,
-	// The running frame's position; a suspended frame's is the link above it (C++ ThreadField::Pc).
-	Pc = 84,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 88;
+export const THREAD_HEAP_BYTES = 84;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
-export const THREAD_INITIAL_FRAMES = 2;
 export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
 export interface FrameCapacities { closureRegisterCapacity(closure: number): number; }
@@ -43,21 +46,75 @@ export class ThreadLayout {
 	public block = 0;
 	public offset = 0;
 	public capacity = 0;
-	public frames = 0;
 	public continuations = 0;
 	public depth = 0;
 	public protectedDepth = 0;
 	public top = 0;
-	public frameBlock = 0;
-	public frameOffset = 0;
 	public protectedBlock = 0;
 	public protectedOffset = 0;
+}
+/**
+ * One frame of a thread that is read from its stack alone, and the step to the frame below it
+ * (C++ FrameCursor). LuaJIT walks the same way (lj_frame.h frame_prevl, frame_prevd). A frame that
+ * a CALL word entered finds its caller's base from the call register in its link. A detached frame
+ * was placed above its caller's whole extent, which no link field spans, so it keeps the caller's
+ * base in a control slot (FRAME_SLOT_CALLER_BASE).
+ * A walk starts at the running frame (ThreadField.Base, StackTop) and ends after
+ * ThreadField.FrameDepth frames. Reading frame `index` is a walk of depth - 1 - index steps: a
+ * loop over all frames advances one cursor.
+ */
+export class FrameCursor {
+	public base = 0;
+	/** One past the frame's registers: StackTop for the running frame, else the frame slot of the
+	 * activation above it, or the lowest control slot of a detached one. */
+	public end = 0;
+	private stack = 0;
+	public constructor(private readonly memory: Memory) {}
+	/** The running frame of a thread with at least one frame. */
+	public toRunning(address: number): this {
+		const memory = this.memory;
+		this.stack = memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
+		this.base = memory.readRamRecordWord(address + ThreadField.Base);
+		this.end = memory.readRamRecordWord(address + ThreadField.StackTop);
+		return this;
+	}
+	/** Frame `index` of `depth`, counted from the thread's first frame. */
+	public toFrame(address: number, index: number, depth: number): this {
+		this.toRunning(address);
+		for (let above = depth - 1; above > index; --above) this.toCaller();
+		return this;
+	}
+	private tag(slot: number): number { return this.memory.readRamRecordWord(this.stack + slot * THREAD_STACK_SLOT_BYTES + 4); }
+	/** 0, or a variadic window's distance from the slot below it to its real frame slot. */
+	public get varargDistance(): number { return frameVarargDistance(this.tag(this.base - 1)); }
+	/** The frame's real slot: below a variadic window's supplied arguments. */
+	public get linkIndex(): number { return this.base - 1 - this.varargDistance; }
+	public get linkWord(): number { return this.tag(this.linkIndex); }
+	/** The frame's function: the closure in the slot below its window. */
+	public get closure(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
+	/** The FRAME_* kind, from the link. */
+	public get flags(): number { return frameLinkFlags(this.linkWord); }
+	/** Where the frame below resumes, a word index in its function. */
+	public get callerResumeIndex(): number { return this.linkWord >>> FRAME_LINK_INDEX_SHIFT; }
+	public toCaller(): void {
+		const slot = this.linkIndex, link = this.tag(slot);
+		if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) {
+			this.end = slot - FRAME_DETACHED_SLOTS;
+			this.base = this.memory.readRamRecordWord(this.stack + (slot - FRAME_SLOT_CALLER_BASE) * THREAD_STACK_SLOT_BYTES);
+		} else {
+			this.end = slot;
+			this.base = slot - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		}
+	}
 }
 /** Physical Thread stack/control datapaths. Host execution views do not own these words. */
 export class ThreadRecords {
 	private readonly layout = new ThreadLayout();
 	private readonly values = new ValueSlots(0);
-	public constructor(private readonly memory: Memory, private readonly arena: HeapAllocator, private readonly budget: LuaHeap) {}
+	private readonly cursor: FrameCursor;
+	public constructor(private readonly memory: Memory, private readonly arena: HeapAllocator, private readonly budget: LuaHeap) {
+		this.cursor = new FrameCursor(memory);
+	}
 	/** `positions` reads a frame's position: its function's code address is the CPU's (CPU.readThreadFramePc). */
 	public invokeDiagnostic(heap: GcHeap, positions: (thread: number, index: number) => number, id: BuiltinFunctionId, args: BuiltinArgsView, out: BuiltinResults): void {
 		const { registers, base, length } = args, memory = this.memory;
@@ -75,16 +132,16 @@ export class ThreadRecords {
 		if (index >= depth) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const layout = this.layout;
 		this.readLayout(thread, layout);
-		const frame = this.frameAddress(layout, index);
+		const frame = this.cursor.toFrame(thread, index, depth);
 		if (id === BuiltinFunctionId.FrameHeader) {
-			const flags = frameLinkFlags(this.frameLinkWord(layout, frame));
-			out.push(valueInteger(Closure.prototypeAddress(memory, this.frameClosure(layout, frame))));
+			const flags = frame.flags, closure = frame.closure;
+			out.push(valueInteger(Closure.prototypeAddress(memory, closure)));
 			out.push(valueInteger(positions(thread, index)));
 			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp).
 			const callerPc = index ? positions(thread, index - 1) : 0;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-			out.push(valueInteger(Closure.domain(memory, this.frameClosure(layout, frame)) >>> 0));
+			out.push(valueInteger(Closure.domain(memory, closure) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
 			return;
 		}
@@ -93,41 +150,31 @@ export class ThreadRecords {
 		if (length < (writing ? 4 : 3)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const operand = integerOperand(registers.get(base + 2)) >>> 0;
 		if (id === BuiltinFunctionId.GetFrameRegister || id === BuiltinFunctionId.SetFrameRegister) {
-			if (operand >= this.frameEnd(layout, index) - memory.readRamRecordWord(frame + FrameField.StackBase)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const slot = memory.readRamRecordWord(frame + FrameField.StackBase) + operand;
+			if (operand >= frame.end - frame.base) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const slot = frame.base + operand;
 			this.values.bindRam(memory, layout.offset, layout.capacity);
-			if (writing) {
-				// A later activation's frame slot is not this frame's variable.
-				for (let later = index + 1; later < depth; ++later) {
-					const laterFrame = this.frameAddress(layout, later), below = memory.readRamRecordWord(laterFrame + FrameField.StackBase) - 1;
-					if (slot === below || slot === below - this.frameVarargDistance(layout, laterFrame))
-						throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				this.values.set(slot, registers.get(base + 3));
-			}
+			// A later activation's frame and control slots are not this frame's
+			// variables: they lie at or above this frame's end.
+			if (writing) this.values.set(slot, registers.get(base + 3));
 			// A live frame slot reads as its function, without the link.
 			else out.push(valueFromTag(this.values.getTag(slot) & FRAME_SLOT_TAG_MASK, this.values.getPayload(slot)));
 		} else {
-			const closure = this.frameClosure(layout, frame);
+			const closure = frame.closure;
 			if (operand >= Closure.captureCount(memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const cell = Closure.captureAddress(memory, closure, operand);
 			if (writing) Upvalue.store(heap, cell, registers.getTag(base + 3), registers.getPayload(base + 3));
 			else out.push(Upvalue.load(memory, cell));
 		}
 	}
-	public initializeRecord(address: number, block: number, frameBlock: number, entry: number, white: number): void {
+	public initializeRecord(address: number, block: number, entry: number, white: number): void {
 		const memory = this.memory, ram = memory.ramData(), offset = address & RAM_RECORD_WORD_MASK;
-		const start = block & RAM_RECORD_WORD_MASK, control = frameBlock & RAM_RECORD_WORD_MASK;
+		const start = block & RAM_RECORD_WORD_MASK;
 		ram.fill(0, offset, offset + THREAD_HEAP_BYTES);
 		writeLE32(ram, offset + ThreadField.Header, THREAD_RECORD_KIND | (white << 8));
 		writeLE32(ram, offset + ThreadField.Entry, entry);
 		writeLE32(ram, offset + ThreadField.OpenThreadsNext, address);
 		writeLE32(ram, offset + ThreadField.StackBlock, block);
-		writeLE32(ram, offset + ThreadField.FrameBlock, frameBlock);
 		writeLE32(ram, offset + ThreadField.StackCapacity, THREAD_INITIAL_VALUES);
-		writeLE32(ram, offset + ThreadField.FrameCapacity, THREAD_INITIAL_FRAMES);
-		ram.fill(0, control, control + THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
-		memory.invalidateRamWrite(control, THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES);
 		memory.invalidateRamWrite(offset, THREAD_HEAP_BYTES);
 		ram.fill(0, start, start + THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
 		memory.invalidateRamWrite(start, THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES);
@@ -137,45 +184,16 @@ export class ThreadRecords {
 		target.block = memory.readRamRecordWord(address + ThreadField.StackBlock);
 		target.offset = target.block & RAM_RECORD_WORD_MASK;
 		target.capacity = memory.readRamRecordWord(address + ThreadField.StackCapacity);
-		target.frames = memory.readRamRecordWord(address + ThreadField.FrameCapacity) & THREAD_CONTROL_COUNT_MASK;
 		target.continuations = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;
 		target.depth = memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK;
 		target.protectedDepth = memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK;
 		target.top = memory.readRamRecordWord(address + ThreadField.StackTop);
-		target.frameBlock = memory.readRamRecordWord(address + ThreadField.FrameBlock);
-		target.frameOffset = target.frameBlock & RAM_RECORD_WORD_MASK;
 		target.protectedBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
 		target.protectedOffset = target.protectedBlock & RAM_RECORD_WORD_MASK;
 	}
 	public openSlotTop(address: number): number {
 		const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 		return head ? (this.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) - (this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK)) / THREAD_STACK_SLOT_BYTES + 1 : 0;
-	}
-	/** The link of a frame: where the frame below it resumes (call_state.ts). */
-	public frameResumeIndex(layout: ThreadLayout, frame: number): number {
-		return this.frameLinkWord(layout, frame) >>> FRAME_LINK_INDEX_SHIFT;
-	}
-	/** One past a frame's registers (C++ ThreadStorageLayout::frameEnd): the running frame ends at
-	 * StackTop, a suspended one below the activation above it, and below that activation's
-	 * control slots when no CALL word entered it. */
-	public frameEnd(layout: ThreadLayout, index: number): number {
-		if (index + 1 === layout.depth) return layout.top;
-		const above = this.frameAddress(layout, index + 1);
-		const slot = this.memory.readRamRecordWord(above + FrameField.StackBase) - 1 - this.frameVarargDistance(layout, above);
-		return (this.frameLinkWord(layout, above) & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED ? slot - FRAME_DETACHED_SLOTS : slot;
-	}
-	/** The tag word of a frame's real slot: below a variadic window's supplied arguments. */
-	public frameLinkWord(layout: ThreadLayout, frame: number): number {
-		const below = this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1;
-		return this.memory.readRamRecordWord(layout.offset + (below - this.frameVarargDistance(layout, frame)) * THREAD_STACK_SLOT_BYTES + 4);
-	}
-	/** 0, or a variadic frame's distance from the slot below its window to its real frame slot. */
-	public frameVarargDistance(layout: ThreadLayout, frame: number): number {
-		return frameVarargDistance(this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES + 4));
-	}
-	/** A frame's function: the closure in the slot below its window. */
-	public frameClosure(layout: ThreadLayout, frame: number): number {
-		return this.memory.readRamRecordWord(layout.offset + (this.memory.readRamRecordWord(frame + FrameField.StackBase) - 1) * THREAD_STACK_SLOT_BYTES);
 	}
 	/** A frame slot that is an open capture (C++ Thread::capturesFrameSlot). */
 	public capturesFrameSlot(address: number, argumentBase: number, frameSlot: number): boolean {
@@ -191,14 +209,11 @@ export class ThreadRecords {
 		}
 		return false;
 	}
-	public frameAddress(layout: ThreadLayout, index: number): number {
-		return layout.frameOffset + index * FRAME_CONTROL_BYTES;
-	}
 	public allocationBytes(address: number): number {
 		const layout = this.layout;
 		this.readLayout(address, layout);
 		return this.arena.allocationBytes(address - GC_OBJECT_PREFIX)
-			+ this.arena.allocationBytes(layout.block) + this.arena.allocationBytes(layout.frameBlock)
+			+ this.arena.allocationBytes(layout.block)
 			+ (layout.protectedBlock !== 0 ? this.arena.allocationBytes(layout.protectedBlock) : 0);
 	}
 	public clearStackRange(layout: ThreadLayout, first: number, end: number): void {
@@ -232,38 +247,32 @@ export class ThreadRecords {
 		this.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);
 		return true;
 	}
-	public growControls(address: number, field: ThreadField.FrameBlock | ThreadField.ProtectedBlock, capacity: number, staged = 0): number {
+	/** The protected-call records: the only control block a thread still has (C++ growProtected). */
+	public growProtected(address: number, capacity: number): number {
 		const memory = this.memory, ram = memory.ramData();
-		const frames = field === ThreadField.FrameBlock;
-		const stride = frames ? FRAME_CONTROL_BYTES : PROTECTED_CALL_BYTES;
-		const capacityField = frames ? ThreadField.FrameCapacity : ThreadField.ProtectedCapacity;
-		const depthField = frames ? ThreadField.FrameDepth : ThreadField.ProtectedDepth;
-		const oldBlock = memory.readRamRecordWord(address + field);
-		const bytes = capacity * stride;
-		const block = staged || (oldBlock !== 0 ? this.arena.resizeBacking(oldBlock, bytes) : this.arena.allocate(bytes, true));
+		const oldBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
+		const bytes = capacity * PROTECTED_CALL_BYTES;
+		const block = oldBlock !== 0 ? this.arena.resizeBacking(oldBlock, bytes) : this.arena.allocate(bytes, true);
 		if (block === 0) return 0;
-		const offset = block & RAM_RECORD_WORD_MASK, old = oldBlock & RAM_RECORD_WORD_MASK;
-		const oldCapacity = memory.readRamRecordWord(address + capacityField) & THREAD_CONTROL_COUNT_MASK;
-		const occupied = (memory.readRamRecordWord(address + depthField) & THREAD_CONTROL_COUNT_MASK) * stride;
-		if (staged !== 0) ram.copyWithin(offset, old, old + occupied);
-		ram.fill(0, offset + occupied, offset + capacity * stride);
-		const dirty = staged !== 0 ? 0 : occupied;
-		memory.invalidateRamWrite(offset + dirty, bytes - dirty);
-		memory.writeRamRecordWord(address + field, block);
-		memory.writeRamRecordWord(address + capacityField, capacity);
-		if (staged !== 0) this.arena.free(oldBlock);
-		this.budget.resizeRecordCharge(oldCapacity * stride, bytes);
+		const offset = block & RAM_RECORD_WORD_MASK;
+		const oldCapacity = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;
+		const occupied = (memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK) * PROTECTED_CALL_BYTES;
+		ram.fill(0, offset + occupied, offset + bytes);
+		memory.invalidateRamWrite(offset + occupied, bytes - occupied);
+		memory.writeRamRecordWord(address + ThreadField.ProtectedBlock, block);
+		memory.writeRamRecordWord(address + ThreadField.ProtectedCapacity, capacity);
+		this.budget.resizeRecordCharge(oldCapacity * PROTECTED_CALL_BYTES, bytes);
 		return block;
 	}
-	private shrinkControls(address: number, field: ThreadField.FrameCapacity | ThreadField.ProtectedCapacity,
-		block: number, capacity: number, depth: number, stride: number): number {
+	private shrinkProtected(address: number, block: number, capacity: number, depth: number): number {
+		const stride = PROTECTED_CALL_BYTES;
 		if (capacity <= 4 || depth * 3 >= capacity) return 0;
 		const next = capacity >>> 1, bytes = next * stride;
 		const start = block & RAM_RECORD_WORD_MASK, spare = start + depth * stride;
 		this.memory.ramData().fill(0, spare, start + bytes);
 		this.memory.invalidateRamWrite(spare, bytes - depth * stride);
 		this.arena.shrinkBacking(block, bytes);
-		this.memory.writeRamRecordWord(address + field, next);
+		this.memory.writeRamRecordWord(address + ThreadField.ProtectedCapacity, next);
 		this.budget.resizeRecordCharge(capacity * stride, bytes);
 		return bytes;
 	}
@@ -274,10 +283,12 @@ export class ThreadRecords {
 		let retained = 0;
 		if (layout.capacity > 16) {
 			let used = layout.top;
-			for (let index = 0; index + 1 < layout.depth && used * 3 < layout.capacity; ++index) {
-				const frame = this.frameAddress(layout, index);
-				used = Math.max(used, this.memory.readRamRecordWord(frame + FrameField.StackBase)
-					+ capacities.closureRegisterCapacity(this.frameClosure(layout, frame)));
+			if (layout.depth !== 0) {
+				const frame = this.cursor.toRunning(address);
+				for (let left = layout.depth - 1; left !== 0 && used * 3 < layout.capacity; --left) {
+					frame.toCaller();
+					used = Math.max(used, frame.base + capacities.closureRegisterCapacity(frame.closure));
+				}
 			}
 			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;
@@ -285,9 +296,7 @@ export class ThreadRecords {
 				retained = bytes;
 			}
 		}
-		retained += this.shrinkControls(address, ThreadField.FrameCapacity, layout.frameBlock, layout.frames, layout.depth, FRAME_CONTROL_BYTES);
-		retained += this.shrinkControls(address, ThreadField.ProtectedCapacity, layout.protectedBlock, layout.continuations,
-			layout.protectedDepth, PROTECTED_CALL_BYTES);
+		retained += this.shrinkProtected(address, layout.protectedBlock, layout.continuations, layout.protectedDepth);
 		return retained;
 	}
 }

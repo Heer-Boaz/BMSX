@@ -16,7 +16,7 @@ import { luaPow } from '../../spec/blua32/pow';
 import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
 
-// No register top travels through the run state: FrameField.Top is MULTRES
+// No register top travels through the run state: ThreadField.Multres is MULTRES
 // (call_state.ts). The only MULTRES producer this tier compiles, an open
 // VARARG, stores F.top itself (compiled_block_context.ts); ordinary writes
 // leave it alone (C++ CPU::runLoop rule 7, NativeFrameTop).

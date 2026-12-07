@@ -12,7 +12,7 @@ import {
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
-import { FRAME_CONTROL_BYTES, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
+import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
@@ -829,7 +829,6 @@ export class GcHeap {
 		this.threads.readLayout(address, layout);
 		this.cpu.retireThreadView(address);
 		this.budget.releaseRecord(layout.block, layout.capacity * THREAD_STACK_SLOT_BYTES);
-		this.budget.releaseRecord(layout.frameBlock, layout.frames * FRAME_CONTROL_BYTES);
 		if (layout.protectedBlock !== 0) this.budget.releaseRecord(layout.protectedBlock, layout.continuations * PROTECTED_CALL_BYTES);
 		this.budget.releaseObject(address, THREAD_HEAP_BYTES);
 		this.onRecordRetirement?.(address);

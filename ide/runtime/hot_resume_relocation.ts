@@ -1,4 +1,4 @@
-import type { FunctionPrototype } from '../../machine/ts/machine/cpu/closure';
+import { domain as closureDomain, prototypeAddress, type FunctionPrototype } from '../../machine/ts/machine/cpu/closure';
 import type { FrameExecutionTarget } from '../../machine/ts/machine/cpu/call_state';
 import type { ExecutionImageRelocation } from '../../machine/ts/machine/cpu/execution_image';
 import {
@@ -59,13 +59,13 @@ export function buildHotResumeRelocation(
 			unmappedWords.push(`closure 0x${binding.functionAddress.toString(16)} captures`);
 		}
 		if (address !== binding.functionAddress) closures.set(closure, address);
-	}, (thread, depth) => {
+	}, thread => {
 		if (thread === cpu.activeThread.address) return;
-		for (let index = 0; index < depth; ++index) {
-			const target = revisions[cpu.readThreadFrameExecutionDomain(thread, index) + 1];
-			if (target !== null && blua32FunctionIndexAtAddress(target.previousImage, cpu.readThreadFrameFunctionAddress(thread, index)) !== -1)
+		cpu.forEachThreadFrame(thread, (index, frame) => {
+			const closure = frame.closure, target = revisions[closureDomain(cpu.memory, closure) + 1];
+			if (target !== null && blua32FunctionIndexAtAddress(target.previousImage, prototypeAddress(cpu.memory, closure)) !== -1)
 				unmappedWords.push(`inactive thread 0x${thread.toString(16)} frame ${index}`);
-		}
+		});
 	});
 
 	for (let frameIndex = 0; frameIndex < frameCount; frameIndex += 1) {

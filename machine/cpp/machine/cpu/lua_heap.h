@@ -44,8 +44,8 @@ public:
 	// Admission does not commit occupancy; the owner publishes its replacement.
 	u32 reserveBacking(u32 bytes, u32 logicalBytes, Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 previous = 0u);
 	u32 allocateThreadRecord(u32 entry);
-	u32 reserveThreadControls(u32 address, ThreadField field, u32 capacity, u32 previous, Value root);
-	void reserveThreadFrameStorage(u32 address, u32 valueCapacity, u32 frameCapacity, Value root);
+	u32 reserveThreadProtected(u32 address, u32 capacity, u32 previous, Value root);
+	void reserveThreadStack(u32 address, u32 valueCapacity, Value root);
 	void releaseRecord(u32 address, u32 bytes);
 	void releaseObject(u32 address, u32 bytes);
 	void resizeRecordCharge(u32 oldBytes, u32 newBytes);

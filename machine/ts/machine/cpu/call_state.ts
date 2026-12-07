@@ -4,8 +4,6 @@ import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
 import { ValueTag } from './value';
 
-import { writeLE32 } from '../../common/endian';
-import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { type ExecutionDomainId } from '../../spec/blua32/execution_domain';
@@ -38,9 +36,7 @@ export const enum ProtectedCallKind {
 // C++ call_state.h, LuaJIT frame_pc).
 // How an activation was entered, where its results go and which MULTRES it interrupted are in
 // its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
-export const enum FrameField { StackBase = 0 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 4;
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: two
 // type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
 // for a frame that no CALL word entered) and the caller's resume position as a word index in the
@@ -59,10 +55,13 @@ export const FRAME_TYPE_PROTECTED = 2 << FRAME_LINK_SHIFT;
 // frame slot, and its link carries the FRAME_* kind in place of a call register (C++
 // FRAME_TYPE_DETACHED; LuaJIT's continuation frame, lj_meta.c mmcall).
 export const FRAME_TYPE_DETACHED = 3 << FRAME_LINK_SHIFT;
-export const FRAME_DETACHED_SLOTS = 3;
+export const FRAME_DETACHED_SLOTS = 4;
 // Slots below a detached frame's slot, as distances down from it (C++ FrameControlSlot). The
 // receiver base of a protected target is its protected record index.
 export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_SLOT_ENTRY_MULTRES = 1;
+// The base of the frame below a detached one, 0 for a thread's first frame (C++
+// FrameControlSlot::CallerBase). A CALL-entered frame derives it from its link's call register.
+export const FRAME_SLOT_CALLER_BASE = 4;
 // Below a FRAME_TYPE_PROTECTED slot.
 export const FRAME_SLOT_PROTECTED_INDEX = 1;
 /** The tag word of a linked frame slot (C++ frameSlotValue). */
@@ -119,11 +118,10 @@ export class CallFrame {
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	public code: PreparedCode | null = null;
 	public hotCallEntry = false;
-	// Window fields are signed register indices, like C++ CallFrame::readWindow.
-	private readWindow(field: FrameField): number {
-		return this.controlMemory.readRamRecordWord(this.controlOffset + field) | 0;
-	}
-	public get stackBase(): number { return this.readWindow(FrameField.StackBase); }
+	// Where the bound window starts in the thread's stack. A host view only: the guest record is
+	// ThreadField.Base for the running frame and the frame links for the ones below it
+	// (thread_record.ts FrameCursor; C++ CallFrame::stackBaseSlot).
+	public stackBase = 0;
 	/** The registers the stack alone gives this frame (C++ CallFrame::registerCount): the running
 	 * frame ends at StackTop, a suspended one below the activation above it. No control word
 	 * stores the extent; `registers` holds it for the running frame and a return sets it again
@@ -133,8 +131,6 @@ export class CallFrame {
 		const above = this.next!;
 		return above.stackBase - 1 - above.varargDistance - (above.isDetached ? FRAME_DETACHED_SLOTS : 0) - this.stackBase;
 	}
-	public controlOffset = 0;
-
 	public readonly controlMemory: Memory;
 	public constructor(public readonly thread: Thread, public previous: CallFrame | null, heap: GcHeap) {
 		this.controlMemory = heap.memory;
@@ -143,13 +139,10 @@ export class CallFrame {
 	/** A frame executes in its closure's domain: the record keeps no copy (C++ CallFrame::executionDomain). */
 	public get executionDomain(): ExecutionDomainId { return closureDomain(this.controlMemory, this.closureAddress); }
 
-	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(base: number, capacity: number): void {
+	public bindWindow(base: number, capacity: number): void {
 		this.hotCallEntry = true;
-		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		writeLE32(ram, offset + FrameField.StackBase, base);
+		this.stackBase = base;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
-		memory.invalidateRamWrite(offset, FRAME_CONTROL_BYTES);
 	}
 	public growRegisterWindow(capacity: number): void {
 		const base = this.stackBase;

@@ -4,8 +4,8 @@ import { gcPacedPhase, GcPhase } from './gc_heap';
 import { GC_OBJECT_PREFIX } from './gc_object';
 import type { CPU } from './cpu';
 import { valueClosure, valueNil, type Value } from './value';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES } from './call_state';
-import { THREAD_CONTROL_COUNT_MASK, THREAD_HEAP_BYTES, THREAD_INITIAL_FRAMES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from './thread_record';
+import { PROTECTED_CALL_BYTES } from './call_state';
+import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from './thread_record';
 
 const MIN_COLLECTION_BYTES = 1024 * 1024;
 const COLLECTION_RESERVE_SHIFT = 3;
@@ -154,8 +154,7 @@ export class LuaHeap {
 
 	public allocateThreadRecord(entry: number): number {
 		const valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
-		const frameBytes = THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES;
-		const charged = THREAD_HEAP_BYTES + valueBytes + frameBytes;
+		const charged = THREAD_HEAP_BYTES + valueBytes;
 		const root = entry === 0 ? valueNil() : valueClosure(entry);
 		let recovery = this.admit(charged, root);
 		this.assistBeforeReservation(charged + GC_OBJECT_PREFIX, root);
@@ -165,15 +164,11 @@ export class LuaHeap {
 			if (base !== 0) {
 				const values = arena.allocate(valueBytes, true);
 				if (values !== 0) {
-					const frames = arena.allocate(frameBytes, true);
-					if (frames !== 0) {
-						const address = base + GC_OBJECT_PREFIX;
-						this.cpu.gc.threads.initializeRecord(address, values, frames, entry, this.cpu.gc.white());
-						this.cpu.gc.publishObject(address);
-						this.accountAllocation(charged);
-						return address;
-					}
-					arena.free(values);
+					const address = base + GC_OBJECT_PREFIX;
+					this.cpu.gc.threads.initializeRecord(address, values, entry, this.cpu.gc.white());
+					this.cpu.gc.publishObject(address);
+					this.accountAllocation(charged);
+					return address;
 				}
 				arena.free(base);
 			}
@@ -181,45 +176,25 @@ export class LuaHeap {
 		}
 	}
 
-	/** A call can need both storage lanes. Acquire them before changing either raw descriptor. */
-	public reserveThreadControls(address: number, field: ThreadField.FrameBlock | ThreadField.ProtectedBlock, capacity: number, previous: number, root: Value): number {
-		const stride = field === ThreadField.FrameBlock ? FRAME_CONTROL_BYTES : PROTECTED_CALL_BYTES;
-		let recovery = this.admit((capacity - previous) * stride, root, valueNil(), valueNil(), address);
-		this.assistBeforeReservation(capacity * stride, root, valueNil(), valueNil(), address);
+	public reserveThreadProtected(address: number, capacity: number, previous: number, root: Value): number {
+		let recovery = this.admit((capacity - previous) * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
+		this.assistBeforeReservation(capacity * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
 		for (;;) {
-			const block = this.cpu.gc.threads.growControls(address, field, capacity);
+			const block = this.cpu.gc.threads.growProtected(address, capacity);
 			if (block !== 0) return block;
 			recovery = this.cpu.gc.recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 		}
 	}
 
-	public reserveThreadFrameStorage(address: number, valueCapacity: number, frameCapacity: number, root: Value): void {
-		const valueBytes = valueCapacity * THREAD_STACK_SLOT_BYTES;
-		const frameBytes = frameCapacity * FRAME_CONTROL_BYTES;
-		const memory = this.cpu.memory;
-		const previousValues = valueCapacity !== 0 ? memory.readRamRecordWord(address + ThreadField.StackCapacity) * THREAD_STACK_SLOT_BYTES : 0;
-		const previousFrames = frameCapacity !== 0
-			? (memory.readRamRecordWord(address + ThreadField.FrameCapacity) & THREAD_CONTROL_COUNT_MASK) * FRAME_CONTROL_BYTES : 0;
-		if (valueBytes === 0 && frameBytes !== 0) {
-			this.reserveThreadControls(address, ThreadField.FrameBlock, frameCapacity, previousFrames / FRAME_CONTROL_BYTES, root);
-			return;
-		}
-		const requested = valueBytes + frameBytes, previous = previousValues + previousFrames;
+	public reserveThreadStack(address: number, valueCapacity: number, root: Value): void {
+		const requested = valueCapacity * THREAD_STACK_SLOT_BYTES;
+		const previous = this.cpu.memory.readRamRecordWord(address + ThreadField.StackCapacity) * THREAD_STACK_SLOT_BYTES;
 		let recovery = requested > previous
 			? this.admit(requested - previous, root, valueNil(), valueNil(), address)
 			: LuaAllocationRecovery.CurrentOrFresh;
 		this.assistBeforeReservation(requested, root, valueNil(), valueNil(), address);
-		const arena = this.cpu.heapAllocator;
 		for (;;) {
-			const frames = frameBytes === 0 ? 0 : arena.allocate(frameBytes, true);
-			if (frameBytes === 0 || frames !== 0) {
-				const threads = this.cpu.gc.threads;
-				if (valueBytes === 0 || threads.resizeStackBacking(address, valueCapacity)) {
-					if (frames !== 0) threads.growControls(address, ThreadField.FrameBlock, frameCapacity, frames);
-					return;
-				}
-				if (frames !== 0) arena.free(frames);
-			}
+			if (this.cpu.gc.threads.resizeStackBacking(address, valueCapacity)) return;
 			recovery = this.cpu.gc.recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 		}
 	}

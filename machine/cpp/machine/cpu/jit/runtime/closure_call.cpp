@@ -18,7 +18,7 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	callee.hotCallEntry = false;
 	callee.registers = callee.thread->stack.subspan(stackBase, capacity);
 	callee.pendingNativeClosure = closure;
-	callee.pendingNativeStackBase = stackBase;
+	callee.stackBaseSlot = stackBase;
 	callee.pendingNativeVarargDistance = varargDistance;
 	callee.pendingNativeCall = &exit;
 	if (!run.firstPendingFrame) run.firstPendingFrame = &callee;
@@ -54,15 +54,13 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 }
 
 void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept {
-	const auto base = frame.pendingNativeStackBase;
+	const auto base = frame.stackBase();
 	const u32 distance = frame.pendingNativeVarargDistance;
 	const auto closure = frame.pendingNativeClosure;
-	const FrameEntryControl entry{base, static_cast<i32>(frame.registers.size())};
 	// An inlined call never stored its callee: the frame slot names it now,
 	// with the link to its caller's resume position.
 	if (distance != 0u) frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, frameVarargSlotValue(closure, distance));
 	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u - distance, frameSlotValue(closure, callSlot, callerResumeIndex));
-	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
 
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
@@ -85,7 +83,7 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
-		const i32 base = callee->pendingNativeStackBase;
+		const i32 base = callee->stackBase();
 		writePendingFrame(*callee, static_cast<u32>(base - 1 - static_cast<i32>(callee->pendingNativeVarargDistance) - callerBase), callerResumeIndex);
 		callerBase = base;
 		if (!current) callerResumeIndex = callee->code->index(resume);
@@ -273,7 +271,7 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	const int capacity = static_cast<int>(frame.registers.size());
 	if (count != 0 && top > capacity) return 0;
 
-	const int source = (pending ? state->stackBase : frame.readAdmittedWindow(FrameField::StackBase))
+	const int source = frame.stackBase()
 		- static_cast<int>(distance) + static_cast<int>(numParams);
 	frame.registers.placeAdmitted(first, frame.thread->stack, source, placement.copied, placement.padded);
 	if (open) state->registerTop = top;

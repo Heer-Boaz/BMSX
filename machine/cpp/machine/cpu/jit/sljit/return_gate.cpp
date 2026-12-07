@@ -144,8 +144,8 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), returnContinuation, SLJIT_R2, 0);
 	emitReturnResults<false>(c, semanticReturn);
-	// R3 is the receiving top. A departed activation owns no architectural
-	// control record; only still-live pending frames are published on an exit.
+	// R3 is the receiving top. A departed activation leaves nothing to
+	// retire; only still-live pending frames are published on an exit.
 	auto* retire = sljit_emit_jump(c, SLJIT_JUMP);
 
 	sljit_set_label(physical, sljit_emit_label(c));
@@ -200,8 +200,10 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, currentFrame), target, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, nativeRecord));
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackBase));
+	// The caller is the running frame again: its base is the thread's
+	// (LuaJIT's BC_RET leaves the caller's base in BASE).
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::Base), SLJIT_R0, 0);
 	sljit_emit_op1(c, SLJIT_MOV, SLJIT_R2, 0, SLJIT_MEM1(target), window + ValueSpan::sizeOffset());
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::StackTop), SLJIT_R0, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::FrameDepth), SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
@@ -217,11 +219,11 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R3, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth),
 		SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
+		SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
 	auto* materialized = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
 		SLJIT_MEM1(target), offsetof(CallFrame, pendingNativeClosure));
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
-		SLJIT_MEM1(target), offsetof(CallFrame, pendingNativeStackBase));
 	auto* rebind = sljit_emit_jump(c, SLJIT_JUMP);
 	sljit_set_label(materialized, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), offsetof(NativeCpuRunState, firstPendingFrame), SLJIT_IMM, 0);
@@ -229,9 +231,6 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::slotsOffset());
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
 		SLJIT_MEM1(SLJIT_R1), static_cast<sljit_sw>(VALUE_LOW_WORD_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
-		SLJIT_MEM1(SLJIT_R1), static_cast<int>(FrameField::StackBase));
 	sljit_set_label(rebind, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), returnContinuation);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, target, 0, SLJIT_IMM, window);

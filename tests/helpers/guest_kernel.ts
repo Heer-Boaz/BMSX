@@ -1,6 +1,6 @@
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES } from '../../machine/ts/machine/cpu/call_state';
+import { PROTECTED_CALL_BYTES } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
 import { runCompletionClosure } from './cpu_test_harness';
 
@@ -9,7 +9,7 @@ export function logicalThreadBytes(cpu: CPU, address = cpu.rootThread.address): 
 	const layout = new ThreadLayout();
 	cpu.gc.threads.readLayout(address, layout);
 	return THREAD_HEAP_BYTES + layout.capacity * THREAD_STACK_SLOT_BYTES
-		+ layout.frames * FRAME_CONTROL_BYTES + layout.continuations * PROTECTED_CALL_BYTES;
+		+ layout.continuations * PROTECTED_CALL_BYTES;
 }
 
 /** Count successful heap reservations, including allocate-then-collect churn. */

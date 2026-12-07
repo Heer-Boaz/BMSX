@@ -49,12 +49,12 @@ test('overlapping values and nested frame windows retain live numeric bits after
 	writeAJ(text, 1, Bc.JMP, 0, -2);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2 }] }));
 	const thread = cpu.rootThread, first = thread.currentFrame!;
-	first.growRegisterWindow(8);
+	// The first frame's window starts above its control slots: make room for eight registers.
+	thread.resizeStack(16); first.growRegisterWindow(8);
 	first.registers.setFloatBits(3, 0xffc00000); thread.resizeStack(64);
 	assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
-	thread.reserveFrame(thread.stackRegisters.capacity());
 	const second = thread.acquireFrame();
-	second.initializeControl(first.stackBase + 4, 4);
+	second.bindWindow(first.stackBase + 4, 4);
 	thread.enterFrame(second);
 	second.registers.setInteger(0, 123); thread.resizeStack(96);
 	assert.equal(second.registers.getInteger(0), 123); assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));

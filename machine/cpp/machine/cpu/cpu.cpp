@@ -45,8 +45,7 @@ namespace {
 struct OpenCaptureWindows {
 	u32 next, stackOffset, lowest = UINT32_MAX, highestTop = 0;
 
-	u32 prefix(const Memory& memory, u32 frame, u32 end) {
-		const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
+	u32 prefix(const Memory& memory, u32 base, u32 end) {
 		u32 top = lowest < end ? std::min(end, highestTop) : base;
 		while (next) {
 			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_REF) - stackOffset) / sizeof(Value);
@@ -424,18 +423,26 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 			next->countNativeClosure();
 #endif
 		} else if (kind == THREAD_RECORD_KIND && !heap.sweepGarbage(address)) {
-			const u32 depth = ThreadRecord::count(memory, address, ThreadField::FrameDepth);
-			const auto storage = ThreadRecord::storageLayout(memory, address);
 			const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			OpenCaptureWindows open{head, storage.block & RAM_RECORD_WORD_MASK};
+			OpenCaptureWindows open{head, ThreadRecord::read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK};
 #endif
 			bool replaced = false;
-			for (u32 i = depth; i-- > 0u;) {
-				if (ClosureRecord::domain(memory, storage.frameClosure(memory, i)) != image.executionDomainId) continue;
+			// The running frame's position is the thread's; each frame below
+			// resumes at the link of the one above it (CPU::readThreadFramePc).
+			bool running = true;
+			u32 resume = 0u;
+			ThreadRecord::forEachFrame(memory, address, [&](const FrameCursor& frame) {
+				const bool top = running;
+				const u32 aboveResume = resume;
+				running = false;
+				resume = frame.callerResumeIndex();
+				const u32 closure = frame.closure();
+				if (ClosureRecord::domain(memory, closure) != image.executionDomainId) return;
 				replaced = true;
-				const u32 function = ClosureRecord::prototype(memory, storage.frameClosure(memory, i));
-				const u32 pc = cpu.readThreadFramePc(address, i);
+				const u32 function = ClosureRecord::prototype(memory, closure);
+				const u32 pc = top ? ThreadRecord::read(memory, address, ThreadField::Pc)
+					: cpu.closureCodeAddress(closure) + aboveResume * INSTRUCTION_BYTES;
 				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
 				const auto* next = image.romFunctions.find(function);
 				if ((prior && !next) || (next && ((pc & (INSTRUCTION_BYTES - 1u)) != 0u || !next->contains(pc)))) {
@@ -447,11 +454,10 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, storage.frameAddress(i),
-						storage.frameEnd(memory, i, depth, ThreadRecord::read(memory, address, ThreadField::StackTop))));
+					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, frame.base, frame.end));
 #endif
 				}
-			}
+			});
 			// A replacement can introduce a writer to a borrowed slot, not
 			// just to slots whose original frame belongs to the new image.
 			if (replaced) for (u32 cell = head; cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
@@ -993,20 +999,16 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 		if (kind == THREAD_RECORD_KIND && !cpu.m_heap.sweepGarbage(address)) {
 			const u32 head = ThreadRecord::read(cpu.m_memory, address, ThreadField::OpenHead);
 			if (!head) return;
-			const auto storage = ThreadRecord::storageLayout(cpu.m_memory, address);
-			OpenCaptureWindows open{head, storage.block & RAM_RECORD_WORD_MASK};
-			const u32 depth = ThreadRecord::count(cpu.m_memory, address, ThreadField::FrameDepth);
-			for (u32 i = depth; i-- > 0u;) {
-				const u32 frame = storage.frameAddress(i);
-				const u32 prefix = open.prefix(cpu.m_memory, frame,
-					storage.frameEnd(cpu.m_memory, i, depth, ThreadRecord::read(cpu.m_memory, address, ThreadField::StackTop)));
-				if (!prefix) continue;
-				const auto domain = ClosureRecord::domain(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
+			OpenCaptureWindows open{head, ThreadRecord::read(cpu.m_memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK};
+			ThreadRecord::forEachFrame(cpu.m_memory, address, [&](const FrameCursor& frame) {
+				const u32 prefix = open.prefix(cpu.m_memory, frame.base, frame.end);
+				if (!prefix) return;
+				const auto domain = ClosureRecord::domain(cpu.m_memory, frame.closure());
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
-				const u32 function = ClosureRecord::prototype(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
+				const u32 function = ClosureRecord::prototype(cpu.m_memory, frame.closure());
 				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
 					v->retainedOpenSlots = std::max(v->retainedOpenSlots, prefix);
-			}
+			});
 			return;
 		}
 #endif
@@ -1332,9 +1334,9 @@ u32 CPU::createThread(u32 entry) {
 bool CPU::coroutineYieldable(u32 address) const {
 	if (address == m_rootView.address) return false;
 	const auto layout = ThreadRecord::storageLayout(m_memory, address);
-	for (u32 depth = ThreadRecord::count(m_memory, address, ThreadField::FrameDepth); depth != 0u; --depth) {
-		if ((layout.frameFlags(m_memory, depth - 1u) & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
-	}
+	u32 kinds = 0u;
+	ThreadRecord::forEachFrame(m_memory, address, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
+	if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
 	const u32 depth = ThreadRecord::count(m_memory, address, ThreadField::ProtectedDepth);
 	for (u32 i = 0; i < depth; ++i) {
 		const u32 flags = m_memory.readRamRecordWord(layout.protectedAddress(i) + static_cast<u32>(ProtectedField::Flags));
@@ -1889,7 +1891,7 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 // Keep the cold frame/history writes out of each opcode's boundary path.
 // Pass the resident state by value: ordinary dispatch need not spill it for a callee.
 // The frontier is the PC pair only: the loop keeps no register extent, because
-// FrameField::Top is MULTRES (call_state.h), written by open producers inside
+// ThreadField::Multres is MULTRES (call_state.h), written by open producers inside
 // helpers, never by the loop's register stores.
 BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget) {
 	instructionBudgetRemaining = budget;
@@ -1965,7 +1967,7 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //     (value_slots.h), whose type-based aliasing lets the compiler keep them.
 //
 //  7. A live register extent ("register top") maintained on stores. The loop
-//     has no registerTop: FrameField::Top is LuaJIT's MULTRES, written only by
+//     has no registerTop: ThreadField::Multres is LuaJIT's MULTRES, written only by
 //     open producers (CALL/VARARG/RET into an open receiver) inside helpers
 //     and read only by the open consumer that follows. The GC scans the
 //     running frame up to its capacity, as LuaJIT scans to framesize
@@ -2346,7 +2348,7 @@ dispatch_word: __attribute__((unused));
 	if constexpr (Instrumented) frame->registers.setPrimitive(static_cast<size_t>(index), (tag)); \
 	else regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
 } while (0)
-// No register extent is tracked per store (rule 7): FrameField::Top is MULTRES.
+// No register extent is tracked per store (rule 7): ThreadField::Multres is MULTRES.
 #define SET_REGISTER_FAST(index, valueExpr) STORE_REGISTER(index, valueExpr)
 // Rule 2: every taken transfer must go through here. It records the issuing
 // PC as the predecessor of the new straight-line run, which is what keeps the
@@ -2730,9 +2732,12 @@ void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 
 // The same for a thread that is not bound to frame nodes.
 u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
-	if (index + 1u == ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth)) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
-	const auto layout = ThreadRecord::storageLayout(m_memory, thread);
-	return closureCodeAddress(layout.frameClosure(m_memory, index)) + layout.frameResumeIndex(m_memory, index + 1u) * INSTRUCTION_BYTES;
+	const u32 depth = ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth);
+	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
+	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
+	const u32 resume = frame.callerResumeIndex();
+	frame.toCaller();
+	return closureCodeAddress(frame.closure()) + resume * INSTRUCTION_BYTES;
 }
 
 // A leaving frame first hands the thread's position back to its caller, from
@@ -2778,11 +2783,9 @@ u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 
 bool CPU::completionCallPending() const {
 	const u32 thread = m_completionThreadAddress;
-	const auto layout = ThreadRecord::storageLayout(m_memory, thread);
-	for (u32 depth = ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth); depth != 0u; --depth) {
-		if ((layout.frameFlags(m_memory, depth - 1u) & FRAME_COMPLETION) != 0u) return true;
-	}
-	return false;
+	u32 kinds = 0u;
+	ThreadRecord::forEachFrame(m_memory, thread, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
+	return (kinds & FRAME_COMPLETION) != 0u;
 }
 
 bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
@@ -2979,6 +2982,8 @@ u32 CPU::callerResumeIndex() {
 // A detached activation's link and the slots below it (FRAME_TYPE_DETACHED).
 void CPU::writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags) {
 	auto& stack = m_activeThread->stack;
+	const CallFrame* caller = m_activeThread->currentFrame;
+	stack.set(slot - FrameControlSlot::CallerBase, valueInteger(caller ? caller->stackBase() : 0));
 	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
 	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
 	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(m_activeThread->multres()));
@@ -3019,9 +3024,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->executionImage = image;
 	frame->code = code;
 	m_activeThread->setPc(code->firstPc);
-	frame->initializeControl({
-		placement.stackBase, static_cast<int>(placement.capacity),
-	});
+	frame->bindWindow(placement.stackBase, placement.capacity);
 	const auto [copied, padded] = placement.formals;
 	if (placement.relocatesFormals || !sharedStack)
 		frame->registers.copyFrom(caller.thread->stack, 0, callerArgBase, copied, padded);
@@ -3048,10 +3051,10 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
-	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure), (flags & FRAME_EXCEPTION) != 0u);
+	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	frame->executionImage = image;
 	frame->code = code;
-	frame->initializeControl({placement.stackBase, static_cast<int>(placement.capacity)});
+	frame->bindWindow(placement.stackBase, placement.capacity);
 	writeDetachedFrameSlots(placement.argumentBase - 1, closure, result, flags);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);

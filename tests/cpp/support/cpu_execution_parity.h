@@ -191,19 +191,19 @@ private:
 			|| !value(ThreadRecord::error(a, address), ThreadRecord::error(b, address))) return false;
 		const auto x = ThreadRecord::storageLayout(a, address), y = ThreadRecord::storageLayout(b, address);
 		const u32 depth = ThreadRecord::count(a, address, ThreadField::FrameDepth);
-		for (u32 i = 0; i < depth; ++i) {
-			const u32 af = x.frameAddress(i), bf = y.frameAddress(i);
-			// These controls describe the activation and its continuation. Window
-			// bases and reservation capacities only locate each owner's storage.
-			// The running frame's position is the thread's Pc; a suspended frame
-			// resumes at the link of the activation above it.
-			if (i != 0u && x.frameResumeIndex(a, i) != y.frameResumeIndex(b, i)) return false;
+		// Both threads are walked from their running frames down. Window bases
+		// only locate each owner's storage; the running frame's position is the
+		// thread's Pc, a suspended frame resumes at the link of the activation
+		// above it.
+		FrameCursor fa = depth ? ThreadRecord::runningFrame(a, address) : FrameCursor{}, fb = depth ? ThreadRecord::runningFrame(b, address) : FrameCursor{};
+		for (u32 left = depth; left != 0u; --left) {
 			// How the activation was entered is its link's kind. A frame entered
 			// by a CALL has no stored receiver: it is the caller's CALL word,
 			// which the Pc comparison covers (CPU::callReceiver). A detached
 			// frame keeps its receiver, or a protected target its record index,
 			// in the slots below its link.
-			const Value* al = x.frameLinkSlot(a, i); const Value* bl = y.frameLinkSlot(b, i);
+			const Value* al = fa.linkSlot(); const Value* bl = fb.linkSlot();
+			if (left != 1u && fa.callerResumeIndex() != fb.callerResumeIndex()) return false;
 			const u32 flags = frameLinkFlags(*al);
 			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
 			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
@@ -211,24 +211,23 @@ private:
 			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 				&& (al[-FrameControlSlot::ReceiverBase] != bl[-FrameControlSlot::ReceiverBase]
 					|| ((flags & FRAME_PROTECTED) == 0u && al[-FrameControlSlot::ReceiverWord] != bl[-FrameControlSlot::ReceiverWord]))) return false;
-			const u32 ac = x.frameClosure(a, i), bc = y.frameClosure(b, i);
+			const u32 ac = fa.closure(), bc = fb.closure();
 			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)
 				|| ClosureRecord::domain(a, ac) != ClosureRecord::domain(b, bc)) return false;
 			// A frame's register roots are its whole window, as the GC scans them
-			// (gc_heap.cpp). Top is MULTRES, not an extent, and is not compared:
+			// (gc_heap.cpp). MULTRES is not an extent and is not compared:
 			// outside an open producer/consumer pair its value is unspecified.
-			const auto word = [&](const Memory& memory, u32 frame, FrameField field) { return memory.readRamRecordWord(frame + static_cast<u32>(field)); };
-			const u32 abase = word(a, af, FrameField::StackBase), bbase = word(b, bf, FrameField::StackBase);
-			// No control word stores an extent: the running frame ends at
-			// StackTop, a suspended one below the activation above it.
-			const u32 capacity = x.frameEnd(a, i, depth, ThreadRecord::read(a, address, ThreadField::StackTop)) - abase;
-			if (capacity != y.frameEnd(b, i, depth, ThreadRecord::read(b, address, ThreadField::StackTop)) - bbase
-				|| !slots(x.slots(a).subspan(abase, capacity), y.slots(b).subspan(bbase, capacity), capacity)) return false;
+			// No frame stores an extent: the running frame ends at StackTop, a
+			// suspended one below the activation above it.
+			const u32 capacity = fa.end - fa.base;
+			if (capacity != fb.end - fb.base
+				|| !slots(x.slots(a).subspan(fa.base, capacity), y.slots(b).subspan(fb.base, capacity), capacity)) return false;
 			// A variadic window's supplied arguments lie between its real frame
 			// slot and the slot below the window (frameVarargDistance).
-			const u32 distance = x.frameVarargDistance(a, i);
-			if (distance != y.frameVarargDistance(b, i)) return false;
-			if (distance != 0u && !slots(x.slots(a).subspan(abase - distance, distance - 1u), y.slots(b).subspan(bbase - distance, distance - 1u), distance - 1u)) return false;
+			const u32 distance = fa.varargDistance();
+			if (distance != fb.varargDistance()) return false;
+			if (distance != 0u && !slots(x.slots(a).subspan(fa.base - distance, distance - 1u), y.slots(b).subspan(fb.base - distance, distance - 1u), distance - 1u)) return false;
+			if (left != 1u) { fa.toCaller(); fb.toCaller(); }
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
 		for (u32 i = 0; i < protectedDepth; ++i) {

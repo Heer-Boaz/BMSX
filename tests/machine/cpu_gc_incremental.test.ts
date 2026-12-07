@@ -911,16 +911,15 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	const address = cpu.createThread(0);
 	memory.writeRamRecordWord(address + ThreadField.Status, ThreadStatus.Suspended);
 	const wide = 64;
-	cpu.luaHeap.reserveThreadFrameStorage(address, wide, 0, valueNil());
+	cpu.luaHeap.reserveThreadStack(address, wide, valueNil());
 	const block = memory.readRamRecordWord(address + ThreadField.StackBlock);
 	memory.writeRamRecordWord(address + ThreadField.FrameDepth, 1);
 	memory.writeRamRecordWord(address + ThreadField.StackTop, 1);
-	const frame = memory.readRamRecordWord(address + ThreadField.FrameBlock);
 	const child = cpu.createTable();
 	memory.writeRamRecordWord(block, child);
 	memory.writeRamRecordWord(block + 4, ValueTag.Table);
 	const arena = cpu.heapAllocator;
-	const controlBytes = arena.allocationBytes(address - GC_OBJECT_PREFIX) + arena.allocationBytes(frame);
+	const controlBytes = arena.allocationBytes(address - GC_OBJECT_PREFIX);
 	const childBytes = arena.allocationBytes(child - GC_OBJECT_PREFIX);
 	const bytes = controlBytes + arena.allocationBytes(block);
 	assert.equal(gc.threadRecordAddress(address), address);
@@ -937,7 +936,6 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(reducedBlock, block);
 	assert.equal(memory.readRamRecordWord(reducedBlock), child);
 	assert.equal(memory.readRamRecordWord(reducedBlock + 4), ValueTag.Table);
-	assert.equal(memory.readRamRecordWord(address + ThreadField.FrameBlock), frame, 'shrinking values leaves the frame allocation in place');
 	assert.equal(arena.occupiedBytes(), baselineBytes + controlBytes + arena.allocationBytes(reducedBlock) + childBytes);
 	while (gc.phase() !== GcPhase.Sweep) gc.step();
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();

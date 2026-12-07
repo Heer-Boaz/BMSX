@@ -86,8 +86,8 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R3, 0, SLJIT_MEM1(state),
 		offsetof(NativeCpuRunState, nativeStackCapacity)), semanticCall);
 
-	// Commit the exact pending activation. Neither RAM frame control nor
-	// the physical thread frontier is published on this continued route.
+	// Commit the exact pending activation. Neither its frame link nor the
+	// physical thread frontier is published on this continued route.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(SLJIT_R3), offsetof(CallFrame, next));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeCall), SLJIT_R0, 0);
@@ -121,7 +121,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), top, SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callStack);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), stack, SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeStackBase), SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, stackBaseSlot), SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeVarargDistance), SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callClosure);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), closure, SLJIT_R1, 0);

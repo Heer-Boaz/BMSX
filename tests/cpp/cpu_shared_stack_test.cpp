@@ -323,11 +323,11 @@ void privatePhysicalStack() {
 	// Register 0 lies above the first frame's slot.
 	const u32 offset = thread->stackOffset() + static_cast<u32>(thread->currentFrame->stackBase()) * THREAD_STACK_SLOT_BYTES, slot = RAM_BASE + offset;
 	require(slot >= memory.ramBusEnd(), "the actual stack resides outside the public aperture");
-	for (const u32 address : {slot, thread->address, RAM_BASE + thread->currentFrame->controlOffset}) {
+	for (const u32 address : {slot, thread->address}) {
 		memory.clearBusFault();
 		require(memory.readMappedBusU32LE(address, MAPPED_BUS_INSTRUCTION_FETCH) == 0u
 			&& memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED,
-			"the instruction bus cannot observe the active thread or its frame and Value storage");
+			"the instruction bus cannot observe the active thread or its Value storage");
 	}
 	memory.clearBusFault(); require(memory.readMappedU32LE(slot) == 0u, "a private stack supplies no ordinary bus payload");
 	require(memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED, "an ordinary private-stack read faults");

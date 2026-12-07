@@ -7,7 +7,7 @@ import { valueTag, ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, va
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
-import { FRAME_CONTROL_BYTES, FRAME_DETACHED_SLOTS, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
+import { FRAME_DETACHED_SLOTS, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
@@ -36,22 +36,14 @@ test('thread growth resizes only the required storage lane', () => {
 	const { cpu, memory } = createTestSystemCpu(callImage(8, 1));
 	const thread = cpu.rootThread, frame = thread.currentFrame!;
 	const location = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	const oldFrameCapacity = location(ThreadField.FrameCapacity), oldFrames = location(ThreadField.FrameBlock);
 	frame.registers.setInteger(0, 73);
 	const pc = frame.pc;
 
 	thread.resizeStack(64);
 	const stack = location(ThreadField.StackBlock);
 	assert.equal(location(ThreadField.StackCapacity), 64);
-	assert.equal(location(ThreadField.FrameBlock), oldFrames);
 	assert.equal(location(ThreadField.ProtectedBlock), 0);
 	assert.equal(frame.registers.get(0), valueInteger(73));
-
-	thread.reserveFrame(64);
-	const frames = location(ThreadField.FrameBlock);
-	assert.equal(location(ThreadField.FrameCapacity), 2 * oldFrameCapacity);
-	assert.equal(location(ThreadField.StackBlock), stack);
-	assert.equal(location(ThreadField.ProtectedBlock), 0);
 	assert.equal(frame.pc, pc);
 
 	const handler = valueBuiltinFunction(BuiltinFunctionId.PCall);
@@ -59,7 +51,6 @@ test('thread growth resizes only the required storage lane', () => {
 	assert.equal(location(ThreadField.ProtectedCapacity), 1);
 	thread.pushProtectedCall(ProtectedCallKind.PCall, true, 1, 6, handler);
 	assert.equal(location(ThreadField.ProtectedCapacity), 2);
-	assert.equal(location(ThreadField.FrameBlock), frames);
 	assert.equal(location(ThreadField.StackBlock), stack);
 	assert.equal(thread.protectedWord(0, ProtectedField.Wanted), 3);
 	assert.equal(thread.protectedWord(1, ProtectedField.Wanted), 6);
@@ -70,16 +61,15 @@ test('Thread growth at its logical assist threshold admits only the new capacity
 	const { cpu, memory } = createTestSystemCpu(callImage(8, 1));
 	const thread = cpu.rootThread, frame = thread.currentFrame!, heap = cpu.luaHeap;
 	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	const oldValueCount = read(ThreadField.StackCapacity), oldFrameCount = read(ThreadField.FrameCapacity);
+	const oldValueCount = read(ThreadField.StackCapacity);
 	const pc = frame.pc;
 	frame.registers.setInteger(0, 73); frame.top = 1;
-	let target = heap.usedBytes() + (64 - oldValueCount) * THREAD_STACK_SLOT_BYTES + oldFrameCount * FRAME_CONTROL_BYTES;
+	let target = heap.usedBytes() + (64 - oldValueCount) * THREAD_STACK_SLOT_BYTES;
 	heap.setCollectionTarget(target);
-	thread.reserveFrame(64);
+	thread.resizeStack(64);
 	assert.equal(read(ThreadField.StackCapacity), 64);
-	assert.equal(read(ThreadField.FrameCapacity), 2 * oldFrameCount);
 	assert.equal(heap.usedBytes(), target);
-	assert.equal(heap.collectionTarget(), target, 'only the combined increase affects the admission threshold');
+	assert.equal(heap.collectionTarget(), target, 'only the increase affects the admission threshold');
 	assert.equal(cpu.gc.active(), false);
 	assert.equal(frame.pc, pc); assert.equal(frame.registers.get(0), valueInteger(73));
 
@@ -103,16 +93,15 @@ test('Thread growth at its logical assist threshold admits only the new capacity
 	assert.equal(cpu.gc.active(), false);
 });
 
-test('full collection trims all three Thread reservations with no replacement space', () => {
+test('full collection trims both Thread reservations with no replacement space', () => {
 	const { cpu, memory } = createTestSystemCpu(callImage(8, 1));
 	const thread = cpu.rootThread, arena = cpu.heapAllocator, frame = thread.currentFrame!;
-	cpu.luaHeap.reserveThreadFrameStorage(thread.address, 64, 8, valueNil());
-	thread.bindStack();
+	thread.resizeStack(64);
 	for (let i = 0; i < 8; ++i) thread.pushProtectedCall(ProtectedCallKind.PCall, false, 2, 1, valueBuiltinFunction(BuiltinFunctionId.PCall));
 	thread.protectedDepth = 1;
 	frame.registers.setInteger(0, 73); frame.top = 1;
 	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	const blocks = [ThreadField.StackBlock, ThreadField.FrameBlock, ThreadField.ProtectedBlock];
+	const blocks = [ThreadField.StackBlock, ThreadField.ProtectedBlock];
 	const before = blocks.map(read), pc = frame.pc;
 	while (arena.allocate(4088, true) !== 0) {}
 	while (arena.allocate(4 * PROTECTED_CALL_BYTES, true) !== 0) {}
@@ -121,12 +110,10 @@ test('full collection trims all three Thread reservations with no replacement sp
 	const initial = history.capture(memory, null), state = cpu.captureRuntimeState();
 	cpu.collectTrackedHeapBytes();
 	assert.deepEqual(blocks.map(read), before);
-	assert.deepEqual([ThreadField.StackCapacity, ThreadField.FrameCapacity, ThreadField.ProtectedCapacity].map(read), [32, 4, 4]);
+	assert.deepEqual([ThreadField.StackCapacity, ThreadField.ProtectedCapacity].map(read), [32, 4]);
 	assert.equal(frame.registers.get(0), valueInteger(73));
 	assert.equal(frame.pc, pc); assert.equal(thread.protectedWord(0, ProtectedField.Base), 2);
 	const regrow = () => {
-		cpu.luaHeap.reserveThreadFrameStorage(thread.address, 0, 8, valueNil());
-		thread.bindStack();
 		for (let i = 1; i < 5; ++i) thread.pushProtectedCall(ProtectedCallKind.PCall, false, i, 1, valueBuiltinFunction(BuiltinFunctionId.PCall));
 		assert.deepEqual(blocks.map(read), before);
 		assert.equal(frame.pc, pc);
@@ -138,7 +125,7 @@ test('full collection trims all three Thread reservations with no replacement sp
 	const completed = history.capture(memory, initial);
 	history.restore(memory, completed, initial);
 	cpu.restoreRuntimeState(state);
-	assert.deepEqual([ThreadField.StackCapacity, ThreadField.FrameCapacity, ThreadField.ProtectedCapacity].map(read), [64, 8, 8]);
+	assert.deepEqual([ThreadField.StackCapacity, ThreadField.ProtectedCapacity].map(read), [64, 8]);
 	assert.equal(cpu.rootThread.currentFrame!.registers.get(0), valueInteger(73));
 	cpu.collectTrackedHeapBytes();
 	regrow();
@@ -172,42 +159,13 @@ test('a stack grows when only its increment fits and rewinds to the old tag plan
 	assert.equal(Buffer.compare(memory.captureSaveState().ram, expected), 0);
 });
 
-test('second-lane physical failure does not publish either replacement or charge', () => {
-	const { cpu, memory } = createTestSystemCpu(callImage(8, 1));
-	const thread = cpu.rootThread, frame = thread.currentFrame!, arena = cpu.heapAllocator;
-	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	frame.registers.setInteger(0, 73); frame.top = 1;
-	cpu.collectTrackedHeapBytes();
-	const fields = [ThreadField.StackBlock, ThreadField.FrameBlock, ThreadField.StackCapacity, ThreadField.FrameCapacity];
-	const before = fields.map(read), used = cpu.luaHeap.usedBytes();
-	const newValues = 128, valueBytes = newValues * THREAD_STACK_SLOT_BYTES;
-	const frameBytes = 2 * before[3] * FRAME_CONTROL_BYTES;
-	const spare = arena.allocate(frameBytes, true);
-	assert.notEqual(spare, 0);
-	assert.notEqual(arena.allocate(frameBytes, true), 0);
-	while (arena.allocate(4088, true) !== 0) {}
-	while (arena.allocate(frameBytes, true) !== 0) {}
-	arena.free(spare);
-	const available = arena.allocate(frameBytes, true);
-	assert.notEqual(available, 0);
-	assert.equal(arena.allocate(valueBytes, true), 0, 'after staging the controls no replacement stack fits');
-	arena.free(available);
-	const occupied = arena.occupiedBytes();
-	assert.throws(() => thread.reserveFrame(newValues), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
-	assert.deepEqual(fields.map(read), before);
-	assert.equal(frame.registers.get(0), valueInteger(73));
-	assert.equal(cpu.luaHeap.usedBytes(), used);
-	assert.equal(arena.occupiedBytes(), occupied, 'no destination survives the failed owner allocation');
-});
-
 test('reusing a frame view does not publish it before activation', () => {
 	const { cpu } = createTestSystemCpu(callImage(8, 1));
 	const thread = cpu.rootThread, frames: CallFrame[] = [];
 	thread.leaveFrame();
 	for (let index = 0; index < 8; ++index) {
 		const frame = thread.acquireFrame();
-		thread.reserveFrame(thread.stackRegisters.capacity());
-		frame.initializeControl(0, 0);
+		frame.bindWindow(0, 0);
 		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
 		thread.enterFrame(frame); frames.push(frame);
 		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
@@ -217,7 +175,6 @@ test('reusing a frame view does not publish it before activation', () => {
 	assert.equal(prepared, frames[1]);
 	assert.equal(thread.frameIndex(prepared), -1, 'retained but inactive frames are not diagnostic stack entries');
 	assert.equal(thread.currentFrame, frames[0]);
-	assert.equal(prepared.controlOffset, frames[0].controlOffset + FRAME_CONTROL_BYTES);
 	thread.enterFrame(prepared); prepared.enterProtected(3); thread.leaveFrame();
 	assert.equal(thread.currentFrame, frames[0], 'the retired protected slot is not active');
 	thread.leaveFrame();
@@ -294,7 +251,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(snapshot);
-		const control = cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.FrameBlock);
 		const protectedControl = cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.ProtectedBlock);
 		const target = cpu.rootThread.currentFrame!.previous!;
 		cpu.memory.writeRamRecordWord(protectedControl + ProtectedField.Wanted, 4);

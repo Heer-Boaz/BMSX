@@ -1,4 +1,3 @@
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';

@@ -44,14 +44,14 @@ void storageAndFrames() {
 	CPU cpu(memory, irq, addresses);
 	auto& thread = *cpu.rootThread();
 	thread.reserveFrame(thread.stackCapacity);
-	auto* first = thread.acquireFrame(); first->writeControl(bmsx::FrameField::StackBase, 0);
-	thread.enterFrame(first, 8); first->registers = thread.stack.subspan(0, 8);
+	auto* first = thread.acquireFrame(); first->bindWindow(0, 8);
+	thread.enterFrame(first, 8);
 	first->registers.set(3, valueFloatBits(0xffc00000));
 	thread.resizeStack(64);
 	require(first->registers.get(3) == valueFloatBits(0xffc00000), "thread growth rebinds compact frame windows");
 	thread.reserveFrame(thread.stackCapacity);
-	auto* second = thread.acquireFrame(); second->writeControl(bmsx::FrameField::StackBase, 4);
-	thread.enterFrame(second, 8); second->registers = thread.stack.subspan(4, 4);
+	auto* second = thread.acquireFrame(); second->bindWindow(4, 4);
+	thread.enterFrame(second, 8);
 	second->registers.set(0, valueInteger(123)); thread.resizeStack(96);
 	require(second->registers.get(0) == valueInteger(123) && first->registers.get(3) == valueFloatBits(0xffc00000), "nested frame windows survive relocation");
 	thread.leaveFrame(); require(thread.currentFrame == first, "ordinary return retains caller");

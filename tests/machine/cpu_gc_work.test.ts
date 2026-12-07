@@ -13,7 +13,6 @@ import { GcPhase, GC_PACE_PAID, GC_TRACE_RECORD } from '../../machine/ts/machine
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
-import { THREAD_INITIAL_FRAMES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
 import { valueTag, ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
@@ -74,36 +73,6 @@ test('strong frame roots survive collection and own restore without a guest debi
 	assert.equal(cpu.rootThread.currentFrame!.registers.get(0), valueTable(table));
 	cpu.reset();
 	assert.equal(cpu.instructionBudgetRemaining, 123, 'reset maintenance does not implicitly collect or bill the retained transient grant');
-});
-
-test('inactive frame reserve does not consume automatic GC quanta', () => {
-	const image = linkRawTestSystemBlua32(source());
-	const collect = (reservedFrames: number) => {
-		const { cpu, memory } = createTestSystemCpu(image), { gc, rootThread: thread } = cpu;
-		const retained = cpu.createTable(), doomed = cpu.createThread(0);
-		if (reservedFrames !== THREAD_INITIAL_FRAMES) {
-			cpu.luaHeap.reserveThreadFrameStorage(thread.address, 0, reservedFrames, valueNil());
-			thread.bindStack();
-			cpu.luaHeap.reserveThreadFrameStorage(doomed, 0, reservedFrames, valueThread(doomed));
-		}
-		thread.currentFrame!.registers.setTable(0, retained);
-		thread.currentFrame!.top = 1;
-		cpu.instructionBudgetRemaining = 9;
-		const steps: [GcPhase, number][] = [];
-		do {
-			const phase = gc.phase();
-			const work = gc.step();
-			steps.push([phase, work]);
-			assert.ok(steps.length < 32, 'the automatic cycle drains in bounded quanta');
-		} while (gc.active());
-		assert.equal(cpu.instructionBudgetRemaining, 9);
-		assert.equal(gc.tableRecordAddress(retained), retained);
-		assert.equal(gc.threadRecordAddress(doomed), 0);
-		assert.equal(memory.readRamRecordWord(thread.address + ThreadField.FrameCapacity), reservedFrames,
-			'automatic collection keeps the live reservation');
-		return steps;
-	};
-	assert.deepEqual(collect(THREAD_INITIAL_FRAMES), collect(1024));
 });
 
 test('table copy observes weak clearing of __newindex during physical allocation retry', () => {

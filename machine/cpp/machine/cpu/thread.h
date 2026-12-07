@@ -27,7 +27,7 @@ struct Thread {
 		if (currentFrame) currentFrame->nativeContinuationCell = {};
 #endif
 		currentFrame = frame;
-		publishFrame(static_cast<u32>(frameDepth()) + 1u, top);
+		publishFrame(static_cast<u32>(frameDepth()) + 1u, top, frame->stackBase());
 	}
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
@@ -48,7 +48,8 @@ struct Thread {
 		}
 		currentFrame = frame->previous;
 		// The caller's registers were set before the results were placed (CPU::publishCaller).
-		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + static_cast<i32>(currentFrame->registers.size()) : 0);
+		if (currentFrame) publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame->stackBase() + static_cast<i32>(currentFrame->registers.size()), currentFrame->stackBase());
+		else publishFrame(0u, 0, 0);
 		// Inactive pointers are not roots; active paths establish them before use.
 		releaseFrameView(*frame);
 	}
@@ -74,17 +75,16 @@ struct Thread {
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
 	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());
-	void reserveFrame(size_t valueEnd, Value root = valueNil(), bool exception = false) {
-		// The last control slot is reserved for an exception activation.
-		const size_t wanted = std::max<size_t>(THREAD_INITIAL_FRAMES, frameDepth() + (exception ? 1u : 2u));
-		if (valueEnd > stackCapacity || wanted > boundFrameCapacity) growFrameStorage(valueEnd, root, wanted);
+	// A frame needs stack slots only (LuaJIT BC_IFUNCF checks maxstack alone).
+	void reserveFrame(size_t valueEnd, Value root = valueNil()) {
+		if (valueEnd > stackCapacity) growStack(valueEnd, root);
 	}
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Inclusive depth with attached, linear control views, excluding the
-	// exception reservation. No linked-list walk or table scan on a call.
+	// Depth up to which a frame view already exists. No linked-list walk,
+	// table scan or host allocation on a native call.
 	u32 retainedFrameDepth() const { return m_retainedFrameDepth; }
 	CallFrame* retainedFrameForEntry(const CallFrame& caller, u32 nextDepth) const {
 		return nextDepth <= retainedFrameDepth() ? caller.next : nullptr;
@@ -92,11 +92,11 @@ struct Thread {
 	void publishAdmittedFrame(CallFrame& frame, u32 depth, i32 top) {
 		currentFrame = &frame;
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(frame.stackBase()));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
 	}
 	void retireAdmittedFrame(CallFrame& leaving, CallFrame& caller, u32 depth) {
-		const auto base = caller.readAdmittedWindow(FrameField::StackBase);
-		publishAdmittedFrame(caller, depth, base + static_cast<i32>(caller.registers.size()));
+		publishAdmittedFrame(caller, depth, caller.stackBase() + static_cast<i32>(caller.registers.size()));
 		releaseFrameView(leaving);
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
@@ -110,11 +110,11 @@ struct Thread {
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
 	// instruction). Once per history epoch the whole window is marked written:
-	// the value stack, the bound frame controls and this Thread's record. After
+	// the value stack and this Thread's record. After
 	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and every
 	// RESUME_SCALAR_FRONTIER) and of the native tier (NativeCpuRunState::
-	// enterFrame, dispatch.cpp) write Values, frame controls and the depth/top
-	// words without a history test. The cost is that untouched stack pages
+	// enterFrame, dispatch.cpp) write Values and the depth/top/base words
+	// without a history test. The cost is that untouched stack pages
 	// count as dirty in that epoch; a per-store test cost five instructions on
 	// every register write. recordedWriteEpoch is reset whenever the stack or
 	// the frame views are rebound (thread.cpp), because the recorded ranges
@@ -126,7 +126,6 @@ struct Thread {
 		recordedWriteEpoch = epoch;
 		if ((epoch & 1u) == 0u) return;
 		watches.consumeHistoryWrites(stackOffset(), stackByteLength());
-		watches.consumeHistoryWrites(boundFrameOffset, boundFrameCapacity * FRAME_CONTROL_BYTES);
 		watches.consumeHistoryWrites(address & RAM_RECORD_WORD_MASK, THREAD_HEAP_BYTES);
 	}
 	u32 protectedDepth() const;
@@ -151,8 +150,8 @@ struct Thread {
 	Value error() const;
 	void setError(Value value);
 	// Retained nodes are this CPU view bank's translation cache. Only the
-	// live prefix named by depth owns architectural frame controls and roots;
-	// retired control bytes have no meaning and need not be materialized.
+	// live prefix named by depth has frame slots and roots on the stack; a
+	// retired node's fields have no meaning.
 	CallFrame* firstFrame = nullptr;
 	CallFrame* currentFrame = nullptr;
 	// The bank exposes the selected record's physical bounds to generated
@@ -170,33 +169,28 @@ private:
 		frame.code = nullptr;
 	}
 	friend struct CallFrame;
-	u32 frameCapacity() const;
 	u32 protectedCapacity() const;
-	u32 frameControlAddress(u32 index) const;
 	CallFrame* frameNode(CallFrame* previous);
 	CallFrame* bindNextFrame();
-	void growFrameStorage(size_t valueEnd, Value root, size_t wantedFrames);
-	void bindFrameControl(CallFrame& frame, u32 address, u32 index);
-	void bindFrameControls();
+	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
 	void closeOpenPrefix(u32 head, u32 firstSlot);
-	// Frame entry and exit store the depth, the stack top and (initializeControl)
-	// the activation's control words as plain stores. All of them lie in the
+	// Frame entry and exit store the depth, the stack top and the running
+	// frame's base as plain stores. All of them lie in the
 	// window recordWindowWrites marks once per history epoch, and none is bus
 	// RAM, so one epoch test after the stores replaces a write-watch or
 	// history test per word (as in the native tier). Marks are per epoch, so
 	// recording after the stores in the same call is equivalent.
-	void publishFrame(u32 depth, i32 top) {
+	void publishFrame(u32 depth, i32 top, i32 base) {
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(base));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
 		recordWindowWrites(memory.ramWriteWatches());
 	}
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
-	u32 boundFrameOffset = 0;
 	u32 boundProtectedOffset = 0;
-	u32 boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	u32 m_retainedFrameDepth = 0;
 #endif
@@ -230,18 +224,12 @@ inline i32 CallFrame::registerCount() const {
 	return static_cast<i32>(slot - registers.slots());
 }
 
-// Inline with the call path (CPU::pushFrame); the record is written
-// straight into its bound RAM words.
-BMSX_ALWAYS_INLINE void CallFrame::initializeControl(const FrameEntryControl& entry) {
+// Inline with the call path (CPU::pushFrame). The thread record learns the
+// base from the Thread::enterFrame that follows.
+BMSX_ALWAYS_INLINE void CallFrame::bindWindow(i32 base, size_t capacity) {
 	hotCallEntry = true;
-	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
-	// A local base: stores through u8* may alias this node, so the member
-	// would be reloaded before every word.
-	u8* const control = nativeControl;
-	entry.writeWords([control](FrameField field, u32 word) {
-		writeLE32(control + static_cast<u32>(field), word);
-	});
-	// History: recorded with the window by the Thread::enterFrame that follows.
+	stackBaseSlot = base;
+	registers = thread->stack.subspan(static_cast<size_t>(base), capacity);
 }
 
 } // namespace bmsx

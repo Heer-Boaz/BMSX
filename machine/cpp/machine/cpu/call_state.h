@@ -50,8 +50,9 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
 // How an activation was entered, where its results go and which MULTRES it
 // interrupted are in its frame link and the slots below it (FRAME_TYPE_*).
-enum class FrameField : u32 { StackBase = 0 };
-constexpr u32 FRAME_CONTROL_BYTES = 4;
+// Nor is its base: the running frame's is ThreadField::Base, and the frame
+// below is found from the link (FrameCursor, thread_record.h). A thread keeps
+// no frame record at all.
 // A live frame slot is its function's closure Value with a link in the header
 // bits above the tag byte: two type bits, the slot's register in the
 // caller's window (the A operand of the caller's CALL word; 0 for a frame
@@ -104,9 +105,15 @@ constexpr u32 FRAME_TYPE_PROTECTED = 2u << FRAME_LINK_SHIFT;
 // below its frame slot (FrameControlSlot). Its link carries the FRAME_* kind
 // in place of a call register.
 constexpr u32 FRAME_TYPE_DETACHED = 3u << FRAME_LINK_SHIFT;
-constexpr u32 FRAME_DETACHED_SLOTS = 3u;
+constexpr u32 FRAME_DETACHED_SLOTS = 4u;
 // Slots below a detached frame's slot, as distances down from it.
 namespace FrameControlSlot {
+// The base of the frame below. A CALL-entered frame derives it from the call
+// register in its link (LuaJIT frame_prevl, lj_frame.h); a detached frame
+// lies above its caller's whole extent, at a distance no link field spans
+// (LuaJIT keeps that distance in the link, frame_prevd). 0 for a thread's
+// first frame.
+constexpr ptrdiff_t CallerBase = 4;
 // The receiver's base, or the protected record index of a protected target
 // (FRAME_PROTECTED: its receiver is the record's).
 constexpr ptrdiff_t ReceiverBase = 3;
@@ -208,36 +215,14 @@ struct CallResultPlacement {
 	constexpr bool open() const { return word == 0u; }
 };
 
-// Architectural words for a new activation. The same record is published
-// through the RAM port or into a backing already admitted by a native grant.
-struct FrameEntryControl {
-	i32 stackBase, capacity;
-
-	// The extent is not a control word (CallFrame::registers).
-	template<typename Write> void writeWords(Write&& write) const {
-		write(FrameField::StackBase, static_cast<u32>(stackBase));
-	}
-};
-
 struct CallFrame {
 	Thread* thread = nullptr;
 	CallFrame* previous = nullptr;
 	CallFrame* next = nullptr;
 	Memory* controlMemory = nullptr;
-	u32 controlOffset = 0;
-	u8* nativeControl = nullptr;
-	void bindControl(Memory& memory, u32 offset);
-	// A live frame's view is bound to its control words (Thread::bindFrameControl),
-	// so a field read is one load, as LuaJIT reads its frame slots off BASE.
-	u32 readControl(FrameField field) const {
-		return readLE32(nativeControl + static_cast<u32>(field));
-	}
-	i32 readWindow(FrameField field) const {
-		return static_cast<i32>(readControl(field));
-	}
-	void writeControl(FrameField field, u32 word) {
-		controlMemory->writeRamRecordWord(controlOffset + static_cast<u32>(field), word);
-	}
+	// The window's first slot in the thread's stack. Host state of this view:
+	// the thread record publishes only the running frame's (ThreadField::Base).
+	i32 stackBaseSlot = 0;
 	// MULTRES (ThreadField::Multres, one per thread as in LuaJIT): the end of the open
 	// values produced by the last open producer (CALL/VARARG/RET into an open
 	// receiver), read only by the open consumer that follows it (CALL with
@@ -293,21 +278,9 @@ struct CallFrame {
 	// A frame executes in its closure's domain (ClosureRecord binding): the
 	// record keeps no copy.
 	ExecutionDomainId executionDomain() const { return ClosureRecord::domain(*controlMemory, closureAddress()); }
-	void initializeControl(const FrameEntryControl& entry);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Only used inside a grant that already admitted the linear frame/stack
-	// backing and recorded those ranges for history.
-	u32 readAdmittedControl(FrameField field) const {
-		return readLE32(nativeControl + static_cast<u32>(field));
-	}
-	i32 readAdmittedWindow(FrameField field) const {
-		return static_cast<i32>(readAdmittedControl(field));
-	}
-	void writeAdmittedControl(FrameField field, u32 word) {
-		writeLE32(nativeControl + static_cast<u32>(field), word);
-	}
-#endif
-	i32 stackBase() const { return readWindow(FrameField::StackBase); }
+	// Bind the view to a new activation's window.
+	void bindWindow(i32 base, size_t capacity);
+	i32 stackBase() const { return stackBaseSlot; }
 	// The frame's registers end where `registers` does: no control word
 	// stores the extent (LuaJIT keeps none either: curr_topL is base +
 	// framesize, lj_obj.h). The running frame ends at ThreadField::StackTop.
@@ -328,7 +301,6 @@ struct CallFrame {
 	// before an observer. Its call site stays live until publication.
 	const NativeBlockExitSite* pendingNativeCall = nullptr;
 	u32 pendingNativeClosure;
-	i32 pendingNativeStackBase;
 	// 0, or a variadic window's distance to its real frame slot.
 	u32 pendingNativeVarargDistance;
 	// Host translation binding for the suspended caller. Not guest/saved state.

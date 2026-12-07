@@ -155,9 +155,9 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_DETACHED_SLOTS, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, frameLinkFlags, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_DETACHED_SLOTS, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
-import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
+import { FrameCursor, ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
 import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
@@ -270,6 +270,9 @@ export class CPU implements MappedPageInvalidator {
 	private completionThread = 0;
 	private readonly inspectionThreadLayout = new ThreadLayout();
 	private readonly inspectionThreadValues = new ValueSlots(0);
+	// One cursor for a read of one frame, one for a walk over all of them: a visitor may read a frame.
+	private readonly indexedFrame: FrameCursor;
+	private readonly walkedFrame: FrameCursor;
 	public readonly memory: Memory;
 
 	public readonly luaHeap: LuaHeap;
@@ -390,6 +393,8 @@ export class CPU implements MappedPageInvalidator {
 		private readonly executionBackend = CpuExecutionBackend.Interpreter,
 	) {
 		this.memory = memory;
+		this.indexedFrame = new FrameCursor(memory);
+		this.walkedFrame = new FrameCursor(memory);
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 		this.heapAllocator = new HeapAllocator(memory);
 		this.luaHeap = new LuaHeap(this);
@@ -465,11 +470,9 @@ export class CPU implements MappedPageInvalidator {
 		this.stringPool.endLocalRoots();
 	}
 
-	private ensureStackCapacity(size: number, root: Value, frameEntry = false, exception = false): void {
+	private ensureStackCapacity(size: number, root: Value): void {
 		const thread = this.activeThread, current = thread.stackRegisters.capacity();
-		const next = size <= current ? current : Math.max(8, 1 << (32 - Math.clz32(size - 1)));
-		if (frameEntry) thread.reserveFrame(next, root, exception);
-		else if (next !== current) thread.resizeStack(next, root);
+		if (size > current) thread.resizeStack(Math.max(8, 1 << (32 - Math.clz32(size - 1))), root);
 	}
 
 	private clearCompletionValues(): void {
@@ -1127,14 +1130,15 @@ export class CPU implements MappedPageInvalidator {
 				const next = cpu.memory.readRamRecordWord(address + ThreadField.OpenHead);
 				if (!next) return;
 				const windows = new Upvalue.OpenCaptureWindows(next, cpu.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
-				for (let i = cpu.readThreadFrameDepth(address); i-- > 0;) {
-					const prefix = windows.prefix(cpu.memory, cpu.readThreadFrameWord(address, i, FrameField.StackBase), cpu.readThreadFrameEnd(address, i));
-					if (!prefix) continue;
-					const directory = cpu.executionImagesByDomain[cpu.readThreadFrameExecutionDomain(address, i) + 1]?.romFunctions;
-					if (!directory) continue;
-					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, cpu.readThreadFrameClosure(address, i)));
+				cpu.forEachThreadFrame(address, (_index, frame) => {
+					const prefix = windows.prefix(cpu.memory, frame.base, frame.end);
+					if (!prefix) return;
+					const closure = frame.closure;
+					const directory = cpu.executionImagesByDomain[Closure.domain(cpu.memory, closure) + 1]?.romFunctions;
+					if (!directory) return;
+					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, closure));
 					if (lane >= 0) directory.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(directory.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
-				}
+				});
 			} else if ((header & 0xff) === ValueTag.Closure
 				&& (header & (CLOSURE_CANONICAL << (8 * CLOSURE_BINDING_FLAGS))) !== 0
 				&& !cpu.gc.sweepGarbage(address)) {
@@ -1171,26 +1175,25 @@ export class CPU implements MappedPageInvalidator {
 				const cell = Closure.captureAddress(this.memory, address, i);
 				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
 			}
-		}, (address, depth) => {
+		}, address => {
 			let replaced = false;
 			const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 			const windows = head ? new Upvalue.OpenCaptureWindows(head, this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) : null;
-			for (let i = depth; i-- > 0;) {
-				const domain = this.readThreadFrameExecutionDomain(address, i);
+			this.forEachThreadFrame(address, (i, frame, pc) => {
+				const closure = frame.closure, domain = Closure.domain(this.memory, closure);
 				const next = replacements[domain + 1];
 				const previous = this.executionImagesByDomain[domain + 1]?.romFunctions;
-				if (next === null) continue;
+				if (next === null) return;
 				replaced = true;
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
-				const record = Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, i));
+				const record = Closure.prototypeAddress(this.memory, closure);
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
-				const pc = this.readThreadFramePc(address, i);
 				const nextRecord = target?.functionAddress ?? record, nextPc = target?.pc ?? pc;
 				const lane = romFunctionVersionLane(next, nextRecord);
 				if ((old >= 0 && lane < 0) || (lane >= 0 && !publishedFunctionAdmitsPc(next, lane, nextPc)))
 					throw new Error('Replacement image does not admit a retained frame continuation.');
 				if (windows && lane >= 0) {
-					const prefix = windows.prefix(this.memory, this.readThreadFrameWord(address, i, FrameField.StackBase), this.readThreadFrameEnd(address, i));
+					const prefix = windows.prefix(this.memory, frame.base, frame.end);
 					next.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(next.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
 				}
 				if (target == null && previous !== undefined && old >= 0) {
@@ -1199,7 +1202,7 @@ export class CPU implements MappedPageInvalidator {
 							throw new Error('Replacement image does not preserve a retained frame layout.');
 					}
 				}
-			}
+			});
 			// A fixed frame can lend the new code an already-captured slot.
 			if (replaced) for (let cell = head;
 				cell; cell = this.memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
@@ -1416,36 +1419,37 @@ export class CPU implements MappedPageInvalidator {
 		return valueFromTag(this.memory.readRamRecordByte(address + ThreadField.ErrorKind), this.memory.readRamRecordWord(address + ThreadField.ErrorWord));
 	}
 	public readThreadFrameDepth(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
-	public readThreadFrameAddress(address: number, index: number): number {
-		return (this.memory.readRamRecordWord(address + ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK) + index * FRAME_CONTROL_BYTES;
+	/** One frame of a thread that need not be bound to frame nodes. No frame stores its base: the
+	 * read walks down from the running frame (FrameCursor; C++ ThreadRecord::frameAt). */
+	private threadFrame(address: number, index: number): FrameCursor {
+		return this.indexedFrame.toFrame(address, index, this.readThreadFrameDepth(address));
 	}
-	public readThreadFrameWord(address: number, index: number, field: FrameField): number {
-		return this.memory.readRamRecordWord(this.readThreadFrameAddress(address, index) + field);
+	/** Every frame of a thread from the running one down, with its position: one walk, where a
+	 * loop of indexed reads would walk once per frame (C++ ThreadRecord::forEachFrame). */
+	public forEachThreadFrame(address: number, visit: (index: number, frame: FrameCursor, pc: number) => void): void {
+		let index = this.readThreadFrameDepth(address);
+		if (index === 0) return;
+		const frame = this.walkedFrame.toRunning(address);
+		let pc = this.memory.readRamRecordWord(address + ThreadField.Pc);
+		for (;;) {
+			visit(--index, frame, pc);
+			if (index === 0) return;
+			const resume = frame.callerResumeIndex;
+			frame.toCaller();
+			pc = (this.closureCodeAddress(frame.closure) + resume * INSTRUCTION_BYTES) >>> 0;
+		}
 	}
-	/** The FRAME_* kind of a frame, from the link on its real slot (C++ ThreadStorageLayout::frameFlags). */
-	public readThreadFrameFlags(address: number, index: number): number {
-		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const below = block + (this.readThreadFrameWord(address, index, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES;
-		return frameLinkFlags(this.memory.readRamRecordWord(below - frameVarargDistance(this.memory.readRamRecordWord(below + 4)) * VALUE_SLOT_BYTES + 4));
-	}
-	/** One past a frame's registers (C++ ThreadStorageLayout::frameEnd). */
-	public readThreadFrameEnd(address: number, index: number): number {
-		const threads = this.gc.threads, layout = this.inspectionThreadLayout;
-		threads.readLayout(address, layout);
-		return threads.frameEnd(layout, index);
-	}
+	/** The FRAME_* kind of a frame, from the link on its real slot. */
+	public readThreadFrameFlags(address: number, index: number): number { return this.threadFrame(address, index).flags; }
 	public readThreadRegister(address: number, frameIndex: number, registerIndex: number): Value {
-		const slot = this.readThreadFrameWord(address, frameIndex, FrameField.StackBase) + registerIndex;
+		const slot = this.threadFrame(address, frameIndex).base + registerIndex;
 		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
 		const at = block + slot * VALUE_SLOT_BYTES;
 		// A live frame slot reads as its function, without the link.
 		return valueFromTag(this.memory.readRamRecordWord(at + 4) & FRAME_SLOT_TAG_MASK, this.memory.readRamRecordWord(at));
 	}
 	/** A frame's function: the closure in the slot below its window. */
-	public readThreadFrameClosure(address: number, index: number): number {
-		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		return this.memory.readRamRecordWord(block + (this.readThreadFrameWord(address, index, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES);
-	}
+	public readThreadFrameClosure(address: number, index: number): number { return this.threadFrame(address, index).closure; }
 	public readThreadFrameFunctionAddress(address: number, index: number): number {
 		return Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, index));
 	}
@@ -1489,11 +1493,11 @@ export class CPU implements MappedPageInvalidator {
 	}
 	/** The same for a thread that is not bound to frame nodes. */
 	public readThreadFramePc(address: number, index: number): number {
-		if (index + 1 === this.readThreadFrameDepth(address)) return this.memory.readRamRecordWord(address + ThreadField.Pc);
-		const block = this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		const below = block + (this.readThreadFrameWord(address, index + 1, FrameField.StackBase) - 1) * VALUE_SLOT_BYTES;
-		const link = this.memory.readRamRecordWord(below - frameVarargDistance(this.memory.readRamRecordWord(below + 4)) * VALUE_SLOT_BYTES + 4) >>> FRAME_LINK_INDEX_SHIFT;
-		return (this.closureCodeAddress(this.readThreadFrameClosure(address, index)) + link * INSTRUCTION_BYTES) >>> 0;
+		const depth = this.readThreadFrameDepth(address);
+		if (index + 1 === depth) return this.memory.readRamRecordWord(address + ThreadField.Pc);
+		const frame = this.indexedFrame.toFrame(address, index + 1, depth), resume = frame.callerResumeIndex;
+		frame.toCaller();
+		return (this.closureCodeAddress(frame.closure) + resume * INSTRUCTION_BYTES) >>> 0;
 	}
 	/** A leaving frame first hands the thread's position back to its caller, from its link, before
 	 * any result is placed (LuaJIT's BC_RET loads PC from the frame slot before it copies
@@ -2003,7 +2007,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	// Publishes the PC frontier only. There is no register extent to publish:
-	// FrameField.Top is MULTRES (call_state.ts), written by open producers in
+	// ThreadField.Multres is MULTRES (call_state.ts), written by open producers in
 	// their helpers, never by the loop per store (C++ CPU::runLoop rule 7).
 	private publishScalarFrontier(frame: CallFrame, pc: number, issuedEnd: number, nextPc: number): void {
 		this.currentInstructionPc = pc;
@@ -2154,11 +2158,17 @@ export class CPU implements MappedPageInvalidator {
 		return child.isExceptionFrame ? callerPc : callerPc - INSTRUCTION_BYTES;
 	}
 
-	public completionCallPending(): boolean {
-		for (let index = 0, depth = this.readThreadFrameDepth(this.completionThread); index < depth; ++index) {
-			if ((this.readThreadFrameFlags(this.completionThread, index) & FRAME_COMPLETION) !== 0) return true;
+	/** The FRAME_* kinds of all frames of a thread together. */
+	private threadFrameKinds(address: number): number {
+		let left = this.readThreadFrameDepth(address), kinds = 0;
+		if (left === 0) return 0;
+		for (const frame = this.indexedFrame.toRunning(address); ; frame.toCaller()) {
+			kinds |= frame.flags;
+			if (--left === 0) return kinds;
 		}
-		return false;
+	}
+	public completionCallPending(): boolean {
+		return (this.threadFrameKinds(this.completionThread) & FRAME_COMPLETION) !== 0;
 	}
 
 	public readFrameReturnsToCompletionLatch(frameIndex: number): boolean {
@@ -2916,7 +2926,7 @@ export class CPU implements MappedPageInvalidator {
 		const previousDomain = this.lastExecutionDomainId;
 		let nextPc = firstPc, pc = firstPc, previousPc = firstPc, issuedEnd = firstPc;
 		// No register extent is tracked per store (C++ CPU::runLoop rule 7):
-		// FrameField.Top is MULTRES, and the GC scans this frame to its capacity.
+		// ThreadField.Multres is MULTRES, and the GC scans this frame to its capacity.
 		let pending = false, keep = !singleStep;
 		this.lastExecutionDomainId = image.executionDomainId;
 		try {
@@ -3319,11 +3329,11 @@ export class CPU implements MappedPageInvalidator {
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		this.ensureStackCapacity(stackBase + capacity, valueClosure(closure), true, (kind & FRAME_EXCEPTION) !== 0);
+		this.ensureStackCapacity(stackBase + capacity, valueClosure(closure));
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(stackBase, capacity);
+		frame.bindWindow(stackBase, capacity);
 		const copied = Math.min(numParams, count);
 		if (fromSlots) {
 			const slots = fromFrame ? args.thread.stackRegisters : args;
@@ -3346,6 +3356,7 @@ export class CPU implements MappedPageInvalidator {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ CPU::writeDetachedFrameSlots).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
+			slots.setInteger(slot - FRAME_SLOT_CALLER_BASE, caller === null ? 0 : caller.stackBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_WORD, receiverWord & ~CALL_RESULT_IMPLICIT);
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
@@ -3689,8 +3700,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private coroutineYieldable(address: number): boolean {
 		if (address === this.rootThread.address) return false;
-		for (let index = 0, depth = this.readThreadFrameDepth(address); index < depth; ++index)
-			if ((this.readThreadFrameFlags(address, index) & (FRAME_COMPLETION | FRAME_EXCEPTION)) !== 0) return false;
+		if ((this.threadFrameKinds(address) & (FRAME_COMPLETION | FRAME_EXCEPTION)) !== 0) return false;
 		const depth = this.memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK;
 		const protectedBase = this.memory.readRamRecordWord(address + ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
 		for (let index = 0; index < depth; ++index) {
@@ -4319,7 +4329,7 @@ export class CPU implements MappedPageInvalidator {
 		this.hardHalted = state.hardHalted;
 	}
 
-	public visitReachableExecutionRecords(visitor: (closure: number) => void, visitThread?: (thread: number, frameDepth: number) => void): void {
+	public visitReachableExecutionRecords(visitor: (closure: number) => void, visitThread?: (thread: number) => void): void {
 		const objects: number[] = [];
 		const upvalues: number[] = [];
 		const seen = new Set<number>();
@@ -4384,7 +4394,7 @@ export class CPU implements MappedPageInvalidator {
 					add(this.readThreadError(address));
 					const layout = this.inspectionThreadLayout;
 					this.gc.threads.readLayout(address, layout);
-					visitThread?.(address, layout.depth);
+					visitThread?.(address);
 					for (let index = 0; index < layout.protectedDepth; ++index) {
 						const continuation = layout.protectedOffset + index * PROTECTED_CALL_BYTES;
 						const flags = this.memory.readRamRecordWord(continuation + ProtectedField.Flags);
@@ -4392,9 +4402,7 @@ export class CPU implements MappedPageInvalidator {
 					}
 					this.inspectionThreadValues.bindRam(this.memory, layout.offset, layout.capacity);
 					addSlots(this.inspectionThreadValues, layout.top);
-					for (let index = layout.depth - 1; index >= 0; --index) {
-						add(valueClosure(this.readThreadFrameClosure(address, index)));
-					}
+					this.forEachThreadFrame(address, (_index, frame) => add(valueClosure(frame.closure)));
 					break;
 				}
 			}

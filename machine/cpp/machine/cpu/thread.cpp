@@ -20,9 +20,7 @@ void Thread::select(u32 selected) {
 	currentFrame = nullptr;
 	stack = {};
 	stackCapacity = 0;
-	boundFrameOffset = 0;
 	boundProtectedOffset = 0;
-	boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	m_retainedFrameDepth = 0;
 #endif
@@ -60,13 +58,9 @@ Thread::~Thread() {
 }
 
 u32 Thread::stackOffset() const { return stack.slotAddress(); }
-u32 Thread::frameCapacity() const { return read(ThreadField::FrameCapacity) & THREAD_CONTROL_COUNT_MASK; }
 u32 Thread::protectedCapacity() const { return read(ThreadField::ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
 u32 Thread::protectedDepth() const { return read(ThreadField::ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
 void Thread::setProtectedDepth(u32 depth) { write(ThreadField::ProtectedDepth, depth); }
-u32 Thread::frameControlAddress(u32 index) const {
-	return boundFrameOffset + index * FRAME_CONTROL_BYTES;
-}
 u32 Thread::protectedAddress(u32 index) const {
 	return boundProtectedOffset + index * PROTECTED_CALL_BYTES;
 }
@@ -105,7 +99,7 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 	const u32 reserved = protectedCapacity();
 	if (index == reserved) {
 		const u32 capacity = reserved == 0 ? 1 : reserved * 2;
-		const u32 block = heap.budget.reserveThreadControls(address, ThreadField::ProtectedBlock, capacity, reserved, value);
+		const u32 block = heap.budget.reserveThreadProtected(address, capacity, reserved, value);
 		boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 	}
 	const u32 addr = protectedAddress(index);
@@ -127,10 +121,7 @@ void Thread::bindStack() {
 	recordedWriteEpoch = 0;
 	const auto layout = ThreadRecord::storageLayout(heap.memory, address);
 	stackCapacity = layout.valueCapacity;
-	boundFrameCapacity = layout.frameCapacity;
-	boundFrameOffset = layout.frameAddress(0);
 	boundProtectedOffset = layout.protectedAddress(0);
-	bindFrameControls();
 	stack = layout.slots(heap.memory);
 	rebindRegisters();
 }
@@ -140,34 +131,10 @@ void Thread::rebindRegisters() {
 		frame->registers = stack.subspan(frame->stackBase(), frame->registers.size());
 }
 
-void Thread::bindFrameControls() {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	m_retainedFrameDepth = 0;
-#endif
-	u32 index = 0;
-	for (auto* frame = firstFrame; frame; frame = frame->next, ++index)
-		bindFrameControl(*frame, frameControlAddress(index), index);
-	// Native entries borrow prebound spare nodes, but need none beyond the
-	// incoming Thread's actual frame reservation.
-	for (; index < boundFrameCapacity && m_parkedFrameViews; ++index)
-		bindFrameControl(*frameNode(m_lastBoundFrame), frameControlAddress(index), index);
-}
-
-void Thread::bindFrameControl(CallFrame& frame, u32 address, u32 index) {
-	frame.bindControl(heap.memory, address);
-	if (index >= boundFrameCapacity)
-		frame.nativeControl = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Spare views are bound in stack order; keep the exception slot free.
-	if (index == m_retainedFrameDepth && index + 1u < boundFrameCapacity)
-		++m_retainedFrameDepth;
-#endif
-}
-
 void Thread::resizeStack(size_t capacity, Value root) {
 	if (capacity == stackCapacity) return;
 	if (capacity < stackCapacity) ThreadRecord::resizeStackBacking(heap, address, static_cast<u32>(capacity));
-	else heap.budget.reserveThreadFrameStorage(address, static_cast<u32>(capacity), 0u, root);
+	else heap.budget.reserveThreadStack(address, static_cast<u32>(capacity), root);
 	const u32 offset = read(ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
 	stackCapacity = capacity;
 	stack = ValueSpan(heap.memory, offset, capacity);
@@ -175,24 +142,8 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	recordedWriteEpoch = 0;
 }
 
-void Thread::growFrameStorage(size_t valueEnd, Value root, size_t wanted) {
-	u32 frames = std::max(THREAD_INITIAL_FRAMES, boundFrameCapacity);
-	while (frames < wanted) frames *= 2;
-	const u32 valueChange = valueEnd <= stackCapacity ? 0u : static_cast<u32>(std::max<size_t>(8, nextPowerOfTwo(valueEnd)));
-	const u32 frameChange = frames == boundFrameCapacity ? 0u : frames;
-	heap.budget.reserveThreadFrameStorage(address, valueChange, frameChange, root);
-	if (frameChange != 0u) {
-		boundFrameCapacity = frameChange;
-		boundFrameOffset = read(ThreadField::FrameBlock) & RAM_RECORD_WORD_MASK;
-		bindFrameControls();
-	}
-	if (valueChange != 0u) {
-		stackCapacity = valueChange;
-		const u32 offset = read(ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
-		stack = ValueSpan(heap.memory, offset, valueChange);
-		rebindRegisters();
-	}
-	recordedWriteEpoch = 0;
+void Thread::growStack(size_t valueEnd, Value root) {
+	resizeStack(std::max<size_t>(8, nextPowerOfTwo(valueEnd)), root);
 }
 
 CallFrame* Thread::frameNode(CallFrame* previous) {
@@ -211,17 +162,18 @@ CallFrame* Thread::frameNode(CallFrame* previous) {
 	} else {
 		frame = new CallFrame;
 		frame->thread = this;
+		frame->controlMemory = &heap.memory;
 	}
 	frame->previous = previous;
 	m_lastBoundFrame = frame;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	++m_retainedFrameDepth;
+#endif
 	return frame;
 }
 
 CallFrame* Thread::bindNextFrame() {
-	auto* frame = frameNode(currentFrame);
-	const auto index = static_cast<u32>(frameDepth());
-	bindFrameControl(*frame, frameControlAddress(index), index);
-	return frame;
+	return frameNode(currentFrame);
 }
 
 void Thread::detachFrameViews() {
@@ -247,15 +199,26 @@ void Thread::bindFrameViews() {
 		currentFrame->nativeContinuationCell = {};
 #endif
 	}
+	// Parked views of an earlier selection serve native entries above the
+	// live depth, so a coroutine switch does not return them to the interpreter.
+	for (size_t spare = depth + 8u; spare != 0u && m_parkedFrameViews; --spare) frameNode(m_lastBoundFrame);
 	bindStack();
-	// No control word stores an extent: the stack gives each view its own.
-	for (auto* frame = currentFrame; frame; frame = frame->previous)
-		frame->registers.setSize(static_cast<size_t>(frame->registerCount()));
+	// No frame stores its base or extent: the stack gives each view its own,
+	// from the running frame down.
+	if (!depth) return;
+	auto cursor = ThreadRecord::runningFrame(heap.memory, address);
+	for (auto* frame = currentFrame;;) {
+		frame->stackBaseSlot = static_cast<i32>(cursor.base);
+		frame->registers = stack.subspan(cursor.base, cursor.end - cursor.base);
+		frame = frame->previous;
+		if (!frame) break;
+		cursor.toCaller();
+	}
 }
 
 void Thread::closeFrameUpvalues(u32 first) {
 	if (const u32 head = read(ThreadField::OpenHead)) {
-		const u32 base = first ? heap.memory.readRamRecordWord(frameControlAddress(first) + static_cast<u32>(FrameField::StackBase)) : 0u;
+		const u32 base = first ? static_cast<u32>(frameAtDepth(first)->stackBase()) : 0u;
 		closeOpenPrefix(head, base);
 	}
 }

@@ -21,7 +21,6 @@ import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('copies between distinct windows of the same RAM in physical overlap order', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest('return true', 0));
-	cpu.rootThread.reserveFrame(8);
 	const source = cpu.rootThread.stackRegisters, target = new ValueSlots(0);
 	target.rebind(source, 1, 7);
 	const values = [valueInteger(9), valueBool(true), valueFloat(-1.5), valueNil(), valueInteger(-13), valueBool(false)];
@@ -34,7 +33,6 @@ test('copies between distinct windows of the same RAM in physical overlap order'
 
 test('overlapping return values move before nil padding', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest('return true', 0));
-	cpu.rootThread.reserveFrame(6);
 	const storage = cpu.rootThread.stackRegisters, window = new ValueSlots(0);
 	for (let i = 0; i < 6; ++i) storage.setInteger(i, i + 1);
 	window.rebind(storage, 1, 4);
@@ -213,11 +211,11 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	// Register 0 lies above the first frame's slot.
 	const offset = thread.stackOffset() + thread.currentFrame!.stackBase * 8, slot = RAM_BASE + offset;
 	assert.ok(slot >= memory.ramBusEnd());
-	for (const address of [slot, thread.address, RAM_BASE + thread.currentFrame!.controlOffset]) {
+	for (const address of [slot, thread.address]) {
 		memory.clearBusFault();
 		assert.equal(memory.readMappedBusU32LE(address, MAPPED_BUS_INSTRUCTION_FETCH), 0);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED,
-			'the instruction bus cannot observe the active thread or its frame and Value storage');
+			'the instruction bus cannot observe the active thread or its Value storage');
 	}
 	memory.clearBusFault(); assert.equal(memory.readMappedU32LE(slot), 0);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);

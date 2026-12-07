@@ -171,8 +171,7 @@ u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root
 
 u32 LuaHeap::allocateThreadRecord(u32 entry) {
 	constexpr u32 valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
-	constexpr u32 frameBytes = THREAD_INITIAL_FRAMES * FRAME_CONTROL_BYTES;
-	const u32 charged = THREAD_HEAP_BYTES + valueBytes + frameBytes;
+	const u32 charged = THREAD_HEAP_BYTES + valueBytes;
 	const Value root = entry != 0u ? valueClosure(entry) : valueNil();
 	auto recovery = admit(charged, root);
 	assistBeforeReservation(charged + GC_OBJECT_PREFIX, root);
@@ -180,15 +179,12 @@ u32 LuaHeap::allocateThreadRecord(u32 entry) {
 	for (;;) {
 		if (const u32 block = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false)) {
 			if (const u32 values = arena.allocate(valueBytes, true)) {
-				if (const u32 frames = arena.allocate(frameBytes, true)) {
-					const u32 address = block + GC_OBJECT_PREFIX;
-					auto& gc = m_cpu.gcHeap();
-					ThreadRecord::initialize(gc, address, values, frames, entry);
-					gc.publishObject(address);
-					accountAllocation(charged);
-					return address;
-				}
-				arena.free(values);
+				const u32 address = block + GC_OBJECT_PREFIX;
+				auto& gc = m_cpu.gcHeap();
+				ThreadRecord::initialize(gc, address, values, entry);
+				gc.publishObject(address);
+				accountAllocation(charged);
+				return address;
 			}
 			arena.free(block);
 		}
@@ -196,43 +192,24 @@ u32 LuaHeap::allocateThreadRecord(u32 entry) {
 	}
 }
 
-u32 LuaHeap::reserveThreadControls(u32 address, ThreadField field, u32 capacity, u32 previous, Value root) {
-	const u32 stride = field == ThreadField::FrameBlock ? FRAME_CONTROL_BYTES : PROTECTED_CALL_BYTES;
-	auto recovery = admit((capacity - previous) * stride, root, valueNil(), valueNil(), address);
-	assistBeforeReservation(capacity * stride, root, valueNil(), valueNil(), address);
+u32 LuaHeap::reserveThreadProtected(u32 address, u32 capacity, u32 previous, Value root) {
+	auto recovery = admit((capacity - previous) * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
+	assistBeforeReservation(capacity * PROTECTED_CALL_BYTES, root, valueNil(), valueNil(), address);
 	for (;;) {
-		if (const u32 block = ThreadRecord::growControls(m_cpu.gcHeap(), address, field, capacity)) return block;
+		if (const u32 block = ThreadRecord::growProtected(m_cpu.gcHeap(), address, capacity)) return block;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 	}
 }
 
-void LuaHeap::reserveThreadFrameStorage(u32 address, u32 valueCapacity, u32 frameCapacity, Value root) {
-	const u32 valueBytes = valueCapacity * THREAD_STACK_SLOT_BYTES;
-	const u32 frameBytes = frameCapacity * FRAME_CONTROL_BYTES;
-	const auto& memory = m_cpu.memory();
-	const u32 previousValues = valueCapacity != 0u ? ThreadRecord::read(memory, address, ThreadField::StackCapacity) * THREAD_STACK_SLOT_BYTES : 0u;
-	const u32 previousFrames = frameCapacity != 0u ? ThreadRecord::count(memory, address, ThreadField::FrameCapacity) * FRAME_CONTROL_BYTES : 0u;
-	if (!valueBytes && frameBytes) {
-		reserveThreadControls(address, ThreadField::FrameBlock, frameCapacity, previousFrames / FRAME_CONTROL_BYTES, root);
-		return;
-	}
-	const u32 requested = valueBytes + frameBytes, previous = previousValues + previousFrames;
+void LuaHeap::reserveThreadStack(u32 address, u32 valueCapacity, Value root) {
+	const u32 requested = valueCapacity * THREAD_STACK_SLOT_BYTES;
+	const u32 previous = ThreadRecord::read(m_cpu.memory(), address, ThreadField::StackCapacity) * THREAD_STACK_SLOT_BYTES;
 	auto recovery = requested > previous
 		? admit(requested - previous, root, valueNil(), valueNil(), address)
 		: LuaAllocationRecovery::CurrentOrFresh;
 	assistBeforeReservation(requested, root, valueNil(), valueNil(), address);
-	auto& arena = m_cpu.heapAllocator();
 	for (;;) {
-		// Stage control storage first: a successful realloc can consume the
-		// old stack. There must be no fallible reservation after that point.
-		const u32 frames = frameBytes ? arena.allocate(frameBytes, true) : 0u;
-		if (!frameBytes || frames) {
-			if (!valueBytes || ThreadRecord::resizeStackBacking(m_cpu.gcHeap(), address, valueCapacity)) {
-				if (frames) ThreadRecord::growControls(m_cpu.gcHeap(), address, ThreadField::FrameBlock, frameCapacity, frames);
-				return;
-			}
-			if (frames) arena.free(frames);
-		}
+		if (ThreadRecord::resizeStackBacking(m_cpu.gcHeap(), address, valueCapacity)) return;
 		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root, valueNil(), valueNil(), address);
 	}
 }

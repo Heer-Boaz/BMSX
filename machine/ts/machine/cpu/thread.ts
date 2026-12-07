@@ -1,7 +1,7 @@
-import { ThreadField, ThreadStatus, THREAD_INITIAL_FRAMES, THREAD_CONTROL_COUNT_MASK } from './thread_record';
-export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_INITIAL_FRAMES, THREAD_RECORD_KIND } from './thread_record';
+import { FrameCursor, ThreadField, ThreadStatus, THREAD_CONTROL_COUNT_MASK } from './thread_record';
+export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIAL_VALUES, THREAD_RECORD_KIND } from './thread_record';
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
-import { CallFrame, FrameField, FRAME_CONTROL_BYTES, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
+import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
@@ -25,12 +25,13 @@ export class Thread {
 	// Only the attached prefix is visible to the CPU and its observers.
 	private lastBoundFrame: CallFrame | null = null;
 	private parkedFrameViews: CallFrame | null = null;
-	private boundFrameOffset = 0;
 	private boundProtectedOffset = 0;
-	private boundFrameCapacity = 0;
 	private recordWordOffset = 0;
+	private readonly cursor: FrameCursor;
 	public address = 0;
-	public constructor(private readonly heap: GcHeap) {}
+	public constructor(private readonly heap: GcHeap) {
+		this.cursor = new FrameCursor(heap.memory);
+	}
 	public bindAddress(address: number): void {
 		if (this.lastBoundFrame !== null) {
 			this.lastBoundFrame.next = this.parkedFrameViews;
@@ -39,7 +40,7 @@ export class Thread {
 		}
 		this.currentFrame = null;
 		this.stackRegisters.unbind();
-		this.boundFrameOffset = this.boundProtectedOffset = this.boundFrameCapacity = 0;
+		this.boundProtectedOffset = 0;
 		this.address = address;
 		this.recordWordOffset = (address & RAM_RECORD_WORD_MASK) >>> 2;
 	}
@@ -69,13 +70,9 @@ export class Thread {
 	}
 
 	public stackOffset(): number { return this.stackRegisters.ramOffset(); }
-	private get frameCapacity(): number { return this.read(ThreadField.FrameCapacity) & THREAD_CONTROL_COUNT_MASK; }
 	private get protectedCapacity(): number { return this.read(ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
 	public get protectedDepth(): number { return this.read(ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
 	public set protectedDepth(depth: number) { this.write(ThreadField.ProtectedDepth, depth); }
-	private frameControlAddress(index: number): number {
-		return this.boundFrameOffset + index * FRAME_CONTROL_BYTES;
-	}
 	private protectedAddress(index: number): number {
 		return this.boundProtectedOffset + index * PROTECTED_CALL_BYTES;
 	}
@@ -109,7 +106,7 @@ export class Thread {
 		const reserved = this.protectedCapacity;
 		if (index === reserved) {
 			const capacity = reserved === 0 ? 1 : reserved * 2;
-			const block = this.heap.budget.reserveThreadControls(this.address, ThreadField.ProtectedBlock, capacity, reserved, value);
+			const block = this.heap.budget.reserveThreadProtected(this.address, capacity, reserved, value);
 			this.boundProtectedOffset = block & RAM_RECORD_WORD_MASK;
 		}
 		const address = this.protectedAddress(index);
@@ -127,11 +124,8 @@ export class Thread {
 
 	public bindStack(): void {
 		const capacity = this.read(ThreadField.StackCapacity);
-		this.boundFrameCapacity = this.frameCapacity;
 		const block = this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK;
-		this.boundFrameOffset = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
 		this.boundProtectedOffset = this.read(ThreadField.ProtectedBlock) & RAM_RECORD_WORD_MASK;
-		this.bindFrameControls(this.boundFrameOffset);
 		this.stackRegisters.bindRam(this.heap.memory, block, capacity);
 		this.rebindFrames();
 	}
@@ -141,48 +135,18 @@ export class Thread {
 			frame.registers.rebind(this.stackRegisters, frame.stackBase, frame.registers.capacity());
 	}
 
-	private bindFrameControls(start: number): void {
-		let index = 0;
-		for (let frame = this.firstFrame; frame !== null; frame = frame.next, ++index) {
-			frame.bindControl(start + index * FRAME_CONTROL_BYTES);
-		}
-	}
-
 	public resizeStack(capacity: number, root = valueNil()): void {
 		const previous = this.stackRegisters.capacity();
 		if (capacity === previous) return;
 		if (capacity < previous) this.heap.threads.resizeStackBacking(this.address, capacity);
-		else this.heap.budget.reserveThreadFrameStorage(this.address, capacity, 0, root);
+		else this.heap.budget.reserveThreadStack(this.address, capacity, root);
 		this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, capacity);
 		this.rebindFrames();
 	}
 
-	public reserveFrame(values: number, root = valueNil(), exception = false): void {
-		const wanted = this.frameDepth + (exception ? 1 : 2);
-		let frames = Math.max(THREAD_INITIAL_FRAMES, this.boundFrameCapacity);
-		while (frames < wanted) frames *= 2;
-		const valueChange = values === this.stackRegisters.capacity() ? 0 : values;
-		const frameChange = frames === this.boundFrameCapacity ? 0 : frames;
-		if (valueChange === 0 && frameChange === 0) return;
-		this.heap.budget.reserveThreadFrameStorage(this.address, valueChange, frameChange, root);
-		if (frameChange !== 0) {
-			this.boundFrameCapacity = frameChange;
-			this.boundFrameOffset = this.read(ThreadField.FrameBlock) & RAM_RECORD_WORD_MASK;
-			this.bindFrameControls(this.boundFrameOffset);
-		}
-		if (valueChange !== 0) {
-			this.stackRegisters.bindRam(this.heap.memory, this.read(ThreadField.StackBlock) & RAM_RECORD_WORD_MASK, valueChange);
-			this.rebindFrames();
-		}
-	}
-
 	/** Prepare the first inactive node; stack growth can collect before entry. */
 	public acquireFrame(): CallFrame {
-		const existing = this.currentFrame === null ? this.firstFrame : this.currentFrame.next;
-		if (existing !== null) return existing;
-		const frame = this.frameNode(this.currentFrame);
-		frame.bindControl(this.frameControlAddress(this.frameDepth));
-		return frame;
+		return this.frameNode(this.currentFrame);
 	}
 
 	private frameNode(previous: CallFrame | null): CallFrame {
@@ -203,15 +167,18 @@ export class Thread {
 		return frame;
 	}
 
+	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */
 	public enterFrame(frame: CallFrame): void {
 		this.currentFrame = frame;
-		this.publishDepth(this.frameDepth + 1);
+		this.publishFrame(this.frameDepth + 1, frame.stackBase);
 	}
 
-	private publishDepth(depth: number): void {
-		const memory = this.heap.memory, offset = (this.address + ThreadField.FrameDepth) & RAM_RECORD_WORD_MASK;
-		writeLE32(memory.ramData(), offset, depth);
-		memory.invalidateRamWrite(offset, 4);
+	private publishFrame(depth: number, base: number): void {
+		const memory = this.heap.memory, ram = memory.ramData(), record = this.address & RAM_RECORD_WORD_MASK;
+		writeLE32(ram, record + ThreadField.Base, base);
+		writeLE32(ram, record + ThreadField.FrameDepth, depth);
+		memory.invalidateRamWrite(record + ThreadField.Base, 4);
+		memory.invalidateRamWrite(record + ThreadField.FrameDepth, 4);
 	}
 
 	public detachFrameViews(): void {
@@ -233,8 +200,17 @@ export class Thread {
 			this.currentFrame = frame;
 		}
 		this.bindStack();
-		// No control word stores an extent: the stack gives each view its own.
-		for (let frame = this.currentFrame; frame !== null; frame = frame.previous) frame.registers.setSize(frame.registerCount);
+		// No frame stores its base or extent: the stack gives each view its own, from the running
+		// frame down (C++ Thread::bindFrameViews).
+		if (depth === 0) return;
+		const cursor = this.cursor.toRunning(this.address);
+		for (let frame = this.currentFrame!; ;) {
+			frame.stackBase = cursor.base;
+			frame.registers.rebind(this.stackRegisters, cursor.base, cursor.end - cursor.base);
+			frame = frame.previous!;
+			if (frame === null) break;
+			cursor.toCaller();
+		}
 	}
 
 	public hasScopeExitWork(): boolean { return (this.read(ThreadField.OpenHead) | this.protectedDepth) !== 0; }
@@ -245,7 +221,7 @@ export class Thread {
 	public closeFrameUpvalues(first: number): void {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) {
-			const base = first ? this.heap.memory.readRamRecordWord(this.frameControlAddress(first) + FrameField.StackBase) : 0;
+			const base = first ? this.frameAtDepth(first).stackBase : 0;
 			this.closeOpenPrefix(head, base);
 		}
 	}
@@ -266,9 +242,8 @@ export class Thread {
 		}
 	}
 
-	/** Only live activations own architectural frame controls. Scope exits close
-	 * upvalues; RET consumes its results before retirement; the old bytes then have
-	 * no meaning and need not be updated or cleared. */
+	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close
+	 * upvalues; RET consumes its results before this. */
 	public leaveFrame(): void {
 		const frame = this.currentFrame!;
 		// The frame slot becomes the plain closure again. A result already placed on it has no link bits.
@@ -284,8 +259,9 @@ export class Thread {
 		}
 		this.currentFrame = frame.previous;
 		// The caller's registers were set before the results were placed (CPU.publishCaller).
-		this.stackTop = this.currentFrame === null ? 0 : this.currentFrame.stackBase + this.currentFrame.registers.capacity();
-		this.publishDepth(this.frameDepth - 1);
+		const caller = this.currentFrame;
+		this.stackTop = caller === null ? 0 : caller.stackBase + caller.registers.capacity();
+		this.publishFrame(this.frameDepth - 1, caller === null ? 0 : caller.stackBase);
 		frame.executionImage = null!;
 		frame.code = null;
 		frame.registers.unbind();

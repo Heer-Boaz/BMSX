@@ -1051,3 +1051,71 @@ failure); `test:studio` (only the three known actor failures);
 
 Next: step 3b (`ThreadField::Base`, caller base from the link's register
 field, one more detached control slot, no frame record).
+
+## Progress: stage B3 step 3b, no stored base; the frame record is gone (2026-12-07, C++ + TS)
+
+The last word of the per-frame record (`FrameField::StackBase`) is
+removed, and with it the record, `ThreadField::FrameBlock`,
+`ThreadField::FrameCapacity` and their allocation, growth, shrink and
+accounting. A thread now owns two blocks: its Value stack and, once a
+protected call was made, the protected-call records.
+
+Contract:
+
+- `ThreadField::Base` (offset 32) is the running frame's base, as
+  LuaJIT's `L->base` (`lj_obj.h`, `lua_State`). `Thread::enterFrame`,
+  `leaveFrame` and the native tier's return gate publish it together
+  with `StackTop` and `FrameDepth`. `ThreadField::Pc` moved to offset
+  64; the record is 84 bytes.
+- A frame below the running one is found from the link of the frame
+  above it. A CALL-entered frame's base lies `call register` slots
+  above its caller's base, so `callerBase = linkSlot - register`, the
+  way `frame_prevl` reads `bc_a(frame_pc(f)[-1])` (`lj_frame.h`). BMSX
+  keeps the register in the link itself (the step 2b layout), so the
+  walk reads no code.
+- A detached frame lies above its caller's whole extent, which no link
+  field spans. It keeps the caller's base in a fourth control slot
+  (`FrameControlSlot::CallerBase`, `FRAME_DETACHED_SLOTS = 4`; 0 for a
+  thread's first frame). LuaJIT's counterpart is the delta in the frame
+  word of a non-Lua frame (`frame_prevd`, `lj_frame.h`); BMSX stores an
+  absolute slot index in an Integer Value so the slot stays a valid
+  Value for the collector and for diagnostics.
+- `FrameCursor` (C++ `thread_record.h`, TS `thread_record.ts`) is the
+  one reader: `running`, the link accessors and `toCaller`. Reading
+  frame `index` walks `depth - 1 - index` steps; code that visits all
+  frames advances one cursor (`ThreadRecord::forEachFrame`,
+  `CPU.forEachThreadFrame`), including the image-replacement and
+  reindex loops, the reachable-record inventory, the stack shrink, the
+  IDE test stack and the Hot Resume inactive-thread check. The
+  index-based readers of the CPU remain for single-frame diagnostics.
+- Host `CallFrame` nodes carry the base as a host field
+  (`stackBaseSlot` / `stackBase`), set by `bindWindow`. It is a view:
+  `bindFrameViews` derives every node's base and size from the stack
+  after a rebind, restore or thread selection. The emitted return gate
+  loads the caller's base from the node and stores `ThreadField::Base`.
+- `Thread::reserveFrame` only grows the stack (TS: `resizeStack`
+  directly). The two-lane staged growth and its failure path are gone.
+
+Removed: `FrameField`, `FRAME_CONTROL_BYTES`, `FrameEntryControl`,
+`THREAD_INITIAL_FRAMES`, `growControls`/`shrinkControls` for frames,
+`reserveThreadFrameStorage`, `reserveThreadControls`, node control
+offsets and their binding, `readThreadFrameWord/Address/End`.
+
+Guest-visible effect: a thread costs `THREAD_HEAP_BYTES` (84) plus its
+stack; the former 8-byte initial frame block and its doubling are not
+charged. A detached activation uses one more stack slot.
+
+Tests: the TS tests of the removed frame lane were rewritten for two
+lanes or removed ("second-lane physical failure", "inactive frame
+reserve"); the C++ parity harness walks two cursors in lockstep; the
+bus probe of the frame block is gone with the block.
+
+Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` catalog
+failure); `test:studio` (only the three known actor failures);
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.
+
+Next: step 4 (host `CallFrame` nodes gone; `ProtectedField::Caller` and
+`runUntilDepth` change from a depth to a base), then the performance
+re-check.
