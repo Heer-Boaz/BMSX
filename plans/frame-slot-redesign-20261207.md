@@ -1501,3 +1501,53 @@ Options (decision is the user's; not started):
 
 Recommendation: option 1 now, and decide on option 2 with the measured
 cost of the counter in hand.
+
+## Stage B3 step 4c design: stop by event, as LuaJIT (2026-12-08; decided by the user)
+
+Decision: option 2 above. The depth counter and every depth compare go.
+
+What LuaJIT does (read in `third_party/luajit/src`):
+
+- `vm_arm.dasc` `->vm_call` enters the VM with `PC = FRAME_C` and
+  `->vm_call_dispatch` stores that as the frame link. `BC_RET` tests only
+  `PC & FRAME_TYPE`; an ordinary Lua link continues at `->BC_RET_Z`, any
+  other type leaves for `->vm_return`. There a `FRAME_C` link copies the
+  results to the C caller, restores `L->cframe` (`->vm_leave_cp`) and
+  leaves the VM (`->vm_leave_unw`). No counter is kept and no compare is
+  made on an ordinary call or return.
+- `lj_debug.c` `lj_debug_frame` derives a level by walking the frame
+  links from `L->base-1` down to the stack bottom; `lua_getstack` and the
+  hooks use it. Depth is a derived number for debuggers.
+- `lj_record.c` keeps the recorder's own relative depth
+  (`J->framedepth`, changed in `lj_record_call` / `lj_record_ret`).
+
+BMSX contract:
+
+- A run has no target depth and no target thread: `CPU::run(grant, kind)`.
+  It ends with `Halted` when the active thread has no frame (its first
+  frame returned), and with the new `RunResult::Returned` when a
+  completion frame returned to a live caller. Both are results of
+  `executeSpecialReturn`; the ordinary return and the native gates make
+  no boundary test. Departure from LuaJIT: the frame below a completion
+  frame is resumable guest code, not a C function, so the scheduled CPU
+  maps `Returned` to "continue" where LuaJIT can only leave. The BMSX
+  requirement is the IDE's guest evaluation on the scheduled CPU.
+- `ThreadField::FrameDepth` is removed (record 80 bytes). "No frame" is
+  `ThreadField::Base == 0`. A walk ends at the thread's first frame: its
+  detached link has caller base 0, so `FrameCursor::toCaller` yields base
+  0. The frame count is that walk (`ThreadRecord::frameCount`), used only
+  by the debugger readers, the IDE, the `FrameCount` diagnostic builtin
+  and tests.
+- The slice driver waits for a completion call by stack position:
+  `runSuspendedUntilReturn(floor, ...)` runs while the thread's running
+  base is above `floor`, the caller's base when the call began (0: until
+  the thread is empty). This is sound here, unlike a base boundary in
+  the run loop, because a completion frame blocks unwinding
+  (`unwindLuaScopes` stops at `FRAME_COMPLETION`) and its return ends
+  the run before anything else can be pushed.
+- The HALT latch is (thread, base of the halting frame), 0 for none.
+- Stops at any other frame are the debugger's: the instrumented loop's
+  hook reads the derived count, as a `lua_sethook` client does. There is
+  no production API to stop at an arbitrary depth; tests that used one
+  are rewritten onto a boundary frame or removed.
+- The trace recorder counts its own inlined calls relative to the root.
