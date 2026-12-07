@@ -1,0 +1,15 @@
+module<const>
+-- First composites of the World keeper strips. Direction, kit, layer order
+-- and animation frame are selected by the actor, not encoded into the name.
+return {
+	ready_layers=0xe6d, ready_outer_layer=0xe7d, guarding=0xe85, held_ball_layer=0xefd,
+	turning_with_ball=0xf05, run=0xf0d, shuffle=0xf5d,
+	high_catch=0xfad, high_parry=0xfdd, upright_catch=0xff5, low_parry=0x1035,
+	low_diving_catch=0x104d, high_diving_catch=0x1065, reaching_catch=0x1085,
+	power_parry_recovery=0x1086, dive_recovery=0x1089, conceded=0x108b,
+	wait_west=0x1127, wait_east=0x111d, bounce_west=0x1138, bounce_east=0x1131,
+	throw=0x113f, punt=0x1191, goal_kick=0x1192,
+	carried_by_hyper_shot=0x117f, flattened_west_goal=0x11d9, flattened_east_goal=0x11df,
+	penalty_ready=0x1563, penalty_jump_start=0x1566, penalty_jump=0x1568, penalty_landed=0x1569,
+	penalty_catch=0x156a, penalty_catch_hold=0x156b, penalty_high_dive=0x156d, penalty_low_dive=0x157d,
+}

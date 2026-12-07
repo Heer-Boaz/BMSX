@@ -46,9 +46,9 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		local p<const>,q<const> = m.cup.pads[0],m.cup.pads[1]
 		assert(m.teams[0].count==0 and m.teams[1].count==2 and q.captain==m.players[12] and p.captain==m.players[13])
 		pk.begin(m)
-		assert(m.shootout.taker==p and not m.shootout.goalie and m.shootout.first_side==1)
+		assert(m.shootout.taker==p and not m.shootout.goalkeeper.penalty.controller and m.shootout.first_side==1)
 		controls.leave(m,p);pk.begin(m)
-		assert(m.shootout.taker==q and m.shootout.side==1 and not m.shootout.goalie)
+		assert(m.shootout.taker==q and m.shootout.side==1 and not m.shootout.goalkeeper.penalty.controller)
 	end,
 	two_members_one_team_never_share_an_actor=function()
 		local m<const> = start(2,128)
@@ -73,7 +73,10 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 		local m<const> = start(2,0x8080)
 		pk.begin(m,1)
 		local p<const> = m.shootout
-		assert(p.taker==m.cup.pads[1] and p.goalie==m.cup.pads[0])
+		local defender<const> = m.teams[0].goalkeeper
+		local field_x<const>,field_y<const>,field_facing<const> = defender.fx,defender.fy,defender.facing
+		assert(p.goalkeeper==defender and defender==m.players[11])
+		assert(p.taker==m.cup.pads[1] and p.goalkeeper.penalty.controller==m.cup.pads[0])
 		for i=1,229 do pk.advance(m,16,i) end -- includes the regulation-only 45-tick transition
 		assert(not p.locked and p.power>0)
 		pk.advance(m,0x1000,230);assert(p.locked)
@@ -81,9 +84,12 @@ return {kind='unit',phase_cycles={two_members_one_team_never_share_an_actor=1900
 			pk.advance(m,(4<<8),i)
 			if p.flight_age>=12 then break end
 		end
-		assert(p.target==1 and p.dive<0)
-		pk.advance(m,4,300);assert(p.dive==2)
-		pk.begin(m,0);assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalie==m.cup.pads[1])
+		assert(p.target==1 and p.goalkeeper.penalty.dive_direction<0)
+		pk.advance(m,4,300);assert(p.goalkeeper.penalty.dive_direction==2)
+		for tick=301,330 do pk.advance(m,4,tick) end
+		assert(defender.penalty.x~=0x200<<16 and defender.fx==field_x and defender.fy==field_y and defender.facing==field_facing)
+		pk.begin(m,0);assert(m.shootout.goalkeeper==m.teams[1].goalkeeper and m.shootout.goalkeeper==m.players[22])
+		assert(m.shootout.taker==m.cup.pads[0] and m.shootout.goalkeeper.penalty.controller==m.cup.pads[1])
 	end,
 	away_port_pays_to_extend_a_versus_game=function()
 		local m<const> = start(2,0x8080)

@@ -1,21 +1,21 @@
+local possession<const> = require('services/possession')
 local set<const> = require('game/set_piece_actor')
-local player<const> = require('game/player')
 local pose<const> = require('game/poses')
-local pair<const> = require('game/keeper_pose').pair
+local pair<const> = require('actors/footballer/ball_pose').show
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local pass<const> = require('game/kick').pass_to
 local wait<const> = coroutine.yield
-local directions<const>: *u16 = player.directions
+local directions<const>: *u16 = require('rules/field_input').directions
 rodata corner_facing: u8[] = {96,32,160,224}
 
 -- Tasks 09 and 0a share the run to the flag, but not the ball position,
 -- directional input, release tick or follow-through.
-local take<const> = function(match,taker,restart)
+local take<const> = function(taker,match,restart)
 	local c<const>,ball<const> = match.tracking,match.ball
 	local throwing<const> = restart.kind==set.throw_in
 	local h<const> = throwing and (restart.y>=0xe80 and 192 or 64) or corner_facing[restart.quadrant]
-	set.claim(match,taker);c.lock=taker;c.locked=true
+	possession.claim_for_restart(match,taker);c.lock=taker;c.locked=true
 	taker.fx=(taker.x<<16)|(taker.x<0 and 65535 or 0);taker.fy=(taker.y<<16)|(taker.y<0 and 65535 or 0)
 	taker.action,taker.idle,taker.overlay,taker.turn_graphic,taker.kick_graphic=0,0,0,0,0;taker.boost=0
 	set.approach(match,taker,restart.x,restart.y,h,taker.walk*2)
@@ -60,7 +60,7 @@ local take<const> = function(match,taker,restart)
 			local oct<const> = ((taker.facing+16)&255)>>5
 			base=0x1528+6*(oct-(oct>4 and 2 or 1))
 			pair(taker,base,base+4,1)
-		else player.stand(taker,((taker.facing+16)&255)>>5) end
+		else taker:stand(((taker.facing+16)&255)>>5) end
 		wait()
 		if restart.age>=124 then
 			if human and taker.command&48~=48 then break end
@@ -88,9 +88,9 @@ local take<const> = function(match,taker,restart)
 		pass(match,taker,ball.x//65536+dx//16,ball.y//65536+dy//16,48)
 		ball.flags=ball.flags|0x400;set.whistle(match)
 		pose.start(taker,0x159,249)
-		repeat player.publish(taker);wait();pose.advance(taker) until taker.action==0
+		repeat taker:publish_pose();wait();pose.advance(taker) until taker.action==0
 	end
-	player.stand(taker,((taker.facing+16)&255)>>5)
+	taker:stand(((taker.facing+16)&255)>>5)
 	for i=1,30 do wait() end
 	taker.set_task=nil;taker.place=0;taker.target=taker.facing;taker.task=0;taker.remaining=0
 end

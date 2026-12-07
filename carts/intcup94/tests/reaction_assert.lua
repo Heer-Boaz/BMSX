@@ -1,5 +1,4 @@
-local challenge<const> = require('game/challenge')
-local field<const> = require('game/field_task')
+local challenge<const> = require('actors/footballer/challenges')
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
@@ -39,9 +38,9 @@ return {kind='unit',tests={
 		challenge.slide(tackler);challenge.drift(tackler);challenge.resume(m,tackler)
 		assert(m.owner==tackler and victim.reaction,'no counter-tackle')
 		-- C688/C690 DBRA words: 12 + 108 held ticks, then 9dce clears Z.
-		for i=1,120 do assert(field.resume(m,victim) and victim.z==1,'knockdown duration') end
-		assert(not field.resume(m,victim) and victim.z==0,'field re-entry')
-		assert(not field.resume(m,victim),'abandoned slide ran after the knockdown')
+		for i=1,120 do assert(victim:resume_action(m) and victim.z==1,'knockdown duration') end
+		assert(not victim:resume_action(m) and victim.z==0,'field re-entry')
+		assert(not victim:resume_action(m),'abandoned slide ran after the knockdown')
 	end,
 	backwards_fall=function() compare(false) end,
 	grounded_skid=function() compare(true) end,

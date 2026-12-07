@@ -87,7 +87,7 @@ local select<const> = function(match,p,nibble)
 			end
 		elseif old.reaction then
 			if footballer.distance>=0x400 then p.rank=1;return end
-		elseif old.slot~=10 then
+		elseif not old.is_goalkeeper then
 			if old.distance<0x330 or (forward<= -0x1200 and (match.ball.flags&1)==side) then p.rank=1;return end
 			if old.distance>=0x680 then
 				if old.distance-footballer.distance<0x100 then p.rank=1;return end

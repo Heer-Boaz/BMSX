@@ -3,7 +3,6 @@ local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local actor<const> = require('game/set_piece_actor')
 local field<const> = require('game/field_restart').take
-local keeper<const> = require('game/keeper_goal_kick').take
 local slide<const> = require('game/score').slide
 local goal_kick<const>,corner<const>,throw_in<const> = 0,1,actor.throw_in
 
@@ -35,11 +34,11 @@ local advance<const> = function(match)
 	if restart.age==30 then
 		if restart.kind==throw_in then restart.y=restart.y>0xe80 and 0x1980 or 0x80 end
 		match.stop_x,match.stop_y=restart.x,restart.y
-		restart.taker=restart.kind==goal_kick and match.players[restart.side*11+11] or actor.pick(match,restart.side,restart.x,restart.y)
-		restart.taker.set_task=coroutine.wrap(restart.kind==goal_kick and keeper or field)
+		restart.taker=restart.kind==goal_kick and match.teams[restart.side].goalkeeper or actor.pick(match,restart.side,restart.x,restart.y)
+		restart.taker.set_task=coroutine.wrap(restart.kind==goal_kick and restart.taker.take_goal_kick or field)
 		for i=1,22 do
 			local footballer<const> = match.players[i]
-			if footballer~=restart.taker and footballer.slot~=10 then footballer.place=1 end
+			if footballer~=restart.taker and not footballer.is_goalkeeper then footballer.place=1 end
 		end
 	end
 	-- 23d7e..23dee issues the ROM caption cue when the sign has slid in.

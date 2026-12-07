@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
@@ -73,7 +74,7 @@ local award<const> = function(match,tick)
 	s.caption=0;s.milestone=0;s.side=side;s.wait=30;s.command=0;s.age=0
 	-- 16e42 latches a direct powered crossing; a keeper impact has
 	-- already latched 411d4a before its task cleared both ball bits.
-	if b.flags&0x300~=0 then s.powered=true end
+	if b.flags&ball_flags.power_mask~=0 then s.powered=true end
 	if match.owner.side~=side then s.kind=-1
 	else
 		match.owner.goals=(match.owner.goals+1)&255
@@ -83,7 +84,7 @@ local award<const> = function(match,tick)
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
 		local scorer
-		if b.flags&0x8000~=0 then scorer=match.owner.control else scorer=b.released_by end
+		if b.flags&ball_flags.held~=0 then scorer=match.owner.control else scorer=b.released_by end
 		if scorer then
 			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end

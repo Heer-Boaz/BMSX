@@ -1,12 +1,11 @@
+local field_kit<const> = require('content/footballer_poses')
 local sound<const> = require('game/sound')
 local geometry<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 
--- Word deltas and quarter-speed diagonals at bcf4. Indexed by the F3's
--- active-low UDLR nibble; incompatible opposite pairs dispatch to bd64.
-rodata directions: u16[] = {65535,65535,65535,65535,65535,160,96,128,65535,224,32,0,65535,192,64,65534}
--- be50: the CPU writes the simulated joystick before it yields.
-rodata cpu_keys: u8[] = {59,58,62,54,55,53,61,57}
+local field_input<const> = require('rules/field_input')
+local directions<const>: *u16 = field_input.directions
+local cpu_keys<const>: *u8 = field_input.cpu_keys
 local turn<const> = function(footballer,heading)
 	local target<const> = heading & 0xf8
 	local old<const> = footballer.facing
@@ -36,30 +35,12 @@ local move<const> = function(footballer,nibble)
 	return x,math.max(0,math.min(0x1c00,y)),true
 end
 
-local new<const> = function(team,side,slot)
-	local rows<const>: *u16 = team.formation
-	local idx<const> = slot*3
-	-- dc54 selects the ROM starting eleven, mirroring the X word for team 2.
-	local x<const> = s16(side==0 and rows[idx+1] or -rows[idx+1])
-	local footballer<const> = {slot=slot,last_port=0,goals=0,fouls=0,face=0,role=rows[idx],lanes=team.lanes+12*rows[idx],receivers=team.receivers+8*rows[idx],
-		attack_bonus=team.attack,defend_bonus=team.defend,side=side,x=x,y=rows[idx+2],z=0,home_x=x,home_y=rows[idx+2],
-		facing=0,target=0,walk=team.walk,dribble=team.dribble,challenge_skill=team.challenge,boost=0,has_ball=false,held_ticks=0,new_turn=true,receiver=nil,last_receiver=-1,play=0,aerial=0,place=0,pose_stride=8,kick_graphic=0,
-		plain=0,gait=0,side_gait=0,idle=0,stride=0,overlay=0,graphic=0x633,layer2=0,layer3=0,moving=false,action=0,pose_pc=0,pose_wait=0,kit=side,approach=false,
-		bearing=0,distance=0,scan_left=1,work_dist=0xff000000,mark_dist=0xff000000,
-		work_mark=nil,mark=nil,lane=0,aim_x=0,aim_y=0,turn_sign=0,last_face=0,
-		command=63,last_command=63,turn_graphic=0,turn_hold=0,pivot_left=0,pivot_frames=0,pivot_base=0,pivot_face=0,turn_command=0,task=0,remaining=0,switch_wait=0,pursuing=false,defending=false,slide_speed=0,sliding=false,reaction=false,hit_step=0,hit_flags=0,hit_speed=0,hit_dz=0,hit_heading=0,draw_z=0,attacker=nil}
-	-- 9d2c..9d7e: the players nearest the spot walk in, not a loaded frame.
-	if x>=0 and x<0x600 then footballer.x=x+0x600;footballer.target=128;footballer.approach=true
-	elseif x<0 and x > -0x600 then footballer.x=x-0x600;footballer.target=0;footballer.approach=true end
-	return footballer
-end
-
 -- bc60: seven entry frames aim at the ball before the ready stance.
 -- Movement and the sidestep keep distinct ROM animation cursors.
 local ready<const> = function(footballer)
 	if footballer.gait~=0 then footballer.gait=0;footballer.side_gait=0 end
-	if footballer.side_gait<7 then footballer.side_gait=footballer.side_gait+1;footballer.idle=0x62b
-	else footballer.idle=0x633 end
+	if footballer.side_gait<7 then footballer.side_gait=footballer.side_gait+1;footballer.idle=field_kit.face_ball
+	else footballer.idle=field_kit.ready end
 end
 
 local approach<const> = function(footballer,ball)
@@ -84,9 +65,9 @@ local run<const> = function(footballer)
 	return s16(footballer.x+dx//65536),s16(footballer.y+dy//65536)
 end
 
-local animate<const> = function(match,footballer)
+local animate<const> = function(footballer,match)
 	if footballer.action~=0 or footballer.idle~=0 then return end
-	if footballer.stride==0x633 then
+	if footballer.stride==field_kit.ready then
 		if footballer.visible then
 			footballer.side_gait=footballer.side_gait+((footballer.walk+footballer.boost)>>3)
 			if footballer.side_gait>=0x30 then footballer.side_gait=0 end
@@ -97,7 +78,7 @@ local animate<const> = function(match,footballer)
 	if footballer.moving then
 		if not footballer.visible then return end
 		footballer.gait=footballer.gait+((footballer.walk+footballer.boost)>>3)
-		if footballer.gait>=((footballer.stride==0x281 or footballer.stride==0x259) and 0x28 or 0x50) then footballer.gait=0 end
+		if footballer.gait>=((footballer.stride==field_kit.shadow_forward or footballer.stride==field_kit.shadow_backward) and 0x28 or 0x50) then footballer.gait=0 end
 		if footballer.has_ball then
 			local phase<const> = footballer.gait&0x78 -- c794..c7be, one shared alternating latch
 			if (phase==0 or phase==0x28) and phase~=match.foot_sound_phase then
@@ -108,7 +89,7 @@ local animate<const> = function(match,footballer)
 end
 -- c6ce publishes three composites for a stationary field player.
 local stand<const> = function(footballer,oct)
-	footballer.graphic=0xb1+oct;footballer.layer2=0xa9+oct;footballer.layer3=0xa1+oct
+	footballer.graphic=field_kit.standing_front+oct;footballer.layer2=field_kit.standing_middle+oct;footballer.layer3=field_kit.standing_back+oct
 end
 
 -- The F3 actor submits its composites before the next task can change
@@ -120,11 +101,29 @@ local publish<const> = function(footballer)
 	elseif footballer.turn_graphic~=0 then footballer.graphic=footballer.turn_graphic
 	elseif footballer.action~=0 then footballer.graphic=footballer.action+(footballer.pose_stride==8 and oct or (footballer.pose_stride==4 and oct>>1 or 0))
 	elseif footballer.moving then
-		local base<const> = footballer.stride~=0 and footballer.stride or (footballer.has_ball and 0x109 or 0xb9)
-		local gait<const> = base==0x633 and footballer.side_gait or footballer.gait
+		local base<const> = footballer.stride~=0 and footballer.stride or (footballer.has_ball and field_kit.dribble or field_kit.run)
+		local gait<const> = base==field_kit.ready and footballer.side_gait or footballer.gait
 		footballer.graphic=base+(gait&0x78)+oct
 		if footballer.overlay~=0 then footballer.layer2=footballer.overlay+oct end
 	elseif footballer.idle~=0 then footballer.graphic=footballer.idle+oct
 	else stand(footballer,oct) end
 end
-return {new=new,directions=directions,approach=approach,move=move,run=run,turn=turn,animate=animate,publish=publish,ready=ready,stand=stand}
+-- Set-piece runs keep fractional positions; open-play input moves in words.
+local run_to_mark<const> = function(footballer,x,y,speed)
+	if not geometry.approach_mark(footballer,x,y,speed) then return false end
+	footballer.moving=true
+	footballer.stride=field_kit.run
+	return true
+end
+local face_restart<const> = function(footballer,heading)
+	local facing<const> = geometry.turn_toward(footballer.facing,heading)
+	if facing==footballer.facing then footballer.facing=heading;return false end
+	footballer.facing=facing
+	stand(footballer,((facing+16)&255)>>5)
+	return true
+end
+return {
+	run_to_mark=run_to_mark,face_restart=face_restart,
+	turn=turn,move=move,run=run,ready=ready,approach=approach,
+	animate=animate,publish=publish,stand=stand,
+}

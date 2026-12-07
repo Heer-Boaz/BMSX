@@ -1,6 +1,6 @@
+local field_kit<const> = require('content/footballer_poses')
 local step<const> = require('game/celebration_motion')
 local geo<const> = require('game/geometry')
-local stand<const> = require('game/player').stand
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
 local divs<const> = require('game/words').divs
@@ -33,8 +33,8 @@ local row<const> = function(match,footballer)
 	local x<const> = s16(row_x[celebration.row])*(footballer.side==0 and 1 or -1)
 	celebration.row=celebration.row+1;celebration.barrier=celebration.barrier+1
 	step.line(match,footballer,x,0x100,28,false)
-	repeat stand(footballer,((footballer.facing+16)&255)>>5);wait();step.turn(footballer,192) until footballer.facing==192
-	celebration.barrier=celebration.barrier-1;footballer.x,footballer.y=x,0x100;stand(footballer,6)
+	repeat footballer:stand(((footballer.facing+16)&255)>>5);wait();step.turn(footballer,192) until footballer.facing==192
+	celebration.barrier=celebration.barrier-1;footballer.x,footballer.y=x,0x100;footballer:stand(6)
 	local n=68
 	if x~=0 then n=n+(rng(match)&7) end
 	repeat wait();if celebration.barrier==0 then n=n-1 end until n==0
@@ -52,7 +52,7 @@ end
 local lap<const> = function(footballer,dx,jump)
 	if jump then
 		repeat
-			footballer.x=footballer.x+dx;step.stride(footballer,28,0xb9,80);wait()
+			footballer.x=footballer.x+dx;step.stride(footballer,28,field_kit.run,80);wait()
 		until footballer.scene_step==8
 	end
 	local index<const> = jump and 6 or 5
@@ -239,7 +239,7 @@ local defeated<const> = function(match,footballer)
 	local celebration<const> = match.restart
 	local oct<const> = ((footballer.facing+16)&255)>>5
 	if footballer==match.owner then match.tracking.lock=footballer;match.tracking.locked=true end
-	stand(footballer,oct)
+	footballer:stand(oct)
 	for i=0,12+(rng(match)&31) do wait() end
 	footballer.layer2=0;footballer.layer3=0;footballer.graphic=0x2e1+oct
 	for i=1,16 do wait() end
@@ -265,24 +265,24 @@ local lost_home<const> = function(match,footballer)
 		local h<const> = geo.polar(x-footballer.x,y-footballer.y);footballer.facing=geo.turn_toward(footballer.facing,h)
 		local vx<const>,vy<const> = geo.vector(h,speed)
 		fx,fy=fx+vx,fy+vy;footballer.x,footballer.y=fx//65536,fy//65536
-		step.stride(footballer,speed,0xb9,80);wait()
+		step.stride(footballer,speed,field_kit.run,80);wait()
 	end
 	footballer.x,footballer.y=x,y
 	local h<const> = (geo.polar(x,y-0xe80)+128)&255
 	while ((h-footballer.facing+8)&255)>16 do
 		footballer.facing=(footballer.facing+(((h-footballer.facing)&255)<128 and 8 or -8))&255
-		stand(footballer,((footballer.facing+16)&255)>>5);wait()
+		footballer:stand(((footballer.facing+16)&255)>>5);wait()
 	end
 	footballer.facing=h
 end
 
-local run<const> = function(match,footballer)
+local run<const> = function(footballer,match)
 	local celebration<const> = match.restart
 	footballer.scene_frac=0;footballer.scene_step=0;footballer.layer2=0;footballer.layer3=0;footballer.draw_z=0
 	if footballer.side~=match.score.side then
 		if match.score.kind~=-1 or footballer==match.owner then defeated(match,footballer)
 		else -- 174dc: the other players on the conceding side wait standing.
-			stand(footballer,((footballer.facing+16)&255)>>5)
+			footballer:stand(((footballer.facing+16)&255)>>5)
 			repeat wait() until not celebration.active
 		end
 		lost_home(match,footballer)
@@ -306,7 +306,7 @@ local run<const> = function(match,footballer)
 		else step.curved(match,footballer,x,y,0x308,28,true,footballer~=match.owner) end
 		footballer.x,footballer.y=x,y
 		local h<const> = (geo.polar(match.ball.x//65536-x,match.ball.y//65536-y)+16)&0xe0
-		repeat step.turn(footballer,h);stand(footballer,((footballer.facing+16)&255)>>5);wait() until footballer.facing==h
+		repeat step.turn(footballer,h);footballer:stand(((footballer.facing+16)&255)>>5);wait() until footballer.facing==h
 	end
 	-- 9d9e: re-enter the player's task, not a new exhibition record.
 	footballer.z=0;footballer.draw_z=0;footballer.task=0;footballer.play=0;footballer.remaining=0;footballer.place=0;footballer.pursuing=false;footballer.gait=0;footballer.side_gait=0

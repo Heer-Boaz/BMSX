@@ -1,7 +1,8 @@
+local ball_flags<const> = require('rules/ball_flags')
+local field_kit<const> = require('content/footballer_poses')
 local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
-local reaction<const> = require('game/reaction')
-local player<const> = require('game/player')
+local reaction<const> = require('actors/footballer/hit_reactions')
 local geo<const> = require('game/geometry')
 local poses<const> = require('game/poses')
 local slide_program<const>: *u16 = poses.program+38
@@ -38,7 +39,7 @@ local carry<const> = function(match,challenger,x,y,before)
 			return
 		elseif ((aim-challenger.target+16)&0xe0)~=128 then
 			match.ball.radius,match.ball.inner=12,8
-			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and 0x281 or 0x259
+			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and field_kit.shadow_forward or field_kit.shadow_backward
 			return
 		end
 	end
@@ -48,7 +49,7 @@ end
 local pivot_step<const> = function(challenger)
 	challenger.pivot_left=challenger.pivot_left-1
 	if challenger.command&48~=48 then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
-	local x<const>,y<const> = player.move(challenger,challenger.command&15)
+	local x<const>,y<const> = challenger:step_for_input(challenger.command&15)
 	challenger.facing=challenger.pivot_face
 	if challenger.target~=challenger.pivot_face then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
 	if challenger.pivot_left==0 then
@@ -69,7 +70,7 @@ local shadow<const> = function(challenger,x,y)
 	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
 	local h<const> = geo.polar(other.x-x,other.y-y)
 	if ((h-challenger.target+32)&0xc0)~=128 then
-		challenger.facing,challenger.target=h,h;challenger.stride=0x633
+		challenger.facing,challenger.target=h,h;challenger.stride=field_kit.ready
 	elseif challenger.facing~=challenger.target then
 		challenger.turn_graphic=0x663+(((challenger.facing+16)&255)>>5)
 		challenger.facing=challenger.target;challenger.turn_command=challenger.command;challenger.turn_hold=4
@@ -79,7 +80,7 @@ end
 -- aa92..aaec: slide the feet while looking back. Read the joystick
 -- on *resume*; the final changed input moves first, then exits the pose.
 local turn_step<const> = function(challenger)
-	challenger.x,challenger.y=player.move(challenger,challenger.command&15)
+	challenger.x,challenger.y=challenger:step_for_input(challenger.command&15)
 	if challenger.command~=challenger.turn_command then challenger.turn_graphic=0;return false end
 	if challenger.turn_hold==0 then
 		challenger.turn_graphic=challenger.turn_graphic+8
@@ -108,14 +109,14 @@ local resume<const> = function(match,challenger)
 		-- 7692/770e scans positive opposing records holding the ball.
 		-- Exactly one actor can satisfy that invariant.
 		local other<const> = match.owner
-		if other and other.has_ball and other.side~=challenger.side and other.slot~=10 and not other.reaction and not other.duel then
+		if other and other.has_ball and other.side~=challenger.side and not other.is_goalkeeper and not other.reaction and not other.duel then
 			local dx<const>,dy<const> = geo.vector(challenger.facing,64)
 			if ((challenger.x+dx//0x20000-other.x+128)&65535)<256 and ((challenger.y+dy//0x20000-other.y+128)&65535)<256 then
 				reaction.hit(other,challenger,challenger.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
 				other.has_ball=false;challenger.has_ball=true;match.owner=challenger
 				match.history=((match.history<<1)|1)&65535;challenger.new_turn=true
 				local b<const> = match.ball
-				b.flags=(b.flags&0x37fe)|0x8000|(challenger.side<<14)|challenger.side
+				b.flags=(b.flags&0x37fe)|ball_flags.held|(challenger.side<<14)|challenger.side
 				sound.play(0x3a) -- cdbe after the transfer
 			end
 		end

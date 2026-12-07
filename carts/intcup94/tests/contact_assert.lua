@@ -1,8 +1,6 @@
-local grapple<const> = require('game/grapple')
-local field<const> = require('game/field_task')
-local combat<const> = require('game/field_combat')
-local hit<const> = require('game/reaction').hit
-local player<const> = require('game/player')
+local grapple<const> = require('actors/footballer/grappling')
+local combat<const> = require('actors/footballer/duels')
+local hit<const> = require('actors/footballer/hit_reactions').hit
 local cup<const> = require('game/cup')
 local players<const> = require('tests/field_entry').players
 
@@ -34,18 +32,18 @@ local compare_throw<const> = function(west)
 	assert(grapple.try_standing_throw(match,thrower,thrower.x))
 	assert(not opponent.has_ball and match.ball.flags&0x8000==0)
 	for tick=0,14 do
-		assert(thrower.gripped==opponent and field.resume(match,opponent))
+		assert(thrower.gripped==opponent and opponent:resume_action(match))
 		assert(thrower.kick_graphic==(west and 0x306 or 0x301)+tick//5)
 		assert(thrower.pair_graphic==(west and 0x311 or 0x30b)+tick//5)
-		field.resume(match,thrower)
+		thrower:resume_action(match)
 	end
 	assert(not thrower.gripped and not opponent.held_by and opponent.x==thrower.x)
 	for tick=0,25 do
 		assert(thrower.kick_graphic==(west and 0x309 or 0x304)+(tick>=20 and 1 or 0))
-		field.resume(match,opponent)
+		opponent:resume_action(match)
 		assert(opponent.x==thrower.x and opponent.air_x==thrower.x+direction*(128+8*(tick+1)))
 		assert(opponent.kick_graphic==(west and 0x314 or 0x30e)+math.min(2,tick//12))
-		field.resume(match,thrower)
+		thrower:resume_action(match)
 	end
 	assert(not thrower.duel and thrower.kick_graphic==0)
 end
@@ -59,10 +57,10 @@ return {kind='unit',tests={
 		a.facing=128;m.ref.x,m.ref.y=-0x540<<16,0xe30<<16
 		hit(v,a,9)
 		for i=0,16 do
-			assert(field.resume(m,v) and v.draw_z==height[i],'World flight tick '..i)
+			assert(v:resume_action(m) and v.draw_z==height[i],'World flight tick '..i)
 			assert(v.x== -0x380 and v.air_x== -0x380-(i+1)*32 and m.phase==1)
 		end
-		field.resume(m,v)
+		v:resume_action(m)
 		assert(v.air_x==nil and v.x== -0x5c0 and v.draw_z==0 and v.kick_graphic==0x2fc)
 		assert(m.phase==6 and m.set_piece.offender==a and m.owner==m.players[2])
 	end,
@@ -70,21 +68,21 @@ return {kind='unit',tests={
 		local m<const>,a<const>,v<const> = setup()
 		m.ball.flags=0xc001;m.owner.has_ball=false;m.owner=v;v.has_ball=true;v.x=128;v.facing=128
 		a.last_command=63;a.command=(~20)&63
-		field.advance(m,a,m.tick)
+		a:update(m,m.tick)
 		assert(a.kick_graphic==0x4c1 and a.draw_z==32 and v.hit_flags==8 and v.facing==a.facing)
-		field.resume(m,v);player.publish(v)
+		v:resume_action(m);v:publish_pose()
 		assert(not v.has_ball and m.ball.flags&0x8000==0 and m.owner==v)
 		assert(v.graphic==0x2b1 and m.phase==1)
-		for i=1,130 do field.resume(m,a);field.resume(m,v);assert(m.phase==1) end
+		for i=1,130 do a:resume_action(m);v:resume_action(m);assert(m.phase==1) end
 		assert(not a.duel and not v.reaction and m.cup.pads[0].fouls==0)
 	end,
 	neutral_a_uses_original_diagonal_and_fixed_poses=function()
 		local m<const>,a<const>,v<const> = setup()
 		a.facing,a.target=160,160;v.x=96;v.facing=0;a.last_command=63;a.command=(~16)&63
-		field.advance(m,a,m.tick)
+		a:update(m,m.tick)
 		assert(a.kick_graphic==0x433 and a.shadowless and a.x==-17 and a.y==0xfef)
 		assert(a.facing==128 and v.hit_flags==8 and v.facing==128)
-		for i=2,8 do field.resume(m,a) end
+		for i=2,8 do a:resume_action(m) end
 		assert(a.kick_graphic==0x434 and not a.shadowless and m.phase==1)
 	end,
 	airborne_b_probes_behind_the_boot=function()
@@ -92,11 +90,11 @@ return {kind='unit',tests={
 		v.x=320;v.facing=128
 		assert(combat.try_duel(m,a,24,a.y,11))
 		assert(a.kick_graphic==0x327 and a.x==20 and not v.reaction)
-		for i=2,9 do field.resume(m,a);assert(not v.reaction) end
-		field.resume(m,a)
+		for i=2,9 do a:resume_action(m);assert(not v.reaction) end
+		a:resume_action(m)
 		assert(v.attacker==a and v.hit_flags==9 and m.owner~=v,'signed B reach at x=200')
 		m.ref.facing=128 -- a knockdown behind the official is not awarded
-		for i=1,125 do field.resume(m,a);field.resume(m,v);assert(m.phase==1) end
+		for i=1,125 do a:resume_action(m);v:resume_action(m);assert(m.phase==1) end
 		assert(not a.duel and not v.reaction)
 	end,
 	standing_strike_tests_slot_order=function()
@@ -105,20 +103,20 @@ return {kind='unit',tests={
 		v.x,v2.x,v2.y=-280,-250,v.y;a.target=64
 		assert(combat.try_duel(m,a,0,a.y+24,14))
 		assert(v.hit_flags==9 and not v2.reaction and a.action==0x2ad)
-		for i=1,18 do assert(field.resume(m,a)) end
-		assert(not field.resume(m,a) and m.phase==1)
+		for i=1,18 do assert(a:resume_action(m)) end
+		assert(not a:resume_action(m) and m.phase==1)
 	end,
 	directional_grip_checks_after_the_third_pose=function()
 		local m<const>,a<const>,v<const> = setup()
 		v.x=540;v.facing=0
 		assert(combat.try_duel(m,a,24,a.y,11))
 		assert(a.air_x==48 and a.x==0 and a.kick_graphic==0x317)
-		for i=2,11 do field.resume(m,a);assert(not v.held_by) end
-		field.resume(m,a)
+		for i=2,11 do a:resume_action(m);assert(not v.held_by) end
+		a:resume_action(m)
 		assert(v.held_by==a and a.pair_graphic==0x31f and a.x==308)
-		for i=1,15 do field.resume(m,a) end
+		for i=1,15 do a:resume_action(m) end
 		assert(not v.held_by and v.hit_flags==11)
-		field.resume(m,v)
+		v:resume_action(m)
 		assert(m.phase==6 and m.set_piece.x==308 and v.x==404 and v.kick_graphic==0x322)
 	end,
 }}

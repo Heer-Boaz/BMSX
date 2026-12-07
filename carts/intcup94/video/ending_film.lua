@@ -28,7 +28,7 @@ local bind<const> = function(batch,match,f)
 		for i=1,22 do
 			local a<const> = match.players[i]
 			local other<const> = match.players[(1-a.side)*11+a.slot+1]
-			local base<const> = a.slot==10 and 14 or 8
+			local base<const> = a.is_goalkeeper and 14 or 8
 			local own<const>,away<const> = art.banks[base+2*a.kit],art.banks[base+2*other.kit]
 			local tx<const>,ty<const> = x+(a.side<<5),y+224+a.slot
 			local dest<const> = gp0.pair16(tx,ty)
@@ -70,7 +70,7 @@ local draw<const> = function(batch,match,f,level)
 		local i<const> = order[j]
 		local a<const> = i==23 and f.marshal or match.players[i]
 		local sc,lod,kit=scales[i],0,a.kit*2
-		local goal<const>,model<const> = a.slot==10,a.film_model
+		local goal<const>,model<const> = a.is_goalkeeper,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		local x<const>,y<const> = xs[i],ys[i]

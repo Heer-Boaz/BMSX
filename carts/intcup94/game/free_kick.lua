@@ -1,15 +1,15 @@
+local possession<const> = require('services/possession')
 local match_phase<const> = require('rules/match_phase')
 local claim<const> = require('game/controls').claim
 local geo<const> = require('game/geometry')
 local set<const> = require('game/set_piece_actor')
-local player<const> = require('game/player')
 local pose<const> = require('game/poses')
 local pass<const> = require('game/kick').pass_to
 local random<const> = require('game/random').advance
 local sound<const> = require('game/sound')
 local slide<const> = require('game/score').slide
 local wait<const> = coroutine.yield
-local directions<const>: *u16 = player.directions
+local directions<const>: *u16 = require('rules/field_input').directions
 
 -- 75b8/75fa uses only the HIGH word of the squared distance, strict
 -- improvement in slot order and DBRA #8; the tenth outfielder is not scanned.
@@ -27,7 +27,7 @@ local nearest<const> = function(match,side,x,y)
 	return best,dist~=65535
 end
 
-local wall<const> = function(match,footballer,restart)
+local wall<const> = function(footballer,match,restart)
 	-- 17e62 assigns the wall job before 18148/1815c decides
 	-- whether this individual target must rejoin ordinary formation.
 	if footballer.aim_y<0x180 or footballer.aim_y>=0x1880 or math.abs(footballer.aim_x)>=0x1980 then
@@ -36,14 +36,14 @@ local wall<const> = function(match,footballer,restart)
 	end
 	footballer.fx,footballer.fy=footballer.x<<16,footballer.y<<16
 	set.approach(match,footballer,footballer.aim_x,footballer.aim_y,(restart.base+128)&255,footballer.walk*2)
-	player.stand(footballer,((footballer.facing+16)&255)>>5);footballer.wall_ready=true
+	footballer:stand(((footballer.facing+16)&255)>>5);footballer.wall_ready=true
 	repeat wait() until match.phase~=match_phase.foul
 	footballer.wall_ready=nil;footballer.set_task=nil;footballer.place=0;footballer.target=footballer.facing
 end
 
-local take<const> = function(match,footballer,restart)
+local take<const> = function(footballer,match,restart)
 	local c<const>,ball<const> = match.tracking,match.ball
-	set.claim(match,footballer);c.lock=footballer;c.locked=true
+	possession.claim_for_restart(match,footballer);c.lock=footballer;c.locked=true
 	footballer.fx,footballer.fy=footballer.x<<16,footballer.y<<16
 	local dx<const>,dy<const> = geo.vector(restart.base+128,0x80)
 	set.approach(match,footballer,restart.x+dx//65536,restart.y+dy//65536,restart.base,footballer.walk*2)
@@ -56,13 +56,13 @@ local take<const> = function(match,footballer,restart)
 			if p~=footballer and not p.sent_off and (p.place==1 or p.place==2 or p.set_task and not p.wall_ready) then waiting=true;break end
 		end
 		if not waiting then break end
-		player.stand(footballer,((footballer.facing+16)&255)>>5);wait()
+		footballer:stand(((footballer.facing+16)&255)>>5);wait()
 	end
 	-- 17f78 only writes the integer position. Preserve the fractions
 	-- and set the signed playfield caption after the positioning barrier.
 	ball.heading=restart.base;ball.x=(restart.x<<16)|(ball.x&65535);ball.y=(restart.y<<16)|(ball.y&65535)
 	ball.z=ball.z&65535;ball.speed,ball.vz=0,0
-	player.stand(footballer,((footballer.facing+16)&255)>>5)
+	footballer:stand(((footballer.facing+16)&255)>>5)
 	for n=0,120 do
 		match.score.caption=14;match.score.slide=(footballer.side==0 and 1 or -1)*slide(n)
 		if n==40 then sound.play(4) end
@@ -91,8 +91,8 @@ local take<const> = function(match,footballer,restart)
 	ball.flags=ball.flags|0x400
 	set.whistle(match);match.ref.busy=false;c.regular=true
 	pose.start(footballer,0x159,249)
-	repeat player.publish(footballer);wait();pose.advance(footballer) until footballer.action==0
-	player.stand(footballer,((h+16)&255)>>5)
+	repeat footballer:publish_pose();wait();pose.advance(footballer) until footballer.action==0
+	footballer:stand(((h+16)&255)>>5)
 	for n=1,30 do wait() end
 	footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.remaining=0
 end
@@ -119,7 +119,7 @@ local begin<const> = function(match,restart)
 	end
 	for i=1,22 do
 		local p<const> = match.players[i]
-		if p.slot~=10 and not p.set_task and not p.sent_off then p.place=1 end
+		if not p.is_goalkeeper and not p.set_task and not p.sent_off then p.place=1 end
 	end
 end
 return {begin=begin}

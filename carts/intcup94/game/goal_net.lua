@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local rom<const> = require('cartlib/rom_dir')
@@ -15,7 +16,7 @@ local impact<const> = function(n,ball)
 	n.active=true;n.recoil=false
 	n.speed=ball.speed;n.mirror=ball.x>=0;n.x=n.mirror and 0x1c80 or -0x1c80
 	local speed<const> = s16(ball.speed)
-	local force<const> = ball.flags&0x100~=0 and 3 or (speed<40 and 0 or (speed<64 and 1 or 2))
+	local force<const> = ball.flags&ball_flags.powered~=0 and 3 or (speed<40 and 0 or (speed<64 and 1 or 2))
 	n.part=data[math.max(0,math.min(2,(ball.y//65536-0xb00)//512))]
 	n.pc=data[3+force*3];n.holds=data[4+force*3];n.shifts=data[5+force*3]
 	n.left=data[n.holds];ball.vz=0
@@ -38,7 +39,7 @@ local step<const> = function(n,ball,first)
 			n.left=s16(data[n.holds])
 		end
 	end
-	if ball.flags&0x100~=0 then
+	if ball.flags&ball_flags.powered~=0 then
 		if s16(data[n.pc])>=0 then return end
 	elseif not n.recoil then
 		ball.vz=ball.vz-(32<<16);ball.speed=(ball.speed-10)&65535

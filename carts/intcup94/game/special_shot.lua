@@ -1,8 +1,9 @@
+local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
 local ball_physics<const> = require('game/ball')
-local claim<const> = require('game/set_piece_actor').claim
+local claim<const> = require('services/possession').claim_for_restart
 local sound<const> = require('game/sound')
 local wait<const> = coroutine.yield
 local data<const> = require('cartlib/rom_dir').resource('ic_special').addr
@@ -76,7 +77,7 @@ local windup<const> = function(match,g)
 	g.caption=0
 	for i=1,3 do wait() end
 	g.still=false;g.boot=false;g.released=true;g.out_tick=0;match.phase=match_phase.open_play
-	ball.flags=ball.flags|(v==2 and 0x300 or 0x100)
+	ball.flags=ball.flags|(v==2 and ball_flags.power_mask or ball_flags.powered)
 	claim(match,footballer)
 	local h<const> = geo.polar((footballer.side==0 and -0x1a00 or 0x1a00)-footballer.x,0xe00-footballer.y)
 	sound.play(v==2 and 0x5d or 0x5e)

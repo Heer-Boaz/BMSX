@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local effects<const> = require('game/field_effects')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
@@ -46,7 +47,7 @@ local advance<const> = function(ball,tick)
 		ball.vx,ball.vy=geo.vector(ball.heading,s16(ball.speed))
 	end
 	ball.x,ball.y=ball.x+ball.vx,ball.y+ball.vy
-	if (ball.flags & 0x100)==0 then
+	if (ball.flags & ball_flags.powered)==0 then
 		ball.vz=math.max(-0x800000,ball.vz-((ball.flags & 0x2000)~=0 and 0x1a000 or 0x1e000))
 		ball.z=ball.z+ball.vz
 		if ball.z<0 then
@@ -74,7 +75,7 @@ local advance<const> = function(ball,tick)
 		if ball.flags&0xe0==0 then ball.flags=ball.flags&0xfbff end
 	end
 	ball.spin=(ball.spin+ball.speed)&65535
-	if ball.flags&0x300~=0 and tick&1==0 then effects.emit(ball,0,ball.x//65536,ball.y//65536,ball.z//65536) end
+	if ball.flags&ball_flags.power_mask~=0 and tick&1==0 then effects.emit(ball,0,ball.x//65536,ball.y//65536,ball.z//65536) end
 end
 -- 852a is the shared release datapath, after the caller's own sound.
 local release<const> = function(match,footballer,h,speed,lift)
@@ -87,7 +88,7 @@ end
 -- 85c8 releases a held ball without imparting velocity or changing last touch.
 -- An uncontrolled actor does not overwrite the releasing controller word.
 local drop<const> = function(match,footballer)
-	if match.ball.flags&0x8000==0 or footballer~=match.owner then return end
+	if match.ball.flags&ball_flags.held==0 or footballer~=match.owner then return end
 	if footballer.control then match.ball.released_by=footballer.control end
 	match.ball.flags=match.ball.flags&0x7fff;footballer.has_ball=false
 end

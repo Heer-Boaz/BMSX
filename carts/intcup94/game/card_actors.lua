@@ -1,6 +1,6 @@
+local field_kit<const> = require('content/footballer_poses')
 local cues<const> = require('audio/field_cues')
 local motion<const> = require('game/celebration_motion')
-local player<const> = require('game/player')
 local sound<const> = require('game/sound')
 local rng<const> = require('game/random').advance
 local wait<const> = coroutine.yield
@@ -13,7 +13,7 @@ rodata protest_hold: u8[] = {45,8,36,7,42,7,30,7,39,8,40,8,30,8,44,7}
 
 -- 24542: one to three teammates approach the official from their own
 -- side, then play their authored four-cell objection while task 30 waits.
-local protest<const> = function(match,footballer,restart)
+local protest<const> = function(footballer,match,restart)
 	local r<const> = match.ref
 	local x<const>,y<const> = r.x//65536,r.y//65536
 	local i<const> = footballer.protest*2
@@ -56,16 +56,16 @@ end
 
 -- 24448: the offender faces the official. His reaction begins when the
 -- official actually raises the card, independent of the scrolling caption.
-local cautioned<const> = function(match,footballer,restart)
+local cautioned<const> = function(footballer,match,restart)
 	-- 1af90 diverts the field task; a positive bb24 pose must not
 	-- resume after the official releases its player at the free kick.
 	footballer.action=0;footballer.pose_stride=8;footballer.play=0;footballer.sliding=false;footballer.z=0;footballer.turn_graphic=0;footballer.pivot_left=0
 	local h<const> = footballer.y<match.ref.y//65536 and 64 or 192
 	footballer.facing=footballer.facing&0xf8
 	while footballer.facing~=h do
-		motion.turn(footballer,h);player.stand(footballer,((footballer.facing+16)&255)>>5);wait()
+		motion.turn(footballer,h);footballer:stand(((footballer.facing+16)&255)>>5);wait()
 	end
-	while not restart.raised do player.stand(footballer,h>>5);wait() end
+	while not restart.raised do footballer:stand(h>>5);wait() end
 	local base<const> = restart.red and 0x4d7+(h==192 and 4 or 0) or 0x4d1+(h==192 and 3 or 0)
 	local pose,age=0,0
 	while not restart.release_actor do
@@ -88,7 +88,7 @@ local cautioned<const> = function(match,footballer,restart)
 		for part=1,2 do
 			local end_x<const> = part==1 and 0 or 0xd00*sign
 			repeat
-				footballer.x=footballer.x+dx;motion.turn(footballer,footballer.target);motion.stride(footballer,28,0xb9,80);wait()
+				footballer.x=footballer.x+dx;motion.turn(footballer,footballer.target);motion.stride(footballer,28,field_kit.run,80);wait()
 			until ((footballer.x-end_x)~(footballer.x-end_x-dx))&0x8000~=0
 			if part==1 and rng(match)&0x8000==0 then
 				-- 24706: the trip at midfield is optional and shortens

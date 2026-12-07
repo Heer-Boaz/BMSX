@@ -1,10 +1,10 @@
+local field_kit<const> = require('content/footballer_poses')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local poses<const> = require('game/poses')
-local aerial<const> = require('game/aerial')
-local challenge<const> = require('game/challenge')
-local player<const> = require('game/player')
+local aerial<const> = require('actors/footballer/aerial')
+local challenge<const> = require('actors/footballer/challenges')
 local scan<const> = require('game/relations').scan
 local fast_program<const>: *u16 = poses.program+204
 
@@ -43,11 +43,11 @@ local resume<const> = function(match,striker)
 	end
 	if striker.play==pass_wait then
 		if striker.play_wait>0 then
-			scan(match,striker,striker.x,striker.y);player.turn(striker,striker.target);striker.last_face=striker.facing
+			scan(match,striker,striker.x,striker.y);striker:turn_toward(striker.target);striker.last_face=striker.facing
 			striker.play_wait=striker.play_wait-1;return true
 		end
 		if match.owner==striker then kick.pass(match,striker,striker.x,striker.y,32+match.round,striker.pass_reach) end
-		poses.start(striker,0x159,5)
+		poses.start(striker,field_kit.pass,5)
 	elseif striker.play==heel then
 		local face<const> = striker.facing
 		if match.owner==striker then kick.pass(match,striker,striker.x,striker.y,32+match.round,striker.pass_reach) end
@@ -120,13 +120,13 @@ local decide<const> = function(match,striker,t)
 			if dx*dx+dy*dy<=0x640000 and r.distance>0xa00+8*(match.difficulty+match.round+match.skill) then return false end
 		end
 	else
-		local k<const> = match.players[(1-striker.side)*11+11]
+		local k<const> = match.teams[1-striker.side].goalkeeper
 		local row<const> = (math.max(0xb00,math.min(0x10ff,k.y))-0xb00)>>9
 		local y<const> = ((row==0 or (row==1 and striker.y>=0xe80)) and 0x1004 or 0xbfc)+(match.rng&511)-256
 		local h<const> = geo.polar((striker.side==0 and -0x1ac0 or 0x1ac0)-striker.x,y-striker.y)
 		local bearing<const>,d<const> = geo.polar(k.x-striker.x,k.y-striker.y)
 		local middle<const> = striker.y>0x800 and striker.y<0x1200
-		local committed<const> = k.mode>=2 and k.mode<=4
+		local committed<const> = k:committed_to_save()
 		if committed or ((bearing-h+16)&255)>32 or d<0x400 or
 			(middle and ((x>=0x1380 and striker.held_ticks==0) or (t&127)>=0x70)) then
 			local weight=d

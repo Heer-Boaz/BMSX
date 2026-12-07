@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
@@ -92,7 +93,7 @@ local present<const> = function(game,target)
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
 	local holder<const> = game.owner
-	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
+	local split<const> = holder and holder.is_goalkeeper and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
 	local staff<const> = game.goal_line
 	local props<const>,last_staff<const> = b.effects,28+staff.count
 	for i=1,last_staff+(props and props.visible or 0) do
@@ -173,7 +174,7 @@ local present<const> = function(game,target)
 				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
 			end
 		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
-		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or (i==11 or i==22) and game.players[i].after_impact) then
+		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or game.players[i].is_goalkeeper and game.players[i].after_impact) then
 			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit
 			if a.squeeze then
@@ -195,10 +196,10 @@ local present<const> = function(game,target)
 		elseif i==23 then
 			local frame<const> = ((b.heading>>3)&28)+((b.spin>>4)&3)
 			local base<const> = 0x40+17*ball_lod
-			if b.flags&0x100~=0 then
+			if b.flags&ball_flags.powered~=0 then
 				local turn<const> = ((b.heading+64)&128)~=0
 				local spin<const> = b.spin>>4
-				local hyper<const> = b.flags&0x200~=0
+				local hyper<const> = b.flags&ball_flags.hyper~=0
 				if hyper then art.draw(batch,0x85+(ball_lod+1)*8+(spin&3)+(turn and 4 or 0),0,x,y,unit,unit) end
 				art.draw(batch,0x73+(ball_lod+1)*6+((turn and -spin or spin)&65535)%6,hyper and 2 or 0,x,y,unit,unit)
 			else art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit) end

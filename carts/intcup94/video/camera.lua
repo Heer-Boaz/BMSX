@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local geo<const> = require('game/geometry')
 local words<const> = require('game/words')
 local s16<const> = words.signed16
@@ -88,7 +89,7 @@ end
 local follow<const> = function(match)
 	local c<const>,b<const> = match.tracking,match.ball
 	local a,x,y
-	if c.lock then a=c.lock elseif b.flags&0x8000==0 then a=b else a=match.owner end
+	if c.lock then a=c.lock elseif b.flags&ball_flags.held==0 then a=b else a=match.owner end
 	if a==b then
 		x,y=b.x//65536,b.y//65536
 		c.lead=b.heading;c.heading=8 -- 16ba6 BFFFO on the zero command byte

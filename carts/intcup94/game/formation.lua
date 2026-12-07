@@ -31,22 +31,6 @@ local choose<const> = function(match,footballer,bx,by,keep)
 	footballer.aim_y=y
 end
 
-local player<const> = require('game/player')
--- 173ac/1780a -> 13640. The positional task carries the fractional
--- registers for this run, not the normal outfielder's word-at-a-time gait.
--- 13640: D2/D3 are live Q16 registers. Arrival snaps the *record* to
--- the destination but leaves those registers alone for the caller.
-local run_to<const> = function(footballer,x,y,speed)
-	local dx<const>,dy<const> = x-footballer.fx//65536,y-footballer.fy//65536
-	if math.abs(dx)<=speed and math.abs(dy)<=speed then footballer.x,footballer.y=x,y;return false end
-	local h<const> = geo.polar(dx,dy)
-	footballer.facing=geo.turn_toward(footballer.facing,h)
-	local vx<const>,vy<const> = geo.vector(h,speed)
-	footballer.fx,footballer.fy=footballer.fx+vx,footballer.fy+vy;footballer.x,footballer.y=footballer.fx//65536,footballer.fy//65536
-	if footballer.slot==10 then footballer.gait=footballer.gait+8;footballer.motion=1
-	else footballer.moving=true;footballer.stride=0xb9 end
-	return true
-end
 local regroup<const> = function(match,footballer)
 	if footballer.place==1 then
 		choose(match,footballer,match.stop_x,match.stop_y,false)
@@ -54,10 +38,10 @@ local regroup<const> = function(match,footballer)
 		footballer.task=0;footballer.remaining=0;footballer.play=0;footballer.pursuing=false;footballer.boost=0
 	end
 	if footballer.place==2 then
-		if run_to(footballer,footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end
+		if footballer:run_to_mark(footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end
 		footballer.gait=1;footballer.place=3
 	end
 	footballer.target=geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
-	player.turn(footballer,footballer.target);player.ready(footballer)
+	footballer:turn_toward(footballer.target);footballer:set_ready_stance()
 end
-return {choose=choose,regroup=regroup,run_to=run_to}
+return {choose=choose,regroup=regroup}

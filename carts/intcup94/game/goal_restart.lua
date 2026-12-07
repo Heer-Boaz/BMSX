@@ -4,10 +4,6 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local stands<const> = require('game/stands')
 local actors<const> = require('game/goal_actors')
-local field<const> = require('game/field_task')
-local player<const> = require('game/player')
-local keeper<const> = require('game/keeper')
-local save<const> = require('game/keeper_save')
 local ball_physics<const> = require('game/ball')
 local net<const> = require('game/goal_net')
 local geo<const> = require('game/geometry')
@@ -20,116 +16,99 @@ local touchline<const> = require('game/touchline')
 -- 25554: the stopped ball record becomes the camera target. Task 7
 -- publishes one of 64 Q16 steps AFTER the field tasks; it is not a kick.
 local centre<const> = function(match)
-	local celebration<const>,c<const>,ball<const> = match.restart,match.tracking,match.ball
-	local i<const> = 65-celebration.back
-	ball.x=((celebration.from_x+i*celebration.step_x)&0xffff0000)|(ball.x&65535)
-	ball.y=((celebration.from_y+i*celebration.step_y)&0xffff0000)|(ball.y&65535)
-	c.angle,c.focal=(celebration.from_angle+i*celebration.step_angle)//65536,(celebration.from_focal+i*celebration.step_focal)//65536
+	local celebration<const>,tracking<const>,ball<const> = match.restart,match.tracking,match.ball
+	local index<const> = 65-celebration.back
+	ball.x=((celebration.from_x+index*celebration.step_x)&0xffff0000)|(ball.x&65535)
+	ball.y=((celebration.from_y+index*celebration.step_y)&0xffff0000)|(ball.y&65535)
+	tracking.angle,tracking.focal=(celebration.from_angle+index*celebration.step_angle)//65536,(celebration.from_focal+index*celebration.step_focal)//65536
 	celebration.back=celebration.back-1
-	if celebration.back<48 then c.offset_y=celebration.back end
+	if celebration.back<48 then tracking.offset_y=celebration.back end
 end
 
 local claim<const> = require('game/controls').claim
 local ready<const> = function(match,footballer)
 	footballer.moving=false;footballer.stride=0;footballer.overlay=0
-	local h<const>,d<const> = geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
+	local heading<const>,distance<const> = geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
 	if match.score.command==0 and not footballer.control then
 		-- 2e346 -> 2e712: a CPU field task already waiting at the
 		-- whistle faces the nearest octant, NOT the joystick's 8-way step.
 		relations.scan(match,footballer,footballer.x,footballer.y)
-		footballer.target=(h+16)&0xe0;player.turn(footballer,footballer.target);footballer.last_face=footballer.facing
-		footballer.idle=0;if d<=0x400 then player.ready(footballer) end
-	else footballer.target=h;player.turn(footballer,h);player.ready(footballer) end
-	player.publish(footballer)
+		footballer.target=(heading+16)&0xe0;footballer:turn_toward(footballer.target);footballer.last_face=footballer.facing
+		footballer.idle=0;if distance<=0x400 then footballer:set_ready_stance() end
+	else footballer.target=heading;footballer:turn_toward(heading);footballer:set_ready_stance() end
+	footballer:publish_pose()
 end
 
 -- Original tasks 1f (camera), 09..1e (players), 22 (ball), then
 -- the goal controller. Only the celebration creates actor continuations;
 -- the normal-play loop has no coroutine resume per player or per tick.
 local advance<const> = function(match)
-	local celebration<const>,s<const>,ball<const>,c<const> = match.restart,match.score,match.ball,match.tracking
+	local celebration<const>,scoreboard<const>,ball<const>,tracking<const> = match.restart,match.score,match.ball,match.tracking
 	local owner<const> = match.owner
-	if celebration.wide==1 then c.angle,c.focal=math.min(192,c.angle+2),math.min(600,c.focal+8)
+	if celebration.wide==1 then tracking.angle,tracking.focal=math.min(192,tracking.angle+2),math.min(600,tracking.focal+8)
 	elseif celebration.wide==3 then
-		c.angle,c.focal=math.max(128,c.angle-2),math.max(344,c.focal-8)
-		if c.angle==128 and c.focal==344 then celebration.wide=0 end
+		tracking.angle,tracking.focal=math.max(128,tracking.angle-2),math.max(344,tracking.focal-8)
+		if tracking.angle==128 and tracking.focal==344 then celebration.wide=0 end
 	end
 	if match.shake then match.shake() else camera.follow(match) end
 	-- 16c3e uses the previous line table. By 2221a the new pan and
 	-- 68e4 coefficients are visible to the bench and field actors.
-	camera.latch(c)
+	camera.latch(tracking)
 	touchline.advance(match)
 	goal_line.advance(match)
 	local busy=false
-	for i=1,22 do
-		local footballer<const> = match.players[i]
+	for index=1,22 do
+		local footballer<const> = match.players[index]
 		if footballer.sent_off then goto next_slot end
-		if footballer.after_impact and footballer.visible then
-			-- 12fac..13004 keeps the flattened keeper, the loose cloth
-			-- and the shrinking dust until the camera clips him.
-			local zoom<const> = math.min(255,((256-math.min(256,(footballer.scale+1023)//1024))*footballer.after_impact)>>8)
-			if zoom<192 then
-				footballer.layer3=footballer.graphic-3+((footballer.after_impact>>4)%3);footballer.plain=6
-				footballer.dust3=footballer.after_impact;footballer.after_impact=footballer.after_impact+4
-			else footballer.layer3=0 end
-		elseif footballer.after_impact then
-			footballer.after_impact=nil;footballer.dust3=nil;footballer.layer2=0;footballer.layer3=0;footballer.plain=0
+		if footballer.is_goalkeeper then
+			local taking_restart<const> = footballer:update_after_goal(match)
+			if footballer==owner then busy=taking_restart end
 		elseif footballer.set_task then
-			-- A quick goal off the delivery can arrive before the taker
-			-- has finished his throw or run-up. Finish that live task
-			-- before his queued goal reaction; do not resume it at kickoff.
 			footballer.set_task()
 			if footballer==owner then busy=footballer.set_task~=nil end
-			if footballer.slot==10 then keeper.publish(footballer) end
 		elseif footballer.goal_task then
 			if footballer.goal_queued then
-				local moving
-				if footballer.slot==10 then
-					if footballer.mode~=0 then moving=save.advance(match,footballer) end
-				else moving=field.resume(match,footballer) end
-				if not moving then footballer.goal_queued=false;footballer.goal_task(match,footballer)
-				elseif footballer.slot==10 then keeper.publish(footballer) else player.publish(footballer) end
+				if footballer:resume_action(match) then footballer:publish_pose()
+				else footballer.goal_queued=false;footballer.goal_task(footballer,match) end
 			else footballer.goal_task() end
-		elseif footballer.slot~=10 then
-			local moving<const> = field.resume(match,footballer)
+		else
+			local moving<const> = footballer:resume_action(match)
 			if footballer==owner then busy=moving end
-			if moving then player.publish(footballer) elseif not (footballer==owner and s.command==0 and s.wait==-1) then ready(match,footballer) end
-		elseif footballer.mode~=0 then
-			footballer.motion=0;save.advance(match,footballer);keeper.publish(footballer)
+			if moving then footballer:publish_pose() elseif not (footballer==owner and scoreboard.command==0 and scoreboard.wait==-1) then ready(match,footballer) end
 		end
 		camera.publish_actor(match,footballer)
 		::next_slot::
 	end
 	if celebration.wide==2 then
-		c.angle,c.focal=math.min(192,c.angle+(match.scroll_y>=196 and 1 or 0)),math.min(600,c.focal+(celebration.raised and 4 or 0))
+		tracking.angle,tracking.focal=math.min(192,tracking.angle+(match.scroll_y>=196 and 1 or 0)),math.min(600,tracking.focal+(celebration.raised and 4 or 0))
 	end
 	if celebration.back~=0 then centre(match)
 	else
 		ball.parked=false
 		if not celebration.spotted then ball_physics.advance(ball,match.tick+match.field_clock);net.advance(match.net,ball) end
 	end
-	local before<const> = s.command
+	local before<const> = scoreboard.command
 	score.advance(match,busy)
-	if before==0 and s.command~=0 then
+	if before==0 and scoreboard.command~=0 then
 		celebration.active=true
-		celebration.barrier=s.kind==4 and -1 or 0
-		for i=1,22 do
-			local footballer<const> = match.players[i]
-			if footballer.slot==10 and footballer.side~=s.side then
+		celebration.barrier=scoreboard.kind==4 and -1 or 0
+		for index=1,22 do
+			local footballer<const> = match.players[index]
+			if footballer.is_goalkeeper and footballer.side~=scoreboard.side then
 				-- 12eb0 retains the stripped keeper on the pitch until play resumes.
-				if not footballer.hyper_landed then footballer.goal_task=coroutine.wrap(keeper.concede);footballer.goal_queued=true end
-			elseif not footballer.sent_off and (footballer.slot~=10 or footballer==owner) then
+				footballer:concede_goal()
+			elseif not footballer.sent_off and (not footballer.is_goalkeeper or footballer==owner) then
 				footballer.goal_task=coroutine.wrap(actors.run);footballer.goal_queued=true;celebration.pending=celebration.pending+1
 			end
 		end
-		if s.kind~=-1 then owner.goal_queued=false;owner.goal_task(match,owner) end
+		if scoreboard.kind~=-1 then owner.goal_queued=false;owner.goal_task(owner,match) end
 	end
-	if s.command==4 and not celebration.active then
+	if scoreboard.command==4 and not celebration.active then
 		if not celebration.spotted then
 			-- 17176..171c2 is before the wait for the scorer behind
 			-- the line and before the 60-tick hold. Own goals bypass it.
 			if celebration.delay==-2 then
-				if s.kind~=-1 then
+				if scoreboard.kind~=-1 then
 					stands.stop(0x2e);stands.stop(0x2d);stands.start(0x6b)
 					sound.use_slots(10,11) -- return the PA pair to field effects; eight score voices below
 					music.band.start(music.goals[celebration.tune],apu.sample_sequence())
@@ -137,9 +116,9 @@ local advance<const> = function(match)
 				celebration.delay=-1
 			end
 			if celebration.delay==-1 then
-				if s.kind==-1 or owner.y<=0x1a00 then
-					s.info.name=nil -- 171da: scorer has come back from behind the end line
-					celebration.delay=s.kind==-1 and 0 or 60
+				if scoreboard.kind==-1 or owner.y<=0x1a00 then
+					scoreboard.info.name=nil -- 171da: scorer has come back from behind the end line
+					celebration.delay=scoreboard.kind==-1 and 0 or 60
 				end
 			elseif celebration.delay>0 then celebration.delay=celebration.delay-1 end
 			if celebration.delay==0 then
@@ -151,29 +130,29 @@ local advance<const> = function(match)
 				ball_physics.drop(match,match.owner)
 				ball.flags=ball.flags&0x641b
 				match.cheer=-1 -- 171fa stops task 35 before placing the ball
-				celebration.spotted=true;celebration.wide=3;c.lock=ball;c.locked=true;c.offset_x,c.offset_y=0,0
+				celebration.spotted=true;celebration.wide=3;tracking.lock=ball;tracking.locked=true;tracking.offset_x,tracking.offset_y=0,0
 				relations.rank(match,match.ranks,0,0xe80,true)
-				claim(match,match.ranks[1-s.side][1])
+				claim(match,match.ranks[1-scoreboard.side][1])
 			end
 		end
 		if celebration.spotted and celebration.pending==0 then
-			if celebration.extra>0 then celebration.extra=celebration.extra-1 else score.kickoff(s) end
+			if celebration.extra>0 then celebration.extra=celebration.extra-1 else score.kickoff(scoreboard) end
 		end
-	elseif s.command==6 then
+	elseif scoreboard.command==6 then
 		-- 17a6c clears the stop at the END of this game tick. Let the
 		-- existing contact scan award the first live touch on the next.
-		c.lock=nil;c.locked=false;c.offset_x,c.offset_y=0,0
+		tracking.lock=nil;tracking.locked=false;tracking.offset_x,tracking.offset_y=0,0
 		-- 1729a..172da: the kickoff acknowledgement releases the
 		-- goal conductors, not the end of GOAL or the last score note.
-		if s.kind~=-1 then
-			if not s.powered then music.announcer.stop() end
+		if scoreboard.kind~=-1 then
+			if not scoreboard.powered then music.announcer.stop() end
 			music.band.stop();sound.use_slots(0,11)
 		end
-		s.powered=false
+		scoreboard.powered=false
 		stands.resume();match.stand_zone=-1
 		ball.flags=ball.flags&0xf7fd
 		relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true)
-		match.players[(1-s.side)*11+11].hyper_landed=nil
+		match.teams[1-scoreboard.side].goalkeeper.hyper_landed=nil
 		match.phase=match_phase.open_play
 	end
 	match.tick=match.tick+1

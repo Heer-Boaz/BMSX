@@ -1,3 +1,4 @@
+local field_kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local divs<const> = require('game/words').divs
@@ -42,7 +43,7 @@ local line<const> = function(match,footballer,x,y,speed,quick,clamp)
 		turn(footballer,h)
 		fx,fy=fx+vx,fy+vy;footballer.x,footballer.y=fx//65536,fy//65536
 		if clamp and footballer.y>0x1980 then footballer.y=0x1980 end
-		stride(footballer,speed,0xb9,80);n=n-1
+		stride(footballer,speed,field_kit.run,80);n=n-1
 		if quick and n>0 then
 			local _<const>,sx<const>,sy<const> = project(match,footballer.x,footballer.y,0)
 			if ((sx+208)&65535)>=416 or ((sy+80)&65535)>=336 then
@@ -83,14 +84,14 @@ local curved<const> = function(match,footballer,x,y,control,speed,quick,clamp)
 	while allowance+(control&255)<256 do
 		allowance=allowance+(control&255)
 		local h<const> = geo.polar(x-footballer.x,y-footballer.y)
-		if bend(footballer,h,control,speed,0xb9,80,clamp,false) then footballer.facing=h;break end
+		if bend(footballer,h,control,speed,field_kit.run,80,clamp,false) then footballer.facing=h;break end
 	end
 	return line(match,footballer,x,y,speed,quick,clamp)
 end
 
 local pursue<const> = function(footballer,x,y,control,speed)
 	local h<const> = geo.polar(x-footballer.x,y-footballer.y)
-	bend(footballer,h,control,speed,0xb9,80,true,true)
+	bend(footballer,h,control,speed,field_kit.run,80,true,true)
 end
 
 -- 249f2 byte pairs (duration, frame); the processor yields even on

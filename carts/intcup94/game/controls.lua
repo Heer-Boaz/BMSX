@@ -37,10 +37,7 @@ local rebuild<const> = function(match,side)
 		local footballer<const> = match.players[j]
 		footballer.walk=team.walk;footballer.dribble=team.dribble;footballer.challenge_skill=team.challenge
 	end
-	local k<const> = match.players[side*11+11]
-	k.walk=team.keeper_walk;k.lag=first and match.difficulty>>2 or 12
-	local reach<const> = math.max(0,15-team.catch)+32-match.difficulty
-	k.arc_x=0x340+reach*8;k.arc_y=0x600+reach*4
+	team.goalkeeper:apply_team_skills(team,match.difficulty,first)
 	match.roster_revision=match.roster_revision+1
 end
 

@@ -3,7 +3,6 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local kick<const> = require('game/kick')
-local keeper<const> = require('game/special_keeper')
 
 -- Controlled World positions, not playback. Give a teammate the ball;
 -- the normal joystick/pass handler computes and ranks the actual landing.
@@ -79,11 +78,11 @@ return {kind='unit',phase_cycles={bicycle=180000000,overhead=180000000,hyper=180
 			a.fx,a.fy=a.x<<16,a.y<<16
 			b.speed=64;b.heading=128;b.flags=which==2 and 0x1300 or 0x1100;b.z=0x120<<16
 			b.x,b.y=(a.x+40)<<16,a.y<<16
-			keeper.contact(m);assert(m.phase==1 and b.flags&0x100~=0,'half-open right edge')
+			m.teams[1-(b.flags&1)].goalkeeper:receive_power_shot(b);assert(m.phase==1 and b.flags&0x100~=0,'half-open right edge')
 			b.x=(a.x+39)<<16
 			m.rng=0x9630 -- 1fbc -> low nibble 6; team threshold decides, not a goal at issue.
 			if which==0 then m.teams[1].catch=0 end
-			keeper.contact(m);assert(a.power_hit and m.phase==1);keeper.hit(m,a)
+			m.teams[1-(b.flags&1)].goalkeeper:receive_power_shot(b);assert(a.power_hit and m.phase==1);a:update(m)
 			if which==1 then
 				assert(m.phase==1 and m.owner==a and not a.has_ball and b.speed==32 and b.flags&0x300==0)
 			else

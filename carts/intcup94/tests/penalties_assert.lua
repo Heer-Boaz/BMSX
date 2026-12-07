@@ -79,12 +79,12 @@ return {kind='unit',tests={
 		penalties.begin(m)
 		-- Entry to 2cba0 with the tenth kick missed on a tied scoreboard.
 		local p<const> = m.shootout
-		p.age=400;p.kicks=9;p.us=2;p.fr=2;p.side=1;p.taker=nil;p.goalie=m.cup.pads[0]
-		p.dive=3;p.target=0;p.dive_age=32;p.wind=160;p.flight_age=127;p.resolved=2;p.after=120
+		p.age=400;p.kicks=9;p.us=2;p.fr=2;p.side=1;p.taker=nil;p.goalkeeper=m.teams[0].goalkeeper;p.goalkeeper:prepare_penalty(m.cup.pads[0])
+		p.goalkeeper.penalty.dive_direction=3;p.target=0;p.goalkeeper.penalty.dive_ticks=32;p.wind=160;p.flight_age=127;p.resolved=2;p.after=120
 		penalties.advance(m,0,0)
 		assert(p.winner==0 and p.kicks==10 and p.us==0 and p.fr==0 and p.next_kick)
 		for tick=1,47 do penalties.advance(m,0,tick) end
-		assert(p.taker==m.cup.pads[0] and not p.goalie and p.wind<0)
+		assert(p.taker==m.cup.pads[0] and not p.goalkeeper.penalty.controller and p.wind<0)
 	end,
 	tied_pairs_and_early_decisions=function()
 		assert(penalties.verdict(5,3,0)==0 and penalties.verdict(6,3,0)==2 and penalties.verdict(6,0,3)==1)

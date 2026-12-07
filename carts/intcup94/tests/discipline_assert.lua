@@ -45,18 +45,20 @@ end
 -- pose holds, friction and the controller signal are calculated in BLua32.
 local walk_exit<const> = function(x,y,seed,steps,ticks,final_x,hold)
 	local g<const> = {raised=true,release_actor=true,red=true}
-	local m<const> = {rng=seed,ref={y=0x1900<<16}}
-	local a<const> = {side=0,x=x,y=y,facing=64}
+	local m<const> = field_entry(cup.new(0x13,0,0),6,1,3,0)
+	local a<const> = m.players[3]
+	m.rng,m.ref.y=seed,0x1900<<16
+	a.x,a.y,a.facing=x,y,64
 	local step<const> = coroutine.wrap(actors.cautioned)
 	for i=1,ticks do
-		step(m,a,g)
+		step(a,m,g)
 		if i==steps then assert(a.x==-0xb00 and a.y==0x18ff)
 		elseif i==steps+13 then assert(a.x==-0xb00 and a.y==0x1a7f)
 		elseif i==steps+25 then assert(a.x==-0xa01 and a.y==0x1b60)
 		elseif i==steps+117 then assert(a.x==15 and a.y==0x1b60) end
 	end
 	assert(not g.exited and a.x==final_x and a.y==0x1b60)
-	step(m,a,g)
+	step(a,m,g)
 	assert(g.exited and g.exit_wait==hold)
 end
 

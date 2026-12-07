@@ -1,3 +1,4 @@
+local ball_flags<const> = require('rules/ball_flags')
 local cues<const> = require('audio/field_cues')
 local match_phase<const> = require('rules/match_phase')
 local sound<const> = require('game/sound')
@@ -17,7 +18,7 @@ end
 -- is a world-space box and a forward half-plane, not a random roll.
 local notice<const> = function(match,challenger,opponent)
 	local r<const> = match.ref
-	if match.phase~=match_phase.open_play or match.ball.flags&0x100~=0 or r.busy or challenger.slot==10 then return end
+	if match.phase~=match_phase.open_play or match.ball.flags&ball_flags.powered~=0 or r.busy or challenger.is_goalkeeper then return end
 	if ((challenger.screen_x+176)&65535)>=352 or ((challenger.screen_y+32)&65535)>=480 then return end
 	local dx<const>,dy<const> = challenger.x-r.x//65536,challenger.y-r.y//65536
 	if ((dx+0x4c0)&65535)>=0x980 or ((dy+0x4c0)&65535)>=0x980 then return end

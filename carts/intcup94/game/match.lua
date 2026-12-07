@@ -1,17 +1,16 @@
+local ball_flags<const> = require('rules/ball_flags')
+local possession<const> = require('services/possession')
+local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
 local cues<const> = require('audio/field_cues')
 local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
-local player<const> = require('game/player')
+local footballer_actor<const> = require('actors/footballer/footballer')
 local switches<const> = require('game/credit')
 local ball_physics<const> = require('game/ball')
 local relations<const> = require('game/relations')
-local field_task<const> = require('game/field_task')
-local keeper<const> = require('game/keeper')
-local service<const> = require('game/keeper_service')
 local effects<const> = require('game/field_effects')
 local special<const> = require('game/special_shot')
-local special_keeper<const> = require('game/special_keeper')
 local set_piece<const> = require('game/set_piece')
 local goal_line<const> = require('game/goal_line')
 local touchline<const> = require('game/touchline')
@@ -28,78 +27,32 @@ local teams<const> = require('game/teams')
 local random<const> = require('game/random').advance
 
 local new<const> = function(cup,away,round,difficulty,turf,rng,field_clock)
-	local pair<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
+	local squads<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
 	local match<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball_physics.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=match_phase.field_entry,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
-		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=pair,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
+		bench=touchline.new(),goal_line=goal_line.new(),ref=referee.new(),cup=cup,teams=squads,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
 	for side=0,1 do
-		match.score.panels[side].coach=pair[side].coach
+		match.score.panels[side].coach=squads[side].coach
 		for i=0,9 do
-			match.players[side*11+i+1]=player.new(pair[side],side,i)
+			match.players[side*11+i+1]=footballer_actor.new(squads[side],side,i)
 		end
-		match.players[side*11+11]=keeper.new(pair[side],side,match.difficulty)
+		local goalkeeper<const> = goalkeeper_actor.new(squads[side],side,match.difficulty)
+		squads[side].goalkeeper=goalkeeper
+		match.players[side*11+11]=goalkeeper
 	end
 	for i=1,22 do
 		local footballer<const> = match.players[i]
-		if footballer.slot~=10 then footballer.work_mark=match.players[(1-footballer.side)*11+1] end
+		if not footballer.is_goalkeeper then footballer.work_mark=match.players[(1-footballer.side)*11+1] end
 		footballer.scale,footballer.screen_x,footballer.screen_y=camera.project(match,footballer.x,footballer.y,footballer.draw_z)
 	end
 	cup.pads[0].actor=nil;cup.pads[1].actor=nil
 	for port=0,1 do
-		local p<const> = cup.pads[port]
-		p.captain=nil;p.stage=0;p.goals=0;p.fouls=0
-		if p.side>=0 then controls.attach(match,p,p.side) end
+		local controller<const> = cup.pads[port]
+		controller.captain=nil;controller.stage=0;controller.goals=0;controller.fouls=0
+		if controller.side>=0 then controls.attach(match,controller,controller.side) end
 	end
 	if cup.pads[0].actor and cup.pads[1].actor then match.score.minutes=3;match.score.seconds=0 end
 	return match
-end
-
--- 81ea: unsigned word boxes, in slot order. First the opposition if the
--- ball is held; for a loose ball, team one then team two as at 7aee.
-local contact<const> = function(match,first,count)
-	local ball<const> = match.ball
-	local hx,hy=0x68,0x58
-	if ball.flags&0x8000~=0 then hx,hy=40,32
-	elseif ball.speed>40 then hx,hy=64,48 end
-	local x<const>,y<const>,z<const> = ball.x//65536,ball.y//65536,ball.z//65536
-	local actors<const>,width<const>,height<const> = match.players,2*hx+1,2*hy+1
-	for index=first,first+count-1 do
-		local footballer<const> = actors[index]
-		if ((x-footballer.x+hx)&65535)<width and ((y-footballer.y+hy)&65535)<height and ((z-footballer.z)&65535)<0x1c0 then
-			-- 8210 checks the busy bit only of possible contacts. A
-			-- keeper already committed to the jump/parry is unavailable.
-			local available<const> = footballer.slot==10 and (footballer.mode==0 or footballer.mode==1 or footballer.mode==5) or footballer.action==0
-			if available and not footballer.sent_off and not footballer.duel and not footballer.reaction and not footballer.set_task and not footballer.parry
-				and (footballer~=match.owner or ball.flags&0x1000==0) then return footballer end
-		end
-	end
-end
-
-local possession<const> = function(match)
-	local ball<const> = match.ball
-	local footballer
-	if ball.flags&0x8000==0 then footballer=contact(match,1,22)
-	elseif match.owner.side==0 then footballer=contact(match,12,11)
-	else footballer=contact(match,1,11) end
-	if footballer then
-		local held<const> = (ball.flags&0x8000)~=0
-		match.history=((match.history<<1)|footballer.side)&65535;footballer.new_turn=true
-		if match.owner then match.owner.has_ball=false end
-		match.owner=footballer;footballer.has_ball=true;ball.released_by=nil
-		ball.flags=(ball.flags&(held and 0x27fe or 0x07fe))|0x8000|(footballer.side<<14)|footballer.side
-		if footballer.slot==10 then
-			-- 7b90: this is issued by the BALL, after the keeper's
-			-- turn. Finish this flight step; 1217e parks it next tick.
-			footballer.service=service.pickup;match.phase=match_phase.keeper_possession
-			return
-		end
-		if not held then
-			if ball.speed~=0 then sound.play(cues.first_touch) end -- 7bce..7bf0
-			ball.heading,ball.vz=footballer.facing,0
-		end
-		ball.radius,ball.inner=0xe0,0x58
-	end
-	if ball.flags&0x8800==0x8000 then ball_physics.foot(ball,match.owner) end
 end
 
 local advance<const> = function(match,keys)
@@ -151,8 +104,8 @@ local advance<const> = function(match,keys)
 	end
 	score.flags(match.score)
 	for port=0,1 do
-		local p<const> = match.cup.pads[port]
-		if p.actor then score.portrait(p,p.captain.face) end
+		local controller<const> = match.cup.pads[port]
+		if controller.actor then score.portrait(controller,controller.captain.face) end
 	end
 	if match.special then special.advance(match) end
 	if match.phase==match_phase.goal_celebration then return restart.advance(match) end
@@ -163,9 +116,9 @@ local advance<const> = function(match,keys)
 		else
 			-- 11360/113a0: existing keeper actions can finish, but no
 			-- new intercept is planned during the receiver's cutaway.
-			for i=11,22,11 do
-				local footballer<const> = match.players[i]
-				keeper.advance(match,footballer);keeper.publish(footballer)
+			for side=0,1 do
+				local goalkeeper<const> = match.teams[side].goalkeeper
+				goalkeeper:update(match);goalkeeper:publish_pose()
 			end
 			special.publish(match)
 		end
@@ -184,28 +137,28 @@ local advance<const> = function(match,keys)
 		match.phase=match_phase.open_play
 		for i=1,22 do
 			local footballer<const> = match.players[i]
-			if footballer.slot~=10 then footballer.target=footballer.facing;footballer.last_face=footballer.facing end
+			if not footballer.is_goalkeeper then footballer.target=footballer.facing;footballer.last_face=footballer.facing end
 		end
 	end
 
-	if match.phase==match_phase.open_play and ball.flags&0x100==0 then score.clock(match.score) end
+	if match.phase==match_phase.open_play and ball.flags&ball_flags.powered==0 then score.clock(match.score) end
 	if match.phase~=match_phase.field_entry then
 		local c<const> = match.tracking
 		local optics<const> = match.phase==match_phase.foul or c.regular
 		if match.phase==match_phase.foul then
-			local g<const> = match.set_piece
-			if g.restart then camera.settle(c,64,152,344)
-			elseif g.closeup then camera.settle(c,192,120,600) end
+			local cutaway<const> = match.set_piece
+			if cutaway.restart then camera.settle(c,64,152,344)
+			elseif cutaway.closeup then camera.settle(c,192,120,600) end
 		elseif c.regular then c.regular=not camera.settle(c,128,120,344) end
 		camera.follow(match)
 		if optics or c.projected_height~=c.height then camera.latch(c) end
 		if match.special then special.publish(match) end
 		for port=0,1 do
-			local p<const> = match.cup.pads[port]
-			if p.actor then
-				local command<const> = (~(keys>>p.shift))&63
-				if match.phase~=match_phase.foul then relations.select(match,p,command&15) end
-				local footballer<const> = p.actor
+			local controller<const> = match.cup.pads[port]
+			if controller.actor then
+				local command<const> = (~(keys>>controller.shift))&63
+				if match.phase~=match_phase.foul then relations.select(match,controller,command&15) end
+				local footballer<const> = controller.actor
 				footballer.last_command=footballer.command;footballer.command=command
 			end
 		end
@@ -215,26 +168,25 @@ local advance<const> = function(match,keys)
 	goal_line.advance(match)
 	if match.ref.show then match.ref.show(match,match.set_piece)
 	elseif match.phase~=match_phase.foul or match.set_piece.restart then referee.advance(match) end
-	local t<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
-	local g<const> = match.special
-	local receiver<const> = g and not g.done and g.actor
+	local field_clock_tick<const> = (match.tick+match.field_clock)&65535 -- phase of the 16-bit F3 field clock on entry
+	local cutaway<const> = match.special
+	local receiver<const> = cutaway and not cutaway.done and cutaway.actor
 	for i=1,22 do
 		local footballer<const> = match.players[i]
 		if footballer.sent_off then goto next_slot end
 		local busy
 		local taking<const> = footballer.set_task
 		if footballer==receiver then busy=true
-		elseif taking then taking(match,footballer,match.set_piece)
-		elseif footballer.slot==10 then keeper.advance(match,footballer)
-		else busy=field_task.advance(match,footballer,t) end
+		elseif taking then taking(footballer,match,match.set_piece)
+		else busy=footballer:update(match,field_clock_tick) end
 		-- 6760/c73e: projected X feeds the next positioning decision.
 		-- cd46 slides draw on the ground even while their contact Z is 1.
 		camera.publish_actor(match,footballer)
-		if footballer.slot==10 then
-			keeper.publish(footballer)
+		if footballer.is_goalkeeper then
+			footballer:publish_pose()
 		elseif not taking then
-			if not busy then player.animate(match,footballer) end
-			player.publish(footballer)
+			if not busy then footballer:animate(match) end
+			footballer:publish_pose()
 		end
 		if footballer.control and match.phase==match_phase.super_shot_cutaway then
 			if match.special.actor.slot>footballer.slot then special.advance(match);special.publish(match) end
@@ -246,11 +198,11 @@ local advance<const> = function(match,keys)
 	if not ball.parked then
 		if match.tick>=241 then relations.rank(match,match.ranks,ball.x//65536,ball.y//65536,true) end
 		if match.phase~=match_phase.keeper_possession and ball.flags&0xa000==0x2000 then ball.land_ticks=ball.land_ticks-1 end
-		if ball.flags&0x100~=0 then special_keeper.contact(match)
-		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags&0xe0==0 then possession(match) end
+		if ball.flags&ball_flags.powered~=0 then match.teams[1-(ball.flags&1)].goalkeeper:receive_power_shot(ball)
+		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags&0xe0==0 then possession.resolve_contacts(match) end
 		if not ball.parked then
-			ball_physics.advance(ball,t)
-			if ball.flags&0x200~=0 then
+			ball_physics.advance(ball,field_clock_tick)
+			if ball.flags&ball_flags.hyper~=0 then
 				local sc<const> = camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
 				if sc>0 and sc<=0x80000 then match.chroma=(match.chroma+1)%31 end
 			end
@@ -258,7 +210,7 @@ local advance<const> = function(match,keys)
 	end
 	if match.phase==match_phase.keeper_possession and previous_phase~=match_phase.keeper_possession then
 		match.stop_x,match.stop_y=ball.x//65536,ball.y//65536
-		for i=1,22 do if match.players[i].slot~=10 then match.players[i].place=1 end end
+		for i=1,22 do if not match.players[i].is_goalkeeper then match.players[i].place=1 end end
 	end
 	if match.phase==match_phase.open_play and not ball.parked then stands.zone(match) end
 	-- 7d12..7dcc, the ball centre enters a 0x100-deep end plane.
@@ -269,7 +221,7 @@ local advance<const> = function(match,keys)
 			ball.flags=ball.flags&0xfcff
 			ball.x=((ball.x<0 and -0x19ff or 0x19ff)<<16)|(ball.x&65535)
 			ball.heading=(128-ball.heading)&255
-		else score.award(match,t) end
+		else score.award(match,field_clock_tick) end
 	elseif not ball.parked and match.phase~=match_phase.foul then
 		-- 7eb4: only the first crossing owns the restart. The ball can
 		-- still roll and hit the outer barrier or a pitch attendant.

@@ -1,8 +1,6 @@
 -- 26136 assigns tasks 45 and 46 to eleven players each. The losing
 -- eleven are not a second copy of the winners' program.
 local motion<const> = require('game/celebration_motion')
-local player<const> = require('game/player')
-local keeper<const> = require('game/keeper')
 local rng<const> = require('game/random').advance
 local project<const> = require('video/camera').project
 local rom<const> = require('cartlib/rom_dir').resource('ic_ending_cast').addr
@@ -11,7 +9,7 @@ local pose<const>: *u8 = rom+204
 local sleep<const> = coroutine.yield
 local stand<const> = function(performer)
 	performer.film_model=1
-	if performer.slot==10 then keeper.stand(performer,true) else player.stand(performer,((performer.facing+16)&255)>>5) end
+	if performer.is_goalkeeper then performer:stand(true) else performer:stand(((performer.facing+16)&255)>>5) end
 end
 
 -- 26f64/26fc8: negative pose terminates the current strip. The next
@@ -67,7 +65,7 @@ local lap<const> = function(match,f,performer)
 	arrive(f,performer)
 	repeat sleep() until f.waiting==0
 	sleep(112+6*performer.slot) -- 26848 DBRA, then 2686a yields before the first pose
-	strip(performer,162,0x140f+(performer.slot==10 and 6 or 0),nil)
+	strip(performer,162,0x140f+(performer.is_goalkeeper and 6 or 0),nil)
 	f.posing=f.posing-1;performer.film_task=nil
 end
 
@@ -104,7 +102,7 @@ local medals<const> = function(match,f,performer)
 	motion.curved(match,performer,other.x,other.y,0x308,24,false,false)
 	arrive(f,performer)
 	repeat sleep() until performer.film_ready
-	strip(performer,162+0x26f2a-0x26ee2,0x15f6+(performer.slot==10 and 6 or 0),162+0x26f52-0x26ee2)
+	strip(performer,162+0x26f2a-0x26ee2,0x15f6+(performer.is_goalkeeper and 6 or 0),162+0x26f52-0x26ee2)
 	performer.film_task=nil
 end
 
@@ -120,7 +118,7 @@ local exchange<const> = function(match,f,performer)
 	stand(performer)
 	local at<const> = f.start+rows[n+(win and 4 or 5)]
 	if f.age<at then sleep(at-f.age) else sleep() end
-	local base<const> = 0x16e9+(performer.side==0 and 14 or 0)+(performer.slot==10 and 28 or 0)
+	local base<const> = 0x16e9+(performer.side==0 and 14 or 0)+(performer.is_goalkeeper and 28 or 0)
 	local pc=strip(performer,win and 0 or 0x50,base,nil)
 	if win then f.traded[performer.slot]=true end
 	sleep(rows[n+(win and 6 or 7)]-1)

@@ -1,8 +1,9 @@
+local ball_flags<const> = require('rules/ball_flags')
+local field_kit<const> = require('content/footballer_poses')
 local geo<const> = require('game/geometry')
-local player<const> = require('game/player')
 local scan<const> = require('game/relations').scan
-local attack<const> = require('game/attack')
-local challenge<const> = require('game/challenge')
+local attack<const> = require('actors/footballer/attack')
+local challenge<const> = require('actors/footballer/challenges')
 local s16<const> = require('game/words').signed16
 local intercept<const>: *u8 = geo.intercept
 local choose_lane<const> = require('game/formation').choose
@@ -11,8 +12,8 @@ local evade<const>: *u16 = geo.evade
 local stand<const> = function(match,footballer)
 	scan(match,footballer,footballer.x,footballer.y)
 	footballer.target=(footballer.bearing+16)&0xe0
-	player.turn(footballer,footballer.target);footballer.last_face=footballer.facing
-	if footballer.distance<=0x400 then player.ready(footballer) end
+	footballer:turn_toward(footballer.target);footballer.last_face=footballer.facing
+	if footballer.distance<=0x400 then footballer:set_ready_stance() end
 end
 
 -- 2e672/2e7d2: positioning runs and ball pursuit are different tasks.
@@ -21,7 +22,7 @@ local position<const> = function(match,footballer,x,y,stop)
 	if d<=stop then stand(match,footballer);return end
 	footballer.boost=footballer.boost+(math.min(d,640)-640)//64
 	if ((h-footballer.target+3)&255)>6 then footballer.target=h end
-	footballer.x,footballer.y=player.run(footballer)
+	footballer.x,footballer.y=footballer:step_for_ai()
 	scan(match,footballer,footballer.x,footballer.y)
 	local turn<const> = (footballer.target-footballer.facing)&255
 	if turn<128 and footballer.turn_sign<0 then
@@ -74,7 +75,7 @@ end
 local begin_chase<const> = function(match,footballer,t)
 	local ball<const> = match.ball
 	local speed=ball.speed
-	if (ball.flags&0x8000)~=0 and (not match.owner.control or match.owner.command&15~=15) then speed=match.owner.walk+match.owner.boost end
+	if (ball.flags&ball_flags.held)~=0 and (not match.owner.control or match.owner.command&15~=15) then speed=match.owner.walk+match.owner.boost end
 	footballer.target=speed>16 and (footballer.bearing+16)&0xe0 or footballer.bearing
 	footballer.pursuing=true;footballer.task=chase
 	footballer.remaining=1+math.max(4,22+(match.round<=1 and 3 or 0)-(((t&7)+match.difficulty)>>2)-match.skill-match.round)
@@ -118,7 +119,7 @@ local advance<const> = function(match,footballer,t)
 			if run then
 				footballer.task=chase;footballer.remaining=8-(match.skill>>1)
 				local speed=ball.speed
-				if (ball.flags&0x8000)~=0 then speed=match.owner.walk+match.owner.boost end
+				if (ball.flags&ball_flags.held)~=0 then speed=match.owner.walk+match.owner.boost end
 				if speed<=16 then footballer.target=footballer.bearing
 				else footballer.target=(ball.heading+intercept[((footballer.bearing-ball.heading+8)&0xf0)>>4])&0xe0 end
 			elseif footballer.role==9 and ((ball.x//65536)&65535)>=0xa00 then
@@ -126,9 +127,9 @@ local advance<const> = function(match,footballer,t)
 			elseif footballer.pursuing then footballer.pursuing=false;footballer.task=rest;footballer.remaining=12-(match.difficulty>>3)
 			else footballer.task=0 end
 		elseif defending and match.ranks[footballer.side][1]==footballer and
-			(ball.flags&0x8000~=0 or ball.flags&0x2000==0) then
+			(ball.flags&ball_flags.held~=0 or ball.flags&0x2000==0) then
 			local dx<const>,dy<const> = footballer.aim_x-ball.x//65536,footballer.aim_y-ball.y//65536
-			if ball.flags&0x8000==0 or ball.speed==0 or dx*dx+dy*dy<=0x640000 or footballer.distance<=512 then
+			if ball.flags&ball_flags.held==0 or ball.speed==0 or dx*dx+dy*dy<=0x640000 or footballer.distance<=512 then
 				if not footballer.pursuing then
 					local sx<const> = footballer.screen_x
 					footballer.task=wait_ball
@@ -136,12 +137,12 @@ local advance<const> = function(match,footballer,t)
 						((sx< -240 or sx>=240) and 8 or 0)+(math.abs(footballer.x)>=0x1200 and 1 or 0))
 				else
 					local limit<const> = math.min(0x240,0x11c+4*((t&7)+match.difficulty+2*(match.skill+2*match.round)))
-					if ball.flags&0x8000~=0 and footballer.distance<=limit and (ball.speed==0 or
+					if ball.flags&ball_flags.held~=0 and footballer.distance<=limit and (ball.speed==0 or
 						(match.rng&31)<=2*match.round+match.skill+24-(match.round<=1 and 8 or 0)) then
 						footballer.target=(footballer.bearing+16)&0xe0
 						-- 9ed6/a370 scan from the proposed step before A
 						-- dispatch. b352 does not commit that walk step.
-						local x<const>,y<const> = player.run(footballer)
+						local x<const>,y<const> = footballer:step_for_ai()
 						scan(match,footballer,x,y)
 						if (match.rng&31)>=footballer.challenge_skill and footballer.mark_dist>=0x14400 then
 							challenge.slide(footballer);challenge.drift(footballer);return
@@ -163,7 +164,7 @@ local advance<const> = function(match,footballer,t)
 			return
 		elseif footballer.pursuing then
 			footballer.pursuing=false;footballer.task=rest;footballer.remaining=12-(match.difficulty>>3)
-		elseif not defending and (ball.flags&0x8000)~=0 and footballer.distance<=512 then
+		elseif not defending and (ball.flags&ball_flags.held)~=0 and footballer.distance<=512 then
 			local h<const> = (footballer.bearing+128)&255
 			if (footballer.side==0 and h>=64 and h<=192) or (footballer.side~=0 and (h<=64 or h>=192)) then
 				local dx<const>,dy<const> = geo.vector(h,1280)
@@ -183,12 +184,12 @@ local advance<const> = function(match,footballer,t)
 		if d<=64 then footballer.task=0;footballer.remaining=0;goto dispatch
 		else
 			footballer.target=h
-			local x<const>,y<const> = player.run(footballer)
+			local x<const>,y<const> = footballer:step_for_ai()
 			footballer.moving=true
 			if d<=512 then
 				footballer.x,footballer.y=x,y
 				local dir<const> = geo.polar(bx-x,by-y)
-				if ((dir-footballer.target+32)&0xc0)~=128 then footballer.facing,footballer.target=dir,dir;footballer.stride=0x633
+				if ((dir-footballer.target+32)&0xc0)~=128 then footballer.facing,footballer.target=dir,dir;footballer.stride=field_kit.ready
 				elseif footballer.facing~=footballer.target then
 					footballer.turn_graphic=0x663+(((footballer.facing+16)&255)>>5)
 					footballer.facing=footballer.target;footballer.turn_command=footballer.command;footballer.turn_hold=4
@@ -200,7 +201,7 @@ local advance<const> = function(match,footballer,t)
 	elseif footballer.task==wait_ball or footballer.task==rest or footballer.task==cover_wait then stand(match,footballer)
 	elseif footballer.task==chase or footballer.task==carry then
 		local before<const> = footballer.facing
-		local x<const>,y<const> = player.run(footballer)
+		local x<const>,y<const> = footballer:step_for_ai()
 		footballer.moving=true;scan(match,footballer,x,y)
 		if footballer.has_ball then footballer.held_ticks=footballer.held_ticks+1;challenge.carry(match,footballer,x,y,before) else challenge.shadow(footballer,x,y) end
 	else formation(match,footballer);return end

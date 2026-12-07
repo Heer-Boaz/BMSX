@@ -2,7 +2,6 @@ local geo<const> = require('game/geometry')
 local kick<const> = require('game/kick')
 local poses<const> = require('game/poses')
 local scan<const> = require('game/relations').scan
-local player<const> = require('game/player')
 local prog<const>: *u16 = poses.program
 
 -- The first-touch branch (a2f0) selects a different *program*, not just
@@ -99,7 +98,7 @@ local begin<const> = function(match,striker,t,prev,high)
 	if high then
 		-- 9ed6 simulates button A with a direction for the receiving
 		-- actor. Its candidate step is scanned, not written to X/Y.
-		local x<const>,y<const> = player.run(striker);scan(match,striker,x,y)
+		local x<const>,y<const> = striker:step_for_ai();scan(match,striker,x,y)
 		striker.held_ticks=0x8001
 		local delta<const> = (prev-h+16)&0xe0
 		if delta==0 then kind=((h&0x60)==0x40 or (t&1)==0) and header or falling

@@ -40,15 +40,15 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 	for t=out+31,release+5 do
 		m.tick=t-0x94e
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
-		a.set_task(m,a,g)
+		a.set_task(a,m,g)
 		if m.phase==3 then set.advance(m) end
 		if not b.parked then ball.advance(b,m.tick) end
 		if t<placed then
 			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
 		elseif t<=release then
 			hs=(hs~(a.x&65535))*16777619;hs=(hs~(a.y&65535))*16777619
-			if kind~=set.goal_kick or a.motion~=0 then hs=(hs~a.facing)*16777619 end
-			if kind==set.throw_in or (kind==set.goal_kick and a.motion==0) then
+			if kind~=set.goal_kick or a.movement~=0 then hs=(hs~a.facing)*16777619 end
+			if kind==set.throw_in or (kind==set.goal_kick and a.movement==0) then
 				local kit<const> = a.kit<<16
 				hp=(hp~(a.graphic|(a.plain&1==0 and kit or 0)))*16777619
 				if a.layer2~=0 then hp=(hp~(a.layer2|(a.plain&2==0 and kit or 0)))*16777619 end

@@ -43,5 +43,18 @@ local turn_toward<const> = function(old,h)
 	if d>8 then return (old+8)&255 elseif d< -8 then return (old-8)&255 end
 	return old
 end
-return {turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,lane_x=address+580,evade=address+628,
+-- 173ac/1780a -> 13640. The positional task carries the fractional
+-- registers for this run, not the normal outfielder's word-at-a-time gait.
+-- 13640: D2/D3 are live Q16 registers. Arrival snaps the *record* to
+-- the destination but leaves those registers alone for the caller.
+local approach_mark<const> = function(actor,x,y,speed)
+	local dx<const>,dy<const> = x-actor.fx//65536,y-actor.fy//65536
+	if math.abs(dx)<=speed and math.abs(dy)<=speed then actor.x,actor.y=x,y;return false end
+	local heading<const> = polar(dx,dy)
+	actor.facing=turn_toward(actor.facing,heading)
+	local velocity_x<const>,velocity_y<const> = vector(heading,speed)
+	actor.fx,actor.fy=actor.fx+velocity_x,actor.fy+velocity_y;actor.x,actor.y=actor.fx//65536,actor.fy//65536
+	return true
+end
+return {approach_mark=approach_mark,turn_toward=turn_toward,cosine=address,vector=vector,polar=polar,lane_x=address+580,evade=address+628,
 	ref_step=address+756,intercept=address+820,high_dive=address+836,low_dive=address+872,keeper_skill=address+912}

@@ -6,9 +6,9 @@ local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local both_out<const> = 3 -- 2cc34: both side pointers become -1, nobody qualifies
 local ball_physics<const> = require('game/ball')
-local keeper<const> = require('game/penalty_keeper')
+local rules<const> = require('rules/penalty_kick')
 local random<const> = require('game/random')
-local commands<const>: *u8 = keeper.commands
+local commands<const>: *u8 = rules.cpu_directions
 local camera<const> = require('video/camera')
 -- 2ccb0: table addressed by completed kicks 6..10 and signed score difference.
 -- 1 = second side, 2 = first side, FF = open a new pair on an equal score.
@@ -27,16 +27,16 @@ local setup<const> = function(match,shootout)
 	ball.x,ball.y,ball.z=0x200<<16,0x1080<<16,0
 	ball.speed,ball.vz,ball.flags,ball.old_speed,ball.vx,ball.vy,ball.spin=0,0,0,-1,0,0,0
 	shootout.side=shootout.single_side or (shootout.first_side~(shootout.kicks&1));shootout.power=0;shootout.target=-1;shootout.locked=false;shootout.wind=-1;shootout.flight_age=-1
-	shootout.dive=-1;shootout.saved=false;shootout.landed=false;shootout.unreachable=false
-	shootout.keeper_x=0x200<<16;shootout.keeper_z=0;shootout.keeper_pose=0x1563;shootout.shooter_pose=0x1550
+	shootout.shooter_pose=0x1550
 	shootout.resolved=0;shootout.after=0;shootout.net=3;shootout.age=0
 	-- 2d3b2 walks each side's paid-port mask on EVERY attempt,
 	-- then exchanges shooter and keeper for the opposite end.
 	local team<const>,opposition<const> = match.teams[shootout.side],match.teams[1-shootout.side]
 	shootout.taker=team.count==2 and match.cup.pads[shootout.kicks&1] or team.first
-	shootout.goalie=opposition.count==2 and match.cup.pads[shootout.kicks&1] or opposition.first
+	shootout.goalkeeper=opposition.goalkeeper
+	local controller<const> = opposition.count==2 and match.cup.pads[shootout.kicks&1] or opposition.first
 	shootout.shooter_kit=shootout.taker and shootout.taker.captain.kit or shootout.side
-	shootout.keeper_kit=shootout.goalie and shootout.goalie.captain.kit or 1-shootout.side
+	shootout.goalkeeper:prepare_penalty(controller)
 	if shootout.taker then shootout.timer=299
 	else
 		local hi<const> = random.advance(match)
@@ -70,7 +70,7 @@ local strike<const> = function(match,shootout,keys)
 	if target==3 then target=0 end
 	local ball<const> = match.ball
 	ball.speed=shootout.power<=48 and shootout.power or 104;ball.heading=direction[lr];ball.vz=0x280000
-	if cmd&1==0 or (target==0 and shootout.power==112) then
+	if cmd&1==0 or (target==0 and shootout.power==rules.full_power) then
 		ball.vz=shootout.power<=48 and 0x140000 or 0x3c0000;target=target+4
 	end
 	shootout.target=target;shootout.flight_age=0;sound.play(cues.kick) -- 18752
@@ -125,10 +125,9 @@ local advance<const> = function(match,keys,tick)
 	if shootout.wind<0 then
 		local cycle<const> = kick_age%48
 		shootout.shooter_pose=0x1550+((cycle<24 and cycle or 47-cycle)>>3)
-		shootout.keeper_pose=0x1563+((cycle<24 and cycle or 47-cycle)>>3)
 		if kick_age>=opening and not shootout.locked then
 			shootout.power=shootout.power+2
-			if shootout.power>112 then shootout.power=0 end
+			if shootout.power>rules.full_power then shootout.power=0 end
 			shootout.timer=shootout.timer-1
 			if shootout.taker then shootout.locked=(keys>>shootout.taker.shift)&48~=0 or shootout.timer<0
 			else shootout.locked=(shootout.aim_full and shootout.power==110) or (shootout.timer<0 and shootout.power>=56) end
@@ -136,32 +135,30 @@ local advance<const> = function(match,keys,tick)
 				-- af4 calls 2d1ae on the controller. A full-power strobe
 				-- special-cases 112; its random low bits can leave the meter at 111.
 				shootout.power=shootout.power+2
-				if shootout.power>112 then shootout.power=0
-				elseif shootout.power==112 and random.advance(match)&3~=0 then shootout.power=111 end
+				if shootout.power>rules.full_power then shootout.power=0
+				elseif shootout.power==rules.full_power and random.advance(match)&3~=0 then shootout.power=111 end
 			end
 		end
 		if shootout.locked and cycle==0 then shootout.wind=0 end
 	else shootout.wind=shootout.wind+1 end
-	if shootout.wind<0 then return 0 end
-	shootout.shooter_pose=0x1550+math.min(9,shootout.wind>>2)
-	if shootout.wind>=40 then shootout.shooter_pose=shootout.wind<70 and 0x155a or (shootout.wind<78 and 0x155b or 0x155c) end
-	if shootout.wind==33 then strike(match,shootout,keys) end
+	if shootout.wind>=0 then
+		shootout.shooter_pose=0x1550+math.min(9,shootout.wind>>2)
+		if shootout.wind>=40 then shootout.shooter_pose=shootout.wind<70 and 0x155a or (shootout.wind<78 and 0x155b or 0x155c) end
+		if shootout.wind==33 then strike(match,shootout,keys) end
+	end
+	shootout.goalkeeper:defend_penalty(match,shootout,keys,tick)
 	if shootout.flight_age<0 then return 0 end
-	keeper.advance(shootout,match,keys,tick)
 	if shootout.resolved==0 then
-		local reach<const> = shootout.dive>=0 and ((shootout.dive==3 and shootout.target~=4) or
-			(not shootout.landed and shootout.dive_age>=((shootout.target>4 or shootout.dive==3) and 8 or 16)))
 		if ball.y//65536<=0x300 then shootout.resolved=3;shootout.net=shootout.target;sound.play(cues.net_impact) -- 18ec6
 		else
 			ball_physics.advance(ball,tick)
 			if ball.z//65536==0 then ball.speed=ball.speed>>1 end
-			if reach and not shootout.unreachable and shootout.power~=112 and ball.y//65536<=0x500 then
-				shootout.saved=true;shootout.save_at=shootout.dive_age;shootout.resolved=2;sound.play(cues.keeper_catch) -- 18b30
+			if shootout.goalkeeper:try_save_penalty(shootout,ball) then shootout.resolved=2
 			elseif ball.speed==0 and ball.z//65536==0 then shootout.resolved=2 end
 		end
 		if shootout.resolved~=0 then -- 19552 chooses the reaction from power, result and human sides
 			if shootout.power<=48 then sound.play(0x3b)
-			elseif (shootout.taker and not shootout.goalie and shootout.resolved==2) or (shootout.goalie and not shootout.taker and shootout.resolved==3) then sound.play(0x39)
+			elseif (shootout.taker and not shootout.goalkeeper.penalty.controller and shootout.resolved==2) or (shootout.goalkeeper.penalty.controller and not shootout.taker and shootout.resolved==3) then sound.play(0x39)
 			else stands.start(0x3d) end
 		end
 		if shootout.resolved~=0 and not shootout.single_side then
@@ -194,7 +191,7 @@ local advance<const> = function(match,keys,tick)
 					if pad.actor and pad.side~=2-shootout.winner then detach(match,pad) end -- 194b4
 				end
 				music.band.fade(apu.sample_sequence()) -- 194c6
-			elseif w==255 and shootout.taker and shootout.goalie then
+			elseif w==255 and shootout.taker and shootout.goalkeeper.penalty.controller then
 				shootout.winner=both_out -- 1952a: whistle and hard stop, no fade, no extra pair
 			else
 				if w==255 then
