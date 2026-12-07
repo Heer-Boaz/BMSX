@@ -1,0 +1,101 @@
+local ball_flags<const> = require('rules/ball_flags')
+local effects<const> = require('game/field_effects')
+local geo<const> = require('game/geometry')
+local s16<const> = require('game/words').signed16
+local ball_actor<const> = {}
+ball_actor.__index=ball_actor
+
+-- x/y/z are signed 16.16; these are the live registers, not the truncated
+-- actor-record words. Their integer half is exposed by the original stores.
+function ball_actor.new()
+	return setmetatable({parked=false,kicks=0,land_x=0,land_y=0,land_ticks=0,x=0,y=0xe80<<16,z=0,vx=0,vy=0,vz=0,speed=0,heading=0xc0,flags=0,
+		old_speed=0,old_heading=0xc0,last_x=0,last_y=0,radius=0xe0,inner=0x58,spin=0},ball_actor)
+end
+
+-- 83a6..845e: leave the fractional halves alone when pulling the ball
+-- toward the boot. A still player cancels horizontal speed, not gravity.
+function ball_actor:follow_boot(footballer)
+	if footballer.x==self.last_x and footballer.y==self.last_y then self.speed=0 end
+	self.last_x,self.last_y=footballer.x,footballer.y
+	local angle<const>,dist=geo.polar(self.x//65536-footballer.x,self.y//65536-footballer.y)
+	local d<const> = ((angle-footballer.facing+128)&255)-128
+	local reposition=false
+	if d==0 then
+		if dist>self.radius then dist=self.radius;reposition=true
+		elseif dist<self.inner then dist=self.inner;reposition=true end
+	else
+		dist=math.min(dist,self.radius)
+		local size<const> = math.abs(d)
+		if size<=8 then self.heading=footballer.facing
+		else
+			local step<const> = size>32 and 16 or 8
+			self.heading=(self.heading+(d<0 and step or -step))&255
+			dist=dist-(dist>>3)
+		end
+		reposition=true
+	end
+	if reposition then
+		local dx<const>,dy<const> = geo.vector(self.heading,dist)
+		self.x=((footballer.x+dx//65536)<<16)|(self.x&65535)
+		self.y=((footballer.y+dy//65536)<<16)|(self.y&65535)
+	end
+	if dist<=self.inner then self.speed,self.vz=0x22,-0x130000 end
+end
+
+-- 82b0..83a4 applies gravity first. Soft and hard contacts both clear
+-- bit 12; the soft branch decays ground speed only on even game ticks.
+function ball_actor:advance(tick)
+	if self.old_speed~=self.speed or self.old_heading~=self.heading then
+		self.old_speed,self.old_heading=self.speed,self.heading
+		self.vx,self.vy=geo.vector(self.heading,s16(self.speed))
+	end
+	self.x,self.y=self.x+self.vx,self.y+self.vy
+	if (self.flags & ball_flags.powered)==0 then
+		self.vz=math.max(-0x800000,self.vz-((self.flags & 0x2000)~=0 and 0x1a000 or 0x1e000))
+		self.z=self.z+self.vz
+		if self.z<0 then
+			local hard<const> = self.vz < -0xd0000
+			self.flags=self.flags & 0xefff
+			if hard then
+				self.vz=(-self.vz)>>1
+				if self.speed>32 or (self.vz>0x200000 and self.y//65536<=0x1a00) then
+					local p<const> = effects.emit(self,0,self.x//65536,self.y//65536,0)
+					if p then p.aux=self.heading end
+				end
+			else self.vz=0 end
+			self.z=0
+			if hard or tick&1==0 then
+				self.speed=self.speed-(self.speed>>2)
+				if self.speed<=4 then self.speed=0 end
+			end
+		end
+	end
+	-- 7cb4..7cf6: on service re-entry clear only the out flags
+	-- whose plane is actually back in bounds.
+	if self.flags&0x400~=0 then
+		if math.abs(self.x//65536)<0x1a00 then self.flags=self.flags&0xff5f end
+		if ((self.y//65536-0x100)&65535)<0x1801 then self.flags=self.flags&0xffbf end
+		if self.flags&0xe0==0 then self.flags=self.flags&0xfbff end
+	end
+	self.spin=(self.spin+self.speed)&65535
+	if self.flags&ball_flags.power_mask~=0 and tick&1==0 then effects.emit(self,0,self.x//65536,self.y//65536,self.z//65536) end
+end
+-- 852a is the shared release datapath, after the caller's own sound.
+function ball_actor:release(owner,footballer,heading,speed,lift)
+	if footballer~=owner then return end
+	self.flags=(self.flags&0x57ff)|0x1000
+	self.released_by=footballer.control
+	self.kicks=self.kicks+1
+	self.heading,self.speed,self.vz=heading,speed,lift
+	footballer.has_ball=false
+end
+
+-- 85c8 releases a held ball without imparting velocity or changing last touch.
+-- An uncontrolled actor does not overwrite the releasing controller word.
+function ball_actor:drop(owner,footballer)
+	if self.flags&ball_flags.held==0 or footballer~=owner then return end
+	if footballer.control then self.released_by=footballer.control end
+	self.flags=self.flags&0x7fff;footballer.has_ball=false
+end
+
+return ball_actor

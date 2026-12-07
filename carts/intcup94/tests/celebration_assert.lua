@@ -4,7 +4,6 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local score<const> = require('game/score')
-local ball<const> = require('game/ball')
 local net<const> = require('game/goal_net')
 
 -- Cold 2.2O inputs: registers at the goal plane, then the actor words,
@@ -76,7 +75,7 @@ local compare<const> = function(t,f,kind,prior)
 	assert(s.kind==f.kind)
 	if kind~=f.kind then s.kind=kind end
 	for i=f.goal+1,f.start-1 do
-		ball.advance(b,i);net.advance(m.net,b);score.advance(m,false)
+		b:advance(i);net.advance(m.net,b);score.advance(m,false)
 	end
 	assert(s.wait==-1)
 	local k<const> = f.camera

@@ -2,7 +2,6 @@ local ball_flags<const> = require('rules/ball_flags')
 local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
-local ball_physics<const> = require('game/ball')
 local claim<const> = require('services/possession').claim_for_restart
 local sound<const> = require('game/sound')
 local wait<const> = coroutine.yield
@@ -81,7 +80,7 @@ local windup<const> = function(match,g)
 	claim(match,footballer)
 	local h<const> = geo.polar((footballer.side==0 and -0x1a00 or 0x1a00)-footballer.x,0xe00-footballer.y)
 	sound.play(v==2 and 0x5d or 0x5e)
-	ball.parked=false;ball_physics.release(match,footballer,h,64,0)
+	ball.parked=false;match.ball:release(match.owner,footballer,h,64,0)
 	if v==2 then
 		c.offset_y=0;c.lock=nil;c.locked=false;g.hud=true
 		for i=1,21 do

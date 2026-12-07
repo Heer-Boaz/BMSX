@@ -5,7 +5,6 @@ local cues<const> = require('audio/field_cues')
 local sound<const> = require('game/sound')
 local geo<const> = require('game/geometry')
 local poses<const> = require('actors/footballer/pose')
-local drop<const> = require('game/ball').drop
 local wait<const> = coroutine.yield
 local moves<const> = require('content/contact_poses')
 local s16<const> = require('game/words').signed16
@@ -29,7 +28,7 @@ end
 -- Bit 9 at bee4 -> c4aa. The kick sends the victim backwards even
 -- without possession. Projection moves in the air; the record moves at c524.
 local knocked<const> = function(match,opponent,challenger)
-	sound.play(cues.body_hit);opponent.face=2;drop(match,opponent)
+	sound.play(cues.body_hit);opponent.face=2;match.ball:drop(match.owner,opponent)
 	opponent.facing=(opponent.target+64)&128;opponent.target=opponent.facing
 	local sign<const> = opponent.facing==0 and -1 or 1
 	local x,height,vertical_speed=opponent.x,0,24
@@ -74,7 +73,7 @@ end
 -- enters c646; the captain's signed 8005 at b3c2 instead enters c028.
 local advance<const> = function(match,opponent)
 	if opponent.hit_flags==contact.knockdown then
-		if opponent.action==0 then drop(match,opponent);sound.play(cues.body_hit);opponent.face=1;poses.start(opponent,field_kit.knockdown,timing.knockdown)
+		if opponent.action==0 then match.ball:drop(match.owner,opponent);sound.play(cues.body_hit);opponent.face=1;poses.start(opponent,field_kit.knockdown,timing.knockdown)
 		else
 			poses.advance(opponent)
 			if opponent.action==0 then

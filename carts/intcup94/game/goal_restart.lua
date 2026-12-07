@@ -4,7 +4,6 @@ local music<const> = require('game/music')
 local apu<const> = require('cartlib/apu')
 local stands<const> = require('game/stands')
 local actors<const> = require('game/goal_actors')
-local ball_physics<const> = require('game/ball')
 local net<const> = require('game/goal_net')
 local geo<const> = require('game/geometry')
 local camera<const> = require('video/camera')
@@ -85,7 +84,7 @@ local advance<const> = function(match)
 	if celebration.back~=0 then centre(match)
 	else
 		ball.parked=false
-		if not celebration.spotted then ball_physics.advance(ball,match.tick+match.field_clock);net.advance(match.net,ball) end
+		if not celebration.spotted then ball:advance(match.tick+match.field_clock);net.advance(match.net,ball) end
 	end
 	local before<const> = scoreboard.command
 	score.advance(match,busy)
@@ -127,7 +126,7 @@ local advance<const> = function(match)
 				ball.x,ball.y,ball.z=ball.x&65535,(0xe80<<16)|(ball.y&65535),0;ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
 				-- 181d8 calls 85c8 on the holder. A dribbled goal or an
 				-- own goal must not carry held possession to the centre.
-				ball_physics.drop(match,match.owner)
+				match.ball:drop(match.owner,match.owner)
 				ball.flags=ball.flags&0x641b
 				match.cheer=-1 -- 171fa stops task 35 before placing the ball
 				celebration.spotted=true;celebration.wide=3;tracking.lock=ball;tracking.locked=true;tracking.offset_x,tracking.offset_y=0,0

@@ -5,7 +5,6 @@ local cup<const> = require('game/cup')
 local camera<const> = require('video/camera')
 local s16<const> = require('game/words').signed16
 local rng<const> = require('game/random').advance
-local ball<const> = require('game/ball')
 -- Start at a ball-task receipt, or at the earlier French shot for the
 -- airborne test. No keeper trajectory, restart choice or release is input.
 local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
@@ -33,7 +32,7 @@ local compare<const> = function(s,e,key_at,keys,ambient,ek,eb)
 		a:update(m)
 		local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,a.draw_z)
 		a.visible=sc>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256;a:publish_pose()
-		if not b.parked then ball.advance(b,m.tick) end
+		if not b.parked then b:advance(m.tick) end
 		hk=(hk~a.fx)*16777619;hk=(hk~a.fy)*16777619;hk=(hk~a.fz)*16777619
 		hk=(hk~a.facing)*16777619;hk=(hk~(m.phase==4 and 4 or 0))*16777619
 		hk=(hk~(m.scroll_x&65535))*16777619;hk=(hk~(m.scroll_y&65535))*16777619

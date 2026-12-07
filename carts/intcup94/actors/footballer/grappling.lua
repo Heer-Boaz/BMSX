@@ -7,7 +7,6 @@ local reaction<const> = require('actors/footballer/hit_reactions')
 local opponents<const> = require('game/relations')
 local poses<const> = require('actors/footballer/pose')
 local signed16<const> = require('game/words').signed16
-local drop_ball<const> = require('game/ball').drop
 local sound<const> = require('game/sound')
 local next_tick<const> = coroutine.yield
 
@@ -68,7 +67,7 @@ local try_standing_throw<const> = function(match,thrower,proposed_x)
 	local facing<const> = (thrower.target+64)&128
 	thrower.target,thrower.facing=facing,facing
 	if (proposed_x<=opponent.x)~=(facing==0) then return false end
-	drop_ball(match,opponent)
+	match.ball:drop(match.owner,opponent)
 	reaction.interrupt(opponent,thrower)
 	thrower.pursuing=false
 	thrower.duel=coroutine.wrap(throw_from_grip)
@@ -116,7 +115,7 @@ local lunge_and_shove<const> = function(match,challenger)
 	end
 	challenger.x=sliding_x
 	if opponent then
-		drop_ball(match,opponent)
+		match.ball:drop(match.owner,opponent)
 		reaction.interrupt(opponent,challenger)
 		challenger.gripped,opponent.held_by=opponent,challenger
 		speed=opponent.command&15==15 and 0 or moves.lunge_speed

@@ -7,12 +7,11 @@ local geo<const> = require('game/geometry')
 local rank<const> = require('game/relations').rank
 local s16<const> = require('game/words').signed16
 
-local ball_physics<const> = require('game/ball')
 local special<const> = require('game/special_shot')
 -- 8520 issues the audible contact even for an attempted aerial kick.
 local launch<const> = function(match,kicker,h,speed,lift)
 	sound.play(cues.kick)
-	ball_physics.release(match,kicker,h,speed,lift)
+	match.ball:release(match.owner,kicker,h,speed,lift)
 end
 
 -- cf10..cffa. The positive-X branch really tests $2400 (normally

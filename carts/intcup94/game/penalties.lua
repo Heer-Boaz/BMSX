@@ -5,7 +5,6 @@ local apu<const> = require('cartlib/apu')
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local both_out<const> = 3 -- 2cc34: both side pointers become -1, nobody qualifies
-local ball_physics<const> = require('game/ball')
 local rules<const> = require('rules/penalty_kick')
 local random<const> = require('game/random')
 local commands<const>: *u8 = rules.cpu_directions
@@ -151,7 +150,7 @@ local advance<const> = function(match,keys,tick)
 	if shootout.resolved==0 then
 		if ball.y//65536<=0x300 then shootout.resolved=3;shootout.net=shootout.target;sound.play(cues.net_impact) -- 18ec6
 		else
-			ball_physics.advance(ball,tick)
+			ball:advance(tick)
 			if ball.z//65536==0 then ball.speed=ball.speed>>1 end
 			if shootout.goalkeeper:try_save_penalty(shootout,ball) then shootout.resolved=2
 			elseif ball.speed==0 and ball.z//65536==0 then shootout.resolved=2 end

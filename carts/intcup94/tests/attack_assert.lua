@@ -1,7 +1,6 @@
 local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
-local ball<const> = require('game/ball')
 
 -- Start at 2f810 with independently observed positions, the nominated
 -- teammate and the live ball. Neither a pass, its target, a shot, the
@@ -21,8 +20,8 @@ local compare<const> = function(t,last,s,f,poses)
 		local busy<const> = a:update(m,i)
 		if not busy then a:animate(m) end
 		a:publish_pose()
-		if b.flags&0x8800==0x8000 then ball.foot(b,a) end
-		ball.advance(b,m.tick)
+		if b.flags&0x8800==0x8000 then b:follow_boot(a) end
+		b:advance(m.tick)
 		hp=(hp~a.graphic)*16777619;hb=(hb~b.x)*16777619;hb=(hb~b.y)*16777619
 		hb=(hb~b.z)*16777619;hb=(hb~b.vz)*16777619;hb=(hb~b.speed)*16777619
 		hb=(hb~b.heading)*16777619;hb=(hb~b.flags)*16777619

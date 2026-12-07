@@ -8,7 +8,6 @@ local random<const> = require('game/random')
 local sound<const> = require('game/sound')
 local claim<const> = require('services/possession').claim_for_restart
 local move<const> = require('actors/goalkeeper/movement').step
-local ball_physics<const> = require('game/ball')
 local award<const> = require('game/score').award
 local effects<const> = require('game/field_effects')
 local net<const> = require('game/goal_net')
@@ -91,7 +90,7 @@ local carry<const> = function(match,goalkeeper)
 			vertical_speed=math.max(-0x800000,vertical_speed-0x2c000);goalkeeper.fz=goalkeeper.fz+vertical_speed
 			if goalkeeper.fz<0 then goalkeeper.fz=goalkeeper.fz&65535 end
 			move(goalkeeper,velocity_x,0);goalkeeper.z=goalkeeper.fz//65536;goalkeeper.draw_z=goalkeeper.z
-			ball_physics.advance(ball,match.field_clock+match.tick);net.step(match.net,ball,false)
+			ball:advance(match.field_clock+match.tick);net.step(match.net,ball,false)
 			wait()
 		until vertical_speed<=0 and goalkeeper.z==0
 		velocity_x=velocity_x//2;vertical_speed=(-vertical_speed)>>1

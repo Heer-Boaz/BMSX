@@ -1,3 +1,4 @@
+local ball_actor<const> = require('actors/ball/ball')
 local ball_flags<const> = require('rules/ball_flags')
 local possession<const> = require('services/possession')
 local goalkeeper_actor<const> = require('actors/goalkeeper/goalkeeper')
@@ -7,7 +8,6 @@ local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local footballer_actor<const> = require('actors/footballer/footballer')
 local switches<const> = require('game/credit')
-local ball_physics<const> = require('game/ball')
 local relations<const> = require('game/relations')
 local effects<const> = require('game/field_effects')
 local special<const> = require('game/special_shot')
@@ -28,7 +28,7 @@ local random<const> = require('game/random').advance
 
 local new<const> = function(cup,away,round,difficulty,turf,rng,field_clock)
 	local squads<const> = {[0]=teams.select(cup.side==0 and cup.country or away,0,difficulty),teams.select(cup.side==1 and cup.country or away,1,difficulty)}
-	local match<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball_physics.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=match_phase.field_entry,line_pending=false,stop_x=0,stop_y=0,
+	local match<const> = {tick=-69,field_clock=field_clock,stand_zone=-1,credits=0,keys=0,players={},ball=ball_actor.new(),score=score.new(),net=net.new(),owner=nil,roster_revision=0,phase=match_phase.field_entry,line_pending=false,stop_x=0,stop_y=0,
 		scroll_x=0,scroll_y=160,spectators=0,crowd_frame=0,cheer=-1,tracking=camera.new(),ranks={[0]={},[1]={}},landing={[0]={},[1]={}},rank_dist={},pass_cursor={[0]=0,[1]=0},history=0,
 		bench=touchline.new(),goal_line=goal_line.new(),referee=referee.new(),cup=cup,teams=squads,turf=turf,rng=rng,round=round,difficulty=difficulty,skill=0,chroma=0,foot_sound_phase=0}
 	for side=0,1 do
@@ -200,7 +200,7 @@ local advance<const> = function(match,keys)
 		if ball.flags&ball_flags.powered~=0 then match.teams[1-(ball.flags&1)].goalkeeper:receive_power_shot(ball)
 		elseif match.phase~=match_phase.keeper_possession and match.phase~=match_phase.ball_out and match.phase~=match_phase.foul and ball.flags&0xe0==0 then possession.resolve_contacts(match) end
 		if not ball.parked then
-			ball_physics.advance(ball,field_clock_tick)
+			ball:advance(field_clock_tick)
 			if ball.flags&ball_flags.hyper~=0 then
 				local sc<const> = camera.project(match,ball.x//65536,ball.y//65536,ball.z//65536)
 				if sc>0 and sc<=0x80000 then match.chroma=(match.chroma+1)%31 end

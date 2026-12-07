@@ -1,5 +1,4 @@
 local ball_flags<const> = require('rules/ball_flags')
-local ball_physics<const> = require('game/ball')
 local sound<const> = require('game/sound')
 local cues<const> = require('audio/field_cues')
 local match_phase<const> = require('rules/match_phase')
@@ -49,7 +48,7 @@ local possession<const> = function(match)
 		end
 		ball.radius,ball.inner=0xe0,0x58
 	end
-	if ball.flags&0x8800==ball_flags.held then ball_physics.foot(ball,match.owner) end
+	if ball.flags&0x8800==ball_flags.held then ball:follow_boot(match.owner) end
 end
 
 -- 8578 differs from a contact: do not normalize the low ball flags.

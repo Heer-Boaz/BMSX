@@ -2,7 +2,6 @@ local field_entry<const> = require('tests/field_entry').players
 local cup<const> = require('game/cup')
 local match<const> = require('game/match')
 local set<const> = require('game/set_piece')
-local ball<const> = require('game/ball')
 local s16<const> = require('game/words').signed16
 
 -- Reproduce with _ignore/tools/setpiece_digests.py. Positions/eligibility
@@ -42,7 +41,7 @@ local compare<const> = function(kind,slot,state,entry,flight,commands,choice,aim
 		if ci<=#commands and commands[ci]==t then a.command=commands[ci+1];ci=ci+2 end
 		a.set_task(a,m,g)
 		if m.phase==3 then set.advance(m) end
-		if not b.parked then ball.advance(b,m.tick) end
+		if not b.parked then b:advance(m.tick) end
 		if t<placed then
 			ha=(ha~(a.x&65535))*16777619;ha=(ha~(a.y&65535))*16777619;ha=(ha~a.facing)*16777619
 		elseif t<=release then
