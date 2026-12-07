@@ -144,7 +144,7 @@ import {
 	preparedWordCycles,
 	readFunctionRecord,
 	readPublishedPrototype,
-	romFunctionVersionLane,
+	romFunctionVersionLane, closureVersionLane,
 	RomFunctionLane,
 	readRomFunctionDirectory,
 	publishedFunctionAdmitsPc,
@@ -3141,15 +3141,18 @@ export class CPU implements MappedPageInvalidator {
 		returnBase: number, returnCount: number, returnToCompletionLatch: boolean,
 		exception = false, callSitePc?: number, argBase = 0, supplied = 0,
 	): CallFrame {
+		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
+		// A call inside the latched domain reuses its image, and a ROM
+		// prototype is a direct index into that image's prepared code.
 		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
 		const domain = Closure.executionDomain(flags);
-		const image = this.executionImageForDomain(domain)!;
+		const image = domain === this.activeExecutionDomainId ? this.activeExecutionImage : this.executionImageForDomain(domain)!;
 		const prototype = this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 		let code: PreparedCode;
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
 			code = this.ramCode(image, prototype, this.latchedCallEntry);
-		} else code = this.romCode(image, romFunctionVersionLane(image.romFunctions, prototype));
+		} else code = this.romCode(image, closureVersionLane(image.romFunctions, prototype));
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
 		const thread = this.activeThread;
 		const fromFrame = args instanceof CallFrame;
@@ -3183,7 +3186,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
-		this.latchActiveExecutionImage(domain, image);
+		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);
 		return frame;
 	}
 

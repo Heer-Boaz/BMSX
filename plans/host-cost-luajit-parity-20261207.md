@@ -29,8 +29,13 @@ for save states: a state may be captured at a safe boundary instead.
      23.14 M -> 22.09 M ARM instructions (-4.5%), checksum and guest cycles
      unchanged. Side effect to fix in step 5: GCC now outlines
      `TableRecord::stringNode` (59 instructions per call in that fixture);
-   - prepared code and execution image reached from the closure without a
-     per-call domain lookup, `versionIndex` division or image latch;
+   - done: prepared code and execution image reached from the closure
+     without a per-call domain lookup or image latch: a call inside the
+     latched domain reuses its image, a ROM prototype is a direct index
+     (`closureVersion` / `closureVersionLane`), the image is latched only on
+     change, and a same-domain return is one inline compare
+     (`resumeFrameBank` / `switchFrameBank`). actor_update_calls
+     22.09 M -> 20.56 M ARM instructions (cumulative -11.1%);
    - frame state: guest RAM already owns it (13-word FrameField control
      record per frame; host CallFrame nodes are views). The cost is writing
      13 words plus thread depth and stack top per call. LuaJIT writes one
@@ -52,3 +57,35 @@ for save states: a state may be captured at a safe boundary instead.
 
 Each step: TS/C++ parity, LuaJIT source cited in the code, ARM count against
 pinned LuaJIT, Mini burst A/B.
+
+## Step 2c design: frame words written per call
+
+Remaining per call+return outside the dispatch loop (actor_update_calls,
+after 2b): pushFrame 93, executeReturn 43, initializeControl 35.5,
+writeReturnValues 18, Thread::publishDepth 17, leaveFrame 16.5,
+publishScalarFrontier 15, Thread::write 14, reserveFrame 11.5,
+resumeFrameBank() 11, hasControlFlag 6, acquireFrame 4.5.
+
+`FrameEntryControl::writeWords` stores 13 words per activation; the thread
+record gets FrameDepth and StackTop. LuaJIT (`vm_arm.dasc` ins_call,
+BC_RET*, `lj_frame.h`) stores one: the PC link in the callee's frame slot,
+with the frame type in its low bits. Field by field:
+
+| field | LuaJIT source | stored only when |
+|---|---|---|
+| Closure | func slot | always |
+| Pc | PC (saved at the next call) | always |
+| StackBase | BASE | always |
+| Flags (bank, kind) | frame type bits | always |
+| Function | `LFUNC->pc` -> proto | never: closure prototype |
+| CallSite | caller PC - 4 | never: caller's Pc - 4 |
+| StackCapacity | `pt->framesize` | the window grew past the prototype |
+| ReturnBase/Count | caller's CALL word (RA, RB) | implicit/builtin-initiated entry |
+| VarargBase/Count | FRAME_VARG delta | vararg prototype |
+| Protected | FRAME_PCALL type | protected frame (flag bit) |
+| Top | MULTRES (VM-wide) | open producer (unchanged) |
+
+Readers (C++ interpreter, JIT admitted frames, GC frame scan, debugger
+builtins, save state, TS) derive the field through one accessor per field,
+which tests the flag. RET then reads Flags once and takes the fast return
+unless a special-frame bit is set.

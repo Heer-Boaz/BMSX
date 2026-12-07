@@ -497,9 +497,8 @@ void CPU::resumeFrameBank() {
 	if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
 }
 
-void CPU::resumeFrameBank(CallFrame& frame) {
+void CPU::switchFrameBank(CallFrame& frame) {
 	const auto domain = frame.savedExecutionBank();
-	if (domain == m_activeExecutionDomainId && frame.executionImage == m_activeExecutionImage) return;
 	auto* image = executionImageForDomain(domain);
 	if (image != frame.executionImage) {
 		frame.executionImage = image;
@@ -663,10 +662,9 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 	if (address >= RAM_BASE && address < CART_ROM_BASE) invalidateRamCode(address, end);
 }
 
-PreparedCode& CPU::romCode(Blua32ExecutionImage& image, u32 version) {
+PreparedCode& CPU::prepareRomCode(Blua32ExecutionImage& image, u32 version) {
 	auto& directory = image.romFunctions;
 	auto& prepared = directory.prepared[version];
-	if (prepared) return *prepared;
 	const auto& v = directory.versions[version];
 	prepared = PreparedCode::create(directory.tableAddress + version * BLUA32_FUNCTION_RECORD_SIZE, v.entry,
 		v.constantBase, v.constantCount, static_cast<i32>(version), directory.text + (v.entry.codeAddress - directory.textAddress));
@@ -2838,12 +2836,17 @@ u32 CPU::createClosure(CallFrame& frame) {
 	return closure;
 }
 
-CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
+// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
+// Here the closure names a domain and a prototype record: a call inside the
+// latched domain reuses its image, and a ROM prototype is a direct index
+// into that image's prepared code. Only a domain switch or first use of a
+// function leaves this path.
+BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
 	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	auto* image = executionImageForDomain(binding.domain());
+	auto* image = binding.domain() == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(binding.domain());
 	const u32 prototype = m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, closure))};
-	return {image, &romCode(*image, static_cast<u32>(image->romFunctions.versionIndex(prototype)))};
+	return {image, &romCode(*image, image->romFunctions.closureVersion(prototype))};
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
@@ -2877,7 +2880,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	}
 	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
 	m_activeThread->enterFrame(frame);
-	latchActiveExecutionImage(image->executionDomainId, frame->executionImage);
+	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }
 
@@ -2906,7 +2909,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 		m_activeThread->stack.set(placement.varargBase + i, args[placement.top() + i]);
 	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
 	m_activeThread->enterFrame(frame);
-	latchActiveExecutionImage(image->executionDomainId, frame->executionImage);
+	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }
 

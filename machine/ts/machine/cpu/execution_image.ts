@@ -255,6 +255,15 @@ export function liveSlotsAfter(directory: Blua32RomFunctionDirectory, lane: numb
 	return -1;
 }
 
+/**
+ * The lane of a ROM-backed closure's prototype. CLOSURE took that record from
+ * this directory, so it is in range and aligned: no checks, the same single
+ * step as LuaJIT's LFUNC->pc.
+ */
+export function closureVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {
+	return ((record - directory.tableAddress) / BLUA32_FUNCTION_RECORD_SIZE) * RomFunctionLane.Count;
+}
+
 export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, record: number): number {
 	const offset = record - directory.tableAddress;
 	if (offset < 0 || offset % BLUA32_FUNCTION_RECORD_SIZE !== 0) return -1;

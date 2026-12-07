@@ -400,11 +400,20 @@ private:
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void resumeFrameBank();
-	void resumeFrameBank(CallFrame& frame);
+	// A return within one execution domain keeps the latched image: one
+	// compare, like every other LuaJIT return that never leaves its VM.
+	void resumeFrameBank(CallFrame& frame) {
+		if (frame.executionImage != m_activeExecutionImage || frame.savedExecutionBank() != m_activeExecutionDomainId) switchFrameBank(frame);
+	}
+	void switchFrameBank(CallFrame& frame);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	void clearNativeContinuationBindings();
 #endif
-	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version);
+	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version) {
+		auto& prepared = image.romFunctions.prepared[version];
+		return prepared ? *prepared : prepareRomCode(image, version);
+	}
+	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
 	PreparedCode& codeForFrame(CallFrame& frame);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);

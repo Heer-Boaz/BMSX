@@ -5,9 +5,11 @@
 #if defined(_MSC_VER)
 #define BMSX_UNREACHABLE() __assume(0)
 #define BMSX_NOINLINE __declspec(noinline)
+#define BMSX_ALWAYS_INLINE __forceinline
 #elif defined(__GNUC__) || defined(__clang__)
 #define BMSX_UNREACHABLE() __builtin_unreachable()
 #define BMSX_NOINLINE [[gnu::noinline]]
+#define BMSX_ALWAYS_INLINE [[gnu::always_inline]] inline
 #else
 #error Unsupported compiler
 #endif
