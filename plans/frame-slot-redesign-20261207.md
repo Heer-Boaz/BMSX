@@ -1,0 +1,155 @@
+# Steps 2c-2 + 4: frames as stack links in 8-byte slots (design, 2026-12-07)
+
+Decided by the user on 2026-12-07: fix the structural cause of the call cost
+and of the register pressure in the interpreter loop by doing plan steps
+2c-2 (frame words) and 4 (one 8-byte slot) together. Parent plan:
+[host-cost-luajit-parity-20261207.md](host-cost-luajit-parity-20261207.md).
+
+## Why together
+
+Measured on the runner before this (actor_update_calls, 12,288 calls):
+~545 ARM instructions per Lua call+return, LuaJIT ~45. pushFrame alone is
+~200, as a long tail: argument placement ~30, control words ~25,
+prologue/epilogue ~30, thread/frame admission ~15, register span ~10,
+publish ~15. Storing fewer of the 13 control words (2c-2 alone) removes at
+most ~25 of them. The rest exists because a frame is a host node plus a
+separate 13-word record plus two value planes, none of which is addressed
+from one base pointer.
+
+The interpreter loop has the same cause. With the frame continuation
+(316a555b0) the live loop values are ip, word, op, budget, frame, code,
+image and two register planes. That exceeds the ARM callee-saved registers,
+so GCC 14 spills the grant and GCC 10 spills the planes. LuaJIT keeps
+exactly one BASE and one KBASE.
+
+## LuaJIT mechanism (read for this design)
+
+- `lj_frame.h`, 32-bit (non-FR2) layout: the frame is the one slot below
+  BASE, `[func | PC/delta/ft]`. The frame type lives in the low bits of
+  the PC or delta word: FRAME_LUA (00, PC), FRAME_C, FRAME_CONT,
+  FRAME_VARG, FRAME_LUAP, FRAME_CP, FRAME_PCALL, FRAME_PCALLH. A
+  continuation frame takes one more slot below (`[cont | PC]`).
+- `vm_arm.dasc` ins_call: `str PC, [BASE, FRAME_PC]` is the only frame
+  store of a call. ins_callt then loads `LFUNC->pc` and dispatches the
+  callee's first word. BC_CALL: `ldrd CARG34, [BASE, RA]!`, a type check,
+  and `add BASE, BASE, #8`.
+- BC_FUNCF / BC_IFUNCF: hotcall, the stack limit check
+  (`cmp RA, L->maxstack`), missing parameters filled with nil
+  (`strd CARG34, [BASE, NARGS8:RC]`). The frame size comes from the
+  prototype; nothing about it is stored per frame.
+- BC_RET: `ldr PC, [BASE, FRAME_PC]`, one test of the type bits
+  (`ands CARG1, PC, #FRAME_TYPE`); the regular return reads the caller's
+  CALL word at PC-4 (`ldr INS, [PC, #-4]`) for the caller's RA (base
+  delta) and RB (wanted results), copies the results down with `ldrd`/
+  `strd`, fills missing ones with nil, restores BASE and KBASE from the
+  caller's function, and dispatches. Vararg frames relocate BASE by the
+  delta (BC_RETV2_Z); every other type goes to vm_return.
+- MULTRES is VM-wide (SAVE_MULTRES), not per frame.
+- `lj_gc.c` gc_traverse_frames marks each frame's function from the frame
+  slot while walking the links, and scans slots up to the frame size.
+
+## Target representation
+
+Slot (step 4): 8 bytes, `{u32 payload; u32 tagWord}`, little-endian, tag in
+the low byte of the high word, the same split as LuaJIT's 32-bit TValue
+(`{gcr/i, it}`). One plane: `ValueSpan` holds one `Slot*` and a size.
+Stack records stay in guest RAM (heap-in-RAM contract); only their layout
+changes. `THREAD_STACK_SLOT_BYTES` 5 -> 8.
+
+Frame (2c-2): the slot below base is the link slot:
+`lo = closure address`, `hi = link word`.
+
+| link type (low bits) | meaning | link word |
+|---|---|---|
+| Lua | ordinary Lua-to-Lua call | return PC (guest, 4-aligned) |
+| C | entered by the host or a builtin (completion, run root) | delta to the previous frame |
+| Cont | implicit result: metamethod, operator, concat, predicate | delta; one more slot below holds the receiver |
+| Varg | vararg frame relocated above its varargs | delta to the real frame |
+| PCall | protected target | delta; the protected record index |
+
+Derived, never stored (the per-field table in the parent plan, "Step 2c
+design"):
+
+- Function: from the closure's prototype.
+- CallSite: link PC - 4.
+- StackBase: base itself.
+- StackCapacity: the prototype's frame size. Grown windows use a thread
+  maxstack check, as in IFUNCF.
+- ReturnBase/ReturnCount: RA/C of the caller's CALL word at PC - 4.
+- Varargs: the Varg delta.
+- Protected: the frame type plus the protected record.
+- Top: MULTRES, one CPU/thread member.
+- Flags: the type bits.
+
+Host frame nodes (`CallFrame` previous/next, `nativeControl`, the bound
+frame-control storage, `FrameEntryControl`, `FrameField`) are removed. A
+frame is identified by its base; walking is `base -> link -> previous
+base`, as LuaJIT's frame_prev. Depth-based contracts become base-based:
+
+- `runUntilDepth`'s target becomes the root frame's C-type link (a return
+  through it ends the run, as vm_return);
+- the HALT latch compares bases;
+- the thread record keeps base and top instead of FrameDepth and
+  StackTop.
+
+## Owners that change in the same change
+
+C++ (`machine/cpp/machine/cpu/`):
+
+- `value_slots.h`;
+- `call_state.{h,cpp}`;
+- `thread.{h,cpp}`, `thread_record.{h,cpp}`;
+- `cpu.cpp`, `cpu_calls.inl`, `cpu_dispatch.inl`, `cpu_table.cpp`,
+  `cpu_concat.cpp`, `cpu_memory.inl`;
+- `gc_heap.cpp`, `lua_heap.cpp`, `upvalue.cpp`;
+- JIT runtime: `jit/runtime/{dispatch,return,closure_call,execution}.cpp`,
+  `jit/runtime/block.h`, `jit/exit_contract.h`, `jit/trace_recording.cpp`;
+- sljit: `jit/sljit/{context,lowering,gate,fixed_call_gate,return_gate}.cpp`
+  (plane offsets and frame fields).
+
+TS (`machine/ts/machine/cpu/`):
+
+- `value_slots.ts`, `call_state.ts`;
+- `thread.ts`, `thread_record.ts`;
+- `cpu.ts`;
+- `gc_heap.ts`, `lua_heap.ts`;
+- `compiled_block_context.ts`, `compiled_region.ts`.
+
+Consumers to check:
+
+- debugger and IDE frame walks;
+- save state (frozen codec: capture at a safe boundary, best effort);
+- tests of the old frame record and of depth-based runs, to be rewritten.
+
+## BMSX departures to verify before coding
+
+1. Execution domain per frame: resolved, no bank bits needed. Flags
+   carries the bank today, but a frame's domain is its closure's
+   (`ClosureRecord` binding flags, read by `resolveClosureActivation`),
+   and the link slot holds the closure. A return switches the image only
+   when the caller closure's domain differs from the active one, which is
+   cold. The only writer that sets a frame's function and domain
+   separately is Hot Resume relocation (`writeFrameExecution`, TS and
+   C++; Hot Resume is frozen). It also rewrites the closures' prototype
+   addresses, so on this layout it reduces to writing the frame's PC (the
+   callee's link word, or the thread's saved PC for the top frame).
+2. Implicit receivers (operator, concat, predicate, metamethod results)
+   need their receiving slot: a Cont frame with one extra slot, as
+   LuaJIT's continuation frames.
+3. Native (sljit) admitted frames and pending native calls
+   (`pendingNative*`, `nativeContinuationCell`) are host translation
+   state; they move to the native run state keyed by base, not to the
+   guest stack.
+4. Coroutines: each thread has its own stack record; resume and yield
+   transfer values between stacks. The link types must cover the
+   resumer path, which is today the missing caller plus `resumer()`.
+
+## Validation
+
+- Runner ARM counts per call+return (target: under 100, with the gap to
+  LuaJIT's ~45 explained instruction by instruction).
+- MOV/GETFIELD handler sizes in the production object.
+- Mini 30-tick burst A/B and the demo timelines.
+- x86 callgrind.
+- The C++ CPU test sets (interpreter-only and native blocks), the TS CPU
+  tests and the cart conformance runners.
