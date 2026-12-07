@@ -9,7 +9,8 @@ parser.add_argument('--mame',required=True,type=Path)
 parser.add_argument('--rom-dir',required=True,type=Path)
 parser.add_argument('--out',required=True,type=Path)
 parser.add_argument('--audio',action='store_true',help='observe both sound CPUs and the public stereo mix')
-parser.add_argument('--skip-credits',action='store_true')
+parser.add_argument('--skip-credits',nargs='?',type=int,const=400,metavar='FRAME',
+                    help='press the participating member action this many scanouts after the ending choice (default: 400)')
 parser.add_argument('--roulette-timeout',action='store_true')
 args=parser.parse_args()
 out=args.out.resolve()
@@ -34,7 +35,7 @@ lines+=['bpset 3c48,w@40f55c>0 && w@40f55c<=7,{do w@411f06=0;do w@410e68=1;do w@
 debug=out/'cup.debug'
 debug.write_text('\n'.join(lines)+'\n')
 env=os.environ.copy()
-env.update(IC94_CUP_OUT=str(out),IC94_STOP=str(int(not args.roulette_timeout)),IC94_SKIP=str(int(args.skip_credits)))
+env.update(IC94_CUP_OUT=str(out),IC94_STOP=str(int(not args.roulette_timeout)),IC94_SKIP=str(args.skip_credits if args.skip_credits is not None else -1))
 if args.audio:
     env.update(IC94_OUT=str(out),IC94_FIELD_SWITCHES=str(tools/'capture_cup.lua'))
 with (out/'mame.log').open('w') as stream:

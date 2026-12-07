@@ -6,6 +6,7 @@ local fields={coin=port[':EEPROMIN']:field(16),start=port[':IN.0']:field(0x1000)
 local events={{1050,'coin',1},{1054,'coin',0},{1300,'start',1},{1310,'start',0},{1600,'start',1},{1610,'start',0},
  {1800,'a',1},{1810,'a',0},{2100,'a',1},{2110,'a',0},{2400,'a',1},{2410,'a',0}}
 local e=1;local seen={};local off,ending,over=0,nil,nil
+local skip=tonumber(os.getenv('IC94_SKIP'))
 local out=os.getenv('IC94_CUP_OUT')
 local report=assert(io.open(out..'/frames.csv','w'));report:write('frame,tick,round,home,away,scene\n')
 local function capture(f,round,label)
@@ -34,7 +35,7 @@ _G.cup_capture=emu.add_machine_frame_notifier(function()
   if not ending and variant>=1 and variant<=3 then ending=f end
   if ending then
    if f-ending==340 then capture(f,round,'staff') end
-   if os.getenv('IC94_SKIP')=='1' and f-ending==400 then off=f+3;fields.a:set_value(1) end
+   if f-ending==skip then off=f+3;fields.a:set_value(1) end
   end
  elseif ending and not over then over=f end
  if f==off then fields.a:set_value(0) end

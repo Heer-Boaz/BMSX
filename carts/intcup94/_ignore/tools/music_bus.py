@@ -60,7 +60,7 @@ class ScoreRun:
         return groups,masters
 
 
-def score_runs(folder,s):
+def score_runs(folder,s,*,natural_release=False):
     _,key,role=s.attacks[0]
     source=None;commands=None
     with (folder/'commands.csv').open() as file:
@@ -72,6 +72,7 @@ def score_runs(folder,s):
             if commands is None:
                 if r['cmd']==1 and r['source']==source:commands=[r]
             elif r['cmd']==2 and r['slot']==0:
+                assert not natural_release, 'unexpected hard stop of a one-shot'
                 end=r['output_frames']
                 for slot in range(1,s.voices):
                     stop=next(rows)
@@ -79,4 +80,9 @@ def score_runs(folder,s):
                 yield ScoreRun(s,source,commands,end)
                 commands=None
             else:commands.append(r)
-    assert source is not None and commands is None,'missing or unfinished score'
+    if natural_release:
+        assert not s.period and commands is not None
+        run=ScoreRun(s,source,commands,(folder/'output.raw').stat().st_size//4)
+        assert run.count==len(s.attacks), 'one-shot did not finish'
+        yield run
+    else:assert source is not None and commands is None,'missing or unfinished score'

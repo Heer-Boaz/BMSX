@@ -18,6 +18,9 @@ bpset 1f932,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
 bpset 3ee6,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
 bpset 3dd4,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
 bpset 3b36,temp0,{printf "NEW %X %X %X %X\n",w@408114,w@40f55c,w@410e68,w@410e70;g}
+bpset 281c8,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 3ebc,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
+bpset 23e92,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
 bpset 3eb8,temp0,{printf "END %X %X %X %X\n",w@408114,pc,w@410e68,w@410e70;g}
 bpset 3c40,temp0,{printf "LIVE %X %X %X %X\n",w@408114,w@40f55c,w@411f06,w@40e85c;g}
 g
