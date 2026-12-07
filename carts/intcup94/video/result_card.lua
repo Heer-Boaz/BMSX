@@ -54,8 +54,10 @@ local draw<const> = function(batch,m)
 				local x<const>,y<const> = 321-panel.scroll//64,64*i
 				-- 20026 tests the row (bits 4/5 of 1dc80), not the
 				-- controller number. 1d3ba reverses the three PF cells.
-				local mirror<const> = i==2
-				art.draw(batch,0x1900+p.portrait,p.port==0 and 0 or 0x166-0x10f,x+(mirror and 64 or 16),y,256,256,mirror)
+				if panel.face_on then
+					local mirror<const> = i==2
+					art.draw(batch,0x1900+p.portrait,p.port==0 and 0 or 0x166-0x10f,x+(mirror and 64 or 16),y,256,256,mirror)
+				end
 				if panel.x>=0x1000 then -- 1fd98: thresholds in the task's 10.6 scroll
 					art.draw(batch,0x1a0e,0,x+64,y,256,256)
 					art.draw(batch,0x1a10+math.min(9,p.goals),0,x+112,y,256,256)

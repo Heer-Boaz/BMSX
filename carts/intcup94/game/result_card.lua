@@ -12,7 +12,7 @@ local begin<const> = function(f,m)
 		if pad.side>=0 then
 			local row<const> = #f.panels
 			local lost<const> = pad.side~=m.cup.side and m.score.goals[pad.side]<=m.score.goals[m.cup.side]
-			f.panels[row+1]={pad=pad,expression=lost and 5 or 3,x=-64-(row<<10),speed=0x400,last=0,scroll=0}
+			f.panels[row+1]={pad=pad,expression=lost and 5 or 3,x=-64-(row<<10),speed=0x400,scroll=0,face_on=true}
 		end
 	end
 end
@@ -29,7 +29,10 @@ local advance<const> = function(f)
 		local panel<const> = f.panels[i]
 		local t<const> = age-10*(i-1) -- 1fc6c delays the next task launch by ten vblanks
 		if t>=83 and t<=115 or t>=316 and t<=348 then
-			panel.scroll=panel.last;panel.last=panel.x
+			-- 1fe9a: the PF reads two submissions back; the sprite
+			-- list on the same scanout is itself one publication old.
+			-- Relative to that visible sprite the PF lags by one.
+			panel.scroll=panel.x
 			if t<=113 or t>=316 and t<=346 then
 				panel.x=panel.x+panel.speed;panel.speed=panel.speed+(t<=113 and -24 or 24)
 			end
@@ -37,7 +40,14 @@ local advance<const> = function(f)
 		if t==82 then
 			local p<const> = panel.pad
 			p.face=panel.expression;p.face_step=0;p.face_wait=1
-		elseif t>=83 and t<326 then portrait(panel.pad,panel.expression) end
+		end
+		if t>=82 and panel.face_on then
+			-- 1ff9e's PF face is published ahead of the visible sprite.
+			-- 1fe58 clears it on the first exiting tile column. D6 is
+			-- the scroll minus the 31 entry steps (31 * (1024 - 360)).
+			if t>=315 and panel.x+panel.speed>=31*(1024-360)+0x1000 then panel.face_on=false
+			else portrait(panel.pad,panel.expression) end
+		end
 	end
 	return age==349+10*(#f.panels-1) -- 1fc92 waits for every panel to finish
 end
