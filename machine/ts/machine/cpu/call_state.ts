@@ -26,8 +26,8 @@ export const enum ProtectedCallKind {
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
 // A frame's call site is not stored: the word before its caller's saved Pc, or that Pc itself for
 // an exception frame (C++ call_state.h; LuaJIT reads the CALL at PC-4).
-// A variadic activation's extras lie between VarargBase and its window: their count is the
-// distance (CallFrame.varargCount; C++ call_state.h).
+// A variadic activation's extras lie between VarargBase and the frame slot below its window:
+// their count is the distance (CallFrame.varargCount; C++ call_state.h).
 export const enum FrameField { Protected = 0, Flags = 4, Pc = 8, VarargBase = 12, ReturnBase = 16, ReturnCount = 20, EntryMultres = 24, Closure = 28, StackBase = 32, StackCapacity = 36 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 40;
@@ -133,7 +133,7 @@ export class CallFrame {
 		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
 	public get varargBase(): number { return this.readWindow(FrameField.VarargBase); }
-	public get varargCount(): number { return Math.max(this.stackBase - this.varargBase, 0); }
+	public get varargCount(): number { return Math.max(this.stackBase - 1 - this.varargBase, 0); }
 	/** The receiver of an activation that no CALL word entered (C++ CallFrame::setReceiver). */
 	public setReceiver(returnBase: number, returnCount: number): void {
 		const memory = this.controlMemory, offset = this.controlOffset;

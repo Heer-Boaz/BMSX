@@ -588,7 +588,8 @@ test('zero-maxStack calls produce true zero results and only requested padding i
 	const results: Value[] = [];
 	cpu.readCompletionValues(results);
 	assert.deepEqual(results.map(publishedValue), [valueNil()]);
-	cpu.rootThread.stackRegisters.setInteger(0, 91);
+	// Slot 0 becomes the entry's frame slot; register 0 is the slot above it.
+	cpu.rootThread.stackRegisters.setInteger(1, 91);
 	cpu.beginCompletionCallInExecutionDomain(-1, image.symbols.functionAddresses[2]);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91), 'scratch storage is not cleared at activation');
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);

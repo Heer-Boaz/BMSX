@@ -345,16 +345,17 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 	for (const completion of [false, true]) test(`failed call admission leaves no unallocated extent (${backend}, completion=${completion})`, () => {
 		const { cpu } = createTestSystemCpu(callImage(PSX_MACHINE_SPEC.ramBytes, 1), backend), thread = cpu.rootThread;
 		cpu.runUntilDepth(0, 1);
-		const caller = thread.currentFrame!;
+		const caller = thread.currentFrame!, base = caller.stackBase, top = base + 8;
 		if (completion) {
 			assert.throws(() => cpu.beginCompletionCall(caller.registers.getClosure(0)), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
-			assert.equal(thread.frameDepth, 1); assert.equal(thread.stackTop, 8);
+			assert.equal(thread.frameDepth, 1); assert.equal(thread.stackTop, top);
 			assert.equal(caller.next!.executionImage, null);
 		} else {
 			cpu.runUntilDepth(0, 2);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
-			assert.equal(thread.frameDepth, 2); assert.equal(thread.stackTop, 16); assert.equal(thread.currentFrame!.stackBase, 8);
+			// The fault handler's frame slot is reserved at the caller's top.
+			assert.equal(thread.frameDepth, 2); assert.equal(thread.stackTop, top + 9); assert.equal(thread.currentFrame!.stackBase, top + 1);
 		}
-		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, 0); assert.equal(caller.stackCapacity, 8);
+		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.stackCapacity, 8);
 	});
 }

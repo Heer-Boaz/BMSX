@@ -54,7 +54,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		writeAD(text, 5, Bc.MOV, 2, 0);
 		writeAD(text, 6, Bc.RET, 0, 3);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 5, maxStack: 128 },
+			// With its frame slot the root window fills the allocation exactly.
+			{ firstWord: 0, wordCount: 5, maxStack: 127 },
 			{ firstWord: 5, wordCount: 2, numParams: 2, maxStack: 8 },
 		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
@@ -71,7 +72,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(parent.registers.get(5), valueInteger(41), 'the argument and parameter are the same physical slot');
 		assert.equal(parent.registers.get(0), valueInteger(1));
 		const snapshot = cpu.captureRuntimeState();
-		assert.equal(cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.StackTop), 13, 'the thread header owns the shared stack extent');
+		assert.equal(cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.StackTop), child.stackBase + child.stackCapacity, 'the thread header owns the shared stack extent');
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
 		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -208,7 +209,8 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	if (backend === CpuExecutionBackend.JavaScript)
 		assert.ok(compiledEntryAt(thread.currentFrame!, fn.codeAddress),
 			'the private-stack regression exercises a warmed JavaScript entry');
-	const offset = thread.stackOffset(), slot = RAM_BASE + offset;
+	// Register 0 lies above the first frame's slot.
+	const offset = thread.stackOffset() + thread.currentFrame!.stackBase * 8, slot = RAM_BASE + offset;
 	assert.ok(slot >= memory.ramBusEnd());
 	for (const address of [slot, thread.address, RAM_BASE + thread.currentFrame!.controlOffset]) {
 		memory.clearBusFault();

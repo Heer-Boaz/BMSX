@@ -192,6 +192,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	if (placement.relocatesFormals) {
 		thread.stack.placeAdmitted(placement.stackBase, thread.stack, placement.argumentBase, copied, padded);
 		thread.stack.clearAdmitted(placement.argumentBase, copied);
+		thread.stack.setAdmitted(placement.frameSlot(), valueClosure(closure));
 	} else {
 		thread.stack.clearAdmitted(placement.stackBase + copied, padded);
 	}
@@ -250,8 +251,8 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested) noexcept {
 	auto& frame = *state->frame;
 	const bool pending = frame.pendingNativeCall != nullptr;
-	const int available = pending ? std::max(state->stackBase - frame.pendingNativeVarargBase, 0)
-		: std::max(frame.readAdmittedWindow(FrameField::StackBase) - frame.readAdmittedWindow(FrameField::VarargBase), 0);
+	const int available = pending ? frameVarargCount(state->stackBase, frame.pendingNativeVarargBase)
+		: frameVarargCount(frame.readAdmittedWindow(FrameField::StackBase), frame.readAdmittedWindow(FrameField::VarargBase));
 	const bool open = requested < 0;
 	const auto placement = ValuePlacement::fit(available, open ? available : requested);
 	const int count = placement.count();

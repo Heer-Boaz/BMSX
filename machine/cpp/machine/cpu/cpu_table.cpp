@@ -5,9 +5,11 @@
 namespace bmsx {
 
 // The common f(...) table call already has f immediately before its arguments.
-// Since frame placement takes the closure separately, it can borrow [f,args]
-// without shifting a single value. Detached calls and chained __call events
-// prepend their receivers once, in reverse order (Lua 5.5 tryfuncTM).
+// A builtin handler borrows [f,args] as they lie. A closure handler needs its
+// frame slot below its first argument, which is f itself: the arguments move
+// up by one and the handler takes the callee register (LuaJIT lj_meta_call).
+// Detached calls and chained __call events prepend their receivers once, in
+// reverse order (Lua 5.5 tryfuncTM).
 bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Value target, const CallValueSource& arguments,
 	int continuation, bool adjacent) {
 	auto roots = acquireLocalRoots();
@@ -39,7 +41,14 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	};
 	if (arguments.frame && !arguments.frame->thread->stack.containsRange(arguments.frame->stackBase() + arguments.base, arguments.count))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	if (adjacent && depth == 1) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
+	if (adjacent && depth == 1) {
+		if (!valueIsClosure(target)) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
+		// The moved arguments stay inside the caller's window: the collector
+		// scans the running frame to its capacity until the callee is entered.
+		ValueSpan& registers = ensureRegisterCapacity(frame, arguments.base + arguments.count, target);
+		registers.copyFrom(registers, arguments.base, arguments.base - 1, arguments.count + 1);
+		return invoke({&frame, nullptr, arguments.base, arguments.count + 1});
+	}
 	auto scratch = acquireBuiltinResultScratch();
 	auto& args = scratch.get();
 	args.ensureCapacity(depth + arguments.count);

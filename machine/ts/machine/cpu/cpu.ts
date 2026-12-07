@@ -551,8 +551,17 @@ export class CPU implements MappedPageInvalidator {
 			this.localRoots.push(target);
 			if (!detached && frame.stackBase + base + count > frame.thread.stackRegisters.capacity())
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			if (adjacent && depth === 1) { --base; ++count; }
-			else {
+			if (adjacent && depth === 1) {
+				// f(...) already has f before its arguments. A builtin handler borrows
+				// [f,args] as they lie. A closure handler needs its frame slot below
+				// its first argument, which is f itself: the arguments move up by one
+				// inside the caller's window (LuaJIT lj_meta_call).
+				if (tag === ValueTag.Closure) {
+					const registers = this.ensureRegisterCapacity(frame, base + count, target);
+					registers.copyRangeTo(registers, base, base - 1, count + 1);
+				} else --base;
+				++count;
+			} else {
 				scratch = this.acquireBuiltinResults();
 				const slots = scratch.slots;
 				slots.reserveCapacity(depth + count);
@@ -3202,10 +3211,15 @@ export class CPU implements MappedPageInvalidator {
 		const shared = fromFrame && args.thread === thread;
 		const first = fromFrame ? args.stackBase + argBase : argBase;
 		const count = fromSlots ? supplied : args.length;
-		const argumentBase = shared ? first : thread.stackTop;
+		// Every activation has a frame slot directly below its window: the callee
+		// register of a CALL, or one reserved at the old top when the arguments
+		// are detached or come from another thread. A variadic activation puts a
+		// second slot after the supplied arguments and its window above that
+		// (LuaJIT BC_IFUNCV, vm_arm.dasc).
+		const argumentBase = shared ? first : thread.stackTop + 1;
 		const vararg = (functionFlags & BLUA32_FUNCTION_VARARG) !== 0;
 		const extras = vararg ? Math.max(count - numParams, 0) : 0;
-		const stackBase = vararg ? argumentBase + count : argumentBase;
+		const stackBase = vararg ? argumentBase + count + 1 : argumentBase;
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		this.ensureStackCapacity(stackBase + capacity, valueClosure(closure), true, exception);
@@ -3228,6 +3242,8 @@ export class CPU implements MappedPageInvalidator {
 			frame.registers.clear(numParams - copied, copied);
 			for (let i = 0; i < extras; ++i) thread.stackRegisters.set(varargBase + i, args[numParams + i]);
 		}
+		thread.stackRegisters.set(argumentBase - 1, valueClosure(closure));
+		if (vararg) thread.stackRegisters.set(stackBase - 1, valueClosure(closure));
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
 		if (image !== this.activeExecutionImage) this.latchActiveExecutionImage(domain, image);

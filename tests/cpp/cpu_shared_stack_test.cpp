@@ -191,7 +191,8 @@ void privatePhysicalStack() {
 #endif
 	require(cpu.readNativeCompilationProfile().entriesPublished != 0u, "the private-stack regression exercises a warmed native entry");
 #endif
-	const u32 offset = thread->stackOffset(), slot = RAM_BASE + offset;
+	// Register 0 lies above the first frame's slot.
+	const u32 offset = thread->stackOffset() + static_cast<u32>(thread->currentFrame->stackBase()) * THREAD_STACK_SLOT_BYTES, slot = RAM_BASE + offset;
 	require(slot >= memory.ramBusEnd(), "the actual stack resides outside the public aperture");
 	for (const u32 address : {slot, thread->address, RAM_BASE + thread->currentFrame->controlOffset}) {
 		memory.clearBusFault();

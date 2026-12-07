@@ -443,3 +443,41 @@ register values are compared exactly across backends.
    slot written but not yet read; tests of slot positions rewritten.
 2. Readers of `Closure`, then of `Pc`, move to the slot; the fields go.
 3. TS in the same checkpoint as each C++ substep.
+
+## Progress: stage B2 step 1, placement (2026-12-07, C++ + TS)
+
+Every activation now has a frame slot below its window, holding the plain
+closure Value (no link yet, nothing reads it):
+
+- variadic window = argument base + supplied + 1 (`ArgumentPlacement`,
+  TS `pushFrame`); extras count = `stackBase - 1 - VarargBase`
+  (`frameVarargCount`), also in the native VARARG helper and its entry;
+- detached, exception and cross-thread entries reserve the slot at the old
+  top, so a thread's first frame has base 1;
+- `__call` on a table with a closure handler moves `[f, args]` up by one
+  inside the caller's window (grown first, so the collector's
+  running-frame extent covers them) and the handler takes the callee
+  register. A builtin handler still borrows `[f, args]` unmoved.
+
+Tests rewritten for the new positions: C++ `cpu_shared_stack_test.cpp`,
+`cpu_execution_parity.h`; TS `cpu_compiled_calls`, `cpu_frame_chain`,
+`cpu_shared_stack`, `value32`, `cpu_boundaries`.
+
+Checks run: the three C++ sets (105/96/113 pass); `test:machine` (only the
+known affine_visuals budget failure), `test:studio` (the three known actor
+failures), `test:table-iteration`, `test:coroutines`,
+`test:cartridge-conformance`, `test:runtime-replay`, `test:hot-resume`;
+`tsc -p machine/ts` and `-p ide`.
+
+### Why the slot stays a valid Value (rationale corrected)
+
+The reason is not the tag layout as such and not parity tests. A BLua32
+instruction may read any register of its window, and cart code is not
+produced by a trusted compiler: reading register A after a CALL is a legal
+instruction. LuaJIT's one-slot frame holds a non-value there and is safe
+only because its own compiler never reads it (LuaJIT bytecode is not
+verified). In BMSX such a read must yield a real Value, or a PC's low byte
+could pose as a table or string tag over a closure address and break heap
+privacy. The zero-result header restore follows from the same point:
+`valuesEqual` and table keys compare whole slots, so the function read
+back from register A must equal the function that was called.

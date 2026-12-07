@@ -2893,12 +2893,14 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
-	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop();
+	// A thread's first frame has no callee register: it reserves its frame slot.
+	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop() + 1;
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
+	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
@@ -2916,6 +2918,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 			m_activeThread->stack.clear(placement.argumentBase, copied);
 		else
 			m_activeThread->stack.copyFrom(caller.thread->stack, placement.varargBase, callerArgBase + placement.top(), placement.varargCount);
+		m_activeThread->stack.set(placement.frameSlot(), valueClosure(closure));
 	}
 	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
@@ -2927,7 +2930,9 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	const auto [image, code] = resolveClosureActivation(closure);
 	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
-	const int argumentBase = m_activeThread->stackTop();
+	// Detached arguments have no callee register: the frame slot is reserved
+	// at the old top.
+	const int argumentBase = m_activeThread->stackTop() + 1;
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
@@ -2940,6 +2945,8 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 		placement.varargBase,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
+	m_activeThread->stack.set(placement.argumentBase - 1, valueClosure(closure));
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), valueClosure(closure));
 	frame->setReceiver(result);
 	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;

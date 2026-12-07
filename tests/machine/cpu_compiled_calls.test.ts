@@ -128,19 +128,21 @@ test('CALL shares supplied argument slots without clearing them', () => {
 		'the caller and callee are both generated before exercising retained storage');
 	for (const { cpu } of machines) {
 		const thread = cpu.rootThread;
+		const top = thread.frameAtDepth(0).stackBase + 8;
 		assert.equal(thread.frameAtDepth(0).stackCapacity, 8);
-		assert.equal(thread.stackTop, 8);
+		assert.equal(thread.stackTop, top);
 		assert.ok(thread.stackRegisters.capacity() >= 16, 'the argument address lies inside retained allocation, not outside its backing');
-		// CALL R7,B=2 reads one argument from absolute slot 8, which is also
-		// the next callee window. No frame expansion or active-slot write occurs.
-		thread.stackRegisters.setInteger(8, 63);
+		// CALL R7,B=2 reads one argument from the slot above the caller's
+		// window, which is also the next callee window. No frame expansion or
+		// active-slot write occurs.
+		thread.stackRegisters.setInteger(top, 63);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 3);
 	for (const { cpu } of machines) {
 		assert.equal(cpu.getFrameDepth(), 2);
 		assert.equal(cpu.rootThread.currentFrame!.pc, calleeEntry);
-		assert.equal(cpu.rootThread.currentFrame!.stackBase, 8);
+		assert.equal(cpu.rootThread.currentFrame!.stackBase, cpu.rootThread.frameAtDepth(0).stackBase + 8);
 		assert.equal(cpu.rootThread.currentFrame!.registers.get(0), valueInteger(63),
 			'activation keeps the supplied argument in its original slot');
 	}
@@ -194,10 +196,10 @@ for (const { numParams, maxStack, argCount } of [
 				const closure = caller.registers.getClosure(0);
 				const closureValue = caller.registers.get(0);
 				const args: Value[] = [valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueString(cpu.stringPool.intern('call-initialization')), valueBool(false), valueBool(true), closureValue].slice(0, argCount);
-				assert.equal(thread.stackTop, 8);
+				assert.equal(thread.stackTop, caller.stackBase + 8);
 				assert.equal(caller.stackCapacity, 8);
 				assert.ok(thread.stackRegisters.capacity() >= 32);
-				for (let index = 8; index < 32; ++index) thread.stackRegisters.set(index, closureValue);
+				for (let index = thread.stackTop; index < 32; ++index) thread.stackRegisters.set(index, closureValue);
 				if (completion) cpu.beginCompletionCall(closure, args);
 				else {
 					for (let index = 0; index < args.length; ++index) caller.registers.set(index + 1, args[index]);
@@ -211,7 +213,9 @@ for (const { numParams, maxStack, argCount } of [
 				const caller = thread.frameAtDepth(0);
 				const callee = thread.currentFrame!;
 				const capacity = Math.max(maxStack, numParams, 1);
-				const base = completion ? 8 : 1;
+				// A host entry reserves its frame slot at the old top; a CALL's
+				// frame slot is its callee register.
+				const base = caller.stackBase + (completion ? 9 : 1);
 				assert.equal(cpu.getFrameDepth(), 2);
 				assert.equal(callee.pc, calleeEntry);
 				assert.equal(callee.stackBase, base);
@@ -258,28 +262,32 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		'the caller and callee are generated before the vararg alias probe');
 	for (const { cpu } of machines) {
 		const thread = cpu.rootThread;
+		const top = thread.frameAtDepth(0).stackBase + 8;
 		assert.equal(thread.frameAtDepth(0).stackCapacity, 8);
-		assert.equal(thread.stackTop, 8);
+		assert.equal(thread.stackTop, top);
 		assert.ok(thread.stackRegisters.capacity() >= 16);
-		thread.stackRegisters.setInteger(8, 71);
-		thread.stackRegisters.setInteger(9, 72);
-		thread.stackRegisters.setInteger(10, 73);
+		thread.stackRegisters.setInteger(top, 71);
+		thread.stackRegisters.setInteger(top + 1, 72);
+		thread.stackRegisters.setInteger(top + 2, 73);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 3);
 	for (const { cpu } of machines) {
 		const thread = cpu.rootThread;
 		const callee = thread.currentFrame!;
-		assert.equal(callee.stackBase, 11);
+		const first = thread.frameAtDepth(0).stackBase + 8;
+		// Three supplied arguments, the variadic frame slot, then the window.
+		assert.equal(callee.stackBase, first + 4);
 		assert.equal(callee.stackCapacity, 4);
 		assert.equal(callee.registers.get(0), valueInteger(71));
-		assert.equal(callee.varargBase, 9);
+		assert.equal(callee.varargBase, first + 1);
 		assert.equal(callee.varargCount, 2);
-		assert.equal(thread.stackRegisters.getTag(8), ValueTag.Nil, 'moved fixed parameters do not retain duplicate roots');
-		assert.equal(thread.stackRegisters.get(9), valueInteger(72));
-		assert.equal(thread.stackRegisters.get(10), valueInteger(73));
+		assert.equal(thread.stackRegisters.getTag(first), ValueTag.Nil, 'moved fixed parameters do not retain duplicate roots');
+		assert.equal(thread.stackRegisters.get(first + 1), valueInteger(72));
+		assert.equal(thread.stackRegisters.get(first + 2), valueInteger(73));
+		assert.equal(thread.stackRegisters.get(first + 3), thread.frameAtDepth(0).registers.get(7), 'the slot below a variadic window names its function');
 		callee.registers.setInteger(0, 99);
-		assert.equal(thread.stackRegisters.get(10), valueInteger(73), 'working parameter writes cannot alter saved extras');
+		assert.equal(thread.stackRegisters.get(first + 2), valueInteger(73), 'working parameter writes cannot alter saved extras');
 	}
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 100, 1);

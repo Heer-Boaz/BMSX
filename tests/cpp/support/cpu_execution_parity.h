@@ -214,10 +214,10 @@ private:
 			const u32 capacity = word(a, af, FrameField::StackCapacity);
 			if (capacity != word(b, bf, FrameField::StackCapacity)
 				|| !slots(x.slots(a).subspan(abase, capacity), y.slots(b).subspan(bbase, capacity), capacity)) return false;
-			// Extras lie between VarargBase and the window (CallFrame::varargCount).
+			// Extras lie between VarargBase and the frame slot (frameVarargCount).
 			const u32 avararg = word(a, af, FrameField::VarargBase), bvararg = word(b, bf, FrameField::VarargBase);
-			const u32 extras = abase > avararg ? abase - avararg : 0u;
-			if (extras != (bbase > bvararg ? bbase - bvararg : 0u)
+			const u32 extras = static_cast<u32>(frameVarargCount(static_cast<i32>(abase), static_cast<i32>(avararg)));
+			if (extras != static_cast<u32>(frameVarargCount(static_cast<i32>(bbase), static_cast<i32>(bvararg)))
 				|| !slots(x.slots(a).subspan(avararg, extras), y.slots(b).subspan(bvararg, extras), extras)) return false;
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
