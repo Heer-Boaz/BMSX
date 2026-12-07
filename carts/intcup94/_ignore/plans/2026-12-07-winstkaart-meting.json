@@ -1,0 +1,922 @@
+{
+  "basis": {
+    "measured": "2026-12-07; commits identify these tests only",
+    "cart": "bdef62a90a577bd779976adf5f3322ea2e839dbd",
+    "checks": "ba888f974e07118a676f214ad2df99643d4c2cb6",
+    "master": "55ecf80f63dda0c51c470bc2915dbd03fcf4b947"
+  },
+  "source": {
+    "game": "World 2.2O, MAME 0.285",
+    "maincpu": {
+      "bytes": 524288,
+      "sha256": "8402eccf75b7596be9e1e9bd267fb955db8bb5cac569a352b864ad8e9d7ea97f"
+    },
+    "score": "C20F8A",
+    "settings": "C2DDBE",
+    "descriptor": "7FE71: 00 05 67",
+    "patch_keys": {
+      "52": 101,
+      "41": 37,
+      "18": 111,
+      "3b": 22,
+      "29": 12,
+      "1d": 5
+    },
+    "bpm": 202,
+    "PPQ": 96,
+    "conductor_pulses": 3072
+  },
+  "bank": {
+    "period": 419168,
+    "carry": 6144,
+    "den": 19392,
+    "prefix": 768,
+    "rate": 29761,
+    "voices": 14,
+    "articulations": 106,
+    "attacks": 288,
+    "fade_points": 55,
+    "last_fade_point": [
+      69545,
+      0
+    ],
+    "mapped_sizes": {
+      "ic_round_clear_music": 2064,
+      "ic_round_clear_keys": 1910438
+    },
+    "keys_metadata_bytes": 11,
+    "offline_wav": {
+      "bytes": 7364324,
+      "sha256": "4810807d90791f0207df677a49f848ef00dfa00101e066c5b8d7f331c36b2614"
+    }
+  },
+  "assets": {
+    "files": 108,
+    "sorted_sha256sum_list": "d6f2e6f06b527b18b94a83d8c70a83b0961d3a23b2c4bd322cc8a1c043855917"
+  },
+  "artifacts": {
+    "intcup94.rom": {
+      "bytes": 26232228,
+      "sha256": "5388be763e4e5941d1ec577834d767f5aa4878881503796b2d40d639d8953f15"
+    },
+    "intcup94.debug.rom": {
+      "bytes": 29512018,
+      "sha256": "4ff57713051234993e4c88200ebd5bdafbe13968384de5493dac05d83420f4d1"
+    },
+    "libretro_bmsx.so": {
+      "bytes": 5108184,
+      "sha256": "5a2ef0d7fa193b862c8798e0d532394ee089eae5bf64c5470d16b17b28c02586"
+    },
+    "bmsx_libretro_host.wsl": {
+      "bytes": 795168,
+      "sha256": "c979dd4e7bf13680fdad8b718bdf6162342f767fc0ebecc7d5bcaf608e267e5d"
+    }
+  },
+  "validation": {
+    "guest_suites": 36,
+    "guest_tests": 128,
+    "identical_with_null_music": {
+      "cup": 25,
+      "versus": 23
+    },
+    "solo_result_pixels": 71680,
+    "guest_roulette_and_champion_pixels": [
+      71680,
+      71680
+    ],
+    "current_release_pk_right": {
+      "attacks": 1900,
+      "full_loops": 2,
+      "seconds": 61.534,
+      "max_issue_error_ms": 0.239,
+      "fade_publications": 51,
+      "kicks": 6,
+      "net": 3,
+      "saves": 0
+    },
+    "timing_software_wsl_x86_64": {
+      "cup": [
+        "retro_run count=450 avg_ms=0.713 p95_ms=1 p99_ms=1 max_ms=1.272 buckets_ms=0:423,1:27",
+        "over_period=0 paced_runs=0 missed_deadlines=0",
+        "presented=450 dropped=0 warmup_frames=80900"
+      ],
+      "versus": [
+        "retro_run count=1000 avg_ms=0.693 p95_ms=0 p99_ms=1 max_ms=2.174 buckets_ms=0:972,1:27,2:1",
+        "over_period=0 paced_runs=0 missed_deadlines=0",
+        "presented=1000 dropped=0 warmup_frames=13045"
+      ]
+    }
+  },
+  "original": {
+    "cup": [
+      {
+        "entry": 2756,
+        "start": 2832,
+        "effects": [
+          3208,
+          3302
+        ],
+        "fade": 3362,
+        "stop": 3425,
+        "final": false
+      },
+      {
+        "entry": 3890,
+        "start": 3966,
+        "effects": [
+          4345,
+          4406
+        ],
+        "fade": 4466,
+        "stop": 4529,
+        "final": false
+      },
+      {
+        "entry": 4994,
+        "start": 5070,
+        "effects": [
+          5452,
+          5530
+        ],
+        "fade": 5590,
+        "stop": 5653,
+        "final": false
+      },
+      {
+        "entry": 6118,
+        "start": 6194,
+        "effects": [
+          6579,
+          6672
+        ],
+        "fade": 6732,
+        "stop": 6795,
+        "final": false
+      },
+      {
+        "entry": 7260,
+        "start": 7336,
+        "effects": [
+          7724,
+          7802
+        ],
+        "fade": 7862,
+        "stop": 7925,
+        "final": false
+      },
+      {
+        "entry": 8390,
+        "start": 8466,
+        "effects": [
+          8857,
+          8902
+        ],
+        "fade": 8962,
+        "stop": 9025,
+        "final": false
+      },
+      {
+        "entry": 9490,
+        "start": 9566,
+        "effects": [
+          9967
+        ],
+        "fade": 10087,
+        "stop": 10177,
+        "final": true
+      }
+    ],
+    "timeout": [
+      {
+        "entry": 2756,
+        "start": 2832,
+        "effects": [
+          3845,
+          3938
+        ],
+        "fade": 3998,
+        "stop": 4061,
+        "final": false
+      },
+      {
+        "entry": 4526,
+        "start": 4602,
+        "effects": [
+          5615,
+          5676
+        ],
+        "fade": 5736,
+        "stop": 5799,
+        "final": false
+      },
+      {
+        "entry": 6264,
+        "start": 6340,
+        "effects": [
+          7353,
+          7430
+        ],
+        "fade": 7490,
+        "stop": 7553,
+        "final": false
+      },
+      {
+        "entry": 8018,
+        "start": 8094,
+        "effects": [
+          9107,
+          9200
+        ],
+        "fade": 9260,
+        "stop": 9323,
+        "final": false
+      },
+      {
+        "entry": 9788,
+        "start": 9864,
+        "effects": [
+          10877,
+          10954
+        ],
+        "fade": 11014,
+        "stop": 11077,
+        "final": false
+      },
+      {
+        "entry": 11542,
+        "start": 11618,
+        "effects": [
+          12631,
+          12676
+        ],
+        "fade": 12736,
+        "stop": 12799,
+        "final": false
+      },
+      {
+        "entry": 13264,
+        "start": 13340,
+        "effects": [
+          13741
+        ],
+        "fade": 13861,
+        "stop": 13951,
+        "final": true
+      }
+    ],
+    "p2": [
+      {
+        "entry": 7444,
+        "start": 7520,
+        "effects": [
+          8543,
+          8588
+        ],
+        "fade": 8648,
+        "stop": 8711,
+        "final": false
+      }
+    ],
+    "natural": {
+      "staff": 10399,
+      "fade": [
+        15379
+      ],
+      "stop": 15986,
+      "game_over": 16012
+    },
+    "skipped": {
+      "staff": 14173,
+      "fade": [],
+      "stop": 14418,
+      "game_over": 14444
+    }
+  },
+  "isolated_downbeats_ms": [
+    0.0,
+    15.345,
+    31.425,
+    46.226,
+    61.308,
+    71.287
+  ],
+  "native": [
+    {
+      "final": false,
+      "attacks": 280,
+      "full_loops": 0,
+      "seconds": 9.083,
+      "max_issue_error_ms": 0.091,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2582,
+      "first_pcm_after_command_ms": 37.996,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.3999,
+          0.4813,
+          0.9878
+        ],
+        "2a": [
+          0.6154,
+          0.4367,
+          0.6636
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8876,
+            0.8837
+          ],
+          "mixed": [
+            0.8876,
+            0.8837
+          ],
+          "shifted": [
+            0.2333,
+            0.2182
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9195,
+            0.9185
+          ],
+          "mixed": [
+            0.9101,
+            0.9099
+          ],
+          "shifted": [
+            0.2232,
+            0.1667
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        145.53,
+        17.38,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 275,
+      "full_loops": 0,
+      "seconds": 9.043,
+      "max_issue_error_ms": 0.063,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2599,
+      "first_pcm_after_command_ms": 37.975,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.3906,
+          0.5009,
+          0.9831
+        ],
+        "2a": [
+          0.499,
+          0.4539,
+          0.66
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8871,
+            0.8836
+          ],
+          "mixed": [
+            0.8871,
+            0.8836
+          ],
+          "shifted": [
+            0.2344,
+            0.2186
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9195,
+            0.9185
+          ],
+          "mixed": [
+            0.9057,
+            0.9059
+          ],
+          "shifted": [
+            0.2231,
+            0.1665
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        145.38,
+        16.49,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 287,
+      "full_loops": 0,
+      "seconds": 9.304,
+      "max_issue_error_ms": 0.08,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2605,
+      "first_pcm_after_command_ms": 37.996,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.4345,
+          0.5004,
+          0.9789
+        ],
+        "2a": [
+          0.5866,
+          0.5234,
+          0.6635
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8878,
+            0.8847
+          ],
+          "mixed": [
+            0.8878,
+            0.8847
+          ],
+          "shifted": [
+            0.2333,
+            0.2178
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9196,
+            0.9186
+          ],
+          "mixed": [
+            0.9057,
+            0.9058
+          ],
+          "shifted": [
+            0.2223,
+            0.1661
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        114.03,
+        20.31,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 297,
+      "full_loops": 1,
+      "seconds": 9.586,
+      "max_issue_error_ms": 0.139,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2585,
+      "first_pcm_after_command_ms": 38.022,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.4895,
+          0.5047,
+          0.9882
+        ],
+        "2a": [
+          0.6084,
+          0.5013,
+          0.6634
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8877,
+            0.8842
+          ],
+          "mixed": [
+            0.8877,
+            0.8842
+          ],
+          "shifted": [
+            0.232,
+            0.2174
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9195,
+            0.9186
+          ],
+          "mixed": [
+            0.9056,
+            0.9058
+          ],
+          "shifted": [
+            0.2225,
+            0.1659
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        157.08,
+        8.42,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 301,
+      "full_loops": 1,
+      "seconds": 9.847,
+      "max_issue_error_ms": 0.137,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.265,
+      "first_pcm_after_command_ms": 38.063,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.5046,
+          0.5076,
+          0.9939
+        ],
+        "2a": [
+          0.5968,
+          0.552,
+          0.6634
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8869,
+            0.8838
+          ],
+          "mixed": [
+            0.8869,
+            0.8838
+          ],
+          "shifted": [
+            0.2344,
+            0.2185
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9196,
+            0.9185
+          ],
+          "mixed": [
+            0.9057,
+            0.9058
+          ],
+          "shifted": [
+            0.2226,
+            0.1666
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        104.67,
+        20.52,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 297,
+      "full_loops": 1,
+      "seconds": 9.626,
+      "max_issue_error_ms": 0.143,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2667,
+      "first_pcm_after_command_ms": 38.059,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.4664,
+          0.5316,
+          0.9952
+        ],
+        "2a": [
+          0.5117,
+          0.4818,
+          0.6563
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8874,
+            0.8841
+          ],
+          "mixed": [
+            0.8874,
+            0.8841
+          ],
+          "shifted": [
+            0.2326,
+            0.2181
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9196,
+            0.9186
+          ],
+          "mixed": [
+            0.9196,
+            0.9186
+          ],
+          "shifted": [
+            0.2221,
+            0.1657
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        152.94,
+        20.73,
+        0.0
+      ]
+    },
+    {
+      "final": true,
+      "attacks": 317,
+      "full_loops": 1,
+      "seconds": 10.37,
+      "max_issue_error_ms": 0.145,
+      "fade_writes_per_slot": 49,
+      "opening_waveform": 0.263,
+      "first_pcm_after_command_ms": 38.038,
+      "fx_world_bmsx_control": {
+        "49": [
+          0.9237,
+          0.9228,
+          0.9998
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8878,
+            0.8841
+          ],
+          "mixed": [
+            0.8878,
+            0.8841
+          ],
+          "shifted": [
+            0.2328,
+            0.2177
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9196,
+            0.9185
+          ],
+          "mixed": [
+            0.9196,
+            0.9185
+          ],
+          "shifted": [
+            0.222,
+            0.1665
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        108.64,
+        1.71,
+        0.0
+      ]
+    },
+    {
+      "final": false,
+      "attacks": 643,
+      "full_loops": 2,
+      "seconds": 21.02,
+      "max_issue_error_ms": 0.143,
+      "fade_writes_per_slot": 41,
+      "opening_waveform": 0.2664,
+      "first_pcm_after_command_ms": 38.059,
+      "fx_world_bmsx_control": {
+        "5f": [
+          0.7583,
+          0.7194,
+          0.9941
+        ],
+        "2a": [
+          0.5123,
+          0.4464,
+          0.6501
+        ]
+      },
+      "windows": [
+        {
+          "seconds": [
+            0.25,
+            3.25
+          ],
+          "stereo": [
+            0.8871,
+            0.8832
+          ],
+          "mixed": [
+            0.8871,
+            0.8832
+          ],
+          "shifted": [
+            0.2343,
+            0.2186
+          ]
+        },
+        {
+          "seconds": [
+            3.25,
+            6.25
+          ],
+          "stereo": [
+            0.9196,
+            0.9185
+          ],
+          "mixed": [
+            0.9196,
+            0.9185
+          ],
+          "shifted": [
+            0.2225,
+            0.1658
+          ]
+        },
+        {
+          "seconds": [
+            9.5,
+            12.5
+          ],
+          "stereo": [
+            0.7972,
+            0.7909
+          ],
+          "mixed": [
+            0.7972,
+            0.7909
+          ],
+          "shifted": [
+            0.2091,
+            0.1944
+          ]
+        },
+        {
+          "seconds": [
+            15,
+            18
+          ],
+          "stereo": [
+            0.6184,
+            0.6356
+          ],
+          "mixed": [
+            0.5776,
+            0.6019
+          ],
+          "shifted": [
+            0.1751,
+            0.1324
+          ]
+        }
+      ],
+      "rms_before_fade_stop_after": [
+        159.35,
+        26.27,
+        0.0
+      ]
+    }
+  ],
+  "identical_result_pictures": [
+    [
+      95,
+      13045
+    ],
+    [
+      97,
+      13046
+    ],
+    [
+      98,
+      13047
+    ],
+    [
+      99,
+      13048
+    ],
+    [
+      100,
+      13049
+    ],
+    [
+      109,
+      13056
+    ],
+    [
+      110,
+      13057
+    ],
+    [
+      111,
+      13058
+    ],
+    [
+      112,
+      13059
+    ],
+    [
+      113,
+      13060
+    ],
+    [
+      164,
+      13103
+    ],
+    [
+      334,
+      13246
+    ],
+    [
+      335,
+      13247
+    ],
+    [
+      336,
+      13248
+    ],
+    [
+      337,
+      13249
+    ],
+    [
+      338,
+      13250
+    ]
+  ]
+}

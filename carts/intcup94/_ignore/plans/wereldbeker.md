@@ -1,5 +1,7 @@
 # Wereldbeker – zeven speelbare velden (World 2.2O)
 
+**Latere verificatie:** [beide persoonlijke uitslagen, winstmuziek en de overgang naar de aftiteling](winstkaart.md).
+
 **Nieuwe startsituatie:** voor de huidige selectie vóór de eerste aftrap, actuele eenmuntreplay en land-/beeldcontroles, zie [landkeuze](landkeuze.md). De onderstaande opname en open punten horen bij de toen onderzochte versie.
 
 

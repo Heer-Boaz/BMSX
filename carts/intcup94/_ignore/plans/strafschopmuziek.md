@@ -41,3 +41,5 @@ De **hele veldmix is niet bitgelijk**. Zonder geluiden af te trekken en met alle
 4. Maak met `npm run test:exec -- tsx "$S/music_gain_control.ts" dist/intcup94.rom "$W/quiet.rom" penalty` een **nieuwe privémeetkopie**; speel dezelfde toetsen af naar `$W/<naam>-quiet/output.raw`. Daarna: `npm run test:exec -- "$PY" "$S/compare_penalty_music.py" "$W" "$GENERATED" "$route"`. De eerder bestaande selectie-, kaarten- en doelmuziek zijn ook met hun eigen huidige native vergelijkers getest.
 
 **Volgende muziekingang:** de winstkaart en volgende landkeuze. Na de gemeten P2-winst start `1f9c8` commando **55** (*HAT!ROUND CLEAR*, EN 05, score `c20f8a`); bij de volgende tegenstander stopt `203b8` het. De finale heeft een andere stop bij `200f6`. Onderzoek beide routes en het vervolg naar de aftiteling afzonderlijk. Dit nummer en de overige eindmuziek zijn niet alsnog door de PK-meting gedekt.
+
+**Vervolg uitgevoerd:** zie [winstkaart, P2-uitslag en overgang naar de aftiteling](winstkaart.md) voor de twee uitgangen van 55 en de afzonderlijke ingang van 7B.
