@@ -334,6 +334,18 @@ public:
 	u32 lastPc = 0;
 
 private:
+	// Scalar-loop branch tracking for an exact lastPc (cpu.cpp rule 2): the
+	// first prepared word of the current straight-line run, and the word that
+	// jumped to it (null: the run started at a published frame PC, so lastPc
+	// is its predecessor). Members, not loop locals: written only by taken
+	// transfers, read only when publishing, so they must not hold registers
+	// that the per-instruction state (ip, word, op) needs.
+	const u32* m_runStart = nullptr;
+	const u32* m_runSource = nullptr;
+	// The depth the current run returns at. Read only at loop entry and frame
+	// rebinds; a member for the same register reason (runs do not nest).
+	int m_runTargetDepth = 0;
+
 	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;

@@ -126,30 +126,40 @@ core with JIT + compiler worker), three runs:
 
 The interpreter steps cut the fixtures' ARM instructions by about a third
 (actor_update_calls 23.14 M -> 15.76 M) but leave the burst within run
-spread. Mini cycle sampler (LD_PRELOAD, 300k-cycle period, profiling core
-with perf map), Pietious host frames 51-74, 793 samples:
+spread. Two reasons, both found afterwards:
 
-- frame 51 alone is 212 samples: cart image activation. 22,305 string
-  constants each resolved through the full intern lookup (x86 callgrind:
-  14.9 M Ir for the activation, 450 Ir per constant; resolveImageRecord
-  67%, lookupRom 31%). The own-directory walk now stops at the record
-  itself (C++ and TS): 14.9 M -> 13.0 M Ir. What remains is per-record
-  ROM view binding/validation in lookupRom and the RAM + system-ROM miss
-  probes.
-- frames 52-74 (25 samples each): interpreter 43% (runLoop 25%, of which
-  about a fifth is the loop head re-entered after every publish: grant
-  admission, interrupt test, fetch, window recording; ordinary handlers
-  about 12% of the frame), table 16%, libc 8% (GPU pass), JIT code 7%,
-  allocation 6%, GC 5%, JIT gates/exits 4%, first-execution preparation
-  (refreshWord, decode) about 4%.
+1. The fixtures and Mini A/Bs used the comparison runner (native blocks
+   off, no LTO). The production core (native blocks, LTO, gcc-10) had a
+   different loop: branchSource/branchTarget and targetDepth held three
+   callee-saved registers, so `ip`/`word`/`op` were spilled and every
+   handler branched to one shared 9-instruction dispatch with five stack
+   accesses (MOV 32 instructions). LTO also dropped
+   max-goto-duplication-insns. Fixed: branch tracking and the run target
+   depth are CPU members (m_runStart/m_runSource/m_runTargetDepth), and
+   cpu.cpp is compiled with -fno-lto. Production MOV 16 instructions with
+   its own 5-instruction dispatch, 94 dispatch tails. Mini burst, five
+   alternating runs, old/new core: Pietious 642/634 ms, Nemesis S 258/259,
+   2025 266/266: no measurable change.
+2. The perf-overflow sampler lost its re-arm after frame 55: frames 56-73
+   had zero samples, so the earlier "breakdown" described frames 51-55
+   (cart start) only. Replaced by a CLOCK_MONOTONIC POSIX timer sampler
+   (1 ms, SIGEV_THREAD_ID to the main thread): 722 samples for 724 ms.
 
-No owner left in the per-operation interpreter path is large enough to
-remove the spike: the 24 burst frames spend the full guest grant
-(681 k cycles) at about 38 ns host per guest cycle on the Mini, about
-1.6x the 60 Hz budget. Remaining levers, by size: guest work (about a
-third of the burst's guest cycles is the BIOS Lua compiler run by cartlib
-at boot, a design decision), loop re-entry per call/slow path, table and
-allocation path, cart activation.
+Pietious frames 52-74 with the timer sampler (684 samples, main thread
+about 95% user time, almost no system time or page faults):
+
+| category | share |
+|---|---:|
+| interpreter (runLoop 20.5%, call/return, publish, recording) | 32% |
+| table (stringNode, newKey, resize, reinsertMapping, setOwn) | 17% |
+| GC (traceTableEdges, step, markRecord) | 11% |
+| JIT code 8% + gates/exits 7% | 15% |
+| libc (mostly GPU pass), Mali, host gfx | 12% |
+| allocation (dlmalloc, dispose_chunk) | 5% |
+| other | 7% |
+
+Cart start (frame 51, 43 ms): image activation, see the constant
+resolution note above.
 
 ## Step 2c design: frame words written per call
 

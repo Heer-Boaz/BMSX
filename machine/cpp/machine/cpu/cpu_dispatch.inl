@@ -139,7 +139,7 @@ DISPATCH_INTERNAL(FusedAddShl) {
 	// The second word issues as part of this dispatch: advance ip over it as
 	// a fetch would. PREDECESSOR_PC(ip) then names the second word, and the
 	// second word's own predecessor is the first: the pair was entered at its
-	// first word, and branchTarget never lies ahead of the word being
+	// first word, and m_runStart never lies ahead of the word being
 	// executed (a straight-line run only moves forward; every transfer resets
 	// it). A jump that lands on the second word dispatches it on its own.
 	++ip;
@@ -572,7 +572,7 @@ DISPATCH_LABEL(JMP) {
 		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closing < 0 ? "JMP:no-closing-slot" : "JMP:run-close");)
 		if (closing >= 0) {
 			// Transfer first: the published frontier is then "JMP issued,
-			// continue at its target" (lastPc = this JMP via branchSource).
+			// continue at its target" (lastPc = this JMP via m_runSource).
 			DISPATCH_JUMP();
 			PUBLISH_SCALAR_FRONTIER();
 			closeJump(FRAME, closing, a - 1u);

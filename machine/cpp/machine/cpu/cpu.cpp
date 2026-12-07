@@ -1924,9 +1924,10 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //
 //  2. A per-instruction store of the previously issued PC. lastPc stays exact
 //     through branch tracking: a control transfer (TRANSFER_WORDS) records the
-//     issuing PC in `branchSource` and the first word of the new straight-line
-//     run in `branchTarget`. Within a run, the predecessor of word w is w - 1;
-//     at the start of a run it is branchSource (PREDECESSOR_PC). Every path
+//     issuing word in m_runSource and the first word of the new straight-line
+//     run in m_runStart (members, so they take no register; see cpu.h).
+//     Within a run, the predecessor of word w is w - 1; at the start of a run
+//     it is m_runSource, or lastPc after ENTER_PUBLISHED_PC. Every path
 //     that changes ip other than ++ must go through TRANSFER_WORDS or
 //     ENTER_PUBLISHED_PC, or published lastPc values become wrong.
 //
@@ -1998,6 +1999,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	int instructionBudget
 ) {
 	instructionBudgetRemaining = instructionBudget;
+	m_runTargetDepth = targetDepth;
 	BMSX_TRACE_ONLY(NativeTraceGrant traceGrant(m_traceObserver, instructionBudgetRemaining);)
 	Thread& thread = *m_activeThread;
 	ExecutionHookBinding hookBinding;
@@ -2013,14 +2015,9 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// this the only per-instruction state: dispatch_word is `word = *ip++`,
 	// which compiles to one post-indexed load on ARM. Rule 1 above.
 	const u32* ip = nullptr;
-	// Branch tracking for an exact lastPc without a per-instruction store
-	// (rule 2 above). branchTarget is the first word of the current
-	// straight-line run; branchSource is the guest PC issued immediately
-	// before that run started (the jumping instruction, or lastPc when the
-	// loop entered at a published frame PC). Only TRANSFER_WORDS and
+	// Branch tracking for an exact lastPc (rule 2 above) lives in
+	// m_runStart/m_runSource (cpu.h). Only TRANSFER_WORDS and
 	// ENTER_PUBLISHED_PC write them; both are off the per-instruction path.
-	const u32* branchTarget = nullptr;
-	u32 branchSource = 0;
 	u32 word = 0;
 	u8 op = 0;
 	// The grant of the scalar loop (rule 8). LuaJIT's interpreter has no
@@ -2041,7 +2038,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 // The guest PC issued immediately before `word`: the previous word inside a
 // straight-line run, or the recorded transfer source at the start of a run.
 // This is what makes lastPc exact although nothing stores it per instruction.
-#define PREDECESSOR_PC(word) ((word) == branchTarget ? branchSource : PC_OF((word) - 1))
+#define PREDECESSOR_PC(word) ((word) == m_runStart ? (m_runSource ? PC_OF(m_runSource) : lastPc) : PC_OF((word) - 1))
 // The issuing instruction, valid until its handler transfers control (after
 // TRANSFER_WORDS, ip names the target, not the successor).
 #define CURRENT_PC PC_OF(ip - 1)
@@ -2052,8 +2049,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
 	ip = code->words.get() + (frame->readControl(FrameField::Pc) - code->firstPc) / INSTRUCTION_BYTES; \
-	branchTarget = ip; \
-	branchSource = lastPc; \
+	m_runStart = ip; \
+	m_runSource = nullptr; \
 } while (0)
 	// Helpers, faults, observers and grant exits see a published frontier:
 	// every instruction before ip was issued. Published lastPc is
@@ -2195,10 +2192,10 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #endif
 	for (;;) {
 		try {
-			auto admission = admitGrant(thread, targetDepth, instructionBudgetRemaining);
+			auto admission = admitGrant(thread, m_runTargetDepth, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, targetDepth, instructionBudgetRemaining);
+				admission = admitGrant(thread, m_runTargetDepth, instructionBudgetRemaining);
 			}
 			switch (admission) {
 				case GrantAdmission::Admitted: break;
@@ -2337,9 +2334,9 @@ dispatch_word: __attribute__((unused));
 // the successor (lj_bc.h), which ip already names, so the target is ip + J.
 // Do not assign ip anywhere else in a handler.
 #define TRANSFER_WORDS(words) do { \
-	branchSource = CURRENT_PC; \
+	m_runSource = ip - 1; \
 	ip += (words); \
-	branchTarget = ip; \
+	m_runStart = ip; \
 	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, PC_OF(ip)); \
 } while (0)
 #define DISPATCH_JUMP() TRANSFER_WORDS(instructionJ(word))
@@ -2440,7 +2437,7 @@ dispatch_exit: __attribute__((unused));
 			// fetched (ip advanced) but not issued and not charged (charges are
 			// at handler labels), so step ip back and publish the frontier in
 			// front of it: lastPc = PREDECESSOR_PC(ip) also holds when that word
-			// starts a run (ip == branchTarget). The outer loop then re-enters
+			// starts a run (ip == m_runStart). The outer loop then re-enters
 			// at dispatch_fetch, which restores the ordinary row.
 			if constexpr (!Instrumented) {
 				--ip;
@@ -2486,7 +2483,7 @@ dispatch_native_block: {
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
-				if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
+				if (static_cast<int>(thread.frameDepth()) <= m_runTargetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
 				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
 					&& m_haltedUntilIrqFrameDepth == static_cast<int>(thread.frameDepth())) return RunResult::Halted;
