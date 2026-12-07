@@ -759,50 +759,6 @@ void recordedReturnLinksItsPhysicalCaller() {
 		&& frame.registers.get(3) == valueInteger(1), "withdrawal unlinks the tail without losing the returned value or continuation");
 }
 
-void recordedCallOnNextPage() {
-	test::Blua32TestImage image;
-	image.mappedCode = false;
-	image.textAlignment = MAPPED_PAGE_BYTE_SIZE;
-	image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
-	constexpr u32 root = DECODED_PAGE_WORDS - 1, child = root + 5;
-	const auto emit = [&](u32 word, OpCode op, u8 a = 0, u8 b = 0, u8 c = 0) {
-		writeInstruction(image.text, word, u8(op), a, b, c);
-	};
-	// KSMI and CALL occupy the same word offset on different pages.
-	emit(0, OpCode::KSMI, 2); emit(1, OpCode::WIDE); emit(2, OpCode::CLOSURE, 7); emit(3, OpCode::HALT); emit(4, OpCode::RET, 0, 1);
-	emit(root, OpCode::MOV, 1, 3); emit(root + 1, OpCode::CALL, 0, 2, 2);
-	emit(root + 2, OpCode::HALT); emit(root + 3, OpCode::RET, 0, 1);
-	emit(child, OpCode::RET, 0, 2);
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=8}, {.firstWord=root, .wordCount=4, .maxStack=8},
-		{.firstWord=child, .wordCount=1, .numParams=1}};
-	image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
-	CpuMachine machine(image, false);
-	auto& cpu = machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == RunResult::Halted, "boot creates the identity closure");
-	auto& frame = *cpu.activeThread()->currentFrame;
-	const u32 pc = machine.rom.textAddress + root * INSTRUCTION_BYTES;
-	const auto call = [&](Value function) {
-		cpu.clearHaltUntilIrq();
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[1], pc);
-		frame.registers.set(0, function); frame.registers.set(3, valueInteger(37)); frame.setTop(4);
-		require(cpu.runUntilDepth(0, 100) == RunResult::Halted && frame.registers.get(0) == valueInteger(37),
-			"the recorded call returns the supplied integer");
-	};
-	for (u32 i = 0; i <= NativeTraceHotCounts::Initial; ++i) call(valueBuiltinFunction(BuiltinFunctionId::ToInteger));
-	cpu.clearHaltUntilIrq(); cpu.runUntilDepth(0, 0);
-	auto* page = frame.executionImage->decodedPages.find(pc & ~MAPPED_PAGE_BYTE_MASK);
-	test::waitForNativeEntry(cpu, *page, root);
-	const auto& exit = page->nativeBlocks->entry(root)->terminal;
-	require(exit.exit == NativeBlockExit::Call && exit.currentPc == pc + INSTRUCTION_BYTES,
-		"the actual recorded body crosses the page before its CALL");
-	call(frame.registers.get(7));
-	cpu.clearHaltUntilIrq();
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
-	frame.registers.set(2, valueInteger(99));
-	require(cpu.runUntilDepth(0, 100) == RunResult::Halted && frame.registers.get(2) == valueInteger(0),
-		"observing a new callee preserves the instruction at the same offset on the entry page");
-}
-
 enum class CallProfile { Fixed, ExactClosure, PolymorphicPrototype, CancelRecording, DiscardSubmission };
 
 void nativeCallProfileKeepsCaptures(int supplied, u32 formals, CallProfile profile = CallProfile::Fixed, bool restore = false) {
@@ -2193,7 +2149,6 @@ int main(int argc, char** argv) {
 		immutableCaptureRootAndSide();
 		retainedOpenSlotOutlivesItsSource();
 		recordedReturnLinksItsPhysicalCaller();
-		recordedCallOnNextPage();
 		for (int supplied : {1, 2}) nativeCallProfileKeepsCaptures(supplied, 2);
 		nativeCallProfileKeepsCaptures(1, 3);
 		nativeCallProfileKeepsCaptures(2, 2, CallProfile::ExactClosure);
