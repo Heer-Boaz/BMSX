@@ -1,0 +1,303 @@
+{
+  "measured": "2026-12-07",
+  "revisions_at_measurement": {
+    "baseline": "ce3b71171e9eaaeded15aa5e68b062e725ead86b",
+    "cart": "04213ead31a8cbd9c93038538534ea174792dbe8",
+    "engine": "3c5a600630d10e314803618524500854d22c5cd9"
+  },
+  "release_rom": {
+    "before": {
+      "bytes": 41438270,
+      "sha256": "5f49ca9b1bb0cb24f868fafc6629ad2a967eb8d39cb405ba0790054031891cda"
+    },
+    "after": {
+      "bytes": 41453482,
+      "sha256": "d11ab197a2f9ade1efc317986866ebc83701a2728a48d35718583459b6707eb1"
+    },
+    "debug_after_sha256": "704224feba73eac4b591e5e4eff3c52c8bf064356c897217e4a12054f8a54206"
+  },
+  "native_software": {
+    "host_sha256": "e17d64175ed146477e736cadd3c9afa1369acb2db1b04b2669913fed23c7ac93",
+    "core_sha256": "7dd34e24ae252ce32a8c140e01270fa24b13f002e3c19c54e4b0fea05be267eb",
+    "bios_sha256": "e163541bc1bd974bebebbaa6bf022556dba6df8e7a134fec6a9c327e786ba4f7"
+  },
+  "clean_world_rom_extraction": {
+    "count": 114,
+    "sha256_of_sorted_sha256sum_manifest": "c762f4983c9925e8ec53975246052112a9a785d72994e16bb4a368fbadd71cd0"
+  },
+  "stock_guest_tests": {
+    "suites": 38,
+    "passed": 138,
+    "cases_by_suite": {
+      "attack": 7,
+      "boot": 2,
+      "celebration": 9,
+      "contact": 8,
+      "cup": 5,
+      "cup_play": 1,
+      "cup_screen": 1,
+      "discipline": 5,
+      "distribution": 2,
+      "duel": 2,
+      "ending_film": 3,
+      "ending_screen": 3,
+      "flight": 3,
+      "full_time": 9,
+      "goal_audio": 4,
+      "keeper": 4,
+      "kickoff": 3,
+      "milestone_screen": 2,
+      "opposition": 1,
+      "pass_credit": 3,
+      "penalties": 5,
+      "player_info": 2,
+      "reaction": 3,
+      "regroup": 1,
+      "restart": 3,
+      "result_screen": 2,
+      "score": 5,
+      "selection": 8,
+      "selection_music": 1,
+      "selection_screen": 1,
+      "service": 7,
+      "setpiece": 7,
+      "shootout_screen": 1,
+      "special": 5,
+      "stadium_screen": 1,
+      "title": 1,
+      "two_keyboard": 2,
+      "two_ports": 6
+    }
+  },
+  "isolated_edit": {
+    "change": "Only east.throw.paired[1].ticks: 5 -> 12",
+    "east_release_tick": [
+      15,
+      22
+    ],
+    "west_release_tick": [
+      15,
+      15
+    ],
+    "stock_expectations_on_edit": {
+      "failed": [
+        "paired_throw_east"
+      ],
+      "other_seven": "pass"
+    },
+    "edited_expectations_on_edit": "8/8 pass; no code or media edits required"
+  },
+  "arcade_tick_differential": {
+    "scope": "BMSX before/after, normal cabinet.advance after one coin. No ball, score, RNG or actor injection. Not a new MAME trace. A separate offline stock-BMSX replay uses only the baseline switch byte at each step.",
+    "ticks": 85819,
+    "format": "TSV as ASCII: tick, button mask, cumulative signed 32-bit hash separated by single spaces, LF",
+    "all_rows_sha256_before_and_after": "0e0d97795aac94e2ac3be9e050cb78a0e2c5d35733da2bc0971de85f23584446",
+    "switch_bytes_sha256": "a6e655a78187a8880552162f5eee4221cf97725453f6292d81289e04dd86bce8",
+    "final_hash": 1231125166,
+    "wins": 7,
+    "final_score": [
+      3,
+      0
+    ],
+    "last_state": "attract title",
+    "oracle": "../tools/replay_cup_ticks.lua",
+    "tape": "../replays/beker-spelticks.bin.gz"
+  },
+  "identical_physical_input": {
+    "contact": {
+      "input": "contact-field-input.json.gz",
+      "captures": 25,
+      "byte_equal_at_frames": [
+        1966,
+        1985,
+        2072,
+        2315,
+        2832,
+        2840,
+        2850,
+        2855,
+        2862,
+        2866,
+        2871,
+        2881,
+        2900,
+        2908,
+        2926,
+        2941,
+        3005,
+        3246,
+        5600,
+        5613,
+        5706,
+        5861,
+        6326,
+        6457,
+        6469
+      ]
+    },
+    "duo": {
+      "input": "dubbele-hattrick-twee-spelers-input.json.gz",
+      "captures": 6,
+      "byte_equal_at_frames": [
+        6464,
+        6509,
+        15758,
+        15766,
+        15804,
+        15938
+      ]
+    },
+    "hyper": {
+      "input": "hyper-shoot-input.json.gz",
+      "captures": 21,
+      "byte_equal_at_frames": [
+        4620,
+        4635,
+        4655,
+        4685,
+        4789,
+        4833,
+        4845,
+        4860,
+        4887,
+        4895,
+        4905,
+        4911,
+        4919,
+        4928,
+        4938,
+        4956,
+        4965,
+        4972,
+        4978,
+        4984,
+        4996
+      ]
+    },
+    "penalties": {
+      "input": "strafschopmuziek-versus-p2-wint-input.json.gz",
+      "captures": 2,
+      "byte_equal_at_frames": [
+        9900,
+        12965
+      ]
+    },
+    "cup": {
+      "input": "eindfilms-beker-input.json.gz",
+      "captures": 10,
+      "byte_equal_at_frames": [
+        12515,
+        22640,
+        31467
+      ]
+    }
+  },
+  "historic_cup_switch_observation": {
+    "round": 4,
+    "buttons": "holding Left (4), short X edge 4 -> 20 -> 4",
+    "host_key_frames": [
+      32827,
+      32829
+    ],
+    "method": "hardware write watchpoint on match.keys, observing match.tick at the store on the old and new release. These are not display frame numbers.",
+    "baseline_observed_ticks": [
+      882,
+      883
+    ],
+    "candidate_observed_ticks": [
+      881,
+      883
+    ]
+  },
+  "new_paid_release_replay": {
+    "input": "leesbare-spelcode-beker-input.json.gz",
+    "input_json_sha256": "697354ba4dd6bba7b3b21204edeec9e2c881cc7f7d5920bbcb44cdcb85812954",
+    "scores": [
+      [
+        4,
+        0
+      ],
+      [
+        7,
+        0
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        3,
+        0
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        5,
+        0
+      ]
+    ],
+    "ending_film": 3,
+    "rng_at_film": 45041,
+    "evidence": {
+      "YOU ARE SUPER HERO": {
+        "frame": 65846,
+        "png_sha256": "21e5b87b836f2a3432fe99db1ccfd3e684f8a3a773dfe6cd57b053370c242de8"
+      },
+      "staff roll in progress": {
+        "frame": 67184,
+        "png_sha256": "89fbaf63f35bd8e34628ffea4123f69cb6aa3d443c531def7babbab3dcde3d10"
+      },
+      "title after cup": {
+        "frame": 71290,
+        "png_sha256": "3a39c9c7de6f281ab036079390eaef6acee66d97568f2cc28c945c0e4633f8a2"
+      }
+    }
+  },
+  "matched_host_cost": {
+    "route": "contact, first 3246 host calls, 1800 warmup, same physical inputs, unpaced on x86-64 WSL SDL dummy + software, no audio output; not SNES Mini. p99 values are integer-ms lower bucket edges; unpaced runs do not have a deadline.",
+    "runs": {
+      "base-first": {
+        "samples": 1446,
+        "average_ms": 0.783,
+        "p99_ms_histogram_bucket": 1,
+        "max_ms": 1.342,
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "now-first": {
+        "samples": 1446,
+        "average_ms": 0.776,
+        "p99_ms_histogram_bucket": 1,
+        "max_ms": 1.431,
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "now-second": {
+        "samples": 1446,
+        "average_ms": 0.786,
+        "p99_ms_histogram_bucket": 1,
+        "max_ms": 1.921,
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      },
+      "base-second": {
+        "samples": 1446,
+        "average_ms": 0.637,
+        "p99_ms_histogram_bucket": 0,
+        "max_ms": 1.23,
+        "over_period": 0,
+        "paced_runs": 0,
+        "missed_deadlines": 0
+      }
+    }
+  }
+}
