@@ -23,10 +23,12 @@ export const enum ThreadField {
 	Header = 0, Gray = GC_RECORD_LINK, Status = 8, Resumer = 12, Entry = 16, StackTop = 20, StackBlock = 24, StackCapacity = 28,
 	FrameCapacity = 32, ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
 	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
+	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
+	Multres = 80,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 80;
+export const THREAD_HEAP_BYTES = 84;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;

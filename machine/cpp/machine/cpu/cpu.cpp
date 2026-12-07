@@ -1783,6 +1783,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
+	m_activeThread->setMultres(frame.readWindow(FrameField::EntryMultres));
 	frame.thread->closeUpvalues(frame.stackBase());
 	m_activeThread->leaveFrame();
 	resumeFrameBank();
@@ -2643,6 +2644,10 @@ void CPU::unwindToDepth(int targetDepth) {
 	const int count = static_cast<int>(m_activeThread->frameDepth()) - targetDepth;
 	if (count > 0) {
 		abortStalledMemoryWrite();
+		// Leaving a host- or exception-entered activation puts back the
+		// MULTRES it interrupted.
+		const CallFrame& bottom = *m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth));
+		if (bottom.hasControlFlag(FRAME_SPECIAL_RETURN | FRAME_EXCEPTION)) m_activeThread->setMultres(bottom.readWindow(FrameField::EntryMultres));
 		m_activeThread->closeFrameUpvalues(targetDepth);
 		for (int n = count; n; --n) m_activeThread->leaveFrame();
 		resumeFrameBank();
@@ -2889,7 +2894,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->initializeControl({
 		code->firstPc, callSitePc,
 		frameBankWord(image->executionDomainId),
-		placement.varargBase, placement.varargCount, result, placement.top(),
+		placement.varargBase, placement.varargCount, result,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -2922,9 +2927,10 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->initializeControl({
 		code->firstPc, callSitePc.value_or(code->firstPc),
 		frameBankWord(image->executionDomainId) | flags,
-		placement.varargBase, placement.varargCount, result, placement.top(),
+		placement.varargBase, placement.varargCount, result,
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
 	});
+	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;
 	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);
 	frame->registers.clear(copied, padded);

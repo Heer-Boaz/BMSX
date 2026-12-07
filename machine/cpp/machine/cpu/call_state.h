@@ -39,7 +39,13 @@ constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
 // A frame's function is its closure's prototype (ClosureRecord::prototype).
-enum class FrameField : u32 { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, Top = 32, Closure = 36, StackBase = 40, StackCapacity = 44 };
+// EntryMultres is written only by an activation that can start between a
+// MULTRES producer and its consumer: one the host or an exception entered
+// (FRAME_COMPLETION, FRAME_EXCEPTION), an implicit invocation and a protected
+// target. A closing JMP runs __close between VARARG/CALL and RET B=0; Lua 5.5
+// keeps that count in the CallInfo across luaF_close (OP_RETURN, ci->u2.nres).
+// The value is put back when the activation is left.
+enum class FrameField : u32 { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, EntryMultres = 32, Closure = 36, StackBase = 40, StackCapacity = 44 };
 constexpr u32 FRAME_CONTROL_BYTES = 48;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
@@ -55,8 +61,9 @@ constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
 // FRAME_PCALL type bits in the frame link (lj_frame.h), a return tests the
 // flags word it reads anyway instead of loading a sentinel on every return.
 constexpr u32 FRAME_PROTECTED = 1u << 6;
-// Frames whose RET leaves the ordinary caller-receives-results path.
-constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED;
+// Frames whose RET leaves the ordinary caller-receives-results path (and
+// restores EntryMultres). Operator receivers are implicit placements.
+constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT;
 constexpr u32 frameBankWord(ExecutionDomainId domain) {
 	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
 }
@@ -111,7 +118,7 @@ struct CallResultPlacement {
 	constexpr int limit() const { return selected(-1); }
 	constexpr bool implicit() const { return (word & implicitBit) != 0u; }
 	// An explicit CALL with an open result count (C == 0): its results are
-	// the open values the next instruction consumes through FrameField::Top.
+	// the open values the next instruction consumes through MULTRES.
 	constexpr bool open() const { return word == 0u; }
 };
 
@@ -121,7 +128,6 @@ struct FrameEntryControl {
 	u32 pc, callSite, flags;
 	i32 varargBase, varargCount;
 	CallResultPlacement result;
-	i32 top;
 	u32 closure;
 	i32 stackBase, capacity;
 
@@ -133,7 +139,6 @@ struct FrameEntryControl {
 		write(FrameField::VarargCount, static_cast<u32>(varargCount));
 		write(FrameField::ReturnBase, static_cast<u32>(result.base));
 		write(FrameField::ReturnCount, result.countWord());
-		write(FrameField::Top, static_cast<u32>(top));
 		write(FrameField::Closure, closure);
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
@@ -159,7 +164,7 @@ struct CallFrame {
 	void writeControl(FrameField field, u32 word) {
 		controlMemory->writeRamRecordWord(controlOffset + static_cast<u32>(field), word);
 	}
-	// FrameField::Top is LuaJIT's MULTRES, nothing else: the end of the open
+	// MULTRES (ThreadField::Multres, one per thread as in LuaJIT): the end of the open
 	// values produced by the last open producer (CALL/VARARG/RET into an open
 	// receiver), read only by the open consumer that follows it (CALL with
 	// B == 0, RET with D == 0, SETLIST with an open count). It is NOT the
@@ -168,9 +173,8 @@ struct CallFrame {
 	// framesize (lj_gc.c gc_traverse_frames). Do not reintroduce a per-write
 	// "extend top": it cost the interpreter a compare and select on every
 	// register store.
-	void setTop(i32 top) {
-		writeControl(FrameField::Top, static_cast<u32>(top));
-	}
+	void setTop(i32 top);
+	i32 top() const;
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.open()) setTop(result.base + count);
 	}
@@ -189,8 +193,10 @@ struct CallFrame {
 		writeControl(FrameField::Flags, (readControl(FrameField::Flags) & ~FRAME_BANK_MASK) | frameBankWord(domain));
 	}
 	void initializeControl(const FrameEntryControl& entry);
+	inline void saveEntryMultres();
 	void enterProtected(u32 continuation) {
 		writeControl(FrameField::Protected, continuation);
+		saveEntryMultres();
 		addControlFlags(FRAME_PROTECTED);
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -204,9 +210,6 @@ struct CallFrame {
 	}
 	void writeAdmittedControl(FrameField field, u32 word) {
 		writeLE32(nativeControl + static_cast<u32>(field), word);
-	}
-	void setAdmittedTop(i32 top) {
-		writeAdmittedControl(FrameField::Top, static_cast<u32>(top));
 	}
 #endif
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
@@ -226,7 +229,6 @@ struct CallFrame {
 	i32 pendingNativeStackBase;
 	// Excess arguments, if any, occupy [varargBase, stackBase).
 	i32 pendingNativeVarargBase;
-	i32 pendingNativeCallerTop; // The caller's MULTRES at this CALL, published as its Top.
 	// Host translation binding for the suspended caller. Not guest/saved state.
 	void* const* nativeContinuationCell = nullptr;
 	u32 nativeContinuationPc = 0;

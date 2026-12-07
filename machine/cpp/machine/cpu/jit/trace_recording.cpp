@@ -311,7 +311,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		const u32 base = (id ? trace.frames[id - 1].base : 0u) + call.a + 1u;
 		const auto requested = decodeValueCount(call.c, -1);
 		const int argc = decodeValueCount(call.b, -1);
-		const int supplied = argc < 0 ? std::max(frame.previous->readWindow(FrameField::Top) - call.a - 1, 0) : argc;
+		const int supplied = argc < 0 ? std::max(frame.top() - call.a - 1, 0) : argc;
 		const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(frame.closureAddress() + CLOSURE_BINDING_FLAGS)};
 		if (binding.latched() || binding.domain() != trace.image->executionDomainId
 			|| pc != code.firstPc || prototype == trace.prototype
@@ -454,8 +454,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}
 	if (id && row.op == u8(OpCode::RET) && decodeValueCount(row.b, -1) < 0) {
-		// Open RET: FrameField::Top is the MULTRES of the open producer before it.
-		const int produced = std::max(frame.readWindow(FrameField::Top) - row.a, 0);
+		// Open RET: MULTRES of the open producer before it.
+		const int produced = std::max(frame.top() - row.a, 0);
 		const int requested = trace.frames[id - 1].requested;
 		const int selected = requested < 0 ? produced : std::min(requested, produced);
 		if (selected <= NATIVE_TRACE_MAX_RESULT_REFS) step.observation.index = static_cast<u16>(selected + 1);

@@ -152,7 +152,7 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 		});
 		require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped, "stop after zero-result CALL");
 		// CALL C=0 is a MULTRES producer: zero results leave Top at the call slot.
-		require(cpu.activeThread()->frameAtDepth(0)->readWindow(bmsx::FrameField::Top) == 4, "open result MULTRES stays exact");
+		require(cpu.activeThread()->frameAtDepth(0)->top() == 4, "open result MULTRES stays exact");
 		if (op == bmsx::OpCode::NEWT) {
 			auto weak = cpu.createTable(1, 0);
 			auto mode = cpu.createTable(0, 1);

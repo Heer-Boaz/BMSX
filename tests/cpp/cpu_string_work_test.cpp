@@ -88,7 +88,7 @@ void selectAndChar(bool scalar) {
 				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
 				const int placed = wanted == 0 ? available : wanted - 1;
 				// Only an open request publishes MULTRES; a fixed request leaves Top dead.
-				if (wanted == 0) require(static_cast<bmsx::i32>(frame.readControl(bmsx::FrameField::Top)) == placed, "select publishes the open result count");
+				if (wanted == 0) require(static_cast<bmsx::i32>(frame.top()) == placed, "select publishes the open result count");
 				for (int i = available; i < placed; ++i) require(isNil(frame.registers.get(i)), "select retains requested nil padding");
 			}
 		} else {
@@ -133,7 +133,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");
 			// Only an open request (C=0) is a MULTRES producer.
-			if (!wanted) require(frame.readWindow(FrameField::Top) == placed, "select publishes the selected count, not the argument top");
+			if (!wanted) require(frame.top() == placed, "select publishes the selected count, not the argument top");
 			for (int i = 0; i < placed; ++i) {
 				const Value expected = i >= produced ? valueNil() : countMode ? valueInteger(3) : i == 0 ? number : valueBool(false);
 				require(test::samePublishedValue(frame.registers.get(i), expected), "open select preserves values and pads only the requested tail");

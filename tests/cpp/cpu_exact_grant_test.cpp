@@ -284,7 +284,7 @@ void exactGrantSweep(bool scalarControl) {
 				&& cpu.instructionBudgetRemaining == remaining,
 				"the original offer retains its own full opcode charges, including bounded debt");
 			const u32 expectedPc = machine->rom.textAddress + (completed % 6) * INSTRUCTION_BYTES;
-			require(cpu.readFramePc(0) == expectedPc && frame.readWindow(FrameField::Top) == 6,
+			require(cpu.readFramePc(0) == expectedPc && frame.top() == 6,
 				"the published continuation and live register extent belong to the completed group");
 			for (int reg = 0; reg < 3; ++reg)
 				require(frame.registers.get(reg) == (completed > reg ? valueInteger(1) : valueNil()),
@@ -373,14 +373,14 @@ void nmiAfterShortGrant() {
 			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the original offer publishes a resumable state");
 			auto& frame = *cpu.rootThread()->frameAtDepth(0);
 			const u32 pc = cpu.readFramePc(0), cause = cpu.readCauseWord(), epc = cpu.readEpcWord();
-			const int top = frame.readWindow(FrameField::Top);
+			const int top = frame.top();
 			const std::array registers{frame.registers.get(0), frame.registers.get(1), frame.registers.get(2)};
 			cpu.requestNonMaskableInterrupt();
 			require(cpu.enterPendingInterrupt() && cpu.readEpcWord() == pc && cpu.activeThread()->frameDepth() == 2,
 				"NMI captures this backend's published continuation without advancing it");
 			require(cpu.runUntilDepth(0, BC_CYCLES[u8(Bc::RFE)]) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 0 && cpu.activeThread()->frameDepth() == 1
-				&& cpu.readFramePc(0) == pc && frame.readWindow(FrameField::Top) == top
+				&& cpu.readFramePc(0) == pc && frame.top() == top
 				&& cpu.readCauseWord() == cause && cpu.readEpcWord() == epc,
 				"RFE restores the interrupted activation and exception words exactly");
 			for (int reg = 0; reg < 3; ++reg)

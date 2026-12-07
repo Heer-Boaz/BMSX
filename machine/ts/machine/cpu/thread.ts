@@ -16,6 +16,8 @@ export class Thread {
 	public get frameDepth(): number { return this.read(ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
 	public readonly stackRegisters = new ValueSlots(0);
 	public get stackTop(): number { return this.read(ThreadField.StackTop); }
+	public get multres(): number { return this.read(ThreadField.Multres) | 0; }
+	public set multres(top: number) { this.write(ThreadField.Multres, top); }
 	public set stackTop(top: number) { this.write(ThreadField.StackTop, top); }
 	// Only the attached prefix is visible to the CPU and its observers.
 	private lastBoundFrame: CallFrame | null = null;

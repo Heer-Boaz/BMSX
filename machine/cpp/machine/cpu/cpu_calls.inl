@@ -12,7 +12,7 @@ inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionA
 }
 
 inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requested) {
-	const int argCount = supplied < 0 ? std::max(frame.readWindow(FrameField::Top) - a - 1, 0) : supplied;
+	const int argCount = supplied < 0 ? std::max(frame.top() - a - 1, 0) : supplied;
 	if (static_cast<size_t>(a) >= frame.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
@@ -41,13 +41,12 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // the root test is the missing caller node, and only protected, completion,
 // thread-root and operator receivers leave this path.
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
-	const int count = produced < 0 ? std::max(frame.readWindow(FrameField::Top) - a, 0) : produced;
+	const int count = produced < 0 ? std::max(frame.top() - a, 0) : produced;
 	const u32 flags = frame.readControl(FrameField::Flags);
 	CallFrame* caller = frame.previous;
 	if ((flags & FRAME_SPECIAL_RETURN) != 0u || !caller) return executeSpecialReturn(frame, a, count, flags);
 	const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
 		frame.readWindow(FrameField::ReturnCount), flags);
-	if (result.isOperator()) return executeSpecialReturn(frame, a, count, flags);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -66,6 +65,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};
+	if ((flags & FRAME_SPECIAL_RETURN) != 0u) m_activeThread->setMultres(frame.readWindow(FrameField::EntryMultres));
 	if ((flags & FRAME_PROTECTED) != 0u) {
 		const u32 continuation = frame.readControl(FrameField::Protected);
 		const u32 protectedFlags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);

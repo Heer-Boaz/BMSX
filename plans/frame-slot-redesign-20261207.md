@@ -208,3 +208,31 @@ C++; TS now does the same instead of writing a separate function word.
 Checks: C++ ctest 96/96 + 111/111, `test:machine` (only the known catalog
 budget failure), `test:hot-resume`, coroutine, table-iteration,
 cartridge-conformance and runtime-replay parity.
+
+### Stage B1b: MULTRES per thread (C++ + TS)
+
+`FrameField::Top` is gone as a per-frame extent: `ThreadField::Multres`
+(offset 80, thread record 84 bytes) is LuaJIT's MULTRES, and an ordinary
+call or return writes nothing for it (`pendingNativeCallerTop` and
+`setAdmittedTop` removed; the native run publishes `registerTop` with
+`setAdmittedMultres`). The frame word at 32 is `EntryMultres`: the
+MULTRES an activation interrupted, saved only by activations that can
+start between a MULTRES producer and its consumer and put back when they
+are left (`executeSpecialReturn`, `returnFromException`, `unwindToDepth`):
+
+- host-entered and exception frames (LuaJIT C frames, SAVE_MULTRES);
+- implicit invocations and protected targets. A closing JMP runs
+  `__close` between VARARG/CALL and `RET B=0` (`lua_generic_for_close`,
+  `return ...` inside a for with a closing value); Lua 5.5 keeps that
+  count in `ci->u2.nres` across `luaF_close` (OP_RETURN). LuaJIT has no
+  such straddle, so it needs no save there.
+
+`FRAME_SPECIAL_RETURN` now includes `FRAME_IMPLICIT_RESULT`: the ordinary
+RET still tests one flags word, and its separate `isOperator()` test is
+gone (operator receivers are implicit placements). The save sits in the
+cold implicit/protected entry sites, not in the ordinary caller-relative
+`pushFrame`. TS mirrors this (`restoresEntryMultres`). Tests of the old
+per-frame top contract were rewritten. Checks: C++ ctest native blocks
+96/96, `build-cpp-tests` 113/113, interpreter-only 105/105; `test:machine`
+(only the known catalog budget failure), table-iteration (both engines),
+coroutine, cartridge-conformance, runtime-replay and hot-resume parity.

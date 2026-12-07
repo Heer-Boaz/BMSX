@@ -11,7 +11,7 @@ class BuiltinArgsView;
 class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
-constexpr size_t THREAD_HEAP_BYTES = 80;
+constexpr size_t THREAD_HEAP_BYTES = 84;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
@@ -22,6 +22,9 @@ enum class ThreadField : u32 {
 	Header = 0, Gray = GC_RECORD_LINK, Status = 8, Resumer = 12, Entry = 16, StackTop = 20, StackBlock = 24, StackCapacity = 28,
 	FrameCapacity = 32, ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
 	FrameDepth = 56, ProtectedDepth = 60, FrameBlock = 64, ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
+	// LuaJIT's MULTRES: the end of the open values of the last open producer
+	// (call_state.h, CallFrame::setTop), one word per thread, not per frame.
+	Multres = 80,
 };
 
 // Eighteen count bits span the largest control reservation in the RAM bank.

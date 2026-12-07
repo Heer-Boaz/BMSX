@@ -24,7 +24,13 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 		if (continuation >= 0) { invokeProtectedTarget(continuation, target, source); return false; }
 		if (valueIsClosure(target)) {
 			const auto closure = asClosure(target);
-			if (source.frame) return pushFrame(*source.frame, closure, source.base, source.count, result, m_currentInstructionPc) != nullptr;
+			if (source.frame) {
+				// The caller-relative push is the ordinary CALL path; only an
+				// implicit receiver saves MULTRES (CallFrame::saveEntryMultres).
+				CallFrame* pushed = pushFrame(*source.frame, closure, source.base, source.count, result, m_currentInstructionPc);
+				if (pushed && result.implicit()) pushed->saveEntryMultres();
+				return pushed != nullptr;
+			}
 			return pushFrame(closure, source.values(), result, 0u, m_currentInstructionPc) != nullptr;
 		}
 		if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
@@ -110,7 +116,7 @@ void CPU::retireNewTable(CallFrame& frame, int destination, u32 address) {
 void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	const Value table = frame.registers.get(a);
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const int count = frame.readWindow(FrameField::Top) - a - 1;
+	const int count = frame.top() - a - 1;
 	if (count > 0) {
 		const auto slots = TableRecord(m_heap, valuePayload(table)).writableArray(offset + count).subspan(offset, count);
 		for (int i = 0; i < count; ++i) slots[i] = frame.registers.get(a + 1 + i);

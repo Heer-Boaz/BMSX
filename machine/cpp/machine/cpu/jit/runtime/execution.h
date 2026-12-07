@@ -55,7 +55,7 @@ struct NativeCpuRunState {
 	// Materialize live activations at a published boundary in their admitted
 	// RAM extent. An activation that has already returned needs no record.
 	static void materializeInline(NativeCpuRunState*, const NativeBlockExitSite*, const u32* closures) noexcept;
-	void writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept;
+	void writePendingFrame(CallFrame& frame, u32 pc) const noexcept;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
 	std::optional<Replay> replay{};

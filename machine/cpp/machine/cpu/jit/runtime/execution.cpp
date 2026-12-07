@@ -30,7 +30,7 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	state.constants = image.constPool;
 	state.frame = &frame;
 	state.remainingCycles = budget;
-	state.registerTop = frame.readWindow(FrameField::Top);
+	state.registerTop = frame.top();
 	state.closure = frame.closureAddress();
 	state.stackBase = frame.stackBase();
 	state.frameDepth = thread.frameDepth();

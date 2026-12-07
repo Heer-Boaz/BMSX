@@ -92,7 +92,6 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		SLJIT_MEM1(SLJIT_R3), window + ValueSpan::ramOffset());
 	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 3);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::slotsOffset(), slots, 0, SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeCallerTop), SLJIT_MEM1(state), top);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, copied));
 	// Initialize only missing formal parameters, in the admitted argument
 	// window. Supplied arguments are already in place.

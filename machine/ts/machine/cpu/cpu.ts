@@ -1766,6 +1766,7 @@ export class CPU implements MappedPageInvalidator {
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
 		const caller = frame.previous;
+		frame.thread.multres = frame.entryMultres;
 		frame.thread.closeUpvalues(frame.stackBase);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
@@ -2000,6 +2001,9 @@ export class CPU implements MappedPageInvalidator {
 		const count = this.activeThread.frameDepth - targetDepth;
 		if (count > 0) {
 			this.abortStalledMemoryWrite();
+			// Leaving a host- or exception-entered activation puts back the MULTRES it interrupted.
+			const bottom = this.activeThread.frameAtDepth(targetDepth);
+			if (bottom.restoresEntryMultres || bottom.isExceptionFrame) this.activeThread.multres = bottom.entryMultres;
 			this.activeThread.closeFrameUpvalues(targetDepth);
 			for (let n = count; n; --n) this.activeThread.leaveFrame();
 			this.resumeFrameBank();
@@ -2324,6 +2328,7 @@ export class CPU implements MappedPageInvalidator {
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
 		const frameIndex = this.activeThread.frameDepth - 1;
+		if (frame.restoresEntryMultres) frame.thread.multres = frame.entryMultres;
 		if (frame.protectedContinuationIndex >= 0) {
 			const index = frame.protectedContinuationIndex;
 			const flags = this.activeThread.protectedWord(index, ProtectedField.Flags);
@@ -3179,7 +3184,8 @@ export class CPU implements MappedPageInvalidator {
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
 		frame.initializeControl(codeAddress, callSitePc ?? codeAddress, returnToCompletionLatch,
-			domain, varargBase, extras, returnBase, returnCount, numParams, closure, stackBase, capacity);
+			domain, varargBase, extras, returnBase, returnCount, closure, stackBase, capacity);
+		if (returnToCompletionLatch || exception || (returnCount & CALL_RESULT_IMPLICIT) !== 0) frame.entryMultres = thread.multres;
 		const copied = Math.min(numParams, count);
 		if (fromSlots) {
 			const slots = fromFrame ? args.thread.stackRegisters : args;

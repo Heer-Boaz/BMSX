@@ -370,7 +370,7 @@ void callableNewIndexDiscardsAllResults() {
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
 			frame->registers.set(2, valueInteger(73)); frame->registers.set(8, valueInteger(57));
-			frame->writeControl(FrameField::Top, 11u);
+			frame->setTop(static_cast<bmsx::i32>(11u));
 		}
 		parity(generated, scalar, 1);
 		const auto* child = generated.cpu.activeThread()->currentFrame;

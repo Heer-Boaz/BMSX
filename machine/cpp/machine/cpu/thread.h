@@ -44,6 +44,8 @@ struct Thread {
 	void bindFrameViews();
 	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
 	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
+	i32 multres() const { return static_cast<i32>(read(ThreadField::Multres)); }
+	void setMultres(i32 top) { write(ThreadField::Multres, static_cast<u32>(top)); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
 	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());
@@ -72,6 +74,8 @@ struct Thread {
 		publishAdmittedFrame(caller, depth, base + caller.readAdmittedWindow(FrameField::StackCapacity));
 		releaseFrameView(leaving);
 	}
+	// Inside a grant that recorded this thread's window (recordWindowWrites).
+	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
 	void discardPendingFrame(CallFrame& leaving) {
 		leaving.pendingNativeCall = nullptr;
 		releaseFrameView(leaving);
@@ -174,6 +178,10 @@ private:
 	GcHeap& heap;
 	Memory& memory;
 };
+
+inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
+inline i32 CallFrame::top() const { return thread->multres(); }
+inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
 
 // Inline with the call path (CPU::pushFrame); the record is written
 // straight into its bound RAM words.

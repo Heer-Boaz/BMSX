@@ -21,7 +21,9 @@ export const enum ProtectedCallKind {
 }
 
 // A frame's function is its closure's prototype (Closure.prototypeAddress).
-export const enum FrameField { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, Top = 32, Closure = 36, StackBase = 40, StackCapacity = 44 }
+// EntryMultres: written only by an activation that can start between a MULTRES producer and its
+// consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
+export const enum FrameField { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, EntryMultres = 32, Closure = 36, StackBase = 40, StackCapacity = 44 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 48;
 // The placement word's top bit marks an implicit invocation (metamethod,
@@ -53,6 +55,8 @@ const FRAME_IMPLICIT_RESULT = 1 << 5;
 // The activation is a protected call's target; FrameField.Protected is written
 // only for such a frame (C++ FRAME_PROTECTED, LuaJIT FRAME_PCALL).
 const FRAME_PROTECTED = 1 << 6;
+// Frames that leave the ordinary return path and restore EntryMultres (C++ FRAME_SPECIAL_RETURN).
+const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT;
 
 export function frameExecutionBank(flags: number): ExecutionDomainId {
 	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
@@ -93,7 +97,7 @@ export class CallFrame {
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
 	public initializeControl(pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
-		varargBase: number, varargCount: number, returnBase: number, returnCount: number, top: number, closureAddress: number, base: number, capacity: number): void {
+		varargBase: number, varargCount: number, returnBase: number, returnCount: number, closureAddress: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		writeLE32(ram, offset + FrameField.CallSite, callSite);
@@ -105,7 +109,6 @@ export class CallFrame {
 		writeLE32(ram, offset + FrameField.VarargCount, varargCount);
 		writeLE32(ram, offset + FrameField.ReturnBase, returnBase);
 		writeLE32(ram, offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_IMPLICIT);
-		writeLE32(ram, offset + FrameField.Top, top);
 		writeLE32(ram, offset + FrameField.Closure, closureAddress);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
@@ -135,7 +138,7 @@ export class CallFrame {
 		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
 		return (flags & FRAME_IMPLICIT_RESULT) !== 0 ? count | CALL_RESULT_IMPLICIT : count;
 	}
-	// FrameField.Top is LuaJIT's MULTRES, nothing else (C++ CallFrame::setTop):
+	// top is LuaJIT's MULTRES (ThreadField.Multres), nothing else (C++ CallFrame::setTop):
 	// the end of the open values produced by the last open producer (CALL or
 	// VARARG requesting all results, a RET into such a CALL), read only by
 	// the open consumer that follows it (CALL with open arguments, open RET,
@@ -148,10 +151,10 @@ export class CallFrame {
 	public placeResultTop(end: number, word: number): void {
 		if (word === 0) this.top = end;
 	}
-	public get top(): number { return this.readWindow(FrameField.Top); }
-	public set top(word: number) {
-		this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Top, word);
-	}
+	public get top(): number { return this.thread.multres; }
+	public set top(word: number) { this.thread.multres = word; }
+	public get entryMultres(): number { return this.readWindow(FrameField.EntryMultres); }
+	public set entryMultres(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.EntryMultres, word); }
 	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
 	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }
 	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
@@ -164,10 +167,14 @@ export class CallFrame {
 	public enterProtected(continuation: number): void {
 		const memory = this.controlMemory, offset = this.controlOffset;
 		memory.writeRamRecordWord(offset + FrameField.Protected, continuation);
+		this.entryMultres = this.thread.multres;
 		memory.writeRamRecordWord(offset + FrameField.Flags, memory.readRamRecordWord(offset + FrameField.Flags) | FRAME_PROTECTED);
 	}
 	public get returnToCompletionLatch(): boolean {
 		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_COMPLETION) !== 0;
+	}
+	public get restoresEntryMultres(): boolean {
+		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_SPECIAL_RETURN) !== 0;
 	}
 	public get isExceptionFrame(): boolean {
 		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_EXCEPTION) !== 0;

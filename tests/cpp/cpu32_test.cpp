@@ -650,7 +650,7 @@ void typedLoopBoundaries() {
 				for (size_t i = 0; i < results.size(); ++i)
 					values.push_back(results.get(i));
 				return std::tuple{result, consumed, active ? frame->readControl(bmsx::FrameField::Pc) : 0,
-					active ? static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
+					active ? static_cast<bmsx::i32>(frame->top()) : 0, registers, values, m.cpu.readCauseWord(), m.cpu.readLuaFaultReasonWord(),
 					m.cpu.lastPc};
 			};
 			const auto expected = completed(scalar), actual = completed(native);

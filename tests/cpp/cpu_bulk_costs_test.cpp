@@ -174,7 +174,7 @@ void rebuildWork(bool scalar) {
   const int array = scenario == "array-growth" ? 2 : scenario == "array-to-hash" ? 8 : scenario == "mixed" ? 4 : 0;
   const int hash = scenario == "hash-to-array" || scenario == "mixed" || scenario == "same-capacity" || scenario == "weak-collection" ? 2 : scenario == "failed-growth" ? 1024 : 0;
   auto table = cpu.createTable(array, hash);
-  r.set(0, valueTable(table.address())); r.set(2, valueInteger(73)); frame->writeControl(bmsx::FrameField::Top, 5);
+  r.set(0, valueTable(table.address())); r.set(2, valueInteger(73)); frame->setTop(static_cast<bmsx::i32>(5));
   if (scenario == "array-growth") {
    table.setInteger(1, valueInteger(11)); table.setInteger(2, valueInteger(22)); r.set(1, valueInteger(3));
   } else if (scenario == "hash-to-array") {
@@ -236,7 +236,7 @@ void hostGrantScratch(bool scalar) {
  auto* frame = cpu.activeThread()->frameAtDepth(0);
  auto table = cpu.createTable();
  const Value key = valueString(cpu.stringPool().intern("field"));
- frame->registers.set(0, valueTable(table.address())); frame->registers.set(1, key); frame->registers.set(2, valueInteger(91)); frame->writeControl(bmsx::FrameField::Top, 3);
+ frame->registers.set(0, valueTable(table.address())); frame->registers.set(1, key); frame->registers.set(2, valueInteger(91)); frame->setTop(static_cast<bmsx::i32>(3));
  cpu.instructionBudgetRemaining = 29; table.set(key, valueInteger(37));
  if (cpu.instructionBudgetRemaining != 29 || scheduler.currentNowCycles() != 73)
   throw std::runtime_error("host storage work must not advance machine time");
@@ -283,7 +283,7 @@ int main() {
     if (cpu.runUntilDepth(0, grant) != RunResult::Yielded
         || cpu.instructionBudgetRemaining != 0)
      throw std::runtime_error("NEXT charges only the primitive");
-    if (static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top)) != count)
+    if (static_cast<bmsx::i32>(frame->top()) != count)
      throw std::runtime_error("NEXT success returns two values and exhaustion returns one nil");
     if (frame->readControl(bmsx::FrameField::Pc) != rom.textAddress + INSTRUCTION_BYTES || frame->registers.get(7) != valueInteger(91))
      throw std::runtime_error("NEXT finishes the admitted primitive but stops before the next guest instruction");

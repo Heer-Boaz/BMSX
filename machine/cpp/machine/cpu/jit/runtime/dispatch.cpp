@@ -551,7 +551,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				state.remainingCycles = cpu.instructionBudgetRemaining;
 				// The semantic helper may have been a MULTRES producer (an open
 				// CALL/VARARG); the frame's Top word is its only owner.
-				state.registerTop = frame->readWindow(FrameField::Top);
+				state.registerTop = frame->top();
 			}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			if (target) ++gateProfile.resumes;
@@ -594,7 +594,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			state.stackBase = frame->stackBase();
 		}
 		state.remainingCycles = cpu.instructionBudgetRemaining;
-		state.registerTop = frame->readWindow(FrameField::Top);
+		state.registerTop = frame->top();
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 		++gateProfile.resumes;
 #endif

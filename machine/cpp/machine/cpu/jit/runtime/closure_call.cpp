@@ -20,7 +20,6 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	callee.pendingNativeClosure = closure;
 	callee.pendingNativeStackBase = stackBase;
 	callee.pendingNativeVarargBase = varargBase;
-	callee.pendingNativeCallerTop = state.registerTop;
 	callee.pendingNativeCall = &exit;
 	if (!run.firstPendingFrame) run.firstPendingFrame = &callee;
 	state.frame = &callee;
@@ -54,7 +53,7 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 	state.registerTop = exit->top.resolve(state.registerTop);
 }
 
-void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) const noexcept {
+void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc) const noexcept {
 	const auto& site = *frame.pendingNativeCall;
 	const auto& call = site.operands.call;
 	const auto base = frame.pendingNativeStackBase;
@@ -62,14 +61,14 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) con
 	const auto closure = frame.pendingNativeClosure;
 	const FrameEntryControl entry{pc, site.lastPc, frameBank,
 		varargBase, std::max(base - varargBase, 0), CallResultPlacement::call(call.callee, call.requested),
-		top, closure, base, static_cast<i32>(frame.registers.size())};
+		closure, base, static_cast<i32>(frame.registers.size())};
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
 
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	if (!firstPendingFrame) {
 		state.frame->writeAdmittedControl(FrameField::Pc, pc);
-		state.frame->setAdmittedTop(state.registerTop);
+		state.frame->thread->setAdmittedMultres(state.registerTop);
 		return;
 	}
 
@@ -78,15 +77,14 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	auto& thread = *parent.thread;
 	const auto& firstCall = *callee->pendingNativeCall;
 	parent.writeAdmittedControl(FrameField::Pc, firstCall.nextPc);
-	parent.setAdmittedTop(callee->pendingNativeCallerTop);
+	thread.setAdmittedMultres(state.registerTop);
 	parent.nativeContinuationCell = firstCall.continuationCell;
 	parent.nativeContinuationPc = firstCall.nextPc;
 	for (;;) {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
-		const auto top = current ? state.registerTop : callee->next->pendingNativeCallerTop;
-		writePendingFrame(*callee, resume, top);
+		writePendingFrame(*callee, resume);
 		callee->pendingNativeCall = nullptr;
 		callee->nativeContinuationPc = resume;
 		callee->nativeContinuationCell = current ? decltype(callee->nativeContinuationCell){} : nextCall->continuationCell;

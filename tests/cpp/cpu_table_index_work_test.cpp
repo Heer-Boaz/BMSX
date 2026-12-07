@@ -365,7 +365,7 @@ void warmedOneHopUsesLiveMappings() {
 				m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 				auto* frame = m->cpu.activeThread()->currentFrame;
 				frame->registers.set(7, valueNil()); frame->registers.set(8, valueInteger(57));
-				frame->writeControl(FrameField::Top, 3u);
+				frame->setTop(static_cast<bmsx::i32>(3u));
 				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the one-hop lookup remains runnable");
 				const int consumed = grant - m->cpu.instructionBudgetRemaining;
 				int charged = 0, completed = 0;
@@ -426,7 +426,7 @@ void callableIndexUsesARealDetachedActivation() {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[2], m->rom.textAddress + handlerWord * INSTRUCTION_BYTES);
 			auto* frame = cpu.activeThread()->currentFrame;
 			frame->registers.set(3, valueClosure(frame->closureAddress()));
-			frame->writeControl(FrameField::Top, 11u);
+			frame->setTop(static_cast<bmsx::i32>(11u));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto root = cpu.createTable(0, 2);
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
@@ -495,7 +495,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			root.setMetatableAddress(meta.address());
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(57));
-			frame->writeControl(FrameField::Top, 11u);
+			frame->setTop(static_cast<bmsx::i32>(11u));
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		const auto* frame = generated.cpu.activeThread()->firstFrame;
@@ -529,7 +529,7 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 		frame->registers.set(0, valueTable(root.address()));
 		frame->registers.set(1, cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
 		frame->registers.set(7, valueInteger(44)); frame->registers.set(8, valueInteger(57));
-		frame->writeControl(FrameField::Top, 11u);
+		frame->setTop(static_cast<bmsx::i32>(11u));
 	}
 	test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 	const auto* frame = generated.cpu.activeThread()->currentFrame;
@@ -693,7 +693,7 @@ void stringReceiver() {
 			auto installed = asTable(m->cpu.readFrameRegister(0, 21), m->cpu.gcHeap());
 			TableRecord(m->cpu.gcHeap(), installed.metatableAddress()).setStringKey(m->cpu.stringPool().intern("__index"), valueTable(m->cpu.createTable().address()));
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress + program.starts[0] * INSTRUCTION_BYTES);
-			m->cpu.activeThread()->currentFrame->writeControl(FrameField::Top, 1u);
+			m->cpu.activeThread()->currentFrame->setTop(static_cast<bmsx::i32>(1u));
 		}
 		// Grant exactly the prefix, the live two-table lookup, and its
 		// receiving MOV. The earlier run exhausted its grant in the helper.
