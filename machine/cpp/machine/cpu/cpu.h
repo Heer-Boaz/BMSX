@@ -343,7 +343,7 @@ private:
 	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles);
 	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
 	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
-	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc);
+	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget);
 	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(

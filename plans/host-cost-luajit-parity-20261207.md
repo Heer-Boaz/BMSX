@@ -86,8 +86,25 @@ for save states: a state may be captured at a safe boundary instead.
    ARM count: actor_update_calls 17.34 M -> 16.34 M, field_loop 643 k ->
    589 k. SNES Mini wall time, gcc-10 static runner, five interleaved runs
    (+-0.01 s): field_loop 2.17 -> 2.10 s, actor_update_calls 2.96 -> 2.79 s.
-   Remaining handler state: pinned RAM base, KBASE-style constant pointer, fewer live
-   values so Thumb-2 handlers stop spilling.
+   Done (grant register): the scalar loop charges a loop-local budget and
+   the member is its published copy (stored by publishScalarFrontier,
+   loaded at fetch/RESUME), as the frame PC already was. Every path that
+   lets a helper read or debit the grant publishes first. This replaced the
+   per-handler `charged` copy and DISPATCH_NEXT_CHARGED. ARM: the budget
+   lives in fp; MOV 18 -> 16 instructions; actor_update_calls 16.34 M ->
+   15.76 M, field_loop 589 k -> 549 k. Mini, three interleaved runs
+   (identical each round): actor_update_calls 7.31 -> 7.24 s (-1.0%),
+   field_loop 2.78 -> 2.73 s (-1.8%). x86-64 (GCC 15, WSL): the local is
+   spilled to the stack (five free callee-saved registers; rbp is the frame
+   pointer), so a charge is still a memory RMW and the publish/load syncs
+   are extra: runLoop +0.5% / -0.7% instructions (callgrind), wall time
+   +0.6-0.8% over eight alternating runs. Kept: the Mini is the binding
+   budget; the x86 register shape is open below.
+   Remaining handler state: pinned RAM base, KBASE-style constant pointer,
+   lane pointers (MOV still loads both register-plane pointers from the
+   frame and the dispatch row from the stack), fewer live values; on x86
+   the loop has one shared dispatch tail (max-goto-duplication has no
+   effect there) and spills the grant.
 6. Write watch and history recording as dispatch state: no test per record
    write while disarmed.
 7. Guest loads/stores to RAM/ROM without the full bus path; MMIO and

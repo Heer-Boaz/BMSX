@@ -1881,7 +1881,8 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 // The frontier is the PC pair only: the loop keeps no register extent, because
 // FrameField::Top is MULTRES (call_state.h), written by open producers inside
 // helpers, never by the loop's register stores.
-BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc) {
+BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget) {
+	instructionBudgetRemaining = budget;
 	m_currentInstructionPc = pc;
 	lastPc = pc;
 	frame.writeControl(FrameField::Pc, nextPc);
@@ -1961,26 +1962,21 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //     phase, so every slot always holds a live value or nil. The old
 //     max-tracking cost a compare and select on every register write.
 //
-//  8. Re-reading the grant after a register store. Even with rule 6 the
-//     u32 payload store (AdmittedWord holds an unsigned int, which shares the
-//     alias set of int) may alias instructionBudgetRemaining, so testing the
-//     member after the store reloads it. DISPATCH_CHARGE also leaves the
-//     charged value in the loop-local `charged`, and handlers whose body can
-//     NOT debit the grant again end with DISPATCH_NEXT_CHARGED, which tests
-//     that value. `charged` is dead outside one handler, so it lives in a
-//     scratch register (unlike the rejected loop-local grant below).
-//     A handler that calls anything able to run a builtin or a metamethod
-//     (table/length/concat/comparison helpers, CALL, JMP's close, VARARG),
-//     or that debits more itself (fused pair, Refresh, STWORDS), must keep
-//     DISPATCH_NEXT: a further debit must stop the run before the next issue
-//     (no new group without credit). When adding a handler, use
-//     DISPATCH_NEXT unless its body is plain register/value work.
-//
-// Measured and rejected: keeping the grant in a loop-local `int` synchronized
-// at publish/resume. On Thumb-2 the eight callee-saved registers are already
-// taken by ip, code, frame, this, the row pointer, etc., so the local was spilled
-// to the stack and the loop got slower than with the member. Re-measure on the
-// A7 before trying it again (and on another microarchitecture too).
+//  8. The grant in memory. The scalar loop charges a loop-local `budget`
+//     (CHARGE_BUDGET/BUDGET), which on ARM lives in a callee-saved register
+//     (fp): a charge is one subtract, and no store (rule 6 or not) can alias
+//     it. On x86-64 GCC spills it (one memory RMW, as the member was). The member
+//     instructionBudgetRemaining is its published copy, with the same
+//     discipline as the frame PC: publishScalarFrontier stores it, fetch and
+//     RESUME load it. Every path that lets a helper read or debit the grant
+//     (builtins, metamethods, CALL/RET, STWORDS, native entry, faults)
+//     publishes first, so the member is current exactly while the loop holds
+//     no frontier. The instrumented loop charges the member directly.
+//     Rejected earlier on Thumb-2 (the eight callee-saved registers were taken,
+//     the local spilled); kept since the loop is ARM code (CMakeLists.txt):
+//     Cortex-A7 actor_update_calls 7.31 -> 7.24 s, field_loop 2.78 -> 2.73 s
+//     (3 interleaved runs each, identical). It replaced the per-handler
+//     `charged` copy and DISPATCH_NEXT_CHARGED.
 //
 // Measured and rejected: dropping the `word` local and letting handlers
 // re-read their word as ip[-1] (LuaJIT keeps INS in a register instead, and
@@ -2027,8 +2023,18 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	u32 branchSource = 0;
 	u32 word = 0;
 	u8 op = 0;
-	// The grant right after the current handler's charge (rule 8).
-	[[maybe_unused]] int charged = 0;
+	// The grant of the scalar loop (rule 8). LuaJIT's interpreter has no
+	// per-instruction grant (count hooks swap the dispatch table instead,
+	// lj_dispatch.c lj_dispatch_update); the BMSX grant is a guest tariff, so
+	// its cheapest form is a register. The member is the published copy:
+	// publishScalarFrontier stores it, fetch and RESUME load it.
+	[[maybe_unused]] int budget = 0;
+// Never through a pointer or reference: an address-taken local stays in memory.
+#define BUDGET (Instrumented ? instructionBudgetRemaining : budget)
+#define CHARGE_BUDGET(cycles) do { \
+	if constexpr (Instrumented) instructionBudgetRemaining -= (cycles); \
+	else budget -= (cycles); \
+} while (0)
 	CallFrame* scalarFrame = nullptr;
 // Guest PC of a prepared word pointer. Cold: used only when publishing.
 #define PC_OF(word) (code->firstPc + static_cast<u32>((word) - code->words.get()) * INSTRUCTION_BYTES)
@@ -2060,7 +2066,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			publishScalarFrontier(*scalarFrame, PREDECESSOR_PC(ip), PC_OF(ip)); \
+			publishScalarFrontier(*scalarFrame, PREDECESSOR_PC(ip), PC_OF(ip), budget); \
 			scalarFrame = nullptr; \
 		} \
 	} \
@@ -2069,7 +2075,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// entry, hot counters, a failed Refresh). lastPc is the predecessor of
 	// ip - 1 and the frame PC is the fetched word's own PC.
 #define PUBLISH_UNISSUED_FRONTIER() \
-	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC)
+	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC, budget)
 	// Take the frontier back after a helper published it. Re-derives ip and
 	// the branch state from the frame (the helper may have moved the PC),
 	// reloads Top, re-records the window for rewind history (the helper may
@@ -2080,6 +2086,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #define RESUME_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		ENTER_PUBLISHED_PC(); \
+		budget = instructionBudgetRemaining; \
 		scalarFrame = frame; \
 		frame->thread->recordWindowWrites(m_memory.ramWriteWatches()); \
 		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
@@ -2160,14 +2167,14 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #define ENTER_SCALAR_DISPATCH() (scalarDispatch = ordinaryTargets)
 #define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
 #endif
-#define DISPATCH_CONTINUES() (instructionBudgetRemaining > 0)
+#define DISPATCH_CONTINUES() (BUDGET > 0)
 #else
 	// A switch has no row to select: the exit request is a flag.
 	bool scalarExitRequested = false;
 #define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
 #define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
 #define SCALAR_EXIT_REQUESTED scalarExitRequested
-#define DISPATCH_CONTINUES() (!scalarExitRequested && instructionBudgetRemaining > 0)
+#define DISPATCH_CONTINUES() (!scalarExitRequested && BUDGET > 0)
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	NativeCpuRunState nativeState(*this, targetDepth);
@@ -2182,7 +2189,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 				| (nativeState.replay && nativeState.replay->pc == pc ? ScalarRestart : 0);
 			const bool entry = dispatch == dispatchByte(DispatchOp::HotLoop)
 				|| (dispatch == dispatchByte(DispatchOp::HotCall) && frame->hotCallEntry);
-			traceGrant.at(NativeTraceTier::Scalar, pc, bc, instructionBudgetRemaining, dispatch, context,
+			traceGrant.at(NativeTraceTier::Scalar, pc, bc, BUDGET, dispatch, context,
 				entry, bc < BC_COUNT && nativeSourceOpcode(static_cast<u8>(BC_OPERATION[bc])));
 		};)
 #endif
@@ -2260,6 +2267,7 @@ dispatch_fetch: {
 			code = frame->code ? frame->code : &codeForFrame(*frame);
 			ENTER_PUBLISHED_PC();
 			if constexpr (!Instrumented) {
+				budget = instructionBudgetRemaining;
 				scalarFrame = frame;
 				// Rule 5: record this thread's whole window for rewind history
 				// once per epoch, so the handlers' register stores need no
@@ -2355,22 +2363,7 @@ dispatch_word: __attribute__((unused));
 // Rule 4: the issue tariff is a constant of the handler (an immediate), not a
 // table lookup by opcode at dispatch. It is charged at the handler label,
 // before the handler's work, so helpers and faults see the charged grant.
-#define DISPATCH_CHARGE(name) (charged = (instructionBudgetRemaining -= BC_CYCLES[static_cast<size_t>(Bc::name)]))
-// Rule 8: DISPATCH_NEXT for a handler whose body cannot debit the grant
-// again. It tests the value the label's charge produced instead of reloading
-// the member after register stores. Same exit behavior as DISPATCH_NEXT.
-#if defined(BMSX_COMPUTED_DISPATCH)
-#define CHARGED_CONTINUES() (charged > 0)
-#else
-#define CHARGED_CONTINUES() (!scalarExitRequested && charged > 0)
-#endif
-#define DISPATCH_NEXT_CHARGED() do { \
-	if constexpr (!Instrumented) { \
-		if (CHARGED_CONTINUES()) goto dispatch_word; \
-		PUBLISH_SCALAR_FRONTIER(); \
-	} \
-	goto dispatch_continue; \
-} while (0)
+#define DISPATCH_CHARGE(name) CHARGE_BUDGET(BC_CYCLES[static_cast<size_t>(Bc::name)])
 #define DISPATCH_REBIND_FRAME() do { \
 	goto dispatch_rebind_frame; \
 } while (0)
@@ -2514,8 +2507,6 @@ dispatch_continue:
 #undef DISPATCH_CHARGE
 #undef DISPATCH_REBIND_FRAME
 #undef DISPATCH_NEXT
-#undef DISPATCH_NEXT_CHARGED
-#undef CHARGED_CONTINUES
 #undef DISPATCH_CONTINUE
 #undef DISPATCH_SKIP_NEXT
 #undef DISPATCH_JUMP
@@ -2553,6 +2544,8 @@ dispatch_continue:
 #undef PREDECESSOR_PC
 #undef PC_OF
 #undef BMSX_COMPUTED_DISPATCH
+#undef CHARGE_BUDGET
+#undef BUDGET
 
 RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target, CpuRunKind kind) {
 	if (allocationParked()) {
