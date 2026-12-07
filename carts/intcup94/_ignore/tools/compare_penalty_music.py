@@ -10,19 +10,13 @@ import struct
 import wave
 
 import numpy as np
-from compare_audio import locate
+from compare_audio import locate,samples
 from compare_field_whistle import whistle_reference, compare_whistle
 from compare_selection_music import RATE,corr,timed_spectrum
 from card_music_reference import read_csv
 from music_bank import MusicBank
+from music_bus import score_runs
 from penalty_music_reference import ROUTES,TICK,world_transport,downbeats
-
-
-def samples(file,start,count):
-    with wave.open(str(file)) as w:
-        assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(RATE,2,2)
-        w.setpos(start)
-        return np.frombuffer(w.readframes(count),'<i2').reshape(-1,2)
 
 
 def effect_lengths(assets):
@@ -39,35 +33,8 @@ def effect_lengths(assets):
 
 def transport(folder,assets,route):
     s=MusicBank(assets/'ic_penalty_music.bin')
-    b=[{k:int(v) for k,v in r.items()} for r in read_csv(folder/'commands.csv')]
-    n=len(s.attacks);at,k,role=s.attacks[0]
-    src,={r['source'] for r in b if (r['cmd'],r['channels'],r['slot'],r['frames'])==(1,2,role,s.ends[k+1])}
-    played=[r for r in b if r['cmd']==1 and r['source']==src]
-    first=b.index(played[0])
-    last=next(i for i in range(first,len(b)) if b[i]['cmd']==2 and b[i]['slot']==0)
-    end=b[last]['output_frames']
-    assert [(r['cmd'],r['slot'],r['output_frames']) for r in b[last:last+s.voices]]==[(2,i,end) for i in range(s.voices)]
-    commands=b[first:last]
-    assert all(r['output_frames']<=end for r in played)
-    assert not any(r['cmd']==1 and r['source']!=src and r['slot']<s.voices for r in commands)
-    mapping=list(range(s.voices))
-    worst=0
-    for i,r in enumerate(played):
-        laps,j=divmod(i,n)
-        tick,key,role=s.attacks[j]
-        assert (r['slot'],r['frames'],r['channels'])==(mapping[role],s.ends[key+1],2)
-        offset=r['start']-s.ends[key]
-        assert 0<=offset<s.prefix+s.rate//32
-        onset=r['output_frames']/RATE+(s.prefix-offset)/s.rate
-        epoch=onset-(laps*s.period+laps*s.carry//s.den+tick)/44100
-        if not i:origin=epoch
-        worst=max(worst,abs(epoch-origin))
-        if j==n-1:mapping=[mapping[j] for j in s.perm]
-    assert worst<.04,(route,worst)
-    # A missing final event before STOP is still an error, even if the
-    # remainder of the captured bank is an otherwise valid ordered prefix.
-    laps,j=divmod(len(played),n)
-    assert (laps*s.period+laps*s.carry//s.den+s.attacks[j][0])/44100>end/RATE-origin-.045
+    run,=score_runs(folder,s)
+    origin,commands=run.origin,run.commands
     fx={cue:[r['output_frames']/RATE for r in commands if r['cmd']==1 and r['frames']==length and r['channels']==1]
         for cue,length in effect_lengths(assets).items()}
     assert len(fx[0x1a])==ROUTES[route][1] and len(fx[0x0b])==1
@@ -77,34 +44,16 @@ def transport(folder,assets,route):
         impact,=fx[0x26 if route=='field-goal' else 0x1f]
         assert not fx[0x1f if route=='field-goal' else 0x26] and not fx[0x22]
         fade=impact+(61 if route=='field-goal' else 1)*TICK
-        assert abs(end/RATE-fade-211*TICK)<.045
+        assert abs(run.end-fade-211*TICK)<.045
     else:
         whistle,=fx[0x22]
         delay=0 if route=='versus-draw' else 52
-        assert abs(end/RATE-whistle-delay*TICK)<.045
+        assert abs(run.end-whistle-delay*TICK)<.045
         fade=whistle-60*TICK
-    levels=[0]*s.voices;groups=issued=0;masters=[4096]
-    for i,r in enumerate(commands):
-        if r['cmd']==1 and r['source']==src:
-            key=s.attacks[issued%n][1];issued+=1
-            levels[r['slot']]=s.gains[key]
-            masters=[v for v in masters if r['gain']==s.gains[key]*v>>12]
-            assert masters
-        if r['cmd']!=3 or r['slot']!=0:continue
-        assert route!='versus-draw'
-        batch=commands[i:i+s.voices];t=r['output_frames']/RATE-fade
-        assert [(a['cmd'],a['slot'],a['output_frames']) for a in batch]==[(3,j,r['output_frames']) for j in range(s.voices)]
-        # Nearby master values may quantize to identical gains on quiet
-        # physical voices. Later note issues narrow this set without
-        # attributing an exact non-observable value to a silent slot.
-        masters=[v for j,(at,v) in enumerate(s.slew) if at/44100<t+.045 and
-                 (j+1==len(s.slew) or s.slew[j+1][0]/44100>t-.045) and
-                 all(a['gain']==levels[a['slot']]*v>>12 for a in batch)]
-        assert masters,(t,[a['gain'] for a in batch],levels)
-        groups+=1
-    assert (not groups) if route=='versus-draw' else (groups and 0 in masters)
-    return dict(attacks=len(played),full_loops=len(played)//n,seconds=round(end/RATE-origin,4),
-                max_issue_error_ms=round(worst*1000,3),fade_publications=groups,
+    groups,masters=run.fader(None if route=='versus-draw' else fade)
+    if route!='versus-draw': assert 0 in masters
+    return dict(attacks=run.count,full_loops=run.count//len(s.attacks),seconds=round(run.end-origin,4),
+                max_issue_error_ms=round(run.error*1000,3),fade_publications=groups,
                 kicks=len(fx[0x1a]),net=len(fx[0x26]),saves=len(fx[0x1f])),origin,fx
 
 

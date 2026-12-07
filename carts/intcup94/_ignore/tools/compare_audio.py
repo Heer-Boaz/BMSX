@@ -11,6 +11,13 @@ import wave
 import numpy as np
 
 
+def samples(file,start,count):
+    with wave.open(str(file)) as w:
+        assert (w.getframerate(),w.getnchannels(),w.getsampwidth())==(48000,2,2)
+        w.setpos(start)
+        return np.frombuffer(w.readframes(count),'<i2').reshape(-1,2)
+
+
 def locate(pcm, phrase, start, end):
     # Normalized cross-correlation, DC removed. Search bounded four-second
     # chunks even when the file contains an entire paid match.

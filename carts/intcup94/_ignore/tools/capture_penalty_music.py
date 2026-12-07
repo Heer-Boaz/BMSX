@@ -36,6 +36,12 @@ for pc,tag,data in ((0x2c948,'FIELD','w@410e68,w@410e70'),(0x2ca6e,'SERIES','w@4
                     (0x1f932,'QUALIFIED','w@410e68,w@410e70')):
     fmt=' '.join(['%X']*(2+data.count(',')))
     lines.append(f'bpset {pc:x},1,{{printf "{tag} {fmt}\\n",w@408114,{data};g}}')
+if a.route=='versus-right':
+    # Record selected members independently of the active-joystick bit.
+    for pc,data in ((0x1fc3c,'a2,b@(a2+0xc),b@(a2+0x14)'),
+                    (0x1ffd0,'a2,d7,d1'),(0x1ff00,'a2,d7,d2'),(0x1ff4c,'a2,d7,d2'),
+                    (0x1fe90,'a2,d7,d2'),(0x20092,'a2,d7,d2')):
+        lines.append(f'bpset {pc:x},1,{{printf "PANEL %X %X %X %X %X\\n",w@408114,pc,{data};g}}')
 for pc,tag in ((0x1898,'PLAY'),(0x1a58,'STOP')):
     lines.append(f'bpset {pc:x},1,{{printf "{tag} %X %X %X\\n",w@408114,w@(sp+4),d@sp;g}}')
 debug=out/'music.debug';debug.write_text('\n'.join([*lines,'g','quit'])+'\n')

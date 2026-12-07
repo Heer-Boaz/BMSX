@@ -62,5 +62,9 @@ _G.capture_multiplayer=emu.add_machine_frame_notifier(function()
         log:write('\n')
         if f==2880 or f>=3120 and f<=3480 or f==3960 then screen:snapshot(('%d.png'):format(f)) end
     end
+    if route=='pk-right' then
+        local age=ram:read_u16(0x408114)-0x1d14 -- this fixture's original qualifier
+        if age>=95 and age<=100 or age>=109 and age<=113 or age==164 or age>=334 and age<=338 then screen:snapshot(('card-%d.png'):format(age)) end
+    end
     if f==(pk and 17300 or 6000) then log:close();machine:exit() end
 end)
