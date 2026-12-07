@@ -703,9 +703,17 @@ user; step 1 below does not depend on it.
 
 - Lua: entered in place by a CALL word; receiver and previous base from
   that word (previous base = slot − A).
-- Protected: the same, and the target of a protected call. Its
-  continuation is the innermost protected record (to be probed before the
-  stored index goes); the MULTRES it interrupts moves into that record.
+- Protected: the same, and the target of a protected call. Probed
+  2026-12-07 (temporary stderr probe at the protected return, removed):
+  its continuation is *not* always the innermost protected record. In
+  `test:table-iteration` a protected frame returned with stored index 1
+  while records 2 and 3 (close bookkeeping, kinds CloseUnwind and above)
+  lay above it; the C++ unit sets never return through a protected
+  closure frame at all, only the guest-program suites do. So the record
+  names its frame instead: a protected record gains the target frame's
+  base and the MULTRES the call interrupts, and a Protected frame finds
+  its record by searching down from the top of the protected stack for
+  its own base (cold path, usually zero or one step).
 - Varg: the slot directly below a variadic window, as `BC_IFUNCV`. The
   real link (any type) is on the slot below the arguments. `VarargBase`
   becomes real slot + 1 + numParams.
