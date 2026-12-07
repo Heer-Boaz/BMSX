@@ -10,85 +10,85 @@ end
 
 -- 83a6..845e: leave the fractional halves alone when pulling the ball
 -- toward the boot. A still player cancels horizontal speed, not gravity.
-local foot<const> = function(b,a)
-	if a.x==b.last_x and a.y==b.last_y then b.speed=0 end
-	b.last_x,b.last_y=a.x,a.y
-	local angle<const>,dist=geo.polar(b.x//65536-a.x,b.y//65536-a.y)
-	local d<const> = ((angle-a.facing+128)&255)-128
+local foot<const> = function(ball,footballer)
+	if footballer.x==ball.last_x and footballer.y==ball.last_y then ball.speed=0 end
+	ball.last_x,ball.last_y=footballer.x,footballer.y
+	local angle<const>,dist=geo.polar(ball.x//65536-footballer.x,ball.y//65536-footballer.y)
+	local d<const> = ((angle-footballer.facing+128)&255)-128
 	local reposition=false
 	if d==0 then
-		if dist>b.radius then dist=b.radius;reposition=true
-		elseif dist<b.inner then dist=b.inner;reposition=true end
+		if dist>ball.radius then dist=ball.radius;reposition=true
+		elseif dist<ball.inner then dist=ball.inner;reposition=true end
 	else
-		dist=math.min(dist,b.radius)
+		dist=math.min(dist,ball.radius)
 		local size<const> = math.abs(d)
-		if size<=8 then b.heading=a.facing
+		if size<=8 then ball.heading=footballer.facing
 		else
 			local step<const> = size>32 and 16 or 8
-			b.heading=(b.heading+(d<0 and step or -step))&255
+			ball.heading=(ball.heading+(d<0 and step or -step))&255
 			dist=dist-(dist>>3)
 		end
 		reposition=true
 	end
 	if reposition then
-		local dx<const>,dy<const> = geo.vector(b.heading,dist)
-		b.x=((a.x+dx//65536)<<16)|(b.x&65535)
-		b.y=((a.y+dy//65536)<<16)|(b.y&65535)
+		local dx<const>,dy<const> = geo.vector(ball.heading,dist)
+		ball.x=((footballer.x+dx//65536)<<16)|(ball.x&65535)
+		ball.y=((footballer.y+dy//65536)<<16)|(ball.y&65535)
 	end
-	if dist<=b.inner then b.speed,b.vz=0x22,-0x130000 end
+	if dist<=ball.inner then ball.speed,ball.vz=0x22,-0x130000 end
 end
 
 -- 82b0..83a4 applies gravity first. Soft and hard contacts both clear
 -- bit 12; the soft branch decays ground speed only on even game ticks.
-local advance<const> = function(b,tick)
-	if b.old_speed~=b.speed or b.old_heading~=b.heading then
-		b.old_speed,b.old_heading=b.speed,b.heading
-		b.vx,b.vy=geo.vector(b.heading,s16(b.speed))
+local advance<const> = function(ball,tick)
+	if ball.old_speed~=ball.speed or ball.old_heading~=ball.heading then
+		ball.old_speed,ball.old_heading=ball.speed,ball.heading
+		ball.vx,ball.vy=geo.vector(ball.heading,s16(ball.speed))
 	end
-	b.x,b.y=b.x+b.vx,b.y+b.vy
-	if (b.flags & 0x100)==0 then
-		b.vz=math.max(-0x800000,b.vz-((b.flags & 0x2000)~=0 and 0x1a000 or 0x1e000))
-		b.z=b.z+b.vz
-		if b.z<0 then
-			local hard<const> = b.vz < -0xd0000
-			b.flags=b.flags & 0xefff
+	ball.x,ball.y=ball.x+ball.vx,ball.y+ball.vy
+	if (ball.flags & 0x100)==0 then
+		ball.vz=math.max(-0x800000,ball.vz-((ball.flags & 0x2000)~=0 and 0x1a000 or 0x1e000))
+		ball.z=ball.z+ball.vz
+		if ball.z<0 then
+			local hard<const> = ball.vz < -0xd0000
+			ball.flags=ball.flags & 0xefff
 			if hard then
-				b.vz=(-b.vz)>>1
-				if b.speed>32 or (b.vz>0x200000 and b.y//65536<=0x1a00) then
-					local p<const> = effects.emit(b,0,b.x//65536,b.y//65536,0)
-					if p then p.aux=b.heading end
+				ball.vz=(-ball.vz)>>1
+				if ball.speed>32 or (ball.vz>0x200000 and ball.y//65536<=0x1a00) then
+					local p<const> = effects.emit(ball,0,ball.x//65536,ball.y//65536,0)
+					if p then p.aux=ball.heading end
 				end
-			else b.vz=0 end
-			b.z=0
+			else ball.vz=0 end
+			ball.z=0
 			if hard or tick&1==0 then
-				b.speed=b.speed-(b.speed>>2)
-				if b.speed<=4 then b.speed=0 end
+				ball.speed=ball.speed-(ball.speed>>2)
+				if ball.speed<=4 then ball.speed=0 end
 			end
 		end
 	end
 	-- 7cb4..7cf6: on service re-entry clear only the out flags
 	-- whose plane is actually back in bounds.
-	if b.flags&0x400~=0 then
-		if math.abs(b.x//65536)<0x1a00 then b.flags=b.flags&0xff5f end
-		if ((b.y//65536-0x100)&65535)<0x1801 then b.flags=b.flags&0xffbf end
-		if b.flags&0xe0==0 then b.flags=b.flags&0xfbff end
+	if ball.flags&0x400~=0 then
+		if math.abs(ball.x//65536)<0x1a00 then ball.flags=ball.flags&0xff5f end
+		if ((ball.y//65536-0x100)&65535)<0x1801 then ball.flags=ball.flags&0xffbf end
+		if ball.flags&0xe0==0 then ball.flags=ball.flags&0xfbff end
 	end
-	b.spin=(b.spin+b.speed)&65535
-	if b.flags&0x300~=0 and tick&1==0 then effects.emit(b,0,b.x//65536,b.y//65536,b.z//65536) end
+	ball.spin=(ball.spin+ball.speed)&65535
+	if ball.flags&0x300~=0 and tick&1==0 then effects.emit(ball,0,ball.x//65536,ball.y//65536,ball.z//65536) end
 end
 -- 852a is the shared release datapath, after the caller's own sound.
-local release<const> = function(m,a,h,speed,lift)
-	if a~=m.owner then return end
-	local b<const> = m.ball
-	b.flags=(b.flags&0x57ff)|0x1000
-	b.released_by=a.control;b.kicks=b.kicks+1;b.heading,b.speed,b.vz=h,speed,lift
-	a.has_ball=false
+local release<const> = function(match,footballer,h,speed,lift)
+	if footballer~=match.owner then return end
+	local ball<const> = match.ball
+	ball.flags=(ball.flags&0x57ff)|0x1000
+	ball.released_by=footballer.control;ball.kicks=ball.kicks+1;ball.heading,ball.speed,ball.vz=h,speed,lift
+	footballer.has_ball=false
 end
 -- 85c8 releases a held ball without imparting velocity or changing last touch.
 -- An uncontrolled actor does not overwrite the releasing controller word.
-local drop<const> = function(m,a)
-	if m.ball.flags&0x8000==0 or a~=m.owner then return end
-	if a.control then m.ball.released_by=a.control end
-	m.ball.flags=m.ball.flags&0x7fff;a.has_ball=false
+local drop<const> = function(match,footballer)
+	if match.ball.flags&0x8000==0 or footballer~=match.owner then return end
+	if footballer.control then match.ball.released_by=footballer.control end
+	match.ball.flags=match.ball.flags&0x7fff;footballer.has_ball=false
 end
 return {new=new,foot=foot,advance=advance,release=release,drop=drop}

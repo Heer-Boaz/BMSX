@@ -1,3 +1,5 @@
+local cues<const> = require('audio/field_cues')
+local match_phase<const> = require('rules/match_phase')
 local apu<const> = require('cartlib/apu')
 local music<const> = require('game/music')
 local stands<const> = require('game/stands')
@@ -18,15 +20,15 @@ local over<const>,retry<const>,qualified<const>,choice<const>,penalties<const> =
 
 local opponent_select<const>,attract<const>,next_game<const>,champion<const>,credits_roll<const> = 10,11,12,13,14
 
-local begin<const> = function(m)
-	local field_phase<const> = m.phase
-	m.phase=5
-	local versus<const> = m.teams[0].count>0 and m.teams[1].count>0
-	m.result={scene=time_up,versus=versus,field_phase=field_phase,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
+local begin<const> = function(match)
+	local field_phase<const> = match.phase
+	match.phase=match_phase.full_time
+	local versus<const> = match.teams[0].count>0 and match.teams[1].count>0
+	match.result={scene=time_up,versus=versus,field_phase=field_phase,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 end
 
-local advance<const> = function(m,pressed)
-	local f<const>,s<const> = m.result,m.score
+local advance<const> = function(match,pressed)
+	local f<const>,s<const> = match.result,match.score
 	if f.scene==attract then return false end
 	f.age=f.age+1
 	local age<const> = f.age
@@ -34,24 +36,24 @@ local advance<const> = function(m,pressed)
 	local can_pay<const> = f.scene==offer and age>34 or f.scene==accepted or f.scene==choice
 	local keys=0
 	for port=0,1 do
-		local p<const> = m.cup.pads[port]
+		local p<const> = match.cup.pads[port]
 		if p.side>=0 then
 			local edge<const> = (pressed>>p.shift)&255
-			if can_pay and edge&128~=0 and f.paid&(1<<port)==0 and m.credits~=0 then
-				m.credits=m.credits-1;f.paid=f.paid|(1<<port);s.fraction=255
+			if can_pay and edge&128~=0 and f.paid&(1<<port)==0 and match.credits~=0 then
+				match.credits=match.credits-1;f.paid=f.paid|(1<<port);s.fraction=255
 			end
 			if (f.scene~=choice or f.paid&(1<<port)~=0) and (f.scene~=credits_roll or p.actor) then keys=keys|edge end
 		end
 	end
 	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
 	if f.scene==penalties then
-		local decision<const> = shootout.advance(m,m.keys,(m.field_clock+m.tick)&65535)
-		if decision==shootout.both_out or decision~=0 and not m.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
-			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
+		local decision<const> = shootout.advance(match,match.keys,(match.field_clock+match.tick)&65535)
+		if decision==shootout.both_out or decision~=0 and not match.teams[2-decision].first then -- 3f24: carry set, another continue on the shootout field
+			match.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 		elseif decision~=0 then
 			local side<const> = 2-decision
-			m.cup.side=side;m.cup.country=m.teams[side].id;m.cup.excluded[m.cup.country]=true
-			f.scene=qualified;f.age=0;card.begin(f,m)
+			match.cup.side=side;match.cup.country=match.teams[side].id;match.cup.excluded[match.cup.country]=true
+			f.scene=qualified;f.age=0;card.begin(f,match)
 		end
 	elseif f.scene==time_up then
 		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0
@@ -61,15 +63,15 @@ local advance<const> = function(m,pressed)
 		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
 		if age==131 then
 			s.caption=0;f.age=0
-			if not f.versus and s.goals[m.cup.side]>s.goals[1-m.cup.side] then f.scene=qualified;card.begin(f,m)
+			if not f.versus and s.goals[match.cup.side]>s.goals[1-match.cup.side] then f.scene=qualified;card.begin(f,match)
 			else f.scene=offer end
 		end
 	elseif f.scene==offer then
-		if age==32 then f.portrait=0;f.watch_on=true;f.sign=m.credits==0 end
+		if age==32 then f.portrait=0;f.watch_on=true;f.sign=match.credits==0 end
 		if age>=34 then
 			local p<const> = (age-32)%220
 			f.portrait=p<170 and 0 or 1
-			if m.credits~=0 then f.sign=false end
+			if match.credits~=0 then f.sign=false end
 			if was_paid==0 then
 				if age==34 then return true end
 				-- e716: D7:D6:D5 are packed decimal 20:00:66.
@@ -81,7 +83,7 @@ local advance<const> = function(m,pressed)
 				if f.paid==0 then f.age=0;f.scene=refused;f.portrait=2;return true end
 			end
 			f.idle_phase=p;f.age=0;f.sign=false
-			f.watch_on=s.goals[0]~=s.goals[1] or m.shootout~=nil or m.round==7 -- e77e..e78c
+			f.watch_on=s.goals[0]~=s.goals[1] or match.shootout~=nil or match.round==7 -- e77e..e78c
 			if f.watch_on then f.scene=accepted;f.portrait=0;sound.play(0x08) else f.scene=choice end -- e7a2
 		end
 	elseif f.scene==refused then
@@ -105,22 +107,22 @@ local advance<const> = function(m,pressed)
 	elseif f.scene==accepted then
 		-- eaae: paid CONTINUE has a different coach program from refusal.
 		f.portrait=age<120 and 0 or (age<140 and 6 or 7)
-		if age==140 then sound.play(0x22) end -- e7c6
+		if age==140 then sound.play(cues.whistle) end -- e7c6
 		if age==198 then
 			for port=0,1 do
-				local pad<const> = m.cup.pads[port]
-				if pad.side>=0 and f.paid&(1<<port)==0 then controls.leave(m,pad) end
+				local pad<const> = match.cup.pads[port]
+				if pad.side>=0 and f.paid&(1<<port)==0 then controls.leave(match,pad) end
 			end
-			local first<const> = f.paid&1~=0 and m.cup.pads[0] or m.cup.pads[1]
-			m.cup.side=first.side;m.cup.country=m.teams[first.side].id;m.cup.excluded[m.cup.country]=true
+			local first<const> = f.paid&1~=0 and match.cup.pads[0] or match.cup.pads[1]
+			match.cup.side=first.side;match.cup.country=match.teams[first.side].id;match.cup.excluded[match.cup.country]=true
 			if f.confirmed and f.choice==0 then
-				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(m)
+				f.scene=penalties;f.age=0;f.portrait=-1;f.confirmed=nil;shootout.begin(match)
 			elseif f.versus then
 				-- 3d18..3d78: extend this field with its score and ball,
 				-- not a fresh 0-0 round. Only the paying ports return.
-				s.minutes=m.cup.pads[0].actor and m.cup.pads[1].actor and 3 or 1
+				s.minutes=match.cup.pads[0].actor and match.cup.pads[1].actor and 3 or 1
 				s.seconds=s.minutes==3 and 0 or 30;s.fraction=54
-				m.phase=f.field_phase;m.result=nil;stands.start(0x3c);stands.start(0x6b)
+				match.phase=f.field_phase;match.result=nil;stands.start(0x3c);stands.start(0x6b)
 			else f.scene=retry end
 		end
 	elseif f.scene==choice then
@@ -138,11 +140,11 @@ local advance<const> = function(m,pressed)
 		-- 1f932 transfers a win to the score/opponent-selection task.
 		-- Its following opponent is not the first-round French team.
 		if card.advance(f) then
-			if m.round==7 then f.scene=champion;f.age=0
-			else f.scene=opponent_select;cup.enter(m,f) end
+			if match.round==7 then f.scene=champion;f.age=0
+			else f.scene=opponent_select;cup.enter(match,f) end
 		end
 	elseif f.scene==opponent_select then
-		if cup.advance(m,f,keys) then f.scene=next_game end
+		if cup.advance(match,f,keys) then f.scene=next_game end
 	elseif f.scene==champion then
 		-- 20092: no eighth opponent. 128 ticks to command 0f, 120
 		-- before the fade and a final 90 before the staff-roll controller.
@@ -151,10 +153,10 @@ local advance<const> = function(m,pressed)
 		if age==338 then
 			music.band.stop();sound.use_slots(0,11) -- 200f6, before control passes to 25c90
 			f.scene=credits_roll;f.age=0
-			staff.begin(m,f)
+			staff.begin(match,f)
 		end
 	elseif f.scene==credits_roll then
-		if staff.advance(m,f,keys) then f.scene=over;f.age=0;s.caption=0 end
+		if staff.advance(match,f,keys) then f.scene=over;f.age=0;s.caption=0 end
 	end
 	return true
 end

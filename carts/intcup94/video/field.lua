@@ -22,11 +22,11 @@ bss field_packets: word[224*3*10]
 local raster_x,raster_y,raster_pk,raster_ink,word_count,last_mode
 local previous_angle,previous_height,previous_focal,built
 
-local draw<const> = function(m,batch,pk)
-	local c<const>,rim<const> = m.tracking,pk and 496 or 432
+local draw<const> = function(match,batch,pk)
+	local c<const>,rim<const> = match.tracking,pk and 496 or 432
 	if not previous_angle then planes.init() end
-	local bank<const>,ink<const> = art.select_pitch(pk,(pk or m.round==1) and 0 or m.turf+1)
-	local edge<const> = camera.field_edge(c,m.scroll_y,rim)
+	local bank<const>,ink<const> = art.select_pitch(pk,(pk or match.round==1) and 0 or match.turf+1)
+	local edge<const> = camera.field_edge(c,match.scroll_y,rim)
 	if previous_angle~=c.projected_angle or previous_height~=c.projected_height or previous_focal~=c.projected_focal then
 		previous_angle,previous_height,previous_focal=c.projected_angle,c.projected_height,c.projected_focal
 		built=-1;raster_x=nil
@@ -51,14 +51,14 @@ local draw<const> = function(m,batch,pk)
 		end
 		built=edge
 	end
-	if raster_x~=m.scroll_x or raster_y~=m.scroll_y or raster_pk~=pk or raster_ink~=ink then
-		raster_x,raster_y,raster_pk,raster_ink=m.scroll_x,m.scroll_y,pk,ink
+	if raster_x~=match.scroll_x or raster_y~=match.scroll_y or raster_pk~=pk or raster_ink~=ink then
+		raster_x,raster_y,raster_pk,raster_ink=match.scroll_x,match.scroll_y,pk,ink
 		local modes<const> = art.field_modes
 		local p: *word = &field_packets[0]
 		last_mode=-1
-		local mid<const> = (pk and 0x10000 or 0x18000)-(m.scroll_x<<8)
+		local mid<const> = (pk and 0x10000 or 0x18000)-(match.scroll_x<<8)
 		local stride<const> = pk and 3 or 5
-		local bottom<const> = rim-1-m.scroll_y
+		local bottom<const> = rim-1-match.scroll_y
 		local n=edge
 		while n>=0 do
 			local r<const>: *ic_field_ray = &rays[n]
@@ -108,6 +108,6 @@ local draw<const> = function(m,batch,pk)
 	dma.copy_to_gp0(&field_packets[0],word_count)
 	dma.wait0_idle()
 	batch.draw_mode=last_mode
-	if edge<223 then planes.terrace(batch,m,pk,223-edge,rays[edge].dx,0x6c000+rays[edge].x-(m.scroll_x<<8)) end
+	if edge<223 then planes.terrace(batch,match,pk,223-edge,rays[edge].dx,0x6c000+rays[edge].x-(match.scroll_x<<8)) end
 end
 return {draw=draw}

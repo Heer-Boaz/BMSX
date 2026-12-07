@@ -5,13 +5,13 @@ local portrait<const> = require('game/score').portrait
 
 -- 1fc3c tests the selected member, not the live field controller. A
 -- knocked-out port still has its own SCORE / FOUL / TOTAL task here.
-local begin<const> = function(f,m)
+local begin<const> = function(f,match)
 	f.player_x=0x1410000;f.player_speed=0x100000;f.panels={}
 	for port=0,1 do
-		local pad<const> = m.cup.pads[port]
+		local pad<const> = match.cup.pads[port]
 		if pad.side>=0 then
 			local row<const> = #f.panels
-			local lost<const> = pad.side~=m.cup.side and m.score.goals[pad.side]<=m.score.goals[m.cup.side]
+			local lost<const> = pad.side~=match.cup.side and match.score.goals[pad.side]<=match.score.goals[match.cup.side]
 			f.panels[row+1]={pad=pad,expression=lost and 5 or 3,x=-64-(row<<10),speed=0x400,scroll=0,face_on=true}
 		end
 	end

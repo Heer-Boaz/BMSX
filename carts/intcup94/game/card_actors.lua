@@ -1,3 +1,4 @@
+local cues<const> = require('audio/field_cues')
 local motion<const> = require('game/celebration_motion')
 local player<const> = require('game/player')
 local sound<const> = require('game/sound')
@@ -12,39 +13,39 @@ rodata protest_hold: u8[] = {45,8,36,7,42,7,30,7,39,8,40,8,30,8,44,7}
 
 -- 24542: one to three teammates approach the official from their own
 -- side, then play their authored four-cell objection while task 30 waits.
-local protest<const> = function(m,a,g)
-	local r<const> = m.ref
+local protest<const> = function(match,footballer,restart)
+	local r<const> = match.ref
 	local x<const>,y<const> = r.x//65536,r.y//65536
-	local i<const> = a.protest*2
-	a.scene_step,a.scene_frac=0,0
-	motion.line(m,a,x+protest_offset[i]*(x<a.x and 1 or -1),
-		y+protest_offset[i+1]*(x>=a.x and r.facing>=128 and -1 or 1),24,false)
-	g.protesters=g.protesters-1
-	local k<const> = (a.x<r.x//65536 and 1 or 0)+(a.y<r.y//65536 and 2 or 0)
-	a.facing=protest_face[k]
+	local i<const> = footballer.protest*2
+	footballer.scene_step,footballer.scene_frac=0,0
+	motion.line(match,footballer,x+protest_offset[i]*(x<footballer.x and 1 or -1),
+		y+protest_offset[i+1]*(x>=footballer.x and r.facing>=128 and -1 or 1),24,false)
+	restart.protesters=restart.protesters-1
+	local k<const> = (footballer.x<r.x//65536 and 1 or 0)+(footballer.y<r.y//65536 and 2 or 0)
+	footballer.facing=protest_face[k]
 	local base<const> = protest_base[k]
 	repeat
-		local choice<const> = ((rng(m)&6)>>1)*4
+		local choice<const> = ((rng(match)&6)>>1)*4
 		for pose=0,3 do
-			a.graphic=base+pose;a.layer2,a.layer3=0,0
+			footballer.graphic=base+pose;footballer.layer2,footballer.layer3=0,0
 			for n=0,protest_hold[choice+pose] do wait() end
 		end
-	until g.leave_group
-	a.protest=nil;a.set_task=nil;a.place=0;a.task=0;a.target=a.facing
+	until restart.leave_group
+	footballer.protest=nil;footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
 end
 
 -- 1ae40/1ae86: choose teammates by Manhattan distance to the referee
 -- (ties go to the last record); retain the sign/side of each running actor.
-local gather<const> = function(m,g)
-	local a<const>,r<const> = g.offender,m.ref
-	local count=rng(m)&3
+local gather<const> = function(match,restart)
+	local footballer<const>,r<const> = restart.offender,match.ref
+	local count=rng(match)&3
 	if count==3 then count=1 end
-	g.protesters=count+1
+	restart.protesters=count+1
 	for n=0,count do
 		local best,d=nil,65535
-		for i=a.side*11+1,a.side*11+10 do
-			local p<const> = m.players[i]
-			if p~=a and not p.sent_off and not p.set_task then
+		for i=footballer.side*11+1,footballer.side*11+10 do
+			local p<const> = match.players[i]
+			if p~=footballer and not p.sent_off and not p.set_task then
 				local dist<const> = math.abs(p.x-r.x//65536)+math.abs(p.y-r.y//65536)
 				if dist<=d then d,best=dist,p end
 			end
@@ -55,61 +56,61 @@ end
 
 -- 24448: the offender faces the official. His reaction begins when the
 -- official actually raises the card, independent of the scrolling caption.
-local cautioned<const> = function(m,a,g)
+local cautioned<const> = function(match,footballer,restart)
 	-- 1af90 diverts the field task; a positive bb24 pose must not
 	-- resume after the official releases its player at the free kick.
-	a.action=0;a.pose_stride=8;a.play=0;a.sliding=false;a.z=0;a.turn_graphic=0;a.pivot_left=0
-	local h<const> = a.y<m.ref.y//65536 and 64 or 192
-	a.facing=a.facing&0xf8
-	while a.facing~=h do
-		motion.turn(a,h);player.stand(a,((a.facing+16)&255)>>5);wait()
+	footballer.action=0;footballer.pose_stride=8;footballer.play=0;footballer.sliding=false;footballer.z=0;footballer.turn_graphic=0;footballer.pivot_left=0
+	local h<const> = footballer.y<match.ref.y//65536 and 64 or 192
+	footballer.facing=footballer.facing&0xf8
+	while footballer.facing~=h do
+		motion.turn(footballer,h);player.stand(footballer,((footballer.facing+16)&255)>>5);wait()
 	end
-	while not g.raised do player.stand(a,h>>5);wait() end
-	local base<const> = g.red and 0x4d7+(h==192 and 4 or 0) or 0x4d1+(h==192 and 3 or 0)
+	while not restart.raised do player.stand(footballer,h>>5);wait() end
+	local base<const> = restart.red and 0x4d7+(h==192 and 4 or 0) or 0x4d1+(h==192 and 3 or 0)
 	local pose,age=0,0
-	while not g.release_actor do
-		a.graphic=base+pose;a.layer2,a.layer3=0,0;wait()
+	while not restart.release_actor do
+		footballer.graphic=base+pose;footballer.layer2,footballer.layer3=0,0;wait()
 		age=age+1
-		if age==(g.red and 8 or 9) then
-			if g.red then pose=math.min(3,pose+1) else pose=pose==2 and 1 or pose+1 end
+		if age==(restart.red and 8 or 9) then
+			if restart.red then pose=math.min(3,pose+1) else pose=pose==2 and 1 or pose+1 end
 			age=0
 		end
 	end
-	if g.red then
-		local sign<const> = a.side==0 and 1 or -1
-		a.scene_step,a.scene_frac=0,0
-		motion.line(m,a,-0xb00*sign,0x1900,28,false)
-		motion.line(m,a,-0xb00*sign,0x1a80,28,false)
-		motion.line(m,a,-0xa00*sign,0x1b60,28,false)
-		a.target=sign==1 and 0 or 128
+	if restart.red then
+		local sign<const> = footballer.side==0 and 1 or -1
+		footballer.scene_step,footballer.scene_frac=0,0
+		motion.line(match,footballer,-0xb00*sign,0x1900,28,false)
+		motion.line(match,footballer,-0xb00*sign,0x1a80,28,false)
+		motion.line(match,footballer,-0xa00*sign,0x1b60,28,false)
+		footballer.target=sign==1 and 0 or 128
 		local dx<const> = 28*sign
-		g.exit_wait=180
+		restart.exit_wait=180
 		for part=1,2 do
 			local end_x<const> = part==1 and 0 or 0xd00*sign
 			repeat
-				a.x=a.x+dx;motion.turn(a,a.target);motion.stride(a,28,0xb9,80);wait()
-			until ((a.x-end_x)~(a.x-end_x-dx))&0x8000~=0
-			if part==1 and rng(m)&0x8000==0 then
+				footballer.x=footballer.x+dx;motion.turn(footballer,footballer.target);motion.stride(footballer,28,0xb9,80);wait()
+			until ((footballer.x-end_x)~(footballer.x-end_x-dx))&0x8000~=0
+			if part==1 and rng(match)&0x8000==0 then
 				-- 24706: the trip at midfield is optional and shortens
 				-- the controller's post-exit delay by the same 120 ticks.
-				sound.play(0x1e);g.exit_wait=60
+				sound.play(cues.body_hit);restart.exit_wait=60
 				local v=dx<<16
 				for p=0,7 do
-					a.graphic=0x2b1+8*p+((a.facing+16)&255)//32
+					footballer.graphic=0x2b1+8*p+((footballer.facing+16)&255)//32
 					for n=1,trip_dwell[p] do
 						local vx<const> = v//65536
-						if p<3 then a.x=a.x+vx
+						if p<3 then footballer.x=footballer.x+vx
 						elseif vx < -1 or vx > 1 then
 							-- 2475a: -1, 0 and +1 neither move nor decay.
-							a.x=a.x+vx;v=v-v//8
+							footballer.x=footballer.x+vx;v=v-v//8
 						end
 						wait()
 					end
 				end
 			end
 		end
-		g.exited=true
+		restart.exited=true
 	end
-	a.set_task=nil;a.place=0;a.task=0;a.target=a.facing
+	footballer.set_task=nil;footballer.place=0;footballer.task=0;footballer.target=footballer.facing
 end
 return {cautioned=cautioned,gather=gather}

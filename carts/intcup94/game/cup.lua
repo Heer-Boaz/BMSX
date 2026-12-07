@@ -14,47 +14,47 @@ end
 
 -- 8730/8774: the attract controller draws its two distinct countries
 -- and round before the first paid screen. Do not prescribe its exit seed.
-local attract_draw<const> = function(m)
+local attract_draw<const> = function(state)
 	local a,b
 	repeat
-		local pair<const> = rolls.longword(m)
+		local pair<const> = rolls.longword(state)
 		a=((pair>>16)*40)>>16;b=((pair&65535)*40)>>16
 	until a~=b and world[a]~=255 and world[b]~=255
-	rolls.longword(m)
+	rolls.longword(state)
 end
 
 -- 1f868..1f8ee. Both paid sides are already known in versus. With
 -- one human side the CPU rejects missing World entries and the chosen team.
-local first_opponent<const> = function(m,home)
+local first_opponent<const> = function(state,home)
 	local away
-	repeat away=world[random(m)%40] until away~=255 and away~=home
+	repeat away=world[random(state)%40] until away~=255 and away~=home
 	return away
 end
 
 -- 2014a removes the defeated country for the rest of this credit's cup.
 -- 20536 takes ONE random word; it walks the cabinet's country list, it
 -- does not shuffle sixteen countries or manufacture a fixed bracket.
-local enter<const> = function(m,f)
+local enter<const> = function(state,f)
 	-- 20118..20132: only now release eliminated members; their result
 	-- panels consumed the saved personal statistics and portrait first.
 	for port=0,1 do
-		local p<const> = m.cup.pads[port]
-		if p.side>=0 and not p.actor then controls.leave(m,p) end
+		local p<const> = state.cup.pads[port]
+		if p.side>=0 and not p.actor then controls.leave(state,p) end
 	end
-	m.cup.excluded[m.teams[1-m.cup.side].id]=true
+	state.cup.excluded[state.teams[1-state.cup.side].id]=true
 	f.age=0;f.deck={};f.cursor=0;f.marker=0;f.scroll_x=0x1720000;f.velocity=0x100000;f.stage=0
 end
 
 rodata brake: u16[] = {4,8,8}
-local advance<const> = function(m,f,pressed)
+local advance<const> = function(state,f,pressed)
 	f.marker=f.cursor -- 20502 sprite list is presented one publication after FIX
 	if f.stage==0 then
 		if f.age==2 then
-			local i=random(m)%40
+			local i=random(state)%40
 			local n=0
 			while n<16 do
 				local id<const> = world[i]
-				if id~=255 and not m.cup.excluded[id] then f.deck[n]=id;n=n+1 end
+				if id~=255 and not state.cup.excluded[id] then f.deck[n]=id;n=n+1 end
 				i=(i+1)%40
 			end
 		elseif f.age>=4 and f.age<=34 then
@@ -73,7 +73,7 @@ local advance<const> = function(m,f,pressed)
 	elseif f.stage==2 then
 		f.dwell=f.dwell-1
 		if f.dwell==0 then
-			if f.step==3 then f.stage=3;f.dwell=8;f.left=1+(random(m)&3)
+			if f.step==3 then f.stage=3;f.dwell=8;f.left=1+(random(state)&3)
 			else f.cursor=(f.cursor+1)&15;f.dwell=brake[f.step];f.step=f.step+1 end
 		end
 	elseif f.stage==3 then

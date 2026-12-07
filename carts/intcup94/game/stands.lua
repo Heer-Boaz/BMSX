@@ -43,10 +43,10 @@ end
 
 -- 7f7e: unsigned word magnitude, clamp, DIVU 0533; the ball task
 -- posts two 86 packets only on entry into a different fifth of the pitch.
-local zone<const> = function(m)
-	local z<const> = math.min(math.abs(m.ball.x//65536),0x19fe)//0x533
-	if m.stand_zone~=z then
-		m.stand_zone=z
+local zone<const> = function(match)
+	local z<const> = math.min(math.abs(match.ball.x//65536),0x19fe)//0x533
+	if match.stand_zone~=z then
+		match.stand_zone=z
 		for i=0,1 do
 			local cue<const> = 0x6d+5*i+z
 			if enabled(cue) then

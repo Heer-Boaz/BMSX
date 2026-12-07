@@ -1,3 +1,4 @@
+local match_phase<const> = require('rules/match_phase')
 local gpu<const> = require('cartlib/gx/gpu')
 local list<const> = require('cartlib/gx/command_list')
 local camera<const> = require('video/camera')
@@ -22,30 +23,30 @@ local order<const>,depth<const>,xs<const>,ys<const>,scales<const> = {},{},{},{},
 local turf<const> = require('video/field').draw
 local bound_teams,bound_revision
 
-local present<const> = function(m,target)
+local present<const> = function(game,target)
 	local viewport<const> = target+(8<<16)
 	gpu.draw_target(viewport,320|(224<<16))
 	list.begin(batch,0,viewport)
-	if m.phase<0 then
-		art.lighting(128);title.draw(batch,m);art.submit(batch);return
+	if game.phase<match_phase.field_entry then
+		art.lighting(128);title.draw(batch,game);art.submit(batch);return
 	end
-	if bound_teams~=m.teams or bound_revision~=m.roster_revision then
-		art.bind_teams(m);bound_teams=m.teams;bound_revision=m.roster_revision
+	if bound_teams~=game.teams or bound_revision~=game.roster_revision then
+		art.bind_teams(game);bound_teams=game.teams;bound_revision=game.roster_revision
 	end
-	art.cycle(m.chroma)
-	local f<const> = m.result
-	local g<const> = m.special
+	art.cycle(game.chroma)
+	local f<const> = game.result
+	local g<const> = game.special
 	art.lighting(g and g.light or (f and f.portrait>=0 and 80 or 128))
 	if f and (f.scene==finish.game_over or f.scene==finish.attract) then
 		film.release();art.lighting(128)
-		result_screen.stadium(batch,m.score);art.submit(batch);return
+		result_screen.stadium(batch,game.score);art.submit(batch);return
 	end
 	if f and f.scene==finish.credits_roll then
 		batch:rect(0,0,320,224,0xff000000)
 		if f.age>=19 and not f.dark and not f.retired then
 			local level<const> = math.min(8,15-((f.mixer>>8)&15))<<4
 			if level~=0 then
-				art.lighting(level);turf(m,batch,false);film.draw(batch,m,f,level)
+				art.lighting(level);turf(game,batch,false);film.draw(batch,game,f,level)
 			end
 		end
 		art.lighting(math.min(8,15-(f.mixer>>12))<<4)
@@ -53,51 +54,51 @@ local present<const> = function(m,target)
 		art.submit(batch);return
 	end
 	if f and (f.scene==finish.qualified and f.age>=65 or f.scene==finish.opponent_select or f.scene==finish.champion) then
-		card.draw(batch,m);art.submit(batch);return
+		card.draw(batch,game);art.submit(batch);return
 	end
 	batch:rect(0,0,320,224,0xff000000)
-	if m.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
-		turf(m,batch,true);shootout.draw(batch,m);scoreboard.draw(batch,m)
+	if game.shootout and not (f and f.scene==finish.qualified and f.age>=65) then
+		turf(game,batch,true);shootout.draw(batch,game);scoreboard.draw(batch,game)
 		if f and f.portrait>=0 then result_screen.on_pitch(batch,f) end
 		art.submit(batch);return
 	end
 	if g and g.light==0 then
-		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,m);art.submit(batch);return
+		art.lighting(128);special.draw(batch,g);scoreboard.draw(batch,game);art.submit(batch);return
 	end
-	turf(m,batch,false)
-	if m.tick<0 then
-		scoreboard.draw(batch,m);art.submit(batch);return
+	turf(game,batch,false)
+	if game.tick<0 then
+		scoreboard.draw(batch,game);art.submit(batch);return
 	end
-	local b<const> = m.ball
+	local b<const> = game.ball
 	local bx,by,bs,bcol,brow,ball_lod
 	if not b.parked then
 		bx,by=b.x//65536,b.y//65536
 		local z<const> = b.z//65536
-		bs,bcol,brow=camera.project(m,bx,by,z)
+		bs,bcol,brow=camera.project(game,bx,by,z)
 		if bs>0 and bs<=0x80000 then
 			-- 7fc8 chooses one of three ball sizes. D7=-1 shifts by
 			-- 63 (zero result); a zero F3 zoom byte is a full-size cell.
 			ball_lod=bs<=0x20000 and -1 or (bs<=0x40000 and 0 or 1)
 			local sc,sx,sy=bs,bcol,brow
-			if z~=0 then sc,sx,sy=camera.project(m,bx,by,0) end
+			if z~=0 then sc,sx,sy=camera.project(game,bx,by,0) end
 			local unit<const> = ball_lod<0 and 256 or math.min(256,((sc>>ball_lod)+1023)//1024)
 			-- 807c/30f0 emits the ground shadow outside the sorted sprite list.
 			art.draw(batch,0x9e+ball_lod,0,160-sx,240-sy,unit,unit)
 		end
 	end
-	stadium.boards(m,batch);stadium.bench(m,batch)
-	local posts<const>,variant<const> = stadium.posts,stadium.project_goals(m)
+	stadium.boards(game,batch);stadium.bench(game,batch)
+	local posts<const>,variant<const> = stadium.posts,stadium.project_goals(game)
 	local count=0
 	-- 2f7a's painter order: far actors first. Sort the visible set in place,
 	-- including the ball at ground depth even while its projected anchor rises.
-	local holder<const> = m.owner
+	local holder<const> = game.owner
 	local split<const> = holder and holder.slot==10 and holder.layer4~=0 and ((holder.facing>>5)&7)~=2
-	local staff<const> = m.goal_line
+	local staff<const> = game.goal_line
 	local props<const>,last_staff<const> = b.effects,28+staff.count
 	for i=1,last_staff+(props and props.visible or 0) do
 		local scale,sx,sy,y
 		if i<=22 then
-			local a<const> = m.players[i]
+			local a<const> = game.players[i]
 			if a.sent_off or a.held_by or (g and a==g.actor and g.graphic~=0 and not g.aura) then goto next_entity end
 			scale,sx,sy,y=a.scale,a.screen_x,a.screen_y,a.y
 		elseif i==23 then
@@ -109,18 +110,18 @@ local present<const> = function(m,target)
 			scale,sx,sy,y=p.scale,160-p.x,240-p.y,p.depth
 		elseif i>last_staff then
 			local p<const> = props[props.order[i-last_staff]]
-			y=p.draw_y;scale,sx,sy=camera.project(m,p.draw_x,y,p.draw_z)
+			y=p.draw_y;scale,sx,sy=camera.project(game,p.draw_x,y,p.draw_z)
 		elseif i>28 then
 			local a<const> = staff[staff.order[i-28]]
 			scale,sx,sy,y=a.scale,a.sx,a.sy,a.y
 		elseif i==26 then
-			if m.net.graphic==0 then goto next_entity end
-			y=0xb00;scale,sx,sy=camera.project(m,m.net.draw_x,y,0)
+			if game.net.graphic==0 then goto next_entity end
+			y=0xb00;scale,sx,sy=camera.project(game,game.net.draw_x,y,0)
 		elseif i==25 then
 			if not split then goto next_entity end
 			scale,sx,sy,y=holder.scale,holder.screen_x,holder.screen_y,holder.y-1
 		else
-			y=m.ref.y//65536;scale,sx,sy=camera.project(m,m.ref.x//65536,y,0)
+			y=game.ref.y//65536;scale,sx,sy=camera.project(game,game.ref.x//65536,y,0)
 		end
 		if (i==27 or i==28) or (scale>0 and sx>=-224 and sx<224 and sy>=-128 and sy<256) then
 			xs[i],ys[i],scales[i],depth[i]=160-sx,240-sy,scale,y
@@ -138,7 +139,7 @@ local present<const> = function(m,target)
 		if i==24 then
 			if sc<=0x20000 then lod=0xbb;sc=sc*2 end
 		elseif i==23 then sc=ball_lod<0 and 0x40000 or (sc>>ball_lod)
-		elseif i<23 and i~=11 and i~=22 and not (i<=22 and m.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
+		elseif i<23 and i~=11 and i~=22 and not (i<=22 and game.players[i].throw_pose) and sc<0x20000 then lod=0x6e6;sc=sc*2 end
 		local unit<const> = 256-math.max(0,(0x40000-sc)//1024)
 		if i==27 or i==28 then
 			art.draw(batch,0x1472+variant,0,x,y,unit,posts[i-26].h)
@@ -149,7 +150,7 @@ local present<const> = function(m,target)
 			if a.double then art.draw(batch,a.pose+6,a.kit*2,x,y,unit,unit,a.mirror) end
 			art.draw(batch,a.pose,a.kit*2,a.double and x-a.offset or x,y,unit,unit,a.mirror)
 		elseif i==24 then
-			local r<const> = m.ref
+			local r<const> = game.ref
 			local oct<const> = (r.facing+16)>>5&7
 			if r.mode==2 or r.mode==3 then
 				local n<const> = r.mode==2 and oct or (r.facing==192 and 3 or 0)
@@ -158,7 +159,7 @@ local present<const> = function(m,target)
 			elseif r.mode>=4 and r.mode<=6 then art.draw(batch,r.pose+lod,0,x,y,unit,unit,r.facing==128)
 			elseif r.mode==12 then
 				local n<const> = r.facing==192 and 4 or 0
-				local ink<const> = (m.set_piece.red and 0x165 or 0x164)-0x18
+				local ink<const> = (game.set_piece.red and 0x165 or 0x164)-0x18
 				art.draw(batch,0x1288+n+lod,ink,x,y,unit,unit)
 				art.draw(batch,r.pose+n+lod,ink,x,y,unit,unit)
 			elseif r.mode==11 then
@@ -171,9 +172,9 @@ local present<const> = function(m,target)
 				art.draw(batch,0x1201+oct+lod,0,x,y,unit,unit)
 				art.draw(batch,0x11f9+oct+lod,0,x,y,unit,unit)
 			end
-		elseif i==26 then art.draw(batch,m.net.graphic,0,x,y,unit,unit,m.net.mirror)
-		elseif i<=22 and (m.phase==9 and m.impact==m.players[i] or (i==11 or i==22) and m.players[i].after_impact) then
-			local a<const> = m.players[i]
+		elseif i==26 then art.draw(batch,game.net.graphic,0,x,y,unit,unit,game.net.mirror)
+		elseif i<=22 and (game.phase==match_phase.keeper_impact and game.impact==game.players[i] or (i==11 or i==22) and game.players[i].after_impact) then
+			local a<const> = game.players[i]
 			local kit<const> = 2*a.kit
 			if a.squeeze then
 				art.draw(batch,a.graphic,kit,x,y,unit,math.max(1,unit-a.squeeze))
@@ -202,9 +203,9 @@ local present<const> = function(m,target)
 				art.draw(batch,0x73+(ball_lod+1)*6+((turn and -spin or spin)&65535)%6,hyper and 2 or 0,x,y,unit,unit)
 			else art.draw(batch,base+ball_spin[frame],0,x,y,unit,unit) end
 		else
-			local a<const> = m.players[i]
+			local a<const> = game.players[i]
 			if a.draw_z>0 and not a.shadowless then
-				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(m,a.air_x or a.x,a.y,0)
+				local floor_sc<const>,floor_x<const>,floor_y<const> = camera.project(game,a.air_x or a.x,a.y,0)
 				local shadow_unit<const> = 256-math.max(0,(0x40000-floor_sc)//1024)
 				art.draw(batch,0x154c,0,160-floor_x,240-floor_y,shadow_unit,shadow_unit)
 			end
@@ -229,9 +230,9 @@ local present<const> = function(m,target)
 	end
 	-- da12 uses the pitch side, the permanent member bit and the
 	-- physical port. A change of possession does not swap 1P and 2P.
-	if m.phase~=0 and m.phase~=2 and (not g or g.hud) then
+	if game.phase~=match_phase.field_entry and game.phase~=match_phase.goal_celebration and (not g or g.hud) then
 		for port=0,1 do
-			local a<const> = m.cup.pads[port].actor
+			local a<const> = game.cup.pads[port].actor
 			if a and a.scale>0 then
 				local lift<const> = ((a.scale>>3)*0xc0)>>16
 				art.draw(batch,0x11e5+port+4*a.side+(a.captain and 8 or 0),0,160-a.screen_x,240-a.screen_y-lift,256,256)
@@ -239,9 +240,9 @@ local present<const> = function(m,target)
 		end
 	end
 	if g then art.lighting(128);special.draw(batch,g) end
-	scoreboard.draw(batch,m)
+	scoreboard.draw(batch,game)
 	if f then
-		if f.scene==finish.qualified then card.draw(batch,m)
+		if f.scene==finish.qualified then card.draw(batch,game)
 		else result_screen.on_pitch(batch,f) end
 	end
 	art.submit(batch)

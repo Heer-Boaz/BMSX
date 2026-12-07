@@ -17,18 +17,18 @@ local credit_panel<const> = function(batch,x,credits,tick)
 	else art.hud(batch,credits~=0 and 32 or 31,x,24) end
 end
 
-local draw<const> = function(batch,m)
-	local s<const>,f<const> = m.score,m.result
-	local tick<const> = m.field_clock+m.tick-1
+local draw<const> = function(batch,match)
+	local s<const>,f<const> = match.score,match.result
+	local tick<const> = match.field_clock+match.tick-1
 	-- 1f67c: only the displayed digits saturate at 99.
 	local us<const>,fr<const> = math.min(s.goals[0],99),math.min(s.goals[1],99)
-	if not m.special or m.special.hud then
+	if not match.special or match.special.hud then
 		if us>=10 then
 			art.hud(batch,us//10,48,0);art.hud(batch,us%10,80,0)
 		else art.hud(batch,us,48,0) end
 		if fr>=10 then art.hud(batch,fr//10,208,0) end
 		art.hud(batch,fr%10,240,0)
-		if not m.shootout then
+		if not match.shootout then
 			art.hud(batch,10+s.minutes,128,16);art.hud(batch,20,144,16)
 			art.hud(batch,10+s.seconds//10,160,16);art.hud(batch,10+s.seconds%10,176,16)
 		end
@@ -36,7 +36,7 @@ local draw<const> = function(batch,m)
 
 	art.lighting(128)
 	for port=0,1 do
-		local pad<const> = m.cup.pads[port]
+		local pad<const> = match.cup.pads[port]
 		local x<const> = port*272
 		if pad.stage==1 then
 			art.face(batch,port,pad.member,x,16)
@@ -45,7 +45,7 @@ local draw<const> = function(batch,m)
 			art.hud(batch,21+s.flag,x,16);art.hud(batch,24+s.flag,x,32)
 			art.draw(batch,0x1ca2+((tick//3)&1),0,x,16+pad.choice*16,256,256)
 		elseif not pad.actor or f and (f.scene==finish.offer and f.age>=32 or f.scene==finish.refused)
-			and f.paid&(1<<port)==0 then credit_panel(batch,x,m.credits,tick)
+			and f.paid&(1<<port)==0 then credit_panel(batch,x,match.credits,tick)
 		else
 			art.face(batch,port,pad.portrait,x,16)
 			if port==0 then art.hud(batch,30,0,16) else art.draw(batch,0x1ca0,0,x,16,256,256) end
@@ -53,7 +53,7 @@ local draw<const> = function(batch,m)
 	end
 	art.hud(batch,21+s.flag,0,0);art.hud(batch,24+s.flag,272,0)
 
-	if m.special and not m.special.hud then return end
+	if match.special and not match.special.hud then return end
 	-- The World PF letters cover FIX ink where DOUBLE HAT-TRICK overlaps it.
 	if s.info.name then player_info.draw(batch,s.info) end
 	for side=0,1 do
@@ -78,8 +78,8 @@ local draw<const> = function(batch,m)
 		if n==1 then art.draw(batch,0x1b93,0,160+s.slide,112,256,256) end
 	elseif s.caption~=0 then
 		local x<const> = caption_x[s.caption-1]
-		if s.caption==1 and m.round~=1 then
-			art.draw(batch,0x1b40+m.round-2,0,(m.round==7 and 0 or x)+s.slide,96,256,256)
+		if s.caption==1 and match.round~=1 then
+			art.draw(batch,0x1b40+match.round-2,0,(match.round==7 and 0 or x)+s.slide,96,256,256)
 		else art.draw(batch,0x189f+s.caption,0,x+s.slide,96,256,256) end
 	elseif s.last_zoom>=0 and s.zoom>=0 then
 		-- 61e/6cc: X scroll is explicitly a publication behind Y. The

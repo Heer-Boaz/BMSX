@@ -1,3 +1,4 @@
+local contact<const> = require('rules/contact')
 local sound<const> = require('game/sound')
 local reaction<const> = require('game/reaction')
 local player<const> = require('game/player')
@@ -10,127 +11,127 @@ local s16<const> = require('game/words').signed16
 -- well as the pose. Use the proposed step before committing it.
 -- a780 is the four-cell heel turn. a7a0 is also called directly by CPU
 -- passes/shots, including a half-turn, with the joystick released.
-local pivot<const> = function(a,before,heel)
-	a.pivot_face=a.target;a.facing=a.target
-	if heel then a.pivot_base=0x251;a.pivot_frames=4;a.pivot_hold=1
-	else a.pivot_base=((before-a.target)&255)<128 and 0x219 or 0x229;a.pivot_frames=1;a.pivot_hold=4 end
-	a.pivot_left=a.pivot_hold+1
-	a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+local pivot<const> = function(challenger,before,heel)
+	challenger.pivot_face=challenger.target;challenger.facing=challenger.target
+	if heel then challenger.pivot_base=0x251;challenger.pivot_frames=4;challenger.pivot_hold=1
+	else challenger.pivot_base=((before-challenger.target)&255)<128 and 0x219 or 0x229;challenger.pivot_frames=1;challenger.pivot_hold=4 end
+	challenger.pivot_left=challenger.pivot_hold+1
+	challenger.turn_graphic=challenger.pivot_base-8*challenger.pivot_frames+(((challenger.facing+16)&255)>>5)
 end
-local carry<const> = function(m,a,x,y,before)
-	local mark<const> = a.mark
-	a.x,a.y=x,y
-	local delta<const> = (before-a.target+16)&0xe0
-	if a.mark_dist>=0x40000 and delta>32 and delta<224 then
+local carry<const> = function(match,challenger,x,y,before)
+	local mark<const> = challenger.mark
+	challenger.x,challenger.y=x,y
+	local delta<const> = (before-challenger.target+16)&0xe0
+	if challenger.mark_dist>=0x40000 and delta>32 and delta<224 then
 		-- a780/a7a0: the new stick octant is published immediately,
 		-- but the dribble task has not returned during the pivot.
-		pivot(a,before,delta==128)
+		pivot(challenger,before,delta==128)
 		return
 	end
-	if a.mark_dist<0x40000 and (x>mark.x)==(a.side==0) then
+	if challenger.mark_dist<0x40000 and (x>mark.x)==(challenger.side==0) then
 		local aim<const> = geo.polar(mark.x-x,mark.y-y)
-		if a.mark_dist<0x9000 then
-			a.stride=0x1c1
-			a.side_gait=a.side_gait+1
-			if a.side_gait>=24 then a.side_gait=0 end
-			a.overlay=(((aim-a.facing)&128)==0 and 0x191 or 0x1a9)+(a.side_gait&0x18)
+		if challenger.mark_dist<0x9000 then
+			challenger.stride=0x1c1
+			challenger.side_gait=challenger.side_gait+1
+			if challenger.side_gait>=24 then challenger.side_gait=0 end
+			challenger.overlay=(((aim-challenger.facing)&128)==0 and 0x191 or 0x1a9)+(challenger.side_gait&0x18)
 			return
-		elseif ((aim-a.target+16)&0xe0)~=128 then
-			m.ball.radius,m.ball.inner=12,8
-			a.facing=aim;a.stride=((aim-a.target)&128)==0 and 0x281 or 0x259
+		elseif ((aim-challenger.target+16)&0xe0)~=128 then
+			match.ball.radius,match.ball.inner=12,8
+			challenger.facing=aim;challenger.stride=((aim-challenger.target)&128)==0 and 0x281 or 0x259
 			return
 		end
 	end
-	m.ball.radius,m.ball.inner=0xe0,0x58
+	match.ball.radius,match.ball.inner=0xe0,0x58
 end
 
-local pivot_step<const> = function(a)
-	a.pivot_left=a.pivot_left-1
-	if a.command&48~=48 then a.pivot_left=0;a.turn_graphic=0;return false end
-	local x<const>,y<const> = player.move(a,a.command&15)
-	a.facing=a.pivot_face
-	if a.target~=a.pivot_face then a.pivot_left=0;a.turn_graphic=0;return false end
-	if a.pivot_left==0 then
-		if a.pivot_frames==0 then a.turn_graphic=0;return false end
-		a.pivot_frames=a.pivot_frames-1;a.pivot_left=a.pivot_hold+1
-		a.turn_graphic=a.pivot_base-8*a.pivot_frames+(((a.facing+16)&255)>>5)
+local pivot_step<const> = function(challenger)
+	challenger.pivot_left=challenger.pivot_left-1
+	if challenger.command&48~=48 then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
+	local x<const>,y<const> = player.move(challenger,challenger.command&15)
+	challenger.facing=challenger.pivot_face
+	if challenger.target~=challenger.pivot_face then challenger.pivot_left=0;challenger.turn_graphic=0;return false end
+	if challenger.pivot_left==0 then
+		if challenger.pivot_frames==0 then challenger.turn_graphic=0;return false end
+		challenger.pivot_frames=challenger.pivot_frames-1;challenger.pivot_left=challenger.pivot_hold+1
+		challenger.turn_graphic=challenger.pivot_base-8*challenger.pivot_frames+(((challenger.facing+16)&255)>>5)
 	end
-	a.x,a.y=x,y
+	challenger.x,challenger.y=x,y
 	return true
 end
 
 -- a494 / aa2c: the chaser continues his old step, then turns directly
 -- towards the marked carrier. This new heading steers the *next* step.
-local shadow<const> = function(a,x,y)
-	a.x,a.y=x,y
-	if a.mark_dist>=0x40000 or not a.mark.has_ball then return end
-	local other<const> = a.mark
-	if ((other.facing+16)~(a.facing+16))&0xe0==0 then return end
+local shadow<const> = function(challenger,x,y)
+	challenger.x,challenger.y=x,y
+	if challenger.mark_dist>=0x40000 or not challenger.mark.has_ball then return end
+	local other<const> = challenger.mark
+	if ((other.facing+16)~(challenger.facing+16))&0xe0==0 then return end
 	local h<const> = geo.polar(other.x-x,other.y-y)
-	if ((h-a.target+32)&0xc0)~=128 then
-		a.facing,a.target=h,h;a.stride=0x633
-	elseif a.facing~=a.target then
-		a.turn_graphic=0x663+(((a.facing+16)&255)>>5)
-		a.facing=a.target;a.turn_command=a.command;a.turn_hold=4
+	if ((h-challenger.target+32)&0xc0)~=128 then
+		challenger.facing,challenger.target=h,h;challenger.stride=0x633
+	elseif challenger.facing~=challenger.target then
+		challenger.turn_graphic=0x663+(((challenger.facing+16)&255)>>5)
+		challenger.facing=challenger.target;challenger.turn_command=challenger.command;challenger.turn_hold=4
 	end
 end
 
 -- aa92..aaec: slide the feet while looking back. Read the joystick
 -- on *resume*; the final changed input moves first, then exits the pose.
-local turn_step<const> = function(a)
-	a.x,a.y=player.move(a,a.command&15)
-	if a.command~=a.turn_command then a.turn_graphic=0;return false end
-	if a.turn_hold==0 then
-		a.turn_graphic=a.turn_graphic+8
-		if a.turn_graphic>=0x68b then a.turn_graphic=0;return false end
-		a.turn_hold=4
-	else a.turn_hold=a.turn_hold-1 end
+local turn_step<const> = function(challenger)
+	challenger.x,challenger.y=player.move(challenger,challenger.command&15)
+	if challenger.command~=challenger.turn_command then challenger.turn_graphic=0;return false end
+	if challenger.turn_hold==0 then
+		challenger.turn_graphic=challenger.turn_graphic+8
+		if challenger.turn_graphic>=0x68b then challenger.turn_graphic=0;return false end
+		challenger.turn_hold=4
+	else challenger.turn_hold=challenger.turn_hold-1 end
 	return true
 end
 
 -- b352/cd46: a pose containing bit 15 probes *after* yielding. In
 -- particular there is no hit on the first frame of the sliding pose.
-local slide<const> = function(a)
+local slide<const> = function(challenger)
 	sound.play(0x18) -- b360, at the beginning of the slide, not its hit
-	a.sliding=true;a.z=1;a.facing=a.target;a.remaining=0;a.pursuing=false
-	a.slide_speed=a.captain and 124 or 94
-	a.pose_pc=0;a.pose_wait=slide_program[0];a.action=slide_program[1]&0x7fff
+	challenger.sliding=true;challenger.z=1;challenger.facing=challenger.target;challenger.remaining=0;challenger.pursuing=false
+	challenger.slide_speed=challenger.captain and 124 or 94
+	challenger.pose_pc=0;challenger.pose_wait=slide_program[0];challenger.action=slide_program[1]&0x7fff
 end
-local drift<const> = function(a)
-	local dx<const>,dy<const> = geo.vector(a.facing,a.slide_speed)
-	a.x=s16(a.x+dx//0x20000);a.y=s16(a.y+dy//0x20000)
-	a.slide_speed=math.max(0,a.slide_speed-4)
+local drift<const> = function(challenger)
+	local dx<const>,dy<const> = geo.vector(challenger.facing,challenger.slide_speed)
+	challenger.x=s16(challenger.x+dx//0x20000);challenger.y=s16(challenger.y+dy//0x20000)
+	challenger.slide_speed=math.max(0,challenger.slide_speed-4)
 end
-local resume<const> = function(m,a)
-	local pc=a.pose_pc
+local resume<const> = function(match,challenger)
+	local pc=challenger.pose_pc
 	if slide_program[pc+1]&0x8000~=0 then
 		-- 7692/770e scans positive opposing records holding the ball.
 		-- Exactly one actor can satisfy that invariant.
-		local other<const> = m.owner
-		if other and other.has_ball and other.side~=a.side and other.slot~=10 and not other.reaction and not other.duel then
-			local dx<const>,dy<const> = geo.vector(a.facing,64)
-			if ((a.x+dx//0x20000-other.x+128)&65535)<256 and ((a.y+dy//0x20000-other.y+128)&65535)<256 then
-				reaction.hit(other,a,a.captain and 0x8005 or 8)
-				other.has_ball=false;a.has_ball=true;m.owner=a
-				m.history=((m.history<<1)|1)&65535;a.new_turn=true
-				local b<const> = m.ball
-				b.flags=(b.flags&0x37fe)|0x8000|(a.side<<14)|a.side
+		local other<const> = match.owner
+		if other and other.has_ball and other.side~=challenger.side and other.slot~=10 and not other.reaction and not other.duel then
+			local dx<const>,dy<const> = geo.vector(challenger.facing,64)
+			if ((challenger.x+dx//0x20000-other.x+128)&65535)<256 and ((challenger.y+dy//0x20000-other.y+128)&65535)<256 then
+				reaction.hit(other,challenger,challenger.captain and (contact.keep_facing|contact.captain_sweep) or contact.knockdown)
+				other.has_ball=false;challenger.has_ball=true;match.owner=challenger
+				match.history=((match.history<<1)|1)&65535;challenger.new_turn=true
+				local b<const> = match.ball
+				b.flags=(b.flags&0x37fe)|0x8000|(challenger.side<<14)|challenger.side
 				sound.play(0x3a) -- cdbe after the transfer
 			end
 		end
 	end
-	if a.pose_wait==0 then
+	if challenger.pose_wait==0 then
 		pc=pc+2
 		if slide_program[pc]==65535 then
 			if pc~=6 then
-				a.sliding=false;a.z=0;a.action=0;a.task=0
+				challenger.sliding=false;challenger.z=0;challenger.action=0;challenger.task=0
 				return false
 			end
-			pc=a.has_ball and 9 or 7
+			pc=challenger.has_ball and 9 or 7
 		end
-		a.pose_pc=pc;a.action=slide_program[pc+1]&0x7fff;a.pose_wait=slide_program[pc]
-	else a.pose_wait=a.pose_wait-1 end
-	drift(a)
+		challenger.pose_pc=pc;challenger.action=slide_program[pc+1]&0x7fff;challenger.pose_wait=slide_program[pc]
+	else challenger.pose_wait=challenger.pose_wait-1 end
+	drift(challenger)
 	return true
 end
 

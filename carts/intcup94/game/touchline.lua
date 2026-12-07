@@ -18,80 +18,80 @@ local new<const> = function()
 	return bench
 end
 
-local coach_pose<const> = function(m,a,far)
+local coach_pose<const> = function(match,attendant,far)
 	-- 2223a/2228e: a bench command is consumed only when this coach
 	-- is visible. The large screen portrait has a separate command.
-	local command<const> = m.score.bench_command[a.kit]
+	local command<const> = match.score.bench_command[attendant.kit]
 	if command~=0 then
-		m.score.bench_command[a.kit]=0
-		if command==1 then a.stage=0
-		else start(a,frames[48+command-2]);a.stage=4 end
+		match.score.bench_command[attendant.kit]=0
+		if command==1 then attendant.stage=0
+		else start(attendant,frames[48+command-2]);attendant.stage=4 end
 	end
 	repeat
-		if a.stage==4 then playing(a);break end
-		if a.stage==0 then a.timer=90+(rng(m)&255);a.cell=a.kit*28;a.stage=1 end
-		if a.stage==1 then
-			a.timer=a.timer-1
-			if a.timer>=0 then break end
-			a.repeat_count=3+(rng(m)&3);start(a,a.kit*11);a.stage=2
+		if attendant.stage==4 then playing(attendant);break end
+		if attendant.stage==0 then attendant.timer=90+(rng(match)&255);attendant.cell=attendant.kit*28;attendant.stage=1 end
+		if attendant.stage==1 then
+			attendant.timer=attendant.timer-1
+			if attendant.timer>=0 then break end
+			attendant.repeat_count=3+(rng(match)&3);start(attendant,attendant.kit*11);attendant.stage=2
 		end
-		if a.stage==2 then
-			if playing(a) then break end
-			a.repeat_count=a.repeat_count-1
-			if a.repeat_count>0 then start(a,a.pc-6)
-			else start(a,a.pc);a.stage=3 end
+		if attendant.stage==2 then
+			if playing(attendant) then break end
+			attendant.repeat_count=attendant.repeat_count-1
+			if attendant.repeat_count>0 then start(attendant,attendant.pc-6)
+			else start(attendant,attendant.pc);attendant.stage=3 end
 		end
-		if a.stage==3 then
-			if playing(a) then break end
-			a.stage=0
+		if attendant.stage==3 then
+			if playing(attendant) then break end
+			attendant.stage=0
 		end
 	until false
-	a.pose=0x13a3+a.cell+(far and (14+a.kit) or 0)
+	attendant.pose=0x13a3+attendant.cell+(far and (14+attendant.kit) or 0)
 end
 
 -- 23328..23380: one word seeds both repetitions and the rest between
 -- programs. The second program begins at 23318, not on a new random choice.
-local substitute_pose<const> = function(m,a,far)
+local substitute_pose<const> = function(match,attendant,far)
 	repeat
-		if a.stage==0 then
-			start(a,a.pc==32 and 32 or 22)
-			local r<const> = (rng(m)&0x77f)+0x310
-			a.repeat_count=r>>8;a.delay=r&255;a.stage=1
+		if attendant.stage==0 then
+			start(attendant,attendant.pc==32 and 32 or 22)
+			local r<const> = (rng(match)&0x77f)+0x310
+			attendant.repeat_count=r>>8;attendant.delay=r&255;attendant.stage=1
 		end
-		if a.stage==1 then
-			if playing(a) then break end
-			a.repeat_count=a.repeat_count-1
-			if a.repeat_count>0 then start(a,a.pc-6);break end
-			start(a,a.pc);a.stage=2
+		if attendant.stage==1 then
+			if playing(attendant) then break end
+			attendant.repeat_count=attendant.repeat_count-1
+			if attendant.repeat_count>0 then start(attendant,attendant.pc-6);break end
+			start(attendant,attendant.pc);attendant.stage=2
 		end
-		if a.stage==2 then
-			if playing(a) then break end
-			a.stage=3
+		if attendant.stage==2 then
+			if playing(attendant) then break end
+			attendant.stage=3
 		end
-		a.delay=a.delay-1
-		if a.delay~=0 then break end
-		a.stage=0
+		attendant.delay=attendant.delay-1
+		if attendant.delay~=0 then break end
+		attendant.stage=0
 	until false
-	a.pose=0x140f+a.cell+(far and 6 or 0)
+	attendant.pose=0x140f+attendant.cell+(far and 6 or 0)
 end
 
 -- 2220c / 23292: only actors admitted by the original near/far projector
 -- advance. They consume the same RNG as the field players, in scene order.
-local advance<const> = function(m)
+local advance<const> = function(match)
 	for i=1,6 do
-		local a<const> = m.bench[i]
-		local sc<const>,sx<const>,sy<const> = camera.project(m,a.x,a.y,0)
+		local attendant<const> = match.bench[i]
+		local sc<const>,sx<const>,sy<const> = camera.project(match,attendant.x,attendant.y,0)
 		local far<const> = sc<=0x20000
-		if a.coach then
-			a.visible=far and ((sx+180)&65535)<368 and ((sy+48)&65535)<288 or
+		if attendant.coach then
+			attendant.visible=far and ((sx+180)&65535)<368 and ((sy+48)&65535)<288 or
 				not far and ((sx+200)&65535)<416 and ((sy+112)&65535)<352
 		else
-			a.visible=far and ((sx+176)&65535)<352 and ((sy+28)&65535)<272 or
+			attendant.visible=far and ((sx+176)&65535)<352 and ((sy+28)&65535)<272 or
 				not far and ((sx+192)&65535)<384 and ((sy+72)&65535)<320
 		end
-		if a.visible then
-			a.scale=far and sc*2 or sc;a.sx,a.sy=sx,sy
-			if a.coach then coach_pose(m,a,far) else substitute_pose(m,a,far) end
+		if attendant.visible then
+			attendant.scale=far and sc*2 or sc;attendant.sx,attendant.sy=sx,sy
+			if attendant.coach then coach_pose(match,attendant,far) else substitute_pose(match,attendant,far) end
 		end
 	end
 end

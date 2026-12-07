@@ -41,8 +41,8 @@ end
 
 -- 6760/c73e: publish once. The previous projection is also read by
 -- field AI; projecting only at presentation would change its decisions.
-local publish_actor<const> = function(m,a)
-	local sc<const>,x<const>,y<const> = project(m,a.air_x or a.x,a.y,a.draw_z)
+local publish_actor<const> = function(match,a)
+	local sc<const>,x<const>,y<const> = project(match,a.air_x or a.x,a.y,a.draw_z)
 	a.scale,a.screen_x,a.screen_y=sc,x,y
 	a.visible=sc>0 and x>=-224 and x<224 and y>=-128 and y<256
 end
@@ -85,10 +85,10 @@ local settle<const> = function(c,angle,height,focal)
 	return c.angle==angle and c.height==height and c.focal==focal
 end
 
-local follow<const> = function(m)
-	local c<const>,b<const> = m.tracking,m.ball
+local follow<const> = function(match)
+	local c<const>,b<const> = match.tracking,match.ball
 	local a,x,y
-	if c.lock then a=c.lock elseif b.flags&0x8000==0 then a=b else a=m.owner end
+	if c.lock then a=c.lock elseif b.flags&0x8000==0 then a=b else a=match.owner end
 	if a==b then
 		x,y=b.x//65536,b.y//65536
 		c.lead=b.heading;c.heading=8 -- 16ba6 BFFFO on the zero command byte
@@ -99,11 +99,11 @@ local follow<const> = function(m)
 		c.heading=a.facing
 	end
 	if a~=c.subject then c.last_dx,c.last_dy,c.frac_x,c.frac_y=0,0,0,0;c.subject=a end
-	local sc<const>,col,row=project(m,x,y,0)
+	local sc<const>,col,row=project(match,x,y,0)
 	local dx,dy
 	if sc==0 then
-		dx=(x//16>=m.scroll_x) and 28 or -28
-		dy=(y//16>=m.scroll_y) and 48 or -48
+		dx=(x//16>=match.scroll_x) and 28 or -28
+		dy=(y//16>=match.scroll_y) and 48 or -48
 	else
 		col=col+c.offset_x;row=row-96+c.offset_y
 		local set<const> = c.locked or c.offset_x~=0
@@ -129,10 +129,10 @@ local follow<const> = function(m)
 		end
 	end
 	if dx~=0 and (c.last_dx==0 or (dx~c.last_dx)>=0 or x+c.offset_x~=c.x or ((c.locked or c.offset_x~=0) and math.abs(col)>24)) then
-		c.last_dx=dx;m.scroll_x=math.max(-400,math.min(400,m.scroll_x+dx))
+		c.last_dx=dx;match.scroll_x=math.max(-400,math.min(400,match.scroll_x+dx))
 	end
 	if dy~=0 and (c.last_dy==0 or (dy~c.last_dy)>=0 or y+c.offset_y~=c.y or ((c.locked or c.offset_x~=0) and math.abs(row)>24)) then
-		c.last_dy=dy;m.scroll_y=math.max(-16,math.min(368,m.scroll_y+dy))
+		c.last_dy=dy;match.scroll_y=math.max(-16,math.min(368,match.scroll_y+dy))
 	end
 	c.x,c.y=x+c.offset_x,y+c.offset_y
 end

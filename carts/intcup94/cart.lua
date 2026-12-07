@@ -1,4 +1,5 @@
 module<entry>
+local match_phase<const> = require('rules/match_phase')
 local display<const> = require('cartlib/gx/display')
 local gpu<const> = require('cartlib/gx/gpu')
 local vram<const> = require('cartlib/gx/vram')
@@ -47,7 +48,7 @@ while true do
 	end
 	local redraw=false
 	local now<const> = apu.sample_sequence()
-	if intcup94.phase>=0 then stands.update(now) end
+	if intcup94.phase>=match_phase.field_entry then stands.update(now) end
 	while now-schedule.deadline>=0 do
 		local changed<const>,next_match<const> = cabinet.advance(intcup94,keys)
 		if next_match then intcup94=next_match end
@@ -56,6 +57,6 @@ while true do
 	end
 	local audio_now<const> = apu.sample_sequence()
 	music.band.update(audio_now)
-	if intcup94.phase==2 then music.announcer.update(audio_now) end
+	if intcup94.phase==match_phase.goal_celebration then music.announcer.update(audio_now) end
 	if redraw then pitch.present(intcup94,back);display.origin(back);front,back=back,front end
 end

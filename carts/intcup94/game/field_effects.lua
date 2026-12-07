@@ -3,9 +3,9 @@ local sound<const> = require('game/sound')
 -- 775a/778e: eleven reusable work records, first free wins. A free
 -- record loses its program, NOT its remaining words. In particular 80aa
 -- does not write +0a; an ordinary ground bounce at 838e writes heading.
-local emit<const> = function(b,kind,x,y,z)
-	local e=b.effects
-	if not e then e={used=0,visible=0,order={}};b.effects=e end
+local emit<const> = function(ball,kind,x,y,z)
+	local e=ball.effects
+	if not e then e={used=0,visible=0,order={}};ball.effects=e end
 	for i=1,11 do
 		local p=e[i]
 		if not p then p={aux=0,frame=0};e[i]=p end
@@ -19,8 +19,8 @@ end
 -- 8658/10d08/10d10/10dd8. The dirt stays at the published pitch
 -- location while the actual ball travels on. Boots/equipment bounce;
 -- the last kind rises and blinks. Each has its own clip and lifetime.
-local advance<const> = function(m)
-	local e<const> = m.ball.effects
+local advance<const> = function(match)
+	local e<const> = match.ball.effects
 	if not e then return end
 	local visible,last=0,0
 	for i=1,e.used do
@@ -32,11 +32,11 @@ local advance<const> = function(m)
 			if k==0 then
 				p.aux=0x136f+(((p.aux+16)>>3)&28);p.y=p.y+1;p.left=16
 			elseif k==4 then
-				p.z=0x100+(rng(m)&127);p.vx=(32+(rng(m)&15))*(p.x<0 and 1 or -1);p.left=-1
+				p.z=0x100+(rng(match)&127);p.vx=(32+(rng(match)&15))*(p.x<0 and 1 or -1);p.left=-1
 			else
 				p.aux=k==2 and 0x16af or 0x16b5;p.z=0
-				p.vx=(32+(rng(m)&15))*(p.x<0 and 1 or -1)
-				p.vz=24+(rng(m)&31);p.frame=0;p.left=70;sound.play(0x23)
+				p.vx=(32+(rng(match)&15))*(p.x<0 and 1 or -1)
+				p.vz=24+(rng(match)&31);p.frame=0;p.left=70;sound.play(0x23)
 			end
 		end
 		if k==0 then

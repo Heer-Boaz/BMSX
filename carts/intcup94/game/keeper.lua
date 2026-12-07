@@ -1,3 +1,4 @@
+local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local s16<const> = require('game/words').signed16
 local plan<const> = require('game/keeper_plan')
@@ -23,36 +24,36 @@ end
 
 -- 13368 / 12c34: the ready pose and the keeper on his arc both submit
 -- three layers. The painter order changes with the facing byte.
-local stand<const> = function(a,ready)
-	local oct<const> = ((a.facing+16)&255)>>5
-	local base=0xe85+15*oct+a.break_cell
+local stand<const> = function(goalkeeper,ready)
+	local oct<const> = ((goalkeeper.facing+16)&255)>>5
+	local base=0xe85+15*oct+goalkeeper.break_cell
 	local step=5
 	if ready then base=0xe6d+oct;step=8 end
-	a.graphic=base+2*step
-	if ((a.facing-16)&255)<96 then a.layer2,a.layer3=base,base+step
-	else a.layer2,a.layer3=base+step,base end
+	goalkeeper.graphic=base+2*step
+	if ((goalkeeper.facing-16)&255)<96 then goalkeeper.layer2,goalkeeper.layer3=base,base+step
+	else goalkeeper.layer2,goalkeeper.layer3=base+step,base end
 end
 
 -- d2/d3 keep their fractional halves across task yields, including while
 -- standing. These are stored on the goalkeeper, not on the render packet.
 local motion<const> = require('game/keeper_motion')
-local publish<const> = function(a)
-	if not a.visible then return end
-	if a.service==service.high and a.flash>=0 then
-		local g<const> = a.base+((23-a.flash)>>2)
-		if a.layer2==0 then a.layer2=g else a.layer3=g end
-		a.flash=a.flash-1
+local publish<const> = function(goalkeeper)
+	if not goalkeeper.visible then return end
+	if goalkeeper.service==service.high and goalkeeper.flash>=0 then
+		local g<const> = goalkeeper.base+((23-goalkeeper.flash)>>2)
+		if goalkeeper.layer2==0 then goalkeeper.layer2=g else goalkeeper.layer3=g end
+		goalkeeper.flash=goalkeeper.flash-1
 	end
-	if a.motion==0 then return end
-	if a.motion>=3 then stand(a,a.motion==4);return end
-	local oct<const> = ((a.facing+16)&255)>>5
-	a.layer2,a.layer3=0,0
-	if a.motion==2 then
-		if a.gait>=160 then a.gait=a.gait>=320 and 0 or a.gait-160 end
-		a.graphic=0xf5d+oct+((a.gait>>2)&0x38)+(((a.facing-a.move_heading)&128)~=0 and 40 or 0)
+	if goalkeeper.motion==0 then return end
+	if goalkeeper.motion>=3 then stand(goalkeeper,goalkeeper.motion==4);return end
+	local oct<const> = ((goalkeeper.facing+16)&255)>>5
+	goalkeeper.layer2,goalkeeper.layer3=0,0
+	if goalkeeper.motion==2 then
+		if goalkeeper.gait>=160 then goalkeeper.gait=goalkeeper.gait>=320 and 0 or goalkeeper.gait-160 end
+		goalkeeper.graphic=0xf5d+oct+((goalkeeper.gait>>2)&0x38)+(((goalkeeper.facing-goalkeeper.move_heading)&128)~=0 and 40 or 0)
 	else
-		if a.gait>=320 then a.gait=a.gait>640 and 0 or a.gait-320 end
-		a.graphic=0xf0d+oct+((a.gait>>2)&0x78)
+		if goalkeeper.gait>=320 then goalkeeper.gait=goalkeeper.gait>640 and 0 or goalkeeper.gait-320 end
+		goalkeeper.graphic=0xf0d+oct+((goalkeeper.gait>>2)&0x78)
 	end
 end
 
@@ -61,80 +62,80 @@ end
 -- lies inside the box. An off-camera keeper still rolls the idle choice.
 rodata gesture_time: u8[] = {9,5,13,5,5,4,4,4}
 rodata gesture_cell: u8[] = {0,1,2,1,0,0,3,4}
-local stoppage<const> = function(m,a)
-	if a.break_left==0 then
-		local i=a.break_frame
+local stoppage<const> = function(match,goalkeeper)
+	if goalkeeper.break_left==0 then
+		local i=goalkeeper.break_frame
 		if i==-1 then
-			if rng(m)&3==0 then
-				i=a.folded and 5 or 0
-				a.folded=not a.folded
+			if rng(match)&3==0 then
+				i=goalkeeper.folded and 5 or 0
+				goalkeeper.folded=not goalkeeper.folded
 			end
-		elseif i==0 and not a.waiting_out then
-			a.folded=(m.tick+m.field_clock)&0x8000~=0;a.waiting_out=true;i=-1
+		elseif i==0 and not goalkeeper.waiting_out then
+			goalkeeper.folded=(match.tick+match.field_clock)&0x8000~=0;goalkeeper.waiting_out=true;i=-1
 		end
 		if i<0 then
-			a.break_left=(rng(m)&31)+30;a.break_cell=0;a.break_frame=-1
-			a.break_motion=a.folded and 3 or 4
+			goalkeeper.break_left=(rng(match)&31)+30;goalkeeper.break_cell=0;goalkeeper.break_frame=-1
+			goalkeeper.break_motion=goalkeeper.folded and 3 or 4
 		else
-			a.break_left=gesture_time[i];a.break_cell=gesture_cell[i]
-			a.break_motion=3
-			if i==4 or i==7 then a.break_frame=-2 else a.break_frame=i+1 end
+			goalkeeper.break_left=gesture_time[i];goalkeeper.break_cell=gesture_cell[i]
+			goalkeeper.break_motion=3
+			if i==4 or i==7 then goalkeeper.break_frame=-2 else goalkeeper.break_frame=i+1 end
 		end
 	end
-	a.motion=a.break_motion;a.break_left=a.break_left-1
+	goalkeeper.motion=goalkeeper.break_motion;goalkeeper.break_left=goalkeeper.break_left-1
 end
 
-local advance<const> = function(m,a)
-	a.motion=0;a.layer2=0;a.layer3=0;a.layer4=0;a.plain=0
-	if a.power_hit then
-		special.hit(m,a)
-		if a.impact then return end
+local advance<const> = function(match,goalkeeper)
+	goalkeeper.motion=0;goalkeeper.layer2=0;goalkeeper.layer3=0;goalkeeper.layer4=0;goalkeeper.plain=0
+	if goalkeeper.power_hit then
+		special.hit(match,goalkeeper)
+		if goalkeeper.impact then return end
 	end
-	if a.parry and special.parry(a) then return end
-	if a.service~=0 then
-		if service.advance(m,a) then return end
-	elseif a.mode~=0 then
-		if save.advance(m,a) then return end
-		if a.has_ball then
-			a.service=service.turn;a.service_tick=0
-			service.advance(m,a);return
+	if goalkeeper.parry and special.parry(goalkeeper) then return end
+	if goalkeeper.service~=0 then
+		if service.advance(match,goalkeeper) then return end
+	elseif goalkeeper.mode~=0 then
+		if save.advance(match,goalkeeper) then return end
+		if goalkeeper.has_ball then
+			goalkeeper.service=service.turn;goalkeeper.service_tick=0
+			service.advance(match,goalkeeper);return
 		end
 	end
-	if m.phase==6 or m.phase==8 then a.motion=4;return end
-	if m.phase==3 then stoppage(m,a);return end
-	if a.waiting_out then a.waiting_out=false;a.break_frame=0;a.break_left=0;a.break_cell=0 end
-	if m.phase==4 then a.motion=4;return end
-	if m.phase==0 and m.tick>=58 then a.motion=4;return end
-	local b<const> = m.ball
-	local bx<const>,by<const> = b.x//65536,b.y//65536
-	local gx<const> = a.side==0 and 0x1a00 or -0x1a00
-	local issued<const> = a.seen_kick~=b.kicks
+	if match.phase==match_phase.foul or match.phase==match_phase.super_shot_cutaway then goalkeeper.motion=4;return end
+	if match.phase==match_phase.ball_out then stoppage(match,goalkeeper);return end
+	if goalkeeper.waiting_out then goalkeeper.waiting_out=false;goalkeeper.break_frame=0;goalkeeper.break_left=0;goalkeeper.break_cell=0 end
+	if match.phase==match_phase.keeper_possession then goalkeeper.motion=4;return end
+	if match.phase==match_phase.field_entry and match.tick>=58 then goalkeeper.motion=4;return end
+	local ball<const> = match.ball
+	local bx<const>,by<const> = ball.x//65536,ball.y//65536
+	local gx<const> = goalkeeper.side==0 and 0x1a00 or -0x1a00
+	local issued<const> = goalkeeper.seen_kick~=ball.kicks
 	if issued then
-		a.seen_kick=b.kicks
+		goalkeeper.seen_kick=ball.kicks
 		-- 11498..114a6: an issued powered shot clears the keeper's
 		-- ordinary pass-flight flag. He holds his arc, not the lead line.
-		a.flight=b.flags&0x300==0;plan.launch(m,a,b)
-		if a.mode~=0 and save.advance(m,a) then return end
-	elseif b.flags&0x8000~=0 or b.z>>16==0 then a.flight=false end
+		goalkeeper.flight=ball.flags&0x300==0;plan.launch(match,goalkeeper,ball)
+		if goalkeeper.mode~=0 and save.advance(match,goalkeeper) then return end
+	elseif ball.flags&0x8000~=0 or ball.z>>16==0 then goalkeeper.flight=false end
 	local tx,ty,view
-	local speed=a.walk
-	local own_half<const> = (bx<0)==(a.side==1)
+	local speed=goalkeeper.walk
+	local own_half<const> = (bx<0)==(goalkeeper.side==1)
 	-- 1157e / 11240: the two approach rectangles differ on entry and
 	-- on continuation. Follow the actual carrier, not the ball's foot.
-	if b.flags&0x8000~=0 and own_half and (b.flags&1)~=a.side then
+	if ball.flags&0x8000~=0 and own_half and (ball.flags&1)~=goalkeeper.side then
 		local x<const> = math.abs(bx)
-		if a.closing then a.closing=x>=0x1200 and x<0x1a00 and by>=0x580 and by<0x1580
-		else a.closing=x>=0x1700 and x<0x1a00 and by>=0x980 and by<0x1280 end
-	else a.closing=false end
+		if goalkeeper.closing then goalkeeper.closing=x>=0x1200 and x<0x1a00 and by>=0x580 and by<0x1580
+		else goalkeeper.closing=x>=0x1700 and x<0x1a00 and by>=0x980 and by<0x1280 end
+	else goalkeeper.closing=false end
 	local line=false
-	if a.flight and own_half and b.flags&0x8000==0 then
-		local y<const> = by+(s16(q[(b.heading+192)&255])*(16-a.lag)*b.speed)//32768
+	if goalkeeper.flight and own_half and ball.flags&0x8000==0 then
+		local y<const> = by+(s16(q[(ball.heading+192)&255])*(16-goalkeeper.lag)*ball.speed)//32768
 		if y>=0xb80 and y<=0x1080 then
-			tx=a.side==0 and 0x1900 or -0x1900;ty=y;line=true;a.closing=false
+			tx=goalkeeper.side==0 and 0x1900 or -0x1900;ty=y;line=true;goalkeeper.closing=false
 		end
 	end
-	if a.closing then
-		local p<const> = m.owner
+	if goalkeeper.closing then
+		local p<const> = match.owner
 		tx=p.x+((p.x<0)~=(math.abs(p.x)>0x1900) and -128 or 128);ty=p.y
 		speed=speed*2
 	elseif not line then
@@ -142,36 +143,36 @@ local advance<const> = function(m,a)
 		if by>0xe00 then target_y=(math.min(by,0x1100)+0xb00)//2
 		else target_y=(math.min(by,0xb00)+0x1100)//2 end
 		view=(geo.polar(gx-bx,target_y-by)+128)&255
-		tx,ty=gx+(s16(q[view])*a.arc_x)//65536,target_y+(s16(q[(view+192)&255])*a.arc_y)//65536
+		tx,ty=gx+(s16(q[view])*goalkeeper.arc_x)//65536,target_y+(s16(q[(view+192)&255])*goalkeeper.arc_y)//65536
 	end
-	local dx<const>,dy<const> = tx-a.x,ty-a.y
+	local dx<const>,dy<const> = tx-goalkeeper.x,ty-goalkeeper.y
 	local d<const> = dx*dx+dy*dy
-	local radius<const> = speed*(a.walking and 2 or 4)
-	a.walking=d>=radius*radius
-	if not a.walking then a.facing=geo.turn_toward(a.facing,(a.closing or line) and geo.polar(dx,dy) or view);a.motion=line and 4 or 3;return end
+	local radius<const> = speed*(goalkeeper.walking and 2 or 4)
+	goalkeeper.walking=d>=radius*radius
+	if not goalkeeper.walking then goalkeeper.facing=geo.turn_toward(goalkeeper.facing,(goalkeeper.closing or line) and geo.polar(dx,dy) or view);goalkeeper.motion=line and 4 or 3;return end
 	local h<const> = geo.polar(dx,dy)
-	local sideways<const> = not a.closing and not line and d<=0x10000
-	a.facing=geo.turn_toward(a.facing,sideways and view or h)
+	local sideways<const> = not goalkeeper.closing and not line and d<=0x10000
+	goalkeeper.facing=geo.turn_toward(goalkeeper.facing,sideways and view or h)
 	local vx<const>,vy<const> = geo.vector(h,speed)
-	motion.move(a,vx,vy);a.gait=(a.gait+8)&65535;a.motion=sideways and 2 or 1;a.move_heading=h
+	motion.move(goalkeeper,vx,vy);goalkeeper.gait=(goalkeeper.gait+8)&65535;goalkeeper.motion=sideways and 2 or 1;goalkeeper.move_heading=h
 end
 -- 1324c: the conceding keeper has a different disappointment program
 -- from the ten field players. The camera leaving him ends the last pose;
 -- he is not part of the controller's formation-ready barrier at 1722a.
-local concede<const> = function(m,a)
-	local own<const> = m.owner==a
-	if own then m.tracking.lock=a;m.tracking.locked=true end
-	a.layer4=0;a.plain=0
-	stand(a,true)
-	for i=0,11+(rng(m)&31) do coroutine.yield() end
-	local base<const> = 0x108b+15*(a.facing>>5)
-	a.layer2=0;a.layer3=0
-	for i=15,0,-1 do a.graphic=base+(i>>3);coroutine.yield() end
-	a.graphic=base-1-(((m.tick+m.field_clock)>>2)&1)
+local concede<const> = function(match,goalkeeper)
+	local own<const> = match.owner==goalkeeper
+	if own then match.tracking.lock=goalkeeper;match.tracking.locked=true end
+	goalkeeper.layer4=0;goalkeeper.plain=0
+	stand(goalkeeper,true)
+	for i=0,11+(rng(match)&31) do coroutine.yield() end
+	local base<const> = 0x108b+15*(goalkeeper.facing>>5)
+	goalkeeper.layer2=0;goalkeeper.layer3=0
+	for i=15,0,-1 do goalkeeper.graphic=base+(i>>3);coroutine.yield() end
+	goalkeeper.graphic=base-1-(((match.tick+match.field_clock)>>2)&1)
 	if own then
 		for i=1,360 do coroutine.yield() end
-		m.restart.active=false
-	else repeat coroutine.yield() until not a.visible end
-	a.goal_task=nil;a.motion=4;stand(a,true)
+		match.restart.active=false
+	else repeat coroutine.yield() until not goalkeeper.visible end
+	goalkeeper.goal_task=nil;goalkeeper.motion=4;stand(goalkeeper,true)
 end
 return {new=new,advance=advance,publish=publish,concede=concede,stand=stand}

@@ -129,12 +129,12 @@ local select_colors<const> = function(port,member,dye,kit)
 	apply_colors(20<<port)
 end
 
-local bind_teams<const> = function(m)
-	sources[0],sources[1]=m.teams[0].id,m.teams[1].id
+local bind_teams<const> = function(match)
+	sources[0],sources[1]=match.teams[0].id,match.teams[1].id
 	for port=0,1 do
-		local p<const> = m.cup.pads[port]
+		local p<const> = match.cup.pads[port]
 		if p.side<0 then sources[2+port]=16+p.member;sources[4+port]=40+p.member
-		else sources[2+port]=2*p.member+p.dye;sources[4+port]=m.teams[p.side].id end
+		else sources[2+port]=2*p.member+p.dye;sources[4+port]=match.teams[p.side].id end
 	end
 	for side=0,1 do
 		if sources[side]~=previous[side] then upload(flags+2304*sources[side],hud.x+32,hud.y+160+16*side,72,16) end

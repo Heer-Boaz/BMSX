@@ -1,3 +1,4 @@
+local match_phase<const> = require('rules/match_phase')
 local geo<const> = require('game/geometry')
 local rng<const> = require('game/random').advance
 local s16<const> = require('game/words').signed16
@@ -5,29 +6,29 @@ local columns<const>: *u16 = geo.lane_x
 
 -- 2f1d2/2f2e6: open play can keep a previously issued target; 1780a
 -- always issues a fresh one. Both consume a word even on an unchanged lane.
-local choose<const> = function(m,a,bx,by,keep)
-	local r<const> = rng(m)
+local choose<const> = function(match,footballer,bx,by,keep)
+	local r<const> = rng(match)
 	local col=math.min(11,math.max(0,(bx+0x1800)//1024))
-	if a.side~=0 then col=11-col end
-	local lanes<const>: *u8 = a.lanes
+	if footballer.side~=0 then col=11-col end
+	local lanes<const>: *u8 = footballer.lanes
 	local lane<const> = lanes[col]&127
-	if keep and a.lane==lane then return end
+	if keep and footballer.lane==lane then return end
 	local y=((lane&0x70)<<6)+(((r>>8)~128)-128)*2+0x300+(by>=0xd00 and 0x400 or 0)
-	local x=s16(columns[lane&15]);if a.side~=0 then x=-x end
+	local x=s16(columns[lane&15]);if footballer.side~=0 then x=-x end
 	if keep then
-		a.lane=lane
-		if a.defending then x=x+(a.side==0 and 512 or -512) end
-	elseif (m.phase==3 or m.phase==6) and m.set_piece.kind~=0 then
+		footballer.lane=lane
+		if footballer.defending then x=x+(footballer.side==0 and 512 or -512) end
+	elseif (match.phase==match_phase.ball_out or match.phase==match_phase.foul) and match.set_piece.kind~=0 then
 		-- 2f132: throw-ins pull the receiving lines inward in Y;
 		-- corners use the base lanes and do not adjust X at all.
-		if m.set_piece.kind==2 then y=y+(by<0xe80 and 0x300 or -0x300) end
+		if match.set_piece.kind==2 then y=y+(by<0xe80 and 0x300 or -0x300) end
 	else
-		local side<const> = m.phase==3 and m.set_piece.side or m.owner.side
-		local offset<const> = a.side==side and 0x600 or 0xb00
+		local side<const> = match.phase==match_phase.ball_out and match.set_piece.side or match.owner.side
+		local offset<const> = footballer.side==side and 0x600 or 0xb00
 		x=x+(side==0 and -offset or offset)
 	end
-	a.aim_x=x+(((r&255)~128)-128)*2
-	a.aim_y=y
+	footballer.aim_x=x+(((r&255)~128)-128)*2
+	footballer.aim_y=y
 end
 
 local player<const> = require('game/player')
@@ -35,28 +36,28 @@ local player<const> = require('game/player')
 -- registers for this run, not the normal outfielder's word-at-a-time gait.
 -- 13640: D2/D3 are live Q16 registers. Arrival snaps the *record* to
 -- the destination but leaves those registers alone for the caller.
-local run_to<const> = function(a,x,y,speed)
-	local dx<const>,dy<const> = x-a.fx//65536,y-a.fy//65536
-	if math.abs(dx)<=speed and math.abs(dy)<=speed then a.x,a.y=x,y;return false end
+local run_to<const> = function(footballer,x,y,speed)
+	local dx<const>,dy<const> = x-footballer.fx//65536,y-footballer.fy//65536
+	if math.abs(dx)<=speed and math.abs(dy)<=speed then footballer.x,footballer.y=x,y;return false end
 	local h<const> = geo.polar(dx,dy)
-	a.facing=geo.turn_toward(a.facing,h)
+	footballer.facing=geo.turn_toward(footballer.facing,h)
 	local vx<const>,vy<const> = geo.vector(h,speed)
-	a.fx,a.fy=a.fx+vx,a.fy+vy;a.x,a.y=a.fx//65536,a.fy//65536
-	if a.slot==10 then a.gait=a.gait+8;a.motion=1
-	else a.moving=true;a.stride=0xb9 end
+	footballer.fx,footballer.fy=footballer.fx+vx,footballer.fy+vy;footballer.x,footballer.y=footballer.fx//65536,footballer.fy//65536
+	if footballer.slot==10 then footballer.gait=footballer.gait+8;footballer.motion=1
+	else footballer.moving=true;footballer.stride=0xb9 end
 	return true
 end
-local regroup<const> = function(m,a)
-	if a.place==1 then
-		choose(m,a,m.stop_x,m.stop_y,false)
-		a.place=2;a.fx=(a.x<<16)|(a.x<0 and 65535 or 0);a.fy=(a.y<<16)|(a.y<0 and 65535 or 0)
-		a.task=0;a.remaining=0;a.play=0;a.pursuing=false;a.boost=0
+local regroup<const> = function(match,footballer)
+	if footballer.place==1 then
+		choose(match,footballer,match.stop_x,match.stop_y,false)
+		footballer.place=2;footballer.fx=(footballer.x<<16)|(footballer.x<0 and 65535 or 0);footballer.fy=(footballer.y<<16)|(footballer.y<0 and 65535 or 0)
+		footballer.task=0;footballer.remaining=0;footballer.play=0;footballer.pursuing=false;footballer.boost=0
 	end
-	if a.place==2 then
-		if run_to(a,a.aim_x,a.aim_y,a.walk+(a.walk>>1)) then return end
-		a.gait=1;a.place=3
+	if footballer.place==2 then
+		if run_to(footballer,footballer.aim_x,footballer.aim_y,footballer.walk+(footballer.walk>>1)) then return end
+		footballer.gait=1;footballer.place=3
 	end
-	a.target=geo.polar(m.ball.x//65536-a.x,m.ball.y//65536-a.y)
-	player.turn(a,a.target);player.ready(a)
+	footballer.target=geo.polar(match.ball.x//65536-footballer.x,match.ball.y//65536-footballer.y)
+	player.turn(footballer,footballer.target);player.ready(footballer)
 end
 return {choose=choose,regroup=regroup,run_to=run_to}

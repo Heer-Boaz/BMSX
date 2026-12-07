@@ -22,9 +22,9 @@ local travel<const> = function(c,p,k,x,y)
 	end
 end
 
-local run<const> = function(m,f)
-	local c<const>,p<const> = m.tracking,m.ball
-	local side<const> = m.cup.side
+local run<const> = function(match,f)
+	local c<const>,p<const> = match.tracking,match.ball
+	local side<const> = match.cup.side
 	local first<const> = 1+11*side
 	local sign<const> = side==0 and 1 or -1
 	if f.ending==1 then -- 261c0
@@ -32,11 +32,11 @@ local run<const> = function(m,f)
 		-- 6c12 then installs stage 2's ordinary lens.
 		c.angle,c.height,c.focal=128,120,344
 		repeat sleep() until f.go
-		c.lock=m.players[first];c.locked=true;c.pan_limit=32
+		c.lock=match.players[first];c.locked=true;c.pan_limit=32
 		travel(c,p,5)
-		for i=1,10 do c.lock=m.players[first+i];sleep(120) end
+		for i=1,10 do c.lock=match.players[first+i];sleep(120) end
 		travel(c,p,10)
-		c.lock=m.players[first+5]
+		c.lock=match.players[first+5]
 		repeat sleep() until f.waiting==0
 		c.locked=true;travel(c,p,15)
 		repeat sleep() until f.posing==0
@@ -44,7 +44,7 @@ local run<const> = function(m,f)
 		local x<const>,y<const> = c.lock.x,c.lock.y
 		p.x,p.y=x<<16,y<<16;travel(c,p,20,x,-256)
 	elseif f.ending==2 then -- 262d0: track player six, then player three
-		local sixth<const>,third<const> = m.players[first+5],m.players[first+2]
+		local sixth<const>,third<const> = match.players[first+5],match.players[first+2]
 		c.lock=sixth;c.locked=true;travel(c,p,25)
 		sleep(3)
 		while not f.go or ((sixth.x+0x1800)&65535)>=0x3000 do sleep(4) end

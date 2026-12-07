@@ -1,3 +1,4 @@
+local grapple<const> = require('game/grapple')
 local field<const> = require('game/field_task')
 local combat<const> = require('game/field_combat')
 local hit<const> = require('game/reaction').hit
@@ -20,7 +21,38 @@ end
 -- still contains FC80. The landing (A74) is the ONLY notice in this hit.
 rodata height: u8[] = {24,45,63,78,90,99,105,108,108,105,99,90,78,63,45,24,0}
 
+-- B490/B550 and C442: the grab publishes three paired kit sprites on
+-- the same anchor. On the release tick the holder and thrown player again
+-- move independently. Exercise both strips, including the reversed facing.
+local compare_throw<const> = function(west)
+	local match<const>,thrower<const>,opponent<const> = setup()
+	local direction<const> = west and -1 or 1
+	local facing<const> = west and 128 or 0
+	thrower.target=facing;thrower.mark=opponent;opponent.x=64*direction
+	match.ref.busy=true
+	match.owner.has_ball=false;match.owner=opponent;opponent.has_ball=true
+	assert(grapple.try_standing_throw(match,thrower,thrower.x))
+	assert(not opponent.has_ball and match.ball.flags&0x8000==0)
+	for tick=0,14 do
+		assert(thrower.gripped==opponent and field.resume(match,opponent))
+		assert(thrower.kick_graphic==(west and 0x306 or 0x301)+tick//5)
+		assert(thrower.pair_graphic==(west and 0x311 or 0x30b)+tick//5)
+		field.resume(match,thrower)
+	end
+	assert(not thrower.gripped and not opponent.held_by and opponent.x==thrower.x)
+	for tick=0,25 do
+		assert(thrower.kick_graphic==(west and 0x309 or 0x304)+(tick>=20 and 1 or 0))
+		field.resume(match,opponent)
+		assert(opponent.x==thrower.x and opponent.air_x==thrower.x+direction*(128+8*(tick+1)))
+		assert(opponent.kick_graphic==(west and 0x314 or 0x30e)+math.min(2,tick//12))
+		field.resume(match,thrower)
+	end
+	assert(not thrower.duel and thrower.kick_graphic==0)
+end
+
 return {kind='unit',tests={
+	paired_throw_east=function() compare_throw(false) end,
+	paired_throw_west=function() compare_throw(true) end,
 	jump_lands_in_view=function()
 		local m<const>,a<const>,v<const> = setup()
 		a.x,a.y=-0x4a7,0xe3e;v.x,v.y=-0x380,0xdd0
@@ -58,7 +90,7 @@ return {kind='unit',tests={
 	airborne_b_probes_behind_the_boot=function()
 		local m<const>,a<const>,v<const> = setup()
 		v.x=320;v.facing=128
-		assert(combat.b(m,a,24,a.y,11))
+		assert(combat.try_duel(m,a,24,a.y,11))
 		assert(a.kick_graphic==0x327 and a.x==20 and not v.reaction)
 		for i=2,9 do field.resume(m,a);assert(not v.reaction) end
 		field.resume(m,a)
@@ -71,7 +103,7 @@ return {kind='unit',tests={
 		local m<const>,a<const>,v<const> = setup()
 		local v2<const> = m.players[13]
 		v.x,v2.x,v2.y=-280,-250,v.y;a.target=64
-		assert(combat.b(m,a,0,a.y+24,14))
+		assert(combat.try_duel(m,a,0,a.y+24,14))
 		assert(v.hit_flags==9 and not v2.reaction and a.action==0x2ad)
 		for i=1,18 do assert(field.resume(m,a)) end
 		assert(not field.resume(m,a) and m.phase==1)
@@ -79,7 +111,7 @@ return {kind='unit',tests={
 	directional_grip_checks_after_the_third_pose=function()
 		local m<const>,a<const>,v<const> = setup()
 		v.x=540;v.facing=0
-		assert(combat.b(m,a,24,a.y,11))
+		assert(combat.try_duel(m,a,24,a.y,11))
 		assert(a.air_x==48 and a.x==0 and a.kick_graphic==0x317)
 		for i=2,11 do field.resume(m,a);assert(not v.held_by) end
 		field.resume(m,a)

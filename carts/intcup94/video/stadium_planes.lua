@@ -27,11 +27,11 @@ end
 -- Beyond the last ground line PF2 keeps its horizontal zoom and
 -- scroll. Source Y then advances linearly. Split only at map-band and
 -- texture-page boundaries; no per-pixel CPU drawing or per-frame atlas.
-local terrace<const> = function(batch,m,pk,height,dx,origin)
-	local c<const> = m.tracking
+local terrace<const> = function(batch,match,pk,height,dx,origin)
+	local c<const> = match.tracking
 	local dy<const> = c.wall_dy
 	local v=(512<<16)-1-0xff00-(height-1)*dy
-	local frame<const> = m.crowd_frame
+	local frame<const> = match.crowd_frame
 	local cheer<const> = frame>=4
 	local top<const> = (cheer and 352 or 400)<<16
 	local y=0

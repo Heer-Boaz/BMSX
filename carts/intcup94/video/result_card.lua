@@ -27,8 +27,8 @@ local opponent<const> = function(batch,f,round)
 	end
 end
 
-local draw<const> = function(batch,m)
-	local f<const>,s<const>,round<const> = m.result,m.score,m.round
+local draw<const> = function(batch,match)
+	local f<const>,s<const>,round<const> = match.result,match.score,match.round
 	local result<const> = f.scene==finish.qualified
 	local last<const> = result and math.min(13,(f.age-39)//2) or 13
 	local bands<const> = (round==1 or round==5) and 0x1a00 or 0x1b00

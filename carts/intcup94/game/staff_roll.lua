@@ -6,13 +6,13 @@ local film<const> = require('game/ending_film')
 local random<const> = require('game/random').advance
 -- 25c90 chooses the ending once. The staff and music are independent
 -- arcade tasks; neither the script's last row nor key-up ends the credit.
-local begin<const> = function(m,f)
-	f.ending=1+random(m)%3;f.rows={};f.pc=0;f.wait=0;f.op=-1
+local begin<const> = function(match,f)
+	f.ending=1+random(match)%3;f.rows={};f.pc=0;f.wait=0;f.op=-1
 	f.center_x=160;f.center_y=112
-	film.begin(m,f)
+	film.begin(match,f)
 end
 
-local advance<const> = function(m,f,pressed)
+local advance<const> = function(match,f,pressed)
 	-- The zoom-out call returns through 2a5a, clearing that PF only.
 	if f.op==3 and f.wait==1 then
 		for i=0,13 do f.rows[i]=nil end
@@ -26,7 +26,7 @@ local advance<const> = function(m,f,pressed)
 	if tick==0 then
 		sound.use_slots(music.ending.voices,15);music.band.start(music.ending,apu.sample_sequence())
 	elseif tick==0x1374 then music.band.fade(apu.sample_sequence()) end
-	if film.step(m,f,pressed) then music.band.stop();return true end
+	if film.step(match,f,pressed) then music.band.stop();return true end
 	if tick<2 or f.pc<0 then return false end
 	if f.wait>0 then
 		f.wait=f.wait-1

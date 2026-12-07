@@ -1,3 +1,4 @@
+local match_phase<const> = require('rules/match_phase')
 local control<const> = require('game/controls')
 local stands<const> = require('game/stands')
 local card<const> = require('game/card_scene')
@@ -14,73 +15,73 @@ local pk<const> = require('game/penalties')
 
 -- The foul controller is independent of the ball and of task 28 (the
 -- referee). The box test at 17da2 is signed by the DEFENDING team.
-local advance<const> = function(m)
-	local g<const> = m.set_piece
-	if g.restart then return end
-	if not g.scene then g.scene=coroutine.wrap(card.run) end
-	g.scene(m,g);card.overlay(m,g)
-	if g.ready then
+local advance<const> = function(match)
+	local restart<const> = match.set_piece
+	if restart.restart then return end
+	if not restart.scene then restart.scene=coroutine.wrap(card.run) end
+	restart.scene(match,restart);card.overlay(match,restart)
+	if restart.ready then
 		stands.interruption() -- 17d32, after the referee releases the players
-		local x<const> = g.side==0 and -g.x or g.x
-		if x>=0x1200 and x<0x1a00 and g.y>=0x580 and g.y<0x1580 then
-			m.tracking.lock=nil;m.phase=7
-			m.score.caption=0;pk.begin(m,g.side)
-		else free.begin(m,g) end
+		local x<const> = restart.side==0 and -restart.x or restart.x
+		if x>=0x1200 and x<0x1a00 and restart.y>=0x580 and restart.y<0x1580 then
+			match.tracking.lock=nil;match.phase=match_phase.regulation_penalty
+			match.score.caption=0;pk.begin(match,restart.side)
+		else free.begin(match,restart) end
 	end
 end
 -- 193aa/19444: a scored regulation penalty has its own centre
 -- restart, not another shootout attempt or the ordinary goal celebration.
-local penalty<const> = function(m,keys)
-	local g<const>,b<const> = m.set_piece,m.ball
-	if g.kickoff then
-		local n<const> = g.kickoff
+local penalty<const> = function(match,keys)
+	local restart<const>,ball<const> = match.set_piece,match.ball
+	if restart.kickoff then
+		local n<const> = restart.kickoff
 		if n>=64 and n<185 then
-			m.score.caption=2;m.score.slide=(g.side==0 and 1 or -1)*slide(n-64)
+			match.score.caption=2;match.score.slide=(restart.side==0 and 1 or -1)*slide(n-64)
 		end
-		if n==185 then set.whistle(m);m.ref.busy=false
-		else g.kickoff=n+1 end
+		if n==185 then set.whistle(match);match.ref.busy=false
+		else restart.kickoff=n+1 end
 		return
 	end
-	local p<const> = m.shootout
-	local outcome<const> = pk.advance(m,keys,(m.field_clock+m.tick)&65535)
+	local p<const> = match.shootout
+	local outcome<const> = pk.advance(match,keys,(match.field_clock+match.tick)&65535)
 	if p.resolved==3 and p.after==0 then
-		local s<const> = m.score
-		s.side=g.side;s.goals[g.side]=(s.goals[g.side]+1)&65535
+		local s<const> = match.score
+		s.side=restart.side;s.goals[restart.side]=(s.goals[restart.side]+1)&65535
 		if p.taker then p.taker.goals=p.taker.goals+1;p.taker.total=p.taker.total+1 end
 	end
 	if outcome==0 then return end
-	m.shootout=nil;m.score.caption=0
-	local c<const> = m.tracking
+	match.shootout=nil;match.score.caption=0
+	local c<const> = match.tracking
 	c.angle,c.height,c.focal=128,120,344;camera.latch(c)
-	c.offset_x,c.offset_y,c.locked=0,0,false;m.ref.busy=false
-	if m.owner then m.owner.has_ball=false end
-	b.speed,b.vz,b.vx,b.vy,b.old_speed=0,0,0,0,0
-	b.flags=b.flags&0xe400;b.parked=false
+	c.offset_x,c.offset_y,c.locked=0,0,false;match.ref.busy=false
+	if match.owner then match.owner.has_ball=false end
+	ball.speed,ball.vz,ball.vx,ball.vy,ball.old_speed=0,0,0,0,0
+	ball.flags=ball.flags&0xe400;ball.parked=false
 	if outcome==3 then
-		b.x,b.y,b.z=0,0xe80<<16,0
-		m.scroll_x,m.scroll_y=0,160;c.lock=b;g.kickoff=1
+		ball.x,ball.y,ball.z=0,0xe80<<16,0
+		match.scroll_x,match.scroll_y=0,160;c.lock=ball;restart.kickoff=1
 		for i=1,22 do
-			local a<const> = m.players[i]
+			local a<const> = match.players[i]
 			if a.slot~=10 then
-				a.x,a.y=formation_home(m,a);a.facing=geo.polar(-a.x,0xe80-a.y)
+				a.x,a.y=formation_home(match,a);a.facing=geo.polar(-a.x,0xe80-a.y)
 				a.target=a.facing;a.task=0;a.place=0;a.has_ball=false
 				player.stand(a,((a.facing+16)&255)>>5)
 			end
-			a.scale,a.screen_x,a.screen_y=camera.project(m,a.x,a.y,0)
+			a.scale,a.screen_x,a.screen_y=camera.project(match,a.x,a.y,0)
 		end
-		relations.rank(m,m.ranks,0,0xe80,true);control.claim(m,m.ranks[1-g.side][1])
+		relations.rank(match,match.ranks,0,0xe80,true);control.claim(match,match.ranks[1-restart.side][1])
 	else
 		-- 19186..191ec: the defending keeper receives the ball in hand.
-		local k<const> = m.players[(1-g.side)*11+11]
+		local k<const> = match.players[(1-restart.side)*11+11]
 		k.x,k.y,k.z=k.side==0 and 0x1800 or -0x1800,0xe00,0
 		k.fx,k.fy,k.fz=k.x<<16,k.y<<16,0
-		b.x,b.y,b.z=k.fx,k.fy,0xc0<<16;b.parked=true
-		set.claim(m,k);k.mode=0;k.service=service.turn;k.service_tick=0
-		control.claim(m,k)
-		m.tracking.lock=k;m.scroll_x,m.scroll_y=k.x//16,160
-		m.stop_x,m.stop_y=k.x,k.y;m.phase=4;m.set_piece=nil
+		ball.x,ball.y,ball.z=k.fx,k.fy,0xc0<<16;ball.parked=true
+		set.claim(match,k);k.mode=0;k.service=service.turn;k.service_tick=0
+		control.claim(match,k)
+		match.tracking.lock=k;match.scroll_x,match.scroll_y=k.x//16,160
+		match.stop_x,match.stop_y=k.x,k.y;match.phase=match_phase.keeper_possession;match.set_piece=nil
 		for i=1,22 do
-			local a<const> = m.players[i]
+			local a<const> = match.players[i]
 			if a.slot~=10 then a.place=1 end
 		end
 	end

@@ -1,3 +1,4 @@
+local match_phase<const> = require('rules/match_phase')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local music<const> = require('game/music')
@@ -65,24 +66,24 @@ end
 
 -- 16e78..16fb6: team score follows the GOAL PLANE, individual credit
 -- follows the last player to play the ball. A deflection need not agree.
-local award<const> = function(m,tick)
-	local s<const>,b<const> = m.score,m.ball
+local award<const> = function(match,tick)
+	local s<const>,b<const> = match.score,match.ball
 	local side<const> = b.x<0 and 0 or 1
 	s.goals[side]=(s.goals[side]+1)&65535
 	s.caption=0;s.milestone=0;s.side=side;s.wait=30;s.command=0;s.age=0
 	-- 16e42 latches a direct powered crossing; a keeper impact has
 	-- already latched 411d4a before its task cleared both ball bits.
 	if b.flags&0x300~=0 then s.powered=true end
-	if m.owner.side~=side then s.kind=-1
+	if match.owner.side~=side then s.kind=-1
 	else
-		m.owner.goals=(m.owner.goals+1)&255
+		match.owner.goals=(match.owner.goals+1)&255
 		-- 16fb2..16fc6: exactly the THIRD and SIXTH for this field
 		-- record, not a series, team total or joystick's career score.
-		if m.owner.goals==3 then s.milestone=0x13 elseif m.owner.goals==6 then s.milestone=0x14 end
+		if match.owner.goals==3 then s.milestone=0x13 elseif match.owner.goals==6 then s.milestone=0x14 end
 		-- 17024..17054: dribbling reads the actor controller; for a
 		-- free ball use the controller latched by the releasing kick.
 		local scorer
-		if b.flags&0x8000~=0 then scorer=m.owner.control else scorer=b.released_by end
+		if b.flags&0x8000~=0 then scorer=match.owner.control else scorer=b.released_by end
 		if scorer then
 			scorer.goals=(scorer.goals+1)&65535;scorer.total=(scorer.total+1)&65535
 		end
@@ -104,8 +105,8 @@ local award<const> = function(m,tick)
 		elseif s.goals[side]&1==0 then music.band.start(music.even_goal,apu.sample_sequence())
 		else music.announcer.start(music.goal_call,apu.sample_sequence()) end
 	end
-	m.net.zone=0x87;m.phase=2;m.cheer=0 -- 16e4e starts task 35
-	m.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
+	match.net.zone=0x87;match.phase=match_phase.goal_celebration;match.cheer=0 -- 16e4e starts task 35
+	match.restart={active=false,pending=0,back=0,wide=0,raised=false,barrier=0,row=0,
 		x=0,y=0,delay=-2,spotted=false,partner=nil,pair_ready=false,pair_wait=true,paired=false}
 	s.zoom=-1;s.last_zoom=-1;s.large=false
 end
@@ -151,13 +152,13 @@ end
 -- Tasks 30/31/33: the goal letters and slide use the arcade game clock,
 -- not the BMSX refresh. No capture is replayed. A regular goal waits
 -- for the scorer's current move before dispatching the two screen tasks.
-local advance<const> = function(m,busy)
-	local s<const> = m.score
+local advance<const> = function(match,busy)
+	local s<const> = match.score
 	if s.command==0 then
 		if s.wait>0 then
 			s.wait=s.wait-1
 			if s.wait~=0 then return end
-			if s.kind~=-1 then m.ball.flags=m.ball.flags&0xfcff end
+			if s.kind~=-1 then match.ball.flags=match.ball.flags&0xfcff end
 		end
 		if s.kind~=-1 and s.wait==0 then
 			if not busy then s.wait=-1 end
@@ -187,7 +188,7 @@ local advance<const> = function(m,busy)
 			elseif age>=99 and age<131 then s.zoom=(age-99)*8
 			elseif age==131 then s.zoom=-1
 			elseif age==132 then
-				info.publish(m,m.owner) -- 17118: the small panel precedes the next PF command
+				info.publish(match,match.owner) -- 17118: the small panel precedes the next PF command
 				if s.milestone~=0 then s.command=s.milestone;s.age=0 end
 			end
 		end

@@ -9,7 +9,7 @@ local phase_mode<const>,phase_uv<const> = {},{}
 local order<const>,xs<const>,ys<const>,scales<const> = {},{},{},{}
 local area,bound,confetti_bank
 
-local bind<const> = function(batch,m,f)
+local bind<const> = function(batch,match,f)
 	if not area then area=vram.allocate(88,236,64,256) end
 	local x<const>,y<const> = area.x,area.y
 	for i=0,10 do
@@ -26,8 +26,8 @@ local bind<const> = function(batch,m,f)
 		if batch.word_count+176>batch.word_capacity then art.submit(batch) end
 		local p: *word = batch.words+batch.word_count*4
 		for i=1,22 do
-			local a<const> = m.players[i]
-			local other<const> = m.players[(1-a.side)*11+a.slot+1]
+			local a<const> = match.players[i]
+			local other<const> = match.players[(1-a.side)*11+a.slot+1]
 			local base<const> = a.slot==10 and 14 or 8
 			local own<const>,away<const> = art.banks[base+2*a.kit],art.banks[base+2*other.kit]
 			local tx<const>,ty<const> = x+(a.side<<5),y+224+a.slot
@@ -46,19 +46,19 @@ local release<const> = function()
 	if area then vram.release(area);area=nil;bound=nil end
 end
 
-local draw<const> = function(batch,m,f,level)
-	if bound~=f then bind(batch,m,f) end
+local draw<const> = function(batch,match,f,level)
+	if bound~=f then bind(batch,match,f) end
 	local count=0
 	for i=1,23 do
-		local a<const> = i==23 and f.marshal or m.players[i]
+		local a<const> = i==23 and f.marshal or match.players[i]
 		if a.film_model~=0 then
-			local sc<const>,sx<const>,sy<const> = project(m,a.x,a.y,0)
+			local sc<const>,sx<const>,sy<const> = project(match,a.x,a.y,0)
 			if sc>0 and ((sx+208)&65535)<416 and ((sy+88)&65535)<360 then
 				xs[i],ys[i],scales[i]=160-sx,240-sy,sc
 				local j=count+1
 				while j>1 do
 					local prev<const> = order[j-1]
-					local b<const> = prev==23 and f.marshal or m.players[prev]
+					local b<const> = prev==23 and f.marshal or match.players[prev]
 					if b.y>=a.y then break end
 					order[j]=prev;j=j-1
 				end
@@ -68,7 +68,7 @@ local draw<const> = function(batch,m,f,level)
 	end
 	for j=1,count do
 		local i<const> = order[j]
-		local a<const> = i==23 and f.marshal or m.players[i]
+		local a<const> = i==23 and f.marshal or match.players[i]
 		local sc,lod,kit=scales[i],0,a.kit*2
 		local goal<const>,model<const> = a.slot==10,a.film_model
 		if not goal and model<3 and sc<=0x20000 then lod=0x6e6;sc=sc*2 end

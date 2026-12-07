@@ -1,24 +1,24 @@
 local actors<const> = require('game/ending_cast')
 local cam<const> = require('game/ending_camera')
 local camera<const> = require('video/camera')
-local begin<const> = function(m,f)
+local begin<const> = function(match,f)
 	local k<const> = f.ending
 	f.start=k==3 and 222 or 218
 	f.waiting=0;f.posing=0;f.go=false;f.fade_request=false;f.dark=false
 	f.mixer=0x7707;f.divider=1;f.exiting=false;f.retired=false
-	m.ball.x,m.ball.y=0,0xe80<<16;f.traded={}
+	match.ball.x,match.ball.y=0,0xe80<<16;f.traded={}
 	f.camera_task=coroutine.wrap(cam.run);f.camera_wake=k==1 and 17 or 19
 	f.marshal={x=0,y=0,slot=0,kit=0,film_model=0}
 	local c<const> = camera.new()
-	m.tracking=c;c.lock=m.ball;c.locked=false
-	m.scroll_x=k==2 and (m.cup.side==0 and 416 or -416) or 0
-	m.scroll_y=k==2 and 0x110 or (k==3 and 368 or 0)
+	match.tracking=c;c.lock=match.ball;c.locked=false
+	match.scroll_x=k==2 and (match.cup.side==0 and 416 or -416) or 0
+	match.scroll_y=k==2 and 0x110 or (k==3 and 368 or 0)
 	local body<const> = k==1 and actors.lap or (k==2 and actors.medals or actors.exchange)
 	for i=1,22 do
-		local a<const> = m.players[i]
-		a.film_task=coroutine.wrap(body);a.film_wake=17
-		a.scene_step=0;a.scene_frac=0;a.film_model=0;a.film_prop=0;a.film_shirt=0;a.film_ready=false
-		a.draw_z=0;a.layer2=0;a.layer3=0
+		local performer<const> = match.players[i]
+		performer.film_task=coroutine.wrap(body);performer.film_wake=17
+		performer.scene_step=0;performer.scene_frac=0;performer.film_model=0;performer.film_prop=0;performer.film_shirt=0;performer.film_ready=false
+		performer.draw_z=0;performer.layer2=0;performer.layer3=0
 	end
 end
 
@@ -51,7 +51,7 @@ local mixer<const> = function(f,action)
 	f.mixer=d&65535;return
 end
 
-local step<const> = function(m,f,action)
+local step<const> = function(match,f,action)
 	if f.retired then return true end -- 25db2 resumes after the mixer task
 	local age<const> = f.age
 	-- The match controller runs before task 8; the camera and both
@@ -73,26 +73,26 @@ local step<const> = function(m,f,action)
 	if f.dark or f.retired then
 		if not dark then
 			f.camera_task=nil;f.marshal.film_task=nil
-			for i=1,22 do m.players[i].film_task=nil end
+			for i=1,22 do match.players[i].film_task=nil end
 		end
 		return false
 	end
 	if f.camera_task and age==f.camera_wake then
-		local delay<const> = f.camera_task(m,f)
+		local delay<const> = f.camera_task(match,f)
 		f.camera_wake=age+(delay or 1)
 	end
 	if age<17 then return false end
-	camera.follow(m);camera.latch(m.tracking)
+	camera.follow(match);camera.latch(match.tracking)
 	local p<const> = f.marshal
 	if p.film_task and age==p.film_wake then
-		local delay<const> = p.film_task(m,f,p);p.film_wake=age+(delay or 1)
+		local delay<const> = p.film_task(match,f,p);p.film_wake=age+(delay or 1)
 	end
 	for team=0,1 do
-		local base<const> = (m.cup.side~team)*11
+		local base<const> = (match.cup.side~team)*11
 		for i=1,11 do
-			local a<const> = m.players[base+i]
-			if a.film_task and age==a.film_wake then
-				local delay<const> = a.film_task(m,f,a);a.film_wake=age+(delay or 1)
+			local performer<const> = match.players[base+i]
+			if performer.film_task and age==performer.film_wake then
+				local delay<const> = performer.film_task(match,f,performer);performer.film_wake=age+(delay or 1)
 			end
 		end
 	end
