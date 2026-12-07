@@ -183,7 +183,9 @@ export class StringPool {
 		return this.lookupRamChain(this.metadata(BUCKETS) + 4 * index, hash, source, offset, length);
 	}
 
-	private lookupRom(directory: number, hash: number, source: InternSource, offset: number, length: number): number {
+	// `self` is a record of this directory known to hold the bytes: reaching it
+	// ends the walk without reading it. An earlier record with the same bytes still wins.
+	private lookupRom(directory: number, hash: number, source: InternSource, offset: number, length: number, self = 0): number {
 		const table = ROM_TABLES + 8 * directory;
 		const count = this.metadata(table + 4);
 		if (count === 0) return 0;
@@ -196,6 +198,7 @@ export class StringPool {
 		let remaining = (available / BLUA32_STRING_RECORD_HEADER_SIZE) >>> 0;
 		while (record !== 0) {
 			if (remaining-- === 0) throw new Error('BLua32 ROM String chain is invalid.');
+			if (record === self) return romStringId(record, cartridgeSlot);
 			this.bindRomStringHeader(record, cartridgeSlot);
 			const { bytes, byteOffset } = this.romView;
 			if (readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET) === hash
@@ -229,9 +232,21 @@ export class StringPool {
 		const hash = readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET);
 		const length = readLE32(bytes, byteOffset + BLUA32_STRING_LENGTH_OFFSET);
 		this.bindRomStringBytes(address, cartridgeSlot, length);
-		const match = this.lookup(hash, this.romView.bytes, this.romView.byteOffset, length);
-		if (match === 0) throw new Error('BLua32 ROM String is missing from its bucket.');
-		return this.retain(match);
+		const { bytes: source, byteOffset: offset } = this.romView;
+		// The identity is lookup()'s first match (RAM, system ROM, first cart,
+		// other cart). The record lies in its own directory, so the search ends
+		// there: later pools are never consulted, and the own chain stops at the
+		// record instead of comparing its bytes with themselves.
+		let match = this.lookupRam(hash, source, offset, length);
+		if (match !== 0) return this.retain(match);
+		const own = domain + 1, first = this.metadata(FIRST_CART);
+		for (let step = 0; step < 3; step += 1) {
+			const directory = step === 0 ? 0 : step === 1 ? first : 3 - first;
+			match = this.lookupRom(directory, hash, source, offset, length, directory === own ? address : 0);
+			if (match !== 0) return this.retain(match);
+			if (directory === own) break;
+		}
+		throw new Error('BLua32 ROM String is missing from its bucket.');
 	}
 
 	public find(value: string): StringId | undefined {

@@ -113,6 +113,44 @@ for save states: a state may be captured at a safe boundary instead.
 Each step: TS/C++ parity, LuaJIT source cited in the code, ARM count against
 pinned LuaJIT, Mini burst A/B.
 
+## Burst re-measured after steps 2-5 (SNES Mini, 45917112c)
+
+Same fixture as the baseline (empty timeline, `--guest-ticks 30`, release
+core with JIT + compiler worker), three runs:
+
+| cart | baseline run_ms | now run_ms |
+|---|---|---|
+| Pietious | 605 / 605 / 657 | 629 / 631 / 685 |
+| Nemesis S | 259 / 261 / 282 | 252 / 251 / 254 |
+| 2025 | 266 / 283 / 284 | 267 / 269 / 264 |
+
+The interpreter steps cut the fixtures' ARM instructions by about a third
+(actor_update_calls 23.14 M -> 15.76 M) but leave the burst within run
+spread. Mini cycle sampler (LD_PRELOAD, 300k-cycle period, profiling core
+with perf map), Pietious host frames 51-74, 793 samples:
+
+- frame 51 alone is 212 samples: cart image activation. 22,305 string
+  constants each resolved through the full intern lookup (x86 callgrind:
+  14.9 M Ir for the activation, 450 Ir per constant; resolveImageRecord
+  67%, lookupRom 31%). The own-directory walk now stops at the record
+  itself (C++ and TS): 14.9 M -> 13.0 M Ir. What remains is per-record
+  ROM view binding/validation in lookupRom and the RAM + system-ROM miss
+  probes.
+- frames 52-74 (25 samples each): interpreter 43% (runLoop 25%, of which
+  about a fifth is the loop head re-entered after every publish: grant
+  admission, interrupt test, fetch, window recording; ordinary handlers
+  about 12% of the frame), table 16%, libc 8% (GPU pass), JIT code 7%,
+  allocation 6%, GC 5%, JIT gates/exits 4%, first-execution preparation
+  (refreshWord, decode) about 4%.
+
+No owner left in the per-operation interpreter path is large enough to
+remove the spike: the 24 burst frames spend the full guest grant
+(681 k cycles) at about 38 ns host per guest cycle on the Mini, about
+1.6x the 60 Hz budget. Remaining levers, by size: guest work (about a
+third of the burst's guest cycles is the BIOS Lua compiler run by cartlib
+at boot, a design decision), loop re-entry per call/slow path, table and
+allocation path, cart activation.
+
 ## Step 2c design: frame words written per call
 
 Remaining per call+return outside the dispatch loop (actor_update_calls,

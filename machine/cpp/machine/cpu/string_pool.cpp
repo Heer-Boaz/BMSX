@@ -157,7 +157,9 @@ u32 StringPool::lookupRam(u32 hash, std::string_view bytes) const {
 	return lookupRamChain(metadata(BUCKETS) + 4u * index, hash, bytes);
 }
 
-u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes) const {
+// `self` is a record of this directory known to hold `bytes`: reaching it ends
+// the walk without reading it. An earlier record with the same bytes still wins.
+u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 self) const {
 	const u32 table = ROM_TABLES + 8u * directory;
 	const u32 count = metadata(table + 4u);
 	if (count == 0u) return 0;
@@ -171,6 +173,7 @@ u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes) const
 	size_t remaining = available / BLUA32_STRING_RECORD_HEADER_SIZE;
 	while (record != 0u) {
 		if (remaining-- == 0u) throw BMSX_RUNTIME_ERROR("BLua32 ROM String chain is invalid.");
+		if (record == self) return romStringId(record, cartridgeSlot);
 		const auto header = bindRomStringHeader(record, cartridgeSlot);
 		const u32 length = readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET);
 		if (readLE32(header.data() + BLUA32_STRING_HASH_OFFSET) == hash && length == bytes.size()
@@ -194,7 +197,17 @@ StringId StringPool::resolveImageRecord(ExecutionDomainId domain, u32 address) {
 	const auto header = bindRomStringHeader(address, cartridgeSlot);
 	const u32 hash = readLE32(header.data() + BLUA32_STRING_HASH_OFFSET);
 	const auto bytes = bindRomStringBytes(address, cartridgeSlot, readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET));
-	if (const u32 match = lookup(hash, bytes)) return retain(match);
+	// The identity is lookup()'s first match (RAM, system ROM, first cart,
+	// other cart). The record lies in its own directory, so the search ends
+	// there: later pools are never consulted, and the own chain stops at the
+	// record instead of comparing its bytes with themselves (lj_bcread interns
+	// each constant with one lj_str_new probe; this is the same single pass).
+	if (const u32 match = lookupRam(hash, bytes)) return retain(match);
+	const u32 own = static_cast<u32>(domain + 1), first = metadata(FIRST_CART);
+	for (const u32 directory : {0u, first, 3u - first}) {
+		if (const u32 match = lookupRom(directory, hash, bytes, directory == own ? address : 0u)) return retain(match);
+		if (directory == own) break;
+	}
 	throw BMSX_RUNTIME_ERROR("BLua32 ROM String is missing from its bucket.");
 }
 

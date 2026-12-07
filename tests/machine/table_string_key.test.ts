@@ -149,11 +149,18 @@ test('known string lookup follows changing inherited fields and preserves false 
 test('deleting a string mapping allows its reserved hash placement to be reused', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
-	const table = cpu.createTable(0, 1), present = cpu.stringPool.intern('full'), missing = cpu.stringPool.intern('new');
-	cpu.gc.tables.setStringKey(table, present, valueInteger(73));
+	const table = cpu.createTable(0, 1), present = cpu.stringPool.intern('full');
+	const nodes = cpu.gc.tables.hashSize(table);
+	const node = cpu.gc.tables.storeStringKey(table, present, ValueTag.Integer, 73);
+	// lj_tab_newkey reuses a dead node only at the new key's main position.
+	let missing = 0;
+	for (let i = 0; missing === 0; i += 1) {
+		const candidate = cpu.stringPool.intern(`new${i}`);
+		if ((hashCanonicalTableKey(valueString(candidate)) & (nodes - 1)) === node) missing = candidate;
+	}
 	const storage = cpu.gc.tables.hashAddress(table), used = cpu.luaHeap.usedBytes();
 	cpu.gc.tables.setStringKey(table, present, valueNil());
-	assert.equal(cpu.gc.tables.storeStringKey(table, missing, ValueTag.Integer, 19), 0);
+	assert.equal(cpu.gc.tables.storeStringKey(table, missing, ValueTag.Integer, 19), node);
 	assert.equal(cpu.gc.tables.hashAddress(table), storage);
 	assert.equal(cpu.luaHeap.usedBytes(), used, 'the pre-paid mapping is reused');
 	assert.equal(cpu.gc.tables.getStringKey(table, missing), valueInteger(19));

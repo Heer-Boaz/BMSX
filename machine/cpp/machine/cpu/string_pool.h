@@ -59,7 +59,7 @@ private:
 	std::string_view bindRomStringBytes(u32 address, u32 cartridgeSlot, u32 length) const;
 	u32 lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const;
 	u32 lookupRam(u32 hash, std::string_view bytes) const;
-	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes) const;
+	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 self = 0u) const;
 	u32 lookup(u32 hash, std::string_view bytes) const;
 	StringId insert(std::string_view bytes, u32 hash, StringId source = 0);
 	void prepareInsert(Value root);
