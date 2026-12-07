@@ -2033,6 +2033,15 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	else budget -= (cycles); \
 } while (0)
 	CallFrame* scalarFrame = nullptr;
+	// LuaJIT's BASE (vm_arm.dasc keeps it in a fixed register, and handlers
+	// address slots off it, never through the frame): the executing frame's
+	// register planes as loop locals. Loaded wherever ip is re-derived
+	// (ENTER_PUBLISHED_PC: fetch, RESUME, frame continuation), which is also
+	// the only place a helper's stack move becomes visible to the loop, so a
+	// handler never reloads the planes through frame. The instrumented loop
+	// does not RESUME after its helpers and keeps reading the frame.
+	[[maybe_unused]] ValueSpan regs;
+#define REGS (Instrumented ? frame->registers : regs)
 // Guest PC of a prepared word pointer. Cold: used only when publishing.
 #define PC_OF(word) (code->firstPc + static_cast<u32>((word) - code->words.get()) * INSTRUCTION_BYTES)
 // The guest PC issued immediately before `word`: the previous word inside a
@@ -2049,6 +2058,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	// changed the frame PC (calls, faults, observers), so ip is re-derived.
 #define ENTER_PUBLISHED_PC() do { \
 	ip = code->words.get() + (frame->readControl(FrameField::Pc) - code->firstPc) / INSTRUCTION_BYTES; \
+	if constexpr (!Instrumented) regs = frame->registers; \
 	m_runStart = ip; \
 	m_runSource = nullptr; \
 } while (0)
@@ -2307,7 +2317,7 @@ dispatch_word: __attribute__((unused));
 #define FRAME (*frame)
 #define IMAGE (*image)
 #define CODE (*code)
-#define REG(index) frame->registers.get(static_cast<size_t>(index))
+#define REG(index) REGS.get(static_cast<size_t>(index))
 // Rules 5 and 6: register stores of the scalar loop are admitted stores. They
 // skip the rewind-history test (the window was recorded for this epoch by
 // Thread::recordWindowWrites at fetch/RESUME) and they store through
@@ -2320,11 +2330,11 @@ dispatch_word: __attribute__((unused));
 // that is correct, only slower.
 #define STORE_REGISTER(index, valueExpr) do { \
 	if constexpr (Instrumented) frame->registers.set(static_cast<size_t>(index), (valueExpr)); \
-	else frame->registers.setAdmitted(static_cast<size_t>(index), (valueExpr)); \
+	else regs.setAdmitted(static_cast<size_t>(index), (valueExpr)); \
 } while (0)
 #define STORE_PRIMITIVE(index, tag) do { \
 	if constexpr (Instrumented) frame->registers.setPrimitive(static_cast<size_t>(index), (tag)); \
-	else frame->registers.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
+	else regs.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
 } while (0)
 // No register extent is tracked per store (rule 7): FrameField::Top is MULTRES.
 #define SET_REGISTER_FAST(index, valueExpr) STORE_REGISTER(index, valueExpr)
@@ -2482,6 +2492,30 @@ dispatch_native_block: {
 
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
+			// After a Lua-to-Lua call or return the next word is the callee's
+			// first (or the caller's successor) word, dispatched here: LuaJIT's
+			// ins_call ends in `ldr INS, [PC], #4` into the callee's BC_FUNCF
+			// and BC_RET's ins_next continues the caller, without a return to
+			// the outer loop (vm_arm.dasc). The callee's entry work (hot
+			// counting, native entry) is its first word's dispatch op, as in
+			// BC_FUNCF. The helper published the frontier, so RESUME re-derives
+			// ip, the grant, history and the final-mark exit; the grant test
+			// and the exit row are DISPATCH_NEXT's. One shared block, not a
+			// copy per handler: assigning frame/code in CALL and RET made
+			// GCC 10 move frame out of its register in every handler. Only a
+			// domain change, a frame without bound code, the run's target depth
+			// or the HALT latch take the full checks below.
+			{
+				const int depth = static_cast<int>(thread.frameDepth());
+				CallFrame* const entered = thread.currentFrame;
+				if (depth > m_runTargetDepth && entered->executionImage == image && entered->code
+					&& !retargetsHaltedFrame(thread, depth)) {
+					frame = entered;
+					code = entered->code;
+					RESUME_SCALAR_FRONTIER();
+					DISPATCH_NEXT();
+				}
+			}
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
 				if (static_cast<int>(thread.frameDepth()) <= m_runTargetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
@@ -2512,6 +2546,7 @@ dispatch_continue:
 #undef STORE_PRIMITIVE
 #undef STORE_REGISTER
 #undef REG
+#undef REGS
 #undef CODE
 #undef IMAGE
 #undef FRAME

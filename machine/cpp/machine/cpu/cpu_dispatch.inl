@@ -57,7 +57,7 @@ DISPATCH_INTERNAL(Refresh) {
 
 DISPATCH_INTERNAL(Observe) {
 	PUBLISH_SCALAR_FRONTIER();
-	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, CURRENT_PC, FRAME.registers);
+	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, CURRENT_PC, REGS);
 	RESUME_SCALAR_FRONTIER();
 	// Leave after this instruction: the observer may change what the next one sees.
 	// The exit takes effect at the next dispatch (dispatch_exit), after this
@@ -96,7 +96,7 @@ DISPATCH_INTERNAL(HotLoop) {
 	op = instructionOp(CODE.base[WORD_INDEX]);
 	if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
 		const bool taken = op == u8(Bc::JMP) || (op == u8(Bc::FORLOOP)
-			? !isNil(nextNumericFor(FRAME.registers, OP_A)) : isTruthy(REG(OP_A)) == (op == u8(Bc::JMPIF)));
+			? !isNil(nextNumericFor(REGS, OP_A)) : isTruthy(REG(OP_A)) == (op == u8(Bc::JMPIF)));
 		if (taken) {
 			PUBLISH_UNISSUED_FRONTIER();
 			hotNativeRoot(FRAME, anchor);
@@ -195,14 +195,14 @@ DISPATCH_LABEL(LOADNIL) {
 	const int a = OP_A;
 	const int count = static_cast<int>(OP_D);
 	if (count != 0) {
-		FRAME.registers.clear(a, count);
+		REGS.clear(a, count);
 	}
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(TBC) {
 	const int a = OP_A;
-	const auto closingTag = FRAME.registers.tag(a);
+	const auto closingTag = REGS.tag(a);
 	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closingTag == ValueTag::Nil ? "TBC:nil"
 		: closingTag == ValueTag::False ? "TBC:false" : "TBC:register");)
 	if (closingTag > ValueTag::False) {
@@ -216,7 +216,7 @@ DISPATCH_LABEL(TBC) {
 DISPATCH_LABEL(ISNEXT) {
 	const int a = OP_A;
 	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)
-		&& FRAME.registers.tag(a + 1) == ValueTag::Table && FRAME.registers.tag(a + 2) == ValueTag::Nil) {
+		&& REGS.tag(a + 1) == ValueTag::Table && REGS.tag(a + 2) == ValueTag::Nil) {
 		STORE_REGISTER(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
 		DISPATCH_JUMP();
 	}
@@ -225,7 +225,7 @@ DISPATCH_LABEL(ISNEXT) {
 
 DISPATCH_LABEL(ITERN) {
 	const int b = OP_B, c = OP_C;
-	if (stepTableIterator(FRAME.registers, OP_A, b, c)) {
+	if (stepTableIterator(REGS, OP_A, b, c)) {
 		DISPATCH_SKIP_NEXT();
 	}
 	DISPATCH_NEXT();
@@ -498,7 +498,7 @@ DISPATCH_LABEL(UNM) {
 
 DISPATCH_LABEL(NOT) {
 	const int a = OP_A;
-	STORE_PRIMITIVE(a, FRAME.registers.tag(OP_D) <= ValueTag::False ? ValueTag::True : ValueTag::False);
+	STORE_PRIMITIVE(a, REGS.tag(OP_D) <= ValueTag::False ? ValueTag::True : ValueTag::False);
 	DISPATCH_NEXT();
 }
 
@@ -584,24 +584,24 @@ DISPATCH_LABEL(JMP) {
 }
 
 DISPATCH_LABEL(FORPREP) {
-	if (!prepareNumericFor(FRAME.registers, OP_A, m_stringPool)) { DISPATCH_JUMP(); }
+	if (!prepareNumericFor(REGS, OP_A, m_stringPool)) { DISPATCH_JUMP(); }
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(FORLOOP) {
 	const int a = OP_A;
-	const auto next = nextNumericFor(FRAME.registers, a);
+	const auto next = nextNumericFor(REGS, a);
 	if (!isNil(next)) { STORE_REGISTER(a, next); DISPATCH_JUMP(); }
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(JMPIF) {
-	if (FRAME.registers.tag(OP_A) > ValueTag::False) DISPATCH_JUMP();
+	if (REGS.tag(OP_A) > ValueTag::False) DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(JMPIFNOT) {
-	if (FRAME.registers.tag(OP_A) <= ValueTag::False) DISPATCH_JUMP();
+	if (REGS.tag(OP_A) <= ValueTag::False) DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 

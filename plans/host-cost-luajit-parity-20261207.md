@@ -75,6 +75,33 @@ for save states: a state may be captured at a safe boundary instead.
      frame kind in the PC link's low bits. Save states at a safe boundary;
    - RET: special frames (protected, completion, resumer) as frame-type bits
      tested once, not RAM reads on every return.
+   - done (frame continuation, C++): after a Lua-to-Lua CALL/RET the
+     callee's first (or the caller's next) word is dispatched from
+     dispatch_rebind_frame without the outer-loop fetch, as ins_call /
+     BC_RET's ins_next do (vm_arm.dasc). Domain change, unbound code, the
+     run's target depth and the HALT latch keep the full path. The register
+     planes are loop locals (`regs`, LuaJIT's BASE) loaded with ip, so
+     handlers no longer read them through `frame`. Placing the continuation
+     in CALL/RET themselves made GCC 10 spill `frame` in every handler (MOV
+     16 -> 17); with the shared block plus `regs` the production handlers
+     are HEAD's size (MOV 16, GETFIELD 48, ADDVV 39). TS keeps one JS loop
+     call per frame (its frame locals are the loop's arguments): no change.
+     Runner (GCC 14 Thumb): actor_update_calls 15.58 M -> 15.38 M, but
+     field_loop 546.6 k -> 557.4 k and scalar_loop 107.0 k -> 112.7 k
+     because the grant spills there: ip, word, op, budget, frame, code,
+     image and two planes exceed the callee-saved registers. Step 4 (one
+     8-byte slot, one BASE) removes a plane. Mini 30-tick burst, production
+     core, three interleaved runs (medians): 2025 256.5 -> 252.7 ms,
+     Nemesis S 247.3 -> 245.8 ms, Pietious 626.9 -> 640.8 ms (run spread
+     ~20 ms on both cores): neutral within noise. x86 not measured.
+     Measured per call+return before this (runner): ~545 ARM instructions
+     (pushFrame ~200, rebind+fetch ~140, executeReturn ~96, CALL/RET ~80,
+     publish ~32) against ~45 for LuaJIT; in the Pietious burst the call
+     path is ~11% of samples. pushFrame is a long tail (placement ~30,
+     control words ~25, prologue ~30, admission ~15, ...), so the
+     structural fix is steps 2c-2 and 4 together (decided 2026-12-07):
+     frame as a link word in the value stack, 8-byte slots, BASE in a
+     register, inline call/return.
 3. Interpreter tariff per statically bounded group (basic block), like the
    JIT grant contract, instead of load/sub/store/test per instruction.
 4. One 8-byte register/stack slot instead of separate tag and payload lanes
