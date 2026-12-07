@@ -49,7 +49,9 @@ def compare(work,assets,native,p2):
             A=np.asarray(a.convert('RGB'))>>3;B=np.asarray(b.convert('RGB'))[8:232]>>3
             assert np.array_equal(A,B),(age,frame,np.count_nonzero(np.any(A!=B,axis=2)))
     results=[]
-    for folder,games in [(cup,world),(native/'final-versus',pk)]:
+    for folder,arcade,games in [(cup,work/'cup',world),(native/'final-versus',p2,pk)]:
+        attacks={'8e01071f64':0x5f,'8e0105246c':0x2a,'8e0102277e':0x49}
+        packets={(int(r['tick']),attacks[r['packet']]):float(r['time']) for r in read_csv(arcade/'packets.csv') if r['packet'] in attacks}
         port=np.memmap(folder/'output.raw','<i2','r').reshape(-1,2)
         quiet=np.memmap(folder.with_name(folder.name+'-quiet')/'output.raw','<i2','r').reshape(-1,2)
         assert port.shape==quiet.shape
@@ -58,12 +60,15 @@ def compare(work,assets,native,p2):
             final=game['final'];cues=(0x49,) if final else (0x5f,0x2a)
             assert all(r['channels']==1 and r['slot']>=s.voices for r in effects)
             proof={}
-            for r,cue in zip(effects,cues,strict=True):
+            for r,cue,tick in zip(effects,cues,game['effects'],strict=True):
                 lo=r['output_frames']-RATE//12
                 phrase=fx[cue]
                 cc,_,_=locate(port[lo:lo+len(phrase)+RATE//4,0],phrase,0,len(phrase)+RATE//4)
                 isolated,_,_=locate(quiet[lo:lo+len(phrase)+RATE//4,0],phrase,0,len(phrase)+RATE//4)
-                proof[f'{cue:02x}']=[round(cc,4),round(isolated,4)]
+                mix=samples(arcade/'field.wav',round(packets[tick,cue]*RATE)-RATE//12,len(phrase)+RATE//4)[:,0]
+                original,_,_=locate(mix,phrase,0,len(mix))
+                proof[f'{cue:02x}']=[round(original,4),round(cc,4),round(isolated,4)]
+                if cue==0x49:assert min(original,cc)>.75
                 assert isolated>.65,(cue,isolated)
             when=effects[-1]['output_frames']/RATE
             fade=when+(120 if final else 60)*TICK
@@ -90,12 +95,12 @@ def compare(work,assets,native,p2):
                 l=beat+round(a*RATE);h=beat+round(b*RATE)
                 sound=port[l:h].astype('int32')-quiet[l:h]
                 ref=samples(board/'original.wav',ref_start+round(a*RATE),h-l)
-                lr=[];wrong=[]
+                lr=[];mixed=[];wrong=[]
                 for ch in range(2):
                     A,B=timed_spectrum(ref[:,ch]),timed_spectrum(sound[:,ch])
-                    lr.append(round(corr(A,B),4));wrong.append(round(corr(A,np.roll(B,31,axis=0)),4))
+                    lr.append(round(corr(A,B),4));mixed.append(round(corr(A,timed_spectrum(port[l:h,ch])),4));wrong.append(round(corr(A,np.roll(B,31,axis=0)),4))
                 assert min(lr)>.6 and min(np.array(lr)-wrong)>.22,(a,lr,wrong)
-                windows.append(dict(seconds=[a,b],stereo=lr,shifted=wrong))
+                windows.append(dict(seconds=[a,b],stereo=lr,mixed=mixed,shifted=wrong))
             rms=[]
             for a,b in ((fade-.40,fade-.12),(run.end-.18,run.end-.06),(run.end+.04,run.end+.20)):
                 l,h=round(a*RATE),round(b*RATE);d=port[l:h].astype('float64')-quiet[l:h]
@@ -103,7 +108,7 @@ def compare(work,assets,native,p2):
             assert rms[0]>10 and rms[1]<rms[0]*.5 and rms[2]==0,rms
             results.append(dict(final=final,attacks=run.count,full_loops=run.count//len(s.attacks),
                 seconds=round(run.end-run.origin,3),max_issue_error_ms=round(1000*run.error,3),
-                fade_writes_per_slot=groups,opening_waveform=round(match,4),first_pcm_after_command_ms=round((beat/RATE-run.origin)*1000,3),fx_mix_and_control=proof,windows=windows,rms_before_fade_stop_after=rms))
+                fade_writes_per_slot=groups,opening_waveform=round(match,4),first_pcm_after_command_ms=round((beat/RATE-run.origin)*1000,3),fx_world_bmsx_control=proof,windows=windows,rms_before_fade_stop_after=rms))
     return dict(original=dict(cup=world,timeout=clock,p2=pk,natural=ending(work/'cup',world[-1]['stop']),skipped=ending(work/'timeout',clock[-1]['stop'])),
                 isolated_downbeats_ms=downbeats,native=results,identical_result_pictures=photos)
 
