@@ -7,6 +7,7 @@
 #include "spec/blua32/opcode.h"
 #include "spec/bmsx/bios.h"
 #include "support/blua32_test_rom.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -30,7 +31,7 @@ void require(bool condition, const char* message) {
 test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	test::Blua32TestImage source;
 	source.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(source.text, 0, Bc::RET, 0, 2);
 	source.functions = {{.firstWord = 0, .wordCount = 1}};
 	if (!includeSymbols) return source;
 

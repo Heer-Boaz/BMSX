@@ -5,7 +5,7 @@ import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
-import type { DecodedInstructionPage } from './execution_image';
+import type { DecodedCode } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
 type ContextOpCode = OpCode.GETGL | OpCode.SETGL | OpCode.GETUP | OpCode.SETUP
@@ -16,8 +16,8 @@ export function compiledContextSupports(op: number): op is ContextOpCode {
 		|| op === OpCode.GETUP || op === OpCode.SETUP || op === OpCode.VARARG || op === OpCode.LOADNIL || op === OpCode.LOADKR;
 }
 
-export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, word: number, registers: JavaScriptRegisterCache, exit: number, importCapture = false): string {
-	const a = page.a[word], b = page.b[word];
+export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: number, registers: JavaScriptRegisterCache, exit: number, importCapture = false): string {
+	const a = decoded.a[word], b = decoded.b[word];
 	switch (op) {
 		case OpCode.LOADNIL:
 			return registers.clearRange(a, b);
@@ -26,9 +26,9 @@ export function emitContext(op: ContextOpCode, page: DecodedInstructionPage, wor
 			return `{const i=${registers.tagOperand(b)}===${ValueTag.Integer}?${registers.wordOperand(b)}:(${registers.tagOperand(b)}===${ValueTag.Float}?fw(${registers.wordOperand(b)}):null);if(i===null||i>=kt.length) ${failure} ${registers.writeEncoded(a, 'kt[i]', 'k[i]')}}`;
 		}
 		case OpCode.GETGL:
-			return registers.copyFrom(a, b ? 'sy' : 'gl', `${page.bx[word]}`);
+			return registers.copyFrom(a, b ? 'sy' : 'gl', `${decoded.bx[word]}`);
 		case OpCode.SETGL: {
-			const bank = b ? 'sy' : 'gl', slot = page.bx[word];
+			const bank = b ? 'sy' : 'gl', slot = decoded.bx[word];
 			const barrier = emitGcEdgeWrite('t', registers.knownTag(a), 'h.writeRoot(t,v);');
 			return `{const t=${registers.tagOperand(a)},v=${registers.wordOperand(a)};
 				${bank}.s(${slot},t,v);${barrier}}`;

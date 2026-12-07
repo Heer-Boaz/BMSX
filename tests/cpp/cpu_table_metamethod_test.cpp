@@ -4,6 +4,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <iostream>
@@ -22,21 +23,27 @@ int cycles(OpCode op) { return BASE_CYCLES[static_cast<u8>(op)]; }
 struct Program {
 	test::Blua32TestImage image;
 	u32 next;
-	Program(OpCode op, bool wide) : next(wide ? 2u : 1u) {
+	Program(OpCode op) : next(1) {
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		if (wide) put(0, OpCode::WIDE, 0, 0, 0);
-		const int b = op == OpCode::SETI ? 2 : op == OpCode::SETT ? 1 : 0;
-		const int c = op == OpCode::GETT ? 1 : op == OpCode::LEN ? 0 : 2;
-		put(next - 1, op, 0, b, c);
-		put(next, OpCode::MOV, 8, 0, 0);
-		put(next + 1, OpCode::HALT, 0, 0, 0);
-		put(64, OpCode::HALT, 0, 0, 0);
+		switch (op) {
+		case OpCode::GETT: writeABC(image.text, 0, Bc::GETT, 0, 0, 1); break;
+		case OpCode::GETFIELD: writeABC(image.text, 0, Bc::GETFIELD, 0, 0, 0); break;
+		case OpCode::SELF: writeABC(image.text, 0, Bc::SELF, 0, 0, 0); break;
+		case OpCode::SETI: writeABC(image.text, 0, Bc::SETI, 0, 2, 2); break;
+		case OpCode::SETFIELD: writeABC(image.text, 0, Bc::SETFIELD, 0, 0, 2); break;
+		case OpCode::SETT: writeABC(image.text, 0, Bc::SETT, 0, 1, 2); break;
+		case OpCode::CALL: writeABC(image.text, 0, Bc::CALL, 0, 0, 2); break;
+		case OpCode::LEN: writeAD(image.text, 0, Bc::LEN, 0, 0); break;
+		default: BMSX_UNREACHABLE();
+		}
+		writeAD(image.text, 1, Bc::MOV, 8, 0);
+		writeAD(image.text, 2, Bc::HALT, 0, 0);
+		writeAJ(image.text, 3, Bc::JMP, 0, -2);
+		writeAD(image.text, 64, Bc::HALT, 0, 0);
+		writeAJ(image.text, 65, Bc::JMP, 0, -2);
 		image.constants = {std::string("field"), std::string("length result")};
-		image.functions = {{.firstWord=0, .wordCount=next+2, .maxStack=16}, {.firstWord=64, .wordCount=1}};
+		image.functions = {{.firstWord=0, .wordCount=4, .maxStack=16}, {.firstWord=64, .wordCount=2}};
 		image.exceptionFunctionIndex = 1;
-	}
-	void put(u32 word, OpCode op, int a, int b, int c) {
-		writeInstruction(image.text, word, static_cast<u8>(op), a, b, c);
 	}
 };
 
@@ -73,7 +80,7 @@ void parity(Machine& generated, Machine& scalar, int grant) {
 
 void rawKeysAndReadForwarding() {
 	for (Value key : {valueNil(), valueFloatBits(0xffa01234u)}) for (bool invalidForward : {false, true}) {
-		Program program(OpCode::GETT, true);
+		Program program(OpCode::GETT);
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
@@ -87,7 +94,7 @@ void rawKeysAndReadForwarding() {
 		if (invalidForward) {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INDEX_NON_TABLE
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress && valueIsTable(generated.cpu.readFrameRegister(0, 0)),
-				"a nonnil, nonindexable forwarding value faults at the original WIDE read");
+				"a nonnil, nonindexable forwarding value faults at the original read");
 		} else {
 			require(generated.cpu.readCauseWord() == 0 && isNil(generated.cpu.readFrameRegister(0, 0))
 				&& generated.cpu.readFrameRegister(0, 8) == valueInteger(57), "ordinary nil and NaN keys miss without executing a later instruction");
@@ -98,7 +105,7 @@ void rawKeysAndReadForwarding() {
 void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 	for (const auto id : {BuiltinFunctionId::RawGet, BuiltinFunctionId::RawSet}) {
 		for (const Value key : {valueNil(), valueFloatBits(0xffa01234u)}) for (bool supplied : {false, true}) {
-			Program program(OpCode::CALL, true);
+			Program program(OpCode::CALL);
 			Machine generated(program, false), scalar(program, true);
 			const bool write = id == BuiltinFunctionId::RawSet;
 			for (auto* m : {&generated, &scalar}) {
@@ -125,10 +132,11 @@ void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 
 void stringForwardingUsesTheLibraryAndStopsOnCycles() {
 	constexpr u32 install = 72;
-	Program program(OpCode::GETT, false);
-	program.put(install, OpCode::CALL, 12, 2, 1);
-	program.put(install+1, OpCode::HALT, 0, 0, 0);
-	program.image.functions.push_back({.firstWord=install, .wordCount=2, .maxStack=16});
+	Program program(OpCode::GETT);
+	writeABC(program.image.text, install, Bc::CALL, 12, 2, 1);
+	writeAD(program.image.text, install+1, Bc::HALT, 0, 0);
+	writeAJ(program.image.text, install+2, Bc::JMP, 0, -2);
+	program.image.functions.push_back({.firstWord=install, .wordCount=3, .maxStack=16});
 	Machine generated(program, false), scalar(program, true);
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -165,9 +173,10 @@ void stringForwardingUsesTheLibraryAndStopsOnCycles() {
 }
 
 void tableValuedNewIndexAndOwnOverwrite() {
-	for (const auto op : {OpCode::SETI, OpCode::SETFIELD, OpCode::SETT}) for (bool wide : {false, true}) {
-		Program program(op, wide);
-		writeInstruction(program.image.text, program.next + 1, static_cast<u8>(OpCode::JMP), 0, 63, (-(program.next + 2u)) & 63u, 255);
+	for (const auto op : {OpCode::SETI, OpCode::SETFIELD, OpCode::SETT}) {
+		Program program(op);
+		writeAJ(program.image.text, 2, Bc::JMP, 0, -3);
+	program.image.functions[0].wordCount = 3;
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto own = m->cpu.createTable(4, 2), holder = m->cpu.createTable(4, 2), meta = m->cpu.createTable(0, 1);
@@ -199,8 +208,9 @@ void tableValuedNewIndexAndOwnOverwrite() {
 }
 
 void fixedFieldAssignmentReusesTheTerminalProof() {
-	Program program(OpCode::SETFIELD, true);
-	writeInstruction(program.image.text, program.next + 1, static_cast<u8>(OpCode::JMP), 0, 63, (-(program.next + 2u)) & 63u, 255);
+	Program program(OpCode::SETFIELD);
+	writeAJ(program.image.text, 2, Bc::JMP, 0, -3);
+	program.image.functions[0].wordCount = 3;
 	Machine generated(program, false), scalar(program, true);
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
@@ -239,7 +249,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 		require(cpu.instructionBudgetRemaining == 0 && cpu.readCurrentInstructionPc() == jump && cpu.lastPc == jump
 			&& cpu.readFramePc(0) == generated.rom.textAddress
 			&& cpu.readFrameRegister(0, 8) == cpu.readFrameRegister(0, 0),
-			"the WIDE store and completed suffix charge exactly one own or inherited assignment");
+			"the store and completed suffix charge exactly one own or inherited assignment");
 	};
 	auto& cpu = generated.cpu;
 	const auto field = *cpu.stringPool().find("field");
@@ -277,16 +287,16 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 
 void coldFieldAssignmentPublishesItsFrontierOnce() {
 	constexpr u32 handler = 72;
-	Program program(OpCode::SETFIELD, true);
-	program.next = 3;
-	program.put(0, OpCode::K1, 10, 0, 0);
-	writeInstruction(program.image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0, 0xe7);
-	program.put(2, OpCode::SETFIELD, 0, 0, 2);
-	program.put(3, OpCode::MOV, 8, 0, 0);
-	program.put(4, OpCode::HALT, 0, 0, 0);
+	Program program(OpCode::SETFIELD);
+	program.next = 2;
+	writeASD(program.image.text, 0, Bc::KSMI, 10, 1);
+	writeABC(program.image.text, 1, Bc::SETFIELD, 0, 0, 2);
+	writeAD(program.image.text, 2, Bc::MOV, 8, 0);
+	writeAD(program.image.text, 3, Bc::HALT, 0, 0);
+	writeAJ(program.image.text, 4, Bc::JMP, 0, -2);
 	program.image.functions[0].wordCount = 5;
-	program.put(handler, OpCode::SETI, 0, 1, 2);
-	program.put(handler + 1, OpCode::RET, 0, 1, 0);
+	writeABC(program.image.text, handler, Bc::SETI, 0, 1, 2);
+	writeAD(program.image.text, handler + 1, Bc::RET, 0, 1);
 	program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
 	Machine machine(program, true); // Skip precompilation; enter ordinary scalar dispatch.
 	auto& cpu = machine.cpu;
@@ -298,7 +308,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	const auto field = *cpu.stringPool().find("field");
 	const unsigned storePc = machine.rom.textAddress + INSTRUCTION_BYTES;
 	const unsigned successor = machine.rom.textAddress + program.next * INSTRUCTION_BYTES;
-	const int throughStore = cycles(OpCode::K1) + cycles(OpCode::SETFIELD);
+	const int throughStore = cycles(OpCode::KSMI) + cycles(OpCode::SETFIELD);
 	const auto start = [&](Value value) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
 		auto* frame = cpu.activeThread()->currentFrame;
@@ -310,10 +320,10 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 
 	start(valueBool(false));
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
-		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc + INSTRUCTION_BYTES
+		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc
 		&& cpu.readFramePc(0) == successor && cpu.activeThread()->currentFrame->readWindow(FrameField::Top) == 11
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
-		"cold insertion retires WIDE and publishes the preceding live top, not the unexecuted suffix");
+		"cold insertion retires the store and publishes the preceding live top, not the unexecuted suffix");
 	require(root.hashSlots() == 1u
 		&& valueTag(root.getStringKey(field)) == ValueTag::False && root.getInteger(1) == valueInteger(17),
 		"the first own insertion reserves one hash slot without touching the array");
@@ -346,9 +356,9 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 void callableNewIndexDiscardsAllResults() {
 	constexpr u32 handler = 72;
 	for (const Value key : {valueNil(), valueFloatBits(0xffa01234u)}) {
-		Program program(OpCode::SETT, true);
-		program.put(handler, OpCode::SETFIELD, 0, 0, 2);
-		program.put(handler+1, OpCode::RET, 0, 3, 0);
+		Program program(OpCode::SETT);
+		writeABC(program.image.text, handler, Bc::SETFIELD, 0, 0, 2);
+		writeAD(program.image.text, handler+1, Bc::RET, 0, 3);
 		program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
@@ -381,9 +391,9 @@ void callableNewIndexDiscardsAllResults() {
 
 void tableLengthAllowsOrdinaryMetamethodResult() {
 	constexpr u32 handler = 72;
-	Program program(OpCode::LEN, true);
-	program.put(handler, OpCode::LOADK, 0, 0, 1);
-	program.put(handler+1, OpCode::RET, 0, 2, 0);
+	Program program(OpCode::LEN);
+	writeAD(program.image.text, handler, Bc::LOADK, 0, 1);
+	writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
 	program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
 	Machine generated(program, false), scalar(program, true);
 	for (auto* m : {&generated, &scalar}) {

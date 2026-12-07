@@ -18,6 +18,7 @@
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
 #include "support/blua32_test_rom.h"
+#include "spec/blua32/bytecode.h"
 #include "support/cartridge_fixture.h"
 
 #include <EGL/egl.h>
@@ -105,15 +106,16 @@ struct Script {
 	void constant(unsigned reg, u32 word) {
 		const u32 index = static_cast<u32>(image.constants.size());
 		image.constants.emplace_back(static_cast<i32>(word));
-		code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOADK), reg, (index >> 6u) & 63u, index & 63u, index >> 12u));
+		code.push_back(instructionAD(u8(Bc::LOADK), reg, index));
 	}
 	void write(u32 address, u32 word) {
 		constant(0, word); constant(1, address);
-		code.push_back(packInstructionWord(static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+		code.push_back(instructionABC(u8(Bc::STU32), 0, 1, 0));
 	}
 	void gp0(std::initializer_list<u32> words) { for (u32 word : words) write(IO_GX_GPU_GP0, word); }
 	test::Blua32TestRom finish(u32 bssByteCount) {
-		code.push_back(packInstructionWord(static_cast<u8>(OpCode::HALT), 0, 0, 0));
+		code.push_back(instructionAD(u8(Bc::HALT), 0, 0));
+		code.push_back(instructionAD(u8(Bc::RET), 0, 1));
 		image.text.resize(code.size() * INSTRUCTION_BYTES);
 		for (size_t i = 0; i < code.size(); ++i) writeInstructionWord(image.text, i, code[i]);
 		image.functions.push_back({.firstWord = 0, .wordCount = static_cast<u32>(code.size()), .maxStack = 8});
@@ -133,9 +135,9 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	size_t resetJump = 0;
 	if (reset) {
 		script.constant(1, ResetMarker);
-		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOAD_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+		script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 		script.constant(3, 1u);
-		script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::EQ), 1, 2, 3));
+		script.code.push_back(instructionABC(u8(Bc::EQVV), 0, 2, 3));
 		resetJump = script.code.size();
 		script.code.push_back(0u);
 	}
@@ -156,7 +158,7 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 		script.write(ResetMarker, 1u);
 		script.write(IO_SYS_CONTROL, SYS_CONTROL_RESET);
 		const u32 distance = static_cast<u32>(script.code.size() - resetJump - 1u);
-		script.code[resetJump] = packInstructionWord(static_cast<u8>(OpCode::JMP), 0, (distance >> 6u) & 63u, distance & 63u, distance >> 12u);
+		script.code[resetJump] = instructionAJ(u8(Bc::JMP), 0, distance);
 		script.write(IO_GX_GPU_GP1, 0x09000001u);
 		script.gp0({0xe3000000u, 0xe40fffffu});
 	}
@@ -183,17 +185,17 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	script.gp0({0x80000000u, 0x00200000u, 0x00300000u, 0x00010004u});
 	script.gp0({0xc0000000u, 0x00300000u, 0x00010003u});
 	script.constant(1, IO_GX_GPU_GP0);
-	script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOAD_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+	script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 	script.constant(1, ReadbackResult);
-	script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::STORE_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+	script.code.push_back(instructionABC(u8(Bc::STU32), 2, 1, 0));
 	if (supervisor) {
 		script.write(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
 		script.write(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_LEAVE);
 	}
 	script.constant(1, IO_GX_GPU_GP0);
-	script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::LOAD_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+	script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 	script.constant(1, ReadbackTail);
-	script.code.push_back(packInstructionWord(static_cast<u8>(OpCode::STORE_MEM), 2, 1, static_cast<u8>(MemoryAccessKind::U32LE)));
+	script.code.push_back(instructionABC(u8(Bc::STU32), 2, 1, 0));
 	// A separate ordered readback is consumed by the actual DMA device.
 	script.write(IO_GX_GPU_GP1, 0x04000003u);
 	script.gp0({0xc0000000u, 0x00300000u, 0x00010003u});

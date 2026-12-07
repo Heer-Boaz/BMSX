@@ -119,19 +119,17 @@ void* CPU::tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExit
 #endif
 		return nullptr;
 	}
-	frame.compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = frame.executionImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
 	if (completion == NativeBuiltinCallOutcome::CompletedResume && static_cast<int>(state.frameDepth) > run->targetDepth) {
-		void* const* const cell = exit->continuationCells[run->cartridgeSlot];
+		void* const* const cell = exit->continuationCell;
 		if (void* target = cell ? *cell : nullptr) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++cpu.m_nativeGateProfile.builtinResumes;
 #endif
 			return target;
 		}
-		run->resumeTracePc = exit->nextPc;
 	}
 	// Completion only needs a RAM frontier when it leaves the native grant.
 	run->publishActivation(exit->nextPc);
@@ -205,7 +203,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 		return nullptr;
 	}
-	frame->compilationEntry = true;
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = frame->executionImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
@@ -222,25 +219,14 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		auto* guard = exit->link.guard;
 		// A pure edge cannot rebind the activation or bank. Keep the native
 		// grant and top live unless we actually leave compiled execution.
-		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->nextPc);
-		BMSX_TRACE_ONLY(run->witness.reason = page && page->nativeBlocks ? NativeStopReason::NoEntry : NativeStopReason::NoPage;)
-		if (page && page->nativeBlocks) {
-			auto* target = page->nativeBlocks->entry((exit->nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-			// Like the already-linked edge, this cannot change the admitted
-			// frame, stack geometry, halt latch or write-watch epoch.
-			if (target) {
-				// Shared system code entering a selectable cartridge bank must
-				// resolve that bank on each traversal instead of patching the edge.
-				if (!guard && exit->link.patchAddress != 0 && !exit->link.target
-					&& (frame->executionImage->executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID
-						|| exit->nextPc < CART_ROM_BASE || exit->currentPc >= CART_ROM_BASE)) target->linkFrom(*exit);
+		if (auto* target = frame->code->compiledEntry(exit->nextPc)) {
+			if (!guard && exit->link.patchAddress && !exit->link.target) target->linkFrom(*exit);
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-				++gateProfile.resumes;
+			++gateProfile.resumes;
 #endif
-				return target->m_body;
-			}
+			return target->m_body;
 		}
-		if (!guard) run->resumeTracePc = exit->nextPc;
+		BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoEntry;)
 	}
 	// A lookup may finish without a VM observer. Decide from the result, not
 	// from the fact that the generated code needed help locating the value.
@@ -260,7 +246,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 	}
 	// A helper may retire its source descriptor. The image owns this cell;
 	// reading it after the helper observes any target withdrawal/publication.
-	void* const* continuation = exit->continuationCells[run->cartridgeSlot];
+	void* const* continuation = exit->continuationCell;
 	u32 continuationPc = exit->nextPc;
 	try {
 		auto transition = NativeBlockTransition::NextInstruction;
@@ -327,7 +313,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			break;
 		case NativeBlockExit::CreateClosure: {
 			const auto& closure = exit->operands.closure;
-			cpu.executeClosure(*frame, closure.result, closure.address, closure.flags);
+			const Value address = closure.addressRegister ? frame->registers.get(closure.operand)
+				: frame->executionImage->constPool.get(closure.operand);
+			cpu.executeClosure(*frame, closure.result, wordOperand(address));
 			transition = NativeBlockTransition::Redispatch;
 			break;
 		}
@@ -358,7 +346,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				run->publishActivation(continuationPc);
 				liveFrontier = false;
 				cpu.skipNextInstruction(*frame);
-				if (state.remainingCycles > 0) run->resumeTracePc = frame->readControl(FrameField::Pc);
 				BMSX_TRACE_ONLY(run->witness.target = frame->readControl(FrameField::Pc); run->witness.reason = NativeStopReason::NoEntry;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
@@ -366,17 +353,12 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				return nullptr;
 			}
 			if (state.remainingCycles > 0) {
-				auto* page = NativeCodeLookup::findInRoot(run->codeRoot, continuationPc);
-				if (page && page->nativeBlocks) {
-					const auto& target = page->nativeBlocks->entry((continuationPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-					if (target) {
+				if (const auto* target = frame->code->compiledEntry(continuationPc)) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
-						++gateProfile.resumes;
+					++gateProfile.resumes;
 #endif
-						return target->m_body;
-					}
+					return target->m_body;
 				}
-				run->resumeTracePc = continuationPc;
 			}
 			cpu.instructionBudgetRemaining = state.remainingCycles;
 			run->publishActivation(continuationPc);
@@ -432,13 +414,12 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 				// This cell belongs to the installed image and no operation
 				// above can change its bank, stack window or interrupt state.
 				if (state.remainingCycles > 0) {
-					if (void* target = *continuation) {
+					if (void* target = continuation ? *continuation : nullptr) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 						++gateProfile.resumes;
 #endif
 						return target;
 					}
-					run->resumeTracePc = continuationPc;
 				}
 				cpu.instructionBudgetRemaining = state.remainingCycles;
 				run->publishActivation(continuationPc);
@@ -455,9 +436,10 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			liveFrontier = false;
 			const bool invoked = cpu.finishTableRead(*frame, access.value, key, result);
 			if (contradicts) {
-				auto& page = *NativeCodeLookup::findInRoot(run->codeRoot, cpu.m_currentInstructionPc);
-				const u32 word = (cpu.m_currentInstructionPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-				if (page.fieldProofFeedback.contradict(word, *access.resultProof)) cpu.retireNativeInstructionUsers(page, word);
+				auto& code = *frame->code;
+				const u32 word = code.index(cpu.m_currentInstructionPc);
+				if (code.native->fieldProofFeedback.contradict(word, *access.resultProof))
+					cpu.retireNativeInstructionUsers(code, word, word + 1, NativeRetirement::Feedback);
 			}
 			transition = invoked ? NativeBlockTransition::Redispatch : NativeBlockTransition::SameWindow;
 			break;
@@ -568,7 +550,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			if (target) {
 				state.remainingCycles = cpu.instructionBudgetRemaining;
 				state.registerTop = frame->readWindow(FrameField::Top);
-			} else run->resumeTracePc = pc;
+			}
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			if (target) ++gateProfile.resumes;
 			else ++gateProfile.returns;
@@ -593,38 +575,15 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		const auto& lookup = frame->executionImage->nativeCodeLookup;
-		if (!lookup) {
-			run->resumeTracePc = pc;
-			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoDirectory;)
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++gateProfile.returns;
-#endif
-			return nullptr;
-		}
-		const u32 slot = cpu.m_memory.cartridgeController().selectedSlot(cpu.m_executionBusSignals);
-		auto* page = lookup->find(pc, slot);
-		if (!page || !page->nativeBlocks) {
-			run->resumeTracePc = pc;
-			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoPage;)
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-			++gateProfile.returns;
-#endif
-			return nullptr;
-		}
-		auto* target = page->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
+		const auto* target = frame->code ? frame->code->compiledEntry(pc) : nullptr;
 		if (!target) {
-			run->resumeTracePc = pc;
 			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::NoEntry;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif
 			return nullptr;
 		}
-		// Every helper can change socket selection, even without changing the
-		// frame/image. Bind the live physical bank again before native dispatch.
-		run->codeRoot = lookup->root(slot);
-		run->cartridgeSlot = slot;
+		run->cartridgeSlot = cpu.m_memory.cartridgeController().selectedSlot(cpu.m_executionBusSignals);
 		run->frameBank = frameBankWord(frame->executionImage->executionDomainId);
 		run->closureDomain = ClosureRecord::domainBits(frame->executionImage->executionDomainId);
 		if (!sameFrame) {

@@ -8,8 +8,7 @@ import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
+import { INSTRUCTION_BYTES, instructionC } from '../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import { describeMappedBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
@@ -204,18 +203,11 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 		const read = readSites.get(pc);
 		if (read !== undefined) {
 			const frame = cpu.activeThread.frameAtDepth(cpu.activeThread.frameDepth - 1);
-			const page = frame.decodedPage!;
-			const offset = (pc & MAPPED_PAGE_BYTE_MASK) >>> 2;
-			// Consume the CPU owner's already-decoded operands. AOT field keys
-			// use image constants; the firmware compiler loads its captured keys
-			// into registers. Never decode a private constant-pool facade here.
-			let field;
-			if (read.op === OpCode.GETFIELD) field = images.cartImage.constants[page.c[offset]];
-			else {
-				const key = page.c[offset];
-				if (key < 0) field = images.cartImage.constants[-1 - key];
-				else if (registers.getTag(key) === ValueTag.String) field = cpu.stringPool.toString(registers.getStringId(key));
-			}
+			const code = frame.code!;
+			const c = instructionC(code.base[(pc - code.firstPc) / INSTRUCTION_BYTES]);
+			const field = read.op === OpCode.GETFIELD
+				? cpu.stringPool.toString(frame.executionImage.constWords[code.constantBase + c])
+				: registers.getTag(c) === ValueTag.String ? cpu.stringPool.toString(registers.getStringId(c)) : undefined;
 			if (coefficientFields.has(field as string)) {
 				assert.equal(registers.getTag(read.tableSlot), ValueTag.Table);
 				assert.ok(actualOwners.has(registers.get(read.tableSlot)), `${read.owner}: coefficient ${field} must be on the actual component/node, not a nested view`);

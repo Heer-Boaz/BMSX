@@ -17,10 +17,9 @@ namespace bmsx {
 
 // A value reference is the BLua RK selector: a nonnegative slot, or the
 // negative selector of a constant-pool entry. Destinations are slots only.
-using NativeValueRef = i16;
+using NativeValueRef = i32;
 using NativeSlot = u16;
 inline constexpr NativeValueRef NATIVE_NO_OPERAND = std::numeric_limits<NativeValueRef>::min();
-static_assert(NATIVE_NO_OPERAND < -MAX_EXT_CONST - 1);
 
 struct NativeSlotRange {
 	u32 first = 0;
@@ -131,7 +130,7 @@ struct NativeClosure : NativeExitOperands::Closure {
 	static constexpr auto terminalExit = NativeBlockExit::CreateClosure;
 	constexpr NativeSlotAccess slots() const {
 		return {.writes = {result, 1},
-			.readsRange = (flags & CLOSURE_ADDRESS_REGISTER_FLAG) != 0 ? NativeSlotRange{address, 1} : NativeSlotRange{}};
+			.readsRange = addressRegister ? NativeSlotRange{operand, 1} : NativeSlotRange{}};
 	}
 };
 struct NativeLiteral {
@@ -298,7 +297,7 @@ struct NativeArrayRange {
 // separate reference definition (NEWREF), never a decoded slot prediction.
 struct NativeIndexOperands {
 	NativeValueRef value, receiver;
-	i16 key;
+	i32 key;
 	NativeTableKey keyKind;
 	bool write;
 	constexpr NativeSlotAccess slots() const {
@@ -317,7 +316,7 @@ struct NativeMissingIndex : NativeIndexOperands {
 using NativeReferenceId = u16; // 1-based reference in the region's SSA graph.
 struct NativeNewReference {
 	NativeValueRef receiver;
-	i16 key;
+	i32 key;
 	NativeTableKey keyKind;
 	NativeAbsentKey guard;
 };
@@ -332,7 +331,7 @@ struct NativeReferencedSlot : NativeIndexOperands {
 struct NativeTableAccess {
 	NativeValueRef value;
 	NativeValueRef receiver;
-	i16 key;
+	i32 key;
 	NativeTableMode mode;
 	NativeTableKey keyKind;
 	std::optional<ValueTag> resultTag;
@@ -368,7 +367,7 @@ struct NativeTableAccess {
 	constexpr bool readsFixedField() const { return mode == NativeTableMode::Read && keyKind == NativeTableKey::Field; }
 
 	constexpr NativeSlotAccess slots() const {
-		const i16 keySlot = keyKind == NativeTableKey::Value ? key : NATIVE_NO_OPERAND;
+		const NativeValueRef keySlot = keyKind == NativeTableKey::Value ? key : NATIVE_NO_OPERAND;
 		if (mode == NativeTableMode::Write)
 			return {.reads = {receiver, keySlot, value}};
 		const u16 results = mode == NativeTableMode::ReadMethod ? 2u : 1u;

@@ -72,7 +72,7 @@ test('Lua assets retain separate module-local and workspace source paths', async
 });
 
 test('source-only scenario roots retain library source without base compilation', async () => {
-	const root = await mkdtemp(join(tmpdir(), 'bmsx-source-scenario-'));
+	const root = await mkdtemp(join(tmpdir(), 'bmsx-source-only-scenario-'));
 	try {
 		const resourcesRoot = join(root, 'res');
 		const libraryRoot = join(root, 'cartlib');

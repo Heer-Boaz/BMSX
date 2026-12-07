@@ -487,7 +487,16 @@
 				"machine/cpp/spec/blua32/opcode.h",
 				"machine/cpp/spec/blua32/opcode.cpp"
 			],
-			"reason": "blua32_opcode_and_timing_contract"
+			"reason": "blua32_semantic_operation_and_base_tariff_contract"
+		},
+		{
+			"ts": "machine/ts/spec/blua32/bytecode.ts",
+			"cpp": [
+				"machine/cpp/spec/blua32/bytecode.h",
+				"machine/cpp/spec/blua32/bytecode.cpp",
+				"machine/cpp/spec/blua32/bytecode_list.inl"
+			],
+			"reason": "blua32_executable_operand_layout_and_issue_tariff_contract"
 		},
 		{
 			"ts": "machine/ts/spec/blua32/memory_access_kind.ts",
@@ -839,17 +848,20 @@
 			"ts_memory_access": "machine/ts/spec/blua32/memory_access_kind.ts",
 			"cpp_memory_access": "machine/cpp/spec/blua32/memory_access_kind.h",
 			"ts_opcode": "machine/ts/spec/blua32/opcode.ts",
+			"ts_bytecode": "machine/ts/spec/blua32/bytecode.ts",
 			"ts_metadata": "toolchain/ts/lua/opcode_metadata.ts",
 			"cpp_opcode_list": "machine/cpp/spec/blua32/opcode_list.inl",
+			"cpp_bytecode_list": "machine/cpp/spec/blua32/bytecode_list.inl",
 			"cpp_opcode_tables": "machine/cpp/spec/blua32/opcode.cpp",
 			"cpp_metadata": "machine/cpp/rompack/tooling/opcode_metadata.cpp",
 			"numeric_tables": [
 				"BASE_CYCLES",
-				"OPCODE_USES_BX",
-				"OPCODE_USES_DISP"
+				"OPCODE_SCALAR_REGISTER_READS",
+				"OPCODE_WRITES_REGISTER_A"
 			],
 			"string_tables": [
 				"OPCODE_NAMES",
+				"BC_NAMES",
 				"OPCODE_CATEGORY"
 			],
 			"reason": "blua32_wire_words_opcode_numbers_decode_tables_and_tooling_names_must_match_exactly"

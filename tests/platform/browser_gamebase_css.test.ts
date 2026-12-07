@@ -57,7 +57,7 @@ export { Input } from './hosts/common/input/manager';`, resolveDir: process.cwd(
 		assert.equal(await page.locator('.control-surface:visible').count(), 0);
 		assert.equal(await page.locator('.host-control-surface:visible').count(), 0, 'host-only icons remain hidden during the boot presentation');
 		await page.locator('#msx').evaluate(image => {
-			image.className = 'enter'; image.hidden = false;
+			image.classList.add('enter'); image.removeAttribute('hidden');
 		});
 		assert.ok(await page.locator('#msx').isVisible(), 'boot reveals the logo before any controls');
 		await page.addScriptTag({ content: bundle.outputFiles[0].text });

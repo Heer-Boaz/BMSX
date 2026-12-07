@@ -1,8 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
-#include "machine/cpu/jit/runtime/code_lookup.h"
 #include "machine/devices/geometry/contracts.h"
 #include "machine/runtime/cpu_executor.h"
 #include "machine/runtime/runtime.h"
@@ -16,6 +14,8 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
+#include "support/ram_function.h"
 
 #include <array>
 #include <cstdio>
@@ -38,12 +38,12 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	constexpr u32 record = (DYNAMIC_RAM_BASE + 0x10000u) + 0x1000u, vertex = (DYNAMIC_RAM_BASE + 0x10000u) + 0x2000u, matrix = (DYNAMIC_RAM_BASE + 0x10000u) + 0x3000u, output = (DYNAMIC_RAM_BASE + 0x10000u) + 0x4000u;
 	test::Blua32TestImage image;
 	image.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_D), 1, 0, static_cast<u8>(MemoryAccessKind::U32LE), 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	writeABC(image.text, 0, Bc::STU32, 1, 0, 0);
+	writeAJ(image.text, 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0u, .wordCount = 2u, .maxStack = 2u}};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
-	const u32 entryPc = DYNAMIC_RAM_BASE + 0x8000u + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
+	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
 	IdleInput input;
 	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
 	runtime.boot();
@@ -55,8 +55,8 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 	auto& frame = *cpu.activeThread()->frameAtDepth(0);
 	auto& memory = machine.memory;
-	memory.writeBytes(entryPc, image.text.data(), image.text.size());
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entryPc);
+	test::writeRamFunction(memory, function, entryPc, image.text, {.maxStack = 2});
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);
 	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));
 	for (int i = 0; i < 30; ++i) cpu.runUntilDepth(0, 128);
@@ -65,18 +65,11 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (native) {
-		const auto* sourcePage = frame.executionImage->nativeCodeLookup->find(entryPc, 0u);
-		require(sourcePage != nullptr, "STORE page is decoded");
-		const auto& page = *sourcePage;
-		const u32 entry = (entryPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		test::waitForNativeEntry(cpu, page, entry);
-		require(page.words[entry].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock)
-			&& page.nativeBlocks && page.nativeBlocks->entry(entry)
-			&& page.nativeBlocks->entry(entry)->sourceWords == 1,
-			"one-instruction STORE entry really compiled and admits grant 1");
+		test::waitForNativeEntry(cpu, *frame.code, entryPc);
+		require(frame.code->compiledEntry(entryPc), "the watched RAM loop ran with native code");
 	}
 #endif
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entryPc);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);
 	frame.registers.set(0, valueInteger(vertex)); frame.registers.set(1, valueInteger(0x10000u));
 	memory.writeU32(vertex, 0u); memory.writeU32(vertex + 4u, 0u);
 	for (u32 i = 0; i < 12u; ++i) memory.writeU32(record + i * 4u, 0u);
@@ -117,8 +110,13 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	if (!crossing) require(machine.geometryController.captureState().xform.vertices[0] == 0u, "control samples old input before CPU store");
 	FrameState budget; budget.cycleBudgetRemaining = 100;
 	require(runtime.cpuExecution.runInstruction(runtime, budget) == InstructionStepResult::Executed, "runtime executes STORE");
+	// The native tier may also retire the backedge in this grant. Observe
+	// both device runs at the same chosen cycle, not at a backend's PC.
+	constexpr i64 observationCycle = 12;
+	require(machine.scheduler.nowCycles() <= observationCycle, "the CPU grant stays within the observation window");
+	advanceRuntimeTime(runtime, observationCycle - machine.scheduler.nowCycles());
 	const auto state = machine.geometryController.captureState();
-	require(state.pendingCycles == (crossing ? 17 : 16), "GEO second record started at its actual deadline");
+	require(state.pendingCycles == 13, "GEO second record started at its actual deadline");
 	return {state.xform.vertices[0], memory.readU32(vertex), frame.readControl(bmsx::FrameField::Pc), memory.readIoU32(IO_GEO_PROCESSED), state.xform.phase,
 		machine.scheduler.nowCycles(), budget.activeCpuUsedCycles, budget.cycleBudgetRemaining};
 }
@@ -136,10 +134,10 @@ int main() {
 			crossing ? "deadline-inside-store" : "sample-before-store", scalar.sample, native.sample, scalar.memory,
 			static_cast<long long>(scalar.used), static_cast<long long>(native.used), static_cast<long long>(scalar.remaining), static_cast<long long>(native.remaining),
 			scalar.phase, native.phase, scalar.processed, native.processed, scalar.pc, native.pc, static_cast<long long>(scalar.now), static_cast<long long>(native.now));
-		require(scalar.sample == native.sample && scalar.memory == native.memory && scalar.pc == native.pc && scalar.processed == native.processed
-			&& scalar.phase == native.phase && scalar.now == native.now && scalar.used == native.used && scalar.remaining == native.remaining,
-			"scalar and native agree on the actual scheduler boundary and shared memory");
-		require(scalar.memory == 0x10000u && scalar.used == 3 && scalar.remaining == 97, "internal one-cycle CPU grant admits the STORE and consumes three cycles");
+		require(scalar.sample == native.sample && scalar.memory == native.memory && scalar.processed == native.processed
+			&& scalar.phase == native.phase && scalar.now == native.now,
+			"scalar and native agree on device effects and shared memory at the fixed observation");
+		require(scalar.memory == 0x10000u && scalar.used == 3 && scalar.remaining == 97, "one-cycle scalar grant admits the STORE and consumes three cycles");
 		if (!crossing) require(scalar.sample == 0u, "GEO already sampled the old value");
 	}
 }

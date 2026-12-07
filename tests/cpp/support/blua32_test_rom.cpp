@@ -1,4 +1,5 @@
 #include "blua32_test_rom.h"
+#include "spec/blua32/bytecode.h"
 
 #include "common/endian.h"
 #include "common/hash_fnv.h"
@@ -71,9 +72,29 @@ auto encodeImage(
 		upvalueCount += static_cast<u32>(function.upvalues.size());
 	}
 	offset = upvalueTableOffset + upvalueCount * BLUA32_UPVALUE_RECORD_SIZE;
+	// Like the TypeScript fixture link, each record owns its K table. The
+	// source pool supplies defaults, while a closure adds to its own table.
+	std::vector<Blua32EncodedConstant> constants;
+	std::vector<std::pair<u32, u32>> constantRanges;
+	constantRanges.reserve(source.functions.size());
+	std::vector<u8> text = source.text;
+	std::span<u8> textBytes(text);
+	for (const auto& function : source.functions) {
+		const u32 base = static_cast<u32>(constants.size());
+		const auto& values = function.constants ? *function.constants : source.constants;
+		constants.insert(constants.end(), values.begin(), values.end());
+		for (const auto& relocation : source.closureRelocations) {
+			if (relocation.wordIndex - function.firstWord >= function.wordCount) continue;
+			const u32 word = readInstructionWord(textBytes, relocation.wordIndex);
+			writeInstructionWord(textBytes, relocation.wordIndex,
+				instructionAD(static_cast<u8>(Bc::CLOSURE), instructionA(word), static_cast<u32>(constants.size()) - base));
+			constants.emplace_back(static_cast<i32>(relocation.functionAddress));
+		}
+		constantRanges.emplace_back(base, static_cast<u32>(constants.size()) - base);
+	}
 	const u32 constantTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = constantTableOffset
-		+ static_cast<u32>(source.constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
+		+ static_cast<u32>(constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = globalNameTableOffset
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
@@ -90,7 +111,7 @@ auto encodeImage(
 		stringRecordBytes = alignOffset(stringRecordBytes + BLUA32_STRING_RECORD_HEADER_SIZE
 			+ static_cast<u32>(value.size()), 0u, BLUA32_STRING_RECORD_ALIGNMENT);
 	};
-	for (const Blua32EncodedConstant& constant : source.constants) {
+	for (const Blua32EncodedConstant& constant : constants) {
 		if (const auto* value = std::get_if<std::string>(&constant)) {
 			internString(*value);
 		}
@@ -118,35 +139,9 @@ auto encodeImage(
 		functionAddresses[index] = functionTableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
 	}
 
-	std::vector<u8> text = source.text;
-	std::span<u8> textBytes(text);
-	for (const Blua32TestClosureRelocation& relocation : source.closureRelocations) {
-		const u32 word = readInstructionWord(textBytes, static_cast<int>(relocation.wordIndex));
-		const u32 wideWord = readInstructionWord(textBytes, static_cast<int>(relocation.wordIndex - 1u));
-		const u32 functionOperand = relocation.functionAddress >> 4u;
-		writeInstruction(
-			textBytes,
-			static_cast<int>(relocation.wordIndex - 1u),
-			static_cast<u8>(OpCode::WIDE),
-			static_cast<u8>((wideWord >> 12u) & 0x3fu),
-			static_cast<u8>(functionOperand >> BASE_BX_BITS),
-			static_cast<u8>(wideWord & 0x3fu)
-		);
-		writeInstruction(
-			textBytes,
-			static_cast<int>(relocation.wordIndex),
-			static_cast<u8>(OpCode::CLOSURE),
-			static_cast<u8>((word >> 12u) & 0x3fu),
-			static_cast<u8>((functionOperand >> 6u) & 0x3fu),
-			static_cast<u8>(functionOperand & 0x3fu),
-			static_cast<u8>(functionOperand >> MAX_BX_BITS)
-		);
-	}
-
 	std::vector<u8> bytes(imageByteCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_MAGIC_OFFSET, BLUA32_IMAGE_MAGIC);
 	writeLE32(bytes.data() + BLUA32_IMAGE_BYTE_COUNT_OFFSET, imageByteCount);
-	writeLE32(bytes.data() + BLUA32_IMAGE_FLAGS_OFFSET, source.mappedCode ? BLUA32_IMAGE_MAPPED_CODE_FLAG : 0u);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 		functionTableAddress
@@ -161,7 +156,7 @@ auto encodeImage(
 	);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
-		static_cast<u32>(source.constants.size())
+		static_cast<u32>(constants.size())
 	);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
@@ -227,6 +222,8 @@ auto encodeImage(
 			record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 			static_cast<u32>(function.upvalues.size())
 		);
+		writeLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, constantRanges[index].first);
+		writeLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, constantRanges[index].second);
 		for (const Blua32UpvalueRecord& upvalue : function.upvalues) {
 			writeLE32(
 				bytes.data() + upvalueTableOffset + upvalueIndex * BLUA32_UPVALUE_RECORD_SIZE,
@@ -237,8 +234,8 @@ auto encodeImage(
 		}
 	}
 
-	for (u32 index = 0; index < source.constants.size(); ++index) {
-		const Blua32EncodedConstant& constant = source.constants[index];
+	for (u32 index = 0; index < constants.size(); ++index) {
+		const Blua32EncodedConstant& constant = constants[index];
 		u8* record = bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
 		if (std::holds_alternative<std::monostate>(constant)) {
 			writeLE32(

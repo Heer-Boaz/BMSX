@@ -1,7 +1,6 @@
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { formatNumberAsHex } from '../../machine/ts/common/byte_hex_string';
 export { formatNumberAsHex, formatByteSize } from '../../machine/ts/common/byte_hex_string';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import {
 	BLUA32_IMAGE_ID,
 	type Blua32ImageLayout,
@@ -16,7 +15,6 @@ import {
 } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
-	readInstructionWord,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import {
@@ -132,8 +130,6 @@ export function disassembleBlua32Image(
 		let pc = fn.codeAddress;
 		let lastRangeKey: string | null = null;
 		while (pc < fn.codeAddress + fn.codeByteCount) {
-			const wordIndex = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
-			const word = readInstructionWord(image.textBytes, wordIndex);
 			const instruction = describeBlua32InstructionAtPc(image, symbols, pc, {
 				pcRadix: 16,
 				pcSuffix: 'h',
@@ -152,8 +148,7 @@ export function disassembleBlua32Image(
 				}
 			}
 			lines.push(`${prefix}${instruction.instructionText}${sourceComment}`);
-			const opcode = (word >>> 18) & 0x3f;
-			pc += opcode === OpCode.WIDE ? INSTRUCTION_BYTES * 2 : INSTRUCTION_BYTES;
+			pc += INSTRUCTION_BYTES;
 		}
 		if (functionIndex < image.functions.length - 1) {
 			lines.push('');

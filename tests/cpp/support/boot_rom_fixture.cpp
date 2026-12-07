@@ -5,6 +5,7 @@
 #include "spec/blua32/opcode.h"
 #include "spec/blua32/builtin.h"
 #include "rompack/tooling/blua32_symbols.h"
+#include "bytecode_writer.h"
 
 #include <span>
 
@@ -13,18 +14,12 @@ namespace {
 
 Blua32TestImage makeMinimalImage() {
 	Blua32TestImage image;
-	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(
-		std::span<u8>(image.text),
-		0,
-		static_cast<u8>(OpCode::HALT),
-		0,
-		0,
-		0
-	);
+	image.text.resize(2 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::HALT, 0, 0);
+	writeAJ(image.text, 1, Bc::JMP, 0, -2);
 	image.functions.push_back(Blua32TestFunction{
 		.firstWord = 0u,
-		.wordCount = 1u,
+		.wordCount = 2u,
 	});
 	return image;
 }

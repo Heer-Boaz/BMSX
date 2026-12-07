@@ -7,7 +7,7 @@
 
 #include <algorithm>
 #include <numeric>
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/jit/native_instruction.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/instruction_format.h"
 
@@ -202,7 +202,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			auto& row = m_instructions.emplace_back(std::move(operation));
 			row.newRef = newRef;
 			row.pc = inst.pc;
-			row.width = inst.decoded->width;
+			row.width = 1;
 			row.baseCycles = inst.decoded->baseCycles;
 			if (recordIndex < m_recordSources.size() && m_recordSources[recordIndex] == i && &inst == &source.instructions.back()) {
 				const auto& record = m_records[recordIndex];
@@ -250,7 +250,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 
 	// Index physical PCs in each virtual frame; a recorded root and a side
 	// are already in execution order. Only their head admits external state.
-	std::array<u16, DECODED_PAGE_WORDS * NATIVE_VERSION_REGION_MAX_PAGES> byAddress;
+	std::array<u16, NATIVE_REGION_MAX_INSTRUCTIONS> byAddress;
 	const auto directory = std::span(byAddress).first(m_blocks.size());
 	std::iota(directory.begin(), directory.end(), u16{0});
 	const auto key = [&](u16 i) { return std::pair{m_blocks[i].frame, m_blocks[i].firstPc}; };
@@ -273,6 +273,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 		};
 		if (recorded) block.entry = i ? NativeIrBlock::Local
 			: specializations.parentSnapshot ? NativeIrBlock::ParentSnapshot : NativeIrBlock::Public;
+		else if (options.entryOnly && i) block.entry = NativeIrBlock::Local;
 		auto& final = block.instructions.back();
 		if (auto* enter = std::get_if<NativeInlineEnter>(&final.operation)) {
 			const auto& frame = specializations.inlineFrames[enter->child - 1];
@@ -328,7 +329,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	for (auto& block : m_blocks) planFields(block, specializations);
 	m_flow.reset(m_blocks, [](const auto& b) { return b.successors; });
 	uses.analyze(m_blocks, m_flow);
-	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants, options.observesArithmetic);
+	m_types.specializeRegion(m_blocks, uses, m_entryTypes, specializations.imageConstants);
 	const auto induction = peeled && !specializations.numericFors.empty() ? planNumericLoop(specializations) : std::nullopt;
 	for (size_t i = 0; i < m_blocks.size(); ++i) {
 		auto& block = m_blocks[i];

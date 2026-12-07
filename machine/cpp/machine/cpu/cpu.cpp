@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/frame_placement.h"
 
 #include <bit>
@@ -349,7 +348,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 		|| static_cast<u64>(globalNameCount) + systemGlobalNameCount > MAIN_RAM_SIZE / sizeof(u32)) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image bank extents exceed main RAM.");
 	}
-	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header);
+	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header, constantCount);
 	if (update == ExecutionImageUpdate::Replace) {
 		std::vector<u32> retainedCaptures;
 		admitImageReplacement(*image, retainedCaptures);
@@ -396,7 +395,6 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 
 void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures) {
 	const auto* previous = m_executionImagesByDomain[static_cast<size_t>(image.executionDomainId + 1)].get();
-	if (image.romFunctions.mappedCode && (!previous || previous->romFunctions.mappedCode)) return;
 	struct Admission {
 		const Memory& memory;
 		const GcHeap& heap;
@@ -413,9 +411,9 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 			const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
 			if (binding.latched() || binding.domain() != image.executionDomainId || heap.sweepGarbage(address)) return;
 			const u32 function = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-			const auto* prior = previous && !previous->romFunctions.mappedCode ? previous->romFunctions.find(function) : nullptr;
+			const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
 			const auto* next = image.romFunctions.find(function);
-			if (!prior || image.romFunctions.mappedCode || !next || prior->upvalueCount != next->upvalueCount) {
+			if (!prior || !next || prior->upvalueCount != next->upvalueCount) {
 				throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained ROM closure.");
 			}
 			for (u32 i = 0, count = ClosureRecord::captureCount(memory, address); i < count; ++i) {
@@ -440,13 +438,13 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 				replaced = true;
 				const u32 function = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Function));
 				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
-				if ((previous && previous->romFunctions.mappedCode != image.romFunctions.mappedCode)
-					|| !image.admitsFunctionPc(function, pc)) {
-					throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame continuation.");
+				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
+				const auto* next = image.romFunctions.find(function);
+				if ((prior && !next) || (next && ((pc & (INSTRUCTION_BYTES - 1u)) != 0u || !next->contains(pc)))) {
+					throw BMSX_RUNTIME_ERROR("Replacement image does not admit a retained frame continuation.");
 				}
-				if (const auto* prior = previous ? previous->romFunctions.find(function) : nullptr) {
-					const auto* next = image.romFunctions.find(function);
-					if (!next || prior->entry.numParams != next->entry.numParams || prior->entry.maxStack != next->entry.maxStack
+				if (prior) {
+					if (prior->entry.numParams != next->entry.numParams || prior->entry.maxStack != next->entry.maxStack
 						|| prior->entry.flags != next->entry.flags || prior->upvalueCount != next->upvalueCount) {
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
@@ -505,10 +503,9 @@ void CPU::resumeFrameBank(CallFrame& frame) {
 	auto* image = executionImageForDomain(domain);
 	if (image != frame.executionImage) {
 		frame.executionImage = image;
-		frame.decodedPage = nullptr;
-		frame.compilationEntry = true;
+		frame.code = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame.nativeContinuationCells = {};
+		frame.nativeContinuationCell = {};
 #endif
 	}
 	latchActiveExecutionImage(domain, image);
@@ -533,8 +530,7 @@ void CPU::replaceExecutionImage(Blua32ExecutionBoot executionBoot) {
 			for (auto* frame = thread.firstFrame; frame; frame = frame->next) {
 				if (frame->executionImage != previousImage.get()) continue;
 				frame->executionImage = activatedImage;
-				frame->decodedPage = nullptr;
-				frame->compilationEntry = true;
+				frame->code = nullptr;
 			}
 		});
 	}
@@ -555,7 +551,7 @@ bool CPU::isExecutionDomainResident(ExecutionDomainId executionDomainId) const {
 FunctionPrototype CPU::decodePrototype(const Blua32FunctionRecordLatch& record) const {
 	FunctionPrototype result;
 	result.functionAddress = record.address;
-	result.entry = {record.codeAddress, record.numParams, record.maxStack, record.flags};
+	result.entry = record.entry;
 	result.upvalueTableAddress = record.upvalueTableAddress;
 	result.recordUpvalueCount = record.upvalueCount;
 	result.executionDomainId = record.image->executionDomainId;
@@ -615,59 +611,6 @@ Value CPU::getGlobalByKey(StringId key) const {
 }
 
 
-void CPU::invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase != NativeTraceRecording::Idle && std::ranges::any_of(m_nativeTrace.pages,
-		[key](const auto& page) { return page.decoded->mapping.key == key; })) m_nativeTrace.cancel();
-#endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (m_nativeCompilerWorker && !m_nativeCompilerWorker->idle()
-		&& std::ranges::find(m_pendingNativeCompilation.sources(), key, &NativeCodeSourcePage::key)
-			!= m_pendingNativeCompilation.sources().end())
-		m_pendingNativeCompilation.invalidated = true;
-#endif
-	const u32 firstPredecessor = firstWord >= DECODED_DEPENDENCY_PREDECESSOR_WORDS
-		? firstWord - DECODED_DEPENDENCY_PREDECESSOR_WORDS : 0u;
-	const u32 predecessorEnd = std::min(firstWord, static_cast<u32>(DECODED_PAGE_WORDS));
-	for (const std::unique_ptr<Blua32ExecutionImage>& image : m_executionImagesByDomain) {
-		if (!image) {
-			continue;
-		}
-		if (auto* page = image->decodedPages.find(key)) {
-			auto& decodedPage = *page;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			decodedPage.retireNativeBlocks(firstWord, endWord);
-#endif
-			for (u32 index = firstPredecessor; index < predecessorEnd; ++index) {
-				u8& refresh = decodedPage.refreshState[index];
-				if ((refresh & DECODED_REFRESH_DECODE) != 0u) continue;
-				const auto& decoded = decodedPage.words[index];
-				const u32 ownEnd = index + decoded.width;
-				if (ownEnd > firstWord) {
-					refresh = DECODED_REFRESH_DECODE;
-				} else if (ownEnd + 2u > firstWord && decodedDispatchCanFuse(decoded.op)
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					&& (!decodedPage.nativeBlocks || !decodedPage.nativeBlocks->entry(index))
-#endif
-				) {
-					refresh |= DECODED_REFRESH_FUSION;
-				}
-			}
-			if (firstWord < DECODED_PAGE_WORDS) {
-				if (endWord == firstWord + 1u) {
-					decodedPage.refreshState[firstWord] = DECODED_REFRESH_DECODE;
-				} else {
-					std::fill(
-						decodedPage.refreshState.begin() + firstWord,
-						decodedPage.refreshState.begin() + endWord,
-						DECODED_REFRESH_DECODE
-					);
-				}
-			}
-		}
-	}
-}
-
 void CPU::bindPhysicalFrames(Thread& thread) {
 	thread.bindFrameViews();
 	for (auto* frame = thread.currentFrame; frame; frame = frame->previous)
@@ -700,14 +643,9 @@ void CPU::rebindRelocatedThread(u32 address) {
 }
 
 void CPU::invalidateMappedWords(u64 key, u32 firstWord, u32 endWord) {
-	invalidateDecodedWords(key, firstWord, endWord);
-	if (firstWord < DECODED_DEPENDENCY_PREDECESSOR_WORDS && key >= MAPPED_PAGE_BYTE_SIZE) {
-		invalidateDecodedWords(
-			key - MAPPED_PAGE_BYTE_SIZE,
-			DECODED_PAGE_WORDS + firstWord,
-			DECODED_PAGE_WORDS + endWord
-		);
-	}
+	// Main RAM holds the only writable code.
+	if (key < CART_ROM_BASE)
+		invalidateRamCode(static_cast<u32>(key) + firstWord * INSTRUCTION_BYTES, static_cast<u32>(key) + endWord * INSTRUCTION_BYTES);
 }
 
 void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
@@ -715,94 +653,134 @@ void CPU::invalidateMappedRange(u64 firstKey, u64 endKey) {
 	const u32 end = static_cast<u32>(endKey);
 	if ((address == SYSTEM_ROM_BASE && end == SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE)
 		|| (address == CART_ROM_BASE && end == CART_ROM_END)) {
-		const u32 index = mappedPageDomainIndex(firstKey);
-		const auto& resident = m_executionImagesByDomain[index];
-		if (resident && !resident->romFunctions.mappedCode)
+		// Replaced media unpublishes the image until its directory is installed again.
+		if (auto* resident = m_executionImagesByDomain[mappedPageDomainIndex(firstKey)].get()) {
 			m_unpublishedRomMask |= executionDomainBit(resident->executionDomainId);
+			refreshAllCode(*resident);
+		}
+		return;
 	}
-	const u64 invalidationStart = firstKey >= MAPPED_PAGE_BYTE_SIZE
-		? firstKey - MAPPED_PAGE_BYTE_SIZE
-		: 0u;
+	if (address >= RAM_BASE && address < CART_ROM_BASE) invalidateRamCode(address, end);
+}
+
+PreparedCode& CPU::romCode(Blua32ExecutionImage& image, u32 version) {
+	auto& directory = image.romFunctions;
+	auto& prepared = directory.prepared[version];
+	if (prepared) return *prepared;
+	const auto& v = directory.versions[version];
+	prepared = PreparedCode::create(directory.tableAddress + version * BLUA32_FUNCTION_RECORD_SIZE, v.entry,
+		v.constantBase, v.constantCount, static_cast<i32>(version), directory.text + (v.entry.codeAddress - directory.textAddress));
+	return *prepared;
+}
+
+// Prepared code of a latched RAM function. Its words stay writable: the
+// write watch sends a store to them to invalidateMappedWords.
+PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry) {
+	auto& list = image.ramCode[functionAddress];
+	for (const auto& code : list) if (code->entry == entry) return *code;
+	const u32 offset = entry.codeAddress - RAM_BASE;
+	// Latched RAM functions have no function-local constant table.
+	list.push_back(PreparedCode::create(functionAddress, entry, 0u, 0u, -1, m_memory.ramData() + offset));
+	m_memory.ramWriteWatches().armCodeRange(offset, entry.codeByteCount);
+	return *list.back();
+}
+
+// The frame's prepared code, bound once per activation or image change. The
+// frame's function is the authority; a RAM function uses its closure's
+// latched record when the closure is that function's, else the record a
+// retargeted frame names.
+PreparedCode& CPU::codeForFrame(CallFrame& frame) {
+	auto& image = *frame.executionImage;
+	const u32 functionAddress = frame.readControl(FrameField::Function), closure = frame.closureAddress();
+	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
+	PreparedCode* code;
+	if (const i32 version = image.romFunctions.versionIndex(functionAddress); version >= 0)
+		code = &romCode(image, static_cast<u32>(version));
+	else if (binding.latched() && m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) == functionAddress)
+		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, closure));
+	else {
+		if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(image.executionDomainId)))
+			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
+		code = &ramCode(image, functionAddress, m_functionRecordLatch.entry);
+	}
+	frame.code = code;
+	return *code;
+}
+
+// Prepare one word for dispatch: verify the guest word against its function,
+// then select its dispatch op. Fails when the word's source is no longer
+// backed: unpublished ROM or RAM beyond the bus end.
+bool CPU::refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse) {
+	const u32 pc = code.firstPc + index * INSTRUCTION_BYTES;
+	if (code.version >= 0) {
+		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
+	} else {
+		if (!m_memory.isRamRange(pc, INSTRUCTION_BYTES)) return false;
+		const u32 offset = pc - RAM_BASE;
+		m_memory.ramWriteWatches().armWord(offset >> MAPPED_PAGE_BYTE_SHIFT, (offset & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
+	}
+	const u32 word = verifyInstructionWord(image, code, readLE32(code.source + index * INSTRUCTION_BYTES), pc);
+	code.base[index] = word;
+	code.words[index] = withDispatchOp(word, selectDispatchOp(image, code, index, pc, word, fuse));
+	return true;
+}
+
+u8 CPU::selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse) {
+	const u8 op = instructionOp(word);
+	const auto& observed = m_instructionObserver.points[static_cast<size_t>(image.executionDomainId + 1)];
+	if (observed.contains(pc)) return dispatchByte(DispatchOp::Observe);
+	if (op >= BC_COUNT) return op;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (m_nativeTrace.phase != NativeTraceRecording::Idle && std::ranges::any_of(m_nativeTrace.pages, [&](const auto& page) {
-		return page.decoded->mapping.key >= invalidationStart && page.decoded->mapping.key < endKey;
-	})) m_nativeTrace.cancel();
+	if (nativeLoopBranch(op, word)) return dispatchByte(DispatchOp::HotLoop);
+	if (index == 0) return dispatchByte(DispatchOp::HotCall);
 #endif
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	if (m_nativeCompilerWorker && !m_nativeCompilerWorker->idle()
-		&& std::ranges::any_of(m_pendingNativeCompilation.sources(), [&](const NativeCodeSourcePage& source) {
-			return source.key >= invalidationStart && source.key < endKey;
-		}))
-		m_pendingNativeCompilation.invalidated = true;
-#endif
-	for (const std::unique_ptr<Blua32ExecutionImage>& image : m_executionImagesByDomain) {
-		if (!image) {
-			continue;
-		}
-		// The key's low word is the mapped address, even for a socket-specific
-		// ROM install. Any execution image may have used system ROM records.
-		if (address < SYSTEM_ROM_BASE + SYSTEM_ROM_SIZE
-			|| (address >= CART_ROM_BASE && address < CART_ROM_END)) {
-			image->romCallBindings.fill({});
-		}
-		for (const auto& entry : image->decodedPages.entries()) {
-			auto& [key, page] = *entry;
-			if (key >= invalidationStart && key < endKey) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				page.retireNativeBlocks();
-#endif
-				// The physical mapping has already changed. Rebind in place:
-				// suspended frames and the native directory retain the page itself.
-				m_memory.bindMappedPage(static_cast<u32>(key),
-					mappedBusSignalsForCartridgeSlot(mappedPageDomainIndex(key) == 2u) | MAPPED_BUS_INSTRUCTION_FETCH,
-					page.mapping);
-				page.refreshState.fill(DECODED_REFRESH_DECODE);
-			}
-		}
+	const FusionFirst first = fusionFirst(op);
+	if (!fuse || first == FusionFirst::None || index + 1u >= code.length() || observed.contains(pc + INSTRUCTION_BYTES)) return op;
+	if (instructionOp(code.words[index + 1u]) == dispatchByte(DispatchOp::Refresh) && !refreshWord(image, code, index + 1u, false)) return op;
+	const u8 successor = instructionOp(code.base[index + 1u]);
+	if (!bcIsArithmetic(successor)) return op;
+	const OpCode second = arithmeticOperation(successor);
+	switch (first) {
+		case FusionFirst::Shl: return second == OpCode::BXOR ? dispatchByte(DispatchOp::FusedShlBxor) : op;
+		case FusionFirst::Add: return second == OpCode::SHL ? dispatchByte(DispatchOp::FusedAddShl) : op;
+		default: return second == OpCode::BXOR ? dispatchByte(DispatchOp::FusedShrBxor) : op;
 	}
 }
 
-DecodedInstructionPage& CPU::decodedPageForFrame(CallFrame& frame, u32 pc) {
-	const u32 pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
-	// Banked keys carry a nonzero high lane; an address-only hit is unbanked.
-	if (frame.decodedPage && frame.decodedPage->mapping.key == pageAddress) return *frame.decodedPage;
-	const auto slot = m_memory.cartridgeController().selectedSlot(m_executionBusSignals);
-	const u64 key = mappedPageAddressKey(pageAddress, slot);
-	if (frame.decodedPage && frame.decodedPage->mapping.key == key) {
-		return *frame.decodedPage;
-	}
-	auto& directory = frame.executionImage->decodedPages;
-	auto* page = directory.find(key);
-	if (!page) {
-		MappedPageBinding binding;
-		m_memory.bindMappedPage(pageAddress, mappedBusSignalsForCartridgeSlot(slot) | MAPPED_BUS_INSTRUCTION_FETCH, binding);
-		page = &directory.bind(binding);
-	}
-	frame.decodedPage = page;
-	frame.compilationEntry = true;
-	return *page;
+// Words [first, end) of a function changed or must select their dispatch again.
+void CPU::refreshCodeWords(PreparedCode& code, u32 first, u32 end) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	retireNativeInstructionUsers(code, first, end, NativeRetirement::SourceChanged);
+#endif
+	for (u32 word = first; word < end; ++word) code.setDispatchOp(word, dispatchByte(DispatchOp::Refresh));
 }
 
+void CPU::refreshAllCode(Blua32ExecutionImage& image) {
+	for (auto& code : image.romFunctions.prepared) if (code) refreshCodeWords(*code, 0u, code->length());
+	for (auto& [address, list] : image.ramCode) for (auto& code : list) refreshCodeWords(*code, 0u, code->length());
+}
 
-// A zero width requires an architectural fetch, including a cross-page WIDE fault.
-static inline u32 backedSkipWidth(const DecodedInstructionPage& page, u32 offset) {
-	if (!(page.refreshState[offset] & DECODED_REFRESH_DECODE)) return page.words[offset].width;
-	if (!page.mapping.readBytes) return 0;
-	const u32 head = readLE32(page.mapping.readBytes + offset * INSTRUCTION_BYTES);
-	if (instructionOpcode(head) != static_cast<u8>(OpCode::WIDE)) return 1;
-	return offset + 1u < DECODED_PAGE_WORDS ? 2u : 0u;
+// RAM bytes [address, end) changed: prepare overlapping RAM code again, and a fused predecessor.
+void CPU::invalidateRamCode(u32 address, u32 end) {
+	for (const auto& image : m_executionImagesByDomain) {
+		if (!image) continue;
+		for (auto& [record, list] : image->ramCode) for (auto& code : list) {
+			if (code->firstPc >= end || code->endPc <= address) continue;
+			const u32 changed = (std::max(address, code->firstPc) - code->firstPc) / INSTRUCTION_BYTES;
+			const u32 first = changed == 0u ? 0u : changed - 1u;
+			const u32 last = (std::min(end, code->endPc) - code->firstPc + INSTRUCTION_BYTES - 1u) / INSTRUCTION_BYTES;
+			refreshCodeWords(*code, first, last);
+		}
+	}
 }
 
 void CPU::skipNextInstruction(CallFrame& frame) {
-	const u32 pc = frame.readControl(FrameField::Pc);
-	DecodedInstructionPage& page = decodedPageForFrame(frame, pc);
-	const u32 offset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-	u32 width = backedSkipWidth(page, offset);
-	if (!width) {
-		if (!decodeInstruction(frame, page, offset, pc, false)) return;
-		width = page.words[offset].width;
-	}
-	frame.writeControl(FrameField::Pc, pc + width * INSTRUCTION_BYTES);
+	frame.writeControl(FrameField::Pc, frame.readControl(FrameField::Pc) + INSTRUCTION_BYTES);
+}
+
+// A control transfer into a frame lands on an instruction of the frame's function.
+bool CPU::frameAdmitsPc(CallFrame& frame, u32 pc) {
+	return (frame.code ? *frame.code : codeForFrame(frame)).admits(pc);
 }
 
 bool CPU::readFunctionRecord(
@@ -810,35 +788,30 @@ bool CPU::readFunctionRecord(
 	u32 address,
 	MappedBusSignals busSignals
 ) {
-	m_functionRecordLatch.image = &image;
-	m_functionRecordLatch.busSignals = busSignals;
-	m_functionRecordLatch.address = address;
-	m_functionRecordLatch.romBacked = false;
-	if (!image.romFunctions.mappedCode) {
-		if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
-		if (const auto* version = image.romFunctions.find(address)) {
-			m_functionRecordLatch.romBacked = true;
-			m_functionRecordLatch.codeAddress = version->entry.codeAddress;
-			m_functionRecordLatch.numParams = version->entry.numParams;
-			m_functionRecordLatch.maxStack = version->entry.maxStack;
-			m_functionRecordLatch.flags = version->entry.flags;
-			m_functionRecordLatch.upvalueTableAddress = version->upvalueTableAddress;
-			m_functionRecordLatch.upvalueCount = version->upvalueCount;
-			return true;
-		}
-		if (address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE || address - CART_ROM_BASE < CART_ROM_SIZE) return false;
+	auto& latch = m_functionRecordLatch;
+	latch.image = &image;
+	latch.busSignals = busSignals;
+	latch.address = address;
+	latch.romBacked = false;
+	if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
+	if (const auto* version = image.romFunctions.find(address)) {
+		latch.romBacked = true;
+		latch.entry = version->entry;
+		latch.upvalueTableAddress = version->upvalueTableAddress;
+		latch.upvalueCount = version->upvalueCount;
+		return true;
 	}
-	Span<const u8> view;
-	if (!m_memory.bindMappedReadView(address, BLUA32_FUNCTION_RECORD_SIZE, busSignals, view)) return false;
-	m_functionRecordLatch.romBacked = address < RAM_BASE || (address >= CART_ROM_BASE && address < CART_ROM_END);
-	const auto* record = view.data();
-	m_functionRecordLatch.codeAddress = readLE32(record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-	m_functionRecordLatch.numParams = readLE32(record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
-	m_functionRecordLatch.maxStack = readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
-	m_functionRecordLatch.flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
-	m_functionRecordLatch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-	m_functionRecordLatch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-	return image.admitsFunctionPc(address, m_functionRecordLatch.codeAddress);
+	// A record outside the published directory latches code in main RAM (the
+	// BIOS load() compiler). Its words are verified as they are prepared.
+	if ((address & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !m_memory.isMappedRamRange(address, BLUA32_FUNCTION_RECORD_SIZE)) return false;
+	const u8* record = m_memory.ramData() + (address - RAM_BASE);
+	if (readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET) != 0u) return false;
+	latch.entry = FunctionEntry::fromRom(record);
+	latch.upvalueTableAddress = readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+	latch.upvalueCount = readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+	const u32 codeAddress = latch.entry.codeAddress, codeByteCount = latch.entry.codeByteCount;
+	return codeByteCount != 0u && ((codeAddress | codeByteCount) & (INSTRUCTION_BYTES - 1u)) == 0u
+		&& m_memory.isMappedRamRange(codeAddress, codeByteCount);
 }
 
 bool CPU::readFunctionRecordOnBus(
@@ -879,7 +852,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 		functionAddress,
 		MAPPED_BUS_MASTER_CPU
 	)
-		|| (m_functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) == 0u) {
+		|| (m_functionRecordLatch.entry.flags & BLUA32_FUNCTION_STATIC) == 0u) {
 		hardHalt();
 		return;
 	}
@@ -1814,7 +1787,6 @@ void CPU::returnFromException(CallFrame& frame) {
 	if (m_activeThread->frameDepth() != 0) {
 		auto& caller = *m_activeThread->currentFrame;
 		caller.writeControl(FrameField::Pc, returnPc);
-		caller.compilationEntry = true;
 	}
 	if (returnFromNmi) {
 		m_cop0Words[COP0_CAUSE] = m_nmiReturnCauseWord;
@@ -1824,7 +1796,7 @@ void CPU::returnFromException(CallFrame& frame) {
 		m_exceptionDomainWord = m_nmiReturnExceptionDomainWord;
 	}
 	if (auto* caller = m_activeThread->currentFrame; caller && caller->executionImage
-		&& !caller->executionImage->admitsFunctionPc(caller->readControl(FrameField::Function), returnPc)) {
+		&& !frameAdmitsPc(*caller, returnPc)) {
 		m_cop0Words[COP0_BAD_ADDRESS] = returnPc;
 		const auto cause = (returnPc & (INSTRUCTION_BYTES - 1u)) != 0u
 			? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR;
@@ -1901,12 +1873,17 @@ inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth
 
 // Keep the cold frame/history writes out of each opcode's boundary path.
 // Pass the resident state by value: ordinary dispatch need not spill it for a callee.
-BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 issuedEnd, u32 nextPc,
-	int top, int publishedTop) {
+BMSX_NOINLINE void CPU::publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int top, int publishedTop) {
 	m_currentInstructionPc = pc;
-	lastPc = issuedEnd - INSTRUCTION_BYTES;
+	lastPc = pc;
 	frame.writeControl(FrameField::Pc, nextPc);
 	if (top != publishedTop) frame.setTop(top);
+}
+
+// Instruction observation executes each guest word as itself: no fused pair
+// or native tier, but a pending preparation or an observation point.
+inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
+	return op == dispatchByte(DispatchOp::Observe) || op == dispatchByte(DispatchOp::Refresh) ? op : instructionOp(code.base[index]);
 }
 
 template <bool Instrumented>
@@ -1921,23 +1898,24 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
 	}
+	const u8* const cycles = dispatchCycles().data();
 	CallFrame* frame = nullptr;
 	Blua32ExecutionImage* image = nullptr;
-	DecodedInstruction* decoded;
-	DecodedInstructionPage* decodedPage = nullptr;
-	u32 pageAddress = 0;
+	PreparedCode* code = nullptr;
+	u32 word = 0;
+	u32 index = 0;
+	u8 op = 0;
 	u32 pc = 0;
+	u32 previousPc = 0;
 	u32 nextPc = 0;
-	u32 issuedEnd = 0;
 	int registerTop = 0;
 	int publishedTop = 0;
 	CallFrame* scalarFrame = nullptr;
-	// Keep the issuing prefix and its encoded end distinct from a taken branch.
 	// Helpers, faults, observers and grant exits see a published frontier.
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			publishScalarFrontier(*scalarFrame, pc, issuedEnd, nextPc, registerTop, publishedTop); \
+			publishScalarFrontier(*scalarFrame, pc, nextPc, registerTop, publishedTop); \
 			scalarFrame = nullptr; \
 		} \
 	} \
@@ -1951,64 +1929,47 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	} \
 } while (0)
 	bool canReuseFrame = false;
+#if defined(__GNUC__) && !defined(_MSC_VER)
+#define BMSX_COMPUTED_DISPATCH 1
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if constexpr (!Instrumented) {
-#if defined(__GNUC__) && !defined(_MSC_VER)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
-#define GUEST_TARGET(name) &&op_##name
-#define INTERNAL_TARGET(name) &&op_##name
-#else
-#define GUEST_TARGET(name) u8(OpCode::name)
-#define INTERNAL_TARGET(name) u8(DecodedDispatchOp::name)
-#endif
+#define BC(name) &&op_##name,
+#define OP(name) &&op_##name,
 		static constinit const NativeTraceRecording::Dispatch targets[] = {
 			{
-#define OP(name) GUEST_TARGET(name),
-#include "spec/blua32/opcode_list.inl"
-#undef OP
-#define OP(name) INTERNAL_TARGET(name),
-#include "machine/cpu/decoded_dispatch_list.inl"
-#undef OP
+#include "spec/blua32/bytecode_list.inl"
+#include "machine/cpu/dispatch_op_list.inl"
 			},
-			[](NativeTraceRecording::Handler record) constexpr {
+			[](const void* record) constexpr {
 				NativeTraceRecording::Dispatch row{};
 				row.fill(record);
 				return row;
-			}(INTERNAL_TARGET(NativeRecord))
+			}(&&dispatch_record)
 		};
-#undef INTERNAL_TARGET
-#undef GUEST_TARGET
-#if defined(__GNUC__) && !defined(_MSC_VER)
+#undef OP
+#undef BC
 #pragma GCC diagnostic pop
-#endif
 		if (!m_nativeTrace.ordinary) m_nativeTrace.dispatch = m_nativeTrace.ordinary = targets;
 	}
-	const NativeBlock* nativeBlock = nullptr;
-	int nativeFirstDispatchCycles = 0;
+#endif
+#endif
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	NativeCpuRunState nativeState(*this, targetDepth);
+	const NativeBlock* nativeBlock = nullptr;
 	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;
-		const auto traceScalarIssue = [&] {
+		const auto traceScalarIssue = [&](u32 wordIndex, u8 dispatch) {
+			if (dispatch == dispatchByte(DispatchOp::Refresh) || dispatch == dispatchByte(DispatchOp::Compiled)) return;
+			const u8 bc = instructionOp(code->base[wordIndex]);
 			const u8 context = (m_nativeTrace.phase == NativeTraceRecording::Recording ? ScalarRecording : 0)
 				| (m_heap.finalMarkPending() ? ScalarAtomic : 0) | (Instrumented ? ScalarHook : 0)
-				| (nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc ? ScalarRestart : 0);
-			traceGrant.at(NativeTraceTier::Scalar, pc, decoded->op, instructionBudgetRemaining,
-				decoded->dispatchOp, context, frame->compilationEntry, nativeSourceOpcode(decoded->op));
+				| (nativeState.replay && nativeState.replay->pc == pc ? ScalarRestart : 0);
+			const bool entry = dispatch == dispatchByte(DispatchOp::HotLoop)
+				|| (dispatch == dispatchByte(DispatchOp::HotCall) && frame->hotCallEntry);
+			traceGrant.at(NativeTraceTier::Scalar, pc, bc, instructionBudgetRemaining, dispatch, context,
+				entry, bc < BC_COUNT && nativeSourceOpcode(static_cast<u8>(BC_OPERATION[bc])));
 		};)
-#define OBSERVE_SCALAR_ARITHMETIC(left, right) do { \
-	if constexpr (!Instrumented) { \
-		if (nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic) { \
-			const auto assumption = *nativeState.replay->arithmetic; \
-			nativeState.replay.reset(); \
-			observeNativeArithmeticReplay(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES, \
-				assumption, left, right); \
-		} else if (decoded->dispatchOp != u8(DecodedDispatchOp::NativeBlock) || nativeState.replay) { \
-			if (decoded->observeNativeNumericTypes(left, right) && nativeState.replay \
-				&& !nativeState.replay->pending && nativeState.state.frame == frame) \
-				widenCompiledArithmetic(*decodedPage, (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES); \
-		} \
-	} \
-} while (0)
 #endif
 	for (;;) {
 		try {
@@ -2054,8 +2015,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 					|| ((m_cop0Words[COP0_STATUS] & CPU_STATUS_INTERRUPT_ENABLE_CURRENT) != 0u
 						&& m_irqController.hasAssertedMaskableInterruptLine())) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					// The next instruction belongs to the interrupt handler; retry admission
-					// for the suspended instruction after RFE instead.
 					nativeState.replay.reset();
 					nativeState.resumeTracePc.reset();
 					nativeState.hotGuard = {};
@@ -2064,7 +2023,6 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 					continue;
 				}
 			}
-			goto dispatch_fetch;
 
 dispatch_fetch:
 			pc = frame->readControl(FrameField::Pc);
@@ -2084,100 +2042,42 @@ dispatch_fetch:
 				enterInstructionFetchException(*frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 				continue;
 			}
+			code = frame->code ? frame->code : &codeForFrame(*frame);
 			if constexpr (!Instrumented) publishedTop = registerTop = frame->readWindow(FrameField::Top);
-			pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
-			decodedPage = &decodedPageForFrame(*frame, pc);
+			m_lastExecutionDomainId = image->executionDomainId;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-dispatch_bound_page:
 			if constexpr (!Instrumented) {
 				if (nativeState.resumeTracePc) {
-					const bool atTarget = *nativeState.resumeTracePc == pc;
-					nativeState.resumeTracePc.reset();
-					const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-					BMSX_TRACE_ONLY(const char* decision;)
-					if (auto origin = std::exchange(nativeState.hotGuard, {}); origin.exit) {
-						BMSX_TRACE_ONLY(decision = "private-snapshot";)
-						if (atTarget && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
-							startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
-					} else if (atTarget && m_nativeTrace.phase != NativeTraceRecording::Recording
-						&& !image->romFunctions.mappedCode && !decodedPage->mapping.writeWatch.groups
-						&& decodedPage->mapping.cacheable && m_heap.nativeGrantAllowed()) {
-						// A materialized continuation has no parent register map.
-						// Like trace_hotside, observe actual exits before recording;
-						// one traversal through cold startup code is not a trace.
-						auto& heat = decodedPage->nativeVisits[word];
-						BMSX_TRACE_ONLY(decision = "attempts-spent";)
-						if (heat < NATIVE_SIDE_EXIT_THRESHOLD - 1) {
-							++heat;
-							BMSX_TRACE_ONLY(decision = "cold-receiver";)
-						} else if (heat < NATIVE_SIDE_EXIT_THRESHOLD + NATIVE_SIDE_EXIT_TRIES - 1) {
-							hotNativeRoot(*frame, {.pc = pc});
-							BMSX_TRACE_ONLY(decision = "hot-not-started";)
-							if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
-								++heat;
-								BMSX_TRACE_ONLY(decision = "started-recording";)
-							}
-						}
-					}
-					BMSX_TRACE_ONLY(else decision = !atTarget ? "changed-pc"
-						: m_nativeTrace.phase == NativeTraceRecording::Recording ? "recorder-busy"
-						: image->romFunctions.mappedCode ? "mapped-code" : decodedPage->mapping.writeWatch.groups ? "write-watched"
-						: !decodedPage->mapping.cacheable ? "uncacheable" : "collector";
-						if (m_traceObserver) m_traceObserver->continuation(decision);)
+					const u32 target = *std::exchange(nativeState.resumeTracePc, {});
+					auto origin = std::exchange(nativeState.hotGuard, {});
+					if (target == pc && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
+						startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
 				}
 			}
 #endif
-			u32 pageOffset;
-			u8 refresh;
 			nextPc = pc;
-			pageOffset = (pc & MAPPED_PAGE_BYTE_MASK) >> 2;
-			refresh = decodedPage->refreshState[pageOffset];
-			// A failing decode has not issued an instruction in this domain.
-			// On a resident page publish the domain once, not for each scalar op.
-			if (!(refresh & DECODED_REFRESH_DECODE)) m_lastExecutionDomainId = image->executionDomainId;
-			goto dispatch_admit_word;
+			pc = lastPc;
 
-[[maybe_unused]] dispatch_decode:
-			pageOffset = (nextPc & MAPPED_PAGE_BYTE_MASK) >> 2;
-			refresh = decodedPage->refreshState[pageOffset];
-dispatch_admit_word:
-			decoded = &decodedPage->words[pageOffset];
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			[[maybe_unused]] bool rewritten = false;
-#endif
+dispatch_word:
+			// Control stays inside the function: every word was verified when
+			// it was prepared (lj_parse.c guarantees, not run-time checks).
 			if constexpr (!Instrumented) canReuseFrame = true;
-			if ((Instrumented ? (refresh & DECODED_REFRESH_DECODE) : refresh) != 0u) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				rewritten = (refresh & DECODED_REFRESH_DECODE) && decoded->width != 0u;
-#endif
-				PUBLISH_SCALAR_FRONTIER();
-				if (!decodeInstruction(*frame, *decodedPage, pageOffset, nextPc, !Instrumented)) continue;
-				m_lastExecutionDomainId = image->executionDomainId;
-				if constexpr (!Instrumented) {
-					canReuseFrame = !(decodedPage->refreshState[pageOffset] & DECODED_REFRESH_DECODE);
-					publishedTop = registerTop = frame->readWindow(FrameField::Top);
-				}
-			}
+			previousPc = pc;
 			pc = nextPc;
-			issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
-			nextPc = issuedEnd;
+			nextPc = pc + INSTRUCTION_BYTES;
+			index = (pc - code->firstPc) / INSTRUCTION_BYTES;
+			word = code->words[index];
+			op = instructionOp(word);
 			if constexpr (Instrumented) {
+				op = singleStepOp(*code, index, op);
 				m_currentInstructionPc = pc;
-				lastPc = issuedEnd - INSTRUCTION_BYTES;
+				lastPc = pc;
 				frame->writeControl(FrameField::Pc, nextPc);
 			} else scalarFrame = frame;
-			uint8_t dispatchOp;
-			if constexpr (Instrumented) {
-				dispatchOp = decoded->dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
-					? decoded->dispatchOp : decoded->op;
-			} else {
-				dispatchOp = decoded->dispatchOp;
-			}
-			BMSX_TRACE_ONLY(traceScalarIssue();)
-			instructionBudgetRemaining -= decoded->baseCycles;
 
 #define FRAME (*frame)
 #define IMAGE (*image)
+#define CODE (*code)
 #define REG(index) frame->registers.get(static_cast<size_t>(index))
 #define EXTEND_TOP(extent) do { \
 	if constexpr (Instrumented) FRAME.extendTop(extent); \
@@ -2188,49 +2088,18 @@ dispatch_admit_word:
 	EXTEND_TOP((index) + 1); \
 } while (0)
 #define SET_NEXT_PC(target) do { \
-	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, target); \
-	else nextPc = (target); \
+	nextPc = (target); \
+	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, nextPc); \
 } while (0)
-// A decoded skip changes the local PC, just like a taken JMP. Only an
-// actual fetch of the skipped encoding needs a published frame for faults.
+// The successor of a skipping instruction exists: the word was verified.
 #define DISPATCH_SKIP_NEXT() do { \
-	if constexpr (!Instrumented) { \
-		if (canReuseFrame && (nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) { \
-			const u32 skipped = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES; \
-			if (const u32 width = backedSkipWidth(*decodedPage, skipped)) { \
-				nextPc += width * INSTRUCTION_BYTES; \
-				DISPATCH_NEXT(); \
-			} \
-		} \
-	} \
-	PUBLISH_SCALAR_FRONTIER(); \
-	skipNextInstruction(FRAME); \
-	DISPATCH_CONTINUE(); \
+	SET_NEXT_PC(nextPc + INSTRUCTION_BYTES); \
+	DISPATCH_NEXT(); \
 } while (0)
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-// On fallthrough the comparison owns the paired JMP. A separate incoming
-// edge to that same PC still requests an independent native entry.
-#define COMPARISON_FALLTHROUGH() do { \
-	if constexpr (!Instrumented) { \
-		if ((nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) { \
-			const u32 word = (nextPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES; \
-			if (!(decodedPage->refreshState[word] & DECODED_REFRESH_DECODE) \
-				&& nativeComparisonPairsJump(decodedPage->words[word])) FRAME.compilationEntry = false; \
-		} \
-	} \
-} while (0)
-#else
-#define COMPARISON_FALLTHROUGH() ((void)0)
-#endif
-#define DISPATCH_LABEL(name) case static_cast<uint8_t>(OpCode::name):
 #define DISPATCH_CONTINUE() do { goto dispatch_continue; } while (0)
 #define DISPATCH_NEXT() do { \
 	if constexpr (!Instrumented) { \
-		if (canReuseFrame && instructionBudgetRemaining > 0) { \
-			if ((nextPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress) goto dispatch_decode; \
-			PUBLISH_SCALAR_FRONTIER(); \
-			goto dispatch_fetch; \
-		} \
+		if (canReuseFrame && instructionBudgetRemaining > 0) goto dispatch_word; \
 		PUBLISH_SCALAR_FRONTIER(); \
 	} \
 	goto dispatch_continue; \
@@ -2240,258 +2109,88 @@ dispatch_admit_word:
 	goto dispatch_rebind_frame; \
 } while (0)
 
-dispatch_instruction:
-			if (decoded->requiredSlots > frame->registers.size()) {
-				if (dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) goto dispatch_observe;
-				if (decoded->c == static_cast<u8>(MemoryAccessKind::F64LE)) {
-					switch (static_cast<OpCode>(decoded->op)) {
-					case OpCode::LOAD_MEM: case OpCode::LOAD_MEM_D:
-					case OpCode::STORE_MEM: case OpCode::STORE_MEM_D:
-						instructionBudgetRemaining -= F64_ACCESS_EXTRA_CYCLES;
-						break;
-					default:
-						break;
-					}
-				}
-				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+dispatch_select:
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			if constexpr (!Instrumented) {
+#if defined(BMSX_COMPUTED_DISPATCH)
+				BMSX_TRACE_ONLY(traceScalarIssue(index, op);)
+				instructionBudgetRemaining -= cycles[op];
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+				goto *(*m_nativeTrace.dispatch)[op];
+#pragma GCC diagnostic pop
+#else
+				if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_record;
+#endif
 			}
+#endif
+dispatch_op:
+			BMSX_TRACE_ONLY(traceScalarIssue(index, op);)
+			instructionBudgetRemaining -= cycles[op];
 			if constexpr (Instrumented) {
-				switch (dispatchOp) {
-				case static_cast<u8>(DecodedDispatchOp::ReservedInstruction):
-					PUBLISH_SCALAR_FRONTIER();
-					enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-					DISPATCH_CONTINUE();
-				case static_cast<u8>(DecodedDispatchOp::Observe):
-					goto dispatch_observe;
-#define DISPATCH_INTERNAL(name) case static_cast<u8>(DecodedDispatchOp::name):
+#define DISPATCH_OP() goto dispatch_op
+#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name):
+#define DISPATCH_INTERNAL(name) case dispatchByte(DispatchOp::name):
+				switch (op) {
 #include "machine/cpu/cpu_dispatch.inl"
-#undef DISPATCH_INTERNAL
 				}
+#undef DISPATCH_INTERNAL
+#undef DISPATCH_LABEL
 			} else {
-#if defined(__GNUC__) && !defined(_MSC_VER)
+#if defined(BMSX_COMPUTED_DISPATCH)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				goto *(*m_nativeTrace.dispatch)[dispatchOp];
-dispatch_static:
-				goto *(*m_nativeTrace.ordinary)[dispatchOp];
+				goto *(*m_nativeTrace.ordinary)[op];
 #else
-				static void* const targets[] = {
+				static const void* const targets[] = {
+#define BC(name) &&op_##name,
+#include "spec/blua32/bytecode_list.inl"
+#undef BC
 #define OP(name) &&op_##name,
-#include "spec/blua32/opcode_list.inl"
-#include "machine/cpu/decoded_dispatch_list.inl"
+#include "machine/cpu/dispatch_op_list.inl"
 #undef OP
 				};
-				static_assert(std::size(targets) == DECODED_DISPATCH_OP_COUNT);
-				goto *targets[dispatchOp];
+				static_assert(std::size(targets) == DISPATCH_OP_COUNT);
+				goto *targets[op];
 #endif
 #pragma GCC diagnostic pop
-#undef DISPATCH_LABEL
 #define DISPATCH_LABEL(name) op_##name:
 #define DISPATCH_INTERNAL(name) op_##name:
 				{
 #else
-#define DISPATCH_INTERNAL(name) case static_cast<u8>(DecodedDispatchOp::name):
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				u8 handler = (*m_nativeTrace.dispatch)[dispatchOp];
-				goto dispatch_switch;
-dispatch_static:
-				handler = dispatchOp;
-dispatch_switch:
-				switch (handler) {
-#else
-				switch (dispatchOp) {
+#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name):
+#define DISPATCH_INTERNAL(name) case dispatchByte(DispatchOp::name):
+				switch (op) {
 #endif
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				DISPATCH_INTERNAL(NativeRecord)
-dispatch_record:
-					dispatchOp = recordNativeInstruction(FRAME, *decodedPage, pc, dispatchOp, registerTop);
-					goto dispatch_static;
-				DISPATCH_INTERNAL(NativeHotCall)
-				DISPATCH_INTERNAL(NativeHotCallLoop)
-				DISPATCH_INTERNAL(NativeHotLoop) {
-					if (dispatchOp != u8(DecodedDispatchOp::NativeHotLoop) && FRAME.nativeCallEntry) {
-						FRAME.nativeCallEntry = false;
-						if (m_nativeHotCounts.tick(pc, NativeTraceEvent::Call)) {
-							hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Call});
-							if (m_nativeTrace.phase == NativeTraceRecording::Recording) {
-								dispatchOp = decoded->dispatchOp;
-								goto dispatch_record;
-							}
-						}
-					}
-					// The latch that starts a loop recording precedes its first lap.
-					if (dispatchOp != u8(DecodedDispatchOp::NativeHotCall) && m_nativeHotCounts.tick(nextPc, NativeTraceEvent::Loop))
-						hotNativeRoot(FRAME, {decoded, pc, NativeTraceEvent::Loop});
-					dispatchOp = decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? decoded->dispatchOp : decoded->op;
-					goto dispatch_static;
-				}
-				DISPATCH_INTERNAL(NativeNoTrace)
-					FRAME.nativeCallEntry = false;
-					dispatchOp = decoded->op;
-					goto dispatch_static;
-				DISPATCH_INTERNAL(NativeWarm)
-				DISPATCH_INTERNAL(NativeWarmBoundary) {
-					// Writable or unverified mapped code retains physical-word admission.
-					const bool entry = FRAME.compilationEntry;
-					FRAME.compilationEntry = rewritten || dispatchOp == u8(DecodedDispatchOp::NativeWarmBoundary);
-					dispatchOp = decoded->op;
-					auto& visits = decodedPage->nativeVisits[pageOffset];
-					if (visits < NATIVE_BLOCK_COMPILATION_THRESHOLD) ++visits;
-					if (entry && visits == NATIVE_BLOCK_COMPILATION_THRESHOLD
-						&& !(nativeState.replay && nativeState.replay->pc == pc && nativeState.replay->arithmetic)) {
-						prepareNativeBlock(FRAME, *decodedPage, pc, m_executionBusSignals);
-						BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc,
-							decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock) ? "warm:published" : "warm:not-resident");)
-						if (decoded->dispatchOp == u8(DecodedDispatchOp::NativeBlock)) dispatchOp = decoded->dispatchOp;
-					}
-					goto dispatch_static;
-				}
-				DISPATCH_INTERNAL(NativeBlock) {
-					// The CPU thread owns code publication and source writes. With no
-					// intervening guest instruction, this is the same published entry;
-					// interrupt entry above cancels the retry before any handler runs.
-					// An interior scalar continuation may already have run before
-					// reaching the next native entry. Only bypass its exact PC.
-					const bool replay = nativeState.replay && nativeState.replay->pending && nativeState.replay->pc == pc;
-					if (replay) nativeState.replay->pending = false;
-					else nativeState.replay.reset();
-					if (replay || std::endian::native == std::endian::big || !m_heap.nativeGrantAllowed()) {
-						FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
-						dispatchOp = decoded->op;
-						goto dispatch_static;
-					}
-					nativeBlock = decodedPage->nativeBlocks->entry(pageOffset).get();
-					// The first instruction was admitted and charged with positive
-					// budget; the native grant takes over that accounting.
-					nativeFirstDispatchCycles = decoded->baseCycles;
-					goto dispatch_native_block;
-				}
-#endif
-				DISPATCH_INTERNAL(ReservedInstruction)
-					PUBLISH_SCALAR_FRONTIER();
-					enterSynchronousException(FRAME, CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-					DISPATCH_CONTINUE();
-				DISPATCH_INTERNAL(Observe)
-					goto dispatch_observe;
-				DISPATCH_INTERNAL(FusedShlBxor)
-				DISPATCH_INTERNAL(FusedShrBxor) {
-					const int a = decoded->a;
-					const int rkB = decoded->b;
-					const int rkC = decoded->c;
-					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, rkB);
-					const Value& shiftRightValue = readRK(IMAGE, frame->registers, rkC);
-					const i32 shifted = dispatchOp == static_cast<u8>(DecodedDispatchOp::FusedShlBxor)
-						? luaShiftLeft(integerOperand(shiftLeftValue), integerOperand(shiftRightValue))
-						: luaShiftRight(integerOperand(shiftLeftValue), integerOperand(shiftRightValue));
-					SET_REGISTER_FAST(
-						a,
-						valueInteger(shifted)
-					);
-					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
-						? *decodedPage : decodedPageForFrame(FRAME, successorPc);
-					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
-					if ((successorPage.refreshState[successorOffset]
-						& DECODED_REFRESH_DECODE) != 0u) {
-						canReuseFrame = false;
-						PUBLISH_SCALAR_FRONTIER();
-						if (!decodeInstruction(
-							FRAME,
-							successorPage,
-							successorOffset,
-							successorPc,
-							false
-						)) {
-							DISPATCH_CONTINUE();
-						}
-					}
-					decoded = &successorPage.words[successorOffset];
-					pc = successorPc;
-					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
-					nextPc = issuedEnd;
-					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceScalarIssue();)
-					instructionBudgetRemaining -= decoded->baseCycles;
-					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					const Value& xorLeftValue = readRK(IMAGE, frame->registers, decoded->b);
-					const Value& xorRightValue = readRK(IMAGE, frame->registers, decoded->c);
-					const int32_t xorResult = static_cast<int32_t>(
-						static_cast<u32>(integerOperand(xorLeftValue)) ^ static_cast<u32>(integerOperand(xorRightValue))
-					);
-					SET_REGISTER_FAST(
-						decoded->a,
-						valueInteger(xorResult)
-					);
-					DISPATCH_NEXT();
-				}
-				DISPATCH_INTERNAL(FusedAddShl) {
-					const int a = decoded->a;
-					const int rkB = decoded->b;
-					const int rkC = decoded->c;
-					const Value& addLeftValue = readRK(IMAGE, frame->registers, rkB);
-					const Value& addRightValue = readRK(IMAGE, frame->registers, rkC);
-					SET_REGISTER_FAST(
-						a,
-						valueAdd(addLeftValue, addRightValue)
-					);
-					const u32 successorPc = nextPc;
-					DecodedInstructionPage& successorPage = (successorPc & ~MAPPED_PAGE_BYTE_MASK) == pageAddress
-						? *decodedPage : decodedPageForFrame(FRAME, successorPc);
-					const u32 successorOffset = (successorPc & MAPPED_PAGE_BYTE_MASK) >> 2;
-					if ((successorPage.refreshState[successorOffset]
-						& DECODED_REFRESH_DECODE) != 0u) {
-						canReuseFrame = false;
-						PUBLISH_SCALAR_FRONTIER();
-						if (!decodeInstruction(
-							FRAME,
-							successorPage,
-							successorOffset,
-							successorPc,
-							false
-						)) {
-							DISPATCH_CONTINUE();
-						}
-					}
-					decoded = &successorPage.words[successorOffset];
-					pc = successorPc;
-					issuedEnd = pc + static_cast<u32>(decoded->width) * INSTRUCTION_BYTES;
-					nextPc = issuedEnd;
-					scalarFrame = frame;
-					BMSX_TRACE_ONLY(traceScalarIssue();)
-					instructionBudgetRemaining -= decoded->baseCycles;
-					if (decoded->requiredSlots > frame->registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-					const Value& shiftLeftValue = readRK(IMAGE, frame->registers, decoded->b);
-					const Value& shiftRightValue = readRK(IMAGE, frame->registers, decoded->c);
-					const i32 shifted = luaShiftLeft(integerOperand(shiftLeftValue), integerOperand(shiftRightValue));
-					SET_REGISTER_FAST(
-						decoded->a,
-						valueInteger(shifted)
-					);
-					DISPATCH_NEXT();
-				}
 #include "machine/cpu/cpu_dispatch.inl"
 #undef DISPATCH_INTERNAL
+#undef DISPATCH_LABEL
 				}
 			}
+#undef DISPATCH_OP
 			goto dispatch_continue;
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+dispatch_record:
+			if constexpr (!Instrumented) {
+#if defined(BMSX_COMPUTED_DISPATCH)
+				instructionBudgetRemaining += cycles[op];
+#endif
+				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, pc, op, registerTop);
+			}
+			goto dispatch_op;
+
 dispatch_native_block: {
-				frame->nativeCallEntry = false;
-				PUBLISH_SCALAR_FRONTIER();
-				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, pc, 0, instructionBudgetRemaining + nativeFirstDispatchCycles);
-					nativeState.witness = {};)
-				nativeState.enterFrame(*frame, instructionBudgetRemaining + nativeFirstDispatchCycles);
+				publishScalarFrontier(*frame, previousPc, pc, registerTop, publishedTop);
+				scalarFrame = nullptr;
+				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, pc, 0, instructionBudgetRemaining); nativeState.witness = {};)
+				nativeState.enterFrame(*frame, instructionBudgetRemaining);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 				const int nativeStartBudget = nativeState.state.remainingCycles;
 #endif
-				if (const auto* busExit = nativeBlock->execute(nativeState))
-					dispatchNativeExit(&nativeState, busExit);
+				if (const auto* busExit = nativeBlock->execute(nativeState)) dispatchNativeExit(&nativeState, busExit);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-				// Helpers publish the authoritative CPU grant before returning or
-				// reporting an error; the native state's copy can then be stale.
 				m_diagnosticExecutionProfile.nativeOriginCycles += static_cast<i64>(nativeStartBudget) - instructionBudgetRemaining;
 				const auto& counts = nativeState.state.diagnosticOpcodes;
 				auto& total = m_diagnosticExecutionProfile.nativeOpcodes;
@@ -2520,58 +2219,21 @@ dispatch_rebind_frame:
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
 				if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
-
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-				pc = frame->readControl(FrameField::Pc);
-				// A function record can supply a raw unaligned code address. Leave
-				// its address exception to the ordinary instruction-fetch boundary.
-				if ((pc & (INSTRUCTION_BYTES - 1u)) == 0u) {
-					pageAddress = pc & ~MAPPED_PAGE_BYTE_MASK;
-					decodedPage = &decodedPageForFrame(FRAME, pc);
-					if (decodedPage->nativeBlocks && m_nativeTrace.phase != NativeTraceRecording::Recording) {
-						nativeBlock = decodedPage->nativeBlocks->entry((pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES).get();
-						if (nativeBlock && std::endian::native == std::endian::little) {
-							nativeFirstDispatchCycles = 0;
-							goto dispatch_native_block;
-						}
-					}
-					// The receiving frame and its aligned fetch page are already
-					// bound, even when this entry has no native body.
-					publishedTop = registerTop = FRAME.readWindow(FrameField::Top);
-					goto dispatch_bound_page;
-				}
-#endif
 				goto dispatch_fetch;
 			}
 			goto dispatch_continue;
-
-dispatch_observe:
-			PUBLISH_SCALAR_FRONTIER();
-			canReuseFrame = false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			FRAME.compilationEntry = rewritten || nativeBlockEndsBlock(decoded->op, decoded->b);
-#endif
-			// Observation precedes the original instruction's charge.
-			instructionBudgetRemaining += decoded->baseCycles;
-			m_instructionObserver.observe(m_instructionObserver.context, image->executionDomainId, pc, frame->registers);
-			RESUME_SCALAR_FRONTIER();
-			dispatchOp = decoded->op;
-			BMSX_TRACE_ONLY(traceScalarIssue();)
-			instructionBudgetRemaining -= decoded->baseCycles;
-			goto dispatch_instruction;
 
 dispatch_continue:
 #undef DISPATCH_BLOCKED
 #undef DISPATCH_REBIND_FRAME
 #undef DISPATCH_NEXT
 #undef DISPATCH_CONTINUE
-#undef DISPATCH_LABEL
 #undef DISPATCH_SKIP_NEXT
-#undef COMPARISON_FALLTHROUGH
 #undef SET_NEXT_PC
 #undef SET_REGISTER_FAST
 #undef EXTEND_TOP
 #undef REG
+#undef CODE
 #undef IMAGE
 #undef FRAME
 			continue;
@@ -2583,9 +2245,6 @@ dispatch_continue:
 			deliverLuaFault(LUA_FAULT_REASON_EXPLICIT_ERROR, error.value);
 		} catch (const LuaExecutionError& error) {
 			PUBLISH_SCALAR_FRONTIER();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			nativeState.replay.reset();
-#endif
 			deliverLuaFault(error.reason, m_luaFaultErrorValues[error.reason]);
 		} catch (...) {
 			PUBLISH_SCALAR_FRONTIER();
@@ -2596,7 +2255,7 @@ dispatch_continue:
 
 #undef RESUME_SCALAR_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
-#undef OBSERVE_SCALAR_ARITHMETIC
+#undef BMSX_COMPUTED_DISPATCH
 
 RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target, CpuRunKind kind) {
 	if (allocationParked()) {
@@ -2628,7 +2287,7 @@ RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBud
 	cpu.publishNativeCompilation();
 #endif
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
-	cpu.serviceNativeDemand();
+	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Ready) cpu.submitNativeRecording();
 #endif
 	return cpu.runLoop<false>(targetDepth, instructionBudget);
 }
@@ -2649,16 +2308,7 @@ void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 #endif
 	m_instructionObserver = std::move(binding);
 	// Predecessors may have fused across a newly observed PC.
-	for (auto& image : m_executionImagesByDomain) {
-		if (!image) continue;
-		for (const auto& entry : image->decodedPages.entries()) {
-			auto& page = entry->page;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			page.retireNativeBlocks();
-#endif
-			page.refreshState.fill(DECODED_REFRESH_DECODE);
-		}
-	}
+	for (auto& image : m_executionImagesByDomain) if (image) refreshAllCode(*image);
 }
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
@@ -2816,8 +2466,8 @@ void CPU::writeFrameExecution(
 ) {
 	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
-	if (!image.admitsFunctionPc(functionAddress, pc)
-		|| !readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId)))
+	if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId))
+		|| (pc & (INSTRUCTION_BYTES - 1u)) != 0u || pc - m_functionRecordLatch.entry.codeAddress >= m_functionRecordLatch.entry.codeByteCount)
 		throw BMSX_RUNTIME_ERROR("Frame execution must enter an instruction of its published function.");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// An editor/host redirection is not an edge taken by the guest.
@@ -2832,7 +2482,7 @@ void CPU::writeFrameExecution(
 	if (registerCount > static_cast<u32>(frame.stackCapacity())) {
 		ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
 	}
-	if ((functionRecord.flags & BLUA32_FUNCTION_STATIC) != 0u
+	if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
 		&& functionRecord.upvalueCount == 0u) {
 		frame.writeControl(FrameField::Closure, staticClosureForRecord(prototype));
 	} else {
@@ -2846,12 +2496,11 @@ void CPU::writeFrameExecution(
 	frame.executionImage = functionRecord.image;
 	frame.saveExecutionBank(executionDomainId);
 	if (&frame == m_activeThread->currentFrame) latchActiveExecutionImage(executionDomainId, frame.executionImage);
-	frame.decodedPage = nullptr;
+	frame.code = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	frame.nativeContinuationCells = {};
-	frame.nativeCallEntry = pc == prototype.entry.codeAddress;
+	frame.nativeContinuationCell = {};
 #endif
-	frame.compilationEntry = true;
+	frame.hotCallEntry = pc == prototype.entry.codeAddress;
 	frame.writeControl(FrameField::Pc, pc);
 }
 
@@ -2864,7 +2513,7 @@ u32 CPU::createClosure(CallFrame& frame) {
 	const u32 count = record.upvalueCount;
 	if (count == 0u) {
 		const auto prototype = decodePrototype(record);
-		return (record.flags & BLUA32_FUNCTION_STATIC) ? staticClosureForRecord(prototype) : allocateClosure(prototype, 0, false);
+		return (record.entry.flags & BLUA32_FUNCTION_STATIC) ? staticClosureForRecord(prototype) : allocateClosure(prototype, 0, false);
 	}
 	const bool latched = !record.romBacked;
 	if (count > maxClosureCaptures(latched))
@@ -2894,26 +2543,25 @@ CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
 	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	auto* image = executionImageForDomain(binding.domain());
 	const u32 prototype = m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-	if (binding.latched()) return {image, {prototype, ClosureRecord::readLatchedEntry(m_memory, closure)}};
-	const auto* rom = image->bindRomFunction(m_memory, prototype);
-	// No ROM driver: the sampled entry words are zero.
-	return {image, {prototype, rom ? rom->entry : FunctionEntry{}}};
+	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, closure))};
+	return {image, &romCode(*image, static_cast<u32>(image->romFunctions.versionIndex(prototype)))};
 }
 
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount,
 	CallResultPlacement result, u32 callSitePc) {
-	const auto [image, functionRecord] = resolveClosureActivation(closure);
+	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
 	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop();
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, functionRecord.entry);
+	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	auto* frame = m_activeThread->acquireFrame();
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	frame->executionImage = image;
+	frame->code = code;
 	frame->initializeControl({
-		functionRecord.functionAddress, functionRecord.entry.codeAddress, callSitePc,
+		code->functionAddress, code->firstPc, callSitePc,
 		frameBankWord(image->executionDomainId),
 		placement.varargBase, placement.varargCount, result, placement.top(),
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
@@ -2936,17 +2584,18 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 
 CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	CallResultPlacement result, u32 flags, std::optional<u32> callSitePc) {
-	const auto [image, functionRecord] = resolveClosureActivation(closure);
+	const auto [image, code] = resolveClosureActivation(closure);
 	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
 	const int argumentBase = m_activeThread->stackTop();
-	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), functionRecord.entry);
+	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure), (flags & FRAME_EXCEPTION) != 0u);
 	frame->executionImage = image;
+	frame->code = code;
 	frame->initializeControl({
-		functionRecord.functionAddress, functionRecord.entry.codeAddress, callSitePc.value_or(functionRecord.entry.codeAddress),
+		code->functionAddress, code->firstPc, callSitePc.value_or(code->firstPc),
 		frameBankWord(image->executionDomainId) | flags,
 		placement.varargBase, placement.varargCount, result, placement.top(),
 		closure, placement.stackBase, static_cast<int>(placement.capacity),

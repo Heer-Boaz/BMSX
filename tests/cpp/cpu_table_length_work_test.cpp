@@ -6,6 +6,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -23,16 +24,15 @@ constexpr std::array cases{Case{Kind::Empty,0}, Case{Kind::Ascending,64}, Case{K
 struct Program {
 	test::Blua32TestImage image;
 	std::array<u32,6> starts;
-	Program(bool wide) {
-		image.text.resize(MAPPED_PAGE_BYTE_SIZE); u32 word = 0;
-		const std::array ops{OpCode::KSMI,OpCode::MOV,OpCode::LEN,OpCode::SETI,OpCode::MOV};
-		const std::array a{9,6,6,10,8}, b{0,0,6,1,9}, c{37,0,0,6,0};
-		for (u32 i=0;i<ops.size();++i) {
-			starts[i]=word; if (wide) writeInstruction(image.text,word++,static_cast<u8>(OpCode::WIDE),0,0,0);
-			writeInstruction(image.text,word++,static_cast<u8>(ops[i]),a[i],b[i],c[i]);
-		}
-		starts[5]=word; writeInstruction(image.text,word,static_cast<u8>(OpCode::JMP),0,63,(-(word+1u))&63u,255);
-		image.functions={{.firstWord=0,.wordCount=word+1,.maxStack=12}};
+	Program() : starts{0, 1, 2, 3, 4, 5} {
+		image.text.resize(6 * INSTRUCTION_BYTES);
+		writeASD(image.text, 0, Bc::KSMI, 9, 37);
+		writeAD(image.text, 1, Bc::MOV, 6, 0);
+		writeAD(image.text, 2, Bc::LEN, 6, 6);
+		writeABC(image.text, 3, Bc::SETI, 10, 1, 6);
+		writeAD(image.text, 4, Bc::MOV, 8, 9);
+		writeAJ(image.text, 5, Bc::JMP, 0, -6);
+		image.functions = {{.firstWord=0,.wordCount=6,.maxStack=12}};
 	}
 };
 struct Machine {
@@ -76,7 +76,7 @@ void sameSnapshot(const CpuRuntimeState& a, const CpuRuntimeState& b) {
 		"full guest graph, and PC/fault state agree");
 }
 void arrayOnlyBorderUsesActualTags() {
-	Program program(false); Machine m(program, true);
+	Program program; Machine m(program, true);
 	auto table = m.cpu.createTable(2, 0);
 	table.setInteger(1, valueInteger(11)); table.setInteger(2, valueBool(false));
 	require(TableRecord::length(&table) == 2, "false occupies the full array border");
@@ -91,7 +91,7 @@ void arrayOnlyBorderUsesActualTags() {
 	auto empty = m.cpu.createTable(); require(TableRecord::length(&empty) == 0, "an empty array has zero length");
 }
 void lengthFollowsArrayAndHashBorders() {
-	Program program(false);
+	Program program;
 	for (const auto test:cases) {
 		Machine m(program,true); auto table=makeTable(m.cpu,test.kind); m.cpu.activeThread()->currentFrame->registers.set(0, valueTable(table.address()));
 		const auto before=m.cpu.captureRuntimeState(); const auto bytes=m.cpu.luaHeap().usedBytes();
@@ -111,15 +111,11 @@ void lengthFollowsArrayAndHashBorders() {
 	hash.setInteger(2,valueBool(false));require(TableRecord::length(&hash)==2,"second eligible hash write extends the sequence");
 }
 void everyGrant() {
-	for (bool wide:{false,true}) for (const auto test:cases) {
-		Program program(wide);Machine generated(program,false),scalar(program,true);
+	for (const auto test:cases) {
+		Program program;Machine generated(program,false),scalar(program,true);
 		for (auto* m:{&generated,&scalar}) {
 			auto r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueTable(makeTable(m->cpu,test.kind).address()));r.set(10, valueTable(m->cpu.createTable(1).address()));
 		}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		const auto* page=generated.cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(generated.rom.textAddress,0);
-		require(page&&page->nativeBlocks->entry((generated.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES),"real generated LEN region is published");
-#endif
 		const std::array charges{2,2,3,8,2,2};int total=0;for (int n:charges)total+=n;
 		for (auto* m : {&generated, &scalar}) {
 			const auto heap = m->cpu.luaHeap().usedBytes();
@@ -163,62 +159,24 @@ void everyGrant() {
 	}
 }
 void skippedLength() {
-	for (bool wide : {false, true}) {
-		Program program(false); program.image.text.assign(MAPPED_PAGE_BYTE_SIZE, 0);
-		writeInstruction(program.image.text, 0, static_cast<u8>(OpCode::EQ), 0, 1, 1);
-		u32 word = 1;
-		if (wide) writeInstruction(program.image.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(program.image.text, word++, static_cast<u8>(OpCode::LEN), 6, 0, 0);
-		writeInstruction(program.image.text, word++, static_cast<u8>(OpCode::KSMI), 8, 0, 37);
-		writeInstruction(program.image.text, word, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		program.image.functions = {{.firstWord=0, .wordCount=word+1, .maxStack=10}};
-		Machine generated(program, false), scalar(program, true);
-		for (auto* m : {&generated, &scalar}) {
-			auto r = m->cpu.activeThread()->currentFrame->registers;
-			r.set(0, valueTable(makeTable(m->cpu, Kind::Descending).address())); r.set(1, valueInteger(1)); r.set(6, valueInteger(91));
-		}
-		test::runFixedOffer(generated.cpu, scalar.cpu, 6);
-		require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.isHaltedUntilIrq()
-			&& generated.cpu.readFrameRegister(0, 6) == valueInteger(91)
-			&& generated.cpu.readFrameRegister(0, 8) == valueInteger(37), "skipped LEN is not charged and does not write its destination");
+	Program program;
+	program.image.text.assign(5 * INSTRUCTION_BYTES, 0);
+	writeABC(program.image.text, 0, Bc::NEVV, 0, 1, 1);
+	writeAD(program.image.text, 1, Bc::LEN, 6, 0);
+	writeASD(program.image.text, 2, Bc::KSMI, 8, 37);
+	writeAD(program.image.text, 3, Bc::HALT, 0, 0);
+	writeAJ(program.image.text, 4, Bc::JMP, 0, -2);
+	program.image.functions = {{.firstWord=0, .wordCount=5, .maxStack=10}};
+	Machine generated(program, false), scalar(program, true);
+	for (auto* m : {&generated, &scalar}) {
+		auto r = m->cpu.activeThread()->currentFrame->registers;
+		r.set(0, valueTable(makeTable(m->cpu, Kind::Descending).address())); r.set(1, valueInteger(1)); r.set(6, valueInteger(91));
 	}
+	test::runFixedOffer(generated.cpu, scalar.cpu, 6);
+	require(generated.cpu.instructionBudgetRemaining == 0 && generated.cpu.isHaltedUntilIrq()
+		&& generated.cpu.readFrameRegister(0, 6) == valueInteger(91)
+		&& generated.cpu.readFrameRegister(0, 8) == valueInteger(37), "skipped LEN is not charged and does not write its destination");
 }
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-void oneGateFrontier() {
-	Program program(false);Machine m(program,false);auto* frame=m.cpu.activeThread()->currentFrame;auto r=frame->registers;
-	auto source=makeTable(m.cpu,Kind::Descending);
-	r.set(0, valueTable(source.address()));r.set(10, valueTable(m.cpu.createTable(1).address()));
-	const auto* page=frame->executionImage->nativeCodeLookup->find(m.rom.textAddress,0);
-	const auto& block=page->nativeBlocks->entry((m.rom.textAddress&MAPPED_PAGE_BYTE_MASK)/INSTRUCTION_BYTES);
-	const int prefixCharge=BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]+BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::LEN)];
-	const int suffixCharge=BASE_CYCLES[static_cast<u8>(OpCode::SETI)]+BASE_CYCLES[static_cast<u8>(OpCode::MOV)]+BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	for (const int grant:{1,5,prefixCharge,prefixCharge+1,prefixCharge+suffixCharge}) {
-		r.set(6,valueInteger(91));r.set(8,valueNil());r.set(9,valueNil());
-		asTable(r.get(10),m.cpu.gcHeap()).setInteger(1,valueInteger(-1));
-		NativeBlockRunState state{};
-		state.constants = frame->executionImage->constPool;
-		state.frame = frame; state.heap = &m.cpu.gcHeap(); state.remainingCycles = grant; state.registerTop = static_cast<bmsx::i32>(frame->readControl(bmsx::FrameField::Top));
-		const auto* exit=block->run(r,state);
-		// LEN remains a semantic checkpoint. Its successful helper can stay
-		// native, but only positive remaining credit starts the store group.
-		const bool continued=grant>prefixCharge;
-		const auto completed=continued?5:2;
-		require(exit->exit==NativeBlockExit::Continue
-			&&exit->nextPc==m.rom.textAddress+(continued?0:program.starts[3])*INSTRUCTION_BYTES
-			&&exit->currentPc==m.rom.textAddress+program.starts[completed]*INSTRUCTION_BYTES
-			&&exit->lastPc==exit->currentPc
-			&&state.remainingCycles==grant-prefixCharge-(continued?suffixCharge:0),
-			"one native gate preserves the LEN checkpoint and charges each admitted group in full");
-		require(r.get(6)==valueInteger(4096)&&r.get(9)==valueInteger(37)
-			&&asTable(r.get(10),m.cpu.gcHeap()).getInteger(1)==valueInteger(continued?4096:-1)
-			&&r.get(8)==(continued?valueInteger(37):valueNil()),
-			"the aliased Integer length survives its helper while suffix effects require a positive next-group offer");
-	}
-}
-#endif
 } // namespace
 int main(){try {arrayOnlyBorderUsesActualTags();lengthFollowsArrayAndHashBorders();everyGrant();skippedLength();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	oneGateFrontier();
-#endif
 }catch (const std::exception& e){std::cerr<<e.what()<<'\n';return 1;}return 0;}

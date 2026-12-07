@@ -25,6 +25,7 @@ struct Blua32TestFunction {
 	bool isVararg = false;
 	bool staticClosure = true;
 	std::vector<Blua32UpvalueRecord> upvalues{};
+	std::optional<std::vector<Blua32EncodedConstant>> constants{};
 };
 
 struct Blua32TestClosureRelocation {
@@ -43,7 +44,6 @@ struct Blua32TestImage {
 	u32 startupFunctionIndex = 0;
 	u32 irqFunctionIndex = 0;
 	u32 exceptionFunctionIndex = 0;
-	bool mappedCode = true;
 	u32 textAlignment = INSTRUCTION_BYTES;
 };
 

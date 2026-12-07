@@ -4,7 +4,9 @@
 #include "spec/blua32/image_format.h"
 #include "spec/bmsx/rom_header.h"
 
+#include <algorithm>
 #include <bit>
+#include <numeric>
 #include <utility>
 
 namespace bmsx {
@@ -193,6 +195,12 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 		);
 		function.numParams = readLE32(record + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
 		function.maxStack = readLE32(record + BLUA32_FUNCTION_MAX_STACK_OFFSET);
+		function.constantBase = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
+		function.constantCount = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
+		if (function.constantBase > header.constantCount
+			|| function.constantCount > header.constantCount - function.constantBase) {
+			throw BMSX_RUNTIME_ERROR("BLua32 function constant range is invalid.");
+		}
 		const u32 flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
 		function.isVararg = (flags & BLUA32_FUNCTION_VARARG) != 0u;
 		function.staticClosure = (flags & BLUA32_FUNCTION_STATIC) != 0u;
@@ -224,6 +232,14 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 		}
 		image.functions.push_back(std::move(function));
 	}
+
+	image.functionsByCodeAddress.resize(header.functionCount);
+	std::iota(image.functionsByCodeAddress.begin(), image.functionsByCodeAddress.end(), 0u);
+	std::sort(image.functionsByCodeAddress.begin(), image.functionsByCodeAddress.end(),
+		[&](u32 left, u32 right) {
+			const auto a = image.functions[left].codeAddress, b = image.functions[right].codeAddress;
+			return a < b || (a == b && left < right);
+		});
 
 	const u32 constantTableOffset = header.constantTableAddress - imageAddress;
 	image.constants.reserve(header.constantCount);

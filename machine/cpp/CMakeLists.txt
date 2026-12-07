@@ -248,6 +248,12 @@ add_library(bmsx_binary_codec STATIC
 
 add_library(bmsx_number_format STATIC common/number_format.cpp)
 
+add_library(bmsx_blua32_spec STATIC
+	spec/blua32/opcode.cpp
+	spec/blua32/bytecode.cpp
+	spec/blua32/instruction_format.cpp
+)
+
 add_library(bmsx_rom_image STATIC
 	rompack/format.cpp
 	rompack/image.cpp
@@ -256,7 +262,7 @@ add_library(bmsx_rom_image STATIC
 
 target_link_libraries(bmsx_rom_image PUBLIC bmsx_binary_codec)
 
-foreach(target bmsx_binary_codec bmsx_number_format bmsx_rom_image)
+foreach(target bmsx_binary_codec bmsx_number_format bmsx_blua32_spec bmsx_rom_image)
 	set_target_properties(${target} PROPERTIES
 		POSITION_INDEPENDENT_CODE ON
 	)
@@ -299,7 +305,6 @@ add_library(bmsx_core STATIC
 	machine/cpu/cpu_close.cpp
 	machine/cpu/cpu_table.cpp
 	machine/cpu/cpu_builtins_leaf.cpp
-	machine/cpu/cpu_decode.cpp
 	machine/cpu/thread.cpp
 	machine/cpu/thread_record.cpp
 	machine/cpu/call_state.cpp
@@ -315,8 +320,6 @@ add_library(bmsx_core STATIC
 	machine/cpu/value.cpp
 	machine/execution_address_space.cpp
 	spec/blua32/pow.cpp
-	spec/blua32/opcode.cpp
-	spec/blua32/instruction_format.cpp
 	machine/devices/cartridge/card.cpp
 	machine/devices/cartridge/controller.cpp
 	machine/devices/cartridge/mailbox.cpp
@@ -384,7 +387,7 @@ target_include_directories(bmsx_core PUBLIC
 )
 
 target_include_directories(bmsx_core SYSTEM PRIVATE ../../third_party/fast_float/include)
-target_link_libraries(bmsx_core PUBLIC bmsx_binary_codec bmsx_number_format)
+target_link_libraries(bmsx_core PUBLIC bmsx_binary_codec bmsx_number_format bmsx_blua32_spec)
 
 if(BMSX_DIAGNOSTIC_GEO)
 	if(NOT CMAKE_SYSTEM_NAME STREQUAL "Linux")
@@ -651,7 +654,7 @@ if(BMSX_BUILD_LIBRETRO OR BMSX_BUILD_TESTS)
 		POSITION_INDEPENDENT_CODE ON
 	)
 
-	target_link_libraries(bmsx_blua32_tooling PUBLIC bmsx_rom_tooling bmsx_number_format)
+	target_link_libraries(bmsx_blua32_tooling PUBLIC bmsx_rom_tooling bmsx_number_format bmsx_blua32_spec)
 endif()
 
 # ======================================================================# Libretro core (shared library)
@@ -1229,7 +1232,6 @@ if(BMSX_BUILD_TESTS)
 	add_executable(bmsx_blua32_media_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/blua32_media_test.cpp
 		${BMSX_TEST_ROM_OBJECTS}
-		spec/blua32/instruction_format.cpp
 	)
 	target_link_libraries(bmsx_blua32_media_tests PRIVATE bmsx_blua32_tooling)
 	add_test(NAME bmsx_blua32_media_tests COMMAND bmsx_blua32_media_tests)

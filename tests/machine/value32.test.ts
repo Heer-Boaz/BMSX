@@ -3,13 +3,12 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import * as v from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { formatFloatBits, formatInteger } from '../../machine/ts/common/number_format';
 import { numberToF32Bits } from '../../machine/ts/common/float32';
 import { scanNumeral } from '../../machine/ts/machine/cpu/numeral';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function words(): number[] {
 	const result = [0, 0x80000000, 1, 0x7fffff, 0x800000, 0x3f800000, 0x40000000,
 		0x4b800000, 0x4b800001, 0x7f7fffff, 0xff7fffff, 0x7f800000, 0xff800000, 0x7fa12345, 0xffc00000];
@@ -45,9 +44,10 @@ test('overlapping values and nested frame windows retain live numeric bits after
 	borrowed.rebind(slots, 1, 5); assert.equal(borrowed.get(0), v.valueFloatBits(0xffa12345));
 	borrowed.copyWithin(1, 0, 3); assert.equal(slots.get(2), v.valueFloatBits(0xffa12345));
 	slots.resizeCapacity(29); assert.ok(v.isNil(slots.get(28)));
-	const text = new Uint8Array(4);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] }));
+	const text = new Uint8Array(8);
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2 }] }));
 	const thread = cpu.rootThread, first = thread.currentFrame!;
 	first.growRegisterWindow(8);
 	first.registers.setFloatBits(3, 0xffc00000); thread.resizeStack(64);

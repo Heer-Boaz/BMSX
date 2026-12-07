@@ -52,8 +52,8 @@ template<class Ready> void waitForNativePublication(CPU& cpu, Ready ready) {
 		std::this_thread::yield();
 	}
 }
-inline void waitForNativeEntry(CPU& cpu, const DecodedInstructionPage& page, u32 word) {
-	waitForNativePublication(cpu, [&] { return page.nativeBlocks && page.nativeBlocks->entry(word); });
+inline void waitForNativeEntry(CPU& cpu, const PreparedCode& code, u32 pc) {
+	waitForNativePublication(cpu, [&] { return code.compiledEntry(pc); });
 }
 
 #endif

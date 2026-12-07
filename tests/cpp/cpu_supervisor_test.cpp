@@ -1,7 +1,6 @@
 #include "spec/bmsx/io.h"
 #include "spec/blua32/cop0.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
@@ -15,6 +14,7 @@
 #include "machine/scheduler/device.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <cstddef>
@@ -63,22 +63,22 @@ auto makeSupervisorSystemImage(
 	image.systemGlobalNames = std::move(systemGlobalNames);
 	std::span<bmsx::u8> code(image.text);
 
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::MFC0), 0, bmsx::COP0_CAUSE, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::MFC0), 0, bmsx::COP0_STATUS, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EPC, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::K1), 1, 0, 0);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::K1), 2, 0, 0);
-	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::K1), 3, 0, 0);
-	bmsx::writeInstruction(code, 10, static_cast<bmsx::u8>(bmsx::OpCode::K1), 4, 0, 0);
-	bmsx::writeInstruction(code, 11, static_cast<bmsx::u8>(bmsx::OpCode::K1), 5, 0, 0);
-	bmsx::writeInstruction(code, 12, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS), 1, 0, 5);
-	bmsx::writeInstruction(code, 13, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(code, 14, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 1);
-	bmsx::writeInstruction(code, 15, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EXEC, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::RFE, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::MFC0, 0, bmsx::COP0_CAUSE);
+	bmsx::writeAD(code, 2, bmsx::Bc::RFE, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::MFC0, 0, bmsx::COP0_STATUS);
+	bmsx::writeAD(code, 4, bmsx::Bc::MTC0, 0, bmsx::COP0_EPC);
+	bmsx::writeAD(code, 5, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 6, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 7, bmsx::Bc::KSMI, 1, 1);
+	bmsx::writeAD(code, 8, bmsx::Bc::KSMI, 2, 1);
+	bmsx::writeAD(code, 9, bmsx::Bc::KSMI, 3, 1);
+	bmsx::writeAD(code, 10, bmsx::Bc::KSMI, 4, 1);
+	bmsx::writeAD(code, 11, bmsx::Bc::KSMI, 5, 1);
+	bmsx::writeABC(code, 12, bmsx::Bc::STWORDS, 1, 0, 5);
+	bmsx::writeAD(code, 13, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 14, bmsx::Bc::LOADK, 0, 1);
+	bmsx::writeAD(code, 15, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
 
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 1u},
@@ -100,18 +100,18 @@ auto makeSupervisorCartImage() -> bmsx::test::Blua32TestImage {
 		static_cast<bmsx::i32>(UNMAPPED_ADDRESS),
 	};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::MFC0), 0, bmsx::COP0_STATUS, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::K1), 1, 0, 0);
-	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::Word));
-	bmsx::writeInstruction(code, 10, static_cast<bmsx::u8>(bmsx::OpCode::RET), 1, 2, 0);
-	bmsx::writeInstruction(code, 11, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::HALT, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 2);
+	bmsx::writeAD(code, 3, bmsx::Bc::RFE, 0, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::MFC0, 0, bmsx::COP0_STATUS);
+	bmsx::writeAD(code, 5, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 6, bmsx::Bc::RET, 0, 2);
+	bmsx::writeAD(code, 7, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 8, bmsx::Bc::KSMI, 1, 1);
+	bmsx::writeABC(code, 9, bmsx::Bc::LDW, 1, 0, 0);
+	bmsx::writeAD(code, 10, bmsx::Bc::RET, 1, 2);
+	bmsx::writeAD(code, 11, bmsx::Bc::RET, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 3u},
 		{.firstWord = 3u, .wordCount = 1u},
@@ -129,16 +129,16 @@ auto makeDecodedPairSystemImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(bmsx::MAPPED_PAGE_BYTE_SIZE);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::K1), 1, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::SHL), 2, 0, 1);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::BXOR), 3, 2, 1);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::ADD), 4, 3, 1);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::SHL), 5, 4, 1);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::SHR), 6, 5, 1);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::BXOR), 7, 6, 1);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 1, bmsx::Bc::KSMI, 1, 1);
+	bmsx::writeABC(code, 2, bmsx::Bc::SHLVV, 2, 0, 1);
+	bmsx::writeABC(code, 3, bmsx::Bc::BXORVV, 3, 2, 1);
+	bmsx::writeABC(code, 4, bmsx::Bc::ADDVV, 4, 3, 1);
+	bmsx::writeABC(code, 5, bmsx::Bc::SHLVV, 5, 4, 1);
+	bmsx::writeABC(code, 6, bmsx::Bc::SHRVV, 6, 5, 1);
+	bmsx::writeABC(code, 7, bmsx::Bc::BXORVV, 7, 6, 1);
+	bmsx::writeAD(code, 8, bmsx::Bc::HALT, 0, 0);
+	bmsx::writeAD(code, 9, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 9u, .maxStack = 8u},
 		{.firstWord = 9u, .wordCount = 1u},
@@ -154,18 +154,11 @@ auto makeCartridgeSelectionSwitchImage(bmsx::OpCode result) -> bmsx::test::Blua3
 	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 	image.constants = {static_cast<bmsx::i32>(bmsx::IO_CART_SELECT)};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::K0), 1, 0, 0);
-	bmsx::writeInstruction(
-		code,
-		2,
-		static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D),
-		1,
-		0,
-		static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE)
-	);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KSMI, 1, 0);
+	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
 	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(result), 0, 0, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0u, .wordCount = 5u, .maxStack = 2u}};
 	return image;
 }
@@ -362,7 +355,7 @@ void testBranchesFetchAdjacentMappedInstructions() {
 		image.text.resize((branchWord + 2u) * bmsx::INSTRUCTION_BYTES);
 		std::span<bmsx::u8> code(image.text);
 		if (testCase.initializeTrue) {
-			bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 0, 1, 0);
+			bmsx::writeAD(code, 0, bmsx::Bc::KBOOL, 0, 1);
 		}
 		bmsx::writeInstruction(
 			code,
@@ -372,14 +365,7 @@ void testBranchesFetchAdjacentMappedInstructions() {
 			0,
 			0
 		);
-		bmsx::writeInstruction(
-			code,
-			static_cast<int>(branchWord + 1u),
-			static_cast<bmsx::u8>(bmsx::OpCode::RET),
-			0,
-			0,
-			0
-		);
+		bmsx::writeAD(code, static_cast<int>(branchWord + 1u), bmsx::Bc::RET, 0, 0);
 		image.functions = {
 			{.firstWord = 0u, .wordCount = branchWord + 1u},
 			{.firstWord = branchWord + 1u, .wordCount = 1u},
@@ -402,15 +388,15 @@ void testStringOrderingMatchesUtf8CodepointOrder() {
 		std::string("\xee\x80\x80"),
 	};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 2, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 0, 1);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 2, 1, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 3, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::LT), 1, 1, 0);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::KBOOL), 3, 1, 0);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::RET), 2, 3, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeAD(code, 2, bmsx::Bc::KBOOL, 2, 0);
+	bmsx::writeABC(code, 3, bmsx::Bc::LTVV, 0, 0, 1);
+	bmsx::writeAD(code, 4, bmsx::Bc::KBOOL, 2, 1);
+	bmsx::writeAD(code, 5, bmsx::Bc::KBOOL, 3, 0);
+	bmsx::writeABC(code, 6, bmsx::Bc::LTVV, 0, 1, 0);
+	bmsx::writeAD(code, 7, bmsx::Bc::KBOOL, 3, 1);
+	bmsx::writeAD(code, 8, bmsx::Bc::RET, 2, 3);
 	image.functions = {{.firstWord = 0u, .wordCount = 9u, .maxStack = 4u}};
 	CpuTestMachine machine(std::move(image));
 
@@ -426,8 +412,8 @@ void testMappedFetchCrossesFunctionRecordMetadata() {
 	image.text.resize(3u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 2);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 1u, .maxStack = 1u},
 		{.firstWord = 1u, .wordCount = 2u, .maxStack = 1u},
@@ -459,14 +445,7 @@ void testUnmappedClosureRecordHardHalts() {
 		0,
 		0
 	);
-	bmsx::writeInstruction(
-		std::span<bmsx::u8>(image.text),
-		1,
-		static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE),
-		0,
-		0,
-		0
-	);
+	bmsx::writeAD(std::span<bmsx::u8>(image.text), 1, bmsx::Bc::CLOSURE, 0, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 2u}};
 	image.closureRelocations = {{.wordIndex = 1u, .functionAddress = UNMAPPED_ADDRESS}};
 	CpuTestMachine machine(std::move(image));
@@ -482,12 +461,12 @@ void testCrossImageCallStackPcsBelongToTheirFrames() {
 	system.text.resize(7u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> systemCode(system.text);
 	bmsx::writeInstruction(systemCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(0), 2);
-	bmsx::writeInstruction(systemCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 6, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EXEC, 0);
+	bmsx::writeAD(systemCode, 1, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeABC(systemCode, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 2);
+	bmsx::writeAD(systemCode, 3, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(systemCode, 4, bmsx::Bc::HALT, 0, 0);
+	bmsx::writeAD(systemCode, 5, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(systemCode, 6, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
 	system.functions = {
 		{.firstWord = 0u, .wordCount = 4u},
 		{.firstWord = 4u, .wordCount = 1u},
@@ -511,10 +490,10 @@ void testCrossImageCallStackPcsBelongToTheirFrames() {
 	cart.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> cartCode(cart.text);
 	bmsx::writeInstruction(cartCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(0), 2);
-	bmsx::writeInstruction(cartCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(cartCode, 1, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeABC(cartCode, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 2);
+	bmsx::writeAD(cartCode, 3, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(cartCode, 4, bmsx::Bc::RFE, 0, 0);
 	cart.functions = {
 		{.firstWord = 0u, .wordCount = 4u},
 		{.firstWord = 4u, .wordCount = 1u},
@@ -713,8 +692,8 @@ void testMappedRamFunctionExecution() {
 	systemImage.constants = {static_cast<bmsx::i32>(RAM_FUNCTION_ADDRESS)};
 	std::span<bmsx::u8> systemCode(systemImage.text);
 	bmsx::writeInstruction(systemCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 0);
+	bmsx::writeAD(systemCode, 1, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeAD(systemCode, 2, bmsx::Bc::LOADK, 1, 0);
 	bmsx::writeInstruction(
 		systemCode,
 		3,
@@ -723,11 +702,11 @@ void testMappedRamFunctionExecution() {
 		0,
 		bmsx::CLOSURE_ADDRESS_REGISTER_WIDE_C
 	);
-	bmsx::writeInstruction(systemCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 1);
-	bmsx::writeInstruction(systemCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 3, 0);
-	bmsx::writeInstruction(systemCode, 6, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 7, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
-	bmsx::writeInstruction(systemCode, 8, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(systemCode, 4, bmsx::Bc::CLOSURE, 1, 0);
+	bmsx::writeAD(systemCode, 5, bmsx::Bc::RET, 0, 3);
+	bmsx::writeAD(systemCode, 6, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(systemCode, 7, bmsx::Bc::RET, 0, 2);
+	bmsx::writeAD(systemCode, 8, bmsx::Bc::RFE, 0, 0);
 	systemImage.functions = {
 		{.firstWord = 0u, .wordCount = 6u, .maxStack = 2u},
 		{.firstWord = 6u, .wordCount = 2u},
@@ -760,15 +739,8 @@ void testMappedRamFunctionExecution() {
 		static_cast<bmsx::u8>(romFunctionOperand & 0x3fu),
 		static_cast<bmsx::u8>(romFunctionOperand >> bmsx::MAX_BX_BITS)
 	);
-	bmsx::writeInstruction(
-		ramCode,
-		2,
-		static_cast<bmsx::u8>(bmsx::OpCode::CALL),
-		0,
-		bmsx::encodeFixedValueCount(0),
-		2
-	);
-	bmsx::writeInstruction(ramCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
+	bmsx::writeABC(ramCode, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 2);
+	bmsx::writeAD(ramCode, 3, bmsx::Bc::RET, 0, 2);
 
 	memory.writeMappedU32LE(
 		RAM_FUNCTION_ADDRESS + bmsx::BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
@@ -824,8 +796,8 @@ void testMappedRamFunctionExecution() {
 	);
 
 	std::array<bmsx::u8, 2u * bmsx::INSTRUCTION_BYTES> replacement{};
-	bmsx::writeInstruction(replacement, 0, static_cast<bmsx::u8>(bmsx::OpCode::K0), 0, 0, 0);
-	bmsx::writeInstruction(replacement, 1, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
+	bmsx::writeAD(replacement, 0, bmsx::Bc::KSMI, 0, 0);
+	bmsx::writeAD(replacement, 1, bmsx::Bc::RET, 0, 2);
 	memory.writeBytes(RAM_CODE_ADDRESS, replacement.data(), replacement.size());
 
 	cpu.beginCompletionCall(closure);
@@ -967,20 +939,20 @@ void testUserIrqInSystemCalleeUsesCartVector(bool restore, bool nested, bool sel
 	bmsx::test::Blua32TestImage system;
 	system.text.resize((nested ? 10u : 6u) * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> systemCode(system.text);
-	bmsx::writeInstruction(systemCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 0, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(systemCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EXEC, 0);
-	bmsx::writeInstruction(systemCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(systemCode, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeABC(systemCode, 1, bmsx::Bc::LDU32, 0, 0, 0);
+	bmsx::writeAD(systemCode, 2, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
+	bmsx::writeAD(systemCode, 3, bmsx::Bc::RFE, 0, 0);
 	if (nested) {
 		bmsx::writeInstruction(systemCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-		bmsx::writeInstruction(systemCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-		bmsx::writeInstruction(systemCode, 6, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(0), 0);
-		bmsx::writeInstruction(systemCode, 7, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-		bmsx::writeInstruction(systemCode, 8, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-		bmsx::writeInstruction(systemCode, 9, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+		bmsx::writeAD(systemCode, 5, bmsx::Bc::CLOSURE, 0, 0);
+		bmsx::writeABC(systemCode, 6, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 0);
+		bmsx::writeAD(systemCode, 7, bmsx::Bc::RET, 0, 0);
+		bmsx::writeAD(systemCode, 8, bmsx::Bc::HALT, 0, 0);
+		bmsx::writeAD(systemCode, 9, bmsx::Bc::RET, 0, 0);
 	} else {
-		bmsx::writeInstruction(systemCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-		bmsx::writeInstruction(systemCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+		bmsx::writeAD(systemCode, 4, bmsx::Bc::HALT, 0, 0);
+		bmsx::writeAD(systemCode, 5, bmsx::Bc::RET, 0, 0);
 	}
 	system.functions = {
 		{.firstWord = 0u, .wordCount = 3u},
@@ -1007,11 +979,11 @@ void testUserIrqInSystemCalleeUsesCartVector(bool restore, bool nested, bool sel
 	cart.text.resize(6u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> cartCode(cart.text);
 	bmsx::writeInstruction(cartCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(0), 0);
-	bmsx::writeInstruction(cartCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::K0), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(cartCode, 1, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeABC(cartCode, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 0);
+	bmsx::writeAD(cartCode, 3, bmsx::Bc::KSMI, 0, 0);
+	bmsx::writeAD(cartCode, 4, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(cartCode, 5, bmsx::Bc::RFE, 0, 0);
 	cart.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 1u},
 		{.firstWord = 5u, .wordCount = 1u},
@@ -1049,12 +1021,12 @@ void testInstrumentedExecutionObservesCrossDomainCallAndReturn() {
 	bmsx::test::Blua32TestImage system;
 	system.text.resize(6u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> systemCode(system.text);
-	bmsx::writeInstruction(systemCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 0, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(systemCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::MTC0), 0, bmsx::COP0_EXEC, 0);
-	bmsx::writeInstruction(systemCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::K0), 0, 0, 0);
-	bmsx::writeInstruction(systemCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeAD(systemCode, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeABC(systemCode, 1, bmsx::Bc::LDU32, 0, 0, 0);
+	bmsx::writeAD(systemCode, 2, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
+	bmsx::writeAD(systemCode, 3, bmsx::Bc::RFE, 0, 0);
+	bmsx::writeAD(systemCode, 4, bmsx::Bc::KSMI, 0, 0);
+	bmsx::writeAD(systemCode, 5, bmsx::Bc::RET, 0, 0);
 	system.functions = {
 		{.firstWord = 0u, .wordCount = 3u},
 		{.firstWord = 3u, .wordCount = 1u},
@@ -1074,11 +1046,11 @@ void testInstrumentedExecutionObservesCrossDomainCallAndReturn() {
 	cart.text.resize(6u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> cartCode(cart.text);
 	bmsx::writeInstruction(cartCode, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 2, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 0, bmsx::encodeFixedValueCount(0), 0);
-	bmsx::writeInstruction(cartCode, 3, static_cast<bmsx::u8>(bmsx::OpCode::K0), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(cartCode, 5, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(cartCode, 1, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeABC(cartCode, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 0);
+	bmsx::writeAD(cartCode, 3, bmsx::Bc::KSMI, 0, 0);
+	bmsx::writeAD(cartCode, 4, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(cartCode, 5, bmsx::Bc::RFE, 0, 0);
 	cart.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 1u},
 		{.firstWord = 5u, .wordCount = 1u},
@@ -1236,16 +1208,16 @@ void testBoundClosureArguments() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(10u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
 	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::JMP), 1, 0, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 1, 2, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::GETUP), 1, 0, 0);
-	bmsx::writeInstruction(code, 6, static_cast<bmsx::u8>(bmsx::OpCode::ADD), 0, 0, 1);
-	bmsx::writeInstruction(code, 7, static_cast<bmsx::u8>(bmsx::OpCode::SETUP), 0, 0, 0);
-	bmsx::writeInstruction(code, 8, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
-	bmsx::writeInstruction(code, 9, static_cast<bmsx::u8>(bmsx::OpCode::RFE), 0, 0, 0);
+	bmsx::writeAD(code, 2, bmsx::Bc::CLOSURE, 1, 0);
+	bmsx::writeAJ(code, 3, bmsx::Bc::JMP, 1, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET, 1, 2);
+	bmsx::writeAD(code, 5, bmsx::Bc::GETUP, 1, 0);
+	bmsx::writeABC(code, 6, bmsx::Bc::ADDVV, 0, 0, 1);
+	bmsx::writeAD(code, 7, bmsx::Bc::SETUP, 0, 0);
+	bmsx::writeAD(code, 8, bmsx::Bc::RET, 0, 2);
+	bmsx::writeAD(code, 9, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 2u},
 		{.firstWord = 5u, .wordCount = 4u, .numParams = 1u, .maxStack = 2u, .staticClosure = false, .upvalues = {{true, 0u}}},
@@ -1377,10 +1349,10 @@ void testInstructionFetchExceptionsEnterTheSystemVector() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(4u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::K1), 1, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 1, bmsx::Bc::KSMI, 1, 1);
+	bmsx::writeAD(code, 2, bmsx::Bc::HALT, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::HALT, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 3u, .maxStack = 2u},
 		{.firstWord = 3u, .wordCount = 1u},
@@ -1434,14 +1406,7 @@ void testInstructionFetchExceptionsEnterTheSystemVector() {
 		const bmsx::u32 prefixPc = instructionPc + bmsx::INSTRUCTION_BYTES;
 		const bmsx::u32 bodyPc = prefixPc + bmsx::INSTRUCTION_BYTES;
 		std::array<bmsx::u8, 2u * bmsx::INSTRUCTION_BYTES> instructions{};
-		bmsx::writeInstruction(
-			std::span<bmsx::u8>(instructions),
-			0,
-			static_cast<bmsx::u8>(bmsx::OpCode::ADD),
-			0,
-			0,
-			1
-		);
+		bmsx::writeABC(std::span<bmsx::u8>(instructions), 0, bmsx::Bc::ADDVV, 0, 0, 1);
 		bmsx::writeInstruction(
 			std::span<bmsx::u8>(instructions),
 			1,
@@ -1478,7 +1443,7 @@ void testInstructionFetchExceptionsEnterTheSystemVector() {
 		const bmsx::u32 bodyPc = prefixPc + bmsx::INSTRUCTION_BYTES;
 		rom.resize(bodyPc + 3u);
 		auto tail = std::span<bmsx::u8>(rom).subspan(instructionPc);
-		bmsx::writeInstruction(tail, 0, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
+		bmsx::writeAD(tail, 0, bmsx::Bc::KSMI, 0, 1);
 		bmsx::writeInstruction(tail, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
 		auto full = rom;
 		full.resize((bodyPc | bmsx::MAPPED_PAGE_BYTE_MASK) + 1u);
@@ -1513,12 +1478,12 @@ void testMappedMemoryAlignmentContract() {
 		static_cast<bmsx::i32>(F64_ADDRESS),
 	};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U8));
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 1);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM), 2, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::F64LE));
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 1, 3, 0);
-	bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeABC(code, 1, bmsx::Bc::LDU8, 1, 0, 0);
+	bmsx::writeAD(code, 2, bmsx::Bc::LOADK, 0, 1);
+	bmsx::writeABC(code, 3, bmsx::Bc::LDF64, 2, 0, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET, 1, 3);
+	bmsx::writeAD(code, 5, bmsx::Bc::HALT, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 3u},
 		{.firstWord = 5u, .wordCount = 1u},
@@ -1560,20 +1525,13 @@ void testAddressErrorsPrecedeMappedMemoryBusCycles() {
 		image.text.resize(instructionCount * bmsx::INSTRUCTION_BYTES);
 		image.constants = {static_cast<bmsx::i32>(FAULT_ADDRESS)};
 		std::span<bmsx::u8> code(image.text);
-		bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::HALT), 0, 0, 0);
-		bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
+		bmsx::writeAD(code, 0, bmsx::Bc::HALT, 0, 0);
+		bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 0, 0);
 		for (bmsx::u32 value = 0; value < testCase.valueCount; ++value) {
-			bmsx::writeInstruction(
-				code,
-				static_cast<int>(2u + value),
-				static_cast<bmsx::u8>(bmsx::OpCode::K1),
-				static_cast<bmsx::u8>(1u + value),
-				0,
-				0
-			);
+			bmsx::writeAD(code, static_cast<int>(2u + value), bmsx::Bc::KSMI, static_cast<bmsx::u8>(1u + value), 1);
 		}
 		bmsx::writeInstruction(code, static_cast<int>(memoryInstruction), static_cast<bmsx::u8>(testCase.op), 1, 0, testCase.operandC);
-		bmsx::writeInstruction(code, static_cast<int>(memoryInstruction + 1u), static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+		bmsx::writeAD(code, static_cast<int>(memoryInstruction + 1u), bmsx::Bc::RET, 0, 0);
 		image.functions = {
 			{.firstWord = 0u, .wordCount = 1u},
 			{.firstWord = 1u, .wordCount = instructionCount - 1u, .maxStack = testCase.valueCount + 1u},
@@ -1606,7 +1564,7 @@ void testSparseInstructionObservation() {
 	for (const bool instrumented : {false, true}) {
 		auto image = makeDecodedPairSystemImage();
 		// JMP -9: repeat the same physical PCs so cached install/removal are exercised.
-		bmsx::writeInstruction(image.text, 8, static_cast<bmsx::u8>(bmsx::OpCode::JMP), 0, 63, 55, 255);
+		bmsx::writeAJ(image.text, 8, bmsx::Bc::JMP, 0, -9);
 		CpuTestMachine machine(image);
 		auto pc = machine.systemRom.textAddress + 3u * bmsx::INSTRUCTION_BYTES;
 		// Warm the predecessor's fused dispatch before installing observation.

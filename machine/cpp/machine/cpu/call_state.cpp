@@ -19,9 +19,7 @@ void CallFrame::addControlFlags(u32 flags) {
 }
 
 void CallFrame::initializeControl(const FrameEntryControl& entry) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	nativeCallEntry = true;
-#endif
+	hotCallEntry = true;
 	registers = thread->stack.subspan(entry.stackBase, entry.capacity);
 	entry.writeWords([this](FrameField field, u32 word) {
 		writeLE32(nativeControl + static_cast<u32>(field), word);

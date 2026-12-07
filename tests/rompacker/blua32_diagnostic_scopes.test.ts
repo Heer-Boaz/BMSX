@@ -112,7 +112,11 @@ for (const optLevel of [3] as const) test(`O${optLevel}: packed firmware scopes 
 				const expected = new Map<string, unknown>();
 				for (const scope of [scopes[1], scopes[0], scopes[2]]) {
 					assert.equal(scope.status, 'available');
-					if (scope.status === 'available') for (const { name, definition, ...binding } of scope.bindings) expected.set(name, binding);
+					if (scope.status === 'available') for (const { name, definition, ...binding } of scope.bindings) {
+						// Firmware names the slot or capture index, not its compiler-only capture flags.
+						const location = binding.kind === 'slot' ? binding.location : null;
+						expected.set(name, location === null ? binding : { ...binding, location: { inStack: location.inStack, index: location.index } });
+					}
 				}
 				assert.deepEqual(actual, expected, `${expectedName} at ${pc}, depth ${depth}`);
 				compared++;

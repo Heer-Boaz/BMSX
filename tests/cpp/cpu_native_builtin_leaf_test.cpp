@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
 #include "spec/blua32/memory_access_kind.h"
@@ -11,6 +10,7 @@
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/runtime/execution.h"
+#include "support/bytecode_writer.h"
 #endif
 #include <algorithm>
 #include <array>
@@ -25,14 +25,14 @@ constexpr u32 MARKER_ADDRESS = DYNAMIC_RAM_BASE + 0x4000u;
 
 test::Blua32TestRom image(int results, int args, bool wide = false) {
 	test::Blua32TestImage source; source.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 7, 12, 0);
+	writeAD(source.text, 0, Bc::MOV, 7, 12);
 	u32 word = 1;
 	if (wide) writeInstruction(source.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(source.text, word++, static_cast<u8>(OpCode::CALL), 0, args, results);
-	writeInstruction(source.text, word, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(source.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::STORE_MEM), 7, 11, static_cast<u8>(MemoryAccessKind::F32LE));
-	writeInstruction(source.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(source.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(source.text, word++, Bc::CALL, 0, args, results);
+	writeAD(source.text, word, Bc::HALT, 0, 0);
+	writeABC(source.text, DECODED_PAGE_WORDS, Bc::STF32, 7, 11, 0);
+	writeAD(source.text, DECODED_PAGE_WORDS + 1, Bc::HALT, 0, 0);
+	writeAD(source.text, 2 * DECODED_PAGE_WORDS, Bc::HALT, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=word+1, .maxStack=16},
 		{.firstWord=word, .wordCount=1, .maxStack=16},
 		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=16},

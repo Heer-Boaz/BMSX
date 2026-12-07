@@ -1,9 +1,8 @@
-import { publishedValue } from '../helpers/cpu_execution';
+import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bus_signals';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
@@ -11,13 +10,14 @@ import { test } from 'node:test';
 import { ValueTag, asClosure, isNil, valuesEqual, valueBool, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('copies between distinct windows of the same RAM in physical overlap order', () => {
 	const { cpu } = createTestSystemCpu(compileCoroutineTest('return true', 0));
 	cpu.rootThread.reserveFrame(8);
@@ -45,19 +45,18 @@ test('overlapping return values move before nil padding', () => {
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`fixed CALL reuses supplied slots and preserves only its lower caller prefix (${backend})`, () => {
-		const text = new Uint8Array(8 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 2, OpCode.CLOSURE, 4, 0, 0);
-		writeInstruction(text, 3, OpCode.LOADK, 5, 0, 0);
-		writeInstruction(text, 4, OpCode.CALL, 4, 2, 3);
-		writeInstruction(text, 5, OpCode.RET, 4, 3, 0);
-		writeInstruction(text, 6, OpCode.MOV, 2, 0, 0);
-		writeInstruction(text, 7, OpCode.RET, 0, 3, 0);
+		const text = new Uint8Array(7 * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc.KSMI, 0, 1);
+		writeAD(text, 1, Bc.CLOSURE, 4, 0);
+		writeAD(text, 2, Bc.LOADK, 5, 0);
+		writeABC(text, 3, Bc.CALL, 4, 2, 3);
+		writeAD(text, 4, Bc.RET, 4, 3);
+		writeAD(text, 5, Bc.MOV, 2, 0);
+		writeAD(text, 6, Bc.RET, 0, 3);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 6, maxStack: 128 },
-			{ firstWord: 6, wordCount: 2, numParams: 2, maxStack: 8 },
-		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
+			{ firstWord: 0, wordCount: 5, maxStack: 128 },
+			{ firstWord: 5, wordCount: 2, numParams: 2, maxStack: 8 },
+		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		const calleePc = image.image.functions[1].codeAddress;
 		cpu.setExecutionHook((_domain, pc) => pc === calleePc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -168,20 +167,20 @@ return count('#', empty()), count('#', implicit()), count('#', nilvalue())
 for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 31]) {
 	test(`open captures remain roots when open VARARG sets top to ${top} (${backend})`, () => {
 		const text = new Uint8Array(8 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.NEWT, 2, 0, 0);
-		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 2, OpCode.CLOSURE, 0, 0, 0);
-		writeInstruction(text, 3, OpCode.SETGL, 0, 0, 0);
-		writeInstruction(text, 4, OpCode.VARARG, top, 0, 0);
-		writeInstruction(text, 5, OpCode.RET, 0, 1, 0);
-		writeInstruction(text, 6, OpCode.GETUP, 0, 0, 0);
-		writeInstruction(text, 7, OpCode.RET, 0, 2, 0);
+		writeABC(text, 0, Bc.NEWT, 2, 0, 0);
+		writeAD(text, 1, Bc.CLOSURE, 0, 0);
+		writeAD(text, 2, Bc.SETGL, 0, 0);
+		writeAD(text, 3, Bc.VARARG, top, 0);
+		writeAJ(text, 4, Bc.JMP, 3, 0); // close the captured R2
+		writeAD(text, 5, Bc.RET, 0, 1);
+		writeAD(text, 6, Bc.GETUP, 0, 0);
+		writeAD(text, 7, Bc.RET, 0, 2);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 6, maxStack: 4, isVararg: true },
+			{ firstWord: 0, wordCount: 6, maxStack: Math.max(4, top + 1), isVararg: true },
 			{ firstWord: 6, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2, immutable: false }] },
-		], globalNames: ['read'], closureRelocations: [{ wordIndex: 2, functionIndex: 1 }] });
+		], globalNames: ['read'], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
-		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 5 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
 		assert.equal(cpu.rootThread.currentFrame!.top, top);
 		cpu.collectTrackedHeapBytes(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
@@ -198,16 +197,16 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 3
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
 test(`an active stack stays private to the physical record port (${backend})`, () => {
 	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.MOV, 1, 0, 0);
-	writeInstruction(text, 1, OpCode.KSMI, 2, 0, 37);
-	writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+	writeAD(text, 0, Bc.MOV, 1, 0);
+	writeASD(text, 1, Bc.KSMI, 2, 37);
+	writeAJ(text, 2, Bc.JMP, 0, -3);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 }] });
 	const { cpu, memory } = createTestSystemCpu(image, backend);
 	const fn = image.image.functions[0], thread = cpu.rootThread, regs = thread.currentFrame!.registers;
 	const cycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	regs.setInteger(0, 41); cpu.runUntilDepth(0, 512 * cycles);
 	if (backend === CpuExecutionBackend.JavaScript)
-		assert.ok(thread.currentFrame!.decodedPage!.compiledBlocks!.entries[(fn.codeAddress & MAPPED_PAGE_BYTE_MASK) >>> 2],
+		assert.ok(compiledEntryAt(thread.currentFrame!, fn.codeAddress),
 			'the private-stack regression exercises a warmed JavaScript entry');
 	const offset = thread.stackOffset(), slot = RAM_BASE + offset;
 	assert.ok(slot >= memory.ramBusEnd());

@@ -9,7 +9,8 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { integerConstant, parseNumberConstant } from '../../toolchain/ts/lua/number';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
@@ -98,8 +99,10 @@ for (const opt of [3] as const) test(`O${opt}: invalid constant operations remai
 	for (const expression of ['1//0', '1%0', '2.5&1', '1<<0x80000000.0']) {
 		const image = linkTestSystemBlua32(compile('return ' + expression, opt));
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.vectors.entryFunctionAddress); cpu.runUntilDepth(1, 1);
-		assert.equal(cpu.readLuaFaultReasonWord(), 10, expression);
+		cpu.setExecutionHook((_domain, pc) => pc === exceptionPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
+		const exceptionPc = image.image.functions.find(fn => fn.address === image.vectors.exceptionFunctionAddress)!.codeAddress;
+		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.ExecutionStopped);
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT, expression);
 	}
 });
 
@@ -117,7 +120,7 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 0x7ffffffc]]) }], { entrySource: source, programDomain: 'system', optLevel: opt });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
 	for (const address of [0x7ffffffc, 0x1000000, 0xffffffff]) {
-		applyBlua32LinkValues(linked, compiled.constValueRelocs, 'assets', new Map([['start', address]]));
+		applyBlua32LinkValues(linked, 'assets', new Map([['start', address]]));
 		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.runUntilDepth(0, 100000);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2)]);
@@ -151,7 +154,7 @@ test('a faulting closed link expression is rejected, never encoded as a replacem
 	const moduleSource = 'module<const>\nreturn {start=1}';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 1]]) }], { entrySource: source, programDomain: 'system', optLevel: 0 });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
-	assert.throws(() => applyBlua32LinkValues(linked, compiled.constValueRelocs, 'assets', new Map([['start', 0]])), /Invalid numeric operation/);
+	assert.throws(() => applyBlua32LinkValues(linked, 'assets', new Map([['start', 0]])), /Invalid numeric operation/);
 });
 
 test('constructor and assignment lists consume the adjusted Lua result tuple', () => {

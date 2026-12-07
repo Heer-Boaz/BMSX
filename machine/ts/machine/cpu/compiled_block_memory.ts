@@ -4,7 +4,7 @@ import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../spec
 import { OpCode } from '../../spec/blua32/opcode';
 import { MAPPED_PAGE_BYTE_SHIFT } from '../memory/mapped_page';
 import { ValueTag } from './value';
-import type { DecodedInstructionPage } from './execution_image';
+import type { DecodedCode } from './execution_image';
 import type { Memory } from '../memory/memory';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
@@ -12,9 +12,9 @@ const viewMethods = ['Uint32', 'Uint8', 'Uint16', 'Uint32', 'Uint32', 'Float64']
 const widths = [4, 1, 2, 4, 4, 8] as const;
 
 /** The entire counted span must be unwatched, cartridge-visible main RAM. */
-export function emitWordStores(page: DecodedInstructionPage, word: number, address: string, exit: string,
+export function emitWordStores(decoded: DecodedCode, word: number, address: string, exit: string,
 	numericFault: string, registers: JavaScriptRegisterCache): string {
-	const count = page.c[word], source = page.a[word];
+	const count = decoded.c[word], source = decoded.a[word];
 	if (count === 0) return `{const a=${address}; if((a&3)!==0) ${exit}}`;
 	return `{const a=${address},o=(a-${RAM_BASE})>>>0;
 if((a&3)!==0||o<${IO_SLOT_COUNT * IO_WORD_SIZE}||o+${count * 4}>h.memory.ramBusEnd()-${RAM_BASE}) ${exit}
@@ -31,11 +31,11 @@ function emitRomStorageRead(storage: string, read: string, width: number, exit: 
 }
 
 /** Backed RAM/ROM stay in generated code; bus-visible accesses exit before acting. */
-export function emitMemoryAccess(page: DecodedInstructionPage, word: number, address: string, exit: string,
+export function emitMemoryAccess(decoded: DecodedCode, word: number, address: string, exit: string,
 	numericFault: string, memory: Memory, registers: JavaScriptRegisterCache): string {
-	const load = page.ops[word] === OpCode.LOAD_MEM || page.ops[word] === OpCode.LOAD_MEM_D;
-	const kind = page.c[word] as MemoryAccessKind;
-	const width = widths[kind], a = page.a[word];
+	const load = decoded.ops[word] === OpCode.LOAD_MEM_D;
+	const kind = decoded.c[word] as MemoryAccessKind;
+	const width = widths[kind], a = decoded.a[word];
 	const endian = width === 1 ? '' : ',true';
 	const alignment = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[kind];
 	if (load) {

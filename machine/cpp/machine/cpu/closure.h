@@ -20,13 +20,14 @@ struct Blua32RomFunctionDirectory;
 // The entry portion of a function record. Activation does not consume the
 // upvalue descriptors used to construct and identify the closure.
 struct FunctionEntry {
-	u32 codeAddress, numParams, maxStack, flags;
+	u32 codeAddress, codeByteCount, numParams, maxStack, flags;
 
 	constexpr u32 registerCapacity() const { return std::max({1u, numParams, maxStack}); }
 
 	static FunctionEntry fromRom(const u8* bytes) {
 		return {
 			readLE32(bytes + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET),
+			readLE32(bytes + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_NUM_PARAMS_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_MAX_STACK_OFFSET),
 			readLE32(bytes + BLUA32_FUNCTION_FLAGS_OFFSET),
@@ -57,7 +58,7 @@ inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE = 8;
 inline constexpr u32 CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 inline constexpr u32 CLOSURE_PROTOTYPE_ADDRESS = 8;
 inline constexpr u32 CLOSURE_CAPTURE_WORDS = 12;
-inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE_BYTES = 6 * sizeof(u32);
+inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE_BYTES = 7 * sizeof(u32);
 inline constexpr u32 maxClosureCaptures(bool latched) {
 	return (MAIN_RAM_SIZE - CLOSURE_CAPTURE_WORDS - (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0u)) / sizeof(u32);
 }

@@ -4,7 +4,7 @@ import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
 import { TableHeader, TableLookupStatus } from './table';
-import type { DecodedInstructionPage } from './execution_image';
+import type { DecodedCode } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
 type TableOpCode = OpCode.GETT | OpCode.SETT | OpCode.GETI | OpCode.SETI | OpCode.GETFIELD | OpCode.SETFIELD | OpCode.SELF | OpCode.LEN;
@@ -19,17 +19,17 @@ export function compiledTableSupports(op: number): op is TableOpCode {
 		|| op === OpCode.GETFIELD || op === OpCode.SETFIELD || op === OpCode.SELF || op === OpCode.LEN;
 }
 
-export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage, word: number,
-	r: JavaScriptRegisterCache, exit: number, refs: CompiledTableReferences, code: string[]): void {
-	const a = page.a[word], b = page.b[word], c = page.c[word];
+export function emitTableOperation(op: TableOpCode, decoded: DecodedCode, word: number,
+	r: JavaScriptRegisterCache, exit: number, refs: CompiledTableReferences, out: string[]): void {
+	const a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 	if (op === OpCode.LEN) {
 		const tag = r.knownTag(b), operand = r.wordOperand(b);
-		if (tag === ValueTag.String) { code.push(r.writeInteger(a, `q.byteLength(${operand})`)); return; }
+		if (tag === ValueTag.String) { out.push(r.writeInteger(a, `q.byteLength(${operand})`)); return; }
 		const failure = r.exit(exit);
 		if (tag === ValueTag.Table) {
-			code.push(`{const A=${operand};if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`); return;
+			out.push(`{const A=${operand};if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`); return;
 		}
-		code.push(`{const l=${r.tagOperand(b)},A=${operand};let n;
+		out.push(`{const l=${r.tagOperand(b)},A=${operand};let n;
 			if(l===${ValueTag.Table}){if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}n=tb.length(A);}
 			else if(l===${ValueTag.String})n=q.byteLength(A);
 			else ${failure}
@@ -47,7 +47,7 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	const keyWord = (!field && !immediate) ? r.wordOperand(key) : '';
 	const self = op === OpCode.SELF ? r.copy(a + 1, b) : '';
 	const table = ValueTag.Table, nil = ValueTag.Nil;
-	if (load && same && prev.present && prev.stored === r.valueIdentity(prev.source)) { code.push(self + r.copy(a, prev.source)); return; }
+	if (load && same && prev.present && prev.stored === r.valueIdentity(prev.source)) { out.push(self + r.copy(a, prev.source)); return; }
 	const K = field ? `tv(${ValueTag.String},k[${key}])` : immediate ? `tv(${ValueTag.Integer},${key}>>>0)` : `ck(tv(${keyTag},${keyWord}))`;
 	const probe = field ? `tb.stringNode(O,k[${key}])`
 		: immediate ? `(${key-1}>>>0)<m.getUint32(A+${TableHeader.Array},true)?(m.getUint32(A+${TableHeader.ArrayStorage},true)&${RAM_RECORD_WORD_MASK})+(${key-1})*${VALUE_BYTES}:tb.valueSlot(O,K)` : 'tb.valueSlot(O,K)';
@@ -57,7 +57,7 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 		if (prev) prev.effect = undefined; // A non-forwarded load can observe the pending store.
 		// Strings use the same __index chain as the interpreter. Calls leave
 		// with the lookup result, while an own value or ordinary miss returns here.
-		code.push(`${self}{const BT=${baseTag},BW=${baseWord},K=${K};let O=BW,depth=0,VT,VW;
+		out.push(`${self}{const BT=${baseTag},BW=${baseWord},K=${K};let O=BW,depth=0,VT,VW;
 			H:{M:{${same ? '' : `if(BT!==${table}){${field ? `if(BT!==${ValueTag.String})break M;const root=h.stringIndexTable;if(vt(root)!==${table})break M;O=root>>>0;depth=1;` : 'break M;'}}`}
 			const A=O&${RAM_RECORD_WORD_MASK};${same ? '' : `const P=${probe};`}
 			if(${slot}){VT=m.getUint8(${slot}+${VALUE_TAG_OFFSET});if(VT!==${nil}){VW=m.getUint32(${slot},true);break H;}}
@@ -71,7 +71,7 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	const stored = r.valueIdentity(c);
 	if (same && prev.present && prev.stored === stored) return;
 	const overwritten = same && prev.present && prev.effect !== undefined;
-	if (overwritten) code[prev.effect!] = '';
+	if (overwritten) out[prev.effect!] = '';
 	const next: SlotDefinition = refs.definition = { receiver: owner, kind, key: name, slot: ref, source: c, stored, present };
 	const barrier = emitGcEdgeWrite('VT', tag, `if(m.getUint8(A+${GC_COLOR_OFFSET})===3)h.writeBlackTableValue(O,VT,VW);`);
 	const store = same && prev.present && !overwritten
@@ -82,10 +82,10 @@ export function emitTableOperation(op: TableOpCode, page: DecodedInstructionPage
 	const missing = `const M=m.getUint32(A+${TableHeader.Metatable},true);if(M&&m.getUint8((M&${RAM_RECORD_WORD_MASK})+${TableHeader.NewIndexAbsent})!==1) ${failure}
 		if(VT!==${nil}){if(!${ref}){${ref}=tb.newKey(O,K);if(!${ref}) ${failure}}else h.writeTableAssignment(O,VT,VW,K);}`;
 	const method = immediate || (same && prev.present && present) ? '' : `if(K===tb.newIndexKey)h.memory.wb(A+${TableHeader.NewIndexAbsent},+(VT===${nil}));`;
-	code.push(`${same ? '' : `let ${ref};if(${baseTag}!==${table}) ${failure}`}{const O=${baseWord},A=O&${RAM_RECORD_WORD_MASK},K=${K},VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};
+	out.push(`${same ? '' : `let ${ref};if(${baseTag}!==${table}) ${failure}`}{const O=${baseWord},A=O&${RAM_RECORD_WORD_MASK},K=${K},VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};
 		${!kind && !same ? `if(vt(K)===${nil}||nan(K)) ${failure}` : ''}${same ? '' : `${ref}=${probe};`}
 		${same && prev.present ? barrier : `if(!${ref}||m.getUint8(${ref}+${VALUE_TAG_OFFSET})===${nil}){${missing}}else{${barrier}}`}`);
 	// A later store may replace this effect, never its NEWREF or guards.
-	next.effect = code.length;
-	code.push((same && prev.present ? store : `if(${ref}){${store}}`), method + '}');
+	next.effect = out.length;
+	out.push((same && prev.present ? store : `if(${ref}){${store}}`), method + '}');
 }

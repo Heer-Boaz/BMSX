@@ -47,7 +47,7 @@ int main() {
 		}
 	}
 
-	const bmsx::u32 instructionWord = bmsx::packInstructionWord(0x3fu, 0x3fu, 0x3fu, 0x3fu, 0xffu);
+	const bmsx::u32 instructionWord = bmsx::instructionABC(0xffu, 0xffu, 0xffu, 0xffu);
 	if (instructionWord != 0xffffffffu) {
 		throw std::runtime_error("BLua32 instruction fields did not pack to one raw word");
 	}

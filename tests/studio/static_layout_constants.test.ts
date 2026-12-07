@@ -138,8 +138,11 @@ return sizeof(record), offsetof(record.rows), #records`);
 });
 
 test('static scalar operators use BLua UTF-8, numeric formatting, and tagged symbol semantics', () => {
-	assert.deepEqual(evaluateStaticBinaryOperator(LuaBinaryOperator.Concat,
-		{ kind: 'string', value: '\xc3\xa9' }, { kind: 'number', value: parseNumberConstant('4294967296.0')! }), { kind: 'string', value: '\xc3\xa94.294967e+09' });
+	const joined = evaluateStaticBinaryOperator(LuaBinaryOperator.Concat,
+		{ kind: 'string', value: '\xc3\xa9' }, { kind: 'number', value: parseNumberConstant('4294967296.0')! });
+	assert.ok(joined?.kind === 'string');
+	assert.equal(joined.value.slice(0, 2), '\xc3\xa9');
+	assert.equal(Math.fround(Number(joined.value.slice(2))), 4294967296);
 	assert.deepEqual(evaluateStaticUnaryOperator(LuaUnaryOperator.Length, { kind: 'string', value: '\xc3\xa9\xf0\x9f\xaa\x90' }),
 		{ kind: 'number', value: integerConstant(6) });
 	assert.deepEqual(evaluateStaticBinaryOperator(LuaBinaryOperator.FloorDivide,

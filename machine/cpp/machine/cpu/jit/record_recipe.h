@@ -17,7 +17,7 @@ struct NativeRecordTemplate {
 };
 
 struct NativeRecordPlan : NativeRecordTemplate {
-	std::array<i16, TABLE_RECORD_FIELDS_MAX> operands{};
+	std::array<i32, TABLE_RECORD_FIELDS_MAX> operands{};
 	u32 requiredSlots = 0;
 	u32 nextPc = 0;
 	u32 lastInstructionPc = 0;

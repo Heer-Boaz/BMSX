@@ -2,6 +2,7 @@
 #include "machine/cpu/value_arithmetic.h"
 #include "support/number32_cpu_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -16,17 +17,15 @@ void require(bool condition, const char* message) {
 }
 
 test::Blua32TestImage chunk(
-	std::span<const std::array<int, 4>> instructions, std::vector<Blua32EncodedConstant> constants = {}) {
+	std::span<const u32> instructions, std::vector<Blua32EncodedConstant> constants = {}) {
 	test::Blua32TestImage image;
-	image.text.resize((instructions.size() + 1) * INSTRUCTION_BYTES);
-	for (size_t i = 0; i < instructions.size(); ++i) {
-		const auto& item = instructions[i];
-		writeInstruction(image.text, i, item[0], item[1], item[2], item[3]);
-	}
-	writeInstruction(image.text, instructions.size(), static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.text.resize((instructions.size() + 2) * INSTRUCTION_BYTES);
+	for (size_t i = 0; i < instructions.size(); ++i) writeInstructionWord(image.text, i, instructions[i]);
+	writeAD(image.text, instructions.size(), Bc::HALT, 0, 0);
+	writeAJ(image.text, instructions.size() + 1, Bc::JMP, 0, -2);
 	image.functions = {
 		{.firstWord = 0, .wordCount = static_cast<u32>(instructions.size()), .numParams = 8, .maxStack = 24},
-		{.firstWord = static_cast<u32>(instructions.size()), .wordCount = 1, .maxStack = 8}};
+		{.firstWord = static_cast<u32>(instructions.size()), .wordCount = 2, .maxStack = 8, .constants = std::vector<Blua32EncodedConstant>{}}};
 	image.exceptionFunctionIndex = 1;
 	image.constants = std::move(constants);
 	image.globalNames = {"saved"};
@@ -67,9 +66,9 @@ void requireNative(CPU& cpu,u64 expectedReturns=1) {
 #endif
 }
 void indexedConstants() {
-	constexpr std::array program{std::array<int, 4>{static_cast<int>(OpCode::K1), 7, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::LOADKR), 2, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 2, 0}};
+	constexpr std::array program{instructionAD(u32(Bc::KSMI), 7, 1),
+		instructionAD(u32(Bc::LOADKR), 2, 0),
+		instructionAD(u32(Bc::RET), 2, 2)};
 	for (Value index : {valueInteger(0), valueInteger(1), valueFloat(-0.0f), valueFloat(1.875f), valueInteger(-1),
 			 valueInteger(2), valueFloatBits(0x7fa12345), valueFloatBits(0x7f800000), valueBool(true)})
 		for (int grant : {1, 2, 3, 4, 5, 6, 32}) {
@@ -95,7 +94,7 @@ void indexedConstants() {
 				require(native.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT &&
 							native.cpu.readFrameRegister(0, 2) == valueInteger(917),
 					"invalid constant indices do not publish a destination");
-				require(consumed == BASE_CYCLES[static_cast<u8>(OpCode::K1)]
+				require(consumed == BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]
 					+ BASE_CYCLES[static_cast<u8>(OpCode::LOADKR)] + BASE_CYCLES[static_cast<u8>(OpCode::HALT)],
 					"a failed indexed constant load pays its prefix and fault-handler HALT once");
 			}
@@ -105,9 +104,9 @@ void methodReceivers() {
 	for (int source : {0, 2, 3, 6})
 		for (int kind = 0; kind < 4; ++kind)
 			for (int grant : {1, 2, 3, 4, 5, 6, 7, 8, 32}) {
-				const std::array program{std::array<int, 4>{static_cast<int>(OpCode::K1), 7, 0, 0},
-					std::array<int, 4>{static_cast<int>(OpCode::SELF), 2, source, 0},
-					std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 3, 0}};
+				const std::array program{instructionAD(u32(Bc::KSMI), 7, 1),
+					instructionABC(u32(Bc::SELF), 2, source, 0),
+					instructionAD(u32(Bc::RET), 2, 3)};
 				const auto image = chunk(program, {std::string("method")});
 				Number32Machine native(image), scalar(image, false);
 				std::array<Value, 2> receivers{};
@@ -143,12 +142,12 @@ void controlWords() {
 		for (bool user : {false, true})
 			for (int kind = 0; kind < 4; ++kind)
 				for (int grant : {1, 2, 3, 4, 5, 6, 32}) {
-					const std::array program{std::array<int, 4>{static_cast<int>(OpCode::LOADK), 0, 0, 0},
-						std::array<int, 4>{static_cast<int>(OpCode::MTC0), 0, COP0_STATUS, 0},
-						std::array<int, 4>{static_cast<int>(OpCode::LOADK), 1, 0, 1},
-						std::array<int, 4>{static_cast<int>(OpCode::MTC0), 1, field, 0},
-						std::array<int, 4>{static_cast<int>(OpCode::MFC0), 2, COP0_EPC, 0},
-						std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 2, 0}};
+					const std::array program{instructionAD(u32(Bc::LOADK), 0, 0),
+						instructionAD(u32(Bc::MTC0), 0, COP0_STATUS),
+						instructionAD(u32(Bc::LOADK), 1, 1),
+						instructionAD(u32(Bc::MTC0), 1, field),
+						instructionAD(u32(Bc::MFC0), 2, COP0_EPC),
+						instructionAD(u32(Bc::RET), 2, 2)};
 					const Blua32EncodedConstant value =
 						kind == 0	? Blua32EncodedConstant{i32{INT32_MIN}}
 						: kind == 1 ? Blua32EncodedConstant{Blua32FloatConstant{0x4f000000}}
@@ -176,10 +175,10 @@ void controlWords() {
 				}
 	for (int field : std::array<int, 4>{COP0_EXEC, COP0_STATUS, COP0_EPC, 7})
 		for (bool user : {false, true}) {
-			const std::array program{std::array<int, 4>{static_cast<int>(OpCode::LOADK), 0, 0, 0},
-				std::array<int, 4>{static_cast<int>(OpCode::MTC0), 0, COP0_STATUS, 0},
-				std::array<int, 4>{static_cast<int>(OpCode::MFC0), 2, field, 0},
-				std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 2, 0}};
+			const std::array program{instructionAD(u32(Bc::LOADK), 0, 0),
+				instructionAD(u32(Bc::MTC0), 0, COP0_STATUS),
+				instructionAD(u32(Bc::MFC0), 2, field),
+				instructionAD(u32(Bc::RET), 2, 2)};
 			const auto image =
 				chunk(program, {static_cast<i32>(user ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY)});
 			Number32Machine native(image), scalar(image, false);
@@ -190,9 +189,9 @@ void controlWords() {
 		}
 }
 void lengths() {
-	constexpr std::array program{std::array<int, 4>{static_cast<int>(OpCode::K1), 7, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::LEN), 2, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::RET), 2, 2, 0}};
+	constexpr std::array program{instructionAD(u32(Bc::KSMI), 7, 1),
+		instructionAD(u32(Bc::LEN), 2, 0),
+		instructionAD(u32(Bc::RET), 2, 2)};
 	for (int kind = 0; kind < 5; ++kind)
 		for (int grant = 1; grant <= 70; ++grant) {
 			Number32Machine native(chunk(program)), scalar(chunk(program), false);
@@ -221,29 +220,28 @@ void lengths() {
 }
 
 test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory = false) {
-	const std::array readWrite{std::array<int, 4>{static_cast<int>(OpCode::LOADK), 8, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::GETUP), 20, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::MOV), 21, 20, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::SETUP), 1, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::GETUP), 22, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::RET), 20, 4, 0}};
-	const std::array store{std::array<int, 4>{static_cast<int>(OpCode::SETUP), 0, 0, 0},
-		std::array<int, 4>{static_cast<int>(OpCode::RET), 0, 1, 0}};
+	const std::array readWrite{instructionAD(u32(Bc::LOADK), 8, 0),
+		instructionAD(u32(Bc::GETUP), 20, 0),
+		instructionAD(u32(Bc::MOV), 21, 20),
+		instructionAD(u32(Bc::SETUP), 1, 0),
+		instructionAD(u32(Bc::GETUP), 22, 0),
+		instructionAD(u32(Bc::RET), 20, 4)};
+	const std::array store{instructionAD(u32(Bc::SETUP), 0, 0),
+		instructionAD(u32(Bc::RET), 0, 1)};
 	auto image = onlyStore ? chunk(store) : chunk(readWrite, {Blua32FloatConstant{0xffa12345}});
 	image.functions[0].staticClosure = false;
 	image.functions[0].upvalues = {{true, 8}};
 	const u32 first = image.text.size() / INSTRUCTION_BYTES;
-	image.text.resize((first + 4 + suspendFactory) * INSTRUCTION_BYTES);
-	writeInstruction(image.text, first, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, first + 1, static_cast<u8>(OpCode::CLOSURE), 9, 0, 0);
-	u32 tail = first + 2;
-	if (suspendFactory) writeInstruction(image.text, tail++, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, tail++, static_cast<u8>(OpCode::JMP), 1, 0, 0);
-	writeInstruction(image.text, tail++, static_cast<u8>(OpCode::RET), 9, 2, 0);
+	image.text.resize((first + 3 + suspendFactory) * INSTRUCTION_BYTES);
+	writeAD(image.text, first, Bc::CLOSURE, 9, 0);
+	u32 tail = first + 1;
+	if (suspendFactory) writeAD(image.text, tail++, Bc::HALT, 0, 0);
+	writeAJ(image.text, tail++, Bc::JMP, 1, 0);
+	writeAD(image.text, tail++, Bc::RET, 9, 2);
 	image.functions.push_back({.firstWord = first, .wordCount = tail - first, .maxStack = 16});
 	image.startupFunctionIndex = 2;
 	image.irqFunctionIndex = 1;
-	image.closureRelocations = {{first + 1, test::blua32TestFunctionAddress(RomImageDomain::System, 0)}};
+	image.closureRelocations = {{first, test::blua32TestFunctionAddress(RomImageDomain::System, 0)}};
 	return image;
 }
 u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
@@ -330,11 +328,8 @@ void closedBarrierAfterHeapGrowth() {
 int main() {
 	try {
 		methodReceivers();
-		std::cerr << "indexed constants\n";
 		indexedConstants();
-		std::cerr << "control words\n";
 		controlWords();
-		std::cerr << "lengths\n";
 		lengths();
 		std::cerr << "captures\n";
 		captures();

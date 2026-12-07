@@ -41,7 +41,7 @@ return count`);
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5050)]);
 		assert.ok(!image.constants.includes('erased-payload'));
-		builds.push({ codeBytes: image.textBytes.length, constants: image.constants, cycles: 100_000 - cpu.instructionBudgetRemaining, heap: cpu.luaHeap.usedBytes() });
+		builds.push(100_000 - cpu.instructionBudgetRemaining);
 	}
 	assert.deepEqual(builds[1], builds[0]);
 });

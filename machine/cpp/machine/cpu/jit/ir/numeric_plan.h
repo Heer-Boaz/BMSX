@@ -9,7 +9,7 @@
 namespace bmsx {
 
 enum class NativeNumericAction : u8 { Fault, Kernel, Word, IntegerDivMod, Float, Power, DynamicNumber, DynamicWord };
-enum class NativeNumericFeedbackMode : u8 { None, Sampling, Polymorphic };
+enum class NativeNumericFeedbackMode : u8 { None, Polymorphic };
 
 struct NativeNumericPlan {
 	NativeNumericAction action;
@@ -18,7 +18,6 @@ struct NativeNumericPlan {
 	bool resultDependsOnInputs = false;
 	// Consumed by IR exit planning, never used by the emitter.
 	std::optional<NativeArithmeticFeedback> feedbackAssumption{};
-	bool sampleOperands = false;
 	u8 divisorShift = 0; // Word MOD/FLOORDIV by a positive immutable power of two.
 };
 

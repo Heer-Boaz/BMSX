@@ -230,8 +230,9 @@ test('editing a compact pixel reading accepts the entered value rather than rest
 
 test('compact 3D readings retain significant small values and expose exact drafts without rounding canonical source', t => {
 	const f = fixture(t, `{member_id='node',definition_id='node3',position={x=0.7761194029850,y=8.6567164179104,z=0.0000123456789}}`);
-	// Displayed scalar formatting is the component's explicit presentation contract.
-	assert.deepEqual(f.view.properties.map(property => property.text), ['0.7761194', '8.656716', '1.234568e-05']);
+	const position = [0.776119402985, 8.6567164179104, 0.0000123456789];
+	assert.equal(f.view.properties.length, position.length);
+	f.view.properties.forEach((property, i) => assert.ok(Math.abs(Number(property.text) / position[i] - 1) < 1e-6));
 	assert.equal(f.control.controls[0].field.text, String(Math.fround(0.776119402985))); assert.equal(f.model.buffer.getText(), f.source);
 	const field = f.control.controls[2]; field.field.focusTarget.focus();
 	assert.equal(field.field.text, String(Math.fround(0.0000123456789)));

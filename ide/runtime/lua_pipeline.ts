@@ -3,7 +3,6 @@ import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources
 import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import type { ProgramObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
 import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -175,7 +174,6 @@ function prepareBlua32ProgramSources(
 }
 
 function applyLinkedAssetModule(
-	object: ProgramObjectImage,
 	modules: ProgramSourceModule[],
 	sources: Map<string, string>,
 	diagnosticSources: Map<string, Blua32DiagnosticSource>,
@@ -185,7 +183,6 @@ function applyLinkedAssetModule(
 ): void {
 	applyBlua32LinkValues(
 		linked,
-		object.link.constValueRelocs,
 		modulePath,
 		assetModule.linkValues,
 	);
@@ -275,7 +272,6 @@ export function buildBlua32Media(
 		);
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
-			systemObject,
 			programSources.modules,
 			programSources.sources,
 			programSources.diagnosticSources,
@@ -372,7 +368,6 @@ export function buildBlua32Media(
 			assetChanges,
 		);
 		applyLinkedAssetModule(
-			cartObject,
 			programSources.modules,
 			programSources.sources,
 			programSources.diagnosticSources,

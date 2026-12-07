@@ -1,7 +1,6 @@
 #include "common/endian.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/runtime/runtime.h"
 #include "machine/runtime/save_state/codec.h"
@@ -15,6 +14,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <memory>
 #include <utility>
@@ -59,23 +59,23 @@ test::Blua32TestImage program() {
 	test::Blua32TestImage image;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(3u * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KSMI), 1, 0, 7);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::STORE_MEM), 1, 0, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADK), 2, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::LOAD_MEM), 3, 2, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::ADD), 4, 3, 1);
+	writeAD(image.text, 0, Bc::LOADK, 0, 0);
+	writeASD(image.text, 1, Bc::KSMI, 1, 7);
+	writeABC(image.text, 2, Bc::STU32, 1, 0, 0);
+	writeAD(image.text, 3, Bc::LOADK, 2, 1);
+	writeABC(image.text, 4, Bc::LDU32, 3, 2, 0);
+	writeABC(image.text, 5, Bc::ADDVV, 4, 3, 1);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::CLOSURE), 5, 0, 0);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::CALL), 5, 1, 2);
-	writeInstruction(image.text, 9, static_cast<u8>(OpCode::ADD), 1, 1, 5);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::JMP), 0, 63, 55, 255);
-	writeInstruction(image.text, 64, static_cast<u8>(OpCode::KSMI), 0, 0, 3);
-	writeInstruction(image.text, 65, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 128, static_cast<u8>(OpCode::RFE), 0, 0, 0);
-	writeInstruction(image.text, 192, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 256, static_cast<u8>(OpCode::KSMI), 0, 0, 9);
-	writeInstruction(image.text, 257, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 7, Bc::CLOSURE, 5, 0);
+	writeABC(image.text, 8, Bc::CALL, 5, 1, 2);
+	writeABC(image.text, 9, Bc::ADDVV, 1, 1, 5);
+	writeAJ(image.text, 10, Bc::JMP, 0, -9);
+	writeASD(image.text, 64, Bc::KSMI, 0, 3);
+	writeAD(image.text, 65, Bc::RET, 0, 2);
+	writeAD(image.text, 128, Bc::RFE, 0, 0);
+	writeAD(image.text, 192, Bc::HALT, 0, 0);
+	writeASD(image.text, 256, Bc::KSMI, 0, 9);
+	writeAD(image.text, 257, Bc::RET, 0, 2);
 	image.constants = {static_cast<i32>(DYNAMIC_RAM_BASE + 0x4000u), static_cast<i32>(IO_IRQ_FLAGS)};
 	image.functions = {{.firstWord=0, .wordCount=11, .maxStack=8},
 		{.firstWord=64, .wordCount=2, .maxStack=1}, {.firstWord=128, .wordCount=1},
@@ -194,11 +194,11 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 	image.functions[0].firstWord = word;
 	image.functions[1].firstWord = word + 4u;
 	image.exceptionFunctionIndex = image.irqFunctionIndex = 1u;
-	writeInstruction(image.text, word, static_cast<u8>(OpCode::K0), 0, 0, 0);
+	writeAD(image.text, word, Bc::KSMI, 0, 0);
 	writeInstruction(image.text, word + 1u, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, word + 2u, static_cast<u8>(OpCode::KSMI), 0, 0, 7);
-	writeInstruction(image.text, word + 3u, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, word + 4u, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+	writeASD(image.text, word + 2u, Bc::KSMI, 0, 7);
+	writeAD(image.text, word + 3u, Bc::RET, 0, 2);
+	writeAD(image.text, word + 4u, Bc::RFE, 0, 0);
 	auto valid = std::make_unique<Fixture>(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = valid->runtime.machine.cpu;
 	const auto& directory = cpu.rootThread()->currentFrame->executionImage->romFunctions;
@@ -220,7 +220,7 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 		"explicit placement rejects a WIDE body without changing the active PC");
 
 	auto replacement = valid->rom.bytes;
-	writeInstruction(replacement, boundary / INSTRUCTION_BYTES, static_cast<u8>(OpCode::KSMI), 0, 0, 9);
+	writeASD(replacement, boundary / INSTRUCTION_BYTES, Bc::KSMI, 0, 9);
 	auto& machine = valid->runtime.machine;
 	machine.memory.installSystemRom(replacement);
 	bool unpublished = false;
@@ -258,17 +258,17 @@ void verifiedFunctionControlFlowIsAdmittedBeforeExecution() {
 	};
 	for (const u8 displacement : {1u, 3u}) {
 		auto invalid = image;
-		writeInstruction(invalid.text, word, static_cast<u8>(OpCode::JMP), 0, 0, displacement);
+		writeAJ(invalid.text, word, Bc::JMP, 0, displacement);
 		rejects(std::move(invalid), "BLua32 branch target is not an instruction in its function.");
 	}
 	auto invalid = image;
-	writeInstruction(invalid.text, word + 2u, static_cast<u8>(OpCode::EQ), 0, 0, 0);
+	writeABC(invalid.text, word + 2u, Bc::NEVV, 0, 0, 0);
 	rejects(std::move(invalid), "BLua32 comparison skips past the end of its function.");
 	invalid = image;
 	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	rejects(std::move(invalid), "BLua32 function has an incomplete WIDE instruction.");
 	invalid = image;
-	writeInstruction(invalid.text, word + 3u, static_cast<u8>(OpCode::K1), 0, 0, 0);
+	writeAD(invalid.text, word + 3u, Bc::KSMI, 0, 1);
 	rejects(std::move(invalid), "BLua32 function falls through the end of its TEXT extent.");
 	invalid = image;
 	invalid.functions[1].firstWord = word + 3u;
@@ -314,7 +314,7 @@ void preparationHasNoGuestEffects() {
 
 void coldLazyWritesAndRestoreAgree() {
 	auto source = program();
-	writeInstruction(source.text, 10, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(source.text, 10, Bc::HALT, 0, 0);
 	const auto image = test::encodeBlua32TestRom(RomImageDomain::System, source, 0x4004u);
 	Fixture prepared(image), lazy(image);
 	prepared.runtime.machine.cpu.prepareSystemNativeCode();
@@ -363,10 +363,10 @@ void coldLazyWritesAndRestoreAgree() {
 
 void unusedOperandsRemainUnobserved() {
 	auto image = program();
-	writeInstruction(image.text, 256, static_cast<u8>(OpCode::GETGL), 0, 63, 63, 255);
-	writeInstruction(image.text, 300, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
-	writeInstruction(image.text, 304, static_cast<u8>(OpCode::ADD), 0, 61, 1, 56);
-	writeInstruction(image.text, 308, static_cast<u8>(OpCode::GETFIELD), 0, 1, 2);
+	writeAD(image.text, 256, Bc::GETSGL, 0, 524287);
+	writeAD(image.text, 300, Bc::LOADK, 0, 2);
+	writeABC(image.text, 304, Bc::ADDKV, 0, 2, 1);
+	writeABC(image.text, 308, Bc::GETFIELD, 0, 1, 2);
 	for (const u32 word : {300u, 304u, 308u}) image.functions.push_back({.firstWord=word, .wordCount=1});
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	const auto before = encodeRuntimeSaveState(captureRuntimeSaveState(machine.runtime));
@@ -444,8 +444,7 @@ void preparationLeavesFetchFaultsAtExecution() {
 	constexpr u32 target = IO_IRQ_FLAGS;
 	const u32 displacement = (target - initial.textAddress - 2u * INSTRUCTION_BYTES) / INSTRUCTION_BYTES;
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, displacement >> 20u, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0,
-		(displacement >> 6u) & 63u, displacement & 63u, displacement >> 12u);
+	writeAJ(image.text, 1, Bc::JMP, 0, int(displacement));
 	image.functions[0].wordCount = 2;
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	Fixture prepared(rom), lazy(rom);
@@ -483,10 +482,10 @@ void crossPageWideDependenciesRemainOwned() {
 	const u32 word = (boundary - initial.textAddress) / INSTRUCTION_BYTES - 1u;
 	image.functions[4] = {.firstWord=word, .wordCount=7};
 	writeInstruction(image.text, word, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, word + 1u, static_cast<u8>(OpCode::KSMI), 0, 0, 11);
+	writeASD(image.text, word + 1u, Bc::KSMI, 0, 11);
 	for (u32 next = 2; next < 6; ++next)
-		writeInstruction(image.text, word + next, static_cast<u8>(OpCode::MOV), 0, 0, 0);
-	writeInstruction(image.text, word + 6u, static_cast<u8>(OpCode::RET), 0, 2, 0);
+		writeAD(image.text, word + next, Bc::MOV, 0, 0);
+	writeAD(image.text, word + 6u, Bc::RET, 0, 2);
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto before = encodeRuntimeSaveState(captureRuntimeSaveState(machine.runtime));
@@ -529,8 +528,8 @@ void coldPreparationPublishesBoundedResumeEntries() {
 	const u32 length = 2u * NATIVE_BLOCK_MAX_INSTRUCTIONS + 1u;
 	image.functions[0] = {.firstWord=first, .wordCount=length};
 	for (u32 word = first; word < first + length - 1u; ++word)
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, first + length - 1u, static_cast<u8>(OpCode::RET), 0, 2, 0);
+		writeAD(image.text, word, Bc::KSMI, 0, 1);
+	writeAD(image.text, first + length - 1u, Bc::RET, 0, 2);
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
 	cpu.prepareSystemNativeCode();
@@ -560,10 +559,10 @@ void verifiedSinglePagePreparationSharesTheColdBatch() {
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(4u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 0, Bc::KSMI, 0, 0);
+	writeAD(image.text, 1, Bc::RET, 0, 2);
+	writeAD(image.text, 2, Bc::KSMI, 0, 1);
+	writeAD(image.text, 3, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=2}, {.firstWord=2, .wordCount=2}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	Fixture cold(rom), adaptive(rom);
@@ -593,15 +592,15 @@ void repeatedReturnsWarmTheirActualCaller() {
 	image.text.resize(14 * INSTRUCTION_BYTES);
 	for (u32 base : {0u, 6u}) {
 		writeInstruction(image.text, base, u8(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, base + 1, u8(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(image.text, base + 2, u8(OpCode::CALL), 0, 1, 2);
+		writeAD(image.text, base + 1, Bc::CLOSURE, 0, 0);
+		writeABC(image.text, base + 2, Bc::CALL, 0, 1, 2);
 		writeInstruction(image.text, base + 3, u8(base ? OpCode::K0 : OpCode::K1), 1, 0, 0);
-		writeInstruction(image.text, base + 4, u8(OpCode::ADD), 0, 0, 1);
-		writeInstruction(image.text, base + 5, u8(OpCode::RET), 0, 2, 0);
+		writeABC(image.text, base + 4, Bc::ADDVV, 0, 0, 1);
+		writeAD(image.text, base + 5, Bc::RET, 0, 2);
 		image.closureRelocations.push_back({base + 1, test::blua32TestFunctionAddress(RomImageDomain::System, 2)});
 	}
-	writeInstruction(image.text, 12, u8(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 13, u8(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 12, Bc::KSMI, 0, 1);
+	writeAD(image.text, 13, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0,.wordCount=6,.maxStack=2},{.firstWord=6,.wordCount=6,.maxStack=2},
 		{.firstWord=12,.wordCount=2}};
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
@@ -637,13 +636,13 @@ void recordedResultPlacement() {
 	// A factory keeps the same callee identity across all shapes; the two
 	// callers choose MULTRES and a nil-padded four-result window respectively.
 	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, u8(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 3, u8(OpCode::CALL), 0, 0, 0);
-	writeInstruction(image.text, 4, u8(OpCode::RET), 0, 0, 0);
-	writeInstruction(image.text, 5, u8(OpCode::CALL), 0, 0, 5);
-	writeInstruction(image.text, 6, u8(OpCode::RET), 0, 0, 0);
-	writeInstruction(image.text, 7, u8(OpCode::RET), 0, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 2);
+	writeABC(image.text, 3, Bc::CALL, 0, 0, 0);
+	writeAD(image.text, 4, Bc::RET, 0, 0);
+	writeABC(image.text, 5, Bc::CALL, 0, 0, 5);
+	writeAD(image.text, 6, Bc::RET, 0, 0);
+	writeAD(image.text, 7, Bc::RET, 0, 0);
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 3)}};
 	image.functions = {{.firstWord=0,.wordCount=3},{.firstWord=3,.wordCount=2,.maxStack=7},
 		{.firstWord=5,.wordCount=2,.maxStack=7},{.firstWord=7,.wordCount=1,.numParams=3,.maxStack=5}};
@@ -690,11 +689,11 @@ void adaptiveBranchSelectsExecutedDestinations(bool bothArms) {
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(5u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMPIF), 0, 0, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K0), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAJ(image.text, 0, Bc::JMPIF, 0, 2);
+	writeAD(image.text, 1, Bc::KSMI, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 2);
+	writeAD(image.text, 3, Bc::KSMI, 0, 1);
+	writeAD(image.text, 4, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=1}};
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
@@ -764,7 +763,7 @@ void recordedCallDoesNotCloneAnAvailableCallee() {
 	put(0, OpCode::WIDE); put(1, OpCode::CLOSURE); put(2, OpCode::RET, 0, 2);
 	put(caller, OpCode::CALL, 0, 2, 2); put(caller + 1, OpCode::RET, 0, 2);
 	constexpr u32 jump = hot - callee - 1;
-	writeInstruction(image.text, callee, u8(OpCode::JMPIF), 0, (jump >> 6) & 63, jump & 63, jump >> 12);
+	writeAJ(image.text, callee, Bc::JMPIF, 0, int(jump));
 	put(callee + 1, OpCode::K0); put(callee + 2, OpCode::RET, 0, 2);
 	for (u32 word = callee + 3; word < hot; ++word) put(word, OpCode::K0);
 	put(hot, OpCode::K1); put(hot + 1, OpCode::RET, 0, 2);
@@ -839,14 +838,13 @@ void verifiedSinglePageHotLoopLeavesItsFunctionEntryScalar() {
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(6u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 1, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 0, 0, 1);
+	writeAD(image.text, 0, Bc::KSMI, 0, 0);
+	writeAD(image.text, 1, Bc::KSMI, 1, 1);
+	writeABC(image.text, 2, Bc::ADDVV, 0, 0, 1);
 	const u32 toLoop = (0u - 3u) & MAX_BASE_BX;
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0,
-		(toLoop >> 6u) & 63u, toLoop & 63u, toLoop >> 12u);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAJ(image.text, 3, Bc::JMP, 0, int(toLoop));
+	writeAD(image.text, 4, Bc::KSMI, 0, 1);
+	writeAD(image.text, 5, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=2}, {.firstWord=4, .wordCount=2}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	Fixture machine(rom), scalar(rom);
@@ -882,8 +880,8 @@ void coincidentFunctionAndLoopEvents() {
 	image.mappedCode = false;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, u8(OpCode::JMPIF), 0, 63, 63, 255);
-	writeInstruction(image.text, 1, u8(OpCode::RET), 0, 2, 0);
+	writeAJ(image.text, 0, Bc::JMPIF, 0, -1);
+	writeAD(image.text, 1, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=2, .numParams=1, .maxStack=1}};
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));
 	auto& cpu = machine.runtime.machine.cpu;
@@ -921,7 +919,7 @@ void hotLoopsRequireACompleteLap(bool shortInner, u32 extra = 0) {
 	put(3, OpCode::MOV, 4, 1); put(4, OpCode::CALL, 4, 1, 2);
 	put(5, OpCode::ADD, 2, 2, 4);
 	for (u32 i = 0; i < extra; ++i) put(6 + i, OpCode::SETI, 3, 1 + i, 2);
-	writeInstruction(image.text, 6 + extra, u8(OpCode::JMP), 0, 63, 58 - extra, 255);
+	writeAJ(image.text, 6 + extra, Bc::JMP, 0, int(58 - extra) - 64);
 	put(7 + extra, OpCode::RET, 2, 2);
 	put(32, OpCode::K1); put(33, OpCode::RET, 0, 2);
 	put(40, OpCode::WIDE); put(41, OpCode::CLOSURE); put(42, OpCode::RET, 0, 2);
@@ -991,15 +989,13 @@ void wideFunctionUsesDemandedBoundedRegions() {
 	const u32 prefix = (boundary - initial.textAddress) / INSTRUCTION_BYTES - 1u;
 	image.functions[0].wordCount = prefix + 3u;
 	image.text.resize((prefix + 3u) * INSTRUCTION_BYTES);
-	for (u32 word = 1; word < prefix; ++word) writeInstruction(image.text, word, static_cast<u8>(OpCode::K0), 0, 0, 0);
+	for (u32 word = 1; word < prefix; ++word) writeAD(image.text, word, Bc::KSMI, 0, 0);
 	const u32 forward = prefix - 1u;
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0,
-		(forward >> 6u) & 63u, forward & 63u, forward >> 12u);
+	writeAJ(image.text, 0, Bc::JMP, 0, int(forward));
 	writeInstruction(image.text, prefix, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, prefix + 1u, static_cast<u8>(OpCode::KSMI), 0, 1, 13);
+	writeASD(image.text, prefix + 1u, Bc::KSMI, 0, 77);
 	const u32 backward = (0u - (prefix + 3u)) & MAX_BASE_BX;
-	writeInstruction(image.text, prefix + 2u, static_cast<u8>(OpCode::JMP), 0,
-		(backward >> 6u) & 63u, backward & 63u, backward >> 12u);
+	writeAJ(image.text, prefix + 2u, Bc::JMP, 0, int(backward));
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	require(rom.textAddress == initial.textAddress, "the WIDE prefix belongs at the selected window edge");
 	Fixture machine(rom), scalar(rom);
@@ -1038,15 +1034,14 @@ void verifiedStartupReachabilityOutranksDescriptiveHints() {
 	image.text.resize((lastHintWord + 1u) * INSTRUCTION_BYTES);
 	image.functions.push_back({.firstWord = 0, .wordCount = tailWord + 2u});
 	const u32 forward = tailWord - 1u;
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0,
-		(forward >> 6u) & 63u, forward & 63u, forward >> 12u);
+	writeAJ(image.text, 0, Bc::JMP, 0, int(forward));
 	for (u32 word = 1; word < tailWord; ++word)
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::K0), 0, 0, 0);
-	writeInstruction(image.text, tailWord, static_cast<u8>(OpCode::KSMI), 0, 0, 9);
-	writeInstruction(image.text, tailWord + 1u, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+		writeAD(image.text, word, Bc::KSMI, 0, 0);
+	writeASD(image.text, tailWord, Bc::KSMI, 0, 9);
+	writeAJ(image.text, tailWord + 1u, Bc::JMP, 0, -1);
 	for (u32 word = tailWord + DECODED_PAGE_WORDS; word <= lastHintWord; word += DECODED_PAGE_WORDS) {
 		image.functions.push_back({.firstWord = word, .wordCount = 1});
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		writeAD(image.text, word, Bc::RET, 0, 1);
 	}
 
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
@@ -1075,9 +1070,9 @@ void descriptiveHintsAreBudgetedBeforeDiscovery() {
 	test::Blua32TestImage image;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 0, Bc::ADDVV, 0, 0, 1);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAD(image.text, DECODED_PAGE_WORDS, Bc::HALT, 0, 0);
 	image.functions.resize(NATIVE_IMAGE_WARMUP_MAX_HINTS, {.firstWord = 0, .wordCount = 2, .maxStack = 2});
 	image.functions.push_back({.firstWord = DECODED_PAGE_WORDS, .wordCount = 1});
 	Fixture machine(test::encodeBlua32TestRom(RomImageDomain::System, image));

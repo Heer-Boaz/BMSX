@@ -6,19 +6,13 @@ import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { asClosure, valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { writeInstruction, INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
-import {
-	createTestSystemCpu,
-	disassembleTestBlua32Functions,
-	linkRawTestSystemBlua32,
-	linkTestSystemBlua32,
-} from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const TEST_RAM_BASE = RAM_BASE + 0x20000;
 
 for (const optLevel of [3] as const) {
@@ -88,8 +82,6 @@ local first = &pointer[value() * 2]
 local second = &pointer[2 * value()]
 return first, second, count`;
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'pointer-effects.lua', optLevel));
-		const entry = disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
-		assert.equal((entry.match(/\bMUL\b/g) ?? []).length, 2, 'one fused Integer stride per selection');
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
@@ -131,21 +123,16 @@ function compileSource(source: string): CompiledSystemProgram {
 	});
 }
 
-function disassembleEntryFunction(compiled: CompiledSystemProgram): string {
-	const image = linkTestSystemBlua32(compiled);
-	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
-}
-
 function makeDisplacedMemoryCode(): Uint8Array {
 	const instructionCount = 7;
 	const code = new Uint8Array(instructionCount * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1, 0);
-	writeInstruction(code, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.Word, 0);
-	writeInstruction(code, 3, OpCode.LOADK, 1, 0, 2, 0);
-	writeInstruction(code, 4, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.Word, 12);
-	writeInstruction(code, 5, OpCode.LOAD_MEM_D, 2, 0, MemoryAccessKind.Word, 12);
-	writeInstruction(code, 6, OpCode.RET, 2, 2, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STW, 1, 0, 0);
+	writeAD(code, 3, Bc.LOADK, 1, 2);
+	writeABC(code, 4, Bc.STW, 1, 0, 12);
+	writeABC(code, 5, Bc.LDW, 2, 0, 12);
+	writeAD(code, 6, Bc.RET, 2, 2);
 	return code;
 }
 
@@ -163,35 +150,15 @@ test('CPU executes displaced memory load/store opcodes', () => {
 	assert.equal(memory.readMappedU32LE(TEST_RAM_BASE + 48), 0x22222222);
 });
 
-test('compiler emits displaced memory opcodes for register base plus aligned byte offset', () => {
+test('compiled memory accesses use the requested aligned and unaligned byte addresses', () => {
 	const source = `
 local base = ${TEST_RAM_BASE}
 mem[base + 48] = 7
-return mem[base + 48]
+mem[base + 1024] = 19
+mem8[base + 2] = 31
+return mem[base + 48], mem[base + 1024], mem8[base + 2]
 `;
-	const compiled = compileSource(source);
-	const disassembly = disassembleEntryFunction(compiled);
-
-	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 48/);
-	assert.match(disassembly, /LOAD_MEM_D r\d+, r\d+, 0, 48/);
-	assert.deepEqual(runCompiledLua(source), [7].map(valueInteger));
-});
-
-test('compiler keeps generic memory path for out-of-range or unaligned offsets', () => {
-	const outOfRange = disassembleEntryFunction(compileSource(`
-local base = ${TEST_RAM_BASE}
-mem[base + 1024] = 7
-`));
-	const unaligned = disassembleEntryFunction(compileSource(`
-local base = ${TEST_RAM_BASE}
-mem8[base + 2] = 7
-`));
-
-	assert.equal(outOfRange.includes('STORE_MEM_D'), false);
-	assert.match(outOfRange, /STORE_MEM r\d+, r\d+/);
-	assert.equal(unaligned.includes('STORE_MEM_D'), false);
-	assert.match(unaligned, /ADD r\d+, r\d+, k\d+\(2\)/);
-	assert.match(unaligned, /STORE_MEM r\d+, r\d+/);
+	assert.deepEqual(runCompiledLua(source), [7, 19, 31].map(valueInteger));
 });
 
 test('struct views lower fields, arrays, sizeof, offsetof, and address-of to memory words', () => {
@@ -231,7 +198,7 @@ return mem[base + 196], &scene[1][0], sizeof(draw), offsetof(draw.constants.eye)
 	assert.deepEqual(result, [0x12345678, TEST_RAM_BASE + 108, 36, 20].map(valueInteger));
 });
 
-test('pointer arrow fields lower scalar reads and writes to displaced memory opcodes', () => {
+test('pointer arrow fields read and write scalar members', () => {
 	const source = `
 struct tri
 	xy: f32[3]
@@ -249,15 +216,10 @@ packet->joint = 8
 packet->weight = 9
 return packet->color, packet->weight
 `;
-	const compiled = compileSource(source);
-	const disassembly = disassembleEntryFunction(compiled);
-
-	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 4, 0/);
-	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 20/);
 	assert.deepEqual(runCompiledLua(source), [7, 9].map(valueInteger));
 });
 
-test('pointer dereference and indexed pointer fields lower to direct memory stores', () => {
+test('pointer dereference and indexed fields store into their own records', () => {
 	const source = `
 struct q16_matrix
 	m: word[4]
@@ -274,12 +236,6 @@ matrices[1].m[2] = 7
 matrices[1].m[3] = 8
 return mem[base], mem[base + sizeof(q16_matrix) + 12]
 `;
-	const compiled = compileSource(source);
-	const disassembly = disassembleEntryFunction(compiled);
-
-	assert.equal(disassembly.includes('NEWT'), false);
-	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 0/);
-	assert.match(disassembly, /STORE_MEM_D r\d+, r\d+, 0, 28/);
 	assert.deepEqual(runCompiledLua(source), [1, 8].map(valueInteger));
 });
 

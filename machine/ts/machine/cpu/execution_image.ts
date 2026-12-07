@@ -1,64 +1,134 @@
-import type { FunctionEntry, FunctionPrototype } from './closure';
+import type { FunctionPrototype } from './closure';
 import type { FrameExecutionTarget } from './call_state';
 import { readLE32 } from '../../common/endian';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import { BLUA32_FUNCTION_ALIGNMENT, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET, BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, BLUA32_UPVALUE_RECORD_SIZE, blua32SlotLimitRecordBytes,
-	BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG,
 	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET } from '../../spec/blua32/image_format';
 import {
-	BASE_CYCLES, OPCODE_COUNT, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
-	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, OpCode, opcodeHasBranchTarget,
+	OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
+	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C, OpCode,
 } from '../../spec/blua32/opcode';
+import {
+	BC_ARITH_COUNT, BC_ARITH_FIRST_KV, BC_ARITH_FIRST_VK, BC_ARITH_FIRST_VV, BC_ARITH_OPERATIONS, BC_COMPARE_COUNT, BC_COMPARE_FIRST_KV,
+	BC_COMPARE_FIRST_VK, BC_COMPARE_FIRST_VV, BC_COUNT, BC_CYCLES, Bc, bcEndsFlow, bcHasJump, bcSkipsNext,
+	decodeOperation, type DecodedOperation,
+} from '../../spec/blua32/bytecode';
 import { cop0FieldImplemented } from '../../spec/blua32/cop0';
-import { INSTRUCTION_BYTES, instructionBranchTarget, instructionBx, instructionLowB, instructionOpcode } from '../../spec/blua32/instruction_format';
+import {
+	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
+} from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import type { MappedBusSignals } from '../memory/bus_signals';
-import { MAPPED_PAGE_BYTE_SHIFT, type MappedPageBinding } from '../memory/mapped_page';
-import type { CompiledBlockPage } from './compiled_code_cache';
-import type { CompiledCodeLookup } from './compiled_code_lookup';
+import type { CompiledBlockCode } from './compiled_code_cache';
 import type { StringId } from './string_pool';
-
-export const DECODED_PAGE_SHIFT = MAPPED_PAGE_BYTE_SHIFT - 2;
-export const DECODED_PAGE_WORDS = 1 << DECODED_PAGE_SHIFT;
-export const DECODED_REFRESH_DECODE = 1;
-export const DECODED_REFRESH_FUSION = 2;
-// A fused dispatch can inspect two instructions, each with one WIDE prefix.
-export const DECODED_DEPENDENCY_PREDECESSOR_WORDS = 3;
-export const COMPILED_VERSION_MAX_PAGES = 4;
+import { ValueTag } from './value';
 
 export const enum RomFunctionLane {
-	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, SlotLimits, LimitCount, RetainedOpenSlots, Count,
+	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, ConstantBase, ConstantCount,
+	SlotLimits, LimitCount, RetainedOpenSlots, Count,
 }
 
+// Internal dispatch opcodes share the op byte of a prepared word with the
+// executable opcodes (bytecode.ts), as LuaJIT patches JLOOP/ILOOP over its
+// own bytecode (lj_trace.c setbc_op). Guest words never carry them.
+export const enum DispatchOp {
+	// The guest word changed after preparation; prepare it again.
+	Refresh = BC_COUNT,
+	ReservedInstruction = Refresh + 1,
+	InvalidImageOperand = Refresh + 2,
+	FusedShlBxor = Refresh + 3,
+	FusedAddShl = Refresh + 4,
+	FusedShrBxor = Refresh + 5,
+	Observe = Refresh + 6,
+	Compiled = Refresh + 7,
+	HotCall = Refresh + 8,
+	HotLoop = Refresh + 9,
+	Count = Refresh + 10,
+}
+
+export const enum FusionFirst { None, Shl, Add, Shr }
+
+/** Semantic operation of an arithmetic opcode (any operand kind), else -1. */
+export function arithmeticOperation(bc: number): number {
+	return bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT ? BC_ARITH_OPERATIONS[(bc - BC_ARITH_FIRST_VK) % BC_ARITH_COUNT] : -1;
+}
+
+/** First instruction of a fused pair: SHL;BXOR, ADD;SHL and SHR;BXOR. */
+export function fusionFirst(bc: number): FusionFirst {
+	switch (arithmeticOperation(bc)) {
+		case OpCode.SHL: return FusionFirst.Shl;
+		case OpCode.ADD: return FusionFirst.Add;
+		case OpCode.SHR: return FusionFirst.Shr;
+		default: return FusionFirst.None;
+	}
+}
+
+// Internal handlers bill the guest opcode they execute themselves.
+export const DISPATCH_CYCLES = new Uint8Array(DispatchOp.Count);
+DISPATCH_CYCLES.set(BC_CYCLES);
+
+/** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
+export type PreparedCode = {
+	readonly functionAddress: number;
+	readonly firstPc: number;
+	readonly endPc: number;
+	readonly numParams: number;
+	readonly maxStack: number;
+	readonly flags: number;
+	// Registers present on entry: the bound for every fixed register operand.
+	readonly capacity: number;
+	readonly constantBase: number;
+	readonly constantCount: number;
+	// Directory lane of a published ROM function, -1 for latched RAM code.
+	readonly lane: number;
+	// Guest source of the words: ROM storage or the RAM array.
+	readonly sourceBytes: Uint8Array;
+	readonly sourceByteOffset: number;
+	// Verified executable words. The op byte names a fault when verification failed.
+	readonly base: Uint32Array;
+	// Dispatch copy: the op byte selects Refresh, fusion, observation or a native tier.
+	readonly words: Uint32Array;
+	compiledBlocks: CompiledBlockCode | null;
+	// Materialized exits share the receiving physical PC; call/loop anchor heat is independent.
+	continuationVisits: Uint8Array | null;
+	// Inspector-only decoded operands (compiled-code source discovery); null until first used.
+	decoded: DecodedCode | null;
+};
+
+/** Semantic operands of a prepared function, decoded on demand for native compilation. */
+export type DecodedCode = {
+	readonly code: PreparedCode;
+	readonly ops: Uint8Array;
+	readonly a: Uint16Array;
+	readonly b: Int32Array;
+	readonly c: Int32Array;
+	readonly bx: Uint32Array;
+	readonly sbx: Int32Array;
+	readonly requiredSlots: Uint16Array;
+};
+
 export type Blua32RomFunctionDirectory = {
-	readonly mappedCode: boolean;
 	readonly tableAddress: number;
 	readonly versions: Uint32Array;
 	readonly romBytes: Uint8Array;
+	readonly textBytes: Uint8Array;
+	readonly textByteOffset: number;
 	readonly textAddress: number;
 	readonly textByteCount: number;
-	readonly instructionHeads: Uint32Array;
 	readonly codeOrder: Uint32Array;
+	readonly prepared: (PreparedCode | null)[];
 };
 
 export type ExecutionImageRelocation = {
 	readonly frames: readonly (FrameExecutionTarget | null)[];
 	readonly closures: ReadonlyMap<number, number>;
 };
-
-const EMPTY_ROM_LANES = new Uint32Array(0);
-
-export function isRomInstructionHead(directory: Blua32RomFunctionDirectory, pc: number): boolean {
-	const offset = pc - directory.textAddress;
-	if (directory.mappedCode || offset < 0 || offset >= directory.textByteCount || (offset & (INSTRUCTION_BYTES - 1)) !== 0) return false;
-	const word = offset >>> 2;
-	return (directory.instructionHeads[word >>> 5] & (1 << (word & 31))) !== 0;
-}
 
 // Return the first lane of the owning function version.
 export function findRomFunctionExtentAtPc(directory: Blua32RomFunctionDirectory, pc: number): number {
@@ -74,61 +144,32 @@ export function findRomFunctionExtentAtPc(directory: Blua32RomFunctionDirectory,
 	return -1;
 }
 
-function verifyRomControlFlow(directory: Blua32RomFunctionDirectory, code: Uint8Array, codeOffset: number): void {
-	const { instructionHeads, codeOrder, versions, textAddress } = directory;
-	for (let i = 0; i < codeOrder.length; ++i) {
-		const index = codeOrder[i], end = versions[index + RomFunctionLane.EndPc];
-		for (let pc = versions[index + RomFunctionLane.FirstPc]; pc < end;) {
-			const offset = pc - textAddress;
-			const wide = instructionOpcode(readLE32(code, codeOffset + offset)) === OpCode.WIDE;
-			if (wide && (pc + INSTRUCTION_BYTES >= end
-				|| instructionOpcode(readLE32(code, codeOffset + offset + INSTRUCTION_BYTES)) === OpCode.WIDE))
-				throw new Error('BLua32 function has an incomplete WIDE instruction.');
-			const word = offset >>> 2;
-			instructionHeads[word >>> 5] |= 1 << (word & 31);
-			pc += (wide ? 2 : 1) * INSTRUCTION_BYTES;
+/**
+ * Control flow of a function's words, as lj_parse.c guarantees it for a
+ * prototype: every jump lands inside the function, no instruction falls
+ * through its end, and a skipping instruction has a successor to skip.
+ * Returns null when the function is valid.
+ */
+export function blua32ControlFlowError(bytes: Uint8Array, byteOffset: number, firstPc: number, endPc: number): string | null {
+	for (let pc = firstPc, offset = byteOffset; pc < endPc; pc += INSTRUCTION_BYTES, offset += INSTRUCTION_BYTES) {
+		const word = readLE32(bytes, offset), op = instructionOp(word);
+		if (op >= BC_COUNT) continue;
+		if (bcHasJump(op)) {
+			const target = instructionJumpTarget(pc, word);
+			if (target < firstPc || target >= endPc) return 'BLua32 branch target is not an instruction in its function.';
 		}
+		if (!bcEndsFlow(op) && pc + INSTRUCTION_BYTES >= endPc) return 'BLua32 function falls through the end of its TEXT extent.';
+		if (bcSkipsNext(op) && pc + 2 * INSTRUCTION_BYTES >= endPc)
+			return op === Bc.ITERN ? 'Invalid BLua32 program in ROM: ITERN skips past the end of its function.'
+				: 'BLua32 comparison skips past the end of its function.';
 	}
-
-	// Comparison outcomes and relative branches use the same encoded width as dispatch.
-	for (let i = 0; i < codeOrder.length; ++i) {
-		const index = codeOrder[i], first = versions[index + RomFunctionLane.FirstPc], end = versions[index + RomFunctionLane.EndPc];
-		for (let pc = first; pc < end;) {
-			const offset = codeOffset + pc - textAddress;
-			const head = readLE32(code, offset);
-			const wide = instructionOpcode(head) === OpCode.WIDE;
-			const width = wide ? 2 : 1;
-			const body = wide ? readLE32(code, offset + INSTRUCTION_BYTES) : head;
-			const op = instructionOpcode(body);
-			const next = pc + width * INSTRUCTION_BYTES;
-			if (opcodeHasBranchTarget(op)) {
-				const target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(head) : 0));
-				if (target < first || target >= end || !isRomInstructionHead(directory, target))
-					throw new Error('BLua32 branch target is not an instruction in its function.');
-			}
-			if (op !== OpCode.JMP && op !== OpCode.RET && op !== OpCode.RFE && op <= OpCode.HALT) {
-				if (next >= end) throw new Error('BLua32 function falls through the end of its TEXT extent.');
-				if (op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE || op === OpCode.ITERN) {
-					const skippedWide = instructionOpcode(readLE32(code, codeOffset + next - textAddress)) === OpCode.WIDE;
-					if (next + (skippedWide ? 2 : 1) * INSTRUCTION_BYTES >= end)
-						throw new Error(op === OpCode.ITERN ? 'Invalid BLua32 program in ROM: ITERN skips past the end of its function.'
-							: 'BLua32 comparison skips past the end of its function.');
-				}
-			}
-			pc = next;
-		}
-	}
+	return null;
 }
 
-export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomainId, view: MemoryByteView): Blua32RomFunctionDirectory {
+export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomainId, view: MemoryByteView, constantCount: number): Blua32RomFunctionDirectory {
 	const { bytes, byteOffset } = view;
-	const mappedCode = (readLE32(bytes, byteOffset + BLUA32_IMAGE_FLAGS_OFFSET) & BLUA32_IMAGE_MAPPED_CODE_FLAG) !== 0;
 	const count = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
-	if (count === 0) {
-		if (!mappedCode) throw new Error('A BLua32 function image has no function directory.');
-		return { mappedCode, romBytes: bytes, tableAddress: 0, versions: EMPTY_ROM_LANES, textAddress: 0, textByteCount: 0,
-			instructionHeads: EMPTY_ROM_LANES, codeOrder: EMPTY_ROM_LANES };
-	}
+	if (count === 0) throw new Error('A BLua32 function image has no function directory.');
 	const tableAddress = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
 	const textAddress = readLE32(bytes, byteOffset + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	const textByteCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
@@ -139,7 +180,7 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 	if (((textAddress | textByteCount) & (INSTRUCTION_BYTES - 1)) !== 0 || textByteCount === 0
 		|| textAddress < base || textByteCount > extent - (textAddress - base) || !memory.bindRomByteView(textAddress, textByteCount, slot, view))
 		throw new Error("BLua32 published TEXT is not backed by the image's ROM.");
-	const code = view.bytes, codeOffset = view.byteOffset;
+	const textBytes = view.bytes, textByteOffset = view.byteOffset;
 	const recordBytes = count * BLUA32_FUNCTION_RECORD_SIZE;
 	if ((tableAddress & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0
 		|| tableAddress < base || recordBytes > extent - (tableAddress - base)
@@ -153,6 +194,10 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		if (firstPc < textAddress || size === 0 || size > textByteCount - (firstPc - textAddress)
 			|| ((firstPc | size) & (INSTRUCTION_BYTES - 1)) !== 0)
 			throw new Error('BLua32 published function has an invalid TEXT extent.');
+		const constants = readLE32(records, record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
+		const constantTotal = readLE32(records, record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
+		if (constants > constantCount || constantTotal > constantCount - constants)
+			throw new Error('BLua32 function constant range is invalid.');
 		const lane = index * RomFunctionLane.Count;
 		versions[lane + RomFunctionLane.FirstPc] = firstPc;
 		versions[lane + RomFunctionLane.EndPc] = firstPc + size;
@@ -161,8 +206,10 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		versions[lane + RomFunctionLane.Flags] = readLE32(records, record + BLUA32_FUNCTION_FLAGS_OFFSET);
 		versions[lane + RomFunctionLane.UpvalueTable] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
 		versions[lane + RomFunctionLane.UpvalueCount] = readLE32(records, record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+		versions[lane + RomFunctionLane.ConstantBase] = constants;
+		versions[lane + RomFunctionLane.ConstantCount] = constantTotal;
 		const limits = readLE32(records, record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
-		if (!mappedCode && limits) {
+		if (limits) {
 			const address = versions[lane + RomFunctionLane.UpvalueTable] + versions[lane + RomFunctionLane.UpvalueCount] * BLUA32_UPVALUE_RECORD_SIZE;
 			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
 			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, slot, view))
@@ -171,8 +218,6 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 			versions[lane + RomFunctionLane.LimitCount] = limits;
 		}
 	}
-	if (mappedCode) return { mappedCode, romBytes: records, tableAddress, versions, textAddress, textByteCount,
-		instructionHeads: EMPTY_ROM_LANES, codeOrder: EMPTY_ROM_LANES };
 
 	// Keep the original record order. The sorted index names one record pair
 	// per distinct extent and refers back to the same version storage.
@@ -184,15 +229,14 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		const index = order[i], first = versions[index + RomFunctionLane.FirstPc], end = versions[index + RomFunctionLane.EndPc];
 		if (first === previousStart && end === previousEnd) continue;
 		if (first < previousEnd) throw new Error('BLua32 function TEXT extents overlap.');
+		const error = blua32ControlFlowError(textBytes, textByteOffset + first - textAddress, first, end);
+		if (error !== null) throw new Error(error);
 		order[length++] = index;
 		previousStart = first;
 		previousEnd = end;
 	}
-	const directory = { mappedCode, romBytes: records, tableAddress, versions, textAddress, textByteCount,
-		instructionHeads: new Uint32Array(((textByteCount >>> 2) + 31) >>> 5),
-		codeOrder: order.subarray(0, length) };
-	verifyRomControlFlow(directory, code, codeOffset);
-	return directory;
+	return { romBytes: records, tableAddress, versions, textBytes, textByteOffset, textAddress, textByteCount,
+		codeOrder: order.subarray(0, length), prepared: new Array<PreparedCode | null>(count).fill(null) };
 }
 
 /** Reads the compiler's live prefix on both control successors. No row means no proof. */
@@ -218,108 +262,65 @@ export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, re
 	return lane < directory.versions.length ? lane : -1;
 }
 
-export function readPublishedEntry(versions: Uint32Array, lane: number, target: FunctionEntry): void {
-	target.codeAddress = versions[lane + RomFunctionLane.FirstPc];
-	target.numParams = versions[lane + RomFunctionLane.NumParams];
-	target.maxStack = versions[lane + RomFunctionLane.MaxStack];
-	target.flags = versions[lane + RomFunctionLane.Flags];
+/** A control transfer into a published function lands on one of its instructions. */
+export function publishedFunctionAdmitsPc(directory: Blua32RomFunctionDirectory, lane: number, pc: number): boolean {
+	const first = directory.versions[lane + RomFunctionLane.FirstPc];
+	return (pc & (INSTRUCTION_BYTES - 1)) === 0 && ((pc - first) >>> 0) < directory.versions[lane + RomFunctionLane.EndPc] - first;
 }
 
 export function readPublishedPrototype(versions: Uint32Array, lane: number, target: FunctionPrototype): void {
-	readPublishedEntry(versions, lane, target);
+	target.codeAddress = versions[lane + RomFunctionLane.FirstPc];
+	target.codeByteCount = versions[lane + RomFunctionLane.EndPc] - versions[lane + RomFunctionLane.FirstPc];
+	target.numParams = versions[lane + RomFunctionLane.NumParams];
+	target.maxStack = versions[lane + RomFunctionLane.MaxStack];
+	target.flags = versions[lane + RomFunctionLane.Flags];
 	target.upvalueTableAddress = versions[lane + RomFunctionLane.UpvalueTable];
 	target.recordUpvalueCount = versions[lane + RomFunctionLane.UpvalueCount];
 }
 
-export function readFunctionEntry(bytes: Uint8Array, offset: number, target: FunctionEntry): void {
+export function readFunctionRecord(bytes: Uint8Array, offset: number, target: FunctionPrototype): void {
 	target.codeAddress = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	target.codeByteCount = readLE32(bytes, offset + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 	target.numParams = readLE32(bytes, offset + BLUA32_FUNCTION_NUM_PARAMS_OFFSET);
 	target.maxStack = readLE32(bytes, offset + BLUA32_FUNCTION_MAX_STACK_OFFSET);
 	target.flags = readLE32(bytes, offset + BLUA32_FUNCTION_FLAGS_OFFSET);
+	target.upvalueTableAddress = readLE32(bytes, offset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
+	target.recordUpvalueCount = readLE32(bytes, offset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
 }
 
-const ROM_CALL_SLOTS = 64;
-const UNDRIVEN_ENTRY: Readonly<FunctionEntry> = { codeAddress: 0, numParams: 0, maxStack: 0, flags: 0 };
-
-export class RomCallBindings {
-	private readonly slots = new Array<FunctionEntry & { address: number }>(ROM_CALL_SLOTS);
-
-	public invalidate(): void {
-		for (const entry of this.slots) if (entry !== undefined) entry.address = -1;
-	}
-
-	public bind(memory: Memory, image: Blua32ExecutionImage, address: number, view: MemoryByteView): Readonly<FunctionEntry> {
-		const index = ((address / BLUA32_FUNCTION_RECORD_SIZE) >>> 0) % ROM_CALL_SLOTS;
-		let entry = this.slots[index];
-		if (entry?.address === address) return entry;
-		const directory = image.romFunctions;
-		if (directory.mappedCode && !memory.bindRomByteView(address, BLUA32_FUNCTION_RECORD_SIZE,
-			image.executionDomainId === 1 ? 1 : 0, view)) return UNDRIVEN_ENTRY;
-		if (entry === undefined) this.slots[index] = entry = { address, codeAddress: 0, numParams: 0, maxStack: 0, flags: 0 };
-		entry.address = address;
-		if (directory.mappedCode) readFunctionEntry(view.bytes, view.byteOffset, entry);
-		else readPublishedEntry(directory.versions, romFunctionVersionLane(directory, address), entry);
-		return entry;
-	}
+export function functionRegisterCapacity(numParams: number, maxStack: number): number {
+	return Math.max(1, numParams, maxStack);
 }
 
-export const enum DecodedDispatchOp {
-	FusedShlBxor = OPCODE_COUNT,
-	FusedAddShl = OPCODE_COUNT + 1,
-	FusedShrBxor = OPCODE_COUNT + 2,
-	Observe = OPCODE_COUNT + 3,
-	ReservedInstruction = OPCODE_COUNT + 4,
-	CompiledWarm = OPCODE_COUNT + 5,
-	Compiled = OPCODE_COUNT + 6,
-	InvalidImageOperand = OPCODE_COUNT + 7,
-	HotCall = OPCODE_COUNT + 8,
-	HotLoop = OPCODE_COUNT + 9,
+export function createPreparedCode(functionAddress: number, firstPc: number, endPc: number, numParams: number, maxStack: number,
+	flags: number, constantBase: number, constantCount: number, lane: number, sourceBytes: Uint8Array, sourceByteOffset: number): PreparedCode {
+	const length = (endPc - firstPc) / INSTRUCTION_BYTES;
+	const words = new Uint32Array(length);
+	words.fill(DispatchOp.Refresh);
+	return {
+		functionAddress, firstPc, endPc, numParams, maxStack, flags,
+		capacity: functionRegisterCapacity(numParams, maxStack),
+		constantBase, constantCount, lane, sourceBytes, sourceByteOffset,
+		base: new Uint32Array(length), words,
+		compiledBlocks: null, continuationVisits: null, decoded: null,
+	};
 }
 
-// A skip inspects only the prefix. Unbacked/cross-page fetches belong to the CPU fault path.
-export function backedSkipWidth(page: DecodedInstructionPage, word: number): number {
-	if (!(page.refreshState[word] & DECODED_REFRESH_DECODE)) return page.widths[word];
-	if (!page.readBytes || word + 1 >= DECODED_PAGE_WORDS) return 0;
-	return instructionOpcode(readLE32(page.readBytes, page.readByteOffset + word * INSTRUCTION_BYTES)) === OpCode.WIDE ? 2 : 1;
-}
-
-export function decodedInstructionBaseCycles(page: DecodedInstructionPage, word: number): number {
-	const op = page.ops[word];
-	if (op === DecodedDispatchOp.InvalidImageOperand || op === DecodedDispatchOp.ReservedInstruction) return BASE_CYCLES[instructionOpcode(page.bodyWords[word])];
-	return BASE_CYCLES[op];
-}
-
-export function decodedDispatchOp(first: number, second: number): number {
-	switch (first) {
-		case OpCode.SHL:
-			return second === OpCode.BXOR ? DecodedDispatchOp.FusedShlBxor : first;
-		case OpCode.ADD:
-			return second === OpCode.SHL ? DecodedDispatchOp.FusedAddShl : first;
-		case OpCode.SHR:
-			return second === OpCode.BXOR ? DecodedDispatchOp.FusedShrBxor : first;
-		default:
-			return first;
-	}
-}
-
-export function decodedDispatchCanFuse(op: number): boolean {
-	return op === OpCode.SHL || op === OpCode.ADD || op === OpCode.SHR;
-}
-
-/** End of the fixed register footprint, independent of the bound frame. */
+/** End of the fixed register footprint of one semantic operation. */
 export function fixedRegisterExtent(op: number, a: number, b: number, c: number): number {
 	switch (op) {
-		// The operation owns its dynamic window; a register-address CLOSURE
-		// uses a Bx selector wider than the ordinary register fields.
-		case OpCode.CALL: case OpCode.CLOSURE:
+		// The operation owns its dynamic window.
+		case OpCode.CALL:
 			return 0;
+		case OpCode.CLOSURE:
+			return c !== 0 ? Math.max(a, b) + 1 : a + 1;
 		case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP: return a + 3;
 		case OpCode.ITERN:
 			return Math.max(a + 3, b + c);
-		case OpCode.STORE_MEM: case OpCode.STORE_MEM_D:
+		case OpCode.STORE_MEM_D:
+			return Math.max(a, b) + 1;
 		case OpCode.STORE_MEM_WORDS:
-			// Source values are consumed only after the bus admits the write.
-			return Math.max(0, b + 1);
+			return Math.max(b + 1, a + c);
 		case OpCode.MFC0:
 			return cop0FieldImplemented(b) ? a + 1 : 0;
 		case OpCode.LOADNIL:
@@ -335,26 +336,107 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 	return end;
 }
 
-export type DecodedInstructionPage = MappedPageBinding & {
-	widths: Uint8Array;
-	ops: Uint8Array;
-	dispatchOps: Uint8Array;
-	dispatchCycles: Uint8Array;
-	requiredSlots: Uint16Array;
-	a: Uint16Array;
-	// The opcode chooses unsigned raw fields or signed RK selectors at decode.
-	b: Int16Array;
-	c: Int16Array;
-	bx: Uint32Array;
-	sbx: Int32Array;
-	operandByte: Uint8Array; // Word displacement or SETFIELD's additional hash slots.
-	sourceWords: Uint32Array;
-	bodyWords: Uint32Array;
-	refreshState: Uint8Array;
-	compiledBlocks: CompiledBlockPage | null;
-	// Materialized exits share the receiving physical PC; call/loop anchor heat is independent.
-	continuationVisits: Uint8Array | null;
+/** Image-wide state the verifier consumes. */
+export type PreparationImage = {
+	readonly constTags: Uint8Array;
+	readonly globalSlots: Uint32Array;
+	readonly systemSlots: Uint32Array;
 };
+
+function constantIsString(image: PreparationImage, code: PreparedCode, k: number): boolean {
+	return k < code.constantCount && image.constTags[code.constantBase + k] === ValueTag.String;
+}
+
+const verifyOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
+
+/**
+ * Verify one word against its function, as lj_parse.c guarantees operands of
+ * a parsed prototype: constants index the function's table, field keys are
+ * strings, global slots exist and fixed registers stay inside the frame.
+ * Returns the executable word, with a fault opcode when an operand is invalid.
+ */
+export function verifyInstructionWord(image: PreparationImage, code: PreparedCode, word: number, pc: number): number {
+	const op = instructionOp(word);
+	if (op >= BC_COUNT) return (word & ~0xff | DispatchOp.ReservedInstruction) >>> 0;
+	const invalid = (word & ~0xff | DispatchOp.InvalidImageOperand) >>> 0;
+	// Control stays inside the function (load-time checked for ROM, per word for RAM code).
+	const next = pc + INSTRUCTION_BYTES;
+	if (bcHasJump(op)) {
+		const target = instructionJumpTarget(pc, word);
+		if (target < code.firstPc || target >= code.endPc) return invalid;
+	}
+	if ((!bcEndsFlow(op) && next >= code.endPc) || (bcSkipsNext(op) && next + INSTRUCTION_BYTES >= code.endPc)) return invalid;
+	const count = code.constantCount, b = instructionB(word), c = instructionC(word), d = instructionD(word);
+	if (op >= BC_ARITH_FIRST_VK && op < BC_ARITH_FIRST_VV + BC_ARITH_COUNT) {
+		if ((op < BC_ARITH_FIRST_KV && c >= count) || (op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV && b >= count)) return invalid;
+	} else if (op >= BC_COMPARE_FIRST_VK && op < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT) {
+		if ((op < BC_COMPARE_FIRST_KV && c >= count) || (op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV && b >= count)) return invalid;
+	} else switch (op) {
+		case Bc.LOADK: if (d >= count) return invalid; break;
+		case Bc.GETFIELD: case Bc.SELF: if (!constantIsString(image, code, c)) return invalid; break;
+		case Bc.SETFIELD: if (!constantIsString(image, code, b)) return invalid; break;
+		case Bc.SETFIELDK: if (!constantIsString(image, code, b) || c >= count) return invalid; break;
+		case Bc.SETTK: case Bc.SETIK: if (c >= count) return invalid; break;
+		case Bc.CLOSURE:
+			if (d >= count || image.constTags[code.constantBase + d] !== ValueTag.Integer) return invalid;
+			break;
+		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlots.length) return invalid; break;
+		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemSlots.length) return invalid; break;
+		case Bc.ITERN: if (c === 0) return invalid; break;
+	}
+	const operation = decodeOperation(word, pc, code.constantBase, verifyOperation);
+	const extent = op === Bc.CLOSUREREG ? Math.max(instructionA(word), d) + 1
+		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
+	return extent > code.capacity ? invalid : word;
+}
+
+/**
+ * Issue tariff of a prepared word. A word that failed verification keeps
+ * the tariff of its guest opcode; an unassigned opcode costs nothing.
+ */
+export function preparedWordCycles(code: PreparedCode, index: number): number {
+	const op = instructionOp(code.base[index]);
+	if (op < BC_COUNT) return BC_CYCLES[op];
+	if (op === DispatchOp.ReservedInstruction) return 0;
+	return BC_CYCLES[code.sourceBytes[code.sourceByteOffset + index * INSTRUCTION_BYTES]];
+}
+
+/** Decode a prepared function's semantic operands once, for native compilation. */
+export function decodePreparedCode(code: PreparedCode, image: PreparationImage): DecodedCode {
+	const length = code.base.length;
+	const bx = new Uint32Array(length);
+	const decoded: DecodedCode = {
+		code, ops: new Uint8Array(length), a: new Uint16Array(length), b: new Int32Array(length), c: new Int32Array(length),
+		bx, sbx: new Int32Array(bx.buffer), requiredSlots: new Uint16Array(length),
+	};
+	const operation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
+	for (let index = 0; index < length; ++index) decodePreparedWord(decoded, image, index, operation);
+	return decoded;
+}
+
+/** Refresh one decoded word after its prepared word changed. */
+export function decodePreparedWord(decoded: DecodedCode, image: PreparationImage, index: number, operation: DecodedOperation): void {
+	const word = decoded.code.base[index], op = instructionOp(word);
+	if (op >= BC_COUNT) {
+		decoded.ops[index] = op;
+		decoded.a[index] = decoded.b[index] = decoded.c[index] = decoded.bx[index] = decoded.requiredSlots[index] = 0;
+		return;
+	}
+	decodeOperation(word, (decoded.code.firstPc + index * INSTRUCTION_BYTES) >>> 0, decoded.code.constantBase, operation);
+	decoded.ops[index] = operation.op;
+	decoded.a[index] = operation.a;
+	decoded.b[index] = operation.b;
+	decoded.c[index] = operation.c;
+	switch (op) {
+		case Bc.KSMI: decoded.sbx[index] = operation.bx; break;
+		// Global operands name the bank slot the image's name resolved to.
+		case Bc.GETGL: case Bc.SETGL: decoded.bx[index] = image.globalSlots[operation.bx]; break;
+		case Bc.GETSGL: case Bc.SETSGL: decoded.bx[index] = image.systemSlots[operation.bx]; break;
+		default: decoded.bx[index] = operation.bx; break;
+	}
+	decoded.requiredSlots[index] = op === Bc.CLOSUREREG ? Math.max(operation.a, operation.bx) + 1
+		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
+}
 
 export type Blua32ExecutionImage = {
 	executionDomainId: ExecutionDomainId;
@@ -368,53 +450,16 @@ export type Blua32ExecutionImage = {
 	globalMapBase: number;
 	globalNameCount: number;
 	systemNameCount: number;
+	// Views of the RAM global map: bank slot of each image name.
+	globalSlots: Uint32Array;
+	systemSlots: Uint32Array;
 	romFunctions: Blua32RomFunctionDirectory;
-	readonly romCallBindings: RomCallBindings;
-	decodedPages: Map<number, DecodedInstructionPage>;
-	compiledCodeLookup: CompiledCodeLookup | null;
+	// Latched RAM code versions by function record address. Their words stay writable.
+	readonly ramCode: Map<number, PreparedCode[]>;
 };
-
-export function admitsFunctionPc(directory: Blua32RomFunctionDirectory, record: number, pc: number): boolean {
-	if (directory.mappedCode) return true;
-	const lane = romFunctionVersionLane(directory, record);
-	if (lane >= 0) return pc >= directory.versions[lane + RomFunctionLane.FirstPc]
-		&& pc < directory.versions[lane + RomFunctionLane.EndPc] && isRomInstructionHead(directory, pc);
-	return ((pc - SYSTEM_ROM_BASE) >>> 0) >= SYSTEM_ROM_SIZE && ((pc - CART_ROM_BASE) >>> 0) >= CART_ROM_SIZE;
-}
 
 export type Blua32FunctionRecordLatch = FunctionPrototype & {
 	image: Blua32ExecutionImage;
 	busSignals: MappedBusSignals;
 	romBacked: boolean;
 };
-
-export function createDecodedInstructionPage(
-	binding: MappedPageBinding,
-): DecodedInstructionPage {
-	// Bx, KSMI's signed immediate and a field instruction's mutable cache slot
-	// are alternative payloads; no opcode consumes more than one.
-	const bx = new Uint32Array(DECODED_PAGE_WORDS);
-	const signedPayload = new Int32Array(bx.buffer);
-	const page: DecodedInstructionPage = {
-		widths: new Uint8Array(DECODED_PAGE_WORDS),
-		ops: new Uint8Array(DECODED_PAGE_WORDS),
-		dispatchOps: new Uint8Array(DECODED_PAGE_WORDS),
-		dispatchCycles: new Uint8Array(DECODED_PAGE_WORDS),
-		requiredSlots: new Uint16Array(DECODED_PAGE_WORDS),
-		a: new Uint16Array(DECODED_PAGE_WORDS),
-		b: new Int16Array(DECODED_PAGE_WORDS),
-		c: new Int16Array(DECODED_PAGE_WORDS),
-		bx,
-		sbx: signedPayload,
-		operandByte: new Uint8Array(DECODED_PAGE_WORDS),
-		sourceWords: new Uint32Array(DECODED_PAGE_WORDS),
-		bodyWords: new Uint32Array(DECODED_PAGE_WORDS),
-		refreshState: new Uint8Array(DECODED_PAGE_WORDS),
-		...binding,
-		compiledBlocks: null, continuationVisits: null,
-	};
-	page.refreshState.fill(DECODED_REFRESH_DECODE);
-	page.ops.fill(OpCode.WIDE);
-	page.dispatchOps.fill(OpCode.WIDE);
-	return page;
-}

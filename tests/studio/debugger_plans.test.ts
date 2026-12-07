@@ -10,12 +10,12 @@ import {
 } from '../../ide/runtime/debugger_plans';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
 import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function controlPlan(
 	events: string[],
 	name: string,
@@ -147,20 +147,21 @@ test('completed control plan publishes a binding change after its hook drops the
 });
 
 function completionFixture() {
-	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.CLOSURE, 0, 0, 1, 0);
-	writeInstruction(code, 2, OpCode.RET, 0, 2, 0, 0);
-	writeInstruction(code, 3, OpCode.NEWT, 0, 0, 0, 0);
-	writeInstruction(code, 4, OpCode.RET, 0, 2, 0, 0);
-	writeInstruction(code, 5, OpCode.RFE, 0, 0, 0, 0);
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+
+	writeAD(code, 0, Bc.CLOSURE, 0, 0);
+	writeAD(code, 1, Bc.RET, 0, 2);
+	writeABC(code, 2, Bc.NEWT, 0, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 2);
+	writeAD(code, 4, Bc.RFE, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,
 		functions: [
-			{ firstWord: 0, wordCount: 3 },
-			{ firstWord: 3, wordCount: 2, maxStack: 1 },
-			{ firstWord: 5, wordCount: 1 },
+			{ firstWord: 0, wordCount: 2 },
+			{ firstWord: 2, wordCount: 2, maxStack: 1 },
+			{ firstWord: 4, wordCount: 1 },
 		],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 2,
 		exceptionFunctionIndex: 2,

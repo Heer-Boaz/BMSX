@@ -23,13 +23,12 @@ import { WorkbenchSurfaceService } from '../../ide/workbench/services/windows/se
 import { layoutWorkbenchActionBar, WORKBENCH_ACTION_BAR_ICON_MIN_WIDTH } from '../../ide/workbench/ui/action_bar';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
 import { formatHexDumpRow } from '../../machine/ts/common/byte_hex_string';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { Host2DKind } from '../../machine/ts/render/host_overlay/commands';
 import type { GlyphRenderSubmission } from '../../machine/ts/render/shared/submissions';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, linkTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createActualSourcePanes } from '../helpers/source_panes';
@@ -39,6 +38,7 @@ import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const area = { left: 0, top: 24, right: 384, bottom: 274 };
 const point = (x: number, y: number, held = 0, down = 0, up = 0): PointerInputSnapshot => ({
 	viewportX: x, viewportY: y, valid: true, insideViewport: true, modifiers: KeyModifier.none, spaceDown: false,
@@ -335,9 +335,9 @@ test('an actual image capture is retired before Follow retargets pixels, and hid
 });
 
 test('a held function paints its captured disassembly after the catalog changes mode', t => {
-	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0, 0); writeInstruction(text, 1, OpCode.MOV, 1, 2, 0, 0); writeInstruction(text, 2, OpCode.RET, 0, 0, 0, 0);
-	const linked = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3 }] });
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.MOV, 1, 2); writeAD(text, 1, Bc.RET, 0, 0);
+	const linked = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2 }] });
 	const f = fixture(t, 'msx', 'dark', { domain: -1, sourceContextId: TEST_SYSTEM_CONTEXT_ID, label: 'System capture', rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: [] });
 	f.input.model.setMode('code'); f.reader.show(); f.reader.execute('romInspector.hold');
 	const subject = f.input.reader.subject, lines = f.reader.presentation.lines.slice();

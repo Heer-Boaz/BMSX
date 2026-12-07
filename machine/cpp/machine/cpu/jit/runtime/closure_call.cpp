@@ -11,9 +11,11 @@ namespace bmsx {
 namespace {
 
 inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitSite& exit, CallFrame& callee,
-	u32 closure, int stackBase, int varargBase, size_t capacity, int top) noexcept {
+	u32 closure, PreparedCode* code, int stackBase, int varargBase, size_t capacity, int top) noexcept {
 	auto& state = run.state;
 	callee.executionImage = state.frame->executionImage;
+	callee.code = code;
+	callee.hotCallEntry = false;
 	callee.registers = callee.thread->stack.subspan(stackBase, capacity);
 	callee.pendingNativeClosure = closure;
 	callee.pendingNativeStackBase = stackBase;
@@ -43,7 +45,9 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 		const int formals = layout.copied + layout.padded;
 		state.registerTop = frame.call->top.resolve(state.registerTop);
 		const u32 closure = frame.closure.address ? frame.closure.address : closures[i];
-		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, base, base + formals,
+		const auto& functions = state.frame->executionImage->romFunctions;
+		auto* code = functions.prepared[functions.versionIndex(layout.prototype)].get();
+		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, code, base, base + formals,
 			layout.capacity, formals);
 	}
 	state.registerCapacity = leaf->target.capacity;
@@ -76,9 +80,8 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	const auto& firstCall = *callee->pendingNativeCall;
 	parent.writeAdmittedControl(FrameField::Pc, firstCall.nextPc);
 	parent.setAdmittedTop(callee->pendingNativeCallerTop);
-	parent.nativeContinuationCells = firstCall.continuationCells;
+	parent.nativeContinuationCell = firstCall.continuationCell;
 	parent.nativeContinuationPc = firstCall.nextPc;
-	parent.compilationEntry = true;
 	for (;;) {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
@@ -86,9 +89,8 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 		const auto top = current ? state.registerTop : callee->next->pendingNativeCallerTop;
 		writePendingFrame(*callee, resume, top);
 		callee->pendingNativeCall = nullptr;
-		callee->compilationEntry = true;
 		callee->nativeContinuationPc = resume;
-		callee->nativeContinuationCells = current ? decltype(callee->nativeContinuationCells){} : nextCall->continuationCells;
+		callee->nativeContinuationCell = current ? decltype(callee->nativeContinuationCell){} : nextCall->continuationCell;
 		if (current) break;
 		callee = callee->next;
 	}
@@ -100,32 +102,12 @@ std::optional<NativeFixedCallPlan> CPU::captureNativeFixedCall(Blua32ExecutionIm
 	const auto version = image.romFunctions.find(prototype);
 	if (!version) return std::nullopt;
 	const FunctionEntry* function = &version->entry;
-	if (image.romFunctions.mappedCode) {
-		const auto* binding = image.bindRomFunction(m_memory, prototype);
-		if (!binding || binding->entry.codeAddress != function->codeAddress) return std::nullopt;
-		function = &binding->entry;
-	}
+
 	if ((function->flags & BLUA32_FUNCTION_VARARG) != 0) return std::nullopt;
 	const auto layout = ArgumentPlacement::forEntry(0, supplied, *function);
 	if (!layout) return std::nullopt;
 	return NativeFixedCallPlan{prototype, function->codeAddress, static_cast<u32>(layout->capacity),
 		layout->formals.copied, layout->formals.padded};
-}
-
-void CPU::observeNativeCallTarget(CallFrame& frame, DecodedInstructionPage& page, u32 pc) {
-	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	auto& decoded = page.words[word];
-	if (decoded.nativeCallTarget() != DecodedInstruction::CALL_TARGET_UNSEEN || decoded.a >= frame.registers.size()) return;
-	const auto value = frame.registers.get(decoded.a);
-	if (!valueIsClosure(value)) return;
-	const u32 closure = asClosure(value, m_heap);
-	if (!closure) return;
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	auto& image = *frame.executionImage;
-	if (binding.latched() || binding.domain() != image.executionDomainId) return;
-	const u32 prototype = m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-	if (!captureNativeFixedCall(image, prototype, decodeValueCount(decoded.b, -1))) return;
-	decoded.setNativeCallTarget(prototype);
 }
 
 void* CPU::resumeScalarAfterNativeTransfer(NativeCpuRunState& run, const NativeBlockExitSite& exit, u32 pc) noexcept {
@@ -139,7 +121,6 @@ void* CPU::resumeScalarAfterNativeTransfer(NativeCpuRunState& run, const NativeB
 	cpu.m_lastExecutionDomainId = cpu.m_activeExecutionDomainId;
 	cpu.instructionBudgetRemaining = run.state.remainingCycles;
 	run.publishActivation(pc);
-	run.resumeTracePc = pc;
 	// The transfer is committed. Null instead declines it and runs the
 	// original CALL or RET in the semantic dispatcher.
 	return nativeBlockGate().complete;
@@ -169,30 +150,27 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	if (binding.domain() != image.executionDomainId) return nullptr;
 	const u32 functionAddress = cpu.m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 
-	RomCallBinding* romBinding = nullptr;
 	FunctionEntry latched;
 	const FunctionEntry* function;
+	PreparedCode* code = nullptr;
 	if (binding.latched()) {
 		latched = ClosureRecord::readLatchedEntry(cpu.m_memory, closure);
 		function = &latched;
+		const auto versions = image.ramCode.find(functionAddress);
+		if (versions != image.ramCode.end())
+			for (const auto& prepared : versions->second) if (prepared->entry == latched) { code = prepared.get(); break; }
 	} else {
-		romBinding = image.bindRomFunction(cpu.m_memory, functionAddress);
-		if (!romBinding) return nullptr;
-		function = &romBinding->entry;
+		const i32 version = image.romFunctions.versionIndex(functionAddress);
+		if (version < 0) return nullptr;
+		function = &image.romFunctions.versions[version].entry;
+		code = image.romFunctions.prepared[version].get();
 	}
 
-	// The shared CALL gate reads the site's binding on every entry. Publish
-	// data on the CPU thread, never rewrite executable bytes or replace a
-	// live region just to use the prototype that this call actually selected.
-	if (exit->callStrategy == NativeCallStrategy::Observe && romBinding) {
-		auto& decoded = *exit->observingCall;
-		const u32 observed = decoded.nativeCallTarget();
-		if (observed != DecodedInstruction::CALL_TARGET_UNSEEN && observed != functionAddress) {
-			decoded.setNativeCallTarget(DecodedInstruction::CALL_TARGET_DISABLED);
-			exit->callStrategy = NativeCallStrategy::Generic;
-		} else if (const auto plan = cpu.captureNativeFixedCall(image, functionAddress, call.supplied)) {
-			decoded.setNativeCallTarget(functionAddress);
-			std::construct_at(&exit->fixedCall, NativeFixedCallBinding{*plan, romBinding->entryCells});
+	// The actual invocation chooses the prototype. The code/cell is borrowed
+	// from that prototype rather than rediscovered through a bus/page index.
+	if (exit->callStrategy == NativeCallStrategy::Observe && !binding.latched()) {
+		if (const auto plan = cpu.captureNativeFixedCall(image, functionAddress, call.supplied)) {
+			std::construct_at(&exit->fixedCall, NativeFixedCallBinding{*plan, code, code ? code->entryCell(plan->entryPc) : nullptr});
 			exit->callStrategy = NativeCallStrategy::Fixed;
 			return tryCallNativeFixedFrame(run, exit);
 		}
@@ -211,12 +189,8 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	const size_t stackBase = placement.stackBase;
 	if (stackBase > thread.stackCapacity || placement.capacity > thread.stackCapacity - stackBase) return nullptr;
 
-	void* const* entry = romBinding ? romBinding->entryCells[run->cartridgeSlot] : nullptr;
-	const bool bindEntry = romBinding && !entry;
-	if (!entry)
-		entry = NativeCodeLookup::findEntryCellInRoot(run->codeRoot, function->codeAddress);
-	void* const target = entry ? *entry : nullptr;
-	if (bindEntry && entry) romBinding->entryCells[run->cartridgeSlot] = entry;
+	const auto cell = code ? code->entryCell(function->codeAddress) : nullptr;
+	void* const target = cell ? *cell : nullptr;
 
 	// Admission of the activation is independent of code residency. Only
 	// requests that need the semantic CALL path are still unplaced.
@@ -227,9 +201,9 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	} else {
 		thread.stack.clearAdmitted(placement.stackBase + copied, padded);
 	}
-	enterNativeActivation(*run, *exit, *callee, closure, placement.stackBase, placement.varargBase,
+	enterNativeActivation(*run, *exit, *callee, closure, code, placement.stackBase, placement.varargBase,
 		placement.capacity, placement.top());
-	callee->nativeCallEntry = !target;
+	callee->hotCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
 
@@ -243,11 +217,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	if (state.remainingCycles <= 0) return nullptr;
 	const int base = call.callee;
 	const auto miss = [&] {
-		// All fixed entries guard their own plan. A mismatch patches only
-		// this site's data and prevents new plans for the same source PC.
-		auto* page = NativeCodeLookup::findInRoot(run->codeRoot, exit->currentPc);
-		const auto word = (exit->currentPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		page->words[word].setNativeCallTarget(DecodedInstruction::CALL_TARGET_DISABLED);
+
 		exit->callStrategy = NativeCallStrategy::Generic;
 		return tryCallNativeFrame(run, exit);
 	};
@@ -266,11 +236,12 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 		return miss();
 	}
 
-	// An observed callee need not have a native page yet. Once found,
-	// the image-owned cell stays valid across retirement and republication.
-	auto& cell = binding.entryCells[run->cartridgeSlot];
-	if (!cell) cell = NativeCodeLookup::findEntryCellInRoot(run->codeRoot, plan.entryPc);
-	void* const target = cell ? *cell : nullptr;
+	if (!binding.code) {
+		const auto& directory = caller.executionImage->romFunctions;
+		binding.code = directory.prepared[directory.versionIndex(plan.prototype)].get();
+	}
+	if (!binding.entryCell && binding.code) binding.entryCell = binding.code->entryCell(plan.entryPc);
+	void* const target = binding.entryCell ? *binding.entryCell : nullptr;
 	auto& thread = *caller.thread;
 	const u32 depth = state.frameDepth + 1u;
 	auto* callee = thread.retainedFrameForEntry(caller, depth);
@@ -280,8 +251,8 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
-	enterNativeActivation(*run, *exit, *callee, closure, stackBase, stackBase + top, plan.capacity, top);
-	callee->nativeCallEntry = !target;
+	enterNativeActivation(*run, *exit, *callee, closure, binding.code, stackBase, stackBase + top, plan.capacity, top);
+	callee->hotCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
 

@@ -15,7 +15,7 @@ struct Thread {
 	void enterFrame(CallFrame* frame) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		// Ordinary/interpreter and exception entries have no compiled callsite.
-		if (currentFrame) currentFrame->nativeContinuationCells = {};
+		if (currentFrame) currentFrame->nativeContinuationCell = {};
 #endif
 		currentFrame = frame;
 		publishDepth(static_cast<u32>(frameDepth()) + 1u);
@@ -107,8 +107,7 @@ private:
 	CallFrame* m_parkedFrameViews = nullptr;
 	static void releaseFrameView(CallFrame& frame) {
 		frame.registers = {};
-		frame.decodedPage = nullptr;
-		frame.compilationEntry = true;
+		frame.code = nullptr;
 	}
 	friend struct CallFrame;
 	u32 frameCapacity() const;

@@ -10,6 +10,7 @@ namespace {
 FunctionEntry readEntryTail(const Memory& memory, u32 tail) {
 	return {
 		memory.readRamRecordWord(tail),
+		memory.readRamRecordWord(tail + 24u),
 		memory.readRamRecordWord(tail + 4u),
 		memory.readRamRecordWord(tail + 8u),
 		memory.readRamRecordWord(tail + 12u),
@@ -39,6 +40,7 @@ void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype,
 		memory.writeRamRecordWord(tail + 12u, prototype.entry.flags);
 		memory.writeRamRecordWord(tail + 16u, prototype.upvalueTableAddress);
 		memory.writeRamRecordWord(tail + 20u, prototype.recordUpvalueCount);
+		memory.writeRamRecordWord(tail + 24u, prototype.entry.codeByteCount);
 	}
 }
 
@@ -52,20 +54,11 @@ FunctionPrototype readBinding(const Memory& memory, u32 address, BindingFlags bi
 		record.entry = readEntryTail(memory, tail);
 		record.upvalueTableAddress = memory.readRamRecordWord(tail + 16u);
 		record.recordUpvalueCount = memory.readRamRecordWord(tail + 20u);
-	} else if (!directory.mappedCode) {
+	} else {
 		const auto& version = *directory.find(record.functionAddress);
 		record.entry = version.entry;
 		record.upvalueTableAddress = version.upvalueTableAddress;
 		record.recordUpvalueCount = version.upvalueCount;
-	} else {
-		Span<const u8> view;
-		// The ROM port does not clock the bus. An undriven binding has zero data lanes.
-		if (memory.bindRomByteView(record.functionAddress, BLUA32_FUNCTION_RECORD_SIZE, binding.domain() == 1, view)) {
-			const auto* bytes = view.data();
-			record.entry = FunctionEntry::fromRom(bytes);
-			record.upvalueTableAddress = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-			record.recordUpvalueCount = readLE32(bytes + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
-		}
 	}
 	return record;
 }

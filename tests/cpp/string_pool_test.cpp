@@ -12,6 +12,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -478,9 +479,10 @@ void reuseDeletedStringKeyId() {
 
 void activatedImageRetainsItsRamConstantAcrossRestore() {
 	test::Blua32TestImage image;
-	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 1}};
+	image.text.resize(2 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::HALT, 0, 0);
+	writeAJ(image.text, 1, Bc::JMP, 0, -2);
+	image.functions = {{.firstWord = 0, .wordCount = 2}};
 	image.constants = {std::string("system only")};
 	const auto bios = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	constexpr std::string_view text = "RAM spelling of a cart constant";
@@ -511,13 +513,12 @@ void activatedImageRetainsItsRamConstantAcrossRestore() {
 
 test::Blua32TestImage externalCallImage() {
 	test::Blua32TestImage image;
-	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 3}, {.firstWord = 3, .wordCount = 1, .numParams = 1, .maxStack = 512, .staticClosure = false}};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.text.resize(3 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 1, Bc::RET, 0, 2);
+	writeAD(image.text, 2, Bc::RET, 0, 2);
+	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = 512, .staticClosure = false}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }
 

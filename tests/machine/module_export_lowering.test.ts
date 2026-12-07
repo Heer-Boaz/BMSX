@@ -1,3 +1,4 @@
+import type { ProgramFunctionConstant } from '../../toolchain/ts/lua/compiler/program';
 import { valueBool, valueInteger, valueFloat, valueNil } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -6,7 +7,6 @@ import { test } from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import type { ProgramImageConstReloc } from '../../toolchain/ts/lua/compiler/program_object';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
 import {
@@ -52,7 +52,7 @@ function compileWithModule(
 	moduleSource: string,
 	extraModules: ReadonlyArray<{ path: string; source: string }> = [],
 	optLevel: OptimizationLevel = 0,
-): { compiled: CompiledSystemProgram; disasm: string; constRelocs: ProgramImageConstReloc[] } {
+): { compiled: CompiledSystemProgram; disasm: string; functionConstants: ProgramFunctionConstant[] } {
 	const entryChunk = parseSource(entrySource, 'entry.lua');
 	const moduleChunk = parseSource(moduleSource, `${modulePath}.lua`);
 	const compiled = compileLuaChunkToProgram(
@@ -70,7 +70,7 @@ function compileWithModule(
 	return {
 		compiled,
 		disasm: disassembleCompiledFunctions(compiled),
-		constRelocs: compiled.constRelocs,
+		functionConstants: compiled.program.protos.flatMap(proto => proto.constants),
 	};
 }
 
@@ -163,8 +163,8 @@ test('dynamic module calls observe replaced direct and method fields at every op
 		'return api.read(), api:method()',
 	].join('\n');
 	for (const optLevel of [3] as const) {
-		const { compiled, constRelocs, disasm } = compileWithModule(entrySource, 'foo', moduleSource, [], optLevel);
-		assert.equal(constRelocs.some(
+		const { compiled, functionConstants, disasm } = compileWithModule(entrySource, 'foo', moduleSource, [], optLevel);
+		assert.equal(functionConstants.some(
 			reloc => reloc.kind === 'export_proto'
 				&& reloc.path === 'foo'
 				&& (reloc.exportPathKey === 'read' || reloc.exportPathKey === 'method'),
@@ -189,12 +189,12 @@ test('explicit const-module functions call sibling exports through link symbols'
 	const compiled = compileWithModule('return require("foo").twice(3)', 'foo', moduleSource);
 	assert.equal(compiled.compiled.metadata.exportProtoIdBySlot.foo__linear?.includes('/static:'), true);
 	assert.equal(compiled.compiled.metadata.exportProtoIdBySlot.foo__twice?.includes('/static:'), true);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.functionConstants.some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'foo'
 			&& reloc.exportPathKey === 'linear',
 	), true);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.functionConstants.some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'foo'
 			&& reloc.exportPathKey === 'twice',
@@ -211,7 +211,7 @@ return function(value)
 end`;
 	const result = compileWithModule('return require("increment")(6)', 'increment', moduleSource, [], 3);
 
-	assert.equal(result.constRelocs.some(reloc => reloc.kind === 'export_proto'), false);
+	assert.equal(result.functionConstants.some(reloc => reloc.kind === 'export_proto'), false);
 	assert.doesNotMatch(result.disasm, /\bCALL\b|\bCLOSURE\b/);
 	const cpu = runCompiledTestSystem(result.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
@@ -252,7 +252,7 @@ local next_value, next_count, next_marker = require('callback')(owner, 4, 'next'
 return value, count, marker == 'first', next_value, next_count, next_marker == 'next', callback == require('callback'), module_loads`,
 		'callback', moduleSource, [], optLevel);
 		assert.equal(result.compiled.moduleProtoMap.has('callback'), true, 'a statically required runtime module still has an initializer');
-		assert.equal(result.constRelocs.some(reloc => reloc.kind === 'export_proto' && reloc.path === 'callback'), false);
+		assert.equal(result.functionConstants.some(reloc => reloc.kind === 'export_proto' && reloc.path === 'callback'), false);
 		assert.deepEqual(materializeCpuCompletionValues(runCompiledTestSystem(result.compiled, 100000)),
 			[valueInteger(13), valueInteger(1), valueBool(true), valueInteger(17), valueInteger(2), valueBool(true), valueBool(true), valueInteger(1)], `O${optLevel}`);
 	}
@@ -266,7 +266,7 @@ test('cartlib easing calls through its live runtime table', () => {
 		moduleSource,
 		[{ path: 'cartlib/util/clamp', source: readFileSync('cartlib/util/clamp.lua', 'utf8') }],
 	);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.functionConstants.some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'cartlib/easing'
 			&& reloc.exportPathKey === 'arc01',
@@ -320,7 +320,7 @@ test('dynamic module function value reads use the live table, not export-proto r
 		'return api',
 	].join('\n');
 	const compiled = compileWithModule('local api<const> = require("foo")\nlocal read = api.read\nreturn read()', 'foo', moduleSource);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.functionConstants.some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'foo'
 			&& reloc.exportPathKey === 'read',
@@ -376,8 +376,8 @@ test('dynamic root-function modules remain runtime values', () => {
 	].join('\n');
 	const { compiled, disasm } = compileWithModule('local inc<const> = require("foo")\nreturn inc(4)', 'foo', moduleSource);
 	assert.equal(compiled.moduleProtoMap.has('foo'), true, 'dynamic root-function module must keep its initializer proto');
-	assert.match(disasm, /\bSET(GL|SYS)\b.*foo\b/, 'module initializer must publish the root function value');
-	assert.match(disasm, /\bGET(GL|SYS)\b.*foo\b/, 'const local require must read the root function value from the export slot');
+	assert.match(disasm, /\bSET(S?GL)\b.*foo\b/, 'module initializer must publish the root function value');
+	assert.match(disasm, /\bGET(S?GL)\b.*foo\b/, 'const local require must read the root function value from the export slot');
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(5)]);
 });
@@ -398,7 +398,7 @@ test('const modules inline export constants without runtime module state', () =>
 	assert.equal(compiled.staticModulePaths.includes('assets'), false, 'const module must not be scheduled for static initialization');
 	assert.doesNotMatch(disasm, /\bCALL\b/, 'const module import must not emit a runtime import call');
 	assert.doesNotMatch(disasm, /\bNEWT\b/, 'const module must not build a runtime export table');
-	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*assets/, 'const module reads must not use module export slots');
+	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/, 'const module reads must not use module export slots');
 });
 
 test('generated GX register contracts remain compile-time words without runtime module tables', () => {
@@ -432,7 +432,7 @@ test('generated GX register contracts remain compile-time words without runtime 
 		assert.equal(compiled.program.moduleExports.some(entry => entry.path === GX_REGISTER_MODULE_PATH), false);
 		assert.doesNotMatch(disasm, /\bCALL\b/, 'generated preset imports do not execute a module initializer');
 		assert.doesNotMatch(disasm, /\bNEWT\b/, 'generated preset exports do not materialize a table');
-		assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*gx_(?:display_presets|registers)/, 'generated GX contract reads do not use module export slots');
+		assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*gx_(?:display_presets|registers)/, 'generated GX contract reads do not use module export slots');
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [
 			0x02000280,
@@ -478,7 +478,7 @@ test('const module namespace aliases retain their compile-time export path', () 
 	assert.equal(compiled.moduleProtoMap.has('assets'), false);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
 	assert.doesNotMatch(disasm, /\bNEWT\b/);
-	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*assets/);
+	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(20)]);
 });

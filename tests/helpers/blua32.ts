@@ -1,7 +1,6 @@
 import type { Blua32DiagnosticSourceMap } from '../../toolchain/ts/rompack/blua32_diagnostics';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import assert from 'node:assert/strict';
-import { writeLE32 } from '../../machine/ts/common/endian';
 
 import {
 	encodeCompiledProgramObject,
@@ -11,16 +10,11 @@ import {
 } from '../../toolchain/ts/lua/compiler';
 import type {
 	ProgramCartObjectImage,
-	ProgramImageConstReloc,
 	ProgramSystemObjectImage,
 } from '../../toolchain/ts/lua/compiler/program_object';
 import type {
 	Blua32ImageLayout,
 } from '../../toolchain/ts/rompack/blua32_image';
-import {
-	BLUA32_IMAGE_FLAGS_OFFSET,
-	BLUA32_IMAGE_MAPPED_CODE_FLAG,
-} from '../../machine/ts/spec/blua32/image_format';
 import {
 	type Blua32SymbolsImage,
 } from '../../toolchain/ts/rompack/blua32_symbols';
@@ -35,18 +29,23 @@ import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
 	INSTRUCTION_BYTES,
+	instructionABC,
+	instructionAD,
+	instructionAJ,
+	instructionASD,
+	instructionOp,
 	readInstructionWord,
-	writeInstruction,
+	writeInstructionWord,
 } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import type { ProgramConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { integerConstant } from '../../toolchain/ts/lua/number';
+import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
-	rewriteResolvedABx,
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
 	type LinkedBlua32Image,
@@ -54,6 +53,19 @@ import {
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
 import { cartridgeSlots } from './cartridge';
+import {
+	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
+	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
+	BLUA32_FUNCTION_FLAGS_OFFSET,
+	BLUA32_FUNCTION_MAX_STACK_OFFSET,
+	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
+	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
+	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
+	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
+} from '../../machine/ts/spec/blua32/image_format';
 
 const TEST_EXECUTABLE_OFFSET = 0x100;
 // Reserve BSS in fixtures that execute code generated in main RAM.
@@ -101,24 +113,79 @@ export type TestBlua32Function = {
 	isVararg?: boolean;
 	staticClosure?: boolean;
 	upvalueDescs?: ReadonlyArray<UpvalueDesc>;
+	/** The function's own constant table; defaults to every source constant in pool order. */
+	constants?: ReadonlyArray<ProgramFunctionConstant>;
 };
 
+export type TestRamFunction = { numParams?: number; maxStack?: number; flags?: number };
+
+/** Writes a function record and its code to main RAM. A RAM function owns no constants. */
+export function writeRamFunction(memory: Memory, recordAddress: number, codeAddress: number, code: Uint8Array, shape: TestRamFunction = {}): void {
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, codeAddress);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, code.byteLength);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, shape.numParams ?? 0);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_MAX_STACK_OFFSET, shape.maxStack ?? 1);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_STATIC);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, 0);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 0);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 0);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, 0);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, 0);
+	memory.writeBytes(codeAddress, code);
+}
+
+/** The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end. */
+export const TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
+
+/** A system image whose startup frame hosts the standard RAM function. */
+export function linkRamFunctionHostImage(maxStack = 256): TestBlua32Image {
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeInstructionWord(text, 0, instructionAD(Bc.HALT, 0, 0));
+	writeInstructionWord(text, 1, instructionAJ(Bc.JMP, 0, -2));
+	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack }] }, RAM_CODE_FIXTURE_BYTES);
+}
+
+/** Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE. */
+export function installRamFunction(memory: Memory, code: Uint8Array, wordCount: number, shape: TestRamFunction = {}): number {
+	writeRamFunction(memory, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE, code.subarray(0, wordCount * INSTRUCTION_BYTES), shape);
+	return TEST_RAM_FUNCTION;
+}
+
+export function writeABC(code: Uint8Array, index: number, bc: Bc, a: number, b: number, c: number): void {
+	writeInstructionWord(code, index, instructionABC(bc, a, b, c));
+}
+
+export function writeAD(code: Uint8Array, index: number, bc: Bc, a: number, d: number): void {
+	writeInstructionWord(code, index, instructionAD(bc, a, d));
+}
+
+export function writeAJ(code: Uint8Array, index: number, bc: Bc, a: number, j: number): void {
+	writeInstructionWord(code, index, instructionAJ(bc, a, j));
+}
+
+export function writeASD(code: Uint8Array, index: number, bc: Bc, a: number, sd: number): void {
+	writeInstructionWord(code, index, instructionASD(bc, a, sd));
+}
+
 export type TestBlua32Source = {
-	/** Handwritten fixtures normally exercise mapped code rather than bounded ROM functions. */
-	verifiedControlFlow?: boolean;
 	text: Uint8Array;
 	functions: ReadonlyArray<TestBlua32Function>;
 	constants?: ReadonlyArray<ProgramConstant>;
 	globalNames?: ReadonlyArray<string>;
 	systemGlobalNames?: ReadonlyArray<string>;
-	constRelocs?: ReadonlyArray<ProgramImageConstReloc>;
 	debugRanges?: ReadonlyArray<SourceRange | null>;
 	functionIds?: ReadonlyArray<string>;
 	startupFunctionIndex?: number;
 	irqFunctionIndex?: number;
 	exceptionFunctionIndex?: number;
-	closureRelocations?: ReadonlyArray<{ wordIndex: number; functionIndex: number } | { wordIndex: number; functionAddress: number } | { wordIndex: number; systemFunctionIndex: number }>;
+	/** CLOSURE words whose D names a function constant appended to the owning function's table. */
+	closureRelocations?: ReadonlyArray<TestClosureRelocation>;
 };
+
+export type TestClosureRelocation =
+	| { wordIndex: number; functionIndex: number }
+	| { wordIndex: number; functionAddress: number }
+	| { wordIndex: number; systemFunctionIndex: number };
 
 type RawTestSystemBlua32Object = {
 	object: ProgramSystemObjectImage;
@@ -185,6 +252,38 @@ function testImage(linked: LinkedSystemBlua32Image, vectors: TestBlua32Vectors):
 	};
 }
 
+type TestFunctionConstants = {
+	code: Uint8Array;
+	constPool: ProgramConstant[];
+	tables: ProgramFunctionConstant[][];
+};
+
+// A closure relocation appends its target to the owning function's constant
+// table and points the CLOSURE word's D at it, as the compiler's FNEW does.
+function resolveTestFunctionConstants(source: TestBlua32Source, systemFunctionAddresses: ReadonlyArray<number>): TestFunctionConstants {
+	const constPool = source.constants ? Array.from(source.constants) : [];
+	const defaults = constPool.map((_, constIndex): ProgramFunctionConstant => ({ kind: 'value', constIndex }));
+	const tables = source.functions.map((fn) => fn.constants ? Array.from(fn.constants) : defaults.slice());
+	const relocations = source.closureRelocations;
+	if (relocations === undefined) return { code: source.text, constPool, tables };
+	const code = source.text.slice();
+	for (const relocation of relocations) {
+		const owner = source.functions.findIndex((fn) => relocation.wordIndex >= fn.firstWord && relocation.wordIndex < fn.firstWord + fn.wordCount);
+		let constant: ProgramFunctionConstant;
+		if ('functionIndex' in relocation) constant = { kind: 'proto', protoIndex: relocation.functionIndex };
+		else {
+			const address = 'functionAddress' in relocation ? relocation.functionAddress : systemFunctionAddresses[relocation.systemFunctionIndex];
+			constant = { kind: 'value', constIndex: constPool.length };
+			constPool.push(integerConstant(address));
+		}
+		const word = readInstructionWord(code, relocation.wordIndex);
+		assert.equal(instructionOp(word), Bc.CLOSURE);
+		writeInstructionWord(code, relocation.wordIndex, instructionAD(Bc.CLOSURE, (word >>> 8) & 0xff, tables[owner].length));
+		tables[owner].push(constant);
+	}
+	return { code, constPool, tables };
+}
+
 function createRawTestBlua32Object(
 	source: TestBlua32Source,
 	domain: 'system',
@@ -193,17 +292,21 @@ function createRawTestBlua32Object(
 function createRawTestBlua32Object(
 	source: TestBlua32Source,
 	domain: 'cart',
-	bssByteCount?: number,
+	bssByteCount: number,
+	systemFunctionAddresses: ReadonlyArray<number>,
 ): RawTestCartBlua32Object;
 function createRawTestBlua32Object(
 	source: TestBlua32Source,
 	domain: 'system' | 'cart',
 	bssByteCount = 0,
+	systemFunctionAddresses: ReadonlyArray<number> = [],
 ): RawTestSystemBlua32Object | RawTestCartBlua32Object {
+	const { code, constPool, tables } = resolveTestFunctionConstants(source, systemFunctionAddresses);
 	const functions = new Array<Proto>(source.functions.length);
 	for (let index = 0; index < source.functions.length; index += 1) {
 		const functionSource = source.functions[index];
 		functions[index] = {
+			constants: tables[index],
 			entryPC: functionSource.firstWord * INSTRUCTION_BYTES,
 			slotLimits: functionSource.slotLimits,
 			codeLen: functionSource.wordCount * INSTRUCTION_BYTES,
@@ -246,11 +349,6 @@ function createRawTestBlua32Object(
 		lexicalDeclarations: [],
 		upvalueBindingsByProto: functions.map(() => []),
 	};
-	const code = source.closureRelocations ? source.text.slice() : source.text;
-	for (const relocation of source.closureRelocations ?? []) {
-		if ('functionIndex' in relocation)
-			rewriteResolvedABx(code, relocation.wordIndex, OpCode.CLOSURE, relocation.functionIndex);
-	}
 	const objectBase = {
 		vectors: {
 			resetProtoIndex: source.startupFunctionIndex ?? 0,
@@ -265,7 +363,7 @@ function createRawTestBlua32Object(
 				protos: functions,
 			},
 			rodata: {
-				constPool: source.constants ? Array.from(source.constants) : [],
+				constPool,
 				moduleProtos: [],
 				moduleExports: [],
 				staticModulePaths: [],
@@ -283,7 +381,7 @@ function createRawTestBlua32Object(
 		},
 	};
 	const link = {
-		constRelocs: source.constRelocs ? Array.from(source.constRelocs) : [],
+		globalSlotRelocs: [],
 		constValueRelocs: [],
 		rodataConstRelocs: [],
 		symbols: metadata,
@@ -299,10 +397,7 @@ function createRawTestBlua32Object(
 	const object: ProgramCartObjectImage = {
 		domain,
 		...objectBase,
-		link: {
-			...link,
-			biosFunctionConstRelocs: [],
-		},
+		link,
 	};
 	return { object, metadata };
 }
@@ -319,23 +414,6 @@ function rawTestVectors(source: TestBlua32Source, linked: LinkedBlua32Image): Te
 	};
 }
 
-function prepareRawTestImage(linked: LinkedBlua32Image, source: TestBlua32Source, system: LinkedSystemBlua32Image): void {
-	if (!source.verifiedControlFlow) {
-		linked.layout.header.flags = BLUA32_IMAGE_MAPPED_CODE_FLAG;
-		writeLE32(linked.bytes, BLUA32_IMAGE_FLAGS_OFFSET, BLUA32_IMAGE_MAPPED_CODE_FLAG);
-	}
-	const text = linked.layout.textBytes, relocations = source.closureRelocations;
-	if (!relocations) {
-		return;
-	}
-	for (let index = 0; index < relocations.length; index += 1) {
-		const relocation = relocations[index];
-		if ('functionIndex' in relocation) continue;
-		const address = 'functionAddress' in relocation ? relocation.functionAddress : system.symbols.functionAddresses[relocation.systemFunctionIndex];
-		rewriteResolvedABx(text, relocation.wordIndex, OpCode.CLOSURE, address >>> 4);
-	}
-}
-
 export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount = 0): TestBlua32Image {
 	const raw = createRawTestBlua32Object(source, 'system', bssByteCount);
 	const linked = linkSystemBlua32Image(
@@ -345,7 +423,6 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
-	prepareRawTestImage(linked, source, linked);
 	return testImage(linked, rawTestVectors(source, linked));
 }
 
@@ -362,8 +439,7 @@ export function linkRawTestBlua32Pair(
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
-	prepareRawTestImage(system, systemSource, system);
-	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount);
+	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount, system.symbols.functionAddresses);
 	const cart = linkCartBlua32Image(
 		system.biosImports,
 		cartRaw.object,
@@ -371,7 +447,6 @@ export function linkRawTestBlua32Pair(
 		CART_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 	);
-	prepareRawTestImage(cart, cartSource, system);
 	return {
 		systemImage: system.layout,
 		systemSymbols: system.symbols,
@@ -431,11 +506,7 @@ export function disassembleTestBlua32Functions(
 		while (pc < fn.codeAddress + fn.codeByteCount) {
 			const instruction = describeBlua32InstructionAtPc(layout, image.symbols, pc);
 			lines.push(`${instruction.pcText}: ${instruction.instructionText}`);
-			const wordIndex = (pc - layout.header.textAddress) / INSTRUCTION_BYTES;
-			const word = readInstructionWord(layout.textBytes, wordIndex);
-			pc += ((word >>> 18) & 0x3f) === OpCode.WIDE
-				? INSTRUCTION_BYTES * 2
-				: INSTRUCTION_BYTES;
+			pc += INSTRUCTION_BYTES;
 		}
 		if (selectionIndex < functionAddresses.length - 1) {
 			lines.push('');

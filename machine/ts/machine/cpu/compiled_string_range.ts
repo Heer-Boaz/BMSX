@@ -1,7 +1,7 @@
 import { BUILTIN_CYCLES, BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { BLUA32_FUNCTION_RECORD_SIZE } from '../../spec/blua32/image_format';
-import { INSTRUCTION_BYTES, ValueMoveKind } from '../../spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode } from '../../spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
+import { BASE_CYCLES, OpCode, ValueMoveKind } from '../../spec/blua32/opcode';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, type CompiledBlockSource, type EmittedJavaScriptBlock } from './compiled_block';
 import { liveSlotsAfter, RomFunctionLane, type Blua32ExecutionImage } from './execution_image';
 import type { StringPool } from './string_pool';
@@ -20,15 +20,14 @@ export function emitStringSliceEquality(image: Blua32ExecutionImage, version: nu
 	const operand = (slot: number) => definitions?.get(slot) ?? slot;
 	let firstDiscard = a, priorTop = a + 1, rows = 0, priorCycles = site.cycles + BUILTIN_CYCLES[BuiltinFunctionId.StringSub];
 	let next = entries.get(site.nextPc), compare: EmittedJavaScriptBlock, left: number, right: number, preceding: number, expected: boolean;
-	// Follow instruction heads, not page offsets: even a single LOADK may
-	// have its WIDE prefix on the previous page. All segments and the
-	// skipped instruction are dependencies of this same installed region.
+	// All segments and the skipped instruction are dependencies of this
+	// same installed region.
 	scan: for (;;) {
 		if (next === undefined) return '';
-		const plan = plans[next], p = plan.page;
+		const plan = plans[next], p = plan.decoded;
 		compare = blocks[next];
 		let cycles = 0, top = priorTop;
-		for (let w = plan.firstWord; w < plan.endWord; w += p.widths[w]) {
+		for (let w = plan.firstWord; w < plan.endWord; ++w) {
 			if (++rows > COMPILED_BLOCK_MAX_INSTRUCTIONS) return '';
 			const op = p.ops[w], dst = p.a[w];
 			if (op === OpCode.EQ) {

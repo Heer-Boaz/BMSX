@@ -9,7 +9,7 @@ namespace {
 struct HistoryWrite {
 	NativeValueId receiver;
 	NativeTableKey kind;
-	i16 key;
+	i32 key;
 	NativeValueId keyValue;
 	bool operator==(const HistoryWrite&) const = default;
 };
@@ -30,7 +30,7 @@ void selectFieldAddresses(std::span<NativeInstruction> instructions,
 	struct Candidate {
 		NativeValueId receiver;
 		std::optional<StringId> symbol;
-		i16 key;
+		i32 key;
 		u8 row;
 	};
 	std::array<Candidate, NATIVE_BLOCK_MAX_INSTRUCTIONS> candidates;
@@ -190,7 +190,7 @@ void planNativeHistoryWrites(NativeIrBlock& block) {
 		// keys need the same captured guest bits, including through MOV.
 		const bool dynamicKey = access->keyKind == NativeTableKey::Value;
 		if (dynamicKey && (access->key < 0 || inputs[1].open())) continue;
-		const HistoryWrite write{inputs[0], access->keyKind, dynamicKey ? i16{0} : access->key,
+		const HistoryWrite write{inputs[0], access->keyKind, dynamicKey ? 0 : access->key,
 			dynamicKey ? inputs[1] : NativeValueId{}};
 		const auto prior = std::span(writes).first(count);
 		access->store.historyValueAdmitted = std::ranges::find(prior, write) != prior.end();

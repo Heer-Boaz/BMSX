@@ -1,6 +1,6 @@
 import { OpCode } from '../../spec/blua32/opcode';
 import { ValueTag } from './value';
-import type { DecodedInstructionPage } from './execution_image';
+import type { DecodedCode } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 
 export function compiledArithmeticSupports(op: number): boolean {
@@ -11,8 +11,8 @@ export function compiledArithmeticSupports(op: number): boolean {
 }
 
 /** Operand faults leave the destination untouched and take a charged VM exit. */
-export function emitArithmetic(page: DecodedInstructionPage, word: number, r: JavaScriptRegisterCache, fault: string): string {
-	const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
+export function emitArithmetic(decoded: DecodedCode, word: number, r: JavaScriptRegisterCache, fault: string): string {
+	const op = decoded.ops[word], a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 	const unary = op === OpCode.UNM || op === OpCode.BNOT;
 	const leftTag = r.knownTag(b), rightTag = unary ? leftTag : r.knownTag(c);
 	if (leftTag === ValueTag.Integer && rightTag === ValueTag.Integer) {

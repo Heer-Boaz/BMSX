@@ -12,6 +12,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -64,10 +65,10 @@ struct Images {
 	Images() {
 		test::Blua32TestImage bios;
 		bios.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(bios.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-		writeInstruction(bios.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 0, 0, static_cast<u8>(MemoryAccessKind::U32LE));
-		writeInstruction(bios.text, 2, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
-		writeInstruction(bios.text, 3, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		writeAD(bios.text, 0, Bc::LOADK, 0, 0);
+		writeABC(bios.text, 1, Bc::LDU32, 0, 0, 0);
+		writeAD(bios.text, 2, Bc::MTC0, 0, COP0_EXEC);
+		writeAD(bios.text, 3, Bc::RET, 0, 1);
 		bios.constants = {static_cast<i32>(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)};
 		bios.functions = {{.firstWord=0, .wordCount=3, .maxStack=4}, {.firstWord=3, .wordCount=1}};
 		bios.irqFunctionIndex = bios.exceptionFunctionIndex = 1;
@@ -75,10 +76,10 @@ struct Images {
 		for (u32 slot = 0; slot != cards.size(); ++slot) {
 			test::Blua32TestImage cart;
 			cart.text.resize(MAPPED_PAGE_BYTE_SIZE);
-			writeInstruction(cart.text, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
-			writeInstruction(cart.text, 1, static_cast<u8>(OpCode::LOADK), 1, 0, 0);
-			writeInstruction(cart.text, 2, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-			writeInstruction(cart.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+			writeAD(cart.text, 0, Bc::KSMI, 0, 0);
+			writeAD(cart.text, 1, Bc::LOADK, 1, 0);
+			writeABC(cart.text, 2, Bc::ADDVV, 0, 0, 1);
+			writeAJ(cart.text, 3, Bc::JMP, 0, -2);
 			cart.constants = {static_cast<i32>(slot + 1)};
 			cart.functions = {{.firstWord=0, .wordCount=4, .maxStack=4}};
 			cards[slot] = test::encodeBlua32TestRom(RomImageDomain::Cartridge, cart, test::RAM_CODE_FIXTURE_BYTES);
@@ -211,8 +212,8 @@ void gateRanges() {
 void cancelledWorkerIsNotPublished(const Images& images) {
 	Machine machine(images, 0, false);
 	std::array<u8, 2 * INSTRUCTION_BYTES> text;
-	writeInstruction(text, 0, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-	writeInstruction(text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	writeABC(text, 0, Bc::ADDVV, 0, 0, 1);
+	writeAJ(text, 1, Bc::JMP, 0, -2);
 	machine.memory.writeBytes(DYNAMIC_RAM_BASE, text.data(), text.size());
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, images.system.functionAddresses[0], DYNAMIC_RAM_BASE);
 	machine.cpu.setNativeCompilationProfiling(true);

@@ -1,5 +1,6 @@
+// Names follow the enum order of opcode.ts (semantic operations) and
+// bytecode.ts (executable opcodes).
 export const OPCODE_NAMES: ReadonlyArray<string> = [
-	'WIDE',
 	'MOV',
 	'LOADK',
 	'LOADNIL',
@@ -7,8 +8,6 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'TBC',
 	'KBOOL',
 	'SETLIST',
-	'K0',
-	'K1',
 	'ITERN',
 	'KSMI',
 	'STORE_MEM_D',
@@ -48,8 +47,6 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'VARARG',
 	'CALL',
 	'RET',
-	'LOAD_MEM',
-	'STORE_MEM',
 	'STORE_MEM_WORDS',
 	'RFE',
 	'LOADKR',
@@ -65,13 +62,31 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'HALT',
 ];
 
+export const BC_NAMES: ReadonlyArray<string> = [
+	'MOV', 'MOVFI', 'MOVIF', 'LOADK', 'KSMI', 'KBOOL', 'LOADNIL', 'LOADKR',
+	'GETGL', 'SETGL', 'GETSGL', 'SETSGL', 'GETUP', 'SETUP', 'GETT', 'GETFIELD',
+	'GETI', 'SELF', 'SETT', 'SETTK', 'SETFIELD', 'SETFIELDK', 'SETI', 'SETIK',
+	'NEWT', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
+	'POWVK', 'BANDVK', 'BORVK', 'BXORVK', 'SHLVK', 'SHRVK', 'ADDKV', 'SUBKV',
+	'MULKV', 'DIVKV', 'MODKV', 'IDIVKV', 'POWKV', 'BANDKV', 'BORKV', 'BXORKV',
+	'SHLKV', 'SHRKV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV',
+	'POWVV', 'BANDVV', 'BORVV', 'BXORVV', 'SHLVV', 'SHRVV', 'UNM', 'NOT',
+	'LEN', 'BNOT', 'CONCAT', 'CONCATN', 'EQVK', 'NEVK', 'LTVK', 'NLTVK',
+	'LEVK', 'NLEVK', 'EQKV', 'NEKV', 'LTKV', 'NLTKV', 'LEKV', 'NLEKV',
+	'EQVV', 'NEVV', 'LTVV', 'NLTVV', 'LEVV', 'NLEVV', 'JMP', 'JMPIF',
+	'JMPIFNOT', 'FORPREP', 'FORLOOP', 'ISNEXT', 'ITERN', 'CALL', 'RET', 'VARARG',
+	'TBC', 'CLOSURE', 'CLOSUREREG', 'LDW', 'LDU8', 'LDU16', 'LDU32', 'LDF32',
+	'LDF64', 'STW', 'STU8', 'STU16', 'STU32', 'STF32', 'STF64', 'STWORDS',
+	'MFC0', 'MTC0', 'RFE', 'HALT',
+];
+
 export const OPCODE_CATEGORY: ReadonlyArray<string> = [
-	'wide prefix', 'load/move', 'load/move', 'load/move', 'memory I/O', 'load/move', 'load/move', 'load/move',
-	'load/move', 'load/move', 'load/move', 'load/move', 'memory I/O', 'memory I/O', 'table get/set', 'table get/set',
-	'table creation', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic',
-	'bitwise', 'bitwise', 'bitwise', 'bitwise', 'bitwise', 'string concat', 'string concat', 'arithmetic',
-	'logical', 'length', 'bitwise', 'comparison', 'comparison', 'comparison', 'system control', 'system control',
-	'branch/jump', 'branch/jump', 'branch/jump', 'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return',
-	'call/return', 'memory I/O', 'memory I/O', 'memory I/O', 'system control', 'load/move', 'global/sys access', 'global/sys access',
-	'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set', 'table get/set', 'table get/set', 'sleep/halt',
+	'load/move', 'load/move', 'load/move', 'memory I/O', 'load/move', 'load/move', 'load/move', 'load/move',
+	'load/move', 'memory I/O', 'memory I/O', 'table get/set', 'table get/set', 'table creation', 'arithmetic', 'arithmetic',
+	'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'arithmetic', 'bitwise', 'bitwise', 'bitwise',
+	'bitwise', 'bitwise', 'string concat', 'string concat', 'arithmetic', 'logical', 'length', 'bitwise',
+	'comparison', 'comparison', 'comparison', 'system control', 'system control', 'branch/jump', 'branch/jump', 'branch/jump',
+	'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return', 'call/return', 'memory I/O', 'system control',
+	'load/move', 'global/sys access', 'global/sys access', 'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set',
+	'table get/set', 'table get/set', 'sleep/halt',
 ];

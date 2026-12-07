@@ -60,6 +60,8 @@ struct Blua32FunctionRecord {
 	u32 codeByteCount = 0;
 	u32 numParams = 0;
 	u32 maxStack = 0;
+	u32 constantBase = 0;
+	u32 constantCount = 0;
 	bool isVararg = false;
 	bool staticClosure = false;
 	std::vector<Blua32UpvalueRecord> upvalues;
@@ -73,6 +75,7 @@ struct Blua32ImageLayout {
 	std::span<const u8> bytes;
 	Blua32ImageHeader header;
 	std::vector<Blua32FunctionRecord> functions;
+	std::vector<u32> functionsByCodeAddress;
 	std::vector<Blua32EncodedConstant> constants;
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;

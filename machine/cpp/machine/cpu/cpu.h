@@ -54,9 +54,6 @@
 #include "machine/cpu/jit/runtime/compilation_profile.h"
 #include "machine/cpu/jit/source.h"
 #include "machine/cpu/jit/trace_recording.h"
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-#include "machine/cpu/jit/demand_queue.h"
-#endif
 #endif
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 #include "machine/cpu/jit/runtime/gate_profile.h"
@@ -74,11 +71,8 @@ struct NativeBlockExitSite;
 struct NativeBlockRunState;
 struct NativeCpuRunState;
 #endif
-struct NativeCompilationSource;
 struct NativeSourceWorkspace;
-struct NativeCodeSourcePage;
-struct NativeWarmupAdmission;
-struct NativeWarmupPages;
+struct NativeCodeSource;
 class GcHeap;
 class IrqController;
 class Memory;
@@ -349,7 +343,8 @@ private:
 	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles);
 	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
 	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
-	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 issuedEnd, u32 nextPc, int top, int publishedTop);
+	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int top, int publishedTop);
+	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
 	RunResult runLoop(
 		int targetDepth,
@@ -409,16 +404,15 @@ private:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	void clearNativeContinuationBindings();
 #endif
-	void invalidateDecodedWords(u64 key, u32 firstWord, u32 endWord);
-	DecodedInstructionPage& decodedPageForFrame(CallFrame& frame, u32 pc);
-	void refreshDecodedFusion(CallFrame& frame, DecodedInstructionPage& page, u32 pageOffset, u32 pc);
-	bool decodeInstruction(CallFrame& frame, DecodedInstructionPage& page, u32 pageOffset, u32 pc, bool allowFusion);
-	void decodeInstructionWords(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset,
-		u32 pc, u32 sourceWord, u32 bodyWord, bool instructionCacheable, DecodedInstructionPage* bodyPage);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	bool decodeBackedInstruction(Blua32ExecutionImage& image, DecodedInstructionPage& page, u32 pageOffset,
-		u32 pc, MappedBusSignals busSignals, NativeWarmupPages* requested = nullptr);
-#endif
+	PreparedCode& romCode(Blua32ExecutionImage& image, u32 version);
+	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
+	PreparedCode& codeForFrame(CallFrame& frame);
+	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
+	u8 selectDispatchOp(Blua32ExecutionImage& image, PreparedCode& code, u32 index, u32 pc, u32 word, bool fuse);
+	void refreshCodeWords(PreparedCode& code, u32 first, u32 end);
+	void refreshAllCode(Blua32ExecutionImage& image);
+	void invalidateRamCode(u32 address, u32 end);
+	bool frameAdmitsPc(CallFrame& frame, u32 pc);
 	u32 staticClosureForRecord(const FunctionPrototype& record);
 	FunctionPrototype decodePrototype(const Blua32FunctionRecordLatch& record) const;
 	bool readFunctionRecord(
@@ -443,7 +437,7 @@ private:
 		CallResultPlacement result, u32 flags = 0u, std::optional<u32> callSitePc = {});
 	u32 allocateClosure(const FunctionPrototype&, u32 count, bool canonical);
 	u32 createClosure(CallFrame& frame);
-	void executeClosure(CallFrame& frame, int destination, u32 operand, int flags);
+	void executeClosure(CallFrame& frame, int destination, u32 functionAddress);
 	void finishConcatReturns();
 	bool concatOperands(CallFrame& frame, int dest, int base, int end, Value left, Value right);
 	bool executeConcat(CallFrame& frame, int destination, int left, int right);
@@ -487,7 +481,7 @@ private:
 	bool executeLength(CallFrame& frame, int destination, Value operand);
 
 	void clearCallStack();
-	struct ClosureActivation { Blua32ExecutionImage* image; FunctionCallEntry function; };
+	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
 	ClosureActivation resolveClosureActivation(u32 closure);
 	BuiltinResultsScratchScope acquireBuiltinResultScratch();
 	void releaseLocalRoots(size_t base);
@@ -502,7 +496,6 @@ private:
 	static void* tryCallNativeFixedFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static void* resumeScalarAfterNativeTransfer(NativeCpuRunState&, const NativeBlockExitSite&, u32 pc) noexcept;
 	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, u32 prototype, int supplied) const;
-	void observeNativeCallTarget(CallFrame&, DecodedInstructionPage&, u32 pc);
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static u32 allocateNativeTable(CPU*, u32 array, u32 hash);
 	static u32 allocateNativeRecord(CPU*, const NativeRecordTemplate*, const Value* fields);
@@ -512,40 +505,30 @@ private:
 	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;
 	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
-	void compileNativeRoot(Blua32ExecutionImage&, u32 functionAddress, DecodedInstructionPage&, u32 pc, MappedBusSignals);
 	void startNativeRecording(CallFrame&, u32 pc, u32 slot, NativeSideOrigin, NativeTraceAnchor);
 	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
 	void abortNativeRecording(NativeTraceHotCounts::Abort);
-	void prepareNativeBlock(CallFrame&, DecodedInstructionPage&, u32 pc, MappedBusSignals);
-	bool prepareNativeFunction(Blua32ExecutionImage&, const Blua32RomFunctionVersion&, u32 rootPc,
-		MappedBusSignals, NativeWarmupAdmission* = nullptr);
-	void observeNativeArithmeticReplay(DecodedInstructionPage&, u32 word, NativeArithmeticFeedback assumption, Value left, Value right);
-	void widenCompiledArithmetic(DecodedInstructionPage&, u32 word);
-	void retireNativeInstructionUsers(DecodedInstructionPage&, u32 word);
-	void discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
-		NativeWarmupPages* requested = nullptr);
-	size_t captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::span<NativeCodeSourcePage>);
-	using NativeDiscovery = std::span<NativeCompilationSource* const>;
-	using NativeSourceInput = std::variant<NativeDiscovery, NativeTraceRecording*>;
-	void prepareNativeSources(Blua32ExecutionImage&, NativeSourceInput, u32 rootPc, NativeWarmupPages* = nullptr);
+	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
+	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
+	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
+	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,
+		std::vector<NativeCodeSource>, u32 rootPc, u32 slot, NativeTraceRecording*);
 	void synchronizeNativeHistoryWrites();
 	NativeTraceRootBank m_nativeTraceRoots;
-	bool installNativeRegion(Blua32ExecutionImage& image, std::span<const NativeCodeSourcePage>, u32 slot,
+	bool installNativeRegion(Blua32ExecutionImage& image, PreparedCode&, std::span<const NativeCodeSource>, u32 slot,
 		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission, const NativeSideOrigin& = {});
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	void publishNativeCompilation();
-	void serviceNativeDemand();
-	NativeDemandQueue m_nativeDemand;
 	void discardNativeCompilation();
 	std::unique_ptr<NativeCompilerWorker> m_nativeCompilerWorker;
 	struct PendingNativeCompilation {
 		Blua32ExecutionImage* image = nullptr;
-		std::array<NativeCodeSourcePage, NATIVE_VERSION_REGION_MAX_PAGES> pages;
-		u32 pageCount = 0, slot = 0, rootPc = 0;
+		PreparedCode* root = nullptr;
+		std::vector<NativeCodeSource> sources;
+		u32 slot = 0, rootPc = 0;
 		bool invalidated = false;
 		NativeSideOrigin origin;
 		std::unique_ptr<NativeTraceConstants> constants;
-		std::span<const NativeCodeSourcePage> sources() const { return std::span(pages).first(pageCount); }
 	} m_pendingNativeCompilation;
 #endif
 	NativeCodeCache m_nativeCode;
@@ -553,7 +536,7 @@ private:
 	NativeSourceWorkspace m_nativeSourceWorkspace;
 	NativeTraceRecording m_nativeTrace;
 	NativeTraceHotCounts m_nativeHotCounts;
-	u8 recordNativeInstruction(CallFrame&, DecodedInstructionPage&, u32 pc, u8 dispatch, int liveTop);
+	u8 recordNativeInstruction(CallFrame&, PreparedCode&, u32 pc, u8 dispatch, int liveTop);
 	void finishNativeRecording(NativeTraceLink = NativeTraceLink::Interpreter);
 	void submitNativeRecording();
 	bool m_nativeHistoryWrites = false;

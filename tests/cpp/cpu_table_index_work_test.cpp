@@ -6,6 +6,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -25,22 +26,24 @@ constexpr std::array forms{std::pair{OpCode::GETFIELD, KeyKind::String}, std::pa
 struct Program {
 	test::Blua32TestImage image;
 	std::array<u32, 4> starts;
-	Program(OpCode op, bool wide, bool stringReceiver = false) {
+	Program(OpCode op, bool stringReceiver = false) {
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		u32 word = 0;
-		if (stringReceiver) writeInstruction(image.text, word++, static_cast<u8>(OpCode::CALL), 20, 2, 1);
-		const std::array codes{OpCode::MOV, op, OpCode::MOV};
-		for (u32 i = 0; i < codes.size(); ++i) {
-			starts[i] = word;
-			if (wide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-			writeInstruction(image.text, word++, static_cast<u8>(codes[i]), i == 2 ? 8 : 6, i == 0 ? 0 : 6,
-				i == 1 && op != OpCode::GETFIELD && op != OpCode::SELF ? 1 : 0);
-		}
+		if (stringReceiver) writeABC(image.text, word++, Bc::CALL, 20, 2, 1);
+		starts[0] = word;
+		writeAD(image.text, word++, Bc::MOV, 6, 0);
+		starts[1] = word;
+		const auto bc = op == OpCode::GETFIELD ? Bc::GETFIELD : op == OpCode::SELF ? Bc::SELF
+			: op == OpCode::GETI ? Bc::GETI : Bc::GETT;
+		writeABC(image.text, word++, bc, 6, 6, bc == Bc::GETFIELD || bc == Bc::SELF ? 0 : 1);
+		starts[2] = word;
+		writeAD(image.text, word++, Bc::MOV, 8, 6);
 		starts[3] = word;
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::JMP), 0, 63, (starts[0] - word - 1u) & 63u, 255);
-		writeInstruction(image.text, 64, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeAJ(image.text, word, Bc::JMP, 0, static_cast<int>(starts[0]) - static_cast<int>(word) - 1);
+		writeAD(image.text, 64, Bc::HALT, 0, 0);
+		writeAJ(image.text, 65, Bc::JMP, 0, -2);
 		image.constants = {std::string("field")};
-		image.functions = {{.firstWord=0, .wordCount=word+1, .maxStack=24}, {.firstWord=64, .wordCount=1}};
+		image.functions = {{.firstWord=0, .wordCount=word+1, .maxStack=24}, {.firstWord=64, .wordCount=2}};
 		image.exceptionFunctionIndex = 1;
 	}
 };
@@ -58,14 +61,7 @@ struct Machine {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0});
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		else {
-			cpu.prepareSystemNativeCode();
-			require(cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup != nullptr,
-				"the native fixture supplies a fully backed immutable code page");
-			const auto* page = cpu.activeThread()->currentFrame->executionImage->nativeCodeLookup->find(rom.textAddress, 0);
-			require(page && page->nativeBlocks && page->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES),
-				"the real read body is published before all short-grant checks");
-		}
+		else cpu.prepareSystemNativeCode();
 #endif
 	}
 };
@@ -95,8 +91,8 @@ void cycle(CPU& cpu, TableRecord root) {
 }
 
 void grantsAndRestore() {
-	for (bool wide : {false, true}) for (const auto [op, kind] : forms) for (int depth : {1, 2, 3, 5, 32}) {
-		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
+	for (const auto [op, kind] : forms) for (int depth : {1, 2, 3, 5, 32}) {
+		Program program(op); Machine generated(program.image, false), scalar(program.image, true);
 		const std::array charges{2, (op == OpCode::SELF ? 17 : op == OpCode::GETI ? 8 : 16), 2, 2};
 		const int total = charges[0] + charges[1] + charges[2] + charges[3];
 		for (auto* m : {&generated, &scalar}) {
@@ -124,7 +120,7 @@ void grantsAndRestore() {
 				require(frame->readWindow(FrameField::Top) == top, "each exhausted grant publishes its own admitted writes");
 				if (completed == 2) {
 					const auto readPc = m->rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
-					require(m->cpu.readCurrentInstructionPc() == readPc && m->cpu.lastPc == readPc + (wide ? INSTRUCTION_BYTES : 0u),
+					require(m->cpu.readCurrentInstructionPc() == readPc && m->cpu.lastPc == readPc,
 						"an admitted read owns its prefix and body PCs when the visit cost exhausts the grant");
 				}
 				require(r.get(6) == (completed >= 2 ? valueBool(false) : completed == 1 ? r.get(0) : valueInteger(91))
@@ -150,7 +146,7 @@ void grantsAndRestore() {
 
 void integerStoreTariff() {
 	Program program(OpCode::SETT, false);
-	writeInstruction(program.image.text, 1, static_cast<u8>(OpCode::SETT), 6, 1, 2);
+	writeABC(program.image.text, 1, Bc::SETT, 6, 1, 2);
 	Machine generated(program.image, false), scalar(program.image, true);
 	for (const int capacity : {1, 8192}) for (const int spare : {0, 1}) {
 		for (auto* m : {&generated, &scalar}) {
@@ -328,8 +324,8 @@ void directIndexMemberWork() {
 }
 
 void faultsOnce() {
-	for (bool wide : {false, true}) for (const auto [op, kind] : forms) {
-		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
+	for (const auto [op, kind] : forms) {
+		Program program(op); Machine generated(program.image, false), scalar(program.image, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(2, 2); const auto key = keyFor(m->cpu, kind);
 			cycle(m->cpu, root);
@@ -351,8 +347,8 @@ void faultsOnce() {
 }
 
 void warmedOneHopUsesLiveMappings() {
-	for (bool wide : {false, true}) for (const auto op : {OpCode::GETFIELD, OpCode::SELF, OpCode::GETT}) {
-		Program program(op, wide); Machine generated(program.image, false), scalar(program.image, true);
+	for (const auto op : {OpCode::GETFIELD, OpCode::SELF, OpCode::GETT}) {
+		Program program(op); Machine generated(program.image, false), scalar(program.image, true);
 		const std::array machines{&generated, &scalar};
 		for (auto* m : machines) {
 			auto& cpu = m->cpu;
@@ -422,9 +418,9 @@ void warmedOneHopUsesLiveMappings() {
 
 void callableIndexUsesARealDetachedActivation() {
 	constexpr u32 handlerWord = 72;
-	for (bool wide : {false, true}) for (const auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF}) {
-		Program program(op, wide);
-		writeInstruction(program.image.text, handlerWord, static_cast<u8>(OpCode::RET), 0, 3, 0);
+	for (const auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF}) {
+		Program program(op);
+		writeAD(program.image.text, handlerWord, Bc::RET, 0, 3);
 		program.image.functions.push_back({.firstWord=handlerWord, .wordCount=1, .numParams=2, .maxStack=8});
 		Machine generated(program.image, false), scalar(program.image, true);
 		const std::array machines{&generated, &scalar};
@@ -447,7 +443,7 @@ void callableIndexUsesARealDetachedActivation() {
 		}
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
 		const int callCycles = 2 + baseCycles;
-		const int grant = wide ? 3 : callCycles;
+		const int grant = callCycles;
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
 		const auto* caller = generated.cpu.activeThread()->firstFrame;
@@ -495,8 +491,8 @@ void callableIndexUsesARealDetachedActivation() {
 }
 
 void builtinIndexPreservesResultAndFaultBoundaries() {
-	for (bool wide : {false, true}) for (bool fault : {false, true}) {
-		Program program(OpCode::SELF, wide); Machine generated(program.image, false), scalar(program.image, true);
+	for (bool fault : {false, true}) {
+		Program program(OpCode::SELF); Machine generated(program.image, false), scalar(program.image, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 			meta.setStringKey(m->cpu.stringPool().intern("__index"), m->cpu.createBuiltinFunction(fault ? BuiltinFunctionId::Error : BuiltinFunctionId::Type));
@@ -514,7 +510,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_EXPLICIT_ERROR
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES
 				&& frame->registers.get(6) == frame->registers.get(0),
-				"faulting builtin indexer blames the original narrow/WIDE SELF and leaves its result untouched");
+				"faulting builtin indexer blames the original SELF and leaves its result untouched");
 		} else {
 			const Value result = frame->registers.get(6);
 			require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
@@ -528,7 +524,7 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 }
 
 void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
-	Program program(OpCode::GETT, true); Machine generated(program.image, false), scalar(program.image, true);
+	Program program(OpCode::GETT); Machine generated(program.image, false), scalar(program.image, true);
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
 		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
@@ -554,22 +550,20 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 void yieldingBuiltinIndexRestoresItsPlacement() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	const auto put = [&](u32 word, OpCode op, int a, int b, int c) {
-		writeInstruction(image.text, word, static_cast<u8>(op), a, b, c);
-	};
-	put(0, OpCode::CALL, 0, 2, 2); // create
-	put(1, OpCode::MOV, 3, 12, 0); put(2, OpCode::MOV, 4, 0, 0); put(3, OpCode::MOV, 5, 13, 0);
-	put(4, OpCode::CALL, 3, 3, 4); // resume(receiver) takes status, receiver, key
-	put(5, OpCode::HALT, 0, 0, 0); // observe the suspended iterator
-	put(6, OpCode::MOV, 3, 12, 0); put(7, OpCode::MOV, 4, 0, 0); put(8, OpCode::K1, 5, 0, 0);
-	put(9, OpCode::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
-	put(10, OpCode::HALT, 0, 0, 0);
-	put(64, OpCode::K1, 10, 0, 0);
-	put(65, OpCode::WIDE, 0, 0, 0); put(66, OpCode::GETFIELD, 0, 0, 0);
-	put(67, OpCode::HALT, 0, 0, 0); // observe the live resumed activation
-	put(68, OpCode::RET, 0, 2, 0);
+	writeABC(image.text, 0, Bc::CALL, 0, 2, 2);
+	writeAD(image.text, 1, Bc::MOV, 3, 12); writeAD(image.text, 2, Bc::MOV, 4, 0); writeAD(image.text, 3, Bc::MOV, 5, 13);
+	writeABC(image.text, 4, Bc::CALL, 3, 3, 4); // resume(receiver) takes status, receiver, key
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAD(image.text, 6, Bc::MOV, 3, 12); writeAD(image.text, 7, Bc::MOV, 4, 0); writeASD(image.text, 8, Bc::KSMI, 5, 1);
+	writeABC(image.text, 9, Bc::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
+	writeAD(image.text, 10, Bc::HALT, 0, 0);
+	writeAJ(image.text, 11, Bc::JMP, 0, -2);
+	writeASD(image.text, 64, Bc::KSMI, 10, 1);
+	writeABC(image.text, 65, Bc::GETFIELD, 0, 0, 0);
+	writeAD(image.text, 66, Bc::HALT, 0, 0);
+	writeAD(image.text, 67, Bc::RET, 0, 2);
 	image.constants = {std::string("field")};
-	image.functions = {{.firstWord=0, .wordCount=11, .maxStack=16}, {.firstWord=64, .wordCount=5, .numParams=1, .maxStack=12}};
+	image.functions = {{.firstWord=0, .wordCount=12, .maxStack=16}, {.firstWord=64, .wordCount=4, .numParams=1, .maxStack=12}};
 	Machine generated(image, false), scalar(image, true);
 	const std::array machines{&generated, &scalar};
 	for (auto* m : machines) {
@@ -606,7 +600,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 			require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted, "resume reaches the live activation checkpoint");
 			const auto* resumed = cpu.activeThread()->currentFrame;
 			require(cpu.activeThread()->address != rootThread
-				&& resumed->readControl(FrameField::Pc) == m->rom.textAddress + 68 * INSTRUCTION_BYTES
+				&& resumed->readControl(FrameField::Pc) == m->rom.textAddress + 67 * INSTRUCTION_BYTES
 				&& resumed->readWindow(FrameField::Top) == 11 && resumed->registers.get(0) == valueInteger(1)
 				&& resumed->registers.get(10) == valueInteger(1),
 				"resume fills only the suspended index result without truncating its live guest window");
@@ -627,8 +621,8 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 	for (const auto wanted : {GcPhase::Mark, GcPhase::MarkAgain, GcPhase::Atomic}) {
 		test::Blua32TestImage image;
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+		writeABC(image.text, 0, Bc::SETFIELD, 0, 0, 2);
+		writeAJ(image.text, 1, Bc::JMP, 0, -2);
 		image.constants = {std::string("field")};
 		image.functions = {{.firstWord=0, .wordCount=2, .maxStack=4}};
 		Machine generated(image, false), scalar(image, true);
@@ -684,8 +678,8 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 }
 
 void stringReceiver() {
-	for (bool wide : {false, true}) {
-		Program program(OpCode::GETFIELD, wide, true); Machine generated(program.image, false), scalar(program.image, true);
+	{
+		Program program(OpCode::GETFIELD, true); Machine generated(program.image, false), scalar(program.image, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto& cpu = m->cpu; auto installed = cpu.createTable(0, 2); const auto key = keyFor(cpu, KeyKind::String);
 			makeChain(cpu, installed, 3, key, valueInteger(73));

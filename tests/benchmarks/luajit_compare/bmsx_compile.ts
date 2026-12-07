@@ -2,8 +2,7 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { INSTRUCTION_BYTES, readInstructionWord } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { describeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/disassembler';
@@ -45,19 +44,16 @@ const functions = linked.image.functions.map((fn, index) => {
 	for (let pc = fn.codeAddress; pc < fn.codeAddress + fn.codeByteCount;) {
 		const instruction = describeBlua32InstructionAtPc(linked.image, linked.symbols, pc);
 		const offset = pc - linked.image.header.textAddress;
-		const word = readInstructionWord(linked.image.textBytes, offset / INSTRUCTION_BYTES);
-		const bytes = ((word >>> 18) & 0x3f) === OpCode.WIDE ? 2 * INSTRUCTION_BYTES : INSTRUCTION_BYTES;
 		const range = instruction.sourceRange;
 		instructions.push({
 			...instruction,
 			pc,
-			bodyPc: instruction.pc,
 			pcText: `0x${pc.toString(16).toUpperCase()}`,
-			encodedBytes: bytes,
-			bytes: Buffer.from(linked.image.textBytes.subarray(offset, offset + bytes)).toString('hex'),
+			encodedBytes: INSTRUCTION_BYTES,
+			bytes: Buffer.from(linked.image.textBytes.subarray(offset, offset + INSTRUCTION_BYTES)).toString('hex'),
 			sourceText: range === null ? null : sourceLines.get(range.path)!.slice(range.start.line - 1, range.end.line).join('\n'),
 		});
-		pc += bytes;
+		pc += INSTRUCTION_BYTES;
 	}
 	return {
 		index,

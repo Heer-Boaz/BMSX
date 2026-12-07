@@ -1,16 +1,27 @@
 # BLua32 execution guarantees after LuaJIT
 
-Status: design, 2026-12-06. Nothing implemented yet.
+Status: implementation in progress. TypeScript executes the new format; the
+native CPU and JIT still use the old decoded-page model and do not yet build
+against the new spec. The design and integration gates below are not a claim
+that the port is complete.
 
 Goal: remove per-instruction bookkeeping and checks from the BLua32 interpreters
-(C++ `CPU::runLoop`, TS `CPU.executePage`) by giving BLua32 code the same
+(C++ `CPU::runLoop`, TS `CPU.executeCode`) by giving BLua32 code the same
 guarantees LuaJIT gives a prototype. The cycle tariff stays per instruction
 (guest-visible contract); everything else moves to load time, function entry or
 the dispatch table.
 
 ## What LuaJIT guarantees, and where
 
-Read in `third_party/luajit/src`:
+Read in `third_party/luajit/src` at the repository pin
+`b82d612fe6d4d9901e63cb9fb9d7ddd201b03180` (`third_party/luajit.upstream`):
+
+- `lj_bc.h` `bc_a/b/c/d/j`, `BCINS_ABC/AD/AJ` and `BCDEF`: fixed word
+  fields and opcode-specific operand modes. `lj_bc.c` uses the generated
+  `lj_bcdef.h`; `host/buildvm_lib.c` `BUILD_bcdef` emits the mode table from
+  `BCDEF(BCMODE)`. The VM emitter uses the known opcode, not a kind flag in
+  the executed word. For example `vm_arm.dasc` `ins_arithdn` emits the slot
+  and constant loads for `ADDVN`, `ADDNV` or `ADDVV` at generation time.
 
 - `lj_bcread.c` `bcread_bytecode` (283): a prototype's bytecode is copied once
   into `proto_bc(pt)` (host memory, owned by the GCproto), prefixed by
@@ -36,11 +47,21 @@ Read in `third_party/luajit/src`:
   bytecode: `lj_trace.c` 194-220, 385-391 (`setbc_op` to JLOOP/JFORL/ILOOP and
   back). Hot counters live in `DISPATCH` (`hotcheck`, `vm_arm.dasc` 205), only
   at FORL/LOOP/FUNCF.
+- `lj_trace.c` `lj_trace_hot`, `trace_start` and `trace_stop`, and
+  `lj_record.c` `rec_loop_interp` and `lj_record_setup`, use a hot loop or
+  function-entry opcode and its prototype/PC to start a root recording.
+  `lj_trace_hotside` counts exits of a trace separately. An arbitrary
+  debugger-retargeted interior PC is not a trace root.
+- `vm_arm.dasc` `BC_FNEW` loads the child from the function's KBASE and calls
+  `lj_func.c` `lj_func_newL_gc`. That function checks GC and binds captures
+  from the active frame or parent closure; bytecode does not carry a
+  process-wide function number. BMSX's K-form uses a local constant whose
+  linked value is the guest function-record address.
 - Counters stay in memory off a pinned base register; no register-resident
   instruction budget. BMSX `instructionBudgetRemaining` via `this` already
   matches this.
 
-## What BMSX already guarantees
+## Pre-port BMSX guarantees (decoded-page model)
 
 `Blua32RomFunctionDirectory::read` (`machine/cpp/machine/cpu/execution_image.cpp`,
 TS `execution_image.ts`) verifies every non-mapped image at load:
@@ -130,6 +151,70 @@ fields and computes width, cycles and slot extent.
 - Cycle tariffs remain `BASE_CYCLES[op]` per guest opcode; operand-kind
   variants of one guest operation share its tariff.
 
+### Measured fit (current release images, real per-function data)
+
+Checked on the current builds of the BIOS, `2025`, `nemesis_s` and
+`pietious` (2026-12-06).
+
+| | BIOS | 2025 | nemesis_s | pietious |
+| --- | --- | --- | --- | --- |
+| functions | 532 | 1408 | 2114 | 2337 |
+| max instructions per function | 1036 | 2758 | 2075 | 2005 |
+| max stack slots | 84 | 97 | 97 | 97 |
+| distinct constants per function, all uses: max | 126 | 364 | 259 | 247 |
+| constants in 8-bit operand positions: p99 / max | 37 / 99 | 61 / 140 | 53 / 139 | 54 / 198 |
+
+Two functions exceed 255 constants in total (2025 fn#1363: 76 in 8-bit
+positions + 288 LOADK-only; nemesis_s fn#1602: 41 + 218), all through
+`LOADK`. As in LuaJIT (`KSTR` D 16-bit, `TGETS` C 8-bit), the linker gives
+constants used in 8-bit positions the lowest local indices; `LOADK` reaches
+the rest through 16-bit D. With that rule every function of these images
+fits. Beyond 256 constants in 8-bit positions there is no error: the
+compiler loads the excess constant into a register and uses the register
+form, as `lj_parse.c` does (`expr_index` 1814-1821: string key `<= BCMAX_C`
+else `expr_toanyreg`; `bcemit_arith` 861: `ADDVN` only if `<= BCMAX_C`). The
+only hard limit is 65,536 constants per function, as in LuaJIT
+(`lj_parse.c` 1511-1512, "function at line %d has more than %d constants").
+
+### Opcode table
+
+Word: `op = w & 0xff`, `a = (w >> 8) & 0xff`, `c = (w >> 16) & 0xff`,
+`b = w >> 24`, `d = w >> 16`, `j = d - 0x8000` (instructions, relative to
+the successor). `K[i]` = `constPool[function.constantBase + i]`, verified
+`i < function.constantCount`. `V` = register operand. One tariff per row.
+
+| Group | Opcodes | Format | Replaces |
+| --- | --- | --- | --- |
+| moves | `MOV A D`, `MOVFI A D`, `MOVIF A D` | AD | `MOV` with C kind |
+| constants | `LOADK A D`, `KSMI A D` (signed), `KBOOL A D`, `LOADNIL A D` (count), `LOADKR A D` | AD | `LOADK`, `KSMI`, `K0`, `K1`, `KBOOL`, `LOADNIL`, `LOADKR` |
+| globals | `GETGL A D`, `SETGL A D`, `GETSGL A D`, `SETSGL A D` | AD | `GETGL`/`SETGL` with bit 19 |
+| upvalues | `GETUP A D`, `SETUP A D` | AD | same |
+| table read | `GETT A B C` (C=V), `GETFIELD A B C` (C=K string), `GETI A B C` (C literal), `SELF A B C` (C=K string) | ABC | `GETT` RK C |
+| table write | `SETT`/`SETTK A B C` (A table, B key V, C value V/K), `SETFIELD`/`SETFIELDK A B C` (B=K string), `SETI`/`SETIK A B C` (B literal) | ABC | `SETT` RK B,C; `SETFIELD`/`SETI` RK C |
+| table make | `NEWT A B C` (size hints), `SETLIST A D` | ABC/AD | same |
+| arithmetic | `ADD SUB MUL DIV MOD IDIV POW BAND BOR BXOR SHL SHR` x `VV`/`VK`/`KV` | ABC | RK B,C |
+| unary | `UNM`, `NOT`, `LEN`, `BNOT` `A D` | AD | same |
+| concat | `CONCAT A B C` (V,V), `CONCATN A B C` | ABC | `CONCAT` RK |
+| compare (skip next) | `EQ NE LT NLT LE NLE` x `VV`/`VK`/`KV`, `B C` | ABC | `EQ/LT/LE` RK with A flag |
+| branches | `JMP A J` (A close level), `JMPIF A J`, `JMPIFNOT A J`, `FORPREP A J`, `FORLOOP A J`, `ISNEXT A J`, `ITERN A B C` | AJ/ABC | same, 16-bit J |
+| calls | `CALL A B C`, `RET A D`, `VARARG A D`, `TBC A` | ABC/AD | same |
+| closures | `CLOSURE A D` (D local constant index), `CLOSUREREG A D` (D register holding a record address) | AD | `CLOSURE` with C flag and address Bx |
+| memory | `LD{W,U8,U16,U32,F32,F64} A B C`, `ST{...} A B C` (B base V, C displacement words), `STWORDS A B C` | ABC | `LOAD_MEM[_D]`, `STORE_MEM[_D]` with C kind, RK address |
+| system | `MFC0 A D`, `MTC0 A D`, `RFE`, `HALT` | AD | same |
+
+The function record gains `constantBase` and `constantCount`; the linker lays
+out each function's constants contiguously in the image pool (duplicates
+across functions allowed). The image-wide pool stays for `LOADKR`.
+Function operands already name local constants; the linker resolves those
+constants to guest function-record addresses. Global-slot operands are
+patched by `globalSlotRelocs`. Deferred asset values are patched at the
+final physical constant indices, including all duplicated entries.
+
+116 guest opcodes; with internal dispatch ops (fusion, native tiers,
+observe, refresh, invalid operand) well below 256. `WIDE` is removed. A
+constant memory address uses a register (`LOADK`) first. F64 access tariffs
+include the former `F64_ACCESS_EXTRA_CYCLES` in the opcode's own price.
+
 ### Prepared code
 
 - Per function, a 4-byte-per-instruction host copy made at publication (ROM
@@ -202,3 +287,274 @@ per-instruction work. The cost moves to the store path instead:
 
 Steps 1-4 form one integration; checkpoints in between are commits on a
 work branch, not a delivered state.
+
+## Status (work in progress on master, uncommitted; 2026-12-07)
+
+Done (typechecks: `toolchain/ts/lua`, `toolchain/ts/rompack`):
+
+- Spec: `bytecode.ts`/`bytecode.h/.cpp/_list.inl` (116 executable opcodes,
+  `decodeOperation` to the semantic model; CLOSURE `D` = function-local
+  constant index), `instruction_format` (LuaJIT layout), `opcode` (59 semantic
+  operations; RK table describes the IR: GETT C, SETT B|C, CONCAT B|C),
+  function record 40 bytes with `constantBase`/`constantCount`.
+- TS compiler: `compiler/bytecode_encoder.ts` (per-function constant table,
+  8-bit positions first; unencodable operands become LOADK words into
+  scratch slots above the frame, as `expr_toanyreg`; jumps land on the first
+  load; 250 slots; 16-bit J; GETGL/SETGL D relocated per word). IR keeps
+  LOADK+symbolicReloc as static closure load; encoder emits CLOSURE A D.
+  `Proto.constants: ProgramFunctionConstant[]`; object link carries only
+  `globalSlotRelocs`.
+- Linker: image pool = rodata-referenced constants, then each function's
+  table; function constants resolve to record addresses (integer
+  constants); tombstone = unassigned opcode `BC_COUNT` + `JMP -2`.
+  `applyBlua32LinkValues` formerly used object-pool indices after the linker
+  had reordered and duplicated constants into function tables. `buildImage`
+  now records the final slots to patch. This preserves existing asset link
+  values; LuaJIT has no BMSX asset linker. No tombstone, BIOS pinning, or Hot
+  Resume policy changed.
+- BIOS `load()` compiler: `bytecode.lua` emits AD/ABC/AJ words; compare
+  uses negated opcode; constant indices > 255 load through KSMI+GETT;
+  records write constant base/count 0. ISA module regenerated.
+- TS disassembler on `decodeOperation`; `opcode_metadata` (OPCODE_NAMES,
+  BC_NAMES, OPCODE_CATEGORY) regenerated.
+
+TypeScript runtime now in the working tree:
+
+- `execution_image.ts` checks ROM control flow at publication, rejecting
+  out-of-function branches and skips, partial overlap and fallthrough from
+  the final word, including final `HALT`. Identical extents are currently
+  accepted: the existing Hot Resume linker can give multiple retired records
+  one shared trap body, and BIOS export pins can share a body. This differs
+  from a literal prohibition on all overlap; the linker policy was not
+  changed to resolve that difference.
+- `cpu.ts` and `closure.ts` latch `codeByteCount` for RAM records. Both record
+  and code must be aligned in ordinary main RAM, with no RAM-function
+  constants. `codeForFrame` uses `frame.functionAddress` to bind a ROM lane
+  or a RAM record version in the owning image. ROM and RAM use the same
+  generated-code path. Watched RAM writes retire affected regions and mark
+  the relevant words for preparation; ROM install unpublishes the affected
+  image until `replaceExecutionImages`. Replacement rejects a changed
+  retained layout and retires the old image's generated code.
+- Each prepared version holds both verified words and the patched dispatch
+  words, allocated on first use; the load-time ROM control-flow check is a
+  separate scan. JIT consumers decode semantic operands lazily. New root
+  compilation is counted at a function entry entered by a call or explicit
+  entry retarget and at a backward branch. The current JS backend also
+  counts actual generated-helper continuations separately. Neither that
+  path nor TS's current operand-kind branches are evidence that its emitted
+  code matches DynASM. Native emitted-code parity remains unverified.
+- An unassigned opcode traps at zero price. A known opcode with an invalid
+  operand pays its issue tariff, also under instruction observation. The
+  F64 surcharge is included in `BC_CYCLES` for the two F64 operations.
+
+Status before the C++ runtime cutover: all 116 spec rows compared against TS for format, tariff,
+control classification and semantic decode at representative operand
+bits. The C++ image reader, disassembler and opcode metadata consume the
+new spec. The build of `bmsx_core` still fails in `execution_image.cpp` and
+other CPU consumers of `WIDE` and `MAX_EXT_REGISTER_*`. C++ dispatch, JIT,
+runtime test fixtures, TS↔C++ differential runs, ARM32 instruction counts,
+the complete ROM rebuild and the matched host/Mini A/B are not complete.
+
+## C++ port design (decided 2026-12-07)
+
+The user asked for the native port to stay close to LuaJIT. Read for this:
+`lj_dispatch.h` (`HotCount`, `hotcount_get`, `HOTCOUNT_LOOP/CALL`),
+`vm_arm.dasc` (`hotloop`/`hotcall` macros at FORL/LOOP/ITERL/FUNCF,
+`vm_hotloop`/`vm_hotcall`), `lj_trace.c` (`lj_trace_hot`, `trace_start`,
+`trace_stop` patching the start opcode with `setbc_op`/`setbc_d`,
+`trace_unpatch` restoring `T->startins`, `penalty_pc`, `trace_hotside`),
+`lj_record.c` (`sload` specializes a slot to `itype2irt(&J->L->base[slot])`;
+`rec_call_specialize` guards the live callee, or the prototype past
+`PROTO_CLC_POLY`), and `lj_bcread.c` (`bcread_bytecode`).
+
+Stage 1, interpreter (the build without `BMSX_ENABLE_NATIVE_BLOCKS`, a
+supported product configuration):
+
+- `execution_image.h/.cpp` mirror TS: `PreparedCode` per function (verified
+  `base` words, dispatch `words`), `Blua32RomFunctionDirectory` with
+  constant base/count, the load-time control-flow check and lazily created
+  prepared code. `ramCode` holds latched RAM versions by record address.
+  `DecodedInstructionPage`, `DecodedPageDirectory`, `decoded_instruction.h`,
+  `cpu_decode.cpp` and `decoded_dispatch_list.inl` are deleted.
+- `CallFrame::code` replaces `decodedPage`, bound by `codeForFrame` from
+  `functionAddress`. The run loop reads `words[(pc - firstPc) >> 2]`,
+  decodes fields inline and charges `DISPATCH_CYCLES[op]`. `Refresh` reloads
+  the word after preparation. Fusion, observation and faults are dispatch
+  ops in the same byte.
+
+Stage 2, JIT, re-keyed to function + word:
+
+- Hot counting stays in `NativeTraceHotCounts` (already the `lj_dispatch.h`
+  table and `penalty_pc` cache). `HotCall` is selected only for word 0 and
+  `HotLoop` only for backward JMP/JMPIF/JMPIFNOT/FORLOOP, as LuaJIT counts
+  only at FUNCF and loop instructions.
+- A finished root trace patches its start word to `Compiled`, with the trace
+  in a per-function side table (`trace_stop`). Retirement restores the
+  dispatch op from `base` (`trace_unpatch`).
+- The warm-block tier (`NativeWarm`, `NativeWarmBoundary`, page discovery,
+  `prepareNativeBlock`) is removed. LuaJIT starts recording only from
+  `lj_trace_hot` and `trace_hotside`. Recording at an interior continuation
+  without a parent snapshot (the "cold-receiver" root) is removed. A side
+  trace from a parent snapshot stays (`trace_hotside`).
+- Per-word numeric and call-target feedback in `DecodedInstruction::payload`
+  is replaced by recorder observation. Each recorded step carries the live
+  operand tags and the live callee, as `sload` and `rec_call_specialize`
+  do. No BMSX requirement needs feedback that survives a recording.
+
+## TypeScript test migration
+
+Removed the following old contracts and implementation-only tests. The list
+groups cases from the same fixture rather than repeating each WIDE/backend
+parameter combination.
+
+| Tests removed | Why |
+| --- | --- |
+| `a7_fast_path.test.ts` | Exact generated source and register traffic, synthetic source owners, and demanded interior roots were not guest behavior. Admitted group charges and integer/float results are covered by execution tests. |
+| `compiled_source_graph.test.ts` | Queued physical-page plan, boundaries, and source-window resets tested a deleted scheduler representation. |
+| `cpu_boundaries`, `cpu_decoded_operands`, `cpu_cycle_costs`, `cpu_nominal_costs`, `cpu_compiled_compare`, `cpu_compiled_context`, `cpu_compiled_control`, `cpu_compiled_memory`, `cpu_compiled_words`, `cpu_compiled_heap`, `cpu_compiled_tables`, `cpu_compiled_table_write`, `cpu_gc_work`, `cpu_string_work`, `cpu_table_index_work`, `cpu_table_length_work`, `cpu_table_metamethods`, `ram_instruction_watch_retirement` | WIDE head/body, RK sign and high-register cases, unencodable bulk counts/hints, and unused bit variants no longer describe executable instructions. |
+| `cpu_instruction_fetch_regions`, `cpu_mapped_execution`, `cpu_rom_control_flow`, `cpu_boundaries`, `cpu_compiled_blocks`, `cpu_compiled_compare`, `cpu_compiled_link`, `cpu_compiled_rom`, `cpu_compiled_control`, `cpu_superinstructions`, `cpu_interrupt_state` | Page-cache/chain identity, arbitrary cross-function or device-bus fetch, stale ROM bindings, and interior native-root promises are not part of per-function execution. Device select, image publication, RAM watch, exception and within-function continuation behavior remain covered. |
+| `cpu_compiled_compare`, `cpu_frame_chain` | ROM-owned constants attached to RAM code, a frame PC outside its function, and access through an empty bus bank did not describe valid functions. |
+| `cpu_compiled_memory`, `cpu_compiled_words`, `cpu_compiled_link`, `cpu_gc_incremental`, `cpu_string_method_trace`, `cpu_table_length_work` | Exact side-exit payloads, slot writeback, the shapes of region links and generated bodies, borrowed coroutine shells, and method-helper call counts were implementation details. An incomplete fixed source span is rejected before issue rather than committing a prefix of invalid code. |
+| `cpu_compiled_table_write`, `cpu_table_index_work` | Duplicate primitive charging cases are covered by the dedicated bulk/table suites; iteration order is not asserted. |
+| `compiled_history_sequence`, `compiler_register_lifetimes`, `compiler_table_shapes`, `struct_addressing`, `program_compiler.value_flow` | Replaced synthetic lanes, exact register/constant residency, and exact emitted sequences with replay, aliasing, indexing and addressed byte/word effects. |
+| `blua32_linker`, `disassembler_index`, `intellisense` | Removed WIDE-prefix continuation/lookup expectations; single-word source and continuation mapping remain covered. |
+
+Rewrote the retained CPU cases to publish real function extents and admit RAM
+code from its own constant-free record. They exercise explicit completion,
+fault PC and cost, effective device/RAM writes, grant debt and save/replay, and
+retirement on a watched write. Linker and ROM tooling tests use real local
+constant positions, resolved function values, and physical relocations.
+BIOS call tests request 260 results via Lua `table.unpack` rather than a
+260-literal fixed-register expression; the variable-result behavior remains
+tested. Hot Resume tests await the edit result and observe install deferral
+and retained resume, rather than asserting when the BIOS monitor must be at
+its halt instruction during asynchronous admission.
+
+## Validation before the C++ runtime cutover
+
+| Command | Result |
+| --- | --- |
+| `npm run test:exec -- npx tsc --noEmit -p tests` | Pass. |
+| `npm run test:toolchain`; `npm run test:rompacker` | 185/185 and 357/357 pass. |
+| `npm run test:machine` | 1,579 pass, 28 skip, 1 fail. The affine image-catalog descriptor budget also fails on clean `55ecf80f6` (450,592 B baseline, 450,624 B here, limit 409,600 B). Kept the budget. |
+| `npm run test:exec -- npm run test:studio` | 8,499 pass, 5 skip, 3 TODO, 3 fail. The live FSM Pause/Step, Actor published-frame picking, and Game viewport explicit-pause failures all reproduce on clean `55ecf80f6` with its own rebuilt debug BIOS and cart. |
+| `npm run test:exec -- npm run test:hot-resume` | 120 assertions pass, including repeated cart and BIOS edits and recovery from a faulting init without reboot. |
+| `npm run headless:test -- emptycart tests/carts/emptycart/bios_runtime_assert.lua` | Pass on a fresh debug `emptycart`. BIOS `compiler.lua` emits `CLOSUREREG` via `bytecode.emit_closure_address_register`. `linker.lua` writes zero constant base/count; the owning firmware-load tests execute the result in RAM. |
+| `BMSX_TEST_NATIVE_BUILD_DIR="$PWD/build-cpp-tests" npm run test:symbols-parity` | 5 complete symbol graphs pass, byte-for-byte TS → C++ → TS. This is tooling, not runtime parity. |
+| `npm run test:exec -- cmake --build build-cpp-tests --parallel 2 --target bmsx_blua32_tooling bmsx_symbols_conformance_runner` | Pass. Tooling links the same `bmsx_blua32_spec` as the core without depending on the CPU. A standalone linked disassembler walked every instruction of the four rebuilt release images. |
+| `npm run test:exec -- cmake --build build-cpp-tests --parallel 2 --target bmsx_core` | Fails to compile old WIDE/extended-register CPU consumers. `bmsx_blua32_media_tests` also cannot build its old-format raw test ROM helper. |
+| `npm run test:exec -- npm run audit:core-parity` | Reports differences; not a parity pass. |
+| `git diff --check` | Pass. |
+
+Release rebuilds: `npm run build:toolchain:bios -- --force` and
+`npm run build:toolchain:cart -- <cart> --force`, inside `npm run test:exec`,
+for `nemesis_s`, `2025`, and `pietious`. Disassembled words: BIOS 27,474;
+`nemesis_s` 92,394; `2025` 69,189; `pietious` 98,551. This does not certify
+all derived artifacts or a native ROM boot.
+
+On identical comparison fixtures, the TS interpreter and the repository's
+pinned LuaJIT x86-64 build both produced `1059840` for `scalar_loop`, `1059840`
+for `field_loop`, and `1008355` for `actor_update_calls`. Compared the actual
+LuaJIT `-bl` and `-jdump=im` output to the BMSX compiler's word listing. The
+LuaJIT field trace guards and looks up the fields before the loop; the loop
+keeps numbers in registers and stores the updated fields through the
+resolved addresses. These observations do not count BMSX native instructions,
+spills, calls or memory traffic. No ARM32 generated-code comparison, host
+frame-time A/B, or physical Mini measurement was run against this tree.
+
+## C++ runtime cutover (2026-12-07)
+
+- Spec and tooling: executable `Bc` values, formats and issue tariffs match
+  TS. The strict parity auditor compares both executable and semantic opcode
+  order, disassembler names, register use masks and semantic prices. The
+  legacy Bx-use, displacement-use and wire RK tables are gone. Semantic IR
+  value references still distinguish positive slots from negative constant
+  references; the interpreter does not consume that representation.
+- Preparation: ROM control-flow admission is separate from lazy word
+  preparation; HALT is not a terminal word. Prepared code is per execution
+  image and per function version. RAM records latch the exact byte count,
+  must be wholly in main RAM and have zero function constants. RAM and ROM
+  use the same dispatch and trace publication; RAM writes withdraw affected
+  entries before re-preparing the words. Retained activation layouts are
+  checked on ROM republish. `codeForFrame` uses the frame's function address,
+  not its PC's physical page.
+- Interpreter: B/C/AD/AJ are selected by each opcode handler. Refresh reads
+  the replacement word before extracting operands. The unassigned byte has
+  zero issue charge; invalid operands take their original opcode's charge;
+  the binary64 surcharge is already in `BC_CYCLES`. C++ uses computed dispatch
+  on GNU compilers and a switch where label addresses are unavailable. TS's
+  switch and JS-emitting backend do not run the SLJIT recorder or native gates.
+- Trace roots: pinned LuaJIT `vm_arm.dasc` (`ins_NEXT1/2/3`, `hotloop`,
+  `hotcall`) loads and advances one word and dispatches by its low byte;
+  `BC_ISEQN/ISNEN` selects the constant operand in the handler. `lj_bc.h`
+  defines the packed fields/modes; `lj_bcread.c:bcread_bytecode` builds the
+  prototype bytecode span and `lj_func.c:lj_func_newL_gc` consumes its child
+  prototype. C++ patches the per-function dispatch copy, like
+  `lj_trace.c:trace_stop/trace_unpatch`, but keeps guest ROM/RAM immutable on
+  behalf of the JIT. Public entries come from a hot true activation or a
+  taken backward branch. Side traces resume from the parent guard snapshot
+  (`trace_hotside`); a cold interior continuation is not another public root.
+  The existing host-only libretro startup/restore warm-up remains bounded
+  and compiles verified system function entries. It is not a new adaptive
+  tier or a guest feature.
+- During validation, C++ native capture incorrectly passed ROM-local global
+  indices to the physical bank, and suspended concatenation included the
+  continuation flag in the destination mask. Fixed those at native capture
+  and `CallResultPlacement`, respectively. The F64 native path also stopped
+  adding the surcharge a second time. No further linker or Studio Hot Resume
+  changes in the C++ handoff.
+
+Test cleanup: removed WIDE duplicate cases from the C++ numeric, budget,
+string and table cases. The native FSM still compares nine checkpoints,
+exact guest tariffs, evaluator bindings and the Lua-observed effects in four
+backends; it no longer requires a particular evaluator to get its own native
+trace or retain a specific region pointer. C++ nominal-price tests execute
+priced work rather than compare a duplicate literal opcode table or require an
+exact native grouping. C++ comparison tests retain typed outcomes, tariffs and
+image-local constants across republish; page/bus-end fetches, WIDE skip width,
+ROM constants borrowed by RAM code, and exact link/region internals are not
+current comparison contracts. Shared-stack replay keeps fixed/open results,
+object rooting and restoration, not host pointers or exact backing sizes.
+
+### ARM32 evidence
+
+Same pinned LuaJIT tree (`b82d612fe6d4d9901e63cb9fb9d7ddd201b03180`), Cortex-A7
+QEMU, eight warmups and one marked call. All three checksums match on both
+engines (1059840, 1059840, 1008355). This is dynamic A32-vs-Thumb-2 instruction
+and memory evidence, not a physical wall-time comparison. The BMSX native run
+published no new trace and evicted none inside the measured windows.
+
+| Fixture | Executed instructions BMSX / LuaJIT | Read events | Write events | Nonsequential successors |
+| --- | ---: | ---: | ---: | ---: |
+| Scalar loop | 8,061 / 9,217 | 887 / 654 | 552 / 387 | 748 / 725 |
+| Field loop | 14,498 / 11,267 | 1,520 / 1,176 | 2,644 / 2,421 | 752 / 719 |
+| Actor calls | 882,011 / 540,749 | 209,349 / 140,947 | 60,242 / 36,368 | 29,823 / 5,867 |
+
+BMSX's generated scalar-body loop runs 5,674 instructions; the LuaJIT trace
+body runs 7,178. In the field case, both traces hoist the key/node and type
+checks out of the repeated body. The BMSX body at guest `0x4b94` keeps distinct
+value/tag stores, reloads a spilled field address from `[sp,#0x84]`, and
+subtracts/checks guest cycle credit. LuaJIT's A32 loop at `0x00e1ffb4` carries
+numbers in registers with ordered overflow exits and field value/tag stores;
+it does not meter guest instructions or run a scheduler. The actor delta is
+mostly in generated bodies (849,626 vs 525,466 instructions). In BMSX's
+marked window ~12.7k instructions are in scalar dispatch, ~1.7k in snapshot
+restore, ~1.3k in inline-frame materialization and ~1.3k in semantic return;
+shared mapped gates account for ~1.1k. Thus call/return escape handling exists
+but overhead outside generated regions does not explain most of the gap.
+
+### Validation scope
+
+Both C++ core configurations build. Focused CPU/tariff/memory/strings/tables
+runs passed 13 CTests in each configuration; a worker-enabled build with
+native exit tracing also built its replay tool and passed the RAM-code test.
+The six owning TS suites using the real C++ interpreter runner passed 49
+cases. Firmware FSM conformance passed at O0 and O3 in both TS and C++ tiers.
+`npm run test:runtime-replay` passed both cross-core traces, the native host
+rewind path and the libretro pause/rewind/save-load ABI. The full C++ suite is
+not a pass: older C++ test sources still name deleted encoding and page-cache
+structures. Keep valid behavior tests and migrate them rather than reintroduce
+compatibility. Complete integration and the all-artifact rebuild are not yet
+established.
+
+Evidence for these runs: `/tmp/bmsx-native-continue.FrtHvM`.

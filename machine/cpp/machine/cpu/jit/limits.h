@@ -3,12 +3,9 @@
 #include <cstddef>
 
 #include "common/primitives.h"
-#include "machine/memory/mapped_page.h"
-#include "spec/blua32/instruction_format.h"
 
 namespace bmsx {
 
-inline constexpr u8 NATIVE_BLOCK_COMPILATION_THRESHOLD = 64u;
 // func_newL / rec_call_specialize: specialize on the prototype from its third allocation.
 inline constexpr u8 NATIVE_POLYMORPHIC_CLOSURES = 3;
 inline constexpr u8 NATIVE_SIDE_EXIT_THRESHOLD = 10u;
@@ -35,12 +32,10 @@ static_assert(NATIVE_TABLE_REF_HOMES <= 16); // NativeIrBlock's edge masks.
 inline constexpr u16 NATIVE_INLINE_REGION_WORDS = 4 * NATIVE_BLOCK_MAX_INSTRUCTIONS;
 inline constexpr u16 NATIVE_INLINE_DEPTH = 4;
 inline constexpr u16 NATIVE_TRACE_MAX_RESULT_REFS = 250; // LJ_MAX_JSLOTS: bounded virtual result references.
-inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_PAGES = 32u;
-inline constexpr u32 NATIVE_VERSION_REGION_MAX_PAGES = 4u;
-// The preparation window, including immutable functions, bounds both input
-// snapshots and the proportional IR/emitter workspace before allocation.
-inline constexpr size_t NATIVE_REGION_MAX_INSTRUCTIONS =
-	NATIVE_VERSION_REGION_MAX_PAGES * (MAPPED_PAGE_BYTE_SIZE / INSTRUCTION_BYTES);
+inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_WORDS = 8192u;
+// Bound source and the inlined working set before admitting capture storage.
+inline constexpr size_t NATIVE_REGION_MAX_INSTRUCTIONS = 1024;
+inline constexpr size_t NATIVE_REGION_MAX_FUNCTIONS = 32;
 // A self-linked trace has one pre-roll and one substituted loop body.
 inline constexpr size_t NATIVE_IR_MAX_INSTRUCTIONS = 2 * NATIVE_REGION_MAX_INSTRUCTIONS;
 inline constexpr u32 NATIVE_IMAGE_WARMUP_MAX_HINTS = 256u;

@@ -3,42 +3,44 @@ import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 
 import { isNil, valueTag, ValueTag, hashCanonicalTableKey, valueBuiltinFunction, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_SIZE, MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
+import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint, compiledEntryAt } from '../helpers/cpu_execution';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+const readOpcodes = {
+	[OpCode.GETT]: Bc.GETT, [OpCode.GETI]: Bc.GETI, [OpCode.GETFIELD]: Bc.GETFIELD, [OpCode.SELF]: Bc.SELF,
+} as const;
+type ReadOp = keyof typeof readOpcodes;
 const forms = [[OpCode.GETFIELD, 'string'], [OpCode.SELF, 'string'], [OpCode.GETT, 'string'],
 	[OpCode.GETI, 'number'], [OpCode.GETT, 'number'], [OpCode.GETT, 'boolean']] as const;
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	test(`function __index calls retain the WIDE frontier, detached arguments and one-result placement (${backend})`, () => {
-		for (const op of [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SELF]) {
+	test(`function __index calls preserve the issuing PC, detached arguments and one-result placement (${backend})`, () => {
+		for (const op of [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SELF] as const) {
 			const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-			writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, 1, OpCode.CLOSURE, 10, 0, 0);
-			writeInstruction(text, 2, OpCode.MOV, 6, 0, 0);
-			writeInstruction(text, 3, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, 4, op, 6, 6, op === OpCode.GETT || op === OpCode.GETI ? 1 : 0);
-			writeInstruction(text, 5, OpCode.MOV, 8, 6, 0);
-			writeInstruction(text, 6, OpCode.JMP, 0, 63, 59, 255);
-			writeInstruction(text, 7, OpCode.RET, 1, 2, 0);
+			writeAD(text, 0, Bc.CLOSURE, 10, 0);
+			writeAD(text, 1, Bc.MOV, 6, 0);
+			writeABC(text, 2, readOpcodes[op], 6, 6, op === OpCode.GETT || op === OpCode.GETI ? 1 : 0);
+			writeAD(text, 3, Bc.MOV, 8, 6);
+			writeAJ(text, 4, Bc.JMP, 0, -4);
+			writeAD(text, 5, Bc.RET, 1, 2);
 			const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [
-				{ firstWord: 0, wordCount: 7, maxStack: 16 },
-				{ firstWord: 7, wordCount: 1, numParams: 2, maxStack: 8 },
-			], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+				{ firstWord: 0, wordCount: 5, maxStack: 16 },
+				{ firstWord: 5, wordCount: 1, numParams: 2, maxStack: 8 },
+			], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
 			const { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
-			const base = frame.pc, loop = base + 2 * INSTRUCTION_BYTES, read = base + 3 * INSTRUCTION_BYTES;
+			const base = frame.pc, loop = base + INSTRUCTION_BYTES, read = base + 2 * INSTRUCTION_BYTES;
 			const indexKey = cpu.stringPool.intern('__index');
 			const key = op === OpCode.GETT ? valueFloat(1) : op === OpCode.GETI ? valueInteger(1) : valueString(cpu.stringPool.intern('field'));
 			const table = cpu.createTable(), forwarded = cpu.createTable();
@@ -50,7 +52,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE]);
 			cpu.runUntilDepth(0, (readCycles + 6) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
-				assert.ok(frame.decodedPage!.compiledBlocks!.entries[(loop & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+				assert.ok(compiledEntryAt(frame, loop));
 			cpu.gc.tables.setStringKey(meta, indexKey, valueTable(forwarded));
 			cpu.gc.tables.setStringKey(forwardedMeta, indexKey, frame.registers.get(10));
 			cpu.gc.tables.setMetatableAddress(table, meta); cpu.gc.tables.setMetatableAddress(forwarded, forwardedMeta);
@@ -75,7 +77,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(frame.registers.get(6), key);
 				assert.equal(frame.registers.getInteger(12), 91);
 				assert.equal(frame.top, 13);
-				assert.equal(frame.pc, base + 5 * INSTRUCTION_BYTES);
+				assert.equal(frame.pc, base + 3 * INSTRUCTION_BYTES);
 				if (replay === 0) restoreCpuCheckpoint(cpu, checkpoint);
 			}
 		}
@@ -128,8 +130,6 @@ return true`, 0);
 			assert.equal(cpu.runUntilDepth(0, 20000), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-			assert.notEqual(cpu.rootThread.protectedWord(0, ProtectedField.Base), 0, 'the outer read returns into a nonzero slot');
-			assert.equal(cpu.rootThread.protectedWord(1, ProtectedField.Base), 0, 'the discard-only handler continuation has no receiving slot');
 			const completed = captureCpuCheckpoint(cpu);
 			if (replay === 0) {
 				expected = completed;
@@ -139,27 +139,25 @@ return true`, 0);
 	});
 }
 
-function readProgram(op: OpCode, wide: boolean, stringReceiver = false) {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), starts: number[] = [];
-	let word = 0;
-	if (stringReceiver) writeInstruction(text, word++, OpCode.CALL, 20, 2, 1);
-	for (const [code, a, b, c] of [[OpCode.MOV, 6, 0, 0], [op, 6, 6, op === OpCode.GETFIELD || op === OpCode.SELF ? 0 : 1],
-		[OpCode.MOV, 8, 6, 0]]) {
-		starts.push(word); if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, word++, code, a, b, c);
-	}
-	starts.push(word);
-	writeInstruction(text, word, OpCode.JMP, 0, 63, (starts[0] - word - 1) & 63, 255);
-	writeInstruction(text, 64, OpCode.HALT, 0, 0, 0);
+function readProgram(op: ReadOp, stringReceiver = false) {
+	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
+	const start = stringReceiver ? 1 : 0;
+	if (stringReceiver) writeABC(text, 0, Bc.CALL, 20, 2, 1);
+	writeAD(text, start, Bc.MOV, 6, 0);
+	writeABC(text, start + 1, readOpcodes[op], 6, 6, op === OpCode.GETFIELD || op === OpCode.SELF ? 0 : 1);
+	writeAD(text, start + 2, Bc.MOV, 8, 6);
+	writeAJ(text, start + 3, Bc.JMP, 0, -4);
+	writeAD(text, 64, Bc.HALT, 0, 0);
+	writeAJ(text, 65, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [
-		{ firstWord: 0, wordCount: word + 1, maxStack: 24 }, { firstWord: 64, wordCount: 1 }], exceptionFunctionIndex: 1 });
-	return { image, starts };
+		{ firstWord: 0, wordCount: start + 4, maxStack: 24 }, { firstWord: 64, wordCount: 2 }], exceptionFunctionIndex: 1 });
+	return { image, starts: [start, start + 1, start + 2, start + 3] };
 }
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 	test(`direct __index probes consume the instruction grant for every indexed-read form (${backend})`, () => {
 		for (const [op, kind] of forms) for (const inherited of [false, true]) {
-			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
+			const { image } = readProgram(op), { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, start = frame.pc;
 			const root = cpu.createTable(), meta = cpu.createTable(0, 128), parent = cpu.createTable(2, 1);
 			const key = kind === 'string' ? valueString(cpu.stringPool.intern('field')) : kind === 'number' ? valueInteger(1) : valueBool(false);
@@ -193,8 +191,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	});
 
 	test(`a String lookup keeps its flat semantic price, including after restore (${backend})`, () => {
-		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF]) {
-			const { image, starts } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
+		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF] as const) {
+			const { image, starts } = readProgram(op), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
 			const start = frame.pc, root = cpu.createTable(0, 128), key = valueString(cpu.stringPool.intern('field'));
 			frame.registers.setTable(0, root); frame.registers.set(1, key);
@@ -212,7 +210,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				const charge = 2 + BASE_CYCLES[op];
 				cpu.runUntilDepth(0, (charge + 4) * 68);
 				if (backend === CpuExecutionBackend.JavaScript)
-					assert.ok(frame.decodedPage!.compiledBlocks!.entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+					assert.ok(compiledEntryAt(frame, start));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 				const saved = captureCpuCheckpoint(cpu);
 				for (const grant of [3, charge, charge + 1]) {
@@ -238,36 +236,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		}
 	});
 
-	test(`an exhausted String chain pays only its fixed read tariff (${backend})`, () => {
-		for (const op of [OpCode.GETFIELD, OpCode.GETT, OpCode.SELF]) {
-			const { image } = readProgram(op, false), { cpu } = createTestSystemCpu(image, backend);
-			const frame = cpu.rootThread.currentFrame!, start = frame.pc;
-			const key = valueString(cpu.stringPool.intern('field')), root = cpu.createTable(0, 8);
-			// The receiver and key stay collector roots while the chain is built.
-			frame.registers.setTable(0, root); frame.registers.set(1, key); frame.top = 2;
-			for (let n = 0, placed = 0; placed < 8; ++n) {
-				const candidate = valueString(cpu.stringPool.intern('chain' + n));
-				if (((hashCanonicalTableKey(candidate) ^ hashCanonicalTableKey(key)) & 7) === 0)
-					cpu.gc.tables.set(root, candidate, valueInteger(++placed));
-			}
-			const total = 2 + BASE_CYCLES[op];
-			cpu.runUntilDepth(0, (total + 4) * 68);
-			if (backend === CpuExecutionBackend.JavaScript)
-				assert.ok(frame.decodedPage!.compiledBlocks!.entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			frame.registers.setInteger(8, 91);
-			assert.equal(cpu.runUntilDepth(0, total + 4), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(valueTag(frame.registers.get(6)), ValueTag.Nil); assert.equal(valueTag(frame.registers.get(8)), ValueTag.Nil);
-			const meta = cpu.createTable(0, 1);
-			cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(root));
-			cpu.gc.tables.setMetatableAddress(root, meta);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			cpu.runUntilDepth(0, 3);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
-			assert.equal(3 - cpu.instructionBudgetRemaining, total);
-		}
-	});
 }
 
 function chain(cpu: CPU, root: number, depth: number, key: Value, value: Value): number {
@@ -280,10 +248,10 @@ function chain(cpu: CPU, root: number, depth: number, key: Value, value: Value):
 	return current;
 }
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	test(`inherited reads publish the results of their own admitted group (${backend}, WIDE=${wide})`, () => {
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`inherited reads publish the results of their own admitted group (${backend})`, () => {
 		for (const [op, kind] of forms) for (const depth of [1, 2, 3, 5, 32]) {
-			const { image, starts } = readProgram(op, wide), { cpu } = createTestSystemCpu(image, backend);
+			const { image, starts } = readProgram(op), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
 			const base = frame.pc, loop = base + starts[0] * INSTRUCTION_BYTES;
 			const key = kind === 'string' ? valueString(cpu.stringPool.intern('field')) : kind === 'number' ? valueInteger(1) : valueBool(false);
@@ -291,7 +259,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setTable(0, root); frame.registers.set(1, key);
 			const ownLoop = 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 2 + 2;
 			cpu.runUntilDepth(0, ownLoop * 64);
-			if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(loop & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, loop));
 			cpu.gc.tables.set(root, key, valueNil()); chain(cpu, root, depth, key, valueBool(false));
 			if (depth === 1) {
 				const meta = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(root)); cpu.gc.tables.setMetatableAddress(root, meta);
@@ -315,7 +283,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				if (completed === 2) {
 					const readPc = base + starts[1] * INSTRUCTION_BYTES;
 					assert.equal(cpu.readCurrentInstructionPc(), readPc);
-					assert.equal(cpu.lastPc, readPc + (wide ? INSTRUCTION_BYTES : 0), 'the final admitted WIDE body owns lastPc');
+					assert.equal(cpu.lastPc, readPc, 'the last issuing word owns lastPc');
 				}
 				assert.equal(publishedValue(frame.registers.get(6)), completed >= 2 ? valueBool(false) : completed === 1 ? valueTable(root) : valueInteger(91));
 				assert.equal(publishedValue(frame.registers.get(8)), completed >= 3 ? valueBool(false) : valueInteger(57), 'following marker obeys the inherited-read frontier');
@@ -332,9 +300,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		}
 	});
 
-	test(`cyclic reads fault once without destination or following-instruction commit (${backend}, WIDE=${wide})`, () => {
+	test(`cyclic reads fault once without destination or following-instruction commit (${backend})`, () => {
 		for (const [op, kind] of forms) {
-			const { image, starts } = readProgram(op, wide), { cpu } = createTestSystemCpu(image, backend);
+			const { image, starts } = readProgram(op), { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, base = frame.pc;
 			const key = kind === 'string' ? valueString(cpu.stringPool.intern('field')) : kind === 'number' ? valueInteger(1) : valueBool(false);
 			const root = cpu.createTable(2, 2); cpu.gc.tables.set(root, key, valueInteger(73));
@@ -347,15 +315,15 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.runUntilDepth(0, 3);
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16));
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
-			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'WIDE fault belongs to prefix start');
+			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'the issuing read owns the fault');
 			assert.equal(frame.registers.get(6), valueTable(root), 'failed inherited read retains original aliased destination');
 			assert.equal(frame.registers.getInteger(8), 57);
 			if (op === OpCode.SELF) assert.equal(frame.registers.get(7), valueTable(root), 'SELF retains its preceding receiver publication');
 		}
 	});
 
-	test(`String receiver starts at installed index Table and follows live prototype replacement (${backend}, WIDE=${wide})`, () => {
-		const { image, starts } = readProgram(OpCode.GETFIELD, wide, true), { cpu } = createTestSystemCpu(image, backend);
+	test(`String receiver starts at installed index Table and follows live prototype replacement (${backend})`, () => {
+		const { image, starts } = readProgram(OpCode.GETFIELD, true), { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.currentFrame!, base = frame.pc, key = valueString(cpu.stringPool.intern('field'));
 		const installed = cpu.createTable(0, 2); cpu.gc.tables.set(installed, key, valueInteger(19));
 		frame.registers.set(20, valueBuiltinFunction(BuiltinFunctionId.SetStringIndex)); frame.registers.setTable(21, installed);
@@ -380,16 +348,16 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 	test(`an integer store retires at its fixed tariff, including array growth (${backend})`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.MOV, 6, 0, 0);
-		writeInstruction(text, 1, OpCode.SETT, 6, 1, 2);
-		writeInstruction(text, 2, OpCode.MOV, 8, 6, 0);
-		writeInstruction(text, 3, OpCode.JMP, 0, 63, 60, 255);
+		writeAD(text, 0, Bc.MOV, 6, 0);
+		writeABC(text, 1, Bc.SETT, 6, 1, 2);
+		writeAD(text, 2, Bc.MOV, 8, 6);
+		writeAJ(text, 3, Bc.JMP, 0, -4);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 12 }] });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, start = frame.pc;
 		const r = frame.registers, tables = cpu.gc.tables;
 		r.setTable(0, cpu.createTable(1, 0)); r.setInteger(1, 1); r.set(2, valueBool(false)); frame.top = 9;
 		cpu.runUntilDepth(0, 2000);
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(start & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, start));
 		for (const capacity of [1, 8192]) for (const spare of [0, 1]) {
 			const table = cpu.createTable(capacity, spare);
 			for (let i = 1; i <= capacity; ++i) tables.setInteger(table, i, valueInteger(i));

@@ -1,4 +1,3 @@
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include <fstream>
 #include <iostream>
@@ -39,8 +38,6 @@ int main(int argc, char** argv) {
 		auto& memory = runtime.machine.memory;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		cpu.setNativeCompilationProfiling(true);
-		std::weak_ptr<NativeCodeRegion> retainedRegion;
-		void* retainedEntry = nullptr;
 #endif
 		runtime.boot();
 		u32 primaryFunction = 0;
@@ -96,26 +93,11 @@ int main(int argc, char** argv) {
 					bool compiled = false;
 					size_t regionBytes = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					const auto* page = image->nativeCodeLookup ? image->nativeCodeLookup->find(code, 0) : nullptr;
-					const u32 word = (code & (MAPPED_PAGE_BYTE_SIZE - 1u)) / 4u;
-					if (page && page->nativeBlocks && page->nativeBlocks->entry(word)) {
-						const auto& block = *page->nativeBlocks->entry(word);
-						compiled = (*page->nativeCode->cell(word)) != nullptr
-							&& page->words[word].dispatchOp == static_cast<u8>(DecodedDispatchOp::NativeBlock);
-						regionBytes = block.region->codeBytes;
-						if (phase >= 2) {
-							if (phase == 2) {
-								retainedRegion = block.region;
-								retainedEntry = (*page->nativeCode->cell(word));
-							} else {
-								require(!retainedRegion.expired() && !retainedRegion.owner_before(block.region)
-									&& !block.region.owner_before(retainedRegion)
-									&& retainedEntry == (*page->nativeCode->cell(word)),
-									"warm evaluator owner/entry replaced during retained execution/binding");
-							}
-						}
+					const auto& prepared = image->romFunctions.prepared[image->romFunctions.versionIndex(address)];
+					if (const auto* block = prepared ? prepared->compiledEntry(code) : nullptr) {
+						compiled = true;
+						regionBytes = block->region->codeBytes;
 					}
-					if (phase >= 2) require(compiled, "ROM evaluator did not acquire its specific native entry");
 #endif
 					if (evaluator != 0) std::cout << ',';
 					std::cout << "{\"function\":" << address << ",\"code\":" << code << ",\"bytecodeBytes\":" << bytes

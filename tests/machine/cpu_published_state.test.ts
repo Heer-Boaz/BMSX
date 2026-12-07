@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, publishedCpuState } from '../helpers/cpu_execution';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { IoWriteStorage } from '../../machine/ts/machine/memory/memory';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function fixture() {
-	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	return createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] })).cpu;
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
+	return createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2 }] })).cpu;
 }
 
 test('published CPU observations read actual relocated global banks without requiring their private bases', () => {
@@ -35,10 +36,11 @@ test('published CPU observations read actual relocated global banks without requ
 });
 
 test('published CPU observations distinguish a ready pending MMIO effect and requested yield from equal live registers', () => {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.STORE_MEM, 0, 1, MemoryAccessKind.Word);
-	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }] });
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeABC(text, 0, Bc.STW, 0, 1, 0);
+	writeAD(text, 1, Bc.HALT, 0, 0);
+	writeAJ(text, 2, Bc.JMP, 0, -2);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] });
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	const endpoints = machines.map(() => ({ ready: false, writes: [] as { address: number; value: number }[] }));
 	for (const [index, { cpu, memory }] of machines.entries()) {

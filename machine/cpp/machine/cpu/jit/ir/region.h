@@ -53,7 +53,7 @@ struct NativeInstruction {
 	NativeAttempt attempt = NativeAttempt::None;
 #endif
 
-	std::span<const i16> recordOperands() const {
+	std::span<const i32> recordOperands() const {
 		if (const auto* t = std::get_if<NativeTableAllocation>(&operation); t && t->record)
 			return std::span(t->record->operands).first(t->record->count);
 		return {};
@@ -203,7 +203,7 @@ private:
 	void planRecordConstructors(std::span<const NativeBlockSource>, NativeCompileSpecializations, bool recorded);
 };
 
-NativeOperation translateNativeOperation(const DecodedInstruction& source);
+NativeOperation translateNativeOperation(const NativeSourceInstruction& source);
 NativeOperation translateInlineOperation(const NativeBlockInstruction&, u16 frame, std::span<const NativeInlineFramePlan>, u16 child);
 int nativeFrameSlotLimit(const NativeOperation&);
 enum class NativeOperationFlow : u8 { Linear, Checkpoint, Terminal, LeavesNative };

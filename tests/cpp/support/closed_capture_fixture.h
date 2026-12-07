@@ -4,6 +4,7 @@
 #include "machine/cpu/cpu.h"
 #include "blua32_test_rom.h"
 #include "cartridge_fixture.h"
+#include "bytecode_writer.h"
 
 namespace bmsx::test {
 
@@ -13,11 +14,11 @@ inline const Blua32TestRom& closedCaptureRom() {
 	static const Blua32TestRom rom = [] {
 		Blua32TestImage image; image.text.resize(6 * INSTRUCTION_BYTES);
 		writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 1, 0, 0);
-		writeInstruction(image.text, 2, u8(OpCode::JMP), 1, 0, 0);
-		writeInstruction(image.text, 3, u8(OpCode::RET), 1, 2, 0);
-		writeInstruction(image.text, 4, u8(OpCode::GETUP), 0, 0, 0);
-		writeInstruction(image.text, 5, u8(OpCode::RET), 0, 2, 0);
+		writeAD(image.text, 1, Bc::CLOSURE, 1, 0);
+		writeAJ(image.text, 2, Bc::JMP, 1, 0);
+		writeAD(image.text, 3, Bc::RET, 1, 2);
+		writeAD(image.text, 4, Bc::GETUP, 0, 0);
+		writeAD(image.text, 5, Bc::RET, 0, 2);
 		image.functions = {{.firstWord=0,.wordCount=4,.maxStack=2},
 			{.firstWord=4,.wordCount=2,.maxStack=1,.staticClosure=false,.upvalues={{true,0}}}};
 		image.closureRelocations = {{1, blua32TestFunctionAddress(RomImageDomain::System, 1)}};

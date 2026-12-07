@@ -6,6 +6,7 @@
 #include "spec/blua32/opcode.h"
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -40,18 +41,16 @@ struct SnapshotMachine {
 
 bmsx::test::Blua32TestImage allocationImage(bool capture = false) {
 	bmsx::test::Blua32TestImage image;
-	image.text.resize((8u + capture) * bmsx::INSTRUCTION_BYTES);
+	image.text.resize((6u + capture) * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::NEWT), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 1, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 2, 0, 0);
-	bmsx::u32 end = 5u;
-	if (capture) bmsx::writeInstruction(code, end++, static_cast<bmsx::u8>(bmsx::OpCode::JMP), 1, 0, 0);
-	bmsx::writeInstruction(code, end++, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 4, 0);
-	bmsx::writeInstruction(code, end, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	bmsx::writeInstruction(code, end + 1, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeABC(code, 0, bmsx::Bc::NEWT, 0, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::CLOSURE, 1, 0);
+	bmsx::writeAD(code, 2, bmsx::Bc::CLOSURE, 2, 0);
+	bmsx::u32 end = 3u;
+	if (capture) bmsx::writeAJ(code, end++, bmsx::Bc::JMP, 1, 0);
+	bmsx::writeAD(code, end++, bmsx::Bc::RET, 0, 4);
+	bmsx::writeAD(code, end, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, end + 1, bmsx::Bc::RET, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = end, .maxStack = 3u},
 		{.firstWord = end, .wordCount = 1u, .numParams = 1u, .staticClosure = !capture},
@@ -59,8 +58,8 @@ bmsx::test::Blua32TestImage allocationImage(bool capture = false) {
 	};
 	if (capture) image.functions[1].upvalues = {{true, 0u}};
 	image.closureRelocations = {
-		{2u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u)},
-		{4u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 2u)},
+		{1u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u)},
+		{2u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 2u)},
 	};
 	return image;
 }
@@ -130,21 +129,21 @@ void replayAllocationIdentities() {
 }
 
 void preserveCallerPrefixAcrossOpenResultCall() {
-	for (const auto op : {bmsx::OpCode::K1, bmsx::OpCode::NEWT}) {
+	for (const auto op : {bmsx::OpCode::KSMI, bmsx::OpCode::NEWT}) {
 		bmsx::test::Blua32TestImage image;
-		image.text.resize(6u * bmsx::INSTRUCTION_BYTES);
+		image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 		std::span<bmsx::u8> code(image.text);
-		bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(op), 0, 0, 0);
-		bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-		bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 4, 0, 0);
-		bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::CALL), 4, 1, 0);
-		bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
-		bmsx::writeInstruction(code, 5, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-		image.functions = {{.firstWord = 0u, .wordCount = 5u, .maxStack = 8u}, {.firstWord = 5u, .wordCount = 1u}};
-		image.closureRelocations = {{2u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u)}};
+		if (op == bmsx::OpCode::KSMI) bmsx::writeASD(code, 0, bmsx::Bc::KSMI, 0, 1);
+		else bmsx::writeABC(code, 0, bmsx::Bc::NEWT, 0, 0, 0);
+		bmsx::writeAD(code, 1, bmsx::Bc::CLOSURE, 4, 0);
+		bmsx::writeABC(code, 2, bmsx::Bc::CALL, 4, 1, 0);
+		bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 2);
+		bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 0);
+		image.functions = {{.firstWord = 0u, .wordCount = 4u, .maxStack = 8u}, {.firstWord = 4u, .wordCount = 1u}};
+		image.closureRelocations = {{1u, bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u)}};
 		SnapshotMachine machine(image);
 		auto& cpu = machine.runtime.machine.cpu;
-		auto returnPc = machine.rom.textAddress + 4u * bmsx::INSTRUCTION_BYTES;
+		auto returnPc = machine.rom.textAddress + 3u * bmsx::INSTRUCTION_BYTES;
 		cpu.setExecutionHook({
 			.hook = [](void* context, bmsx::ExecutionDomainId, bmsx::u32 pc) { return pc == *static_cast<bmsx::u32*>(context); },
 			.context = &returnPc,
@@ -167,12 +166,12 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 		cpu.setExecutionHook({});
 		cpu.restoreRuntimeState(saved);
 		const auto restored = cpu.readFrameRegister(0, 0);
-		require(op == bmsx::OpCode::K1 ? bmsx::valueIsInteger(restored) : bmsx::valueIsTable(restored),
+		require(op == bmsx::OpCode::KSMI ? bmsx::valueIsInteger(restored) : bmsx::valueIsTable(restored),
 			"snapshot preserves the caller local below its call area");
 		require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "restored frame returns");
 		const auto values = cpu.readCompletionValues();
 		require(values.size() == 1u, "explicit RET returns its reserved register");
-		if (op == bmsx::OpCode::K1) require(values.get(0) == bmsx::valueInteger(1), "numeric register survives restore");
+		if (op == bmsx::OpCode::KSMI) require(values.get(0) == bmsx::valueInteger(1), "numeric register survives restore");
 		else require(values.get(0) == bmsx::asTable(cpu.getGlobalByKey(cpu.stringPool().intern("weak")), cpu.gcHeap()).getInteger(1), "reference identity survives restore");
 	}
 }
@@ -180,7 +179,7 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 void inspectOpenAndClosedClosure() {
 	SnapshotMachine machine(allocationImage(true));
 	auto& cpu = machine.runtime.machine.cpu;
-	auto stopPc = machine.rom.textAddress + 5u * bmsx::INSTRUCTION_BYTES;
+	auto stopPc = machine.rom.textAddress + 3u * bmsx::INSTRUCTION_BYTES;
 	cpu.setExecutionHook({
 		.hook = [](void* context, bmsx::ExecutionDomainId, bmsx::u32 pc) { return pc == *static_cast<bmsx::u32*>(context); },
 		.context = &stopPc,
@@ -253,13 +252,12 @@ void replayWeakCollectionSchedule() {
 void restoreUnrootedCanonicalClosure() {
 	auto image = allocationImage();
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL), 0, 1, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::NEWT), 0, 0, 0);
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 2, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::LOADNIL, 0, 1);
+	bmsx::writeABC(code, 2, bmsx::Bc::NEWT, 0, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 2);
 	const auto address = bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u);
-	image.closureRelocations = {{1u, address}};
+	image.closureRelocations = {{0u, address}};
 	SnapshotMachine machine(image);
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto cold = cpu.captureRuntimeState();
@@ -310,9 +308,9 @@ void capturePreservesGlobalRegisters() {
 	auto image = allocationImage();
 	image.globalNames = {"answer"};
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::K1), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::SETGL), 0, 0, 0);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::KSMI, 0, 1);
+	bmsx::writeAD(code, 1, bmsx::Bc::SETGL, 0, 0);
+	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 0);
 	image.closureRelocations.clear();
 	SnapshotMachine machine(image);
 	auto& cpu = machine.runtime.machine.cpu;
@@ -331,8 +329,7 @@ void restoreHardHalt() {
 	auto image = allocationImage();
 	image.closureRelocations.clear();
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::RFE, 0, 0);
 	SnapshotMachine machine(image);
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto start = cpu.captureRuntimeState();
@@ -341,7 +338,7 @@ void restoreHardHalt() {
 	const auto halted = cpu.captureRuntimeState();
 	const auto haltedRam = cpu.memory().captureSaveState();
 	const auto haltedPc = cpu.readFramePc(0);
-	require(halted.hardHalted, "invalid WIDE body latches hard halt");
+	require(halted.hardHalted, "an RFE without an exception activation latches hard halt");
 	cpu.memory().restoreSaveState(startRam);
 	cpu.restoreRuntimeState(start);
 	require(!cpu.captureRuntimeState().hardHalted, "restoring before halt clears the latch");

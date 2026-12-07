@@ -229,10 +229,8 @@ import {
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signals';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { linkRawTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -250,6 +248,7 @@ import {
 	gxGpuSoftwareVramIndex,
 } from '../../machine/ts/render/backend/software/gx_gpu_vram';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const gxGpuSoftware = new GxGpuSoftwareState(PSX_MACHINE_SPEC.gxGpuVramBytes, 0);
 const gxGpuSoftwareVram = gxGpuSoftware.vram;
 
@@ -1826,10 +1825,10 @@ test('GX-GPU does not mirror undefined GP1 40h to reset', () => {
 
 test('blocked CPU GP0 store resumes after completion across device restore', () => {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1, 0);
-	writeInstruction(code, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(code, 3, OpCode.RET, 0, 0, 0, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STU32, 1, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }],
 		constants: [IO_GX_GPU_GP0, 0x1f000000].map(integerConstant) });
 	const original = createGpu();

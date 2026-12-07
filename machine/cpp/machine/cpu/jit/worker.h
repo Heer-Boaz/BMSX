@@ -6,7 +6,6 @@
 #include <mutex>
 #include <thread>
 
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/compiler.h"
 #include "machine/cpu/jit/source.h"
@@ -15,7 +14,7 @@ namespace bmsx {
 
 // One bounded compilation slot. The CPU captures source while Idle, the worker
 // owns all emission while Compiling, and the CPU consumes the result at Ready.
-// No generated code or decoded-page state is published by the worker.
+// No generated code or prepared function state is published by the worker.
 class NativeCompilerWorker {
 public:
 	NativeCompilerWorker();
@@ -41,9 +40,7 @@ private:
 	bool m_stop = false;
 	// A run supplies its instructions and may also consume one skipped
 	// instruction. Reuse the largest previously needed snapshot.
-	std::vector<DecodedInstruction> m_decoded;
 	NativeSourceWorkspace m_workspace;
-	std::vector<NativeCodeSourcePage> m_sourcePages;
 	NativeCodeBindings m_bindings;
 	NativeCompilationOptions m_options;
 	NativeCompiler m_compiler;

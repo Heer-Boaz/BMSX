@@ -19,9 +19,8 @@ import { MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_MASTER_CPU, MAPPED_BUS_MASTER_DMA 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import {
 	DEVICE_SERVICE_GTE,
@@ -107,8 +106,9 @@ import {
 	GX_GTE_PLUS_SCALAR,
 	GxGte,
 } from '../../machine/ts/machine/devices/gx/gte';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const GTE_SF = 1 << 19;
 
 function createGte(): {
@@ -144,12 +144,12 @@ function installGtePlusBurstProgram(
 ): void {
 	const instructionCount = words.length + 3;
 	const code = new Uint8Array(instructionCount * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
 	for (let index = 0; index < words.length; index += 1) {
-		writeInstruction(code, index + 1, OpCode.LOADK, index + 1, 0, index + 1, 0);
+		writeAD(code, index + 1, Bc.LOADK, index + 1, index + 1);
 	}
-	writeInstruction(code, words.length + 1, OpCode.STORE_MEM_WORDS, 1, 0, words.length, 0);
-	writeInstruction(code, words.length + 2, OpCode.RET, 0, 0, 0, 0);
+	writeABC(code, words.length + 1, Bc.STWORDS, 1, 0, words.length);
+	writeAD(code, words.length + 2, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,
 		functions: [{ firstWord: 0, wordCount: instructionCount, maxStack: words.length + 1 }],
@@ -328,15 +328,14 @@ test('GX-GTE normal inspection and command observation do not publish an overdue
 	assert.equal(memory.readMappedU32LE(IO_GX_GTE_PLUS_BASE + GX_GTE_PLUS_RESULT_XY * IO_WORD_SIZE), pack16(5, 6));
 });
 
-test('GX-GTE observation preserves guest CPU state, heap and cycles and exposes the WIDE instruction start', () => {
-	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1);
-	writeInstruction(code, 2, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 3, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
-	writeInstruction(code, 4, OpCode.RET, 0, 0, 0);
+test('GX-GTE observation preserves guest CPU state, heap and cycles and exposes the issuing instruction', () => {
+	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STU32, 1, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({ text: code,
-		functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }],
+		functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }],
 		constants: [IO_GX_GTE_COMMAND, GTE_SF | GX_GTE_FN_RTPS].map(integerConstant), functionIds: ['observed_gte_store'] });
 	const baseline = createGte(), observed = createGte();
 	for (const { cpu, gte } of [baseline, observed]) {
@@ -364,7 +363,7 @@ test('GX-GTE observation preserves guest CPU state, heap and cycles and exposes 
 	assert.equal(instructionObservations, 1, 'device observation does not replace CPU instruction observation');
 	assert.equal(positions.length, 1);
 	assert.equal(positions[0].pc, expectedPc);
-	assert.equal(positions[0].lastPc, expectedPc + INSTRUCTION_BYTES);
+	assert.equal(positions[0].lastPc, expectedPc);
 	assert.equal(positions[0].domain, -1);
 	assert.equal(observed.cpu.instructionBudgetRemaining, baseline.cpu.instructionBudgetRemaining);
 	assert.equal(observed.cpu.luaHeap.usedBytes(), baseline.cpu.luaHeap.usedBytes());
@@ -672,11 +671,11 @@ test('GX-GTE+ observer attachment, restore and reset never synthesize an accepta
 
 test('GX-GTE+ observation preserves real CPU interlock/retry cycles, heap and complete state', () => {
 	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1);
-	writeInstruction(code, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
-	writeInstruction(code, 3, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
-	writeInstruction(code, 4, OpCode.RET, 0, 0, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STU32, 1, 0, 0);
+	writeABC(code, 3, Bc.STU32, 1, 0, 0);
+	writeAD(code, 4, Bc.RET, 0, 0);
 	const commandAddress = IO_GX_GTE_PLUS_BASE + GX_GTE_PLUS_COMMAND * IO_WORD_SIZE;
 	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }],
 		constants: [commandAddress, 1].map(integerConstant), functionIds: ['observed_plus_interlock'] });
@@ -1542,20 +1541,20 @@ test('normal GTE chained commands, grant overrun, and restored deadline', () => 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
  test(`normal GTE latency is included by real BLua memory instructions (${backend})`, () => {
   const text = new Uint8Array(7 * INSTRUCTION_BYTES);
-  writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0);
-  writeInstruction(text, 1, OpCode.LOADK, 1, 0, 1);
-  writeInstruction(text, 2, OpCode.LOADK, 2, 0, 2);
-  writeInstruction(text, 3, OpCode.STORE_MEM, 1, 0, MemoryAccessKind.Word);
-  writeInstruction(text, 4, OpCode.K1, 3, 0, 0);
-  writeInstruction(text, 5, OpCode.LOAD_MEM, 4, 2, MemoryAccessKind.Word);
-  writeInstruction(text, 6, OpCode.JMP, 0, 63, 57, 255);
+  writeAD(text, 0, Bc.LOADK, 0, 0);
+  writeAD(text, 1, Bc.LOADK, 1, 1);
+  writeAD(text, 2, Bc.LOADK, 2, 2);
+  writeABC(text, 3, Bc.STW, 1, 0, 0);
+  writeAD(text, 4, Bc.KSMI, 3, 1);
+  writeABC(text, 5, Bc.LDW, 4, 2, 0);
+  writeAJ(text, 6, Bc.JMP, 0, -7);
   const image = linkRawTestSystemBlua32({text, constants: [IO_GX_GTE_COMMAND,GX_GTE_FN_RTPT,IO_GX_GTE_DATA0].map(integerConstant), functions:[{firstWord:0,wordCount:7,maxStack:5}]});
   const { cpu } = createTestSystemCpu(image, backend);
   const scheduler = new DeviceScheduler(cpu);
   const gte = new GxGte(cpu.memory,cpu,scheduler);
-  const baseCycles = 3 * BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.STORE_MEM] + BASE_CYCLES[OpCode.K1]
-   + BASE_CYCLES[OpCode.LOAD_MEM] + BASE_CYCLES[OpCode.JMP];
-  const outstanding = GX_GTE_CYCLES_RTPT - BASE_CYCLES[OpCode.K1] - BASE_CYCLES[OpCode.LOAD_MEM];
+  const baseCycles = 3 * BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.STORE_MEM_D] + BASE_CYCLES[OpCode.KSMI]
+   + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.JMP];
+  const outstanding = GX_GTE_CYCLES_RTPT - BASE_CYCLES[OpCode.KSMI] - BASE_CYCLES[OpCode.LOAD_MEM_D];
   const grant = baseCycles + outstanding;
   for (let repeat=0;repeat<24;++repeat) {
    assert.equal(scheduler.runCpuSlice(0,grant),RunResult.Yielded);
@@ -1564,6 +1563,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    scheduler.advanceTo(scheduler.nowCycles+grant);
    assert.equal(gte.captureState().normalPendingCycles,0);
   }
-  if (backend===CpuExecutionBackend.JavaScript) assert.ok(cpu.rootThread.currentFrame!.decodedPage!.compiledBlocks);
+  if (backend===CpuExecutionBackend.JavaScript) assert.ok(cpu.rootThread.currentFrame!.code!.compiledBlocks);
  });
 }

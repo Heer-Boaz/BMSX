@@ -11,12 +11,12 @@ namespace bmsx {
 class NativeFieldProofFeedback {
 public:
 	bool contradict(u32 word, ValueTag tag);
-	void forget(u32 word);
-	void appendSnapshot(u32 pagePc, std::vector<NativeRejectedFieldProof>& rejected) const;
+	void forget(u32 first, u32 end);
+	void appendSnapshot(u32 firstPc, std::vector<NativeRejectedFieldProof>& rejected) const;
 
 private:
 	struct Site {
-		u16 word;
+		u32 word;
 		ValueTag tag;
 		u8 misses;
 	};

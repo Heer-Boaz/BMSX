@@ -9,6 +9,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 #include <array>
 #include <iostream>
 #include <stdexcept>
@@ -37,14 +38,17 @@ struct CpuMachine {
 	}
 };
 
-void logicalStringWork(bool scalar, OpCode op) {
+void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(op), 0, 1, 2);
-	for (int i = 1; i < 4; ++i) writeInstruction(image.text, i, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+	writeABC(image.text, 0, bc, 0, 1, 2);
+	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
 	CpuMachine machine(image, scalar);
-	for (int repeat = 0; repeat < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++repeat) {
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	if (!scalar) machine.cpu.prepareSystemNativeCode();
+#endif
+	for (int repeat = 0; repeat < 6; ++repeat) {
 		auto& frame = machine.restart();
 		const std::string prefix(repeat % 2 ? 1024 : 0, 'x');
 		const auto right = prefix + std::string("a😀雪\0", 9);
@@ -62,21 +66,14 @@ void logicalStringWork(bool scalar, OpCode op) {
 			require(frame.readControl(bmsx::FrameField::Pc) == machine.rom.textAddress + words * INSTRUCTION_BYTES, "a charged comparison keeps its exact skip boundary");
 		}
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) {
-		auto& page = *machine.cpu.activeThread()->currentFrame->decodedPage;
-		test::waitForNativeEntry(machine.cpu, page, (machine.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		require(page.nativeBlocks != nullptr, "the warm cases really use native regions");
-	}
-#endif
 }
 
 void selectAndChar(bool scalar) {
 	for (const auto [builtin, argc, wanted] : {std::tuple{BuiltinFunctionId::Select, 33, 0}, std::tuple{BuiltinFunctionId::Select, 33, 1}, std::tuple{BuiltinFunctionId::Select, 33, 2}, std::tuple{BuiltinFunctionId::Select, 33, 35}, std::tuple{BuiltinFunctionId::StringChar, 3, 1}}) {
 		test::Blua32TestImage image;
 		image.text.resize(2 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, argc + 1, wanted);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+		writeABC(image.text, 0, Bc::CALL, 0, argc + 1, wanted);
+		writeAJ(image.text, 1, Bc::JMP, 0, -1);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 40}};
 		CpuMachine machine(image, scalar);
 		if (builtin == BuiltinFunctionId::Select) {
@@ -110,10 +107,9 @@ void selectAndChar(bool scalar) {
 void openSelectPlacesAliasedResults(bool scalar) {
 	for (const u8 wanted : {0, 1, 2, 6}) {
 		test::Blua32TestImage image;
-		image.mappedCode = false;
 		image.text.resize(2 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 0, wanted);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+		writeABC(image.text, 0, Bc::CALL, 0, 0, wanted);
+		writeAJ(image.text, 1, Bc::JMP, 0, -1);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}};
 		CpuMachine machine(image, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -148,28 +144,19 @@ void openSelectPlacesAliasedResults(bool scalar) {
 	}
 }
 
-void stringSlice(bool wide) {
-	const u32 callWord = wide ? 1u : 0u;
-	const u32 base = wide ? 256u : 0u;
+void stringSlice() {
 	std::string input(300, 'x');
 	input.replace(254, 4, std::string("A\0\xf7" "B", 4));
 	test::Blua32TestImage image;
-	image.mappedCode = false;
 	image.constants = {input};
-	image.text.resize((callWord + 3) * INSTRUCTION_BYTES);
-	if (wide) writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, callWord, static_cast<u8>(OpCode::CALL), 0, 4, 2);
-	writeInstruction(image.text, callWord + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, callWord + 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	image.functions = {{.firstWord = 0, .wordCount = callWord + 3, .maxStack = base + 5}};
+	image.text.resize(3 * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::CALL, 0, 4, 2);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 5}};
 	CpuMachine native(image, false), scalar(image, true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
-	const auto& execution = *native.cpu.activeThread()->currentFrame->executionImage;
-	const auto* page = execution.nativeCodeLookup->find(native.rom.textAddress, 0);
-	const u32 entryWord = (native.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	require(page && page->nativeBlocks && page->nativeBlocks->entry(entryWord),
-		"the tested StringSub call has an installed native entry");
 #endif
 	struct Slice {
 		Value first, last;
@@ -185,36 +172,36 @@ void stringSlice(bool wide) {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			auto& frame = machine->restart();
-			frame.registers.set(base, cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
-			frame.registers.set(base + 1, frame.executionImage->constPool.get(0));
-			frame.registers.set(base + 2, slice.first);
-			frame.registers.set(base + 3, slice.last);
-			frame.setTop(base + 4);
+			frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
+			frame.registers.set(1, frame.executionImage->constPool.get(0));
+			frame.registers.set(2, slice.first);
+			frame.registers.set(3, slice.last);
+			frame.setTop(4);
 			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
 				"StringSub charges CALL, tier two");
-			require(cpu.readFramePc(0) == machine->rom.textAddress + (callWord + 1) * INSTRUCTION_BYTES
-				&& frame.readControl(FrameField::Top) == base + 1,
+			require(cpu.readFramePc(0) == machine->rom.textAddress + INSTRUCTION_BYTES
+				&& frame.readControl(FrameField::Top) == 1,
 				"the completed StringSub call publishes its exact successor and single result");
-			const auto result = frame.registers.get(base);
+			const auto result = frame.registers.get(0);
 			require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == input.substr(slice.offset, slice.bytes),
 				"StringSub preserves its exact raw bytes, including NUL and non-UTF-8");
 		}
 	}
 
 	// Discarded results do not bypass argument or byte-range admission.
-	writeInstruction(image.text, callWord, static_cast<u8>(OpCode::CALL), 0, 4, 1);
+	writeABC(image.text, 0, Bc::CALL, 0, 4, 1);
 	for (const auto [first, last] : std::array{
 		std::pair{valueFloat(1.5f), valueInteger(2)},
 		std::pair{valueInteger(1), valueBool(true)},
 	}) {
 		CpuMachine machine(image, true);
 		auto& frame = machine.restart();
-		frame.registers.set(base, machine.cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
-		frame.registers.set(base + 1, valueString(machine.cpu.stringPool().intern(input)));
-		frame.registers.set(base + 2, first);
-		frame.registers.set(base + 3, last);
-		frame.setTop(base + 4);
+		frame.registers.set(0, machine.cpu.createBuiltinFunction(BuiltinFunctionId::StringSub));
+		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(input)));
+		frame.registers.set(2, first);
+		frame.registers.set(3, last);
+		frame.setTop(4);
 		machine.cpu.runUntilDepth(0, 1);
 		require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 			"StringSub rejects noninteger arguments even when its result is discarded");
@@ -222,10 +209,11 @@ void stringSlice(bool wide) {
 }
 void mappedStringCopiesStorage() {
 	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 3, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 4}};
+	image.text.resize(3 * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::CALL, 0, 3, 2);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -2);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
 	constexpr std::array<u8, 2> slot0{0x81u, 0x4bu}, slot1{0x22u, 0x5au};
 	CartridgeSocketMediaPair slots{};
 	slots[0] = CartridgeCardMedia{slot0, 2u, false};
@@ -311,11 +299,13 @@ int main() {
 	try {
 		mappedStringCopiesStorage();
 		for (const bool scalar : {true, false}) {
-			for (const auto op : {OpCode::CONCAT, OpCode::CONCATN, OpCode::LT, OpCode::LE, OpCode::EQ}) logicalStringWork(scalar, op);
+			for (const auto [op, bc] : {std::pair{OpCode::CONCAT, Bc::CONCAT}, std::pair{OpCode::CONCATN, Bc::CONCATN},
+				std::pair{OpCode::LT, Bc::NLTVV}, std::pair{OpCode::LE, Bc::NLEVV}, std::pair{OpCode::EQ, Bc::NEVV}})
+				logicalStringWork(scalar, op, bc);
 			selectAndChar(scalar);
 			openSelectPlacesAliasedResults(scalar);
 		}
-		for (const bool wide : {false, true}) stringSlice(wide);
+		stringSlice();
 		std::cout << "String operation cycles and builtin demand passed\n";
 		return 0;
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }

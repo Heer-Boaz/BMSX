@@ -1,10 +1,7 @@
-import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import { cloneSourceRange } from '../source_range';
 import type { Instruction } from './index';
-
-const RK_B = 1;
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>
 	(instruction.rkMask & rkBit) === 0 || operand >= 0;
@@ -73,8 +70,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.SETLIST:
 
 			case OpCode.KBOOL:
-			case OpCode.K0:
-			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
 
@@ -98,11 +93,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.MTC0:
 			case OpCode.JMPIF:
 			case OpCode.JMPIFNOT:
-			case OpCode.LOAD_MEM:
 				updateMax(instruction.a);
-				if (instruction.op === OpCode.LOAD_MEM && isRegisterOperand(instruction, RK_B, instruction.b)) {
-					updateMax(instruction.b);
-				}
 				break;
 			case OpCode.LOAD_MEM_D:
 			case OpCode.STORE_MEM_D:
@@ -112,9 +103,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 			case OpCode.STORE_MEM_WORDS:
 				updateMax(instruction.a);
 				updateMax(lastRegisterInRange(instruction.a, instruction.c));
-				if (isRegisterOperand(instruction, RK_B, instruction.b)) {
-					updateMax(instruction.b);
-				}
+				updateMax(instruction.b);
 				break;
 			case OpCode.MOV:
 			case OpCode.GETI:
@@ -196,12 +185,6 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 					updateMax(instruction.a + decodeValueCount(instruction.c, 0) - 1);
 				}
 				break;
-			case OpCode.STORE_MEM:
-				updateMax(instruction.a);
-				if (isRegisterOperand(instruction, RK_B, instruction.b)) {
-					updateMax(instruction.b);
-				}
-				break;
 			default:
 				break;
 		}
@@ -216,8 +199,6 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.MOV:
 
 		case OpCode.KBOOL:
-		case OpCode.K0:
-		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.LOADK:
 		case OpCode.LOADKR:

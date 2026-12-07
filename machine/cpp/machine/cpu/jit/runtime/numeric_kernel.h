@@ -9,10 +9,7 @@ namespace bmsx {
 // ABI instead of unwinding through frames with no C++ unwind information.
 enum class NativeNumericCompletion : u32 { Completed, InvalidOperand };
 using NativeNumericKernel = NativeNumericCompletion (*)(const Value* arguments, Value* result) noexcept;
-struct DecodedInstruction;
-using NativeSamplingKernel = NativeNumericCompletion (*)(const Value*, Value*, DecodedInstruction*) noexcept;
 NativeNumericKernel nativeNumericKernel(OpCode);
-NativeSamplingKernel nativeSamplingKernel(OpCode);
 u32 nativeWordOperandKernel(const Value*, u32* result) noexcept;
 
 } // namespace bmsx

@@ -1,6 +1,5 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT, SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH } from '../../machine/ts/spec/bmsx/io';
 import { runToSupervisorFault } from '../helpers/supervisor_fault';
 import assert from 'node:assert/strict';
@@ -14,30 +13,17 @@ import {
 	registerLuaSourceRecord,
 	type LuaSourceRegistry,
 } from '../../ide/runtime/source_registry';
-import {
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
-	BLUA32_FUNCTION_FLAGS_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
-	BLUA32_FUNCTION_STATIC,
-	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
-import {
-	INSTRUCTION_BYTES,
-	writeInstruction,
-} from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { rewriteResolvedABx } from '../../toolchain/ts/rompack/blua32_linker';
+import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction } from '../helpers/blua32';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import {
 	createTestRuntime,
 	createTestSystemImageRuntimeSourceState,
 } from '../helpers/runtime_sources';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('fault snapshots retain mapped runtime functions as instruction frames', () => {
 	const sourcePath = 'runtime_fault_state.lua';
 	const source = 'halt_until_irq()';
@@ -46,23 +32,25 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: source.length + 1 },
 	};
-	const linkedCode = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(linkedCode, 0, OpCode.HALT, 0, 0, 0, 0);
-	writeInstruction(linkedCode, 1, OpCode.CALL, 0, encodeFixedValueCount(0), 0, 0);
-	writeInstruction(linkedCode, 2, OpCode.LOADK, 1, 0, 0, 0);
-	writeInstruction(linkedCode, 3, OpCode.LOADK, 2, 0, 1, 0);
-	writeInstruction(linkedCode, 4, OpCode.STORE_MEM_D, 2, 1, MemoryAccessKind.Word, 0);
-	writeInstruction(linkedCode, 5, OpCode.HALT, 0, 0, 0, 0);
+	const linkedCode = new Uint8Array(8 * INSTRUCTION_BYTES);
+	writeAJ(linkedCode, 0, Bc.JMP, 0, -1);
+	writeABC(linkedCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);
+	writeAD(linkedCode, 2, Bc.RET, 0, 1);
+	writeAD(linkedCode, 3, Bc.LOADK, 1, 0);
+	writeAD(linkedCode, 4, Bc.LOADK, 2, 1);
+	writeABC(linkedCode, 5, Bc.STW, 2, 1, 0);
+	writeAD(linkedCode, 6, Bc.HALT, 0, 0);
+	writeAJ(linkedCode, 7, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({
 		text: linkedCode,
 		functions: [
 			{ firstWord: 0, wordCount: 1, maxStack: 1 },
-			{ firstWord: 1, wordCount: 1, maxStack: 1 },
-			{ firstWord: 2, wordCount: 4, maxStack: 3, numParams: 1 },
+			{ firstWord: 1, wordCount: 2, maxStack: 1 },
+			{ firstWord: 3, wordCount: 5, maxStack: 3, numParams: 1 },
 		],
 		constants: [integerConstant(IO_SYS_CONTROL), integerConstant(SYS_CONTROL_SUPERVISOR_FAULT | SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH)],
 		functionIds: ['startup', 'source_target', 'exception'],
-		debugRanges: [sourceRange, sourceRange, null, null, null, null],
+		debugRanges: [sourceRange, sourceRange, null, null, null, null, null, null],
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 2,
 		exceptionFunctionIndex: 2,
@@ -74,20 +62,11 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 
 	const functionAddress = image.image.header.bssAddress;
 	const codeAddress = functionAddress + 0x100;
-	const codeByteCountAddress = functionAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET;
-	const numParamsAddress = functionAddress + BLUA32_FUNCTION_NUM_PARAMS_OFFSET;
 	const memory = runtime.machine.memory;
-	assert.ok(codeAddress + 5 * INSTRUCTION_BYTES <= memory.ramBusEnd(), 'the linked fixture reserves public instruction RAM');
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, codeAddress);
-	memory.writeMappedU32LE(codeByteCountAddress, INSTRUCTION_BYTES);
-	memory.writeMappedU32LE(numParamsAddress, 0);
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_MAX_STACK_OFFSET, 1);
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_FLAGS_OFFSET, BLUA32_FUNCTION_STATIC);
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, 0);
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 0);
-	const mappedCode = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(mappedCode, 0, OpCode.CALL, 0, encodeFixedValueCount(0), 0, 0);
-	memory.writeBytes(codeAddress, mappedCode);
+	const mappedCode = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeABC(mappedCode, 0, Bc.CALL, 0, encodeFixedValueCount(0), 0);
+	writeAD(mappedCode, 1, Bc.RET, 0, 0);
+	writeRamFunction(memory, functionAddress, codeAddress, mappedCode);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
 	runToSupervisorFault(runtime);
 
@@ -145,15 +124,13 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 
 	cpu.reset();
 	cpu.abortCompletionCall(0);
-	const mappedCallerCode = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(mappedCallerCode, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(mappedCallerCode, 1, OpCode.CLOSURE, 0, 0, 0);
-	rewriteResolvedABx(mappedCallerCode, 1, OpCode.CLOSURE, image.symbols.functionAddresses[1] >>> 4);
-	writeInstruction(mappedCallerCode, 2, OpCode.CALL, 0, encodeFixedValueCount(0), 0);
-	writeInstruction(mappedCallerCode, 3, OpCode.RET, 0, 0, 0);
-	memory.writeMappedU32LE(codeByteCountAddress, mappedCallerCode.byteLength);
-	memory.writeBytes(codeAddress, mappedCallerCode);
+	const mappedCallerCode = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeAD(mappedCallerCode, 0, Bc.CLOSUREREG, 0, 0);
+	writeABC(mappedCallerCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);
+	writeAD(mappedCallerCode, 2, Bc.RET, 0, 0);
+	writeRamFunction(memory, functionAddress, codeAddress, mappedCallerCode, { numParams: 1 });
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
+	cpu.activeThread.currentFrame!.registers.setInteger(0, image.symbols.functionAddresses[1]);
 	runToSupervisorFault(runtime);
 
 	const mixedFault = createRuntimeFaultState();
@@ -172,7 +149,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	assert.equal(readBlua32CompiledSource(mixedFault.faultSnapshot.details.sources.get(sourceFrame)!), source);
 	assert.equal(mixedFault.lastLuaCallStack[1].functionName, `function@${functionAddress.toString(16)}`);
 	assert.equal(mixedFault.lastLuaCallStack[1].kind, 'instruction');
-	assert.equal(mixedFault.lastLuaCallStack[1].instructionAddress, codeAddress + 2 * INSTRUCTION_BYTES);
+	assert.equal(mixedFault.lastLuaCallStack[1].instructionAddress, codeAddress + INSTRUCTION_BYTES);
 	assert.deepEqual(mixedFault.faultSnapshot.resource, { contextId: TEST_SYSTEM_CONTEXT_ID, path: sourcePath });
 
 });

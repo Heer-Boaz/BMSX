@@ -126,7 +126,7 @@ void NativeLowering::emitIdentityAccess(const NativeTableAccess& a, NativeBlockE
 	if (nil) sljit_set_label(nil, sljit_emit_label(c));
 }
 
-void NativeLowering::emitAbsentKey(NativeValueRef receiver, i16 key, NativeTableKey keyKind,
+void NativeLowering::emitAbsentKey(NativeValueRef receiver, i32 key, NativeTableKey keyKind,
 	const NativeAbsentKey& guard, bool insert, NativeBlockExitSite& exit) {
 	auto* c = m_compiler;
 	const auto& state = m_cache.state();

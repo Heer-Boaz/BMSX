@@ -2,147 +2,38 @@ local isa<const> = require('bmsx/blua32')
 
 local bytecode<const> = {}
 
-local operand_mask<const> = (1 << isa.max_operand_bits) - 1
-local op_mask<const> = (1 << isa.max_op_bits) - 1
-local b_shift<const> = isa.max_operand_bits
-local a_shift<const> = b_shift + isa.max_operand_bits
-local op_shift<const> = a_shift + isa.max_operand_bits
-local ext_shift<const> = op_shift + isa.max_op_bits
-local ext_b_shift<const> = isa.ext_c_bits
-local ext_a_shift<const> = ext_b_shift + isa.ext_b_bits
-local ext_mask<const> = (1 << (ext_a_shift + isa.ext_a_bits)) - 1
-local bx_mask<const> = (1 << isa.max_bx_bits) - 1
-local ext_bx_mask<const> = (1 << isa.ext_bx_bits) - 1
-local base_bx_bits<const> = isa.max_bx_bits + isa.ext_bx_bits
-local base_bx_mask<const> = (1 << base_bx_bits) - 1
-local base_sbx_sign_bit<const> = 1 << (base_bx_bits - 1)
-local wide_bx_mask<const> = (1 << (base_bx_bits + isa.max_operand_bits)) - 1
-
-local pack_word<const> = function(op, a, b, c, ext)
-	return ((ext & ext_mask) << ext_shift)
-		| ((op & op_mask) << op_shift)
-		| ((a & operand_mask) << a_shift)
-		| ((b & operand_mask) << b_shift)
-		| (c & operand_mask)
-end
-
-local write_signed_abx<const> = function(
-	instruction_words,
-	instruction_index,
-	op,
-	a,
-	sbx,
-	has_wide
-)
-	local raw_bx<const> = sbx & (has_wide and wide_bx_mask or base_bx_mask)
-	if has_wide then
-		instruction_words[instruction_index - 1] = pack_word(
-			isa.op_wide,
-			a >> isa.max_operand_bits,
-			raw_bx >> base_bx_bits,
-			0,
-			0
-		)
-	end
-	local bx_low<const> = raw_bx & bx_mask
-	local bx_ext<const> = (raw_bx >> isa.max_bx_bits) & ext_bx_mask
-	instruction_words[instruction_index] = pack_word(
-		op,
-		a,
-		bx_low >> isa.max_operand_bits,
-		bx_low,
-		bx_ext
-	)
-end
+-- One 32-bit word in LuaJIT's lj_bc.h layout: OP(8) A(8) C(8) B(8), or
+-- OP(8) A(8) D(16). Jumps keep J + jump_bias in D, counted in words from the
+-- successor instruction.
 
 function bytecode.emit_abc(instruction_words, op, a, b, c)
-	local a_ext<const> = (a >> isa.max_operand_bits) & ((1 << isa.ext_a_bits) - 1)
-	local b_ext<const> = (b >> isa.max_operand_bits) & ((1 << isa.ext_b_bits) - 1)
-	local c_ext<const> = (c >> isa.max_operand_bits) & ((1 << isa.ext_c_bits) - 1)
-	local a_wide<const> = a >> (isa.max_operand_bits + isa.ext_a_bits)
-	local b_wide<const> = b >> (isa.max_operand_bits + isa.ext_b_bits)
-	local c_wide<const> = c >> (isa.max_operand_bits + isa.ext_c_bits)
-	if a_wide ~= 0 or b_wide ~= 0 or c_wide ~= 0 then
-		instruction_words[#instruction_words + 1] = pack_word(
-			isa.op_wide,
-			a_wide,
-			b_wide,
-			c_wide,
-			0
-		)
-	end
-	local ext<const> = (a_ext << ext_a_shift) | (b_ext << ext_b_shift) | c_ext
-	instruction_words[#instruction_words + 1] = pack_word(op, a, b, c, ext)
+	instruction_words[#instruction_words + 1] = op | (a << 8) | (c << 16) | (b << 24)
 end
 
-function bytecode.emit_signed_abx(instruction_words, op, a, sbx)
-	if a > isa.max_wide_operand then error('branch register out of range') end
-	local has_wide<const> = a >> isa.max_operand_bits ~= 0
-		or sbx < -base_sbx_sign_bit
-		or sbx >= base_sbx_sign_bit
-	local instruction_index<const> = #instruction_words + (has_wide and 2 or 1)
-	write_signed_abx(
-		instruction_words,
-		instruction_index,
-		op,
-		a,
-		sbx,
-		has_wide
-	)
-	return instruction_index
+function bytecode.emit_ad(instruction_words, op, a, d)
+	instruction_words[#instruction_words + 1] = op | (a << 8) | ((d & 0xffff) << 16)
 end
 
--- Runtime-compiled code lives in the 256 KiB compiler arena, so a branch
--- displacement always fits the base signed Bx field. A WIDE prefix here can
--- therefore only belong to the condition register and is already present.
-
-function bytecode.patch_branch(instruction_words, instruction_index, sbx)
-	local instruction_word<const> = instruction_words[instruction_index]
-	local op<const> = (instruction_word >> op_shift) & op_mask
-	local a = (instruction_word >> a_shift) & operand_mask
-	local previous_word<const> = instruction_words[instruction_index - 1]
-	local has_wide<const> = previous_word ~= nil
-		and ((previous_word >> op_shift) & op_mask) == isa.op_wide
-	if has_wide then
-		a = a | (
-			((previous_word >> a_shift) & operand_mask)
-			<< isa.max_operand_bits
-		)
-	end
-	write_signed_abx(
-		instruction_words,
-		instruction_index,
-		op,
-		a,
-		sbx,
-		has_wide
-	)
+-- A comparison skips its successor unless the result equals expected; the
+-- negated variant directly follows each comparison opcode.
+function bytecode.emit_compare(instruction_words, op, expected, left, right)
+	bytecode.emit_abc(instruction_words, expected ~= 0 and op or op + 1, 0, left, right)
 end
 
-function bytecode.emit_closure_address_register(
-	instruction_words,
-	target,
-	address_register
-)
-	local target_wide<const> = target >> isa.max_operand_bits
-	local address_wide<const> = address_register
-		>> base_bx_bits
-	instruction_words[#instruction_words + 1] = pack_word(
-		isa.op_wide,
-		target_wide,
-		address_wide,
-		isa.closure_address_register_wide_c,
-		0
-	)
-	local bx_low<const> = address_register & bx_mask
-	local bx_ext<const> = address_register >> isa.max_bx_bits
-	instruction_words[#instruction_words + 1] = pack_word(
-		isa.op_closure,
-		target,
-		bx_low >> isa.max_operand_bits,
-		bx_low,
-		bx_ext
-	)
+function bytecode.emit_jump(instruction_words, op, a, j)
+	bytecode.emit_ad(instruction_words, op, a, j + isa.jump_bias)
+	return #instruction_words
+end
+
+-- Runtime-compiled code lives in the 256 KiB compiler arena; a function's
+-- jumps fit the 16-bit J field.
+function bytecode.patch_branch(instruction_words, instruction_index, j)
+	local word<const> = instruction_words[instruction_index]
+	instruction_words[instruction_index] = (word & 0xffff) | ((j + isa.jump_bias) << 16)
+end
+
+function bytecode.emit_closure_address_register(instruction_words, target, address_register)
+	bytecode.emit_ad(instruction_words, isa.op_closurereg, target, address_register)
 end
 
 function bytecode.write_instruction_words(instruction_words, address)

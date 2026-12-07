@@ -216,7 +216,7 @@ CallFrame* Thread::frameNode(CallFrame* previous) {
 		releaseFrameView(*frame);
 		frame->executionImage = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCells = {};
+		frame->nativeContinuationCell = {};
 		frame->nativeContinuationPc = 0;
 #endif
 	} else {
@@ -241,10 +241,9 @@ void Thread::detachFrameViews() {
 		auto* frame = currentFrame;
 		currentFrame = frame->previous;
 		frame->registers = {};
-		frame->decodedPage = nullptr;
-		frame->compilationEntry = true;
+		frame->code = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCells = {};
+		frame->nativeContinuationCell = {};
 #endif
 	}
 }
@@ -254,11 +253,10 @@ void Thread::bindFrameViews() {
 	const size_t depth = frameDepth();
 	for (size_t index = 0; index < depth; ++index) {
 		currentFrame = frameNode(currentFrame);
-		currentFrame->decodedPage = nullptr;
-		currentFrame->compilationEntry = true;
+		currentFrame->code = nullptr;
+		currentFrame->hotCallEntry = false;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		currentFrame->nativeCallEntry = false;
-		currentFrame->nativeContinuationCells = {};
+		currentFrame->nativeContinuationCell = {};
 #endif
 	}
 	bindStack();

@@ -151,13 +151,6 @@ export function visitInstructionUses<T>(
 				visitor,
 			);
 			break;
-		case OpCode.LOAD_MEM:
-			visitRegister(state, visitor, instruction.b);
-			break;
-		case OpCode.STORE_MEM:
-			visitRegister(state, visitor, instruction.a);
-			visitRegister(state, visitor, instruction.b);
-			break;
 		case OpCode.STORE_MEM_WORDS:
 			visitRegisterRange(state, visitor, instruction.a, instruction.c);
 			visitRegister(state, visitor, instruction.b);
@@ -190,8 +183,6 @@ export function visitInstructionDefs<T>(
 		case OpCode.MOV:
 
 		case OpCode.KBOOL:
-		case OpCode.K0:
-		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.FORLOOP:
 		case OpCode.LOADK:
@@ -222,7 +213,6 @@ export function visitInstructionDefs<T>(
 		case OpCode.BNOT:
 		case OpCode.CLOSURE:
 		case OpCode.GETUP:
-		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
 		case OpCode.MFC0:
 			visitRegister(state, visitor, instruction.a);

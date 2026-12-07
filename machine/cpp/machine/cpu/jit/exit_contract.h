@@ -123,7 +123,7 @@ union NativeExitOperands {
 	struct Return { u16 first; i16 produced; } returned;
 	struct Vararg { u16 first; i16 requested; } vararg;
 	struct Table {
-		i16 value, receiver, key;
+		i32 value, receiver, key;
 		std::optional<ValueTag> resultProof{};
 	} table;
 	struct Length { u16 result, source; } length;
@@ -138,10 +138,10 @@ union NativeExitOperands {
 	struct Control { u16 slot, field; } control;
 	struct Upvalue { u16 slot, capture; } upvalue;
 	struct Allocation { u16 result, arraySize, hashSize; } allocation;
-	struct Concat { u16 result; i16 left, right; } concat;
+	struct Concat { u16 result; i32 left, right; } concat;
 	struct SetList { u32 offset; u16 table; } setList;
 	struct ConcatRange { u16 result, first, count; } concatRange;
-	struct Closure { u32 address; u16 result, flags; } closure;
+	struct Closure { u32 operand; u16 result; bool addressRegister; } closure;
 };
 
 } // namespace bmsx

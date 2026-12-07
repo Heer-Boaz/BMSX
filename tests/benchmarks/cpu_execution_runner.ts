@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { DECODED_PAGE_WORDS } from '../../machine/ts/machine/cpu/execution_image';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
@@ -9,6 +8,7 @@ import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_st
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
+import { preparedCodes } from '../helpers/cpu_execution';
 assert.equal(process.argv.length, 8, 'Expected backend, ROM, state-output, grant, word-count and warmup-passes');
 const [backend, romPath, statePath, grantText, wordsText, warmupText] = process.argv.slice(2);
 assert.ok(backend === 'ts-interpreter' || backend === 'javascript');
@@ -45,24 +45,23 @@ if (wordCount > 0) {
 }
 const state = captureRuntimeSaveState(runtime);
 assert.equal(state.cpuState.hardHalted, false); assert.equal(state.cpuState.memoryWriteBlocked, false);
-let compiledBlocks = 0, sourceUnits = 0, compiledSourceWords = 0, distinctPageSourceWords = 0;
-const covered = new Uint8Array(DECODED_PAGE_WORDS);
-for (const page of image.decodedPages.values()) {
-	if (page.compiledBlocks === null) continue;
-	sourceUnits += page.compiledBlocks.sourceUnits;
-	covered.fill(0);
-	for (let word = 0; word < page.compiledBlocks.entries.length; ++word) {
-		const block = page.compiledBlocks.entries[word];
+let compiledBlocks = 0, sourceUnits = 0, compiledSourceWords = 0, distinctFunctionSourceWords = 0;
+for (const code of preparedCodes(image)) {
+	if (code.compiledBlocks === null) continue;
+	sourceUnits += code.compiledBlocks.sourceUnits;
+	const covered = new Uint8Array(code.words.length);
+	for (let word = 0; word < code.compiledBlocks.entries.length; ++word) {
+		const block = code.compiledBlocks.entries[word];
 		if (block === null) continue;
 		++compiledBlocks; compiledSourceWords += block.sourceWords;
 		// Includes fetched skip dependencies; this is source coverage, not
 		// a count of executed instructions. Profiling runs after the timer.
-		covered.fill(1, word, Math.min(word + block.sourceWords, DECODED_PAGE_WORDS));
+		covered.fill(1, word, Math.min(word + block.sourceWords, code.words.length));
 	}
-	for (const bit of covered) distinctPageSourceWords += bit;
+	for (const bit of covered) distinctFunctionSourceWords += bit;
 }
 writeFileSync(statePath, encodeRuntimeSaveState(state));
 console.log(JSON.stringify({ backend, activeCycles: cycles, idleCycles: 0, milliseconds, megahertz: cycles / milliseconds / 1000,
 	warmupPasses, firstPassMilliseconds, slices, maxDeadlineOverrunCycles,
 	remainingCycles: cpu.instructionBudgetRemaining, currentPc: cpu.readCurrentInstructionPc(), lastPc: cpu.lastPc, compiledBlocks, sourceUnits,
-	compiledSourceWords, distinctPageSourceWords }));
+	compiledSourceWords, distinctFunctionSourceWords }));

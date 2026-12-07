@@ -1,6 +1,6 @@
 import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, captureCount } from './closure';
-import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
+import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
 
 import { writeLE32 } from '../../common/endian';
@@ -8,7 +8,6 @@ import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
-import { MAX_EXT_REGISTER_BC } from '../../spec/blua32/instruction_format';
 import { decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
 
 export const enum ProtectedCallKind {
@@ -29,12 +28,15 @@ export const CALL_RESULT_EXTEND_TOP = 0x80000000;
 export const CONCAT_RESULT_BASE = 1 << 29;
 export const PREDICATE_RESULT_BASE = 1 << 30;
 export const SINGLE_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(1);
+// Fields of a placement word: the selected result count, or an unread
+// concat prefix's register and length.
+export const RESULT_FIELD_MASK = 0x7fff;
 // Only a metamethod with an unread concat prefix uses these placement words.
 export function concatResultBase(dest: number, first: number): number { return CONCAT_RESULT_BASE | (dest << 15) | first; }
-export function concatResultWord(unread: number, wide: boolean): number { return SINGLE_CALL_RESULT | (unread << 16) | (wide ? 0x8000 : 0); }
+export function concatResultWord(unread: number): number { return SINGLE_CALL_RESULT | (unread << 16); }
 export const DISCARD_CALL_RESULT = CALL_RESULT_EXTEND_TOP | encodeFixedValueCount(0);
 export function selectedCallResultCount(word: number, available: number): number {
-	return decodeValueCount(word & MAX_EXT_REGISTER_BC, available);
+	return decodeValueCount(word & RESULT_FIELD_MASK, available);
 }
 export const FRAME_COMPLETION = 1;
 export const FRAME_EXCEPTION = 2;
@@ -55,9 +57,8 @@ export class CallFrame {
 	public next: CallFrame | null = null;
 	public readonly registers = new ValueSlots(0);
 	public executionImage: Blua32ExecutionImage = null!;
-	public decodedPage: DecodedInstructionPage | null = null;
-	/** Host translation admission for the next PC, not checkpoint state. */
-	public compilationEntry = true;
+	// Prepared code of the frame's function; null until the interpreter binds it.
+	public code: PreparedCode | null = null;
 	public hotCallEntry = false;
 	// Window fields are signed register indices, like C++ CallFrame::readWindow.
 	private readWindow(field: FrameField): number {

@@ -128,6 +128,13 @@ public:
 
 	void armCodeRange(size_t first, size_t length);
 	void clearCodeRange(size_t first, size_t length);
+	// Arm one word of a page again after its consumed watch was prepared.
+	void armWord(size_t page, u32 word) {
+		if ((m_groups[page] & MAPPED_WATCH_GROUP_MASK) == 0u) ++m_watchedPages;
+		const u32 group = word >> 5u;
+		m_words[page * MAPPED_PAGE_WATCH_GROUP_COUNT + group] |= 1u << (word & 31u);
+		m_groups[page] |= 1u << group;
+	}
 
 	void clear() {
 		for (size_t page = 0; page < m_pageCount; ++page)

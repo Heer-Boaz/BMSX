@@ -189,8 +189,7 @@ export class Thread {
 			frame.previous = previous;
 			frame.registers.unbind();
 			frame.executionImage = null!;
-			frame.decodedPage = null;
-			frame.compilationEntry = true;
+			frame.code = null;
 		} else frame = new CallFrame(this, previous, this.heap);
 		if (previous === null) this.firstFrame = frame;
 		else previous.next = frame;
@@ -214,8 +213,7 @@ export class Thread {
 		for (let frame = this.firstFrame; frame !== null; frame = frame.next) {
 			frame.registers.unbind();
 			frame.executionImage = null!;
-			frame.decodedPage = null;
-			frame.compilationEntry = true;
+			frame.code = null;
 		}
 	}
 
@@ -224,8 +222,7 @@ export class Thread {
 		const depth = this.frameDepth;
 		for (let index = 0; index < depth; ++index) {
 			const frame = this.frameNode(this.currentFrame);
-			frame.decodedPage = null;
-			frame.compilationEntry = true;
+			frame.code = null;
 			frame.hotCallEntry = false;
 			this.currentFrame = frame;
 		}
@@ -270,8 +267,7 @@ export class Thread {
 		this.stackTop = this.currentFrame === null ? 0 : this.currentFrame.stackBase + this.currentFrame.stackCapacity;
 		this.publishDepth(this.frameDepth - 1);
 		frame.executionImage = null!;
-		frame.decodedPage = null;
-		frame.compilationEntry = true;
+		frame.code = null;
 		frame.registers.unbind();
 	}
 

@@ -28,6 +28,7 @@
 #include "spec/gx/gp1.h"
 #include "spec/gx/pcrtc.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -1320,10 +1321,10 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(4u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 0);
 	image.functions.push_back({ .firstWord = 0u, .wordCount = 4u, .maxStack = 2u });
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GPU_GP0));
 	image.constants.emplace_back(0x1f000000);

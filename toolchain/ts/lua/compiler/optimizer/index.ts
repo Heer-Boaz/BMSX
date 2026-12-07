@@ -1,6 +1,5 @@
 import { IndexWorklist } from '../../../collections/index_worklist';
-import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import type {
 	OuterBindingDebug,
@@ -12,7 +11,7 @@ import type {
 	UpvalueDesc,
 } from '../program';
 import { inlineCallChainContainsFunction, ROOT_INLINE_CALL_SITES } from '../inline_debug';
-import { MAX_EXT_CONST, MAX_EXT_REGISTER_A } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_FUNCTION_SLOTS } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, remapInstructions, type Block } from '../control_flow';
 import {
 	cloneDuplicatedInstruction,
@@ -513,7 +512,6 @@ const computeBlockConstantIn = (
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
 				case OpCode.GETUP:
-				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
 				case OpCode.MFC0:
 					constants.delete(instruction.a);
@@ -692,7 +690,6 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
 				case OpCode.GETUP:
-				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
 				case OpCode.MFC0:
 				case OpCode.UNM:
@@ -824,7 +821,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 		const constant = constants.get(operand);
 		if (
 			constant
-			&& constant.constIndex <= MAX_EXT_CONST
 			// Keep RK replacement for non-string constants only.
 			// While the string-producing path in this pass is currently limited (notably CONCAT),
 			// don't emit RK string constants for STORE_MEM_WORDS; those must stay register-based.
@@ -942,16 +938,12 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 
 				case OpCode.SETGL:
 				case OpCode.SETUP:
-				case OpCode.MTC0:
-					case OpCode.STORE_MEM: {
+				case OpCode.MTC0: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
-						if (instruction.op === OpCode.STORE_MEM) {
-							rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
-						}
 						break;
 					}
 					case OpCode.STORE_MEM_WORDS: {
-						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
+						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
 					}
 					case OpCode.LOAD_MEM_D:
@@ -961,10 +953,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
 						rewriteCopyInstructionOperand(instruction, 'b', copies);
 						break;
-					case OpCode.LOAD_MEM: {
-						rewriteRkInstructionOperand(instruction, 'b', RK_B, constants, copies);
-						break;
-					}
 				default:
 					break;
 			}
@@ -1056,7 +1044,6 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
 				case OpCode.GETUP:
-				case OpCode.LOAD_MEM:
 				case OpCode.LOAD_MEM_D:
 				case OpCode.MFC0:
 					killRegister(constants, copies, instruction.a);
@@ -1409,8 +1396,6 @@ const applyClosureTransferForInlining = (
 		case OpCode.LOADK:
 
 		case OpCode.KBOOL:
-		case OpCode.K0:
-		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.LOADKR:
 
@@ -1438,7 +1423,6 @@ const applyClosureTransferForInlining = (
 		case OpCode.LEN:
 		case OpCode.BNOT:
 		case OpCode.GETUP:
-		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
 		case OpCode.MFC0:
 			closures.delete(instruction.a);
@@ -1546,7 +1530,7 @@ const inlineFrameFitsCaller = (
 	openUpvalues: Uint8Array,
 ): boolean => {
 	const frameEnd = call.a + callee.meta.maxStack;
-	if (frameEnd > MAX_EXT_REGISTER_A + 1) {
+	if (frameEnd > MAX_FUNCTION_SLOTS) {
 		return false;
 	}
 	for (let register = call.a + decodeValueCount(call.c, 0); register < frameEnd && register < liveOut.length; register += 1) {
@@ -1713,8 +1697,6 @@ const buildInlineExpansion = (
 				break;
 
 			case OpCode.KBOOL:
-			case OpCode.K0:
-			case OpCode.K1:
 			case OpCode.KSMI:
 			case OpCode.LOADK:
 
@@ -1853,14 +1835,6 @@ const buildInlineExpansion = (
 				return null;
 			case OpCode.CALL:
 				mapped.a = mapRegister(mapped.a);
-				break;
-			case OpCode.LOAD_MEM:
-				mapped.a = mapRegister(mapped.a);
-				mapped.b = remapRkOperand(mapped.b);
-				break;
-			case OpCode.STORE_MEM:
-				mapped.a = mapRegister(mapped.a);
-				mapped.b = remapRkOperand(mapped.b);
 				break;
 			case OpCode.STORE_MEM_WORDS:
 				mapped.a = mapRegister(mapped.a);

@@ -2,7 +2,7 @@
 #include <bit>
 #include <cassert>
 #include "machine/cpu/jit/sljit/table_access.h"
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/jit/native_instruction.h"
 #include "machine/cpu/table.h"
 
 namespace bmsx {

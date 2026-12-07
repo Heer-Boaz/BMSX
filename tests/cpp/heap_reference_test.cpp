@@ -6,6 +6,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -19,13 +20,13 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 test::Blua32TestImage program() {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -2);
+	writeAD(image.text, 3, Bc::RET, 0, 1);
 	image.functions = {{.firstWord=0, .wordCount=3, .maxStack=8},
 		{.firstWord=3, .wordCount=1, .maxStack=1, .staticClosure=false, .upvalues={{true, 0}}}};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }
 struct Machine {

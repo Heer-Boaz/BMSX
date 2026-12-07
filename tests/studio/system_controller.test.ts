@@ -43,14 +43,13 @@ import {
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
 import { decodeBlua32BootHeader } from '../../toolchain/ts/rompack/blua32_image';
-import { OpCode, encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
+import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { valueTag, ValueTag, asClosure, valueInteger, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -60,12 +59,9 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
-import {
-	linkRawTestBlua32Pair,
-	linkTestBlua32Pair,
-	type TestBlua32Source,
-} from '../helpers/blua32';
+import { linkRawTestBlua32Pair, linkTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 class SystemResetInputSource implements InputControllerInputSource {
 	public sampleInputControllerSnapshot(): void {
 	}
@@ -93,16 +89,17 @@ function createSystemResetRuntime(systemRom: Uint8Array, cartRom: Uint8Array, ca
 }
 
 function makeExecutionSelectorSystemSource(): TestBlua32Source {
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.LOAD_MEM, 0, 0, MemoryAccessKind.Word, 0);
-	writeInstruction(text, 2, OpCode.MTC0, 0, COP0_EXEC, 0, 0);
-	writeInstruction(text, 3, OpCode.RFE, 0, 0, 0, 0);
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.LOADK, 0, 0);
+	writeABC(text, 1, Bc.LDW, 0, 0, 0);
+	writeAD(text, 2, Bc.MTC0, 0, COP0_EXEC);
+	writeAD(text, 3, Bc.RET, 0, 1);
+	writeAD(text, 4, Bc.RFE, 0, 0);
 	return {
 		text,
 		functions: [
-			{ firstWord: 0, wordCount: 3 },
-			{ firstWord: 3, wordCount: 1 },
+			{ firstWord: 0, wordCount: 4 },
+			{ firstWord: 4, wordCount: 1 },
 		],
 		constants: [integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)],
 		irqFunctionIndex: 1,
@@ -118,15 +115,15 @@ function makeClosureCartSource(value: number, path: string, staticClosure: boole
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: 2 },
 	};
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 1, 0);
-	writeInstruction(text, 2, OpCode.SETGL, 0, 0, 0, 0);
-	writeInstruction(text, 3, OpCode.CALL, 0, encodeFixedValueCount(0), 2, 0);
-	writeInstruction(text, 4, OpCode.SETGL, 0, 0, 1, 0);
-	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0, 0);
-	writeInstruction(text, 6, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(text, 7, OpCode.RET, 0, 2, 0, 0);
-	writeInstruction(text, 8, OpCode.RFE, 0, 0, 0, 0);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeAD(text, 1, Bc.SETGL, 0, 0);
+	writeABC(text, 2, Bc.CALL, 0, encodeFixedValueCount(0), 2);
+	writeAD(text, 3, Bc.SETGL, 0, 1);
+	writeAD(text, 4, Bc.HALT, 0, 0);
+	writeAJ(text, 5, Bc.JMP, 0, -2);
+	writeAD(text, 6, Bc.LOADK, 0, 0);
+	writeAD(text, 7, Bc.RET, 0, 2);
+	writeAD(text, 8, Bc.RFE, 0, 0);
 	return {
 		text,
 		functions: [
@@ -135,6 +132,7 @@ function makeClosureCartSource(value: number, path: string, staticClosure: boole
 			{ firstWord: 8, wordCount: 1 },
 		],
 		constants: [integerConstant(value)],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
 		globalNames: [
 			CART_CLOSURE_GLOBAL_NAME,
 			CART_CLOSURE_RESULT_GLOBAL_NAME,
@@ -147,11 +145,11 @@ function makeClosureCartSource(value: number, path: string, staticClosure: boole
 
 function makeCartridgeSelectionSwitchSource(result: 0 | 1): TestBlua32Source {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.K0, 1, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(text, 3, result === 0 ? OpCode.K0 : OpCode.K1, 0, 0, 0, 0);
-	writeInstruction(text, 4, OpCode.RET, 0, 2, 0, 0);
+	writeAD(text, 0, Bc.LOADK, 0, 0);
+	writeAD(text, 1, Bc.KSMI, 1, 0);
+	writeABC(text, 2, Bc.STU32, 1, 0, 0);
+	writeAD(text, 3, Bc.KSMI, 0, result);
+	writeAD(text, 4, Bc.RET, 0, 2);
 	return {
 		text,
 		functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }],

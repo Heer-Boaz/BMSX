@@ -16,14 +16,13 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { linkRawTestBlua32Pair } from '../helpers/blua32';
+import { linkRawTestBlua32Pair, writeAD, writeAJ } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function createCpu(): CPU {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
 	return new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
@@ -423,8 +422,9 @@ test('long byte strings are reclaimed before an ID is reused', () => {
 });
 
 test('activation interns matching bytes across RAM and ROM sockets in activation order', () => {
-	const text = new Uint8Array(4), functions = [{ firstWord: 0, wordCount: 1 }];
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	const text = new Uint8Array(8), functions = [{ firstWord: 0, wordCount: 2 }];
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
 	const system = { text, functions, constants: ['system key'] };
 	const first = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'system key', 'first only'] });
 	const second = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'existing RAM', 'second only'] });

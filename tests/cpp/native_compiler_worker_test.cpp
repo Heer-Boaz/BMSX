@@ -1,12 +1,12 @@
 #include "machine/cpu/jit/worker.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 #include <algorithm>
 #include <chrono>
 
@@ -268,7 +268,7 @@ void requireLoopObservation(CpuMachine& generated, CpuMachine& reference, const 
 void retainedDemandFollowsPhysicalRoots() {
 	test::Blua32TestImage source;
 	source.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(source.text, 0, Bc::RET, 0, 1);
 	source.functions = {{.firstWord = 0, .wordCount = 1}};
 	CpuMachine machine(source, false);
 	auto* image = machine.cpu.activeThread()->currentFrame->executionImage;
@@ -296,7 +296,7 @@ void hotRootsPublishWithoutAnotherGuestVisit() {
 	source.mappedCode = false;
 	source.text.resize(2 * INSTRUCTION_BYTES);
 	for (u32 word = 0; word < 2; ++word) {
-		writeInstruction(source.text, word, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+		writeAJ(source.text, word, Bc::JMP, 0, -1);
 		source.functions.push_back({.firstWord = word, .wordCount = 1});
 	}
 	CpuMachine machine(source, false);
@@ -322,9 +322,9 @@ void hotRootsPublishWithoutAnotherGuestVisit() {
 void cpuInvalidationAndLifecycle() {
 	test::Blua32TestImage image;
 	image.text.resize(12);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::ADD), 1, 1, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	writeAD(image.text, 0, Bc::KSMI, 0, 1);
+	writeABC(image.text, 1, Bc::ADDVV, 1, 1, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
 	for (int mutation = 0; mutation < 7; ++mutation) {
 		CpuMachine generated(image, false), reference(image, true);
@@ -345,7 +345,7 @@ void cpuInvalidationAndLifecycle() {
 			"submission does not synchronously publish the outstanding request");
 		if (mutation == 0) {
 			std::array<u8, 4> replacement;
-			writeInstruction(replacement, 0, static_cast<u8>(OpCode::KSMI), 0, 0, 7);
+			writeASD(replacement, 0, Bc::KSMI, 0, 7);
 			for (auto* machine : {&generated, &reference})
 				for (u32 i = 0; i < replacement.size(); ++i) machine->memory.writeMappedU8(ramPc + i, replacement[i]);
 		} else if (mutation == 1) {
@@ -435,10 +435,10 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 		put(9, OpCode::JMPIF, 3, 0, 4); // return after the real Lua CALL
 		put(10, OpCode::ADD, 6, 6, 7); put(11, OpCode::EQ, 1, 6, 8);
 		put(12, OpCode::JMP, 0, 0, 2);
-		writeInstruction(image.text, 13, u8(OpCode::JMP), 0, 63, 55, 255);
+		writeAJ(image.text, 13, Bc::JMP, 0, -9);
 		put(14, OpCode::RET, 4, 2);
 		put(15, OpCode::MOV, 0, 1); put(16, OpCode::KBOOL, 3, 1);
-		writeInstruction(image.text, 17, u8(OpCode::JMP), 0, 63, 51, 255);
+		writeAJ(image.text, 17, Bc::JMP, 0, -13);
 		put(19, OpCode::CALL, 0, 1, 2); put(20, OpCode::RET, 0, 2);
 		put(22, OpCode::KSMI, 0, 0, 29); put(23, OpCode::RET, 0, 2);
 
@@ -479,12 +479,12 @@ void pendingGenericWorkSurvivesFirstCallObservation() {
 void imageReplacementRetiresBorrowedConstants() {
 	test::Blua32TestImage image;
 	image.text.resize(24);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 1, 0, 63, 7);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KBOOL), 1, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::KBOOL), 1, 1, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
+	writeABC(image.text, 0, Bc::EQVK, 0, 0, 0);
+	writeAJ(image.text, 1, Bc::JMP, 0, 2);
+	writeAD(image.text, 2, Bc::KBOOL, 1, 0);
+	writeAJ(image.text, 3, Bc::JMP, 0, 1);
+	writeAD(image.text, 4, Bc::KBOOL, 1, 1);
+	writeAJ(image.text, 5, Bc::JMP, 0, -6);
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 2}};
 	image.constants = {0};
 	auto changed = image;
@@ -534,9 +534,9 @@ void imageReplacementRetiresBorrowedConstants() {
 void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 	test::Blua32TestImage image;
 	image.text.resize(12);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::ADD), 1, 1, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	writeAD(image.text, 0, Bc::KSMI, 0, 1);
+	writeABC(image.text, 1, Bc::ADDVV, 1, 1, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
 	CpuMachine generated(image, false), reference(image, true);
 	const u32 ramPc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
@@ -566,7 +566,7 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 		&& page.nativeBlocks->entry(0) && !page.nativeBlocks->entry(1),
 		"splitting an interior entry compiles a replacement without retiring live code first");
 	std::array<u8, 4> replacement;
-	writeInstruction(replacement, 0, static_cast<u8>(OpCode::KSMI), 0, 0, 7);
+	writeASD(replacement, 0, Bc::KSMI, 0, 7);
 	for (auto* machine : {&generated, &reference}) machine->memory.writeBytes(ramPc, replacement.data(), replacement.size());
 	const auto replacementDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	while (generated.cpu.readNativeCompilationProfile().backgroundCancelled == before.backgroundCancelled
@@ -599,11 +599,11 @@ void invalidatedPendingMergeDoesNotRetireDeadOwners() {
 void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 	test::Blua32TestImage image;
 	image.text.resize(20);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 0, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 1, 1, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 2, 2, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeABC(image.text, 2, Bc::ADDVV, 1, 1, 0);
+	writeABC(image.text, 3, Bc::ADDVV, 2, 2, 0);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 3}};
 	CpuMachine generated(image, false), reference(image, true);
 	const u32 pc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE;
@@ -653,7 +653,7 @@ void independentInteriorEntryRetiresEveryOverlappingOwner(int mutation) {
 	if (mutation < 3) {
 		const u32 word = 1u + static_cast<u32>(mutation);
 		std::array<u8, 4> replacement{};
-		writeInstruction(replacement, 0, static_cast<u8>(OpCode::KSMI), mutation == 2 ? 2 : 1, 0, 7);
+		writeASD(replacement, 0, Bc::KSMI, mutation == 2 ? 2 : 1, 7);
 		for (auto* machine : {&generated, &reference}) machine->memory.writeBytes(pc + word * INSTRUCTION_BYTES, replacement.data(), replacement.size());
 		if (mutation == 0) {
 			require(page.nativeBlocks && !page.nativeBlocks->entry(0) && page.nativeBlocks->entry(2)

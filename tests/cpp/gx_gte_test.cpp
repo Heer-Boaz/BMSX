@@ -12,6 +12,7 @@
 #include "machine/scheduler/device.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -30,14 +31,7 @@ constexpr uint32_t GTE_SF = 1u << 19u;
 auto makeGteTestImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(bmsx::INSTRUCTION_BYTES);
-	bmsx::writeInstruction(
-		std::span<bmsx::u8>(image.text),
-		0,
-		static_cast<bmsx::u8>(bmsx::OpCode::RET),
-		0,
-		0,
-		0
-	);
+	bmsx::writeAD(std::span<bmsx::u8>(image.text), 0, bmsx::Bc::RET, 0, 0);
 	image.functions.push_back({
 		.firstWord = 0u,
 		.wordCount = 1u,
@@ -112,12 +106,12 @@ auto makeGtePlusBurstImage(
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(instructionCount * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
 	for (uint32_t index = 0u; index < words.size(); index += 1u) {
-		bmsx::writeInstruction(code, static_cast<int>(index + 1u), static_cast<bmsx::u8>(bmsx::OpCode::LOADK), static_cast<bmsx::u8>(index + 1u), 0, static_cast<bmsx::u8>(index + 1u));
+		bmsx::writeAD(code, static_cast<int>(index + 1u), bmsx::Bc::LOADK, static_cast<bmsx::u8>(index + 1u), static_cast<bmsx::u8>(index + 1u));
 	}
-	bmsx::writeInstruction(code, 10, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_WORDS), 1, 0, static_cast<bmsx::u8>(words.size()));
-	bmsx::writeInstruction(code, 11, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeABC(code, 10, bmsx::Bc::STWORDS, 1, 0, static_cast<bmsx::u8>(words.size()));
+	bmsx::writeAD(code, 11, bmsx::Bc::RET, 0, 0);
 	image.constants.reserve(words.size() + 1u);
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GTE_PLUS_BASE));
 	for (uint32_t word : words) {
@@ -326,14 +320,13 @@ void testCommandObservationLeavesPlusPending() {
 
 void testCommandObservationPreservesCpu() {
 	bmsx::test::Blua32TestImage image;
-	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
+	image.text.resize(4u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::WIDE), 0, 0, 0);
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
-	image.functions.push_back({.firstWord = 0u, .wordCount = 5u, .maxStack = 2u});
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
+	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 0);
+	image.functions.push_back({.firstWord = 0u, .wordCount = 4u, .maxStack = 2u});
 	image.constants.emplace_back(static_cast<bmsx::i32>(bmsx::IO_GX_GTE_COMMAND));
 	image.constants.emplace_back(static_cast<bmsx::i32>(GTE_SF | bmsx::GX_GTE_FN_RTPS));
 	GteHarness baseline(image), observed(image);
@@ -362,8 +355,8 @@ void testCommandObservationPreservesCpu() {
 			auto& position = *static_cast<Position*>(context);
 			auto& harness = position.harness;
 			require(bus == bmsx::MAPPED_BUS_MASTER_CPU && harness.scheduler.isCpuSliceActive(), "source attribution observes an actual CPU store");
-			require(harness.cpu.readCurrentInstructionPc() == position.expectedPc, "WIDE instruction start PC");
-			require(harness.cpu.lastPc == position.expectedPc + bmsx::INSTRUCTION_BYTES, "lastPc identifies the body word, not WIDE start");
+			require(harness.cpu.readCurrentInstructionPc() == position.expectedPc, "the storing instruction's PC");
+			require(harness.cpu.lastPc == position.expectedPc, "lastPc identifies the storing instruction");
 			require(harness.cpu.readLastExecutionDomain() == bmsx::SYSTEM_EXECUTION_DOMAIN_ID, "issuing CPU execution domain");
 			position.cycles = harness.scheduler.currentNowCycles();
 			position.observations++;
@@ -707,11 +700,11 @@ void testPlusObservationPreservesCpuInterlock() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
 	std::span<bmsx::u8> code(image.text);
-	bmsx::writeInstruction(code, 0, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 0, 0, 0);
-	bmsx::writeInstruction(code, 1, static_cast<bmsx::u8>(bmsx::OpCode::LOADK), 1, 0, 1);
-	bmsx::writeInstruction(code, 2, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(code, 3, static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM_D), 1, 0, static_cast<bmsx::u8>(bmsx::MemoryAccessKind::U32LE));
-	bmsx::writeInstruction(code, 4, static_cast<bmsx::u8>(bmsx::OpCode::RET), 0, 0, 0);
+	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
+	bmsx::writeAD(code, 1, bmsx::Bc::LOADK, 1, 1);
+	bmsx::writeABC(code, 2, bmsx::Bc::STU32, 1, 0, 0);
+	bmsx::writeABC(code, 3, bmsx::Bc::STU32, 1, 0, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 0);
 	image.functions.push_back({.firstWord = 0u, .wordCount = 5u, .maxStack = 2u});
 	const auto commandAddress = bmsx::IO_GX_GTE_PLUS_BASE + bmsx::GX_GTE_PLUS_COMMAND * bmsx::IO_WORD_SIZE;
 	image.constants.emplace_back(static_cast<bmsx::i32>(commandAddress));
@@ -1629,18 +1622,18 @@ void testNormalCpuInstructionTiming() {
   image.text.resize(7 * bmsx::INSTRUCTION_BYTES);
   image.constants = {static_cast<bmsx::i32>(bmsx::IO_GX_GTE_COMMAND), static_cast<bmsx::i32>(bmsx::GX_GTE_FN_RTPT), static_cast<bmsx::i32>(bmsx::IO_GX_GTE_DATA0)};
   image.functions = {{.firstWord=0, .wordCount=7, .maxStack=5}};
-  bmsx::writeInstruction(image.text,0,static_cast<bmsx::u8>(bmsx::OpCode::LOADK),0,0,0);
-  bmsx::writeInstruction(image.text,1,static_cast<bmsx::u8>(bmsx::OpCode::LOADK),1,0,1);
-  bmsx::writeInstruction(image.text,2,static_cast<bmsx::u8>(bmsx::OpCode::LOADK),2,0,2);
-  bmsx::writeInstruction(image.text,3,static_cast<bmsx::u8>(bmsx::OpCode::STORE_MEM),1,0,0);
-  bmsx::writeInstruction(image.text,4,static_cast<bmsx::u8>(bmsx::OpCode::K1),3,0,0);
-  bmsx::writeInstruction(image.text,5,static_cast<bmsx::u8>(bmsx::OpCode::LOAD_MEM),4,2,0);
-  bmsx::writeInstruction(image.text,6,static_cast<bmsx::u8>(bmsx::OpCode::JMP),0,63,57,255);
+  bmsx::writeAD(image.text, 0, bmsx::Bc::LOADK, 0, 0);
+  bmsx::writeAD(image.text, 1, bmsx::Bc::LOADK, 1, 1);
+  bmsx::writeAD(image.text, 2, bmsx::Bc::LOADK, 2, 2);
+  bmsx::writeABC(image.text, 3, bmsx::Bc::STW, 1, 0, 0);
+  bmsx::writeAD(image.text, 4, bmsx::Bc::KSMI, 3, 1);
+  bmsx::writeABC(image.text, 5, bmsx::Bc::LDW, 4, 2, 0);
+  bmsx::writeAJ(image.text, 6, bmsx::Bc::JMP, 0, -7);
   const auto& prices = bmsx::BASE_CYCLES;
   const int loadk = prices[static_cast<size_t>(bmsx::OpCode::LOADK)];
-  const int store = prices[static_cast<size_t>(bmsx::OpCode::STORE_MEM)];
-  const int independent = prices[static_cast<size_t>(bmsx::OpCode::K1)];
-  const int load = prices[static_cast<size_t>(bmsx::OpCode::LOAD_MEM)];
+  const int store = prices[static_cast<size_t>(bmsx::OpCode::STORE_MEM_D)];
+  const int independent = prices[static_cast<size_t>(bmsx::OpCode::KSMI)];
+  const int load = prices[static_cast<size_t>(bmsx::OpCode::LOAD_MEM_D)];
   const int jump = prices[static_cast<size_t>(bmsx::OpCode::JMP)];
   const int outstanding = bmsx::GX_GTE_CYCLES_RTPT - independent - load;
   const int grant = 3 * loadk + store + independent + load + jump + outstanding;

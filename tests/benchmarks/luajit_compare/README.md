@@ -147,9 +147,8 @@ accepts 0 for explicitly separate experiments.
 The compiler writes `fixture.rom`, an unchanged `source.lua` copy,
 `bytecode.json`, and `bytecode.txt`. The JSON contains source SHA-256, function
 records, code addresses, encoded instruction bytes, operands and source
-ranges. For a BLUA32 WIDE instruction, `pc` identifies the prefix/instruction
-start, `bodyPc` identifies the decoded operation word, and `encodedBytes`
-includes both words. This distinction matters when matching native entry PCs.
+ranges. `pc` identifies the single four-byte BLua32 instruction, including
+when matched against a native entry.
 
 Use `node --import tsx` instead of the `tsx` CLI in environments that prohibit
 the CLI's local IPC listener. The frontend command still runs through the

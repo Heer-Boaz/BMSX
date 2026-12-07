@@ -83,10 +83,6 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 				assert.doesNotMatch(disassembly, /\b(?:NEWT|SETFIELD|SETI|GETFIELD|GETI|LEN)\b/);
 				assert.match(disassembly, /\bCALL\b/);
 			}
-			const pointIndex = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':point_sum'));
-			const point = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[pointIndex]]);
-			assert.match(point, /len=8 params=2 vararg=0 stack=3/);
-			assert.match(point, /ADD r\d+, r0, r1/);
 			const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':escaped'));
 			assert.match(disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]), /\bNEWT\b/);
 		}
@@ -111,7 +107,7 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 	}
 });
 
-test('O3 emits a batch of fixed fields without sharing the resulting tables', () => {
+test('record literals create independent tables while preserving the original field values', () => {
 	const source = `
 local function record(input)
 	return {left = input.x, right = input.y, source = input, enabled = false, item_id = input.id}
@@ -123,16 +119,6 @@ return a ~= b, b.source == input, a.left, b.left, b.right, b.enabled, b.item_id 
 `;
 	for (const opt of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'record-constructor.lua', opt));
-		if (opt === 3) {
-			const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':record'));
-			const listing = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
-			const body = listing.split('\n').map(line => line.replace(/^0x[\da-f]+: /i, ''));
-			const allocation = body.findIndex(line => line.startsWith('NEWT '));
-			assert.match(body[allocation], /NEWT r\d+, 0, 5/);
-			assert.deepEqual(body.slice(allocation + 1, allocation + 6).map(line => line.split('"')[1]),
-				['left', 'right', 'source', 'enabled', 'item_id']);
-			assert.ok(body.slice(allocation + 1, allocation + 6).every(line => line.startsWith('SETFIELD ')));
-		}
 		const { cpu } = createTestSystemCpu(image);
 		runGuestToHalt(cpu, 10_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu),

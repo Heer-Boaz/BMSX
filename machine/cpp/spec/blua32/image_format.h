@@ -6,7 +6,6 @@ namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
 constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 92u;
-constexpr uint32_t BLUA32_IMAGE_MAPPED_CODE_FLAG = 1u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
 constexpr uint32_t BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4u;
@@ -32,8 +31,8 @@ constexpr uint32_t BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
 constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
 
-constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 32u;
-constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 16u;
+constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
+constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;
 constexpr uint32_t BLUA32_FUNCTION_CODE_ADDRESS_OFFSET = 0u;
 constexpr uint32_t BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET = 4u;
 constexpr uint32_t BLUA32_FUNCTION_NUM_PARAMS_OFFSET = 8u;
@@ -42,6 +41,9 @@ constexpr uint32_t BLUA32_FUNCTION_FLAGS_OFFSET = 16u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET = 20u;
 constexpr uint32_t BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET = 24u;
 constexpr uint32_t BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET = 28u;
+// The function's K operands name constPool[constantBase .. constantBase + constantCount).
+constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32u;
+constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
 constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;

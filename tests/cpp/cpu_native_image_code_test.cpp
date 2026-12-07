@@ -1,6 +1,5 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/memory/memory.h"
@@ -10,6 +9,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -78,11 +78,11 @@ void preparedCodeUsesItsImageConstants() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 4}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::LOADKR), 1, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETI), 3, 1, 63, 7); // RK(C) = K[0].
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
+	writeAJ(image.text, 0, Bc::JMP, 0, 0);
+	writeAD(image.text, 1, Bc::LOADK, 0, 0);
+	writeAD(image.text, 2, Bc::LOADKR, 1, 2);
+	writeABC(image.text, 3, Bc::SETIK, 3, 1, 0); // RK(C) = K[0].
+	writeAJ(image.text, 4, Bc::JMP, 0, -4);
 	int grant = 0;
 	for (const auto op : {OpCode::LOADK, OpCode::LOADKR, OpCode::SETI, OpCode::JMP})
 		grant += BASE_CYCLES[static_cast<u8>(op)];
@@ -123,10 +123,10 @@ void integralFloatArrayKeysKeepTheirDirectPrice() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETT), 3, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAJ(image.text, 0, Bc::JMP, 0, 0);
+	writeABC(image.text, 1, Bc::SETT, 0, 1, 2);
+	writeABC(image.text, 2, Bc::GETT, 3, 0, 1);
+	writeAD(image.text, 3, Bc::HALT, 0, 0);
 	const int baseCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::GETT)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::HALT)];
 	for (const auto key : {valueInteger(1), valueFloat(1.0f), valueFloatBits(0x80000000u),
@@ -165,14 +165,14 @@ void preparedCodeRecordsNumericFieldFeedback() {
 	image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 5}, {.firstWord = 65, .wordCount = 1}};
 	image.constants = {std::string("x"), Blua32FloatConstant{0u}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 4, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SUB), 3, 2, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::LT), 0, 3, 62, 7); // RK(C) = K[1].
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
-	writeInstruction(image.text, 65, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAJ(image.text, 0, Bc::JMP, 0, 0);
+	writeAD(image.text, 1, Bc::KSMI, 4, 1);
+	writeABC(image.text, 2, Bc::GETFIELD, 2, 0, 0);
+	writeABC(image.text, 3, Bc::SUBVV, 3, 2, 1);
+	writeABC(image.text, 4, Bc::NLTVK, 0, 3, 1); // RK(C) = K[1].
+	writeAJ(image.text, 5, Bc::JMP, 0, -5);
+	writeAJ(image.text, 6, Bc::JMP, 0, -6);
+	writeAD(image.text, 65, Bc::HALT, 0, 0);
 
 	const int readCycles = BASE_CYCLES[static_cast<u8>(OpCode::GETFIELD)];
 	const int compareGrant = readCycles + BASE_CYCLES[static_cast<u8>(OpCode::SUB)] + BASE_CYCLES[static_cast<u8>(OpCode::LT)];
@@ -268,13 +268,13 @@ test::Blua32TestImage recordConstructorProgram(std::string firstKey = "castle") 
 	constexpr u32 wideKey = 1u << BASE_OPERAND_BC_BITS;
 	image.constants.resize(wideKey + 1u);
 	image.constants[wideKey] = std::string("item_id");
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::NEWT), 0, 0, 5);
+	writeAJ(image.text, 0, Bc::JMP, 0, 0);
+	writeABC(image.text, 1, Bc::NEWT, 0, 0, 5);
 	for (u32 field = 0; field < 4; ++field)
-		writeInstruction(image.text, 2 + field, static_cast<u8>(OpCode::SETFIELD), 0, field, field + 1);
+		writeABC(image.text, 2 + field, Bc::SETFIELD, 0, field, field + 1);
 	writeInstruction(image.text, 6, static_cast<u8>(OpCode::WIDE), 0, 1, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::SETFIELD), 0, 0, 5);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 7, Bc::SETFIELD, 0, 0, 5);
+	writeAD(image.text, 8, Bc::HALT, 0, 0);
 	return image;
 }
 
@@ -476,7 +476,7 @@ void recordConstructorsRespectTheGroupBound() {
 		std::copy_n(original.begin() + INSTRUCTION_BYTES, 8 * INSTRUCTION_BYTES,
 			image.text.begin() + (prefix + 1) * INSTRUCTION_BYTES);
 		for (u32 word = 1; word <= prefix; ++word)
-			writeInstruction(image.text, word, static_cast<u8>(OpCode::MOV), 6, 6, 0);
+			writeAD(image.text, word, Bc::MOV, 6, 6);
 		image.functions[0].wordCount += prefix;
 		image.functions[0].maxStack = 7;
 		Machine machine(image);

@@ -128,7 +128,7 @@ test('XFORM controller pays the whole bounded record before publication, includi
 test('XFORM controller abort one cycle before publication discards the pending buffer', () => {
 	const { memory, vertices, machine, step } = controllerCase();
 	step();
-	const controller = machine.geometryController, now = machine.scheduler.nowCycles;
+	const now = machine.scheduler.nowCycles;
 	machine.scheduler.advanceTo(now + 28);
 	memory.writeMappedWord(io.IO_GEO_CTRL, geo.GEO_CTRL_ABORT);
 	assert.equal(memory.readIoU32(io.IO_GEO_STATUS), geo.GEO_STATUS_DONE | geo.GEO_STATUS_ERROR);

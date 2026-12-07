@@ -7,10 +7,9 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { MAPPED_BUS_MASTER_CPU } from '../../machine/ts/machine/memory/bus_signals';
-import { MAPPED_PAGE_BYTE_MASK, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
 import { valueTag, ValueTag, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 
+import { compiledEntryInImage } from './cpu_execution';
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
 nonce = 37
@@ -92,9 +91,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	if (compiled) for (const name of ['assign', 'change']) {
 		const fn = cpu.memory.readRamRecordWord(valuePayload(global(name)) + Closure.CLOSURE_PROTOTYPE_ADDRESS);
 		const pc = cpu.memory.readMappedU32LE(fn + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-		const binding: MappedPageBinding = { key: 0, cacheable: false, readBytes: null, readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 };
-		cpu.memory.bindMappedPage(pc & ~MAPPED_PAGE_BYTE_MASK, MAPPED_BUS_MASTER_CPU, binding);
-		assert.ok(cpu.rootThread.currentFrame!.executionImage.decodedPages.get(binding.key)!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) >>> 2],
+		assert.ok(compiledEntryInImage(cpu.rootThread.currentFrame!.executionImage, pc),
 			`${name} executes a real generated mutation entry`);
 	}
 	const oldNames = ['owner', 'array_owner', 'change', 'read', 'weak', 'entries', 'old_text'];

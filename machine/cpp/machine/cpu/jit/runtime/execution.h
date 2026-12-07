@@ -6,7 +6,6 @@
 #include <type_traits>
 
 #include "machine/cpu/jit/runtime/block.h"
-#include "machine/cpu/jit/runtime/code_lookup.h"
 #include "spec/blua32/builtin.h"
 
 namespace bmsx {
@@ -46,7 +45,6 @@ struct NativeCpuRunState {
 	BMSX_TRACE_ONLY(NativeExitWitness witness; NativeReturnCheck returnCheck = NativeReturnCheck::None;)
 	CPU* cpu;
 	int targetDepth;
-	NativeCodeLookup::Group* const* codeRoot = nullptr;
 	u32 cartridgeSlot = 0;
 	u32 frameBank = 0;
 	size_t nativeStackCapacity = 0;

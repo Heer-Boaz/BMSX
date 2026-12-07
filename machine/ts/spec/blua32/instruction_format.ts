@@ -1,82 +1,51 @@
-export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
-
+// One fixed 32-bit instruction word, laid out like LuaJIT's lj_bc.h:
+//   | B(8) | C(8) | A(8) | OP(8) |   format ABC
+//   |    D(16)    | A(8) | OP(8) |   format AD
+// A jump stores J biased by INSTRUCTION_JUMP_BIAS in D, counted in words
+// from the successor instruction.
 export const INSTRUCTION_BYTES = 4;
 
-export const MAX_OP_BITS = 6;
-export const MAX_OPERAND_BITS = 6;
-export const MAX_BX_BITS = 12;
+export const MAX_INSTRUCTION_A = 0xff;
+export const MAX_INSTRUCTION_B = 0xff;
+export const MAX_INSTRUCTION_C = 0xff;
+export const MAX_INSTRUCTION_D = 0xffff;
+export const INSTRUCTION_JUMP_BIAS = 0x8000;
+export const MIN_INSTRUCTION_J = -INSTRUCTION_JUMP_BIAS;
+export const MAX_INSTRUCTION_J = MAX_INSTRUCTION_D - INSTRUCTION_JUMP_BIAS;
+export const MIN_INSTRUCTION_SD = -0x8000;
+export const MAX_INSTRUCTION_SD = 0x7fff;
+// LJ_MAX_SLOTS: register operands and frame sizes stay below NO_REG.
+export const MAX_FUNCTION_SLOTS = 250;
+// Constants a C/B operand can name directly; LOADK reaches the rest through D.
+export const MAX_SHORT_CONSTANT = MAX_INSTRUCTION_C;
 
-export const EXT_A_BITS = 2;
-export const EXT_B_BITS = 3;
-export const EXT_C_BITS = 3;
-export const EXT_BX_BITS = 8;
+export function instructionOp(word: number): number { return word & 0xff; }
+export function instructionA(word: number): number { return (word >>> 8) & 0xff; }
+export function instructionB(word: number): number { return word >>> 24; }
+export function instructionC(word: number): number { return (word >>> 16) & 0xff; }
+export function instructionD(word: number): number { return word >>> 16; }
+export function instructionJ(word: number): number { return (word >>> 16) - INSTRUCTION_JUMP_BIAS; }
+export function instructionSD(word: number): number { return word >> 16; }
 
-export const BASE_OPERAND_A_BITS = MAX_OPERAND_BITS + EXT_A_BITS;
-export const BASE_OPERAND_BC_BITS = MAX_OPERAND_BITS + EXT_B_BITS;
-export const BASE_BX_BITS = MAX_BX_BITS + EXT_BX_BITS;
-// Bit 19 selects the BIOS namespace without a WIDE prefix. Either bank's
-// 17 bytes per slot in 4 MiB RAM bound its ordinal below this bit.
-export const SYSTEM_GLOBAL_BX = 1 << (BASE_BX_BITS - 1);
-
-export const MAX_LOW_OPERAND = (1 << MAX_OPERAND_BITS) - 1;
-export const MAX_LOW_BX = (1 << MAX_BX_BITS) - 1;
-export const MAX_WIDE = MAX_LOW_OPERAND;
-
-export const MAX_BASE_OPERAND_A = (1 << BASE_OPERAND_A_BITS) - 1;
-export const MAX_BASE_OPERAND_BC = (1 << BASE_OPERAND_BC_BITS) - 1;
-export const MAX_BASE_BX = (1 << BASE_BX_BITS) - 1;
-export const MAX_WIDE_OPERAND = (MAX_WIDE << MAX_OPERAND_BITS) | MAX_LOW_OPERAND;
-export const MAX_SIGNED_BX_BITS = BASE_BX_BITS + MAX_OPERAND_BITS;
-export const SIGNED_BX_SIGN_BIT = 1 << (MAX_SIGNED_BX_BITS - 1);
-export const MAX_SIGNED_BX = SIGNED_BX_SIGN_BIT - 1;
-export const MIN_SIGNED_BX = -SIGNED_BX_SIGN_BIT;
-
-export const MAX_EXT_REGISTER_A = (MAX_WIDE << BASE_OPERAND_A_BITS) | MAX_BASE_OPERAND_A;
-export const MAX_EXT_REGISTER_BC = (MAX_WIDE << BASE_OPERAND_BC_BITS) | MAX_BASE_OPERAND_BC;
-export const MAX_EXT_REGISTER = MAX_EXT_REGISTER_BC;
-export const MAX_EXT_CONST = (1 << (MAX_OPERAND_BITS + EXT_B_BITS - 1)) - 1;
-export const MAX_EXT_BX = (MAX_WIDE << BASE_BX_BITS) | MAX_BASE_BX;
-
-export const CLOSURE_ADDRESS_REGISTER_WIDE_C = 1 << (MAX_OPERAND_BITS - 1);
-export const CLOSURE_ADDRESS_REGISTER_FLAG = CLOSURE_ADDRESS_REGISTER_WIDE_C << (MAX_OPERAND_BITS + EXT_C_BITS);
-
-
-export function signExtend(value: number, bits: number): number {
-	const shift = 32 - bits;
-	return (value << shift) >> shift;
+export function instructionABC(op: number, a: number, b: number, c: number): number {
+	return (op | (a << 8) | (c << 16) | (b << 24)) >>> 0;
 }
 
-export function instructionOpcode(word: number): number {
-	return (word >>> (3 * MAX_OPERAND_BITS)) & ((1 << MAX_OP_BITS) - 1);
+export function instructionAD(op: number, a: number, d: number): number {
+	return (op | (a << 8) | (d << 16)) >>> 0;
 }
 
-export function instructionLowB(word: number): number {
-	return (word >>> MAX_OPERAND_BITS) & MAX_LOW_OPERAND;
+export function instructionAJ(op: number, a: number, j: number): number {
+	return instructionAD(op, a, j + INSTRUCTION_JUMP_BIAS);
 }
 
-export function instructionBx(body: number, wideB: number): number {
-	return (wideB << BASE_BX_BITS) | ((body >>> 24) << MAX_BX_BITS) | (body & MAX_LOW_BX);
+export function instructionASD(op: number, a: number, sd: number): number {
+	return instructionAD(op, a, sd & 0xffff);
 }
 
-export function instructionSignedBx(bx: number, width: number): number {
-	return signExtend(bx, BASE_BX_BITS + (width - 1) * MAX_OPERAND_BITS);
-}
-
-export function instructionBranchTarget(pc: number, width: number, bx: number): number {
-	return (pc + (width + instructionSignedBx(bx, width)) * INSTRUCTION_BYTES) >>> 0;
-}
-
-export function packInstructionWord(op: number, a: number, b: number, c: number, ext: number = 0): number {
-	return (((ext & 0xff) << 24)
-		| ((op & 0x3f) << 18)
-		| ((a & 0x3f) << 12)
-		| ((b & 0x3f) << 6)
-		| (c & 0x3f)) >>> 0;
-}
-
-export function writeInstruction(code: Uint8Array, index: number, op: number, a: number, b: number, c: number, ext: number = 0): void {
-	const word = packInstructionWord(op, a, b, c, ext);
-	writeInstructionWord(code, index, word);
+// Absolute guest PC of a J operand at pc.
+export function instructionJumpTarget(pc: number, word: number): number {
+	return (pc + (1 + instructionJ(word)) * INSTRUCTION_BYTES) >>> 0;
 }
 
 export function writeInstructionWord(code: Uint8Array, index: number, word: number): void {

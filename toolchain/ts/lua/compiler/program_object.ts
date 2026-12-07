@@ -55,26 +55,8 @@ export type ProgramObjectSections = {
 	bss: ProgramObjectBssSection;
 };
 
-export type ProgramConstantIndexRelocKind = 'bx' | 'rk_b' | 'rk_c' | 'const_b' | 'const_c';
-export type ProgramGlobalSlotRelocKind = 'gl' | 'sys';
-export type ProgramNamedConstRelocKind = 'module_init';
-export type ProgramFunctionConstRelocKind = 'export_proto';
-
-export type ProgramImageConstReloc =
-	| { wordIndex: number; kind: ProgramConstantIndexRelocKind; constIndex: number }
-	| { wordIndex: number; kind: ProgramGlobalSlotRelocKind; objectSlot: number }
-	| { wordIndex: number; kind: ProgramNamedConstRelocKind; symbol: string }
-	| {
-		wordIndex: number;
-		kind: ProgramFunctionConstRelocKind;
-		path: string;
-		exportPathKey: string;
-	};
-
-export type ProgramBiosFunctionConstReloc = {
-	wordIndex: number;
-	importIndex: number;
-};
+/** A GETGL/SETGL word whose D names an object global slot until link time. */
+export type ProgramGlobalSlotReloc = { wordIndex: number; kind: 'gl' | 'sys'; objectSlot: number };
 
 export type ProgramLinkValueUnaryOperator =
 	LuaUnaryOperator.Negate
@@ -142,7 +124,7 @@ type ProgramObjectImageBase = {
 };
 
 type ProgramObjectLink = {
-	constRelocs: ProgramImageConstReloc[];
+	globalSlotRelocs: ProgramGlobalSlotReloc[];
 	constValueRelocs: ProgramConstValueReloc[];
 	rodataConstRelocs: ProgramRodataConstReloc[];
 	symbols: ProgramRuntimeSymbols;
@@ -155,9 +137,7 @@ export type ProgramSystemObjectImage = ProgramObjectImageBase & {
 
 export type ProgramCartObjectImage = ProgramObjectImageBase & {
 	domain: 'cart';
-	link: ProgramObjectLink & {
-		biosFunctionConstRelocs: ProgramBiosFunctionConstReloc[];
-	};
+	link: ProgramObjectLink;
 };
 
 export type ProgramObjectImage =

@@ -4,41 +4,38 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { type Value, ValueTag, valueInteger, valueFloat, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { runFixtureSchedule } from '../helpers/cpu_execution';
+import { INSTRUCTION_BYTES, instructionABC, instructionAD, instructionASD, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { runFixtureSchedule, compiledEntryAt } from '../helpers/cpu_execution';
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	test(`nominal work classes pay the full price and deliver the same effects (${backend}, WIDE=${wide})`, () => {
+import { BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`nominal work classes pay the full price and deliver the same effects (${backend})`, () => {
 		// Literal contract oracle, independent of BASE_CYCLES. The two POWs also
 		// force the generated segment's accumulated debit beyond one byte.
 		const instructions = [
-			[OpCode.K1, 9, 0, 0, 2], [OpCode.POW, 10, 4, 5, 128], [OpCode.POW, 11, 4, 5, 128],
-			[OpCode.MOD, 12, 6, 7, 34], [OpCode.LEN, 13, 8, 0, 3],
-			[OpCode.GETT, 14, 0, 2, 16], [OpCode.GETI, 15, 0, 1, 8], [OpCode.GETFIELD, 16, 0, 0, 16],
-			[OpCode.SETT, 0, 2, 3, 16], [OpCode.SETI, 0, 1, 3, 8], [OpCode.SETFIELD, 0, 0, 3, 16],
-			[OpCode.SELF, 17, 0, 0, 17], [OpCode.NEWT, 19, 0, 0, 24],
-			[OpCode.GETGL, 20, 0, 0, 3, 0x80], [OpCode.SETGL, 3, 0, 0, 4, 0x80],
-			[OpCode.GETGL, 21, 0, 0, 3], [OpCode.SETGL, 3, 0, 0, 4],
+			[instructionASD(Bc.KSMI, 9, 1), 2],
+			[instructionABC(Bc.POWVV, 10, 4, 5), 128], [instructionABC(Bc.POWVV, 11, 4, 5), 128],
+			[instructionABC(Bc.MODVV, 12, 6, 7), 34], [instructionAD(Bc.LEN, 13, 8), 3],
+			[instructionABC(Bc.GETT, 14, 0, 2), 16], [instructionABC(Bc.GETI, 15, 0, 1), 8], [instructionABC(Bc.GETFIELD, 16, 0, 0), 16],
+			[instructionABC(Bc.SETT, 0, 2, 3), 16], [instructionABC(Bc.SETI, 0, 1, 3), 8], [instructionABC(Bc.SETFIELD, 0, 0, 3), 16],
+			[instructionABC(Bc.SELF, 17, 0, 0), 17], [instructionABC(Bc.NEWT, 19, 0, 0), 24],
+			[instructionAD(Bc.GETSGL, 20, 0), 3], [instructionAD(Bc.SETSGL, 3, 0), 4],
+			[instructionAD(Bc.GETGL, 21, 0), 3], [instructionAD(Bc.SETGL, 3, 0), 4],
+			[instructionAD(Bc.HALT, 0, 0), 2],
 		] as const;
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		let word = 0;
-		for (const [op, a, b, c, , ext] of instructions) {
-			if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, word++, op, a, b, c, ext);
-		}
-		writeInstruction(text, word, OpCode.HALT, 0, 0, 0);
+		const text = new Uint8Array((instructions.length + 1) * INSTRUCTION_BYTES);
+		for (const [index, [word]] of instructions.entries()) writeInstructionWord(text, index, word);
+		writeAJ(text, instructions.length, Bc.JMP, 0, -2);
 		const image = linkRawTestSystemBlua32({ text, constants: ['field'], globalNames: ['value'], systemGlobalNames: ['value'],
-			functions: [{ firstWord: 0, wordCount: word + 1, maxStack: 24 }] });
+			functions: [{ firstWord: 0, wordCount: instructions.length + 1, maxStack: 24 }] });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		const base = frame.pc, key = cpu.stringPool.intern('field'), global = cpu.stringPool.intern('value');
 		const table = cpu.createTable(1, 1); cpu.gc.tables.setInteger(table, 1, valueInteger(11)); cpu.gc.tables.setStringKey(table, key, valueInteger(17));
 		r.setTable(0, table); r.setInteger(1, 1); r.setString(2, key); r.setInteger(3, 23);
 		r.setInteger(4, 2); r.setInteger(5, 3); r.setInteger(6, 7); r.setInteger(7, 3); r.setString(8, cpu.stringPool.intern('abc'));
-		const total = instructions.reduce((sum, row) => sum + row[4], 2); // includes HALT
+		const total = instructions.reduce((sum, [, cycles]) => sum + cycles, 0);
 		for (let visit = 0; visit < 16; ++visit) {
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
@@ -58,25 +55,27 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(cpu.getSystemGlobalByKey(global), valueInteger(23));
 			assert.equal(cpu.getGlobalByKey(global), valueInteger(23));
 		}
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, base));
 	});
 
-	test(`capturing, updating and returning a local pays the issued instructions (${backend}, WIDE=${wide})`, () => {
-		const text = new Uint8Array(16 * INSTRUCTION_BYTES);
-		let word = 0, price = 0, relocation = 0;
-		const emit = (op: OpCode, a: number, b: number, c: number) => {
-			if (wide || op === OpCode.CLOSURE) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-			if (op === OpCode.CLOSURE) relocation = word;
-			writeInstruction(text, word++, op, a, b, c);
-			price += BASE_CYCLES[op];
-		};
-		emit(OpCode.LOADK, 4, 0, 0); emit(OpCode.CLOSURE, 0, 0, 0); emit(OpCode.CALL, 0, 1, 1); emit(OpCode.RET, 4, 2, 0);
-		const child = word;
-		emit(OpCode.GETUP, 1, 0, 0); emit(OpCode.LOADK, 2, 0, 1); emit(OpCode.SETUP, 2, 0, 0); emit(OpCode.RET, 0, 1, 0);
+	test(`capturing, updating and returning a local pays the issued instructions (${backend})`, () => {
+		const text = new Uint8Array(9 * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc.LOADK, 4, 0);
+		writeAD(text, 1, Bc.CLOSURE, 0, 0);
+		writeABC(text, 2, Bc.CALL, 0, 1, 1);
+		writeAJ(text, 3, Bc.JMP, 1, 0);
+		writeAD(text, 4, Bc.RET, 4, 2);
+		writeAD(text, 5, Bc.GETUP, 1, 0);
+		writeAD(text, 6, Bc.LOADK, 2, 1);
+		writeAD(text, 7, Bc.SETUP, 2, 0);
+		writeAD(text, 8, Bc.RET, 0, 1);
+		const child = 5, price = 2 * BC_CYCLES[Bc.LOADK] + BC_CYCLES[Bc.CLOSURE]
+			+ BC_CYCLES[Bc.CALL] + 2 * BC_CYCLES[Bc.RET] + BC_CYCLES[Bc.JMP]
+			+ BC_CYCLES[Bc.GETUP] + BC_CYCLES[Bc.SETUP];
 		const image = linkRawTestSystemBlua32({ text, constants: [integerConstant(17), integerConstant(29)], functions: [
-			{ firstWord: 0, wordCount: child, maxStack: 5 }, { firstWord: child, wordCount: word - child, maxStack: 3, staticClosure: false,
+			{ firstWord: 0, wordCount: child, maxStack: 5 }, { firstWord: child, wordCount: 4, maxStack: 3, staticClosure: false,
 				upvalueDescs: [{ inStack: true, index: 4, immutable: false }] },
-		], closureRelocations: [{ wordIndex: relocation, functionIndex: 1 }] });
+		], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend), closure = cpu.rootThread.currentFrame!.closureAddress;
 		for (let i = 0; i < 32; ++i) {
 			if (i) cpu.beginCompletionCall(closure);
@@ -84,37 +83,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			const values: Value[] = []; cpu.readCompletionValues(values);
 			assert.deepEqual(values, [valueInteger(29)]);
-		}
-	});
-}
-
-const changed = [OpCode.GETT, OpCode.GETI, OpCode.GETFIELD, OpCode.SETT, OpCode.SETI, OpCode.SETFIELD, OpCode.SELF,
-	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.CLOSURE, OpCode.GETUP, OpCode.SETUP, OpCode.GETGL,
-	OpCode.SETGL, OpCode.LEN, OpCode.MOD, OpCode.POW];
-for (const backend of [CpuExecutionBackend.Interpreter]) for (const wide of [false, true]) for (const op of changed) {
-	test(`skipping work-class opcode ${op} charges neither body nor WIDE (${backend}, WIDE=${wide})`, () => {
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.EQ, 0, 4, 4);
-		let word = 1; if (wide || op === OpCode.CLOSURE) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-		const body = word; writeInstruction(text, word++, op, 0, 0, 0);
-		const marker = word; writeInstruction(text, word++, OpCode.KBOOL, 7, 1, 0);
-		const jump = word; writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255); ++word;
-		writeInstruction(text, 32, OpCode.RET, 0, 1, 0);
-		const image = linkRawTestSystemBlua32({ text, constants: ['field'], globalNames: ['value'], systemGlobalNames: ['value'],
-			functions: [{ firstWord: 0, wordCount: word, maxStack: 8 }, { firstWord: 32, wordCount: 1 }],
-			closureRelocations: op === OpCode.CLOSURE ? [{ wordIndex: body, functionIndex: 1 }] : [] });
-		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, base = frame.pc;
-		frame.registers.setInteger(4, 1); cpu.runUntilDepth(0, 96);
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
-		for (let grant = 0; grant <= 6; ++grant) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base); frame.registers.setNil(7);
-			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
-			const completed = (grant + 1) >> 1;
-			assert.equal(cpu.instructionBudgetRemaining, grant - 2 * completed);
-			assert.equal(frame.pc, base + [0, marker, jump, 0][completed] * INSTRUCTION_BYTES);
-			assert.equal(frame.registers.getTag(0), ValueTag.Nil);
-			assert.equal(frame.registers.getTag(7), completed >= 2 ? ValueTag.True : ValueTag.Nil);
-			assert.equal(cpu.getFrameDepth(), 1); assert.equal(cpu.readCauseWord(), 0);
 		}
 	});
 }

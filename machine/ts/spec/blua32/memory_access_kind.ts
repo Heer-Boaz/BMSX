@@ -8,3 +8,6 @@ export const enum MemoryAccessKind {
 }
 
 export const MEMORY_ACCESS_KIND_ALIGNMENT_MASKS = [3, 0, 1, 3, 3, 3] as const;
+
+// Price of the second word of an F64 access, part of LDF64/STF64 tariffs.
+export const F64_ACCESS_EXTRA_CYCLES = 2;

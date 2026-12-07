@@ -1,14 +1,14 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { MAX_FUNCTION_SLOTS } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { IO_IRQ_MASK } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import { linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 export const WORD_SPAN_ADDRESS = DYNAMIC_RAM_BASE + 0x10000;
 
 export type CpuWorkload = {
@@ -196,22 +196,21 @@ return t.a, t.b`;
 		backed.set(romBytes);
 		yield { name, romBytes: backed, iterations: loops, wordCount: 0 };
 	}
-	for (const wordCount of [16, 1025, 32767]) {
+	for (const wordCount of [16, 128, MAX_FUNCTION_SLOTS - 8]) {
 		const loops = Math.max(64, Math.trunc(iterations / wordCount));
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.LOADK, 1, 0, 0);
-		writeInstruction(text, 1, OpCode.K0, 2, 0, 0);
-		writeInstruction(text, 2, OpCode.K1, 3, 0, 0);
-		writeInstruction(text, 3, OpCode.LOADK, 0, 0, 1);
-		writeInstruction(text, 4, OpCode.WIDE, 0, 0, wordCount >> 9);
-		writeInstruction(text, 5, OpCode.STORE_MEM_WORDS, 8, 0, wordCount & 63, (wordCount >> 6) & 7);
-		writeInstruction(text, 6, OpCode.ADD, 2, 2, 3);
-		writeInstruction(text, 7, OpCode.LT, 1, 2, 1);
-		writeInstruction(text, 8, OpCode.JMP, 0, 63, 59, 255); // back to WIDE, not its body
-		writeInstruction(text, 9, OpCode.RET, 2, 1, 0);
+		writeAD(text, 0, Bc.LOADK, 1, 0);
+		writeAD(text, 1, Bc.KSMI, 2, 0);
+		writeAD(text, 2, Bc.KSMI, 3, 1);
+		writeAD(text, 3, Bc.LOADK, 0, 1);
+		writeABC(text, 4, Bc.STWORDS, 8, 0, wordCount);
+		writeABC(text, 5, Bc.ADDVV, 2, 2, 3);
+		writeABC(text, 6, Bc.LTVV, 0, 2, 1);
+		writeAJ(text, 7, Bc.JMP, 0, -4);
+		writeAD(text, 8, Bc.RET, 2, 1);
 		const { romBytes } = linkRawTestSystemBlua32({ text, constants: [integerConstant(loops), integerConstant(WORD_SPAN_ADDRESS)],
 			systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
-			functions: [{ firstWord: 0, wordCount: 10, maxStack: 8 + wordCount }] });
+			functions: [{ firstWord: 0, wordCount: 9, maxStack: 8 + wordCount }] });
 		const backed = new Uint8Array((romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
 		backed.set(romBytes);
 		yield { name: `words_${wordCount}`, romBytes: backed, iterations: loops, wordCount };

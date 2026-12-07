@@ -44,7 +44,9 @@ NativeCodeRegion::NativeCodeRegion() = default;
 // a pre-roll's guards, virtual frames and private blocks retain real storage
 // even when most of its loads disappear from the second lap.
 size_t NativeCodeRegion::metadataBytes() const {
-	return snapshotBytes() + (m_constants ? m_constants->bytes() : 0)
+	size_t sourceBytes = m_sources.size() * sizeof(NativeRegionSource);
+	for (const auto& source : m_sources) sourceBytes += source.footprint.words.size() * sizeof(u32);
+	return sourceBytes + snapshotBytes() + (m_constants ? m_constants->bytes() : 0)
 		+ m_exitSites.capacity() * sizeof(NativeBlockExitSite)
 		+ m_inlineFrames.capacity() * sizeof(NativeInlineActivation)
 		+ m_constructors.capacity() * sizeof(NativeRecordTemplate)

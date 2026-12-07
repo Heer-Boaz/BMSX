@@ -9,10 +9,10 @@ import {
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_STRING_RECORD_HEADER_SIZE,
 } from '../../machine/ts/spec/blua32/image_format';
 import { decodeBlua32Image } from '../../toolchain/ts/rompack/blua32_image';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('BLua32 image byte count immediately follows the signature', () => {
 	const { image } = linkRawTestSystemBlua32({
 		text: new Uint8Array(INSTRUCTION_BYTES),
@@ -23,7 +23,7 @@ test('BLua32 image byte count immediately follows the signature', () => {
 
 test('BLua32 decoder rejects function text above the image text span', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.RET, 0, 0, 0, 0);
+	writeAD(text, 0, Bc.RET, 0, 0);
 	const linked = linkRawTestSystemBlua32({
 		text,
 		functions: [{ firstWord: 0, wordCount: 1 }],
@@ -46,7 +46,7 @@ test('BLua32 decoder rejects function text above the image text span', () => {
 
 test('ROM String records share constants with names and link collisions by address', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.RET, 0, 0, 0, 0);
+	writeAD(text, 0, Bc.RET, 0, 0);
 	const { image } = linkRawTestSystemBlua32({
 		text,
 		functions: [{ firstWord: 0, wordCount: 1 }],

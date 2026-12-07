@@ -6,8 +6,7 @@ import { RomInspectorModel } from '../../ide/workbench/contrib/rom_inspector/mod
 import { RomInspectorContentModel } from '../../ide/workbench/contrib/rom_inspector/content_model';
 import { ROM_CATEGORIES } from '../../ide/workbench/contrib/rom_inspector/colors';
 import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { finalizePackedRomAssets, type RomAsset } from '../../toolchain/ts/rompack/assets';
 import { encodeCollisionShapeVariants, type CollisionShapeVariant } from '../../toolchain/ts/rompack/collision_shape_codec';
 import { encodeDirect16GxUpload } from '../../toolchain/ts/rompack/gp0_encode';
@@ -16,9 +15,10 @@ import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
 import { GX_SYSTEM_TEXTURE_ASSET_ID } from '../../toolchain/ts/rompack/system_texture';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { afterTest } from '../helpers/test_cleanup';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const header: CartRomHeader = {
 	headerSize: 72,
 	manifestOffset: 0, manifestLength: 0,
@@ -139,13 +139,13 @@ test('Layout keeps its selected physical section instead of opening the asset pr
 });
 
 test('held function content retains its captured image and lazy instruction index across catalog modes and empty filters', () => {
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.RET, 0, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.MOV, 1, 2, 0, 0);
-	writeInstruction(text, 3, OpCode.RET, 0, 0, 0, 0);
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.RET, 0, 0);
+
+	writeAD(text, 1, Bc.MOV, 1, 2);
+	writeAD(text, 2, Bc.RET, 0, 0);
 	const linked = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 3 },
+		{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 2 },
 	] });
 	const model = new RomInspectorModel({ domain: -1, sourceContextId: TEST_SYSTEM_CONTEXT_ID, label: 'System', rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: [] });
 	const content = new RomInspectorContentModel(model.snapshot);
@@ -158,7 +158,7 @@ test('held function content retains its captured image and lazy instruction inde
 	assert.equal(indexReads, 0, 'binding a caption while the reader is hidden must not index instructions');
 	assert.equal(model.selection.type, 'function');
 	assert.equal(model.selection.category, ROM_CATEGORIES.blua32, 'function rows share program category without becoming physical map sections');
-	const expected = [linked.image.functions[1].codeAddress, linked.image.functions[1].codeAddress + 2 * INSTRUCTION_BYTES];
+	const expected = [linked.image.functions[1].codeAddress, linked.image.functions[1].codeAddress + INSTRUCTION_BYTES];
 	assert.deepEqual([...content.instructions], expected);
 	assert.ok(indexReads > 0); const preparedIndexReads = indexReads;
 	assert.equal(content.selectedRange.kind, 'instructions');
@@ -341,7 +341,7 @@ test('changing logical image subjects releases one bitmap but reuses the capture
 
 test('a generated function with an instruction source does not acquire an invented authored declaration', async () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.RET, 0, 0, 0, 0);
+	writeAD(text, 0, Bc.RET, 0, 0);
 	const instructionSource = { path: 'inlined/callee', start: { line: 3, column: 1 }, end: { line: 3, column: 8 } };
 	const linked = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }],
 		functionIds: ['generated'], debugRanges: [instructionSource] });
