@@ -1332,8 +1332,7 @@ bool CPU::coroutineYieldable(u32 address) const {
 	if (address == m_rootView.address) return false;
 	const auto layout = ThreadRecord::storageLayout(m_memory, address);
 	for (u32 depth = ThreadRecord::count(m_memory, address, ThreadField::FrameDepth); depth != 0u; --depth) {
-		const u32 flags = m_memory.readRamRecordWord(layout.frameAddress(depth - 1u) + static_cast<u32>(FrameField::Flags));
-		if ((flags & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
+		if ((layout.frameFlags(m_memory, depth - 1u) & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
 	}
 	const u32 depth = ThreadRecord::count(m_memory, address, ThreadField::ProtectedDepth);
 	for (u32 i = 0; i < depth; ++i) {
@@ -1793,7 +1792,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	}
 	const bool returnFromNmi = frame.hasControlFlag(FRAME_NMI);
 	const u32 returnPc = m_cop0Words[COP0_EPC];
-	m_activeThread->setMultres(frame.readWindow(FrameField::EntryMultres));
+	m_activeThread->setMultres(frame.entryMultres());
 	frame.thread->closeUpvalues(frame.stackBase());
 	leaveFrame(*m_activeThread);
 	resumeFrameBank();
@@ -2654,10 +2653,8 @@ void CPU::unwindToDepth(int targetDepth) {
 	const int count = static_cast<int>(m_activeThread->frameDepth()) - targetDepth;
 	if (count > 0) {
 		abortStalledMemoryWrite();
-		// Leaving a host- or exception-entered activation puts back the
-		// MULTRES it interrupted.
-		const CallFrame& bottom = *m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth));
-		if (bottom.hasControlFlag(FRAME_SPECIAL_RETURN)) m_activeThread->setMultres(bottom.readWindow(FrameField::EntryMultres));
+		// Leaving a detached activation puts back the MULTRES it interrupted.
+		restoreEntryMultres(*m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth)));
 		m_activeThread->closeFrameUpvalues(targetDepth);
 		for (int n = count; n; --n) leaveFrame(*m_activeThread);
 		resumeFrameBank();
@@ -2715,7 +2712,7 @@ void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
 	CallFrame& child = *frame.next;
 	const size_t slot = static_cast<size_t>(child.stackBase()) - 1u - child.varargDistance();
-	child.thread->stack.set(slot, frameSlotValue(child.closureAddress(), frameLinkSlot(child.thread->stack.get(slot)), index));
+	child.thread->stack.set(slot, frameSlotWithResume(child.thread->stack.get(slot), index));
 }
 
 // The same for a thread that is not bound to frame nodes.
@@ -2756,8 +2753,7 @@ bool CPU::completionCallPending() const {
 	const u32 thread = m_completionThreadAddress;
 	const auto layout = ThreadRecord::storageLayout(m_memory, thread);
 	for (u32 depth = ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth); depth != 0u; --depth) {
-		const u32 flags = m_memory.readRamRecordWord(layout.frameAddress(depth - 1u) + static_cast<u32>(FrameField::Flags));
-		if ((flags & FRAME_COMPLETION) != 0u) return true;
+		if ((layout.frameFlags(m_memory, depth - 1u) & FRAME_COMPLETION) != 0u) return true;
 	}
 	return false;
 }
@@ -2951,12 +2947,29 @@ u32 CPU::callerResumeIndex() {
 	return code.index(caller->pc());
 }
 
+// A detached activation's link and the slots below it (FRAME_TYPE_DETACHED).
+void CPU::writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags) {
+	auto& stack = m_activeThread->stack;
+	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
+	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
+	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(m_activeThread->multres()));
+	stack.set(slot, frameDetachedSlotValue(closure, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
+}
+
+// The MULTRES a detached activation interrupted is put back when it is left.
+// A protected target on a callee register saved none (FRAME_TYPE_PROTECTED).
+void CPU::restoreEntryMultres(const CallFrame& frame) {
+	const Value* slot = frame.linkSlot();
+	if ((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && (frameLinkFlags(*slot) & FRAME_SPECIAL_RETURN) != 0u)
+		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
+}
+
 CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount) {
 	const auto [image, code] = resolveClosureActivation(closure);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
-	// A thread's first frame has no callee register: it reserves its frame slot.
-	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop() + 1;
+	// A thread's first frame has no callee register: it is detached.
+	const int argumentBase = sharedStack ? callerArgBase : m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, argCount, code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
@@ -2971,13 +2984,13 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	// The link belongs to the slot below the window. Below a variadic
 	// window's arguments the callee register holds the plain closure.
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, sharedStack ? static_cast<u32>(argBase - 1) : 0u, callerResumeIndex()));
+	if (sharedStack) m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, static_cast<u32>(argBase - 1), callerResumeIndex()));
+	else writeDetachedFrameSlots(placement.argumentBase - 1, closure, {}, 0u);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
 	m_activeThread->setPc(code->firstPc);
 	frame->initializeControl({
-		0u,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -3000,24 +3013,19 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	const auto [image, code] = resolveClosureActivation(closure);
 	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
-	// Detached arguments have no callee register: the frame slot is reserved
-	// at the old top.
-	const int argumentBase = m_activeThread->stackTop() + 1;
+	// Detached arguments have no callee register: the control slots and the
+	// frame slot are reserved at the old top.
+	const int argumentBase = m_activeThread->stackTop() + 1 + static_cast<int>(FRAME_DETACHED_SLOTS);
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure), (flags & FRAME_EXCEPTION) != 0u);
 	frame->executionImage = image;
 	frame->code = code;
-	frame->initializeControl({
-		flags,
-		placement.stackBase, static_cast<int>(placement.capacity),
-	});
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, 0u, callerResumeIndex()));
+	frame->initializeControl({placement.stackBase, static_cast<int>(placement.capacity)});
+	writeDetachedFrameSlots(placement.argumentBase - 1, closure, result, flags);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);
-	frame->setReceiver(result);
-	if ((flags & (FRAME_COMPLETION | FRAME_EXCEPTION)) != 0u || result.implicit()) frame->saveEntryMultres();
 	const auto [copied, padded] = placement.formals;
 	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);
 	frame->registers.clear(copied, padded);

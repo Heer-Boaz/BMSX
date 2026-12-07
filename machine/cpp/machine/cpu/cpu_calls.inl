@@ -48,15 +48,15 @@ inline CallResultPlacement CPU::callReceiver(CallFrame& caller, u32 resume) {
 
 // LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the
 // ordinary Lua-to-Lua return inline (copy results, restore BASE) and leaves
-// for vmeta/C frames on the frame-type bits. Same shape here: one Flags read,
-// the root test is the missing caller node, and only protected, completion,
-// thread-root and operator receivers leave this path.
+// for vmeta/C frames on the frame-type bits (`ands CARG1, PC, #FRAME_TYPE;
+// bne ->BC_RETV1_Z`). Same shape here: one link read; a thread's first frame,
+// protected and detached activations leave this path on its type.
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.top() - a, 0) : produced;
-	const u32 flags = frame.readControl(FrameField::Flags);
+	const Value link = *frame.linkSlot();
+	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return executeSpecialReturn(frame, a, count, frameLinkFlags(link));
 	CallFrame* caller = frame.previous;
-	if ((flags & FRAME_SPECIAL_RETURN) != 0u || !caller) return executeSpecialReturn(frame, a, count, flags);
-	const u32 resume = frame.callerResumeIndex();
+	const u32 resume = frameLinkIndex(link);
 	publishCallerPc(frame, resume);
 	const auto result = callReceiver(*caller, resume);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
@@ -78,9 +78,9 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};
-	if ((flags & FRAME_SPECIAL_RETURN) != 0u) m_activeThread->setMultres(frame.readWindow(FrameField::EntryMultres));
+	restoreEntryMultres(frame);
 	if ((flags & FRAME_PROTECTED) != 0u) {
-		const u32 continuation = frame.readControl(FrameField::Protected);
+		const u32 continuation = frame.protectedIndex();
 		const u32 protectedFlags = m_activeThread->protectedWord(continuation, ProtectedField::Flags);
 		const auto kind = static_cast<ProtectedCallKind>(protectedFlags & PROTECTED_CALL_KIND_MASK);
 		if (kind >= ProtectedCallKind::XPCallHandler) {
@@ -137,8 +137,7 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		m_completionValues.view().copyFrom(frame.registers, 0, a, count);
 		m_completionValueCount = count;
 	} else {
-		const auto result = CallResultPlacement::frame(frame.readWindow(FrameField::ReturnBase),
-			frame.readWindow(FrameField::ReturnCount), flags);
+		const auto result = frame.receiver(flags);
 		concat = result.isConcat();
 		admitResults(std::min(count, result.selected(count)));
 		writeReturnValuesFromRegisters(*caller, result, frame, a, count);

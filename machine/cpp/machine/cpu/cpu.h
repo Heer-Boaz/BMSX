@@ -463,6 +463,8 @@ private:
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	void publishCallerPc(CallFrame& frame, u32 resume);
 	void leaveFrame(Thread& thread);
+	void writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags);
+	void restoreEntryMultres(const CallFrame& frame);
 	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
 	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);

@@ -1,3 +1,4 @@
+import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -587,8 +588,8 @@ test('zero-maxStack calls produce true zero results and only requested padding i
 	const results: Value[] = [];
 	cpu.readCompletionValues(results);
 	assert.deepEqual(results.map(publishedValue), [valueNil()]);
-	// Slot 0 becomes the entry's frame slot; register 0 is the slot above it.
-	cpu.rootThread.stackRegisters.setInteger(1, 91);
+	// The entry's control slots and frame slot come first; register 0 is the slot above them.
+	cpu.rootThread.stackRegisters.setInteger(FRAME_DETACHED_SLOTS + 1, 91);
 	cpu.beginCompletionCallInExecutionDomain(-1, image.symbols.functionAddresses[2]);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91), 'scratch storage is not cleared at activation');
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);

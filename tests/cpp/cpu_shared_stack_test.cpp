@@ -193,6 +193,12 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && thread->frameDepth() == 2
 			&& thread->currentFrame->functionAddress() == rom.functionAddresses[2],
 			"CALL refuses a callee register that is an open capture");
+		const auto* handler = thread->currentFrame;
+		const Value* link = handler->linkSlot();
+		require((valueHeader(*link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && handler->hasControlFlag(FRAME_EXCEPTION)
+			&& valueIsInteger(link[-FrameControlSlot::EntryMultres]) && handler->entryMultres() == thread->multres()
+			&& handler->stackBase() == handler->previous->stackBase() + handler->previous->stackCapacity() + static_cast<i32>(FRAME_DETACHED_SLOTS) + 1,
+			"the fault handler is detached: its kind is in its link and the interrupted MULTRES in a Value slot below it");
 	} else {
 		require(cpu.readLuaFaultReasonWord() == 0u && thread->frameDepth() == 1,
 			"a capture above the callee register does not stop the call");
@@ -217,8 +223,11 @@ void frameSlotLink(bool interpreted) {
 	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
 	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
 	require(callee->stackBase() == caller->stackBase() + 3 && callee->callerResumeIndex() == 2u
-		&& frameLinkSlot(thread->stack.get(static_cast<size_t>(callee->stackBase()) - 1u)) == 2u,
+		&& frameLinkRegister(thread->stack.get(static_cast<size_t>(callee->stackBase()) - 1u)) == 2u,
 		"the callee register is the frame slot; its link names that register and the word after the CALL");
+	require((valueHeader(*caller->linkSlot()) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && caller->controlFlags() == 0u
+		&& (valueHeader(*callee->linkSlot()) & FRAME_TYPE_MASK) == 0u,
+		"no CALL word entered the thread's first frame; the callee's link is an ordinary one");
 	const Value during = cpu.readFrameRegister(0, 2);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
 	cpu.runUntilDepth(1, 100);

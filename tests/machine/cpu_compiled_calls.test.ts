@@ -1,3 +1,4 @@
+import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule, preparedCodes, compiledEntryInImage } from '../helpers/cpu_execution';
@@ -213,9 +214,9 @@ for (const { numParams, maxStack, argCount } of [
 				const caller = thread.frameAtDepth(0);
 				const callee = thread.currentFrame!;
 				const capacity = Math.max(maxStack, numParams, 1);
-				// A host entry reserves its frame slot at the old top; a CALL's
-				// frame slot is its callee register.
-				const base = caller.stackBase + (completion ? 9 : 1);
+				// A host entry reserves its control slots and frame slot at the old
+				// top; a CALL's frame slot is its callee register.
+				const base = caller.stackBase + (completion ? 9 + FRAME_DETACHED_SLOTS : 1);
 				assert.equal(cpu.getFrameDepth(), 2);
 				assert.equal(callee.pc, calleeEntry);
 				assert.equal(callee.stackBase, base);

@@ -50,12 +50,16 @@ struct ThreadStorageLayout {
 	ValueSpan slots(Memory& memory) const {
 		return {memory, offset(), valueCapacity};
 	}
-	// The link of a frame: where the frame below it resumes (call_state.h).
-	u32 frameResumeIndex(const Memory& memory, u32 index) const {
+	// A frame's real slot: below a variadic window's supplied arguments.
+	const Value* frameLinkSlot(const Memory& memory, u32 index) const {
 		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));
 		const Value* below = reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES);
-		return frameLinkIndex(below[-static_cast<ptrdiff_t>(bmsx::frameVarargDistance(*below))]);
+		return below - static_cast<ptrdiff_t>(bmsx::frameVarargDistance(*below));
 	}
+	// The link of a frame: where the frame below it resumes (call_state.h).
+	u32 frameResumeIndex(const Memory& memory, u32 index) const { return frameLinkIndex(*frameLinkSlot(memory, index)); }
+	// The FRAME_* kind of a frame, from its link.
+	u32 frameFlags(const Memory& memory, u32 index) const { return frameLinkFlags(*frameLinkSlot(memory, index)); }
 	// 0, or a variadic frame's distance from the slot below its window to its real frame slot.
 	u32 frameVarargDistance(const Memory& memory, u32 index) const {
 		const u32 base = memory.readRamRecordWord(frameAddress(index) + static_cast<u32>(FrameField::StackBase));

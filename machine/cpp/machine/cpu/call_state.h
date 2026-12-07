@@ -38,20 +38,6 @@ constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 0xffu >> PROTECTED_HANDLER_SHIFT;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
-// A frame's function is its closure's prototype (ClosureRecord::prototype).
-// EntryMultres is written only by an activation that can start between a
-// MULTRES producer and its consumer: one the host or an exception entered
-// (FRAME_COMPLETION, FRAME_EXCEPTION), an implicit invocation and a protected
-// target. A closing JMP runs __close between VARARG/CALL and RET B=0; Lua 5.5
-// keeps that count in the CallInfo across luaF_close (OP_RETURN, ci->u2.nres).
-// The value is put back when the activation is left.
-// A frame's call site is not stored: it is the word before its caller's saved
-// Pc (LuaJIT reads the CALL at PC-4, BC_RET in vm_arm.dasc), or that Pc itself
-// for an exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
-// A variadic activation's window starts one frame slot after all supplied
-// arguments and its extras lie between VarargBase and that slot
-// (ArgumentPlacement), so their count is the distance (frameVarargCount), as
-// LuaJIT's FRAME_VARG delta.
 // A frame's function is not a control word: it is the closure in the frame
 // slot below its window (CallFrame::closureAddress), as LuaJIT's frame_func
 // reads base-1 (lj_frame.h). A CALL refuses a frame slot that is an open
@@ -59,8 +45,13 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // frame slot.
 // Nor is its position: the running frame's is ThreadField::Pc, a suspended
 // frame's is the link of the activation above it (CPU::framePc).
-enum class FrameField : u32 { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 };
-constexpr u32 FRAME_CONTROL_BYTES = 28;
+// A frame's call site is the word before its caller's position (LuaJIT reads
+// the CALL at PC-4, BC_RET in vm_arm.dasc), or that position itself for an
+// exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
+// How an activation was entered, where its results go and which MULTRES it
+// interrupted are in its frame link and the slots below it (FRAME_TYPE_*).
+enum class FrameField : u32 { StackBase = 0, StackCapacity = 4 };
+constexpr u32 FRAME_CONTROL_BYTES = 8;
 // A live frame slot is its function's closure Value with a link in the header
 // bits above the tag byte: two type bits, the slot's register in the
 // caller's window (the A operand of the caller's CALL word; 0 for a frame
@@ -79,7 +70,12 @@ constexpr Value frameSlotValue(u32 closure, u32 callSlot, u32 resumeIndex) {
 	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
 }
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
-constexpr u32 frameLinkSlot(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
+constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
+// The same frame resuming its caller elsewhere: type, register and kind stay.
+constexpr Value frameSlotWithResume(Value slot, u32 resumeIndex) {
+	const u32 header = (valueHeader(slot) & ((1u << FRAME_LINK_INDEX_SHIFT) - 1u)) | (resumeIndex << FRAME_LINK_INDEX_SHIFT);
+	return (static_cast<Value>(header) << VALUE_HEADER_SHIFT) | valuePayload(slot);
+}
 // The same link under another closure (a hot-reloaded function).
 constexpr Value frameSlotWithClosure(Value slot, u32 closure) { return (slot & ~static_cast<Value>(0xffffffffu)) | closure; }
 // A variadic window is relocated above its supplied arguments. The slot
@@ -91,6 +87,38 @@ constexpr Value frameSlotWithClosure(Value slot, u32 closure) { return (slot & ~
 // bit above the type: a call can supply more arguments than a window holds.
 constexpr u32 FRAME_TYPE_MASK = 3u << FRAME_LINK_SHIFT;
 constexpr u32 FRAME_TYPE_VARG = 1u << FRAME_LINK_SHIFT;
+// The frame on a callee register is the target of a protected call (LuaJIT
+// FRAME_PCALL, lj_frame.h). The register below its frame slot held pcall or
+// one of its arguments and is dead: it keeps the index of the frame's
+// protected record as an Integer (LuaJIT's pcall frame keeps its delta there).
+// A CALL is never between an open producer and its consumer, so this frame
+// saves no MULTRES.
+constexpr u32 FRAME_TYPE_PROTECTED = 2u << FRAME_LINK_SHIFT;
+// No CALL word entered the activation: a thread's first frame, a host or
+// exception entry and every implicit invocation. LuaJIT builds a
+// continuation frame for a metamethod, one slot [cont|PC] below the frame
+// slot, and its continuation reads the destination from the caller's
+// instruction (lj_meta.c mmcall, vm_arm.dasc ->cont_ra). A BMSX receiver is
+// a placement, not a code address, and a slot holds one 32-bit payload, so a
+// detached frame reserves FRAME_DETACHED_SLOTS Integer slots at the old top,
+// below its frame slot (FrameControlSlot). Its link carries the FRAME_* kind
+// in place of a call register.
+constexpr u32 FRAME_TYPE_DETACHED = 3u << FRAME_LINK_SHIFT;
+constexpr u32 FRAME_DETACHED_SLOTS = 3u;
+// Slots below a detached frame's slot, as distances down from it.
+namespace FrameControlSlot {
+// The receiver's base, or the protected record index of a protected target
+// (FRAME_PROTECTED: its receiver is the record's).
+constexpr ptrdiff_t ReceiverBase = 3;
+constexpr ptrdiff_t ReceiverWord = 2;
+// The MULTRES the activation interrupted, put back when it is left: such an
+// activation can start between an open producer and its consumer (a closing
+// JMP runs __close between VARARG/CALL and RET B=0; Lua 5.5 keeps that count
+// in the CallInfo across luaF_close, OP_RETURN ci->u2.nres).
+constexpr ptrdiff_t EntryMultres = 1;
+// Below a FRAME_TYPE_PROTECTED slot.
+constexpr ptrdiff_t ProtectedIndex = 1;
+}
 constexpr Value frameVarargSlotValue(u32 closure, u32 distance) {
 	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
 }
@@ -101,23 +129,35 @@ constexpr u32 frameVarargDistance(Value slot) {
 }
 // distance = supplied arguments + 1.
 constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(static_cast<i32>(distance) - 1 - static_cast<i32>(numParams), 0); }
+// The kind of a detached activation, in its link.
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
 // The activation was entered by an implicit invocation (metamethod, operator,
 // protected handler): its results go to a fixed receiving slot.
-constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
-// The activation is the target of a protected call; FrameField::Protected
-// names its continuation and is written only for such a frame. Like LuaJIT's
-// FRAME_PCALL type bits in the frame link (lj_frame.h), a return tests the
-// flags word it reads anyway instead of loading a sentinel on every return.
-constexpr u32 FRAME_PROTECTED = 1u << 6;
-// Frames whose RET leaves the ordinary caller-receives-results path (and
-// restores EntryMultres): every activation that a CALL word did not enter.
-// The ordinary RET reads its receiver from the caller's CALL word
-// (CPU::callReceiver); only these frames keep one in ReturnBase/ReturnCount
-// (CallFrame::setReceiver). Operator receivers are implicit placements.
+constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 3;
+// The activation is the target of a protected call, on a callee register
+// (FRAME_TYPE_PROTECTED) or detached.
+constexpr u32 FRAME_PROTECTED = 1u << 4;
+// Kinds that put the interrupted MULTRES back. A RET leaves the ordinary
+// caller-receives-results path on the link's type bits alone (LuaJIT BC_RET:
+// `ands CARG1, PC, #FRAME_TYPE; bne`); the ordinary RET reads its receiver
+// from the caller's CALL word (CPU::callReceiver).
 constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
+constexpr Value frameDetachedSlotValue(u32 closure, u32 flags, u32 resumeIndex) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+}
+// The FRAME_* kind of the frame whose real slot holds `link`.
+constexpr u32 frameLinkFlags(Value link) {
+	const u32 header = valueHeader(link), type = header & FRAME_TYPE_MASK;
+	return type == FRAME_TYPE_DETACHED ? (header >> FRAME_LINK_SLOT_SHIFT) & 0xffu : type == FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0u;
+}
+// The same link as a protected target.
+constexpr Value frameProtectedLink(Value link) {
+	const u32 header = valueHeader(link);
+	const u32 marked = (header & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED ? header | (FRAME_PROTECTED << FRAME_LINK_SLOT_SHIFT) : header | FRAME_TYPE_PROTECTED;
+	return (static_cast<Value>(marked) << VALUE_HEADER_SHIFT) | valuePayload(link);
+}
 // The low word still carries CALL's open/fixed result count. An implicit
 // invocation writes its receiving slot and never publishes an open count.
 struct CallResultPlacement {
@@ -171,11 +211,9 @@ struct CallResultPlacement {
 // Architectural words for a new activation. The same record is published
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
-	u32 flags;
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
-		write(FrameField::Flags, flags);
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
 		write(FrameField::StackCapacity, static_cast<u32>(capacity));
 	}
@@ -221,11 +259,29 @@ struct CallFrame {
 	// The frame slot directly below the bound window.
 	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
 	inline void setClosure(u32 closure);
-	// The caller's resume position, from this frame's link.
-	u32 callerResumeIndex() const {
+	// The frame's real slot: below a variadic window's supplied arguments.
+	const Value* linkSlot() const {
 		const Value* below = registers.slots() - 1;
-		return frameLinkIndex(below[-static_cast<ptrdiff_t>(frameVarargDistance(*below))]);
+		return below - static_cast<ptrdiff_t>(frameVarargDistance(*below));
 	}
+	// The caller's resume position, from this frame's link.
+	u32 callerResumeIndex() const { return frameLinkIndex(*linkSlot()); }
+	u32 controlFlags() const { return frameLinkFlags(*linkSlot()); }
+	bool hasControlFlag(u32 mask) const { return (controlFlags() & mask) != 0; }
+	// The receiver of a detached activation.
+	CallResultPlacement receiver(u32 flags) const {
+		const Value* slot = linkSlot();
+		return CallResultPlacement::frame(static_cast<i32>(valuePayload(slot[-FrameControlSlot::ReceiverBase])),
+			static_cast<i32>(valuePayload(slot[-FrameControlSlot::ReceiverWord])), flags);
+	}
+	i32 entryMultres() const { return static_cast<i32>(valuePayload(linkSlot()[-FrameControlSlot::EntryMultres])); }
+	// The record of a protected target (FRAME_PROTECTED).
+	u32 protectedIndex() const {
+		const Value* slot = linkSlot();
+		return valuePayload((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
+			? slot[-FrameControlSlot::ProtectedIndex] : slot[-FrameControlSlot::ReceiverBase]);
+	}
+	inline void enterProtected(u32 continuation);
 	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
 	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
 	u32 captureAddress(u32 index) const {
@@ -238,18 +294,6 @@ struct CallFrame {
 	// record keeps no copy.
 	ExecutionDomainId executionDomain() const { return ClosureRecord::domain(*controlMemory, closureAddress()); }
 	void initializeControl(const FrameEntryControl& entry);
-	// The receiver of an activation that no CALL word entered.
-	void setReceiver(CallResultPlacement result) {
-		writeControl(FrameField::ReturnBase, static_cast<u32>(result.base));
-		writeControl(FrameField::ReturnCount, result.countWord());
-		if (result.implicit()) addControlFlags(FRAME_IMPLICIT_RESULT);
-	}
-	inline void saveEntryMultres();
-	void enterProtected(u32 continuation) {
-		writeControl(FrameField::Protected, continuation);
-		saveEntryMultres();
-		addControlFlags(FRAME_PROTECTED);
-	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Only used inside a grant that already admitted the linear frame/stack
 	// backing and recorded those ranges for history.
@@ -266,8 +310,6 @@ struct CallFrame {
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
 	i32 stackCapacity() const { return readWindow(FrameField::StackCapacity); }
 	void growRegisterWindow(i32 capacity);
-	bool hasControlFlag(u32 mask) const { return (readControl(FrameField::Flags) & mask) != 0; }
-	void addControlFlags(u32 flags);
 	Blua32ExecutionImage* executionImage = nullptr;
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	PreparedCode* code = nullptr;

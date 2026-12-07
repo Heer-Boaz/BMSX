@@ -28,7 +28,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	const auto field = [&](FrameField lane) { return memory.readRamRecordWord(frame + static_cast<u32>(lane)); };
 	switch (id) {
 		case BuiltinFunctionId::FrameHeader: {
-			const u32 flags = field(FrameField::Flags);
+			const u32 flags = layout.frameFlags(memory, index);
 			out.push_back(valueInteger(ClosureRecord::prototype(memory, layout.frameClosure(memory, index))));
 			out.push_back(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception

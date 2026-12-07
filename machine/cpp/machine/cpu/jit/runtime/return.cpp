@@ -14,19 +14,19 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	auto& leaving = *state.frame;
 	auto* caller = leaving.previous;
 	const auto* pending = leaving.pendingNativeCall;
-	u32 flags = 0;
 	if (pending) {
 		if (!caller->pendingNativeCall && caller->executionImage != leaving.executionImage) {
 			BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Bank;)
 			return nullptr;
 		}
 	} else {
-		flags = leaving.readAdmittedControl(FrameField::Flags);
-		if (!caller || caller->executionImage != leaving.executionImage
-			|| (flags & FRAME_SPECIAL_RETURN) != 0) {
+		// A thread's first frame, a protected target and a detached
+		// activation return through the semantic owner.
+		const Value link = *leaving.linkSlot();
+		if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u || caller->executionImage != leaving.executionImage) {
 			BMSX_TRACE_ONLY(run->returnCheck = !caller ? NativeReturnCheck::NoCaller :
-				caller->executionImage != leaving.executionImage ? NativeReturnCheck::Image :
-				(flags & FRAME_PROTECTED) != 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
+				(valueHeader(link) & FRAME_TYPE_MASK) == 0u ? NativeReturnCheck::Image :
+				(frameLinkFlags(link) & FRAME_PROTECTED) != 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
 			return nullptr;
 		}
 	}

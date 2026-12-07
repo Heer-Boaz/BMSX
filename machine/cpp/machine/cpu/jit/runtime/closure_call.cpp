@@ -57,8 +57,7 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callSlot, u32 ca
 	const auto base = frame.pendingNativeStackBase;
 	const u32 distance = frame.pendingNativeVarargDistance;
 	const auto closure = frame.pendingNativeClosure;
-	const FrameEntryControl entry{0u,
-		base, static_cast<i32>(frame.registers.size())};
+	const FrameEntryControl entry{base, static_cast<i32>(frame.registers.size())};
 	// An inlined call never stored its callee: the frame slot names it now,
 	// with the link to its caller's resume position.
 	if (distance != 0u) frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, frameVarargSlotValue(closure, distance));

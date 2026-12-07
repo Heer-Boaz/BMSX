@@ -36,9 +36,11 @@ export const enum ProtectedCallKind {
 // A frame's position is not a control word either: the running frame publishes it in its thread
 // (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.framePc;
 // C++ call_state.h, LuaJIT frame_pc).
-export const enum FrameField { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 }
+// How an activation was entered, where its results go and which MULTRES it interrupted are in
+// its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
+export const enum FrameField { StackBase = 0, StackCapacity = 4 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 28;
+export const FRAME_CONTROL_BYTES = 8;
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: two
 // type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
 // for a frame that no CALL word entered) and the caller's resume position as a word index in the
@@ -48,6 +50,21 @@ export const FRAME_CONTROL_BYTES = 28;
 export const FRAME_LINK_SHIFT = 8, FRAME_LINK_SLOT_SHIFT = 10, FRAME_LINK_INDEX_SHIFT = 18, FRAME_SLOT_TAG_MASK = 0xff;
 export const FRAME_LINK_SLOT_MASK = 0xff << FRAME_LINK_SLOT_SHIFT;
 export const FRAME_TYPE_MASK = 3 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
+// The frame on a callee register is a protected call's target: the dead register below its frame
+// slot keeps its protected record index as an Integer, and it saves no MULTRES (C++
+// FRAME_TYPE_PROTECTED, LuaJIT FRAME_PCALL).
+export const FRAME_TYPE_PROTECTED = 2 << FRAME_LINK_SHIFT;
+// No CALL word entered the activation: a thread's first frame, a host or exception entry and every
+// implicit invocation. It reserves FRAME_DETACHED_SLOTS Integer slots at the old top, below its
+// frame slot, and its link carries the FRAME_* kind in place of a call register (C++
+// FRAME_TYPE_DETACHED; LuaJIT's continuation frame, lj_meta.c mmcall).
+export const FRAME_TYPE_DETACHED = 3 << FRAME_LINK_SHIFT;
+export const FRAME_DETACHED_SLOTS = 3;
+// Slots below a detached frame's slot, as distances down from it (C++ FrameControlSlot). The
+// receiver base of a protected target is its protected record index.
+export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_SLOT_ENTRY_MULTRES = 1;
+// Below a FRAME_TYPE_PROTECTED slot.
+export const FRAME_SLOT_PROTECTED_INDEX = 1;
 /** The tag word of a linked frame slot (C++ frameSlotValue). */
 export function frameLinkWord(callSlot: number, resumeIndex: number): number {
 	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | ValueTag.Closure) >>> 0;
@@ -75,18 +92,25 @@ export const DISCARD_CALL_RESULT = CALL_RESULT_IMPLICIT | encodeFixedValueCount(
 export function selectedCallResultCount(word: number, available: number): number {
 	return decodeValueCount(word & RESULT_FIELD_MASK, available);
 }
+// The kind of a detached activation, in its link (C++ call_state.h).
 export const FRAME_COMPLETION = 1;
 export const FRAME_EXCEPTION = 2;
 export const FRAME_NMI = 4;
-// The activation was entered by an implicit invocation (C++ FRAME_IMPLICIT_RESULT).
-const FRAME_IMPLICIT_RESULT = 1 << 5;
-// The activation is a protected call's target; FrameField.Protected is written
-// only for such a frame (C++ FRAME_PROTECTED, LuaJIT FRAME_PCALL).
-const FRAME_PROTECTED = 1 << 6;
-// Frames that leave the ordinary return path and restore EntryMultres: every activation that a
-// CALL word did not enter. Only these keep a receiver in ReturnBase/ReturnCount (setReceiver); an
-// ordinary frame's receiver is its caller's CALL word (C++ FRAME_SPECIAL_RETURN, CPU::callReceiver).
-const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
+// The activation was entered by an implicit invocation: its results go to a fixed receiving slot.
+export const FRAME_IMPLICIT_RESULT = 1 << 3;
+// The activation is a protected call's target, on a callee register or detached.
+export const FRAME_PROTECTED = 1 << 4;
+// Kinds that put the interrupted MULTRES back (C++ FRAME_SPECIAL_RETURN).
+export const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
+/** The tag word of a detached frame's slot (C++ frameDetachedSlotValue). */
+export function frameDetachedWord(flags: number, resumeIndex: number): number {
+	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | ValueTag.Closure) >>> 0;
+}
+/** The FRAME_* kind of the frame whose real slot has this tag word (C++ frameLinkFlags). */
+export function frameLinkFlags(tagWord: number): number {
+	const type = tagWord & FRAME_TYPE_MASK;
+	return type === FRAME_TYPE_DETACHED ? (tagWord >>> FRAME_LINK_SLOT_SHIFT) & 0xff : type === FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0;
+}
 
 export class CallFrame {
 	public next: CallFrame | null = null;
@@ -112,10 +136,9 @@ export class CallFrame {
 	public get executionDomain(): ExecutionDomainId { return closureDomain(this.controlMemory, this.closureAddress); }
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(completion: boolean, base: number, capacity: number): void {
+	public initializeControl(base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		writeLE32(ram, offset + FrameField.Flags, completion ? FRAME_COMPLETION : 0);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
@@ -136,8 +159,12 @@ export class CallFrame {
 		slots.setEncoded(below, slots.getTag(below), address);
 		if (distance !== 0) slots.setEncoded(below - distance, slots.getTag(below - distance), address);
 	}
+	/** The tag word of the frame's real slot: below a variadic window's supplied arguments. */
+	public get linkWord(): number { return this.registers.getTag(-1 - this.varargDistance); }
 	/** The caller's resume position, from this frame's link. */
-	public get callerResumeIndex(): number { return this.registers.getTag(-1 - this.varargDistance) >>> FRAME_LINK_INDEX_SHIFT; }
+	public get callerResumeIndex(): number { return this.linkWord >>> FRAME_LINK_INDEX_SHIFT; }
+	public get controlFlags(): number { return frameLinkFlags(this.linkWord); }
+	public get isDetached(): boolean { return (this.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED; }
 	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
 	public get closure(): number { return this.closureAddress; }
 	public get captureCount(): number { return captureCount(this.controlMemory, this.closureAddress); }
@@ -148,19 +175,11 @@ export class CallFrame {
 	// the prototype). The frame's code is bound: an executing VARARG belongs to it.
 	public get varargBase(): number { return this.stackBase - this.varargDistance + this.code!.numParams; }
 	public get varargCount(): number { return Math.max(this.varargDistance - 1 - this.code!.numParams, 0); }
-	/** The receiver of an activation that no CALL word entered (C++ CallFrame::setReceiver). */
-	public setReceiver(returnBase: number, returnCount: number): void {
-		const memory = this.controlMemory, offset = this.controlOffset;
-		memory.writeRamRecordWord(offset + FrameField.ReturnBase, returnBase);
-		memory.writeRamRecordWord(offset + FrameField.ReturnCount, returnCount & ~CALL_RESULT_IMPLICIT);
-		if ((returnCount & CALL_RESULT_IMPLICIT) !== 0)
-			memory.writeRamRecordWord(offset + FrameField.Flags, memory.readRamRecordWord(offset + FrameField.Flags) | FRAME_IMPLICIT_RESULT);
-	}
-	public get returnBase(): number { return this.readWindow(FrameField.ReturnBase); }
+	/** The receiver of a detached activation (C++ CallFrame::receiver). */
+	public get returnBase(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_RECEIVER_BASE); }
 	public get returnCount(): number {
-		const count = this.readWindow(FrameField.ReturnCount);
-		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
-		return (flags & FRAME_IMPLICIT_RESULT) !== 0 ? count | CALL_RESULT_IMPLICIT : count;
+		const count = this.registers.getPayload(-1 - this.varargDistance - FRAME_SLOT_RECEIVER_WORD);
+		return (this.controlFlags & FRAME_IMPLICIT_RESULT) !== 0 ? count | CALL_RESULT_IMPLICIT : count;
 	}
 	// top is LuaJIT's MULTRES (ThreadField.Multres), nothing else (C++ CallFrame::setTop):
 	// the end of the open values produced by the last open producer (CALL or
@@ -177,39 +196,33 @@ export class CallFrame {
 	}
 	public get top(): number { return this.thread.multres; }
 	public set top(word: number) { this.thread.multres = word; }
-	public get entryMultres(): number { return this.readWindow(FrameField.EntryMultres); }
-	public set entryMultres(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.EntryMultres, word); }
+	/** The MULTRES a detached activation interrupted. */
+	public get entryMultres(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_ENTRY_MULTRES); }
 	// The running frame's position (C++ CallFrame::pc): the thread's word. A suspended frame's
 	// position is CPU.framePc.
 	public get pc(): number { return this.thread.pc; }
 	public set pc(word: number) { this.thread.pc = word; }
 	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
+	/** The record of a protected target, or -1 (C++ CallFrame::protectedIndex). */
 	public get protectedContinuationIndex(): number {
-		const memory = this.controlMemory, offset = this.controlOffset;
-		return (memory.readRamRecordWord(offset + FrameField.Flags) & FRAME_PROTECTED) !== 0 ? memory.readRamRecordWord(offset + FrameField.Protected) : -1;
+		const link = this.linkWord, type = link & FRAME_TYPE_MASK, slot = -1 - this.varargDistance;
+		if (type === FRAME_TYPE_PROTECTED) return this.registers.getPayload(slot - FRAME_SLOT_PROTECTED_INDEX);
+		return type === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_PROTECTED) !== 0 ? this.registers.getPayload(slot - FRAME_SLOT_RECEIVER_BASE) : -1;
 	}
 	public enterProtected(continuation: number): void {
-		const memory = this.controlMemory, offset = this.controlOffset;
-		memory.writeRamRecordWord(offset + FrameField.Protected, continuation);
-		this.entryMultres = this.thread.multres;
-		memory.writeRamRecordWord(offset + FrameField.Flags, memory.readRamRecordWord(offset + FrameField.Flags) | FRAME_PROTECTED);
+		const slots = this.thread.stackRegisters, slot = this.stackBase - 1 - this.varargDistance, link = slots.getTag(slot);
+		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
+		slots.setInteger(slot - (detached ? FRAME_SLOT_RECEIVER_BASE : FRAME_SLOT_PROTECTED_INDEX), continuation);
+		slots.setEncoded(slot, (detached ? link | (FRAME_PROTECTED << FRAME_LINK_SLOT_SHIFT) : link | FRAME_TYPE_PROTECTED) >>> 0, slots.getPayload(slot));
 	}
-	public get returnToCompletionLatch(): boolean {
-		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_COMPLETION) !== 0;
+	public get returnToCompletionLatch(): boolean { return (this.controlFlags & FRAME_COMPLETION) !== 0; }
+	/** A detached activation of a kind that puts the interrupted MULTRES back (C++ CPU::restoreEntryMultres). */
+	public get restoresEntryMultres(): boolean {
+		const link = this.linkWord;
+		return (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED && (frameLinkFlags(link) & FRAME_SPECIAL_RETURN) !== 0;
 	}
-	public get hasSpecialReturn(): boolean {
-		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_SPECIAL_RETURN) !== 0;
-	}
-	public get isExceptionFrame(): boolean {
-		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_EXCEPTION) !== 0;
-	}
-	public get isNonMaskableExceptionFrame(): boolean {
-		return (this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags) & FRAME_NMI) !== 0;
-	}
-	public enterException(nmi: boolean): void {
-		const memory = this.controlMemory, address = this.controlOffset + FrameField.Flags;
-		memory.writeRamRecordWord(address, memory.readRamRecordWord(address) | (FRAME_EXCEPTION | (nmi ? FRAME_NMI : 0)));
-	}
+	public get isExceptionFrame(): boolean { return (this.controlFlags & FRAME_EXCEPTION) !== 0; }
+	public get isNonMaskableExceptionFrame(): boolean { return (this.controlFlags & FRAME_NMI) !== 0; }
 }
 
 export const enum ProtectedField { Flags = 0, Caller = 4, Base = 8, Wanted = 12, ValueWord = 16 }

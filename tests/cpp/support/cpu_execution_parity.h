@@ -197,15 +197,20 @@ private:
 			// bases and reservation capacities only locate each owner's storage.
 			// The running frame's position is the thread's Pc; a suspended frame
 			// resumes at the link of the activation above it.
-			if (a.readRamRecordWord(af + u32(FrameField::Protected)) != b.readRamRecordWord(bf + u32(FrameField::Protected))) return false;
 			if (i != 0u && x.frameResumeIndex(a, i) != y.frameResumeIndex(b, i)) return false;
-			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_IMPLICIT_RESULT;
-			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
-			// A frame entered by a CALL has no stored receiver: it is the caller's
-			// CALL word, which the Pc comparison covers (CPU::callReceiver).
-			if (a.readRamRecordWord(af + u32(FrameField::Flags)) & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION))
-				for (const auto field : {FrameField::ReturnBase, FrameField::ReturnCount})
-					if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
+			// How the activation was entered is its link's kind. A frame entered
+			// by a CALL has no stored receiver: it is the caller's CALL word,
+			// which the Pc comparison covers (CPU::callReceiver). A detached
+			// frame keeps its receiver, or a protected target its record index,
+			// in the slots below its link.
+			const Value* al = x.frameLinkSlot(a, i); const Value* bl = y.frameLinkSlot(b, i);
+			const u32 flags = frameLinkFlags(*al);
+			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
+			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
+				&& al[-FrameControlSlot::ProtectedIndex] != bl[-FrameControlSlot::ProtectedIndex]) return false;
+			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
+				&& (al[-FrameControlSlot::ReceiverBase] != bl[-FrameControlSlot::ReceiverBase]
+					|| ((flags & FRAME_PROTECTED) == 0u && al[-FrameControlSlot::ReceiverWord] != bl[-FrameControlSlot::ReceiverWord]))) return false;
 			const u32 ac = x.frameClosure(a, i), bc = y.frameClosure(b, i);
 			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)
 				|| ClosureRecord::domain(a, ac) != ClosureRecord::domain(b, bc)) return false;

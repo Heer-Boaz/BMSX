@@ -214,7 +214,13 @@ inline void CallFrame::setClosure(u32 closure) {
 	if (distance != 0u) thread->stack.set(below, frameVarargSlotValue(closure, distance));
 	thread->stack.set(below - distance, frameSlotWithClosure(thread->stack.get(below - distance), closure));
 }
-inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
+inline void CallFrame::enterProtected(u32 continuation) {
+	const size_t slot = static_cast<size_t>(stackBase()) - 1u - varargDistance();
+	const Value link = thread->stack.get(slot);
+	thread->stack.set(slot - static_cast<size_t>((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
+		? FrameControlSlot::ReceiverBase : FrameControlSlot::ProtectedIndex), valueInteger(static_cast<i32>(continuation)));
+	thread->stack.set(slot, frameProtectedLink(link));
+}
 
 // Inline with the call path (CPU::pushFrame); the record is written
 // straight into its bound RAM words.

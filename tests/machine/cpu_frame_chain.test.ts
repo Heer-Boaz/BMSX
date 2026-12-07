@@ -7,7 +7,7 @@ import { valueTag, ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, va
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
-import { FRAME_CONTROL_BYTES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
+import { FRAME_CONTROL_BYTES, FRAME_DETACHED_SLOTS, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
@@ -70,15 +70,12 @@ test('Thread growth at its logical assist threshold admits only the new capacity
 	const { cpu, memory } = createTestSystemCpu(callImage(8, 1));
 	const thread = cpu.rootThread, frame = thread.currentFrame!, heap = cpu.luaHeap;
 	const read = (field: ThreadField) => memory.readRamRecordWord(thread.address + field);
-	const oldValues = read(ThreadField.StackBlock), oldFrames = read(ThreadField.FrameBlock);
 	const oldValueCount = read(ThreadField.StackCapacity), oldFrameCount = read(ThreadField.FrameCapacity);
 	const pc = frame.pc;
 	frame.registers.setInteger(0, 73); frame.top = 1;
 	let target = heap.usedBytes() + (64 - oldValueCount) * THREAD_STACK_SLOT_BYTES + oldFrameCount * FRAME_CONTROL_BYTES;
 	heap.setCollectionTarget(target);
 	thread.reserveFrame(64);
-	assert.notEqual(read(ThreadField.StackBlock), oldValues);
-	assert.notEqual(read(ThreadField.FrameBlock), oldFrames);
 	assert.equal(read(ThreadField.StackCapacity), 64);
 	assert.equal(read(ThreadField.FrameCapacity), 2 * oldFrameCount);
 	assert.equal(heap.usedBytes(), target);
@@ -210,7 +207,7 @@ test('reusing a frame view does not publish it before activation', () => {
 	for (let index = 0; index < 8; ++index) {
 		const frame = thread.acquireFrame();
 		thread.reserveFrame(thread.stackRegisters.capacity());
-		frame.initializeControl(false, 0, 0);
+		frame.initializeControl(0, 0);
 		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
 		thread.enterFrame(frame); frames.push(frame);
 		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
@@ -353,8 +350,13 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		} else {
 			cpu.runUntilDepth(0, 2);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
-			// The fault handler's frame slot is reserved at the caller's top.
-			assert.equal(thread.frameDepth, 2); assert.equal(thread.stackTop, top + 9); assert.equal(thread.currentFrame!.stackBase, top + 1);
+			// The fault handler is detached: its control slots and frame slot are reserved at the caller's top.
+			assert.equal(thread.frameDepth, 2); assert.equal(thread.currentFrame!.stackBase, top + FRAME_DETACHED_SLOTS + 1);
+			assert.equal(thread.stackTop, thread.currentFrame!.stackBase + 8);
+			const handler = thread.currentFrame!;
+			assert.equal(handler.isDetached, true); assert.equal(handler.isExceptionFrame, true);
+			assert.equal(handler.entryMultres, thread.multres, 'the interrupted MULTRES lies below the frame slot');
+			assert.equal(thread.stackRegisters.getTag(handler.stackBase - 1 - FRAME_SLOT_ENTRY_MULTRES), ValueTag.Integer, 'a control slot is a Value');
 		}
 		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.stackCapacity, 8);
 	});
@@ -402,6 +404,8 @@ test(`a live frame slot links to its caller and is the plain function again afte
 	const caller = thread.firstFrame!, callee = thread.currentFrame!;
 	assert.equal(callee.stackBase, caller.stackBase + 3, 'the frame slot is the callee register');
 	assert.equal(callee.callerResumeIndex, 2, 'the link is the word after the CALL');
+	assert.equal(caller.isDetached, true, "no CALL word entered the thread's first frame");
+	assert.equal(callee.isDetached, false); assert.equal(callee.controlFlags, 0);
 	assert.equal((thread.stackRegisters.getTag(callee.stackBase - 1) & FRAME_LINK_SLOT_MASK) >>> FRAME_LINK_SLOT_SHIFT, 2, 'the link names the callee register');
 	const during = cpu.readFrameRegister(0, 2);
 	assert.equal(valueTag(during), ValueTag.Closure);

@@ -1,3 +1,4 @@
+import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
@@ -54,8 +55,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		writeAD(text, 5, Bc.MOV, 2, 0);
 		writeAD(text, 6, Bc.RET, 0, 3);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			// With its frame slot the root window fills the allocation exactly.
-			{ firstWord: 0, wordCount: 5, maxStack: 127 },
+			// With its control slots and frame slot the root window fills the allocation exactly.
+			{ firstWord: 0, wordCount: 5, maxStack: 127 - FRAME_DETACHED_SLOTS },
 			{ firstWord: 5, wordCount: 2, numParams: 2, maxStack: 8 },
 		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);

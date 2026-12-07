@@ -850,3 +850,64 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 `test:studio` (actor_live_play, actor_render_frames), `test:table-iteration`,
 `test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
 `test:hot-resume`; `tsc -p machine/ts`, `-p ide`, tests typecheck.
+
+## Progress: stage B3 step 2c, detached and protected frames; the record keeps two words (2026-12-07, C++ + TS)
+
+`FrameField` is `StackBase` and `StackCapacity` (`FRAME_CONTROL_BYTES`
+8). `Flags`, `ReturnBase`, `ReturnCount`, `EntryMultres` and `Protected`
+are gone.
+
+LuaJIT read for this: `lj_frame.h` (frame types, the continuation frame
+`[cont|PC] [func|delta]`, `frame_contpc`), `lj_meta.c` `mmcall` (how the
+extra slot is laid at the caller's top) and `vm_arm.dasc`
+`->cont_dispatch`, `->cont_ra`, `->cont_condt`, `->vm_return` (the
+continuation reads its destination from the caller's instruction; BC_RET
+leaves the inline path on `PC & FRAME_TYPE`).
+
+- **Detached** (`FRAME_TYPE_DETACHED`): every frame no CALL word entered
+  (a thread's first frame, host and exception entries, implicit
+  invocations). It reserves three Integer slots below its frame slot at
+  the old top: receiver base, receiver word, entry MULTRES. Its kind
+  (`FRAME_COMPLETION`, `FRAME_EXCEPTION`, `FRAME_NMI`,
+  `FRAME_IMPLICIT_RESULT`, `FRAME_PROTECTED`) is in the link's register
+  field. Departure from LuaJIT's single `[cont|PC]` slot: a BMSX
+  receiver is a placement (base and word), not a code address, and a
+  slot holds one 32-bit payload.
+- **Protected** (`FRAME_TYPE_PROTECTED`): a pcall target on a callee
+  register. The dead register below its frame slot keeps the protected
+  record index as an Integer. A detached protected target keeps it in
+  its receiver-base slot.
+- The hot return reads the link once and leaves on its type bits. The
+  "is there a caller" test is gone from `executeReturn` and from the
+  native return helper, and the emitted return gate lost its load and
+  test of the flags word.
+
+Departures from the stage B3 design text above, with reasons:
+
+- The protected record did not gain a target base or an entry MULTRES,
+  and there is no search. A record can outlive the frame it was entered
+  for (close records during an unwind), so a search by base could match
+  a stale record; the index in a slot is exact and one load.
+- A protected target on a callee register saves no MULTRES. A CALL is
+  never between an open producer and its consumer; only detached
+  activations can be (closing JMP, exception entry).
+- No "distance to previous base" or absolute resume PC slot: the limit
+  on function length made the resume index always fit. Step 3 decides
+  how a detached frame finds its caller's base.
+
+Visible to raw bytecode only: after `CALL A` of pcall with no results,
+register A (or the register below the target) holds an Integer.
+
+Fixed on the way: `setFramePc` rebuilt a link from the register and
+index only and dropped the type and kind (Hot Resume relocation lost an
+exception frame's kind). It now keeps every bit below the index
+(`frameSlotWithResume`).
+
+Open for the performance pass: the emitted return gate still tests the
+caller node for null before the link type; the type test alone decides.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (actor_live_play, actor_render_frames,
+actor_workspace_controls), `test:table-iteration`, `test:coroutines`,
+`test:cartridge-conformance`, `test:runtime-replay`, `test:hot-resume`;
+`tsc -p machine/ts`, `-p ide`, tests typecheck.

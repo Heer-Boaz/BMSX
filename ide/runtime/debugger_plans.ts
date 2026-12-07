@@ -1,5 +1,5 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { FrameField, FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
+import { FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
 import type {
 	ExecutionDomainId,
 	ExecutionDomainMask,
@@ -48,7 +48,7 @@ class RuntimeDebuggerCompletionBatchRecord implements RuntimeDebuggerCompletionB
 
 	public isPending(): boolean {
 		return this.cpu.readThreadFrameDepth(this.thread) > this.firstFrameIndex
-			&& (this.cpu.readThreadFrameWord(this.thread, this.firstFrameIndex, FrameField.Flags) & FRAME_COMPLETION) !== 0;
+			&& (this.cpu.readThreadFrameFlags(this.thread, this.firstFrameIndex) & FRAME_COMPLETION) !== 0;
 	}
 
 	public containsFrame(thread: number, frameIndex: number): boolean {
