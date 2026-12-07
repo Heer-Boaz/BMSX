@@ -45,24 +45,29 @@ local draw<const> = function(batch,m)
 		art.draw(batch,0x1b47,0,80+dx,64,256,256)
 		art.draw(batch,0x1b48,0,112+dx,112,256,256)
 		art.draw(batch,0x1b49,0,160+dx,160,256,256)
-	elseif result and f.age>=83 and f.age<=348 then
-		for port=0,1 do
-			local p<const> = m.cup.pads[port]
-			if p.side<0 then goto next_pad end
-			local x<const>,y<const> = 321+port*16-f.scroll//64,64+port*64
-			art.draw(batch,0x1900+p.portrait,port==0 and 0 or 0x166-0x10f,x+16,y,256,256)
-			if f.age>=87 then
-				art.draw(batch,0x1a0e,0,x+64,y,256,256)
-				art.draw(batch,0x1a10+math.min(9,p.goals),0,x+112,y,256,256)
-				art.draw(batch,0x1a10+math.min(9,p.fouls),0,x+112,y+16,256,256)
+	elseif result then
+		for i=1,#f.panels do
+			local t<const> = f.age-10*(i-1)
+			if t>=83 and t<=348 then
+				local panel<const> = f.panels[i]
+				local p<const> = panel.pad
+				local x<const>,y<const> = 321-panel.scroll//64,64*i
+				-- 20026 tests the row (bits 4/5 of 1dc80), not the
+				-- controller number. 1d3ba reverses the three PF cells.
+				local mirror<const> = i==2
+				art.draw(batch,0x1900+p.portrait,p.port==0 and 0 or 0x166-0x10f,x+(mirror and 64 or 16),y,256,256,mirror)
+				if panel.x>=0x1000 then -- 1fd98: thresholds in the task's 10.6 scroll
+					art.draw(batch,0x1a0e,0,x+64,y,256,256)
+					art.draw(batch,0x1a10+math.min(9,p.goals),0,x+112,y,256,256)
+					art.draw(batch,0x1a10+math.min(9,p.fouls),0,x+112,y+16,256,256)
+				end
+				if panel.x>=0x2400 then
+					art.draw(batch,0x1a0f,0,x+144,y,256,256)
+					if p.total>=10 then art.draw(batch,0x1a20+p.total//10,0,x+224,y,256,256) end
+					art.draw(batch,0x1a20+p.total%10,0,x+240,y,256,256)
+				end
+				art.draw(batch,0x11+p.port,0,384-panel.x//64,y+32,256,256)
 			end
-			if f.age>=93 then
-				art.draw(batch,0x1a0f,0,x+144,y,256,256)
-				if p.total>=10 then art.draw(batch,0x1a20+p.total//10,0,x+224,y,256,256) end
-				art.draw(batch,0x1a20+p.total%10,0,x+240,y,256,256)
-			end
-			art.draw(batch,0x11+port,0,384+port*16-f.panel_x//64,y+32,256,256)
-			::next_pad::
 		end
 	end
 end

@@ -68,12 +68,16 @@ def score_shapes(rom,staff_shapes):
         w,tiles,_=caption_line(rom,p)
         yield ident,0x105,w,3,tiles
 
-    # The card uses expression 3; only these faces need sprite-cache cells.
-    # In-match expressions 0..2 are always in the HUD page below.
+    # 1ffba..1ffd6: the opponent's defeated member uses strip 5; a
+    # winner uses strip 3. FF is a jump, not the pose in that column.
+    poses=set()
     for member in range(8):
-        for pose in sorted(set(rom[0x1df9a+64*member:0x1df9e+64*member])):
-            p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
-            yield 0x1900+pose,0x10f,*tile_rectangle(rom,p)
+        for expression in (3,5):
+            p=0x1df7e+64*member+8*expression
+            poses.update(rom[p+4+i] for i in range(4) if rom[p+i]!=255)
+    for pose in sorted(poses):
+        p,=struct.unpack_from('>I',rom,0x1dcbe+4*pose)
+        yield 0x1900+pose,0x10f,*tile_rectangle(rom,p)
     for ident,p,bank in finish_rects(rom):
         yield ident,bank,*tile_rectangle(rom,p)
     # 1ff26/1ff46 use 1da42. TOTAL uses its separate double-height font.

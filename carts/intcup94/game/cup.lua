@@ -1,11 +1,13 @@
+local apu<const> = require('cartlib/apu')
+local music<const> = require('game/music')
 local rolls<const> = require('game/random')
 local random<const> = rolls.advance
 local sound<const> = require('game/sound')
 local world<const>: *u8 = require('cartlib/rom_dir').resource('ic_cup').addr
 
-local pad<const> = require('game/controls').pad
+local controls<const> = require('game/controls')
 local new<const> = function(country,member,port)
-	local pads<const> = {[0]=pad(0),pad(1)}
+	local pads<const> = {[0]=controls.pad(0),controls.pad(1)}
 	pads[port].side=port;pads[port].member=member
 	return {country=country,side=port,pads=pads,excluded={[country]=true}}
 end
@@ -33,6 +35,12 @@ end
 -- 20536 takes ONE random word; it walks the cabinet's country list, it
 -- does not shuffle sixteen countries or manufacture a fixed bracket.
 local enter<const> = function(m,f)
+	-- 20118..20132: only now release eliminated members; their result
+	-- panels consumed the saved personal statistics and portrait first.
+	for port=0,1 do
+		local p<const> = m.cup.pads[port]
+		if p.side>=0 and not p.actor then controls.leave(m,p) end
+	end
 	m.cup.excluded[m.teams[1-m.cup.side].id]=true
 	f.age=0;f.deck={};f.cursor=0;f.marker=0;f.scroll_x=0x1720000;f.velocity=0x100000;f.stage=0
 end
@@ -77,9 +85,13 @@ local advance<const> = function(m,f,pressed)
 	elseif f.stage==4 then
 		f.hold=f.hold-1
 		if f.hold==60 then sound.play(0x2a) end -- 2031a
-		if f.hold==0 then f.next_team=f.deck[f.cursor];f.stage=5;f.hold=81 end
+		if f.hold==0 then
+			f.next_team=f.deck[f.cursor];f.stage=5;f.hold=81
+			music.band.fade(apu.sample_sequence()) -- 2036c: the wheel has settled
+		end
 	else
 		f.hold=f.hold-1
+		if f.hold==18 then music.band.stop();sound.use_slots(0,11) end -- 203b8, before the next field
 		if f.hold==0 then return true end -- 203e8 -> 3dd4
 	end
 	return false

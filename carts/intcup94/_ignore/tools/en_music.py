@@ -29,7 +29,9 @@ PREFIX = 768  # one 49.76 Hz presentation plus the command submission window
 # retains its four crowd strips. The source program selects the track by cue.
 SCORES = ((0x53, 'selection', 14), (0x65, 'foul', 10), (0x66, 'exit', 10),
           (0x54, 'goal', 8), (0x79, 'goal2', 8), (0x7d, 'goal_call', 2),
-          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2), (0x7a, 'penalty', 10))
+          (0x7e, 'even_goal', 2), (0x7f, 'super_goal', 2), (0x7a, 'penalty', 10),
+          (0x55, 'round_clear', 14))
+MASTER_FADES = {0x53:0x97, 0x55:0x98, 0x7a:0x9d}
 
 
 def arrangement(en, seq):
@@ -107,8 +109,8 @@ def pack_music(program, regions, out, machine, env):
             kind, seq, volume = program[p:p+3]
             assert kind == 0
             fade = b''
-            if cue in (0x53,0x7a):
-                release=0x97 if cue==0x53 else 0x9d
+            if cue in MASTER_FADES:
+                release=MASTER_FADES[cue]
                 p, = struct.unpack_from('>I', program, 0x7f948+4*release)
                 assert program[p:p+5] == bytes((3,7,7,0x89,seq))
                 fade = program[p+5:p+9]

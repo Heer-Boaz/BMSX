@@ -1,32 +1,44 @@
-local score<const> = require('game/score')
+local apu<const> = require('cartlib/apu')
+local sound<const> = require('game/sound')
+local music<const> = require('game/music')
+local portrait<const> = require('game/score').portrait
 
--- Round one's 1f932 task group. The player artwork (1fcd0) moves in
--- 16.16, the controller's results strip (1fdda) in 10.6. Its PF scroll
--- uses the sample from two publications ago; the 1P sprite does not.
-local begin<const> = function(f)
-	f.player_x=0x1410000;f.player_speed=0x100000
-	f.panel_x=-64;f.panel_speed=0x400;f.panel_last=0;f.scroll=0
+-- 1fc3c tests the selected member, not the live field controller. A
+-- knocked-out port still has its own SCORE / FOUL / TOTAL task here.
+local begin<const> = function(f,m)
+	f.player_x=0x1410000;f.player_speed=0x100000;f.panels={}
+	for port=0,1 do
+		local pad<const> = m.cup.pads[port]
+		if pad.side>=0 then
+			local row<const> = #f.panels
+			local lost<const> = pad.side~=m.cup.side and m.score.goals[pad.side]<=m.score.goals[m.cup.side]
+			f.panels[row+1]={pad=pad,expression=lost and 5 or 3,x=-64-(row<<10),speed=0x400,last=0,scroll=0}
+		end
+	end
 end
-local advance<const> = function(f,m)
+
+local advance<const> = function(f)
 	local age<const> = f.age
+	if age==76 then -- 1f9c8: one start for both the card and the following scene
+		sound.use_slots(music.round_clear.voices,15);music.band.start(music.round_clear,apu.sample_sequence())
+	end
 	if age>=84 and age<=114 then
 		f.player_x=f.player_x-f.player_speed;f.player_speed=f.player_speed-0x6000
 	end
-	if age>=83 and age<=115 or age>=316 and age<=348 then
-		f.scroll=f.panel_last;f.panel_last=f.panel_x
-		if age<=113 or age>=316 and age<=346 then
-			f.panel_x=f.panel_x+f.panel_speed
-			f.panel_speed=f.panel_speed+(age<=113 and -24 or 24)
-		end
-	end
-	if age>=82 and age<326 then
-		for port=0,1 do
-			local p<const> = m.cup.pads[port]
-			if p.side>=0 then
-				if age==82 then p.face=3;p.face_step=0;p.face_wait=1
-				else score.portrait(p,3) end
+	for i=1,#f.panels do
+		local panel<const> = f.panels[i]
+		local t<const> = age-10*(i-1) -- 1fc6c delays the next task launch by ten vblanks
+		if t>=83 and t<=115 or t>=316 and t<=348 then
+			panel.scroll=panel.last;panel.last=panel.x
+			if t<=113 or t>=316 and t<=346 then
+				panel.x=panel.x+panel.speed;panel.speed=panel.speed+(t<=113 and -24 or 24)
 			end
 		end
+		if t==82 then
+			local p<const> = panel.pad
+			p.face=panel.expression;p.face_step=0;p.face_wait=1
+		elseif t>=83 and t<326 then portrait(panel.pad,panel.expression) end
 	end
+	return age==349+10*(#f.panels-1) -- 1fc92 waits for every panel to finish
 end
 return {begin=begin,advance=advance}

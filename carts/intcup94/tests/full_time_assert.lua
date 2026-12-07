@@ -113,7 +113,7 @@ return {kind='unit',tests={
 			if t==0x296e then assert(f.scene==finish.qualified) end
 			if t>=0x29c2 and t<=0x29e0 then fg=(fg~t)*16777619;fg=(fg~f.player_x)*16777619 end
 			if t>=0x29c1 and t<=0x29df then
-				panel=(panel~t)*16777619;panel=(panel~(f.panel_x&65535))*16777619;panel=(panel~f.panel_speed)*16777619
+				panel=(panel~t)*16777619;panel=(panel~(f.panels[1].x&65535))*16777619;panel=(panel~f.panels[1].speed)*16777619
 			end
 			if t==0x29c1 then assert(m.cup.pads[0].portrait==0x40) end
 			if t==0x29c3 then assert(m.cup.pads[0].portrait==0x48) end

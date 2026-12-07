@@ -1,3 +1,5 @@
+local apu<const> = require('cartlib/apu')
+local music<const> = require('game/music')
 local stands<const> = require('game/stands')
 local sound<const> = require('game/sound')
 local flags<const> = require('game/score').flags
@@ -38,7 +40,7 @@ local advance<const> = function(m,pressed)
 			if can_pay and edge&128~=0 and f.paid&(1<<port)==0 and m.credits~=0 then
 				m.credits=m.credits-1;f.paid=f.paid|(1<<port);s.fraction=255
 			end
-			if f.scene~=choice or f.paid&(1<<port)~=0 then keys=keys|edge end
+			if (f.scene~=choice or f.paid&(1<<port)~=0) and (f.scene~=credits_roll or p.actor) then keys=keys|edge end
 		end
 	end
 	if f.scene<=accepted or f.scene==qualified and age<65 or f.scene==penalties or f.scene==choice then flags(s) end
@@ -48,12 +50,8 @@ local advance<const> = function(m,pressed)
 			m.result={scene=offer,age=0,portrait=-1,watch=200066,watch_on=false,sign=false,choice=0,paid=0}
 		elseif decision~=0 then
 			local side<const> = 2-decision
-			for port=0,1 do
-				local p<const> = m.cup.pads[port]
-				if p.side>=0 and p.side~=side then controls.leave(m,p) end
-			end
 			m.cup.side=side;m.cup.country=m.teams[side].id;m.cup.excluded[m.cup.country]=true
-			f.scene=qualified;f.age=0;card.begin(f)
+			f.scene=qualified;f.age=0;card.begin(f,m)
 		end
 	elseif f.scene==time_up then
 		-- 3c98: three vblanks; 3f9e drains the sound-stop list; 3cb0
@@ -63,7 +61,7 @@ local advance<const> = function(m,pressed)
 		if age>=8 and age<129 then s.caption=6;s.slide=slide(age-8) end
 		if age==131 then
 			s.caption=0;f.age=0
-			if not f.versus and s.goals[m.cup.side]>s.goals[1-m.cup.side] then f.scene=qualified;card.begin(f)
+			if not f.versus and s.goals[m.cup.side]>s.goals[1-m.cup.side] then f.scene=qualified;card.begin(f,m)
 			else f.scene=offer end
 		end
 	elseif f.scene==offer then
@@ -133,8 +131,7 @@ local advance<const> = function(m,pressed)
 	elseif f.scene==qualified then
 		-- 1f932 transfers a win to the score/opponent-selection task.
 		-- Its following opponent is not the first-round French team.
-		card.advance(f,m)
-		if age==349 then
+		if card.advance(f) then
 			if m.round==7 then f.scene=champion;f.age=0
 			else f.scene=opponent_select;cup.enter(m,f) end
 		end
@@ -144,7 +141,9 @@ local advance<const> = function(m,pressed)
 		-- 20092: no eighth opponent. 128 ticks to command 0f, 120
 		-- before the fade and a final 90 before the staff-roll controller.
 		if age==128 then sound.play(0x49) end -- 200b8
+		if age==248 then music.band.fade(apu.sample_sequence()) end -- 200de, after the voice
 		if age==338 then
+			music.band.stop();sound.use_slots(0,11) -- 200f6, before control passes to 25c90
 			f.scene=credits_roll;f.age=0
 			staff.begin(m,f)
 		end

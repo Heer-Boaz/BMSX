@@ -18,6 +18,24 @@ end
 
 -- Seven real field entries in one fixture; reserve six post-win midfield windows.
 return {kind='unit',phase_cycles={six_arcade_routers_build_seven_different_fields=406425600},tests={
+	one_or_two_paid_members_publish_their_own_card=function()
+		for n=1,2 do
+			local c<const> = cup.new(0x0b,7,1)
+			if n==2 then c.pads[0].side=1;c.pads[0].member=0 end -- co-op on the away side
+			local m<const> = field_entry(c,0x13,2,6,0)
+			c.pads[1].total=13;c.pads[1].goals=1
+			full_time(m,0,1)
+			for i=1,131 do match.advance(m,0) end
+			local f<const> = m.result
+			assert(f.scene==finish.qualified and #f.panels==n)
+			local last<const> = f.panels[n].pad
+			assert(last==c.pads[1] and last.total==13 and last.goals==1)
+			for i=1,348+10*(n-1) do match.advance(m,0) end
+			assert(f.scene==finish.qualified)
+			match.advance(m,0)
+			assert(f.scene==finish.opponent_select and last.side==1 and last.total==13)
+		end
+	end,
 	six_arcade_routers_build_seven_different_fields=function()
 		local m=field_entry(cup.new(0x13,0,0),6,1,3,0)
 		m.credits=2;m.cup.pads[0].total=4
