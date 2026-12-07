@@ -13,27 +13,21 @@ void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const Nati
 	auto* c = m_compiler;
 	const auto bank = access.bank == NativeGlobalBank::System ? offsetof(NativeBlockRunState, systemGlobalValues)
 		: offsetof(NativeBlockRunState, globalValues);
-	const sljit_sw words = ValueSpan::wordsOffset(), tags = ValueSpan::tagsOffset();
-	const sljit_sw wordOffset = access.index * sizeof(u32), tagOffset = access.index;
+	// One 8-byte Value per global slot.
+	const sljit_sw slot = access.index * sljit_sw(sizeof(Value));
 	if (access.access == NativeAccess::Write) {
-		NativeBlockAbi::loadState(c, SLJIT_R3);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), bank);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), words);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), tags);
+		NativeBlockAbi::loadState(c, SLJIT_R2);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), bank);
+		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), ValueSpan::slotsOffset());
 		if (m_bindings.historyWriteWatches) {
 			sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R2, 0, NativeBlockAbi::ram, 0);
-			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, wordOffset);
-			emitRamRecordWriteWatch(SLJIT_R0, 0, SLJIT_R0, SLJIT_R1);
-			sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, SLJIT_R3, 0, NativeBlockAbi::ram, 0);
-			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, tagOffset);
+			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, slot);
 			emitRamRecordWriteWatch(SLJIT_R0, 0, SLJIT_R0, SLJIT_R1);
 		}
 		emitTag(access.slot, SLJIT_R1);
 		emitPayload(access.slot, SLJIT_R0);
-		if constexpr (std::endian::native == std::endian::big)
-			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), wordOffset, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R3), tagOffset, SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), slot + VALUE_LOW_WORD_BYTE_OFFSET, SLJIT_R0, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), slot + VALUE_HEADER_BYTE_OFFSET, SLJIT_R1, 0);
 		emitStoreBarrier(access.slot, access.barrier, StoreBarrierRecord::Global);
 		return;
 	}
@@ -42,19 +36,9 @@ void NativeLowering::lowerOperation(const NativeGlobalAccess& access, const Nati
 	const auto result = m_cache.writeRaw(access.slot, demand);
 	NativeBlockAbi::loadState(c, address);
 	sljit_emit_op1(c, SLJIT_MOV_P, address, 0, SLJIT_MEM1(address), bank);
-	// Both lane addresses start from the same bank. A resident result register
-	// can hold the words pointer until its final value is loaded.
-	const auto wordsBase = demand == NativeOperandDemand::None ? address
-		: demand == NativeOperandDemand::Tag ? result.tag : result.word;
-	sljit_emit_op1(c, SLJIT_MOV_P, wordsBase, 0, SLJIT_MEM1(address), words);
-	constexpr auto loadWord = std::endian::native == std::endian::big ? SLJIT_REV32 : SLJIT_MOV32;
-	sljit_emit_op1(c, loadWord, result.word, result.wordOffset, SLJIT_MEM1(wordsBase), wordOffset);
-	if (wordsBase == address) {
-		NativeBlockAbi::loadState(c, address);
-		sljit_emit_op1(c, SLJIT_MOV_P, address, 0, SLJIT_MEM1(address), bank);
-	}
-	sljit_emit_op1(c, SLJIT_MOV_P, address, 0, SLJIT_MEM1(address), tags);
-	sljit_emit_op1(c, SLJIT_MOV_U8, result.tag, result.tagOffset, SLJIT_MEM1(address), tagOffset);
+	sljit_emit_op1(c, SLJIT_MOV_P, address, 0, SLJIT_MEM1(address), ValueSpan::slotsOffset());
+	sljit_emit_op1(c, SLJIT_MOV32, result.word, result.wordOffset, SLJIT_MEM1(address), slot + VALUE_LOW_WORD_BYTE_OFFSET);
+	sljit_emit_op1(c, SLJIT_MOV_U8, result.tag, result.tagOffset, SLJIT_MEM1(address), slot + VALUE_TAG_BYTE_OFFSET);
 }
 void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInstruction& instruction) {
 	auto& invalid = *sideExit(instruction.slow);
@@ -68,19 +52,11 @@ void NativeLowering::lowerOperation(const NativePoolRead& read, const NativeInst
 	fault(sljit_emit_cmp(m_compiler, SLJIT_GREATER_EQUAL, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1),
 		offsetof(NativeBlockRunState, constants) + ConstValueSpan::sizeOffset()), invalid, m_cache.state());
 	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1),
-		offsetof(NativeBlockRunState, constants) + ConstValueSpan::wordsOffset());
-	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(SLJIT_R1, SLJIT_R2), 2);
-	if constexpr (std::endian::native == std::endian::big) {
-		NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
-		auto* hostPool = sljit_emit_cmp(m_compiler, SLJIT_EQUAL, SLJIT_MEM1(SLJIT_R1),
-			offsetof(NativeBlockRunState, constants) + ConstValueSpan::ramOffset(), SLJIT_IMM, 0);
-		sljit_emit_op1(m_compiler, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_set_label(hostPool, sljit_emit_label(m_compiler));
-	}
-	NativeBlockAbi::loadState(m_compiler, SLJIT_R1);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1),
-		offsetof(NativeBlockRunState, constants) + ConstValueSpan::tagsOffset());
-	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM2(SLJIT_R1, SLJIT_R2), 0);
+		offsetof(NativeBlockRunState, constants) + ConstValueSpan::slotsOffset());
+	sljit_emit_op2(m_compiler, SLJIT_SHL, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 3);
+	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), VALUE_LOW_WORD_BYTE_OFFSET);
+	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), VALUE_TAG_BYTE_OFFSET);
 	emitRawStore(read.result, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, read.result));
 }
 
@@ -116,11 +92,9 @@ void NativeLowering::emitLoopImports(const NativeLoopInputs& loop, NativeBlockEx
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_FLAGS);
 		sljit_emit_op2u(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_IMM, UPVALUE_OPEN);
 		fault(sljit_emit_jump(c, SLJIT_NOT_ZERO), replay, m_cache.state());
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_WORD);
-		if constexpr (std::endian::native == std::endian::big)
-			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R1, 0, SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_LOW_WORD_BYTE_OFFSET);
 		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureWords + home * sizeof(u32), SLJIT_R1, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_TAG_BYTE_OFFSET);
 		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::loopCaptureTags + home, SLJIT_R1, 0);
 	}
 	emitLoopFieldImports(loop, replay);
@@ -138,10 +112,8 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 		const u32 cell = access.closedCell & UPVALUE_ADDRESS_MASK;
 		const auto home = reinterpret_cast<sljit_sw>(m_bindings.ram + cell);
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_IMM, home);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_WORD);
-		if constexpr (std::endian::native == std::endian::big)
-			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE_TAG);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE + VALUE_LOW_WORD_BYTE_OFFSET);
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_VALUE + VALUE_TAG_BYTE_OFFSET);
 		emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
 		return;
 	}
@@ -157,32 +129,22 @@ void NativeLowering::lowerOperation(const NativeUpvalueAccess& access, const Nat
 		emitRamRecordWriteWatch(SLJIT_R3, 0, SLJIT_R0, SLJIT_R1);
 		emitStoreBarrier(access.slot, access.barrier, StoreBarrierRecord::ClosedUpvalue);
 		emitRawLoad(access.slot, SLJIT_R0, SLJIT_R1);
-		if constexpr (std::endian::native == std::endian::big)
-			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_WORD, SLJIT_R0, 0);
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG, SLJIT_R1, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_LOW_WORD_BYTE_OFFSET, SLJIT_R0, 0);
+		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_HEADER_BYTE_OFFSET, SLJIT_R1, 0);
 		return;
 	}
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_WORD);
-	if constexpr (std::endian::native == std::endian::big)
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE_TAG);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_LOW_WORD_BYTE_OFFSET);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_VALUE + VALUE_TAG_BYTE_OFFSET);
 	auto* ready = sljit_emit_jump(c, SLJIT_JUMP);
 	sljit_set_label(open, sljit_emit_label(c));
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_TAG_REF);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_WORD_REF);
-	if constexpr (std::endian::native == std::endian::big) {
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R1, 0, SLJIT_R1, 0);
-		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
-	}
-	// An open cell can observe the current Thread's cached Value slots.
-	m_cache.emitState(m_cache.state());
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R1);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), 0);
-	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), UPVALUE_REF);
 	if constexpr (std::endian::native == std::endian::big)
 		sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
+	// An open cell can observe the current Thread's cached Value slots.
+	m_cache.emitState(m_cache.state());
+	NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
+	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), VALUE_TAG_BYTE_OFFSET);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R0), VALUE_LOW_WORD_BYTE_OFFSET);
 	sljit_set_label(ready, sljit_emit_label(c));
 	emitRawStore(access.slot, SLJIT_R0, SLJIT_R1, m_uses.nextOperandDemand(m_instruction, access.slot));
 }
@@ -215,11 +177,13 @@ void NativeLowering::lowerOperation(const NativeClearSlots& clear, const NativeI
 		return;
 	}
 	m_cache.discardRange(first, first + count);
-	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, NativeBlockAbi::tags, 0, SLJIT_IMM, first);
+	// nil is the all-zero Value.
+	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, NativeBlockAbi::slots, 0, SLJIT_IMM, first * sljit_sw(sizeof(Value)));
 	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, count);
 	auto* loop = sljit_emit_label(m_compiler);
-	sljit_emit_op1(m_compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R0), 0, SLJIT_IMM, 0);
-	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R0), 0, SLJIT_IMM, 0);
+	sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R0), 4, SLJIT_IMM, 0);
+	sljit_emit_op2(m_compiler, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, sizeof(Value));
 	sljit_emit_op2(m_compiler, SLJIT_SUB32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_jump(m_compiler, SLJIT_NOT_ZERO), loop);
 }

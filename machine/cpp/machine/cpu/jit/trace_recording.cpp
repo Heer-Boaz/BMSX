@@ -380,8 +380,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 			}
 			if (!step.observation.index && (flags & UPVALUE_OPEN)) {
 				const u32 base = id ? trace.frames[id - 1].base : 0u;
-				const u32 root = frame.registers.wordAddress() - base * 4u;
-				const u32 slot = (m_memory.readRamRecordWord(cell + UPVALUE_WORD_REF) - root) / 4u;
+				const u32 root = frame.registers.slotAddress() - base * u32(sizeof(Value));
+				const u32 slot = (m_memory.readRamRecordWord(cell + UPVALUE_REF) - root) / u32(sizeof(Value));
 				if (slot <= INT16_MAX && slot < base + frame.registers.size())
 					step.observation.observeOpenSlot(static_cast<u16>(slot));
 			} else if (!step.observation.index && load && known) {

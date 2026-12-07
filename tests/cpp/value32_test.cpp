@@ -31,7 +31,7 @@ void storageAndFrames() {
 	require(slots.get(1) == valueFloatBits(0xffa12345), "resize does not materialize a Float");
 	Memory memory(MemoryInit{}, PSX_MACHINE_SPEC.ramBytes);
 	// An overlapping return moves its prefix before padding the destination.
-	ValueSpan window(memory, 0x400u, 0x800u, 6);
+	ValueSpan window(memory, 0x400u, 6);
 	for (int i = 0; i < 6; ++i) window.set(i, valueInteger(i + 1));
 	auto target = window.subspan(1, 4);
 	target.copyFrom(window, 0, 0, 2, 2);

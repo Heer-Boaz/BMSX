@@ -1,5 +1,6 @@
 #include "machine/cpu/value_slots.h"
 
+#include <cstring>
 #include <iostream>
 #include <stdexcept>
 
@@ -11,8 +12,11 @@ void checkKinds() {
 	for (const auto kind : {ValueTag::Nil, ValueTag::False, ValueTag::True, ValueTag::Integer, ValueTag::Float,
 		ValueTag::String, ValueTag::Table, ValueTag::Closure, ValueTag::BuiltinFunction, ValueTag::Thread}) {
 		for (uint32_t payload : {0u, 1u, 0x80000000u, 0x7fc00001u, 0xffffffffu}) {
-			*slots.tags() = static_cast<uint8_t>(kind);
-			*slots.words() = payload;
+			// Write the slot's two words as the JIT does, then read the Value.
+			auto* bytes = reinterpret_cast<u8*>(slots.slots());
+			const u32 header = static_cast<u8>(kind);
+			std::memcpy(bytes + VALUE_LOW_WORD_BYTE_OFFSET, &payload, sizeof(u32));
+			std::memcpy(bytes + VALUE_HEADER_BYTE_OFFSET, &header, sizeof(u32));
 			const Value v = slots.get(0);
 			if (valueTag(v) != kind || valuePayload(v) != payload || v != valueFromTag(kind, payload)
 				|| valueIsNumber(v) != (kind == ValueTag::Integer || kind == ValueTag::Float)
@@ -22,7 +26,7 @@ void checkKinds() {
 				|| valueIsString(v) != (kind == ValueTag::String) || valueIsTable(v) != (kind == ValueTag::Table)
 				|| valueIsClosure(v) != (kind == ValueTag::Closure) || valueIsThread(v) != (kind == ValueTag::Thread)
 				|| valueIsBuiltinFunction(v) != (kind == ValueTag::BuiltinFunction))
-				throw std::runtime_error("Classification must follow the tag plane, not the payload");
+				throw std::runtime_error("Classification must follow the tag word, not the payload");
 		}
 	}
 }

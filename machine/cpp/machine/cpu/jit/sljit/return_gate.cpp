@@ -14,7 +14,7 @@ constexpr auto returnContinuation = NativeBlockAbi::helperResultOffset;
 template<bool physical>
 void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	constexpr auto state = SLJIT_S2;
-	constexpr auto words = NativeBlockAbi::words, tags = NativeBlockAbi::tags;
+	constexpr auto slots = NativeBlockAbi::slots;
 	constexpr auto target = NativeBlockAbi::transitionExit;
 	constexpr auto window = offsetof(CallFrame, registers);
 	constexpr auto args = offsetof(NativeBlockExitSite, operands);
@@ -66,21 +66,26 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 
 	// BC_RET copies forward. A shared callee starts above the CALL slot;
 	// a detached callee starts above the receiving frame's entire window.
+	// One 8-byte Value per slot: two word moves at index * 8.
 	auto* copy = sljit_emit_label(c);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(words, SLJIT_R2), 2);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::wordsOffset());
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 2, SLJIT_R0, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM2(tags, SLJIT_R2), 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 0, SLJIT_R0, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::slotsOffset());
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(slots, SLJIT_R2), 3);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 3, SLJIT_R0, 0);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, slots, 0, SLJIT_IMM, 4);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM2(SLJIT_R0, SLJIT_R2), 3);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 4);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 3, SLJIT_R0, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), copyEnd), copy);
 	auto* placed = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd);
 	sljit_set_label(padOnly, sljit_emit_label(c));
-	sljit_emit_op1(c, SLJIT_MOV_P, tags, 0, SLJIT_MEM1(target), window + ValueSpan::tagsOffset());
+	// Missing results are nil: the all-zero Value.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::slotsOffset());
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R0, 0, SLJIT_R1, 0, SLJIT_IMM, 4);
 	auto* pad = sljit_emit_label(c);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(tags, SLJIT_R3), 0, SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R1, SLJIT_R3), 3, SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM2(SLJIT_R0, SLJIT_R3), 3, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_LESS | SLJIT_32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_SP), resultEnd), pad);
 	sljit_set_label(placed, sljit_emit_label(c));
@@ -173,7 +178,7 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), pending, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, code), SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, hotCallEntry), SLJIT_IMM, 0);
-	for (auto field : {ValueSpan::wordsOffset(), ValueSpan::tagsOffset(), ValueSpan::sizeOffset(), ValueSpan::ramOffset()})
+	for (auto field : {ValueSpan::slotsOffset(), ValueSpan::sizeOffset(), ValueSpan::ramOffset()})
 		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), window + field, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, target, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R3, 0);

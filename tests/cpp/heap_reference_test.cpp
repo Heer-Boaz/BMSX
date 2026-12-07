@@ -73,11 +73,11 @@ void liveReferencesAndReclamation() {
 	ValueStorage slots(400);
 	for (size_t i = 0; i < slots.capacity(); ++i) {
 		auto table = cpu.createTable(); roots.setInteger(static_cast<int>(i + 1), valueTable(table.address()));
-		slots.words()[i] = table.address(); slots.tags()[i] = static_cast<u8>(ValueTag::Table);
+		slots.slots()[i] = valueTable(table.address());
 	}
 	cpu.collectHeap();
 	for (size_t i = 0; i < slots.capacity(); ++i)
-		require(cpu.gcHeap().tableRecordAddress(slots.words()[i]) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
+		require(cpu.gcHeap().tableRecordAddress(valuePayload(slots.slots()[i])) == valuePayload(roots.getInteger(static_cast<int>(i + 1))), "32-bit payloads survive allocation growth and collection");
 	checkReferences(cpu);
 	const auto dead = cpu.createTable().address();
 	const auto occupied = cpu.heapAllocator().occupiedBytes();

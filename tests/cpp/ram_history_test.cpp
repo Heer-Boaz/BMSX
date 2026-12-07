@@ -72,22 +72,22 @@ int main() {
 	require(watches.groupData()[code >> MAPPED_PAGE_BYTE_SHIFT] == 0, "stopping rewind removes the write admission");
 
 	constexpr u32 page = MAPPED_PAGE_BYTE_SIZE;
-	constexpr u32 boundary = MAIN_RAM_SIZE - 8u * page, slots = 2u * page / sizeof(u32);
+	constexpr u32 boundary = MAIN_RAM_SIZE - 8u * page, slots = page / sizeof(Value);
 	const auto dirty = [&](u32 offset) {
 		const auto index = offset >> MAPPED_PAGE_BYTE_SHIFT;
 		return watches.historyPageDirty(index, index + 1u);
 	};
 	memory.setRamBusEnd(RAM_BASE + boundary);
 	archive.capture(memory, nullptr, first);
-	ValueSpan privateValues(memory, boundary, boundary + 2u * page, slots);
+	ValueSpan privateValues(memory, boundary, slots);
 	privateValues.set(0, valueFloatBits(0x80000000u));
 	require(memory.readRamRecordWord(boundary) == 0x80000000u && counter.code == 2,
 		"private payload bits do not cause code invalidations");
-	require(dirty(boundary) && !dirty(boundary + page) && dirty(boundary + 2u * page),
-		"both private planes dirty their exact pages");
+	require(dirty(boundary) && !dirty(boundary + page),
+		"a private value dirties its exact page");
 
 	constexpr u32 copy = boundary + 3u * page;
-	ValueSpan copied(memory, copy, copy + 2u * page, slots);
+	ValueSpan copied(memory, copy, slots);
 	copied.copyFrom(privateValues, 0, 0, 1);
 	archive.capture(memory, &first, second);
 	archive.restore(memory, second, first);

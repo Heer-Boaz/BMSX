@@ -12,7 +12,7 @@ class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
 constexpr size_t THREAD_HEAP_BYTES = 80;
-constexpr size_t THREAD_STACK_SLOT_BYTES = 5;
+constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
 constexpr u32 THREAD_INITIAL_FRAMES = 2;
@@ -42,8 +42,7 @@ struct ThreadStorageLayout {
 	u32 frameAddress(u32 index) const { return (frameBlock & RAM_RECORD_WORD_MASK) + index * FRAME_CONTROL_BYTES; }
 	u32 protectedAddress(u32 index) const { return (protectedBlock & RAM_RECORD_WORD_MASK) + index * PROTECTED_CALL_BYTES; }
 	ValueSpan slots(Memory& memory) const {
-		const u32 start = offset();
-		return {memory, start, start + valueCapacity * static_cast<u32>(sizeof(u32)), valueCapacity};
+		return {memory, offset(), valueCapacity};
 	}
 };
 
@@ -56,7 +55,7 @@ inline u32 count(const Memory& memory, u32 address, ThreadField field) {
 }
 inline u32 openSlotTop(const Memory& memory, u32 address) {
 	const u32 head = read(memory, address, ThreadField::OpenHead);
-	return head ? (memory.readRamRecordWord(head + UPVALUE_WORD_REF) - (read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK)) / sizeof(u32) + 1u : 0u;
+	return head ? (memory.readRamRecordWord(head + UPVALUE_REF) - (read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK)) / sizeof(Value) + 1u : 0u;
 }
 inline ThreadStorageLayout storageLayout(const Memory& memory, u32 address) {
 	return {

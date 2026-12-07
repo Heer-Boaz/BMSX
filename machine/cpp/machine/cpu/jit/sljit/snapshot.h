@@ -36,7 +36,7 @@ struct NativeSnapshotMap {
 			visit(ref & ((1u << laneBits) - 1), (ref >> laneBits) & 31, type ? std::optional(ValueTag(type - 1)) : std::nullopt);
 		}
 	}
-	static void SLJIT_FUNC restore(const u32* map, u32* words, u8* tags, const u8* frame);
+	static void SLJIT_FUNC restore(const u32* map, Value* slots, const u8* frame);
 };
 sljit_label* emitNativeSnapshotRestore(sljit_compiler*);
 

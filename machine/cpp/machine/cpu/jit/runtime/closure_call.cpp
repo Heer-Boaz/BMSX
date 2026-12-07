@@ -133,8 +133,8 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto& call = exit->operands.call;
 	if (exit->callStrategy == NativeCallStrategy::Fixed) return tryCallNativeFixedFrame(run, exit);
 	const int base = call.callee;
-	// Run-state frames are bound to the linear value planes of the grant.
-	switch (static_cast<ValueTag>(caller.registers.tags()[base])) {
+	// Run-state frames are bound to the linear value slots of the grant.
+	switch (caller.registers.tag(base)) {
 		case ValueTag::BuiltinFunction: {
 			const u32 builtin = caller.registers.admittedPayload(base);
 			return nativeBuiltinLeafId(builtin) ? tryRunNativeBuiltinLeaf(run, exit, builtin) : nullptr;
@@ -222,7 +222,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	};
 	// A prototype version identifies code and frame layout, never captures.
 	// The actual heap closure remains the owner of every capture slot.
-	if (static_cast<ValueTag>(caller.registers.tags()[base]) != ValueTag::Closure) {
+	if (caller.registers.tag(base) != ValueTag::Closure) {
 		return miss();
 	}
 	const u32 closure = caller.registers.admittedPayload(base);

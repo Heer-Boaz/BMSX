@@ -9,16 +9,18 @@ void NativeSnapshotMap::append(std::vector<u32>& map, u32 lane, Location locatio
 	if (operand >= extended) map.push_back(operand);
 }
 
-void SLJIT_FUNC NativeSnapshotMap::restore(const u32* map, u32* words, u8* tags, const u8* frame) {
+// A lane is one half of a guest slot's Value: odd lanes the tag, even lanes
+// the payload. Writing a lane keeps the other half.
+void SLJIT_FUNC NativeSnapshotMap::restore(const u32* map, Value* slots, const u8* frame) {
 	each(map, [&](u32 lane, Location location, u32 bits) {
 		switch (location) {
 		case Immediate: break;
-		case Guest: bits = lane & 1 ? tags[bits] : words[bits]; break;
+		case Guest: bits = lane & 1 ? static_cast<u32>(valueTag(slots[bits])) : valuePayload(slots[bits]); break;
 		case FrameWord: std::memcpy(&bits, frame + bits, sizeof(bits)); break;
 		case FrameByte: bits = frame[bits]; break;
 		}
-		if (lane & 1) tags[lane >> 1] = static_cast<u8>(bits);
-		else words[lane >> 1] = bits;
+		Value& slot = slots[lane >> 1];
+		slot = lane & 1 ? valueFromTag(static_cast<ValueTag>(bits), valuePayload(slot)) : valueFromTag(valueTag(slot), bits);
 	});
 }
 
@@ -39,10 +41,9 @@ sljit_label* emitNativeSnapshotRestore(sljit_compiler* c) {
 		offset += sizeof(u32);
 	}
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::coldExitOffset);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, NativeBlockAbi::words, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, NativeBlockAbi::tags, 0);
-	sljit_get_local_base(c, SLJIT_R3, 0, 0);
-	sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS4V(P, P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&NativeSnapshotMap::restore));
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, NativeBlockAbi::slots, 0);
+	sljit_get_local_base(c, SLJIT_R2, 0, 0);
+	sljit_emit_icall(c, SLJIT_CALL, SLJIT_ARGS3V(P, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(&NativeSnapshotMap::restore));
 	sljit_emit_op_src(c, SLJIT_FAST_RETURN, SLJIT_MEM1(SLJIT_SP), ret);
 	return label;
 }

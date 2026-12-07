@@ -27,19 +27,19 @@ struct Code {
 	void* executable=nullptr;
 	explicit Code(int savedWords = 4, int localBytes = NativeRegisterCache::capacity * sizeof(u32)) {
 		if (!compiler) throw std::bad_alloc();
-		require(sljit_emit_enter(compiler,0,SLJIT_ARGS2(32,P,P),4 | SLJIT_ENTER_FLOAT(5),
+		require(sljit_emit_enter(compiler,0,SLJIT_ARGS1(32,P),4 | SLJIT_ENTER_FLOAT(5),
 			savedWords | SLJIT_ENTER_FLOAT(savedFloats),localBytes)==SLJIT_SUCCESS,"native cache test ABI");
 	}
 	~Code() { if (executable) sljit_free_code(executable,nullptr); sljit_free_compiler(compiler); }
 	void result(u32 word) { sljit_emit_return(compiler,SLJIT_MOV32,SLJIT_IMM,word); }
 	void finish() { executable=sljit_generate_code(compiler,0,nullptr); require(executable!=nullptr,"generate actual native cache code"); }
-	u32 run(ValueSlots& slots) { return reinterpret_cast<u32 (*)(u32*,u8*)>(executable)(slots.words(),slots.tags()); }
+	u32 run(ValueSlots& slots) { return reinterpret_cast<u32 (*)(Value*)>(executable)(slots.slots()); }
 };
 void privateNamesAreNotSnapshotSlots() {
 	using Bank = NativeRegisterCache::Bank;
 	for (bool pressure : {false, true}) {
 		Code code(4, NativeBlockAbi::stackBytes);
-		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 		if (pressure) for (int i = 0; i < 3; ++i) {
 			cache.beginInstruction();
 			cache.read(i, ValueTag::Integer);
@@ -54,8 +54,8 @@ void privateNamesAreNotSnapshotSlots() {
 		require(coalesced == !pressure, "a last use takes free host lanes but does not displace live guest registers");
 		if (!coalesced) {
 			cache.emitWord(0, SLJIT_R0, Bank::Retained); cache.emitTag(0, SLJIT_R1, Bank::Retained);
-			sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 3 * sizeof(u32), SLJIT_R0, 0);
-			sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 3, SLJIT_R1, 0);
+			sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(3), SLJIT_R0, 0);
+			sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(3), SLJIT_R1, 0);
 		}
 		cache.publish(); code.result(0); code.finish();
 		ValueSlots regs(4);
@@ -70,13 +70,13 @@ void storedValueSharesItsRegisterButNotOtherSlotsTags() {
 	using Source = NativeRecoverySource;
 	for (auto value : {valueInteger(-13), valueFloatBits(0xffa12345)}) {
 		Code code(4, NativeBlockAbi::stackBytes);
-		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 		cache.read(1, valueTag(value));
 		cache.copyValue(2, 1, valueTag(value));
 		cache.defineValue(3, {Source::Guest, 1}, {Source::Immediate, u8(valueIsFloat(value) ? ValueTag::Integer : ValueTag::Float)});
 		const auto first = cache.coalesceStore(1, 0, true, SLJIT_R0);
 		require(first.has_value(), "store consumes the resident right-hand-side register");
-		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 5 * sizeof(u32), *first, 0);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(5), *first, 0);
 		cache.useRetained(4, 0, {});
 		cache.beginInstruction();
 		const auto next = cache.write(1, ValueTag::Integer);
@@ -97,7 +97,7 @@ void storedValueSharesItsRegisterButNotOtherSlotsTags() {
 void overwrittenRegisterChangesItsGuestName() {
 	using Source = NativeRecoverySource;
 	Code code(4, NativeBlockAbi::stackBytes);
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	const auto source = cache.writeRaw(1, NativeOperandDemand::Value);
 	cache.emitWord(0, source.word);
 	cache.emitTag(0, source.tag);
@@ -106,8 +106,8 @@ void overwrittenRegisterChangesItsGuestName() {
 	cache.defineValue(1, {Source::Immediate, 9}, {Source::Immediate, u8(ValueTag::Integer)});
 	// Observe the backing of a surviving name after killing the original,
 	// but before the guard publishes either lane.
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 4 * sizeof(u32), SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32));
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 4, SLJIT_MEM1(SLJIT_S1), 2);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(4), SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(2));
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(4), SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(2));
 	cache.publish();
 	code.result(0);
 	code.finish();
@@ -126,7 +126,7 @@ void slotNamesRecoverTheirDefinitions() {
 	using Source = NativeRecoverySource;
 	using Bank = NativeRegisterCache::Bank;
 	Code code(4, NativeBlockAbi::stackBytes);
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	const auto source = cache.writeRaw(1, NativeOperandDemand::Value);
 	cache.emitWord(0, source.word);
 	cache.emitTag(0, source.tag);
@@ -141,8 +141,8 @@ void slotNamesRecoverTheirDefinitions() {
 	// must survive until the guard, even without an ordinary operand use.
 	cache.beginInstruction([](const auto&) { return NativeRegisterUses::Use{std::numeric_limits<int>::max()}; });
 	// Observe the raw backing before the guard through two independent lanes.
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 8 * sizeof(u32), SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32));
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 8, SLJIT_MEM1(SLJIT_S1), 2);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(8), SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(2));
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(8), SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(2));
 	const auto prefix = cache.state();
 	auto* miss = cache.guard(7, ValueTag::Integer, SLJIT_R0);
 	cache.defineValue(1, {Source::Immediate, 0x80000000u}, {Source::Immediate, u8(ValueTag::Float)});
@@ -175,7 +175,7 @@ void slotNamesRecoverTheirDefinitions() {
 void sideReplaySharesOnlyCompleteValues() {
 	using Source = NativeRecoverySource;
 	Code code(4, NativeBlockAbi::stackBytes);
-	NativeRegisterCache parent(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache parent(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	constexpr u32 bits = 0x7fa12345;
 	auto reg = parent.write(0, ValueTag::Integer);
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, reg.reg, 0, SLJIT_IMM, bits);
@@ -198,7 +198,7 @@ void sideReplaySharesOnlyCompleteValues() {
 	require(value(2).canonical == 0 && value(3).canonical != 0 && value(3).tag == ValueTag::Float
 		&& value(4).canonical == 1 && value(5).literal == bits,
 		"only equal word AND tag names deduplicate; literal bits do not pass through the host FPU");
-	NativeRegisterCache child(recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache child(recipes, code.compiler, SLJIT_S0, integers, floats);
 	child.setState(replay.state);
 	child.defineValue(0, {Source::Immediate, 7}, {Source::Immediate, u8(ValueTag::Integer)});
 	child.publish(); code.result(1); code.finish();
@@ -217,7 +217,7 @@ void setFloatWord(sljit_compiler* compiler,sljit_s32 reg,u32 word) {
 
 void wordsFloatsAndReferences() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,integers,floats);
+	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,integers,floats);
 	cache.beginInstruction();
 	const auto input=cache.read(0,ValueTag::Integer),sum=cache.write(0,ValueTag::Integer);
 	sljit_emit_op2(code.compiler,SLJIT_ADD32,sum.reg,0,input.reg,0,SLJIT_IMM,3);
@@ -243,7 +243,7 @@ void wordsFloatsAndReferences() {
 }
 
 void arithmeticAndBitMoves() {
-	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,integers,floats);
+	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,integers,floats);
 	cache.beginInstruction();const auto integer=cache.read(0,ValueTag::Integer),integerSum=cache.write(4,ValueTag::Integer);
 	sljit_emit_op2(code.compiler,SLJIT_ADD32,integerSum.reg,0,integer.reg,0,SLJIT_IMM,1);
 	cache.beginInstruction();const auto halfUlp=cache.read(1,ValueTag::Float),one=cache.read(2,ValueTag::Float);
@@ -266,7 +266,7 @@ void arithmeticAndBitMoves() {
 }
 
 void futureUseAndPublication() {
-	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,std::span(integers).first(2),{});
+	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,std::span(integers).first(2),{});
 	for(int guest=0;guest<2;++guest) {
 		cache.beginInstruction();const auto input=cache.read(guest,ValueTag::Integer),output=cache.write(guest,ValueTag::Integer);
 		sljit_emit_op2(code.compiler,SLJIT_ADD32,output.reg,0,input.reg,0,SLJIT_IMM,10);
@@ -274,9 +274,9 @@ void futureUseAndPublication() {
 	cache.beginInstruction([](const auto& binding) { return NativeRegisterUses::Use{binding.slot == 0 ? 1 : 100}; });
 	cache.read(2,ValueTag::Integer);
 	for(int guest=0;guest<2;++guest) {
-		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_MEM1(SLJIT_S0),guest*sizeof(u32));
-		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_MEM1(SLJIT_S0),(guest+4)*sizeof(u32),SLJIT_R0,0);
-		sljit_emit_op1(code.compiler,SLJIT_MOV_U8,SLJIT_MEM1(SLJIT_S1),guest+4,SLJIT_IMM,static_cast<u8>(ValueTag::Integer));
+		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(guest));
+		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord((guest+4)),SLJIT_R0,0);
+		sljit_emit_op1(code.compiler,SLJIT_MOV_U8,SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(guest+4),SLJIT_IMM,static_cast<u8>(ValueTag::Integer));
 	}
 	cache.publishRange(0,1);
 	cache.discardRange(0,1);
@@ -292,7 +292,7 @@ void futureUseAndPublication() {
 
 void aliasEvictionAndRetagging() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,std::span(integers).first(2),floats);
+	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,std::span(integers).first(2),floats);
 	cache.beginInstruction();
 	const auto a=cache.read(0,ValueTag::Integer),b=cache.read(1,ValueTag::Integer);
 	const auto destination=cache.write(2,ValueTag::Integer);
@@ -320,7 +320,7 @@ void aliasEvictionAndRetagging() {
 
 void preciseGuardSnapshots() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,integers,floats);
+	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,integers,floats);
 	cache.beginInstruction();const auto before=cache.read(0,ValueTag::Integer);
 	const auto prefix=cache.write(0,ValueTag::Integer);
 	sljit_emit_op2(code.compiler,SLJIT_ADD32,prefix.reg,0,before.reg,0,SLJIT_IMM,1);
@@ -376,7 +376,7 @@ struct Clobber {
 };
 void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 	Clobber callee;Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,integers,floats);
+	NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,integers,floats);
 	for (int guest=0;guest<5;++guest) {cache.beginInstruction();cache.read(guest,guest<3?ValueTag::Integer:ValueTag::Float);}
 	cache.beginInstruction();
 	setFloatWord(code.compiler, cache.write(4, ValueTag::Float).reg, 0x7fa12345);
@@ -386,7 +386,7 @@ void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 	sljit_emit_icall(code.compiler,SLJIT_CALL,SLJIT_ARGS0V(),SLJIT_IMM,SLJIT_FUNC_ADDR(callee.executable));
 	cache.spillCall(true,0,frameSlots);
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), spillOffset);
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 5 * sizeof(u32), SLJIT_R0, 0);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(5), SLJIT_R0, 0);
 	for (int guest=0;guest<5;++guest) {cache.beginInstruction();cache.write(guest,guest<3?ValueTag::Integer:ValueTag::Float);}
 	cache.publish();code.result(0);code.finish();
 	ValueSlots slots(7);for (int guest=0;guest<3;++guest)slots.set(guest,valueInteger(0x1234567+guest));
@@ -401,7 +401,7 @@ void selectiveCallSpills(NativeRegisterCache::FrameSlots frameSlots) {
 void hashVectorsAreNativePointers() {
 	Clobber callee;
 	Code code(4, NativeBlockAbi::stackBytes);
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	const std::array<u32, 3> backing{91, 62, 33};
 	for (u16 i = 0; i < backing.size(); ++i) {
 		const auto [reg, resident] = cache.hashBase(i + 1, 3);
@@ -418,18 +418,18 @@ void hashVectorsAreNativePointers() {
 	for (u16 i = 0; i < backing.size(); ++i) {
 		const auto [reg, resident] = cache.hashBase(i + 1, 0);
 		require(resident, "the admitted edge retains the vector");
-		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), i * sizeof(u32), SLJIT_MEM1(reg), 0);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(i), SLJIT_MEM1(reg), 0);
 	}
 	code.result(0); code.finish();
 	ValueSlots slots(backing.size());
 	code.run(slots);
-	require(std::equal(backing.begin(), backing.end(), slots.words()), "edge moves and a returning helper preserve complete addresses");
+	require(std::equal(backing.begin(), backing.end(), slots.slots(), [](u32 word, Value slot) { return word == valuePayload(slot); }), "edge moves and a returning helper preserve complete addresses");
 }
 
 void checkedNodesSpillAndRebindAtPointerWidth() {
 	Clobber callee;
 	Code code(4, NativeBlockAbi::stackBytes);
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	const std::array<u32, 4> words{101, 202, 303, 404};
 	constexpr int first = NATIVE_OWN_FIELD_TEMPORARIES;
 	constexpr unsigned live = 7u << first;
@@ -462,21 +462,21 @@ void checkedNodesSpillAndRebindAtPointerWidth() {
 	for (int i = 0; i < 3; ++i) {
 		cache.beginInstruction();
 		const auto node = cache.readTableRef(first + i);
-		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), (3 + i) * sizeof(u32), SLJIT_MEM1(node), 0);
+		sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord((3 + i)), SLJIT_MEM1(node), 0);
 	}
 	cache.publish(); code.result(0); code.finish();
 	ValueSlots regs(6);
 	code.run(regs);
 	for (int i = 0; i < 3; ++i) {
 		require(regs.get(i) == valueInteger(60 + i), "node spills do not publish over guest values");
-		require(regs.words()[3 + i] == words[i == 1 ? 3 : i], "uses see the full current node, including a redefined home");
+		require(valuePayload(regs.get(3 + i)) == words[i == 1 ? 3 : i], "uses see the full current node, including a redefined home");
 	}
 }
 
 void parallelTransfers() {
 	std::array<int,3> permutation{0,1,2};
 	do { for (bool flip:{false,true}) for (bool missing:{false,true}) {
-		Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,integers,floats);
+		Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,integers,floats);
 		for (int guest=0;guest<5;++guest) {
 			cache.beginInstruction();const auto value=cache.write(guest,guest<3?ValueTag::Integer:ValueTag::Float);
 			if (guest<3) sljit_emit_op1(code.compiler,SLJIT_MOV32,value.reg,0,SLJIT_IMM,100+guest);
@@ -493,8 +493,8 @@ void parallelTransfers() {
 		cache.transferTo(target, SLJIT_R0, SLJIT_FR0);
 		// Retained dirty payloads must not have gone through the memory bank.
 		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_R0,0,SLJIT_MEM1(SLJIT_S0),0);
-		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_MEM1(SLJIT_S0),7*sizeof(u32),SLJIT_R0,0);
-		sljit_emit_op1(code.compiler,SLJIT_MOV_U8,SLJIT_MEM1(SLJIT_S1),7,SLJIT_IMM,static_cast<u8>(ValueTag::Integer));
+		sljit_emit_op1(code.compiler,SLJIT_MOV32,SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(7),SLJIT_R0,0);
+		sljit_emit_op1(code.compiler,SLJIT_MOV_U8,SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(7),SLJIT_IMM,static_cast<u8>(ValueTag::Integer));
 		cache.publish();code.result(0);code.finish();
 		for (bool fail:{false,true}) {
 			ValueSlots slots(9);for(int guest=0;guest<5;++guest)slots.set(guest,valueInteger(1));
@@ -511,7 +511,7 @@ void parallelTransfers() {
 
 void untypedTransfersPublishTagsButKeepPayloads() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, std::span(integers).first(1), std::span(floats).first(1));
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, std::span(integers).first(1), std::span(floats).first(1));
 	const auto word = cache.write(0, ValueTag::Integer);
 	const auto fp = cache.write(1, ValueTag::Float);
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, word.reg, 0, SLJIT_IMM, 0x12345678);
@@ -525,9 +525,9 @@ void untypedTransfersPublishTagsButKeepPayloads() {
 
 	// The edge published the tags but neither payload has roundtripped.
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), 0);
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32), SLJIT_R0, 0);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(2), SLJIT_R0, 0);
 	cache.emitTag(0, SLJIT_R0);
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 2, SLJIT_R0, 0);
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(2), SLJIT_R0, 0);
 	cache.publish();
 	code.result(0);
 	code.finish();
@@ -542,7 +542,7 @@ void untypedTransfersPublishTagsButKeepPayloads() {
 
 void dynamicValueAcrossEdge() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, integers, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, integers, floats);
 	const auto result = cache.writeRaw(1, NativeOperandDemand::Value);
 	cache.emitWord(0, result.word);
 	cache.emitTag(0, result.tag);
@@ -550,10 +550,10 @@ void dynamicValueAcrossEdge() {
 	std::swap(target.registers[0], target.registers[1]); // Parallel copy exchanges payload and tag.
 	cache.transferTo(target, SLJIT_R0, SLJIT_FR0);
 	// Observe the backing planes before either the guard exit or normal publication.
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), sizeof(u32));
-	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), 2 * sizeof(u32), SLJIT_R0, 0);
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_S1), 1);
-	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S1), 2, SLJIT_R1, 0);
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(1));
+	sljit_emit_op1(code.compiler, SLJIT_MOV32, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotWord(2), SLJIT_R0, 0);
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(1));
+	sljit_emit_op1(code.compiler, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_S0), NativeBlockAbi::slotTag(2), SLJIT_R1, 0);
 	const auto snapshot = cache.state();
 	auto* rejected = cache.guard(1, ValueTag::Float, SLJIT_R0);
 	cache.beginInstruction();
@@ -576,7 +576,7 @@ void dynamicValueAcrossEdge() {
 
 void payloadUseWithPublishedTag() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, std::span(integers).first(1), floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, std::span(integers).first(1), floats);
 	const auto result = cache.writeRaw(1, NativeOperandDemand::Payload);
 	cache.emitWord(0, result.word);
 	cache.emitTag(0, SLJIT_R0);
@@ -602,7 +602,7 @@ void payloadUseWithPublishedTag() {
 
 void tagUseWithRecoverableWord() {
 	Code code;
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, std::span(integers).first(1), floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, std::span(integers).first(1), floats);
 	const auto result = cache.writeRaw(1, NativeOperandDemand::Tag);
 	cache.emitWord(0, SLJIT_R0);
 	sljit_emit_op1(code.compiler, SLJIT_MOV32, result.word, result.wordOffset, SLJIT_R0, 0);
@@ -629,7 +629,7 @@ void sharedWordsSurviveTemporaryUse() {
 	Code code(6);
 	constexpr NativeRegisterHost bank[]{{SLJIT_S2,true},{SLJIT_S3,true},{SLJIT_S4,true},{SLJIT_S5,true},
 		{SLJIT_R0,false},{SLJIT_R1,false},{SLJIT_R2,false},{SLJIT_R3,false}};
-	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, bank, floats);
+	NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, bank, floats);
 	// The following checked bit conversion needs R0; R1 remains available.
 	std::array rows{NativeInstruction(NativeLiteral{4, valueInteger(104)}),
 		NativeInstruction(NativeMove{8, 0, ValueMoveKind::FloatBits}), NativeInstruction(NativeHalt{})};
@@ -686,7 +686,7 @@ void phiDestinationSharesTheLastInput() {
 	const NativeWordConstraints constraints{1u << 2, {}};
 	for (const bool alias : {false, true}) {
 		Code code(4, NativeBlockAbi::stackBytes);
-		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, SLJIT_S1, bank, floats);
+		NativeRegisterCache cache(code.recipes, code.compiler, SLJIT_S0, bank, floats);
 		const auto old = cache.write(0, ValueTag::Integer);
 		sljit_emit_op1(code.compiler, SLJIT_MOV32, old.reg, 0, SLJIT_IMM, 71);
 		if (alias) cache.copyValue(5, 0, ValueTag::Integer);
@@ -717,7 +717,7 @@ void phiDestinationSharesTheLastInput() {
 		cache.beginInstruction();
 		const std::array field{Result{3, 0, Bank::TableRef, 1}, Result{3, 0, Bank::Retained, 0}};
 		cache.applyConstraints(constraints, field);
-		cache.defineTableRef(0, SLJIT_S0, 6 * sizeof(u32));
+		cache.defineTableRef(0, SLJIT_S0, NativeBlockAbi::slotWord(6));
 		const auto word = cache.writeRaw(0, NativeOperandDemand::None, Bank::Retained);
 		const auto node = cache.readTableRef(0);
 		require(word.word == SLJIT_S2 && node == SLJIT_S3, "a PHI consumes its actual producer in each bank");
@@ -744,7 +744,7 @@ void phiDestinationSharesTheLastInput() {
 }
 
 void loopEdges() {
-	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,SLJIT_S1,std::span(integers).first(2),floats);
+	Code code;NativeRegisterCache cache(code.recipes, code.compiler,SLJIT_S0,std::span(integers).first(2),floats);
 	cache.beginInstruction();cache.read(0,ValueTag::Integer);cache.read(1,ValueTag::Integer);
 	cache.write(0,ValueTag::Integer);cache.write(1,ValueTag::Integer);
 	const auto entry=cache.state();

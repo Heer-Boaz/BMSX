@@ -59,7 +59,7 @@ Thread::~Thread() {
 	}
 }
 
-u32 Thread::stackOffset() const { return stack.wordAddress(); }
+u32 Thread::stackOffset() const { return stack.slotAddress(); }
 u32 Thread::frameCapacity() const { return read(ThreadField::FrameCapacity) & THREAD_CONTROL_COUNT_MASK; }
 u32 Thread::protectedCapacity() const { return read(ThreadField::ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
 u32 Thread::protectedDepth() const { return read(ThreadField::ProtectedDepth) & THREAD_CONTROL_COUNT_MASK; }
@@ -170,7 +170,7 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	else heap.budget.reserveThreadFrameStorage(address, static_cast<u32>(capacity), 0u, root);
 	const u32 offset = read(ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
 	stackCapacity = capacity;
-	stack = ValueSpan(heap.memory, offset, offset + static_cast<u32>(capacity) * sizeof(u32), capacity);
+	stack = ValueSpan(heap.memory, offset, capacity);
 	rebindRegisters();
 	recordedWriteEpoch = 0;
 }
@@ -189,7 +189,7 @@ void Thread::growFrameStorage(size_t valueEnd, Value root, size_t wanted) {
 	if (valueChange != 0u) {
 		stackCapacity = valueChange;
 		const u32 offset = read(ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
-		stack = ValueSpan(heap.memory, offset, offset + valueChange * sizeof(u32), valueChange);
+		stack = ValueSpan(heap.memory, offset, valueChange);
 		rebindRegisters();
 	}
 	recordedWriteEpoch = 0;
@@ -259,10 +259,10 @@ void Thread::closeFrameUpvalues(u32 first) {
 
 void Thread::closeOpenPrefix(u32 head, u32 firstSlot) {
 	auto& memory = heap.memory;
-	const u32 level = stack.wordAddress() + firstSlot * sizeof(u32);
+	const u32 level = stack.slotAddress() + firstSlot * sizeof(Value);
 	u32 cell = head;
 	do {
-		if (memory.readRamRecordWord(cell + UPVALUE_WORD_REF) < level) break;
+		if (memory.readRamRecordWord(cell + UPVALUE_REF) < level) break;
 		const u32 next = memory.readRamRecordWord(cell + UPVALUE_NEXT);
 		Upvalue::close(heap, cell);
 		cell = next;

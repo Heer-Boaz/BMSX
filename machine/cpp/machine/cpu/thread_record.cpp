@@ -101,16 +101,18 @@ bool resizeStackBacking(GcHeap& heap, u32 address, u32 capacity) {
 	}
 	const u32 offset = block & RAM_RECORD_WORD_MASK;
 	auto* data = memory.ramData() + offset;
-	const u32 kept = std::min(previous, capacity);
-	// realloc preserves the raw planes. Relocate tags before releasing the suffix.
-	std::memmove(data + capacity * sizeof(u32), data + previous * sizeof(u32), kept);
-	if (capacity > previous) std::memset(data + capacity * sizeof(u32) + previous, 0, capacity - previous);
-	memory.invalidateRamWrite(offset + capacity * sizeof(u32), capacity);
+	// realloc keeps the slots; new ones are nil (the all-zero Value).
+	if (capacity > previous) {
+		std::memset(data + previous * sizeof(Value), 0, (capacity - previous) * sizeof(Value));
+		memory.invalidateRamWrite(offset + previous * sizeof(Value), (capacity - previous) * sizeof(Value));
+	}
 	if (capacity < previous) heap.arena.shrinkBacking(old, bytes);
-	// Even an in-place resize moves the tag plane. Repair only this stack's open cells.
-	for (u32 cell = read(memory, address, ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
-		const u32 slot = (memory.readRamRecordWord(cell + UPVALUE_WORD_REF) - (old & RAM_RECORD_WORD_MASK)) / sizeof(u32);
-		memory.writeRamRecordPair(cell + UPVALUE_WORD_REF, offset + slot * sizeof(u32), offset + capacity * sizeof(u32) + slot);
+	// A moved block moves the open cells' slots with it.
+	if (block != old) {
+		for (u32 cell = read(memory, address, ThreadField::OpenHead); cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
+			const u32 slot = (memory.readRamRecordWord(cell + UPVALUE_REF) - (old & RAM_RECORD_WORD_MASK)) / sizeof(Value);
+			memory.writeRamRecordWord(cell + UPVALUE_REF, offset + slot * sizeof(Value));
+		}
 	}
 	memory.writeRamRecordPair(address + static_cast<u32>(ThreadField::StackBlock), block, capacity);
 	heap.budget.resizeRecordCharge(previous * THREAD_STACK_SLOT_BYTES, bytes);

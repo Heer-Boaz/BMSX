@@ -392,10 +392,17 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 	const auto present = cpu.stringPool().intern("full"), missing = cpu.stringPool().intern("new");
 	table.setStringKey(present, valueInteger(73));
 	auto reuse = cpu.createTable(0, 1);
+	// String ids are heap addresses: pick a key that shares the deleted key's
+	// main position, independent of where the strings were allocated.
+	const u32 mask = reuse.hashSlots() - 1u;
+	const u32 home = hashCanonicalTableKey(valueString(present)) & mask;
+	StringId sharing = missing;
+	for (int i = 0; (hashCanonicalTableKey(valueString(sharing)) & mask) != home; ++i)
+		sharing = cpu.stringPool().intern("new" + std::to_string(i));
 	reuse.setStringKey(present, valueInteger(73));
 	reuse.setStringKey(present, valueNil());
-	require(reuse.setStringKey(missing, valueInteger(19)) == 0 && isNil(reuse.getStringKey(present))
-		&& reuse.getStringKey(missing) == valueInteger(19), "a deleted key's node is reusable by another key");
+	require(reuse.setStringKey(sharing, valueInteger(19)) == static_cast<int>(home) && isNil(reuse.getStringKey(present))
+		&& reuse.getStringKey(sharing) == valueInteger(19), "a deleted key's node is reusable by another key");
 	table.setStringKey(missing, valueInteger(19));
 	require(table.getStringKey(present) == valueInteger(73) && table.getStringKey(missing) == valueInteger(19),
 		"insertion preserves both raw mappings");

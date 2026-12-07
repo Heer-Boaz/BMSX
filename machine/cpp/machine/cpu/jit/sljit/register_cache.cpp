@@ -8,9 +8,9 @@
 
 namespace bmsx {
 
-NativeRegisterCache::NativeRegisterCache(NativeSlotRecovery& recipes, sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
+NativeRegisterCache::NativeRegisterCache(NativeSlotRecovery& recipes, sljit_compiler* compiler, sljit_s32 slots,
 	std::span<const NativeRegisterHost> integers, std::span<const NativeRegisterHost> floats)
-	: m_recipes(recipes), m_compiler(compiler), m_words(words), m_tags(tags), m_integers(integers), m_floats(floats) {}
+	: m_recipes(recipes), m_compiler(compiler), m_slots(slots), m_integers(integers), m_floats(floats) {}
 
 const NativeRegisterHost& NativeRegisterCache::host(int slot) const {
 	return floating(slot) ? m_floats[slot - m_integers.size()] : m_integers[slot];
@@ -111,8 +111,8 @@ std::pair<sljit_s32, sljit_sw> NativeRegisterCache::wordOperand(int index, sljit
 				return {floatBitsScratch, 0};
 			}
 		}
-		const bool frame = bank == Bank::Guest;
-		return {SLJIT_MEM1(frame ? m_words : SLJIT_SP), (frame ? 0 : NativeBlockAbi::forwardedWords) + index * sizeof(u32)};
+		if (bank == Bank::Guest) return {SLJIT_MEM1(m_slots), NativeBlockAbi::slotWord(index)};
+		return {SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedWords + index * sljit_sw(sizeof(u32))};
 	}
 	if (!floating(slot)) return {host(slot).reg, 0};
 	sljit_emit_fcopy(m_compiler, SLJIT_COPY32_FROM_F32, host(slot).reg, floatBitsScratch);
@@ -191,8 +191,9 @@ sljit_s32 NativeRegisterCache::readTableRef(u8 home, sljit_s32 scratch) {
 }
 
 void NativeRegisterCache::load(int slot, int index, Bank bank) const {
-	const auto base = SLJIT_MEM1(bank == Bank::Guest ? m_words : SLJIT_SP);
-	const sljit_sw offset = (bank == Bank::Guest ? 0 : NativeBlockAbi::forwardedWords) + index * sizeof(u32);
+	const bool guest = bank == Bank::Guest;
+	const auto base = SLJIT_MEM1(guest ? m_slots : SLJIT_SP);
+	const sljit_sw offset = guest ? NativeBlockAbi::slotWord(index) : NativeBlockAbi::forwardedWords + index * sljit_sw(sizeof(u32));
 	if (floating(slot)) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, host(slot).reg, 0, base, offset);
 	else sljit_emit_op1(m_compiler, SLJIT_MOV32, host(slot).reg, 0, base, offset);
 }
@@ -204,22 +205,22 @@ void NativeRegisterCache::store(int slot, const Binding& binding, bool dirty, bo
 		return;
 	}
 	const bool guest = binding.bank == Bank::Guest;
-	const auto tags = SLJIT_MEM1(guest ? m_tags : SLJIT_SP);
-	const auto tagOffset = binding.slot + (guest ? 0 : NativeBlockAbi::forwardedTags);
+	const auto base = SLJIT_MEM1(guest ? m_slots : SLJIT_SP);
+	const sljit_sw tagOffset = guest ? NativeBlockAbi::slotTag(binding.slot) : NativeBlockAbi::forwardedTags + binding.slot;
 	if (binding.tagLane) {
-		if (dirty) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, tags, tagOffset, host(slot).reg, 0);
+		if (dirty) sljit_emit_op1(m_compiler, SLJIT_MOV_U8, base, tagOffset, host(slot).reg, 0);
 		return;
 	}
 	if (dirty) {
-		const sljit_sw offset = binding.slot * sizeof(u32) + (guest ? 0 : NativeBlockAbi::forwardedWords);
+		const sljit_sw offset = guest ? NativeBlockAbi::slotWord(binding.slot) : NativeBlockAbi::forwardedWords + binding.slot * sljit_sw(sizeof(u32));
 		if (floating(slot))
-			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, SLJIT_MEM1(guest ? m_words : SLJIT_SP), offset, host(slot).reg, 0);
+			sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, base, offset, host(slot).reg, 0);
 		else
-			sljit_emit_op1(m_compiler, SLJIT_MOV32, SLJIT_MEM1(guest ? m_words : SLJIT_SP), offset, host(slot).reg, 0);
+			sljit_emit_op1(m_compiler, SLJIT_MOV32, base, offset, host(slot).reg, 0);
 	}
 	if (immediateTag)
 		sljit_emit_op1(
-			m_compiler, SLJIT_MOV_U8, tags, tagOffset, SLJIT_IMM, static_cast<u8>(*binding.tag));
+			m_compiler, SLJIT_MOV_U8, base, tagOffset, SLJIT_IMM, static_cast<u8>(*binding.tag));
 }
 
 // A snapshot needs the bits, not an arithmetic register of a particular
@@ -346,8 +347,9 @@ NativeRegisterCache::RawResult NativeRegisterCache::writeRaw(int index, NativeOp
 		for (auto& binding : m_state.registers) if (binding.bank == bank && binding.slot == index) binding = {};
 	}
 	const bool frame = bank == Bank::Guest;
-	RawResult result{SLJIT_MEM1(frame ? m_words : SLJIT_SP), SLJIT_MEM1(frame ? m_tags : SLJIT_SP),
-		index * sljit_sw(sizeof(u32)) + (frame ? 0 : NativeBlockAbi::forwardedWords), index + (frame ? 0 : NativeBlockAbi::forwardedTags)};
+	RawResult result{SLJIT_MEM1(frame ? m_slots : SLJIT_SP), SLJIT_MEM1(frame ? m_slots : SLJIT_SP),
+		frame ? NativeBlockAbi::slotWord(index) : NativeBlockAbi::forwardedWords + index * sljit_sw(sizeof(u32)),
+		frame ? NativeBlockAbi::slotTag(index) : NativeBlockAbi::forwardedTags + index};
 	const int assigned = resultReg(index, bank, false, false);
 	if (demand == NativeOperandDemand::None && assigned < 0) return result;
 	// Allocated outputs are defined after the inputs have been consumed.
@@ -373,14 +375,14 @@ std::pair<sljit_s32, sljit_sw> NativeRegisterCache::allocateTagLane(int index, B
 		m_state.registers[type].tagLane = m_state.registers[type].dirty = true;
 		return {host(type).reg, 0};
 	}
-	if (bank == Bank::Guest) return {SLJIT_MEM1(m_tags), index};
+	if (bank == Bank::Guest) return {SLJIT_MEM1(m_slots), NativeBlockAbi::slotTag(index)};
 	return {SLJIT_MEM1(SLJIT_SP), NativeBlockAbi::forwardedTags + index};
 }
 
 std::pair<sljit_s32, sljit_sw> NativeRegisterCache::writePrimitiveTag(int index, NativeOperandDemand demand) {
 	discardRange(index, index + 1);
 	m_state.recovery = m_recipes.bind(m_state.recovery, NativeSlotRecovery::lane(index, false), {Source::NoPayload});
-	if (demand == NativeOperandDemand::None || demand == NativeOperandDemand::Payload) return {SLJIT_MEM1(m_tags), index};
+	if (demand == NativeOperandDemand::None || demand == NativeOperandDemand::Payload) return {SLJIT_MEM1(m_slots), NativeBlockAbi::slotTag(index)};
 	beginInstruction();
 	return allocateTagLane(index, Bank::Guest, -1);
 }
@@ -539,7 +541,7 @@ void NativeRegisterCache::spillCall(bool reload, sljit_sw stackOffset, FrameSlot
 			// The guest plane is already a valid spill location for this call.
 			if (reload) {
 				if (value.tagLane)
-					sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(slot).reg, 0, SLJIT_MEM1(m_tags), value.slot);
+					sljit_emit_op1(m_compiler, SLJIT_MOV_U8, host(slot).reg, 0, SLJIT_MEM1(m_slots), NativeBlockAbi::slotTag(value.slot));
 				else load(slot, value.slot);
 			}
 			continue;

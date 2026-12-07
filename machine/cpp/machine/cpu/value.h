@@ -28,6 +28,9 @@ enum class ValueTag : uint8_t {
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
 inline constexpr std::ptrdiff_t VALUE_LOW_WORD_BYTE_OFFSET = std::endian::native == std::endian::little ? 0 : 4;
+// The tag byte of a Value slot in memory (stack, table, upvalue, constant
+// pool), for generated code that loads the tag alone.
+inline constexpr std::ptrdiff_t VALUE_TAG_BYTE_OFFSET = VALUE_HEADER_BYTE_OFFSET + (std::endian::native == std::endian::little ? 0 : 3);
 inline constexpr uint32_t valueHeader(Value value) { return static_cast<uint32_t>(value >> VALUE_HEADER_SHIFT); }
 inline constexpr ValueTag valueTag(Value value) { return static_cast<ValueTag>(valueHeader(value)); }
 inline constexpr uint32_t valuePayload(Value value) { return static_cast<uint32_t>(value); }
@@ -35,6 +38,8 @@ inline constexpr Value valueFromTag(ValueTag tag, uint32_t payload = 0) {
 	return (static_cast<uint64_t>(tag) << VALUE_HEADER_SHIFT) | payload;
 }
 inline constexpr Value valueNil() { return valueFromTag(ValueTag::Nil); }
+// Slot storage clears to nil with zero bytes (stack growth, generated code).
+static_assert(valueNil() == 0);
 inline constexpr Value valueBool(bool value) { return valueFromTag(value ? ValueTag::True : ValueTag::False); }
 inline constexpr Value valueInteger(int32_t value) { return valueFromTag(ValueTag::Integer, static_cast<uint32_t>(value)); }
 inline constexpr Value valueFloatBits(uint32_t bits) { return valueFromTag(ValueTag::Float, bits); }

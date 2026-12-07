@@ -15,7 +15,7 @@ namespace bmsx {
 NativeLowering::NativeLowering(Workspace& workspace, std::span<const std::unique_ptr<NativeBlock>> blocks,
 	const NativeCodeBindings& bindings, const NativeIrRegion& ir, std::span<const NativeRecordTemplate> records,
 	std::span<NativeBlockExitSite> replays, NativeRegisterUses& uses, const NativeCompileSpecializations& specs, const NativeRegisterCache::State* parentState)
-	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::words, NativeBlockAbi::tags,
+	: m_compiler(sljit_create_compiler(nullptr)), m_cache(workspace.recipes, m_compiler, NativeBlockAbi::slots,
 													  NativeBlockAbi::wordRegisters, NativeBlockAbi::floatRegisters),
 	  m_workspace(workspace), m_blocks(blocks), m_bindings(bindings), m_ir(ir.blocks()), m_newReferences(ir.newReferences()), m_recordPlans(ir.recordPlans()), m_templates(records), m_admissionReplays(replays), m_uses(uses),
 	  m_constants(specs.imageConstants), m_prototypes(specs.prototypeProbes), m_indexKey(specs.indexKey), m_newIndexKey(specs.newIndexKey), m_rootClosure(specs.rootClosure), m_parentSnapshot(specs.parentSnapshot), m_parentState(parentState) {
@@ -87,21 +87,9 @@ void NativeLowering::emitPoolWord(u32 index, sljit_s32 word) {
 		sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_IMM, valuePayload(*constant));
 		return;
 	}
-	constexpr auto base = offsetof(NativeBlockRunState, constants);
 	NativeBlockAbi::loadState(c, word);
-	sljit_jump* loaded = nullptr;
-	if constexpr (std::endian::native == std::endian::big) {
-		auto* hostPool = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(word),
-			base + ConstValueSpan::ramOffset(), SLJIT_IMM, 0);
-		sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(word), base + ConstValueSpan::wordsOffset());
-		sljit_emit_op1(c, SLJIT_REV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
-		loaded = sljit_emit_jump(c, SLJIT_JUMP);
-		sljit_set_label(hostPool, sljit_emit_label(c));
-	}
-	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(word), base + ConstValueSpan::wordsOffset());
-	sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_MEM1(word), index * sizeof(u32));
-	if constexpr (std::endian::native == std::endian::big)
-		sljit_set_label(loaded, sljit_emit_label(c));
+	sljit_emit_op1(c, SLJIT_MOV_P, word, 0, SLJIT_MEM1(word), offsetof(NativeBlockRunState, constants) + ConstValueSpan::slotsOffset());
+	sljit_emit_op1(c, SLJIT_MOV32, word, 0, SLJIT_MEM1(word), sljit_sw(index * sizeof(Value)) + VALUE_LOW_WORD_BYTE_OFFSET);
 }
 
 void NativeLowering::emitPoolTag(u32 index, sljit_s32 tag) {
@@ -112,8 +100,8 @@ void NativeLowering::emitPoolTag(u32 index, sljit_s32 tag) {
 	}
 	NativeBlockAbi::loadState(c, tag);
 	sljit_emit_op1(c, SLJIT_MOV_P, tag, 0, SLJIT_MEM1(tag),
-		offsetof(NativeBlockRunState, constants) + ConstValueSpan::tagsOffset());
-	sljit_emit_op1(c, SLJIT_MOV_U8, tag, 0, SLJIT_MEM1(tag), index);
+		offsetof(NativeBlockRunState, constants) + ConstValueSpan::slotsOffset());
+	sljit_emit_op1(c, SLJIT_MOV_U8, tag, 0, SLJIT_MEM1(tag), sljit_sw(index * sizeof(Value)) + VALUE_TAG_BYTE_OFFSET);
 }
 
 sljit_jump* NativeLowering::guardTag(int selector, ValueTag tag, sljit_s32 scratch) {
@@ -204,13 +192,13 @@ void NativeLowering::lowerOperation(const NativeMove& instruction, const NativeI
 		auto* c = m_compiler;
 		auto& replay = *sideExit(row.replay);
 		emitCaptureCell(replay.activation, instruction.capture->index, SLJIT_R1, SLJIT_R1);
-		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_WORD_REF);
+		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), UPVALUE_REF);
 		if constexpr (std::endian::native == std::endian::big)
 			sljit_emit_op1(c, SLJIT_REV32, SLJIT_R0, 0, SLJIT_R0, 0);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-		const auto offset = instruction.captureSlot() * sizeof(u32);
-		if (offset) sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::words, 0, SLJIT_IMM, offset);
-		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, offset ? SLJIT_R1 : NativeBlockAbi::words, 0), replay, m_cache.state());
+		const auto offset = instruction.captureSlot() * sizeof(Value);
+		if (offset) sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, NativeBlockAbi::slots, 0, SLJIT_IMM, offset);
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R0, 0, offset ? SLJIT_R1 : NativeBlockAbi::slots, 0), replay, m_cache.state());
 	}
 	const auto mode = instruction.conversion;
 	if (mode == ValueMoveKind::Copy) {

@@ -36,9 +36,8 @@ NativeRegisterCache::LaneOperand NativeRegisterCache::recoveryOperand(const Stat
 		if (b.tagLane == tag && b.dirty) return {host(i).reg, 0, floating(i), i};
 		if (tag && b.homeTagDirty) return {SLJIT_IMM, u8(*b.tag)};
 	}
-	const sljit_sw offset = tag ? slot : slot * sljit_sw(sizeof(u32));
-	if (bank == Bank::Guest) return {SLJIT_MEM1(tag ? m_tags : m_words), offset};
-	return {SLJIT_MEM1(SLJIT_SP), offset + (tag ? NativeBlockAbi::forwardedTags : NativeBlockAbi::forwardedWords)};
+	if (bank == Bank::Guest) return {SLJIT_MEM1(m_slots), tag ? NativeBlockAbi::slotTag(slot) : NativeBlockAbi::slotWord(slot)};
+	return {SLJIT_MEM1(SLJIT_SP), tag ? NativeBlockAbi::forwardedTags + slot : NativeBlockAbi::forwardedWords + slot * sljit_sw(sizeof(u32))};
 }
 
 void NativeRegisterCache::loadOperand(int destination, LaneOperand from, bool tag) const {
@@ -56,9 +55,9 @@ void NativeRegisterCache::emitRecovery(const State& state, u32 lane, Source sour
 	const bool tag = lane & 1;
 	const auto from = recoveryOperand(state, source, tag);
 	const int guest = lane >> 1;
-	if (from.fp) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, SLJIT_MEM1(m_words), guest * sizeof(u32), from.kind, 0);
-	else sljit_emit_op1(m_compiler, tag ? SLJIT_MOV_U8 : SLJIT_MOV32, SLJIT_MEM1(tag ? m_tags : m_words),
-		tag ? guest : guest * sizeof(u32), from.kind, from.arg);
+	if (from.fp) sljit_emit_fop1(m_compiler, SLJIT_MOV_F32, SLJIT_MEM1(m_slots), NativeBlockAbi::slotWord(guest), from.kind, 0);
+	else sljit_emit_op1(m_compiler, tag ? SLJIT_MOV_U8 : SLJIT_MOV32, SLJIT_MEM1(m_slots),
+		tag ? NativeBlockAbi::slotTag(guest) : NativeBlockAbi::slotWord(guest), from.kind, from.arg);
 }
 
 // Keep backing-to-backing copies before publishing their physical owners,
@@ -71,7 +70,7 @@ void NativeRegisterCache::appendSnapshot(const State& state, std::vector<u32>& w
 		if (op.physical >= 0) Map::append(words, lane, Map::FrameWord, op.physical * sizeof(u32));
 		else if (op.kind == SLJIT_IMM) Map::append(words, lane, Map::Immediate, static_cast<u32>(op.arg));
 		else if (op.kind == SLJIT_MEM1(SLJIT_SP)) Map::append(words, lane, lane & 1 ? Map::FrameByte : Map::FrameWord, op.arg);
-		else Map::append(words, lane, Map::Guest, lane & 1 ? op.arg : op.arg / sizeof(u32));
+		else Map::append(words, lane, Map::Guest, static_cast<u32>(op.arg / sljit_sw(sizeof(Value))));
 	});
 	for (size_t i = 0; i < m_integers.size() + m_floats.size(); ++i) {
 		const auto& b = state.registers[i];

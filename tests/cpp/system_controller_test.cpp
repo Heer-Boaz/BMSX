@@ -935,7 +935,7 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 	bmsx::u32 restoredClosure = bmsx::asClosure(cpu.getGlobalByKey(closureKey));
 	const bmsx::ConstValueSpan results = fixture.runtime.callClosure(restoredClosure);
 	const auto latch = cpu.readCompletionValues();
-	require(results.words() == latch.words() && results.tags() == latch.tags(), "Runtime borrows the CPU completion latch without copying");
+	require(results.slots() == latch.slots(), "Runtime borrows the CPU completion latch without copying");
 	bmsx::TableRecord borrowedTable = bmsx::asTable(results.get(0), cpu.gcHeap());
 	cpu.collectHeap();
 	require(bmsx::valuePayload(results.get(0)) == borrowedTable.address(), "borrowed completion results remain rooted by the CPU latch");

@@ -153,3 +153,31 @@ Consumers to check:
 - x86 callgrind.
 - The C++ CPU test sets (interpreter-only and native blocks), the TS CPU
   tests and the cart conformance runners.
+
+## Progress
+
+### Stage A: one 8-byte slot (C++), checkpoint 2026-12-07
+
+Done in C++: `ValueStorage`/`ValueSpan` hold `Value*` (one plane);
+thread stacks, constant pools and global banks use 8-byte slots in guest
+RAM; open upvalues hold one RAM reference (`UPVALUE_REF`) and closed
+cells their own Value at +16 (record 24 bytes, LuaJIT GCupval `v`/`tv`);
+the sljit ABI keeps one guest base (`NativeBlockAbi::slots`, S0;
+`slotWord`/`slotTag` offsets), and snapshot maps encode the guest slot
+index as `offset / 8`. C++ test sets green: native blocks 96/96,
+interpreter-only 111/111. TS is not converted yet (stage A + B together
+next).
+
+Runner (Thumb-2, interpreter only, qemu count plugin), HEAD 316a555b0 ->
+stage A:
+
+| fixture | HEAD | stage A | change |
+|---|---|---|---|
+| actor_update_calls | 15,383,038 | 15,463,360 | +0.5% |
+| field_loop | 557,359 | 573,720 | +2.9% |
+| scalar_loop | 112,691 | 116,768 | +3.6% |
+
+All of it is in `runLoop<false>`: reads fall (field 172.7k -> 154.8k,
+scalar 43.6k -> 37.0k), instructions rise ~4%. This is an intermediate
+reference, not a verdict: the frame-node, control-word and plane loads
+that the one-base slot exists to remove only go away with stage B.

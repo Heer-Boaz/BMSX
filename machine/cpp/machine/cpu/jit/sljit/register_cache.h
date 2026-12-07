@@ -51,7 +51,7 @@ public:
 		int slot;
 	};
 
-	NativeRegisterCache(NativeSlotRecovery& recipes, sljit_compiler* compiler, sljit_s32 words, sljit_s32 tags,
+	NativeRegisterCache(NativeSlotRecovery& recipes, sljit_compiler* compiler, sljit_s32 slots,
 		std::span<const NativeRegisterHost> integers, std::span<const NativeRegisterHost> floats);
 
 	void beginInstruction();
@@ -150,7 +150,7 @@ private:
 
 	NativeSlotRecovery& m_recipes;
 	sljit_compiler* m_compiler;
-	sljit_s32 m_words, m_tags;
+	sljit_s32 m_slots;
 	std::span<const NativeRegisterHost> m_integers, m_floats;
 	State m_state{};
 	std::array<bool, capacity> m_pinned{}, m_reserved{};

@@ -9,8 +9,7 @@ namespace bmsx {
 sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, sljit_label* semanticCall) {
 	constexpr auto state = SLJIT_S2;
 	constexpr auto saved = NativeBlockAbi::transitionExit;
-	constexpr auto words = NativeBlockAbi::words;
-	constexpr auto tags = NativeBlockAbi::tags;
+	constexpr auto slots = NativeBlockAbi::slots;
 	constexpr auto frame = offsetof(NativeBlockRunState, frame);
 	constexpr auto stack = offsetof(NativeBlockRunState, stackBase);
 	constexpr auto depth = offsetof(NativeBlockRunState, frameDepth);
@@ -40,14 +39,14 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		SLJIT_IMM, 0), semanticCall);
 
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R0), base);
-	sljit_emit_op1(c, SLJIT_MOV32_U8, SLJIT_R2, 0, SLJIT_MEM2(tags, SLJIT_R1), 0);
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R1, 0, SLJIT_IMM, 3);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, slots, 0);
+	sljit_emit_op1(c, SLJIT_MOV32_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), VALUE_TAG_BYTE_OFFSET);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM,
 		static_cast<sljit_sw>(ValueTag::Closure)), semanticCall);
 	// The live Closure supplies its own captures. The fixed plan only
 	// identifies its immutable prototype and argument placement.
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM2(words, SLJIT_R1), 2);
-	if constexpr (std::endian::native == std::endian::big)
-		sljit_emit_op1(c, SLJIT_REV_U32, SLJIT_R2, 0, SLJIT_R2, 0);
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), VALUE_LOW_WORD_BYTE_OFFSET);
 	NativeBlockAbi::emitRamMask(c, saved, SLJIT_R2, GC_RECORD_MASK);
 	sljit_emit_op2(c, SLJIT_OR32, SLJIT_MEM1(SLJIT_SP), callClosure, saved, 0, SLJIT_IMM, RAM_BASE);
 	NativeBlockAbi::emitRamAddress(c, SLJIT_R3, saved);
@@ -91,9 +90,8 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 		SLJIT_MEM1(SLJIT_R0), fixed + offsetof(NativeFixedCallBinding, code));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(saved), window + ValueSpan::ramOffset(),
 		SLJIT_MEM1(SLJIT_R3), window + ValueSpan::ramOffset());
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::tagsOffset(), tags, 0, SLJIT_R1, 0);
-	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 2);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::wordsOffset(), words, 0, SLJIT_R1, 0);
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 3);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(saved), window + ValueSpan::slotsOffset(), slots, 0, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeCallerTop), SLJIT_MEM1(state), top);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), plan + offsetof(NativeFixedCallPlan, copied));
 	// Initialize only missing formal parameters, in the admitted argument
@@ -103,9 +101,13 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R0), base);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_R1, 0);
+	sljit_emit_op2(c, SLJIT_SHL, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 3);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, slots, 0);
+	// A missing formal is nil: the all-zero Value.
 	auto* clear = sljit_emit_label(c);
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 1);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM2(tags, SLJIT_R3), 0, SLJIT_IMM, 0);
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, sizeof(Value));
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R3), 0, SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R3), 4, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_SUB32 | SLJIT_SET_Z, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
 	sljit_set_label(sljit_emit_jump(c, SLJIT_NOT_ZERO), clear);
 	sljit_set_label(noPadding, sljit_emit_label(c));

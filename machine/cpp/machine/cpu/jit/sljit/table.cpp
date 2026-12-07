@@ -57,12 +57,12 @@ void NativeLowering::lowerOperation(const NativeTableIterator& iterator, const N
 	// unpublished register-cache tag needs a store to the cursor's home.
 	const auto [tag, offset] = m_cache.tagOperand(control);
 	const bool writeTag = (iterator.first <= control && control < iterator.first + iterator.count)
-		|| tag != SLJIT_MEM1(NativeBlockAbi::tags) || offset != control;
+		|| tag != SLJIT_MEM1(NativeBlockAbi::slots) || offset != NativeBlockAbi::slotTag(control);
 	m_cache.discardRange(control, control + 1);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::words), control * sizeof(u32),
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(control),
 		SLJIT_MEM1(SLJIT_SP), NativeTableIteratorScratch::cursor);
 	if (writeTag)
-		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::tags), control, SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
+		sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(control), SLJIT_IMM, static_cast<u8>(ValueTag::KeyIndex));
 	emitExit(*sideExit(m_ir[m_current].taken), 1, EdgePosition::BeforeAlternate);
 
 	auto* fallthrough = sljit_emit_label(c);

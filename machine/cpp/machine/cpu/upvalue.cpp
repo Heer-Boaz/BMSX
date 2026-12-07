@@ -11,11 +11,11 @@ u32 Upvalue::capture(GcHeap& heap, u32 thread, u32 slot, bool immutable, u32 clo
 	auto recovery = LuaAllocationRecovery::CurrentOrFresh;
 	for (;;) {
 		const u32 block = ThreadRecord::read(memory, thread, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK;
-		const u32 word = block + slot * sizeof(u32);
+		const u32 word = block + slot * sizeof(Value);
 		u32 link = thread + static_cast<u32>(ThreadField::OpenHead);
 		u32 next = memory.readRamRecordWord(link);
 		while (next) {
-			const u32 open = memory.readRamRecordWord(next + UPVALUE_WORD_REF);
+			const u32 open = memory.readRamRecordWord(next + UPVALUE_REF);
 			if (open == word) {
 				if (heap.sweepGarbage(next)) memory.writeRamRecordByte(next + GC_COLOR_OFFSET, heap.white());
 				return next;
@@ -27,8 +27,7 @@ u32 Upvalue::capture(GcHeap& heap, u32 thread, u32 slot, bool immutable, u32 clo
 		if (const u32 cell = heap.budget.tryAllocateChildObject(UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES)) {
 			const u32 flags = UPVALUE_OPEN | (immutable ? UPVALUE_IMMUTABLE : 0u);
 			memory.writeRamRecordPair(cell, UPVALUE_RECORD_KIND | (u32(heap.white()) << 8) | (flags << 16), thread);
-			memory.writeRamRecordWord(cell + UPVALUE_NEXT, next);
-			memory.writeRamRecordPair(cell + UPVALUE_WORD_REF, word, block + ThreadRecord::read(memory, thread, ThreadField::StackCapacity) * sizeof(u32) + slot);
+			memory.writeRamRecordPair(cell + UPVALUE_REF, word, next);
 			memory.writeRamRecordWord(cell - UPVALUE_PREV_LINK_BEFORE, link);
 			if (next) memory.writeRamRecordWord(next - UPVALUE_PREV_LINK_BEFORE, cell + UPVALUE_NEXT);
 			memory.writeRamRecordWord(link, cell);
@@ -64,10 +63,9 @@ void Upvalue::close(GcHeap& heap, u32 address) {
 	const u32 offset = address & UPVALUE_ADDRESS_MASK;
 	auto* record = memory.ramData() + offset;
 	record[UPVALUE_FLAGS] &= ~UPVALUE_OPEN;
-	record[UPVALUE_VALUE_TAG] = static_cast<u8>(valueTag(captured));
-	writeLE32(record + UPVALUE_VALUE_WORD, valuePayload(captured));
-	memory.invalidateRamWrite(offset, UPVALUE_VALUE_WORD + 4);
-	memory.writeRamRecordPair(offset + UPVALUE_WORD_REF, offset + UPVALUE_VALUE_WORD, offset + UPVALUE_VALUE_TAG);
+	*reinterpret_cast<Value*>(record + UPVALUE_VALUE) = captured;
+	writeLE32(record + UPVALUE_REF, offset + UPVALUE_VALUE);
+	memory.invalidateRamWrite(offset, UPVALUE_RECORD_BYTES);
 	if (valueTagHasGcEdge(valueTag(captured))) heap.writeBarrier(offset, UPVALUE_NEXT);
 }
 
@@ -76,10 +74,8 @@ void Upvalue::store(GcHeap& heap, u32 address, Value value) {
 	const u32 cell = address & UPVALUE_ADDRESS_MASK;
 	if (!isOpen(memory, cell)) heap.writeClosedValue(cell, value);
 	auto* ram = memory.ramData();
-	auto* word = ram + readLE32(ram + cell + UPVALUE_WORD_REF);
-	auto* tag = ram + readLE32(ram + cell + UPVALUE_TAG_REF);
-	writeLE32(word, valuePayload(value));
-	*tag = static_cast<u8>(valueTag(value));
-	memory.recordPrivateValueWrite(word, tag);
+	auto* slot = reinterpret_cast<Value*>(ram + readLE32(ram + cell + UPVALUE_REF));
+	*slot = value;
+	memory.recordPrivateValueWrite(slot);
 }
 } // namespace bmsx

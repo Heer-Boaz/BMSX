@@ -139,8 +139,8 @@ private:
 			const u32 count = readLE32(ah.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
 			const u32 names = readLE32(ah.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET)
 				+ readLE32(ah.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
-			if (!slots(ConstValueSpan(left.memory(), a.constantPoolBases[index], a.constantPoolBases[index] + 4u * count, count),
-				ConstValueSpan(right.memory(), b.constantPoolBases[index], b.constantPoolBases[index] + 4u * count, count), count)
+			if (!slots(ConstValueSpan(left.memory(), a.constantPoolBases[index], count),
+				ConstValueSpan(right.memory(), b.constantPoolBases[index], count), count)
 				|| !words(a.globalMapBases[index], b.globalMapBases[index], 4u * names)) return false;
 		}
 		return true;

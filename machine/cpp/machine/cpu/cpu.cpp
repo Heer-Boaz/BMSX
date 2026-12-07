@@ -50,7 +50,7 @@ struct OpenCaptureWindows {
 		const u32 end = base + memory.readRamRecordWord(frame + u32(FrameField::StackCapacity));
 		u32 top = lowest < end ? std::min(end, highestTop) : base;
 		while (next) {
-			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_WORD_REF) - stackOffset) / sizeof(u32);
+			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_REF) - stackOffset) / sizeof(Value);
 			if (slot < base) break;
 			highestTop = std::max(highestTop, slot + 1);
 			if (slot < end && top == base) top = slot + 1;
@@ -343,7 +343,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	const u32 systemGlobalNameCount = readLE32(
 		header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET
 	);
-	constexpr u32 constantSlotBytes = sizeof(u32) + sizeof(u8);
+	constexpr u32 constantSlotBytes = sizeof(Value);
 	if (constantCount > MAIN_RAM_SIZE / constantSlotBytes
 		|| static_cast<u64>(globalNameCount) + systemGlobalNameCount > MAIN_RAM_SIZE / sizeof(u32)) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image bank extents exceed main RAM.");
@@ -381,7 +381,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	}
 	if (constantCount != 0u) {
 		image->constantBase = restoring ? (*restoredBases)[0] : m_luaHeap.allocateRecord(constantCount * constantSlotBytes, false, 0, 0);
-		const ValueSpan constants(m_memory, image->constantBase, image->constantBase + constantCount * 4u, constantCount);
+		const ValueSpan constants(m_memory, image->constantBase, constantCount);
 		if (!restoring) decodeConstantPool(executionDomainId, constantTableAddress, constants);
 		image->constPool = constants;
 		for (u32 slot = 0; slot < constantCount; ++slot) {
