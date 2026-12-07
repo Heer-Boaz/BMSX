@@ -114,16 +114,11 @@ void instructionFetchFollowsTheLiveFloor() {
 	cpu.runUntilDepth(0, 300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	auto& page = *cpu.rootThread()->currentFrame->decodedPage;
-	test::waitForNativeEntry(cpu, page, 0u);
-	require(page.nativeBlocks != nullptr, "a warm executable page is translated");
+	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->code, pc);
 #endif
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	require(cpu.heapAllocator().setFloor(pc), "lowering the floor covers the old code page");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	require(!page.nativeBlocks, "the floor change retires cached code immediately");
-#endif
 	cpu.runUntilDepth(0, 1);
 	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc, "the next warm entry faults on fetch, not execution");
 

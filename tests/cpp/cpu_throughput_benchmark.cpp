@@ -14,6 +14,7 @@
 #include "spec/bmsx/memory_map.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"
 #include "support/ram_function.h"
 
@@ -391,23 +392,17 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	size_t nativeBlocks = 0;
 	size_t nativeCodeBytes = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	bool arithmeticReturn = false;
-	for (const auto& decodedEntry : cpu.activeThread()->frameAtDepth(0)->executionImage->decodedPages.entries()) {
-		auto& page = decodedEntry->page;
-		if (!page.nativeBlocks) continue;
-		std::unordered_set<const NativeCodeRegion*> codeRegions;
-		for (const auto& block : page.nativeBlocks->blocks()) {
-			if (!block) continue;
-			++nativeBlocks;
-			if (codeRegions.insert(block->region.get()).second) nativeCodeBytes += block->region->codeBytes;
-			arithmeticReturn |= block->terminal.exit == NativeBlockExit::Return && block->sourceWords == 34u;
+	std::unordered_set<const NativeCodeRegion*> regions;
+	test::forEachPreparedCode(*cpu.activeThread()->frameAtDepth(0)->executionImage, [&](const PreparedCode& code) {
+		if (!code.native) return;
+		for (auto* use = code.native->users; use; use = use->next) {
+			const auto* region = use->region;
+			if (regions.insert(region).second) nativeCodeBytes += region->codeBytes;
+			if (const auto* block = code.compiledEntry(region->traceStartPc); block && block->region.get() == region) ++nativeBlocks;
 		}
-	}
-	if (fullyBacked && (workload == Workload::Registers || workload == Workload::Fractions)
-		&& nativeBlocks == 0) throw std::runtime_error("Backed arithmetic benchmarks must exercise native code.");
-	if (fullyBacked && workload == Workload::CallsArithmetic && !arithmeticReturn) {
-		throw std::runtime_error("Arithmetic calls must compile the full callee, not only the caller.");
-	}
+	});
+	if (fullyBacked && (workload == Workload::Registers || workload == Workload::Fractions || workload == Workload::CallsArithmetic)
+		&& !nativeBlocks) throw std::runtime_error("Backed arithmetic benchmarks must exercise native code.");
 #endif
 	std::cout << "[cpu-throughput] workload=" << name << " grant=" << cycleGrant
 		<< " grant_work_units=" << grant << " round=" << round

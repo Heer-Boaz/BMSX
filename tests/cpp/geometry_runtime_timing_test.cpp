@@ -77,12 +77,7 @@ void testOverrun(bool scalar, bool restore) {
 	auto& frame = *runtime.machine.cpu.activeThread()->frameAtDepth(0);
 	require(frame.readControl(bmsx::FrameField::Pc) == system.textAddress, "warmup stays in the one-instruction loop");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (!scalar) {
-		const auto& page = *frame.decodedPage;
-		const u32 word = (system.textAddress & MAPPED_PAGE_BYTE_MASK) >> 2u;
-		test::waitForNativeEntry(runtime.machine.cpu, page, word);
-		require(page.nativeBlocks && page.nativeBlocks->entry(word) && (*page.nativeCode->cell(word)), "native entry is installed before the short grant");
-	}
+	if (!scalar) test::waitForNativeEntry(runtime.machine.cpu, *frame.code, system.textAddress);
 #endif
 	launchOverlap(runtime.machine.memory);
 	runDueRuntimeTimers(runtime);

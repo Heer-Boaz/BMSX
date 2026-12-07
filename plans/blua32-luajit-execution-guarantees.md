@@ -543,18 +543,109 @@ restore, ~1.3k in inline-frame materialization and ~1.3k in semantic return;
 shared mapped gates account for ~1.1k. Thus call/return escape handling exists
 but overhead outside generated regions does not explain most of the gap.
 
+The compiled ARM32 interpreter comparison is separate from those traced windows:
+
+| Path | Pinned LuaJIT (`lj_vm.o`) | BMSX (`CPU::runLoop`, Thumb-2) |
+| --- | --- | --- |
+| Plain arithmetic | `ADDVV` loads two register values with `ldrd`, checks their numeric tags, then performs the add and dispatches the next opcode. | `ADDVV` extracts B and C from the fetched word and loads both slots. `ADDVK` instead loads the second operand from the function pool. No operand-kind branch; value tags still select numeric semantics. The dispatch reads the opcode's tariff and checks the remaining guest credit. |
+| Compare and skip | `ISEQN` loads its numeric constant from KBASE and folds the following jump displacement into its successor selection. | `EQVK` loads B from the slots and C from the function pool, then either leaves the successor or skips one full word. Deferred equality publishes the frontier and calls the metamethod path. This preserves the BLua32 skip instruction contract and the separate issue price of a taken successor JMP. |
+| Loop backedge | `JMP` adds the biased D displacement; `LOOP`/`FORL` own hot counters and `vm_hotloop` saves state for the recorder. | `JMP` adds the biased displacement and handles an encoded lexical close. Prepared backward edges select the hot path, so a plain forward JMP does not check the recorder's hot counter. |
+| Call and return | `CALL` checks the callee tag and enters via its prototype. `RET` reads the saved frame link and copies result slots. | `CALL` and `RET` publish the BLua32 frame frontier before the actual `executeCall`/`executeReturn` calls. They then rebind the function version as needed. This moves the charged continuation, return range and interrupt-visible frame state across the CPU helper boundary; it is not a second operand decode. |
+
+The BMSX dispatch loads one prepared word, extracts its opcode with `uxtb`,
+indexes the dispatch row and branches to the handler. It also loads and stores
+guest budget state; the compiler spills some dispatch state to the host stack.
+LuaJIT keeps its next bytecode pointer in an ARM register and advances it with a
+post-indexing load. Neither uses a general per-instruction operand-kind decoder.
+
+### Matched cart measurements
+
+Baseline `55ecf80f6`, candidate production tree `3acb4fffc`, each with its own
+fresh BIOS and carts. The local host and the physical SNES Mini both used the
+direct libretro host and GLES2, with no audio or rewind. Only the Mini run was
+paced. Both discarded the first 200 guest ticks. Run logs checked that every
+fixed guest-tick window completed. Time below is the host's measured
+`retro_run`, not time sleeping until the next display deadline.
+
+| Local x86-64, three paired runs | Measured ticks per run | Median of run means in ms (run-mean range), base → cutover | Median p99 bucket, base → cutover | Worst max-frametime in ms, base → cutover |
+| --- | ---: | --- | --- | --- |
+| `nemesis_s` | 905 | 1.801 (1.692–1.879) → 1.739 (1.623–1.848) | [3,4) → [3,4) | 10.794 → 9.731 |
+| `2025` | 5,925 | 1.556 (1.367–1.633) → 1.544 (1.440–1.601) | [3,4) → [3,4) | 10.802 → 25.228 |
+| `pietious` | 2,055 | 1.449 (1.448–1.581) → 1.434 (1.413–1.634) | [3,4) → [2,3) | 22.118 → 17.299 |
+
+The desktop mean changes are within repeat spread. The `2025` desktop long
+frame is real in this set; its cause has not been attributed. The unpaced
+desktop run has no missed-deadline measurement.
+
+| Physical Mini, two AB/BA repeats | Measured ticks per run | Run-mean range in ms, base → cutover | Exact p99 range in ms, base → cutover | Worst max-frametime in ms, base → cutover | Relative to 20.096 ms period: overruns / missed deadlines, base → cutover |
+| --- | ---: | --- | --- | --- | --- |
+| `nemesis_s` | 905 | 4.347–4.368 → 4.226–4.231 | 8.722–8.867 → 8.119–8.365 | 27.675 → 23.848 | 4 / 6 → 3 / 5 |
+| `2025` | 1,365 | 4.184–4.187 → 4.217–4.236 | 6.783–6.880 → 6.439–6.569 | 11.990 → 11.192 | 0 / 0 → 0 / 0 |
+| `pietious` | 2,055 | 5.192–5.349 → 5.335–5.365 | 8.324–8.540 → 8.551–8.596 | 17.255 → 15.306 | 0 / 0 → 0 / 0 |
+
+No presentation was dropped. Exact Mini p99 is the nearest-rank value from
+the retained slow-frame samples, not the rounded histogram bucket. Nemesis
+improved both runs but still exceeded its frame period. `2025` traded a
+slightly higher mean for lower tails; `pietious` had a slightly higher p99
+and lower max. The windows are not a claim about all gameplay or about audio.
+Clover was restarted and staging files were removed after the trials.
+
+Desktop flags: `--video sdl --backend gles2 --hidden-window --no-audio
+--input-timeline <cart-timeline> --timing-warmup 200 --timing-report
+--guest-ticks <1105|6125|2255> --rewind off`. Mini: same host interface with
+`--video fb --paced-timeline --guest-ticks <1105|1565|2255>
+--profile-native-compilation --profile-execution`; 2025 used the shorter
+fixed input window. The Mini cores were ARMhf Release LTO, with the native
+worker and CPU-slice diagnostics on; both passed the target ABI check. Desktop
+used the Release core with synchronous compilation. Scripts, exported binary
+hashes and raw per-run timings are under the evidence directory below.
+
 ### Validation scope
 
 Both C++ core configurations build. Focused CPU/tariff/memory/strings/tables
-runs passed 13 CTests in each configuration; a worker-enabled build with
-native exit tracing also built its replay tool and passed the RAM-code test.
-The six owning TS suites using the real C++ interpreter runner passed 49
-cases. Firmware FSM conformance passed at O0 and O3 in both TS and C++ tiers.
+runs passed 25 distinct CTests in each configuration, including branch and RAM
+rewrite/replay, diagnostics, heap floor, controller/frame timing and geometry;
+a worker-enabled build with native exit tracing also built its replay tool and
+passed the RAM-code test. The six owning TS suites using the real C++ runners
+passed 49 cases each with native code enabled and disabled. Firmware FSM
+conformance passed at O0 and O3 in both TS and C++ tiers.
 `npm run test:runtime-replay` passed both cross-core traces, the native host
-rewind path and the libretro pause/rewind/save-load ABI. The full C++ suite is
-not a pass: older C++ test sources still name deleted encoding and page-cache
-structures. Keep valid behavior tests and migrate them rather than reintroduce
-compatibility. Complete integration and the all-artifact rebuild are not yet
-established.
+rewind path and the libretro pause/rewind/save-load ABI. `npm run test:gc-stress`
+passed eleven guest cases and live-collection rewind in both backend pairs.
+`npm run test:gc-pressure` is not a pass: the cutover TS interpreter did not
+reach the pressure barrier within its existing fixed grant schedule; the
+clean baseline reached it but failed the emergency-collection assertion.
+An independent longer diagnostic offer advanced to the barrier (6,824,412
+guest cycles on the baseline, 9,662,412 on the cutover). Afterwards the
+cutover guest failed the weak self-key assertion; the baseline reached its
+return with that diagnostic schedule. The cutover is not stuck at a PC, and
+the original grant, weak reachability and memory assertions were not relaxed.
+The 384-entry table literal above the new 255-index immediate boundary is a
+concrete follow-up for lowering: the pinned `lj_parse.c:expr_table` emits a
+template `TDUP` for constant fields, or packs array/hash size in `TNEW`'s D;
+the BLua32 emitter currently emits separate stores for those fields. This
+checkpoint does not change the format again.
+
+The full C++ suite is not a pass: older C++ test sources still name deleted
+encoding and page-cache structures. Keep valid behavior tests and migrate
+them rather than reintroduce compatibility. The C++ throughput `--comparisons`
+smoke runs passed in both configurations. The broader CPU-execution benchmark
+still has a pointer-workload fault reproduced on the baseline; its filtered
+register workload also fails the current driver’s whole-runtime byte equality
+gate. Those are not ARM32 harness failures.
+
+Fresh artifact store and clean export (`~/.cache/bmsx/bytecode-rebuilt.vDX1Nn`):
+Release and debug BIOS and 62 of 65 tracked carts rebuilt in both modes. The
+three remaining build failures also reproduce on `55ecf80f6`:
+`iterators_manual` and `loops_manual` assign read-only loop variables;
+`repeat_scope_probe` fails cart lint for a duplicate initializer. No old-format
+file was retained in that export, and existing local exports were not deleted.
+
+The old C++ cross-page link fixture is replaced by one independently funded
+loop that takes both paths and checks effects, RAM source rewrite, and replay
+on each backend. Heap floor and geometry exercises use real function entries
+instead of requesting artificial compiled entries at interior PCs. Diagnostic
+workloads warm the real producer and count completed work without relying on
+code-view pointer identity or one native entry per Lua helper.
 
 Evidence for these runs: `/tmp/bmsx-native-continue.FrtHvM`.
