@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -1458,9 +1458,8 @@ export class CPU implements MappedPageInvalidator {
 	private setFramePc(frame: CallFrame, pc: number, codeAddress: number): void {
 		if (frame === frame.thread.currentFrame) { frame.pc = pc; return; }
 		const index = ((pc - codeAddress) >>> 0) / INSTRUCTION_BYTES;
-		if (index >= FRAME_LINK_INDEX_LIMIT) throw new Error("A suspended frame's continuation lies outside its function.");
-		const child = frame.next!;
-		child.thread.stackRegisters.setEncoded(child.stackBase - 1 - child.varargDistance, ((index << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, child.closureAddress);
+		const child = frame.next!, slots = child.thread.stackRegisters, slot = child.stackBase - 1 - child.varargDistance;
+		slots.setEncoded(slot, frameLinkWord((slots.getTag(slot) & FRAME_LINK_SLOT_MASK) >>> FRAME_LINK_SLOT_SHIFT, index), child.closureAddress);
 	}
 	/** The same for a thread that is not bound to frame nodes. */
 	public readThreadFramePc(address: number, index: number): number {
@@ -3312,8 +3311,8 @@ export class CPU implements MappedPageInvalidator {
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
 		const caller = thread.currentFrame;
 		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
-		thread.stackRegisters.setEncoded(argumentBase - 1, ((resume << FRAME_LINK_INDEX_SHIFT) | ValueTag.Closure) >>> 0, closure);
-		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_INDEX_SHIFT) | FRAME_TYPE_VARG | ValueTag.Closure) >>> 0, closure);
+		thread.stackRegisters.setEncoded(argumentBase - 1, frameLinkWord(shared ? argBase - 1 : 0, resume), closure);
+		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | ValueTag.Closure) >>> 0, closure);
 		thread.pc = codeAddress;
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);

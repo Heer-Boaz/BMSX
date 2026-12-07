@@ -16,6 +16,10 @@ export const MIN_INSTRUCTION_SD = -0x8000;
 export const MAX_INSTRUCTION_SD = 0x7fff;
 // LJ_MAX_SLOTS: register operands and frame sizes stay below NO_REG.
 export const MAX_FUNCTION_SLOTS = 250;
+// A frame link holds a resume position inside a function in 14 bits
+// (machine/cpu/call_state.ts); a longer function is rejected when compiled
+// and when its image is loaded.
+export const MAX_FUNCTION_INSTRUCTIONS = 1 << 14;
 // Constants a C/B operand can name directly; LOADK reaches the rest through D.
 export const MAX_SHORT_CONSTANT = MAX_INSTRUCTION_C;
 

@@ -433,7 +433,6 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 #endif
 			bool replaced = false;
 			for (u32 i = depth; i-- > 0u;) {
-				const u32 frame = storage.frameAddress(i);
 				if (ClosureRecord::domain(memory, storage.frameClosure(memory, i)) != image.executionDomainId) continue;
 				replaced = true;
 				const u32 function = ClosureRecord::prototype(memory, storage.frameClosure(memory, i));
@@ -449,7 +448,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, frame));
+					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, storage.frameAddress(i)));
 #endif
 				}
 			}
@@ -2714,9 +2713,9 @@ u32 CPU::framePc(const CallFrame& frame) const {
 void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 	if (&frame == frame.thread->currentFrame) { frame.setPc(pc); return; }
 	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
-	if (index >= FRAME_LINK_INDEX_LIMIT) throw BMSX_RUNTIME_ERROR("A suspended frame's continuation lies outside its function.");
 	CallFrame& child = *frame.next;
-	child.thread->stack.set(static_cast<size_t>(child.stackBase()) - 1u - child.varargDistance(), frameSlotValue(child.closureAddress(), index));
+	const size_t slot = static_cast<size_t>(child.stackBase()) - 1u - child.varargDistance();
+	child.thread->stack.set(slot, frameSlotValue(child.closureAddress(), frameLinkSlot(child.thread->stack.get(slot)), index));
 }
 
 // The same for a thread that is not bound to frame nodes.
@@ -2972,7 +2971,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
 	// The link belongs to the slot below the window. Below a variadic
 	// window's arguments the callee register holds the plain closure.
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, callerResumeIndex()));
+	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, sharedStack ? static_cast<u32>(argBase - 1) : 0u, callerResumeIndex()));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
@@ -3014,7 +3013,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 		flags,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
-	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, callerResumeIndex()));
+	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, 0u, callerResumeIndex()));
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);
 	frame->setReceiver(result);

@@ -13,6 +13,7 @@
 namespace bmsx {
 
 const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
+	if (endPc - firstPc > MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return "BLua32 function is longer than a frame link can address.";
 	for (u32 pc = firstPc; pc < endPc; pc += INSTRUCTION_BYTES, words += INSTRUCTION_BYTES) {
 		const u32 word = readLE32(words);
 		const u8 op = instructionOp(word);
@@ -216,7 +217,9 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 	const u8 op = instructionOp(word);
 	if (op >= BC_COUNT) return withDispatchOp(word, dispatchByte(DispatchOp::ReservedInstruction));
 	const u32 invalid = withDispatchOp(word, dispatchByte(DispatchOp::InvalidImageOperand));
-	// Control stays inside the function (load-time checked for ROM, per word for RAM code).
+	// Control stays inside the function (load-time checked for ROM, per word for RAM code),
+	// and inside the part of it a frame link can name.
+	if (pc - code.firstPc >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
 	const u32 next = pc + INSTRUCTION_BYTES;
 	if (bcHasJump(op)) {
 		const u32 target = instructionJumpTarget(pc, word);

@@ -21,7 +21,7 @@ import {
 } from '../../spec/blua32/bytecode';
 import { cop0FieldImplemented } from '../../spec/blua32/cop0';
 import {
-	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
+	INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
 } from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import type { MappedBusSignals } from '../memory/bus_signals';
@@ -151,6 +151,7 @@ export function findRomFunctionExtentAtPc(directory: Blua32RomFunctionDirectory,
  * Returns null when the function is valid.
  */
 export function blua32ControlFlowError(bytes: Uint8Array, byteOffset: number, firstPc: number, endPc: number): string | null {
+	if (endPc - firstPc > MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return 'BLua32 function is longer than a frame link can address.';
 	for (let pc = firstPc, offset = byteOffset; pc < endPc; pc += INSTRUCTION_BYTES, offset += INSTRUCTION_BYTES) {
 		const word = readLE32(bytes, offset), op = instructionOp(word);
 		if (op >= BC_COUNT) continue;
@@ -369,7 +370,9 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 	const op = instructionOp(word);
 	if (op >= BC_COUNT) return (word & ~0xff | DispatchOp.ReservedInstruction) >>> 0;
 	const invalid = (word & ~0xff | DispatchOp.InvalidImageOperand) >>> 0;
-	// Control stays inside the function (load-time checked for ROM, per word for RAM code).
+	// Control stays inside the function (load-time checked for ROM, per word for RAM code),
+	// and inside the part of it a frame link can name.
+	if (pc - code.firstPc >= MAX_FUNCTION_INSTRUCTIONS * INSTRUCTION_BYTES) return invalid;
 	const next = pc + INSTRUCTION_BYTES;
 	if (bcHasJump(op)) {
 		const target = instructionJumpTarget(pc, word);

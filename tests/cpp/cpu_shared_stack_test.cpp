@@ -202,8 +202,8 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 void frameSlotLink(bool interpreted) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
-	writeABC(image.text, 1, Bc::CALL, 0, 1, 1);
+	writeAD(image.text, 0, Bc::CLOSURE, 2, 0);
+	writeABC(image.text, 1, Bc::CALL, 2, 1, 1);
 	writeAJ(image.text, 2, Bc::JMP, 0, -1);
 	writeAD(image.text, 3, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1, .maxStack = 2}};
@@ -216,12 +216,13 @@ void frameSlotLink(bool interpreted) {
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
 	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
-	require(callee->stackBase() == caller->stackBase() + 1 && callee->callerResumeIndex() == 2u,
-		"the callee register is the frame slot and links to the word after the CALL");
-	const Value during = cpu.readFrameRegister(0, 0);
+	require(callee->stackBase() == caller->stackBase() + 3 && callee->callerResumeIndex() == 2u
+		&& frameLinkSlot(thread->stack.get(static_cast<size_t>(callee->stackBase()) - 1u)) == 2u,
+		"the callee register is the frame slot; its link names that register and the word after the CALL");
+	const Value during = cpu.readFrameRegister(0, 2);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
 	cpu.runUntilDepth(1, 100);
-	require(thread->frameDepth() == 1 && caller->registers.get(0) == during, "the register holds the plain function again after the call");
+	require(thread->frameDepth() == 1 && caller->registers.get(2) == during, "the register holds the plain function again after the call");
 }
 
 // LuaJIT BC_IFUNCV: the real link stays below the arguments; the slot below

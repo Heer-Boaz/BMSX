@@ -15,3 +15,12 @@ test('branch and return limits keep an escaped open cell, including on the cold 
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(21201)]);
 	}
 });
+
+// A frame link names a resume position inside a function in 14 bits; the compiler owns the limit
+// so that no call needs a far form.
+test('a function longer than a frame link can address does not compile', () => {
+	const lines = ['local t = {}'];
+	for (let i = 0; i < 9000; ++i) lines.push(`t.a${i & 7} = t.b${i & 7}`);
+	assert.throws(() => compileLuaSource(lines.join('\n'), 'long_function.lua', 0), /function too long/);
+	assert.doesNotThrow(() => compileLuaSource(lines.slice(0, 4000).join('\n'), 'long_function.lua', 0));
+});

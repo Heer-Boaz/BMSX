@@ -2,6 +2,7 @@ import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, captureCount, domain as closureDomain, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
+import { ValueTag } from './value';
 
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
@@ -38,15 +39,23 @@ export const enum ProtectedCallKind {
 export const enum FrameField { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 export const FRAME_CONTROL_BYTES = 28;
-// A live frame slot is its function's closure with a link in the tag word above the tag byte: three
-// type bits (zero for now) and the caller's resume position as a word index in the caller's function
-// (C++ call_state.h). A Value number cannot carry these bits: host readers of a suspended frame's
-// registers mask the tag word (FRAME_SLOT_TAG_MASK).
-export const FRAME_LINK_SHIFT = 8, FRAME_LINK_INDEX_SHIFT = 11, FRAME_LINK_INDEX_LIMIT = 1 << (32 - FRAME_LINK_INDEX_SHIFT), FRAME_SLOT_TAG_MASK = 0xff;
-export const FRAME_TYPE_MASK = 7 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
-/** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). */
+// A live frame slot is its function's closure with a link in the tag word above the tag byte: two
+// type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
+// for a frame that no CALL word entered) and the caller's resume position as a word index in the
+// caller's function, which MAX_FUNCTION_INSTRUCTIONS bounds (C++ call_state.h). A Value number
+// cannot carry these bits: host readers of a suspended frame's registers mask the tag word
+// (FRAME_SLOT_TAG_MASK).
+export const FRAME_LINK_SHIFT = 8, FRAME_LINK_SLOT_SHIFT = 10, FRAME_LINK_INDEX_SHIFT = 18, FRAME_SLOT_TAG_MASK = 0xff;
+export const FRAME_LINK_SLOT_MASK = 0xff << FRAME_LINK_SLOT_SHIFT;
+export const FRAME_TYPE_MASK = 3 << FRAME_LINK_SHIFT, FRAME_TYPE_VARG = 1 << FRAME_LINK_SHIFT;
+/** The tag word of a linked frame slot (C++ frameSlotValue). */
+export function frameLinkWord(callSlot: number, resumeIndex: number): number {
+	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | ValueTag.Closure) >>> 0;
+}
+/** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). The distance takes
+ * every bit above the type: a call can supply more arguments than a window holds. */
 export function frameVarargDistance(tagWord: number): number {
-	return (tagWord & FRAME_TYPE_MASK) === FRAME_TYPE_VARG ? tagWord >>> FRAME_LINK_INDEX_SHIFT : 0;
+	return (tagWord & FRAME_TYPE_MASK) === FRAME_TYPE_VARG ? tagWord >>> FRAME_LINK_SLOT_SHIFT : 0;
 }
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.

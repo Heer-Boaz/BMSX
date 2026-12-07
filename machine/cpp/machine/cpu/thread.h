@@ -210,9 +210,9 @@ inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
 inline void CallFrame::setClosure(u32 closure) {
 	const size_t below = static_cast<size_t>(stackBase()) - 1u;
-	const u32 distance = varargDistance(), resume = callerResumeIndex();
+	const u32 distance = varargDistance();
 	if (distance != 0u) thread->stack.set(below, frameVarargSlotValue(closure, distance));
-	thread->stack.set(below - distance, frameSlotValue(closure, resume));
+	thread->stack.set(below - distance, frameSlotWithClosure(thread->stack.get(below - distance), closure));
 }
 inline void CallFrame::saveEntryMultres() { writeControl(FrameField::EntryMultres, static_cast<u32>(thread->multres())); }
 

@@ -17,6 +17,7 @@ import {
 	MAX_FUNCTION_SLOTS,
 	MAX_INSTRUCTION_C,
 	MAX_INSTRUCTION_D,
+	MAX_FUNCTION_INSTRUCTIONS,
 	MAX_INSTRUCTION_J,
 	MAX_INSTRUCTION_SD,
 	MAX_SHORT_CONSTANT,
@@ -353,6 +354,9 @@ export function encodeFunctionBytecode(
 		scratchUsed = Math.max(scratchUsed, scratch);
 	}
 	instructionStart[instructions.length] = words.length;
+	if (words.length > MAX_FUNCTION_INSTRUCTIONS) {
+		throw new Error('function too long');
+	}
 
 	const code = new Uint8Array(words.length * INSTRUCTION_BYTES);
 	const wordInstruction = new Uint32Array(words.length);

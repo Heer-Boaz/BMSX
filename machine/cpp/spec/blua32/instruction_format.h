@@ -23,6 +23,10 @@ constexpr int MIN_INSTRUCTION_SD = -0x8000;
 constexpr int MAX_INSTRUCTION_SD = 0x7fff;
 // LJ_MAX_SLOTS: register operands and frame sizes stay below NO_REG.
 constexpr uint32_t MAX_FUNCTION_SLOTS = 250u;
+// A frame link holds a resume position inside a function in 14 bits
+// (machine/cpu/call_state.h); a longer function is rejected when compiled
+// and when its image is loaded.
+constexpr uint32_t MAX_FUNCTION_INSTRUCTIONS = 1u << 14;
 // Constants a C/B operand can name directly; LOADK reaches the rest through D.
 constexpr uint32_t MAX_SHORT_CONSTANT = MAX_INSTRUCTION_C;
 

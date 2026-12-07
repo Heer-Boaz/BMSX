@@ -812,3 +812,41 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 `test:studio` (the three actor tests), `test:table-iteration`,
 `test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
 `test:hot-resume`; `tsc -p machine/ts`, `-p ide`, tests typecheck.
+
+## Decision: the link is the split header, the compiler owns its limit (2026-12-07)
+
+Chosen: option 1 of the stage B3 design, with one change. A function is
+at most `MAX_FUNCTION_INSTRUCTIONS` (16 384) instructions, so a resume
+index always fits and there is no far-call form at run time. The
+Detached type remains only for frames that no CALL word entered.
+
+The reason given earlier for a valid Value in the slot ("cart code is
+untrusted") was not the constraint. `verifyInstructionWord` already
+bounds every register operand to its frame, for ROM and RAM code. The
+constraints are width (a guest code address needs about 30 bits, a
+tagged slot leaves 24) and that the collector and the TS readers
+classify a stack slot by its tag byte.
+
+## Progress: stage B3 step 2b, link layout and function length limit (2026-12-07, C++ + TS)
+
+- Link layout: tag 8 | type 2 | call register 8 | resume index 14
+  (`FRAME_LINK_SLOT_SHIFT`, `FRAME_LINK_INDEX_SHIFT`, `frameLinkSlot`,
+  TS `frameLinkWord`). The call register is the A operand of the
+  caller's CALL word, 0 for a frame no CALL word entered. Nothing reads
+  it yet: step 3 derives the caller's base from it when `StackBase`
+  leaves the record.
+- A Varg slot keeps its distance in every bit above the type: a call can
+  supply more arguments than a window holds.
+- `setFramePc` and `setClosure` keep the other link fields
+  (`frameSlotWithClosure`).
+- Limit: `bytecode_encoder.ts` raises `function too long`;
+  `blua32ControlFlowError` refuses a longer ROM function at load;
+  `verifyInstructionWord` faults a RAM-code word beyond it. The run-time
+  throw in `setFramePc` is gone.
+- Measured: the largest function in the BIOS, Pietious and 2025 is 1 403
+  instructions.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (actor_live_play, actor_render_frames), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`, tests typecheck.

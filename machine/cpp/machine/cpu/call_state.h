@@ -62,33 +62,42 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 enum class FrameField : u32 { Protected = 0, Flags = 4, ReturnBase = 8, ReturnCount = 12, EntryMultres = 16, StackBase = 20, StackCapacity = 24 };
 constexpr u32 FRAME_CONTROL_BYTES = 28;
 // A live frame slot is its function's closure Value with a link in the header
-// bits above the tag byte: three type bits (all zero until the special
-// activations become link types) and the caller's resume position as a word
-// index inside the caller's function (LuaJIT keeps the caller's PC in the
-// frame slot, lj_frame.h frame_pc; an index because a guest code address
-// does not fit beside the tag). Leaving the frame turns the slot back into
-// the plain closure before a result can be placed on it.
-constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_INDEX_SHIFT = 11u;
-constexpr u32 FRAME_LINK_INDEX_LIMIT = 1u << (32u - FRAME_LINK_INDEX_SHIFT);
-constexpr Value frameSlotValue(u32 closure, u32 resumeIndex) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+// bits above the tag byte: two type bits, the slot's register in the
+// caller's window (the A operand of the caller's CALL word; 0 for a frame
+// that no CALL word entered) and the caller's resume position as a word index
+// inside the caller's function. LuaJIT keeps the caller's absolute PC in the
+// frame slot and reads A from the instruction before it (lj_frame.h
+// frame_pc, frame_prevl). A guest code address does not fit beside the tag,
+// so the link carries both facts itself: the compiler and the image verifier
+// bound a function to MAX_FUNCTION_INSTRUCTIONS, which the index field
+// holds. Leaving the frame turns the slot back into the plain closure before
+// a result can be placed on it.
+constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_SLOT_SHIFT = 10u, FRAME_LINK_INDEX_SHIFT = 18u;
+static_assert(MAX_FUNCTION_INSTRUCTIONS == 1u << (32u - FRAME_LINK_INDEX_SHIFT));
+static_assert(MAX_FUNCTION_SLOTS <= 1u << (FRAME_LINK_INDEX_SHIFT - FRAME_LINK_SLOT_SHIFT));
+constexpr Value frameSlotValue(u32 closure, u32 callSlot, u32 resumeIndex) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
 }
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
+constexpr u32 frameLinkSlot(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
+// The same link under another closure (a hot-reloaded function).
+constexpr Value frameSlotWithClosure(Value slot, u32 closure) { return (slot & ~static_cast<Value>(0xffffffffu)) | closure; }
 // A variadic window is relocated above its supplied arguments. The slot
 // directly below it is a copy of the function with type Varg and the distance
 // down to the frame's real slot, which lies below the arguments and carries
 // the link (LuaJIT BC_IFUNCV stores `delta + FRAME_VARG` on the upper slot
 // and BC_RETV2_Z walks down by it, vm_arm.dasc). The extras lie between: a
-// frame stores neither their base nor their count.
-constexpr u32 FRAME_TYPE_MASK = 7u << FRAME_LINK_SHIFT;
+// frame stores neither their base nor their count. The distance takes every
+// bit above the type: a call can supply more arguments than a window holds.
+constexpr u32 FRAME_TYPE_MASK = 3u << FRAME_LINK_SHIFT;
 constexpr u32 FRAME_TYPE_VARG = 1u << FRAME_LINK_SHIFT;
 constexpr Value frameVarargSlotValue(u32 closure, u32 distance) {
-	return (static_cast<Value>((distance << FRAME_LINK_INDEX_SHIFT) | FRAME_TYPE_VARG | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
 }
 // 0 for the slot below a fixed window.
 constexpr u32 frameVarargDistance(Value slot) {
 	const u32 header = valueHeader(slot);
-	return (header & FRAME_TYPE_MASK) == FRAME_TYPE_VARG ? header >> FRAME_LINK_INDEX_SHIFT : 0u;
+	return (header & FRAME_TYPE_MASK) == FRAME_TYPE_VARG ? header >> FRAME_LINK_SLOT_SHIFT : 0u;
 }
 // distance = supplied arguments + 1.
 constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(static_cast<i32>(distance) - 1 - static_cast<i32>(numParams), 0); }

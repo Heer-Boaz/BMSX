@@ -53,7 +53,7 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 	state.registerTop = exit->top.resolve(state.registerTop);
 }
 
-void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callerResumeIndex) const noexcept {
+void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept {
 	const auto base = frame.pendingNativeStackBase;
 	const u32 distance = frame.pendingNativeVarargDistance;
 	const auto closure = frame.pendingNativeClosure;
@@ -62,7 +62,7 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callerResumeInde
 	// An inlined call never stored its callee: the frame slot names it now,
 	// with the link to its caller's resume position.
 	if (distance != 0u) frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u, frameVarargSlotValue(closure, distance));
-	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u - distance, frameSlotValue(closure, callerResumeIndex));
+	frame.thread->stack.setAdmitted(static_cast<size_t>(base) - 1u - distance, frameSlotValue(closure, callSlot, callerResumeIndex));
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
 }
 
@@ -81,11 +81,14 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 	parent.nativeContinuationCell = firstCall.continuationCell;
 	parent.nativeContinuationPc = firstCall.nextPc;
 	u32 callerResumeIndex = parent.code->index(firstCall.nextPc);
+	i32 callerBase = parent.stackBase();
 	for (;;) {
 		const bool current = callee == state.frame;
 		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
 		const auto resume = current ? pc : nextCall->nextPc;
-		writePendingFrame(*callee, callerResumeIndex);
+		const i32 base = callee->pendingNativeStackBase;
+		writePendingFrame(*callee, static_cast<u32>(base - 1 - static_cast<i32>(callee->pendingNativeVarargDistance) - callerBase), callerResumeIndex);
+		callerBase = base;
 		if (!current) callerResumeIndex = callee->code->index(resume);
 		callee->pendingNativeCall = nullptr;
 		callee->nativeContinuationPc = resume;
