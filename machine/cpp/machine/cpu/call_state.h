@@ -95,9 +95,6 @@ constexpr i32 frameVarargCount(u32 distance, u32 numParams) { return std::max(st
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
-constexpr u32 FRAME_BANK_CART = 1u << 3;
-constexpr u32 FRAME_BANK_SECOND = 1u << 4;
-constexpr u32 FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 // The activation was entered by an implicit invocation (metamethod, operator,
 // protected handler): its results go to a fixed receiving slot.
 constexpr u32 FRAME_IMPLICIT_RESULT = 1u << 5;
@@ -112,14 +109,6 @@ constexpr u32 FRAME_PROTECTED = 1u << 6;
 // (CPU::callReceiver); only these frames keep one in ReturnBase/ReturnCount
 // (CallFrame::setReceiver). Operator receivers are implicit placements.
 constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
-constexpr u32 frameBankWord(ExecutionDomainId domain) {
-	return domain == SYSTEM_EXECUTION_DOMAIN_ID ? 0u : FRAME_BANK_CART | (static_cast<u32>(domain) << 4);
-}
-
-constexpr ExecutionDomainId frameExecutionBank(u32 flags) {
-	return (flags & FRAME_BANK_CART) != 0u ? static_cast<ExecutionDomainId>((flags & FRAME_BANK_SECOND) >> 4u) : SYSTEM_EXECUTION_DOMAIN_ID;
-}
-
 // The low word still carries CALL's open/fixed result count. An implicit
 // invocation writes its receiving slot and never publishes an open count.
 struct CallResultPlacement {
@@ -236,12 +225,9 @@ struct CallFrame {
 	u32 captureCount() const {
 		return ClosureRecord::captureCount(*controlMemory, closureAddress());
 	}
-	ExecutionDomainId savedExecutionBank() const {
-		return frameExecutionBank(readControl(FrameField::Flags));
-	}
-	void saveExecutionBank(ExecutionDomainId domain) {
-		writeControl(FrameField::Flags, (readControl(FrameField::Flags) & ~FRAME_BANK_MASK) | frameBankWord(domain));
-	}
+	// A frame executes in its closure's domain (ClosureRecord binding): the
+	// record keeps no copy.
+	ExecutionDomainId executionDomain() const { return ClosureRecord::domain(*controlMemory, closureAddress()); }
 	void initializeControl(const FrameEntryControl& entry);
 	// The receiver of an activation that no CALL word entered.
 	void setReceiver(CallResultPlacement result) {

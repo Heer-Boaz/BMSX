@@ -54,7 +54,7 @@ test('overlapping values and nested frame windows retain live numeric bits after
 	assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
 	thread.reserveFrame(thread.stackRegisters.capacity());
 	const second = thread.acquireFrame();
-	second.initializeControl(false, -1, first.stackBase + 4, 4);
+	second.initializeControl(false, first.stackBase + 4, 4);
 	thread.enterFrame(second);
 	second.registers.setInteger(0, 123); thread.resizeStack(96);
 	assert.equal(second.registers.getInteger(0), 123); assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));

@@ -83,6 +83,8 @@ void initialize(Memory&, u32 address, const FunctionPrototype&, u8 white, u32 co
 FunctionPrototype readBinding(const Memory&, u32 address, BindingFlags, const Blua32RomFunctionDirectory&);
 FunctionEntry readLatchedEntry(const Memory&, u32 address);
 inline u32 captureCount(const Memory& memory, u32 address) { return memory.readRamRecordWord(address - CLOSURE_COUNT_BEFORE); }
+// The closure's execution domain: a frame's domain, never stored per frame.
+inline ExecutionDomainId domain(const Memory& memory, u32 address) { return BindingFlags{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)}.domain(); }
 // The closure's function record: a frame's function, never stored per frame.
 inline u32 prototype(const Memory& memory, u32 address) { return memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS); }
 constexpr u32 captureWordAddress(u32 address, u32 index) {

@@ -36,7 +36,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
 			out.push_back(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
-			out.push_back(valueInteger(static_cast<u32>(frameExecutionBank(flags))));
+			out.push_back(valueInteger(static_cast<u32>(ClosureRecord::domain(memory, layout.frameClosure(memory, index)))));
 			out.push_back(valueBool((flags & FRAME_EXCEPTION) != 0u));
 			return;
 		}

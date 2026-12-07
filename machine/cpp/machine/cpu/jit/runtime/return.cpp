@@ -16,18 +16,16 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const auto* pending = leaving.pendingNativeCall;
 	u32 flags = 0;
 	if (pending) {
-		if (!caller->pendingNativeCall && (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank) {
+		if (!caller->pendingNativeCall && caller->executionImage != leaving.executionImage) {
 			BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Bank;)
 			return nullptr;
 		}
 	} else {
 		flags = leaving.readAdmittedControl(FrameField::Flags);
 		if (!caller || caller->executionImage != leaving.executionImage
-			|| (caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank
 			|| (flags & FRAME_SPECIAL_RETURN) != 0) {
 			BMSX_TRACE_ONLY(run->returnCheck = !caller ? NativeReturnCheck::NoCaller :
 				caller->executionImage != leaving.executionImage ? NativeReturnCheck::Image :
-				(caller->readAdmittedControl(FrameField::Flags) & FRAME_BANK_MASK) != run->frameBank ? NativeReturnCheck::Bank :
 				(flags & FRAME_PROTECTED) != 0 ? NativeReturnCheck::Protected : NativeReturnCheck::Completion;)
 			return nullptr;
 		}

@@ -414,9 +414,10 @@ private:
 		if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
 	}
 	// A return within one execution domain keeps the latched image: one
-	// compare, like every other LuaJIT return that never leaves its VM.
+	// compare, like every other LuaJIT return that never leaves its VM. An
+	// image is latched together with its domain, so the pointer decides.
 	void resumeFrameBank(CallFrame& frame) {
-		if (frame.executionImage != m_activeExecutionImage || frame.savedExecutionBank() != m_activeExecutionDomainId) switchFrameBank(frame);
+		if (frame.executionImage != m_activeExecutionImage) switchFrameBank(frame);
 	}
 	void switchFrameBank(CallFrame& frame);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

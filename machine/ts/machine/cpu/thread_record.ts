@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameExecutionBank, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -83,7 +83,7 @@ export class ThreadRecords {
 			const callerPc = index ? positions(thread, index - 1) : 0;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-			out.push(valueInteger(frameExecutionBank(flags) >>> 0));
+			out.push(valueInteger(Closure.domain(memory, this.frameClosure(layout, frame)) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
 			return;
 		}

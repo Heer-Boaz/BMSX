@@ -434,8 +434,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 			bool replaced = false;
 			for (u32 i = depth; i-- > 0u;) {
 				const u32 frame = storage.frameAddress(i);
-				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
-				if (frameExecutionBank(flags) != image.executionDomainId) continue;
+				if (ClosureRecord::domain(memory, storage.frameClosure(memory, i)) != image.executionDomainId) continue;
 				replaced = true;
 				const u32 function = ClosureRecord::prototype(memory, storage.frameClosure(memory, i));
 				const u32 pc = cpu.readThreadFramePc(address, i);
@@ -495,7 +494,7 @@ void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionIma
 }
 
 void CPU::switchFrameBank(CallFrame& frame) {
-	const auto domain = frame.savedExecutionBank();
+	const auto domain = frame.executionDomain();
 	auto* image = executionImageForDomain(domain);
 	if (image != frame.executionImage) {
 		frame.executionImage = image;
@@ -610,7 +609,7 @@ Value CPU::getGlobalByKey(StringId key) const {
 void CPU::bindPhysicalFrames(Thread& thread) {
 	thread.bindFrameViews();
 	for (auto* frame = thread.currentFrame; frame; frame = frame->previous)
-		frame->executionImage = m_executionImagesByDomain[static_cast<size_t>(frame->savedExecutionBank() + 1)].get();
+		frame->executionImage = m_executionImagesByDomain[static_cast<size_t>(frame->executionDomain() + 1)].get();
 }
 
 Thread& CPU::bindThread(u32 address) {
@@ -1002,7 +1001,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 				const u32 frame = storage.frameAddress(i);
 				const u32 prefix = open.prefix(cpu.m_memory, frame);
 				if (!prefix) continue;
-				const auto domain = frameExecutionBank(cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags)));
+				const auto domain = ClosureRecord::domain(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
 				const u32 function = ClosureRecord::prototype(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
 				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
@@ -2678,7 +2677,7 @@ size_t CPU::stepHeap(Value root0, Value root1, Value root2, u32 growingThread) {
 }
 
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->savedExecutionBank();
+	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->executionDomain();
 }
 
 ExecutionDomainId CPU::readLastExecutionDomain() const {
@@ -2875,10 +2874,11 @@ void CPU::writeFrameExecution(
 	if (registerCount > static_cast<u32>(frame.stackCapacity())) {
 		ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
 	}
-	// A frame's function is its closure's prototype. A closure of this
+	// A frame's function and domain are its closure's. A closure of this
 	// function stays (image replacement rewrites closure records in place and
 	// keeps their identity); only a real retarget installs another closure.
-	if (frame.functionAddress() == functionAddress) {
+	// Cartridge slots share one address window, so the domain is compared too.
+	if (frame.functionAddress() == functionAddress && frame.executionDomain() == executionDomainId) {
 	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
 		&& functionRecord.upvalueCount == 0u) {
 		frame.setClosure(staticClosureForRecord(prototype));
@@ -2890,7 +2890,6 @@ void CPU::writeFrameExecution(
 		frame.setClosure(replacement);
 	}
 	frame.executionImage = functionRecord.image;
-	frame.saveExecutionBank(executionDomainId);
 	if (&frame == m_activeThread->currentFrame) latchActiveExecutionImage(executionDomainId, frame.executionImage);
 	frame.code = nullptr;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -2979,7 +2978,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->code = code;
 	m_activeThread->setPc(code->firstPc);
 	frame->initializeControl({
-		frameBankWord(image->executionDomainId),
+		0u,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	const auto [copied, padded] = placement.formals;
@@ -3012,7 +3011,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		frameBankWord(image->executionDomainId) | flags,
+		flags,
 		placement.stackBase, static_cast<int>(placement.capacity),
 	});
 	m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, callerResumeIndex()));

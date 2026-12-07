@@ -46,7 +46,6 @@ struct NativeCpuRunState {
 	CPU* cpu;
 	int targetDepth;
 	u32 cartridgeSlot = 0;
-	u32 frameBank = 0;
 	size_t nativeStackCapacity = 0;
 	u32 retainedFrameDepth = 0;
 	i32 haltedCallDepth = -1;

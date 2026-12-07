@@ -44,6 +44,10 @@ export function executionDomain(flags: number): ExecutionDomainId {
 	return (bank >= 2 ? 1 : bank - 1) as ExecutionDomainId;
 }
 // The closure's function record: a frame's function, never stored per frame.
+/** The closure's execution domain: a frame's domain, never stored per frame (C++ ClosureRecord::domain). */
+export function domain(memory: Memory, address: number): ExecutionDomainId {
+	return executionDomain(memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS));
+}
 export function prototypeAddress(memory: Memory, address: number): number {
 	return memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 }

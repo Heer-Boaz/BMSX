@@ -786,3 +786,29 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 
 Next: step 2 (header split, Detached type with control slots), after the
 user confirms the header split.
+
+## Progress: stage B3 step 2a, the domain comes from the closure (2026-12-07, C++ + TS)
+
+The bank bits are gone from `FrameField::Flags` (`FRAME_BANK_*`,
+`frameBankWord`, `frameExecutionBank`, `savedExecutionBank`). A frame
+executes in its closure's domain (`ClosureRecord::domain`,
+`CallFrame::executionDomain`, TS `Closure.domain`).
+
+- `resumeFrameBank` is one pointer compare: an image is latched together
+  with its domain, so `frame.executionImage != m_activeExecutionImage`
+  decides and the second compare against the flags word is gone from
+  every return.
+- `writeFrameExecution` keeps a frame's closure only when both the
+  function address and the domain match: cartridge slots share one
+  address window, and the frame's bank used to be written separately.
+- Native tier: `NativeCpuRunState::frameBank` is gone. The return helper
+  and the emitted return gate admit a caller by its image pointer
+  against the leaving frame's (the gate had that compare already on its
+  physical path; it now serves both paths).
+- Image replacement, frame rebinding after a restore and the diagnostics
+  read the domain from the frame's closure.
+
+Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
+`test:studio` (the three actor tests), `test:table-iteration`,
+`test:coroutines`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; `tsc -p machine/ts`, `-p ide`, tests typecheck.

@@ -155,7 +155,7 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, frameExecutionBank, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_LINK_INDEX_LIMIT, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, frameVarargDistance, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, FrameField, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
@@ -1077,8 +1077,9 @@ export class CPU implements MappedPageInvalidator {
 
 	private resumeFrameBank(frame = this.activeThread.currentFrame): void {
 		if (frame === null) return;
-		const domain = frame.savedExecutionBank;
-		if (domain === this.activeExecutionDomainId && frame.executionImage === this.activeExecutionImage) return;
+		// An image is latched together with its domain, so the pointer decides (C++ CPU::resumeFrameBank).
+		if (frame.executionImage === this.activeExecutionImage) return;
+		const domain = frame.executionDomain;
 		const image = this.executionImageForDomain(domain);
 		if (image !== frame.executionImage) {
 			frame.executionImage = image!;
@@ -1174,8 +1175,7 @@ export class CPU implements MappedPageInvalidator {
 			const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
 			const windows = head ? new Upvalue.OpenCaptureWindows(head, this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) : null;
 			for (let i = depth; i-- > 0;) {
-				const flags = this.readThreadFrameWord(address, i, FrameField.Flags);
-				const domain = frameExecutionBank(flags);
+				const domain = this.readThreadFrameExecutionDomain(address, i);
 				const next = replacements[domain + 1];
 				const previous = this.executionImagesByDomain[domain + 1]?.romFunctions;
 				if (next === null) continue;
@@ -1490,12 +1490,12 @@ export class CPU implements MappedPageInvalidator {
 		return (this.readThreadFrameWord(address, childIndex, FrameField.Flags) & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES;
 	}
 	public readThreadFrameExecutionDomain(address: number, index: number): ExecutionDomainId {
-		return frameExecutionBank(this.readThreadFrameWord(address, index, FrameField.Flags));
+		return Closure.domain(this.memory, this.readThreadFrameClosure(address, index));
 	}
 	public bindPhysicalFrames(thread: Thread): void {
 		thread.bindFrameViews();
 		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
-			frame.executionImage = this.executionImagesByDomain[frame.savedExecutionBank + 1]!;
+			frame.executionImage = this.executionImagesByDomain[frame.executionDomain + 1]!;
 	}
 
 	public invalidateMappedWords(key: number, firstWord: number, endWord: number): void {
@@ -2094,7 +2094,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFrameExecutionDomain(frameIndex: number): ExecutionDomainId {
-		return this.activeThread.frameAtDepth(frameIndex).savedExecutionBank;
+		return this.activeThread.frameAtDepth(frameIndex).executionDomain;
 	}
 
 	public readLastExecutionDomain(): ExecutionDomainId {
@@ -2231,9 +2231,10 @@ export class CPU implements MappedPageInvalidator {
 			this.ensureRegisterCapacity(frame, registerCount - 1);
 		}
 		const record = this.functionRecordLatch;
-		// A closure of this function stays (C++ CPU::writeFrameExecution): image replacement
-		// rewrites closure records in place and keeps their identity.
-		if (frame.functionAddress === functionAddress) {
+		// A frame's function and domain are its closure's. A closure of this function stays (C++
+		// CPU::writeFrameExecution): image replacement rewrites closure records in place and keeps
+		// their identity. Cartridge slots share one address window, so the domain is compared too.
+		if (frame.functionAddress === functionAddress && frame.executionDomain === executionDomainId) {
 		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) frame.closureAddress = this.staticClosureFromLatch();
 		else {
 			const count = frame.captureCount, latched = !record.romBacked;
@@ -2244,7 +2245,6 @@ export class CPU implements MappedPageInvalidator {
 			frame.closureAddress = replacement;
 		}
 		frame.executionImage = image;
-		frame.savedExecutionBank = executionDomainId;
 		if (frame === this.activeThread.currentFrame) this.latchActiveExecutionImage(executionDomainId, image);
 		frame.code = null;
 		frame.hotCallEntry = pc === this.functionRecordLatch.codeAddress;
@@ -3292,7 +3292,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(returnToCompletionLatch, domain, stackBase, capacity);
+		frame.initializeControl(returnToCompletionLatch, stackBase, capacity);
 		// No CALL word entered this activation: it has no receiver in a caller's code.
 		if (returnToCompletionLatch || exception) { frame.setReceiver(0, 0); frame.entryMultres = thread.multres; }
 		const copied = Math.min(numParams, count);

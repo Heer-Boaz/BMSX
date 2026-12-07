@@ -1,5 +1,5 @@
 import type { Thread } from './thread';
-import { CLOSURE_CAPTURE_WORDS, captureCount, prototypeAddress } from './closure';
+import { CLOSURE_CAPTURE_WORDS, captureCount, domain as closureDomain, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
 
@@ -7,7 +7,7 @@ import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
-import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
+import { type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import { decodeValueCount, encodeFixedValueCount } from '../../spec/blua32/opcode';
 
 export const enum ProtectedCallKind {
@@ -69,9 +69,6 @@ export function selectedCallResultCount(word: number, available: number): number
 export const FRAME_COMPLETION = 1;
 export const FRAME_EXCEPTION = 2;
 export const FRAME_NMI = 4;
-const FRAME_BANK_CART = 1 << 3;
-const FRAME_BANK_SECOND = 1 << 4;
-const FRAME_BANK_MASK = FRAME_BANK_CART | FRAME_BANK_SECOND;
 // The activation was entered by an implicit invocation (C++ FRAME_IMPLICIT_RESULT).
 const FRAME_IMPLICIT_RESULT = 1 << 5;
 // The activation is a protected call's target; FrameField.Protected is written
@@ -81,13 +78,6 @@ const FRAME_PROTECTED = 1 << 6;
 // CALL word did not enter. Only these keep a receiver in ReturnBase/ReturnCount (setReceiver); an
 // ordinary frame's receiver is its caller's CALL word (C++ FRAME_SPECIAL_RETURN, CPU::callReceiver).
 const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
-
-export function frameExecutionBank(flags: number): ExecutionDomainId {
-	return (flags & FRAME_BANK_CART) === 0 ? SYSTEM_EXECUTION_DOMAIN_ID : ((flags & FRAME_BANK_SECOND) >>> 4) as ExecutionDomainId;
-}
-function frameBankWord(domain: ExecutionDomainId): number {
-	return domain === SYSTEM_EXECUTION_DOMAIN_ID ? 0 : FRAME_BANK_CART | (domain << 4);
-}
 
 export class CallFrame {
 	public next: CallFrame | null = null;
@@ -109,23 +99,14 @@ export class CallFrame {
 		this.controlMemory = heap.memory;
 	}
 
-	public get savedExecutionBank(): ExecutionDomainId {
-		const flags = this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Flags);
-		return frameExecutionBank(flags);
-	}
-	public set savedExecutionBank(domain: ExecutionDomainId) {
-		const bank = frameBankWord(domain);
-		const address = this.controlOffset + FrameField.Flags;
-		this.controlMemory.writeRamRecordWord(address, (this.controlMemory.readRamRecordWord(address) & ~FRAME_BANK_MASK) | bank);
-	}
+	/** A frame executes in its closure's domain: the record keeps no copy (C++ CallFrame::executionDomain). */
+	public get executionDomain(): ExecutionDomainId { return closureDomain(this.controlMemory, this.closureAddress); }
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(completion: boolean, domain: ExecutionDomainId,
-		base: number, capacity: number): void {
+	public initializeControl(completion: boolean, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		const bank = frameBankWord(domain);
-		writeLE32(ram, offset + FrameField.Flags, bank | (completion ? FRAME_COMPLETION : 0));
+		writeLE32(ram, offset + FrameField.Flags, completion ? FRAME_COMPLETION : 0);
 		writeLE32(ram, offset + FrameField.StackBase, base);
 		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);

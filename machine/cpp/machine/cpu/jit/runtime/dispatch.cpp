@@ -586,7 +586,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			return nullptr;
 		}
 		run->cartridgeSlot = cpu.m_memory.cartridgeController().selectedSlot(cpu.m_executionBusSignals);
-		run->frameBank = frameBankWord(frame->executionImage->executionDomainId);
 		run->closureDomain = ClosureRecord::domainBits(frame->executionImage->executionDomainId);
 		if (!sameFrame) {
 			state.constants = frame->executionImage->constPool;

@@ -199,7 +199,7 @@ private:
 			// resumes at the link of the activation above it.
 			if (a.readRamRecordWord(af + u32(FrameField::Protected)) != b.readRamRecordWord(bf + u32(FrameField::Protected))) return false;
 			if (i != 0u && x.frameResumeIndex(a, i) != y.frameResumeIndex(b, i)) return false;
-			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_BANK_MASK | FRAME_IMPLICIT_RESULT;
+			constexpr u32 status = FRAME_COMPLETION | FRAME_EXCEPTION | FRAME_NMI | FRAME_IMPLICIT_RESULT;
 			if ((a.readRamRecordWord(af + u32(FrameField::Flags)) ^ b.readRamRecordWord(bf + u32(FrameField::Flags))) & status) return false;
 			// A frame entered by a CALL has no stored receiver: it is the caller's
 			// CALL word, which the Pc comparison covers (CPU::callReceiver).
@@ -207,7 +207,8 @@ private:
 				for (const auto field : {FrameField::ReturnBase, FrameField::ReturnCount})
 					if (a.readRamRecordWord(af + static_cast<u32>(field)) != b.readRamRecordWord(bf + static_cast<u32>(field))) return false;
 			const u32 ac = x.frameClosure(a, i), bc = y.frameClosure(b, i);
-			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)) return false;
+			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)
+				|| ClosureRecord::domain(a, ac) != ClosureRecord::domain(b, bc)) return false;
 			// A frame's register roots are its whole window, as the GC scans them
 			// (gc_heap.cpp). Top is MULTRES, not an extent, and is not compared:
 			// outside an open producer/consumer pair its value is unspecified.
