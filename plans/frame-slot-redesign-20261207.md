@@ -1265,3 +1265,27 @@ failure); `test:studio` (only the three known actor failures);
 
 Next: 4b (single running view in the interpreter, native pending
 array, gates), then 4c.
+
+## Progress: stage B3 step 4b part 1, one set of frame readers (2026-12-08, C++ + TS)
+
+The debugger's readers of the active thread (`readFrameExecutionDomain`,
+`readFrameFunctionAddress`, `readFramePc`, `readFrameCallSitePc`,
+`readFrameReturnsToCompletionLatch`, `isExceptionFrame`,
+`isNonMaskableExceptionFrame`, `readExceptionReturnFrameDepth`,
+`getFrameRegisterCount`, `readFrameRegister`, `getFrameUpvalueCount`,
+`readFrameUpvalue`) read the stack through `FrameCursor`, as the readers
+of an unbound thread already did (C++ `CPU::activeFrame`, TS the
+`readThreadFrame*` family). `CPU::framePc(CallFrame&)` is removed.
+Observers run on published state, so the stack is complete for them.
+
+Node users that remain, all of them the subject of part 2:
+`unwindToDepth`'s depth-to-base conversion, `setFramePc` and
+`writeFrameExecution` (retarget of a suspended frame), the return path
+(`previous`), `protectedCaller`, the image-refresh loops over a
+thread's nodes, and the native tier.
+
+Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` catalog
+failure); `test:studio` (only the three known actor failures);
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.

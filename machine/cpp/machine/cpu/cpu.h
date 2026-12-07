@@ -459,9 +459,9 @@ private:
 	}
 	u32 callerResumeIndex();
 	u32 closureCodeAddress(u32 closure) const;
-	u32 framePc(const CallFrame& frame) const;
 	void setFramePc(CallFrame& frame, u32 pc, u32 codeAddress);
 	u32 readThreadFramePc(u32 thread, u32 index) const;
+	FrameCursor activeFrame(int frameIndex) const;
 	void publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
 	void writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags);

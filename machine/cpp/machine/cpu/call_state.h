@@ -47,7 +47,7 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // capture (Thread::capturesFrameSlot), so guest code cannot store to a live
 // frame slot.
 // Nor is its position: the running frame's is ThreadField::Pc, a suspended
-// frame's is the link of the activation above it (CPU::framePc).
+// frame's is the link of the activation above it (CPU::readThreadFramePc).
 // A frame's call site is the word before its caller's position (LuaJIT reads
 // the CALL at PC-4, BC_RET in vm_arm.dasc), or that position itself for an
 // exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
@@ -238,7 +238,7 @@ struct CallFrame {
 	void setTop(i32 top);
 	i32 top() const;
 	// The running frame's published position (ThreadField::Pc). Not valid for
-	// a suspended frame: CPU::framePc reads either.
+	// a suspended frame: CPU::readThreadFramePc reads either.
 	u32 pc() const;
 	void setPc(u32 pc);
 	void placeResultTop(CallResultPlacement result, int count) {

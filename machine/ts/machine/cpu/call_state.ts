@@ -32,7 +32,7 @@ export const enum ProtectedCallKind {
 // (CallFrame.closureAddress; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
 // is an open capture, so guest code cannot store to a live frame slot.
 // A frame's position is not a control word either: the running frame publishes it in its thread
-// (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.framePc;
+// (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.readThreadFramePc;
 // C++ call_state.h, LuaJIT frame_pc).
 // How an activation was entered, where its results go and which MULTRES it interrupted are in
 // its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
@@ -196,7 +196,7 @@ export class CallFrame {
 	/** The MULTRES a detached activation interrupted. */
 	public get entryMultres(): number { return this.registers.getInteger(-1 - this.varargDistance - FRAME_SLOT_ENTRY_MULTRES); }
 	// The running frame's position (C++ CallFrame::pc): the thread's word. A suspended frame's
-	// position is CPU.framePc.
+	// position is CPU.readThreadFramePc.
 	public get pc(): number { return this.thread.pc; }
 	public set pc(word: number) { this.thread.pc = word; }
 	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }

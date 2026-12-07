@@ -2687,8 +2687,14 @@ size_t CPU::stepHeap(Value root0, Value root1, Value root2, u32 growingThread) {
 	return m_heap.step(root0, root1, root2, growingThread);
 }
 
+// A frame of the active thread by index, read from the stack as any other
+// thread's (ThreadRecord::frameAt): observers run on published state.
+FrameCursor CPU::activeFrame(int frameIndex) const {
+	return ThreadRecord::frameAt(m_memory, m_activeThread->address, static_cast<u32>(frameIndex), static_cast<u32>(m_activeThread->frameDepth()));
+}
+
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->executionDomain();
+	return ClosureRecord::domain(m_memory, activeFrame(frameIndex).closure());
 }
 
 ExecutionDomainId CPU::readLastExecutionDomain() const {
@@ -2700,7 +2706,7 @@ u32 CPU::readCurrentInstructionPc() const {
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->functionAddress();
+	return ClosureRecord::prototype(m_memory, activeFrame(frameIndex).closure());
 }
 
 // The first word of a closure's function: its latched entry, or the published
@@ -2723,15 +2729,6 @@ u32 CPU::closureRegisterCapacity(u32 closure) const {
 	return version ? version->entry.registerCapacity() : 0u;
 }
 
-// A frame's position. The running frame publishes it in its thread; a
-// suspended frame resumes at the link of the activation above it, a word
-// index inside its own function (LuaJIT reads a caller's PC from the callee's
-// frame slot, lj_frame.h frame_pc).
-u32 CPU::framePc(const CallFrame& frame) const {
-	if (&frame == frame.thread->currentFrame) return frame.pc();
-	return closureCodeAddress(frame.closureAddress()) + frame.next->callerResumeIndex() * INSTRUCTION_BYTES;
-}
-
 void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 	if (&frame == frame.thread->currentFrame) { frame.setPc(pc); return; }
 	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
@@ -2740,7 +2737,10 @@ void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
 	child.thread->stack.set(slot, frameSlotWithResume(child.thread->stack.get(slot), index));
 }
 
-// The same for a thread that is not bound to frame nodes.
+// A frame's position. The running frame publishes it in its thread; a
+// suspended frame resumes at the link of the activation above it, a word
+// index inside its own function (LuaJIT reads a caller's PC from the callee's
+// frame slot, lj_frame.h frame_pc).
 u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 	const u32 depth = ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth);
 	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
@@ -2782,13 +2782,16 @@ void CPU::leaveFrame(Thread& thread) {
 }
 
 u32 CPU::readFramePc(int frameIndex) const {
-	return framePc(*m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex)));
+	return readThreadFramePc(m_activeThread->address, static_cast<u32>(frameIndex));
 }
 
 u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
-	const CallFrame& child = *m_activeThread->frameAtDepth(static_cast<size_t>(childFrameIndex));
-	const u32 callerPc = framePc(*child.previous);
-	return child.hasControlFlag(FRAME_EXCEPTION) ? callerPc : callerPc - INSTRUCTION_BYTES;
+	FrameCursor frame = activeFrame(childFrameIndex);
+	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
+	const u32 resume = frame.callerResumeIndex();
+	frame.toCaller();
+	const u32 callerPc = closureCodeAddress(frame.closure()) + resume * INSTRUCTION_BYTES;
+	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
 bool CPU::completionCallPending() const {
@@ -2799,7 +2802,7 @@ bool CPU::completionCallPending() const {
 }
 
 bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->hasControlFlag(FRAME_COMPLETION);
+	return (activeFrame(frameIndex).flags() & FRAME_COMPLETION) != 0u;
 }
 
 void CPU::abortCompletionCall(int frameIndex) {
@@ -2812,41 +2815,44 @@ auto CPU::readCompletionValues() const -> ConstValueSpan {
 }
 
 bool CPU::isExceptionFrame(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->hasControlFlag(FRAME_EXCEPTION);
+	return (activeFrame(frameIndex).flags() & FRAME_EXCEPTION) != 0u;
 }
 
 // Frame depth reached after all currently active exception roots return.
 int CPU::readExceptionReturnFrameDepth() const {
-	const CallFrame* frame = m_activeThread->firstFrame;
-	for (size_t frameIndex = 0; frameIndex < m_activeThread->frameDepth(); ++frameIndex, frame = frame->next) {
-		if (frame->hasControlFlag(FRAME_EXCEPTION)) return static_cast<int>(frameIndex);
-	}
-	return -1;
+	// The walk runs from the running frame down: the last hit is the lowest root.
+	int index = static_cast<int>(m_activeThread->frameDepth()), root = -1;
+	ThreadRecord::forEachFrame(m_memory, m_activeThread->address, [&](const FrameCursor& frame) {
+		--index;
+		if ((frame.flags() & FRAME_EXCEPTION) != 0u) root = index;
+	});
+	return root;
 }
 
 bool CPU::isNonMaskableExceptionFrame(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->hasControlFlag(FRAME_NMI);
+	return (activeFrame(frameIndex).flags() & FRAME_NMI) != 0u;
 }
 
 int CPU::getFrameRegisterCount(int frameIndex) const {
 	// The frame's register window. MULTRES is not a live extent.
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->registerCount();
+	const FrameCursor frame = activeFrame(frameIndex);
+	return static_cast<int>(frame.end - frame.base);
 }
 
 Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
-	const CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
+	const FrameCursor frame = activeFrame(frameIndex);
 	// A live frame slot reads as its function, without the link.
-	return valueFromTag(frame.registers.tag(static_cast<size_t>(registerIndex)), frame.registers.payload(static_cast<size_t>(registerIndex)));
+	const Value value = frame.stack[frame.base + static_cast<u32>(registerIndex)];
+	return valueFromTag(valueTag(value), valuePayload(value));
 }
 
 int CPU::getFrameUpvalueCount(int frameIndex) const {
-	const CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
-	return static_cast<int>(frame.captureCount());
+	return static_cast<int>(ClosureRecord::captureCount(m_memory, activeFrame(frameIndex).closure()));
 }
 
 Value CPU::readFrameUpvalue(int frameIndex, int upvalueIndex) const {
-	const CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
-	return Upvalue::load(m_memory, frame.captureAddress(static_cast<u32>(upvalueIndex)));
+	const u32 closure = activeFrame(frameIndex).closure();
+	return Upvalue::load(m_memory, m_memory.readRamRecordWord(ClosureRecord::captureWordAddress(closure, static_cast<u32>(upvalueIndex))));
 }
 
 Value CPU::readClosureUpvalue(u32 closure, int upvalueIndex) const {

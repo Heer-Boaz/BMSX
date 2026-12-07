@@ -1477,13 +1477,6 @@ export class CPU implements MappedPageInvalidator {
 		const lane = directory === undefined ? -1 : romFunctionVersionLane(directory, this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS));
 		return lane < 0 ? 0 : functionRegisterCapacity(directory!.versions[lane + RomFunctionLane.NumParams], directory!.versions[lane + RomFunctionLane.MaxStack]);
 	}
-	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
-	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
-	 * caller's PC from the callee's frame slot, lj_frame.h frame_pc). */
-	private framePc(frame: CallFrame): number {
-		if (frame === frame.thread.currentFrame) return frame.pc;
-		return (this.closureCodeAddress(frame.closureAddress) + frame.next!.callerResumeIndex * INSTRUCTION_BYTES) >>> 0;
-	}
 	private setFramePc(frame: CallFrame, pc: number, codeAddress: number): void {
 		if (frame === frame.thread.currentFrame) { frame.pc = pc; return; }
 		const index = ((pc - codeAddress) >>> 0) / INSTRUCTION_BYTES;
@@ -1491,7 +1484,9 @@ export class CPU implements MappedPageInvalidator {
 		// The same frame resuming its caller elsewhere: type, register and kind stay.
 		slots.setEncoded(slot, ((slots.getTag(slot) & ((1 << FRAME_LINK_INDEX_SHIFT) - 1)) | (index << FRAME_LINK_INDEX_SHIFT)) >>> 0, child.closureAddress);
 	}
-	/** The same for a thread that is not bound to frame nodes. */
+	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
+	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
+	 * caller's PC from the callee's frame slot, lj_frame.h frame_pc). */
 	public readThreadFramePc(address: number, index: number): number {
 		const depth = this.readThreadFrameDepth(address);
 		if (index + 1 === depth) return this.memory.readRamRecordWord(address + ThreadField.Pc);
@@ -2141,7 +2136,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFrameExecutionDomain(frameIndex: number): ExecutionDomainId {
-		return this.activeThread.frameAtDepth(frameIndex).executionDomain;
+		return this.readThreadFrameExecutionDomain(this.activeThread.address, frameIndex);
 	}
 
 	public readLastExecutionDomain(): ExecutionDomainId {
@@ -2154,16 +2149,15 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFrameFunctionAddress(frameIndex: number): number {
-		return this.activeThread.frameAtDepth(frameIndex).functionAddress;
+		return this.readThreadFrameFunctionAddress(this.activeThread.address, frameIndex);
 	}
 
 	public readFramePc(frameIndex: number): number {
-		return this.framePc(this.activeThread.frameAtDepth(frameIndex));
+		return this.readThreadFramePc(this.activeThread.address, frameIndex);
 	}
 
 	public readFrameCallSitePc(childFrameIndex: number): number {
-		const child = this.activeThread.frameAtDepth(childFrameIndex), callerPc = this.framePc(child.previous!);
-		return child.isExceptionFrame ? callerPc : callerPc - INSTRUCTION_BYTES;
+		return this.readThreadFrameCallSitePc(this.activeThread.address, childFrameIndex);
 	}
 
 	/** The FRAME_* kinds of all frames of a thread together. */
@@ -2180,7 +2174,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public readFrameReturnsToCompletionLatch(frameIndex: number): boolean {
-		return this.activeThread.frameAtDepth(frameIndex).returnToCompletionLatch;
+		return (this.readThreadFrameFlags(this.activeThread.address, frameIndex) & FRAME_COMPLETION) !== 0;
 	}
 
 	public abortCompletionCall(frameIndex: number): void {
@@ -2193,39 +2187,41 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public isExceptionFrame(frameIndex: number): boolean {
-		return this.activeThread.frameAtDepth(frameIndex).isExceptionFrame;
+		return (this.readThreadFrameFlags(this.activeThread.address, frameIndex) & FRAME_EXCEPTION) !== 0;
 	}
 
 	/** Frame depth reached after all currently active exception roots return. */
 	public readExceptionReturnFrameDepth(): number {
-		let frame = this.activeThread.firstFrame;
-		for (let frameIndex = 0; frameIndex < this.activeThread.frameDepth; frameIndex += 1, frame = frame!.next) {
-			if (frame!.isExceptionFrame) return frameIndex;
+		// The walk runs from the running frame down: the last hit is the lowest root.
+		const address = this.activeThread.address;
+		let index = this.readThreadFrameDepth(address), root = -1;
+		if (index === 0) return -1;
+		for (const frame = this.indexedFrame.toRunning(address); ; frame.toCaller()) {
+			if ((frame.flags & FRAME_EXCEPTION) !== 0) root = index - 1;
+			if (--index === 0) return root;
 		}
-		return -1;
 	}
 
 	public isNonMaskableExceptionFrame(frameIndex: number): boolean {
-		return this.activeThread.frameAtDepth(frameIndex).isNonMaskableExceptionFrame;
+		return (this.readThreadFrameFlags(this.activeThread.address, frameIndex) & FRAME_NMI) !== 0;
 	}
 
 	public getFrameRegisterCount(frameIndex: number): number {
 		// The frame's register window. MULTRES is not a live extent.
-		return this.activeThread.frameAtDepth(frameIndex).registerCount;
+		const frame = this.threadFrame(this.activeThread.address, frameIndex);
+		return frame.end - frame.base;
 	}
 
 	public readFrameRegister(frameIndex: number, registerIndex: number): Value {
-		// A live frame slot reads as its function, without the link.
-		const registers = this.activeThread.frameAtDepth(frameIndex).registers;
-		return valueFromTag(registers.getTag(registerIndex) & FRAME_SLOT_TAG_MASK, registers.getPayload(registerIndex));
+		return this.readThreadRegister(this.activeThread.address, frameIndex, registerIndex);
 	}
 
 	public getFrameUpvalueCount(frameIndex: number): number {
-		return this.activeThread.frameAtDepth(frameIndex).captureCount;
+		return Closure.captureCount(this.memory, this.readThreadFrameClosure(this.activeThread.address, frameIndex));
 	}
 
 	public readFrameUpvalue(frameIndex: number, upvalueIndex: number): Value {
-		return Upvalue.load(this.memory, this.activeThread.frameAtDepth(frameIndex).captureAddress(upvalueIndex));
+		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, this.readThreadFrameClosure(this.activeThread.address, frameIndex), upvalueIndex));
 	}
 
 	/** Read a retained closure without calling it or requiring an active frame. */
