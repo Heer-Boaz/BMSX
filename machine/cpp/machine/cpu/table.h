@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/compiler.h"
 #include <algorithm>
 #include <bit>
 #include <cstddef>
@@ -106,7 +107,11 @@ public:
 	}
 	std::span<Value> writableArray(u32 end);
 	void setInteger(int index, const Value& value);
-	const u8* stringNode(StringId key) const {
+	// Out of line on purpose: inlined into the interpreter loop the probe
+	// spills about twenty values per GETFIELD (ARM count: field_loop
+	// 643 k -> 686 k). LuaJIT's BC_TGETS probes inline with a handful of live
+	// registers; revisit once the handler state is small (plan step 5).
+	BMSX_NOINLINE const u8* stringNode(StringId key) const {
 		const u32 count = hashSlots();
 		if (!count) return nullptr;
 		const auto body = hashBody(count);

@@ -20,13 +20,14 @@ struct Thread {
 		if (auto* frame = currentFrame ? currentFrame->next : firstFrame) return frame;
 		return bindNextFrame();
 	}
-	void enterFrame(CallFrame* frame) {
+	// The new activation is the top: its window end is the stack top.
+	void enterFrame(CallFrame* frame, i32 top) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		// Ordinary/interpreter and exception entries have no compiled callsite.
 		if (currentFrame) currentFrame->nativeContinuationCell = {};
 #endif
 		currentFrame = frame;
-		publishDepth(static_cast<u32>(frameDepth()) + 1u);
+		publishFrame(static_cast<u32>(frameDepth()) + 1u, top);
 	}
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
@@ -35,8 +36,7 @@ struct Thread {
 	void leaveFrame() {
 		auto* frame = currentFrame;
 		currentFrame = frame->previous;
-		setStackTop(currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
-		publishDepth(static_cast<u32>(frameDepth()) - 1u);
+		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
 		// Inactive pointers are not roots; active paths establish them before use.
 		releaseFrameView(*frame);
 	}
@@ -150,9 +150,16 @@ private:
 	void bindFrameControls();
 	void rebindRegisters();
 	void closeOpenPrefix(u32 head, u32 firstSlot);
-	void publishDepth(u32 depth) {
+	// Frame entry and exit store the depth, the stack top and (initializeControl)
+	// the activation's control words as plain stores. All of them lie in the
+	// window recordWindowWrites marks once per history epoch, and none is bus
+	// RAM, so one epoch test after the stores replaces a write-watch or
+	// history test per word (as in the native tier). Marks are per epoch, so
+	// recording after the stores in the same call is equivalent.
+	void publishFrame(u32 depth, i32 top) {
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
-		memory.invalidateRamWrite((address + static_cast<u32>(ThreadField::FrameDepth)) & RAM_RECORD_WORD_MASK, sizeof(u32));
+		recordWindowWrites(memory.ramWriteWatches());
 	}
 	u32 protectedAddress(u32 index) const;
 	u32 read(ThreadField field) const { return readLE32(nativeRecord + static_cast<u32>(field)); }
@@ -179,7 +186,7 @@ BMSX_ALWAYS_INLINE void CallFrame::initializeControl(const FrameEntryControl& en
 	entry.writeWords([control](FrameField field, u32 word) {
 		writeLE32(control + static_cast<u32>(field), word);
 	});
-	controlMemory->invalidateRamWrite(controlOffset, FRAME_CONTROL_BYTES);
+	// History: recorded with the window by the Thread::enterFrame that follows.
 }
 
 } // namespace bmsx

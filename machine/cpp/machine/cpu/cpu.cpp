@@ -2879,8 +2879,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 		else
 			m_activeThread->stack.copyFrom(caller.thread->stack, placement.varargBase, callerArgBase + placement.top(), placement.varargCount);
 	}
-	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
-	m_activeThread->enterFrame(frame);
+	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }
@@ -2908,8 +2907,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->registers.clear(copied, padded);
 	for (int i = 0; i < placement.varargCount; ++i)
 		m_activeThread->stack.set(placement.varargBase + i, args[placement.top() + i]);
-	m_activeThread->setStackTop(static_cast<int>(placement.stackEnd()));
-	m_activeThread->enterFrame(frame);
+	m_activeThread->enterFrame(frame, static_cast<int>(placement.stackEnd()));
 	if (image != m_activeExecutionImage) latchActiveExecutionImage(image->executionDomainId, image);
 	return frame;
 }

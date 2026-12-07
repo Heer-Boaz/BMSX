@@ -58,6 +58,15 @@ for save states: a state may be captured at a safe boundary instead.
      unchanged. The harness's Ubuntu cross gcc enables
      -fstack-protector-strong by default (the Mini's Debian gcc-10 does not),
      so canary checks in pushFrame/executeReturn are harness-only cost;
+   - done: frame entry/exit (C++) stores the depth, stack top and control
+     words as plain stores followed by one history-epoch test
+     (Thread::publishFrame -> recordWindowWrites) instead of a write-watch
+     or history test per word: all lie in the window the C++ backend marks
+     once per epoch, none is bus RAM. TS records history per write and has
+     no window mechanism. TableRecord::stringNode is explicitly out of line:
+     GCC's budget shift inlined it into runLoop, where it spilled ~20 values
+     per GETFIELD (field_loop 643 k -> 686 k). actor_update_calls
+     17.89 M -> 17.34 M (cumulative -25.1%), field_loop 642.9 k;
    - frame state: guest RAM already owns it (13-word FrameField control
      record per frame; host CallFrame nodes are views). The cost is writing
      13 words plus thread depth and stack top per call. LuaJIT writes one
