@@ -344,3 +344,102 @@ needs the base-pointer model: Pc moves to the callee's link word,
 VarargBase becomes the Varg delta, StackBase is the base itself,
 StackCapacity the prototype's frame size plus a thread maxstack check,
 Flags the link type bits. That is B2 and B3.
+
+## Stage B2 design: the link slot (written 2026-12-07, before coding)
+
+LuaJIT read for this: `lj_frame.h` (one-slot layout `[func | PC/delta/ft]`,
+`frame_prevl` = `f - (1 + bc_a(frame_pc(f)[-1]))`: the previous Lua frame
+is found through the caller's CALL word, no base is stored);
+`vm_arm.dasc` BC_IFUNCV (a vararg function gets a second frame slot above
+its arguments, `[func | delta + FRAME_VARG]`, the fixed parameters are
+copied up and the old ones cleared) and BC_VARG (`vbase` from that
+delta); `lj_gc.c` gc_traverse_thread (the stack is marked linearly as
+TValues up to `top`) and gc_traverse_frames (in the one-slot layout the
+hidden function is marked from the frame walk, because the PC half is
+never a valid tag; the FR2 layout needs no such marking).
+
+### Slot contents
+
+The slot below a frame's base holds `payload = closure address`,
+`header = (link << 8) | ValueTag::Closure`.
+
+- It stays a valid closure Value for every reader of the tag byte. The
+  GC's linear stack scan (`gc_heap.cpp`, ThreadTraceStage::Values) marks
+  the frame's function with no frame knowledge, and a stale link in a dead
+  slot is an ordinary dead closure reference. Departure from LuaJIT's
+  one-slot layout (where the PC half is a non-tag), required by the BMSX
+  Value representation: the tag is the low byte of the header word, and a
+  4-aligned PC's low byte would alias a tag.
+- `link` is 24 bits: 3 type bits and 21 bits of payload. A thread has at
+  most 2^19 slots (`MAX_THREAD_VALUE_SLOTS`), so a delta fits.
+- A Lua link's payload is the caller's resume position as a word index
+  inside the caller's function, not a guest address. Departure, required
+  by the address map: code lives up to the cart ROM window (RAM at
+  0x08000000), which does not fit beside a tag byte. The interpreter needs
+  the caller's `PreparedCode` to continue anyway, and then resumes at
+  `words + index` without subtracting `firstPc`. A function is limited to
+  2^21 words; the verifier owns that limit.
+
+### Placement (who has a slot below its base)
+
+- Ordinary CALL, fixed function: base = caller base + A + 1, as today.
+  The slot is the callee register A. Both compilers call through a
+  temporary at or above the live locals (`toolchain/ts/lua/compiler.ts`
+  "live locals and earlier expression values stay below A";
+  `machine/bios/compiler/compiler.lua` emit_call_expression `use_target`),
+  so the slot is dead to compiled code, as in LuaJIT.
+- Variadic function: one more slot above the supplied arguments, as
+  BC_IFUNCV: window base = argument base + supplied + 1, the slot holds
+  the closure and a Varg link whose delta replaces `VarargBase`.
+- Entries without a callee slot (host and exception entries, implicit
+  invocations from scratch arguments, a coroutine's first frame): one slot
+  is reserved at the old stack top (a coroutine: slot 0, as LuaJIT's
+  dummy frame slot).
+- `__call` on a table: today the arguments are reused one slot lower
+  ("adjacent"), which leaves no slot for the handler. LuaJIT's
+  lj_meta_call shifts the arguments up by one and puts the handler in the
+  function slot; BMSX does the same.
+
+### What moves in B2, what stays for B3
+
+B2 moves `Closure` and `Pc` out of the frame record:
+
+- a frame's closure is its slot's payload;
+- frame N's resume position is frame N+1's Lua link; the running frame's
+  position is one thread word (written where `FrameField::Pc` is
+  published today);
+- `callReceiver` reads the returning frame's own link, then the CALL word
+  before it (`ldr PC, [BASE, FRAME_PC]`; `ldr INS, [PC, #-4]`).
+
+The record keeps Protected, Flags, VarargBase (until the Varg delta is
+read from the link), the special frames' receiver and EntryMultres,
+StackBase and StackCapacity. B3 turns those into link types, the Cont
+slot and the thread maxstack check, and removes the host nodes.
+
+### Guest-visible rule for the callee slot
+
+After a call that places no result, the callee register must hold the
+same bits in every backend. Native code that inlines a call never writes
+a link, so its slot still holds the plain closure. Therefore a return
+that places no result restores the slot's header to `ValueTag::Closure`
+(one store, only on that path); with one or more results the slot is
+overwritten anyway. This keeps today's behaviour (register A still holds
+the callee after `f()`), and it is the BMSX requirement that justifies
+the extra store over LuaJIT: guest code is writable, and published
+register values are compared exactly across backends.
+
+### Native tier
+
+- Publishing pending frames writes their links; an exit's snapshot
+  restore must not write a caller's register A over a published link
+  (LuaJIT marks such slots SNAP_FRAME in `lj_snap.c`). The order of
+  recovery and `publishActivation` is the thing to verify first.
+- The return gate reads the link of the leaving frame instead of the
+  caller's `Pc` word.
+
+### Order
+
+1. C++ placement shift (vararg, detached, coroutine, `__call`) with the
+   slot written but not yet read; tests of slot positions rewritten.
+2. Readers of `Closure`, then of `Pc`, move to the slot; the fields go.
+3. TS in the same checkpoint as each C++ substep.
