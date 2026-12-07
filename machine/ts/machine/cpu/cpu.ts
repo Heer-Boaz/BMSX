@@ -1120,7 +1120,7 @@ export class CPU implements MappedPageInvalidator {
 					if (!prefix) continue;
 					const directory = cpu.executionImagesByDomain[cpu.readThreadFrameExecutionDomain(address, i) + 1]?.romFunctions;
 					if (!directory) continue;
-					const lane = romFunctionVersionLane(directory, cpu.readThreadFrameWord(address, i, FrameField.Function));
+					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, cpu.readThreadFrameWord(address, i, FrameField.Closure)));
 					if (lane >= 0) directory.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(directory.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
 				}
 			} else if ((header & 0xff) === ValueTag.Closure
@@ -1171,7 +1171,7 @@ export class CPU implements MappedPageInvalidator {
 				if (next === null) continue;
 				replaced = true;
 				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
-				const record = this.readThreadFrameWord(address, i, FrameField.Function);
+				const record = Closure.prototypeAddress(this.memory, this.readThreadFrameWord(address, i, FrameField.Closure));
 				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
 				const pc = this.readThreadFrameWord(address, i, FrameField.Pc);
 				const nextRecord = target?.functionAddress ?? record, nextPc = target?.pc ?? pc;
@@ -1292,17 +1292,15 @@ export class CPU implements MappedPageInvalidator {
 
 	/**
 	 * The frame's prepared code, bound once per activation or image change.
-	 * The frame's function is the authority; a RAM function uses its
-	 * closure's latched record when the closure is that function's, else the
-	 * record a retargeted frame names.
+	 * The frame's function is its closure's prototype; a RAM function uses
+	 * the closure's latched record, else the published function record.
 	 */
 	private codeForFrame(frame: CallFrame): PreparedCode {
 		const image = frame.executionImage, functionAddress = frame.functionAddress, closure = frame.closureAddress;
 		const lane = romFunctionVersionLane(image.romFunctions, functionAddress);
 		let code: PreparedCode;
 		if (lane >= 0) code = this.romCode(image, lane);
-		else if ((this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0
-			&& this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) === functionAddress) {
+		else if ((this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
 			code = this.ramCode(image, functionAddress, this.latchedCallEntry);
 		} else {
@@ -2154,7 +2152,16 @@ export class CPU implements MappedPageInvalidator {
 		if (registerCount > frame.stackCapacity) {
 			this.ensureRegisterCapacity(frame, registerCount - 1);
 		}
-		frame.functionAddress = functionAddress;
+		const record = this.functionRecordLatch;
+		if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) frame.closureAddress = this.staticClosureFromLatch();
+		else {
+			const count = frame.captureCount, latched = !record.romBacked;
+			const replacement = this.luaHeap.allocateRecord(Closure.closureRecordBytes(count, latched), true, 0, 0);
+			Closure.initializeRecord(this.memory, replacement, record, false, this.gc.white(), count, latched);
+			this.gc.publishObject(replacement);
+			for (let index = 0; index < count; ++index) Closure.setCaptureAddress(this.memory, replacement, index, frame.captureAddress(index));
+			frame.closureAddress = replacement;
+		}
 		frame.executionImage = image;
 		frame.savedExecutionBank = executionDomainId;
 		if (frame === this.activeThread.currentFrame) this.latchActiveExecutionImage(executionDomainId, image);
@@ -3171,7 +3178,7 @@ export class CPU implements MappedPageInvalidator {
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
-		frame.initializeControl(prototype, codeAddress, callSitePc ?? codeAddress, returnToCompletionLatch,
+		frame.initializeControl(codeAddress, callSitePc ?? codeAddress, returnToCompletionLatch,
 			domain, varargBase, extras, returnBase, returnCount, numParams, closure, stackBase, capacity);
 		const copied = Math.min(numParams, count);
 		if (fromSlots) {

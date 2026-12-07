@@ -43,6 +43,10 @@ export function executionDomain(flags: number): ExecutionDomainId {
 	const bank = flags & CLOSURE_BINDING_DOMAIN_MASK;
 	return (bank >= 2 ? 1 : bank - 1) as ExecutionDomainId;
 }
+// The closure's function record: a frame's function, never stored per frame.
+export function prototypeAddress(memory: Memory, address: number): number {
+	return memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
+}
 export function captureCount(memory: Memory, address: number): number {
 	return memory.readRamRecordWord(address - CLOSURE_COUNT_BEFORE);
 }

@@ -1,5 +1,5 @@
 import type { Thread } from './thread';
-import { CLOSURE_CAPTURE_WORDS, captureCount } from './closure';
+import { CLOSURE_CAPTURE_WORDS, captureCount, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
 
@@ -20,9 +20,10 @@ export const enum ProtectedCallKind {
 	ClosingSlot,
 }
 
-export const enum FrameField { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 }
+// A frame's function is its closure's prototype (Closure.prototypeAddress).
+export const enum FrameField { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, Top = 32, Closure = 36, StackBase = 40, StackCapacity = 44 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 52;
+export const FRAME_CONTROL_BYTES = 48;
 // The placement word's top bit marks an implicit invocation (metamethod,
 // operator, protected handler): its results go to a fixed receiving slot.
 // C++ CallResultPlacement::implicitBit.
@@ -91,11 +92,10 @@ export class CallFrame {
 	}
 
 	public bindControl(offset: number): void { this.controlOffset = offset & RAM_RECORD_WORD_MASK; }
-	public initializeControl(fn: number, pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
+	public initializeControl(pc: number, callSite: number, completion: boolean, domain: ExecutionDomainId,
 		varargBase: number, varargCount: number, returnBase: number, returnCount: number, top: number, closureAddress: number, base: number, capacity: number): void {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
-		writeLE32(ram, offset + FrameField.Function, fn);
 		writeLE32(ram, offset + FrameField.CallSite, callSite);
 		const bank = frameBankWord(domain);
 		const placement = (returnCount & CALL_RESULT_IMPLICIT) !== 0 ? FRAME_IMPLICIT_RESULT : 0;
@@ -154,8 +154,7 @@ export class CallFrame {
 	}
 	public get pc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Pc); }
 	public set pc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Pc, word); }
-	public get functionAddress(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.Function); }
-	public set functionAddress(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.Function, word); }
+	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
 	public get callSitePc(): number { return this.controlMemory.readRamRecordWord(this.controlOffset + FrameField.CallSite); }
 	public set callSitePc(word: number) { this.controlMemory.writeRamRecordWord(this.controlOffset + FrameField.CallSite, word); }
 	public get protectedContinuationIndex(): number {

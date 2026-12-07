@@ -71,7 +71,7 @@ export class ThreadRecords {
 		const frame = this.frameAddress(layout, index);
 		if (id === BuiltinFunctionId.FrameHeader) {
 			const flags = memory.readRamRecordWord(frame + FrameField.Flags);
-			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Function)));
+			out.push(valueInteger(Closure.prototypeAddress(memory, memory.readRamRecordWord(frame + FrameField.Closure))));
 			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.Pc)));
 			out.push(valueInteger(memory.readRamRecordWord(frame + FrameField.CallSite)));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));

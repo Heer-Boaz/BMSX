@@ -38,8 +38,9 @@ constexpr u32 MAX_MESSAGE_HANDLER_DEPTH = 0xffu >> PROTECTED_HANDLER_SHIFT;
 constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
-enum class FrameField : u32 { Function = 0, CallSite = 4, Protected = 8, Flags = 12, Pc = 16, VarargBase = 20, VarargCount = 24, ReturnBase = 28, ReturnCount = 32, Top = 36, Closure = 40, StackBase = 44, StackCapacity = 48 };
-constexpr u32 FRAME_CONTROL_BYTES = 52;
+// A frame's function is its closure's prototype (ClosureRecord::prototype).
+enum class FrameField : u32 { CallSite = 0, Protected = 4, Flags = 8, Pc = 12, VarargBase = 16, VarargCount = 20, ReturnBase = 24, ReturnCount = 28, Top = 32, Closure = 36, StackBase = 40, StackCapacity = 44 };
+constexpr u32 FRAME_CONTROL_BYTES = 48;
 constexpr u32 FRAME_COMPLETION = 1u;
 constexpr u32 FRAME_EXCEPTION = 2u;
 constexpr u32 FRAME_NMI = 4u;
@@ -117,7 +118,7 @@ struct CallResultPlacement {
 // Architectural words for a new activation. The same record is published
 // through the RAM port or into a backing already admitted by a native grant.
 struct FrameEntryControl {
-	u32 function, pc, callSite, flags;
+	u32 pc, callSite, flags;
 	i32 varargBase, varargCount;
 	CallResultPlacement result;
 	i32 top;
@@ -125,7 +126,6 @@ struct FrameEntryControl {
 	i32 stackBase, capacity;
 
 	template<typename Write> void writeWords(Write&& write) const {
-		write(FrameField::Function, function);
 		write(FrameField::CallSite, callSite);
 		write(FrameField::Flags, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u));
 		write(FrameField::Pc, pc);
@@ -175,6 +175,7 @@ struct CallFrame {
 		if (result.open()) setTop(result.base + count);
 	}
 	u32 closureAddress() const { return readControl(FrameField::Closure); }
+	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
 	u32 captureAddress(u32 index) const {
 		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(readControl(FrameField::Closure), index));
 	}

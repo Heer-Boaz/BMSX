@@ -436,7 +436,7 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 				const u32 flags = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Flags));
 				if (frameExecutionBank(flags) != image.executionDomainId) continue;
 				replaced = true;
-				const u32 function = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Function));
+				const u32 function = ClosureRecord::prototype(memory, memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Closure)));
 				const u32 pc = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::Pc));
 				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
 				const auto* next = image.romFunctions.find(function);
@@ -680,17 +680,16 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 }
 
 // The frame's prepared code, bound once per activation or image change. The
-// frame's function is the authority; a RAM function uses its closure's
-// latched record when the closure is that function's, else the record a
-// retargeted frame names.
+// frame's function is its closure's prototype; a RAM function uses the
+// closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
 	auto& image = *frame.executionImage;
-	const u32 functionAddress = frame.readControl(FrameField::Function), closure = frame.closureAddress();
+	const u32 closure = frame.closureAddress(), functionAddress = ClosureRecord::prototype(m_memory, closure);
 	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	PreparedCode* code;
 	if (const i32 version = image.romFunctions.versionIndex(functionAddress); version >= 0)
 		code = &romCode(image, static_cast<u32>(version));
-	else if (binding.latched() && m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS) == functionAddress)
+	else if (binding.latched())
 		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, closure));
 	else {
 		if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(image.executionDomainId)))
@@ -995,7 +994,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 				if (!prefix) continue;
 				const auto domain = frameExecutionBank(cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Flags)));
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
-				const u32 function = cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Function));
+				const u32 function = ClosureRecord::prototype(cpu.m_memory, cpu.m_memory.readRamRecordWord(frame + u32(FrameField::Closure)));
 				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
 					v->retainedOpenSlots = std::max(v->retainedOpenSlots, prefix);
 			}
@@ -2674,7 +2673,7 @@ u32 CPU::readCurrentInstructionPc() const {
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->readControl(FrameField::Function);
+	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->functionAddress();
 }
 
 u32 CPU::readFramePc(int frameIndex) const {
@@ -2815,7 +2814,6 @@ void CPU::writeFrameExecution(
 			ClosureRecord::setCaptureAddress(m_memory, replacement, index, frame.captureAddress(index));
 		frame.writeControl(FrameField::Closure, replacement);
 	}
-	frame.writeControl(FrameField::Function, functionRecord.address);
 	frame.executionImage = functionRecord.image;
 	frame.saveExecutionBank(executionDomainId);
 	if (&frame == m_activeThread->currentFrame) latchActiveExecutionImage(executionDomainId, frame.executionImage);
@@ -2889,7 +2887,7 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		code->functionAddress, code->firstPc, callSitePc,
+		code->firstPc, callSitePc,
 		frameBankWord(image->executionDomainId),
 		placement.varargBase, placement.varargCount, result, placement.top(),
 		closure, placement.stackBase, static_cast<int>(placement.capacity),
@@ -2922,7 +2920,7 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	frame->executionImage = image;
 	frame->code = code;
 	frame->initializeControl({
-		code->functionAddress, code->firstPc, callSitePc.value_or(code->firstPc),
+		code->firstPc, callSitePc.value_or(code->firstPc),
 		frameBankWord(image->executionDomainId) | flags,
 		placement.varargBase, placement.varargCount, result, placement.top(),
 		closure, placement.stackBase, static_cast<int>(placement.capacity),

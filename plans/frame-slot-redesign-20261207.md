@@ -196,3 +196,15 @@ All of it is in `runLoop<false>`: reads fall (field 172.7k -> 154.8k,
 scalar 43.6k -> 37.0k), instructions rise ~4%. This is an intermediate
 reference, not a verdict: the frame-node, control-word and plane loads
 that the one-base slot exists to remove only go away with stage B.
+
+### Stage B1a: the frame's function from its closure (C++ + TS)
+
+`FrameField::Function` is gone (frame control 52 -> 48 bytes): a frame's
+function is `ClosureRecord::prototype(closure)` / `Closure.prototypeAddress`,
+read by the debugger, image replacement, trace recording and
+`codeForFrame` (whose "retargeted frame" branch disappears). Hot Resume's
+`writeFrameExecution` already installed a closure for the new prototype in
+C++; TS now does the same instead of writing a separate function word.
+Checks: C++ ctest 96/96 + 111/111, `test:machine` (only the known catalog
+budget failure), `test:hot-resume`, coroutine, table-iteration,
+cartridge-conformance and runtime-replay parity.

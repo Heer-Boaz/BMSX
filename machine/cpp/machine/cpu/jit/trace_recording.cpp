@@ -123,7 +123,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		root = root->previous;
 	}
 	trace.image = frame.executionImage; trace.rootPc = pc;
-	trace.prototype = root->readControl(FrameField::Function);
+	trace.prototype = root->functionAddress();
 	trace.rootCode = root->code ? root->code : &codeForFrame(*root);
 	trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth() - trace.inheritedFrames; trace.slot = slot;
 	trace.stopPc.reset();

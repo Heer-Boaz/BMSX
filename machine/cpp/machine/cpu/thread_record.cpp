@@ -29,7 +29,7 @@ void invokeDiagnostic(GcHeap& heap, BuiltinFunctionId id, BuiltinArgsView args, 
 	switch (id) {
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = field(FrameField::Flags);
-			out.push_back(valueInteger(field(FrameField::Function)));
+			out.push_back(valueInteger(ClosureRecord::prototype(memory, field(FrameField::Closure))));
 			out.push_back(valueInteger(field(FrameField::Pc)));
 			out.push_back(valueInteger(field(FrameField::CallSite)));
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));

@@ -60,8 +60,7 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 pc, i32 top) con
 	const auto base = frame.pendingNativeStackBase;
 	const auto varargBase = frame.pendingNativeVarargBase;
 	const auto closure = frame.pendingNativeClosure;
-	const auto prototype = cpu->memory().readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-	const FrameEntryControl entry{prototype, pc, site.lastPc, frameBank,
+	const FrameEntryControl entry{pc, site.lastPc, frameBank,
 		varargBase, std::max(base - varargBase, 0), CallResultPlacement::call(call.callee, call.requested),
 		top, closure, base, static_cast<i32>(frame.registers.size())};
 	entry.writeWords([&frame](FrameField field, u32 word) { frame.writeAdmittedControl(field, word); });
