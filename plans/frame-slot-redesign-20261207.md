@@ -639,3 +639,101 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 typecheck of `tests/machine`, `tests/studio`, `tests/helpers`.
 
 Next: B3, remove the frame record and the host `CallFrame` nodes.
+
+## Stage B3 design: what replaces the record (written 2026-12-07, before coding)
+
+Left in the record after B2: Protected, Flags, VarargBase, ReturnBase,
+ReturnCount, EntryMultres, StackBase, StackCapacity; plus the host
+`CallFrame` nodes.
+
+### Read for this design
+
+- `lj_frame.h`: `frame_prevl(f) = f - (1 + bc_a(frame_pc(f)[-1]))`. The
+  previous frame of a Lua frame is found through the *absolute* PC in the
+  link: the CALL word is read without knowing the caller. Other types use
+  `frame_prevd` (a stored delta).
+- `vm_arm.dasc` `BC_IFUNCV`: the slot above the arguments gets a copy of
+  the function and `delta + FRAME_VARG`; the slot below keeps the real
+  link. `BC_RETV2_Z`: type Varg, then `sub BASE, BASE, CARG2`, reload PC
+  from the lower slot, continue as an ordinary return.
+- `lj_meta.c` `mmcall`: a metamethod frame is built above the caller's
+  top (`curr_topL`), with a continuation slot `[cont|PC]` below its frame
+  slot; its link is a delta. The continuation re-decodes the caller's
+  instruction for the receiver (`lj_cont_ra`, `lj_cont_cond*`).
+
+### Finding: an index link cannot find its caller
+
+BMSX's link is a word index inside the caller's function, because the
+slot stays a valid closure Value (24 spare header bits, section "Why the
+slot stays a valid Value"). Reading the caller's CALL word then needs
+the caller's closure, which lies at the caller's base − 1, which is the
+thing being looked for. Today the host node chain and `StackBase` break
+that circle. Without them the link must carry the distance itself.
+
+Options compared:
+
+1. Split the header: callee register A (8 bits, `instructionA`) next to
+   the resume index. With two type bits that leaves 14 index bits. A CALL
+   whose resume index does not fit (past 16 384 instructions of one
+   function) takes the detached path below. No compiler change; the hot
+   call stays one header store and the hot return one header load.
+2. Two-slot frames as LuaJIT's LJ_FR2 (`[func][PC]`): full PC, but the
+   call layout changes (arguments at A+2) in both compilers, the JIT and
+   every bytecode fixture, and each call writes two slots.
+3. A one-word-per-frame base stack: keeps the second memory stream this
+   redesign removes.
+
+Chosen: 1. BMSX requirement behind the departure from LuaJIT's absolute
+PC: guest code is untrusted, so the slot is a valid Value. Guest-visible
+consequence: after a far call the caller's registers above the results
+hold the old arguments instead of the callee's leftovers. That is already
+true for every detached call, the choice is a static property of the
+call site, and both engines make it identically. To confirm with the
+user; step 1 below does not depend on it.
+
+### Link header (tag word of the frame slot)
+
+| bits | field |
+|---|---|
+| 0–7 | `ValueTag::Closure` |
+| 8–9 | type: Lua, Protected, Varg, Detached |
+| 10–17 | Lua/Protected: callee register A in the caller's window |
+| 18–31 | Lua/Protected: resume index in the caller's function |
+| 10–31 | Varg: distance in slots down to the frame's real slot |
+
+- Lua: entered in place by a CALL word; receiver and previous base from
+  that word (previous base = slot − A).
+- Protected: the same, and the target of a protected call. Its
+  continuation is the innermost protected record (to be probed before the
+  stored index goes); the MULTRES it interrupts moves into that record.
+- Varg: the slot directly below a variadic window, as `BC_IFUNCV`. The
+  real link (any type) is on the slot below the arguments. `VarargBase`
+  becomes real slot + 1 + numParams.
+- Detached: the frame was built above the caller's extent (host entry,
+  exception, implicit invocation, detached arguments, a thread's first
+  frame, a far call). Three control slots below the frame slot, integer
+  tagged so the collector's linear scan skips them:
+  kind + receiver base word; entry MULTRES + receiver count word;
+  distance to the previous base + absolute resume position. No guest
+  instruction can address them: they lie below the callee's base and at
+  or above the caller's capacity, and a capture cannot be open there.
+  An implicit invocation whose arguments are in the caller's frame is
+  made detached too, as `mmcall` always is.
+
+A frame's execution domain is its closure's (departure 1 above); the
+bank bits go.
+
+### Steps (each C++ + TS + native tier)
+
+1. Vararg layout as `BC_IFUNCV`: real link below the arguments, Varg
+   distance below the window; `VarargBase` leaves the record; the
+   open-capture guard and `SetFrameRegister` cover both slots.
+2. The header split, the Detached type with its control slots, far
+   calls; Flags, ReturnBase, ReturnCount, EntryMultres and Protected
+   leave the record.
+3. `StackBase`/`StackCapacity`: the running base is a thread word, the
+   previous base comes from the link, the extent from the prototype and
+   the thread's top; depth-based contracts become base-based. The record
+   is gone.
+4. The host `CallFrame` nodes go; the native tier keeps its translation
+   state in the run state keyed by base.
