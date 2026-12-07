@@ -20,7 +20,7 @@ NativeCpuRunState::NativeCpuRunState(CPU& owner, int depth)
 void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	auto& thread = *frame.thread;
 	const auto& image = *frame.executionImage;
-	thread.recordNativeWrites(cpu->m_memory.ramWriteWatches());
+	thread.recordWindowWrites(cpu->m_memory.ramWriteWatches());
 	frameBank = frameBankWord(image.executionDomainId);
 	closureDomain = ClosureRecord::domainBits(image.executionDomainId);
 	nativeStackCapacity = thread.stackCapacity;

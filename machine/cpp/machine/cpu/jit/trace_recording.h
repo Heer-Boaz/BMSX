@@ -28,13 +28,28 @@ struct NativeTraceRecording {
 	using Handler = u8;
 #endif
 	using Dispatch = std::array<Handler, DISPATCH_OP_COUNT>;
-	// The scalar loop owns two immutable rows: normal selectors, then record.
-	// Mode changes select a row; ordinary instructions never poll the recorder.
+	// The scalar loop owns three immutable rows (cpu.cpp runLoop):
+	//   ordinary[0]  normal handlers,
+	//   ordinary[1]  record: every entry records the word, then executes it,
+	//   ordinary[2]  exit: every entry leaves the loop before its word.
+	// As lj_dispatch_update derives the dynamic table from its mode bits (an
+	// instruction hook overrides recording), the row follows the mode:
+	// selectDispatch() is the only place that combines them. The scalar loop
+	// jumps through `dispatch` on every instruction and never polls `phase` or
+	// `exitRequested` itself; do not add such a test to the dispatch path.
+	// exitRequested is transient: the loop clears it when it re-enters at
+	// dispatch_fetch.
 	const Dispatch* ordinary = nullptr;
 	const Dispatch* dispatch = nullptr;
+	bool exitRequested = false;
+	void selectDispatch() { dispatch = ordinary + (exitRequested ? 2 : phase == Recording ? 1 : 0); }
 	void setPhase(Phase next) {
 		phase = next;
-		dispatch = next == Recording ? ordinary + 1 : ordinary;
+		selectDispatch();
+	}
+	void requestExit(bool exit) {
+		exitRequested = exit;
+		selectDispatch();
 	}
 	Blua32ExecutionImage* image;
 	u32 rootPc, prototype, thread, depth, slot;

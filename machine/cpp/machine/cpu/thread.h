@@ -57,18 +57,29 @@ struct Thread {
 		leaving.pendingNativeCall = nullptr;
 		releaseFrameView(leaving);
 	}
-	void recordNativeWrites(MappedPageWriteWatches& watches) {
+#endif
+	// Rewind history is a mode, not a per-store test (the same idea as
+	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
+	// instruction). Once per history epoch the whole window is marked written:
+	// the value stack, the bound frame controls and this Thread's record. After
+	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and every
+	// RESUME_SCALAR_FRONTIER) and of the native tier (NativeCpuRunState::
+	// enterFrame, dispatch.cpp) write Values, frame controls and the depth/top
+	// words without a history test. The cost is that untouched stack pages
+	// count as dirty in that epoch; a per-store test cost five instructions on
+	// every register write. recordedWriteEpoch is reset whenever the stack or
+	// the frame views are rebound (thread.cpp), because the recorded ranges
+	// moved; callers therefore record again after anything that can grow the
+	// stack. Protected handling uses the record owner.
+	void recordWindowWrites(MappedPageWriteWatches& watches) {
 		const u32 epoch = watches.historyEpoch();
 		if (recordedWriteEpoch == epoch) return;
 		recordedWriteEpoch = epoch;
 		if ((epoch & 1u) == 0u) return;
-		// Native transitions write only Values, frame controls and this
-		// Thread's depth/top words. Protected handling uses the record owner.
 		watches.consumeHistoryWrites(stackOffset(), stackByteLength());
 		watches.consumeHistoryWrites(boundFrameOffset, boundFrameCapacity * FRAME_CONTROL_BYTES);
 		watches.consumeHistoryWrites(address & RAM_RECORD_WORD_MASK, THREAD_HEAP_BYTES);
 	}
-#endif
 	u32 protectedDepth() const;
 	int closingIndex(u32 level) const;
 	void setProtectedDepth(u32 depth);
@@ -127,8 +138,8 @@ private:
 	u32 boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	u32 m_retainedFrameDepth = 0;
-	u32 recordedWriteEpoch = 0;
 #endif
+	u32 recordedWriteEpoch = 0;
 	GcHeap& heap;
 };
 

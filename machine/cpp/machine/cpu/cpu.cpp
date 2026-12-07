@@ -1886,6 +1886,77 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 	return op == dispatchByte(DispatchOp::Observe) || op == dispatchByte(DispatchOp::Refresh) ? op : instructionOp(code.base[index]);
 }
 
+// ============================================================================
+// The scalar dispatch loop: performance contract (read before editing)
+// ============================================================================
+//
+// This loop is shaped after LuaJIT's ARM interpreter (third_party/luajit/src/
+// vm_arm.dasc: fixed registers PC/BASE/KBASE/DISPATCH, macro ins_NEXT1..3) and
+// its mode switching (lj_dispatch.c: lj_dispatch_update, ->vm_inshook). Every
+// rule below was measured on a Cortex-A7 (QEMU instruction counts, Thumb-2
+// Release build, interpreter only) and each one removed a measurable share of
+// the host instructions spent per guest instruction. The guest-visible
+// semantics (issue tariffs, lastPc, frame PC/Top, faults, observers, grant
+// exits) are unchanged by all of them; tests/cpp/cpu_exact_grant_test.cpp
+// sweeps every grant size and checks the published frontier exactly.
+//
+// The hot path of an ordinary handler is:
+//     label:  budget -= <constant tariff>          (DISPATCH_CHARGE)
+//             <operate on registers, admitted stores>
+//             if (budget > 0) goto dispatch_word   (DISPATCH_NEXT)
+//     dispatch_word:
+//             word = *ip++; goto *row[op(word)]    (LuaJIT ins_NEXT)
+// Nothing else may run per instruction. In particular, DO NOT add back:
+//
+//  1. Per-instruction PC bookkeeping. There is no `pc`, `nextPc`, `previousPc`
+//     or word index updated on each dispatch. `ip` points at the word after
+//     the issuing one, as LuaJIT's PC does; guest PCs are derived from it only
+//     where they are published (PC_OF, CURRENT_PC, PREDECESSOR_PC). The old
+//     shuffle cost five stack spills per instruction on Thumb-2.
+//
+//  2. A per-instruction store of the previously issued PC. lastPc stays exact
+//     through branch tracking: a control transfer (TRANSFER_WORDS) records the
+//     issuing PC in `branchSource` and the first word of the new straight-line
+//     run in `branchTarget`. Within a run, the predecessor of word w is w - 1;
+//     at the start of a run it is branchSource (PREDECESSOR_PC). Every path
+//     that changes ip other than ++ must go through TRANSFER_WORDS or
+//     ENTER_PUBLISHED_PC, or published lastPc values become wrong.
+//
+//  3. A per-instruction flag test for leaving the loop (the old
+//     `canReuseFrame`). An exit request (observer, pending final GC mark)
+//     selects an exit dispatch row instead, exactly as lj_dispatch_update fills
+//     the dynamic table with vm_inshook. DISPATCH_NEXT tests only the grant.
+//     Only switch builds (no computed goto, i.e. non-GNU compilers) keep a
+//     flag, because a switch has no row to swap.
+//
+//  4. A table lookup of the issue tariff at dispatch. Each handler label
+//     subtracts its own constexpr BC_CYCLES entry (DISPATCH_CHARGE), so the
+//     charge is an immediate.
+//
+//  5. A rewind-history test on each register store. The thread's whole window
+//     is recorded once per history epoch (Thread::recordWindowWrites, at fetch
+//     and at every RESUME), and fast stores use the admitted ValueSpan stores
+//     (STORE_REGISTER / STORE_PRIMITIVE / SET_REGISTER_FAST). The native tier
+//     uses the same contract.
+//
+//  6. Byte or memcpy stores into registers on the hot path. A char-typed store
+//     may modify any object, which forces GCC to reload the grant
+//     (instructionBudgetRemaining) and the register-plane pointers after every
+//     register write. Admitted stores go through AdmittedWord/AdmittedTag
+//     (value_slots.h), whose type-based aliasing lets the compiler keep them.
+//
+// Measured and rejected: keeping the grant in a loop-local `int` synchronized
+// at publish/resume. On Thumb-2 the eight callee-saved registers are already
+// taken by ip, code, frame, this, registerTop, etc., so the local was spilled
+// to the stack and the loop got slower than with the member. Re-measure on the
+// A7 before trying it again (and on another microarchitecture too).
+//
+// Host instructions for one measured call, against the format before the
+// LuaJIT-style cutover (guest cycles and checksums identical throughout):
+//     scalar_loop          259,076 -> 160,114   (-38%)
+//     field_loop           987,452 -> 727,688   (-26%)
+//     actor_update_calls   28.08 M -> 24.34 M   (-13%)
+// ============================================================================
 template <bool Instrumented>
 BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	int targetDepth,
@@ -1898,40 +1969,103 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 	if constexpr (Instrumented) {
 		hookBinding = m_executionHookBinding;
 	}
-	const u8* const cycles = dispatchCycles().data();
 	CallFrame* frame = nullptr;
 	Blua32ExecutionImage* image = nullptr;
 	PreparedCode* code = nullptr;
+	// As LuaJIT's PC (vm_arm.dasc ins_NEXT2: `ldr INS, [PC], #4`): the word
+	// AFTER the issuing instruction. While a handler runs, ip - 1 is its own
+	// word, so CURRENT_PC/WORD_INDEX are derived from ip, never stored. Keep
+	// this the only per-instruction state: dispatch_word is `word = *ip++`,
+	// which compiles to one post-indexed load on ARM. Rule 1 above.
+	const u32* ip = nullptr;
+	// Branch tracking for an exact lastPc without a per-instruction store
+	// (rule 2 above). branchTarget is the first word of the current
+	// straight-line run; branchSource is the guest PC issued immediately
+	// before that run started (the jumping instruction, or lastPc when the
+	// loop entered at a published frame PC). Only TRANSFER_WORDS and
+	// ENTER_PUBLISHED_PC write them; both are off the per-instruction path.
+	const u32* branchTarget = nullptr;
+	u32 branchSource = 0;
 	u32 word = 0;
-	u32 index = 0;
 	u8 op = 0;
-	u32 pc = 0;
-	u32 previousPc = 0;
-	u32 nextPc = 0;
 	int registerTop = 0;
 	int publishedTop = 0;
 	CallFrame* scalarFrame = nullptr;
-	// Helpers, faults, observers and grant exits see a published frontier.
+// Guest PC of a prepared word pointer. Cold: used only when publishing.
+#define PC_OF(word) (code->firstPc + static_cast<u32>((word) - code->words.get()) * INSTRUCTION_BYTES)
+// The guest PC issued immediately before `word`: the previous word inside a
+// straight-line run, or the recorded transfer source at the start of a run.
+// This is what makes lastPc exact although nothing stores it per instruction.
+#define PREDECESSOR_PC(word) ((word) == branchTarget ? branchSource : PC_OF((word) - 1))
+// The issuing instruction, valid until its handler transfers control (after
+// TRANSFER_WORDS, ip names the target, not the successor).
+#define CURRENT_PC PC_OF(ip - 1)
+#define WORD_INDEX static_cast<u32>(ip - 1 - code->words.get())
+	// Continue at a published frame PC. The run starts there, and lastPc (the
+	// member) is by contract the instruction issued before it, so it becomes
+	// the branch source. Used at fetch and by every RESUME: a helper may have
+	// changed the frame PC (calls, faults, observers), so ip is re-derived.
+#define ENTER_PUBLISHED_PC() do { \
+	ip = code->words.get() + (frame->readControl(FrameField::Pc) - code->firstPc) / INSTRUCTION_BYTES; \
+	branchTarget = ip; \
+	branchSource = lastPc; \
+} while (0)
+	// Helpers, faults, observers and grant exits see a published frontier:
+	// every instruction before ip was issued. Published lastPc is
+	// PREDECESSOR_PC(ip) and the frame PC is ip's guest PC. Inside a handler
+	// that is "this instruction issued, continue at its successor"; after
+	// TRANSFER_WORDS it is "this instruction issued, continue at the target".
+	// scalarFrame != nullptr means "the loop holds unpublished state" (the
+	// frontier and registerTop); it is set only at fetch and RESUME, and every
+	// PUBLISH in a handler is followed by DISPATCH_CONTINUE or a RESUME.
 #define PUBLISH_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
 		if (scalarFrame) { \
-			publishScalarFrontier(*scalarFrame, pc, nextPc, registerTop, publishedTop); \
+			publishScalarFrontier(*scalarFrame, PREDECESSOR_PC(ip), PC_OF(ip), registerTop, publishedTop); \
 			scalarFrame = nullptr; \
 		} \
 	} \
 } while (0)
+	// The frontier BEFORE the fetched word: it has not been issued (native
+	// entry, hot counters, a failed Refresh). lastPc is the predecessor of
+	// ip - 1 and the frame PC is the fetched word's own PC.
+#define PUBLISH_UNISSUED_FRONTIER() \
+	publishScalarFrontier(*frame, PREDECESSOR_PC(ip - 1), CURRENT_PC, registerTop, publishedTop)
+	// Take the frontier back after a helper published it. Re-derives ip and
+	// the branch state from the frame (the helper may have moved the PC),
+	// reloads Top, re-records the window for rewind history (the helper may
+	// have moved the stack, which resets the thread's recorded epoch, or a
+	// new history epoch may have started; admitted stores are only valid
+	// after this, rule 5), and turns a pending final mark into an exit request
+	// (rule 3) instead of testing it per instruction.
 #define RESUME_SCALAR_FRONTIER() do { \
 	if constexpr (!Instrumented) { \
-		nextPc = frame->readControl(FrameField::Pc); \
+		ENTER_PUBLISHED_PC(); \
 		publishedTop = registerTop = frame->readWindow(FrameField::Top); \
 		scalarFrame = frame; \
-		canReuseFrame = canReuseFrame && !m_heap.finalMarkPending(); \
+		frame->thread->recordWindowWrites(m_memory.ramWriteWatches()); \
+		if (m_heap.finalMarkPending()) REQUEST_SCALAR_EXIT(); \
 	} \
 } while (0)
-	bool canReuseFrame = false;
 #if defined(__GNUC__) && !defined(_MSC_VER)
 #define BMSX_COMPUTED_DISPATCH 1
+	// Rule 3: an exit request selects a dispatch row whose every entry leaves
+	// the loop before the next word issues (lj_dispatch_update installs
+	// lj_vm_inshook in every dynamic entry the same way). DISPATCH_NEXT
+	// therefore tests only the grant, and no handler ever polls a flag.
+	//   REQUEST_SCALAR_EXIT   leave before the next fetched word issues.
+	//   ENTER_SCALAR_DISPATCH back to the ordinary row; only at fetch, i.e.
+	//                         after the loop has left and re-entered.
+	//   SCALAR_EXIT_REQUESTED cold test (frame rebind) whether a request is
+	//                         pending.
+	// Native builds keep the row in NativeTraceRecording (it also selects the
+	// record row, LuaJIT's DISPMODE_REC); other computed-goto builds keep a
+	// local row pointer. The row pointer is loaded on every dispatch anyway,
+	// so selecting a row costs nothing per instruction.
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+#define REQUEST_SCALAR_EXIT() m_nativeTrace.requestExit(true)
+#define ENTER_SCALAR_DISPATCH() m_nativeTrace.requestExit(false)
+#define SCALAR_EXIT_REQUESTED m_nativeTrace.exitRequested
 	if constexpr (!Instrumented) {
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
@@ -1946,14 +2080,56 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 				NativeTraceRecording::Dispatch row{};
 				row.fill(record);
 				return row;
-			}(&&dispatch_record)
+			}(&&dispatch_record),
+			[](const void* exit) constexpr {
+				NativeTraceRecording::Dispatch row{};
+				row.fill(exit);
+				return row;
+			}(&&dispatch_exit)
 		};
 #undef OP
 #undef BC
 #pragma GCC diagnostic pop
 		if (!m_nativeTrace.ordinary) m_nativeTrace.dispatch = m_nativeTrace.ordinary = targets;
 	}
+#else
+	const void* const* ordinaryTargets = nullptr;
+	const void* const* exitTargets = nullptr;
+	if constexpr (!Instrumented) {
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wpedantic"
+#define BC(name) &&op_##name,
+#define OP(name) &&op_##name,
+		static constinit const std::array<const void*, DISPATCH_OP_COUNT> targets[] = {
+			{
+#include "spec/blua32/bytecode_list.inl"
+#include "machine/cpu/dispatch_op_list.inl"
+			},
+			[](const void* exit) constexpr {
+				std::array<const void*, DISPATCH_OP_COUNT> row{};
+				row.fill(exit);
+				return row;
+			}(&&dispatch_exit)
+		};
+#undef OP
+#undef BC
+#pragma GCC diagnostic pop
+		ordinaryTargets = targets[0].data();
+		exitTargets = targets[1].data();
+	}
+	const void* const* scalarDispatch = ordinaryTargets;
+#define REQUEST_SCALAR_EXIT() (scalarDispatch = exitTargets)
+#define ENTER_SCALAR_DISPATCH() (scalarDispatch = ordinaryTargets)
+#define SCALAR_EXIT_REQUESTED (scalarDispatch == exitTargets)
 #endif
+#define DISPATCH_CONTINUES() (instructionBudgetRemaining > 0)
+#else
+	// A switch has no row to select: the exit request is a flag.
+	bool scalarExitRequested = false;
+#define REQUEST_SCALAR_EXIT() (scalarExitRequested = true)
+#define ENTER_SCALAR_DISPATCH() (scalarExitRequested = false)
+#define SCALAR_EXIT_REQUESTED scalarExitRequested
+#define DISPATCH_CONTINUES() (!scalarExitRequested && instructionBudgetRemaining > 0)
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	NativeCpuRunState nativeState(*this, targetDepth);
@@ -1962,6 +2138,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 		const auto traceScalarIssue = [&](u32 wordIndex, u8 dispatch) {
 			if (dispatch == dispatchByte(DispatchOp::Refresh) || dispatch == dispatchByte(DispatchOp::Compiled)) return;
 			const u8 bc = instructionOp(code->base[wordIndex]);
+			const u32 pc = code->firstPc + wordIndex * INSTRUCTION_BYTES;
 			const u8 context = (m_nativeTrace.phase == NativeTraceRecording::Recording ? ScalarRecording : 0)
 				| (m_heap.finalMarkPending() ? ScalarAtomic : 0) | (Instrumented ? ScalarHook : 0)
 				| (nativeState.replay && nativeState.replay->pc == pc ? ScalarRestart : 0);
@@ -2024,8 +2201,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 				}
 			}
 
-dispatch_fetch:
-			pc = frame->readControl(FrameField::Pc);
+dispatch_fetch: {
+			const u32 pc = frame->readControl(FrameField::Pc);
 			if constexpr (Instrumented) {
 				if ((hookBinding.domainMask & executionDomainBit(m_activeExecutionDomainId)) != 0u
 					&& hookBinding.hook(hookBinding.context, m_activeExecutionDomainId, pc)) {
@@ -2043,7 +2220,19 @@ dispatch_fetch:
 				continue;
 			}
 			code = frame->code ? frame->code : &codeForFrame(*frame);
-			if constexpr (!Instrumented) publishedTop = registerTop = frame->readWindow(FrameField::Top);
+			ENTER_PUBLISHED_PC();
+			if constexpr (!Instrumented) {
+				publishedTop = registerTop = frame->readWindow(FrameField::Top);
+				scalarFrame = frame;
+				// Rule 5: record this thread's whole window for rewind history
+				// once per epoch, so the handlers' register stores need no
+				// history test. This is a cheap epoch compare when nothing
+				// changed. It stays valid until a helper runs: helpers that can
+				// move the stack (resetting Thread::recordedWriteEpoch) or start
+				// a history epoch return through RESUME, which records again.
+				frame->thread->recordWindowWrites(m_memory.ramWriteWatches());
+				ENTER_SCALAR_DISPATCH();
+			}
 			m_lastExecutionDomainId = image->executionDomainId;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if constexpr (!Instrumented) {
@@ -2055,25 +2244,22 @@ dispatch_fetch:
 				}
 			}
 #endif
-			nextPc = pc;
-			pc = lastPc;
+			}
 
 dispatch_word:
-			// Control stays inside the function: every word was verified when
-			// it was prepared (lj_parse.c guarantees, not run-time checks).
-			if constexpr (!Instrumented) canReuseFrame = true;
-			previousPc = pc;
-			pc = nextPc;
-			nextPc = pc + INSTRUCTION_BYTES;
-			index = (pc - code->firstPc) / INSTRUCTION_BYTES;
-			word = code->words[index];
+			// LuaJIT ins_NEXT: one post-indexed load, then the row jump in
+			// dispatch_select. Control stays inside the function: every word
+			// was verified when it was prepared (lj_parse.c guarantees, not
+			// run-time checks), so there is no bounds test here. Keep this
+			// block exactly this small in scalar mode; instrumented mode is
+			// allowed to publish per instruction because hooks require it.
+			word = *ip++;
 			op = instructionOp(word);
 			if constexpr (Instrumented) {
-				op = singleStepOp(*code, index, op);
-				m_currentInstructionPc = pc;
-				lastPc = pc;
-				frame->writeControl(FrameField::Pc, nextPc);
-			} else scalarFrame = frame;
+				op = singleStepOp(*code, WORD_INDEX, op);
+				m_currentInstructionPc = lastPc = CURRENT_PC;
+				frame->writeControl(FrameField::Pc, PC_OF(ip));
+			}
 
 #define FRAME (*frame)
 #define IMAGE (*image)
@@ -2083,53 +2269,94 @@ dispatch_word:
 	if constexpr (Instrumented) FRAME.extendTop(extent); \
 	else registerTop = std::max(registerTop, static_cast<int>(extent)); \
 } while (0)
+// Rules 5 and 6: register stores of the scalar loop are admitted stores. They
+// skip the rewind-history test (the window was recorded for this epoch by
+// Thread::recordWindowWrites at fetch/RESUME) and they store through
+// AdmittedWord/AdmittedTag, so GCC may keep instructionBudgetRemaining and the
+// register-plane pointers in registers across them. Do not replace them with
+// frame->registers.set() on a hot path: set() tests the history mode and uses
+// memcpy/byte stores, which alias everything. An instrumented run records each
+// store instead (it never takes the admitted path).
+// Stores made inside helpers (calls, tables, numeric for, ...) still use set();
+// that is correct, only slower.
+#define STORE_REGISTER(index, valueExpr) do { \
+	if constexpr (Instrumented) frame->registers.set(static_cast<size_t>(index), (valueExpr)); \
+	else frame->registers.setAdmitted(static_cast<size_t>(index), (valueExpr)); \
+} while (0)
+#define STORE_PRIMITIVE(index, tag) do { \
+	if constexpr (Instrumented) frame->registers.setPrimitive(static_cast<size_t>(index), (tag)); \
+	else frame->registers.setPrimitiveAdmitted(static_cast<size_t>(index), (tag)); \
+} while (0)
 #define SET_REGISTER_FAST(index, valueExpr) do { \
-	frame->registers.set(static_cast<size_t>(index), (valueExpr)); \
+	STORE_REGISTER(index, valueExpr); \
 	EXTEND_TOP((index) + 1); \
 } while (0)
-#define SET_NEXT_PC(target) do { \
-	nextPc = (target); \
-	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, nextPc); \
+// Rule 2: every taken transfer must go through here. It records the issuing
+// PC as the predecessor of the new straight-line run, which is what keeps the
+// published lastPc exact without a per-instruction store. J counts words from
+// the successor (lj_bc.h), which ip already names, so the target is ip + J.
+// Do not assign ip anywhere else in a handler.
+#define TRANSFER_WORDS(words) do { \
+	branchSource = CURRENT_PC; \
+	ip += (words); \
+	branchTarget = ip; \
+	if constexpr (Instrumented) FRAME.writeControl(FrameField::Pc, PC_OF(ip)); \
 } while (0)
+#define DISPATCH_JUMP() TRANSFER_WORDS(instructionJ(word))
 // The successor of a skipping instruction exists: the word was verified.
 #define DISPATCH_SKIP_NEXT() do { \
-	SET_NEXT_PC(nextPc + INSTRUCTION_BYTES); \
+	TRANSFER_WORDS(1); \
 	DISPATCH_NEXT(); \
 } while (0)
 #define DISPATCH_CONTINUE() do { goto dispatch_continue; } while (0)
+// Rules 3 and 4: the only per-instruction test is the grant. An exit request
+// is a dispatch-row swap (dispatch_exit), never a flag tested here (except in
+// switch builds, which have no row; see DISPATCH_CONTINUES).
 #define DISPATCH_NEXT() do { \
 	if constexpr (!Instrumented) { \
-		if (canReuseFrame && instructionBudgetRemaining > 0) goto dispatch_word; \
+		if (DISPATCH_CONTINUES()) goto dispatch_word; \
 		PUBLISH_SCALAR_FRONTIER(); \
 	} \
 	goto dispatch_continue; \
 } while (0)
 #define DISPATCH_BLOCKED() do { return RunResult::Halted; } while (0)
+// Rule 4: the issue tariff is a constant of the handler (an immediate), not a
+// table lookup by opcode at dispatch. It is charged at the handler label,
+// before the handler's work, so helpers and faults see the charged grant.
+#define DISPATCH_CHARGE(name) (instructionBudgetRemaining -= BC_CYCLES[static_cast<size_t>(Bc::name)])
 #define DISPATCH_REBIND_FRAME() do { \
 	goto dispatch_rebind_frame; \
 } while (0)
 
 dispatch_select:
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if constexpr (!Instrumented) {
+			// The dynamic row, LuaJIT's GG->dispatch[0..GG_LEN_SDISP): the
+			// ordinary row, the record row (native trace recording) or the exit
+			// row. A mode change replaces the row pointer; handlers never test
+			// a mode. dispatch_op re-dispatches through the static ordinary row
+			// (LuaJIT's GG_DISP2STATIC), which a record or observe step uses to
+			// execute the word itself.
 #if defined(BMSX_COMPUTED_DISPATCH)
-				BMSX_TRACE_ONLY(traceScalarIssue(index, op);)
-				instructionBudgetRemaining -= cycles[op];
+			if constexpr (!Instrumented) {
+				BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, op);)
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wpedantic"
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				goto *(*m_nativeTrace.dispatch)[op];
-#pragma GCC diagnostic pop
 #else
-				if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_record;
+				goto *scalarDispatch[op];
 #endif
+#pragma GCC diagnostic pop
+			}
+#elif defined(BMSX_ENABLE_NATIVE_BLOCKS)
+			if constexpr (!Instrumented) {
+				if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_record;
 			}
 #endif
 dispatch_op:
-			BMSX_TRACE_ONLY(traceScalarIssue(index, op);)
-			instructionBudgetRemaining -= cycles[op];
+			BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, op);)
 			if constexpr (Instrumented) {
 #define DISPATCH_OP() goto dispatch_op
-#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name):
+#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
 #define DISPATCH_INTERNAL(name) case dispatchByte(DispatchOp::name):
 				switch (op) {
 #include "machine/cpu/cpu_dispatch.inl"
@@ -2143,23 +2370,14 @@ dispatch_op:
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 				goto *(*m_nativeTrace.ordinary)[op];
 #else
-				static const void* const targets[] = {
-#define BC(name) &&op_##name,
-#include "spec/blua32/bytecode_list.inl"
-#undef BC
-#define OP(name) &&op_##name,
-#include "machine/cpu/dispatch_op_list.inl"
-#undef OP
-				};
-				static_assert(std::size(targets) == DISPATCH_OP_COUNT);
-				goto *targets[op];
+				goto *ordinaryTargets[op];
 #endif
 #pragma GCC diagnostic pop
-#define DISPATCH_LABEL(name) op_##name:
+#define DISPATCH_LABEL(name) op_##name: DISPATCH_CHARGE(name);
 #define DISPATCH_INTERNAL(name) op_##name:
 				{
 #else
-#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name):
+#define DISPATCH_LABEL(name) case static_cast<u8>(Bc::name): DISPATCH_CHARGE(name);
 #define DISPATCH_INTERNAL(name) case dispatchByte(DispatchOp::name):
 				switch (op) {
 #endif
@@ -2171,20 +2389,33 @@ dispatch_op:
 #undef DISPATCH_OP
 			goto dispatch_continue;
 
+#if defined(BMSX_COMPUTED_DISPATCH)
+dispatch_exit:
+			// Every entry of the exit row lands here, before its word, as
+			// ->vm_inshook runs before the hooked instruction. The word was
+			// fetched (ip advanced) but not issued and not charged (charges are
+			// at handler labels), so step ip back and publish the frontier in
+			// front of it: lastPc = PREDECESSOR_PC(ip) also holds when that word
+			// starts a run (ip == branchTarget). The outer loop then re-enters
+			// at dispatch_fetch, which restores the ordinary row.
+			if constexpr (!Instrumented) {
+				--ip;
+				PUBLISH_SCALAR_FRONTIER();
+			}
+			goto dispatch_continue;
+#endif
+
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 dispatch_record:
 			if constexpr (!Instrumented) {
-#if defined(BMSX_COMPUTED_DISPATCH)
-				instructionBudgetRemaining += cycles[op];
-#endif
-				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, pc, op, registerTop);
+				if (op != dispatchByte(DispatchOp::Refresh)) op = recordNativeInstruction(*frame, *code, CURRENT_PC, op, registerTop);
 			}
 			goto dispatch_op;
 
 dispatch_native_block: {
-				publishScalarFrontier(*frame, previousPc, pc, registerTop, publishedTop);
+				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, CURRENT_PC, 0, instructionBudgetRemaining); nativeState.witness = {};)
+				PUBLISH_UNISSUED_FRONTIER();
 				scalarFrame = nullptr;
-				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Native, pc, 0, instructionBudgetRemaining); nativeState.witness = {};)
 				nativeState.enterFrame(*frame, instructionBudgetRemaining);
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 				const int nativeStartBudget = nativeState.state.remainingCycles;
@@ -2210,7 +2441,7 @@ dispatch_native_block: {
 
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
-			if (canReuseFrame && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
+			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
 				if (static_cast<int>(thread.frameDepth()) <= targetDepth) return RunResult::Halted;
 				// A pure frame transition can activate the depth-sensitive HALT latch.
 				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
@@ -2225,12 +2456,20 @@ dispatch_rebind_frame:
 
 dispatch_continue:
 #undef DISPATCH_BLOCKED
+#undef DISPATCH_CONTINUES
+#undef SCALAR_EXIT_REQUESTED
+#undef ENTER_SCALAR_DISPATCH
+#undef REQUEST_SCALAR_EXIT
+#undef DISPATCH_CHARGE
 #undef DISPATCH_REBIND_FRAME
 #undef DISPATCH_NEXT
 #undef DISPATCH_CONTINUE
 #undef DISPATCH_SKIP_NEXT
-#undef SET_NEXT_PC
+#undef DISPATCH_JUMP
+#undef TRANSFER_WORDS
 #undef SET_REGISTER_FAST
+#undef STORE_PRIMITIVE
+#undef STORE_REGISTER
 #undef EXTEND_TOP
 #undef REG
 #undef CODE
@@ -2254,7 +2493,13 @@ dispatch_continue:
 }
 
 #undef RESUME_SCALAR_FRONTIER
+#undef PUBLISH_UNISSUED_FRONTIER
 #undef PUBLISH_SCALAR_FRONTIER
+#undef ENTER_PUBLISHED_PC
+#undef WORD_INDEX
+#undef CURRENT_PC
+#undef PREDECESSOR_PC
+#undef PC_OF
 #undef BMSX_COMPUTED_DISPATCH
 
 RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target, CpuRunKind kind) {

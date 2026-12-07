@@ -25,8 +25,8 @@ void Thread::select(u32 selected) {
 	boundFrameCapacity = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	m_retainedFrameDepth = 0;
-	recordedWriteEpoch = 0;
 #endif
+	recordedWriteEpoch = 0;
 }
 
 void Thread::write(ThreadField field, u32 word) { heap.memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
@@ -126,9 +126,7 @@ u32 Thread::pushProtectedCall(ProtectedCallKind kind, bool parent, CallResultPla
 }
 
 void Thread::bindStack() {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	recordedWriteEpoch = 0;
-#endif
 	const auto layout = ThreadRecord::storageLayout(heap.memory, address);
 	stackCapacity = layout.valueCapacity;
 	boundFrameCapacity = layout.frameCapacity;
@@ -176,9 +174,7 @@ void Thread::resizeStack(size_t capacity, Value root) {
 	stackCapacity = capacity;
 	stack = ValueSpan(heap.memory, offset, offset + static_cast<u32>(capacity) * sizeof(u32), capacity);
 	rebindRegisters();
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	recordedWriteEpoch = 0;
-#endif
 }
 
 void Thread::reserveFrame(size_t valueEnd, Value root, bool exception) {
@@ -201,9 +197,7 @@ void Thread::reserveFrame(size_t valueEnd, Value root, bool exception) {
 		stack = ValueSpan(heap.memory, offset, offset + valueChange * sizeof(u32), valueChange);
 		rebindRegisters();
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	recordedWriteEpoch = 0;
-#endif
 }
 
 CallFrame* Thread::frameNode(CallFrame* previous) {
