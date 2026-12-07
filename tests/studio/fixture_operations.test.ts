@@ -5,15 +5,15 @@ import { FixtureOperations, type FixtureOutput } from '../../ide/testing/fixture
 import { TestInput } from '../../ide/testing/input';
 import { valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { afterTest } from '../helpers/test_cleanup';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('fixture publication follows the current receipt key after string collection and ID reuse', t => {
 	const code = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.RET, 0, 0, 0);
+	writeAD(code, 0, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 1 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name) });
 	const input = new TestInput(), target = new OffscreenMachine(image.romBytes, [null, null], PSX_MACHINE_SPEC, input);
@@ -56,7 +56,7 @@ test('fixture publication follows the current receipt key after string collectio
 
 test('fixture wire values decode at input/wait boundaries and replies remain encoded Values', t => {
 	const code = new Uint8Array(INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.RET, 0, 0, 0);
+	writeAD(code, 0, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({text: code, functions: [{firstWord: 0, wordCount: 1}],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name)});
 	const input = new TestInput(), target = new OffscreenMachine(image.romBytes, [null, null], PSX_MACHINE_SPEC, input);

@@ -1,6 +1,5 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "common/compiler.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/native_region_fixture.h"
@@ -15,6 +14,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -81,10 +81,10 @@ test::Blua32TestImage loadLoop(MemoryAccessKind kind, bool displaced = false) {
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(displaced ? OpCode::LOAD_MEM_D : OpCode::LOAD_MEM), 0, 1,
 		static_cast<u8>(kind), displaced ? 255 : 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::ADD), 3, 0, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 5, 3, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 2, Bc::ADDVV, 3, 0, 2);
+	writeAD(image.text, 3, Bc::MOV, 5, 3);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}, {.firstWord = 5, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
 	return image;
@@ -160,7 +160,7 @@ void directRomLoadsUseCurrentOwners() {
 void romReplacementAndSelectionKeepRamCode() {
 	constexpr u32 data = 0x800u;
 	auto image = loadLoop(MemoryAccessKind::Word);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+	writeAD(image.text, 5, Bc::RFE, 0, 0);
 	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES);
 	rom.bytes.resize(0x1000);
 	writeLE32(rom.bytes.data() + data, 11);
@@ -225,7 +225,7 @@ void tailsAndShortBudgetsAgree() {
 	for (int format = 0; format <= 5; ++format) for (const bool displaced : {false, true}) {
 		const auto kind = static_cast<MemoryAccessKind>(format);
 		auto image = loadLoop(kind, displaced);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+		writeAD(image.text, 5, Bc::RFE, 0, 0);
 		auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES);
 		rom.bytes.resize(0x803); rom.bytes[0x800] = 0x55; rom.bytes[0x801] = 0x33; rom.bytes[0x802] = 0x11;
 		std::vector<u8> card{0x55, 0x33, 0x11};
@@ -326,17 +326,18 @@ void romDoublesFaultAtTheFirstUnbackedWord() {
 void dataSelectionDoesNotSelectInstructionFetch() {
 	auto image = loadLoop(MemoryAccessKind::Word);
 	test::Blua32TestImage launcher;
-	launcher.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(launcher.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(launcher.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 0, 0, static_cast<u8>(MemoryAccessKind::Word));
-	writeInstruction(launcher.text, 2, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
-	writeInstruction(launcher.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	launcher.text.resize(5 * INSTRUCTION_BYTES);
+	writeAD(launcher.text, 0, Bc::LOADK, 0, 0);
+	writeABC(launcher.text, 1, Bc::LDW, 0, 0, 0);
+	writeAD(launcher.text, 2, Bc::MTC0, 0, COP0_EXEC);
+	writeAD(launcher.text, 3, Bc::HALT, 0, 0);
+	writeAJ(launcher.text, 4, Bc::JMP, 0, -2);
 	launcher.constants = {static_cast<i32>(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)};
-	launcher.functions = {{.firstWord = 0, .wordCount = 3}, {.firstWord = 3, .wordCount = 1}};
+	launcher.functions = {{.firstWord = 0, .wordCount = 3}, {.firstWord = 3, .wordCount = 2}};
 	launcher.exceptionFunctionIndex = 1;
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, launcher, test::RAM_CODE_FIXTURE_BYTES);
 	auto cart0 = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, test::RAM_CODE_FIXTURE_BYTES);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K0), 0, 0, 0);
+	writeAD(image.text, 1, Bc::KSMI, 0, 0);
 	auto cart1 = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, test::RAM_CODE_FIXTURE_BYTES);
 	cart0.bytes.resize(0x1000); cart1.bytes.resize(0x1000);
 	writeLE32(cart0.bytes.data() + 0x800, 22); writeLE32(cart1.bytes.data() + 0x800, 33);
@@ -364,7 +365,7 @@ void dataSelectionDoesNotSelectInstructionFetch() {
 void warmContinuationsFollowInBlockMuxWrites() {
 	test::Blua32TestImage image;
 	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 8}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, test::RAM_CODE_FIXTURE_BYTES);
 	std::array<std::vector<u8>, 2> cards;
@@ -372,12 +373,12 @@ void warmContinuationsFollowInBlockMuxWrites() {
 	for (u32 slot = 0; slot < cards.size(); ++slot) {
 		auto& code = cards[slot]; code.resize(2 * MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(code, 0, static_cast<u8>(slot == 0u ? OpCode::K1 : OpCode::K0), 0, 0, 0);
-		writeInstruction(code, 1, static_cast<u8>(OpCode::JMP), 0, 3, 62); // next page, +254 words
-		writeInstruction(code, second, static_cast<u8>(OpCode::MOV), 3, 0, 0);
-		writeInstruction(code, second + 1, static_cast<u8>(OpCode::STORE_MEM), 4, 2, static_cast<u8>(MemoryAccessKind::Word));
+		writeAJ(code, 1, Bc::JMP, 0, 254); // next page, +254 words
+		writeAD(code, second, Bc::MOV, 3, 0);
+		writeABC(code, second + 1, Bc::STW, 4, 2, 0);
 		writeInstruction(code, second + 2, static_cast<u8>(slot == 0u ? OpCode::K1 : OpCode::K0), 5, 0, 0);
-		writeInstruction(code, second + 3, static_cast<u8>(OpCode::MOV), 6, 5, 0);
-		writeInstruction(code, second + 4, static_cast<u8>(OpCode::JMP), 0, 59, 59, 255); // first page, -261 words
+		writeAD(code, second + 3, Bc::MOV, 6, 5);
+		writeAJ(code, second + 4, Bc::JMP, 0, -261); // first page, -261 words
 	}
 	CpuMachine native(rom, test::cartridgeSlots(cards[0], cards[1]), false);
 	CpuMachine scalar(rom, test::cartridgeSlots(cards[0], cards[1]), true);
@@ -421,7 +422,7 @@ void warmContinuationsFollowInBlockMuxWrites() {
 		for (int reg = 0; reg < a.readWindow(FrameField::Top); ++reg) require(a.registers.get(reg) == b.registers.get(reg), "all live socket-switch registers agree");
 	}
 	const auto* page = lookup.find(CART_ROM_BASE + MAPPED_PAGE_BYTE_SIZE, 1);
-	auto replacement = cards[1]; writeInstruction(replacement, second + 2, static_cast<u8>(OpCode::KSMI), 5, 0, 7);
+	auto replacement = cards[1]; writeASD(replacement, second + 2, Bc::KSMI, 5, 7);
 	for (auto* machine : {&native, &scalar}) {
 		machine->memory.cartridgeController().installRom(1, replacement);
 		require(!page->nativeBlocks, "ROM replacement retires bodies without deleting the page retained by the native index");
@@ -435,35 +436,36 @@ void warmContinuationsFollowInBlockMuxWrites() {
 }
 
 void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
-	test::Blua32TestImage launcher; launcher.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(launcher.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(launcher.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 0, 0, static_cast<u8>(MemoryAccessKind::Word));
-	writeInstruction(launcher.text, 2, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
-	writeInstruction(launcher.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	test::Blua32TestImage launcher; launcher.text.resize(5 * INSTRUCTION_BYTES);
+	writeAD(launcher.text, 0, Bc::LOADK, 0, 0);
+	writeABC(launcher.text, 1, Bc::LDW, 0, 0, 0);
+	writeAD(launcher.text, 2, Bc::MTC0, 0, COP0_EXEC);
+	writeAD(launcher.text, 3, Bc::HALT, 0, 0);
+	writeAJ(launcher.text, 4, Bc::JMP, 0, -2);
 	launcher.constants = {static_cast<i32>(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)};
-	launcher.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1}};
+	launcher.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 2}};
 	launcher.exceptionFunctionIndex = 1;
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, launcher, test::RAM_CODE_FIXTURE_BYTES);
 	test::Blua32TestImage source; source.text.resize(3 * INSTRUCTION_BYTES);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::KSMI), 3, 0, 11);
+	writeASD(source.text, 0, Bc::KSMI, 3, 11);
 	writeInstruction(source.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(source.text, 2, static_cast<u8>(OpCode::JMP), 0, 0, 0);
+	writeAJ(source.text, 2, Bc::JMP, 0, 0);
 	source.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}};
 	auto card0 = test::encodeBlua32TestRom(RomImageDomain::Cartridge, source, test::RAM_CODE_FIXTURE_BYTES), card1 = card0;
 	card0.bytes.resize(MAPPED_PAGE_BYTE_SIZE); card1.bytes.resize(MAPPED_PAGE_BYTE_SIZE);
 	const u32 cardWord = (card0.textAddress - CART_ROM_BASE) / INSTRUCTION_BYTES;
-	writeInstruction(card1.bytes, cardWord, static_cast<u8>(OpCode::KSMI), 3, 0, 22);
+	writeASD(card1.bytes, cardWord, Bc::KSMI, 3, 22);
 	const u32 back = ((DYNAMIC_RAM_BASE - (card0.textAddress + 3 * INSTRUCTION_BYTES)) >> 2u) & MAX_EXT_BX;
 	for (auto* card : {&card0, &card1}) {
 		writeInstruction(card->bytes, cardWord + 1, static_cast<u8>(OpCode::WIDE), 0, back >> BASE_BX_BITS, 0);
-		writeInstruction(card->bytes, cardWord + 2, static_cast<u8>(OpCode::JMP), 0, (back >> 6u) & 63u, back & 63u, (back >> 12u) & 255u);
+		writeAJ(card->bytes, cardWord + 2, Bc::JMP, 0, int(back));
 	}
 	std::vector<u8> ram(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(ram, 0, static_cast<u8>(OpCode::LOAD_MEM), 0, 5, static_cast<u8>(MemoryAccessKind::Word));
-	writeInstruction(ram, 1, static_cast<u8>(OpCode::MOV), 2, 0, 0);
+	writeABC(ram, 0, Bc::LDW, 0, 5, 0);
+	writeAD(ram, 1, Bc::MOV, 2, 0);
 	const u32 forward = (card0.textAddress - (DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES)) >> 2u;
 	writeInstruction(ram, 2, static_cast<u8>(OpCode::WIDE), 0, forward >> BASE_BX_BITS, 0);
-	writeInstruction(ram, 3, static_cast<u8>(OpCode::JMP), 0, (forward >> 6u) & 63u, forward & 63u, (forward >> 12u) & 255u);
+	writeAJ(ram, 3, Bc::JMP, 0, int(forward));
 	CpuMachine native(system, test::cartridgeSlots(card0.bytes, card1.bytes), false);
 	CpuMachine scalar(system, test::cartridgeSlots(card0.bytes, card1.bytes), true);
 	const auto domain = cartridgeBound ? 0 : SYSTEM_EXECUTION_DOMAIN_ID;
@@ -533,7 +535,7 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 				"ordinary MMIO data selection and the instruction socket remain distinct across warm cross-page links");
 		}
 	}
-	std::array<u8, INSTRUCTION_BYTES> replacement{}; writeInstruction(replacement, 0, static_cast<u8>(OpCode::MOV), 0, 4, 0);
+	std::array<u8, INSTRUCTION_BYTES> replacement{}; writeAD(replacement, 0, Bc::MOV, 0, 4);
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(DYNAMIC_RAM_BASE, replacement.data(), replacement.size());
 	for (const auto* block : returns) if (block) require(!block->terminal.link.target, "rewriting shared RAM unlinks incoming edges from every socket");
 	for (auto* machine : {&native, &scalar}) {
@@ -546,17 +548,17 @@ void crossPageLinksFollowTheInstructionChipSelect(bool cartridgeBound) {
 void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	const u32 record = DYNAMIC_RAM_BASE + 0x4000u, code = record + 0x800u;
 	test::Blua32TestImage launcher; launcher.text.resize(11 * INSTRUCTION_BYTES);
-	writeInstruction(launcher.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(launcher.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 0, 0, static_cast<u8>(MemoryAccessKind::Word));
-	writeInstruction(launcher.text, 2, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
+	writeAD(launcher.text, 0, Bc::LOADK, 0, 0);
+	writeABC(launcher.text, 1, Bc::LDW, 0, 0, 0);
+	writeAD(launcher.text, 2, Bc::MTC0, 0, COP0_EXEC);
 	writeInstruction(launcher.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(launcher.text, 4, static_cast<u8>(OpCode::CLOSURE), 4, 0, 0);
-	writeInstruction(launcher.text, 5, static_cast<u8>(OpCode::MOV), 0, 4, 0);
-	writeInstruction(launcher.text, 6, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(launcher.text, 7, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(launcher.text, 8, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(launcher.text, 9, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
-	writeInstruction(launcher.text, 10, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(launcher.text, 4, Bc::CLOSURE, 4, 0);
+	writeAD(launcher.text, 5, Bc::MOV, 0, 4);
+	writeABC(launcher.text, 6, Bc::CALL, 0, 1, 2);
+	writeAD(launcher.text, 7, Bc::RET, 0, 2);
+	writeAD(launcher.text, 8, Bc::HALT, 0, 0);
+	writeAD(launcher.text, 9, Bc::LOADK, 0, 1);
+	writeAD(launcher.text, 10, Bc::RET, 0, 2);
 	launcher.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8},
 		{.firstWord = 3, .wordCount = 5, .maxStack = 8}, {.firstWord = 8, .wordCount = 1},
 		{.firstWord = 9, .wordCount = 2, .maxStack = 8}};
@@ -568,17 +570,17 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	test::Blua32TestImage source; source.text.resize(11 * INSTRUCTION_BYTES);
 	// Admit this branch before profiling without creating the closure until
 	// after the physical SELECT write.
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0);
+	writeAJ(source.text, 0, Bc::JMP, 0, 0);
 	writeInstruction(source.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(source.text, 2, static_cast<u8>(OpCode::CLOSURE), 4, 0, 0);
-	writeInstruction(source.text, callerWord, static_cast<u8>(OpCode::MOV), 0, 4, 0);
-	writeInstruction(source.text, callerWord + 1, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(source.text, callerWord + 2, static_cast<u8>(OpCode::MOV), 3, 0, 0);
-	writeInstruction(source.text, callerWord + 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-	writeInstruction(source.text, calleeWord, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
-	writeInstruction(source.text, calleeWord + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(source.text, alternateWord, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
-	writeInstruction(source.text, alternateWord + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(source.text, 2, Bc::CLOSURE, 4, 0);
+	writeAD(source.text, callerWord, Bc::MOV, 0, 4);
+	writeABC(source.text, callerWord + 1, Bc::CALL, 0, 1, 2);
+	writeAD(source.text, callerWord + 2, Bc::MOV, 3, 0);
+	writeAJ(source.text, callerWord + 3, Bc::JMP, 0, -4);
+	writeAD(source.text, calleeWord, Bc::LOADK, 0, 1);
+	writeAD(source.text, calleeWord + 1, Bc::RET, 0, 2);
+	writeAD(source.text, alternateWord, Bc::LOADK, 0, 2);
+	writeAD(source.text, alternateWord + 1, Bc::RET, 0, 2);
 	source.functions = {{.firstWord = 0, .wordCount = calleeWord, .maxStack = 8},
 		{.firstWord = calleeWord, .wordCount = 2, .maxStack = 8}, {.firstWord = alternateWord, .wordCount = 2, .maxStack = 8}};
 	source.constants = {0, 22, 44};
@@ -717,8 +719,8 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 	const u32 encodedTarget = card0.functionAddresses[1] - CART_ROM_BASE;
 	const u32 ramTarget = ramCaller + MAPPED_PAGE_BYTE_SIZE;
 	std::array<u8, 2 * INSTRUCTION_BYTES> ramBody{};
-	writeInstruction(ramBody, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(ramBody, 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(ramBody, 0, Bc::KSMI, 0, 1);
+	writeAD(ramBody, 1, Bc::RET, 0, 2);
 	auto replacement = card0.bytes;
 	writeLE32(replacement.data() + encodedTarget + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, ramTarget);
 	writeLE32(replacement.data() + encodedTarget + BLUA32_FUNCTION_MAX_STACK_OFFSET, 10u);
@@ -743,7 +745,7 @@ void callsUseExecutionSocketAndAmbientImage(bool ramRecord) {
 		"warm native CALL decodes the replacement layout and binds its RAM target");
 	auto* cell = boundPrototype(bindings)->entryCells[0];
 
-	writeInstruction(ramBody, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
+	writeAD(ramBody, 0, Bc::KSMI, 0, 0);
 	for (auto* machine : {&native, &scalar}) machine->memory.writeBytes(ramTarget, ramBody.data(), ramBody.size());
 	require(boundPrototype(bindings)->entryCells[0] == cell && *cell == nullptr,
 		"RAM code retirement withdraws the entry without replacing the ROM binding or its cell");

@@ -222,14 +222,14 @@ return reader(), first, callee(reader()), captured
 
 test('inlining can reuse a future capture slot before its closure is opened', () => {
 	const calleeInstructions: Instruction[] = [
-		{ op: OpCode.K1, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
-		{ op: OpCode.K1, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
+		{ op: OpCode.KSMI, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
+		{ op: OpCode.KSMI, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.RET, a: 0, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
 	];
 	const callerInstructions: Instruction[] = [
 		{ op: OpCode.CLOSURE, a: 0, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.CALL, a: 0, b: 1, c: 2, format: 'ABC', rkMask: 0, target: null, callProtoIndex: 0 },
-		{ op: OpCode.K1, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
+		{ op: OpCode.KSMI, a: 3, b: 0, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.CLOSURE, a: 4, b: 1, c: 0, format: 'ABC', rkMask: 0, target: null },
 		{ op: OpCode.RET, a: 4, b: 2, c: 0, format: 'ABC', rkMask: 0, target: null },
 	];

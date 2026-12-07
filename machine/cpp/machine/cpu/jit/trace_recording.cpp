@@ -12,27 +12,21 @@
 
 namespace bmsx {
 
-// find_kinit, on the already fetched instruction heads of this ROM prototype.
-// FORPREP and WIDE can both straddle a page. Do not fetch new guest code for
-// a hint. The bounded straight-line search stops at the loop's index producer.
-static u8 forInitializers(const NativeTraceRecording& trace, const Blua32RomFunctionVersion& version,
-	const DecodedInstruction& latch, u32 after, i32 limit, i32 step) {
-	const auto& image = *trace.image;
-	if (image.romFunctions.mappedCode) return 0;
-	u32 pc = latch.bx();
-	const auto previous = [&]() -> const DecodedInstruction* {
-		if (pc == version.entry.codeAddress) return nullptr;
-		pc -= INSTRUCTION_BYTES;
-		if (!image.romFunctions.instructionHead(pc)) pc -= INSTRUCTION_BYTES;
-		const auto* page = image.decodedPages.find(mappedPageAddressKey(pc & ~MAPPED_PAGE_BYTE_MASK, trace.slot));
-		const auto word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		return page && !(page->refreshState[word] & DECODED_REFRESH_DECODE) ? &page->words[word] : nullptr;
+// find_kinit: search only prepared predecessors inside this prototype.
+static u8 forInitializers(const Memory& memory, const NativeTraceRecording& trace, const PreparedCode& code,
+	const NativeSourceInstruction& latch, u32 after, i32 limit, i32 step) {
+	u32 index = code.index(latch.operand);
+	const auto previous = [&]() -> std::optional<NativeSourceInstruction> {
+		if (index == 0) return std::nullopt;
+		--index;
+		if (instructionOp(code.words[index]) == dispatchByte(DispatchOp::Refresh)) return std::nullopt;
+		return NativeSourceInstruction::decode(memory, *trace.image, code, index);
 	};
-	const auto* prep = previous();
-	if (!prep || prep->op != u8(OpCode::FORPREP) || prep->a != latch.a || prep->bx() != after) return 0;
+	const auto prep = previous();
+	if (!prep || prep->op != u8(OpCode::FORPREP) || prep->a != latch.a || prep->operand != after) return 0;
 	u8 pending = NativeRecordedFor::KLimit | NativeRecordedFor::KStep, found = 0;
 	for (u32 n = 0; pending && n < NATIVE_BLOCK_MAX_INSTRUCTIONS; ++n) {
-		const auto* row = previous();
+		const auto row = previous();
 		if (!row) break;
 		const auto op = translateNativeOperation(*row);
 		if (nativeOperationFlow(op) != NativeOperationFlow::Linear) break;
@@ -43,11 +37,11 @@ static u8 forInitializers(const NativeTraceRecording& trace, const Blua32RomFunc
 		const u8 arg = writes.first == latch.a + 1u ? NativeRecordedFor::KLimit
 			: writes.first == latch.a + 2u ? NativeRecordedFor::KStep : 0;
 		if (!(pending & arg)) continue;
-		pending ^= arg; // Only the last writer can be its initializer.
+		pending ^= arg;
 		const auto* k = std::get_if<NativeLiteral>(&op);
 		const auto* load = std::get_if<NativeConstantLoad>(&op);
 		if (!k && !load) continue;
-		const Value value = k ? k->value : image.constPool.get(load->index);
+		const Value value = k ? k->value : trace.image->constPool.get(load->index);
 		if (value == valueInteger(arg == NativeRecordedFor::KStep ? step : limit)) found |= arg;
 	}
 	return found;
@@ -60,7 +54,7 @@ void NativeTraceRecording::setFunctionRange(u32 first, u32 end, bool constant) {
 	if (constant) functionSlots.insert(at, static_cast<u16>(first));
 }
 
-void NativeTraceRecording::recordFunctionSlots(const DecodedInstruction& row, const NativeTracePoint& at) {
+void NativeTraceRecording::recordFunctionSlots(const NativeSourceInstruction& row, const NativeTracePoint& at) {
 	const u32 base = at.frame ? frames[at.frame - 1].base : 0u;
 	if (row.op == u8(OpCode::CALL)) {
 		constantCall = std::ranges::binary_search(functionSlots, base + row.a);
@@ -95,7 +89,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	auto& trace = m_nativeTrace;
 	auto* root = &frame;
 	trace.hashSlots.clear(); trace.prototypeProbes.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
-	trace.steps.clear(); trace.frames.clear(); trace.pages.clear();
+	trace.steps.clear(); trace.frames.clear(); trace.functions.clear();
 	trace.origin = std::move(origin);
 	trace.anchor = anchor;
 	trace.unrollCount = 0;
@@ -130,22 +124,34 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 	}
 	trace.image = frame.executionImage; trace.rootPc = pc;
 	trace.prototype = root->readControl(FrameField::Function);
+	trace.rootCode = root->code ? root->code : &codeForFrame(*root);
 	trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth() - trace.inheritedFrames; trace.slot = slot;
 	trace.stopPc.reset();
-	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = nullptr;
+	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = false;
+#if defined(BMSX_NATIVE_COMPILER_WORKER)
+	if (!m_nativeCompilerWorker) m_nativeCompilerWorker = std::make_unique<NativeCompilerWorker>();
+#endif
 	trace.setPhase(NativeTraceRecording::Recording);
 	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
 	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->recording("start", pc, pc, trace.origin.exit ? trace.origin.parent->traceStartPc : 0,
-		0, trace.origin.exit ? "side" : !anchor.site ? "hot-continuation" : anchor.loop() ? "loop" : "call");)
+		0, trace.origin.exit ? "side" : !anchor.code ? "hot-continuation" : anchor.loop() ? "loop" : "call");)
 }
 
 void CPU::submitNativeRecording() {
 	auto& trace = m_nativeTrace;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (!m_nativeCompilerWorker->idle()) return;
+	auto& workspace = m_nativeCompilerWorker->beginCapture(trace.steps.size());
+#else
+	auto& workspace = m_nativeSourceWorkspace;
+	workspace.prepare(trace.steps.size());
 #endif
-	if (!trace.origin.exit || trace.origin.parent->m_cache)
-		prepareNativeSources(*trace.image, &trace, trace.rootPc);
+	if (!trace.origin.exit || trace.origin.parent->m_cache) {
+		std::vector<NativeCodeSource> sources;
+		sources.reserve(trace.functions.size());
+		captureNativeTrace(trace, workspace, sources);
+		compileNativeSources(*trace.image, *trace.rootCode, workspace, std::move(sources), trace.rootPc, trace.slot, &trace);
+	}
 	trace.cancel();
 }
 
@@ -156,7 +162,7 @@ void CPU::abortNativeRecording(NativeTraceHotCounts::Abort reason) {
 		m_traceObserver->recording("abort", t.rootPc, m_recordingWitnessPc,
 			t.origin.exit ? t.origin.parent->traceStartPc : 0, t.steps.size(), m_recordingWitnessReason ? m_recordingWitnessReason : causes[reason]);
 	})
-	if (m_nativeTrace.anchor.site) m_nativeHotCounts.penalize(m_nativeTrace.anchor, reason);
+	if (m_nativeTrace.anchor.code) m_nativeHotCounts.penalize(m_nativeTrace.anchor, reason);
 	m_nativeTrace.cancel();
 }
 
@@ -218,62 +224,54 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 	return 0;
 }
 
-u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, u32 pc, u8 dispatch, int liveTop) {
+u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8 dispatch, int liveTop) {
 	auto& trace = m_nativeTrace;
 	const auto depth = m_activeThread->frameDepth() - trace.depth;
-	const u32 prototype = frame.readControl(FrameField::Function);
-	const u32 word = (pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	const auto& row = page.words[word];
-	// While recording, dispatch individual bytecodes instead of collecting
-	// more heat or issuing a two-instruction scalar fusion.
-	const u8 selector = dispatch;
+	const u32 prototype = code.functionAddress;
+	const u32 word = code.index(pc);
+	const auto row = NativeSourceInstruction::decode(m_memory, *frame.executionImage, code, word);
+	const u8 scalar = instructionOp(code.base[word]);
+	const bool loopBranch = nativeLoopBranch(scalar, code.base[word]);
+	const bool callEntry = std::exchange(frame.hotCallEntry, false);
 	BMSX_TRACE_ONLY(m_recordingWitnessPc = pc; m_recordingWitnessReason = nullptr;)
-	if (dispatch != u8(DecodedDispatchOp::NativeBlock) && dispatch != u8(DecodedDispatchOp::Observe)) dispatch = row.op;
-	const bool callEntry = std::exchange(frame.nativeCallEntry, false);
 	const auto stop = [&](NativeTraceLink link = NativeTraceLink::Interpreter, NativeTraceHotCounts::Abort why = NativeTraceHotCounts::Unsupported) {
 		if (trace.anchor.loop()) abortNativeRecording(why);
 		else finishNativeRecording(link);
-		// Synchronous publication can evict the public destination before
-		// this already-admitted instruction dispatches. Do not retry its heat.
-		return dispatch == u8(DecodedDispatchOp::NativeBlock) && row.dispatchOp != dispatch ? row.op : dispatch;
+		return dispatch == dispatchByte(DispatchOp::Observe)
+			|| (dispatch == dispatchByte(DispatchOp::Compiled) && instructionOp(code.words[word]) == dispatch) ? dispatch : scalar;
 	};
-	const auto* version = trace.image->romFunctions.find(prototype);
-	if (trace.image != frame.executionImage || trace.thread != m_activeThread->address
-		|| trace.slot != m_memory.cartridgeController().selectedSlot(m_executionBusSignals)
-		|| !version || !version->contains(pc) || page.mapping.writeWatch.groups) {
-		BMSX_TRACE_ONLY(m_recordingWitnessReason = trace.image != frame.executionImage ? "cross-image"
-			: trace.thread != m_activeThread->address ? "changed-thread" : trace.slot != m_memory.cartridgeController().selectedSlot(m_executionBusSignals)
-			? "changed-slot" : !version ? "unverified-function" : !version->contains(pc) ? "outside-function" : "writable-code";)
+	const auto* version = code.version < 0 ? nullptr : &frame.executionImage->romFunctions.versions[code.version];
+	if (trace.image != frame.executionImage || trace.thread != m_activeThread->address) {
+		BMSX_TRACE_ONLY(m_recordingWitnessReason = trace.image != frame.executionImage ? "cross-image" : "changed-thread";)
 		return stop();
 	}
+
 	if (depth > NATIVE_INLINE_DEPTH || trace.steps.size() == NATIVE_REGION_MAX_INSTRUCTIONS) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = depth > NATIVE_INLINE_DEPTH ? "inline-depth-limit" : "source-row-limit";)
 		trace.stopPc = pc;
 		return stop(NativeTraceLink::Interpreter, NativeTraceHotCounts::Limit);
 	}
-	// ILOOP/IFUNCF abort even in another trace. One BLua32 word can
-	// represent both events: skipping the function header via a jump is
-	// not a call to a blacklisted function.
-	if ((nativeLoopBranch(row, pc) && (selector == u8(DecodedDispatchOp::NativeNoTrace) || selector == u8(DecodedDispatchOp::NativeHotCall)))
-		|| (callEntry && pc == version->entry.codeAddress && (selector == u8(DecodedDispatchOp::NativeNoTrace) || selector == u8(DecodedDispatchOp::NativeHotLoop)))) {
+	// As with ILOOP/IFUNCF, a blacklisted instruction cannot start a second trace.
+	if ((loopBranch || (callEntry && word == 0)) && dispatch == scalar) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = "penalized-anchor";)
 		abortNativeRecording(NativeTraceHotCounts::Unsupported);
-		return dispatch;
+		return scalar;
 	}
+
 	if (!depth && trace.anchor.loop() && (pc < trace.rootPc || pc >= trace.anchor.nextPc())) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = "left-loop-range";)
 		abortNativeRecording(NativeTraceHotCounts::Leave);
 		return dispatch;
 	}
-	if (dispatch == static_cast<u8>(DecodedDispatchOp::NativeBlock)) {
+	if (dispatch == dispatchByte(DispatchOp::Compiled)) {
 		// rec_func_jit records through a returning Lua callee, not through
 		// an already compiled loop. No bytecode or entry cell is unpatched.
 		using Link = NativeTraceLink;
-		const auto& target = *page.nativeBlocks->entry(word)->region;
+		const auto& target = *code.compiledEntry(pc)->region;
 		const auto link = target.traceLink;
 		const bool compiledHead = !trace.origin.exit || (!trace.steps.empty()
 			&& pc == target.traceStartPc);
-		if (trace.anchor.site && link == Link::Loop) {
+		if (trace.anchor.code && link == Link::Loop) {
 			BMSX_TRACE_ONLY(m_recordingWitnessReason = "compiled-inner-loop";)
 			abortNativeRecording(NativeTraceHotCounts::Inner);
 			return dispatch;
@@ -287,21 +285,20 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 				return stop(Link::Loop);
 			return stop(Link::Root);
 		}
-		frame.compilationEntry = nativeBlockEndsBlock(row.op, row.b);
-	} else if (dispatch == static_cast<u8>(DecodedDispatchOp::Observe)) {
+	} else if (dispatch == dispatchByte(DispatchOp::Observe)) {
 		BMSX_TRACE_ONLY(m_recordingWitnessReason = "instruction-observer";)
 		return stop();
 	}
 
-	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
-	if (std::ranges::find(trace.pages, pagePc, &NativeTraceRecording::Page::pc) == trace.pages.end()) {
-		if (trace.pages.size() == NATIVE_VERSION_REGION_MAX_PAGES) {
-			BMSX_TRACE_ONLY(m_recordingWitnessReason = "code-page-limit";)
+	if (std::ranges::find(trace.functions, &code) == trace.functions.end()) {
+		if (trace.functions.size() == NATIVE_REGION_MAX_FUNCTIONS) {
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = "function-source-limit";)
 			trace.stopPc = pc;
 			return stop(NativeTraceLink::Interpreter, NativeTraceHotCounts::Limit);
 		}
-		trace.pages.push_back({pagePc, &page});
+		trace.functions.push_back(&code);
 	}
+
 	u16 id = trace.frame;
 	const auto parentDepth = id ? trace.frames[id - 1].depth : 0u;
 	if (depth > parentDepth) {
@@ -310,18 +307,18 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			return stop();
 		}
 		const auto callPc = trace.steps.back().pc;
-		const auto& call = *trace.lastCall;
+		const auto& call = trace.steps.back().row;
 		const u32 base = (id ? trace.frames[id - 1].base : 0u) + call.a + 1u;
 		const auto requested = decodeValueCount(call.c, -1);
 		const int argc = decodeValueCount(call.b, -1);
 		const int supplied = argc < 0 ? std::max(frame.previous->readWindow(FrameField::Top) - call.a - 1, 0) : argc;
 		const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(frame.closureAddress() + CLOSURE_BINDING_FLAGS)};
 		if (binding.latched() || binding.domain() != trace.image->executionDomainId
-			|| pc != version->entry.codeAddress || prototype == trace.prototype
+			|| pc != code.firstPc || prototype == trace.prototype
 			|| (id && call.a + 1u + supplied > trace.frames[id - 1].target.capacity)) {
 			BMSX_TRACE_ONLY(m_recordingWitnessReason = binding.latched() ? "latched-closure" : binding.domain() != trace.image->executionDomainId
 				? "closure-domain"
-				: pc != version->entry.codeAddress ? "non-entry-callee" : prototype == trace.prototype ? "recursive-root" : "caller-slot-window";)
+				: pc != code.firstPc ? "non-entry-callee" : prototype == trace.prototype ? "recursive-root" : "caller-slot-window";)
 			return stop();
 		}
 		for (u16 f = id; f; f = trace.frames[f - 1].parent)
@@ -334,10 +331,10 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			BMSX_TRACE_ONLY(m_recordingWitnessReason = !plan ? "no-fixed-call-plan" : "inline-slot-limit";)
 			return stop();
 		}
-		trace.frames.push_back({*plan, callPc, callPc + call.width * INSTRUCTION_BYTES, id, static_cast<u16>(base),
+		trace.frames.push_back({*plan, callPc, callPc + INSTRUCTION_BYTES, id, static_cast<u16>(base),
 			static_cast<u16>(depth), static_cast<i16>(requested)});
 		if (!trace.functionSlots.empty()) trace.setFunctionRange(base + plan->copied, UINT32_MAX, false);
-		if (trace.constantCall || version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES) {
+		if (trace.constantCall || (version && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES)) {
 			const u32 address = frame.closureAddress();
 			m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(address));
 			trace.frames.back().closure = {address, frame.captureCount()};
@@ -360,7 +357,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		}
 		++trace.privateWords;
 	}
-	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id});
+	auto& step = trace.steps.emplace_back(NativeTracePoint{pc, id, &code, row});
 	if (row.op == u8(OpCode::GETUP) || row.op == u8(OpCode::SETUP)) {
 		const u32 known = id ? trace.frames[id - 1].closure.address : trace.rootClosure.address;
 		const auto capture = static_cast<u32>(row.b);
@@ -368,7 +365,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			const u32 cell = frame.captureAddress(capture);
 			const u8 flags = m_memory.readRamRecordByte(cell + UPVALUE_FLAGS);
 			const bool load = row.op == u8(OpCode::GETUP);
-			if (load && (flags & UPVALUE_IMMUTABLE) && (known || (!id && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES))) {
+			if (load && (flags & UPVALUE_IMMUTABLE) && (known || (!id && (version && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES)))) {
 				const Value value = Upvalue::load(m_memory, cell);
 				const auto tag = valueTag(value);
 				// rec_upvalue_constify: do not pin a graph or a userdata's backing.
@@ -451,8 +448,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (integer) {
 			loop.limit = asInteger(frame.registers.get(row.a + 1));
 			loop.step = asInteger(stride);
-			if ((trace.anchor.loop() && trace.anchor.site == &row) || (trace.extraLoop && !id && row.bx() == trace.rootPc))
-				loop.initializers = forInitializers(trace, *version, row, pc + row.width * INSTRUCTION_BYTES, loop.limit, loop.step);
+			if ((trace.anchor.loop() && trace.anchor.code == &code && trace.anchor.pc == pc) || (trace.extraLoop && !id && row.operand == trace.rootPc))
+				loop.initializers = forInitializers(m_memory, trace, code, row, pc + INSTRUCTION_BYTES, loop.limit, loop.step);
 		}
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}
@@ -462,12 +459,17 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		const int selected = requested < 0 ? produced : std::min(requested, produced);
 		if (selected <= NATIVE_TRACE_MAX_RESULT_REFS) step.observation.index = static_cast<u16>(selected + 1);
 	}
+	if (row.op == u8(OpCode::ADD) || row.op == u8(OpCode::SUB) || row.op == u8(OpCode::MUL)) {
+		const auto left = readRK(*trace.image, frame.registers, row.b);
+		const auto right = readRK(*trace.image, frame.registers, row.c);
+		if (valueIsNumber(left) && valueIsNumber(right)) step.row.arithmetic = NativeArithmeticFeedback{valueTag(left), valueTag(right)};
+	}
 	trace.recordFunctionSlots(row, step);
-	trace.lastCall = row.op == u8(OpCode::CALL) ? &row : nullptr;
-	if (nativeLoopBranch(row, pc)) {
+	trace.lastCall = row.op == u8(OpCode::CALL);
+	if (loopBranch) {
 		const bool entered = row.op == u8(OpCode::FORLOOP) ? !isNil(nextNumericFor(frame.registers, row.a))
 			: row.op == u8(OpCode::JMP) || isTruthy(frame.registers.get(row.a)) == (row.op == u8(OpCode::JMPIF));
-		if (!id && trace.anchor.loop() && trace.anchor.site == &row) {
+		if (!id && trace.anchor.loop() && trace.anchor.code == &code && trace.anchor.pc == pc) {
 			if (entered) finishNativeRecording(NativeTraceLink::Loop);
 			else abortNativeRecording(NativeTraceHotCounts::Leave);
 		} else if (entered) {
@@ -475,8 +477,8 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 			// Only repeatedly short inner loops may unroll in another root.
 			// Root-only inner-loop policy in rec_loop_interp requires BOTH
 			// parent == 0 and exitno == 0. Continuations originate at exits.
-			const bool root = trace.anchor.site != nullptr;
-			if (root && row.bx() != pc && !m_nativeHotCounts.repeatedlyLeft(row)) {
+			const bool root = trace.anchor.code != nullptr;
+			if (root && row.operand != pc && !m_nativeHotCounts.repeatedlyLeft(code, pc)) {
 				BMSX_TRACE_ONLY(m_recordingWitnessReason = "wait-for-inner-root";)
 				abortNativeRecording(NativeTraceHotCounts::Inner);
 			} else if (trace.unrollCount == trace.unrollEnds.size()) {
@@ -488,7 +490,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, DecodedInstructionPage& page, 
 		if (trace.anchor.loop()) abortNativeRecording(NativeTraceHotCounts::Leave);
 		else finishNativeRecording(row.op == u8(OpCode::RET) ? NativeTraceLink::Return : NativeTraceLink::Interpreter);
 	}
-	return row.op;
+	return scalar;
 }
 
 } // namespace bmsx

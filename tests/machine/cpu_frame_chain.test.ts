@@ -10,26 +10,26 @@ import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_CONTROL_BYTES, PROTECTED_CALL_BYTES, FrameField, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function callImage(maxStack: number, returns: number, base = 0) {
-	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, base, 0, 0);
-	writeInstruction(text, 2, OpCode.CALL, base, 1, returns === 0 ? 0 : returns + 1);
-	writeInstruction(text, 3, OpCode.JMP, 0, 63, 63, 255);
-	writeInstruction(text, 4, OpCode.RET, 0, 2, 0);
-	writeInstruction(text, 5, OpCode.JMP, 0, 63, 63, 255);
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSURE, base, 0);
+	writeABC(text, 1, Bc.CALL, base, 1, returns === 0 ? 0 : returns + 1);
+	writeAJ(text, 2, Bc.JMP, 0, -1);
+	writeAD(text, 3, Bc.RET, 0, 2);
+	writeAJ(text, 4, Bc.JMP, 0, -1);
 	return linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 4, maxStack: 8 },
-		{ firstWord: 4, wordCount: 1, maxStack },
-		{ firstWord: 5, wordCount: 1, maxStack: 8 },
+		{ firstWord: 0, wordCount: 3, maxStack: 8 },
+		{ firstWord: 3, wordCount: 1, maxStack },
+		{ firstWord: 4, wordCount: 1, maxStack: 8 },
 	], exceptionFunctionIndex: 2,
-	closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+	closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
 }
 
 test('thread growth resizes only the required storage lane', () => {
@@ -229,52 +229,9 @@ test('reusing a frame view does not publish it before activation', () => {
 });
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`frame fetch and checkpoint resume use the physical successor PC (${backend})`, () => {
-		const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.K1, 0, 0, 0);
-		writeInstruction(text, 1, OpCode.RET, 0, 2, 0);
-		writeInstruction(text, 2, OpCode.KSMI, 0, 0, 9);
-		writeInstruction(text, 3, OpCode.RET, 0, 2, 0);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 1 }] });
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const state = cpu.captureRuntimeState(), initialRam = memory.captureSaveState();
-		const frame = cpu.rootThread.currentFrame!;
-		memory.writeRamRecordWord(frame.controlOffset + FrameField.Pc, frame.pc + 2 * INSTRUCTION_BYTES);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
-		const values: Value[] = []; cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueInteger(9)]);
-
-		memory.restoreSaveState(initialRam);
-		cpu.restoreRuntimeState(state);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
-		cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueInteger(1)]);
-	});
-
-	test(`RET restores a saved bank even when the selected socket is empty (${backend})`, () => {
-		const { cpu, memory } = createTestSystemCpu(callImage(8, 1), backend);
-		cpu.runUntilDepth(0, 1);
-		const caller = cpu.rootThread.currentFrame!;
-		caller.savedExecutionBank = 1;
-		assert.equal(cpu.activeCartridgeSlot(), -1, 'a saved bank is not the current fetch latch');
-		const checkpoint = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		memory.restoreSaveState(ram);
-		cpu.restoreRuntimeState(checkpoint);
-		assert.equal(cpu.activeCartridgeSlot(), -1, 'restoring the raw frame does not replace the live bank latch');
-		cpu.runUntilDepth(0, 1);
-		assert.equal(cpu.getFrameDepth(), 2, 'the current BIOS bank still admits CALL');
-		cpu.runUntilDepth(1, 100);
-		assert.equal(cpu.activeCartridgeSlot(), 1, 'RET loads the saved execution bank');
-		const missing = cpu.captureRuntimeState(), missingRam = memory.captureSaveState();
-		memory.restoreSaveState(missingRam); cpu.restoreRuntimeState(missing);
-		cpu.runUntilDepth(0, 1);
-		assert.equal(cpu.readCauseWord() & 0x7c, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR);
-		assert.equal(cpu.readExceptionDomainWord(), 1);
-	});
-
 	test(`open RET uses the physical value frontier (${backend})`, () => {
 		const text = new Uint8Array(INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.RET, 0, 0, 0);
+		writeAD(text, 0, Bc.RET, 0, 0);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 3 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.currentFrame!;
@@ -289,25 +246,23 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 	});
 
 	test(`only the protected target owns completion, including after snapshot restore (${backend})`, () => {
-		const text = new Uint8Array(11 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0, 0x80);
-		writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
-		writeInstruction(text, 3, OpCode.CALL, 0, 2, 3);
-		writeInstruction(text, 4, OpCode.RET, 0, 3, 0);
-		writeInstruction(text, 5, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, 6, OpCode.CLOSURE, 0, 0, 0);
-		writeInstruction(text, 7, OpCode.CALL, 0, 1, 2);
-		writeInstruction(text, 8, OpCode.RET, 0, 2, 0);
-		writeInstruction(text, 9, OpCode.LOADK, 0, 0, 0);
-		writeInstruction(text, 10, OpCode.RET, 0, 2, 0);
+		const text = new Uint8Array(9 * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc.GETSGL, 0, 0);
+		writeAD(text, 1, Bc.CLOSURE, 1, 0);
+		writeABC(text, 2, Bc.CALL, 0, 2, 3);
+		writeAD(text, 3, Bc.RET, 0, 3);
+		writeAD(text, 4, Bc.CLOSURE, 0, 0);
+		writeABC(text, 5, Bc.CALL, 0, 1, 2);
+		writeAD(text, 6, Bc.RET, 0, 2);
+		writeAD(text, 7, Bc.LOADK, 0, 0);
+		writeAD(text, 8, Bc.RET, 0, 2);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 5, maxStack: 8 },
-			{ firstWord: 5, wordCount: 4, maxStack: 8 },
-			{ firstWord: 9, wordCount: 2, maxStack: 8 },
+			{ firstWord: 0, wordCount: 4, maxStack: 8 },
+			{ firstWord: 4, wordCount: 3, maxStack: 8 },
+			{ firstWord: 7, wordCount: 2, maxStack: 8 },
 		], constants: [integerConstant(7)], systemGlobalNames: ['pcall'], closureRelocations: [
-			{ wordIndex: 2, functionIndex: 1 },
-			{ wordIndex: 6, functionIndex: 2 },
+			{ wordIndex: 1, functionIndex: 1 },
+			{ wordIndex: 4, functionIndex: 2 },
 		] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));

@@ -1,17 +1,20 @@
 #pragma once
 
 #include "machine/cpu/jit/compilation_input.h"
+#include "machine/cpu/jit/native_instruction.h"
 #include "machine/cpu/jit/trace_hotcount.h"
 #include "machine/cpu/jit/runtime/block.h"
 
 namespace bmsx {
 
 struct Blua32ExecutionImage;
-struct DecodedInstructionPage;
+
 
 struct NativeTracePoint {
 	u32 pc;
 	u16 frame;
+	PreparedCode* code;
+	NativeSourceInstruction row;
 	NativeTraceObservation observation{};
 };
 
@@ -24,7 +27,7 @@ struct NativeTraceRecording {
 #else
 	using Handler = u8;
 #endif
-	using Dispatch = std::array<Handler, DECODED_DISPATCH_OP_COUNT>;
+	using Dispatch = std::array<Handler, DISPATCH_OP_COUNT>;
 	// The scalar loop owns two immutable rows: normal selectors, then record.
 	// Mode changes select a row; ordinary instructions never poll the recorder.
 	const Dispatch* ordinary = nullptr;
@@ -44,21 +47,18 @@ struct NativeTraceRecording {
 	std::array<u16, 15> unrollEnds;
 	u8 unrollCount;
 	u16 inheritedFrames, frame;
-	const DecodedInstruction* lastCall;
+	bool lastCall = false;
+	PreparedCode* rootCode;
 	bool constantCall, extraLoop;
 	// KFUNC slots of the virtual stack, not all registers of the guest frame.
 	// Needed at recording time: a known function remains exact even at a
 	// polymorphic call site. The worker folds the corresponding SSA equality.
 	std::vector<u16> functionSlots;
-	void recordFunctionSlots(const DecodedInstruction&, const NativeTracePoint&);
+	void recordFunctionSlots(const NativeSourceInstruction&, const NativeTracePoint&);
 	void setFunctionRange(u32 first, u32 end, bool constant);
 	NativeTraceLink link;
 	std::optional<u32> stopPc;
-	struct Page {
-		u32 pc;
-		DecodedInstructionPage* decoded;
-	};
-	std::vector<Page> pages; // Only pages actually entered while recording.
+	std::vector<PreparedCode*> functions;
 	std::vector<NativeInlineFramePlan> frames;
 	std::vector<NativeTracePoint> steps;
 	std::vector<NativeRecordedHashSlot> hashSlots;

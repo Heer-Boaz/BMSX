@@ -137,6 +137,18 @@ export function programModuleExportKey(path: string, exportPathKey: string): str
 /** After a branch or a completed call, no continuation reads the old tail at or above liveSlots. */
 export type SlotLimit = { wordOffset: number; liveSlots: number };
 
+/**
+ * One entry of a function's own constant table (LuaJIT `KBASE`). K operands
+ * index it; the linker lays it out as the function's range of the image pool.
+ * Function constants resolve to function record addresses (LuaJIT `FNEW` D).
+ */
+export type ProgramFunctionConstant =
+	| { kind: 'value'; constIndex: number }
+	| { kind: 'proto'; protoIndex: number }
+	| { kind: 'module_init'; symbol: string }
+	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
+	| { kind: 'bios_function'; importIndex: number };
+
 export type Proto = {
 	entryPC: number;
 	codeLen: number;
@@ -144,6 +156,7 @@ export type Proto = {
 	isVararg: boolean;
 	maxStack: number;
 	upvalueDescs: UpvalueDesc[];
+	constants: ProgramFunctionConstant[];
 	/** Sparse proofs after completed control transfers, relative to this prototype. */
 	slotLimits?: ReadonlyArray<SlotLimit>;
 	staticClosure: boolean;

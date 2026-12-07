@@ -55,7 +55,7 @@ fsm_evaluator = frame_program.bind_state_evaluator(definition, no_op)
 check(0, 0)
 fsm_phase = 1
 halt_until_irq
--- Warm through promotion and region merges before testing retained identity.
+-- Exercise the evaluator repeatedly before rebinding it to more states.
 exercise(fsm_evaluator, 256)
 check(256, 0)
 fsm_phase = 2

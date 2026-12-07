@@ -969,7 +969,7 @@ export function buildRomBlua32Tail(
 		assertSystemBlua32ImageFits(imageEndOffset);
 		const publicAssets = layoutRomPrefix(assetList, options.includeSources, null, alignRomAssetOffset(imageEndOffset));
 		const finalAssetModule = buildRelocatableRomAssetSymbolModule(publicAssets.entries, 'system', imageOffset);
-		applyBlua32LinkValues(linked, built.object.link.constValueRelocs, SYSTEM_ASSET_SYMBOL_MODULE_PATH, finalAssetModule.linkValues);
+		applyBlua32LinkValues(linked, SYSTEM_ASSET_SYMBOL_MODULE_PATH, finalAssetModule.linkValues);
 		options.observeLinked?.(linked);
 		const diagnosticSources = options.includeDiagnostics ? new Map(built.diagnosticSources) : null;
 		if (diagnosticSources !== null)

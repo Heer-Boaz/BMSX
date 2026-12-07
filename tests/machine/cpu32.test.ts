@@ -1,3 +1,4 @@
+import { compiledEntryInImage, preparedCodes } from '../helpers/cpu_execution';
 import { OPCODE_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -11,7 +12,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode, BASE_CYCLES } from '../../machine/ts/spec/blua32/opcode';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
 import * as n from '../../machine/ts/machine/cpu/value_arithmetic';
@@ -50,7 +51,7 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 			const result: v.Value[]=[]; cpu.readCompletionValues(result);
 			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${v.valueTag(a)}:${v.valuePayload(a)} ${v.valueTag(b)}:${v.valuePayload(b)}`);
 		}
-		if(backend===CpuExecutionBackend.JavaScript) assert.ok(owner.compiledCodeLookup?.find(cpu.captureClosureBinding(closure).codeAddress,0), 'numeric cases must exercise installed generated regions');
+		if(backend===CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(owner, cpu.captureClosureBinding(closure).codeAddress), 'numeric cases must exercise installed generated regions');
 	}
 });
 test(`${backend}: operand faults retain their charge and do not publish a destination`, { skip: !runner }, () => {
@@ -63,18 +64,15 @@ test(`${backend}: operand faults retain their charge and do not publish a destin
 	}
 });
 
-test(`${backend}: numeric MOV kinds preserve payloads and reject reserved selectors`, { skip: !runner }, () => {
-	for (const kind of [1,2,3,255,256,257,258,511,512,16384,32767]) {
+test(`${backend}: numeric MOV opcodes preserve raw payloads`, { skip: !runner }, () => {
+	for (const kind of [1, 2]) {
 		const cpu = createMachine(OpCode.MOV, kind, backend);
 		const regs = cpu.activeThread.currentFrame!.registers;
 		regs.set(0, kind === 1 ? v.valueFloatBits(0xffa12345) : v.valueInteger(0xffa12345));
 		regs.setInteger(2,917);
 		cpu.runUntilDepth(0,1);
 		assert.equal(cpu.instructionBudgetRemaining,-1);
-		if (kind > 2) {
-			assert.equal(cpu.readCauseWord(),CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-			assert.equal(cpu.readFrameRegister(0,2),v.valueInteger(917));
-		} else assert.equal(cpu.readFrameRegister(0,2),kind===1?v.valueInteger(0xffa12345):v.valueFloatBits(0xffa12345));
+		assert.equal(cpu.readFrameRegister(0,2),kind===1?v.valueInteger(0xffa12345):v.valueFloatBits(0xffa12345));
 	}
 });
 
@@ -86,27 +84,27 @@ test(`${backend}: unary arithmetic preserves BLua32 signed words and raw Float p
 });
 test(`${backend}: scalar memory loads/stores retain raw words and charge the external F64 transfer`, { skip: !runner }, () => {
 	for(const kind of [MemoryAccessKind.Word,MemoryAccessKind.U32LE,MemoryAccessKind.F32LE,MemoryAccessKind.F64LE]) {
-		const cpu=machine(OpCode.LOAD_MEM,kind),address=DYNAMIC_RAM_BASE+0x200;
+		const cpu=machine(OpCode.LOAD_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x200;
 		cpu.memory.writeMappedU32LE(address,kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
 		if(kind===MemoryAccessKind.F64LE)cpu.memory.writeMappedF64LE(address,16777217);
 		cpu.activeThread.currentFrame!.registers.setInteger(0,address);cpu.runUntilDepth(0,1);
 		const expected=kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):kind===MemoryAccessKind.F64LE?v.valueFloat(16777216):v.valueInteger(-1);
 		assert.equal(cpu.readFrameRegister(0,2),expected);
-		assert.equal(cpu.instructionBudgetRemaining,1-BASE_CYCLES[OpCode.LOAD_MEM]-(kind===MemoryAccessKind.F64LE?2:0));
+		assert.equal(cpu.instructionBudgetRemaining,1-BASE_CYCLES[OpCode.LOAD_MEM_D]-(kind===MemoryAccessKind.F64LE?2:0));
 	}
 	for(const kind of [MemoryAccessKind.Word,MemoryAccessKind.F32LE,MemoryAccessKind.F64LE]) {
-		const cpu=machine(OpCode.STORE_MEM,kind),address=DYNAMIC_RAM_BASE+0x300,regs=cpu.activeThread.currentFrame!.registers;
+		const cpu=machine(OpCode.STORE_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x300,regs=cpu.activeThread.currentFrame!.registers;
 		regs.setInteger(0,address);regs.set(2,kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):v.valueInteger(-1));cpu.runUntilDepth(0,1);
 		if(kind===MemoryAccessKind.F64LE)assert.equal(cpu.memory.readMappedF64LE(address),-1);
 		else assert.equal(cpu.memory.readMappedU32LE(address),kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
 	}
-	for(const op of [OpCode.LOAD_MEM,OpCode.STORE_MEM]) {
+	for(const op of [OpCode.LOAD_MEM_D,OpCode.STORE_MEM_D]) {
 		const cpu=machine(op,MemoryAccessKind.F64LE);cpu.activeThread.currentFrame!.registers.setInteger(0,DYNAMIC_RAM_BASE+1);cpu.runUntilDepth(0,1);
 		assert.equal(cpu.instructionBudgetRemaining,-4);
 	}
 });
 test(`${backend}: started F64 transfers retain the format charge when address conversion faults`, { skip: !runner }, () => {
-	for (const op of [OpCode.LOAD_MEM, OpCode.LOAD_MEM_D, OpCode.STORE_MEM, OpCode.STORE_MEM_D]) {
+	for (const op of [OpCode.LOAD_MEM_D, OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_D]) {
 		for (const bad of [v.valueNil(), v.valueBool(true), v.valueFloatBits(0x7fc00000), v.valueFloatBits(0x7f800000)]) {
 			const cpu = machine(op, MemoryAccessKind.F64LE), closure = cpu.activeThread.currentFrame!.closure;
 			const owner = cpu.activeThread.currentFrame!.executionImage;
@@ -118,7 +116,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 			}
 			let generated = 0;
 			if (backend === CpuExecutionBackend.JavaScript) {
-				const page = owner.compiledCodeLookup!.find(cpu.captureClosureBinding(closure).codeAddress, 0)!;
+				const page = preparedCodes(owner).find(code => code.firstPc === cpu.captureClosureBinding(closure).codeAddress)!;
 				assert.ok(page.compiledBlocks);
 				for (const region of new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region))) {
 					const execute = region.execute;

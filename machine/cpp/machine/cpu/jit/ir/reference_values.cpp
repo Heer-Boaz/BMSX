@@ -24,10 +24,10 @@ void NativeReferenceValues::forward(std::span<NativeIrBlock> blocks, std::span<c
 		for (u16 r = 0; r < block.instructions.size(); ++r) {
 			auto& row = block.instructions[r];
 			auto& names = block.values.rows[r];
-			const auto operand = [&](i16 selector, NativeValueId id) -> std::optional<Value> {
+			const auto operand = [&](NativeValueRef selector, NativeValueId id) -> std::optional<Value> {
 				return selector < 0 ? nativeImageConstant(constants, -1-selector) : block.values.literal(rows, id);
 			};
-			const auto keyFor = [&](NativeTableKey kind, i16 k) -> Key {
+			const auto keyFor = [&](NativeTableKey kind, i32 k) -> Key {
 				if (kind == NativeTableKey::Integer) return {valueInteger(k), {}};
 				if (kind == NativeTableKey::Field) return {nativeImageConstant(constants, k), {}};
 				const auto id = origin(names.inputs[1]);

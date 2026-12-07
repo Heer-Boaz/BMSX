@@ -8,21 +8,22 @@ import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
 
 import { valueTag, ValueTag, canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { compileTableIterationTest } from '../helpers/table_iteration';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { compiledEntryAt } from '../helpers/cpu_execution';
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
  test(`NEXT ignores physical scan slots and completes an exhausted primitive (${backend})`, () => {
   const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-  writeInstruction(text, 0, OpCode.CALL, 0, 3, 0);
-  writeInstruction(text, 1, OpCode.K1, 7, 0, 0);
-  writeInstruction(text, 2, OpCode.JMP, 0, 63, 61, 255);
+  writeABC(text, 0, Bc.CALL, 0, 3, 0);
+  writeAD(text, 1, Bc.KSMI, 7, 1);
+  writeAJ(text, 2, Bc.JMP, 0, -3);
   const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 }],
    systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name) });
   const { cpu } = createTestSystemCpu(image, backend);
@@ -50,7 +51,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
   const warm = cpu.createTable();
   for (let repeat = 0; repeat < 72; ++repeat) runNext(warm, valueNil(), 1);
   if (backend === CpuExecutionBackend.JavaScript) {
-   assert.ok(frame.decodedPage!.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES], 'the measured NEXT calls use a warmed generated call entry');
+   assert.ok(compiledEntryAt(frame, entry), 'the measured NEXT calls use a warmed generated call entry');
   }
 
   for (const [array, hash] of [[5, 0], [0, 3], [5, 3]]) {
@@ -99,15 +100,15 @@ return true`, 3);
  for (const [array, hash] of [[0, 0], [63, 0], [0, 63], [9, 33]]) {
   test(`NEWT publishes a fresh empty table at the base charge (${backend}, ${array}, ${hash})`, () => {
    const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-   writeInstruction(text, 0, OpCode.NEWT, 0, array, hash);
-   writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
+   writeABC(text, 0, Bc.NEWT, 0, array, hash);
+   writeAJ(text, 1, Bc.JMP, 0, -2);
    const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }] });
    const { cpu } = createTestSystemCpu(image, backend);
    cpu.runUntilDepth(0, 20000);
    const entry = image.image.functions[0].codeAddress;
    if (backend === CpuExecutionBackend.JavaScript) {
-    const page = cpu.rootThread.currentFrame!.decodedPage!;
-    assert.ok(page.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES], 'the NEWT entry is compiled before its cycle check');
+    const page = cpu.rootThread.currentFrame!.code!;
+    assert.ok(page.compiledBlocks!.entries[0], 'the NEWT entry is compiled before its cycle check');
    }
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    const grant = BASE_CYCLES[OpCode.NEWT];
@@ -121,7 +122,7 @@ return true`, 3);
 
  for (const prefix of [0, 256]) test(`sparse shrink preserves holes, false and a live reference (${backend}, prefix=${prefix})`, () => {
   const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-  writeInstruction(text, 0, OpCode.SETT, 0, 1, 2); writeInstruction(text, 1, OpCode.JMP, 0, 63, 63, 255);
+  writeABC(text, 0, Bc.SETT, 0, 1, 2); writeAJ(text, 1, Bc.JMP, 0, -1);
   const image = linkRawTestSystemBlua32({ text, systemGlobalNames: ['shrinking'], functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
   const { cpu } = createTestSystemCpu(image, backend), tables = cpu.gc.tables, old = 2047;
   const t = cpu.createTable(old, 128), child = cpu.createTable();
@@ -148,10 +149,11 @@ return true`, 3);
  });
 
  for (const protect of [false, true]) for (const dense of [false, true]) test(`rawset publishes before growing its result window (${backend}, protected=${protect}, dense=${dense})`, () => {
-  const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-  writeInstruction(text, 0, OpCode.CALL, 0, protect ? 5 : 4, 17);
-  writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-  const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 5 }] });
+  const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+  writeABC(text, 0, Bc.CALL, 0, protect ? 5 : 4, 17);
+  writeAD(text, 1, Bc.HALT, 0, 0);
+  writeAJ(text, 2, Bc.JMP, 0, -2);
+  const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 16 }] });
   const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, r = frame.registers;
   const t = cpu.createTable(dense ? 2048 : 0, dense ? 0 : 256), tables = cpu.gc.tables;
   const key = dense ? valueInteger(2049) : valueString(cpu.stringPool.intern('new'));
@@ -168,11 +170,11 @@ return true`, 3);
   assert.ok(isNil(frame.registers.get(15)));
  });
 
- for (const op of [OpCode.SETT, OpCode.SETI, OpCode.SETFIELD, OpCode.CALL]) {
+ for (const [op, bc] of [[OpCode.SETT, Bc.SETT], [OpCode.SETI, Bc.SETI], [OpCode.SETFIELD, Bc.SETFIELD], [OpCode.CALL, Bc.CALL]] as const) {
   test(`table writes publish at the opcode tariff even when the full hash grows (${backend}, ${op})`, () => {
    const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-   writeInstruction(text, 0, op, 0, op === OpCode.SETFIELD ? 0 : op === OpCode.CALL ? 4 : 1, op === OpCode.CALL ? 1 : 2);
-   writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
+   writeABC(text, 0, bc, 0, op === OpCode.SETFIELD ? 0 : op === OpCode.CALL ? 4 : 1, op === OpCode.CALL ? 1 : 2);
+   writeAJ(text, 1, Bc.JMP, 0, -2);
    const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [{ firstWord: 0, wordCount: 2, maxStack: 5 }] });
    const { cpu } = createTestSystemCpu(image, backend);
    const frame = cpu.rootThread.currentFrame!, r = frame.registers;
@@ -191,7 +193,7 @@ return true`, 3);
    };
    prepare(integer ? 1 : 0, integer ? 0 : 1); cpu.runUntilDepth(0, 10000);
    if (backend === CpuExecutionBackend.JavaScript) {
-    assert.ok(frame.decodedPage!.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES],
+    assert.ok(compiledEntryAt(frame, entry),
      'the allocating miss is entered from an adopted generated region');
    }
    const table = prepare(0, 0);
@@ -224,19 +226,20 @@ return true`, 3);
 for (const backend of [CpuExecutionBackend.Interpreter]) {
  for (const scenario of ['array-growth', 'hash-to-array', 'array-to-hash', 'mixed', 'same-capacity', 'weak-collection', 'failed-growth'] as const) {
   test(`table rebuild preserves its fixed semantic miss and recovery charges: ${scenario} (${backend})`, () => {
-   const text = new Uint8Array(33 * INSTRUCTION_BYTES);
-   writeInstruction(text, 0, OpCode.SETT, 0, 1, 2);
-   writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
-   writeInstruction(text, 32, OpCode.HALT, 0, 0, 0);
+   const text = new Uint8Array(34 * INSTRUCTION_BYTES);
+   writeABC(text, 0, Bc.SETT, 0, 1, 2);
+   writeAJ(text, 1, Bc.JMP, 0, -2);
+   writeAD(text, 32, Bc.HALT, 0, 0);
+   writeAJ(text, 33, Bc.JMP, 0, -2);
    const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 5 },
-    { firstWord: 32, wordCount: 1 }], exceptionFunctionIndex: 1 });
+    { firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1 });
    const { cpu } = createTestSystemCpu(image, backend);
    const frame = cpu.rootThread.currentFrame!, r = frame.registers;
    const entry = image.image.functions[0].codeAddress;
    r.setTable(0, cpu.createTable(0, 1)); r.set(1, valueString(cpu.stringPool.intern('warm'))); r.setInteger(2, 73);
    cpu.runUntilDepth(0, 10000);
    if (backend === CpuExecutionBackend.JavaScript) {
-    assert.ok(frame.decodedPage!.compiledBlocks!.entries[(entry & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES]);
+    assert.ok(compiledEntryAt(frame, entry));
    }
    const field = valueString(cpu.stringPool.intern('field'));
    const other = valueString(cpu.stringPool.intern('other'));
@@ -299,9 +302,10 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 
 
  test(`host table rebuilds touch only transient CPU grant scratch, not scheduler or checkpoint time (${backend})`, () => {
-  const text = new Uint8Array(INSTRUCTION_BYTES);
-  writeInstruction(text, 0, OpCode.SETT, 0, 1, 2);
-  const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 3 }] });
+  const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+  writeABC(text, 0, Bc.SETT, 0, 1, 2);
+  writeAJ(text, 1, Bc.JMP, 0, -1);
+  const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }] });
   const { cpu } = createTestSystemCpu(image, backend), scheduler = new DeviceScheduler(cpu);
   scheduler.setNowCycles(73);
   const r = cpu.rootThread.currentFrame!.registers, table = cpu.createTable();

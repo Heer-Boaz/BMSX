@@ -9,17 +9,19 @@ import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { asClosure, valueTable, valueIsTable, valueFloat, valueFloatBits, valueInteger, valueBool, valueNil, valueBuiltinFunction, type Value, ValueTag, valueString } from '../../machine/ts/machine/cpu/value';
+import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('CPU snapshots require a completed execution grant', () => {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.K1, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.RET, 0, 2, 0);
+	writeAD(code, 0, Bc.KSMI, 0, 1);
+	writeAD(code, 1, Bc.RET, 0, 2);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }],
 	}));
@@ -43,21 +45,21 @@ test('CPU snapshots require a completed execution grant', () => {
 	assert.deepEqual(values, [valueInteger(1)]);
 });
 
-for (const [op, name] of [[OpCode.K1, 'constant'], [OpCode.NEWT, 'table']] as const) test(`checkpoint and GC retain a ${name} in the preserved caller prefix after an open-result call`, () => {
-	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, op, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.CLOSURE, 4, 0, 0);
-	writeInstruction(code, 3, OpCode.CALL, 4, 1, 0);
-	writeInstruction(code, 4, OpCode.RET, 0, 2, 0);
-	writeInstruction(code, 5, OpCode.RET, 0, 0, 0);
+for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as const) test(`checkpoint and GC retain a ${name} in the preserved caller prefix after an open-result call`, () => {
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	if (op === OpCode.KSMI) writeAD(code, 0, Bc.KSMI, 0, 1);
+	else writeABC(code, 0, Bc.NEWT, 0, 0, 0);
+	writeAD(code, 1, Bc.CLOSURE, 4, 0);
+	writeABC(code, 2, Bc.CALL, 4, 1, 0);
+	writeAD(code, 3, Bc.RET, 0, 2);
+	writeAD(code, 4, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,
-		functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }, { firstWord: 5, wordCount: 1 }],
-		closureRelocations: [{ wordIndex: 2, functionIndex: 1 }],
+		functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }, { firstWord: 4, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	});
 	const { cpu } = createTestSystemCpu(image);
-	const returnPc = cpu.readFramePc(0) + 4 * INSTRUCTION_BYTES;
+	const returnPc = cpu.readFramePc(0) + 3 * INSTRUCTION_BYTES;
 	cpu.setExecutionHook((_domain, pc) => pc === returnPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
 	assert.equal(cpu.rootThread.frameAtDepth(0).top, 4, 'open CALL accepts zero results without reviving earlier arguments');
@@ -74,13 +76,13 @@ for (const [op, name] of [[OpCode.K1, 'constant'], [OpCode.NEWT, 'table']] as co
 	const saved = cpu.captureRuntimeState();
 	cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	cpu.restoreRuntimeState(saved);
-	assert.equal(cpu.rootThread.frameAtDepth(0).registers.getTag(0), op === OpCode.K1 ? ValueTag.Integer : ValueTag.Table,
+	assert.equal(cpu.rootThread.frameAtDepth(0).registers.getTag(0), op === OpCode.KSMI ? ValueTag.Integer : ValueTag.Table,
 		'snapshot preserves the caller local below its call area');
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
 	assert.equal(values.length, 1);
-	if (op === OpCode.K1) assert.deepEqual(values, [valueInteger(1)]);
+	if (op === OpCode.KSMI) assert.deepEqual(values, [valueInteger(1)]);
 	else assert.ok(values[0] === cpu.gc.tables.getInteger(valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!)), 1));
 });
 
@@ -126,9 +128,9 @@ return {}, cached, dynamic
 
 test('checkpoint capture preserves the authoritative global registers without mutation', () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.K1, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.SETGL, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.RET, 0, 0, 0);
+	writeAD(code, 0, Bc.KSMI, 0, 1);
+	writeAD(code, 1, Bc.SETGL, 0, 0);
+	writeAD(code, 2, Bc.RET, 0, 0);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text: code,
 		functions: [{ firstWord: 0, wordCount: 3 }],
@@ -183,17 +185,16 @@ test('restore retains weak referents until the original allocation-triggered col
 });
 
 test('a materialized but unrooted canonical closure remains part of the checkpoint', () => {
-	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.CLOSURE, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.LOADNIL, 0, 1, 0);
-	writeInstruction(code, 3, OpCode.NEWT, 0, 0, 0);
-	writeInstruction(code, 4, OpCode.RET, 0, 2, 0);
-	writeInstruction(code, 5, OpCode.RET, 0, 0, 0);
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.CLOSURE, 0, 0);
+	writeAD(code, 1, Bc.LOADNIL, 0, 1);
+	writeABC(code, 2, Bc.NEWT, 0, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 2);
+	writeAD(code, 4, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,
-		functions: [{ firstWord: 0, wordCount: 5 }, { firstWord: 5, wordCount: 1 }],
-		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
+		functions: [{ firstWord: 0, wordCount: 4 }, { firstWord: 4, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
 	});
 	const address = image.symbols.functionAddresses[1];
 	const { cpu } = createTestSystemCpu(image);
@@ -240,9 +241,9 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 
 test('hard-halt is restored independently of the live future CPU latch', () => {
 	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.RET, 0, 0, 0);
+	writeAD(code, 0, Bc.KSMI, 0, 0);
+	writeAD(code, 1, Bc.MTC0, 0, COP0_EXEC);
+	writeAD(code, 2, Bc.RET, 0, 0);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text: code,
 		functions: [{ firstWord: 0, wordCount: 3 }],

@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/devices/dma/controller.h"
@@ -8,6 +7,7 @@
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <chrono>
 #include <iostream>
@@ -33,13 +33,13 @@ struct Machine {
 		test::Blua32TestImage image;
 		image.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
 		writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 4, 1, 1);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-		writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RET), 0, 1, 0);
-		writeInstruction(image.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::SETGL), 1, 0, 0);
-		writeInstruction(image.text, 2 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+		writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+		writeAD(image.text, 2, Bc::MOV, 4, 0);
+		writeABC(image.text, 3, Bc::CALL, 4, 1, 1);
+		writeAJ(image.text, 4, Bc::JMP, 0, -3);
+		writeAD(image.text, DECODED_PAGE_WORDS, Bc::RET, 0, 1);
+		writeAD(image.text, 2 * DECODED_PAGE_WORDS, Bc::SETGL, 1, 0);
+		writeAJ(image.text, 2 * DECODED_PAGE_WORDS + 1, Bc::JMP, 0, -2);
 		image.functions = {{.firstWord=0, .wordCount=5, .maxStack=8},
 			{.firstWord=DECODED_PAGE_WORDS, .wordCount=1, .maxStack=2}};
 		image.globalNames = {"continuationResult"};
@@ -200,11 +200,11 @@ void cartridgeReturnSelectsLiveBank() {
 	test::Blua32TestImage systemImage;
 	systemImage.text.resize(6 * INSTRUCTION_BYTES);
 	writeInstruction(systemImage.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(systemImage.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(systemImage.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-	writeInstruction(systemImage.text, 3, static_cast<u8>(OpCode::LOADK), 1, 0, 0);
-	writeInstruction(systemImage.text, 4, static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::Word));
-	writeInstruction(systemImage.text, 5, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(systemImage.text, 1, Bc::CLOSURE, 0, 0);
+	writeAJ(systemImage.text, 2, Bc::JMP, 0, -1);
+	writeAD(systemImage.text, 3, Bc::LOADK, 1, 0);
+	writeABC(systemImage.text, 4, Bc::STW, 0, 1, 0);
+	writeAD(systemImage.text, 5, Bc::RET, 0, 1);
 	systemImage.constants = {static_cast<i32>(IO_CART_SELECT)};
 	systemImage.functions = {{.firstWord=0, .wordCount=3, .maxStack=8},
 		{.firstWord=3, .wordCount=3, .numParams=1, .maxStack=2}};
@@ -212,14 +212,14 @@ void cartridgeReturnSelectsLiveBank() {
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, systemImage, test::RAM_CODE_FIXTURE_BYTES);
 	test::Blua32TestImage cartridge;
 	cartridge.text.resize(5 * INSTRUCTION_BYTES);
-	writeInstruction(cartridge.text, 0, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-	writeInstruction(cartridge.text, 1, static_cast<u8>(OpCode::MOV), 5, 2, 0);
-	writeInstruction(cartridge.text, 2, static_cast<u8>(OpCode::CALL), 4, 2, 1);
-	writeInstruction(cartridge.text, 3, static_cast<u8>(OpCode::KSMI), 1, 0, 11);
-	writeInstruction(cartridge.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeAD(cartridge.text, 0, Bc::MOV, 4, 0);
+	writeAD(cartridge.text, 1, Bc::MOV, 5, 2);
+	writeABC(cartridge.text, 2, Bc::CALL, 4, 2, 1);
+	writeASD(cartridge.text, 3, Bc::KSMI, 1, 11);
+	writeAJ(cartridge.text, 4, Bc::JMP, 0, -5);
 	cartridge.functions = {{.firstWord=0, .wordCount=5, .maxStack=8}};
 	const auto first = test::encodeBlua32TestRom(RomImageDomain::Cartridge, cartridge, test::RAM_CODE_FIXTURE_BYTES);
-	writeInstruction(cartridge.text, 3, static_cast<u8>(OpCode::KSMI), 1, 0, 22);
+	writeASD(cartridge.text, 3, Bc::KSMI, 1, 22);
 	const auto second = test::encodeBlua32TestRom(RomImageDomain::Cartridge, cartridge, test::RAM_CODE_FIXTURE_BYTES);
 	for (const bool scalar : {true, false}) {
 		Memory memory(MemoryInit{system.bytes, test::cartridgeSlots(first.bytes, second.bytes)}, PSX_MACHINE_SPEC.ramBytes);
@@ -262,11 +262,11 @@ void wideContinuationAcrossPage() {
 	const u32 start = Machine::rootPc + MAPPED_PAGE_BYTE_SIZE - 2 * INSTRUCTION_BYTES;
 	const u32 continuation = start + 2 * INSTRUCTION_BYTES;
 	std::vector<u8> code(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-	writeInstruction(code, 1, static_cast<u8>(OpCode::CALL), 4, 1, 1);
+	writeAD(code, 0, Bc::MOV, 4, 0);
+	writeABC(code, 1, Bc::CALL, 4, 1, 1);
 	writeInstruction(code, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(code, 3, static_cast<u8>(OpCode::KSMI), 1, 0, 42);
-	writeInstruction(code, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeASD(code, 3, Bc::KSMI, 1, 42);
+	writeAJ(code, 4, Bc::JMP, 0, -5);
 	machine.memory.writeBytes(start, code.data(), code.size());
 	machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], start);
 	auto* parent = machine.cpu.rootThread()->firstFrame;

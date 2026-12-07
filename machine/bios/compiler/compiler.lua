@@ -44,7 +44,7 @@ end
 local immediate_table_index<const> = function(expression, value)
 	if expression.kind == syntax.number_literal_expression
 		and value >= 1
-		and value <= isa.max_ext_register_bc
+		and value <= isa.max_short_operand
 		and value % 1 == 0 then
 		return value
 	end
@@ -151,7 +151,7 @@ prepare_value_operands = function(state, expression)
 				if field.immediate_index == nil then prepare_value_operands(state, field.key) end
 			else
 				ordinal = ordinal + 1
-				if ordinal <= isa.max_ext_register_bc then field.immediate_index = ordinal
+				if ordinal <= isa.max_short_operand then field.immediate_index = ordinal
 				else field.key_constant = add_constant(state, ordinal) end
 			end
 			prepare_value_operands(state, field.value)
@@ -191,8 +191,8 @@ prepare_value_operands = function(state, expression)
 	local value<const> = expression.constant_value
 	if is_number_literal(expression)
 		and number_type(value) == 'integer'
-		and value >= isa.min_signed_bx
-		and value <= isa.max_signed_bx then
+		and value >= isa.min_signed_d
+		and value <= isa.max_signed_d then
 		expression.immediate_number = value
 		if value ~= 0 and value ~= 1 and value ~= -1 then
 			return
@@ -406,7 +406,7 @@ local emit_path
 -- actual value in their consecutive result slots before evaluating the next one.
 local emit_into<const> = function(state, words, expression, target, temporary)
 	local source<const> = emit_value(state, words, expression, target, temporary)
-	if source ~= target then bytecode.emit_abc(words, isa.op_mov, target, source, 0) end
+	if source ~= target then bytecode.emit_ad(words, isa.op_mov, target, source) end
 end
 
 -- Temporary destinations may be reused while their operands are evaluated.
@@ -425,12 +425,11 @@ emit_path = function(
 			local upvalue<const> = expression.upvalue
 			if not upvalue.binding.is_const
 			or (upvalue.direct_use_count == 1 and not upvalue.used_in_loop) then
-				bytecode.emit_abc(
+				bytecode.emit_ad(
 					instruction_words,
 					op_getup,
 					target,
-					upvalue.upvalue_index,
-					0
+					upvalue.upvalue_index
 				)
 				return target
 			end
@@ -463,14 +462,14 @@ emit_path = function(
 				call_base = reserve_register(state)
 			end
 			local name_register<const> = reserve_register(state)
-			bytecode.emit_abc(instruction_words, isa.op_mov, call_base,
-				constant_register(state, expression.accessor_constant_index), 0)
-			bytecode.emit_abc(instruction_words, isa.op_mov, name_register,
-				constant_register(state, expression.constant_index), 0)
+			bytecode.emit_ad(instruction_words, isa.op_mov, call_base,
+				constant_register(state, expression.accessor_constant_index))
+			bytecode.emit_ad(instruction_words, isa.op_mov, name_register,
+				constant_register(state, expression.constant_index))
 			bytecode.emit_abc(instruction_words, isa.op_call, call_base,
 				1 + isa.fixed_value_count_bias, 1 + isa.fixed_value_count_bias)
 			if not use_target then
-				bytecode.emit_abc(instruction_words, isa.op_mov, target, call_base, 0)
+				bytecode.emit_ad(instruction_words, isa.op_mov, target, call_base)
 			end
 			state.free_register = temporary_base
 			return target
@@ -569,16 +568,15 @@ local emit_logical_expression<const> = function(
 		true
 	)
 	if left_register ~= result_target then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			result_target,
-			left_register,
-			0
+			left_register
 		)
 	end
 	local operator<const> = expression.operator
-	local jump_index<const> = bytecode.emit_signed_abx(
+	local jump_index<const> = bytecode.emit_jump(
 		instruction_words,
 		operator == syntax.binary_and and isa.op_jmpifnot or isa.op_jmpif,
 		result_target,
@@ -593,12 +591,11 @@ local emit_logical_expression<const> = function(
 		true
 	)
 	if right_register ~= result_target then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			result_target,
-			right_register,
-			0
+			right_register
 		)
 	end
 	bytecode.patch_branch(
@@ -607,12 +604,11 @@ local emit_logical_expression<const> = function(
 		#instruction_words - jump_index
 	)
 	if result_target ~= target then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			target,
-			result_target,
-			0
+			result_target
 		)
 	end
 	state.free_register = temporary_base
@@ -630,8 +626,8 @@ local emit_call_expression<const> = function(
 	local temporary_base<const> = state.free_register
 	if expression.word_move ~= nil then
 		local source<const> = emit_value(state, instruction_words, expression.arguments[1], target, target_is_temporary)
-		local mode<const> = expression.word_move == 'float_bits' and isa.move_float_bits or isa.move_float_from_bits
-		bytecode.emit_abc(instruction_words, isa.op_mov, target, source, mode)
+		local op<const> = expression.word_move == 'float_bits' and isa.op_movfi or isa.op_movif
+		bytecode.emit_ad(instruction_words, op, target, source)
 		state.free_register = temporary_base
 		return target
 	end
@@ -678,12 +674,11 @@ local emit_call_expression<const> = function(
 		result_operand
 	)
 	if not use_target then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			target,
-			call_base,
-			0
+			call_base
 		)
 	end
 	state.free_register = temporary_base
@@ -694,7 +689,7 @@ end
 -- the zero-result case. The caller has reserved the last temporary as base.
 emit_results = function(state, words, expression, base, operand)
 	if expression.kind == syntax.vararg_expression then
-		bytecode.emit_abc(words, isa.op_vararg, base, operand, 0)
+		bytecode.emit_ad(words, isa.op_vararg, base, operand)
 	else
 		emit_call_expression(state, words, expression, base, true, operand)
 	end
@@ -712,14 +707,14 @@ local emit_table<const> = function(state, words, expression, target, temporary)
 		base = reserve_register(state)
 	end
 	local list<const>, hash<const> = open and array < 2 and 2 or array, count - array
-	bytecode.emit_abc(words, isa.op_newt, base, list < isa.max_ext_register_bc and list or isa.max_ext_register_bc,
-		hash < isa.max_ext_register_bc and hash or isa.max_ext_register_bc)
+	bytecode.emit_abc(words, isa.op_newt, base, list < isa.max_short_operand and list or isa.max_short_operand,
+		hash < isa.max_short_operand and hash or isa.max_short_operand)
 	local free<const> = state.free_register
 	for i = 1, count do
 		local field<const> = fields[i]
 		if i == count and open then
 			emit_results(state, words, field.value, reserve_register(state), 0)
-			bytecode.emit_signed_abx(words, isa.op_setlist, base, array - 1)
+			bytecode.emit_ad(words, isa.op_setlist, base, array - 1)
 		else
 			local key
 			if field.immediate_index == nil then
@@ -733,7 +728,7 @@ local emit_table<const> = function(state, words, expression, target, temporary)
 		state.free_register = free
 	end
 	state.free_register = saved
-	if target ~= base then bytecode.emit_abc(words, isa.op_mov, target, base, 0) end
+	if target ~= base then bytecode.emit_ad(words, isa.op_mov, target, base) end
 	return target
 end
 
@@ -780,22 +775,21 @@ local emit_comparison_expression<const> = function(
 		result_target = reserve_register(state)
 	end
 	local operator<const> = expression.operator
-	bytecode.emit_abc(instruction_words, isa.op_kbool, result_target, 0, 0)
-	bytecode.emit_abc(
+	bytecode.emit_ad(instruction_words, isa.op_kbool, result_target, 0)
+	bytecode.emit_compare(
 		instruction_words,
 		opcode_by_comparison_operator[operator],
 		operator == syntax.binary_not_equal and 0 or 1,
 		left_register,
 		right_register
 	)
-	bytecode.emit_abc(instruction_words, isa.op_kbool, result_target, 1, 0)
+	bytecode.emit_ad(instruction_words, isa.op_kbool, result_target, 1)
 	if result_target ~= target then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			target,
-			result_target,
-			0
+			result_target
 		)
 	end
 	state.free_register = temporary_base
@@ -817,7 +811,7 @@ local emit_binary_expression<const> = function(
 			local pair<const> = node.kind == syntax.binary_expression and node.operator == syntax.binary_concat
 			local slot<const> = reserve_register(state)
 			local part<const> = emit_value(state, instruction_words, pair and node.left or node, slot, true)
-			if part ~= slot then bytecode.emit_abc(instruction_words, isa.op_mov, slot, part, 0) end
+			if part ~= slot then bytecode.emit_ad(instruction_words, isa.op_mov, slot, part) end
 			if not pair then break end
 			node = node.right
 		end
@@ -887,7 +881,7 @@ emit_value = function(
 	local kind<const> = expression.kind
 	if kind == syntax.table_expression then return emit_table(state, instruction_words, expression, target, target_is_temporary) end
 	if kind == syntax.vararg_expression then
-		bytecode.emit_abc(instruction_words, isa.op_vararg, target, 1 + isa.fixed_value_count_bias, 0)
+		bytecode.emit_ad(instruction_words, isa.op_vararg, target, 1 + isa.fixed_value_count_bias)
 		return target
 	end
 	if kind == syntax.identifier_expression
@@ -940,37 +934,35 @@ emit_value = function(
 		if expression.operator == syntax.unary_string_id then
 			return operand_register
 		end
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			opcode_by_unary_operator[expression.operator],
 			target,
-			operand_register,
-			0
+			operand_register
 		)
 		return target
 	end
 	if kind == syntax.nil_literal_expression then
-		bytecode.emit_abc(instruction_words, isa.op_loadnil, target, 1, 0)
+		bytecode.emit_ad(instruction_words, isa.op_loadnil, target, 1)
 		return target
 	end
 	if kind == syntax.boolean_literal_expression then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_kbool,
 			target,
-			expression.value and 1 or 0,
-			0
+			expression.value and 1 or 0
 		)
 		return target
 	end
 	local immediate_number<const> = expression.immediate_number
 	if immediate_number ~= nil then
 		if immediate_number == 0 then
-			bytecode.emit_abc(instruction_words, isa.op_k0, target, 0, 0)
+			bytecode.emit_ad(instruction_words, isa.op_ksmi, target, 0)
 		elseif immediate_number == 1 then
-			bytecode.emit_abc(instruction_words, isa.op_k1, target, 0, 0)
+			bytecode.emit_ad(instruction_words, isa.op_ksmi, target, 1)
 		else
-			bytecode.emit_signed_abx(
+			bytecode.emit_ad(
 				instruction_words,
 				isa.op_ksmi,
 				target,
@@ -1022,13 +1014,13 @@ local emit_adjusted<const> = function(state, words, expressions, wanted, base)
 			local count<const> = wanted - supplied
 			if not temporaries and exp.kind == syntax.vararg_expression then
 				-- VARARG writes only its fixed destination window, unlike CALL's scratch frame.
-				if count > 0 then bytecode.emit_abc(words, isa.op_vararg, target, count + isa.fixed_value_count_bias, 0) end
+				if count > 0 then bytecode.emit_ad(words, isa.op_vararg, target, count + isa.fixed_value_count_bias) end
 			else
 				local result<const> = reserve_register(state)
 				emit_results(state, words, exp, result, count + isa.fixed_value_count_bias)
 				for j = 2, count do reserve_register(state) end
 				if result ~= target then
-					for j = 0, count - 1 do bytecode.emit_abc(words, isa.op_mov, target + j, result + j, 0) end
+					for j = 0, count - 1 do bytecode.emit_ad(words, isa.op_mov, target + j, result + j) end
 				end
 			end
 			supplied = wanted
@@ -1051,7 +1043,7 @@ local emit_adjusted<const> = function(state, words, expressions, wanted, base)
 		if temporaries then
 			for i = 1, missing do reserve_register(state) end
 		end
-		bytecode.emit_abc(words, isa.op_loadnil, base + supplied, missing, 0)
+		bytecode.emit_ad(words, isa.op_loadnil, base + supplied, missing)
 	end
 end
 
@@ -1080,7 +1072,7 @@ local emit_assignment<const> = function(state, words, statement)
 				if lhs.table_register == reg or lhs.key_register == reg then
 					if old == nil then
 						old = reserve_register(state)
-						bytecode.emit_abc(words, isa.op_mov, old, reg, 0)
+						bytecode.emit_ad(words, isa.op_mov, old, reg)
 					end
 					if lhs.table_register == reg then lhs.table_register = old end
 					if lhs.key_register == reg then lhs.key_register = old end
@@ -1097,14 +1089,14 @@ local emit_assignment<const> = function(state, words, statement)
 	for i = n, 1, -1 do
 		local t<const>, value<const> = targets[i], values + i - 1
 		if t.binding then
-			bytecode.emit_abc(words, isa.op_mov, identifier_register(state, t), value, 0)
+			bytecode.emit_ad(words, isa.op_mov, identifier_register(state, t), value)
 		elseif t.upvalue then
-			bytecode.emit_abc(words, isa.op_setup, value, t.upvalue.upvalue_index, 0)
+			bytecode.emit_ad(words, isa.op_setup, value, t.upvalue.upvalue_index)
 		elseif t.accessor_constant_index then
 			local base<const> = reserve_register(state)
-			bytecode.emit_abc(words, isa.op_mov, base, constant_register(state, t.accessor_constant_index), 0)
-			bytecode.emit_abc(words, isa.op_mov, reserve_register(state), constant_register(state, t.constant_index), 0)
-			bytecode.emit_abc(words, isa.op_mov, reserve_register(state), value, 0)
+			bytecode.emit_ad(words, isa.op_mov, base, constant_register(state, t.accessor_constant_index))
+			bytecode.emit_ad(words, isa.op_mov, reserve_register(state), constant_register(state, t.constant_index))
+			bytecode.emit_ad(words, isa.op_mov, reserve_register(state), value)
 			bytecode.emit_abc(words, isa.op_call, base, 2 + isa.fixed_value_count_bias, isa.fixed_value_count_bias)
 			state.free_register = base
 		elseif t.immediate_index ~= nil then
@@ -1118,9 +1110,9 @@ end
 
 local emit_return<const> = function(state, words, base, results)
 	if state.function_expression.semantic_state.needs_close then
-		bytecode.emit_signed_abx(words, isa.op_jmp, 1, 0)
+		bytecode.emit_jump(words, isa.op_jmp, 1, 0)
 	end
-	bytecode.emit_abc(words, isa.op_ret, base, results, 0)
+	bytecode.emit_ad(words, isa.op_ret, base, results)
 end
 
 local emit_return_statement<const> = function(state, words, statement)
@@ -1261,14 +1253,14 @@ emit_condition_jumps = function(
 			if operator == syntax.binary_not_equal then
 				expected_result = not expected_result
 			end
-			bytecode.emit_abc(
+			bytecode.emit_compare(
 				instruction_words,
 				comparison_opcode,
 				expected_result and 1 or 0,
 				left_register,
 				right_register
 			)
-			jumps[#jumps + 1] = bytecode.emit_signed_abx(
+			jumps[#jumps + 1] = bytecode.emit_jump(
 				instruction_words,
 				isa.op_jmp,
 				0,
@@ -1288,15 +1280,14 @@ emit_condition_jumps = function(
 		true
 	)
 	if value_register ~= condition_register then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			condition_register,
-			value_register,
-			0
+			value_register
 		)
 	end
-	jumps[#jumps + 1] = bytecode.emit_signed_abx(
+	jumps[#jumps + 1] = bytecode.emit_jump(
 		instruction_words,
 		jump_on_truthy and isa.op_jmpif or isa.op_jmpifnot,
 		condition_register,
@@ -1317,9 +1308,9 @@ local emit_if_statement<const> = function(state, instruction_words, statement, b
 		end
 		local close<const> = emit_block(state, instruction_words, clause.block, break_level)
 		if index < #clauses then
-			end_jumps[#end_jumps + 1] = bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0)
+			end_jumps[#end_jumps + 1] = bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0)
 		elseif close ~= 0 then
-			bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0)
+			bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0)
 		end
 		if next_clause_jumps then patch_jumps(instruction_words, next_clause_jumps) end
 	end
@@ -1341,7 +1332,7 @@ local emit_while_statement<const> = function(state, instruction_words, statement
 	loop_stack[#loop_stack + 1] = break_jumps
 	local close<const> = emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
-	local back_jump<const> = bytecode.emit_signed_abx(
+	local back_jump<const> = bytecode.emit_jump(
 		instruction_words,
 		isa.op_jmp,
 		close,
@@ -1374,12 +1365,11 @@ local emit_numeric_for_statement<const> = function(
 		true
 	)
 	if start_register ~= index_register then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			index_register,
-			start_register,
-			0
+			start_register
 		)
 	end
 	local limit_value_register<const> = emit_value(
@@ -1390,22 +1380,20 @@ local emit_numeric_for_statement<const> = function(
 		true
 	)
 	if limit_value_register ~= limit_register then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
 			isa.op_mov,
 			limit_register,
-			limit_value_register,
-			0
+			limit_value_register
 		)
 	end
 	local step_expression<const> = statement.step_expression
 	if step_expression == nil then
-		bytecode.emit_abc(
+		bytecode.emit_ad(
 			instruction_words,
-			isa.op_k1,
+			isa.op_ksmi,
 			step_register,
-			0,
-			0
+			1
 		)
 	else
 		local step_value_register<const> = emit_value(
@@ -1416,17 +1404,16 @@ local emit_numeric_for_statement<const> = function(
 			true
 		)
 		if step_value_register ~= step_register then
-			bytecode.emit_abc(
+			bytecode.emit_ad(
 				instruction_words,
 				isa.op_mov,
 				step_register,
-				step_value_register,
-				0
+				step_value_register
 			)
 		end
 	end
 
-	local prepare<const> = bytecode.emit_signed_abx(instruction_words, isa.op_forprep, index_register, 0)
+	local prepare<const> = bytecode.emit_jump(instruction_words, isa.op_forprep, index_register, 0)
 	local body<const> = #instruction_words + 1
 	local break_jumps<const> = {}
 	local loop_stack<const> = state.loop_stack
@@ -1434,8 +1421,8 @@ local emit_numeric_for_statement<const> = function(
 	local close<const> = emit_block(state, instruction_words, statement.block)
 	loop_stack[#loop_stack] = nil
 	-- A captured index still contains this iteration's value, not the next one.
-	if close ~= 0 then bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0) end
-	local back<const> = bytecode.emit_signed_abx(instruction_words, isa.op_forloop, index_register, 0)
+	if close ~= 0 then bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0) end
+	local back<const> = bytecode.emit_jump(instruction_words, isa.op_forloop, index_register, 0)
 	bytecode.patch_branch(instruction_words, back, body - back - 1)
 	bytecode.patch_branch(instruction_words, prepare, #instruction_words - prepare)
 	patch_jumps(instruction_words, break_jumps)
@@ -1447,9 +1434,9 @@ local emit_generic_for_statement<const> = function(state, words, statement)
 	local variables<const> = identifier_register(state, statement.names[1])
 	local count<const> = #statement.names
 	emit_adjusted(state, words, statement.expressions, statement.has_closing and 4 or 3, base)
-	if statement.has_closing then bytecode.emit_abc(words, isa.op_tbc, key_nil, 0, 0) end
+	if statement.has_closing then bytecode.emit_ad(words, isa.op_tbc, key_nil, 0) end
 	-- TBC owns the value now. Keep nil in the vacated slot for the exit test.
-	bytecode.emit_abc(words, isa.op_loadnil, key_nil, 1, 0)
+	bytecode.emit_ad(words, isa.op_loadnil, key_nil, 1)
 	state.free_register = state.temporary_register_base
 	local call<const> = state.free_register
 	for i = 1, count > 3 and count or 3 do reserve_register(state) end
@@ -1457,31 +1444,31 @@ local emit_generic_for_statement<const> = function(state, words, statement)
 	local predict_next<const> = (#statement.expressions == 1 and first.kind == syntax.call_expression and not first.method_name
 		and first.callee.kind == syntax.identifier_expression and first.callee.name == 'pairs')
 		or (first.kind == syntax.identifier_expression and first.name == 'next' and #statement.expressions >= 2)
-	local entry<const> = predict_next and bytecode.emit_signed_abx(words, isa.op_isnext, base, 0)
+	local entry<const> = predict_next and bytecode.emit_jump(words, isa.op_isnext, base, 0)
 	local slow<const> = #words + 1
-	for i = 0, 2 do bytecode.emit_abc(words, isa.op_mov, call + i, base + i, 0) end
+	for i = 0, 2 do bytecode.emit_ad(words, isa.op_mov, call + i, base + i) end
 	bytecode.emit_abc(words, isa.op_call, call, 2 + isa.fixed_value_count_bias, count + isa.fixed_value_count_bias)
-	for i = 0, count - 1 do bytecode.emit_abc(words, isa.op_mov, variables + i, call + i, 0) end
-	bytecode.emit_abc(words, isa.op_mov, base + 2, variables, 0)
+	for i = 0, count - 1 do bytecode.emit_ad(words, isa.op_mov, variables + i, call + i) end
+	bytecode.emit_ad(words, isa.op_mov, base + 2, variables)
 	local step = slow
 	if predict_next then
-		local to_test<const> = bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+		local to_test<const> = bytecode.emit_jump(words, isa.op_jmp, 0, 0)
 		bytecode.patch_branch(words, entry, #words - entry)
 		step = #words + 1
 		bytecode.emit_abc(words, isa.op_itern, base, variables, count)
 		-- The admitted cursor falls directly into the exit test.
-		local fallback<const> = bytecode.emit_signed_abx(words, isa.op_jmp, 0, 0)
+		local fallback<const> = bytecode.emit_jump(words, isa.op_jmp, 0, 0)
 		bytecode.patch_branch(words, fallback, slow - fallback - 1)
 		bytecode.patch_branch(words, to_test, #words - to_test)
 	end
-	bytecode.emit_abc(words, isa.op_eq, 1, variables, key_nil)
+	bytecode.emit_compare(words, isa.op_eq, 1, variables, key_nil)
 	local close<const> = statement.has_closing and (key_nil + 1)
-	local done<const> = bytecode.emit_signed_abx(words, isa.op_jmp, close or 0, 0)
+	local done<const> = bytecode.emit_jump(words, isa.op_jmp, close or 0, 0)
 	local breaks<const>, loops<const> = {}, state.loop_stack
 	loops[#loops + 1] = breaks
 	local body_close<const> = emit_block(state, words, statement.block, close)
 	loops[#loops] = nil
-	local back<const> = bytecode.emit_signed_abx(words, isa.op_jmp, body_close, 0)
+	local back<const> = bytecode.emit_jump(words, isa.op_jmp, body_close, 0)
 	bytecode.patch_branch(words, back, step - back - 1)
 	bytecode.patch_branch(words, done, #words - done)
 	patch_jumps(words, breaks)
@@ -1490,7 +1477,7 @@ end
 local emit_break_statement<const> = function(state, instruction_words, break_level)
 	local loop_stack<const> = state.loop_stack
 	local break_jumps<const> = loop_stack[#loop_stack]
-	break_jumps[#break_jumps + 1] = bytecode.emit_signed_abx(
+	break_jumps[#break_jumps + 1] = bytecode.emit_jump(
 		instruction_words,
 		isa.op_jmp,
 		break_level or 0,
@@ -1516,7 +1503,7 @@ emit_statement = function(state, instruction_words, statement, break_level)
 		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
 	elseif kind == syntax.block then
 		local close<const> = emit_block(state, instruction_words, statement, break_level)
-		if close ~= 0 then bytecode.emit_signed_abx(instruction_words, isa.op_jmp, close, 0) end
+		if close ~= 0 then bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0) end
 	elseif kind == syntax.if_statement then
 		emit_if_statement(state, instruction_words, statement, break_level)
 	elseif kind == syntax.while_statement then
@@ -1562,7 +1549,7 @@ local compile_function<const> = function(state)
 	state.local_register_base = fixed_register_count
 	state.constant_base = fixed_register_count + state.local_count
 	local constant_indices<const> = state.constant_indices
-	if state.constant_base + #constant_indices > isa.max_wide_operand then
+	if state.constant_base + #constant_indices > isa.max_function_slots then
 		materialize_block_immediates(state, state.function_expression.body)
 	end
 	local first_temporary_register<const> = state.constant_base + #constant_indices
@@ -1577,12 +1564,11 @@ local compile_function<const> = function(state)
 			local register<const> = state.immutable_upvalue_register_by_index[
 				upvalue.upvalue_index
 			]
-			bytecode.emit_abc(
+			bytecode.emit_ad(
 				instruction_words,
 				op_getup,
 				register,
-				upvalue.upvalue_index,
-				0
+				upvalue.upvalue_index
 			)
 		end
 	end
@@ -1590,10 +1576,21 @@ local compile_function<const> = function(state)
 		-- Each closure retains the same code/pool owner. Its last constant
 		-- register holds the pool until the final GETI overwrites it.
 		local pool<const> = state.constant_base + #constant_indices - 1
-		bytecode.emit_abc(instruction_words, op_getup, pool, state.owner_upvalue_index, 0)
+		bytecode.emit_ad(instruction_words, op_getup, pool, state.owner_upvalue_index)
+		local free_register<const> = state.free_register
 		for index = 1, #constant_indices do
-			bytecode.emit_abc(instruction_words, isa.op_geti, state.constant_base + index - 1, pool, constant_indices[index])
+			local target<const> = state.constant_base + index - 1
+			local pool_index<const> = constant_indices[index]
+			if pool_index <= isa.max_short_operand then
+				bytecode.emit_abc(instruction_words, isa.op_geti, target, pool, pool_index)
+			else
+				-- GETI holds an 8-bit index; a larger one goes through a key register.
+				local key<const> = target == pool and reserve_register(state) or target
+				bytecode.emit_ad(instruction_words, isa.op_ksmi, key, pool_index)
+				bytecode.emit_abc(instruction_words, isa.op_gett, target, pool, key)
+			end
 		end
+		state.free_register = free_register
 	end
 	local statements<const> = state.function_expression.body.statements
 	emit_block(state, instruction_words, state.function_expression.body)
@@ -1695,7 +1692,7 @@ function compiler.compile(chunk, chunk_name, root_const_pool_register, environme
 		state.parent = parent
 		use_constant(parent, state.function_expression.function_address_constant_index)
 	end
-	local max_stack<const> = isa.max_ext_register_a + 1
+	local max_stack<const> = isa.max_function_slots
 	local root_state<const> = states[1]
 	root_state.owner_upvalue_index = 0
 	root_state.upvalue_records = {
@@ -1717,7 +1714,7 @@ function compiler.compile(chunk, chunk_name, root_const_pool_register, environme
 		end
 		protos[index] = proto
 	end
-	if #const_pool > isa.max_ext_register_bc then
+	if #const_pool > isa.max_signed_d then
 		error('[load:' .. chunk_name .. '] constant pool exceeds instruction index range')
 	end
 	program.protos = protos

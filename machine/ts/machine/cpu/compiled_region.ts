@@ -8,7 +8,7 @@ import { ValueSlots } from './value_slots';
 import type { CallFrame } from './call_state';
 import type { TableRecordTemplate } from './table';
 import { Memory } from '../memory/memory';
-import type { Blua32ExecutionImage, DecodedInstructionPage } from './execution_image';
+import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { planLoopImports } from './compiled_loop_fields';
 import { planRegionRegisters } from './compiled_register_plan';
 import { CompiledExitWriteBacks } from './compiled_block_registers';
@@ -17,7 +17,7 @@ import { CompiledBlockExit, emitJavaScriptBlock, finishJavaScriptBlock,
 	type CompiledBlock, type CompiledBlockExitSite, type CompiledBlockSource } from './compiled_block';
 
 export type CompiledRegionRunState = { remainingCycles: number; registerTop: number; memoryAddress: number };
-type RegionBody = (registers: ValueSlots, constants: Uint32Array, page: DecodedInstructionPage,
+type RegionBody = (registers: ValueSlots, constants: Uint32Array, code: PreparedCode,
 	frame: CallFrame, entry: number, state: CompiledRegionRunState) => number;
 
 // Generated regions call host methods through one- and two-letter aliases of
@@ -121,11 +121,11 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 			const finish = (exit: number) => transfer(index, exit);
 			let slice = '';
 			const call = block.terminal;
-			if (version >= 0 && call.page.ops[block.finalWord] === OpCode.CALL && call.exitB === 4 && call.exitC === 2) {
+			if (version >= 0 && call.decoded.ops[block.finalWord] === OpCode.CALL && call.exitB === 4 && call.exitC === 2) {
 				slice = emitStringSliceEquality(image, version, strings, block, plans, blocks, entries, finish);
 				if (slice) slotExtent = Math.max(slotExtent, call.exitA + 4);
 			}
-			source.push(`case ${index}:{${start}${block.body}\n${slice}${finishJavaScriptBlock(plans[index].page, block, finish)}}`);
+			source.push(`case ${index}:{${start}${block.body}\n${slice}${finishJavaScriptBlock(plans[index].decoded, block, finish)}}`);
 		}
 	}
 	source.push('}}', writeBacks.epilogue(), 'const e=x[X];S.remainingCycles=B-e.cycles;',
@@ -145,7 +145,7 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	const region = new CompiledRegion(execute, exits, functionSource.length + templateBytes, slotExtent, requiredCaptures);
 	for (let entry = 0; entry < publicCount; ++entry) {
 		const block = blocks[entry];
-		region.entries.push({ region, entry, page: plans[entry].page, firstWord: block.firstWord,
+		region.entries.push({ region, entry, code: plans[entry].decoded.code, firstWord: block.firstWord,
 			terminal: block.terminal, sourceWords: block.sourceWords, incoming: null });
 	}
 	return region;

@@ -3,8 +3,8 @@
 namespace bmsx {
 
 // The base prices include a uniform cycle allowance for instruction supply.
+// Every executable encoding of an operation (bytecode.h) shares its price.
 const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
-	0u, // WIDE
 	2u, // MOV
 	2u, // LOADK
 	2u, // LOADNIL
@@ -12,8 +12,6 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // TBC
 	2u, // KBOOL
 	8u, // SETLIST
-	2u, // K0
-	2u, // K1
 	8u, // ITERN
 	2u, // KSMI
 	3u, // STORE_MEM_D
@@ -53,8 +51,6 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	3u, // VARARG
 	32u, // CALL
 	16u, // RET
-	3u, // LOAD_MEM
-	3u, // STORE_MEM
 	3u, // STORE_MEM_WORDS
 	2u, // RFE
 	2u, // LOADKR
@@ -70,209 +66,7 @@ const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // HALT
 };
 
-const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_BX{
-	0u, // WIDE
-	0u, // MOV
-	1u, // LOADK
-	0u, // LOADNIL
-	0u, // LOAD_MEM_D
-	0u, // TBC
-	0u, // KBOOL
-	1u, // SETLIST
-	0u, // K0
-	0u, // K1
-	0u, // ITERN
-	1u, // KSMI
-	0u, // STORE_MEM_D
-	1u, // ISNEXT
-	0u, // GETT
-	0u, // SETT
-	0u, // NEWT
-	0u, // ADD
-	0u, // SUB
-	0u, // MUL
-	0u, // DIV
-	0u, // MOD
-	0u, // FLOORDIV
-	0u, // POW
-	0u, // BAND
-	0u, // BOR
-	0u, // BXOR
-	0u, // SHL
-	0u, // SHR
-	0u, // CONCAT
-	0u, // CONCATN
-	0u, // UNM
-	0u, // NOT
-	0u, // LEN
-	0u, // BNOT
-	0u, // EQ
-	0u, // LT
-	0u, // LE
-	0u, // MFC0
-	0u, // MTC0
-	1u, // JMP
-	1u, // JMPIF
-	1u, // JMPIFNOT
-	1u, // CLOSURE
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
-	0u, // LOAD_MEM
-	0u, // STORE_MEM
-	0u, // STORE_MEM_WORDS
-	0u, // RFE
-	0u, // LOADKR
-	1u, // FORPREP
-	1u, // FORLOOP
-	1u, // GETGL
-	1u, // SETGL
-	0u, // GETI
-	0u, // SETI
-	0u, // GETFIELD
-	0u, // SETFIELD
-	0u, // SELF
-	0u, // HALT
-};
-
-const std::array<uint8_t, OPCODE_COUNT> OPCODE_USES_DISP{
-	0u, // WIDE
-	0u, // MOV
-	0u, // LOADK
-	0u, // LOADNIL
-	1u, // LOAD_MEM_D
-	0u, // TBC
-	0u, // KBOOL
-	0u, // SETLIST
-	0u, // K0
-	0u, // K1
-	0u, // ITERN
-	0u, // KSMI
-	1u, // STORE_MEM_D
-	0u, // ISNEXT
-	0u, // GETT
-	0u, // SETT
-	0u, // NEWT
-	0u, // ADD
-	0u, // SUB
-	0u, // MUL
-	0u, // DIV
-	0u, // MOD
-	0u, // FLOORDIV
-	0u, // POW
-	0u, // BAND
-	0u, // BOR
-	0u, // BXOR
-	0u, // SHL
-	0u, // SHR
-	0u, // CONCAT
-	0u, // CONCATN
-	0u, // UNM
-	0u, // NOT
-	0u, // LEN
-	0u, // BNOT
-	0u, // EQ
-	0u, // LT
-	0u, // LE
-	0u, // MFC0
-	0u, // MTC0
-	0u, // JMP
-	0u, // JMPIF
-	0u, // JMPIFNOT
-	0u, // CLOSURE
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
-	0u, // LOAD_MEM
-	0u, // STORE_MEM
-	0u, // STORE_MEM_WORDS
-	0u, // RFE
-	0u, // LOADKR
-	0u, // FORPREP
-	0u, // FORLOOP
-	0u, // GETGL
-	0u, // SETGL
-	0u, // GETI
-	0u, // SETI
-	0u, // GETFIELD
-	0u, // SETFIELD
-	0u, // SELF
-	0u, // HALT
-};
-
-const std::array<uint8_t, OPCODE_COUNT> OPCODE_RK_OPERANDS{
-	0u, // WIDE
-	0u, // MOV
-	0u, // LOADK
-	0u, // LOADNIL
-	0u, // LOAD_MEM_D
-	0u, // TBC
-	0u, // KBOOL
-	0u, // SETLIST
-	0u, // K0
-	0u, // K1
-	0u, // ITERN
-	0u, // KSMI
-	0u, // STORE_MEM_D
-	0u, // ISNEXT
-	2u, // GETT
-	3u, // SETT
-	0u, // NEWT
-	3u, // ADD
-	3u, // SUB
-	3u, // MUL
-	3u, // DIV
-	3u, // MOD
-	3u, // FLOORDIV
-	3u, // POW
-	3u, // BAND
-	3u, // BOR
-	3u, // BXOR
-	3u, // SHL
-	3u, // SHR
-	3u, // CONCAT
-	0u, // CONCATN
-	0u, // UNM
-	0u, // NOT
-	0u, // LEN
-	0u, // BNOT
-	3u, // EQ
-	3u, // LT
-	3u, // LE
-	0u, // MFC0
-	0u, // MTC0
-	0u, // JMP
-	0u, // JMPIF
-	0u, // JMPIFNOT
-	0u, // CLOSURE
-	0u, // GETUP
-	0u, // SETUP
-	0u, // VARARG
-	0u, // CALL
-	0u, // RET
-	1u, // LOAD_MEM
-	1u, // STORE_MEM
-	1u, // STORE_MEM_WORDS
-	0u, // RFE
-	0u, // LOADKR
-	0u, // FORPREP
-	0u, // FORLOOP
-	0u, // GETGL
-	0u, // SETGL
-	0u, // GETI
-	2u, // SETI
-	0u, // GETFIELD
-	2u, // SETFIELD
-	0u, // SELF
-	0u, // HALT
-};
-
 const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
-	0u, // WIDE
 	2u, // MOV
 	0u, // LOADK
 	0u, // LOADNIL
@@ -280,8 +74,6 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	1u, // TBC
 	0u, // KBOOL
 	1u, // SETLIST
-	0u, // K0
-	0u, // K1
 	0u, // ITERN
 	0u, // KSMI
 	3u, // STORE_MEM_D
@@ -321,8 +113,6 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	0u, // VARARG
 	1u, // CALL
 	0u, // RET
-	2u, // LOAD_MEM
-	3u, // STORE_MEM
 	2u, // STORE_MEM_WORDS
 	0u, // RFE
 	2u, // LOADKR
@@ -339,7 +129,6 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 };
 
 const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
-	0u, // WIDE
 	1u, // MOV
 	1u, // LOADK
 	0u, // LOADNIL
@@ -347,8 +136,6 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // TBC
 	1u, // KBOOL
 	0u, // SETLIST
-	1u, // K0
-	1u, // K1
 	0u, // ITERN
 	1u, // KSMI
 	0u, // STORE_MEM_D
@@ -388,8 +175,6 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // VARARG
 	0u, // CALL
 	0u, // RET
-	1u, // LOAD_MEM
-	0u, // STORE_MEM
 	0u, // STORE_MEM_WORDS
 	0u, // RFE
 	1u, // LOADKR

@@ -5,13 +5,13 @@ import { type CPU, CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cp
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { ValueTag, isNil, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../machine/ts/spec/bmsx/memory_map';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
 const markPasses = [['Mark', GcPhase.Mark], ['MarkAgain', GcPhase.MarkAgain]] as const;
 
 function color(cpu: CPU, record: number): number {
@@ -31,14 +31,14 @@ function finishCollection(cpu: CPU): void {
 }
 
 function tableWriter(array: boolean, dynamic: boolean, weak = false) {
-	const store = dynamic ? OpCode.SETT : array ? OpCode.SETI : OpCode.SETFIELD;
+	const store = dynamic ? Bc.SETT : array ? Bc.SETI : Bc.SETFIELD;
 	const keyOperand = dynamic ? 3 : array ? 1 : 0;
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, store, 0, keyOperand, 1);
-	writeInstruction(text, 1, store, 0, keyOperand, 2);
-	writeInstruction(text, 2, OpCode.LOADNIL, 1, 2, 0);
-	writeInstruction(text, 3, OpCode.K1, 4, 0, 0);
-	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
+	writeABC(text, 0, store, 0, keyOperand, 1);
+	writeABC(text, 1, store, 0, keyOperand, 2);
+	writeAD(text, 2, Bc.LOADNIL, 1, 2);
+	writeAD(text, 3, Bc.KSMI, 4, 1);
+	writeAJ(text, 4, Bc.JMP, 0, -5);
 	const image = linkRawTestSystemBlua32({ text, constants: ['held'],
 		functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }] });
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
@@ -53,14 +53,14 @@ function tableWriter(array: boolean, dynamic: boolean, weak = false) {
 	}
 	frame.registers.setTable(0, receiver);
 	frame.registers.set(3, array ? valueInteger(1) : valueString(key));
-	const cycles = 2 * BASE_CYCLES[store] + BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMP];
+	const cycles = 2 * BC_CYCLES[store] + BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 		frame.registers.setInteger(1, 9); frame.registers.setInteger(2, 17);
 		assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
 	}
-	const pc = image.image.functions[0].codeAddress, page = frame.decodedPage!;
+	const pc = image.image.functions[0].codeAddress, page = frame.code!;
 	assert.equal(frame.pc, pc);
-	const block = page.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
+	const block = page.compiledBlocks!.entries[0]!;
 	assert.ok(block);
 	const execution: { calls: number; exits: CompiledBlockExit[] } = { calls: 0, exits: [] };
 	const execute = block.region.execute;
@@ -154,28 +154,29 @@ const allocatingCases: readonly (readonly [string, GcPhase, boolean?, boolean?])
 	['scheduled Atomic', GcPhase.Atomic, true], ['scalar scheduled Atomic', GcPhase.Atomic, true, true]];
 for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) {
 	test(`an allocating compiled helper admits its generated continuation according to ${phaseName}`, () => {
-		const text = new Uint8Array(10 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.MOV, 1, 9, 0);
-		writeInstruction(text, 1, OpCode.LOADNIL, 9, 1, 0);
-		writeInstruction(text, 2, OpCode.NEWT, 2, 0, 0);
-		writeInstruction(text, 3, OpCode.SETI, 0, 1, 1);
-		writeInstruction(text, 4, OpCode.LOADNIL, 1, 1, 0);
-		writeInstruction(text, 5, OpCode.LOADNIL, 2, 1, 0);
-		writeInstruction(text, 6, OpCode.K1, 4, 0, 0);
-		writeInstruction(text, 7, OpCode.JMPIF, 5, 0, 1);
-		writeInstruction(text, 8, OpCode.JMP, 0, 63, 55, 255);
-		writeInstruction(text, 9, OpCode.HALT, 0, 0, 0);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 10, maxStack: 12 }] });
+		const text = new Uint8Array(11 * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc.MOV, 1, 9);
+		writeAD(text, 1, Bc.LOADNIL, 9, 1);
+		writeABC(text, 2, Bc.NEWT, 2, 0, 0);
+		writeABC(text, 3, Bc.SETI, 0, 1, 1);
+		writeAD(text, 4, Bc.LOADNIL, 1, 1);
+		writeAD(text, 5, Bc.LOADNIL, 2, 1);
+		writeAD(text, 6, Bc.KSMI, 4, 1);
+		writeAJ(text, 7, Bc.JMPIF, 5, 1);
+		writeAJ(text, 8, Bc.JMP, 0, -9);
+		writeAD(text, 9, Bc.HALT, 0, 0);
+		writeAJ(text, 10, Bc.JMP, 0, -2);
+		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 11, maxStack: 12 }] });
 		const { cpu, memory } = createTestSystemCpu(image, interpreted ? CpuExecutionBackend.Interpreter : CpuExecutionBackend.JavaScript), gc = cpu.gc;
 		const frame = cpu.rootThread.currentFrame!, receiver = cpu.createTable(2);
 		frame.registers.setTable(0, receiver);
 		const cycles = BASE_CYCLES[OpCode.MOV] + 3 * BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.NEWT]
-			+ BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.K1] + BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP];
+			+ BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP];
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 			frame.registers.setInteger(9, 17);
 			assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
 		}
-		const page = frame.decodedPage!;
+		const page = frame.code!;
 		const calls: { phase: GcPhase; exit: CompiledBlockExit }[] = [];
 		if (!interpreted) for (const region of new Set(page.compiledBlocks!.entries.flatMap(block => block === null ? [] : [block.region]))) {
 			const execute = region.execute;

@@ -15,6 +15,7 @@
 #include "machine/runtime/runtime.h"
 #include "support/blua32_test_rom.h"
 #include "support/boot_rom_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <cstdarg>
@@ -277,13 +278,14 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 	const CartManifest hardware{.title = std::nullopt, .hardware = {
 		CartridgeRomDeviceConfig{}, CartridgeRamDeviceConfig{16u}, CartridgeMailboxDeviceConfig{},
 	}};
-	const auto writeImage = [](const std::filesystem::path& path, RomImageDomain domain, OpCode load,
+	const auto writeImage = [](const std::filesystem::path& path, RomImageDomain domain, int value,
 		const CartManifest& manifest) {
 		test::Blua32TestImage code;
-		code.text.resize(2u * INSTRUCTION_BYTES);
-		writeInstruction(code.text, 0u, static_cast<u8>(load), 0u, 0u, 0u);
-		writeInstruction(code.text, 1u, static_cast<u8>(OpCode::HALT), 0u, 0u, 0u);
-		code.functions = {{.firstWord = 0u, .wordCount = 2u}};
+		code.text.resize(3u * INSTRUCTION_BYTES);
+		writeAD(code.text, 0u, Bc::KSMI, 0u, value);
+		writeAD(code.text, 1u, Bc::HALT, 0, 0);
+		writeAJ(code.text, 2u, Bc::JMP, 0, -2);
+		code.functions = {{.firstWord = 0u, .wordCount = 3u}};
 		if (domain == RomImageDomain::System) {
 			for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES)
 				code.systemGlobalNames.emplace_back(primitive.name);
@@ -295,13 +297,13 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 	};
 	const auto bios = stock / "bmsx-bios.rom";
 	const auto otherBios = other / "bmsx-bios.rom";
-	const size_t biosBytes = writeImage(bios, RomImageDomain::System, OpCode::K0, {});
-	require(writeImage(otherBios, RomImageDomain::System, OpCode::K1, {}) == biosBytes,
+	const size_t biosBytes = writeImage(bios, RomImageDomain::System, 0, {});
+	require(writeImage(otherBios, RomImageDomain::System, 1, {}) == biosBytes,
 		"both BIOS files have the same installed extent");
 	const auto first = stock / "first.rom";
 	const auto second = stock / "second.rom";
-	const size_t cartBytes = writeImage(first, RomImageDomain::Cartridge, OpCode::K0, hardware);
-	require(writeImage(second, RomImageDomain::Cartridge, OpCode::K1, hardware) == cartBytes,
+	const size_t cartBytes = writeImage(first, RomImageDomain::Cartridge, 0, hardware);
+	require(writeImage(second, RomImageDomain::Cartridge, 1, hardware) == cartBytes,
 		"both physical cartridges have the same ROM extent and device layout");
 
 	const auto load = [](const std::filesystem::path& firmware, const std::filesystem::path& slot0,

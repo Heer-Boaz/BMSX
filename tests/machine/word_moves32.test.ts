@@ -1,4 +1,5 @@
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
+import { compiledEntryInImage } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { execFileSync } from 'node:child_process';
@@ -50,7 +51,7 @@ for (const kind of ['float_bits','float_from_bits']) test(`generated ${kind}: wa
   const results = materializeCpuCompletionValues(cpu);
   assert.deepEqual(results,[kind==='float_bits'?v.valueInteger(0xffa12345):v.valueFloatBits(0xffa12345)]);
  }
- assert.ok(owner.compiledCodeLookup?.find(cpu.captureClosureBinding(closure).codeAddress,0)?.compiledBlocks,'the warm word move must enter generated code');
+ assert.ok(compiledEntryInImage(owner, cpu.captureClosureBinding(closure).codeAddress), 'the warm word move has generated code');
  cpu.beginCompletionCall(closure,[kind==='float_bits'?v.valueInteger(1):v.valueFloat(1)]);
  cpu.runUntilDepth(0,2);
  assert.equal(cpu.readLuaFaultReasonWord(),10);

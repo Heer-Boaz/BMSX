@@ -41,7 +41,11 @@ spread = function(...) return ... end
 receiver = { value = 40, spread = function(self, ...) return self.value, ... end }
 trace = 0
 mark = function(value, ...) trace = trace * 10 + value; return value, -value end
-wide = function(...) return ${Array.from({ length: 260 }, (_, index) => index).join(',')} end
+wide = function()
+	local values = {}
+	for i = 1, 260 do values[i] = i - 1 end
+	return table.unpack(values, 1, 260)
+end
 `, { optLevel: 3 });
 
 for (const { source, values } of cases) {

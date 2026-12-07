@@ -6,7 +6,7 @@ import { BiosFunction, BIOS_FUNCTION_MODULE_PATHS } from '../../machine/ts/spec/
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
-import { BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
+import { BLUA32_FUNCTION_RECORD_SIZE, BLUA32_IMAGE_BSS_ADDRESS_OFFSET, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { createTestBlua32PairCpu, createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
@@ -28,8 +28,8 @@ test('published BIOS slots derive addresses and RAM occupancy from the ROM heade
 		cartridgeStaticRamBase: 0x080c0054,
 		functions: [
 			{ path: 'math/sin', exportPathKey: '', functionAddress: 0x1230 },
-			{ path: 'string/float/decode', exportPathKey: '', functionAddress: 0x1250 },
-			{ path: 'gpu/system_vram_region', exportPathKey: '', functionAddress: 0x1270 },
+			{ path: 'string/float/decode', exportPathKey: '', functionAddress: 0x1230 + BLUA32_FUNCTION_RECORD_SIZE },
+			{ path: 'gpu/system_vram_region', exportPathKey: '', functionAddress: 0x1230 + 2 * BLUA32_FUNCTION_RECORD_SIZE },
 		],
 	});
 });

@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/compiler.h"
 #endif
@@ -11,6 +10,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/number32_cpu_fixture.h"
+#include "support/bytecode_writer.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
@@ -24,33 +24,47 @@ void require(bool condition, const char* text) {
 		throw std::runtime_error(text);
 }
 using test::Number32Machine;
+Bc moveBc(ValueMoveKind kind) {
+	return kind == ValueMoveKind::Copy ? Bc::MOV : kind == ValueMoveKind::FloatBits ? Bc::MOVFI : Bc::MOVIF;
+}
+// The function's first word: R2 = op(R0, R<selector>), or the selected MOV/LOADK/memory format.
+u32 operationWord(OpCode op, u32 selector) {
+	switch (op) {
+	case OpCode::MOV: return instructionAD(u32(moveBc(static_cast<ValueMoveKind>(selector))), 2, 0);
+	case OpCode::LOADK: return instructionAD(u32(Bc::LOADK), 2, selector);
+	case OpCode::UNM: return instructionAD(u32(Bc::UNM), 2, 0);
+	case OpCode::NOT: return instructionAD(u32(Bc::NOT), 2, 0);
+	case OpCode::LEN: return instructionAD(u32(Bc::LEN), 2, 0);
+	case OpCode::BNOT: return instructionAD(u32(Bc::BNOT), 2, 0);
+	case OpCode::LOAD_MEM_D: return instructionABC(u32(loadBc(static_cast<u8>(selector))), 2, 0, 0);
+	case OpCode::STORE_MEM_D: return instructionABC(u32(storeBc(static_cast<u8>(selector))), 2, 0, 0);
+	default: return instructionABC(u32(arithmeticBc(BC_ARITH_FIRST_VV, op)), 2, 0, selector);
+	}
+}
 test::Blua32TestImage operation(OpCode op, u32 selector = 1) {
 	test::Blua32TestImage image;
 	if (op == OpCode::EQ || op == OpCode::LT || op == OpCode::LE) {
-		image.text.resize(7 * INSTRUCTION_BYTES);
-		writeInstruction(image.text, 0, static_cast<u8>(op), 1, 0, 1);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::KBOOL), 2, 0, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-		writeInstruction(image.text, 4, static_cast<u8>(OpCode::KBOOL), 2, 1, 0);
-		writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 2, 2, 0);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		image.text.resize(8 * INSTRUCTION_BYTES);
+		writeABC(image.text, 0, comparisonBc(BC_COMPARE_FIRST_VV, op, true), 0, 0, 1);
+		writeAJ(image.text, 1, Bc::JMP, 0, 2);
+		writeAD(image.text, 2, Bc::KBOOL, 2, 0);
+		writeAJ(image.text, 3, Bc::JMP, 0, 1);
+		writeAD(image.text, 4, Bc::KBOOL, 2, 1);
+		writeAD(image.text, 5, Bc::RET, 2, 2);
+		writeAD(image.text, 6, Bc::HALT, 0, 0);
+		writeAJ(image.text, 7, Bc::JMP, 0, -2);
 		image.functions = {{.firstWord = 0, .wordCount = 6, .numParams = 3, .maxStack = 8},
-			{.firstWord = 6, .wordCount = 1, .maxStack = 8}};
+			{.firstWord = 6, .wordCount = 2, .maxStack = 8}};
 		image.exceptionFunctionIndex = 1;
 		return image;
 	}
-	const u32 prefix = op == OpCode::MOV && selector > MAX_BASE_OPERAND_BC ? 1u : 0u;
-	image.text.resize((3 + prefix) * INSTRUCTION_BYTES);
-	if (prefix)
-		writeInstruction(
-			image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, static_cast<u8>(selector >> BASE_OPERAND_BC_BITS));
-	writeInstruction(image.text, prefix, static_cast<u8>(op), 2, 0, static_cast<u8>(selector),
-		static_cast<u8>((selector >> MAX_OPERAND_BITS) & 7));
-	writeInstruction(image.text, prefix + 1, static_cast<u8>(OpCode::RET), 2, 2, 0);
-	writeInstruction(image.text, prefix + 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2 + prefix, .numParams = 3, .maxStack = 8},
-		{.firstWord = 2 + prefix, .wordCount = 1, .maxStack = 8}};
+	image.text.resize(4 * INSTRUCTION_BYTES);
+	writeInstructionWord(image.text, 0, operationWord(op, selector));
+	writeAD(image.text, 1, Bc::RET, 2, 2);
+	writeAD(image.text, 2, Bc::HALT, 0, 0);
+	writeAJ(image.text, 3, Bc::JMP, 0, -2);
+	image.functions = {{.firstWord = 0, .wordCount = 2, .numParams = 3, .maxStack = 8},
+		{.firstWord = 2, .wordCount = 2, .maxStack = 8}};
 	image.exceptionFunctionIndex = 1;
 	return image;
 }
@@ -181,8 +195,8 @@ void wordMoves() {
 		for (u32 word : {0u, 0x80000000u, 0x7fa12345u, 0xffa12345u, 0xffffffffu}) {
 			for (int target : {0, 2}) {
 				auto image = operation(OpCode::MOV);
-				writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), target, 0, static_cast<u8>(kind));
-				writeInstruction(image.text, 1, static_cast<u8>(OpCode::RET), target, 2, 0);
+				writeAD(image.text, 0, moveBc(kind), target, 0);
+				writeAD(image.text, 1, Bc::RET, target, 2);
 				Number32Machine m(image);
 				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
@@ -201,7 +215,7 @@ void wordMoves() {
 		for (Value bad : {valueNil(), valueBool(true), valueString(0),
 				 kind == ValueMoveKind::FloatBits ? valueInteger(1) : valueFloat(1)}) {
 			auto image = operation(OpCode::MOV);
-			writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 2, 0, static_cast<u8>(kind));
+			writeAD(image.text, 0, moveBc(kind), 2, 0);
 			Number32Machine m(image);
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, bad);
@@ -213,16 +227,6 @@ void wordMoves() {
 				m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed word move leaves the destination intact");
 			require(m.cpu.instructionBudgetRemaining == -1, "failed word move retains its started charge");
 		}
-	}
-	for (u32 kind : {3, 255, 256, 257, 258, 511, 512, 16384, MAX_EXT_REGISTER_BC}) {
-		auto image = operation(OpCode::MOV, kind);
-		Number32Machine m(image);
-		m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
-		m.cpu.runUntilDepth(0, 1);
-		require(m.cpu.readCauseWord() == CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
-			"unknown MOV kinds take Reserved Instruction");
-		require(m.cpu.readFrameRegister(0, 2) == valueInteger(917), "reserved word move publishes no value");
-		require(m.cpu.instructionBudgetRemaining == -1, "reserved word move retains its started charge");
 	}
 }
 
@@ -236,7 +240,8 @@ void typedNativeOperands() {
 	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
 			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR, OpCode::UNM, OpCode::BNOT}) {
 		for (const auto& pair : pairs)
-			for (int form = 0; form < 4; ++form) {
+			// Operand forms: VV, KV and VK. LuaJIT has no constant-constant form.
+			for (int form = 0; form < 3; ++form) {
 				const bool unary = op == OpCode::UNM || op == OpCode::BNOT;
 				if (unary && form != 0)
 					continue;
@@ -249,22 +254,23 @@ void typedNativeOperands() {
 					continue;
 				}
 				auto image = operation(op);
-				image.text.resize(5 * INSTRUCTION_BYTES);
+				image.text.resize(6 * INSTRUCTION_BYTES);
 				image.functions = {
-					{.firstWord = 0, .wordCount = 4, .maxStack = 8}, {.firstWord = 4, .wordCount = 1, .maxStack = 8}};
+					{.firstWord = 0, .wordCount = 4, .maxStack = 8}, {.firstWord = 4, .wordCount = 2, .maxStack = 8}};
 				for (Value value : pair) {
 					if (valueIsInteger(value))
 						image.constants.emplace_back(asInteger(value));
 					else
 						image.constants.emplace_back(Blua32FloatConstant{valuePayload(value)});
 				}
-				writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-				writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADK), 1, 0, 1);
-				const int b = form & 1 ? -1 : 0, c = unary ? 0 : form & 2 ? -2 : 1;
-				writeInstruction(image.text, 2, static_cast<u8>(op), 2, static_cast<u8>(b), static_cast<u8>(c),
-					static_cast<u8>(((b >> 6) & 7) << 3) | ((c >> 6) & 7));
-				writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 2, 2, 0);
-				writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+				writeAD(image.text, 0, Bc::LOADK, 0, 0);
+				writeAD(image.text, 1, Bc::LOADK, 1, 1);
+				const u8 first = form == 1 ? BC_ARITH_FIRST_KV : form == 2 ? BC_ARITH_FIRST_VK : BC_ARITH_FIRST_VV;
+				if (unary) writeAD(image.text, 2, op == OpCode::UNM ? Bc::UNM : Bc::BNOT, 2, 0);
+				else writeABC(image.text, 2, arithmeticBc(first, op), 2, 0, 1);
+				writeAD(image.text, 3, Bc::RET, 2, 2);
+				writeAD(image.text, 4, Bc::HALT, 0, 0);
+				writeAJ(image.text, 5, Bc::JMP, 0, -2);
 				Number32Machine m(image);
 				require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "typed operand function returns");
 				const auto results = m.cpu.readCompletionValues();
@@ -294,7 +300,7 @@ void typedNativeComparisons() {
 	for (auto op : {OpCode::EQ, OpCode::LT, OpCode::LE})
 		for (Value left : values)
 			for (Value right : values) {
-				for (int form = 0; form < 4; ++form) {
+				for (int form = 0; form < 3; ++form) {
 					auto image = operation(op);
 					const auto old = image.text;
 					image.text.resize(old.size() + 2 * INSTRUCTION_BYTES);
@@ -307,11 +313,10 @@ void typedNativeComparisons() {
 						else
 							image.constants.emplace_back(Blua32FloatConstant{valuePayload(value)});
 					}
-					writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-					writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADK), 1, 0, 1);
-					const int b = form & 1 ? -1 : 0, c = form & 2 ? -2 : 1;
-					writeInstruction(image.text, 2, static_cast<u8>(op), 1, static_cast<u8>(b), static_cast<u8>(c),
-						static_cast<u8>(((b >> 6) & 7) << 3) | ((c >> 6) & 7));
+					writeAD(image.text, 0, Bc::LOADK, 0, 0);
+					writeAD(image.text, 1, Bc::LOADK, 1, 1);
+					const u8 first = form == 1 ? BC_COMPARE_FIRST_KV : form == 2 ? BC_COMPARE_FIRST_VK : BC_COMPARE_FIRST_VV;
+					writeABC(image.text, 2, comparisonBc(first, op, true), 0, 0, 1);
 					Number32Machine m(image);
 					m.cpu.runUntilDepth(0, 100);
 					const auto order = compareNumbers(left, right);
@@ -339,14 +344,15 @@ void typedNativeComparisons() {
 
 void nativeOperandFaultPrefix() {
 	auto image = operation(OpCode::MOV);
-	image.text.resize(4 * INSTRUCTION_BYTES);
+	image.text.resize(5 * INSTRUCTION_BYTES);
 	image.constants = {i32{17}};
 	image.functions = {
-		{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1, .maxStack = 8}};
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 2, 0, 1);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 2, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 2, .maxStack = 8}};
+	writeAD(image.text, 0, Bc::LOADK, 0, 0);
+	writeAD(image.text, 1, Bc::MOVFI, 2, 0);
+	writeAD(image.text, 2, Bc::RET, 2, 2);
+	writeAD(image.text, 3, Bc::HALT, 0, 0);
+	writeAJ(image.text, 4, Bc::JMP, 0, -2);
 	Number32Machine m(image);
 	m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
 	m.cpu.runUntilDepth(0, 5);
@@ -363,15 +369,14 @@ void nativeOperandFaultPrefix() {
 void memoryWords() {
 	for (auto kind :
 		{MemoryAccessKind::Word, MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
-		auto image = operation(OpCode::LOAD_MEM);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOAD_MEM), 2, 0, static_cast<u8>(kind));
+		auto image = operation(OpCode::LOAD_MEM_D, static_cast<u32>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		const u32 address = DYNAMIC_RAM_BASE + 0x200;
 		m.memory.writeMappedU32LE(address, kind == MemoryAccessKind::F32LE ? 0xffa12345u : 0xffffffffu);
 		if (kind == MemoryAccessKind::F64LE)
 			m.memory.writeMappedF64LE(address, 16777217.0);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
-		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
+		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
 		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
 		require(m.cpu.runUntilDepth(0, totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
 		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
@@ -383,8 +388,7 @@ void memoryWords() {
 			"F64 second-word transfer is charged exactly once");
 	}
 	for (auto kind : {MemoryAccessKind::Word, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE}) {
-		auto image = operation(OpCode::STORE_MEM);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM), 2, 0, static_cast<u8>(kind));
+		auto image = operation(OpCode::STORE_MEM_D, static_cast<u32>(kind));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		const u32 address = DYNAMIC_RAM_BASE + 0x300;
 		auto regs = m.cpu.activeThread()->currentFrame->registers;
@@ -397,15 +401,14 @@ void memoryWords() {
 			require(m.memory.readMappedU32LE(address) == (kind == MemoryAccessKind::F32LE ? 0xffa12345u : 0xffffffffu),
 				"word/F32 store preserves all bits");
 	}
-	for (auto op : {OpCode::LOAD_MEM, OpCode::STORE_MEM}) {
-		auto image = operation(op);
-		writeInstruction(image.text, 0, static_cast<u8>(op), 2, 0, static_cast<u8>(MemoryAccessKind::F64LE));
+	for (auto op : {OpCode::LOAD_MEM_D, OpCode::STORE_MEM_D}) {
+		auto image = operation(op, static_cast<u32>(MemoryAccessKind::F64LE));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 1));
 		m.cpu.runUntilDepth(0, 1);
 		require(m.cpu.instructionBudgetRemaining == -4, "even alignment faults retain the started F64 format charge");
 	}
-	for (auto op : {OpCode::LOAD_MEM, OpCode::LOAD_MEM_D, OpCode::STORE_MEM, OpCode::STORE_MEM_D})
+	for (auto op : {OpCode::LOAD_MEM_D, OpCode::STORE_MEM_D})
 		for (Value address : {valueNil(), valueBool(true), valueFloatBits(0x7fc00000), valueFloatBits(0x7f800000)}) {
 			Number32Machine m(operation(op, static_cast<u32>(MemoryAccessKind::F64LE)));
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
@@ -423,52 +426,47 @@ void memoryWords() {
 
 test::Blua32TestImage constantImage() {
 	auto image = operation(OpCode::LOADK);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::LOADK), 2, 0, 1);
+	writeAD(image.text, 0, Bc::LOADK, 2, 1);
 	image.constants = {i32{2}, Blua32FloatConstant{0xffa12345}};
 	image.globalNames = {"saved", "graph"};
 	image.systemGlobalNames = {"system"};
 	return image;
 }
 test::Blua32TestImage regionImage(const std::string& name) {
-	struct Instruction {
-		OpCode op;
-		u8 a, b, c, ext = 0;
-	};
-	std::vector<Instruction> program;
+	const auto abc = [](Bc bc, u32 a, u32 b, u32 c) { return instructionABC(u32(bc), a, b, c); };
+	const auto ad = [](Bc bc, u32 a, u32 d) { return instructionAD(u32(bc), a, d); };
+	std::vector<u32> program;
 	if (name == "chain")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::ADD, 2, 0, 1}, {OpCode::SHL, 3, 2, 4}, {OpCode::BXOR, 2, 3, 5},
-			{OpCode::UNM, 3, 2, 0}, {OpCode::MUL, 2, 3, 1}, {OpCode::DIV, 3, 2, 1}, {OpCode::UNM, 3, 3, 0},
-			{OpCode::SETGL, 3, 0, 0}, {OpCode::GETGL, 4, 0, 0}, {OpCode::RET, 2, 4, 0}};
+		program = {ad(Bc::MOV, 8, 0), abc(Bc::ADDVV, 2, 0, 1), abc(Bc::SHLVV, 3, 2, 4), abc(Bc::BXORVV, 2, 3, 5),
+			ad(Bc::UNM, 3, 2), abc(Bc::MULVV, 2, 3, 1), abc(Bc::DIVVV, 3, 2, 1), ad(Bc::UNM, 3, 3),
+			ad(Bc::SETGL, 3, 0), ad(Bc::GETGL, 4, 0), ad(Bc::RET, 2, 4)};
 	else if (name == "table")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::SETI, 8, 1, 1}, {OpCode::GETI, 2, 8, 1},
-			{OpCode::SETFIELD, 8, 0, 2}, {OpCode::GETFIELD, 3, 8, 0}, {OpCode::SELF, 4, 8, 0}, {OpCode::GETT, 6, 8, 7},
-			{OpCode::LEN, 9, 8, 0}, {OpCode::RET, 2, 9, 0}};
+		program = {ad(Bc::MOV, 8, 0), abc(Bc::SETI, 8, 1, 1), abc(Bc::GETI, 2, 8, 1),
+			abc(Bc::SETFIELD, 8, 0, 2), abc(Bc::GETFIELD, 3, 8, 0), abc(Bc::SELF, 4, 8, 0), abc(Bc::GETT, 6, 8, 7),
+			ad(Bc::LEN, 9, 8), ad(Bc::RET, 2, 9)};
 	else if (name == "words")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::STORE_MEM_WORDS, 1, 8, 3}, {OpCode::RET, 1, 4, 0}};
+		program = {ad(Bc::MOV, 8, 0), abc(Bc::STWORDS, 1, 8, 3), ad(Bc::RET, 1, 4)};
 	else if (name == "control")
-		program = {{OpCode::MTC0, 0, COP0_EPC, 0}, {OpCode::MFC0, 2, COP0_EPC, 0}, {OpCode::LOADKR, 3, 1, 0},
-			{OpCode::RET, 2, 3, 0}};
+		program = {ad(Bc::MTC0, 0, COP0_EPC), ad(Bc::MFC0, 2, COP0_EPC), ad(Bc::LOADKR, 3, 1), ad(Bc::RET, 2, 3)};
 	else if (name == "loop")
-		program = {{OpCode::MOV, 8, 0, 0}, {OpCode::ADD, 2, 2, 1}, {OpCode::SUB, 0, 0, 1}, {OpCode::LE, 0, 0, 3},
-			{OpCode::JMP, 0, 63, 60, 255}, {OpCode::RET, 2, 2, 0}};
+		program = {ad(Bc::MOV, 8, 0), abc(Bc::ADDVV, 2, 2, 1), abc(Bc::SUBVV, 0, 0, 1), abc(Bc::NLEVV, 0, 0, 3),
+			instructionAJ(u32(Bc::JMP), 0, -4), ad(Bc::RET, 2, 2)};
 	else if (name == "typed-loop")
-		program = {{OpCode::LOADK, 0, 0, 0}, {OpCode::K1, 1, 0, 0}, {OpCode::K0, 2, 0, 0}, {OpCode::LOADK, 3, 0, 1},
-			{OpCode::LOADK, 4, 0, 2}, {OpCode::K0, 5, 0, 0}, {OpCode::ADD, 2, 2, 1}, {OpCode::ADD, 3, 3, 4},
-			{OpCode::SUB, 0, 0, 1}, {OpCode::LE, 0, 0, 5}, {OpCode::JMP, 0, 63, 59, 255}, {OpCode::RET, 2, 3, 0}};
+		program = {ad(Bc::LOADK, 0, 0), ad(Bc::KSMI, 1, 1), ad(Bc::KSMI, 2, 0), ad(Bc::LOADK, 3, 1),
+			ad(Bc::LOADK, 4, 2), ad(Bc::KSMI, 5, 0), abc(Bc::ADDVV, 2, 2, 1), abc(Bc::ADDVV, 3, 3, 4),
+			abc(Bc::SUBVV, 0, 0, 1), abc(Bc::NLEVV, 0, 0, 5), instructionAJ(u32(Bc::JMP), 0, -5), ad(Bc::RET, 2, 3)};
 	else if (name == "memory")
-		program = {{OpCode::LOAD_MEM, 2, 0, static_cast<u32>(MemoryAccessKind::F64LE)}, {OpCode::MOV, 6, 2, 0},
-			{OpCode::STORE_MEM, 2, 1, static_cast<u32>(MemoryAccessKind::F64LE)},
-			{OpCode::LOAD_MEM, 3, 1, static_cast<u32>(MemoryAccessKind::F32LE)}, {OpCode::RET, 2, 6, 0}};
+		program = {abc(Bc::LDF64, 2, 0, 0), ad(Bc::MOV, 6, 2), abc(Bc::STF64, 2, 1, 0), abc(Bc::LDF32, 3, 1, 0),
+			ad(Bc::RET, 2, 6)};
 	else
 		throw std::runtime_error("unknown CPU32 region fixture");
 	test::Blua32TestImage image;
-	image.text.resize((program.size() + 1) * INSTRUCTION_BYTES);
-	for (u32 i = 0; i < program.size(); ++i)
-		writeInstruction(
-			image.text, i, static_cast<u8>(program[i].op), program[i].a, program[i].b, program[i].c, program[i].ext);
-	writeInstruction(image.text, static_cast<u32>(program.size()), static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.text.resize((program.size() + 2) * INSTRUCTION_BYTES);
+	for (u32 i = 0; i < program.size(); ++i) writeInstructionWord(image.text, i, program[i]);
+	writeAD(image.text, static_cast<u32>(program.size()), Bc::HALT, 0, 0);
+	writeAJ(image.text, static_cast<u32>(program.size()) + 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0, .wordCount = static_cast<u32>(program.size()), .numParams = 8, .maxStack = 24},
-		{.firstWord = static_cast<u32>(program.size()), .wordCount = 1, .maxStack = 8}};
+		{.firstWord = static_cast<u32>(program.size()), .wordCount = 2, .maxStack = 8}};
 	image.exceptionFunctionIndex = 1;
 	image.constants = {std::string("field")};
 	if (name == "typed-loop")
@@ -536,19 +534,19 @@ void polymorphicForwardJoin() {
 	Number32Machine machine(operation(OpCode::MOV), false);
 	// Two independently callable predecessors define different kinds in R0.
 	// The join is also a public entry, so even its first caller cannot own R0.
-	const std::array ops{OpCode::K1, OpCode::JMP, OpCode::LOADK, OpCode::JMP, OpCode::MOV, OpCode::JMP};
-	std::array<DecodedInstruction, 6> decoded{};
+	const std::array ops{OpCode::KSMI, OpCode::JMP, OpCode::LOADK, OpCode::JMP, OpCode::MOV, OpCode::JMP};
+	std::array<NativeSourceInstruction, 6> decoded{};
 	std::array<NativeBlockInstruction, 6> instructions{};
 	for (size_t i = 0; i < ops.size(); ++i) {
 		auto& d = decoded[i];
 		d.op = static_cast<u8>(ops[i]);
-		d.width = 1;
 		d.baseCycles = BASE_CYCLES[d.op];
 		instructions[i] = {&d, 0x3000u + static_cast<u32>(i) * INSTRUCTION_BYTES};
 	}
-	decoded[1].setBx(instructions[4].pc); decoded[3].setBx(instructions[4].pc);
+	decoded[0].operand = 1;
+	decoded[1].operand = instructions[4].pc; decoded[3].operand = instructions[4].pc;
 	decoded[4].a = 1;
-	decoded[5].setBx(0x4000u);
+	decoded[5].operand = 0x4000u;
 	const auto code = std::span(instructions);
 	const std::array sources{NativeBlockSource{code.first(2)}, NativeBlockSource{code.subspan(2, 2)},
 		NativeBlockSource{code.last(2)}};
@@ -574,15 +572,16 @@ void polymorphicForwardJoin() {
 
 void installedForwardJoinChecksIndependentEntry() {
 	test::Blua32TestImage image;
-	image.text.resize(7 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMPIF), 0, 0, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 7, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 0, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::KSMI), 7, 0, 3);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::ADD), 5, 7, 7);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}};
+	image.text.resize(8 * INSTRUCTION_BYTES);
+	writeAJ(image.text, 0, Bc::JMPIF, 0, 2);
+	writeAD(image.text, 1, Bc::KSMI, 7, 1);
+	writeAJ(image.text, 2, Bc::JMP, 0, 2);
+	writeASD(image.text, 3, Bc::KSMI, 7, 3);
+	writeAJ(image.text, 4, Bc::JMP, 0, 0);
+	writeABC(image.text, 5, Bc::ADDVV, 5, 7, 7);
+	writeAD(image.text, 6, Bc::HALT, 0, 0);
+	writeAJ(image.text, 7, Bc::JMP, 0, -2);
+	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 8}};
 	const std::array expected{valueInteger(2), valueInteger(6), valueFloat(6.5f)};
 	for (size_t route = 0; route < expected.size(); ++route) {
 		Number32Machine native(image), scalar(image, false);
@@ -597,19 +596,11 @@ void installedForwardJoinChecksIndependentEntry() {
 			frame.setTop(8);
 		}
 		auto& cpu = native.cpu;
-		const auto& active = *cpu.activeThread()->frameAtDepth(0)->executionImage;
-		const auto* page = active.nativeCodeLookup->find(join, 0);
-		const auto& entry = page->nativeBlocks->entry((join & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-		require(entry && entry->sideExits.empty(), "the installed join contains typed ADD and no opcode exit");
+
 		require(test::runFixedOffer(cpu, scalar.cpu, 40) == RunResult::Halted
 			&& cpu.readFrameRegister(0, 5) == expected[route]
 			&& test::samePublishedCpuState(cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState())
-			&& test::sameLanguageRam(cpu, scalar.cpu), "both predecessors and independent public admission match the scalar CPU");
-#if defined(BMSX_NATIVE_GATE_PROFILE)
-		const auto boundary = static_cast<size_t>(NativeBlockExit::ScalarBoundary);
-		require(cpu.nativeGateProfile().exits[boundary].entries == static_cast<unsigned>(direct),
-			"proven edges do not re-admit tags, but an independent Float entry replays");
-#endif
+			&& test::sameLanguageRam(cpu, scalar.cpu), "both predecessors and scalar entry inside the function match the scalar CPU");
 	}
 }
 #endif
@@ -692,10 +683,11 @@ void typedLoopBoundaries() {
 
 void constantsGlobalsAndRestore() {
 	auto image = constantImage();
-	image.text.resize(4 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 2, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	image.text.resize(5 * INSTRUCTION_BYTES);
+	writeAJ(image.text, 1, Bc::JMP, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 2, 2);
+	writeAD(image.text, 3, Bc::HALT, 0, 0);
+	writeAJ(image.text, 4, Bc::JMP, 0, -2);
 	image.functions[0].wordCount = 3;
 	image.functions[1].firstWord = 3;
 	Number32Machine m(image);

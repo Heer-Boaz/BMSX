@@ -5,29 +5,28 @@ import { isDeepStrictEqual } from 'node:util';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_SIZE, MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
+import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { publishedValue } from '../helpers/cpu_execution';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
+import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const cases = [
 	['empty', 0], ['ascending', 64], ['descending', 4096],
 	['stale', 0], ['sparse', 2], ['terminal', 2],
 ] as const;
 
-function program(wide: boolean) {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), starts: number[] = [];
-	let word = 0;
-	for (const [op, a, b, c] of [[OpCode.KSMI, 9, 0, 37], [OpCode.MOV, 6, 0, 0], [OpCode.LEN, 6, 6, 0],
-		[OpCode.SETI, 10, 1, 6], [OpCode.MOV, 8, 9, 0]]) {
-		starts.push(word); if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-		writeInstruction(text, word++, op, a, b, c);
-	}
-	starts.push(word); writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
-	return { image: linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word + 1, maxStack: 12 }] }), starts };
+function program() {
+	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
+	writeASD(text, 0, Bc.KSMI, 9, 37);
+	writeAD(text, 1, Bc.MOV, 6, 0);
+	writeAD(text, 2, Bc.LEN, 6, 6);
+	writeABC(text, 3, Bc.SETI, 10, 1, 6);
+	writeAD(text, 4, Bc.MOV, 8, 9);
+	writeAJ(text, 5, Bc.JMP, 0, -6);
+	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 12 }] });
 }
 
 function makeTable(cpu: CPU, kind: typeof cases[number][0]): number {
@@ -49,7 +48,7 @@ function makeTable(cpu: CPU, kind: typeof cases[number][0]): number {
 }
 test('Table length reads a stable boundary without changing mappings', () => {
 	for (const [kind, boundary] of cases) {
-		const { image } = program(false), { cpu } = createTestSystemCpu(image);
+		const image = program(), { cpu } = createTestSystemCpu(image);
 		const table = makeTable(cpu, kind); cpu.rootThread.currentFrame!.registers.setTable(0, table);
 		const before = cpu.captureRuntimeState();
 		for (let repeat = 0; repeat < 3; ++repeat) {
@@ -57,7 +56,7 @@ test('Table length reads a stable boundary without changing mappings', () => {
 		}
 		assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), before), 'a length read does not change CPU control state');
 	}
-	const { image } = program(false), { cpu } = createTestSystemCpu(image), table = makeTable(cpu, 'descending');
+	const image = program(), { cpu } = createTestSystemCpu(image), table = makeTable(cpu, 'descending');
 	for (let k = 0; k < 300; ++k) cpu.gc.tables.setStringKey(table, cpu.stringPool.intern(`key${k}`), valueBool(true));
 	assert.equal(cpu.gc.tables.length(table), 4096);
 	cpu.gc.tables.setInteger(table, 4097, valueBool(false)); assert.equal(cpu.gc.tables.length(table), 4097, 'adjacent append extends the sequence');
@@ -67,16 +66,16 @@ test('Table length reads a stable boundary without changing mappings', () => {
 	cpu.gc.tables.setInteger(hash, 2, valueBool(false)); assert.equal(cpu.gc.tables.length(hash), 2, 'eligible keys in preallocated hash storage extend the sequence');
 });
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	test(`LEN publishes its aliased result and charged suffix at scalar or group boundaries (${backend}, WIDE=${wide})`, () => {
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`LEN publishes its aliased result and charged suffix at scalar or group boundaries (${backend})`, () => {
 		for (const [kind, boundary] of cases) {
-			const { image, starts } = program(wide), { cpu } = createTestSystemCpu(image, backend);
+			const image = program(), { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!; const base = frame.pc;
 			const table = makeTable(cpu, kind), marker = cpu.createTable(1);
 			frame.registers.setTable(0, table); frame.registers.setTable(10, marker);
 			const charges = [2, 2, 3, 8, 2, 2], total = charges.reduce((a, b) => a + b, 0);
 			cpu.runUntilDepth(0, total * 64);
-			if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, base));
 			const heap = cpu.luaHeap.usedBytes();
 			for (let grant = 0; grant <= total; ++grant) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
@@ -87,7 +86,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				while (charged < consumed && completed < charges.length) charged += charges[completed++];
 				assert.equal(charged, consumed, `${kind}/${grant}: each completed opcode is charged once`);
 				assert.ok(consumed >= grant && (completed > 0) === (grant > 0));
-				assert.equal(frame.pc, base + starts[completed === 6 ? 0 : completed] * INSTRUCTION_BYTES);
+				assert.equal(frame.pc, base + (completed === 6 ? 0 : completed) * INSTRUCTION_BYTES);
 				assert.equal(frame.registers.get(6), completed >= 3 ? valueInteger(boundary) : completed >= 2 ? valueTable(table) : valueInteger(91));
 				assert.equal(cpu.gc.tables.getInteger(marker, 1), valueInteger(completed >= 4 ? boundary : -1), 'only the admitted instructions mutate the destination table');
 				assert.equal(publishedValue(frame.registers.get(8)), completed >= 5 ? valueInteger(37) : valueNil(), 'the live Number survives the length operation and its admitted suffix');
@@ -111,33 +110,17 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	});
 }
 
-for (const kind of ['ascending', 'descending'] as const) test(`published JS region completes LEN and its suffix within one fixed budget (${kind})`, () => {
-	const { image } = program(false), { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-	const frame = cpu.rootThread.currentFrame!, base = frame.pc, table = makeTable(cpu, kind), marker = cpu.createTable(1);
-	frame.registers.setTable(0, table); frame.registers.setTable(10, marker); cpu.runUntilDepth(0, 19 * 64);
-	const page = frame.decodedPage!, block = page.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
-	assert.ok(block, 'the generated body is available for direct execution');
-	frame.registers.setInteger(6, 91); frame.registers.setNil(8); cpu.gc.tables.setInteger(marker, 1, valueInteger(-1));
-	const state = { remainingCycles: 19, registerTop: frame.top, memoryAddress: 0 };
-	const exit = block.region.exits[block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, state)];
-	assert.equal(exit.nextPc, base);
-	assert.equal(state.remainingCycles, 0);
-	assert.equal(frame.registers.getInteger(6), kind === 'ascending' ? 64 : 4096, 'resident LEN result is raw-published on completed Continue');
-	assert.equal(cpu.gc.tables.getInteger(marker, 1), frame.registers.get(6)); assert.equal(frame.registers.get(8), valueInteger(37));
-});
-
-for (const wide of [false, true]) test(`skipped LEN is neither charged nor executed (WIDE=${wide})`, () => {
+test('skipped LEN is neither charged nor executed', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.EQ, 0, 1, 1);
-	let word = 1; if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, word++, OpCode.LEN, 6, 0, 0); writeInstruction(text, word++, OpCode.KSMI, 8, 0, 37);
-	writeInstruction(text, word, OpCode.JMP, 0, 63, (-(word + 1)) & 63, 255);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word + 1, maxStack: 10 }] });
+	writeABC(text, 0, Bc.NEVV, 0, 1, 1);
+	writeAD(text, 1, Bc.LEN, 6, 0); writeASD(text, 2, Bc.KSMI, 8, 37);
+	writeAJ(text, 3, Bc.JMP, 0, -4);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 10 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(0, makeTable(cpu, 'descending')); frame.registers.setInteger(1, 1); frame.registers.setInteger(6, 91);
 		const base = frame.pc; cpu.runUntilDepth(0, 6 * 64);
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(base & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, base));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base); frame.registers.setNil(8);
 		cpu.runUntilDepth(0, 4); assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(frame.registers.getInteger(6), 91); assert.equal(frame.registers.getInteger(8), 37);

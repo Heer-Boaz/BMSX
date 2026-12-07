@@ -15,19 +15,18 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_COMMAND_FIFO_WORD_CAPACITY } from '../../machine/ts/spec/gx/gp0';
 import { gxGpuPcrtcRegisterAddress, GX_GPU_PCRTC_SMODE1_LOW, GX_GPU_PCRTC_SMODE1_SINT } from '../../machine/ts/spec/gx/pcrtc';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { linkRawTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1, 0);
-	writeInstruction(code, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(code, 3, OpCode.RET, 0, 0, 0, 0);
-	writeInstruction(code, 4, OpCode.RFE, 0, 0, 0, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STU32, 1, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAD(code, 4, Bc.RFE, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }, { firstWord: 4, wordCount: 1 }],
 		constants: [integerConstant(IO_GX_GPU_GP0), integerConstant(0x1f000000)], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
@@ -81,11 +80,11 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 
 test('runtime restore keeps a GP0 DMA ownership stall distinct from FIFO completion', () => {
 	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.LOADK, 1, 0, 1, 0);
-	writeInstruction(code, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(code, 3, OpCode.RET, 0, 0, 0, 0);
-	writeInstruction(code, 4, OpCode.RFE, 0, 0, 0, 0);
+	writeAD(code, 0, Bc.LOADK, 0, 0);
+	writeAD(code, 1, Bc.LOADK, 1, 1);
+	writeABC(code, 2, Bc.STU32, 1, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAD(code, 4, Bc.RFE, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }, { firstWord: 4, wordCount: 1 }],
 		constants: [integerConstant(IO_GX_GPU_GP0), integerConstant(0xe1000000)], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),

@@ -2,27 +2,28 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
+import { compiledEntryAt } from '../helpers/cpu_execution';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { geometryVectors } from '../conformance/geometry/vectors';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function createRuntime(mode: CpuExecutionBackend): Runtime {
-	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.MOV, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.JMP, 0, 63, 62, 255);
-	writeInstruction(code, 2, OpCode.HALT, 0, 0, 0, 0);
+	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.MOV, 0, 0);
+	writeAJ(code, 1, Bc.JMP, 0, -2);
+	writeAD(code, 2, Bc.HALT, 0, 0);
+	writeAJ(code, 3, Bc.JMP, 0, -2);
 	const system = linkRawTestSystemBlua32({
 		text: code,
-		functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 1 }],
+		functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 2 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 1,
@@ -43,8 +44,7 @@ function createRuntime(mode: CpuExecutionBackend): Runtime {
 	const frame = runtime.machine.cpu.activeThread.frameAtDepth(0);
 	const entry = system.image.functions[0].codeAddress;
 	if (mode === CpuExecutionBackend.JavaScript) {
-		const word = (entry & (MAPPED_PAGE_BYTE_SIZE - 1)) >>> 2;
-		assert.ok(frame.decodedPage?.compiledBlocks?.entries[word], 'generated entry is installed before the boundary');
+		assert.ok(compiledEntryAt(frame, entry), 'generated entry is installed before the boundary');
 	}
 	frame.pc = entry;
 	return runtime;

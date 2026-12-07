@@ -1,68 +1,64 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/jit/limits.h"
-#include "machine/cpu/execution_image.h"
-#include "machine/cpu/jit/source.h"
 #include "machine/cpu/jit/source_policy.h"
+
+#include <bitset>
 
 namespace bmsx {
 
-void CPU::discoverNativeSource(Blua32ExecutionImage& image, NativeCompilationSource& source, std::vector<u32>* outgoing,
-	NativeWarmupPages* requested) {
-	auto& page = source.page;
-	const auto& binding = page.mapping;
-	const u32 pagePc = source.pagePc;
-	auto& roots = source.roots;
-	auto& available = source.available;
-	for (; source.discoveredCount < source.pendingCount; ++source.discoveredCount) {
-		const u32 cursor = source.pending[source.discoveredCount];
-		const u32 pc = pagePc + cursor * INSTRUCTION_BYTES;
-		// Existing entry points retain their region; an edge to one becomes an
-		// ordinary external link. Interior entries compile a separate suffix.
-		if (page.nativeBlocks && page.nativeBlocks->entry(cursor)) continue;
-		if (!requested && !roots[cursor] && (source.leaders[cursor] || binding.writeWatch.groups)) {
-			if (page.refreshState[cursor] & DECODED_REFRESH_DECODE) continue;
-			const u32 visits = page.nativeVisits[cursor];
-			if (source.verifiedRom ? visits == 0u : visits + 1u < NATIVE_BLOCK_COMPILATION_THRESHOLD) continue;
+// Explicit system warmup only. Follow verified in-function edges from the
+// requested entry; ordinary runtime compilation records actual execution.
+NativeCodeSource CPU::discoverNativeSource(Blua32ExecutionImage& image, PreparedCode& code,
+	NativeSourceWorkspace& workspace, u32 limit) {
+	std::array<u16, NATIVE_REGION_MAX_INSTRUCTIONS> rowOf{}, pending;
+	std::bitset<NATIVE_REGION_MAX_INSTRUCTIONS> leaders;
+	u32 count = 0;
+	const auto enqueue = [&](u32 pc, bool leader) {
+		const u32 index = code.index(pc);
+		if (index >= limit) return;
+		if (leader) leaders.set(index);
+		if (rowOf[index] == 0) {
+			rowOf[index] = UINT16_MAX;
+			pending[count++] = static_cast<u16>(index);
 		}
-		if ((page.refreshState[cursor] & DECODED_REFRESH_DECODE) != 0u) {
-			if (!decodeBackedInstruction(image, page, cursor, pc, source.busSignals, requested)) continue;
-		} else if (requested && cursor == DECODED_PAGE_WORDS - 1u && page.words[cursor].width == 2u
-			&& !requested->include(pagePc + MAPPED_PAGE_BYTE_SIZE)) {
-			// A previously decoded WIDE still depends on its physical body.
-			continue;
-		}
-		const auto& instruction = page.words[cursor];
-		if ((page.refreshState[cursor] & DECODED_REFRESH_DECODE) != 0u
-			|| instruction.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)) continue;
-		const u32 finalWordPc = pc + (static_cast<u32>(instruction.width) - 1u) * INSTRUCTION_BYTES;
-		if (finalWordPc > source.lastPc) continue;
-		available.set(cursor);
-		const auto op = static_cast<OpCode>(instruction.op);
-		const u32 successor = cursor + instruction.width;
-		const u32 successorPc = pc + static_cast<u32>(instruction.width) * INSTRUCTION_BYTES;
-		if (nativeBlockCanSkip(instruction.op)) {
-			if ((source.verifiedRom || binding.readBytes) && successor < DECODED_PAGE_WORDS && successorPc <= source.lastPc) {
-				if ((page.refreshState[successor] & DECODED_REFRESH_DECODE) != 0u && successor < DECODED_PAGE_WORDS - 1u
-					&& !decodeBackedInstruction(image, page, successor, successorPc, source.busSignals)) continue;
-				if ((page.refreshState[successor] & DECODED_REFRESH_DECODE) == 0u
-					&& successor + page.words[successor].width <= DECODED_PAGE_WORDS) {
-					source.enqueue(successorPc + static_cast<u32>(page.words[successor].width) * INSTRUCTION_BYTES, true, outgoing);
-					const auto& skipped = page.words[successor];
-					if (op != OpCode::ITERN && nativeComparisonPairsJump(skipped)) {
-						// This edge executes the fused JMP, not a separate entry.
-						// An independent predecessor can still enqueue the JMP itself.
-						source.enqueue(skipped.bx(), true, outgoing);
-						continue;
-					}
-				}
-			}
-			source.enqueue(successorPc, true, outgoing);
-		} else if (opcodeHasBranchTarget(op)) {
-			source.enqueue(instruction.bx(), true, outgoing);
-			if (op != OpCode::JMP) source.enqueue(successorPc, true, outgoing);
-		} else if (!nativeBlockEndsBlock(instruction.op, instruction.b)) source.enqueue(successorPc, false, outgoing);
-		else if (nativeBlockHasTerminalContinuation(instruction.op, instruction.b)) source.enqueue(successorPc, true, outgoing);
+	};
+	const auto prepare = [&](u32 index) {
+		if (instructionOp(code.words[index]) == dispatchByte(DispatchOp::Refresh)) refreshWord(image, code, index, false);
+		return instructionOp(code.words[index]) != dispatchByte(DispatchOp::Observe);
+	};
+	enqueue(code.firstPc, true);
+	for (u32 at = 0; at != count; ++at) {
+		const u32 index = pending[at], pc = code.firstPc + index * INSTRUCTION_BYTES;
+		if (!prepare(index)) continue;
+		const auto row = NativeSourceInstruction::decode(m_memory, image, code, index);
+		workspace.capture(row);
+		rowOf[index] = static_cast<u16>(workspace.rows.size());
+		const u32 next = pc + INSTRUCTION_BYTES;
+		if (nativeBlockCanSkip(row.op)) {
+			enqueue(next, true);
+			enqueue(next + INSTRUCTION_BYTES, true);
+		} else if (opcodeHasBranchTarget(static_cast<OpCode>(row.op))) {
+			enqueue(row.operand, true);
+			if (row.op != u8(OpCode::JMP)) enqueue(next, true);
+		} else if (!nativeBlockEndsBlock(row.op, row.b)) enqueue(next, false);
+		else if (nativeBlockHasTerminalContinuation(row.op, row.b)) enqueue(next, true);
 	}
+	NativeCodeSource source{&code, {}};
+	for (u32 first = 0; first < limit;) {
+		if (!rowOf[first] || rowOf[first] == UINT16_MAX) { ++first; continue; }
+		const size_t start = workspace.instructions.size();
+		const NativeSourceInstruction* last;
+		do {
+			last = &workspace.rows[rowOf[first] - 1];
+			workspace.instructions.push_back({last, code.firstPc + first * INSTRUCTION_BYTES});
+			source.footprint.words.push_back(first++);
+		} while (first < limit && rowOf[first] && rowOf[first] != UINT16_MAX && !leaders[first]
+			&& workspace.instructions.size() - start < NATIVE_BLOCK_MAX_INSTRUCTIONS && !nativeBlockEndsBlock(last->op, last->b));
+		const NativeSourceInstruction* skipped = nullptr;
+		if (nativeBlockCanSkip(last->op) && first < limit && rowOf[first] && rowOf[first] != UINT16_MAX)
+			skipped = &workspace.rows[rowOf[first] - 1];
+		workspace.sources.push_back({std::span(workspace.instructions).subspan(start), skipped});
+	}
+	return source;
 }
 
 } // namespace bmsx

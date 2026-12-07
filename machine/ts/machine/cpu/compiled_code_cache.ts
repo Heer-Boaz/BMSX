@@ -1,6 +1,6 @@
 import { nextSetBit } from '../../common/bitset';
 import type { CompiledBlock, CompiledBlockExitSite } from './compiled_block';
-import { DECODED_REFRESH_DECODE, DECODED_PAGE_WORDS, DecodedDispatchOp, type DecodedInstructionPage } from './execution_image';
+import { DispatchOp, type PreparedCode } from './execution_image';
 import type { CompiledRegion } from './compiled_region';
 
 // Measured in generated JavaScript source units, not executable bytes.
@@ -23,15 +23,31 @@ export function linkCompiledBlock(source: CompiledBlockExitSite, target: Compile
 	target.incoming = source;
 }
 
-export class CompiledBlockPage {
-	public readonly entries = new Array<CompiledBlock | null>(DECODED_PAGE_WORDS).fill(null);
-	public readonly visits = new Uint8Array(DECODED_PAGE_WORDS);
-	public readonly occupied = new Uint32Array(DECODED_PAGE_WORDS >>> 5);
-	// Immutable entrances whose generated body alone exceeds the cache.
+/** Native entries of one prepared function, indexed by instruction. */
+export class CompiledBlockCode {
+	public readonly entries: (CompiledBlock | null)[];
+	public readonly visits: Uint8Array;
+	public readonly occupied: Uint32Array;
+	// Entrances whose generated body alone exceeds the cache.
 	public oversized: Set<number> | null = null;
 	public entryCount = 0;
-	// Each translation is charged only on the page of its first entry.
+	// Each translation is charged only on the function of its first entry.
 	public sourceUnits = 0;
+
+	public constructor(length: number) {
+		this.entries = new Array<CompiledBlock | null>(length).fill(null);
+		this.visits = new Uint8Array(length);
+		this.occupied = new Uint32Array((length + 31) >>> 5);
+	}
+}
+
+export function compiledBlocksOf(code: PreparedCode): CompiledBlockCode {
+	return code.compiledBlocks ??= new CompiledBlockCode(code.words.length);
+}
+
+/** Patch a prepared word's dispatch op, keeping its operand fields (lj_trace.c setbc_op). */
+export function setDispatchOp(code: PreparedCode, word: number, op: number): void {
+	code.words[word] = ((code.words[word] & ~0xff) | op) >>> 0;
 }
 
 /** Owns executable-cache accounting, including replaced execution images. */
@@ -47,7 +63,7 @@ export class CompiledCodeCache {
 		// A later demand may enter the middle of an old linear span. Replace
 		// its owner before publishing the new real entry, including ROM spans.
 		for (const block of region.entries) {
-			const cache = block.page.compiledBlocks ??= new CompiledBlockPage(), end = Math.min(DECODED_PAGE_WORDS, block.firstWord + block.sourceWords);
+			const cache = compiledBlocksOf(block.code), end = Math.min(block.code.words.length, block.firstWord + block.sourceWords);
 			for (let word = nextSetBit(cache.occupied, 0, end); word < end; word = nextSetBit(cache.occupied, word + 1, end)) {
 				const previous = cache.entries[word]!;
 				if (word + previous.sourceWords > block.firstWord) this.retireRegion(previous.region);
@@ -62,13 +78,13 @@ export class CompiledCodeCache {
 			}
 		}
 		for (const block of region.entries) {
-			const page = block.page, cache = page.compiledBlocks!;
+			const code = block.code, cache = code.compiledBlocks!;
 			cache.entries[block.firstWord] = block;
 			cache.occupied[block.firstWord >>> 5] |= 1 << (block.firstWord & 31);
 			++cache.entryCount;
-			page.dispatchOps[block.firstWord] = DecodedDispatchOp.Compiled;
+			setDispatchOp(code, block.firstWord, DispatchOp.Compiled);
 		}
-		region.entries[0].page.compiledBlocks!.sourceUnits += region.sourceUnits;
+		region.entries[0].code.compiledBlocks!.sourceUnits += region.sourceUnits;
 		this.sourceUnits += region.sourceUnits;
 		this.regions.add(region);
 		return true;
@@ -77,26 +93,26 @@ export class CompiledCodeCache {
 	private retireRegion(region: CompiledRegion): void {
 		for (const exit of region.exits) unlinkCompiledExit(exit);
 		for (const block of region.entries) {
-			const page = block.page, cache = page.compiledBlocks!;
+			const code = block.code, cache = code.compiledBlocks!;
 			while (block.incoming !== null) unlinkCompiledExit(block.incoming);
-			// Re-select from the source: a ROM interior is not a new warm-up site.
-			page.dispatchOps[block.firstWord] = page.ops[block.firstWord];
-			page.refreshState[block.firstWord] |= DECODED_REFRESH_DECODE;
+			// Prepare the word again: its dispatch returns to its own selection.
+			setDispatchOp(code, block.firstWord, DispatchOp.Refresh);
 			cache.entries[block.firstWord] = null;
 			cache.visits[block.firstWord] = 0;
-			if (page.continuationVisits) page.continuationVisits[block.firstWord] = 0;
+			if (code.continuationVisits) code.continuationVisits[block.firstWord] = 0;
 			cache.occupied[block.firstWord >>> 5] &= ~(1 << (block.firstWord & 31));
 			--cache.entryCount;
 		}
-		region.entries[0].page.compiledBlocks!.sourceUnits -= region.sourceUnits;
+		region.entries[0].code.compiledBlocks!.sourceUnits -= region.sourceUnits;
 		this.sourceUnits -= region.sourceUnits;
 		this.regions.delete(region);
 	}
 
-	public retirePage(page: DecodedInstructionPage, firstWord = 0, endWord = DECODED_PAGE_WORDS + 1): void {
-		const cache = page.compiledBlocks;
+	/** Retire every region whose source covers words [firstWord, endWord) of the function. */
+	public retireCode(code: PreparedCode, firstWord = 0, endWord = code.words.length): void {
+		const cache = code.compiledBlocks;
 		if (cache === null || cache.entryCount === 0) return;
-		const endEntry = Math.min(DECODED_PAGE_WORDS, endWord);
+		const endEntry = Math.min(cache.entries.length, endWord);
 		for (let word = nextSetBit(cache.occupied, 0, endEntry); word < endEntry;
 			word = nextSetBit(cache.occupied, word + 1, endEntry)) {
 			const block = cache.entries[word]!;

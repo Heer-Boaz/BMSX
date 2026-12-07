@@ -25,6 +25,7 @@ import { HistoryMode } from '../../../machine/ts/machine/runtime/history/history
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 
+import { preparedCodes } from '../../helpers/cpu_execution';
 function require(condition: boolean, message: string): asserts condition {
 	if (!condition) throw new Error(message);
 }
@@ -227,7 +228,7 @@ export async function runBrowserRewindConformance(canvas: HTMLCanvasElement) {
 	for (let count = 0; count < 4000 && history.latestCycles < previewEnd; count += 1) await frame();
 	const image = runtime.machine.cpu.activeThread.currentFrame!.executionImage;
 	let generatedBlocks = 0;
-	for (const page of image.decodedPages.values()) if (page.compiledBlocks !== null) {
+	for (const page of preparedCodes(image)) if (page.compiledBlocks !== null) {
 		for (const block of page.compiledBlocks.entries) if (block !== null) ++generatedBlocks;
 	}
 	require(generatedBlocks === 0, 'the unconfigured browser Runtime interprets the running game');

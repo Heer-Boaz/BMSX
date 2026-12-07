@@ -3,6 +3,32 @@ import { AllocationRecovery, CPU, PendingAllocationKind, RunResult, type CpuRunt
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
 import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
+import type { CallFrame } from '../../machine/ts/machine/cpu/call_state';
+import type { CompiledBlock } from '../../machine/ts/machine/cpu/compiled_block';
+import type { Blua32ExecutionImage, PreparedCode } from '../../machine/ts/machine/cpu/execution_image';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+
+/** The compiled entry installed at pc in the frame's prepared function code. */
+export function compiledEntryAt(frame: CallFrame, pc: number): CompiledBlock | null {
+	const code = frame.code!;
+	return code.compiledBlocks?.entries[(pc - code.firstPc) / INSTRUCTION_BYTES] ?? null;
+}
+
+/** The compiled entry at pc in whichever prepared function of the image contains it. */
+export function compiledEntryInImage(image: Blua32ExecutionImage, pc: number): CompiledBlock | null {
+	for (const code of preparedCodes(image)) {
+		if (pc >= code.firstPc && pc < code.endPc) return code.compiledBlocks?.entries[(pc - code.firstPc) / INSTRUCTION_BYTES] ?? null;
+	}
+	return null;
+}
+
+/** Every function code an image has prepared so far, ROM and RAM. */
+export function preparedCodes(image: Blua32ExecutionImage): PreparedCode[] {
+	const codes: PreparedCode[] = [];
+	for (const code of image.romFunctions.prepared) if (code !== null) codes.push(code);
+	for (const versions of image.ramCode.values()) codes.push(...versions);
+	return codes;
+}
 
 /** Test observation, not a canonicalization of CPU registers or checkpoints. */
 export function publishedValue(value: Value): Value {

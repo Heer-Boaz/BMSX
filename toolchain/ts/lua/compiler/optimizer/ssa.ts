@@ -1,9 +1,7 @@
-import { ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
 // start repeated-sequence-acceptable -- SSA optimizer keeps instruction rewrites inline for compile-time throughput and readable opcode cases.
 // start normalized-body-acceptable -- SSA value rewrites intentionally mirror non-SSA rewrites without sharing mutable pass internals.
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
-import { MAX_EXT_CONST } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, type Block } from '../control_flow';
 import type { Instruction, InstructionSet, OptimizationContext } from './index';
 import { computeMaxRegister } from './instructions';
@@ -763,14 +761,7 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 		case OpCode.MTC0:
 			appendSsaUse(state, 'a', instruction.a, null, false);
 			break;
-		case OpCode.LOAD_MEM:
-			appendSsaUse(state, 'b', instruction.b, null, false);
-			break;
 		case OpCode.LOAD_MEM_D:
-			appendSsaUse(state, 'b', instruction.b, null, false);
-			break;
-		case OpCode.STORE_MEM:
-			appendSsaUse(state, 'a', instruction.a, null, false);
 			appendSsaUse(state, 'b', instruction.b, null, false);
 			break;
 		case OpCode.STORE_MEM_D:
@@ -931,7 +922,7 @@ const computeValueNumbers = (
 								}
 								next = getMapVN(exprVN, `${instruction.op}|${leftKey}|${rightKey}`);
 							}
-						} else if (instruction.op !== OpCode.WIDE) {
+						} else {
 							next = getUniqueVN(valueId);
 						}
 						break;
@@ -1076,8 +1067,6 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 		case OpCode.MOV:
 
 		case OpCode.KBOOL:
-		case OpCode.K0:
-		case OpCode.K1:
 		case OpCode.KSMI:
 		case OpCode.LOADK:
 			return instruction.symbolicReloc === undefined;
@@ -1228,11 +1217,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 					pinnedTargets.add(i + 2);
 				}
 				break;
-			case OpCode.WIDE:
-				if (hasNext) {
-					pinnedTargets.add(nextIndex);
-				}
-				break;
 			default:
 				break;
 		}
@@ -1373,9 +1357,6 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			for (let i = block.start; i < block.end; i += 1) {
 				const instruction = instructions[i];
 				if (!isHoistableInstruction(instruction)) {
-					continue;
-				}
-				if (instruction.op === OpCode.WIDE || (i > 0 && instructions[i - 1].op === OpCode.WIDE)) {
 					continue;
 				}
 				if (pinnedTargets.has(i)) {
@@ -1896,7 +1877,6 @@ export const applyGlobalOptimizations = (
 				constVal
 				&& slot.allowRk
 				&& constVal.kind !== ConstValueKind.String
-				&& constVal.constIndex <= MAX_EXT_CONST
 				&& slot.rkMaskBit !== null
 			) {
 				if (slot.field === 'b') {

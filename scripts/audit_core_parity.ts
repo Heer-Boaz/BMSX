@@ -60,8 +60,10 @@ type StrictBlua32IsaParityEntry = {
 	ts_memory_access: string;
 	cpp_memory_access: string;
 	ts_opcode: string;
+	ts_bytecode: string;
 	ts_metadata: string;
 	cpp_opcode_list: string;
+	cpp_bytecode_list: string;
 	cpp_opcode_tables: string;
 	cpp_metadata: string;
 	numeric_tables: string[];
@@ -1123,9 +1125,9 @@ function tsEnumItems(file: string, symbol: string): string[] | null {
 		.map((item) => item.split('=')[0].trim());
 }
 
-function cppOpcodeListItems(file: string): string[] {
+function cppOpcodeListItems(file: string, macro: 'OP' | 'BC'): string[] {
 	const text = fs.readFileSync(path.join(repoRoot, file), 'utf8');
-	return [...text.matchAll(/^\s*OP\(([A-Z][A-Z0-9_]*)\)\s*$/gm)].map((match) => match[1]);
+	return [...text.matchAll(new RegExp(`^\\s*${macro}\\(([A-Z][A-Z0-9_]*)\\)\\s*$`, 'gm'))].map((match) => match[1]);
 }
 
 function numericTableItems(file: string, symbol: string, openChar: '[' | '{'): string[] | null {
@@ -1248,7 +1250,13 @@ function auditStrictBlua32IsaParity(manifest: Manifest): string[] {
 		if (tsOpcodes === null) {
 			errors.push(`${entry.ts_opcode}: OpCode enum missing (${entry.reason})`);
 		} else {
-			errors.push(...compareOrderedItems('BLua32 OpCode', tsOpcodes, cppOpcodeListItems(entry.cpp_opcode_list)));
+			errors.push(...compareOrderedItems('BLua32 OpCode', tsOpcodes, cppOpcodeListItems(entry.cpp_opcode_list, 'OP')));
+		}
+		const tsBytecodes = tsEnumItems(entry.ts_bytecode, 'Bc');
+		if (tsBytecodes === null) {
+			errors.push(`${entry.ts_bytecode}: Bc enum missing (${entry.reason})`);
+		} else {
+			errors.push(...compareOrderedItems('BLua32 Bc', tsBytecodes, cppOpcodeListItems(entry.cpp_bytecode_list, 'BC')));
 		}
 		for (const table of entry.numeric_tables) {
 			const tsItems = numericTableItems(entry.ts_opcode, table, '[');
@@ -1263,7 +1271,10 @@ function auditStrictBlua32IsaParity(manifest: Manifest): string[] {
 		}
 		for (const table of entry.string_tables) {
 			const tsItems = tsStringArrayLiteralItems(entry.ts_metadata, table);
-			const cppItems = cppStringArrayLiteralItems(entry.cpp_metadata, table);
+			// These two C++ tables stringify their instruction-list macros.
+			const cppItems = table === 'OPCODE_NAMES' ? cppOpcodeListItems(entry.cpp_opcode_list, 'OP')
+				: table === 'BC_NAMES' ? cppOpcodeListItems(entry.cpp_bytecode_list, 'BC')
+				: cppStringArrayLiteralItems(entry.cpp_metadata, table);
 			if (tsItems === null) {
 				errors.push(`${entry.ts_metadata}: string table ${table} missing (${entry.reason})`);
 			} else if (cppItems === null) {

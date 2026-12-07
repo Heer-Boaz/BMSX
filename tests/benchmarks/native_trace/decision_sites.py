@@ -64,7 +64,7 @@ def bmsx_sites(directory, manifest, binutils):
     elf = Path(main["path"])
     emitter_sources = elf.parent / "native-decision-sources"
     bytecode = {
-        pc: row for fn in manifest["functions"] for row in fn["instructions"] for pc in (row["pc"], row["bodyPc"])
+        row["pc"]: row for fn in manifest["functions"] for row in fn["instructions"]
     }
     entries, alloc, sites = set(), [], []
     body = {}

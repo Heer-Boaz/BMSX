@@ -19,9 +19,9 @@ export function planLoopImports(plans: readonly CompiledBlockSource[], successor
 	let maxHomes = 0, claimed = -1;
 	let crossEntries: Set<number> | undefined;
 	for (let last = 0; last < plans.length; ++last) {
-		const {page, pc} = plans[last], word = lastWords[last], branch = page.ops[word];
+		const {decoded, pc} = plans[last], word = lastWords[last], branch = decoded.ops[word];
 		if (branch !== OpCode.FORLOOP && branch !== OpCode.JMP && branch !== OpCode.JMPIF && branch !== OpCode.JMPIFNOT) continue;
-		const target = page.bx[word];
+		const target = decoded.bx[word];
 		if (target > pc) continue;
 		for (const first of successors[last]) {
 			if (plans[first].pc !== target || first <= claimed || first > last) continue;
@@ -43,13 +43,13 @@ export function planLoopImports(plans: readonly CompiledBlockSource[], successor
 			const stable = new Set<number>(), homes = new Map<number, number>(), captures = new Map<number, number>();
 			let count = 0, rows = 0;
 			for (let i = first; linear && i <= last; ++i) {
-				const plan = plans[i], p = plan.page;
-				for (let w = plan.firstWord; w < plan.endWord; w += p.widths[w]) {
+				const plan = plans[i], p = plan.decoded;
+				for (let w = plan.firstWord; w < plan.endWord; ++w) {
 					const op = p.ops[w], a = p.a[w], b = p.b[w];
 					if (++rows > COMPILED_BLOCK_MAX_INSTRUCTIONS || !(compiledArithmeticSupports(op)
 						|| op === OpCode.GETUP || op === OpCode.GETFIELD || op === OpCode.GETI || op === OpCode.GETT
 						|| op === OpCode.MOV || op === OpCode.LOADK || op === OpCode.LOADNIL || op === OpCode.KBOOL
-						|| op === OpCode.K0 || op === OpCode.K1 || op === OpCode.KSMI || op === OpCode.NOT || op === OpCode.LEN
+						|| op === OpCode.KSMI || op === OpCode.NOT || op === OpCode.LEN
 						|| (w === word && i === last && (op !== OpCode.JMP || a === 0)))) { linear = false; break; }
 					const input = !written.has(b) || stable.has(b);
 					const writes = fixedRegisterWrites(op, b);

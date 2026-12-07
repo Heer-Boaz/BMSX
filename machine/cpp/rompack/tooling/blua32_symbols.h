@@ -82,7 +82,7 @@ using Blua32RegisterList = std::shared_ptr<const std::vector<i32>>;
 struct Blua32ResumePoint {
 	i32 wordOffset = 0;
 	Blua32SourceRange range;
-	OpCode op = OpCode::WIDE;
+	OpCode op = OpCode::MOV;
 	Blua32RegisterList liveRegisters;
 	Blua32RegisterList uses;
 	Blua32RegisterList defs;

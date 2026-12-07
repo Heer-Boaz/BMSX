@@ -1,5 +1,5 @@
 #include "machine/cpu/jit/ir/region.h"
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/jit/native_instruction.h"
 
 namespace bmsx {
 
@@ -29,7 +29,7 @@ void NativeIrRegion::foldStringRange(size_t first, const NativeBlockSource& sour
 		if (const auto* copy = std::get_if<NativeMove>(&op); copy && !copy->capture && copy->conversion == ValueMoveKind::Copy) {
 			dst = copy->result; from = copy->source;
 		} else if (const auto* k = std::get_if<NativeLiteral>(&op); k && source.instructions[r].decoded->op == u8(OpCode::LOADK)) {
-			dst = k->result; from = -1 - int(source.instructions[r].decoded->bx());
+			dst = k->result; from = -1 - int(source.instructions[r].decoded->operand);
 		} else return; // A guard, call or effect can observe the real String.
 		if (!discarded(dst)) return;
 		if (left == dst) left = from;

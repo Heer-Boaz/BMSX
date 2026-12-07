@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/compiler.h"
 #include "machine/cpu/jit/runtime/execution.h"
 #include "machine/cpu/jit/sljit/gate.h"

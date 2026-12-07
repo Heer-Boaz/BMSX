@@ -210,7 +210,7 @@ return state.read()
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bNEWT\b/);
 	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
-	assert.equal(image.link.constRelocs.some(
+	assert.equal(image.sections.text.protos.flatMap(proto => proto.constants).some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'state'
 			&& reloc.exportPathKey === 'read',
@@ -231,7 +231,7 @@ return { read = read }
 	const compiled = compileWithConstModule('local state<const> = require("state")\nlocal read<const> = state.read\nreturn read()', 'state', moduleSource);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.equal(compiled.moduleProtoMap.has('state'), false);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.program.protos.flatMap(proto => proto.constants).some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'state'
 			&& reloc.exportPathKey === 'read',
@@ -296,7 +296,7 @@ return state.read_next()
 `;
 	const compiled = compileWithConstModule(entrySource, 'state', moduleSource);
 	const image = encodeCompiledProgramObject(compiled);
-	assert.equal(image.link.constRelocs.some(
+	assert.equal(image.sections.text.protos.flatMap(proto => proto.constants).some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'state'
 			&& reloc.exportPathKey === 'increment',
@@ -461,7 +461,7 @@ test('const-module function exports remain pack-time link targets', () => {
 		[constModule('state', moduleSource)],
 		{ entrySource: 'return require("state").read()', programDomain: 'system' },
 	);
-	assert.equal(compiled.constRelocs.some(
+	assert.equal(compiled.program.protos.flatMap(proto => proto.constants).some(
 		reloc => reloc.kind === 'export_proto'
 			&& reloc.path === 'state'
 			&& reloc.exportPathKey === 'read',

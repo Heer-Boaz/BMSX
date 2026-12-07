@@ -1,12 +1,7 @@
 // Shared call/return datapaths, inlined by the interpreter and the native
 // dispatcher without duplicating their semantic owner.
 
-inline void CPU::executeClosure(CallFrame& frame, int destination, u32 operand, int flags) {
-	const bool addressInRegister = (flags & CLOSURE_ADDRESS_REGISTER_FLAG) != 0;
-	if (static_cast<size_t>(destination) >= frame.registers.size()
-		|| (addressInRegister && operand >= frame.registers.size())) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-	const u32 functionAddress = addressInRegister
-		? wordOperand(frame.registers.get(operand)) : operand * BLUA32_FUNCTION_ALIGNMENT;
+inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
 	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress, m_executionBusSignals)) {
 		hardHalt();
 		return;

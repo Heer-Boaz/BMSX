@@ -23,7 +23,8 @@ import {
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CPU_STATUS_CART_ENTRY } from '../../machine/ts/spec/blua32/cop0';
-import { BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { valueTag, ValueTag, asClosure, asInteger, asStringId, valueBool, valueInteger, valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
@@ -36,7 +37,7 @@ import type { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
-import { linkTestSystemBlua32, type TestBlua32Image } from '../helpers/blua32';
+import { linkTestSystemBlua32, type TestBlua32Image, writeABC, writeAD, writeRamFunction } from '../helpers/blua32';
 import {
 	createTestRuntime,
 	createTestSystemImageRuntimeSourceState,
@@ -565,11 +566,7 @@ for (const optLevel of [3] as const) test(`guest boundary works in RAM code with
 bss function_record: word[64]
 bss function_code: word[64]
 passes = 0
-ram_body = function()
-	passes = passes + 1
-	if receipt ~= nil then receipt.reached = true end
-end
-request_boundary = function() receipt = { reached = false }; return receipt end
+request_boundary = function() receipt = { false }; return receipt end
 operation = function() return passes end
 return function()
 	ram_function = blua32.closure(&function_record)
@@ -583,15 +580,18 @@ end
 	const values: Value[] = []; cpu.readCompletionValues(values);
 	const driver = asClosure(values[0], cpu.gc);
 	const guest = new SuspendedGuestSession(runtime);
-	const source = cpu.captureClosureBinding((asClosure(guest.global('ram_body'), cpu.gc))).functionAddress;
-	const record = new Uint8Array(BLUA32_FUNCTION_RECORD_SIZE);
-	memory.readBytesInto(source, record, record.length);
-	const code = new Uint8Array(memory.readMappedU32LE(source + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET));
-	assert.ok(code.length <= 64 * 4, 'the test function fits the reserved executable storage');
-	memory.readBytesInto(memory.readMappedU32LE(source + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET), code, code.length);
-	memory.writeBytes(functionAddress, record);
-	memory.writeMappedU32LE(functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, codeAddress);
-	memory.writeBytes(codeAddress, code);
+	const passesSlot = image.image.globalNames.indexOf('passes'), receiptSlot = image.image.globalNames.indexOf('receipt');
+	assert.ok(passesSlot >= 0 && receiptSlot >= 0);
+	const code = new Uint8Array(8 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.GETGL, 0, passesSlot);
+	writeAD(code, 1, Bc.KSMI, 1, 1);
+	writeABC(code, 2, Bc.ADDVV, 0, 0, 1);
+	writeAD(code, 3, Bc.SETGL, 0, passesSlot);
+	writeAD(code, 4, Bc.GETGL, 0, receiptSlot);
+	writeAD(code, 5, Bc.KBOOL, 1, 1);
+	writeABC(code, 6, Bc.SETI, 0, 1, 1);
+	writeAD(code, 7, Bc.RET, 0, 1);
+	writeRamFunction(memory, functionAddress, codeAddress, code, { maxStack: 2 });
 	cpu.beginCompletionCall(driver);
 	for (let i = 0; i < 100 && cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1) !== functionAddress; i++) cpu.runUntilDepth(0, 1);
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), functionAddress);
@@ -602,8 +602,8 @@ end
 		admission: 'quiescent', honorUserStops: false,
 		isCurrent: () => true,
 		boundary: () => ({ request: { domain: -1, closure: asClosure(guest.global('request_boundary'), cpu.gc), args: () => [] },
-			condition: values => { const receipt = valuePayload(values[0]), key = cpu.stringPool.find('reached')!;
-				return () => valueTag(cpu.gc.tables.getStringKey(receipt, key)) === ValueTag.True; } }),
+			condition: values => { const receipt = valuePayload(values[0]);
+				return () => valueTag(cpu.gc.tables.getInteger(receipt, 1)) === ValueTag.True; } }),
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation'), cpu.gc), args: () => [] }),
 	}, () => {}, ready => { completed = ready; cpu.readCompletionValues(values); }, assert.fail);
 	for (let phase = 0; phase < 3; phase++) {

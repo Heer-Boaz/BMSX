@@ -2,9 +2,8 @@ import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { publishedValue, allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { FrameField } from '../../machine/ts/machine/cpu/call_state';
-import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -23,14 +22,14 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { ValueTag, valueTag, isNil, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function machine() {
-	const text = new Uint8Array(4);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	return createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 8 }] })).cpu;
+	const text = new Uint8Array(8);
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
+	return createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] })).cpu;
 }
 
 test('incremental marking preserves changed table edges, metatables and final register roots', () => {
@@ -74,15 +73,15 @@ test('incremental marking preserves changed table edges, metatables and final re
 
 test('the second mark traces newly inserted edges and does not retain weak values', () => {
 	const code = new Uint8Array(5 * 4);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.CLOSURE, 2, 0, 0);
-	writeInstruction(code, 2, OpCode.JMP, 5, 0, 0); // close captured R4
-	writeInstruction(code, 3, OpCode.HALT, 0, 0, 0);
-	writeInstruction(code, 4, OpCode.RET, 0, 1, 0);
+	writeAD(code, 0, Bc.CLOSURE, 2, 0);
+	writeAJ(code, 1, Bc.JMP, 5, 0); // close captured R4
+	writeAD(code, 2, Bc.HALT, 0, 0);
+	writeAJ(code, 3, Bc.JMP, 0, -2);
+	writeAD(code, 4, Bc.RET, 0, 1);
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text: code, functions: [
 		{ firstWord: 0, wordCount: 4, maxStack: 8 },
 		{ firstWord: 4, wordCount: 1, upvalueDescs: [{ inStack: true, index: 4, immutable: false }] },
-	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] }));
+	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }));
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	const gc = cpu.gc;
 	const frame = cpu.rootThread.currentFrame!, tables = gc.tables;
@@ -161,15 +160,14 @@ test('the second mark traces newly inserted edges and does not retain weak value
 });
 
 test('completion Values form a resumable root range after the real returning frame is gone', () => {
-	const text = new Uint8Array(20);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.RET, 0, 2, 0);
-	writeInstruction(text, 3, OpCode.VARARG, 0, 0, 0);
-	writeInstruction(text, 4, OpCode.RET, 0, 0, 0);
+	const text = new Uint8Array(16);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeAD(text, 1, Bc.RET, 0, 2);
+	writeAD(text, 2, Bc.VARARG, 0, 0);
+	writeAD(text, 3, Bc.RET, 0, 0);
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text,
-		functions: [{ firstWord: 0, wordCount: 3 }, { firstWord: 3, wordCount: 2, isVararg: true }],
-		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
+		functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 2, isVararg: true }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
 	}));
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	const results: Value[] = [];
@@ -202,11 +200,12 @@ test('completion Values form a resumable root range after the real returning fra
 });
 
 test('initial root marking resumes a large global bank from a RAM snapshot', () => {
-	const text = new Uint8Array(4);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
+	const text = new Uint8Array(8);
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
 	const globalNames = Array.from({ length: 2200 }, (_, slot) => `root-${slot}`);
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text, globalNames,
-		functions: [{ firstWord: 0, wordCount: 1, maxStack: 8 }] }));
+		functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] }));
 	const gc = cpu.gc;
 	const first = cpu.stringPool.intern(globalNames[0]), last = cpu.stringPool.intern(globalNames[globalNames.length - 1]);
 	const weakRoot = cpu.stringPool.intern(globalNames[1]), finalRoot = cpu.stringPool.intern(globalNames[2]);
@@ -271,26 +270,26 @@ test('initial root marking resumes a large global bank from a RAM snapshot', () 
 test('major marking resumes large closure captures from a RAM snapshot', () => {
 	const captures = 9000;
 	const text = new Uint8Array(7 * 4);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 2, 0, 0);
-	writeInstruction(text, 2, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 3, OpCode.CLOSURE, 3, 0, 0);
-	writeInstruction(text, 4, OpCode.JMP, 1, 0, 0);
-	writeInstruction(text, 5, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
+	writeAD(text, 0, Bc.CLOSURE, 2, 0);
+	writeAD(text, 1, Bc.CLOSURE, 3, 0);
+	writeAJ(text, 2, Bc.JMP, 1, 0);
+	writeAD(text, 3, Bc.HALT, 0, 0);
+	writeAJ(text, 4, Bc.JMP, 0, -2);
+	writeAD(text, 5, Bc.RET, 0, 1);
+	writeAD(text, 6, Bc.RET, 0, 1);
 	const capture = { inStack: true, index: 0, immutable: false }, lastCapture = { inStack: true, index: 1, immutable: false };
 	const upvalueDescs = Array<typeof capture>(captures).fill(capture);
 	upvalueDescs[captures - 1] = lastCapture;
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text,
 		functions: [
-			{ firstWord: 0, wordCount: 6, maxStack: 8 },
-			{ firstWord: 6, wordCount: 1, upvalueDescs: [capture, lastCapture] },
+			{ firstWord: 0, wordCount: 5, maxStack: 8 },
+			{ firstWord: 5, wordCount: 1, upvalueDescs: [capture, lastCapture] },
 			{ firstWord: 6, wordCount: 1, upvalueDescs },
 		],
 		closureRelocations: [
-			{ wordIndex: 1, functionIndex: 1 },
-			{ wordIndex: 3, functionIndex: 2 },
+			{ wordIndex: 0, functionIndex: 1 },
+			{ wordIndex: 1, functionIndex: 2 },
 		],
 	}));
 	const frame = cpu.rootThread.currentFrame!, gc = cpu.gc;
@@ -367,28 +366,27 @@ return weak[1] == nil and weak[2] == read() and read()[1] == 73`, 3);
 });
 
 test('closing and returning a large capture set during collection preserves its live value on replay', () => {
-	const captures = 3000, text = new Uint8Array(11 * 4);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.CALL, 0, 2, 2);
-	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 4, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 5, OpCode.CLOSURE, 3, 0, 0);
-	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 7, OpCode.JMP, 1, 0, 0);
-	writeInstruction(text, 8, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 9, OpCode.RET, 3, 2, 0);
-	writeInstruction(text, 10, OpCode.HALT, 0, 0, 0);
+	const captures = 3000, text = new Uint8Array(10 * 4);
+	writeAD(text, 0, Bc.CLOSURE, 0, 0);
+	writeABC(text, 1, Bc.CALL, 0, 2, 2);
+	writeAD(text, 2, Bc.HALT, 0, 0);
+	writeAJ(text, 3, Bc.JMP, 0, -2);
+	writeAD(text, 4, Bc.CLOSURE, 3, 0);
+	writeAD(text, 5, Bc.HALT, 0, 0);
+	writeAJ(text, 6, Bc.JMP, 1, 0);
+	writeAD(text, 7, Bc.HALT, 0, 0);
+	writeAD(text, 8, Bc.RET, 3, 2);
+	writeAD(text, 9, Bc.RET, 0, 1);
 	const upvalueDescs = Array.from({ length: captures }, (_, i) => ({ inStack: true, index: (i + 1) % captures, immutable: false }));
 	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, functions: [
 			{ firstWord: 0, wordCount: 4, maxStack: 8 },
-			{ firstWord: 4, wordCount: 6, numParams: 1, maxStack: captures },
-			{ firstWord: 10, wordCount: 1, upvalueDescs },
+			{ firstWord: 4, wordCount: 5, numParams: 1, maxStack: captures },
+			{ firstWord: 9, wordCount: 1, upvalueDescs },
 		],
 		closureRelocations: [
-			{ wordIndex: 1, functionIndex: 1 },
-			{ wordIndex: 5, functionIndex: 2 },
+			{ wordIndex: 0, functionIndex: 1 },
+			{ wordIndex: 4, functionIndex: 2 },
 		],
 	}));
 	const frame = cpu.rootThread.currentFrame!, gc = cpu.gc, target = cpu.createTable(1, 0);
@@ -412,74 +410,6 @@ test('closing and returning a large capture set during collection preserves its 
 	finish();
 	memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
 	finish();
-});
-
-test('sweeping a suspended coroutine withdraws its borrowed view and rebinds only the needed prefix', () => {
-	const depth = 8, rootWords = 9, bodyWords = 4;
-	const text = new Uint8Array((rootWords + bodyWords * depth) * 4);
-	const emit = (word: number, op: OpCode, a = 0, b = 0, c = 0, ext = 0) => writeInstruction(text, word, op, a, b, c, ext);
-	emit(0, OpCode.GETGL, 0, 0, 0, 0x80); emit(1, OpCode.WIDE); emit(2, OpCode.CLOSURE, 1);
-	emit(3, OpCode.CALL, 0, 2, 2); emit(4, OpCode.GETGL, 2, 0, 1, 0x80); emit(5, OpCode.MOV, 3);
-	emit(6, OpCode.CALL, 2, 2, 3); emit(7, OpCode.HALT); emit(8, OpCode.RET, 0, 1);
-	const functions = [{ firstWord: 0, wordCount: rootWords, maxStack: 8 }];
-	const closureRelocations = [{ wordIndex: 2, functionIndex: 1 }];
-	const systemGlobalNames = ['create', 'resume', 'yield'];
-	for (let i = 0; i < depth; ++i) {
-		const start = rootWords + i * bodyWords;
-		functions.push({ firstWord: start, wordCount: bodyWords, maxStack: 2 });
-		if (i + 1 < depth) {
-			emit(start, OpCode.WIDE); emit(start + 1, OpCode.CLOSURE);
-			emit(start + 2, OpCode.CALL, 0, 1, 1);
-			closureRelocations.push({ wordIndex: start + 1, functionIndex: i + 2 });
-		} else {
-			emit(start, OpCode.GETGL, 0, 0, 2, 0x80); emit(start + 1, OpCode.KSMI, 1, 0, 37);
-			emit(start + 2, OpCode.CALL, 0, 2, 1);
-		}
-		emit(start + 3, OpCode.RET, 0, 1);
-	}
-	const rom = linkRawTestSystemBlua32({ text, functions, systemGlobalNames, closureRelocations });
-	const { cpu } = createTestSystemCpu(rom);
-	const primitives = [BuiltinFunctionId.CoroutineCreate, BuiltinFunctionId.CoroutineResume, BuiltinFunctionId.CoroutineYield];
-	for (let i = 0; i < primitives.length; ++i)
-		cpu.setSystemGlobalByKey(cpu.stringPool.intern(systemGlobalNames[i]), valueBuiltinFunction(primitives[i]));
-	const observation: { bank?: typeof cpu.rootThread; head?: typeof cpu.rootThread.firstFrame; maxDepth: number; rebound: boolean } = {
-		maxDepth: 0, rebound: false,
-	};
-	cpu.setExecutionHook(() => {
-		const thread = cpu.activeThread;
-		if (thread === cpu.rootThread) return false;
-		if (observation.bank === undefined) { observation.bank = thread; observation.head = thread.firstFrame; }
-		if (observation.rebound && thread.frameDepth === 1) {
-			assert.equal(thread, observation.bank);
-			assert.equal(thread.firstFrame, observation.head, 'the shallow selection reuses the head');
-			assert.equal(thread.firstFrame!.next, null, 'the old deep tail stays parked');
-		}
-		observation.maxDepth = Math.max(observation.maxDepth, thread.frameDepth);
-		return false;
-	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	const run = () => {
-		for (let i = 0; i < 16; ++i)
-			if (cpu.runUntilDepth(0, 1000) === RunResult.Halted && cpu.activeThread === cpu.rootThread) return;
-		assert.fail('the real coroutine must yield to its halted resumer');
-	};
-	run();
-	const registers = cpu.rootThread.currentFrame!.registers, address = valuePayload(registers.get(0));
-	assert.equal(observation.maxDepth, depth);
-	const bank = observation.bank!;
-	assert.equal(bank.address, address);
-	assert.deepEqual([registers.get(2), registers.get(3)].map(publishedValue), [valueBool(true), valueInteger(37)]);
-	registers.setNil(0);
-	do { cpu.gc.step(); } while (cpu.gc.active());
-	assert.equal(cpu.gc.threadRecordAddress(address), 0);
-	assert.deepEqual([bank.address, bank.firstFrame, bank.currentFrame, bank.stackRegisters.capacity()], [0, null, null, 0]);
-	observation.rebound = true; observation.maxDepth = 0;
-	cpu.clearHaltUntilIrq();
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.symbols.functionAddresses[0], rom.image.functions[0].codeAddress);
-	run();
-	assert.equal(observation.maxDepth, depth);
-	assert.deepEqual([registers.get(2), registers.get(3)].map(publishedValue), [valueBool(true), valueInteger(37)]);
-	cpu.reset();
-	assert.deepEqual([bank.address, bank.firstFrame], [0, null], 'reset also withdraws cached transfers before replacing images');
 });
 
 test('primitive hash displacement withdraws a suspended Table mark cursor', () => {
@@ -1025,16 +955,16 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 
 test('a collected coroutine releases its object and stack allocations', () => {
 	const text = new Uint8Array(6 * 4);
-	writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0, 0x80);
-	writeInstruction(text, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.CLOSURE, 1, 0, 0);
-	writeInstruction(text, 3, OpCode.CALL, 0, 2, 2);
-	writeInstruction(text, 4, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 5, OpCode.RET, 0, 1, 0);
+	writeAD(text, 0, Bc.GETSGL, 0, 0);
+	writeAD(text, 1, Bc.CLOSURE, 1, 0);
+	writeABC(text, 2, Bc.CALL, 0, 2, 2);
+	writeAD(text, 3, Bc.HALT, 0, 0);
+	writeAJ(text, 4, Bc.JMP, 0, -2);
+	writeAD(text, 5, Bc.RET, 0, 1);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({
 		text, systemGlobalNames: ['create'],
 		functions: [{ firstWord: 0, wordCount: 5, maxStack: 8 }, { firstWord: 5, wordCount: 1, maxStack: 2 }],
-		closureRelocations: [{ wordIndex: 2, functionIndex: 1 }],
+		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	}));
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('create'), valueBuiltinFunction(BuiltinFunctionId.CoroutineCreate));
 	cpu.runUntilDepth(0, 1000);

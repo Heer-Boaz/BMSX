@@ -1,39 +1,38 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { TableHeader } from '../../machine/ts/machine/cpu/table';
 import { valueTag, ValueTag, isNil, valueBool, valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
+import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
 	LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { captureCpuCheckpoint, restoreCpuCheckpoint, compiledEntryAt } from '../helpers/cpu_execution';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	test(`WIDE __newindex and __len use the ordinary activation and preserve result placement (${backend})`, () => {
-		for (const [op, nilStore] of [[OpCode.SETT, false], [OpCode.SETI, false], [OpCode.SETFIELD, false],
-			[OpCode.SETFIELD, true], [OpCode.LEN, false]] as const) {
+	test(`__newindex and __len use the ordinary activation and preserve result placement (${backend})`, () => {
+		for (const [op, bc, nilStore] of [[OpCode.SETT, Bc.SETT, false], [OpCode.SETI, Bc.SETI, false],
+			[OpCode.SETFIELD, Bc.SETFIELD, false], [OpCode.SETFIELD, Bc.SETFIELD, true], [OpCode.LEN, Bc.LEN, false]] as const) {
 			const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), length = op === OpCode.LEN;
-			writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, 1, OpCode.CLOSURE, 10, 0, 0);
-			writeInstruction(text, 2, OpCode.MOV, 6, 0, 0);
-			writeInstruction(text, 3, OpCode.WIDE, 0, 0, 0);
-			writeInstruction(text, 4, op, 6, length ? 6 : op === OpCode.SETFIELD ? 0 : 1, 2);
-			writeInstruction(text, 5, OpCode.K1, 8, 0, 0);
-			writeInstruction(text, 6, OpCode.JMP, 0, 63, 59, 255);
-			writeInstruction(text, 7, OpCode.RET, 0, 3, 0);
+			writeAD(text, 0, Bc.CLOSURE, 10, 0);
+			writeAD(text, 1, Bc.MOV, 6, 0);
+			if (length) writeAD(text, 2, Bc.LEN, 6, 6);
+			else writeABC(text, 2, bc, 6, op === OpCode.SETFIELD ? 0 : 1, 2);
+			writeAD(text, 3, Bc.KSMI, 8, 1);
+			writeAJ(text, 4, Bc.JMP, 0, -4);
+			writeAD(text, 5, Bc.RET, 0, 3);
 			const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [
-				{ firstWord: 0, wordCount: 7, maxStack: 16 },
-				{ firstWord: 7, wordCount: 1, numParams: length ? 2 : 3, maxStack: 8 },
-			], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
+				{ firstWord: 0, wordCount: 5, maxStack: 16 },
+				{ firstWord: 5, wordCount: 1, numParams: length ? 2 : 3, maxStack: 8 },
+			], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
 			const { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
-			const base = frame.pc, loop = base + 2 * INSTRUCTION_BYTES, opcodePc = base + 3 * INSTRUCTION_BYTES;
+			const base = frame.pc, loop = base + INSTRUCTION_BYTES, opcodePc = base + 2 * INSTRUCTION_BYTES;
 			const tables = cpu.gc.tables, source = cpu.createTable(2, 2), forwarded = cpu.createTable();
 			const outerMeta = cpu.createTable(0, 1), innerMeta = cpu.createTable(0, 1);
 			const selector = cpu.stringPool.intern(length ? '__len' : '__newindex');
@@ -47,7 +46,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE]);
 			cpu.runUntilDepth(0, (BASE_CYCLES[op] + 6) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
-				assert.ok(frame.decodedPage!.compiledBlocks!.entries[(loop & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+				assert.ok(compiledEntryAt(frame, loop));
 			assert.equal(tables.get(source, initialKey), length ? valueBool(false) : valueInteger(91));
 			if (!length) tables.set(source, initialKey, valueNil());
 			tables.setStringKey(outerMeta, selector, length ? frame.registers.get(10) : valueTable(forwarded));
@@ -80,7 +79,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				assert.equal(frame.registers.get(6), valueTable(source), 'LEN returned the first value without coercion');
 				assert.equal(frame.registers.getInteger(12), 87);
 				assert.equal(frame.top, 13);
-				assert.equal(frame.pc, base + 5 * INSTRUCTION_BYTES);
+				assert.equal(frame.pc, base + 3 * INSTRUCTION_BYTES);
 				if (!length) assert.ok(isNil(tables.get(source, originalKey)), 'hook did not fall through to raw assignment');
 				if (replay === 0) restoreCpuCheckpoint(cpu, pending);
 			}
@@ -97,12 +96,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			[BuiltinFunctionId.RawSet, 3, valueFloatBits(0xffc12345), LUA_FAULT_REASON_INDEX_NAN],
 			[BuiltinFunctionId.RawSet, 3, valueInteger(1), 0],
 		] as const) {
-			const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-			writeInstruction(text, 0, OpCode.CALL, 0, supplied + 1, 2);
-			writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-			writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
-			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 },
-				{ firstWord: 2, wordCount: 1 }], exceptionFunctionIndex: 1 });
+			const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+			writeABC(text, 0, Bc.CALL, 0, supplied + 1, 2);
+			writeAD(text, 1, Bc.HALT, 0, 0);
+			writeAJ(text, 2, Bc.JMP, 0, -2);
+			writeAD(text, 3, Bc.HALT, 0, 0);
+			writeAJ(text, 4, Bc.JMP, 0, -2);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 },
+				{ firstWord: 3, wordCount: 2 }], exceptionFunctionIndex: 1 });
 			const { cpu } = createTestSystemCpu(image, backend);
 			const frame = cpu.rootThread.currentFrame!, table = cpu.createTable();
 			cpu.gc.tables.setInteger(table, 1, valueInteger(87));
@@ -120,12 +121,13 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 	test(`non-table __index forwarding uses String's installed table and faults at other primitives (${backend})`, () => {
 		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(text, 0, OpCode.CALL, 8, 2, 1);
-		writeInstruction(text, 1, OpCode.GETT, 3, 0, 1);
-		writeInstruction(text, 2, OpCode.JMP, 0, 63, 62, 255);
-		writeInstruction(text, 16, OpCode.HALT, 0, 0, 0);
+		writeABC(text, 0, Bc.CALL, 8, 2, 1);
+		writeABC(text, 1, Bc.GETT, 3, 0, 1);
+		writeAJ(text, 2, Bc.JMP, 0, -2);
+		writeAD(text, 16, Bc.HALT, 0, 0);
+		writeAJ(text, 17, Bc.JMP, 0, -2);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 3, maxStack: 12 }, { firstWord: 16, wordCount: 1 },
+			{ firstWord: 0, wordCount: 3, maxStack: 12 }, { firstWord: 16, wordCount: 2 },
 		], exceptionFunctionIndex: 1 });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		const record = cpu.createTable(), meta = cpu.createTable();
@@ -142,7 +144,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.runUntilDepth(0, 1);
 		cpu.runUntilDepth(0, (cycles + BASE_CYCLES[OpCode.JMP]) * 68);
 		if (backend === CpuExecutionBackend.JavaScript)
-			assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+			assert.ok(compiledEntryAt(frame, pc));
 		for (const key of [valueNil(), valueFloatBits(0x7fa12345)]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			frame.registers.set(1, key);
@@ -180,13 +182,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 	test(`absent __newindex forwarding reaches raw storage or rejects a non-table receiver (${backend})`, () => {
 		const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.SETI, 0, 1, 1);
-		writeInstruction(text, 1, OpCode.JMP, 0, 63, 62, 255);
-		writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
+		writeABC(text, 0, Bc.SETI, 0, 1, 1);
+		writeAJ(text, 1, Bc.JMP, 0, -2);
+		writeAD(text, 2, Bc.HALT, 0, 0);
+		writeAJ(text, 3, Bc.JMP, 0, -2);
 		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 2, maxStack: 4 }, { firstWord: 2, wordCount: 1 },
+			{ firstWord: 0, wordCount: 2, maxStack: 4 }, { firstWord: 2, wordCount: 2 },
 		], exceptionFunctionIndex: 1 });
-		const { cpu, memory } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
+		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		const tables = cpu.gc.tables, source = cpu.createTable(2), forwarded = cpu.createTable(2), meta = cpu.createTable();
 		const newIndex = cpu.stringPool.intern('__newindex'), pc = frame.pc;
 		frame.registers.setTable(0, source);
@@ -195,22 +198,10 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setMetatableAddress(source, meta);
 		tables.setInteger(source, 1, valueNil());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		assert.equal(memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent), 1);
 		const checkpoint = captureCpuCheckpoint(cpu);
-		if (backend === CpuExecutionBackend.JavaScript) {
-			const page = frame.executionImage.decodedPages.get(pc & ~MAPPED_PAGE_BYTE_MASK)!;
-			const block = page.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]!;
-			const run = { remainingCycles: BASE_CYCLES[OpCode.SETI], registerTop: frame.top, memoryAddress: 0 };
-			const exit = block.region.execute(frame.registers, frame.executionImage.constWords, page, frame, block.entry, run);
-			assert.notEqual(block.region.exits[exit].exit, CompiledBlockExit.WriteInteger,
-				'generated SETI can fill an empty array slot through the absence proof');
-			assert.equal(tables.getInteger(source, 1), valueInteger(19));
-		} else {
-			cpu.runUntilDepth(0, 1);
-			assert.equal(tables.getInteger(source, 1), valueInteger(19));
-		}
+		cpu.runUntilDepth(0, 1);
+		assert.equal(tables.getInteger(source, 1), valueInteger(19));
 		tables.setStringKey(meta, newIndex, valueTable(forwarded));
-		assert.equal(memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent), 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.setInteger(1, 31);
 		cpu.runUntilDepth(0, 1);
@@ -226,7 +217,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		assert.equal(tables.getInteger(forwarded, 1), valueInteger(31), 'the copied own method still handles assignments');
 		tables.setMetatableAddress(source, meta);
 		tables.setStringKey(meta, newIndex, valueNil());
-		assert.equal(memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent), 1, 'raw erase restores the absence proof');
 		tables.setStringKey(meta, newIndex, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.runUntilDepth(0, 1);
@@ -234,7 +224,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
 
 		restoreCpuCheckpoint(cpu, checkpoint);
-		assert.equal(memory.readRamRecordByte(meta + TableHeader.NewIndexAbsent), 1);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(19), 'restore reinstates the grant and its raw metatable proof');
 	});

@@ -10,6 +10,7 @@
 #include "support/cpu_execution_parity.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "support/native_region_fixture.h"
+#include "support/bytecode_writer.h"
 #endif
 
 #include <array>
@@ -29,8 +30,8 @@ test::Blua32TestImage image(OpCode operation = OpCode::HALT, bool wide = false) 
 	if (wide) writeInstruction(result.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(result.text, word++, static_cast<u8>(operation), 0,
 		operation == OpCode::NEWT ? 2 : 1, 1);
-	writeInstruction(result.text, word++, static_cast<u8>(OpCode::KSMI), 7, 0, 37);
-	writeInstruction(result.text, word++, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeASD(result.text, word++, Bc::KSMI, 7, 37);
+	writeAD(result.text, word++, Bc::HALT, 0, 0);
 	result.functions = {{.firstWord=0, .wordCount=word, .maxStack=8}};
 	result.constants = {std::monostate{}, 12, std::string("ROM text does not own guest text bytes")};
 	result.systemGlobalNames = {"system", "system"};
@@ -497,9 +498,9 @@ void allocationCollectionAndFailure() {
 
 void romOperandAfterRewind() {
 	auto source = image();
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
-	writeInstruction(source.text, 1, static_cast<u8>(OpCode::ADD), 1, 0, 2);
-	writeInstruction(source.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	writeAD(source.text, 0, Bc::LOADK, 0, 1);
+	writeABC(source.text, 1, Bc::ADDVV, 1, 0, 2);
+	writeAJ(source.text, 2, Bc::JMP, 0, -3);
 	source.functions[0].wordCount = 3;
 	for (bool scalar : {false, true}) {
 		Machine machine(source, scalar);
@@ -643,10 +644,10 @@ void resumesCompletionRootBank() {
 	test::Blua32TestImage source;
 	source.text.resize(5 * INSTRUCTION_BYTES);
 	writeInstruction(source.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(source.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(source.text, 2, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(source.text, 3, static_cast<u8>(OpCode::VARARG), 0, 0, 0);
-	writeInstruction(source.text, 4, static_cast<u8>(OpCode::RET), 0, 0, 0);
+	writeAD(source.text, 1, Bc::CLOSURE, 0, 0);
+	writeAD(source.text, 2, Bc::RET, 0, 2);
+	writeAD(source.text, 3, Bc::VARARG, 0, 0);
+	writeAD(source.text, 4, Bc::RET, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=3}, {.firstWord=3, .wordCount=2, .isVararg=true}};
 	source.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	Machine machine(source, true);
@@ -755,16 +756,17 @@ void resumesRootBanksBeforeTracing() {
 void resumesLargeClosureCaptures() {
 	constexpr u32 captures = 9000;
 	test::Blua32TestImage program;
-	program.text.resize(7 * INSTRUCTION_BYTES);
+	program.text.resize(8 * INSTRUCTION_BYTES);
 	writeInstruction(program.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(program.text, 1, static_cast<u8>(OpCode::CLOSURE), 2, 0, 0);
+	writeAD(program.text, 1, Bc::CLOSURE, 2, 0);
 	writeInstruction(program.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(program.text, 3, static_cast<u8>(OpCode::CLOSURE), 3, 0, 0);
-	writeInstruction(program.text, 4, static_cast<u8>(OpCode::JMP), 1, 0, 0);
-	writeInstruction(program.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(program.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(program.text, 3, Bc::CLOSURE, 3, 0);
+	writeAJ(program.text, 4, Bc::JMP, 1, 0);
+	writeAD(program.text, 5, Bc::HALT, 0, 0);
+	writeAD(program.text, 6, Bc::HALT, 0, 0);
+	writeAJ(program.text, 7, Bc::JMP, 0, -2);
 	program.functions = {{.firstWord=0, .wordCount=6, .maxStack=8},
-		{.firstWord=6, .wordCount=1, .upvalues={{true, 0}, {true, 1}}},
+		{.firstWord=6, .wordCount=2, .upvalues={{true, 0}, {true, 1}}},
 		{.firstWord=6, .wordCount=1, .upvalues=std::vector<Blua32UpvalueRecord>(captures, {true, 0})}};
 	program.functions.back().upvalues.back().index = 1;
 	program.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
@@ -816,21 +818,22 @@ void resumesLargeClosureCaptures() {
 void resumesOpenThreadAfterClosingInstruction() {
 	constexpr u32 captures = 3000;
 	test::Blua32TestImage program;
-	program.text.resize(11 * INSTRUCTION_BYTES);
+	program.text.resize(12 * INSTRUCTION_BYTES);
 	writeInstruction(program.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(program.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(program.text, 2, static_cast<u8>(OpCode::CALL), 0, 2, 2);
-	writeInstruction(program.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(program.text, 1, Bc::CLOSURE, 0, 0);
+	writeABC(program.text, 2, Bc::CALL, 0, 2, 2);
+	writeAD(program.text, 3, Bc::HALT, 0, 0);
 	writeInstruction(program.text, 4, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(program.text, 5, static_cast<u8>(OpCode::CLOSURE), 3, 0, 0);
-	writeInstruction(program.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(program.text, 7, static_cast<u8>(OpCode::JMP), 1, 0, 0);
-	writeInstruction(program.text, 8, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(program.text, 9, static_cast<u8>(OpCode::RET), 3, 2, 0);
-	writeInstruction(program.text, 10, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(program.text, 5, Bc::CLOSURE, 3, 0);
+	writeAD(program.text, 6, Bc::HALT, 0, 0);
+	writeAJ(program.text, 7, Bc::JMP, 1, 0);
+	writeAD(program.text, 8, Bc::HALT, 0, 0);
+	writeAD(program.text, 9, Bc::RET, 3, 2);
+	writeAD(program.text, 10, Bc::HALT, 0, 0);
+	writeAJ(program.text, 11, Bc::JMP, 0, -2);
 	program.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},
 		{.firstWord=4, .wordCount=6, .numParams=1, .maxStack=captures},
-		{.firstWord=10, .wordCount=1, .upvalues=std::vector<Blua32UpvalueRecord>(captures, {true, 1})}};
+		{.firstWord=10, .wordCount=2, .upvalues=std::vector<Blua32UpvalueRecord>(captures, {true, 1})}};
 	for (u32 i = 0; i < captures; ++i) program.functions.back().upvalues[i].index = (i + 1) % captures;
 	program.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{5, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
@@ -1291,12 +1294,12 @@ void collectUnattachedThreadRecord() {
 void sweepCoroutineRecord() {
 	test::Blua32TestImage program;
 	program.text.resize(6 * INSTRUCTION_BYTES);
-	writeInstruction(program.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0, 0x80);
+	writeAD(program.text, 0, Bc::GETSGL, 0, 0);
 	writeInstruction(program.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(program.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(program.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 2);
-	writeInstruction(program.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(program.text, 5, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(program.text, 2, Bc::CLOSURE, 1, 0);
+	writeABC(program.text, 3, Bc::CALL, 0, 2, 2);
+	writeAD(program.text, 4, Bc::HALT, 0, 0);
+	writeAD(program.text, 5, Bc::RET, 0, 1);
 	program.functions = {{.firstWord=0, .wordCount=5, .maxStack=8}, {.firstWord=5, .wordCount=1, .maxStack=2}};
 	program.systemGlobalNames = {"create"};
 	program.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};

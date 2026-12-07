@@ -71,7 +71,7 @@ private:
 	void emitCallSpecialization(const NativeInlineEnter&, NativeSlot, NativeBlockExitSite& changed, NativeBlockExitSite& insufficient);
 	void lowerOperation(const NativeInlineReturn&, const NativeInstruction&);
 	void lowerOperation(const NativeCallSite&, const NativeInstruction&);
-	void emitAbsentKey(NativeValueRef receiver, i16 key, NativeTableKey, const NativeAbsentKey&, bool insert, NativeBlockExitSite&);
+	void emitAbsentKey(NativeValueRef receiver, i32 key, NativeTableKey, const NativeAbsentKey&, bool insert, NativeBlockExitSite&);
 	void emitNewReference(const NativeNewReference&, const NativeInstruction&);
 	void lowerOperation(const NativeMissingIndex&, const NativeInstruction&);
 	void lowerOperation(const NativeReferencedSlot&, const NativeInstruction&);
@@ -136,7 +136,7 @@ private:
 	}
 	void emitLeave(NativeBlockExitSite& exit, Charge charge);
 	void emitPublishedLeave(NativeBlockExitSite& exit, Charge charge);
-	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid, DecodedInstruction* sampleSource);
+	void callNumericKernel(const NativeArithmetic&, NativeBlockExitSite& invalid);
 	void emitNumericKernel(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	void emitDynamicWord(const NativeArithmetic&, const NativeInstruction&, const NativeNumericPlan&);
 	void emitNumericWordMisses();

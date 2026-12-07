@@ -6,6 +6,7 @@
 #include "support/boot_rom_fixture.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <cstdarg>
@@ -119,7 +120,7 @@ void realInvocations() {
 
 void cumulativeCountersAndRealGc() {
 	test::Blua32TestImage source; source.text.resize(MAPPED_PAGE_BYTE_SIZE); // Cold native preparation consumes a real backed instruction page.
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(source.text, 0, Bc::HALT, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=1, .maxStack=4}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);

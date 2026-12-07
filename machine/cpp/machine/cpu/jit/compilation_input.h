@@ -11,7 +11,7 @@
 
 namespace bmsx {
 
-struct DecodedInstruction;
+struct NativeSourceInstruction;
 
 struct NativeRejectedFieldProof {
 	u32 pc;
@@ -100,7 +100,7 @@ struct NativeTraceObservation {
 };
 
 struct NativeBlockInstruction {
-	const DecodedInstruction* decoded;
+	const NativeSourceInstruction* decoded;
 	u32 pc;
 	NativeTraceObservation observation{};
 };
@@ -164,13 +164,13 @@ inline std::optional<Value> nativeImageConstant(std::span<const NativeImageConst
 }
 
 struct NativeCompilationOptions {
-	bool observesArithmetic = false;
-	// All admitted source pages have directly backed read-only instructions.
+	// All admitted source functions have directly backed read-only instructions.
 	bool immutableSource = false;
+	// The system's explicit cold preparation exposes the requested entry only.
+	bool entryOnly = false;
 };
 
-// Comparisons also consume the width of the following word. A recorded
-// path can issue a paired JMP, skip it, or stop at its independent entry.
+// A recorded path can issue a paired JMP, skip it, or stop before it.
 enum class NativePairedJump : u8 { Decoded, Issued, ResumeAtJump };
 
 // Absolute VM slots dead on every continuation of a completed branch or inline return.
@@ -180,7 +180,7 @@ struct NativeDeadSlots { u32 first = 0, end = 0; };
 // A bounded source run. Recorded interiors are not dispatch entries.
 struct NativeBlockSource {
 	std::span<const NativeBlockInstruction> instructions;
-	const DecodedInstruction* skippedInstruction = nullptr;
+	const NativeSourceInstruction* skippedInstruction = nullptr;
 	u16 frame = 0;
 	NativePairedJump jump = NativePairedJump::Decoded;
 	NativeDeadSlots deadAfter{};

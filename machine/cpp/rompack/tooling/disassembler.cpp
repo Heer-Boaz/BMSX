@@ -19,22 +19,9 @@ namespace bmsx {
 
 namespace {
 
-struct DecodedDebugInstruction {
-	u32 pc = 0;
-	OpCode op = OpCode::MOV;
-	int a = 0;
-	int b = 0;
-	int c = 0;
-	int bx = 0;
-	int sbx = 0;
-	int rkBitsB = 0;
-	int rkBitsC = 0;
-	int disp = 0;
-};
-
-struct RkDebugValue {
-	std::string text;
-	std::optional<int> registerIndex;
+struct DecodedDebugInstruction : DecodedOperation {
+	u32 pc;
+	u8 bc;
 };
 
 int hexWidth(u32 value) {
@@ -80,32 +67,23 @@ std::string formatConstValue(const Blua32ImageLayout& image, int index) {
 	return text.str();
 }
 
-RkDebugValue describeRkValue(const Blua32ImageLayout& image, uint32_t raw, int bits) {
-	const int rk = signExtend(raw, bits);
-	if (rk < 0) {
-		return { formatConstValue(image, -1 - rk), std::nullopt };
-	}
-	return { "r" + std::to_string(rk), rk };
-}
-
 std::string formatSignedOffset(int value, int width) {
 	const char sign = value < 0 ? '-' : '+';
 	const int absValue = value < 0 ? -value : value;
 	return std::string(1, sign) + formatPcHex(absValue, width);
 }
 
-std::string formatJumpTarget(u32 pc, int sbx, int pcWidth) {
-	const int offset = sbx * INSTRUCTION_BYTES;
-	const u32 target = pc + INSTRUCTION_BYTES + static_cast<u32>(offset);
+std::string formatJumpTarget(u32 pc, u32 target, int pcWidth) {
+	const int offset = static_cast<i32>(target - (pc + INSTRUCTION_BYTES));
 	return formatSignedOffset(offset, pcWidth) + " -> " + formatPcHex(target, pcWidth);
 }
 
 std::string formatFunctionOperand(
 	const Blua32ImageLayout& image,
 	const Blua32SymbolsImage* symbols,
-	u32 encodedAddress
+	u32 constantIndex
 ) {
-	const u32 address = encodedAddress << 4u;
+	const u32 address = static_cast<u32>(std::get<i32>(image.constants[constantIndex]));
 	std::ostringstream text;
 	text << "function@" << formatPcHex(address, 8);
 	const u32 first = image.header.functionTableAddress;
@@ -123,10 +101,6 @@ std::string formatGlobalSlotOperand(const Blua32ImageLayout& image, int slot, bo
 	return std::string(prefix) + std::to_string(slot) + " (" + names[static_cast<size_t>(slot)] + ")";
 }
 
-std::string formatRKOperand(const Blua32ImageLayout& image, uint32_t raw, int bits) {
-	return describeRkValue(image, raw, bits).text;
-}
-
 InstructionOperandDebugInfo registerOperand(const char* label, int index) {
 	return InstructionOperandDebugInfo{label, "r" + std::to_string(index), index};
 }
@@ -135,257 +109,39 @@ InstructionOperandDebugInfo plainOperand(const char* label, std::string text) {
 	return InstructionOperandDebugInfo{label, std::move(text), std::nullopt};
 }
 
-InstructionOperandDebugInfo rkOperand(const char* label, const Blua32ImageLayout& image, uint32_t raw, int bits) {
-	const RkDebugValue rk = describeRkValue(image, raw, bits);
-	return InstructionOperandDebugInfo{label, rk.text, rk.registerIndex};
+InstructionOperandDebugInfo rkOperand(const char* label, const Blua32ImageLayout& image, int operand) {
+	return operand < 0 ? plainOperand(label, formatConstValue(image, -1 - operand))
+		: registerOperand(label, operand);
 }
 
-std::span<const u8> imageTextBytes(const Blua32ImageLayout& image) {
-	return image.bytes.subspan(
-		image.header.textAddress - image.address,
-		image.header.textByteCount
-	);
-}
-
-DecodedDebugInstruction decodeInstructionFromStart(const Blua32ImageLayout& image, u32 pc) {
-	const std::span<const u8> code = imageTextBytes(image);
-	const size_t wordIndex = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
-	const uint32_t word = readInstructionWord(code, wordIndex);
-	const uint32_t ext = word >> 24;
-	const auto op = static_cast<OpCode>((word >> 18) & 0x3f);
-	const int aLow = static_cast<int>((word >> 12) & 0x3f);
-	const int bLow = static_cast<int>((word >> 6) & 0x3f);
-	const int cLow = static_cast<int>(word & 0x3f);
-	if (op == OpCode::WIDE) {
-		const int wideB = bLow;
-		const uint32_t nextWord = readInstructionWord(code, wordIndex + 1);
-		const uint32_t nextExt = nextWord >> 24;
-		const auto nextOp = static_cast<OpCode>((nextWord >> 18) & 0x3f);
-		const int nextA = static_cast<int>((nextWord >> 12) & 0x3f);
-		const int nextB = static_cast<int>((nextWord >> 6) & 0x3f);
-		const int nextC = static_cast<int>(nextWord & 0x3f);
-		const bool usesDisp = OPCODE_USES_DISP[static_cast<size_t>(nextOp)] != 0u;
-		const bool usesBx = !usesDisp && OPCODE_USES_BX[static_cast<size_t>(nextOp)] != 0u;
-		const int extA = (usesBx || usesDisp) ? 0 : static_cast<int>((nextExt >> 6) & 0x3);
-		const int extB = (usesBx || usesDisp) ? 0 : static_cast<int>((nextExt >> 3) & 0x7);
-		const int extC = (usesBx || usesDisp) ? 0 : static_cast<int>(nextExt & 0x7);
-		const int aShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + (usesBx ? 0 : EXT_A_BITS);
-		const int bShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_B_BITS;
-		const int cShift = usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_C_BITS;
-		const int a = (aLow << aShift) | (extA << MAX_OPERAND_BITS) | nextA;
-		const int b = (wideB << bShift) | (extB << MAX_OPERAND_BITS) | nextB;
-		const int c = (cLow << cShift) | (extC << MAX_OPERAND_BITS) | nextC;
-		const uint32_t bxLow = (static_cast<uint32_t>(nextB) << 6U) | static_cast<uint32_t>(nextC);
-		const uint32_t bxExt = usesBx ? nextExt : 0U;
-		const uint32_t bx = (static_cast<uint32_t>(wideB) << (MAX_BX_BITS + EXT_BX_BITS)) | (bxExt << MAX_BX_BITS) | bxLow;
-		const int sbxBits = MAX_BX_BITS + EXT_BX_BITS + MAX_OPERAND_BITS;
-		const int rkBbits = usesDisp ? MAX_OPERAND_BITS + MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_B_BITS + MAX_OPERAND_BITS;
-		const int rkCbits = usesDisp ? MAX_OPERAND_BITS + MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_C_BITS + MAX_OPERAND_BITS;
-		return DecodedDebugInstruction{
-			pc + INSTRUCTION_BYTES,
-			nextOp,
-			a,
-			b,
-			c,
-			static_cast<int>(bx),
-			signExtend(bx, sbxBits),
-			rkBbits,
-			rkCbits,
-			static_cast<int>(nextExt),
-		};
-	}
-	const bool usesDisp = OPCODE_USES_DISP[static_cast<size_t>(op)] != 0u;
-	const bool usesBx = !usesDisp && OPCODE_USES_BX[static_cast<size_t>(op)] != 0u;
-	const int extA = (usesBx || usesDisp) ? 0 : static_cast<int>((ext >> 6) & 0x3);
-	const int extB = (usesBx || usesDisp) ? 0 : static_cast<int>((ext >> 3) & 0x7);
-	const int extC = (usesBx || usesDisp) ? 0 : static_cast<int>(ext & 0x7);
-	const int a = (extA << MAX_OPERAND_BITS) | aLow;
-	const int b = (extB << MAX_OPERAND_BITS) | bLow;
-	const int c = (extC << MAX_OPERAND_BITS) | cLow;
-	const uint32_t bxLow = (static_cast<uint32_t>(bLow) << 6U) | static_cast<uint32_t>(cLow);
-	const uint32_t bxExt = usesBx ? ext : 0U;
-	const uint32_t bx = (bxExt << MAX_BX_BITS) | bxLow;
-	return DecodedDebugInstruction{
-		pc,
-		op,
-		a,
-		b,
-		c,
-		static_cast<int>(bx),
-		signExtend(bx, MAX_BX_BITS + EXT_BX_BITS),
-		usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_B_BITS,
-		usesDisp ? MAX_OPERAND_BITS : MAX_OPERAND_BITS + EXT_C_BITS,
-		static_cast<int>(ext),
-	};
-}
-
-DecodedDebugInstruction decodeInstructionAtPcInternal(const Blua32ImageLayout& image, u32 pc) {
-	if ((pc % INSTRUCTION_BYTES) != 0) {
-		throw BMSX_RUNTIME_ERROR("Instruction PC is not aligned.");
-	}
-	if (pc < image.header.textAddress
-		|| pc >= image.header.textAddress + image.header.textByteCount) {
-		throw BMSX_RUNTIME_ERROR("Instruction PC is outside BLua32 text.");
-	}
-	const std::span<const u8> code = imageTextBytes(image);
-	const size_t wordIndex = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
-	const uint32_t word = readInstructionWord(code, wordIndex);
-	const auto op = static_cast<OpCode>((word >> 18) & 0x3f);
-	if (op == OpCode::WIDE) {
-		return decodeInstructionFromStart(image, pc);
-	}
-	if (wordIndex > 0) {
-		const uint32_t previous = readInstructionWord(code, wordIndex - 1);
-		const auto previousOp = static_cast<OpCode>((previous >> 18) & 0x3f);
-		if (previousOp == OpCode::WIDE) {
-			return decodeInstructionFromStart(image, pc - INSTRUCTION_BYTES);
-		}
-	}
-	return decodeInstructionFromStart(image, pc);
-}
-
-std::string formatInstructionText(const DecodedDebugInstruction& decoded, const Blua32ImageLayout& image, const Blua32SymbolsImage* symbols, int pcWidth) {
-	switch (decoded.op) {
-		case OpCode::MOV:
-			return "MOV r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b)
-				+ (decoded.c == 0 ? "" : ", " + std::to_string(decoded.c));
-		case OpCode::TBC:
-			return "TBC r" + std::to_string(decoded.a);
-		case OpCode::KBOOL:
-			return "KBOOL r" + std::to_string(decoded.a) + (decoded.b ? ", true" : ", false");
-		case OpCode::SETLIST:
-			return "SETLIST r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.bx + 1);
-		case OpCode::K0:
-			return "K0 r" + std::to_string(decoded.a);
-		case OpCode::K1:
-			return "K1 r" + std::to_string(decoded.a);
-		case OpCode::ITERN:
-			return "ITERN r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c);
-		case OpCode::KSMI:
-			return "KSMI r" + std::to_string(decoded.a) + ", " + formatInteger(decoded.sbx);
-		case OpCode::LOADK:
-			return "LOADK r" + std::to_string(decoded.a) + ", " + formatConstValue(image, decoded.bx);
-		case OpCode::LOADKR:
-			return "LOADKR r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
-		case OpCode::LOADNIL:
-			return "LOADNIL r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.b);
-		case OpCode::GETGL:
-			return "GETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0);
-		case OpCode::SETGL:
-			return "SETGL r" + std::to_string(decoded.a) + ", " + formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0);
-		case OpCode::GETI:
-			return "GETI r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c);
-		case OpCode::SETI:
-			return "SETI r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.b) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::GETFIELD:
-			return "GETFIELD r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + formatConstValue(image, decoded.c);
-		case OpCode::SETFIELD:
-			return "SETFIELD r" + std::to_string(decoded.a) + ", " + formatConstValue(image, decoded.b) + ", "
-				+ describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::SELF:
-			return "SELF r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.a + 1) + ", r" + std::to_string(decoded.b) + ", " + formatConstValue(image, decoded.c);
-		case OpCode::GETT:
-			return "GETT r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::SETT:
-			return "SETT r" + std::to_string(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::NEWT:
-			return "NEWT r" + std::to_string(decoded.a) + ", " + std::to_string(decoded.b) + ", " + std::to_string(decoded.c);
-		case OpCode::ADD:
-		case OpCode::SUB:
-		case OpCode::MUL:
-		case OpCode::DIV:
-		case OpCode::MOD:
-		case OpCode::FLOORDIV:
-		case OpCode::POW:
-		case OpCode::BAND:
-		case OpCode::BOR:
-		case OpCode::BXOR:
-		case OpCode::SHL:
-		case OpCode::SHR:
-		case OpCode::CONCAT:
-			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::CONCATN:
-			return "CONCATN r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c);
-		case OpCode::UNM:
-		case OpCode::NOT:
-		case OpCode::LEN:
-		case OpCode::BNOT:
-			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b);
-		case OpCode::EQ:
-		case OpCode::LT:
-		case OpCode::LE:
-			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " " + formatBoolLiteral(decoded.a) + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB).text + ", " + describeRkValue(image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC).text;
-		case OpCode::JMP:
-			return "JMP " + (decoded.a == 0 ? std::string{} : "close r" + std::to_string(decoded.a - 1) + ", ")
-				+ formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
-		case OpCode::ISNEXT:
-		case OpCode::FORPREP:
-		case OpCode::FORLOOP:
-			return std::string(OPCODE_NAMES[static_cast<size_t>(decoded.op)]) + " r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
-		case OpCode::JMPIF:
-			return "JMPIF r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
-		case OpCode::JMPIFNOT:
-			return "JMPIFNOT r" + std::to_string(decoded.a) + ", " + formatJumpTarget(decoded.pc, decoded.sbx, pcWidth);
-		case OpCode::CLOSURE:
-			if ((decoded.c & CLOSURE_ADDRESS_REGISTER_FLAG) != 0) {
-				return "CLOSURE.R r" + std::to_string(decoded.a)
-					+ ", r" + std::to_string(decoded.bx);
-			}
-			return "CLOSURE r" + std::to_string(decoded.a) + ", "
-				+ formatFunctionOperand(image, symbols, static_cast<u32>(decoded.bx));
-		case OpCode::GETUP:
-			return "GETUP r" + std::to_string(decoded.a) + ", u" + std::to_string(decoded.b);
-		case OpCode::SETUP:
-			return "SETUP r" + std::to_string(decoded.a) + ", u" + std::to_string(decoded.b);
-		case OpCode::VARARG:
-			return "VARARG r" + std::to_string(decoded.a) + ", " + formatValueCountLiteral(decoded.b);
-		case OpCode::CALL:
-			return "CALL r" + std::to_string(decoded.a) + ", " + formatValueCountLiteral(decoded.b) + ", " + formatValueCountLiteral(decoded.c);
-		case OpCode::RET:
-			return "RET r" + std::to_string(decoded.a) + ", " + formatValueCountLiteral(decoded.b);
-		case OpCode::MFC0:
-			return "MFC0 r" + std::to_string(decoded.a) + ", c" + std::to_string(decoded.b);
-		case OpCode::MTC0:
-			return "MTC0 r" + std::to_string(decoded.a) + ", c" + std::to_string(decoded.b);
-		case OpCode::RFE:
-			return "RFE";
-		case OpCode::LOAD_MEM_D:
-			return "LOAD_MEM_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
-		case OpCode::STORE_MEM_D:
-			return "STORE_MEM_D r" + std::to_string(decoded.a) + ", r" + std::to_string(decoded.b) + ", " + std::to_string(decoded.c) + ", " + std::to_string(decoded.disp << 2);
-
-		case OpCode::LOAD_MEM:
-			return "LOAD_MEM r" + std::to_string(decoded.a) + ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB);
-		case OpCode::STORE_MEM:
-			return "STORE_MEM r" + std::to_string(decoded.a) + ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB);
-		case OpCode::STORE_MEM_WORDS:
-			return "STORE_MEM_WORDS r" + std::to_string(decoded.a) + ", " + formatRKOperand(image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB) + ", " + std::to_string(decoded.c);
-		case OpCode::HALT:
-			return "HALT";
-		case OpCode::WIDE:
-			break;
-	}
-	throw BMSX_RUNTIME_ERROR("Unexpected WIDE opcode in instruction formatter.");
+DecodedDebugInstruction decodeInstructionAtPc(const Blua32ImageLayout& image, u32 pc) {
+	if ((pc % INSTRUCTION_BYTES) != 0u) throw BMSX_RUNTIME_ERROR("Instruction PC is not aligned.");
+	const auto& order = image.functionsByCodeAddress;
+	const auto next = std::upper_bound(order.begin(), order.end(), pc,
+		[&](u32 value, u32 index) { return value < image.functions[index].codeAddress; });
+	if (next == order.begin()) throw BMSX_RUNTIME_ERROR("Instruction PC belongs to no BLua32 function.");
+	const auto& function = image.functions[*(next - 1)];
+	if (pc - function.codeAddress >= function.codeByteCount) throw BMSX_RUNTIME_ERROR("Instruction PC belongs to no BLua32 function.");
+	const u32 word = readInstructionWord(image.textBytes, (pc - image.header.textAddress) / INSTRUCTION_BYTES);
+	const u8 bc = instructionOp(word);
+	if (bc >= BC_COUNT) throw BMSX_RUNTIME_ERROR("Instruction has an unassigned opcode.");
+	return {decodeOperation(word, pc, function.constantBase), pc, bc};
 }
 
 std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedDebugInstruction& decoded, const Blua32ImageLayout& image, const Blua32SymbolsImage* symbols, int pcWidth) {
 	switch (decoded.op) {
 		case OpCode::MOV:
-			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b), plainOperand("move kind", formatInteger(decoded.c))};
+			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b)};
 		case OpCode::TBC:
 			return {registerOperand("closing value", decoded.a)};
 		case OpCode::KBOOL:
 			return {registerOperand("dst", decoded.a), plainOperand("value", decoded.b ? "true" : "false")};
 		case OpCode::SETLIST:
 			return {registerOperand("table", decoded.a), plainOperand("first key", formatInteger(decoded.bx + 1))};
-		case OpCode::K0:
-			return {registerOperand("dst", decoded.a)};
-		case OpCode::K1:
-			return {registerOperand("dst", decoded.a)};
 		case OpCode::ITERN:
-			return {registerOperand("iterator", decoded.a), registerOperand("results", decoded.b), plainOperand("count", std::to_string(decoded.c))};
+			return {registerOperand("iterator base", decoded.a), registerOperand("result base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
 		case OpCode::KSMI:
-			return {registerOperand("dst", decoded.a), plainOperand("imm", formatInteger(decoded.sbx))};
+			return {registerOperand("dst", decoded.a), plainOperand("imm", formatInteger(static_cast<i32>(decoded.bx)))};
 		case OpCode::LOADK:
 			return {registerOperand("dst", decoded.a), plainOperand("const", formatConstValue(image, decoded.bx))};
 		case OpCode::LOADKR:
@@ -393,26 +149,26 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::LOADNIL:
 			return {registerOperand("base", decoded.a), plainOperand("count", std::to_string(decoded.b))};
 		case OpCode::GETGL:
-			return {registerOperand("dst", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0))};
+			return {registerOperand("dst", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, decoded.b != 0))};
 		case OpCode::SETGL:
-			return {registerOperand("src", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx & ~SYSTEM_GLOBAL_BX, (decoded.bx & SYSTEM_GLOBAL_BX) != 0))};
+			return {registerOperand("src", decoded.a), plainOperand("slot", formatGlobalSlotOperand(image, decoded.bx, decoded.b != 0))};
 		case OpCode::GETI:
 			return {registerOperand("dst", decoded.a), registerOperand("table", decoded.b), plainOperand("index", std::to_string(decoded.c))};
 		case OpCode::SETI:
-			return {registerOperand("table", decoded.a), plainOperand("index", std::to_string(decoded.b)), rkOperand("value", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+			return {registerOperand("table", decoded.a), plainOperand("index", std::to_string(decoded.b)), rkOperand("value", image, decoded.c)};
 		case OpCode::GETFIELD:
 			return {registerOperand("dst", decoded.a), registerOperand("table", decoded.b), plainOperand("field", formatConstValue(image, decoded.c))};
 		case OpCode::SETFIELD: {
 			std::vector operands{registerOperand("table", decoded.a), plainOperand("field", formatConstValue(image, decoded.b)),
-				rkOperand("value", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+				rkOperand("value", image, decoded.c)};
 			return operands;
 		}
 		case OpCode::SELF:
 			return {registerOperand("fn_dst", decoded.a), plainOperand("self_dst", "r" + std::to_string(decoded.a + 1)), registerOperand("table", decoded.b), plainOperand("field", formatConstValue(image, decoded.c))};
 		case OpCode::GETT:
-			return {registerOperand("dst", decoded.a), registerOperand("table", decoded.b), rkOperand("key", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+			return {registerOperand("dst", decoded.a), registerOperand("table", decoded.b), registerOperand("key", decoded.c)};
 		case OpCode::SETT:
-			return {registerOperand("table", decoded.a), rkOperand("key", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("value", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+			return {registerOperand("table", decoded.a), registerOperand("key", decoded.b), rkOperand("value", image, decoded.c)};
 		case OpCode::NEWT:
 			return {registerOperand("dst", decoded.a), plainOperand("array", std::to_string(decoded.b)), plainOperand("hash", std::to_string(decoded.c))};
 		case OpCode::ADD:
@@ -428,7 +184,7 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::SHL:
 		case OpCode::SHR:
 		case OpCode::CONCAT:
-			return {registerOperand("dst", decoded.a), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+			return {registerOperand("dst", decoded.a), rkOperand("left", image, decoded.b), rkOperand("right", image, decoded.c)};
 		case OpCode::CONCATN:
 			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("count", std::to_string(decoded.c))};
 		case OpCode::UNM:
@@ -439,21 +195,21 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::EQ:
 		case OpCode::LT:
 		case OpCode::LE:
-			return {plainOperand("expect", formatBoolLiteral(decoded.a)), rkOperand("left", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), rkOperand("right", image, static_cast<uint32_t>(decoded.c), decoded.rkBitsC)};
+			return {plainOperand("expect", formatBoolLiteral(decoded.a)), rkOperand("left", image, decoded.b), rkOperand("right", image, decoded.c)};
 		case OpCode::JMP: {
-			auto jump = plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth));
+			auto jump = plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth));
 			if (decoded.a == 0) return {std::move(jump)};
 			return {registerOperand("close from", decoded.a - 1), std::move(jump)};
 		}
 		case OpCode::ISNEXT:
-			return {registerOperand("iterator", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
+			return {registerOperand("iterator", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
 		case OpCode::JMPIF:
 		case OpCode::FORPREP:
 		case OpCode::FORLOOP:
 		case OpCode::JMPIFNOT:
-			return {registerOperand("cond", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.sbx, pcWidth))};
+			return {registerOperand("cond", decoded.a), plainOperand("jump", formatJumpTarget(decoded.pc, decoded.bx, pcWidth))};
 		case OpCode::CLOSURE:
-			if ((decoded.c & CLOSURE_ADDRESS_REGISTER_FLAG) != 0) {
+			if (decoded.c != 0) {
 				return {
 					registerOperand("dst", decoded.a),
 					registerOperand("function_address", decoded.bx),
@@ -477,16 +233,12 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 		case OpCode::RET:
 			return {registerOperand("base", decoded.a), plainOperand("count", formatValueCountLiteral(decoded.b))};
 		case OpCode::LOAD_MEM_D:
-			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("kind", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
+			return {registerOperand("dst", decoded.a), registerOperand("base", decoded.b), plainOperand("disp", std::to_string(decoded.bx << 2))};
 		case OpCode::STORE_MEM_D:
-			return {registerOperand("src", decoded.a), registerOperand("base", decoded.b), plainOperand("kind", std::to_string(decoded.c)), plainOperand("disp", std::to_string(decoded.disp << 2))};
+			return {registerOperand("src", decoded.a), registerOperand("base", decoded.b), plainOperand("disp", std::to_string(decoded.bx << 2))};
 
-		case OpCode::LOAD_MEM:
-			return {registerOperand("dst", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
-		case OpCode::STORE_MEM:
-			return {registerOperand("src", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB)};
 		case OpCode::STORE_MEM_WORDS:
-			return {registerOperand("src_base", decoded.a), rkOperand("addr", image, static_cast<uint32_t>(decoded.b), decoded.rkBitsB), plainOperand("count", std::to_string(decoded.c))};
+			return {registerOperand("src_base", decoded.a), registerOperand("addr", decoded.b), plainOperand("count", std::to_string(decoded.c))};
 		case OpCode::MFC0:
 			return {registerOperand("dst", decoded.a), plainOperand("cp0", "c" + std::to_string(decoded.b))};
 		case OpCode::MTC0:
@@ -495,10 +247,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {};
 		case OpCode::HALT:
 			return {};
-		case OpCode::WIDE:
-			break;
 	}
-	throw BMSX_RUNTIME_ERROR("Unexpected WIDE opcode in operand formatter.");
+	throw BMSX_RUNTIME_ERROR("Unexpected semantic operation in operand formatter.");
 }
 
 std::string compactWhitespace(std::string_view value) {
@@ -528,7 +278,13 @@ auto describeBlua32InstructionAtPc(
 	u32 pc
 ) -> InstructionDebugInfo {
 	const int pcWidth = hexWidth(image.header.textAddress + image.header.textByteCount - INSTRUCTION_BYTES);
-	const DecodedDebugInstruction decoded = decodeInstructionAtPcInternal(image, pc);
+	const DecodedDebugInstruction decoded = decodeInstructionAtPc(image, pc);
+	auto operands = buildInstructionOperands(decoded, image, symbols, pcWidth);
+	std::string instructionText = BC_NAMES[decoded.bc];
+	for (size_t index = 0; index < operands.size(); ++index) {
+		instructionText += index == 0 ? " " : ", ";
+		instructionText += operands[index].text;
+	}
 	Blua32SourceRange sourceRange;
 	if (symbols) {
 		sourceRange = blua32SourceRangeAtPc(*symbols, image.header.textAddress, decoded.pc);
@@ -538,8 +294,8 @@ auto describeBlua32InstructionAtPc(
 		formatPcHex(decoded.pc, pcWidth),
 		decoded.op,
 		OPCODE_NAMES[static_cast<size_t>(decoded.op)],
-		formatInstructionText(decoded, image, symbols, pcWidth),
-		buildInstructionOperands(decoded, image, symbols, pcWidth),
+		std::move(instructionText),
+		std::move(operands),
 		sourceRange,
 	};
 }

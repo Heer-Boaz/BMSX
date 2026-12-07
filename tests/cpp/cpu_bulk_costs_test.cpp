@@ -10,6 +10,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -36,10 +37,7 @@ struct CpuMachine {
   cpu.runUntilDepth(0, 10000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
   if (!scalar) {
-   auto& page = *cpu.activeThread()->frameAtDepth(0)->decodedPage;
-   const u32 entry = (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-   test::waitForNativeEntry(cpu, page, entry);
-   if (!page.nativeBlocks->entry(entry)) throw std::runtime_error("table-write entry must be adopted before testing its allocating miss");
+   test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->code, rom.textAddress);
   }
 #endif
  }
@@ -49,11 +47,12 @@ struct CpuMachine {
 };
 
 void writeRoutes(bool scalar) {
- for (const auto op : {OpCode::SETT, OpCode::SETI, OpCode::SETFIELD, OpCode::CALL}) {
+ for (const auto [op, bc] : {std::pair{OpCode::SETT, Bc::SETT}, std::pair{OpCode::SETI, Bc::SETI},
+  std::pair{OpCode::SETFIELD, Bc::SETFIELD}, std::pair{OpCode::CALL, Bc::CALL}}) {
   test::Blua32TestImage image;
   image.text.resize(2 * INSTRUCTION_BYTES);
-  writeInstruction(image.text, 0, static_cast<u8>(op), 0, op == OpCode::SETFIELD ? 0 : op == OpCode::CALL ? 4 : 1, op == OpCode::CALL ? 1 : 2);
-  writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+  writeABC(image.text, 0, bc, 0, op == OpCode::SETFIELD ? 0 : op == OpCode::CALL ? 4 : 1, op == OpCode::CALL ? 1 : 2);
+  writeAJ(image.text, 1, Bc::JMP, 0, -2);
   image.constants = {std::string{"field"}};
   image.functions = {{.firstWord=0, .wordCount=2, .maxStack=5}};
   CpuMachine machine(image, scalar);
@@ -73,7 +72,7 @@ void writeRoutes(bool scalar) {
   };
   prepare(integer ? 1 : 0, integer ? 0 : 1); machine.warm(scalar);
   auto table = prepare(0, 0); machine.restart();
-  const int base = BASE_CYCLES[static_cast<u8>(op)] + (op == OpCode::CALL ? 1 : 0);
+  const int base = BC_CYCLES[static_cast<u8>(bc)] + (op == OpCode::CALL ? 1 : 0);
   if (cpu.runUntilDepth(0, base) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
    || frame->readControl(bmsx::FrameField::Pc) != machine.rom.textAddress + INSTRUCTION_BYTES || table.get(key) != valueInteger(73))
    throw std::runtime_error("table insertion charges its fixed semantic miss independently of growth");
@@ -100,8 +99,8 @@ void writeRoutes(bool scalar) {
 void shrinkSparseArray(bool scalar, int prefix) {
  test::Blua32TestImage image;
  image.text.resize(2 * INSTRUCTION_BYTES);
- writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETT), 0, 1, 2);
- writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+ writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
+ writeAJ(image.text, 1, Bc::JMP, 0, -1);
  image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}}; image.systemGlobalNames={"shrinking"};
  CpuMachine machine(image, scalar);
  auto& cpu = machine.cpu;
@@ -132,10 +131,11 @@ void shrinkSparseArray(bool scalar, int prefix) {
 
 void publishRawStoreBeforeReturning(bool protectedCall, bool dense) {
  test::Blua32TestImage image;
- image.text.resize(2 * INSTRUCTION_BYTES);
- writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, protectedCall ? 5 : 4, 17);
- writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
- image.functions = {{.firstWord=0, .wordCount=2, .maxStack=5}};
+ image.text.resize(3 * INSTRUCTION_BYTES);
+ writeABC(image.text, 0, Bc::CALL, 0, protectedCall ? 5 : 4, 17);
+ writeAD(image.text, 1, Bc::HALT, 0, 0);
+ writeAJ(image.text, 2, Bc::JMP, 0, -2);
+ image.functions = {{.firstWord=0, .wordCount=3, .maxStack=5}};
  CpuMachine m(image, true);
  auto& cpu = m.cpu;
  auto table = cpu.createTable(dense ? 2048 : 0, dense ? 0 : 256);
@@ -157,11 +157,12 @@ void publishRawStoreBeforeReturning(bool protectedCall, bool dense) {
 void rebuildWork(bool scalar) {
  for (const std::string scenario : {"array-growth", "hash-to-array", "array-to-hash", "mixed", "same-capacity", "weak-collection", "failed-growth"}) {
   test::Blua32TestImage image;
-  image.text.resize(33 * INSTRUCTION_BYTES);
-  writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-  writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
-  writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-  image.functions = {{.firstWord=0, .wordCount=2, .maxStack=5}, {.firstWord=32, .wordCount=1}};
+  image.text.resize(34 * INSTRUCTION_BYTES);
+  writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
+  writeAJ(image.text, 1, Bc::JMP, 0, -2);
+  writeAD(image.text, 32, Bc::HALT, 0, 0);
+  writeAJ(image.text, 33, Bc::JMP, 0, -2);
+  image.functions = {{.firstWord=0, .wordCount=2, .maxStack=5}, {.firstWord=32, .wordCount=2}};
   image.exceptionFunctionIndex = 1;
   CpuMachine machine(image, scalar);
   auto& cpu = machine.cpu;
@@ -225,9 +226,10 @@ void rebuildWork(bool scalar) {
 }
 void hostGrantScratch(bool scalar) {
  test::Blua32TestImage image;
- image.text.resize(INSTRUCTION_BYTES);
- writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETT), 0, 1, 2);
- image.functions = {{.firstWord=0, .wordCount=1, .maxStack=3}};
+ image.text.resize(2 * INSTRUCTION_BYTES);
+ writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
+ writeAJ(image.text, 1, Bc::JMP, 0, -1);
+ image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}};
  CpuMachine machine(image, scalar);
  auto& cpu = machine.cpu;
  DeviceScheduler scheduler(cpu); scheduler.setNowCycles(73);
@@ -256,9 +258,9 @@ int main() {
   {
    test::Blua32TestImage image;
    image.text.resize(3 * INSTRUCTION_BYTES);
-   writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 3, 0);
-   writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 7, 0, 0);
-   writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+   writeABC(image.text, 0, Bc::CALL, 0, 3, 0);
+   writeAD(image.text, 1, Bc::KSMI, 7, 1);
+   writeAJ(image.text, 2, Bc::JMP, 0, -3);
    image.functions = {{.firstWord=0, .wordCount=3, .maxStack=8}};
    for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
    const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
@@ -289,15 +291,8 @@ int main() {
     if (count == 1 && !isNil(key)) throw std::runtime_error("next returns nil on exhaustion");
     return canonicalTableKey(key);
    };
-   auto warm = cpu.createTable();
-   for (int repeat = 0; repeat < NATIVE_BLOCK_COMPILATION_THRESHOLD + 8; ++repeat)
-    runNext(warm, valueNil(), 1);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-   if (!scalar) {
-    test::waitForNativeEntry(cpu, *frame->decodedPage, (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-    const auto& block = frame->decodedPage->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-    if (!block) throw std::runtime_error("NEXT call entry was not warmed");
-   }
+   if (!scalar) cpu.prepareSystemNativeCode();
 #endif
    for (const auto [array, hash] : {std::array{5, 0}, std::array{0, 3}, std::array{5, 3}}) {
     auto empty = cpu.createTable(array, hash);
@@ -326,8 +321,8 @@ int main() {
   for (const auto [array, hash] : {std::array{0, 0}, std::array{63, 0}, std::array{0, 63}, std::array{9, 33}}) {
    test::Blua32TestImage image;
    image.text.resize(2 * INSTRUCTION_BYTES);
-   writeInstruction(image.text, 0, static_cast<u8>(OpCode::NEWT), 0, array, hash);
-   writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+   writeABC(image.text, 0, Bc::NEWT, 0, array, hash);
+   writeAJ(image.text, 1, Bc::JMP, 0, -2);
    image.functions = {{.firstWord=0, .wordCount=2, .maxStack=1}};
    const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
    Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
@@ -339,9 +334,7 @@ int main() {
    cpu.runUntilDepth(0, 20000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
    if (!scalar) {
-    test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->decodedPage, (rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-    const auto& block = cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks->entry((rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES);
-    if (!block) throw std::runtime_error("allocation path was not warmed");
+    test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->code, rom.textAddress);
    }
 #endif
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);

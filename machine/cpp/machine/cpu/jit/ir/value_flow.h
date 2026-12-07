@@ -80,7 +80,7 @@ private:
 		NativeReferenceId ref;
 		NativeValueId receiver, stored;
 		Key key;
-		i16 source;
+		NativeValueRef source;
 		bool valueKnown, present;
 	};
 	struct Use { u16 block, row; NativeReferenceId ref; bool wasNonNil; };

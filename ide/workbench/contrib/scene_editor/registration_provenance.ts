@@ -1,6 +1,5 @@
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
-import { signExtend } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { ExecutionDomainId } from '../../../../machine/ts/spec/blua32/execution_domain';
 import type { Blua32ToolingImage } from '../../../../toolchain/ts/rompack/blua32_media';
@@ -29,7 +28,8 @@ export class SceneRegistrationProvenance implements InstructionObserverBinding {
 	}
 	public observe(_domain: ExecutionDomainId, pc: number, registers: ValueSlots): void {
 		const instruction = this.stores!.get(pc)!;
-		const plan = registers.getPayload(signExtend(instruction.c, instruction.rkBitsC));
+		// The stored value operand is a register: c >= 0 in the semantic operand model.
+		const plan = registers.getPayload(instruction.c);
 		const calls: SourceRange[] = [];
 		let callPc = pc;
 		for (let frame = this.cpu.getFrameDepth() - 1; frame >= 0; frame--) {

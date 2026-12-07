@@ -4,48 +4,65 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
-#include "spec/blua32/opcode.h"
+#include "spec/blua32/bytecode.h"
+#include "spec/blua32/cop0.h"
 
 #include <algorithm>
 #include <numeric>
 
 namespace bmsx {
 
-RomCallBinding* Blua32ExecutionImage::loadRomFunction(const Memory& memory, u32 address, RomCallBinding& binding) {
-	FunctionEntry entry;
-	if (romFunctions.mappedCode) {
-		Span<const u8> view;
-		if (!memory.bindRomByteView(address, BLUA32_FUNCTION_RECORD_SIZE, executionDomainId == 1, view))
-			return nullptr;
-		entry = FunctionEntry::fromRom(view.data());
-	} else {
-		entry = romFunctions.find(address)->entry;
-	}
-	// Slot replacement also drops continuation cells belonging to the old prototype.
-	binding = {address, entry};
-	return &binding;
+const std::array<u8, DISPATCH_OP_COUNT>& dispatchCycles() {
+	static const std::array<u8, DISPATCH_OP_COUNT> cycles = [] {
+		std::array<u8, DISPATCH_OP_COUNT> table{};
+		std::copy(BC_CYCLES.begin(), BC_CYCLES.end(), table.begin());
+		return table;
+	}();
+	return cycles;
 }
 
-DecodedInstructionPage& DecodedPageDirectory::bind(const MappedPageBinding& binding) {
-	auto& group = m_groups[binding.key >> GROUP_SHIFT];
-	if (!group) group = std::make_unique<Group>();
-	auto& page = (*group)[pageIndex(binding.key)];
-	if (!page) {
-		m_entries.push_back(std::make_unique<Entry>(binding));
-		page = &m_entries.back()->page;
+const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
+	for (u32 pc = firstPc; pc < endPc; pc += INSTRUCTION_BYTES, words += INSTRUCTION_BYTES) {
+		const u32 word = readLE32(words);
+		const u8 op = instructionOp(word);
+		if (op >= BC_COUNT) continue;
+		if (bcHasJump(op)) {
+			const u32 target = instructionJumpTarget(pc, word);
+			if (target < firstPc || target >= endPc) return "BLua32 branch target is not an instruction in its function.";
+		}
+		if (!bcEndsFlow(op) && pc + INSTRUCTION_BYTES >= endPc) return "BLua32 function falls through the end of its TEXT extent.";
+		if (bcSkipsNext(op) && pc + 2u * INSTRUCTION_BYTES >= endPc)
+			return op == static_cast<u8>(Bc::ITERN) ? "Invalid BLua32 program in ROM: ITERN skips past the end of its function."
+				: "BLua32 comparison skips past the end of its function.";
 	}
-	return *page;
+	return nullptr;
+}
+
+u8 PreparedCode::cycles(u32 index) const {
+	const u8 op = instructionOp(base[index]);
+	if (op < BC_COUNT) return BC_CYCLES[op];
+	if (op == dispatchByte(DispatchOp::ReservedInstruction)) return 0;
+	return BC_CYCLES[source[index * INSTRUCTION_BYTES]];
+}
+
+std::unique_ptr<PreparedCode> PreparedCode::create(u32 functionAddress, const FunctionEntry& entry,
+	u32 constantBase, u32 constantCount, i32 version, const u8* source) {
+	auto code = std::make_unique<PreparedCode>(PreparedCode{
+		functionAddress, entry.codeAddress, entry.codeAddress + entry.codeByteCount, entry,
+		entry.registerCapacity(), constantBase, constantCount, version, source, {}, {},
+	});
+	const u32 length = code->length();
+	code->base = std::make_unique<u32[]>(length);
+	code->words = std::make_unique<u32[]>(length);
+	std::fill_n(code->words.get(), length, u32{dispatchByte(DispatchOp::Refresh)});
+	return code;
 }
 
 Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory,
-	ExecutionDomainId domain, const u8* header) {
+	ExecutionDomainId domain, const u8* header, u32 constantCount) {
 	Blua32RomFunctionDirectory result;
-	result.mappedCode = (readLE32(header + BLUA32_IMAGE_FLAGS_OFFSET) & BLUA32_IMAGE_MAPPED_CODE_FLAG) != 0u;
 	const u32 count = readLE32(header + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
-	if (count == 0u) {
-		if (!result.mappedCode) throw BMSX_RUNTIME_ERROR("A BLua32 function image has no function directory.");
-		return result;
-	}
+	if (count == 0u) throw BMSX_RUNTIME_ERROR("A BLua32 function image has no function directory.");
 
 	const u32 table = readLE32(header + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
 	const u32 text = readLE32(header + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
@@ -69,21 +86,25 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 
 	result.tableAddress = table;
 	result.textAddress = text;
+	result.text = code.data();
 	result.versions.reserve(count);
 	const u8* record = records.data();
 	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
 		const auto entry = FunctionEntry::fromRom(record);
 		const u32 start = entry.codeAddress;
-		const u32 size = readLE32(record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
-		const u32 offset = start - text;
-		if (start < text || offset >= textBytes || size == 0u || size > textBytes - offset
+		const u32 size = entry.codeByteCount;
+		if (start < text || size == 0u || size > textBytes - (start - text)
 			|| ((start | size) & (INSTRUCTION_BYTES - 1u)) != 0u)
 			throw BMSX_RUNTIME_ERROR("BLua32 published function has an invalid TEXT extent.");
+		const u32 constants = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
+		const u32 constantTotal = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
+		if (constants > constantCount || constantTotal > constantCount - constants)
+			throw BMSX_RUNTIME_ERROR("BLua32 function constant range is invalid.");
 		result.versions.push_back({entry, start + size,
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
-			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET)});
+			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET), constants, constantTotal});
 		const auto limits = readLE32(record + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET);
-		if (!result.mappedCode && limits) {
+		if (limits) {
 			auto& version = result.versions.back();
 			const u64 address = u64(version.upvalueTableAddress) + u64(version.upvalueCount) * BLUA32_UPVALUE_RECORD_SIZE;
 			const u64 bytes = u64(limits) * blua32SlotLimitRecordBytes(size, entry.maxStack);
@@ -96,10 +117,9 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 #endif
 		}
 	}
-	if (result.mappedCode) return result;
 
-	// Validate each distinct body once. The record index keeps its original
-	// identity; the sorted index is for span ownership, not prototype lookup.
+	// Keep the original record order. The sorted index names one record per
+	// distinct extent and refers back to the same version storage.
 	auto& order = result.codeOrder;
 	order.resize(count);
 	std::iota(order.begin(), order.end(), 0u);
@@ -112,50 +132,16 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	order.erase(std::ranges::unique(order, [&](u32 a, u32 b) {
 		return versions[a].entry.codeAddress == versions[b].entry.codeAddress && versions[a].endPc == versions[b].endPc;
 	}).begin(), order.end());
-	result.instructionHeads.resize((textBytes / INSTRUCTION_BYTES + 31u) / 32u);
 	u32 previousEnd = text;
 	for (u32 index : order) {
 		const auto& version = versions[index];
 		if (version.entry.codeAddress < previousEnd)
 			throw BMSX_RUNTIME_ERROR("BLua32 function TEXT extents overlap.");
 		previousEnd = version.endPc;
-		auto read = [&](u32 pc) { return readLE32(code.data() + (pc - text)); };
-		for (u32 pc = version.entry.codeAddress; pc < version.endPc;) {
-			const u32 word = (pc - text) / INSTRUCTION_BYTES;
-			result.instructionHeads[word >> 5u] |= u32{1} << (word & 31u);
-			const bool wide = instructionOpcode(read(pc)) == static_cast<u8>(OpCode::WIDE);
-			pc += INSTRUCTION_BYTES;
-			if (wide) {
-				if (pc == version.endPc || instructionOpcode(read(pc)) == static_cast<u8>(OpCode::WIDE))
-					throw BMSX_RUNTIME_ERROR("BLua32 function has an incomplete WIDE instruction.");
-				pc += INSTRUCTION_BYTES;
-			}
-		}
-		for (u32 pc = version.entry.codeAddress; pc < version.endPc;) {
-			const u32 source = read(pc);
-			const bool wide = instructionOpcode(source) == static_cast<u8>(OpCode::WIDE);
-			const int width = wide ? 2 : 1;
-			const u32 body = wide ? read(pc + INSTRUCTION_BYTES) : source;
-			const auto op = static_cast<OpCode>(instructionOpcode(body));
-			const u32 next = pc + width * INSTRUCTION_BYTES;
-			if (opcodeHasBranchTarget(op)) {
-				const u32 target = instructionBranchTarget(pc, width, instructionBx(body, wide ? instructionLowB(source) : 0u, true));
-				if (!version.contains(target) || !result.instructionHead(target))
-					throw BMSX_RUNTIME_ERROR("BLua32 branch target is not an instruction in its function.");
-			}
-			if (op != OpCode::JMP && op != OpCode::RET && op != OpCode::RFE && op <= OpCode::HALT) {
-				if (!version.contains(next))
-					throw BMSX_RUNTIME_ERROR("BLua32 function falls through the end of its TEXT extent.");
-				if (op == OpCode::EQ || op == OpCode::LT || op == OpCode::LE || op == OpCode::ITERN) {
-					const u32 skipped = instructionOpcode(read(next)) == static_cast<u8>(OpCode::WIDE) ? 2 : 1;
-					if (!version.contains(next + skipped * INSTRUCTION_BYTES))
-						throw BMSX_RUNTIME_ERROR(op == OpCode::ITERN ? "Invalid BLua32 program in ROM: ITERN skips past the end of its function."
-							: "BLua32 comparison skips past the end of its function.");
-				}
-			}
-			pc = next;
-		}
+		if (const char* error = blua32ControlFlowError(code.data() + (version.entry.codeAddress - text), version.entry.codeAddress, version.endPc))
+			throw BMSX_RUNTIME_ERROR(error);
 	}
+	result.prepared.resize(count);
 	return result;
 }
 
@@ -177,11 +163,11 @@ std::optional<u32> Blua32RomFunctionVersion::liveSlotsAfter(u32 pc) const {
 }
 #endif
 
-const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::find(u32 record) const {
+i32 Blua32RomFunctionDirectory::versionIndex(u32 record) const {
 	const u32 offset = record - tableAddress;
 	if (record < tableAddress || offset % BLUA32_FUNCTION_RECORD_SIZE != 0u
-		|| offset / BLUA32_FUNCTION_RECORD_SIZE >= versions.size()) return nullptr;
-	return &versions[offset / BLUA32_FUNCTION_RECORD_SIZE];
+		|| offset / BLUA32_FUNCTION_RECORD_SIZE >= versions.size()) return -1;
+	return static_cast<i32>(offset / BLUA32_FUNCTION_RECORD_SIZE);
 }
 
 const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::atPc(u32 pc) const {
@@ -191,20 +177,84 @@ const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::atPc(u32 pc) const {
 	return version.contains(pc) ? &version : nullptr;
 }
 
-bool Blua32RomFunctionDirectory::instructionHead(u32 pc) const {
-	const u32 offset = pc - textAddress;
-	if ((offset & (INSTRUCTION_BYTES - 1u)) != 0u) return false;
-	const u32 word = offset / INSTRUCTION_BYTES;
-	return (word >> 5u) < instructionHeads.size() && (instructionHeads[word >> 5u] & (u32{1} << (word & 31u))) != 0u;
+u32 Blua32ExecutionImage::globalSlot(const Memory& memory, u32 index) const {
+	return memory.readRamRecordWord(globalMapBase + 4u * index);
 }
 
-bool Blua32ExecutionImage::admitsFunctionPc(u32 record, u32 pc) const {
-	if (romFunctions.mappedCode) return true;
-	if (const auto* version = romFunctions.find(record))
-		return version->contains(pc) && romFunctions.instructionHead(pc);
-	// A mapped prototype can address mapped code. It cannot claim addresses
-	// in the installed image for which it has no published function body.
-	return pc - SYSTEM_ROM_BASE >= SYSTEM_ROM_SIZE && pc - CART_ROM_BASE >= CART_ROM_SIZE;
+u32 Blua32ExecutionImage::systemSlot(const Memory& memory, u32 index) const {
+	return memory.readRamRecordWord(globalMapBase + 4u * (globalNameCount + index));
+}
+
+u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
+	switch (op) {
+		// The operation owns its dynamic window.
+		case OpCode::CALL:
+			return 0;
+		case OpCode::CLOSURE:
+			return static_cast<u32>(c != 0 ? std::max(a, b) + 1 : a + 1);
+		case OpCode::ISNEXT: case OpCode::FORPREP: case OpCode::FORLOOP: return static_cast<u32>(a + 3);
+		case OpCode::ITERN:
+			return static_cast<u32>(std::max(a + 3, b + c));
+		case OpCode::STORE_MEM_D:
+			return static_cast<u32>(std::max(a, b) + 1);
+		case OpCode::STORE_MEM_WORDS:
+			return static_cast<u32>(std::max(b + 1, a + c));
+		case OpCode::MFC0:
+			return cop0FieldImplemented(b) ? static_cast<u32>(a + 1) : 0u;
+		case OpCode::LOADNIL:
+			return b == 0 ? 0u : static_cast<u32>(a + b);
+		case OpCode::CONCATN:
+			return static_cast<u32>(c == 0 ? a + 1 : std::max(a + 1, b + c));
+		default: break;
+	}
+	const u8 reads = OPCODE_SCALAR_REGISTER_READS[static_cast<u8>(op)];
+	int end = ((reads & REGISTER_OPERAND_A) || OPCODE_WRITES_REGISTER_A[static_cast<u8>(op)]) ? a + 1 : 0;
+	if ((reads & REGISTER_OPERAND_B) && b >= 0) end = std::max(end, b + 1);
+	if ((reads & REGISTER_OPERAND_C) && c >= 0) end = std::max(end, c + 1);
+	if (op == OpCode::SELF) end = std::max(end, a + 2);
+	return static_cast<u32>(end);
+}
+
+namespace {
+bool constantIsString(const Blua32ExecutionImage& image, const PreparedCode& code, u32 k) {
+	return k < code.constantCount && image.constPool.tag(code.constantBase + k) == ValueTag::String;
+}
+} // namespace
+
+u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode& code, u32 word, u32 pc) {
+	const u8 op = instructionOp(word);
+	if (op >= BC_COUNT) return withDispatchOp(word, dispatchByte(DispatchOp::ReservedInstruction));
+	const u32 invalid = withDispatchOp(word, dispatchByte(DispatchOp::InvalidImageOperand));
+	// Control stays inside the function (load-time checked for ROM, per word for RAM code).
+	const u32 next = pc + INSTRUCTION_BYTES;
+	if (bcHasJump(op)) {
+		const u32 target = instructionJumpTarget(pc, word);
+		if (target < code.firstPc || target >= code.endPc) return invalid;
+	}
+	if ((!bcEndsFlow(op) && next >= code.endPc) || (bcSkipsNext(op) && next + INSTRUCTION_BYTES >= code.endPc)) return invalid;
+	const u32 count = code.constantCount, b = instructionB(word), c = instructionC(word), d = instructionD(word);
+	if (op >= BC_ARITH_FIRST_VK && op < BC_ARITH_FIRST_VV + BC_ARITH_COUNT) {
+		if ((op < BC_ARITH_FIRST_KV && c >= count) || (op >= BC_ARITH_FIRST_KV && op < BC_ARITH_FIRST_VV && b >= count)) return invalid;
+	} else if (op >= BC_COMPARE_FIRST_VK && op < BC_COMPARE_FIRST_VV + BC_COMPARE_COUNT) {
+		if ((op < BC_COMPARE_FIRST_KV && c >= count) || (op >= BC_COMPARE_FIRST_KV && op < BC_COMPARE_FIRST_VV && b >= count)) return invalid;
+	} else switch (static_cast<Bc>(op)) {
+		case Bc::LOADK: if (d >= count) return invalid; break;
+		case Bc::GETFIELD: case Bc::SELF: if (!constantIsString(image, code, c)) return invalid; break;
+		case Bc::SETFIELD: if (!constantIsString(image, code, b)) return invalid; break;
+		case Bc::SETFIELDK: if (!constantIsString(image, code, b) || c >= count) return invalid; break;
+		case Bc::SETTK: case Bc::SETIK: if (c >= count) return invalid; break;
+		case Bc::CLOSURE:
+			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer) return invalid;
+			break;
+		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalNameCount) return invalid; break;
+		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemNameCount) return invalid; break;
+		case Bc::ITERN: if (c == 0u) return invalid; break;
+		default: break;
+	}
+	const auto operation = decodeOperation(word, pc, code.constantBase);
+	const u32 extent = op == static_cast<u8>(Bc::CLOSUREREG) ? std::max(instructionA(word), d) + 1u
+		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
+	return extent > code.capacity ? invalid : word;
 }
 
 } // namespace bmsx

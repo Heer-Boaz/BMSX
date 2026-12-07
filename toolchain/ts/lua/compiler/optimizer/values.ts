@@ -2,7 +2,7 @@ import { integerConstant, evaluateNumberUnary, evaluateNumberBinary, numberConst
 import { LuaUnaryOperator, LuaBinaryOperator } from '../../syntax/ast';
 // start normalized-body-acceptable -- Value-folding helpers mirror opcode cases; sharing them would hide the rewrite intent.
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
-import { MAX_SIGNED_BX, MIN_SIGNED_BX } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { MAX_INSTRUCTION_SD, MIN_INSTRUCTION_SD } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import type { ProgramConstant } from '../program';
 import type { Instruction, OptimizationContext } from './index';
 
@@ -46,8 +46,6 @@ export const readImmediateValue = (instruction: Instruction): ProgramConstant | 
 	switch (instruction.op) {
 		case OpCode.LOADNIL: return instruction.b === 1 ? null : undefined;
 		case OpCode.KBOOL: return instruction.b !== 0;
-		case OpCode.K0: return integerConstant(0);
-		case OpCode.K1: return integerConstant(1);
 		case OpCode.KSMI: return integerConstant(instruction.b);
 		default: return undefined;
 	}
@@ -116,23 +114,7 @@ export const replaceWithConst = (instruction: Instruction, target: number, value
 	}
 	if (constant.value.kind === 'integer') {
 		const integer = constant.value.word | 0;
-		if (integer === 0) {
-			instruction.op = OpCode.K0;
-			instruction.a = target;
-			instruction.b = 0;
-			instruction.c = 0;
-			instruction.format = 'ABC';
-			return constant;
-		}
-		if (integer === 1) {
-			instruction.op = OpCode.K1;
-			instruction.a = target;
-			instruction.b = 0;
-			instruction.c = 0;
-			instruction.format = 'ABC';
-			return constant;
-		}
-		if (integer >= MIN_SIGNED_BX && integer <= MAX_SIGNED_BX) {
+		if (integer >= MIN_INSTRUCTION_SD && integer <= MAX_INSTRUCTION_SD) {
 			instruction.op = OpCode.KSMI;
 			instruction.a = target;
 			instruction.b = integer;

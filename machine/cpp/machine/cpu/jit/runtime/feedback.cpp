@@ -8,50 +8,23 @@
 
 namespace bmsx {
 
-void CPU::widenCompiledArithmetic(DecodedInstructionPage& page, u32 word) {
-	// An entry check can replay a prefix before the arithmetic whose feedback
-	// supplied the loop proof. Observe the actual completed scalar operation,
-	// even when its own instruction guard was removed by specialization.
-	bool compiled = page.ownsNativeFeedback(word);
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	const auto sources = m_pendingNativeCompilation.sources();
-	const auto source = std::ranges::find(sources, &page, &NativeCodeSourcePage::page);
-	if (source != sources.end() && source->footprint.heads[word]) compiled = true;
-#endif
-	if (!compiled) return;
-	page.words[word].widenNativeNumericFeedback();
-	retireNativeInstructionUsers(page, word);
-}
-
-void CPU::observeNativeArithmeticReplay(DecodedInstructionPage& page, u32 word,
-	NativeArithmeticFeedback assumption, Value left, Value right) {
-	auto& decoded = page.words[word];
-	decoded.observeNativeNumericTypes(left, right);
-	const auto observed = decoded.nativeNumericTypes();
-	if (observed.stable() && observed.left == assumption.left && observed.right == assumption.right) return;
-
-	// A proven mixed site widens once for this decoded image. The generic
-	// native operation remains usable through later runs of either pair.
-	decoded.widenNativeNumericFeedback();
-	retireNativeInstructionUsers(page, word);
-}
-
 bool NativeFieldProofFeedback::contradict(u32 word, ValueTag tag) {
 	const auto sameWord = std::ranges::equal_range(m_sites, word, {}, &Site::word);
 	const auto site = std::ranges::find(sameWord, tag, &Site::tag);
 	if (site != sameWord.end()) return ++site->misses == RETIRE_AFTER;
-	m_sites.insert(sameWord.end(), {static_cast<u16>(word), tag, 1});
+	m_sites.insert(sameWord.end(), {word, tag, 1});
 	return false;
 }
 
-void NativeFieldProofFeedback::forget(u32 word) {
-	const auto sites = std::ranges::equal_range(m_sites, word, {}, &Site::word);
-	m_sites.erase(sites.begin(), sites.end());
+void NativeFieldProofFeedback::forget(u32 first, u32 end) {
+	const auto begin = std::ranges::lower_bound(m_sites, first, {}, &Site::word);
+	const auto last = std::ranges::lower_bound(begin, m_sites.end(), end, {}, &Site::word);
+	m_sites.erase(begin, last);
 }
 
-void NativeFieldProofFeedback::appendSnapshot(u32 pagePc, std::vector<NativeRejectedFieldProof>& rejected) const {
+void NativeFieldProofFeedback::appendSnapshot(u32 firstPc, std::vector<NativeRejectedFieldProof>& rejected) const {
 	for (const auto& site : m_sites)
-		if (site.misses == RETIRE_AFTER) rejected.push_back({pagePc + site.word * INSTRUCTION_BYTES, site.tag});
+		if (site.misses == RETIRE_AFTER) rejected.push_back({firstPc + site.word * INSTRUCTION_BYTES, site.tag});
 }
 
 } // namespace bmsx

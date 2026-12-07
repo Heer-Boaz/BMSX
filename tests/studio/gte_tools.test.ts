@@ -7,9 +7,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { IO_GX_GTE_COMMAND } from '../../machine/ts/spec/bmsx/io';
 import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/runtime_tools';
 import { decodeGteToolRequest, STUDIO_GTE_TOOLS } from '../../ide/workbench/services/assistant/gte_tool_protocol';
 import { STUDIO_RUNTIME_TOOL_NAMES, STUDIO_TOOL_NAMES } from '../../ide/workbench/services/assistant/tool_catalog';
@@ -18,6 +16,8 @@ import { eventHistoryRuntime } from '../helpers/event_history';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { afterTest } from '../helpers/test_cleanup';
 
+import { writeABC, writeAD } from '../helpers/blua32';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const BUDGET = 10_000_000;
 const PROGRAM = `
 local data<const>: *word = 0x08010244
@@ -155,8 +155,8 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	// execute raw memory instructions supplied through the central instruction ABI.
 	const codeAddress = cpu.memory.readMappedU32LE(cpu.captureClosureBinding(chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE);
-	writeInstruction(code, 1, OpCode.RET, 0, 0, 0);
+	writeABC(code, 0, Bc.STU32, 1, 0, 0);
+	writeAD(code, 1, Bc.RET, 0, 0);
 	cpu.memory.writeBytes(codeAddress, code);
 	cpu.beginCompletionCall(chunk, [valueInteger(IO_GX_GTE_COMMAND), valueInteger(0x00080001)]);
 	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);

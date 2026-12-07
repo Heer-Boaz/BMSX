@@ -151,18 +151,21 @@ void captureCode(const Blua32ExecutionImage& image, const fs::path& directory) {
 		region->entries.push_back({&block, address, side});
 		return fresh;
 	};
-	for (const auto& pageEntry : image.decodedPages.entries()) {
-		const auto& page = pageEntry->page;
-		if (!page.nativeBlocks) continue;
-		for (size_t word = 0; word < DECODED_PAGE_WORDS; ++word) {
-			const auto& block = page.nativeBlocks->entry(word);
+	const auto captureFunction = [&](const PreparedCode& code) {
+		if (!code.native) return;
+		for (u32 word = 0; word < code.length(); ++word) {
+			const u32 pc = code.firstPc + word * INSTRUCTION_BYTES;
+			const auto* block = code.compiledEntry(pc);
 			if (!block) continue;
-			void* const* cell = page.nativeCode->cell(word);
+			const auto cell = code.entryCell(pc);
 			require(cell && *cell == block->entryAddress(), "published native entry does not own its executable cell");
 			if (capture(*block, false))
 				for (const auto& child : block->region->sideTraces()) capture(*child, true);
 		}
-	}
+	};
+	for (const auto& code : image.romFunctions.prepared) if (code) captureFunction(*code);
+	for (const auto& [record, versions] : image.ramCode)
+		for (const auto& code : versions) captureFunction(*code);
 	std::sort(regions.begin(), regions.end(), [](const auto& a, const auto& b) { return a.range.start < b.range.start; });
 	std::ofstream manifest(directory / "native.json");
 	std::ofstream finalMap(directory / "native-final.map");

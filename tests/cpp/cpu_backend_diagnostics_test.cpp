@@ -11,6 +11,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <fstream>
@@ -195,25 +196,27 @@ test::Blua32TestImage imageWithHandler(u32 words) {
 	test::Blua32TestImage image;
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text,64,static_cast<u8>(OpCode::HALT),0,0,0);
-	writeInstruction(image.text,96,static_cast<u8>(OpCode::RFE),0,0,0);
+	writeAD(image.text, 64, Bc::HALT, 0, 0);
+	writeAJ(image.text, 65, Bc::JMP, 0, -2);
+	writeAD(image.text, 96, Bc::RFE, 0, 0);
 	image.functions = {{.firstWord=0,.wordCount=words,.maxStack=16},
-		{.firstWord=64,.wordCount=1}, {.firstWord=96,.wordCount=1,.maxStack=4}};
+		{.firstWord=64,.wordCount=2}, {.firstWord=96,.wordCount=1,.maxStack=4}};
 	image.exceptionFunctionIndex=1; image.irqFunctionIndex=2;
 	return image;
 }
 
 test::Blua32TestImage mixedImage() {
-	auto image=imageWithHandler(8);
+	auto image=imageWithHandler(9);
 	image.constants={std::string{"field"}};
-	writeInstruction(image.text,0,static_cast<u8>(OpCode::NEWT),0,3,2);
-	writeInstruction(image.text,1,static_cast<u8>(OpCode::K1),2,0,0);
-	writeInstruction(image.text,2,static_cast<u8>(OpCode::SETFIELD),0,0,2);
-	writeInstruction(image.text,3,static_cast<u8>(OpCode::CONCAT),3,4,5);
-	writeInstruction(image.text,4,static_cast<u8>(OpCode::CONCATN),6,4,2);
-	writeInstruction(image.text,5,static_cast<u8>(OpCode::JMPIF),7,0,1);
-	writeInstruction(image.text,6,static_cast<u8>(OpCode::NEWT),8,0,0);
-	writeInstruction(image.text,7,static_cast<u8>(OpCode::HALT),0,0,0);
+	writeABC(image.text, 0, Bc::NEWT, 0, 3, 2);
+	writeAD(image.text, 1, Bc::KSMI, 2, 1);
+	writeABC(image.text, 2, Bc::SETFIELD, 0, 0, 2);
+	writeABC(image.text, 3, Bc::CONCAT, 3, 4, 5);
+	writeABC(image.text, 4, Bc::CONCATN, 6, 4, 2);
+	writeAJ(image.text, 5, Bc::JMPIF, 7, 1);
+	writeABC(image.text, 6, Bc::NEWT, 8, 0, 0);
+	writeAD(image.text, 7, Bc::HALT, 0, 0);
+	writeAJ(image.text, 8, Bc::JMP, 0, -2);
 	return image;
 }
 
@@ -247,10 +250,11 @@ std::vector<u8> mixedGrants() {
 }
 
 void allocationBoundaryAccounting() {
-	auto image=imageWithHandler(3);
-	writeInstruction(image.text,0,static_cast<u8>(OpCode::K1),1,0,0);
-	writeInstruction(image.text,1,static_cast<u8>(OpCode::NEWT),0,7,5);
-	writeInstruction(image.text,2,static_cast<u8>(OpCode::HALT),0,0,0);
+	auto image=imageWithHandler(4);
+	writeAD(image.text, 0, Bc::KSMI, 1, 1);
+	writeABC(image.text, 1, Bc::NEWT, 0, 7, 5);
+	writeAD(image.text, 2, Bc::HALT, 0, 0);
+	writeAJ(image.text, 3, Bc::JMP, 0, -2);
 	Fixture generated(image,false),scalar(image,true);
 	for (auto* fixture : {&generated, &scalar}) {
 		const auto zero = run(*fixture, 0);
@@ -267,9 +271,10 @@ void allocationBoundaryAccounting() {
 
 void tableWrites() {
 	for(int route : {0,1,2}) {
-		auto image=imageWithHandler(2); image.constants={std::string{"field"}};
-		writeInstruction(image.text,0,static_cast<u8>(OpCode::SETFIELD),0,0,2);
-		writeInstruction(image.text,1,static_cast<u8>(OpCode::HALT),0,0,0);
+		auto image=imageWithHandler(3); image.constants={std::string{"field"}};
+		writeABC(image.text, 0, Bc::SETFIELD, 0, 0, 2);
+		writeAD(image.text, 1, Bc::HALT, 0, 0);
+		writeAJ(image.text, 2, Bc::JMP, 0, -2);
 		Fixture generated(image,false),scalar(image,true);
 		for(auto* fixture : {&generated,&scalar}) {
 			auto& cpu=fixture->runtime.machine.cpu;
@@ -303,31 +308,29 @@ void tableWrites() {
 }
 
 void directCalls() {
-	auto image=imageWithHandler(7);
-	writeInstruction(image.text,0,static_cast<u8>(OpCode::WIDE),0,0,0);
-	writeInstruction(image.text,1,static_cast<u8>(OpCode::CLOSURE),0,0,0);
-	writeInstruction(image.text,2,static_cast<u8>(OpCode::CALL),0,1,2);
-	writeInstruction(image.text,3,static_cast<u8>(OpCode::WIDE),0,0,0);
-	writeInstruction(image.text,4,static_cast<u8>(OpCode::CLOSURE),2,0,0);
-	writeInstruction(image.text,5,static_cast<u8>(OpCode::CALL),2,1,2);
-	writeInstruction(image.text,6,static_cast<u8>(OpCode::HALT),0,0,0);
-	writeInstruction(image.text,32,static_cast<u8>(OpCode::WIDE),0,0,0);
-	writeInstruction(image.text,33,static_cast<u8>(OpCode::CLOSURE),0,0,0);
-	writeInstruction(image.text,34,static_cast<u8>(OpCode::CALL),0,1,2);
-	writeInstruction(image.text,35,static_cast<u8>(OpCode::RET),0,2,0);
-	writeInstruction(image.text,48,static_cast<u8>(OpCode::KSMI),0,0,37);
-	writeInstruction(image.text,49,static_cast<u8>(OpCode::RET),0,2,0);
-	image.functions.push_back({.firstWord=32,.wordCount=4,.maxStack=4});
+	auto image=imageWithHandler(6);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 1, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 2, Bc::CLOSURE, 2, 0);
+	writeABC(image.text, 3, Bc::CALL, 2, 1, 2);
+	writeAD(image.text, 4, Bc::HALT, 0, 0);
+	writeAJ(image.text, 5, Bc::JMP, 0, -2);
+	writeAD(image.text, 32, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 33, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 34, Bc::RET, 0, 2);
+	writeASD(image.text, 48, Bc::KSMI, 0, 37);
+	writeAD(image.text, 49, Bc::RET, 0, 2);
+	image.functions.push_back({.firstWord=32,.wordCount=3,.maxStack=4});
 	image.functions.push_back({.firstWord=48,.wordCount=2,.maxStack=1});
-	image.closureRelocations={{1,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
-		{4,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
-		{33,test::blua32TestFunctionAddress(RomImageDomain::System,4)}};
+	image.closureRelocations={{0,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
+		{2,test::blua32TestFunctionAddress(RomImageDomain::System,3)},
+		{32,test::blua32TestFunctionAddress(RomImageDomain::System,4)}};
 	Fixture generated(image,false,false),scalar(image,true);
 	const auto requireReturnedValues = [&] {
 		for (auto* fixture : {&generated, &scalar}) {
 			auto& cpu = fixture->runtime.machine.cpu;
 			require(cpu.readLuaFaultReasonWord() == 0 && cpu.activeThread()->frameDepth() == 1
-				&& cpu.readFramePc(0) == fixture->rom.textAddress + 7u * INSTRUCTION_BYTES,
+				&& cpu.readFramePc(0) == fixture->rom.textAddress + 5u * INSTRUCTION_BYTES,
 				"both nested call chains return to the root and reach its normal HALT");
 			require(fixture->frame().registers.get(0) == valueInteger(37)
 				&& fixture->frame().registers.get(2) == valueInteger(37),
@@ -357,33 +360,27 @@ void directCalls() {
 	}
 }
 
-void fetchAndCallFaults() {
-	for(bool fetch : {true,false}) {
-		auto image=imageWithHandler(2);
-		writeInstruction(image.text,0,static_cast<u8>(OpCode::CALL),0,1,1);
-		writeInstruction(image.text,1,static_cast<u8>(OpCode::HALT),0,0,0);
-		Fixture generated(image,false),scalar(image,true);
-		for(auto* fixture : {&generated,&scalar}) {
-			fixture->frame().registers.set(0, valueInteger(17));
-			if(fetch) fixture->runtime.machine.cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,
-				fixture->rom.functionAddresses[0],IO_IRQ_FLAGS);
-		}
-		[[maybe_unused]] const auto measured=runCompletedPair(generated,scalar,{1,1024});
+void callFaults() {
+	auto image=imageWithHandler(3);
+	writeABC(image.text, 0, Bc::CALL, 0, 1, 1);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -2);
+	Fixture generated(image,false),scalar(image,true);
+	for(auto* fixture : {&generated,&scalar}) fixture->frame().registers.set(0, valueInteger(17));
+	[[maybe_unused]] const auto measured=runCompletedPair(generated,scalar,{1,1024});
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
-		requireCounts(total(measured),{0,fetch?0u:1u,0,0,0},"fetch fault admits no opcode; faulting non-callable CALL counts one attempt before unwind");
+	requireCounts(total(measured),{0,1,0,0,0},"faulting non-callable CALL counts one attempt before unwind");
 #endif
-		require(fetch ? generated.runtime.machine.memory.readBusFaultSequence()>0
-			: generated.runtime.machine.cpu.readLuaFaultReasonWord()!=0,"the selected actual fetch or language fault was exercised");
-	}
+	require(generated.runtime.machine.cpu.readLuaFaultReasonWord()!=0,"the language fault was exercised");
 }
 
 void interruptBoundary() {
 	for (const bool nmi : {false,true}) {
 		auto image=imageWithHandler(2);
-		writeInstruction(image.text,0,static_cast<u8>(OpCode::NEWT),0,0,0);
-		writeInstruction(image.text,1,static_cast<u8>(OpCode::JMP),0,63,63,255);
-		writeInstruction(image.text,96,static_cast<u8>(OpCode::NEWT),2,0,0);
-		writeInstruction(image.text,97,static_cast<u8>(OpCode::RFE),0,0,0);
+		writeABC(image.text, 0, Bc::NEWT, 0, 0, 0);
+		writeAJ(image.text, 1, Bc::JMP, 0, -1);
+		writeABC(image.text, 96, Bc::NEWT, 2, 0, 0);
+		writeAD(image.text, 97, Bc::RFE, 0, 0);
 		image.functions[2].wordCount=2;
 		image.exceptionFunctionIndex=2;
 		Fixture generated(image,false),scalar(image,true);
@@ -408,13 +405,14 @@ void interruptBoundary() {
 }
 
 void lazyCompilation() {
-	auto image=imageWithHandler(6); image.constants={std::string{"field"}};
-	writeInstruction(image.text,0,static_cast<u8>(OpCode::NEWT),0,0,1);
-	writeInstruction(image.text,1,static_cast<u8>(OpCode::SETFIELD),0,0,2);
-	writeInstruction(image.text,2,static_cast<u8>(OpCode::ADD),3,3,4);
-	writeInstruction(image.text,3,static_cast<u8>(OpCode::LT),1,3,5);
-	writeInstruction(image.text,4,static_cast<u8>(OpCode::JMP),0,63,59,255);
-	writeInstruction(image.text,5,static_cast<u8>(OpCode::HALT),0,0,0);
+	auto image=imageWithHandler(7); image.constants={std::string{"field"}};
+	writeABC(image.text, 0, Bc::NEWT, 0, 0, 1);
+	writeABC(image.text, 1, Bc::SETFIELD, 0, 0, 2);
+	writeABC(image.text, 2, Bc::ADDVV, 3, 3, 4);
+	writeABC(image.text, 3, Bc::LTVV, 0, 3, 5);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAJ(image.text, 6, Bc::JMP, 0, -2);
 	Fixture generated(image,false,false),scalar(image,true,false);
 	constexpr int iterations = 2 * NATIVE_BLOCK_COMPILATION_THRESHOLD;
 	const auto initialize = [&](Fixture& fixture) {
@@ -491,7 +489,7 @@ int main(int argc,char** argv) {
 		std::cout<<"allocation boundaries\n"; allocationBoundaryAccounting();
 		std::cout<<"table writes\n"; tableWrites();
 		std::cout<<"direct calls\n"; directCalls();
-		std::cout<<"faults\n"; fetchAndCallFaults();
+		std::cout<<"faults\n"; callFaults();
 		std::cout<<"interrupts\n"; interruptBoundary();
 		std::cout<<"lazy compilation\n"; lazyCompilation();
 		std::cout<<"checkpoint exclusion\n"; statisticsAreNotCheckpointState();

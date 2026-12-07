@@ -1,6 +1,5 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/devices/dma/controller.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/scheduler/device.h"
@@ -14,6 +13,7 @@
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/runtime/execution.h"
+#include "support/bytecode_writer.h"
 #endif
 
 #include <algorithm>
@@ -33,7 +33,7 @@ void require(bool condition, const char* message) {
 void romStringsUseAbsoluteBackingAndDirectorySocket() {
 	test::Blua32TestImage bios;
 	bios.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(bios.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(bios.text, 0, Bc::HALT, 0, 0);
 	bios.functions = {{.firstWord = 0, .wordCount = 1}};
 	bios.constants = {std::string("system-shared"), std::string("directory-link")};
 	auto system = test::encodeBlua32TestRom(RomImageDomain::System, bios);
@@ -45,8 +45,8 @@ void romStringsUseAbsoluteBackingAndDirectorySocket() {
 
 	test::Blua32TestImage media = bios;
 	media.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(media.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0);
-	writeInstruction(media.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(media.text, 0, Bc::GETGL, 0, 0);
+	writeAD(media.text, 1, Bc::HALT, 0, 0);
 	media.functions[0].wordCount = 2;
 	media.constants = {std::string("unused"), std::string("slot-zero")};
 	media.globalNames = {"unused"};
@@ -133,16 +133,16 @@ struct Images {
 	Images() {
 		test::Blua32TestImage bios;
 		bios.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(bios.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-		writeInstruction(bios.text, 1, static_cast<u8>(OpCode::LOAD_MEM), 0, 0, static_cast<u8>(MemoryAccessKind::U32LE));
-		writeInstruction(bios.text, 2, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::LOADK), 1, 0, 2);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::Word));
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::LOADK), 0, 0, 1);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 3, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::SETGL), 0, 0, 0, 0x80);
-		writeInstruction(bios.text, DECODED_PAGE_WORDS + 5, static_cast<u8>(OpCode::RET), 0, 2, 0);
-		writeInstruction(bios.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+		writeAD(bios.text, 0, Bc::LOADK, 0, 0);
+		writeABC(bios.text, 1, Bc::LDU32, 0, 0, 0);
+		writeAD(bios.text, 2, Bc::MTC0, 0, COP0_EXEC);
+		writeAD(bios.text, DECODED_PAGE_WORDS, Bc::LOADK, 1, 2);
+		writeABC(bios.text, DECODED_PAGE_WORDS + 1, Bc::STW, 0, 1, 0);
+		writeAD(bios.text, DECODED_PAGE_WORDS + 2, Bc::LOADK, 0, 1);
+		writeAD(bios.text, DECODED_PAGE_WORDS + 3, Bc::SETGL, 0, 0);
+		writeAD(bios.text, DECODED_PAGE_WORDS + 4, Bc::SETSGL, 0, 0);
+		writeAD(bios.text, DECODED_PAGE_WORDS + 5, Bc::RET, 0, 2);
+		writeAD(bios.text, 2 * DECODED_PAGE_WORDS, Bc::RFE, 0, 0);
 		bios.constants = {static_cast<i32>(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET),
 			303, static_cast<i32>(IO_CART_SELECT)};
 		bios.globalNames = {"systemMarker"}; bios.systemGlobalNames = {"systemSlot"};
@@ -158,24 +158,24 @@ struct Images {
 			test::Blua32TestImage cart;
 			cart.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
 			writeInstruction(cart.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-			writeInstruction(cart.text, 1, static_cast<u8>(OpCode::CLOSURE), 7, 0, 0);
-			writeInstruction(cart.text, 2, static_cast<u8>(OpCode::MOV), 4, 7, 0);
-			writeInstruction(cart.text, 3, static_cast<u8>(OpCode::LOADK), 5, 0, 1);
-			writeInstruction(cart.text, 4, static_cast<u8>(OpCode::CALL), 4, 2, 2);
-			writeInstruction(cart.text, 5, static_cast<u8>(OpCode::LOADK), 6, 0, 0);
-			writeInstruction(cart.text, 6, static_cast<u8>(OpCode::ADD), 0, 4, 6);
-			writeInstruction(cart.text, 7, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-			writeInstruction(cart.text, 8, static_cast<u8>(OpCode::GETGL), 1, 0, 0, 0x80);
-			writeInstruction(cart.text, 9, static_cast<u8>(OpCode::ADD), 2, 0, 1);
-			writeInstruction(cart.text, 10, static_cast<u8>(OpCode::SETGL), 2, 0, 1);
-			writeInstruction(cart.text, 11, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-			writeInstruction(cart.text, 12, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::K1), 3, 0, 0);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::SETGL), 3, 0, 1, 0x80);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::LOADK), 0, 0, 2);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 3, static_cast<u8>(OpCode::LOADK), 1, 0, 3);
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 4, static_cast<u8>(OpCode::STORE_MEM), 1, 0, static_cast<u8>(MemoryAccessKind::Word));
-			writeInstruction(cart.text, DECODED_PAGE_WORDS + 5, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+			writeAD(cart.text, 1, Bc::CLOSURE, 7, 0);
+			writeAD(cart.text, 2, Bc::MOV, 4, 7);
+			writeAD(cart.text, 3, Bc::LOADK, 5, 1);
+			writeABC(cart.text, 4, Bc::CALL, 4, 2, 2);
+			writeAD(cart.text, 5, Bc::LOADK, 6, 0);
+			writeABC(cart.text, 6, Bc::ADDVV, 0, 4, 6);
+			writeAD(cart.text, 7, Bc::SETGL, 0, 0);
+			writeAD(cart.text, 8, Bc::GETSGL, 1, 0);
+			writeABC(cart.text, 9, Bc::ADDVV, 2, 0, 1);
+			writeAD(cart.text, 10, Bc::SETGL, 2, 1);
+			writeAD(cart.text, 11, Bc::HALT, 0, 0);
+			writeAJ(cart.text, 12, Bc::JMP, 0, -2);
+			writeAD(cart.text, DECODED_PAGE_WORDS, Bc::KSMI, 3, 1);
+			writeAD(cart.text, DECODED_PAGE_WORDS + 1, Bc::SETSGL, 3, 1);
+			writeAD(cart.text, DECODED_PAGE_WORDS + 2, Bc::LOADK, 0, 2);
+			writeAD(cart.text, DECODED_PAGE_WORDS + 3, Bc::LOADK, 1, 3);
+			writeABC(cart.text, DECODED_PAGE_WORDS + 4, Bc::STW, 1, 0, 0);
+			writeAD(cart.text, DECODED_PAGE_WORDS + 5, Bc::RFE, 0, 0);
 			cart.constants = {static_cast<i32>(101u * (slot + 1)), static_cast<i32>(slot ^ 1u),
 				static_cast<i32>(IO_IRQ_ACK), static_cast<i32>(IRQ_VBLANK)};
 			cart.globalNames = {"cartMarker", "cartSystemMarker"};

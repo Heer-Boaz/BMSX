@@ -14,6 +14,8 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
+#include "support/ram_function.h"
 
 #include <array>
 
@@ -61,14 +63,16 @@ struct Machine {
 Machine bootPair() {
 	test::Blua32TestImage boot;
 	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
-	boot.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(boot.text, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(boot.text, 1, static_cast<u8>(OpCode::MTC0), 0, COP0_EXEC, 0);
-	boot.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 1}};
+	boot.text.resize(3u * INSTRUCTION_BYTES);
+	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
+	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
+	writeAD(boot.text, 2, Bc::RET, 0, 1);
+	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
 	test::Blua32TestImage cart;
-	cart.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(cart.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	cart.functions = {{.firstWord = 0, .wordCount = 1}};
+	cart.text.resize(2u * INSTRUCTION_BYTES);
+	writeAD(cart.text, 0, Bc::HALT, 0, 0);
+	writeAJ(cart.text, 1, Bc::JMP, 0, -2);
+	cart.functions = {{.firstWord = 0, .wordCount = 2}};
 	auto systemRom = test::encodeBlua32TestRom(RomImageDomain::System, boot);
 	auto cartRom = test::encodeBlua32TestRom(RomImageDomain::Cartridge, cart);
 	setBss(systemRom, SYSTEM_BSS, 0x100u);
@@ -99,16 +103,14 @@ void instructionFetchFollowsTheLiveFloor() {
 	auto& cpu = machine.cpu;
 	auto& memory = machine.memory;
 	const u32 pc = cpu.heapAllocator().floorAddress();
-	const auto selectPc = [&](u32 address) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.system.functionAddresses[0], address);
-	};
+	const u32 prototypeAddress = pc - 128u;
 	std::array<u8, 2 * INSTRUCTION_BYTES> text{};
-	writeInstruction(text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	writeAD(text, 0, Bc::KSMI, 0, 1);
+	writeAJ(text, 1, Bc::JMP, 0, -2);
 	require(cpu.heapAllocator().setFloor(pc + HEAP_PAGE_SIZE), "the test code occupies reserved static storage");
-	memory.writeBytes(pc, text.data(), text.size());
-	selectPc(pc);
-	const int loop = BASE_CYCLES[static_cast<u8>(OpCode::K1)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
 	cpu.runUntilDepth(0, 300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -127,21 +129,10 @@ void instructionFetchFollowsTheLiveFloor() {
 
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
-	writeInstruction(text, 0, static_cast<u8>(OpCode::K0), 0, 0, 0);
+	writeAD(text, 0, Bc::KSMI, 0, 0);
 	memory.writeBytes(pc, text.data(), text.size());
 	cpu.runUntilDepth(0, loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(0), "the restored boundary admits the new contents");
-
-	memory.restoreSaveState(ram);
-	cpu.restoreRuntimeState(saved);
-	writeInstruction(text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(text, 1, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	memory.writeBytes(pc - INSTRUCTION_BYTES, text.data(), text.size());
-	require(cpu.heapAllocator().setFloor(pc), "prepare the WIDE boundary after writing both instruction words");
-	selectPc(pc - INSTRUCTION_BYTES);
-	cpu.runUntilDepth(0, 1);
-	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc - INSTRUCTION_BYTES,
-		"a WIDE body faults across the floor without retiring the prefix");
 }
 
 void execRefusesLiveChunksBelowTheFloor() {

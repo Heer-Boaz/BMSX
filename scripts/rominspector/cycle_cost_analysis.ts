@@ -2,9 +2,16 @@
 
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
-import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { OPCODE_CATEGORY, OPCODE_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
-import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { BC_COUNT, BC_CYCLES, BC_OPERATION } from '../../machine/ts/spec/blua32/bytecode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { BC_NAMES, OPCODE_CATEGORY } from '../../toolchain/ts/lua/opcode_metadata';
+import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+
+// Unassigned opcode bytes all use the same zero-cycle reserved dispatch.
+const opcodeCount = BC_COUNT + 1;
+const opcodeCycles = [...BC_CYCLES, 0];
+const opcodeNames = [...BC_NAMES, 'RESERVED'];
+const opcodeCategory = [...Array.from(BC_OPERATION, op => OPCODE_CATEGORY[op]), 'reserved'];
 
 // ── Analysis data structures ───────────────────────────────────────────
 
@@ -23,21 +30,19 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 	globalOpCount: Uint32Array;
 	globalOpCycles: Float64Array;
 	totalInstructions: number;
-	widePrefixes: number;
 	totalBaseCycles: number;
 } {
 	const code = image.textBytes;
 	const functions: FunctionStats[] = [];
-	const globalOpCount = new Uint32Array(OPCODE_COUNT);
-	const globalOpCycles = new Float64Array(OPCODE_COUNT);
+	const globalOpCount = new Uint32Array(opcodeCount);
+	const globalOpCycles = new Float64Array(opcodeCount);
 	let totalInstructions = 0;
-	let widePrefixes = 0;
 	let totalBaseCycles = 0;
 
 	for (let functionIndex = 0; functionIndex < image.functions.length; functionIndex += 1) {
 		const fn = image.functions[functionIndex];
 		const id = symbols ? symbols.metadata.functionIds[functionIndex] : `function_${functionIndex}`;
-		const opCounts = new Uint32Array(OPCODE_COUNT);
+		const opCounts = new Uint32Array(opcodeCount);
 		let functionInstructionCount = 0;
 		let functionBaseCycles = 0;
 
@@ -45,12 +50,8 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 		const endWord = (fn.codeAddress + fn.codeByteCount - image.header.textAddress) / INSTRUCTION_BYTES;
 
 		for (let wi = startWord; wi < endWord; wi += 1) {
-			const op = instructionOpcode(readInstructionWord(code, wi));
-			if (op === OpCode.WIDE) {
-				widePrefixes += 1;
-				continue;
-			}
-			const cost = BASE_CYCLES[op];
+			const op = Math.min(instructionOp(readInstructionWord(code, wi)), BC_COUNT);
+			const cost = opcodeCycles[op];
 			opCounts[op] += 1;
 			globalOpCount[op] += 1;
 			globalOpCycles[op] += cost;
@@ -69,7 +70,7 @@ function analyzeImage(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | nu
 		totalBaseCycles += functionBaseCycles;
 	}
 
-	return { functions, globalOpCount, globalOpCycles, totalInstructions, widePrefixes, totalBaseCycles };
+	return { functions, globalOpCount, globalOpCycles, totalInstructions, totalBaseCycles };
 }
 
 // ── Formatting helpers ─────────────────────────────────────────────────
@@ -82,10 +83,10 @@ const shortId = (id: string, max = 80) => id.length > max ? id.slice(0, max - 3)
 function opCountForCategory(opCounts: Uint32Array, predicate: (op: number) => boolean): { count: number; cycles: number } {
 	let count = 0;
 	let cycles = 0;
-	for (let op = 0; op < OPCODE_COUNT; op += 1) {
-		if (predicate(op) && opCounts[op] > 0) {
+	for (let op = 0; op < BC_COUNT; op += 1) {
+		if (predicate(BC_OPERATION[op]) && opCounts[op] > 0) {
 			count += opCounts[op];
-			cycles += opCounts[op] * BASE_CYCLES[op];
+			cycles += opCounts[op] * opcodeCycles[op];
 		}
 	}
 	return { count, cycles };
@@ -94,7 +95,7 @@ function opCountForCategory(opCounts: Uint32Array, predicate: (op: number) => bo
 // ── Report generation ──────────────────────────────────────────────────
 
 export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua32SymbolsImage | null): string {
-	const { functions, globalOpCount, globalOpCycles, totalInstructions, widePrefixes, totalBaseCycles } = analyzeImage(image, symbols);
+	const { functions, globalOpCount, globalOpCycles, totalInstructions, totalBaseCycles } = analyzeImage(image, symbols);
 	const lines: string[] = [];
 	const w = (s: string) => lines.push(s);
 
@@ -104,7 +105,6 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	w('');
 	w(`Total functions: ${functions.length}`);
 	w(`Total instructions: ${totalInstructions}`);
-	w(`WIDE prefixes: ${widePrefixes}`);
 	w(`Total text words: ${image.textBytes.byteLength / INSTRUCTION_BYTES}`);
 	w(`Total base cycles (static): ${totalBaseCycles}`);
 	w(`Average cycles/instruction: ${(totalBaseCycles / totalInstructions).toFixed(2)}`);
@@ -117,9 +117,9 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	w('');
 
 	const opEntries: { op: number; name: string; count: number; cost: number; cycles: number }[] = [];
-	for (let op = 0; op < OPCODE_COUNT; op += 1) {
+	for (let op = 0; op < opcodeCount; op += 1) {
 		if (globalOpCount[op] > 0) {
-			opEntries.push({ op, name: OPCODE_NAMES[op], count: globalOpCount[op], cost: BASE_CYCLES[op], cycles: globalOpCycles[op] });
+			opEntries.push({ op, name: opcodeNames[op], count: globalOpCount[op], cost: opcodeCycles[op], cycles: globalOpCycles[op] });
 		}
 	}
 	opEntries.sort((a, b) => b.cycles - a.cycles);
@@ -141,7 +141,7 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 			String(e.cycles).padStart(14) +
 			pct(e.cycles, totalBaseCycles).padStart(10) +
 			pct(e.count, totalInstructions).padStart(10) +
-			'  ' + OPCODE_CATEGORY[e.op]
+			'  ' + opcodeCategory[e.op]
 		);
 	}
 
@@ -154,7 +154,7 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 
 	const catMap = new Map<string, { count: number; cycles: number }>();
 	for (const e of opEntries) {
-		const cat = OPCODE_CATEGORY[e.op];
+		const cat = opcodeCategory[e.op];
 		const existing = catMap.get(cat);
 		if (existing) {
 			existing.count += e.count;
@@ -339,10 +339,8 @@ export function generateCycleCostReport(image: Blua32ImageLayout, symbols: Blua3
 	}
 	w('');
 
-	w('NOTE: These are STATIC BASE_CYCLES estimates for the recovered Lua-aware ISA.');
-	w('Executed guest work also includes path-dependent Table lookup/forwarding,');
-	w('GC/allocation, String operations, copied values and builtin/native call charges.');
-	w('WIDE prefixes occupy text words but are not separately retired instructions.');
+	w('NOTE: These are static executable-opcode tariffs (BC_CYCLES).');
+	w('This excludes counted-store word charges, builtin tariffs and device waits.');
 	w('This report does not measure executed guest cycles or host execution time.');
 	w('');
 	w('Runtime hotspots depend on call frequency. Functions inside tight update loops');

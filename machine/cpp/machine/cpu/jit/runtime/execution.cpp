@@ -27,7 +27,6 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	retainedFrameDepth = thread.retainedFrameDepth();
 	haltedCallDepth = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqFrameDepth : -1;
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
-	codeRoot = image.nativeCodeLookup->root(cartridgeSlot);
 	state.constants = image.constPool;
 	state.frame = &frame;
 	state.remainingCycles = budget;

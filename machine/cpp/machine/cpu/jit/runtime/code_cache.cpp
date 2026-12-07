@@ -9,9 +9,10 @@
 
 namespace bmsx {
 
-bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const NativeCodeSourcePage> pages,
+bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const NativeCodeSource> sources,
 	NativeCodeAdmission admission, NativeCompilationProfile* profile) {
-	const size_t bytes = region.codeBytes + region.metadataBytes();
+	size_t bytes = region.codeBytes + region.metadataBytes() + sources.size() * sizeof(NativeRegionSource);
+	for (const auto& source : sources) bytes += source.footprint.words.size() * sizeof(u32);
 	if (bytes > m_capacity) return false;
 	if (bytes > m_capacity - m_codeBytes - m_metadataBytes) {
 		if (admission == NativeCodeAdmission::Warmup) return false;
@@ -35,10 +36,11 @@ bool NativeCodeCache::tryInstall(NativeCodeRegion& region, std::span<const Nativ
 		if (bytes > m_capacity - m_codeBytes - m_metadataBytes) return false;
 	}
 	region.synchronizeInstructionStream();
-	region.m_sources.reserve(pages.size());
-	for (const auto& source : pages) {
-		auto& head = source.page->nativeUsers;
-		auto& use = region.m_sources.emplace_back(NativeRegionSource{&region, source.page, source.footprint, head, &head});
+	region.m_sources.reserve(sources.size());
+	for (const auto& source : sources) {
+		if (!source.code->native) source.code->native = std::make_unique<NativeFunctionCode>();
+		auto& head = source.code->native->users;
+		auto& use = region.m_sources.emplace_back(NativeRegionSource{&region, source.code, source.footprint, head, &head});
 		if (head) head->previous = &use.next;
 		head = &use;
 	}

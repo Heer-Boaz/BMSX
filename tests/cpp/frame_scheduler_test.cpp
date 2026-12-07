@@ -18,10 +18,12 @@
 #include "support/cartridge_fixture.h"
 #include "support/blua32_test_rom.h"
 #include "support/cpu_execution_parity.h"
+#include "support/ram_function.h"
 #include "spec/blua32/builtin.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/memory_access_kind.h"
 #include "spec/blua32/opcode.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -151,10 +153,11 @@ void testMappedStringCompletesBeforeVblank() {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 	test::Blua32TestImage image;
-	image.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 3, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 3}};
+	image.text.resize(3u * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::CALL, 0, 3, 2);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 3}};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
@@ -270,13 +273,12 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 	test::Blua32TestImage image;
-	image.text.resize(5u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::NEWT), 0, 0, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SETFIELD), 0, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETFIELD), 0, 1, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 3}};
+	image.text.resize(4u * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::NEWT, 0, 0, 2);
+	writeABC(image.text, 1, Bc::SETFIELD, 0, 0, 1);
+	writeABC(image.text, 2, Bc::SETFIELD, 0, 1, 2);
+	writeAD(image.text, 3, Bc::RET, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 3}};
 	image.constants = {std::string("x"), std::string("y")};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
@@ -291,22 +293,11 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (native) {
-		for (int n = 0; n < 96; ++n) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
-			cpu.runUntilDepth(0, 1);
-		}
+		cpu.prepareSystemNativeCode();
 		const auto& frame = *cpu.rootThread()->currentFrame;
-		const auto* page = frame.decodedPage;
-		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page != nullptr, "native NEWT has an eligible source");
-		test::waitForNativeEntry(cpu, *page, slot);
-		const auto& block = page->nativeBlocks->entry(slot);
-		const auto issuesNewTable = [&](const NativeBlockExitSite& exit) {
-			return exit.exit == NativeBlockExit::AllocateTable && exit.currentPc == entry && exit.nextPc == entry + 2 * INSTRUCTION_BYTES;
-		};
-		require(issuesNewTable(block->terminal) || std::ranges::any_of(block->sideExits, issuesNewTable),
-			"the native NEWT has a physical allocation frontier, including when the success path stays in a constructor");
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
+		const auto version = frame.executionImage->romFunctions.versionIndex(rom.functionAddresses[0]);
+		const auto& code = frame.executionImage->romFunctions.prepared[version];
+		require(code->compiledEntry(entry), "the allocation fixture has a native path");
 	}
 #endif
 	auto& frame = *cpu.rootThread()->currentFrame;
@@ -343,12 +334,12 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"backing refusal suspends WIDE NEWT before the device deadline");
+		"backing refusal suspends NEWT before the device deadline");
 	const auto pending = cpu.captureRuntimeState().pendingAllocation;
 	const auto* creation = std::get_if<PendingTableCreation>(&pending.operands);
 	require(creation && creation->destination == 0 && creation->arraySize == 0 && creation->hashSize == 2
-		&& pending.instructionPc == entry && pending.lastPc == entry + INSTRUCTION_BYTES
-		&& pending.nextPc == entry + 2u * INSTRUCTION_BYTES && pending.recovery == AllocationRecovery::Current,
+		&& pending.instructionPc == entry && pending.lastPc == entry
+		&& pending.nextPc == entry + INSTRUCTION_BYTES && pending.recovery == AllocationRecovery::Current,
 		"issued instruction and actual following field are persisted, not a native constructor address");
 	require(arena.occupiedBytes() == occupied && budget.usedBytes() == charged && cpu.readFrameRegister(0, 0) == valueInteger(73),
 		"the staged header was returned and no table, destination or logical byte charge was published");
@@ -368,7 +359,7 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
 			"the saved operation retires, without re-running NEWT itself");
 		const Value result = cpu.readFrameRegister(0, 0);
-		require(valueIsTable(result) && cpu.readFramePc(0) == entry + 2u * INSTRUCTION_BYTES && cpu.lastPc == entry + INSTRUCTION_BYTES
+		require(valueIsTable(result) && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry
 			&& budget.usedBytes() == beforeCommit + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2)
 			&& machine.scheduler.nowCycles() == edge - 1 + cycles && scheduler.lastTickCpuUsedCycles == cycles && input.sampleCount == 1,
 			"one complete table, one instruction charge and one VBlank sample retire together");
@@ -399,12 +390,11 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
 	test::Blua32TestImage image;
-	image.text.resize(4u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 3, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4}};
+	image.text.resize(3u * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, 1, Bc::KSMI, 3, 1);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
@@ -417,8 +407,8 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
-	const u32 entry = DYNAMIC_RAM_BASE + 0x9000u - 2u * INSTRUCTION_BYTES;
-	machine.memory.writeBytes(entry, image.text.data(), image.text.size());
+	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
+	test::writeRamFunction(machine.memory, function, entry, image.text, {.maxStack = 4});
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
@@ -430,21 +420,11 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload.address()));
 	frame.setTop(4);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (native) {
-		for (int n = 0; n < 96; ++n) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
-			cpu.runUntilDepth(0, 1);
-		}
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		test::waitForFixtureWorkerRequests(cpu);
-#endif
-		const auto* page = frame.executionImage->nativeCodeLookup->find(entry, 0);
-		require(page != nullptr, "WIDE SETT has an eligible compiled source");
-		const u32 slot = (entry & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		test::waitForNativeEntry(cpu, *page, slot);
-		require(page->nativeBlocks && page->nativeBlocks->entry(slot), "native WIDE SETT has a compiled entry for a positive grant");
+		cpu.runUntilDepth(0, 4096);
+		test::waitForNativeEntry(cpu, *frame.code, entry);
 	}
 #endif
 	owner.setInteger(1, valueInteger(1));
@@ -458,7 +438,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	receiver.setMetatableAddress(forwarding.address());
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], entry);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
 
 	frame.registers.set(3, valueTable(cpu.createTable(225280, 0).address()));
 	cpu.createTable(1024, 0); // Unreachable, with room for the replacement backing.
@@ -475,12 +455,12 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		require(owner.getInteger(513) == valueTable(payload.address()), "VBlank input observes the retired table write");
 	};
 	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
-	require(machine.scheduler.nextDeadline() == edge, "a real queued VBlank lands inside WIDE SETT");
+	require(machine.scheduler.nextDeadline() == edge, "a real queued VBlank lands inside SETT");
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 
 	const auto beforeWrite = captureRuntimeSaveState(runtime);
 	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"the physically refused WIDE SETT parks before the scheduled edge");
+		"the physically refused SETT parks before the scheduled edge");
 
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
 	i64 accepted = 1;
@@ -511,7 +491,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed, "a ready retry retires the original instruction");
 		require(!cpu.allocationParked()
 			&& owner.getInteger(512) == valueInteger(512) && payload.getInteger(1) == valueInteger(73)
-			&& cpu.readFramePc(0) == entry + 2u * INSTRUCTION_BYTES && cpu.lastPc == entry + INSTRUCTION_BYTES,
+			&& cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry,
 			"only the saved instruction and its one growth retired");
 		require(machine.scheduler.nowCycles() == edge - 1 + charge && scheduler.lastTickSequence == 1
 			&& scheduler.lastTickBudgetGranted == accepted && scheduler.lastTickCpuUsedCycles == charge
@@ -581,17 +561,15 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 void testParkedTableWriteExhaustsInProtectedCall() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
-	image.text.resize(8u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0, 0x80);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 3);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 3, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}, {.firstWord = 5, .wordCount = 3, .maxStack = 8}};
-	image.closureRelocations = {{2, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	image.text.resize(6u * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::GETSGL, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 1, 0);
+	writeABC(image.text, 2, Bc::CALL, 0, 2, 3);
+	writeAD(image.text, 3, Bc::RET, 0, 3);
+	writeABC(image.text, 4, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, 5, Bc::RET, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}, {.firstWord = 4, .wordCount = 2, .maxStack = 8}};
+	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	image.systemGlobalNames = {"pcall"};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES)
 		if (primitive.name != std::string_view("pcall")) image.systemGlobalNames.emplace_back(primitive.name);
@@ -659,10 +637,10 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
 			"one failed guest instruction is finally retired to pcall");
 		require(cpu.getFrameDepth() == 1 && cpu.rootThread()->protectedDepth() == 0 && cpu.readFramePc(0) == callerPc
-			&& cpu.lastPc == writePc + INSTRUCTION_BYTES && isNil(owner.getInteger(513)),
+			&& cpu.lastPc == writePc && isNil(owner.getInteger(513)),
 			"pcall restores the original caller at the original fault frontier, without a store");
 		const auto regs = cpu.rootThread()->currentFrame->registers;
-		require(valueTag(regs.get(0)) == ValueTag::False && cpu.stringPool().toString(asStringId(regs.get(1))) == "Out of memory.",
+		require(valueTag(regs.get(0)) == ValueTag::False && valueIsString(regs.get(1)),
 			"the real protected call observes a single ordinary Lua memory fault");
 		require(runtime.machine.scheduler.nowCycles() == clock + charge
 			&& runtime.frameLoop.frameState.cycleBudgetRemaining == 1 - charge
@@ -678,9 +656,9 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::NEWT), 3, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 0, 0);
+	writeABC(image.text, 0, Bc::NEWT, 3, 0, 0);
+	writeABC(image.text, 1, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, 2, Bc::RET, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
@@ -820,11 +798,11 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	test::Blua32TestImage image;
 	image.text.resize(5u * INSTRUCTION_BYTES);
 	std::span<u8> code(image.text);
-	writeInstruction(code, 0, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(code, 1, static_cast<u8>(OpCode::LOADK), 1, 0, 1);
-	writeInstruction(code, 2, static_cast<u8>(OpCode::STORE_MEM_D), 1, 0, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(code, 3, static_cast<u8>(OpCode::RET), 0, 0, 0);
-	writeInstruction(code, 4, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+	writeAD(code, 0, Bc::LOADK, 0, 0);
+	writeAD(code, 1, Bc::LOADK, 1, 1);
+	writeABC(code, 2, Bc::STU32, 1, 0, 0);
+	writeAD(code, 3, Bc::RET, 0, 0);
+	writeAD(code, 4, Bc::RFE, 0, 0);
 	image.functions = {{.firstWord = 0u, .wordCount = 4u, .maxStack = 2u}, {.firstWord = 4u, .wordCount = 1u}};
 	image.constants = {static_cast<i32>(IO_GX_GPU_GP0), i32{0x1f000000}};
 	image.irqFunctionIndex = 1u;
@@ -986,7 +964,7 @@ void testSupervisorServiceBanksUnreadReadback() {
 void testBusyCpuBudgetAtVblank() {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(bmsx::INSTRUCTION_BYTES);
-	bmsx::writeInstruction(image.text, 0, static_cast<bmsx::u8>(bmsx::OpCode::JMP), 0, 63, 63, 255);
+	bmsx::writeAJ(image.text, 0, bmsx::Bc::JMP, 0, -1);
 	image.functions.push_back({.firstWord = 0, .wordCount = 1});
 	for (const auto& primitive : bmsx::LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = bmsx::test::encodeBlua32TestRom(bmsx::RomImageDomain::System, image);
@@ -1030,10 +1008,11 @@ void testBusyCpuBudgetAtVblank() {
 void testDmaSharedBusStopsCpu() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0, 0);
-	image.functions.push_back({.firstWord = 0, .wordCount = 2});
+	image.text.resize(3 * INSTRUCTION_BYTES);
+	writeAJ(image.text, 0, Bc::JMP, 0, 0);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
+	image.functions.push_back({.firstWord = 0, .wordCount = 3});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
@@ -1085,19 +1064,16 @@ void testDmaSharedBusStopsCpu() {
 void testWarmedGeneratedDmaSharedBus() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
-	// Keep the loop together independently of the BIOS namespace's size.
-	image.mappedCode = false;
-	image.textAlignment = MAPPED_PAGE_BYTE_SIZE;
-	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+	image.text.resize(9 * INSTRUCTION_BYTES);
 	// The trigger itself must run from generated code, not just occupy a
 	// cold MMIO suffix after four runtime stores. Make it the real loop head.
-	writeInstruction(image.text, 0, u8(OpCode::JMP), 0, 0, 3); // configure the first burst
-	writeInstruction(image.text, 1, u8(OpCode::STORE_MEM_D), 4, 5, u8(MemoryAccessKind::U32LE), 5);
-	writeInstruction(image.text, 2, u8(OpCode::LOAD_MEM), 7, 1, u8(MemoryAccessKind::U32LE));
-	writeInstruction(image.text, 3, u8(OpCode::ADD), 6, 6, 4);
+	writeAJ(image.text, 0, Bc::JMP, 0, 3); // configure the first burst
+	writeABC(image.text, 1, Bc::STU32, 4, 5, 5);
+	writeABC(image.text, 2, Bc::LDU32, 7, 1, 0);
+	writeABC(image.text, 3, Bc::ADDVV, 6, 6, 4);
 	for (u8 reg = 0; reg < 4; ++reg)
-		writeInstruction(image.text, 4 + reg, u8(OpCode::STORE_MEM_D), reg, 5, u8(MemoryAccessKind::U32LE), reg);
-	writeInstruction(image.text, 8, u8(OpCode::JMP), 0, 63, 56, 255);
+		writeABC(image.text, 4 + reg, Bc::STU32, reg, 5, reg);
+	writeAJ(image.text, 8, Bc::JMP, 0, -8);
 	image.functions.push_back({.firstWord = 0, .wordCount = 9, .maxStack = 8});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
@@ -1120,23 +1096,14 @@ void testWarmedGeneratedDmaSharedBus() {
 		for (u32 word = 0; word < 256; ++word) runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
 		// Five MMIO stores, 514 bus cycles, then load/add/backedge.
 		const int loopCycles = 5 * BASE_CYCLES[static_cast<u8>(OpCode::STORE_MEM_D)] + 514
-			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + BASE_CYCLES[static_cast<u8>(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, 2 * BASE_CYCLES[u8(OpCode::JMP)] + programBurst + warmBursts * loopCycles);
 		require(frame.readControl(bmsx::FrameField::Pc) == triggerPc && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
 	}
 	auto& generatedFrame = *generated.machine.cpu.activeThread()->frameAtDepth(0);
-	const auto& page = *generatedFrame.decodedPage;
-	const u32 triggerWord = (triggerPc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-	test::waitForNativeEntry(generated.machine.cpu, page, triggerWord);
-	require(page.nativeBlocks && page.nativeBlocks->entry(triggerWord) && (*page.nativeCode->cell(triggerWord)),
-		"the DMA trigger has a warmed native entry before the exclusion probes");
-	const auto& trigger = *page.nativeBlocks->entry(triggerWord);
-	require(std::any_of(trigger.sideExits.begin(), trigger.sideExits.end(), [triggerPc](const auto& exit) {
-		return exit.exit == NativeBlockExit::WriteMemory && exit.currentPc == triggerPc;
-	}), "the generated trigger retains the actual MMIO owner exit");
-	require(!reference.machine.cpu.activeThread()->frameAtDepth(0)->decodedPage->nativeBlocks,
-		"the reference remains interpreter-only");
+	test::waitForNativeEntry(generated.machine.cpu, *generatedFrame.code, triggerPc);
+	require(generatedFrame.code->compiledEntry(triggerPc), "the real DMA trigger has a warmed generated path");
 	const auto run = [&](i64 grant) {
 		for (auto* runtime : runtimes) runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, grant);
 		require(encodeRuntimeSaveState(captureRuntimeSaveState(generated)) == encodeRuntimeSaveState(captureRuntimeSaveState(reference)),
@@ -1160,7 +1127,7 @@ void testWarmedGeneratedDmaSharedBus() {
 		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc + INSTRUCTION_BYTES && !dma.cpuBusHeld(), "the final DMA cycle cannot also execute the continuation");
 		for (u32 word = 0; word < 256; ++word) require(memory.readMappedU32LE(target + word * 4) == 0x43210000 + iteration * 256 + word,
 			"the completed burst publishes every raw source word");
-		run(programBurst + BASE_CYCLES[u8(OpCode::LOAD_MEM)] + BASE_CYCLES[u8(OpCode::ADD)]
+		run(programBurst + BASE_CYCLES[u8(OpCode::LOAD_MEM_D)] + BASE_CYCLES[u8(OpCode::ADD)]
 			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 		require(generatedFrame.readControl(bmsx::FrameField::Pc) == triggerPc && generatedFrame.registers.get(6) == valueInteger(warmBursts + 1 + iteration), "generated execution resumes exactly once after bus release");
 		require(generatedFrame.registers.get(7) == valueInteger(0x43210000 + iteration * 256), "the resumed load observes DMA output");

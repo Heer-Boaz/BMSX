@@ -1,10 +1,10 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/devices/irq/controller.h"
 #include "spec/bmsx/model.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <iostream>
@@ -24,16 +24,16 @@ test::Blua32TestRom image(OpCode op, int b = 0, int c = 0, bool loop = false) {
 	test::Blua32TestImage source;
 	source.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(source.text, 0, static_cast<u8>(op), 0, b, c);
-	writeInstruction(source.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(source.text, 1, Bc::HALT, 0, 0);
 	if (loop) {
-		writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 0, 12, 0);
-		writeInstruction(source.text, 1, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-		writeInstruction(source.text, 2, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-		writeInstruction(source.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
+		writeAD(source.text, 0, Bc::MOV, 0, 12);
+		writeABC(source.text, 1, Bc::CALL, 0, 1, 2);
+		writeAD(source.text, 2, Bc::SETGL, 0, 0);
+		writeAJ(source.text, 3, Bc::JMP, 0, -4);
 	}
-	writeInstruction(source.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(source.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(source.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(source.text, DECODED_PAGE_WORDS, Bc::KSMI, 0, 1);
+	writeAD(source.text, DECODED_PAGE_WORDS + 1, Bc::RET, 0, 2);
+	writeAD(source.text, 2 * DECODED_PAGE_WORDS, Bc::HALT, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=loop ? 4u : 2u, .maxStack=16},
 		{.firstWord=1, .wordCount=1, .maxStack=16},
 		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=2},
@@ -41,8 +41,8 @@ test::Blua32TestRom image(OpCode op, int b = 0, int c = 0, bool loop = false) {
 	if (op == OpCode::ADD) {
 		// Keep two instructions in the first admitted prefix. A single ADD
 		// can execute natively on its own and never needs ScalarBoundary.
-		writeInstruction(source.text, 1, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(source.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeAD(source.text, 1, Bc::MOV, 4, 0);
+		writeAD(source.text, 2, Bc::HALT, 0, 0);
 		source.functions[0].wordCount = 3;
 		source.functions[1].firstWord = 2;
 	}

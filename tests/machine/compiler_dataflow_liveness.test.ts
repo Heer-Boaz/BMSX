@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { ValueMoveKind } from '../../machine/ts/spec/blua32/instruction_format';
+import { OpCode, ValueMoveKind } from '../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph } from '../../toolchain/ts/lua/compiler/control_flow';
 import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
 import { computeBlockOpenUpvaluesIn, computeInstructionLivenessAt } from '../../toolchain/ts/lua/compiler/optimizer/liveness';

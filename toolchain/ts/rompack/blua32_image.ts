@@ -10,6 +10,8 @@ import {
 	BLUA32_FUNCTION_ALIGNMENT,
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_BASE_OFFSET,
+	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_FLAGS_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
@@ -140,6 +142,9 @@ export type Blua32FunctionRecord = {
 	maxStack: number;
 	flags: number;
 	upvalueTableAddress: number;
+	/** This function's K operands index constants[constantBase + k]. */
+	constantBase: number;
+	constantCount: number;
 	isVararg: boolean;
 	staticClosure: boolean;
 	upvalues: UpvalueDesc[];
@@ -258,6 +263,11 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			|| codeAddress + codeByteCount > header.textAddress + header.textByteCount) {
 			throw new Error('BLua32 function text range is invalid.');
 		}
+		const constantBase = view.getUint32(offset + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET, true);
+		const constantCount = view.getUint32(offset + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET, true);
+		if (constantBase > header.constantCount || constantCount > header.constantCount - constantBase) {
+			throw new Error('BLua32 function constant range is invalid.');
+		}
 		const upvalueTableOffset = imageOffset(
 			upvalueTableAddress,
 			upvalueCount * BLUA32_UPVALUE_RECORD_SIZE,
@@ -281,6 +291,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 			maxStack: view.getUint32(offset + BLUA32_FUNCTION_MAX_STACK_OFFSET, true),
 			flags,
 			upvalueTableAddress,
+			constantBase,
+			constantCount,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
 			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,
 			upvalues,

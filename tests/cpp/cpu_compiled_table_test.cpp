@@ -10,6 +10,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -67,10 +68,10 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 			Path::BadForward, Path::Loop, Path::TwoHops}) {
 			test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 			writeInstruction(image.text, 0, static_cast<u8>(op), 2, 0, op == OpCode::GETT ? 1 : 0);
-			writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 4, 2, 0);
-			writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 5, 0, 1);
-			writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-			writeInstruction(image.text, 16, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+			writeAD(image.text, 1, Bc::MOV, 4, 2);
+			writeABC(image.text, 2, Bc::GETFIELD, 5, 0, 1);
+			writeAD(image.text, 3, Bc::HALT, 0, 0);
+			writeAD(image.text, 16, Bc::HALT, 0, 0);
 			image.functions = {{.firstWord=0, .wordCount=4, .maxStack=6}, {.firstWord=16, .wordCount=1}};
 			image.constants = {std::string("continue own miss"), std::string("second own read")};
 			image.exceptionFunctionIndex = 1;
@@ -175,11 +176,11 @@ void completedOwnStringProbeKeepsLookupSemantics() {
 void stringReadChainBoundaries() {
 	for (const auto op : {OpCode::GETFIELD, OpCode::SELF, OpCode::GETT}) for (const int depth : {1, 2, 32, 33}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 6, 9, 0);
+		writeAD(image.text, 0, Bc::MOV, 6, 9);
 		writeInstruction(image.text, 1, static_cast<u8>(op), 6, 6, op == OpCode::GETT ? 1 : 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 8, 6, 0);
-		writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeAD(image.text, 2, Bc::MOV, 8, 6);
+		writeAD(image.text, 3, Bc::HALT, 0, 0);
+		writeAD(image.text, 32, Bc::HALT, 0, 0);
 		image.functions = {{.firstWord=0, .wordCount=4, .maxStack=10}, {.firstWord=32, .wordCount=1}};
 		image.constants = {std::string("chain field")}; image.exceptionFunctionIndex = 1;
 		CpuMachine native(image), scalar(image, true);
@@ -219,14 +220,14 @@ void stringReadChainBoundaries() {
 
 void genericArraysAndHashKeys() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 9, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETI), 0, 2, 9);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::GETT), 3, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::LEN), 4, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::MOV), 5, 9, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::JMPIFNOT), 10, 63, 57, 255);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 9, 1);
+	writeABC(image.text, 1, Bc::SETI, 0, 2, 9);
+	writeABC(image.text, 2, Bc::SETT, 0, 1, 2);
+	writeABC(image.text, 3, Bc::GETT, 3, 0, 1);
+	writeAD(image.text, 4, Bc::LEN, 4, 0);
+	writeAD(image.text, 5, Bc::MOV, 5, 9);
+	writeAJ(image.text, 6, Bc::JMPIFNOT, 10, -7);
+	writeAD(image.text, 7, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 12}};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
@@ -285,13 +286,13 @@ void genericArraysAndHashKeys() {
 
 void inheritedTableFactsAreRecheckedOnCpuEntry() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 1, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETI), 2, 0, 1);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K1), 4, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::GETI), 3, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMPIF), 4, 63, 61, 255);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
-	writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::MOV, 0, 1);
+	writeABC(image.text, 1, Bc::GETI, 2, 0, 1);
+	writeAD(image.text, 2, Bc::KSMI, 4, 1);
+	writeABC(image.text, 3, Bc::GETI, 3, 0, 1);
+	writeAJ(image.text, 4, Bc::JMPIF, 4, -3);
+	writeAJ(image.text, 5, Bc::JMP, 0, -6);
+	writeAD(image.text, 32, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 5}, {.firstWord = 32, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
 	CpuMachine native(image), scalar(image, true);
@@ -335,13 +336,13 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETI), 4, 1, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::GETT), 3, 0, 1);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, 0, Bc::GETI, 4, 1, 1);
+	writeAJ(image.text, 1, Bc::JMP, 0, 1);
+	writeAD(image.text, 2, Bc::HALT, 0, 0);
+	writeABC(image.text, 3, Bc::SETT, 0, 1, 2);
+	writeABC(image.text, 4, Bc::GETT, 3, 0, 1);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAD(image.text, 6, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 5}};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* machine : {&native, &scalar}) {
@@ -391,8 +392,8 @@ void nativeTypedIndexRechecksAnExternalEntry() {
 void inheritedArrayReads(bool generic) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(generic ? OpCode::GETT : OpCode::GETI), 3, 0, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 4, 3, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
+	writeAD(image.text, 1, Bc::MOV, 4, 3);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 5}};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
@@ -416,11 +417,11 @@ void inheritedArrayReads(bool generic) {
 
 void boundaryLengthAndUtf8() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 8, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETI), 0, 2, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::LEN), 3, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 4, 8, 3);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeAD(image.text, 0, Bc::KSMI, 8, 1);
+	writeABC(image.text, 1, Bc::SETI, 0, 2, 2);
+	writeAD(image.text, 2, Bc::LEN, 3, 0);
+	writeABC(image.text, 3, Bc::ADDVV, 4, 8, 3);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 9}};
 	CpuMachine native(image), scalar(image, true);
 	for (auto* m : {&native, &scalar}) {
@@ -445,10 +446,10 @@ void boundaryLengthAndUtf8() {
 		if (!isNil(value)) require(boundary == 5, "native LEN finds the unique sequence boundary");
 		require(native.cpu.readFrameRegister(0, 4) == valueInteger(boundary + 1), "the live definition survives the length helper");
 	}
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::KSMI), 4, 0, 7);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::MOV), 2, 1, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::LEN), 2, 2, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 3, 2, 4);
+	writeASD(image.text, 0, Bc::KSMI, 4, 7);
+	writeAD(image.text, 1, Bc::MOV, 2, 1);
+	writeAD(image.text, 2, Bc::LEN, 2, 2);
+	writeABC(image.text, 3, Bc::ADDVV, 3, 2, 4);
 	CpuMachine textNative(image), textScalar(image, true);
 	for (auto* m : {&textNative, &textScalar}) {
 		m->cpu.activeThread()->frameAtDepth(0)->registers.set(1, valueString(m->cpu.stringPool().intern(std::string_view("A\xc3\xa9\xe9\x9b\xaa\0\xf0\x9f\x98\x80", 11))));
@@ -463,10 +464,10 @@ void boundaryLengthAndUtf8() {
 
 void selfAndNilFaults() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 6, 9, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SELF), 6, 6, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::MOV, 6, 9);
+	writeABC(image.text, 1, Bc::SELF, 6, 6, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
+	writeAD(image.text, 32, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 10}, {.firstWord = 32, .wordCount = 1}};
 	image.constants = {std::string("method")}; image.exceptionFunctionIndex = 1;
 	CpuMachine native(image), scalar(image, true);
@@ -489,10 +490,10 @@ void selfAndNilFaults() {
 		"SELF publishes its original receiver and top before a failing inherited lookup");
 	require(native.cpu.readFrameRegister(0, 6) == native.cpu.readFrameRegister(0, 9),
 		"failed inherited lookup leaves the method destination unchanged");
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 7, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETT), 3, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
+	writeAD(image.text, 0, Bc::KSMI, 7, 1);
+	writeABC(image.text, 1, Bc::SETT, 0, 1, 2);
+	writeABC(image.text, 2, Bc::GETT, 3, 0, 1);
+	writeAJ(image.text, 3, Bc::JMP, 0, -4);
 	image.functions[0].wordCount = 4;
 	CpuMachine nilNative(image), nilScalar(image, true);
 	for (auto* m : {&nilNative, &nilScalar}) {
@@ -515,16 +516,16 @@ void selfAndNilFaults() {
 void methodCallReturnsOriginalReceiver() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SELF), 4, 4, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::CALL), 4, 2, 3);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::MOV), 3, 5, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 3, Bc::CLOSURE, 1, 0);
+	writeABC(image.text, 4, Bc::SELF, 4, 4, 0);
+	writeABC(image.text, 5, Bc::CALL, 4, 2, 3);
+	writeAD(image.text, 6, Bc::MOV, 3, 5);
+	writeAD(image.text, 7, Bc::HALT, 0, 0);
 	for (u32 i = 0; i < 2; ++i) {
-		writeInstruction(image.text, 16 + 2 * i, static_cast<u8>(OpCode::GETFIELD), 1, 0, 1 + i);
-		writeInstruction(image.text, 17 + 2 * i, static_cast<u8>(OpCode::RET), 0, 3, 0);
+		writeABC(image.text, 16 + 2 * i, Bc::GETFIELD, 1, 0, 1 + i);
+		writeAD(image.text, 17 + 2 * i, Bc::RET, 0, 3);
 	}
 	image.functions = {{.firstWord=0, .wordCount=8, .maxStack=8}, {.firstWord=16, .wordCount=2, .numParams=1, .maxStack=2},
 		{.firstWord=18, .wordCount=2, .numParams=1, .maxStack=2}};
@@ -582,8 +583,8 @@ void methodCallReturnsOriginalReceiver() {
 
 void iterationChargeIgnoresVacantCapacity() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::CALL), 0, 3, 3);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 3, 0, 0);
+	writeABC(image.text, 0, Bc::CALL, 0, 3, 3);
+	writeAD(image.text, 1, Bc::KSMI, 3, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 4}};
 	for (const int capacity : {1, 1024}) {
 		CpuMachine generated(image), scalar(image, true);
@@ -618,13 +619,13 @@ void tableIteratorRetainsItsCursorAcrossDeletionAndRestore() {
 	image.mappedCode = false;
 	image.text.resize(7 * INSTRUCTION_BYTES);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}};
-	writeInstruction(image.text, 0, u8(OpCode::ISNEXT), 0, 0, 1);
-	writeInstruction(image.text, 1, u8(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 2, u8(OpCode::ITERN), 0, 4, 3);
+	writeAJ(image.text, 0, Bc::ISNEXT, 0, 1);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
+	writeABC(image.text, 2, Bc::ITERN, 0, 4, 3);
 	writeInstruction(image.text, 3, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 4, u8(OpCode::KSMI), 7, 0, 55);
-	writeInstruction(image.text, 5, u8(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 6, u8(OpCode::RET), 0, 1, 0);
+	writeASD(image.text, 4, Bc::KSMI, 7, 55);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAD(image.text, 6, Bc::RET, 0, 1);
 	CpuMachine native(image), scalar(image, true);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	native.cpu.prepareSystemNativeCode();
@@ -691,12 +692,12 @@ void tableIteratorUsesNativeEdgesAndRecordsTheCursor() {
 		const u32 first = nextPage ? DECODED_PAGE_WORDS - 2 : 0;
 		image.text.resize((first + 6) * INSTRUCTION_BYTES);
 		image.functions = {{.firstWord = first, .wordCount = 6, .maxStack = 6}};
-		writeInstruction(image.text, first, static_cast<u8>(OpCode::KSMI), 3, 0, 37);
-		writeInstruction(image.text, first + 1, static_cast<u8>(OpCode::ITERN), 0, 2, 2);
-		writeInstruction(image.text, first + 2, static_cast<u8>(OpCode::KSMI), 4, 0, 9);
-		writeInstruction(image.text, first + 3, static_cast<u8>(OpCode::K1), 5, 0, 0);
-		writeInstruction(image.text, first + 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(image.text, first + 5, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		writeASD(image.text, first, Bc::KSMI, 3, 37);
+		writeABC(image.text, first + 1, Bc::ITERN, 0, 2, 2);
+		writeASD(image.text, first + 2, Bc::KSMI, 4, 9);
+		writeAD(image.text, first + 3, Bc::KSMI, 5, 1);
+		writeAD(image.text, first + 4, Bc::HALT, 0, 0);
+		writeAD(image.text, first + 5, Bc::RET, 0, 1);
 		CpuMachine native(image), scalar(image, true);
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
@@ -746,8 +747,8 @@ void allocationChargesFixedCycles() {
 		if (wide) writeInstruction(image.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 		writeInstruction(image.text, word++, static_cast<u8>(OpCode::NEWT), 0, 2, 3, wide ? 1 : 0);
 		const u32 successor = word;
-		writeInstruction(image.text, word++, static_cast<u8>(OpCode::K1), 1, 0, 0);
-		writeInstruction(image.text, word, static_cast<u8>(OpCode::JMP), 0, 63, 63 - word, 255);
+		writeAD(image.text, word++, Bc::KSMI, 1, 1);
+		writeAJ(image.text, word, Bc::JMP, 0, int(63 - word) - 64);
 		image.functions = {{.firstWord = 0, .wordCount = word + 1, .maxStack = 2}};
 		CpuMachine native(image), scalar(image, true);
 		const int hash = wide ? 67 : 3;
@@ -778,7 +779,7 @@ void allocationChargesFixedCycles() {
 void rehashPreservesSparseMappings() {
 	test::Blua32TestImage image;
 	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 1}};
 	CpuMachine machine(image, true);
 	auto& cpu = machine.cpu;
@@ -800,12 +801,12 @@ void rehashPreservesSparseMappings() {
 
 void wideAllocationFailure() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 7, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 7, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 63, 63);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::NEWT), 8, 63, 63, 63);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 9, 8, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 3, Bc::MOV, 9, 8);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 32, Bc::HALT, 0, 0);
 	// The reserved exception frame also needs one value slot. Requesting 15
 	// registers leaves that slot in the existing 16-slot backing block.
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 15}, {.firstWord = 32, .wordCount = 1}};
@@ -841,12 +842,12 @@ void wideAllocationFailure() {
 
 void observedArithmeticResumesAtItsOwnInstruction() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETFIELD), 9, 6, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 10, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SUB), 8, 9, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETFIELD), 6, 0, 8);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 16, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 0, Bc::GETFIELD, 9, 6, 0);
+	writeAD(image.text, 1, Bc::KSMI, 10, 1);
+	writeABC(image.text, 2, Bc::SUBVV, 8, 9, 1);
+	writeABC(image.text, 3, Bc::SETFIELD, 6, 0, 8);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 16, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 11}, {.firstWord = 16, .wordCount = 1}};
 	image.constants = {std::string("x")}; image.exceptionFunctionIndex = 1;
 	CpuMachine native(image), scalar(image, true);
@@ -899,13 +900,13 @@ void observedArithmeticResumesAtItsOwnInstruction() {
 void contradictoryOwnFieldProofRetiresItsSource() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMPIF), 6, 0, 4);
+	writeAJ(image.text, 0, Bc::JMPIF, 6, 4);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 3, 0, 0);
+	writeABC(image.text, 2, Bc::GETFIELD, 3, 0, 0);
 	writeInstruction(image.text, 3, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SUB), 4, 3, 1);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::K1), 5, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 4, Bc::SUBVV, 4, 3, 1);
+	writeAD(image.text, 5, Bc::KSMI, 5, 1);
+	writeAD(image.text, 6, Bc::HALT, 0, 0);
 	image.constants = {std::string("observed field")};
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 7}};
 	CpuMachine native(image), scalar(image, true);
@@ -986,11 +987,11 @@ void contradictoryOwnFieldProofRetiresItsSource() {
 
 void stringStoreGrowthRoots(bool generic, bool full) {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 7, 9, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
+	writeAD(image.text, 0, Bc::MOV, 7, 9);
+	writeAD(image.text, 1, Bc::LOADNIL, 9, 1);
 	writeInstruction(image.text, 2, static_cast<u8>(generic ? OpCode::SETT : OpCode::SETFIELD), 0, generic ? 1 : 0, 7);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMPIFNOT), 12, 63, 60, 255);
-	writeInstruction(image.text, 4, u8(OpCode::HALT), 0, 0, 0);
+	writeAJ(image.text, 3, Bc::JMPIFNOT, 12, -4);
+	writeAD(image.text, 4, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 16}};
 	image.constants = {std::string("field")};
 	CpuMachine native(image), scalar(image, true);
@@ -1044,10 +1045,10 @@ void nativeFieldReadFollowsTheCurrentReceiver() {
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETFIELD), 9, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 10, 9, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, 1, Bc::GETFIELD, 9, 0, 0);
+	writeAD(image.text, 2, Bc::MOV, 10, 9);
+	writeAJ(image.text, 3, Bc::JMP, 0, -4);
+	writeAD(image.text, 4, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 11}};
 	image.constants = {std::string("changing own slot")};
 
@@ -1119,12 +1120,12 @@ void warmInheritedFieldReadsProveCollisionChainAbsence() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 2, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 2, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 1);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETFIELD), 3, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 4, 3, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, 2, Bc::GETFIELD, 3, 0, 0);
+	writeAD(image.text, 3, Bc::MOV, 4, 3);
+	writeAD(image.text, 4, Bc::HALT, 0, 0);
+	writeAD(image.text, 5, Bc::RET, 0, 1);
 	constexpr u32 wideKey = 1u << BASE_OPERAND_BC_BITS;
 	image.constants.resize(wideKey + 1u);
 	image.constants[wideKey] = std::string("inherited collision field");
@@ -1325,17 +1326,17 @@ void resolvedFieldKeepsPendingFixedCallsUntilAnObserver() {
 void warmTableStoresCompleteTheirEffects() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 4, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETI), 0, 1, 4);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETI), 5, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADNIL), 4, 1, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SETT), 0, 2, 4);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::GETI), 6, 0, 1);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::SETI), 0, 1, 1);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::GETI), 7, 0, 1);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::SETFIELD), 8, 0, 1);
-	writeInstruction(image.text, 9, static_cast<u8>(OpCode::GETFIELD), 9, 8, 0);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 4, 1);
+	writeABC(image.text, 1, Bc::SETI, 0, 1, 4);
+	writeABC(image.text, 2, Bc::GETI, 5, 0, 1);
+	writeAD(image.text, 3, Bc::LOADNIL, 4, 1);
+	writeABC(image.text, 4, Bc::SETT, 0, 2, 4);
+	writeABC(image.text, 5, Bc::GETI, 6, 0, 1);
+	writeABC(image.text, 6, Bc::SETI, 0, 1, 1);
+	writeABC(image.text, 7, Bc::GETI, 7, 0, 1);
+	writeABC(image.text, 8, Bc::SETFIELD, 8, 0, 1);
+	writeABC(image.text, 9, Bc::GETFIELD, 9, 8, 0);
+	writeAD(image.text, 10, Bc::HALT, 0, 0);
 	image.constants = {std::string("retained")};
 	image.functions = {{.firstWord = 0, .wordCount = 11, .maxStack = 10}};
 	CpuMachine native(image), scalar(image, true);
@@ -1410,11 +1411,11 @@ void warmTableStoresCompleteTheirEffects() {
 
 void negativeIntegerKeysUseHashStorage() {
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETT), 3, 0, 1);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::GETT), 4, 0, 1);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::GETT), 6, 5, 7);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeABC(image.text, 0, Bc::GETT, 3, 0, 1);
+	writeABC(image.text, 1, Bc::SETT, 0, 1, 2);
+	writeABC(image.text, 2, Bc::GETT, 4, 0, 1);
+	writeABC(image.text, 3, Bc::GETT, 6, 5, 7);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}};
 	constexpr i32 key = INT32_MIN + 2;
 	for (const bool scalar : {false, true}) {
@@ -1451,13 +1452,13 @@ void nativeDynamicHashProbeReturnsLiveValuesWithinTheGrant() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::KSMI), 4, 0, 39);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::LOADK), 5, 0, 0);
+	writeASD(image.text, 0, Bc::KSMI, 4, 39);
+	writeAD(image.text, 1, Bc::LOADK, 5, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::GETT), 1, 0, 1);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 9, 1, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, 3, Bc::GETT, 1, 0, 1);
+	writeAD(image.text, 4, Bc::MOV, 9, 1);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAD(image.text, 6, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 10}};
 	image.constants = {Blua32FloatConstant{0x80000000u}};
 
@@ -1548,19 +1549,19 @@ void nativeIdentityHashStoreReturnsWithinTheGrant() {
 	constexpr int receiverSlot = 256, methodSlot = 10, keysSlot = 16;
 	constexpr int loop = 16, method = 32, trap = 48, methodArgs = 3;
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), methodSlot, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, loop, static_cast<u8>(OpCode::MOV), 2, 8, 0);
-	writeInstruction(image.text, loop + 1, static_cast<u8>(OpCode::KSMI), 4, 0, 39);
+	writeAD(image.text, 1, Bc::CLOSURE, methodSlot, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
+	writeAD(image.text, loop, Bc::MOV, 2, 8);
+	writeASD(image.text, loop + 1, Bc::KSMI, 4, 39);
 	writeInstruction(image.text, loop + 2, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, loop + 3, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, loop + 4, static_cast<u8>(OpCode::MOV), 9, 2, 0);
-	writeInstruction(image.text, loop + 5, static_cast<u8>(OpCode::MOV), 11, 4, 0);
-	writeInstruction(image.text, loop + 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
-	writeInstruction(image.text, method, static_cast<u8>(OpCode::SETI), 0, 1, 2);
-	writeInstruction(image.text, method + 1, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, trap, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, trap + 1, static_cast<u8>(OpCode::RFE), 0, 0, 0);
+	writeABC(image.text, loop + 3, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, loop + 4, Bc::MOV, 9, 2);
+	writeAD(image.text, loop + 5, Bc::MOV, 11, 4);
+	writeAJ(image.text, loop + 6, Bc::JMP, 0, -7);
+	writeABC(image.text, method, Bc::SETI, 0, 1, 2);
+	writeAD(image.text, method + 1, Bc::RET, 0, 1);
+	writeAD(image.text, trap, Bc::HALT, 0, 0);
+	writeAD(image.text, trap + 1, Bc::RFE, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = receiverSlot + 1},
 		{.firstWord = loop, .wordCount = 7, .maxStack = receiverSlot + 1},
 		{.firstWord = method, .wordCount = 2, .numParams = methodArgs, .maxStack = methodArgs},
@@ -1722,8 +1723,8 @@ void nativeArrayStoresFollowHistorySessions() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(2u * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::SETI), 0, 1, 2);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	writeABC(image.text, 0, Bc::SETI, 0, 1, 2);
+	writeAJ(image.text, 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0u, .wordCount = 2u, .maxStack = 3u}};
 	CpuMachine machine(image);
 	auto& cpu = machine.cpu;
@@ -1788,13 +1789,13 @@ void nativeIntegerGrowthReturnsWithinTheGrant() {
 	test::Blua32TestImage image;
 	image.mappedCode = false;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 6, 4, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETT), 0, 1, 6);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SETI), 2, 2, 6);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::SETT), 7, 3, 6);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 5, 6, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(image.text, 0, Bc::MOV, 6, 4);
+	writeABC(image.text, 1, Bc::SETT, 0, 1, 6);
+	writeABC(image.text, 2, Bc::SETI, 2, 2, 6);
+	writeABC(image.text, 3, Bc::SETT, 7, 3, 6);
+	writeAD(image.text, 4, Bc::MOV, 5, 6);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
+	writeAD(image.text, 6, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}};
 
 	CpuMachine native(image), scalar(image, true);
@@ -1865,22 +1866,22 @@ void nativeFixedStringMissReturnsWithinTheGrant() {
 	constexpr int receiverSlot = 256, methodSlot = 10, warmSlot = 12, spareSlot = 13, fullSlot = 14, metaSlot = 15;
 	constexpr int loop = 16, method = 32, methodArgs = 3, nilLoop = 48, nilFunction = 3;
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), methodSlot, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, loop, static_cast<u8>(OpCode::MOV), 2, 8, 0);
-	writeInstruction(image.text, loop + 1, static_cast<u8>(OpCode::KSMI), 4, 0, 39);
+	writeAD(image.text, 1, Bc::CLOSURE, methodSlot, 0);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
+	writeAD(image.text, loop, Bc::MOV, 2, 8);
+	writeASD(image.text, loop + 1, Bc::KSMI, 4, 39);
 	writeInstruction(image.text, loop + 2, static_cast<u8>(OpCode::WIDE), 1, 0, 0, 0xa5);
-	writeInstruction(image.text, loop + 3, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
-	writeInstruction(image.text, loop + 4, static_cast<u8>(OpCode::MOV), 9, 2, 0);
-	writeInstruction(image.text, loop + 5, static_cast<u8>(OpCode::MOV), 11, 4, 0);
-	writeInstruction(image.text, loop + 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
-	writeInstruction(image.text, method, static_cast<u8>(OpCode::SETI), 0, 1, 2);
-	writeInstruction(image.text, method + 1, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, nilLoop, static_cast<u8>(OpCode::LOADNIL), 2, 1, 0);
+	writeABC(image.text, loop + 3, Bc::SETFIELD, 0, 0, 2);
+	writeAD(image.text, loop + 4, Bc::MOV, 9, 2);
+	writeAD(image.text, loop + 5, Bc::MOV, 11, 4);
+	writeAJ(image.text, loop + 6, Bc::JMP, 0, -7);
+	writeABC(image.text, method, Bc::SETI, 0, 1, 2);
+	writeAD(image.text, method + 1, Bc::RET, 0, 1);
+	writeAD(image.text, nilLoop, Bc::LOADNIL, 2, 1);
 	writeInstruction(image.text, nilLoop + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0, 0xa5);
-	writeInstruction(image.text, nilLoop + 2, static_cast<u8>(OpCode::SETFIELD), 0, 0, 2);
-	writeInstruction(image.text, nilLoop + 3, static_cast<u8>(OpCode::MOV), 9, 2, 0);
-	writeInstruction(image.text, nilLoop + 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+	writeABC(image.text, nilLoop + 2, Bc::SETFIELD, 0, 0, 2);
+	writeAD(image.text, nilLoop + 3, Bc::MOV, 9, 2);
+	writeAJ(image.text, nilLoop + 4, Bc::JMP, 0, -5);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = receiverSlot + 1},
 		{.firstWord = loop, .wordCount = 7, .maxStack = receiverSlot + 1},
 		{.firstWord = method, .wordCount = 2, .numParams = methodArgs, .maxStack = methodArgs},
@@ -2126,8 +2127,8 @@ void wideFieldUnderPressure(FieldPressure pressure, bool weak = false) {
 	image.text.resize(3u * INSTRUCTION_BYTES);
 	image.constants = {std::string("new field")};
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0, 0xff);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::SETFIELD), 0, 0, 1);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, 1, Bc::SETFIELD, 0, 0, 1);
+	writeAD(image.text, 2, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2}};
 	CpuMachine machine(image); // First execution takes the ordinary cold dispatch.
 	auto& cpu = machine.cpu;
@@ -2196,16 +2197,16 @@ void nativeDynamicStringMissReturnsWithinTheGrant() {
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	image.constants = {std::string("dynamic resident"), std::string("dynamic growth"), std::string("unrelated metatable field")};
 	constexpr int receiver = 256, ordinary = 6, pressure = 7, nilEntry = 16;
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 5, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 5, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 4, 2, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, nilEntry, static_cast<u8>(OpCode::LOADNIL), 2, 1, 0);
+	writeABC(image.text, 2, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, 3, Bc::MOV, 4, 2);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, nilEntry, Bc::LOADNIL, 2, 1);
 	writeInstruction(image.text, nilEntry + 1, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, nilEntry + 2, static_cast<u8>(OpCode::SETT), 0, 1, 2);
-	writeInstruction(image.text, nilEntry + 3, static_cast<u8>(OpCode::MOV), 4, 2, 0);
-	writeInstruction(image.text, nilEntry + 4, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeABC(image.text, nilEntry + 2, Bc::SETT, 0, 1, 2);
+	writeAD(image.text, nilEntry + 3, Bc::MOV, 4, 2);
+	writeAD(image.text, nilEntry + 4, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = receiver + 1},
 		{.firstWord = nilEntry, .wordCount = 5, .maxStack = receiver + 1}};
 

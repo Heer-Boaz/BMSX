@@ -58,9 +58,9 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	}
 
 	const u32 pc = pending ? pending->nextPc : caller->readAdmittedControl(FrameField::Pc);
-	auto cell = pending ? pending->continuationCells[run->cartridgeSlot] : caller->nativeContinuationCells[run->cartridgeSlot];
+	auto cell = pending ? pending->continuationCell : caller->nativeContinuationCell;
 	if (!cell || (!pending && caller->nativeContinuationPc != pc))
-		cell = NativeCodeLookup::findEntryCellInRoot(run->codeRoot, pc);
+		cell = caller->code ? caller->code->entryCell(pc) : nullptr;
 	void* const target = cell ? *cell : nullptr;
 
 	// Place the return once even if the caller's next instruction needs
@@ -81,10 +81,9 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	state.stackBase = caller->pendingNativeCall ? caller->pendingNativeStackBase : caller->readAdmittedWindow(FrameField::StackBase);
 	if (target) return target;
 	void* const scalar = resumeScalarAfterNativeTransfer(*run, *exit, pc);
-	caller->compilationEntry = true;
 	if (pending) {
 		// The discarded child never materialized this CALL's continuation.
-		caller->nativeContinuationCells = pending->continuationCells;
+		caller->nativeContinuationCell = pending->continuationCell;
 		caller->nativeContinuationPc = pc;
 	}
 	return scalar;

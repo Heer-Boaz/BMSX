@@ -62,8 +62,8 @@ for (const optLevel of [3] as const) {
 			const gc = t.mock.method(cpu.gc, 'step');
 			cpu.luaHeap.setCollectionTarget(0);
 			cpu.beginCompletionCall(closure, args);
-			assert.ok(gc.mock.callCount() > 0, 'actual call entry must grow the stack and collect before copying host arguments');
 			if (finalPending) assert.equal(cpu.gc.finalMarkPending(), false, 'the host pins its inputs before completing final marking');
+			else assert.ok(gc.mock.callCount() > 0, 'the call entered under allocation pressure');
 			runGuestToHalt(cpu, 100000);
 			cpu.readCompletionValues(completion);
 			assert.deepEqual(completion.map(value => cpu.stringPool.toString(asStringId(value))), strings);

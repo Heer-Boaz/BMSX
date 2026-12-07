@@ -14,6 +14,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <stdexcept>
@@ -63,7 +64,7 @@ void testOverrun(bool scalar, bool restore) {
 	// One instruction is a complete loop. The device test can predict its
 	// tariff independently without imposing a scalar prefix on a larger group.
 	image.text.resize(INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+	writeAJ(image.text, 0, Bc::JMP, 0, -1);
 	image.functions.push_back({.firstWord = 0, .wordCount = 1});
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image,

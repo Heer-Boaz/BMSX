@@ -11,14 +11,14 @@ namespace bmsx {
 
 void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	const NativeRegisterUses& uses, std::vector<NativeSlotType>& imports,
-	std::span<const NativeImageConstant> constants, bool observesArithmetic) {
+	std::span<const NativeImageConstant> constants) {
 	m_assumptions.clear();
 	m_dependencies.clear();
 	const bool hasEdges = std::ranges::any_of(blocks, [&](const NativeIrBlock& block) {
 		return block.nativeSuccessor && (block.successors[0] < blocks.size() || block.successors[1] < blocks.size());
 	});
 	if (!hasEdges) {
-		for (auto& block : blocks) specialize(block, constants, observesArithmetic, blocks.size());
+		for (auto& block : blocks) specialize(block, constants, blocks.size());
 		return;
 	}
 	m_incoming.resize(blocks.size());
@@ -50,7 +50,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 			m_facts.clear();
 			for (const auto& candidate : incoming.types)
 				if (candidate.tag) define(block.values.parameter(candidate.lane), *candidate.tag);
-			if (!transferBlock(block, constants, observesArithmetic, blocks.size(), false)
+			if (!transferBlock(block, constants, blocks.size(), false)
 				|| !block.nativeSuccessor) continue;
 			for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 				const size_t target = block.successors[edge];
@@ -98,7 +98,7 @@ void NativeTypePropagation::specializeRegion(std::span<NativeIrBlock> blocks,
 	for (size_t index = 0; index < blocks.size(); ++index) {
 		auto& block = blocks[index];
 		const auto& incoming = m_incoming[index];
-		specialize(block, constants, observesArithmetic, blocks.size(), incoming.first, incoming.count);
+		specialize(block, constants, blocks.size(), incoming.first, incoming.count);
 		if (!block.nativeSuccessor) continue;
 		for (size_t edge = 0; edge < block.successors.size(); ++edge) {
 			const size_t target = block.successors[edge];
@@ -187,7 +187,6 @@ struct NativeTypePropagation::Transfer {
 	NativeRowValues values;
 	const NativeIrBlock& block;
 	size_t row;
-	bool observesArithmetic;
 	bool inlineBuiltin;
 	std::optional<Value> rightConstant;
 	bool invalidOperand = false;
@@ -231,8 +230,6 @@ struct NativeTypePropagation::Transfer {
 		plan.guardLeft &= needsLeft;
 		plan.guardRight &= needsRight;
 		if (plan.guardLeft || plan.guardRight) plan.feedbackAssumption = hint.feedback;
-		plan.sampleOperands = observesArithmetic && hint.mode == NativeNumericFeedbackMode::Sampling
-			&& plan.action == NativeNumericAction::Kernel;
 		if (plan.guardLeft) facts.define(values.inputs[0], *plan.left);
 		if (plan.guardRight) facts.define(values.inputs[1], *plan.right);
 		if (plan.result) result(*plan.result);
@@ -459,17 +456,17 @@ struct NativeTypePropagation::Transfer {
 };
 
 void NativeTypePropagation::specialize(NativeIrBlock& block,
-	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, size_t first, size_t count) {
+	std::span<const NativeImageConstant> constants, size_t noSuccessor, size_t first, size_t count) {
 	m_facts.clear();
 	for (size_t index = first; index < first + count; ++index) {
 		const auto& type = m_assumptions[index].type;
 		define(block.values.parameter(type.lane), Fact{type.tag, static_cast<u32>(index + 1u)});
 	}
-	transferBlock(block, constants, observesArithmetic, noSuccessor, true);
+	transferBlock(block, constants, noSuccessor, true);
 }
 
 bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
-	std::span<const NativeImageConstant> constants, bool observesArithmetic, size_t noSuccessor, bool commit) {
+	std::span<const NativeImageConstant> constants, size_t noSuccessor, bool commit) {
 	// IRSLOAD_INHERIT is a fact on every entrance, not a speculative
 	// public parameter. Fold it before selecting operations and guards.
 	for (const auto& value : block.values.inherited)
@@ -492,7 +489,7 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 			const auto* p = block.values.parentValue(rowValues.inputs[1].lane);
 			if (p && p->literal && p->tag) rightConstant = valueFromTag(*p->tag, *p->literal);
 		}
-		Transfer transfer{*this, rowValues, block, row, observesArithmetic, block.inlineBuiltin, rightConstant};
+		Transfer transfer{*this, rowValues, block, row, block.inlineBuiltin, rightConstant};
 		if (commit) std::visit(transfer, instruction.operation);
 		else {
 			// One row of scratch retains original hints and branches until the

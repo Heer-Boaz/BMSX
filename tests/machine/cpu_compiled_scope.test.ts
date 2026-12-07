@@ -8,7 +8,7 @@ import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 test('generated loops close real iterator resources and captures, preserve empty scopes and normalize numeric control', () => {
-	const source = readFileSync(new URL('../benchmarks/native_trace/fixtures/scope_and_for.lua', import.meta.url), 'utf8');
+	const source = readFileSync('tests/benchmarks/native_trace/fixtures/scope_and_for.lua', 'utf8');
 	const image = linkTestSystemBlua32(compileLuaSource(source, 'scope_and_for.lua', 3));
 	const charges: number[][] = [];
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {

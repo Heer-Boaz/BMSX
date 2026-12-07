@@ -110,7 +110,6 @@ void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
 	if (plan.result) out << " result-tag=" << unsigned(*plan.result);
 	if (plan.guardLeft) out << " guard-left=" << unsigned(*plan.left);
 	if (plan.guardRight) out << " guard-right=" << unsigned(*plan.right);
-	if (plan.sampleOperands) out << " sample-operands";
 }
 
 constexpr std::array tagChecks{"guard", "proved", "rejected"};
@@ -140,8 +139,7 @@ struct OperationPlan {
 		out << " array=" << op.arraySize << " hash=" << op.hashSize;
 	}
 	void operator()(const NativeClosure& op) const {
-		if ((op.flags & CLOSURE_ADDRESS_REGISTER_FLAG) == 0) out << " address=" << op.address;
-		out << " flags=" << op.flags;
+		out << (op.addressRegister ? " R" : " K") << op.operand;
 	}
 	void operator()(const NativeGlobalAccess& op) const {
 		out << (op.access == NativeAccess::Read ? " read" : " write")

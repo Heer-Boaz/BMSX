@@ -20,9 +20,9 @@ import { valueTag, ValueTag, isNil, valueNil, valueInteger, valueTable, valueStr
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import { MAPPED_PAGE_BYTE_MASK, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
+import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
 	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
@@ -33,18 +33,20 @@ import {
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-function source(operation: OpCode = OpCode.HALT, wide = false) {
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { compiledEntryAt } from '../helpers/cpu_execution';
+function source(operation: Bc.HALT | Bc.NEWT | Bc.SETT | Bc.CONCAT = Bc.HALT) {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	let word = 0;
-	if (wide) writeInstruction(text, word++, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, word++, operation, 0, operation === OpCode.NEWT ? 2 : 1, 1);
-	writeInstruction(text, word++, OpCode.KSMI, 7, 0, 37);
-	writeInstruction(text, word++, OpCode.HALT, 0, 0, 0);
-	return { text, functions: [{ firstWord: 0, wordCount: word, maxStack: 8 }], constants: [null, integerConstant(12), 'ROM text does not own guest text bytes'],
+	if (operation === Bc.HALT) writeAD(text, 0, Bc.HALT, 0, 0);
+	else writeABC(text, 0, operation, 0, operation === Bc.NEWT ? 2 : 1, 1);
+	writeASD(text, 1, Bc.KSMI, 7, 37);
+	writeAD(text, 2, Bc.HALT, 0, 0);
+	writeAJ(text, 3, Bc.JMP, 0, -2);
+	return { text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }], constants: [null, integerConstant(12), 'ROM text does not own guest text bytes'],
 		systemGlobalNames: ['system', 'system'], globalNames: ['global', 'global'] };
 }
 
@@ -313,16 +315,18 @@ test('allocation assist target is only restored by the RAM checkpoint', () => {
 	assert.equal(cpu.luaHeap.usedBytes(), bootBytes);
 });
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const wide of [false, true]) {
-	test(`NEWT has the same guest tariff with and without collection pressure (${backend}, WIDE=${wide})`, () => {
-		const image = linkRawTestSystemBlua32(source(OpCode.NEWT, wide));
+for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+	test(`NEWT has the same guest tariff with and without collection pressure (${backend})`, () => {
+		const image = linkRawTestSystemBlua32(source(Bc.NEWT));
 		for (const pressure of [false, true]) {
 			const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, pc = frame.pc;
 			for (let warm = 0; warm < COMPILED_BLOCK_THRESHOLD + 2; ++warm) {
+				cpu.clearHaltUntilIrq();
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 				cpu.runUntilDepth(0, 1);
 			}
-			if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.decodedPage!.compiledBlocks!.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES]);
+			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, pc));
+			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			frame.registers.setNil(0); frame.registers.setNil(7); frame.top = 0;
 			cpu.gc.collect(); cpu.luaHeap.setCollectionTarget(pressure ? 0 : cpu.luaHeap.capacity());
@@ -335,8 +339,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	});
 }
 
-test('a physically refused WIDE table store faults at its issue PC without inserting', () => {
-	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.SETT, true)));
+test('a physically refused table store faults at its issue PC without inserting', () => {
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(Bc.SETT)));
 	const frame = cpu.rootThread.currentFrame!, issuePc = frame.pc;
 	cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
 	const table = cpu.createTable(1024, 0);
@@ -355,7 +359,7 @@ test('a physically refused WIDE table store faults at its issue PC without inser
 });
 
 test('scheduled SETT yields on a logical refusal before collecting the dead backing', () => {
-	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.SETT)));
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(Bc.SETT)));
 	const { luaHeap: budget, gc, rootThread } = cpu, frame = rootThread.currentFrame!;
 	budget.setCollectionTarget(budget.capacity());
 	const slots = 8192, owner = cpu.createTable(slots, 0);
@@ -377,7 +381,7 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 });
 
 test('CONCAT reclaims space for its String without charging the guest', () => {
-	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(OpCode.CONCAT)));
+	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(Bc.CONCAT)));
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setInteger(1, 12); frame.top = 2;
 	const garbage = cpu.createTable(2048, 0);
@@ -391,26 +395,6 @@ test('CONCAT reclaims space for its String without charging the guest', () => {
 	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);
 	assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
 	assert.equal(frame.registers.get(7), valueInteger(37));
-});
-
-test('an impossible WIDE NEWT faults at issue instead of parking a scheduled allocation', () => {
-	const program = source(OpCode.NEWT, true);
-	writeInstruction(program.text, 0, OpCode.WIDE, 0, 63, 63);
-	writeInstruction(program.text, 1, OpCode.NEWT, 0, 63, 63, 63);
-	const image = linkRawTestSystemBlua32({ ...program, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 8 }, { firstWord: 3, wordCount: 1 }],
-		exceptionFunctionIndex: 1 });
-	const { cpu } = createTestSystemCpu(image), arena = cpu.heapAllocator;
-	assert.ok(arena.setFloor(RAM_BASE + arena.managementOffset() - 16384));
-	const frame = cpu.rootThread.currentFrame!, issuePc = frame.pc;
-	frame.registers.setInteger(0, 73); frame.top = 1;
-	const result = cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled);
-	assert.notEqual(result, RunResult.ParkedAllocation);
-	assert.equal(cpu.allocationParked(), false);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
-	assert.equal(cpu.readEpcWord(), issuePc);
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.NEWT]);
-	assert.equal(frame.registers.get(0), valueInteger(73));
 });
 
 test('fixed admission distinguishes an impossible size from a recoverable shortage', () => {
@@ -457,12 +441,13 @@ test('globals from multiple resident images survive collection and own restore',
 
 test('absolute ROM String references resolve even when backing and directory owner differ', () => {
 	const bios = { ...source(), constants: ['system-shared', 'directory-link'], globalNames: [], systemGlobalNames: [] };
-	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.GETGL, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.LOADK, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.LOADK, 2, 0, 1);
-	writeInstruction(text, 3, OpCode.HALT, 0, 0, 0);
-	const media = { text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.GETGL, 0, 0);
+	writeAD(text, 1, Bc.LOADK, 1, 0);
+	writeAD(text, 2, Bc.LOADK, 2, 1);
+	writeAD(text, 3, Bc.HALT, 0, 0);
+	writeAJ(text, 4, Bc.JMP, 0, -2);
+	const media = { text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 3 }],
 		constants: ['unused', 'slot-zero'], globalNames: ['unused'] };
 	const first = linkRawTestBlua32Pair(bios, media);
 	const second = linkRawTestBlua32Pair(bios, { ...media, constants: ['unused', 'slot-one!'] });
@@ -542,9 +527,9 @@ test('image replacement rejects bank extents beyond main RAM before changing run
 
 test('ROM constants and the captured operand still execute after rewind', () => {
 	const program = source();
-	writeInstruction(program.text, 0, OpCode.LOADK, 0, 0, 1);
-	writeInstruction(program.text, 1, OpCode.ADD, 1, 0, 2);
-	writeInstruction(program.text, 2, OpCode.JMP, 0, 63, 61, 255);
+	writeAD(program.text, 0, Bc.LOADK, 0, 1);
+	writeABC(program.text, 1, Bc.ADDVV, 1, 0, 2);
+	writeAJ(program.text, 2, Bc.JMP, 0, -3);
 	const image = linkRawTestSystemBlua32(program);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu, memory } = createTestSystemCpu(image, backend);

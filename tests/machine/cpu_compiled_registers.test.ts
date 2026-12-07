@@ -5,26 +5,25 @@ import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { ValueTag, valueFloatBits } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('output locals become observable only after their definition, including helper continuations', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(text, 0, OpCode.LOAD_MEM, 0, 1, MemoryAccessKind.U32LE);
-	writeInstruction(text, 1, OpCode.MOV, 20, 2, 0);
-	writeInstruction(text, 2, OpCode.JMP, 0, 0, 0);
-	writeInstruction(text, 3, OpCode.MOV, 21, 20, 0);
-	writeInstruction(text, 4, OpCode.JMP, 0, 63, 59, 255);
+	writeABC(text, 0, Bc.LDU32, 0, 1, 0);
+	writeAD(text, 1, Bc.MOV, 20, 2);
+	writeAJ(text, 2, Bc.JMP, 0, 0);
+	writeAD(text, 3, Bc.MOV, 21, 20);
+	writeAJ(text, 4, Bc.JMP, 0, -5);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 22 }] }, 4);
 	const address = image.image.header.bssAddress;
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const frame = cpu.rootThread.frameAtDepth(0);
 	frame.registers.setInteger(1, address);
 	cpu.runUntilDepth(0, 1024);
-	const page = frame.decodedPage!, first = (image.image.functions[0].codeAddress & (MAPPED_PAGE_BYTE_SIZE - 1)) / INSTRUCTION_BYTES;
+	const page = frame.code!, first = 0;
 	const block = page.compiledBlocks!.entries[first]!;
 	const old = cpu.createTable(), source = cpu.createTable();
 	for (const mapped of [false, true]) for (const grant of [1, 64]) {
@@ -48,7 +47,7 @@ test('output locals become observable only after their definition, including hel
 			assert.equal(r.getPayload(20), source, 'the successful inline load continues through its admitted source group');
 			if (grant === 1) {
 				assert.equal(writes[20], 1);
-				assert.equal(state.remainingCycles, grant - BASE_CYCLES[OpCode.LOAD_MEM] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.JMP]);
+				assert.equal(state.remainingCycles, grant - BASE_CYCLES[OpCode.LOAD_MEM_D] - BASE_CYCLES[OpCode.MOV] - BASE_CYCLES[OpCode.JMP]);
 				assert.equal(r.get(21), valueFloatBits(0x80000000)); assert.equal(state.registerTop, 21);
 			} else {
 				assert.equal(r.getPayload(21), source); assert.equal(state.registerTop, 22);

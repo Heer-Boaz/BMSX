@@ -3,7 +3,7 @@ import { COP0_EXEC, COP0_STATUS, cop0FieldImplemented } from '../../spec/blua32/
 import { OpCode, OPCODE_SCALAR_REGISTER_READS, OPCODE_WRITES_REGISTER_A,
 	REGISTER_OPERAND_A, REGISTER_OPERAND_B, REGISTER_OPERAND_C } from '../../spec/blua32/opcode';
 import { compiledBlockEndsBlock, type CompiledBlockSource } from './compiled_block';
-import { DECODED_PAGE_WORDS, DecodedDispatchOp } from './execution_image';
+import { DispatchOp } from './execution_image';
 
 /** Logical live-in Values, not a simulation of the JavaScript engine's registers. */
 export type JavaScriptRegisterPlan = {
@@ -35,14 +35,14 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 	const candidates = new Set<number>();
 	let requiredSlots = 0;
 	let requiredCaptures = 0;
-	for (const { page, firstWord, endWord } of plans) for (let word = firstWord; word < endWord; word += page.widths[word]) {
-		const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
+	for (const { decoded, firstWord, endWord } of plans) for (let word = firstWord; word < endWord; ++word) {
+		const op = decoded.ops[word], a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 		const flags = generatedRegisterReads(op, b);
 		if (op === OpCode.FORPREP || op === OpCode.FORLOOP || op === OpCode.ISNEXT) { candidates.add(a); candidates.add(a + 1); candidates.add(a + 2); }
 		if (flags & REGISTER_OPERAND_A) candidates.add(a);
 		if ((flags & REGISTER_OPERAND_B) && b >= 0) candidates.add(b);
 		if ((flags & REGISTER_OPERAND_C) && c >= 0) candidates.add(c);
-		requiredSlots = Math.max(requiredSlots, page.requiredSlots[word]);
+		requiredSlots = Math.max(requiredSlots, decoded.requiredSlots[word]);
 		// Native word stores complete the full range; the bus replay can
 		// instead commit its valid prefix before a source-window fault.
 		if (op === OpCode.STORE_MEM_WORDS && c !== 0)
@@ -62,13 +62,13 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 	const successors = plans.map(() => new Set<number>());
 	for (let index = 0; index < plans.length; ++index) {
 		const plan = plans[index], use = uses[index], def = defs[index];
-		const page = plan.page;
+		const decoded = plan.decoded;
 		const read = (register: number) => { if (register >= 0 && !def.has(register)) use.add(register); };
 		const define = (register: number) => { if (candidates.has(register)) def.add(register); };
 		let finalWord = plan.firstWord;
-		for (let word = plan.firstWord; word < plan.endWord; word += page.widths[word]) {
+		for (let word = plan.firstWord; word < plan.endWord; ++word) {
 			finalWord = word;
-			const op = page.ops[word], a = page.a[word], b = page.b[word], c = page.c[word];
+			const op = decoded.ops[word], a = decoded.a[word], b = decoded.b[word], c = decoded.c[word];
 			const flags = generatedRegisterReads(op, b);
 			if (op === OpCode.FORPREP || op === OpCode.FORLOOP || op === OpCode.ISNEXT) { read(a); read(a + 1); read(a + 2); }
 			if (flags & REGISTER_OPERAND_A) read(a);
@@ -91,21 +91,21 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 		};
 		const nextPc = (plan.pc + ((plan.record?.end ?? plan.endWord) - plan.firstWord) * INSTRUCTION_BYTES) >>> 0;
 		if (plan.fallthrough) successors[index].add(index + 1);
-		else switch (page.ops[finalWord]) {
+		else switch (decoded.ops[finalWord]) {
 			case OpCode.HALT: case OpCode.CALL: case OpCode.RET:
 			case OpCode.CLOSURE: case OpCode.CONCAT: case OpCode.CONCATN: case OpCode.RFE: case OpCode.ITERN: break;
 			case OpCode.MTC0:
-				if (page.b[finalWord] !== COP0_EXEC && page.b[finalWord] !== COP0_STATUS) addSuccessor(nextPc);
+				if (decoded.b[finalWord] !== COP0_EXEC && decoded.b[finalWord] !== COP0_STATUS) addSuccessor(nextPc);
 				break;
-			case OpCode.JMP: addSuccessor(page.bx[finalWord]); break;
+			case OpCode.JMP: addSuccessor(decoded.bx[finalWord]); break;
 			case OpCode.ISNEXT: case OpCode.FORPREP: case OpCode.FORLOOP: case OpCode.JMPIF: case OpCode.JMPIFNOT:
-				addSuccessor(page.bx[finalWord]); addSuccessor(nextPc); break;
+				addSuccessor(decoded.bx[finalWord]); addSuccessor(nextPc); break;
 			case OpCode.EQ: case OpCode.LT: case OpCode.LE:
 				if (plan.skippedInstructionWidth !== 0) {
 					addSuccessor((nextPc + plan.skippedInstructionWidth * INSTRUCTION_BYTES) >>> 0);
-					if (plan.endWord < DECODED_PAGE_WORDS && page.ops[plan.endWord] === OpCode.JMP && page.a[plan.endWord] === 0
-						&& page.dispatchOps[plan.endWord] !== DecodedDispatchOp.Observe) {
-						addSuccessor(page.bx[plan.endWord]); break;
+					if (plan.endWord < decoded.ops.length && decoded.ops[plan.endWord] === OpCode.JMP && decoded.a[plan.endWord] === 0
+						&& (decoded.code.words[plan.endWord] & 0xff) !== DispatchOp.Observe) {
+						addSuccessor(decoded.bx[plan.endWord]); break;
 					}
 				}
 				addSuccessor(nextPc); break;

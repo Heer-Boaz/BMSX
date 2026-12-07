@@ -1,6 +1,5 @@
 #include "support/closed_capture_fixture.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/compiler.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/devices/irq/controller.h"

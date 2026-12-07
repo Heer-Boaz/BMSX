@@ -15,7 +15,7 @@
 namespace bmsx {
 
 struct Blua32ExecutionImage;
-struct DecodedInstructionPage;
+struct PreparedCode;
 struct NativeBlockExitSite;
 struct Thread;
 
@@ -67,19 +67,20 @@ struct CallResultPlacement {
 	static constexpr i32 predicateBase = 1 << 30;
 	static constexpr CallResultPlacement predicate(bool expected) { return single(predicateBase | expected); }
 	constexpr bool isPredicate() const { return (base & predicateBase) != 0; }
-	// A suspended CAT needs the destination (A:14), window base (B:15),
-	// unread prefix (C:15) and width of its issued instruction, not a frame.
+	// A suspended CAT needs the destination, window base and unread prefix
+	// of its issued instruction, not a frame.
 	static constexpr i32 concatBase = 1 << 29;
+	// Fields of a placement word: the selected result count, or an unread
+	// concat prefix's register and length.
+	static constexpr u32 fieldMask = 0x7fffu;
 	constexpr bool isOperator() const { return base >= concatBase; }
 	constexpr bool isConcat() const { return (base & concatBase) != 0; }
-	static constexpr CallResultPlacement concat(int dest, int first, int unread, bool wide) {
-		static_assert(MAX_EXT_REGISTER_A == 0x3fff && MAX_EXT_REGISTER_BC == 0x7fff);
-		return {concatBase | (dest << 15) | first, single(0).word | (static_cast<u32>(unread) << 16) | (wide ? 0x8000u : 0u)};
+	static constexpr CallResultPlacement concat(int dest, int first, int unread) {
+		return {concatBase | (dest << 15) | first, single(0).word | (static_cast<u32>(unread) << 16)};
 	}
-	constexpr int concatDestination() const { return (base >> 15) & MAX_EXT_REGISTER_A; }
-	constexpr int concatFirst() const { return base & MAX_EXT_REGISTER_BC; }
-	constexpr int concatUnread() const { return (word >> 16) & MAX_EXT_REGISTER_BC; }
-	constexpr int instructionBytes() const { return (word & 0x8000u) ? 2 * INSTRUCTION_BYTES : INSTRUCTION_BYTES; }
+	constexpr int concatDestination() const { return (base & (concatBase - 1)) >> 15; }
+	constexpr int concatFirst() const { return base & fieldMask; }
+	constexpr int concatUnread() const { return (word >> 16) & fieldMask; }
 	constexpr bool skipsFor(bool truth) const { return truth != ((base & 1) != 0); }
 	static constexpr u32 extendTopBit = 1u << 31;
 
@@ -96,7 +97,7 @@ struct CallResultPlacement {
 		return {base, static_cast<u32>(count) | ((flags & FRAME_EXTEND_RESULT_TOP) != 0u ? extendTopBit : 0u)};
 	}
 	constexpr u32 countWord() const { return word & ~extendTopBit; }
-	constexpr int selected(int available) const { return decodeValueCount(word & MAX_EXT_REGISTER_BC, available); }
+	constexpr int selected(int available) const { return decodeValueCount(word & fieldMask, available); }
 	constexpr int limit() const { return selected(-1); }
 	constexpr bool extendsTop() const { return (word & extendTopBit) != 0u; }
 	constexpr i32 topAfter(i32 before, int count) const {
@@ -196,11 +197,10 @@ struct CallFrame {
 	bool hasControlFlag(u32 mask) const;
 	void addControlFlags(u32 flags);
 	Blua32ExecutionImage* executionImage = nullptr;
-	DecodedInstructionPage* decodedPage = nullptr;
-	// Host translation admission for the next PC; not architectural state.
-	bool compilationEntry = true;
+	// Prepared code of the frame's function; null until the interpreter binds it.
+	PreparedCode* code = nullptr;
+	bool hotCallEntry = false; // An activation event, not a branch to word zero.
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	bool nativeCallEntry = false; // An activation event, not a branch to word zero.
 	// The native grant owns this activation until return or publication
 	// before an observer. Its call site stays live until publication.
 	const NativeBlockExitSite* pendingNativeCall = nullptr;
@@ -210,7 +210,7 @@ struct CallFrame {
 	i32 pendingNativeVarargBase;
 	i32 pendingNativeCallerTop;
 	// Host translation binding for the suspended caller. Not guest/saved state.
-	std::array<void* const*, 2> nativeContinuationCells{};
+	void* const* nativeContinuationCell = nullptr;
 	u32 nativeContinuationPc = 0;
 #endif
 	ValueSpan registers;

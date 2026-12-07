@@ -1,5 +1,5 @@
-import { MAX_EXT_REGISTER_A, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
+import { MAX_FUNCTION_SLOTS } from '../../../../../machine/ts/spec/blua32/instruction_format';
+import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
 import { integerConstant } from '../../number';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, type Block, type BlockGraph } from '../control_flow';
 import type { ProgramConstant } from '../program';
@@ -234,9 +234,7 @@ function canObserveRoots(instruction: Instruction, operation: Operation | undefi
 		case OpCode.CLOSURE:
 		case OpCode.CONCAT:
 		case OpCode.CONCATN:
-		case OpCode.LOAD_MEM:
 		case OpCode.LOAD_MEM_D:
-		case OpCode.STORE_MEM:
 		case OpCode.STORE_MEM_D:
 		case OpCode.STORE_MEM_WORDS:
 
@@ -355,7 +353,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 	for (const table of tables) {
 		if (table.escaped) continue;
 		const fields = [...table.elements.values(), ...table.fields.values()].filter(field => field.read);
-		if (fields.length !== 0 && (dynamicTop || nextRegister + fields.length > MAX_EXT_REGISTER_A + 1)) {
+		if (fields.length !== 0 && (dynamicTop || nextRegister + fields.length > MAX_FUNCTION_SLOTS)) {
 			table.escaped = true;
 			continue;
 		}

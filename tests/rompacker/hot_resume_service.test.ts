@@ -20,9 +20,6 @@ import { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { HostExecutionControl } from '../../hosts/common/execution_control';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_IRQ_ACK, IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { MAPPED_BUS_INSTRUCTION_FETCH, mappedBusSignalsForCartridgeSlot } from '../../machine/ts/machine/memory/bus_signals';
-import { MAPPED_PAGE_BYTE_MASK, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 
@@ -39,6 +36,7 @@ import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_
 import { identityHotResumeRevision } from '../helpers/hot_resume';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { afterTest } from '../helpers/test_cleanup';
+import { compiledEntryInImage } from '../helpers/cpu_execution';
 
 async function fixture(t: TestContext, init = '', cartModules: readonly { path: string; source: string }[] = []) {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-hot-resume-'));
@@ -108,12 +106,7 @@ for i = 1, 512 do retained = calculate(retained) end`);
 	assert.equal(f.cpu.isHaltedUntilIrq(), true);
 	assert.equal(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('retained')), valueInteger(1536));
 	const depth = f.cpu.getFrameDepth();
-	const binding: MappedPageBinding = { key: 0, cacheable: false, readBytes: null, readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 };
-	const compiledEntry = (pc: number) => {
-		const image = f.cpu.activeThread.frameAtDepth(depth - 1).executionImage;
-		f.cpu.memory.bindMappedPage((pc & ~MAPPED_PAGE_BYTE_MASK) >>> 0, mappedBusSignalsForCartridgeSlot(0) | MAPPED_BUS_INSTRUCTION_FETCH, binding);
-		return image.decodedPages.get(binding.key)?.compiledBlocks?.entries[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-	};
+	const compiledEntry = (pc: number) => compiledEntryInImage(f.cpu.activeThread.frameAtDepth(depth - 1).executionImage, pc);
 	let calculate = f.cpu.getGlobalByKey(f.cpu.stringPool.intern('calculate'));
 	assert.equal(valueTag(calculate), ValueTag.Closure);
 	const original = compiledEntry(f.cpu.captureClosureBinding(asClosure(calculate, f.cpu.gc)).codeAddress);

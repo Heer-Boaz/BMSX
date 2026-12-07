@@ -204,7 +204,6 @@ export async function buildTestCartridge(
 	);
 	applyBlua32LinkValues(
 		built.linked,
-		built.object.link.constValueRelocs,
 		ROM_ASSET_SYMBOL_MODULE_PATH,
 		finalAssetModule.linkValues,
 	);

@@ -20,8 +20,7 @@ int nativeFrameSlotLimit(const NativeOperation& op) {
 NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 frame, std::span<const NativeInlineFramePlan> frames, u16 child) {
 	const auto& d = *row.decoded;
 	const u16 base = frame ? frames[frame - 1].base : 0;
-	if (frame && (d.dispatchOp == static_cast<u8>(DecodedDispatchOp::Observe)
-		|| d.requiredSlots > frames[frame - 1].target.capacity)) return NativeReplay{};
+	if (frame && d.requiredSlots > frames[frame - 1].target.capacity) return NativeReplay{};
 	auto op = translateNativeOperation(d);
 	if (child) {
 		const auto& callee = frames[child - 1];
@@ -32,7 +31,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 	}
 	if (!frame) return op;
 	const auto& activation = frames[frame - 1];
-	const auto ref = [base](i16& r) { if (r >= 0) r += base; };
+	const auto ref = [base](auto& r) { if (r >= 0) r += base; };
 	return std::visit([&](auto o) -> NativeOperation {
 		using T = decltype(o);
 		if constexpr (std::is_same_v<T, NativeReturnSite>) {
@@ -55,7 +54,7 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		else if constexpr (std::is_same_v<T, NativeSetList>) o.table += base;
 		else if constexpr (std::is_same_v<T, NativeClosure>) {
 			o.result += base;
-			if (o.flags & CLOSURE_ADDRESS_REGISTER_FLAG) o.address += base;
+			if (o.addressRegister) o.operand += base;
 		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad> || std::is_same_v<T, NativeTableAllocation>) o.result += base;
 		else if constexpr (std::is_same_v<T, NativeMove> || std::is_same_v<T, NativeNot>) { o.result += base; ref(o.source); }
 		else if constexpr (std::is_same_v<T, NativeArithmetic>) { o.result += base; ref(o.left); ref(o.right); }

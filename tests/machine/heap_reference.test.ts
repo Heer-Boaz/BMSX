@@ -8,24 +8,23 @@ import { test } from 'node:test';
 import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueTable, valueClosure, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTable, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function machine(): CPU {
 	const text = new Uint8Array(16);
-	writeInstruction(text, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.CLOSURE, 1, 0, 0);
-	writeInstruction(text, 2, OpCode.HALT, 0, 0, 0);
-	writeInstruction(text, 3, OpCode.RET, 0, 1, 0);
+	writeAD(text, 0, Bc.CLOSURE, 1, 0);
+	writeAD(text, 1, Bc.HALT, 0, 0);
+	writeAJ(text, 2, Bc.JMP, 0, -2);
+	writeAD(text, 3, Bc.RET, 0, 1);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [
 		{ firstWord: 0, wordCount: 3, maxStack: 8 },
 		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
-	], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] }));
+	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }));
 	runGuestToHalt(cpu, 1000);
 	return cpu;
 }

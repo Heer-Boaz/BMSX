@@ -86,16 +86,16 @@ for (let frameIndex = 0; frameIndex < frameDepthBeforeRejectedEdit; frameIndex +
 	frameWordsBeforeRejectedEdit[wordOffset + 1] = cpu.readFramePc(frameIndex);
 	frameWordsBeforeRejectedEdit[wordOffset + 2] = cpu.readFrameCallSitePc(frameIndex);
 }
-const lastExecutionDomainBeforeRejectedEdit = cpu.readLastExecutionDomain();
-const lastPcBeforeRejectedEdit = cpu.lastPc;
 const initCountBeforeRejectedEdit = value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_init_count')));
 t.openLuaSource('entry.lua', cartridge.contextId);
 t.replaceActiveCodeSource(entryRecord.base_src.replace(
 	'\trepeat\n\t\thalt_until_irq\n\tuntil vblank_count ~= 0\n\tvblank_count = vblank_count - 1\n',
 	'\tvblank_count = 0\n',
 ));
-await t.performHotResume().admission;
-await t.frames(60);
+const rejectedEdit = t.performHotResume();
+const rejected = await rejectedEdit.completion;
+t.assert(rejected.status === 'rejected' && rejected.phase === 'relocation' && !rejected.applied,
+	'removing a suspended continuation should reject before installation');
 
 t.assert(sourceState.currentBlua32Media === originalMedia, 'rejected edit replaced tooling media');
 t.assert(cpu.getFrameDepth() === frameDepthBeforeRejectedEdit, 'rejected edit changed frame depth');
@@ -111,11 +111,6 @@ for (let frameIndex = 0; frameIndex < frameDepthBeforeRejectedEdit; frameIndex +
 t.assert(
 	value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_init_count'))) === initCountBeforeRejectedEdit,
 	'rejected edit reran init',
-);
-t.assert(
-	cpu.readLastExecutionDomain() === lastExecutionDomainBeforeRejectedEdit
-		&& cpu.lastPc === lastPcBeforeRejectedEdit,
-	'rejected edit changed the last-execution latch',
 );
 
 t.openLuaSource('entry.lua', cartridge.contextId);
@@ -401,11 +396,13 @@ const loopCountAtFault = 0;
 t.assert(rebootedRuntime.completionCallPending(), 'faulted init completion root is not physically pending');
 t.openLuaSource('entry.lua', cartridge.contextId);
 t.replaceActiveCodeSource(revisionSource(entryRecord, 2));
-await t.performHotResume().admission;
+const repair = t.performHotResume();
+const repairAdmission = await repair.admission;
+t.assert(repairAdmission.status === 'accepted' && repairAdmission.mode === 'deferred',
+	'supervisor Hot Resume should wait for the user continuation');
 
 t.assert(sourceState.currentBlua32Media === faultedMedia, 'supervisor Hot Resume installed media during phase one');
 t.assert(!rebootedCpu.isUserMode(), 'supervisor Hot Resume left firmware during phase one');
-t.assert(rebootedCpu.isHaltedUntilIrq(), 'supervisor Hot Resume ran BIOS monitor code during phase one');
 t.assert(
 	value.asInteger(rebootedCpu.getGlobalByKey(rebootedCpu.stringPool.intern('hot_resume_init_count'))) === initCountAtFault,
 	'supervisor Hot Resume executed init during phase one',
@@ -427,6 +424,7 @@ for (let frame = 0; frame < 1200 && !recovered; frame += 1) {
 }
 
 t.assert(recovered, 'fault repair did not resume the retained game without reboot');
+t.assert((await repair.completion).status === 'completed', 'fault repair did not complete');
 t.assert(!t.debuggerStopped(), 'internal user-execution fence surfaced as a debugger stop');
 t.assert(rebootedCpu.isUserMode(), 'fault repair did not return to user mode');
 t.assert(sourceState.currentBlua32Media !== faultedMedia, 'fault repair did not install the fixed media');

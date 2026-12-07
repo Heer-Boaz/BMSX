@@ -1,5 +1,5 @@
 import type { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from '../../toolchain/ts/rompack/disassembler';
+import { blua32FunctionIndexAtPc, decodeBlua32InstructionAtPc, indexBlua32FunctionInstructions, type DecodedInstruction } from '../../toolchain/ts/rompack/disassembler';
 import type { Blua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { blua32InlineCallSitesAtPc, type Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
@@ -15,7 +15,7 @@ function instructionsByOwner(image: Blua32ToolingImage, symbols: Blua32SymbolsIm
 	for (let fn = 0; fn < image.layout.functions.length; fn++) {
 		for (const pc of indexBlua32FunctionInstructions(image.layout, fn)) {
 			// Some words carry no inline-site record; they belong to their own function.
-			const chain = blua32InlineCallSitesAtPc(symbols, textAddress, decodeBlua32InstructionAtPc(image.layout.textBytes, textAddress, pc).pc);
+			const chain = blua32InlineCallSitesAtPc(symbols, textAddress, pc);
 			const owner = chain === undefined || chain.length === 0 ? metadata.functionIds[fn] : chain[chain.length - 1].calleeFunctionId;
 			let pcs = owners.get(owner);
 			if (pcs === undefined) owners.set(owner, pcs = []);
@@ -43,7 +43,8 @@ export function bindFunctionInstructions(image: Blua32ToolingImage, modulePath: 
 	if (matches.length !== 1) throw new Error(`Instruction owner '${modulePath}:${name}' is not uniquely available.`);
 	const result = new Map<number, DecodedInstruction>();
 	for (const pc of instructionsByOwner(image, symbols).get(metadata.functionIds[matches[0]]) ?? []) {
-		const instruction = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, pc);
+		const constantBase = image.layout.functions[blua32FunctionIndexAtPc(image.layout, pc)].constantBase;
+		const instruction = decodeBlua32InstructionAtPc(image.layout.textBytes, image.layout.header.textAddress, pc, constantBase);
 		if (opcodes.has(instruction.op)) result.set(pc, instruction);
 	}
 	if (result.size === 0) throw new Error(`Instruction owner '${modulePath}:${name}' has no matching operations.`);

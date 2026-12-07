@@ -12,10 +12,9 @@ import { applyHotResumeRelocation, buildHotResumeRelocation } from '../../ide/ru
 import { compileFrameEvaluationTest } from '../helpers/frame_evaluation';
 import { createTestRuntime } from '../helpers/runtime_sources';
 import { identityHotResumeRevision } from '../helpers/hot_resume';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 for (const optLevel of [3] as const) for (const stop of ['ram', 'nmi', 'irq-nmi'] as const) test(`O${optLevel}: ROM relocation preserves RAM calls and ${stop} return words`, () => {
 	const image = compileFrameEvaluationTest(`
 function irq() end
@@ -53,9 +52,10 @@ return ram_outer() == 6`, optLevel);
 });
 
 test('Hot Resume preserves a direct-entry record count independently of captured cells', () => {
-	const text = new Uint8Array(4);
-	writeInstruction(text, 0, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1,
+	const text = new Uint8Array(8);
+	writeAD(text, 0, Bc.HALT, 0, 0);
+	writeAJ(text, 1, Bc.JMP, 0, -2);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2,
 		staticClosure: true, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] }] });
 	const { cpu, executionAddressSpace } = createTestSystemCpu(image);
 	const closure = cpu.activeThread.currentFrame!.closure;

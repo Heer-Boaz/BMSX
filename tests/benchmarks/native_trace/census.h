@@ -1,6 +1,6 @@
 #pragma once
 
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/runtime/exit_trace.h"
 #include "machine/cpu/jit/runtime/gate_profile.h"
 #include "machine/devices/system/debug_transmit.h"
@@ -20,10 +20,12 @@ constexpr const char* reasons[] = {"semantic", "no-page", "no-entry", "credit", 
 constexpr const char* returns[] = {"-", "credit", "bank", "no-caller", "image", "protected", "completion", "depth", "window"};
 constexpr const char* sideStates[] = {"-", "cold-snapshot", "start-recording", "tries-spent", "family-full", "recorder-busy", "worker-pending", "already-linked", "no-credit"};
 constexpr const char* selectors[] = {
+#define BC(name) #name,
 #define OP(name) #name,
-#include "spec/blua32/opcode_list.inl"
-#include "machine/cpu/decoded_dispatch_list.inl"
+#include "spec/blua32/bytecode_list.inl"
+#include "machine/cpu/dispatch_op_list.inl"
 #undef OP
+#undef BC
 };
 struct Counts { i64 cycles = 0; u64 issues = 0, episodes = 0; };
 struct SideCost { i64 cycles = 0; u64 stops = 0; };
@@ -68,7 +70,7 @@ struct Census : NativeTraceObserver {
 			tiers[u8(tier)] += cost;
 			if (tier == NativeTraceTier::Scalar) {
 				if (!entered) first = {pc, op, dispatch, bool(context & ScalarRecording), warmEntry, emittable};
-				dispatchWork[{initial, edge, context, dispatch < OPCODE_COUNT ? u8(0) : dispatch}] += cost;
+				dispatchWork[{initial, edge, context, dispatch < BC_COUNT ? u8(0) : dispatch}] += cost;
 				auto& w = work[{initial,edge,std::get<0>(first),pc,op,emittable}]; w.cycles += cost; ++w.issues;
 				auto& t = tails[{initial,edge,first,publicDecision}]; t.cycles += cost; ++t.issues;
 				sideWork[{initial, edge, side}].cycles += cost;

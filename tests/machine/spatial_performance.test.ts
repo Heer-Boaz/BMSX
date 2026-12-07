@@ -4,8 +4,8 @@ import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
+import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
@@ -349,8 +349,8 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 					assert.notEqual(instruction.op, OpCode.NEWT);
 					assert.notEqual(instruction.op, OpCode.CLOSURE);
 					assert.notEqual(instruction.op, OpCode.CALL, 'synthetic kernels contain no per-coefficient accessor calls');
-					if ((instruction.op === OpCode.LOAD_MEM_D || instruction.op === OpCode.STORE_MEM_D)
-						&& instruction.operands.some(operand => operand.field === 'c' && operand.text === String(MemoryAccessKind.F64LE))) f64Accesses += 1;
+					const bc = instructionOp(readInstructionWord(linked.image.textBytes, (pc - linked.image.header.textAddress) / INSTRUCTION_BYTES));
+					if (bc === Bc.LDF64 || bc === Bc.STF64) f64Accesses += 1;
 				}
 				if (typed) assert.ok(f64Accesses > 0, `${name} must execute actual f64 memory access`);
 				const profile = profileWarmGuestKernel(cpu, kernel, 256);

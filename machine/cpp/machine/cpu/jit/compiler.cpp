@@ -1,6 +1,5 @@
 #include "machine/cpu/jit/compiler.h"
 
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #if defined(BMSX_NATIVE_IR_TRACE)
 #include "machine/cpu/jit/ir/dump.h"
@@ -14,13 +13,6 @@
 
 namespace bmsx {
 
-DecodedInstruction* NativeCodeBindings::decodedInstructionAt(u32 pc) const {
-	if (sourcePages.empty()) return nullptr; // Standalone compilation.
-	const u32 pagePc = pc & ~MAPPED_PAGE_BYTE_MASK;
-	auto* page = std::ranges::lower_bound(sourcePages, pagePc, {}, &NativeCodeSourcePage::pc)->page;
-	return &page->words[(pc & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES];
-}
-
 namespace {
 
 NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const NativeInlineActivation> frames) {
@@ -33,7 +25,7 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 	if (exit.frame) {
 		site.activation = &frames[exit.frame - 1];
 		const u16 base = site.activation->base;
-		auto local = [base](i16& r) { if (r >= 0) r -= base; };
+		auto local = [base](auto& r) { if (r >= 0) r -= base; };
 		auto& op = site.operands;
 		switch (site.exit) {
 		case NativeBlockExit::ReadField: case NativeBlockExit::WriteField:
@@ -51,7 +43,7 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 		case NativeBlockExit::SetList: op.setList.table -= base; break;
 		case NativeBlockExit::CreateClosure:
 			op.closure.result -= base;
-			if (op.closure.flags & CLOSURE_ADDRESS_REGISTER_FLAG) op.closure.address -= base;
+			if (op.closure.addressRegister) op.closure.operand -= base;
 			break;
 		case NativeBlockExit::Return: op.returned.first -= base; break;
 		case NativeBlockExit::ReadUpvalue: op.upvalue.slot -= base; break;
@@ -83,8 +75,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	// A source run feeds fixed per-run proof and register scratch. Admit the
 	// complete region before constructing IR or reserving any proportional
 	// storage, including standalone/worker callers of this owner.
-	if (sources.size() > NATIVE_REGION_MAX_INSTRUCTIONS
-		|| bindings.sourcePages.size() > NATIVE_VERSION_REGION_MAX_PAGES) return {};
+	if (sources.size() > NATIVE_REGION_MAX_INSTRUCTIONS) return {};
 	size_t instructionCount = 0;
 	for (const auto& source : sources) {
 		if (source.instructions.empty() || source.instructions.size() > NATIVE_BLOCK_MAX_INSTRUCTIONS
@@ -190,7 +181,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 	lowering.prepare(entries);
 	NativeLowering compiler(lowering, entries, bindings, ir, region->m_constructors, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
-	const size_t firstPrivate = recorded ? 1 : plans.size();
+	const size_t firstPrivate = recorded || options.entryOnly ? 1 : plans.size();
 	region->m_privateBlocks.reserve(entries.size() - firstPrivate);
 	for (size_t i = firstPrivate; i < entries.size(); ++i) region->m_privateBlocks.push_back(std::move(entries[i]));
 	entries.resize(firstPrivate);

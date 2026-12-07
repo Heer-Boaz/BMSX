@@ -1,17 +1,13 @@
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
 import { ValueTag } from './value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
-import { readLE32 } from '../../common/endian';
-import type { Memory, MemoryByteView } from '../memory/memory';
-import { readFunctionEntry, readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';
+import type { Memory } from '../memory/memory';
+import { readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';
 import type { ExecutionDomainId } from '../../spec/blua32/execution_domain';
-import {
-	BLUA32_FUNCTION_RECORD_SIZE, BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
-	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
-} from '../../spec/blua32/image_format';
 
 export type FunctionEntry = {
 	codeAddress: number;
+	codeByteCount: number;
 	numParams: number;
 	maxStack: number;
 	flags: number;
@@ -26,7 +22,7 @@ export type FunctionPrototype = FunctionEntry & {
 
 export function sameFunctionPrototype(a: Readonly<FunctionPrototype>, b: Readonly<FunctionPrototype>): boolean {
 	return a.functionAddress === b.functionAddress && a.executionDomainId === b.executionDomainId
-		&& a.codeAddress === b.codeAddress && a.numParams === b.numParams && a.maxStack === b.maxStack
+		&& a.codeAddress === b.codeAddress && a.codeByteCount === b.codeByteCount && a.numParams === b.numParams && a.maxStack === b.maxStack
 		&& a.flags === b.flags && a.upvalueTableAddress === b.upvalueTableAddress
 		&& a.recordUpvalueCount === b.recordUpvalueCount;
 }
@@ -38,7 +34,7 @@ export const CLOSURE_LATCHED_PROTOTYPE = 8;
 const CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 export const CLOSURE_PROTOTYPE_ADDRESS = 8;
 export const CLOSURE_CAPTURE_WORDS = 12;
-const CLOSURE_LATCHED_PROTOTYPE_BYTES = 6 * 4;
+const CLOSURE_LATCHED_PROTOTYPE_BYTES = 7 * 4;
 export function closureRecordBytes(captures: number, latched = false): number {
 	return CLOSURE_CAPTURE_WORDS + 4 * captures + (latched ? CLOSURE_LATCHED_PROTOTYPE_BYTES : 0);
 }
@@ -84,6 +80,7 @@ function writePrototypeWords(memory: Memory, address: number, prototype: Readonl
 		memory.writeRamRecordWord(tail + 12, prototype.flags);
 		memory.writeRamRecordWord(tail + 16, prototype.upvalueTableAddress);
 		memory.writeRamRecordWord(tail + 20, prototype.recordUpvalueCount);
+		memory.writeRamRecordWord(tail + 24, prototype.codeByteCount);
 	}
 }
 export function readLatchedEntry(memory: Memory, address: number, target: FunctionEntry): number {
@@ -92,13 +89,13 @@ export function readLatchedEntry(memory: Memory, address: number, target: Functi
 	target.numParams = memory.readRamRecordWord(tail + 4);
 	target.maxStack = memory.readRamRecordWord(tail + 8);
 	target.flags = memory.readRamRecordWord(tail + 12);
+	target.codeByteCount = memory.readRamRecordWord(tail + 24);
 	return tail;
 }
 
 // Inspection and canonicalization also consume the upvalue descriptor words.
-export function readBinding(memory: Memory, address: number, flags: number, directory: Blua32RomFunctionDirectory, view: MemoryByteView, target: FunctionPrototype): void {
+export function readBinding(memory: Memory, address: number, flags: number, directory: Blua32RomFunctionDirectory, target: FunctionPrototype): void {
 	target.functionAddress = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-	const bank = flags & CLOSURE_BINDING_DOMAIN_MASK;
 	target.executionDomainId = executionDomain(flags);
 	if ((flags & CLOSURE_LATCHED_PROTOTYPE) !== 0) {
 		const tail = readLatchedEntry(memory, address, target);
@@ -106,17 +103,5 @@ export function readBinding(memory: Memory, address: number, flags: number, dire
 		target.recordUpvalueCount = memory.readRamRecordWord(tail + 20);
 		return;
 	}
-	if (!directory.mappedCode) {
-		readPublishedPrototype(directory.versions, romFunctionVersionLane(directory, target.functionAddress), target);
-		return;
-	}
-	if (!memory.bindRomByteView(target.functionAddress, BLUA32_FUNCTION_RECORD_SIZE, bank >>> 1, view)) {
-		// Undriven ROM lanes, not a second host-side binding authority.
-		target.codeAddress = target.numParams = target.maxStack = target.flags = target.upvalueTableAddress = target.recordUpvalueCount = 0;
-		return;
-	}
-	const { bytes, byteOffset } = view;
-	readFunctionEntry(bytes, byteOffset, target);
-	target.upvalueTableAddress = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET);
-	target.recordUpvalueCount = readLE32(bytes, byteOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET);
+	readPublishedPrototype(directory.versions, romFunctionVersionLane(directory, target.functionAddress), target);
 }

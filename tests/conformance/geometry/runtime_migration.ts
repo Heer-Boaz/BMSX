@@ -13,20 +13,20 @@ import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { LUA_BOOT_PRIMITIVES } from '../../../machine/ts/spec/blua32/builtin';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import * as io from '../../../machine/ts/spec/bmsx/io';
 import { IO_GEO_DST0, IO_GEO_DST1, IO_GEO_FAULT, IO_GEO_PROCESSED, IO_GEO_STATUS, IO_IRQ_FLAGS, IRQ_GEO_DONE } from '../../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE, IO_WORD_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { GEO_OVERLAP2D_RESULT_BYTES, GEO_OVERLAP2D_SUMMARY_BYTES, GEO_STATUS_DONE, IO_CMD_GEO_XFORM2_BATCH } from '../../../machine/ts/machine/devices/geometry/contracts';
-import { linkRawTestSystemBlua32 } from '../../helpers/blua32';
+import { linkRawTestSystemBlua32, writeAD } from '../../helpers/blua32';
 import { cartridgeSlots } from '../../helpers/cartridge';
 import { GEO_BUFFERS, GEO_VECTOR_RAM_END, geometryVectors } from './vectors';
 
+import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
 const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-writeInstruction(code, 0, OpCode.HALT, 0, 0, 0, 0);
-writeInstruction(code, 1, OpCode.HALT, 0, 0, 0, 0);
+writeAD(code, 0, Bc.HALT, 0, 0);
+writeAD(code, 1, Bc.HALT, 0, 0);
 const system = linkRawTestSystemBlua32({
 	text: code,
 	functions: [{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 1 }],

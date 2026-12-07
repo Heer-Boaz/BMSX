@@ -14,6 +14,8 @@
 #include "spec/bmsx/memory_map.h"
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
+#include "support/bytecode_writer.h"
+#include "support/ram_function.h"
 
 #include <algorithm>
 #include <chrono>
@@ -35,22 +37,22 @@ test::Blua32TestImage program(Workload workload) {
 	auto& text = image.text;
 	switch (workload) {
 	case Workload::Registers:
-		writeInstruction(text, 0, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::BXOR), 5, 4, 2);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::BAND), 0, 0, 3);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::SUB), 6, 5, 1);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::NOT), 7, 6, 0);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMPIFNOT), 7, 63, 57, 255);
+		writeAD(text, 0, Bc::MOV, 4, 0);
+		writeABC(text, 1, Bc::ADDVV, 0, 0, 1);
+		writeABC(text, 2, Bc::BXORVV, 5, 4, 2);
+		writeABC(text, 3, Bc::BANDVV, 0, 0, 3);
+		writeABC(text, 4, Bc::SUBVV, 6, 5, 1);
+		writeAD(text, 5, Bc::NOT, 7, 6);
+		writeAJ(text, 6, Bc::JMPIFNOT, 7, -7);
 		break;
 	case Workload::FieldMiss:
 		image.text.resize(4 * INSTRUCTION_BYTES);
 		image.functions[0].wordCount = 4;
 		image.constants = {std::string("field")};
-		writeInstruction(text, 0, static_cast<u8>(OpCode::MOV), 6, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::GETFIELD), 6, 6, 0);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MOV), 7, 6, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
+		writeAD(text, 0, Bc::MOV, 6, 0);
+		writeABC(text, 1, Bc::GETFIELD, 6, 6, 0);
+		writeAD(text, 2, Bc::MOV, 7, 6);
+		writeAJ(text, 3, Bc::JMP, 0, -4);
 		break;
 	case Workload::FieldHitInheritedHome:
 	case Workload::FieldHitStableSlot:
@@ -58,149 +60,147 @@ test::Blua32TestImage program(Workload workload) {
 		image.text.resize(6 * INSTRUCTION_BYTES);
 		image.functions[0].wordCount = 6;
 		image.constants = {std::string("field")};
-		writeInstruction(text, 0, static_cast<u8>(OpCode::GETFIELD), 6, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::BOR), 7, 7, 6);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MOV), 2, 0, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::MOV), 0, 1, 0);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::MOV), 1, 2, 0);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
+		writeABC(text, 0, Bc::GETFIELD, 6, 0, 0);
+		writeABC(text, 1, Bc::BORVV, 7, 7, 6);
+		writeAD(text, 2, Bc::MOV, 2, 0);
+		writeAD(text, 3, Bc::MOV, 0, 1);
+		writeAD(text, 4, Bc::MOV, 1, 2);
+		writeAJ(text, 5, Bc::JMP, 0, -6);
 		break;
 	case Workload::Tables:
 		image.constants = {std::string("field")};
-		writeInstruction(text, 0, static_cast<u8>(OpCode::GETFIELD), 5, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 5, 5, 1);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::SETFIELD), 0, 0, 5);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::GETT), 6, 0, 2);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::SETI), 0, 1, 5);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::LEN), 7, 0, 0);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
+		writeABC(text, 0, Bc::GETFIELD, 5, 0, 0);
+		writeABC(text, 1, Bc::ADDVV, 5, 5, 1);
+		writeABC(text, 2, Bc::SETFIELD, 0, 0, 5);
+		writeABC(text, 3, Bc::GETT, 6, 0, 2);
+		writeABC(text, 4, Bc::SETI, 0, 1, 5);
+		writeAD(text, 5, Bc::LEN, 7, 0);
+		writeAJ(text, 6, Bc::JMP, 0, -7);
 		break;
 	case Workload::TableChurn:
 	case Workload::TableChurnLive:
 		image.constants = {std::string("field")};
-		writeInstruction(text, 0, static_cast<u8>(OpCode::NEWT), 0, 1, 1);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::SETFIELD), 0, 0, 1);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::GETFIELD), 5, 0, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::ADD), 5, 5, 2);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::SETI), 0, 1, 5);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::GETI), 6, 0, 1);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 57, 255);
+		writeABC(text, 0, Bc::NEWT, 0, 1, 1);
+		writeABC(text, 1, Bc::SETFIELD, 0, 0, 1);
+		writeABC(text, 2, Bc::GETFIELD, 5, 0, 0);
+		writeABC(text, 3, Bc::ADDVV, 5, 5, 2);
+		writeABC(text, 4, Bc::SETI, 0, 1, 5);
+		writeABC(text, 5, Bc::GETI, 6, 0, 1);
+		writeAJ(text, 6, Bc::JMP, 0, -7);
 		break;
 	case Workload::Builtin:
-		writeInstruction(text, 0, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::MOV), 5, 1, 0);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MOV), 6, 2, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::CALL), 4, encodeFixedValueCount(2), 2);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::MOV), 7, 4, 0);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
+		writeAD(text, 0, Bc::MOV, 4, 0);
+		writeAD(text, 1, Bc::MOV, 5, 1);
+		writeAD(text, 2, Bc::MOV, 6, 2);
+		writeABC(text, 3, Bc::CALL, 4, encodeFixedValueCount(2), 2);
+		writeAD(text, 4, Bc::MOV, 7, 4);
+		writeAJ(text, 5, Bc::JMP, 0, -6);
 		break;
 	case Workload::Ram:
-		writeInstruction(text, 0, static_cast<u8>(OpCode::LOAD_MEM_D), 0, 1, static_cast<u8>(MemoryAccessKind::U32LE));
-		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 2);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::STORE_MEM_D), 0, 1, static_cast<u8>(MemoryAccessKind::U32LE));
-		writeInstruction(text, 3, static_cast<u8>(OpCode::BAND), 0, 0, 3);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
+		writeABC(text, 0, Bc::LDU32, 0, 1, 0);
+		writeABC(text, 1, Bc::ADDVV, 0, 0, 2);
+		writeABC(text, 2, Bc::STU32, 0, 1, 0);
+		writeABC(text, 3, Bc::BANDVV, 0, 0, 3);
+		writeAJ(text, 4, Bc::JMP, 0, -5);
 		break;
 	case Workload::Calls:
 	case Workload::CallsBacked:
 	case Workload::CallsArithmetic:
 	case Workload::CallsRamRecord: {
 		const bool arithmetic = workload == Workload::CallsArithmetic;
-		if (arithmetic) text.resize(41u * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::CALL), 4, encodeFixedValueCount(0), 2);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::MOV), 6, 4, 0);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-		writeInstruction(text, 7, static_cast<u8>(OpCode::K1), 0, 0, 0);
+		if (arithmetic) text.resize(40u * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc::CLOSURE, 0, 0);
+		writeAD(text, 1, Bc::MOV, 4, 0);
+		writeAD(text, 2, Bc::MOV, 4, 0);
+		writeABC(text, 3, Bc::CALL, 4, encodeFixedValueCount(0), 2);
+		writeAD(text, 4, Bc::MOV, 6, 4);
+		writeAJ(text, 5, Bc::JMP, 0, -4);
+		writeAD(text, 6, Bc::KSMI, 0, 1);
 		if (arithmetic) {
-			for (u32 word = 8; word < 40; ++word) writeInstruction(text, word, static_cast<u8>(OpCode::ADD), 0, 0, 0);
+			for (u32 word = 7; word < 39; ++word) writeABC(text, word, Bc::ADDVV, 0, 0, 0);
 		}
-		writeInstruction(text, arithmetic ? 40 : 8, static_cast<u8>(OpCode::RET), 0, 2, 0);
-		image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8}, {.firstWord = 7, .wordCount = arithmetic ? 34u : 2u}};
-		image.closureRelocations = {{1, workload == Workload::CallsRamRecord
+		writeAD(text, arithmetic ? 39 : 7, Bc::RET, 0, 2);
+		image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = arithmetic ? 34u : 2u}};
+		image.closureRelocations = {{0, workload == Workload::CallsRamRecord
 			? RAM_RECORD_ADDRESS : test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 		break;
 	}
 	case Workload::CodeWrites:
-		writeInstruction(text, 0, static_cast<u8>(OpCode::STORE_MEM_D), 0, 1, static_cast<u8>(MemoryAccessKind::U32LE));
-		writeInstruction(text, 1, static_cast<u8>(OpCode::K1), 6, 0, 0);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::BXOR), 0, 0, 4);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::ADD), 7, 6, 2);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-		writeInstruction(text, 8, static_cast<u8>(OpCode::K0), 6, 0, 0);
+		writeABC(text, 0, Bc::STU32, 0, 1, 0);
+		writeAD(text, 1, Bc::KSMI, 6, 1);
+		writeABC(text, 2, Bc::BXORVV, 0, 0, 4);
+		writeABC(text, 3, Bc::ADDVV, 7, 6, 2);
+		writeAJ(text, 4, Bc::JMP, 0, -5);
+		writeAD(text, 8, Bc::KSMI, 6, 0);
 		break;
 	case Workload::Fractions:
-		writeInstruction(text, 0, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MUL), 0, 0, 2);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::SUB), 5, 4, 3);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::DIV), 6, 5, 2);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
+		writeAD(text, 0, Bc::MOV, 4, 0);
+		writeABC(text, 1, Bc::ADDVV, 0, 0, 1);
+		writeABC(text, 2, Bc::MULVV, 0, 0, 2);
+		writeABC(text, 3, Bc::SUBVV, 5, 4, 3);
+		writeABC(text, 4, Bc::DIVVV, 6, 5, 2);
+		writeAJ(text, 5, Bc::JMP, 0, -6);
 		break;
 	case Workload::Comparisons:
 		text.resize(12u * INSTRUCTION_BYTES);
 		image.functions[0].wordCount = 12;
-		writeInstruction(text, 0, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::BAND), 0, 0, 3);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::LT), 0, 0, 2);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::MOV), 5, 0, 0);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::LE), 1, 0, 2);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-		writeInstruction(text, 7, static_cast<u8>(OpCode::MOV), 6, 0, 0);
-		writeInstruction(text, 8, static_cast<u8>(OpCode::EQ), 0, 0, 2);
-		writeInstruction(text, 9, static_cast<u8>(OpCode::JMP), 0, 0, 1);
-		writeInstruction(text, 10, static_cast<u8>(OpCode::MOV), 7, 0, 0);
-		writeInstruction(text, 11, static_cast<u8>(OpCode::JMP), 0, 63, 52, 255);
+		writeABC(text, 0, Bc::ADDVV, 0, 0, 1);
+		writeABC(text, 1, Bc::BANDVV, 0, 0, 3);
+		writeABC(text, 2, Bc::NLTVV, 0, 0, 2);
+		writeAJ(text, 3, Bc::JMP, 0, 1);
+		writeAD(text, 4, Bc::MOV, 5, 0);
+		writeABC(text, 5, Bc::LEVV, 0, 0, 2);
+		writeAJ(text, 6, Bc::JMP, 0, 1);
+		writeAD(text, 7, Bc::MOV, 6, 0);
+		writeABC(text, 8, Bc::NEVV, 0, 0, 2);
+		writeAJ(text, 9, Bc::JMP, 0, 1);
+		writeAD(text, 10, Bc::MOV, 7, 0);
+		writeAJ(text, 11, Bc::JMP, 0, -12);
 		break;
 	case Workload::Globals:
 		image.globalNames = {"value"}; image.systemGlobalNames = {"value"}; image.constants = {11};
-		writeInstruction(text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-		writeInstruction(text, 3, static_cast<u8>(OpCode::GETGL), 2, 0, 0, 0x80);
-		writeInstruction(text, 4, static_cast<u8>(OpCode::ADD), 2, 2, 3);
-		writeInstruction(text, 5, static_cast<u8>(OpCode::SETGL), 2, 0, 0, 0x80);
-		writeInstruction(text, 6, static_cast<u8>(OpCode::LOADKR), 4, 5, 0);
-		writeInstruction(text, 7, static_cast<u8>(OpCode::LOADNIL), 6, 2, 0);
-		writeInstruction(text, 8, static_cast<u8>(OpCode::JMP), 0, 63, 55, 255);
+		writeAD(text, 0, Bc::GETGL, 0, 0);
+		writeABC(text, 1, Bc::ADDVV, 0, 0, 1);
+		writeAD(text, 2, Bc::SETGL, 0, 0);
+		writeAD(text, 3, Bc::GETSGL, 2, 0);
+		writeABC(text, 4, Bc::ADDVV, 2, 2, 3);
+		writeAD(text, 5, Bc::SETSGL, 2, 0);
+		writeAD(text, 6, Bc::LOADKR, 4, 5);
+		writeAD(text, 7, Bc::LOADNIL, 6, 2);
+		writeAJ(text, 8, Bc::JMP, 0, -9);
 		break;
 	case Workload::Upvalues:
 	case Workload::Varargs: {
 		const bool captures = workload == Workload::Upvalues;
-		text.resize(12u * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-		writeInstruction(text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-		const u32 call = captures ? 3u : 6u;
+		text.resize(11u * INSTRUCTION_BYTES);
+		writeAD(text, 0, Bc::CLOSURE, 0, 0);
+		writeAD(text, 1, Bc::MOV, 4, 0);
+		const u32 call = captures ? 2u : 5u;
 		if (!captures) {
 			for (u32 argument = 1; argument <= 3; ++argument) {
-				writeInstruction(text, 2 + argument, static_cast<u8>(OpCode::MOV), 4 + argument, argument, 0);
+				writeAD(text, 1 + argument, Bc::MOV, 4 + argument, argument);
 			}
 		}
-		writeInstruction(text, call, static_cast<u8>(OpCode::CALL), 4, encodeFixedValueCount(captures ? 0 : 3), 2);
-		writeInstruction(text, call + 1, static_cast<u8>(OpCode::JMP), 0, 63, captures ? 61 : 58, 255);
+		writeABC(text, call, Bc::CALL, 4, encodeFixedValueCount(captures ? 0 : 3), 2);
+		writeAJ(text, call + 1, Bc::JMP, 0, captures ? -3 : -6);
 		const u32 callee = call + 2;
 		if (captures) {
-			writeInstruction(text, callee, static_cast<u8>(OpCode::K1), 1, 0, 0);
-			writeInstruction(text, callee + 1, static_cast<u8>(OpCode::GETUP), 0, 0, 0);
-			writeInstruction(text, callee + 2, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-			writeInstruction(text, callee + 3, static_cast<u8>(OpCode::SETUP), 0, 0, 0);
-			writeInstruction(text, callee + 4, static_cast<u8>(OpCode::GETUP), 2, 0, 0);
-			writeInstruction(text, callee + 5, static_cast<u8>(OpCode::RET), 2, 2, 0);
+			writeAD(text, callee, Bc::KSMI, 1, 1);
+			writeAD(text, callee + 1, Bc::GETUP, 0, 0);
+			writeABC(text, callee + 2, Bc::ADDVV, 0, 0, 1);
+			writeAD(text, callee + 3, Bc::SETUP, 0, 0);
+			writeAD(text, callee + 4, Bc::GETUP, 2, 0);
+			writeAD(text, callee + 5, Bc::RET, 2, 2);
 		} else {
-			writeInstruction(text, callee, static_cast<u8>(OpCode::VARARG), 0, 6, 0);
-			writeInstruction(text, callee + 1, static_cast<u8>(OpCode::VARARG), 0, 0, 0);
-			writeInstruction(text, callee + 2, static_cast<u8>(OpCode::ADD), 0, 0, 1);
-			writeInstruction(text, callee + 3, static_cast<u8>(OpCode::RET), 0, 2, 0);
+			writeAD(text, callee, Bc::VARARG, 0, 6);
+			writeAD(text, callee + 1, Bc::VARARG, 0, 0);
+			writeABC(text, callee + 2, Bc::ADDVV, 0, 0, 1);
+			writeAD(text, callee + 3, Bc::RET, 0, 2);
 		}
 		image.functions = {{.firstWord = 0, .wordCount = call + 2, .maxStack = 8},
 			{.firstWord = callee, .wordCount = captures ? 6u : 4u, .maxStack = 5, .isVararg = !captures, .staticClosure = !captures,
 				.upvalues = captures ? std::vector<Blua32UpvalueRecord>{{true, 1}} : std::vector<Blua32UpvalueRecord>{}}};
-		image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+		image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 		break;
 	}
 	}
@@ -314,18 +314,18 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		registers.set(2, valueInteger(1));
 		memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x100, 1);
 	} else if (workload == Workload::CallsRamRecord) {
-		memory.writeBytes(RAM_RECORD_ADDRESS, rom.bytes.data() + rom.functionAddresses[1] - SYSTEM_ROM_BASE,
-			BLUA32_FUNCTION_RECORD_SIZE);
+		const auto& callee = image.functions[1];
+		test::writeRamFunction(memory, RAM_RECORD_ADDRESS, RAM_RECORD_ADDRESS + BLUA32_FUNCTION_RECORD_SIZE,
+			std::span<const u8>(image.text).subspan(callee.firstWord * INSTRUCTION_BYTES, callee.wordCount * INSTRUCTION_BYTES));
 	} else if (workload == Workload::CodeWrites) {
 		const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
-		for (u32 offset = 0; offset < image.text.size(); offset += INSTRUCTION_BYTES) {
-			memory.writeMappedU32LE(codeAddress + offset, readLE32(image.text.data() + offset));
-		}
 		registers.set(0, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)));
 		registers.set(1, valueInteger(codeAddress + INSTRUCTION_BYTES));
 		registers.set(4, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)
 			^ readLE32(image.text.data() + 8 * INSTRUCTION_BYTES)));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], codeAddress);
+		const u32 record = codeAddress + static_cast<u32>(image.text.size());
+		test::writeRamFunction(memory, record, codeAddress, image.text, {.maxStack = 8});
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, codeAddress);
 	} else if (workload == Workload::Fractions) {
 		registers.set(0, valueFloat(0.125));
 		registers.set(1, valueFloat(0.125));

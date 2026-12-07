@@ -3,7 +3,7 @@
 #include <array>
 #include <cstddef>
 
-#include "machine/cpu/decoded_instruction.h"
+#include "machine/cpu/jit/native_instruction.h"
 #include "spec/blua32/cop0.h"
 
 namespace bmsx {
@@ -12,7 +12,7 @@ namespace bmsx {
 // The decoder owns the ISA. Its two semantic fault selectors execute too;
 // dispatch modes (instrumentation, fusion and heat) are not instructions.
 inline constexpr bool nativeSourceOpcode(u8 op) {
-	return op < OPCODE_COUNT || op == u8(DecodedDispatchOp::InvalidImageOperand) || op == u8(DecodedDispatchOp::ReservedInstruction);
+	return op < OPCODE_COUNT || op == u8(DispatchOp::InvalidImageOperand) || op == u8(DispatchOp::ReservedInstruction);
 }
 
 // Source discovery already ends the run at these instructions. Feed their
@@ -27,9 +27,8 @@ inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field) {
 	}
 }
 
-inline constexpr bool nativeComparisonPairsJump(const DecodedInstruction& skipped) {
-	return skipped.op == static_cast<u8>(OpCode::JMP) && skipped.a == 0
-		&& skipped.dispatchOp != static_cast<u8>(DecodedDispatchOp::Observe);
+inline constexpr bool nativeComparisonPairsJump(const NativeSourceInstruction& skipped) {
+	return skipped.op == static_cast<u8>(OpCode::JMP) && skipped.a == 0;
 }
 
 inline constexpr bool nativeBlockCanSkip(u8 op) {
@@ -38,14 +37,14 @@ inline constexpr bool nativeBlockCanSkip(u8 op) {
 }
 
 inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
-	// Decoded dispatch opcodes are bytes, including the internal pseudo-ops.
+	// The semantic opcode and the two prepared fault selectors.
 	std::array<bool, 256> boundaries{};
-	for (const auto op : {OpCode::WIDE, OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
+	for (const auto op : {OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
 		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
 		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}
-	boundaries[u8(DecodedDispatchOp::InvalidImageOperand)] = boundaries[u8(DecodedDispatchOp::ReservedInstruction)] = true;
+	boundaries[u8(DispatchOp::InvalidImageOperand)] = boundaries[u8(DispatchOp::ReservedInstruction)] = true;
 	return boundaries;
 }();
 
@@ -53,17 +52,5 @@ inline constexpr bool nativeBlockEndsBlock(u8 op, int field) {
 	return NATIVE_BLOCK_BOUNDARY_OPS[op]
 		|| (op == static_cast<u8>(OpCode::MTC0) && (field == COP0_STATUS || field == COP0_EXEC || !cop0FieldImplemented(field)));
 }
-
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-inline constexpr u8 nativeWarmDispatch(const DecodedInstruction& row) {
-	return static_cast<u8>(nativeBlockEndsBlock(row.op, row.b)
-		? DecodedDispatchOp::NativeWarmBoundary : DecodedDispatchOp::NativeWarm);
-}
-
-inline constexpr bool isNativeWarmDispatch(u8 dispatch) {
-	return dispatch == static_cast<u8>(DecodedDispatchOp::NativeWarm)
-		|| dispatch == static_cast<u8>(DecodedDispatchOp::NativeWarmBoundary);
-}
-#endif
 
 } // namespace bmsx

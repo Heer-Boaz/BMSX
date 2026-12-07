@@ -2,19 +2,19 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { decodeRomToc, type RomTocEntry } from '../../machine/ts/rompack/toc';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { loadBlua32ToolingImage } from '../../toolchain/ts/rompack/blua32_media';
 import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
-import { linkRawTestBlua32Pair } from '../helpers/blua32';
+import { linkRawTestBlua32Pair, writeAD } from '../helpers/blua32';
 import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const text = new Uint8Array(INSTRUCTION_BYTES);
-writeInstruction(text, 0, OpCode.RET, 0, 0, 0, 0);
+writeAD(text, 0, Bc.RET, 0, 0);
 const source = { text, functions: [{ firstWord: 0, wordCount: 1 }], functionIds: ['entry'] };
 const pair = linkRawTestBlua32Pair(source, source);
 

@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #include "machine/cpu/jit/compiler.h"
 #endif
@@ -14,6 +13,7 @@
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/sljit/abi.h"
 #include "machine/cpu/jit/runtime/execution.h"
+#include "support/bytecode_writer.h"
 #endif
 
 #include <algorithm>
@@ -28,21 +28,21 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 
 test::Blua32TestRom image(int results, int arguments, bool wide = false, bool withRomString = false) {
 	test::Blua32TestImage source; source.text.resize(4 * MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 7, 15, 0);
-	writeInstruction(source.text, 1, static_cast<u8>(OpCode::MOV), 0, 12, 0);
-	writeInstruction(source.text, 2, static_cast<u8>(OpCode::MOV), 1, 13, 0);
-	writeInstruction(source.text, 3, static_cast<u8>(OpCode::MOV), 2, 14, 0);
+	writeAD(source.text, 0, Bc::MOV, 7, 15);
+	writeAD(source.text, 1, Bc::MOV, 0, 12);
+	writeAD(source.text, 2, Bc::MOV, 1, 13);
+	writeAD(source.text, 3, Bc::MOV, 2, 14);
 	u32 word = 4;
 	if (wide) writeInstruction(source.text, word++, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(source.text, word++, static_cast<u8>(OpCode::CALL), 0, arguments, results);
-	writeInstruction(source.text, word++, static_cast<u8>(OpCode::MOV), 8, 0, 0);
-	writeInstruction(source.text, word++, static_cast<u8>(OpCode::MOV), 9, 7, 0);
-	writeInstruction(source.text, word++, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(source.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(source.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(source.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(source.text, 3 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::MTC0), 0, COP0_STATUS, 0);
-	writeInstruction(source.text, 3 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(source.text, word++, Bc::CALL, 0, arguments, results);
+	writeAD(source.text, word++, Bc::MOV, 8, 0);
+	writeAD(source.text, word++, Bc::MOV, 9, 7);
+	writeAD(source.text, word++, Bc::HALT, 0, 0);
+	writeAD(source.text, DECODED_PAGE_WORDS, Bc::KSMI, 0, 1);
+	writeAD(source.text, DECODED_PAGE_WORDS + 1, Bc::RET, 0, 2);
+	writeAD(source.text, 2 * DECODED_PAGE_WORDS, Bc::HALT, 0, 0);
+	writeAD(source.text, 3 * DECODED_PAGE_WORDS, Bc::MTC0, 0, COP0_STATUS);
+	writeAD(source.text, 3 * DECODED_PAGE_WORDS + 1, Bc::HALT, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=word, .maxStack=16},
 		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=2},
 		{.firstWord=2 * DECODED_PAGE_WORDS, .wordCount=1, .maxStack=2},
@@ -213,14 +213,14 @@ void allocatingHelpersResumeOnlyBeforeFinalAtomic() {
 		{GcPhase::Atomic, Route::Gate}, {GcPhase::Atomic, Route::ScheduledNative}, {GcPhase::Atomic, Route::ScheduledScalar}}) {
 		test::Blua32TestImage source;
 		source.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(source.text, 0, static_cast<u8>(OpCode::MOV), 1, 9, 0);
-		writeInstruction(source.text, 1, static_cast<u8>(OpCode::LOADNIL), 9, 1, 0);
-		writeInstruction(source.text, 2, static_cast<u8>(OpCode::NEWT), 2, 0, 0);
-		writeInstruction(source.text, 3, static_cast<u8>(OpCode::SETI), 0, 1, 1);
-		writeInstruction(source.text, 4, static_cast<u8>(OpCode::LOADNIL), 1, 2, 0);
-		writeInstruction(source.text, 5, static_cast<u8>(OpCode::K1), 4, 0, 0);
-		writeInstruction(source.text, 6, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(source.text, 7, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		writeAD(source.text, 0, Bc::MOV, 1, 9);
+		writeAD(source.text, 1, Bc::LOADNIL, 9, 1);
+		writeABC(source.text, 2, Bc::NEWT, 2, 0, 0);
+		writeABC(source.text, 3, Bc::SETI, 0, 1, 1);
+		writeAD(source.text, 4, Bc::LOADNIL, 1, 2);
+		writeAD(source.text, 5, Bc::KSMI, 4, 1);
+		writeAD(source.text, 6, Bc::HALT, 0, 0);
+		writeAD(source.text, 7, Bc::RET, 0, 1);
 		source.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = 16}};
 		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
 		Machine machine(rom, false, route != Route::ScheduledScalar);

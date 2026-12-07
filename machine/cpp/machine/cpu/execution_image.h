@@ -5,26 +5,23 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <unordered_map>
 #include <span>
 #include <vector>
 
 #include "common/primitives.h"
 #include "machine/cpu/closure.h"
-#include "machine/cpu/decoded_instruction.h"
+#include "spec/blua32/bytecode.h"
+#include "spec/blua32/instruction_format.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/memory/bus_signals.h"
-#include "machine/memory/mapped_page.h"
 #include "spec/blua32/execution_domain.h"
 #include "spec/bmsx/cartridge.h"
 #include "spec/bmsx/memory_map.h"
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-#include <bitset>
-
-#include "machine/cpu/jit/page_words.h"
-#include "machine/cpu/jit/runtime/code_lookup.h"
-#include "machine/cpu/jit/runtime/code_cache.h"
-#include "machine/cpu/jit/runtime/field_feedback.h"
+#include "machine/cpu/jit/limits.h"
+#include "machine/cpu/jit/runtime/function_code.h"
 #endif
 
 namespace bmsx {
@@ -33,10 +30,10 @@ struct Blua32ExecutionImage;
 class Memory;
 
 // The directory is scoped to one mounted execution image. A version names a
-// checked ROM span, not a latched copy of physical RAM or MMIO code.
+// checked ROM span, not a latched copy of physical RAM code.
 struct Blua32RomFunctionVersion {
 	FunctionEntry entry;
-	u32 endPc, upvalueTableAddress, upvalueCount;
+	u32 endPc, upvalueTableAddress, upvalueCount, constantBase, constantCount;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Borrow immutable prototype data; no decoded liveness map per image.
 	Span<const u8> slotLimits{};
@@ -53,167 +50,115 @@ struct Blua32RomFunctionVersion {
 	bool contains(u32 pc) const { return pc >= entry.codeAddress && pc < endPc; }
 };
 
+// Internal dispatch opcodes share the op byte of a prepared word with the
+// executable opcodes (bytecode.h), as LuaJIT patches JLOOP/ILOOP over its
+// own bytecode (lj_trace.c setbc_op). Guest words never carry them.
+enum class DispatchOp : u8 {
+	Refresh = BC_COUNT,
+	ReservedInstruction = Refresh + 1,
+	InvalidImageOperand = Refresh + 2,
+	FusedShlBxor = Refresh + 3,
+	FusedAddShl = Refresh + 4,
+	FusedShrBxor = Refresh + 5,
+	Observe = Refresh + 6,
+	Compiled = Refresh + 7,
+	HotCall = Refresh + 8,
+	HotLoop = Refresh + 9,
+	Count = Refresh + 10,
+};
+inline constexpr size_t DISPATCH_OP_COUNT = static_cast<size_t>(DispatchOp::Count);
+constexpr u8 dispatchByte(DispatchOp op) { return static_cast<u8>(op); }
+constexpr u32 withDispatchOp(u32 word, u8 op) { return (word & ~0xffu) | op; }
+
+enum class FusionFirst : u8 { None, Shl, Add, Shr };
+
+constexpr bool bcIsArithmetic(u8 bc) { return bc >= BC_ARITH_FIRST_VK && bc < BC_ARITH_FIRST_VV + BC_ARITH_COUNT; }
+
+// Semantic operation of an executable opcode (BC_OPERATION covers every row).
+inline OpCode arithmeticOperation(u8 bc) { return BC_OPERATION[bc]; }
+
+// First instruction of a fused pair: SHL;BXOR, ADD;SHL and SHR;BXOR.
+inline FusionFirst fusionFirst(u8 bc) {
+	if (!bcIsArithmetic(bc)) return FusionFirst::None;
+	switch (BC_OPERATION[bc]) {
+		case OpCode::SHL: return FusionFirst::Shl;
+		case OpCode::ADD: return FusionFirst::Add;
+		case OpCode::SHR: return FusionFirst::Shr;
+		default: return FusionFirst::None;
+	}
+}
+
+// Issue tariff by dispatch op. Internal handlers bill the guest opcode they
+// execute themselves. Initialized on first use, after the spec tables.
+const std::array<u8, DISPATCH_OP_COUNT>& dispatchCycles();
+
+/** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
+struct PreparedCode {
+	u32 functionAddress, firstPc, endPc;
+	FunctionEntry entry;
+	// Registers present on entry: the bound for every fixed register operand.
+	u32 capacity, constantBase, constantCount;
+	// ROM version index of a published function, -1 for latched RAM code.
+	i32 version;
+	// Guest source of the words: ROM storage or the RAM array.
+	const u8* source;
+	// Verified executable words. The op byte names a fault when verification failed.
+	std::unique_ptr<u32[]> base;
+	// Dispatch copy: the op byte selects Refresh, fusion, observation or a native tier.
+	std::unique_ptr<u32[]> words;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	std::unique_ptr<NativeFunctionCode> native;
+	NativeBlock* compiledEntry(u32 pc) const { return native ? native->entry(index(pc)) : nullptr; }
+	void* const* entryCell(u32 pc) const { return native ? native->cell(index(pc)) : nullptr; }
+#endif
+	u32 length() const { return (endPc - firstPc) / INSTRUCTION_BYTES; }
+	u32 index(u32 pc) const { return (pc - firstPc) / INSTRUCTION_BYTES; }
+	bool admits(u32 pc) const { return (pc & (INSTRUCTION_BYTES - 1u)) == 0u && pc - firstPc < endPc - firstPc; }
+	void setDispatchOp(u32 index, u8 op) { words[index] = withDispatchOp(words[index], op); }
+	// Issue tariff of a prepared word. A word that failed verification keeps
+	// the tariff of its guest opcode; an unassigned opcode costs nothing.
+	u8 cycles(u32 index) const;
+	static std::unique_ptr<PreparedCode> create(u32 functionAddress, const FunctionEntry& entry,
+		u32 constantBase, u32 constantCount, i32 version, const u8* source);
+};
+
 struct Blua32RomFunctionDirectory {
 	u32 tableAddress = 0;
 	u32 textAddress = 0;
-	bool mappedCode = false;
+	const u8* text = nullptr;
 	std::vector<Blua32RomFunctionVersion> versions;
 	std::vector<u32> codeOrder;
-	std::vector<u32> instructionHeads;
-	static Blua32RomFunctionDirectory read(const Memory&, ExecutionDomainId, const u8* imageHeader);
+	// Prepared on first use, one per version.
+	std::vector<std::unique_ptr<PreparedCode>> prepared;
+	static Blua32RomFunctionDirectory read(const Memory&, ExecutionDomainId, const u8* imageHeader, u32 constantCount);
 	static constexpr bool ownsAddress(ExecutionDomainId domain, u32 address) {
 		return domain == SYSTEM_EXECUTION_DOMAIN_ID
 			? address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE : address - CART_ROM_BASE < CART_ROM_SIZE;
 	}
-	const Blua32RomFunctionVersion* find(u32 record) const;
+	i32 versionIndex(u32 record) const;
+	const Blua32RomFunctionVersion* find(u32 record) const {
+		const i32 index = versionIndex(record);
+		return index < 0 ? nullptr : &versions[static_cast<size_t>(index)];
+	}
 	const Blua32RomFunctionVersion* atPc(u32 pc) const;
-	bool instructionHead(u32 pc) const;
 };
+
+/**
+ * Control flow of a function's words, as lj_parse.c guarantees it for a
+ * prototype: every jump lands inside the function, no instruction falls
+ * through its end, and a skipping instruction has a successor to skip.
+ * Returns null when the function is valid.
+ */
+const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc);
 
 struct Blua32FunctionRecordLatch {
 	Blua32ExecutionImage* image = nullptr;
 	MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU;
 	bool romBacked = false; // True when the function data is backed by immutable ROM.
 	u32 address = 0;
-	u32 codeAddress = 0;
-	u32 numParams = 0;
-	u32 maxStack = 0;
-	u32 flags = 0;
+	FunctionEntry entry{};
 	u32 upvalueTableAddress = 0;
 	u32 upvalueCount = 0;
-};
-
-// ROM prototype words and image-owned dispatch cell addresses, never a closure or code pointer.
-struct RomCallBinding {
-	static constexpr u32 slotCount = 64u;
-	std::optional<u32> functionAddress;
-	FunctionEntry entry{};
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells{};
-#endif
-};
-
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-class NativeBlock;
-class NativeCodeRegion;
-struct DecodedInstructionPage;
-
-// Source ownership is independent of the public PC directory. Heads drive
-// feedback; the second word of a WIDE belongs to its head even across a page.
-struct NativeSourceFootprint {
-	NativePageWords heads, bodies;
-	bool crossingBody = false;
-	void include(u32 word, u32 width) {
-		heads.set(word);
-		if (width != 2u) return;
-		if (word + 1u == DECODED_PAGE_WORDS) crossingBody = true;
-		else bodies.set(word + 1u);
-	}
-	bool intersects(u32 first, u32 end) const {
-		if (first <= DECODED_PAGE_WORDS && end > DECODED_PAGE_WORDS && crossingBody) return true;
-		end = std::min<u32>(end, DECODED_PAGE_WORDS);
-		return first < end && (heads.next(first, end) < end || bodies.next(first, end) < end);
-	}
-};
-
-// Intrusive membership is installed/withdrawn only on the owning CPU.
-struct NativeRegionSource {
-	NativeCodeRegion* region;
-	DecodedInstructionPage* page;
-	NativeSourceFootprint footprint;
-	NativeRegionSource* next = nullptr;
-	NativeRegionSource** previous = nullptr;
-	u16 firstEntry = 0; // one-based page-local dispatch chain
-};
-
-struct NativeCodeSourcePage {
-	u32 pc;
-	DecodedInstructionPage* page;
-	u64 key;
-	bool immutable = false;
-	NativeSourceFootprint footprint{};
-};
-
-struct NativeBlockPage {
-	~NativeBlockPage();
-	const std::unique_ptr<NativeBlock>& entry(u32 word) const;
-	NativeBlock* residentEntry(u32 word) const { return m_blocks[m_indices[word]].get(); }
-	std::span<const std::unique_ptr<NativeBlock>> blocks() const { return m_blocks; }
-	void insert(u32 word, std::unique_ptr<NativeBlock> block);
-	void erase(u32 word);
-
-	NativePageWords occupied;
-private:
-	static const std::unique_ptr<NativeBlock> EMPTY_ENTRY;
-	static_assert(DECODED_PAGE_WORDS <= 256);
-	std::array<u8, DECODED_PAGE_WORDS> m_indices{};
-	std::vector<std::unique_ptr<NativeBlock>> m_blocks;
-};
-#endif
-
-struct DecodedInstructionPage {
-	explicit DecodedInstructionPage(const MappedPageBinding& binding) : mapping(binding) {
-		refreshState.fill(DECODED_REFRESH_DECODE);
-	}
-
-	std::array<DecodedInstruction, DECODED_PAGE_WORDS> words{};
-	std::array<uint8_t, DECODED_PAGE_WORDS> refreshState{};
-	std::array<uint32_t, DECODED_PAGE_WORDS> sourceWords{};
-	std::array<uint32_t, DECODED_PAGE_WORDS> bodyWords{};
-	MappedPageBinding mapping;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	~DecodedInstructionPage();
-	std::array<u8, DECODED_PAGE_WORDS> nativeVisits{};
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-	std::array<std::bitset<DECODED_PAGE_WORDS>, CARTRIDGE_SLOT_COUNT> queuedNativeRoots;
-#endif
-	// Structural entry points on immutable code outlive a compiled region.
-	NativePageWords nativeSourceLeaders;
-	NativeFieldProofFeedback fieldProofFeedback;
-	// Borrowed image-lifetime dispatch cells. Retiring regions zeros entries,
-	// but leaves the cells available to suspended native continuations.
-	NativeCodeLookup::DispatchPage* nativeCode = nullptr;
-	std::unique_ptr<NativeBlockPage> nativeBlocks;
-	NativeRegionSource* nativeUsers = nullptr;
-	bool ownsNativeFeedback(u32 word) const;
-
-	void publishNativeEntry(size_t regionPage, u32 word, std::unique_ptr<NativeBlock> block);
-	void retireNativeBlocks(u32 firstWord = 0, u32 endWord = DECODED_PAGE_WORDS + 1u, NativeRetirement = NativeRetirement::SourceChanged);
-
-#endif
-};
-
-// Physical source pages, including separate cartridge apertures. Decoded
-// words have stable addresses across later fetches and native publication.
-class DecodedPageDirectory {
-public:
-	struct Entry {
-		explicit Entry(const MappedPageBinding& binding)
-			: key(binding.key), page(binding) {}
-		const u64 key;
-		DecodedInstructionPage page;
-	};
-
-	DecodedInstructionPage* find(u64 key) const {
-		const auto& group = m_groups[key >> GROUP_SHIFT];
-		return group ? (*group)[pageIndex(key)] : nullptr;
-	}
-	DecodedInstructionPage& bind(const MappedPageBinding&);
-	std::span<const std::unique_ptr<Entry>> entries() const { return m_entries; }
-
-private:
-	static constexpr u32 GROUP_PAGE_BITS = 12u;
-	static constexpr u32 GROUP_PAGES = 1u << GROUP_PAGE_BITS;
-	static constexpr u32 GROUP_SHIFT = MAPPED_PAGE_BYTE_SHIFT + GROUP_PAGE_BITS;
-	static constexpr u32 GROUPS_PER_APERTURE = 1u << (ADDRESS_BITS - GROUP_SHIFT);
-	using Group = std::array<DecodedInstructionPage*, GROUP_PAGES>;
-	static constexpr u32 pageIndex(u64 key) {
-		return (static_cast<u32>(key) >> MAPPED_PAGE_BYTE_SHIFT) & (GROUP_PAGES - 1u);
-	}
-
-	std::array<std::unique_ptr<Group>, (1u + CARTRIDGE_SLOT_COUNT) * GROUPS_PER_APERTURE> m_groups{};
-	// Invalidate all published pages without walking empty directory slots.
-	std::vector<std::unique_ptr<Entry>> m_entries;
 };
 
 struct Blua32ExecutionImage {
@@ -228,20 +173,23 @@ struct Blua32ExecutionImage {
 	u32 globalMapBase = 0;
 	u32 globalNameCount = 0, systemNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
-	std::array<RomCallBinding, RomCallBinding::slotCount> romCallBindings{};
-	RomCallBinding* bindRomFunction(const Memory& memory, u32 address) {
-		auto& binding = romCallBindings[(address / BLUA32_FUNCTION_RECORD_SIZE) % RomCallBinding::slotCount];
-		return binding.functionAddress == address ? &binding : loadRomFunction(memory, address, binding);
-	}
+	// Latched RAM code versions by function record address. Their words stay writable.
+	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;
 	u32 globalMapBytes() const { return 4u * (globalNameCount + systemNameCount); }
-	bool admitsFunctionPc(u32 record, u32 pc) const;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Dispatch storage outlives the decoded descriptors which borrow its cells.
-	std::unique_ptr<NativeCodeLookup> nativeCodeLookup;
-#endif
-	DecodedPageDirectory decodedPages;
-private:
-	RomCallBinding* loadRomFunction(const Memory&, u32 address, RomCallBinding&);
+	// Bank slot of each image global name, read through the RAM global map.
+	u32 globalSlot(const Memory&, u32 index) const;
+	u32 systemSlot(const Memory&, u32 index) const;
 };
+
+/** End of the fixed register footprint of one semantic operation. */
+u32 fixedRegisterExtent(OpCode op, int a, int b, int c);
+
+/**
+ * Verify one word against its function, as lj_parse.c guarantees operands of
+ * a parsed prototype: constants index the function's table, field keys are
+ * strings, global slots exist and fixed registers stay inside the frame.
+ * Returns the executable word, with a fault opcode when an operand is invalid.
+ */
+u32 verifyInstructionWord(const Blua32ExecutionImage&, const PreparedCode&, u32 word, u32 pc);
 
 } // namespace bmsx

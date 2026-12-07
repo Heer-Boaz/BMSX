@@ -22,16 +22,13 @@ import {
 	createScenarioTestSourceRecord,
 	createScenarioTestSourceState,
 } from '../helpers/scenario_sources';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import {
-	createTestSystemCpu,
-	linkRawTestSystemBlua32,
-} from '../helpers/blua32';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { valueBool, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const EMPTY_CODE = new Uint8Array(INSTRUCTION_BYTES);
-writeInstruction(EMPTY_CODE, 0, OpCode.RET, 0, 0, 0, 0);
+writeAD(EMPTY_CODE, 0, Bc.RET, 0, 0);
 const EMPTY_IMAGE = linkRawTestSystemBlua32({
 	text: EMPTY_CODE,
 	functions: [{ firstWord: 0, wordCount: 1 }],

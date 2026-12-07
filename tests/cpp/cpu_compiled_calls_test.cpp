@@ -3,7 +3,6 @@
 #include "machine/cpu/jit/runtime/block.h"
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/common/numeric.h"
 #include "machine/cpu/errors.h"
 #include "machine/devices/irq/controller.h"
@@ -12,6 +11,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <iostream>
@@ -142,14 +142,14 @@ void inactiveFrameMetadata() {
 	test::Blua32TestImage image;
 	image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE + 2 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::NEWT), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 1, 0);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::KSMI), 0, 0, 27);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 3, Bc::CLOSURE, 1, 0);
+	writeAJ(image.text, 4, Bc::JMP, 0, -1);
+	writeABC(image.text, DECODED_PAGE_WORDS, Bc::NEWT, 0, 0, 0);
+	writeAD(image.text, DECODED_PAGE_WORDS + 1, Bc::RET, 0, 1);
+	writeASD(image.text, 2 * DECODED_PAGE_WORDS, Bc::KSMI, 0, 27);
+	writeAD(image.text, 2 * DECODED_PAGE_WORDS + 1, Bc::RET, 0, 2);
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=8},
 		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8, .staticClosure=false},
 		{.firstWord=2 * DECODED_PAGE_WORDS, .wordCount=2, .maxStack=128, .staticClosure=false}};
@@ -229,17 +229,17 @@ void inactiveFrameMetadata() {
 void protectedNestedFrames() {
 	test::Blua32TestImage image;
 	image.text.resize(11 * INSTRUCTION_BYTES);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::GETGL), 0, 0, 0, 0x80);
+	writeAD(image.text, 0, Bc::GETSGL, 0, 0);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CLOSURE), 1, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 3);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 3, 0);
+	writeAD(image.text, 2, Bc::CLOSURE, 1, 0);
+	writeABC(image.text, 3, Bc::CALL, 0, 2, 3);
+	writeAD(image.text, 4, Bc::RET, 0, 3);
 	writeInstruction(image.text, 5, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 9, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 6, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 7, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 8, Bc::RET, 0, 2);
+	writeAD(image.text, 9, Bc::LOADK, 0, 0);
+	writeAD(image.text, 10, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8},
 		{.firstWord = 5, .wordCount = 4, .maxStack = 8}, {.firstWord = 9, .wordCount = 2, .maxStack = 8}};
 	image.constants = {7};
@@ -282,15 +282,15 @@ void protectedNestedFrames() {
 void closureBindingAndClosingCycles() {
 	test::Blua32TestImage image; image.text.resize(10 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, u8(OpCode::CLOSURE), 2, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 2, 0);
 	writeInstruction(image.text, 2, u8(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 3, u8(OpCode::CLOSURE), 3, 0, 0);
-	writeInstruction(image.text, 4, u8(OpCode::JMP), 1, 0, 0);
-	writeInstruction(image.text, 5, u8(OpCode::RET), 2, 3, 0);
-	writeInstruction(image.text, 6, u8(OpCode::GETUP), 0, 2, 0);
-	writeInstruction(image.text, 7, u8(OpCode::SETUP), 0, 0, 0);
-	writeInstruction(image.text, 8, u8(OpCode::GETUP), 0, 1, 0);
-	writeInstruction(image.text, 9, u8(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 3, Bc::CLOSURE, 3, 0);
+	writeAJ(image.text, 4, Bc::JMP, 1, 0);
+	writeAD(image.text, 5, Bc::RET, 2, 3);
+	writeAD(image.text, 6, Bc::GETUP, 0, 2);
+	writeAD(image.text, 7, Bc::SETUP, 0, 0);
+	writeAD(image.text, 8, Bc::GETUP, 0, 1);
+	writeAD(image.text, 9, Bc::RET, 0, 2);
 	image.globalNames = {"sibling"};
 	image.functions = {{.firstWord=0, .wordCount=6, .maxStack=4},
 		{.firstWord=6, .wordCount=4, .maxStack=1, .staticClosure=false, .upvalues={{true,0}, {true,0}, {true,1}}}};
@@ -331,11 +331,11 @@ void haltedReceivingFrame() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 2, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 3, Bc::RET, 0, 2);
+	writeAD(image.text, 4, Bc::KSMI, 0, 1);
+	writeAD(image.text, 5, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4},
 		{.firstWord = 4, .wordCount = 2, .numParams = 1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
@@ -382,13 +382,13 @@ void nativeCallRouting(int params, int args, bool vararg, bool open, bool coldTa
 	image.text.resize(3 * MAPPED_PAGE_BYTE_SIZE);
 	const int base = alias ? 7 : 8;
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 6, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), base, 6, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), base, open ? 0 : args + 1, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::SETGL), 0, 0, 0);
-	writeInstruction(image.text, 2 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::JMP), 0, 63, 62, 255);
+	writeAD(image.text, 1, Bc::CLOSURE, 6, 0);
+	writeAD(image.text, 2, Bc::MOV, base, 6);
+	writeABC(image.text, 3, Bc::CALL, base, open ? 0 : args + 1, 2);
+	writeAJ(image.text, 4, Bc::JMP, 0, -3);
+	writeAD(image.text, DECODED_PAGE_WORDS, Bc::RET, 0, 2);
+	writeAD(image.text, 2 * DECODED_PAGE_WORDS, Bc::SETGL, 0, 0);
+	writeAJ(image.text, 2 * DECODED_PAGE_WORDS + 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 16u},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 1, .numParams = static_cast<u32>(params),
 			.maxStack = params == 0 ? 0u : static_cast<u32>(maxStack), .isVararg = vararg},
@@ -493,16 +493,16 @@ void wideNativeClosureCallResumesAfterItsBody() {
 	test::Blua32TestImage image;
 	image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 0, 0, 0); // R256 = R0
+	writeAD(image.text, 3, Bc::MOV, 0, 0); // R256 = R0
 	writeInstruction(image.text, prefix, static_cast<u8>(OpCode::WIDE), 1, 0, 0);
-	writeInstruction(image.text, body, static_cast<u8>(OpCode::CALL), 0, 1, 2); // R256(), one result
-	writeInstruction(image.text, continuation, static_cast<u8>(OpCode::K1), 1, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::KSMI), 0, 0, 27);
-	writeInstruction(image.text, DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::JMP), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS + 2, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeABC(image.text, body, Bc::CALL, 0, 1, 2); // R256(), one result
+	writeAD(image.text, continuation, Bc::KSMI, 1, 1);
+	writeAD(image.text, 7, Bc::HALT, 0, 0);
+	writeASD(image.text, DECODED_PAGE_WORDS, Bc::KSMI, 0, 27);
+	writeAJ(image.text, DECODED_PAGE_WORDS + 1, Bc::JMP, 0, 0);
+	writeAD(image.text, DECODED_PAGE_WORDS + 2, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 8, .maxStack = callBase + 1},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 3, .maxStack = 1},
 		{.firstWord = prefix, .wordCount = 4, .maxStack = callBase + 1}};
@@ -643,7 +643,7 @@ void retainedOpenSlotOutlivesItsSource() {
 	emit(4, OpCode::WIDE); emit(5, OpCode::CLOSURE, 4); emit(6, OpCode::CALL, 4, 1, 1);
 	emit(7, OpCode::K1, 4);
 	emit(8, OpCode::ADD, 2, 2, 4); emit(9, OpCode::MOV, 5, 2);
-	writeInstruction(image.text, 10, u8(OpCode::JMPIF), 1, 63, 61, 255); // back to word 8
+	writeAJ(image.text, 10, Bc::JMPIF, 1, -3); // back to word 8
 	emit(11, OpCode::HALT); emit(12, OpCode::JMP, 1); emit(13, OpCode::RET, 0, 1);
 	emit(14, OpCode::K0, 5); emit(15, OpCode::GETUP, 0); emit(16, OpCode::RET, 0, 2);
 	emit(17, OpCode::HALT); emit(18, OpCode::RET, 0, 1);
@@ -702,7 +702,7 @@ void recordedReturnLinksItsPhysicalCaller() {
 	};
 	emit(0, OpCode::WIDE); emit(1, OpCode::CLOSURE, 7); emit(2, OpCode::HALT); emit(3, OpCode::RET, 0, 1);
 	emit(root, OpCode::CALL, 0, 2, 2); emit(continuation, OpCode::K1, 3);
-	writeInstruction(image.text, root + 2, u8(OpCode::JMPIF), 4, 63, 62, 255); // back to continuation
+	writeAJ(image.text, root + 2, Bc::JMPIF, 4, -2); // back to continuation
 	emit(root + 3, OpCode::HALT); emit(root + 4, OpCode::RET, 0, 1);
 	emit(child, OpCode::JMPIF, 0, 0, 1); emit(child + 1, OpCode::RET, 0, 1); emit(child + 2, OpCode::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
@@ -1457,13 +1457,13 @@ void nativeReturnPublishesCallerTopAtMappedObserver() {
 	test::Blua32TestImage image;
 	image.text.resize(2u * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 4, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KSMI), 5, 0, 23);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 7, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::CALL), 4, 2, 2);
-	writeInstruction(image.text, continuation, static_cast<u8>(OpCode::LOAD_MEM_D), 0, 1, static_cast<u8>(MemoryAccessKind::U32LE));
-	writeInstruction(image.text, continuation + 1u, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 4, 0);
+	writeASD(image.text, 2, Bc::KSMI, 5, 23);
+	writeAD(image.text, 3, Bc::KSMI, 7, 1);
+	writeABC(image.text, 4, Bc::CALL, 4, 2, 2);
+	writeABC(image.text, continuation, Bc::LDU32, 0, 1, 0);
+	writeAD(image.text, continuation + 1u, Bc::HALT, 0, 0);
+	writeAD(image.text, DECODED_PAGE_WORDS, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 1, .numParams = 1}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
@@ -1520,11 +1520,11 @@ void callFrameInitialization(int params, int maxStack, int args, bool vararg, bo
 	test::Blua32TestImage image;
 	image.text.resize(6 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 6, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), base, 6, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), base, args + 1, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 6, 0);
+	writeAD(image.text, 2, Bc::MOV, base, 6);
+	writeABC(image.text, 3, Bc::CALL, base, args + 1, 2);
+	writeAJ(image.text, 4, Bc::JMP, 0, -3);
+	writeAD(image.text, 5, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 16u},
 		{.firstWord = 5, .wordCount = 1, .numParams = static_cast<u32>(params), .maxStack = 32, .isVararg = vararg}};
 	image.closureRelocations = {{1, record}};
@@ -1593,10 +1593,10 @@ void returnGrowthCollection() {
 	test::Blua32TestImage image;
 	image.text.resize(6 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CALL), 0, 1, 63);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 2, Bc::CALL, 0, 1, 63);
+	writeAJ(image.text, 3, Bc::JMP, 0, -1);
+	writeAD(image.text, 4, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
 		{.firstWord = 4, .wordCount = 1, .maxStack = 8}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
@@ -1625,11 +1625,11 @@ void failedCallAdmission() {
 	test::Blua32TestImage image;
 	image.text.resize(6 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 63, 255);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 2, Bc::CALL, 0, 1, 2);
+	writeAJ(image.text, 3, Bc::JMP, 0, -1);
+	writeAD(image.text, 4, Bc::RET, 0, 2);
+	writeAJ(image.text, 5, Bc::JMP, 0, -1);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8},
 		{.firstWord = 4, .wordCount = 1, .maxStack = PSX_MACHINE_SPEC.ramBytes},
 		{.firstWord = 5, .wordCount = 1, .maxStack = 8}};
@@ -1664,9 +1664,9 @@ void weakCanonicalClosuresAndStaticEntry() {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::JMP), 0, 63, 61, 255);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::RET), 0, 1, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeAJ(image.text, 2, Bc::JMP, 0, -3);
+	writeAD(image.text, 3, Bc::RET, 0, 1);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 2},
 		{.firstWord = 3, .wordCount = 1, .maxStack = 2}};
 	image.closureRelocations = {{1, record}};
@@ -1731,13 +1731,13 @@ void rewriteActiveReturnAddress() {
 	const u32 callerPc = DYNAMIC_RAM_BASE + 2 * MAPPED_PAGE_BYTE_SIZE;
 	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 4, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 0, 4, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 1, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::MOV), 6, 0, 0);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::JMP), 0, 63, 60, 255);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, 2, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 4, 0);
+	writeAD(image.text, 2, Bc::MOV, 0, 4);
+	writeABC(image.text, 3, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 4, Bc::MOV, 6, 0);
+	writeAJ(image.text, 5, Bc::JMP, 0, -4);
+	writeAD(image.text, 6, Bc::KSMI, 0, 1);
+	writeAD(image.text, 7, Bc::RET, 0, 2);
 	image.functions = {{.firstWord = 0, .wordCount = 6, .maxStack = 8}, {.firstWord = 6, .wordCount = 2}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	CpuMachine native(image, false), scalar(image, true);
@@ -1779,7 +1779,7 @@ void rewriteActiveReturnAddress() {
 	test::runFixedOffer(native.cpu, scalar.cpu, 100, 1);
 	const u32 returnPc = callerPc + 4 * INSTRUCTION_BYTES;
 	std::vector<u8> replacement(INSTRUCTION_BYTES);
-	writeInstruction(replacement, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(replacement, 0, Bc::HALT, 0, 0);
 	for (auto* m : {&native, &scalar}) {
 		m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], callerPc + 2 * INSTRUCTION_BYTES);
 		m->cpu.activeThread()->firstFrame->registers.set(6, valueInteger(73));
@@ -1807,21 +1807,21 @@ void crossPageCalls(bool open, u32 recordOffset) {
 	const u32 largeRecord = record + 0x40u, secondRecord = record + 0x80u, unalignedEntryRecord = record + 0xc0u;
 	test::Blua32TestImage image; image.text.resize(2 * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::LOADK), 5, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::LOADK), 6, 0, 1);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::CALL), 4, open ? 0 : 3, open ? 0 : 3);
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::ADD), 3, 4, 5);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::JMP), 0, 63, 58, 255);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 2, Bc::MOV, 4, 0);
+	writeAD(image.text, 3, Bc::LOADK, 5, 0);
+	writeAD(image.text, 4, Bc::LOADK, 6, 1);
+	writeABC(image.text, 5, Bc::CALL, 4, open ? 0 : 3, open ? 0 : 3);
+	writeABC(image.text, 6, Bc::ADDVV, 3, 4, 5);
+	writeAJ(image.text, 7, Bc::JMP, 0, -6);
 	for (const u32 start : {DECODED_PAGE_WORDS, DECODED_PAGE_WORDS + 32u}) {
 		writeInstruction(image.text, start, static_cast<u8>(start == DECODED_PAGE_WORDS ? OpCode::ADD : OpCode::SUB), 2, 0, 1);
-		writeInstruction(image.text, start + 1u, static_cast<u8>(OpCode::MOV), 3, start == DECODED_PAGE_WORDS ? 0 : 1, 0);
-		writeInstruction(image.text, start + 2u, static_cast<u8>(OpCode::RET), 2, open ? 0 : 3, 0);
+		writeAD(image.text, start + 1u, Bc::MOV, 3, start == DECODED_PAGE_WORDS ? 0 : 1);
+		writeAD(image.text, start + 2u, Bc::RET, 2, open ? 0 : 3);
 	}
 	for (const u32 site : {16u, 18u, 20u}) {
 		writeInstruction(image.text, site, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, site + 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
+		writeAD(image.text, site + 1, Bc::CLOSURE, 0, 0);
 	}
 	image.functions = {{.firstWord = 0, .wordCount = 22, .maxStack = 8},
 		{.firstWord = DECODED_PAGE_WORDS, .wordCount = 3, .numParams = 2, .maxStack = 8},
@@ -1990,18 +1990,18 @@ void rawClosureCallBinding(bool ramRecord, bool marker) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::MOV), 4, 0, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
+	writeAD(image.text, 2, Bc::MOV, 4, 0);
 	// Keep this a generic native CALL: MOV sets top to R4 + 1 and the
 	// open argument suffix is empty, independently of prototype feedback.
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 4, 0, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeABC(image.text, 3, Bc::CALL, 4, 0, 2);
+	writeAD(image.text, 4, Bc::HALT, 0, 0);
 	for (u32 page = 1; page <= 2; ++page) {
-		writeInstruction(image.text, page * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::KSMI), 0, 0, page == 1 ? 11 : 27);
-		writeInstruction(image.text, page * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::RET), 0, 2, 0);
+		writeASD(image.text, page * DECODED_PAGE_WORDS, Bc::KSMI, 0, page == 1 ? 11 : 27);
+		writeAD(image.text, page * DECODED_PAGE_WORDS + 1, Bc::RET, 0, 2);
 	}
-	writeInstruction(image.text, 3 * DECODED_PAGE_WORDS, static_cast<u8>(OpCode::SETGL), 7, 0, 0);
-	writeInstruction(image.text, 3 * DECODED_PAGE_WORDS + 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 3 * DECODED_PAGE_WORDS, Bc::SETGL, 7, 0);
+	writeAD(image.text, 3 * DECODED_PAGE_WORDS + 1, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=16},
 		{.firstWord=DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8, .staticClosure=false},
 		{.firstWord=2 * DECODED_PAGE_WORDS, .wordCount=2, .maxStack=8, .staticClosure=false},

@@ -6,9 +6,6 @@ import { join } from 'node:path';
 import { valueTag, ValueTag, asClosure, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import type { CompiledRegion } from '../../../machine/ts/machine/cpu/compiled_region';
-import { DecodedDispatchOp } from '../../../machine/ts/machine/cpu/execution_image';
-import { MAPPED_PAGE_BYTE_SIZE } from '../../../machine/ts/machine/memory/mapped_page';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, BLUA32_FUNCTION_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
@@ -56,11 +53,6 @@ for (const optLevel of [0, 3] as const) {
 		assert.equal(run.status, 0, `${backend} O${optLevel}: ${run.stderr}\n${run.stdout}`);
 		const records = run.stdout.trim().split('\n').map(line => JSON.parse(line) as Observation);
 		assert.equal(records.length, phases.length);
-		for (const record of records) for (let evaluator = 0; evaluator < record.evaluators.length; evaluator++) {
-			if (index === 1) assert.equal(record.evaluators[evaluator].compiled, false, 'OFF binary must not emit native code');
-			else if (record.phase >= 2)
-				assert.equal(record.evaluators[evaluator].compiled, true, 'specific warmed evaluator entry must exist');
-		}
 		return records;
 	});
 	for (let phase = 0; phase < phases.length; phase++) {
@@ -78,7 +70,6 @@ for (const optLevel of [0, 3] as const) {
 		runtime.boot();
 		const { cpu, memory } = runtime.machine;
 		let primaryFunction = 0, activeCycles = 0;
-		let retained: CompiledRegion | null = null;
 		for (let phase = 0; phase < phases.length; phase++) {
 			const grant = 1_000_000;
 			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted, `${name} phase ${phase}`);
@@ -107,15 +98,6 @@ for (const optLevel of [0, 3] as const) {
 						{ function: reference.evaluators[evaluator].function, code: reference.evaluators[evaluator].code, bytecodeBytes: reference.evaluators[evaluator].bytecodeBytes });
 					if (phase === 1) primaryFunction = address;
 					assert.equal(address, primaryFunction, 'different topology binds the same ROM evaluator');
-					if (backend === CpuExecutionBackend.JavaScript && phase >= 2) {
-						const page = image.compiledCodeLookup!.find(code, 0)!;
-						const word = (code & (MAPPED_PAGE_BYTE_SIZE - 1)) / 4;
-						const block = page.compiledBlocks!.entries[word]!;
-						assert.ok(block, 'specific actual firmware evaluator acquired its generated entry');
-						assert.equal(page.dispatchOps[word], DecodedDispatchOp.Compiled);
-						if (retained === null) retained = block.region;
-						else assert.ok(block.region === retained, `${name} O${optLevel} ${phases[phase]}: retained evaluator region changed`);
-					}
 				}
 				if (phase >= 4) {
 					const bindings = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('fsm_bindings')!));

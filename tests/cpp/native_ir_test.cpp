@@ -1,4 +1,3 @@
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/ir/dump.h"
 #include "machine/cpu/jit/ir/type_propagation.h"

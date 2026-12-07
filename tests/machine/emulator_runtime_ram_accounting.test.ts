@@ -4,18 +4,14 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import {
-	createTestSystemCpu,
-	linkRawTestSystemBlua32,
-	linkTestSystemBlua32,
-} from '../helpers/blua32';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, writeAD } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const emptyCode = new Uint8Array(INSTRUCTION_BYTES);
-writeInstruction(emptyCode, 0, OpCode.RET, 0, 0, 0);
+writeAD(emptyCode, 0, Bc.RET, 0, 0);
 const EMPTY_TEST_IMAGE = linkRawTestSystemBlua32({
 	text: emptyCode,
 	functions: [{ firstWord: 0, wordCount: 1 }],

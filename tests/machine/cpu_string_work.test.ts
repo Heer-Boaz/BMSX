@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -11,53 +10,65 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { valueBool, valueFloat, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
-import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, CART_ROM_SIZE, IO_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
+import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, CART_ROM_SIZE, IO_BASE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_CART_SELECT, IO_IRQ_FLAGS } from '../../machine/ts/spec/bmsx/io';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32 } from '../helpers/blua32';
-import { publishedValue } from '../helpers/cpu_execution';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { compiledEntryAt, publishedValue } from '../helpers/cpu_execution';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	for (const op of [OpCode.CONCAT, OpCode.CONCATN, OpCode.LT, OpCode.LE, OpCode.EQ]) {
-		test(`text work uses byte lengths on cold and compiled execution (${backend}, op=${op})`, () => {
-			const text = new Uint8Array(4 * INSTRUCTION_BYTES);
-			writeInstruction(text, 0, op, 0, 1, 2);
-			for (let i = 1; i < 4; ++i) writeInstruction(text, i, OpCode.JMP, 0, 63, 63, 255);
-			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }] });
-			const { cpu } = createTestSystemCpu(image, backend);
+	for (const [op, bc, comparison] of [
+		[OpCode.CONCAT, Bc.CONCAT, false], [OpCode.CONCATN, Bc.CONCATN, false],
+		[OpCode.LT, Bc.NLTVV, true], [OpCode.LE, Bc.NLEVV, true], [OpCode.EQ, Bc.NEVV, true],
+	] as const) {
+		test(`text work preserves byte strings at a fixed tariff (${backend}, op=${op})`, () => {
+			const halt = comparison ? 5 : 1;
+			const text = new Uint8Array((halt + 2) * INSTRUCTION_BYTES);
+			writeABC(text, 0, bc, 0, 1, 2);
+			if (comparison) {
+				writeAJ(text, 1, Bc.JMP, 0, 2);
+				writeAD(text, 2, Bc.KBOOL, 0, 1);
+				writeAJ(text, 3, Bc.JMP, 0, 1);
+				writeAD(text, 4, Bc.KBOOL, 0, 0);
+			}
+			writeAD(text, halt, Bc.HALT, 0, 0);
+			writeAJ(text, halt + 1, Bc.JMP, 0, -2);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: halt + 2, maxStack: 8 }] });
+			const { cpu } = createTestSystemCpu(image, backend), entry = image.image.functions[0].codeAddress;
+			const grant = BASE_CYCLES[op] + BASE_CYCLES[OpCode.HALT]
+				+ (comparison ? BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.KBOOL] : 0);
 			for (let repeat = 0; repeat < 24; ++repeat) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
+				cpu.clearHaltUntilIrq();
+				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 				const frame = cpu.rootThread.currentFrame!;
-				// Alternating unequal/equal interned operands also proves that intern
-				// hits and comparison early-outs do not determine the cycle debit.
 				const prefix = repeat % 2 ? 'x'.repeat(1024) : '';
 				const right = prefix + textToByteString('a😀雪\0');
 				const left = repeat % 3 === 2 ? right : prefix + textToByteString(repeat % 3 === 1 ? 'a😀雪' : 'z😀雪');
 				frame.registers.setString(1, cpu.stringPool.intern(left));
 				frame.registers.setString(2, cpu.stringPool.intern(right));
-				cpu.runUntilDepth(0, 1);
-				const cycles = BASE_CYCLES[op];
-				assert.equal(cpu.instructionBudgetRemaining, 1 - cycles);
-				if (op === OpCode.CONCAT || op === OpCode.CONCATN) assert.equal(cpu.stringPool.bytes(frame.registers.getStringId(0)), left + right);
+				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+				assert.equal(cpu.instructionBudgetRemaining, 0);
+				if (!comparison) assert.equal(cpu.stringPool.bytes(frame.registers.getStringId(0)), left + right);
 				else {
 					const matched = op === OpCode.LT ? left < right : op === OpCode.LE ? left <= right : left === right;
-					assert.equal(frame.pc, image.image.functions[0].codeAddress + (matched ? 2 : 1) * INSTRUCTION_BYTES);
+					assert.equal(publishedValue(frame.registers.get(0)), valueBool(matched));
 				}
 			}
-			if (backend === CpuExecutionBackend.JavaScript) assert.ok(cpu.rootThread.currentFrame!.decodedPage!.compiledBlocks, 'the warm cases actually compile');
+			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(cpu.rootThread.currentFrame!, entry));
 		});
 	}
 
 	for (const wanted of [0, 1, 2, 6]) test(`select preserves open, discarded and padded ranges (${backend}, C=${wanted})`, () => {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.CALL, 0, 5, wanted);
-		writeInstruction(text, 1, OpCode.JMP, 0, 63, 63, 255);
+		writeABC(text, 0, Bc.CALL, 0, 5, wanted);
+		writeAJ(text, 1, Bc.JMP, 0, -1);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		r.setBuiltinFunction(0, BuiltinFunctionId.Select);
@@ -71,8 +82,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 	for (const selector of ['#', 'invalid']) test(`discarded select still validates its selector (${backend}, ${selector})`, () => {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.CALL, 0, 2, 1);
-		writeInstruction(text, 1, OpCode.JMP, 0, 63, 63, 255);
+		writeABC(text, 0, Bc.CALL, 0, 2, 1);
+		writeAJ(text, 1, Bc.JMP, 0, -1);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		frame.registers.setBuiltinFunction(0, BuiltinFunctionId.Select);
@@ -84,8 +95,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 
 	for (const invalid of [false, true]) test(`string.char checks supplied byte arguments even when results are ignored (${backend}, invalid=${invalid})`, () => {
 		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeInstruction(text, 0, OpCode.CALL, 0, 4, 1);
-		writeInstruction(text, 1, OpCode.JMP, 0, 63, 63, 255);
+		writeABC(text, 0, Bc.CALL, 0, 4, 1);
+		writeAJ(text, 1, Bc.JMP, 0, -1);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
 		const { cpu } = createTestSystemCpu(image, backend), r = cpu.rootThread.currentFrame!.registers;
 		r.setBuiltinFunction(0, BuiltinFunctionId.StringChar);
@@ -96,70 +107,67 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	});
 }
 
-for (const wide of [false, true]) {
-	test(`StringSub copies the inclusive raw byte span and resumes at the next instruction (WIDE=${wide})`, () => {
-		const base = wide ? 256 : 0, callWord = wide ? 1 : 0;
-		const text = new Uint8Array((callWord + 2) * INSTRUCTION_BYTES);
-		if (wide) writeInstruction(text, 0, OpCode.WIDE, 1, 0, 0);
-		writeInstruction(text, callWord, OpCode.CALL, 0, 4, 2);
-		writeInstruction(text, callWord + 1, OpCode.HALT, 0, 0, 0);
-		const functions = [{ firstWord: 0, wordCount: callWord + 2, maxStack: base + 5 }];
-		const image = linkRawTestSystemBlua32({ text, functions });
-		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-		const pc = image.image.functions[0].codeAddress;
-		const input = 'x'.repeat(254) + 'A\x00\xf7B' + 'x'.repeat(42);
-		const inputId = cpu.stringPool.intern(input);
-		for (const [first, last, expected] of [
-			[valueInteger(255), valueInteger(258), 'A\x00\xf7B'],
-			[valueFloat(255), valueFloat(258), 'A\x00\xf7B'],
-			[valueInteger(256), valueInteger(256), '\x00'],
-			[valueInteger(1), valueInteger(300), input],
-		] as const) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const f = cpu.rootThread.currentFrame!;
-			f.registers.setBuiltinFunction(base, BuiltinFunctionId.StringSub);
-			f.registers.setString(base + 1, inputId);
-			f.registers.set(base + 2, first);
-			f.registers.set(base + 3, last);
-			f.top = base + 4;
-			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
-			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
-				'CALL and the StringSub primitive');
-			assert.equal(f.pc, pc + (callWord + 1) * INSTRUCTION_BYTES);
-			assert.equal(f.top, base + 1);
-			assert.equal(cpu.stringPool.bytes(f.registers.getStringId(base)), expected);
-		}
-	});
+test(`StringSub copies the inclusive raw byte span and resumes at the next instruction`, () => {
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeABC(text, 0, Bc.CALL, 0, 4, 2);
+	writeAD(text, 1, Bc.HALT, 0, 0);
+	writeAJ(text, 2, Bc.JMP, 0, -2);
+	const functions = [{ firstWord: 0, wordCount: 3, maxStack: 5 }];
+	const image = linkRawTestSystemBlua32({ text, functions });
+	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+	const pc = image.image.functions[0].codeAddress;
+	const input = 'x'.repeat(254) + 'A\x00\xf7B' + 'x'.repeat(42);
+	const inputId = cpu.stringPool.intern(input);
+	for (const [first, last, expected] of [
+		[valueInteger(255), valueInteger(258), 'A\x00\xf7B'],
+		[valueFloat(255), valueFloat(258), 'A\x00\xf7B'],
+		[valueInteger(256), valueInteger(256), '\x00'],
+		[valueInteger(1), valueInteger(300), input],
+	] as const) {
+		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		const f = cpu.rootThread.currentFrame!;
+		f.registers.setBuiltinFunction(0, BuiltinFunctionId.StringSub);
+		f.registers.setString(1, inputId);
+		f.registers.set(2, first);
+		f.registers.set(3, last);
+		f.top = 4;
+		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
+			'CALL and the StringSub primitive');
+		assert.equal(f.pc, pc + INSTRUCTION_BYTES);
+		assert.equal(f.top, 1);
+		assert.equal(cpu.stringPool.bytes(f.registers.getStringId(0)), expected);
+	}
+});
 
-	test(`StringSub rejects noninteger arguments even when its result is discarded (WIDE=${wide})`, () => {
-		const base = wide ? 256 : 0, callWord = wide ? 1 : 0;
-		const text = new Uint8Array((callWord + 2) * INSTRUCTION_BYTES);
-		if (wide) writeInstruction(text, 0, OpCode.WIDE, 1, 0, 0);
-		writeInstruction(text, callWord, OpCode.CALL, 0, 4, 1);
-		writeInstruction(text, callWord + 1, OpCode.HALT, 0, 0, 0);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: callWord + 2, maxStack: base + 5 }] });
-		for (const [first, last] of [
-			[valueFloat(1.5), valueInteger(2)],
-			[valueInteger(1), valueBool(true)],
-		]) {
-			const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-			const f = cpu.rootThread.currentFrame!;
-			f.registers.setBuiltinFunction(base, BuiltinFunctionId.StringSub);
-			f.registers.setString(base + 1, cpu.stringPool.intern('ab'));
-			f.registers.set(base + 2, first);
-			f.registers.set(base + 3, last);
-			f.top = base + 4;
-			cpu.runUntilDepth(0, 1);
-			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-		}
-	});
-}
+test(`StringSub rejects noninteger arguments even when its result is discarded`, () => {
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeABC(text, 0, Bc.CALL, 0, 4, 1);
+	writeAD(text, 1, Bc.HALT, 0, 0);
+	writeAJ(text, 2, Bc.JMP, 0, -2);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 5 }] });
+	for (const [first, last] of [
+		[valueFloat(1.5), valueInteger(2)],
+		[valueInteger(1), valueBool(true)],
+	]) {
+		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
+		const f = cpu.rootThread.currentFrame!;
+		f.registers.setBuiltinFunction(0, BuiltinFunctionId.StringSub);
+		f.registers.setString(1, cpu.stringPool.intern('ab'));
+		f.registers.set(2, first);
+		f.registers.set(3, last);
+		f.top = 4;
+		cpu.runUntilDepth(0, 1);
+		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
+	}
+});
 
 test('mapped byte String copies RAM at a fixed price, and never reads an inadmissible device or region', () => {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.CALL, 0, 3, 2);
-	writeInstruction(text, 1, OpCode.HALT, 0, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeABC(text, 0, Bc.CALL, 0, 3, 2);
+	writeAD(text, 1, Bc.HALT, 0, 0);
+	writeAJ(text, 2, Bc.JMP, 0, -2);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }] });
 	const makeOwner = () => {
 		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: [
 			{ rom: Uint8Array.of(0x81, 0x4b), ramByteCount: 2, mailboxPresent: false },
@@ -258,9 +266,10 @@ test('Lua byte strings preserve relative ranges, exact arguments and zero/multip
 	assert.equal(cpu.getFrameDepth(), 0);
 });
 
-const portCode = new Uint8Array(INSTRUCTION_BYTES);
-writeInstruction(portCode, 0, OpCode.HALT, 0, 0, 0);
-const portImage = linkRawTestSystemBlua32({ text: portCode, functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }] });
+const portCode = new Uint8Array(2 * INSTRUCTION_BYTES);
+writeAD(portCode, 0, Bc.HALT, 0, 0);
+writeAJ(portCode, 1, Bc.JMP, 0, -2);
+const portImage = linkRawTestSystemBlua32({ text: portCode, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 
 test('equal-length strings with different bytes remain distinct through interning and slices', () => {
 	const { cpu } = createTestSystemCpu(portImage, CpuExecutionBackend.Interpreter), pool = cpu.stringPool;

@@ -9,8 +9,7 @@ import { createTestBlua32PairCpu } from '../helpers/blua32';
 import { BT_COMPILATION_PROBE_SOURCE } from '../helpers/behavior_compilation_fixture';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { ALL_EXECUTION_DOMAINS_MASK, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { INSTRUCTION_BYTES, instructionOpcode, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 
 const recorderModule = {
 	path: 'testlib/behaviour_tree/compile_recorder',
@@ -307,8 +306,7 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 						const image = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemImage : images.cartImage;
 						const symbols = domain === SYSTEM_EXECUTION_DOMAIN_ID ? images.systemSymbols : images.cartSymbols;
 						const word = (pc - image.header.textAddress) / INSTRUCTION_BYTES;
-						let op = instructionOpcode(readInstructionWord(image.textBytes, word));
-						if (op === OpCode.WIDE) op = instructionOpcode(readInstructionWord(image.textBytes, word + 1));
+						const op = instructionOp(readInstructionWord(image.textBytes, word));
 						const range = symbols.metadata.debugRanges[word];
 						key = range === null ? `generated:${op}`
 							: `${range.path}:${range.start.line}:${range.start.column}:${range.end.line}:${range.end.column}:${op}`;

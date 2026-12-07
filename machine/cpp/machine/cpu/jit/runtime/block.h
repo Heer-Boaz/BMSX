@@ -39,9 +39,8 @@ enum class NativeRetirement : u8;
 class NativeLowering;
 class NativeCompiler;
 class NativeCodeCache;
-struct DecodedInstructionPage;
 struct NativeRegionSource;
-struct DecodedInstruction;
+struct PreparedCode;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
 struct NativeRecordTemplate;
@@ -105,7 +104,8 @@ enum class NativeCallStrategy : u8 { Generic, Observe, Fixed };
 
 struct NativeFixedCallBinding {
 	NativeFixedCallPlan plan;
-	std::array<void* const*, CARTRIDGE_SLOT_COUNT> entryCells;
+	PreparedCode* code;
+	void* const* entryCell;
 };
 
 // The code region owns the lexical exit map; the shared native frame owns
@@ -134,13 +134,12 @@ struct NativeBlockExitSite {
 	union {
 		mutable NativeBlockLink link{};
 		mutable NativeFixedCallBinding fixedCall;
-		DecodedInstruction* observingCall;
 	};
 	// Only a side exit inside an eliminated activation needs this frame map.
 	const NativeInlineActivation* activation = nullptr;
 	// Bound on CPU-side publication for CALL returns and same-frame helpers.
 	// Image-lifetime cells survive retirement of the source or target region.
-	std::array<void* const*, 2> continuationCells{};
+	void* const* continuationCell = nullptr;
 };
 
 // Parent identity is (region, guard), never a guest PC. The allocation and
@@ -196,8 +195,7 @@ private:
 	friend class NativeCompiler;
 	friend class CPU;
 	friend class NativeCodeCache;
-	friend struct DecodedInstructionPage;
-	friend struct NativeBlockPage;
+	friend class NativeFunctionCode;
 	void withdrawFromCache();
 	void* m_code = nullptr;
 	std::vector<NativeBlockExitSite> m_exitSites;
@@ -211,9 +209,10 @@ private:
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;
 	NativeCodeCache* m_cache = nullptr;
-	// Only admitted source pages have descriptors. A page may own source
-	// without owning a public entry into this region.
+	// Only functions used by this region have a source descriptor.
 	std::vector<NativeRegionSource> m_sources;
+	PreparedCode* m_entryCode = nullptr;
+	u32 m_entryWord = 0;
 	NativeCodeRegion* m_older = nullptr;
 	NativeCodeRegion* m_newer = nullptr;
 };
@@ -237,10 +236,8 @@ public:
 	u16 sourceWords = 0;
 
 private:
-	friend struct DecodedInstructionPage;
+	friend class NativeFunctionCode;
 	friend class NativeCodeRegion;
-	u16 m_nextPageEntry = 0;
-	u8 m_scalarDispatch = 0;
 	friend struct NativeBlockLink;
 	friend class CPU;
 	friend class NativeLowering;

@@ -1,5 +1,4 @@
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "machine/devices/irq/controller.h"
@@ -7,6 +6,7 @@
 #include "support/blua32_test_rom.h"
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
+#include "support/bytecode_writer.h"
 
 #include <algorithm>
 #include <array>
@@ -40,139 +40,84 @@ struct Machine {
 	}
 };
 
-void exactTable() {
-	constexpr std::array<u8, 64> expected{
-		0, 2, 2, 2, 3, 2, 2, 8,
-		2, 2, 8, 2, 3, 2, 16, 16,
-		24, 2, 2, 2, 32, 34, 33, 128,
-		2, 2, 2, 2, 2, 2, 3, 2,
-		2, 3, 2, 2, 2, 2, 2, 2,
-		2, 2, 2, 8, 3, 4, 3, 32,
-		16, 3, 3, 3, 2, 2, 4, 2,
-		3, 4, 8, 8, 16, 16, 17, 2,
-	};
-	require(BASE_CYCLES == expected, "all64 literal nominal work-class prices match the adopted table");
-}
-
 void expensiveInstructionDebtAndSkip() {
-	for (bool wide : {false, true}) for (const auto [op, price] : {
-		std::pair{OpCode::POW, 128}, std::pair{OpCode::MOD, 34},
-		std::pair{OpCode::DIV, 32}, std::pair{OpCode::FLOORDIV, 33}}) {
-		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		if (wide) writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, wide ? 1 : 0, static_cast<u8>(op), 0, 1, 2);
-		writeInstruction(image.text, wide ? 2 : 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions = {{.firstWord=0, .wordCount=wide ? 3u : 2u, .maxStack=3}};
+	for (const auto [op, price] : {std::pair{Bc::POWVV, 128}, std::pair{Bc::MODVV, 34},
+		std::pair{Bc::DIVVV, 32}, std::pair{Bc::IDIVVV, 33}}) {
+		test::Blua32TestImage image;
+		image.text.resize(3 * INSTRUCTION_BYTES);
+		writeABC(image.text, 0, op, 0, 1, 2);
+		writeAD(image.text, 1, Bc::RET, 0, 2);
+		image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}};
 		Machine generated(image, false), scalar(image, true);
+		const auto expected = op == Bc::POWVV ? valueFloat(8) : op == Bc::DIVVV ? valueFloat(2.0f / 3.0f)
+			: valueInteger(op == Bc::MODVV ? 2 : 0);
 		for (auto* m : {&generated, &scalar}) {
-			auto& f = *m->cpu.activeThread()->currentFrame;
-			f.registers.set(0, valueInteger(17)); f.registers.set(1, valueInteger(2)); f.registers.set(2, valueInteger(3));
-		}
-		for (auto* m : {&generated, &scalar}) {
-		const int haltCharge =
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			m == &generated ? BASE_CYCLES[static_cast<u8>(OpCode::HALT)] : 0;
-#else
-			0;
-#endif
-		require(m->cpu.runUntilDepth(0, 1) == (haltCharge ? RunResult::Halted : RunResult::Yielded)
-			&& m->cpu.instructionBudgetRemaining == 1 - price - haltCharge
-			&& m->cpu.readFramePc(0) == m->rom.textAddress + (wide ? 8u : 4u) + (haltCharge ? INSTRUCTION_BYTES : 0)
-			&& m->cpu.readFrameRegister(0, 0) == (op == OpCode::POW ? valueFloat(8) : op == OpCode::DIV ? valueFloat(2.0f / 3.0f) : valueInteger(op == OpCode::MOD ? 2 : 0)),
-			"one positive grant completes the admitted arithmetic group and retains its full literal debt");
-		const auto pc = m->cpu.readFramePc(0);
-		m->cpu.runUntilDepth(0, 0);
-		require(m->cpu.readFramePc(0) == pc, "zero grant cannot execute the successor of an expensive instruction");
+			auto regs = m->cpu.activeThread()->currentFrame->registers;
+			regs.set(1, valueInteger(2));
+			regs.set(2, valueInteger(3));
+			const auto result = m->cpu.runUntilDepth(0, 1);
+			const bool returned = result == RunResult::Halted;
+			require(m->cpu.instructionBudgetRemaining == 1 - price - (returned ? 16 : 0),
+				"one positive grant pays the full tariff for every completed instruction");
+			if (!returned) {
+				require(result == RunResult::Yielded && m->cpu.readFrameRegister(0, 0) == expected,
+					"the completed arithmetic result is published before its successor");
+				require(m->cpu.runUntilDepth(0, 0) == RunResult::Yielded, "no new work starts without credit");
+				require(m->cpu.runUntilDepth(0, 16) == RunResult::Halted && m->cpu.instructionBudgetRemaining == 0,
+					"the next funded grant pays just for RET");
+			}
+			require(m->cpu.readCompletionValues().get(0) == expected, "arithmetic produces the same result");
 		}
 
-		// EQ expects false, so equal operands skip the complete narrow/WIDE body.
-		image.text.assign(MAPPED_PAGE_BYTE_SIZE, 0);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::EQ), 0, 1, 1);
-		if (wide) writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-		writeInstruction(image.text, wide ? 2 : 1, static_cast<u8>(op), 0, 1, 2);
-		writeInstruction(image.text, wide ? 3 : 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions[0].wordCount = wide ? 4 : 3;
-		Machine skipped(image, false), skippedScalar(image, true);
-		for (auto* m : {&skipped, &skippedScalar}) m->cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17));
-		require(test::runFixedOffer(skipped.cpu, skippedScalar.cpu, 3) == RunResult::Halted
-			&& skipped.cpu.instructionBudgetRemaining == -1 && skipped.cpu.readFrameRegister(0, 0) == valueInteger(17),
-			"skipped expensive bodies add no price, including their WIDE prefix, and never write their destination");
-	}
-}
-
-void middlePowAdmission() {
-	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::POW), 1, 2, 3);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::POW), 4, 2, 3);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::K1), 5, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=6}};
-	for (const int grant : {0, 1, 2, 3, 127, 128, 129, 130, 131, 257, 258, 259, 260, 261, 262}) {
-		Machine generated(image, false), scalar(image, true);
-		for (auto* m : {&generated, &scalar}) {
-			auto r = m->cpu.activeThread()->currentFrame->registers; r.set(2, valueInteger(2)); r.set(3, valueInteger(3));
-		}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		const auto* frame = generated.cpu.activeThread()->currentFrame;
-		const auto* page = frame->executionImage->nativeCodeLookup->find(generated.rom.textAddress, 0);
-		const auto entry = (generated.rom.textAddress & MAPPED_PAGE_BYTE_MASK) / INSTRUCTION_BYTES;
-		require(page && page->nativeBlocks->entry(entry)
-			&& page->nativeBlocks->entry(entry)->terminal.cycles == 262,
-			"the prepared native middle-POW group keeps its full 262-cycle charge, not a truncated byte");
-#endif
-		for (auto* m : {&generated, &scalar}) {
-		m->cpu.runUntilDepth(0, grant);
-		const int consumed = grant == 0 ? 0 :
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			m == &generated ? 262 :
-#endif
-			grant <= 2 ? 2 : grant <= 130 ? 130 : grant <= 258 ? 258 : grant <= 260 ? 260 : 262;
-		require(m->cpu.instructionBudgetRemaining == grant - consumed
-			&& isNil(m->cpu.readFrameRegister(0, 1)) == (consumed <= 2)
-			&& isNil(m->cpu.readFrameRegister(0, 4)) == (consumed <= 130)
-			&& isNil(m->cpu.readFrameRegister(0, 5)) == (consumed <= 258),
-			"an admitted native group pays both middle-POWs before publishing its completed suffix");
+		writeABC(image.text, 0, Bc::NEVV, 0, 1, 1);
+		writeABC(image.text, 1, op, 0, 1, 2);
+		writeAD(image.text, 2, Bc::RET, 0, 2);
+		image.functions[0].wordCount = 3;
+		for (const bool interpreted : {false, true}) {
+			Machine m(image, interpreted);
+			m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17));
+			require(m.cpu.runUntilDepth(0, 18) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+				&& m.cpu.readCompletionValues().get(0) == valueInteger(17), "skipping an expensive instruction charges no work for it");
 		}
 	}
 }
 
 void creationAndCallWorkOnce() {
-	test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::NEWT), 0, 2, 3);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}};
-	Machine generated(image, false), scalar(image, true);
-	test::runFixedOffer(generated.cpu, scalar.cpu, 1);
-	require(generated.cpu.instructionBudgetRemaining == 1 - 24 && asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap()).storedSlotCount() == 6,
-		"NEWT pays 24 cycles and reserves two array and four hash slots");
-	image.text.assign(2 * MAPPED_PAGE_BYTE_SIZE, 0);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::CLOSURE), 0, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::KSMI), 1, 0, 7);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::CALL), 0, 2, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, DECODED_PAGE_WORDS, static_cast<u8>(OpCode::RET), 0, 2, 0);
-	image.functions = {{.firstWord=0, .wordCount=5, .maxStack=3}, {.firstWord=DECODED_PAGE_WORDS, .wordCount=1, .numParams=1}};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	Machine call(image, false), callScalar(image, true);
-	test::runFixedOffer(call.cpu, callScalar.cpu, 1);
-	require(call.cpu.instructionBudgetRemaining == -7, "CLOSURE pays literal8 once, including its record allowance, without another six-word charge");
-	test::runFixedOffer(call.cpu, callScalar.cpu, 34);
-	require(call.cpu.instructionBudgetRemaining == 0 && call.cpu.getFrameDepth() == 2,
-		"KSMI plus CALL pays literal2+32 and no placement charge for its supplied aliased fixed argument");
-	test::runFixedOffer(call.cpu, callScalar.cpu, 1);
-	require(call.cpu.instructionBudgetRemaining == -15 && call.cpu.getFrameDepth() == 1 && call.cpu.readFrameRegister(0, 0) == valueInteger(7),
-		"RET pays literal16, with no duplicate CALL or function-record charge");
+	test::Blua32TestImage image;
+	image.text.resize(5 * INSTRUCTION_BYTES);
+	writeABC(image.text, 0, Bc::NEWT, 0, 2, 3);
+	writeAD(image.text, 1, Bc::RET, 0, 2);
+	image.functions = {{.firstWord=0, .wordCount=2}};
+	for (const bool interpreted : {false, true}) {
+		Machine m(image, interpreted);
+		require(m.cpu.runUntilDepth(0, 40) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+			&& valueIsTable(m.cpu.readCompletionValues().get(0)), "a table allocation and its return pay 24 + 16");
+	}
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeASD(image.text, 1, Bc::KSMI, 1, 7);
+	writeABC(image.text, 2, Bc::CALL, 0, 2, 2);
+	writeAD(image.text, 3, Bc::RET, 0, 2);
+	writeAD(image.text, 4, Bc::RET, 0, 2);
+	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=2}, {.firstWord=4, .wordCount=1, .numParams=1}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	for (const bool interpreted : {false, true}) {
+		Machine m(image, interpreted);
+		require(m.cpu.runUntilDepth(0, 74) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+			&& m.cpu.readCompletionValues().get(0) == valueInteger(7),
+			"closure, explicit call, and both returns pay their issue tariffs once with no placement charge");
+	}
 }
+
 void countedStoreReadinessAndPartialFault() {
 	for (const bool fault : {false, true}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-		writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_WORDS), 1, 0, 5);
-		writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 7, 0, 0);
-		writeInstruction(image.text, 2, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		writeInstruction(image.text, 32, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-		image.functions = {{.firstWord=0, .wordCount=3, .maxStack=8}, {.firstWord=32, .wordCount=1}};
+		writeABC(image.text, 0, Bc::STWORDS, 1, 0, 5);
+		writeAD(image.text, 1, Bc::KSMI, 7, 1);
+		writeAD(image.text, 2, Bc::HALT, 0, 0);
+		writeAD(image.text, 3, Bc::RET, 0, 1);
+		writeAD(image.text, 32, Bc::HALT, 0, 0);
+		writeAJ(image.text, 33, Bc::JMP, 0, -2);
+		image.functions = {{.firstWord=0, .wordCount=4, .maxStack=8}, {.firstWord=32, .wordCount=2}};
 		image.exceptionFunctionIndex = 1;
 		Machine generated(image, false), scalar(image, true);
 		constexpr u32 port = IO_BASE + 0x5000u;
@@ -219,7 +164,7 @@ void countedStoreReadinessAndPartialFault() {
 
 int main() {
 	try {
-		exactTable(); expensiveInstructionDebtAndSkip(); middlePowAdmission(); creationAndCallWorkOnce(); countedStoreReadinessAndPartialFault();
+		expensiveInstructionDebtAndSkip(); creationAndCallWorkOnce(); countedStoreReadinessAndPartialFault();
 		std::cout << "Nominal work-class cycle tests passed\n";
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

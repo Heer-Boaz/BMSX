@@ -1,3 +1,4 @@
+import { compiledEntryAt } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
@@ -53,10 +54,9 @@ import {
 } from '../../machine/ts/machine/devices/gx/gpu_pcrtc';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machine/runtime/cpu_executor';
-import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
-import { INSTRUCTION_BYTES, writeInstruction } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { linkRawTestSystemBlua32 } from '../helpers/blua32';
+import { linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { applyRuntimeMachineState, captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -73,17 +73,16 @@ import { FrameSchedulerState, LogicalTickResult } from '../../machine/ts/machine
 import { AllocationRecovery, PendingAllocationKind } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { ValueTag, valueTag, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_MASK } from '../../machine/ts/machine/memory/mapped_page';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const PCRTC_SYNCH2_SLOW_WORD = 0x004f84bc;
 const PCRTC_SYNCV_192_LINE_FIELD_WORD = 0x00a60005;
 
@@ -118,7 +117,7 @@ function cancelAudioServices(runtime: Runtime): void {
 test('runtime checkpoints require a published CPU and scheduler state before changing any owner', () => {
 	const runtime = createTimingRuntime(), { scheduler, memory } = runtime.machine;
 	const saved = captureRuntimeSaveState(runtime);
-	memory.ram[128] = 37;
+	memory.writeRamRecordByte(128, 37);
 	runtime.history.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 	runtime.history.captureCheckpoint();
 	const count = runtime.history.checkpointCount, mode = runtime.history.mode;
@@ -126,7 +125,7 @@ test('runtime checkpoints require a published CPU and scheduler state before cha
 	assert.throws(() => captureRuntimeSaveState(runtime), /published|active/i);
 	assert.throws(() => applyRuntimeSaveState(runtime, saved), /published|active/i);
 	assert.throws(() => runtime.history.beginSeek(runtime.history.latestCycles), /published|active/i);
-	assert.equal(memory.ram[128], 37);
+	assert.equal(memory.readRamRecordByte(128), 37);
 	assert.equal(runtime.history.checkpointCount, count);
 	assert.equal(runtime.history.mode, mode);
 	assert.equal(scheduler.isCpuSliceActive(), true);
@@ -301,18 +300,19 @@ test('direct timing MMIO and due VBlank service depend on their call order', () 
 // deadline policy. Both scenarios use the same guest program and runtime
 // scheduler; only the start time of the final STORE_MEM_D differs.
 test('CPU timing store crossing a due VBlank differs from a store after service', () => {
-	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
-	writeInstruction(text, 0, OpCode.LOADK, 0, 0, 0, 0);
-	writeInstruction(text, 1, OpCode.K1, 1, 0, 0, 0);
-	writeInstruction(text, 2, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(text, 3, OpCode.LOADK, 0, 0, 1, 0);
-	writeInstruction(text, 4, OpCode.LOADK, 1, 0, 2, 0);
-	writeInstruction(text, 5, OpCode.STORE_MEM_D, 1, 0, MemoryAccessKind.U32LE, 0);
-	writeInstruction(text, 6, OpCode.HALT, 0, 0, 0, 0);
+	const text = new Uint8Array(8 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.LOADK, 0, 0);
+	writeAD(text, 1, Bc.KSMI, 1, 1);
+	writeABC(text, 2, Bc.STU32, 1, 0, 0);
+	writeAD(text, 3, Bc.LOADK, 0, 1);
+	writeAD(text, 4, Bc.LOADK, 1, 2);
+	writeABC(text, 5, Bc.STU32, 1, 0, 0);
+	writeAD(text, 6, Bc.HALT, 0, 0);
+	writeAJ(text, 7, Bc.JMP, 0, -2);
 	const timingAddress = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SYNCH2_LOW);
 	const image = linkRawTestSystemBlua32({
 		text,
-		functions: [{ firstWord: 0, wordCount: 7, maxStack: 2 }],
+		functions: [{ firstWord: 0, wordCount: 8, maxStack: 2 }],
 		constants: [integerConstant(IO_INP_CTRL), integerConstant(timingAddress), integerConstant(PCRTC_SYNCH2_SLOW_WORD)],
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 0,
@@ -354,15 +354,14 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	assert.deepEqual(observed, [[0, 0], [1, IRQ_VBLANK]]);
 });
 
-test('a WIDE NEWT with refused backing retires once before VBlank, including after save and restore', () => {
-	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.NEWT, 0, 0, 2);
-	writeInstruction(code, 2, OpCode.SETFIELD, 0, 0, 1);
-	writeInstruction(code, 3, OpCode.SETFIELD, 0, 1, 2);
-	writeInstruction(code, 4, OpCode.RET, 0, 0, 0);
+test('a NEWT with refused backing retires once before VBlank, including after save and restore', () => {
+	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeABC(code, 0, Bc.NEWT, 0, 0, 2);
+	writeABC(code, 1, Bc.SETFIELD, 0, 0, 1);
+	writeABC(code, 2, Bc.SETFIELD, 0, 1, 2);
+	writeAD(code, 3, Bc.RET, 0, 0);
 	const system = linkRawTestSystemBlua32({
-		text: code, functions: [{ firstWord: 0, wordCount: 5, maxStack: 3 }],
+		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: ['x', 'y'],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
@@ -396,8 +395,7 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
 				cpu.runUntilDepth(0, 1);
 			}
-			const page = frame.executionImage!.decodedPages.get(entry & ~MAPPED_PAGE_BYTE_MASK);
-			assert.ok(page?.compiledBlocks?.entries[(entry & MAPPED_PAGE_BYTE_MASK) >>> 2], 'actual JavaScript NEWT block');
+			assert.ok(compiledEntryAt(frame, entry), 'actual JavaScript NEWT block');
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
 		}
 		frame.registers.setInteger(0, 73);
@@ -429,7 +427,7 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 		assert.equal(fs.stepInstruction(0), InstructionStepResult.Blocked);
 		assert.deepEqual(cpu.captureRuntimeState().pendingAllocation, {
 			kind: PendingAllocationKind.TableCreation, recovery: AllocationRecovery.Current,
-			instructionPc: entry, lastPc: entry + INSTRUCTION_BYTES, nextPc: entry + 2 * INSTRUCTION_BYTES,
+			instructionPc: entry, lastPc: entry, nextPc: entry + INSTRUCTION_BYTES,
 			destination: 0, arraySize: 0, hashSize: 2,
 		});
 		assert.equal(arena.occupiedBytes(), occupied, 'the uncommitted header was returned');
@@ -450,8 +448,8 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 			assert.equal(fs.stepInstruction(0), InstructionStepResult.Executed);
 			assert.ok(!cpu.allocationParked());
 			const table = valuePayload(cpu.readFrameRegister(0, 0));
-			assert.equal(cpu.readFramePc(0), entry + 2 * INSTRUCTION_BYTES);
-			assert.equal(cpu.lastPc, entry + INSTRUCTION_BYTES);
+			assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
+			assert.equal(cpu.lastPc, entry);
 			assert.equal(budget.usedBytes(), beforeCommit + tableCharge);
 			assert.equal(scheduler.nowCycles, edge - 1 + cycles);
 			assert.equal(fs.lastTickCpuUsedCycles, cycles);
@@ -474,14 +472,13 @@ test('a WIDE NEWT with refused backing retires once before VBlank, including aft
 	}
 });
 
-test('a physically refused WIDE SETT retires before queued VBlank, even after a checkpoint', () => {
-	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.WIDE, 0, 0, 0, 0);
-	writeInstruction(code, 1, OpCode.SETT, 0, 1, 2, 0);
-	writeInstruction(code, 2, OpCode.K1, 3, 0, 0, 0);
-	writeInstruction(code, 3, OpCode.RET, 0, 0, 0, 0);
+test('a physically refused SETT retires before queued VBlank, even after a checkpoint', () => {
+	const code = new Uint8Array(3 * INSTRUCTION_BYTES);
+	writeABC(code, 0, Bc.SETT, 0, 1, 2);
+	writeAD(code, 1, Bc.KSMI, 3, 1);
+	writeAJ(code, 2, Bc.JMP, 0, -3);
 	const system = linkRawTestSystemBlua32({
-		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 4 }],
+		text: code, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x10000);
@@ -505,8 +502,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 		samples = 0;
 		const frame = cpu.rootThread.currentFrame!;
 		const functionAddress = frame.functionAddress;
-		const entry = DYNAMIC_RAM_BASE + 0x9000 - 2 * INSTRUCTION_BYTES;
-		memory.writeBytes(entry, code);
+		const entry = cpu.readFramePc(0);
 		const budget = cpu.luaHeap;
 		budget.setCollectionTarget(budget.capacity());
 		const tables = cpu.gc.tables, arena = cpu.heapAllocator;
@@ -523,9 +519,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
 				cpu.runUntilDepth(0, 1);
 			}
-			const page = frame.executionImage!.decodedPages.get(entry & ~MAPPED_PAGE_BYTE_MASK);
-			const block = page?.compiledBlocks?.entries[(entry & MAPPED_PAGE_BYTE_MASK) >>> 2];
-			assert.ok(block, 'the WIDE SETT has generated code for a positive grant');
+			assert.ok(compiledEntryAt(frame, entry), 'the SETT has generated code for a positive grant');
 		}
 		tables.setInteger(owner, 1, valueInteger(1));
 		// This weak forwarding path does not itself retain the final receiver.
@@ -590,8 +584,8 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 
 			assert.equal(tables.getInteger(owner, 512), valueInteger(512));
 			assert.equal(tables.getInteger(payload, 1), valueInteger(73));
-			assert.equal(cpu.readFramePc(0), entry + 2 * INSTRUCTION_BYTES);
-			assert.equal(cpu.lastPc, entry + INSTRUCTION_BYTES);
+			assert.equal(cpu.readFramePc(0), entry + INSTRUCTION_BYTES);
+			assert.equal(cpu.lastPc, entry);
 			assert.equal(scheduler.nowCycles, edge - 1 + charge);
 			assert.equal(fs.lastTickSequence, 1);
 			assert.equal(fs.lastTickBudgetGranted, accepted);
@@ -620,7 +614,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 		assert.ok(cpu.allocationParked());
 		history.beginPlayback();
 		const liveSamples = samples;
-		for (let n = 0; n < 120 && history.mode === HistoryMode.Replaying; ++n) history.advancePlayback(0);
+		for (let n = 0; n < 120 && [HistoryMode.Replaying].includes(history.mode); ++n) history.advancePlayback(0);
 		assert.equal(history.mode, HistoryMode.Reviewing);
 		assert.ok(!cpu.allocationParked());
 		assert.equal(fs.lastTickSequence, 1);
@@ -650,7 +644,7 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 		assert.equal(history.advanceSeek(accepted), HistorySeekResult.Progressed);
 		assert.ok(cpu.allocationParked(), 'the initial defer is not a stopped seek');
 		assert.equal(scheduler.nowCycles, edge - 1);
-		for (let n = 0; n < 120 && history.mode === HistoryMode.Replaying; ++n)
+		for (let n = 0; n < 120 && [HistoryMode.Replaying].includes(history.mode); ++n)
 			assert.notEqual(history.advanceSeek(accepted), HistorySeekResult.Stopped);
 		assert.equal(history.mode, HistoryMode.Reviewing);
 		assert.ok(!cpu.allocationParked());
@@ -661,8 +655,8 @@ test('a physically refused WIDE SETT retires before queued VBlank, even after a 
 
 test('a table write parked before final marking keeps its weak receiver and descendants', () => {
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.SETT, 0, 1, 2);
-	writeInstruction(code, 1, OpCode.RET, 0, 0, 0);
+	writeABC(code, 0, Bc.SETT, 0, 1, 2);
+	writeAD(code, 1, Bc.RET, 0, 0);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 2, maxStack: 3 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
@@ -730,24 +724,22 @@ test('a table write parked before final marking keeps its weak receiver and desc
 	}
 });
 
-test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', () => {
-	const code = new Uint8Array(8 * INSTRUCTION_BYTES);
-	writeInstruction(code, 0, OpCode.GETGL, 0, 0, 0, 0x80);
-	writeInstruction(code, 1, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 2, OpCode.CLOSURE, 1, 0, 0);
-	writeInstruction(code, 3, OpCode.CALL, 0, 2, 3);
-	writeInstruction(code, 4, OpCode.RET, 0, 3, 0);
-	writeInstruction(code, 5, OpCode.WIDE, 0, 0, 0);
-	writeInstruction(code, 6, OpCode.SETT, 0, 1, 2);
-	writeInstruction(code, 7, OpCode.RET, 0, 0, 0);
+test('parked SETT resumes the fresh epoch and faults once through pcall', () => {
+	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.GETSGL, 0, 0);
+	writeAD(code, 1, Bc.CLOSURE, 1, 0);
+	writeABC(code, 2, Bc.CALL, 0, 2, 3);
+	writeAD(code, 3, Bc.RET, 0, 3);
+	writeABC(code, 4, Bc.SETT, 0, 1, 2);
+	writeAD(code, 5, Bc.RET, 0, 0);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [
-			{ firstWord: 0, wordCount: 5, maxStack: 8 },
-			{ firstWord: 5, wordCount: 3, maxStack: 8 },
+			{ firstWord: 0, wordCount: 4, maxStack: 8 },
+			{ firstWord: 4, wordCount: 2, maxStack: 8 },
 		],
 		systemGlobalNames: ['pcall', ...LUA_BOOT_PRIMITIVES.map(primitive => primitive.name).filter(name => name !== 'pcall')],
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
-		closureRelocations: [{ wordIndex: 2, functionIndex: 1 }],
+		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	});
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
@@ -809,7 +801,7 @@ test('parked WIDE SETT resumes the fresh epoch and faults once through pcall', (
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.rootThread.protectedDepth, 0);
 		assert.equal(cpu.readFramePc(0), callerPc);
-		assert.equal(cpu.lastPc, writePc + INSTRUCTION_BYTES);
+		assert.equal(cpu.lastPc, writePc);
 		assert.equal(valueTag(tables.getInteger(owner, 513)), ValueTag.Nil);
 		const regs = cpu.rootThread.currentFrame!.registers;
 		assert.equal(valueTag(regs.get(0)), ValueTag.False);

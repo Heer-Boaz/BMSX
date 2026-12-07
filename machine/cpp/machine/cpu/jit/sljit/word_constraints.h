@@ -79,7 +79,7 @@ struct NativeWordOperands {
 	unsigned operator()(const NativeArithmetic& op) const {
 		const auto& plan = std::get<NativeNumericPlan>(op.strategy);
 		if (plan.action == NativeNumericAction::IntegerDivMod) return 0x7;
-		if (plan.action == NativeNumericAction::Kernel) return plan.sampleOperands ? 0x7 : 0x3;
+		if (plan.action == NativeNumericAction::Kernel) return 0x3;
 		if (plan.action == NativeNumericAction::DynamicWord) return 0x3;
 		if (plan.action == NativeNumericAction::Power) return plan.left && plan.right ? 1 : 3;
 		if (plan.action == NativeNumericAction::Float) return 1;

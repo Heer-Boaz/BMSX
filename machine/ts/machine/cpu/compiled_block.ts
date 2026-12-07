@@ -1,13 +1,12 @@
-import { ValueMoveKind, INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
-import { BASE_CYCLES, OPCODE_COUNT, OpCode } from '../../spec/blua32/opcode';
-import { DECODED_PAGE_WORDS, DecodedDispatchOp, decodedInstructionBaseCycles, type Blua32ExecutionImage, type DecodedInstructionPage } from './execution_image';
+import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
+import { BASE_CYCLES, OPCODE_COUNT, OpCode, ValueMoveKind } from '../../spec/blua32/opcode';
+import { DispatchOp, preparedWordCycles, type Blua32ExecutionImage, type DecodedCode, type PreparedCode } from './execution_image';
 import { ValueTag } from './value';
 import { LuaAllocationMode } from './lua_heap';
 import type { TableRecordTemplate } from './table';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import type { Memory } from '../memory/memory';
 import { compiledArithmeticSupports, emitArithmetic } from './compiled_block_arithmetic';
-import { MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { emitMemoryAccess, emitWordStores } from './compiled_block_memory';
 import { JavaScriptRegisterCache, type CompiledExitWriteBacks } from './compiled_block_registers';
 import { emitComparison } from './compiled_block_compare';
@@ -70,8 +69,7 @@ for (const [op, exit] of [
 	[OpCode.SETFIELD, CompiledBlockExit.WriteField], [OpCode.GETT, CompiledBlockExit.ReadIndex],
 	[OpCode.SETT, CompiledBlockExit.WriteIndex], [OpCode.GETI, CompiledBlockExit.ReadInteger],
 	[OpCode.SETI, CompiledBlockExit.WriteInteger], [OpCode.LEN, CompiledBlockExit.Length],
-	[OpCode.LOAD_MEM, CompiledBlockExit.ReadMemory], [OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory],
-	[OpCode.STORE_MEM, CompiledBlockExit.WriteMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
+	[OpCode.LOAD_MEM_D, CompiledBlockExit.ReadMemory], [OpCode.STORE_MEM_D, CompiledBlockExit.WriteMemory],
 	[OpCode.STORE_MEM_WORDS, CompiledBlockExit.WriteWords],
 	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.FORPREP, CompiledBlockExit.PrepareFor],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
@@ -101,7 +99,7 @@ export type CompiledBlockExitSite = {
 	readonly exitBx: number;
 	readonly skippedInstructionWidth: number;
 	readonly exitWord: number;
-	readonly page: DecodedInstructionPage;
+	readonly decoded: DecodedCode;
 	readonly cycles: number;
 	readonly registerTop: number;
 	readonly resetsRegisterTop: boolean;
@@ -114,7 +112,7 @@ export type CompiledBlockExitSite = {
 };
 
 export type CompiledBlock = {
-	readonly page: DecodedInstructionPage;
+	readonly code: PreparedCode;
 	readonly region: CompiledRegion;
 	readonly entry: number;
 	readonly firstWord: number;
@@ -131,7 +129,7 @@ export function compiledBlockAdmits(block: CompiledBlock, frame: CallFrame, rema
 		&& (block.region.requiredCaptures === 0 || block.region.requiredCaptures <= frame.captureCount);
 }
 
-type StatementEmitter = (page: DecodedInstructionPage, word: number,
+type StatementEmitter = (decoded: DecodedCode, word: number,
 	registers: JavaScriptRegisterCache, exitIndex: number) => string;
 const emitters: (StatementEmitter | undefined)[] = new Array(OPCODE_COUNT);
 emitters[OpCode.MOV] = (p, w, r) => r.copy(p.a[w], p.b[w]);
@@ -145,8 +143,6 @@ emitters[OpCode.NOT] = (p, w, r) => {
 	return r.writeEncoded(p.a[w], `${r.truthy(source)}?${ValueTag.False}:${ValueTag.True}`, null,
 		tag === undefined ? undefined : tag <= ValueTag.False ? ValueTag.True : ValueTag.False);
 };
-emitters[OpCode.K0] = (p, w, r) => r.writeInteger(p.a[w], '0');
-emitters[OpCode.K1] = (p, w, r) => r.writeInteger(p.a[w], '1');
 emitters[OpCode.KSMI] = (p, w, r) => r.writeInteger(p.a[w], `${p.sbx[w]}`);
 emitters[OpCode.JMP] = () => '';
 emitters[OpCode.ITERN] = emitters[OpCode.JMP];
@@ -170,7 +166,7 @@ emitters[OpCode.JMPIFNOT] = emitters[OpCode.JMP];
 emitters[OpCode.EQ] = emitters[OpCode.JMP];
 emitters[OpCode.LT] = emitters[OpCode.JMP];
 emitters[OpCode.LE] = emitters[OpCode.JMP];
-emitters[OpCode.WIDE] = emitters[DecodedDispatchOp.InvalidImageOperand] = emitters[DecodedDispatchOp.ReservedInstruction] = emitters[OpCode.JMP];
+emitters[DispatchOp.InvalidImageOperand] = emitters[DispatchOp.ReservedInstruction] = emitters[OpCode.JMP];
 emitters[OpCode.HALT] = emitters[OpCode.JMP];
 emitters[OpCode.CALL] = emitters[OpCode.JMP];
 emitters[OpCode.RET] = emitters[OpCode.JMP];
@@ -181,7 +177,7 @@ emitters[OpCode.CLOSURE] = emitters[OpCode.JMP];
 emitters[OpCode.RFE] = emitters[OpCode.JMP];
 
 const blockBoundaryOps = new Uint8Array(256);
-for (const op of [OpCode.WIDE, DecodedDispatchOp.InvalidImageOperand, DecodedDispatchOp.ReservedInstruction, OpCode.FORPREP, OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.ISNEXT, OpCode.FORLOOP, OpCode.HALT,
+for (const op of [DispatchOp.InvalidImageOperand, DispatchOp.ReservedInstruction, OpCode.FORPREP, OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.ISNEXT, OpCode.FORLOOP, OpCode.HALT,
 	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.SETLIST, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
 	blockBoundaryOps[op] = 1;
@@ -210,7 +206,7 @@ export function compiledBlockComparison(op: number): boolean {
 export type CompiledRecord = { readonly template: TableRecordTemplate; readonly operands: Int16Array; readonly end: number; readonly last: number };
 export type CompiledBlockSource = {
 	readonly record?: CompiledRecord;
-	readonly page: DecodedInstructionPage;
+	readonly decoded: DecodedCode;
 	readonly firstWord: number;
 	readonly endWord: number;
 	readonly pc: number;
@@ -238,7 +234,7 @@ export function emitJavaScriptBlock(
 	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage, templates: TableRecordTemplate[],
 	loopImports?: ReadonlyMap<number, number>, privateLap = false,
 ): EmittedJavaScriptBlock {
-	const { page, firstWord, endWord, skippedInstructionWidth } = plan;
+	const { decoded, firstWord, endWord, skippedInstructionWidth } = plan;
 	let pc = plan.pc;
 	const source: string[] = [];
 	const registers = new JavaScriptRegisterCache(residents, outputs, writeBacks, image);
@@ -253,89 +249,87 @@ export function emitJavaScriptBlock(
 	let finalWord = firstWord;
 	let controlAccess = false;
 	let comparisonExit = -1;
-	for (let word = firstWord; word < endWord; word += page.widths[word]) {
+	for (let word = firstWord; word < endWord; ++word) {
 		finalWord = word;
-		const op = page.ops[word];
-		cycles += decodedInstructionBaseCycles(page, word);
-		sourceWords += page.widths[word];
+		const op = decoded.ops[word];
+		cycles += preparedWordCycles(decoded.code, word);
+		++sourceWords;
 		currentPc = pc;
-		lastPc = (pc + (page.widths[word] - 1) * INSTRUCTION_BYTES) >>> 0;
-		pc = (pc + page.widths[word] * INSTRUCTION_BYTES) >>> 0;
-		nextPc = op === OpCode.JMP ? page.bx[word] : pc;
+		lastPc = pc;
+		pc = (pc + INSTRUCTION_BYTES) >>> 0;
+		nextPc = op === OpCode.JMP ? decoded.bx[word] : pc;
 		const exitIndex = exits.length;
-		const load = op === OpCode.LOAD_MEM || op === OpCode.LOAD_MEM_D;
-		const store = op === OpCode.STORE_MEM || op === OpCode.STORE_MEM_D;
+		const load = op === OpCode.LOAD_MEM_D;
+		const store = op === OpCode.STORE_MEM_D;
 		const words = op === OpCode.STORE_MEM_WORDS;
 		// Captures/helpers and general RAM effects end a write proof. Guard
 		// failures leave the generated span; any continuation starts afresh.
-		if (compiledBlockHasContinuation(op, page.b[word]) || compiledBlockEndsBlock(op, page.b[word])
+		if (compiledBlockHasContinuation(op, decoded.b[word]) || compiledBlockEndsBlock(op, decoded.b[word])
 			|| store || words || op === OpCode.SETGL || op === OpCode.LEN) tableRefs.definition = undefined;
 		// Unrelated guarded operations may publish the old value without
 		// invalidating its address. Never remove a store across such a guard.
 		if (tableRefs.definition && !compiledTableSupports(op) && sideExitKinds[op] !== undefined)
 			tableRefs.definition.effect = undefined;
-		const displaced = op === OpCode.LOAD_MEM_D || op === OpCode.STORE_MEM_D;
-		if (op === OpCode.SELF) registerTop = Math.max(registerTop, page.a[word] + 2);
+		if (op === OpCode.SELF) registerTop = Math.max(registerTop, decoded.a[word] + 2);
 		const imported = loopImports?.get(currentPc);
 		const control = compiledControlSupports(op);
-		const sideExit = (imported !== undefined && privateLap) || (control && controlAccess && cop0FieldImplemented(page.b[word])) || (op === OpCode.VARARG && page.b[word] !== 0)
-			? undefined : op === OpCode.JMP && page.a[word] ? CompiledBlockExit.CloseJump : sideExitKinds[op];
+		const sideExit = (imported !== undefined && privateLap) || (control && controlAccess && cop0FieldImplemented(decoded.b[word])) || (op === OpCode.VARARG && decoded.b[word] !== 0)
+			? undefined : op === OpCode.JMP && decoded.a[word] ? CompiledBlockExit.CloseJump : sideExitKinds[op];
 		if (sideExit === CompiledBlockExit.DeferredComparison) comparisonExit = exitIndex;
 		if (sideExit !== undefined) {
 			exits.push({ exit: sideExit, resumesFrame: compiledBlockExitResumesFrame(sideExit),
-				exitA: page.a[word], exitB: page.b[word], exitC: page.c[word], exitBx: page.bx[word], exitWord: word, page,
+				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
 				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 		}
 		const arithmetic = compiledArithmeticSupports(op);
-		const bitMove = op === OpCode.MOV && page.c[word] !== ValueMoveKind.Copy;
+		const bitMove = op === OpCode.MOV && decoded.c[word] !== ValueMoveKind.Copy;
 		const needsOperandFault = bitMove || arithmetic || load || store || words || (control && op === OpCode.MTC0);
 		let numericFault = '';
 		if (needsOperandFault) {
 			const faultIndex = exits.length;
 			exits.push({ exit: CompiledBlockExit.InvalidOperand, resumesFrame: false,
-				exitA: page.a[word], exitB: page.b[word], exitC: page.c[word], exitBx: page.bx[word], exitWord: word, page,
+				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
 				cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
 				linkedBlock: null, previousIncoming: null, nextIncoming: null });
 			numericFault = registers.exit(faultIndex);
 		}
 		if (imported !== undefined && privateLap) {
-			source.push(registers.writeEncoded(page.a[word], `it${imported}`, `iw${imported}`));
+			source.push(registers.writeEncoded(decoded.a[word], `it${imported}`, `iw${imported}`));
 		} else if (op === OpCode.TBC) {
-			source.push(`if(${registers.tagOperand(page.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
-		} else if (op === OpCode.JMP && page.a[word]) {
+			source.push(`if(${registers.tagOperand(decoded.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
+		} else if (op === OpCode.JMP && decoded.a[word]) {
 			source.push(`if(F.thread.hasScopeExitWork()) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.FORPREP) {
-			const a = page.a[word], init = registers.wordOperand(a), limit = registers.wordOperand(a + 1), step = registers.wordOperand(a + 2);
+			const a = decoded.a[word], init = registers.wordOperand(a), limit = registers.wordOperand(a + 1), step = registers.wordOperand(a + 2);
 			source.push(`const ft=${registers.tagOperand(a)}, intFor=ft===${ValueTag.Integer}, stride=intFor?(${step}|0):bf(${step});
 				if((!intFor && ft!==${ValueTag.Float}) || ${registers.tagOperand(a + 1)}!==ft || ${registers.tagOperand(a + 2)}!==ft || stride===0) ${registers.exit(exitIndex)}
 				const first=intFor?(${init}|0):bf(${init}), limit=intFor?(${limit}|0):bf(${limit}), forTaken=stride>0?limit<first:first<limit;`);
 		} else if (bitMove) {
-			const b = page.b[word], kind = page.c[word];
+			const b = decoded.b[word], kind = decoded.c[word];
 			const from = kind === ValueMoveKind.FloatBits ? ValueTag.Float : ValueTag.Integer;
 			const to = kind === ValueMoveKind.FloatBits ? ValueTag.Integer : ValueTag.Float;
-			source.push(`if(${registers.tagOperand(b)}!==${from}) ${numericFault}${registers.writeEncoded(page.a[word], `${to}`, registers.wordOperand(b))}`);
+			source.push(`if(${registers.tagOperand(b)}!==${from}) ${numericFault}${registers.writeEncoded(decoded.a[word], `${to}`, registers.wordOperand(b))}`);
 		} else if (control) {
-			source.push(emitControl(op, page, word, registers, sideExit === undefined ? null : exitIndex, !controlAccess, numericFault));
+			source.push(emitControl(op, decoded, word, registers, sideExit === undefined ? null : exitIndex, !controlAccess, numericFault));
 			controlAccess = true;
 		} else if (compiledContextSupports(op)) {
-			source.push(emitContext(op, page, word, registers, exitIndex, imported !== undefined));
+			source.push(emitContext(op, decoded, word, registers, exitIndex, imported !== undefined));
 		} else if (compiledTableSupports(op)) {
-			emitTableOperation(op, page, word, registers, exitIndex, tableRefs, source);
+			emitTableOperation(op, decoded, word, registers, exitIndex, tableRefs, source);
 		} else if (load || store || words) {
-			if (!words && page.c[word] === MemoryAccessKind.F64LE) source.push('B-=2;');
-			const selector = page.b[word], tag = registers.tagOperand(selector), payload = registers.wordOperand(selector);
+			const selector = decoded.b[word], tag = registers.tagOperand(selector), payload = registers.wordOperand(selector);
 			const base = `ma${word}`;
 			source.push(`const ${base}=${tag}===${ValueTag.Integer}?${payload}:(${tag}===${ValueTag.Float}?fw(${payload}):null);if(${base}===null) ${numericFault}`);
-			const address = displaced ? `(${base}+${page.operandByte[word] * 4})>>>0` : base;
+			const address = words ? base : `(${base}+${decoded.bx[word] * 4})>>>0`;
 			const memoryExit = `{S.memoryAddress=a;${registers.exit(exitIndex)}}`;
-			if (words) source.push(emitWordStores(page, word, address, memoryExit, numericFault, registers));
-			else source.push(emitMemoryAccess(page, word, address, memoryExit, numericFault, memory, registers));
+			if (words) source.push(emitWordStores(decoded, word, address, memoryExit, numericFault, registers));
+			else source.push(emitMemoryAccess(decoded, word, address, memoryExit, numericFault, memory, registers));
 		} else if (op === OpCode.NEWT) {
 			const record = plan.record;
-			source.push(`{const A=cpu.allocateTable(${page.b[word]},${page.c[word]},${LuaAllocationMode.Unassisted});if(!A) ${registers.exit(exitIndex)}`);
+			source.push(`{const A=cpu.allocateTable(${decoded.b[word]},${decoded.c[word]},${LuaAllocationMode.Unassisted});if(!A) ${registers.exit(exitIndex)}`);
 			if (record) {
 				const id = templates.push(record.template) - 1;
 				for (let i = 0; i < record.operands.length; ++i) {
@@ -349,29 +343,28 @@ export function emitJavaScriptBlock(
 				nextPc += (record.end - endWord) * INSTRUCTION_BYTES;
 				lastPc = nextPc - INSTRUCTION_BYTES;
 			}
-			source.push(registers.writeEncoded(page.a[word], `${ValueTag.Table}`, 'A', ValueTag.Table), '}');
-			registerTop = Math.max(registerTop, page.a[word] + 1);
+			source.push(registers.writeEncoded(decoded.a[word], `${ValueTag.Table}`, 'A', ValueTag.Table), '}');
+			registerTop = Math.max(registerTop, decoded.a[word] + 1);
 		} else if (arithmetic) {
-			source.push(emitArithmetic(page, word, registers, numericFault));
+			source.push(emitArithmetic(decoded, word, registers, numericFault));
 		} else {
-			source.push(emitters[op]!(page, word, registers, exitIndex));
+			source.push(emitters[op]!(decoded, word, registers, exitIndex));
 		}
 		if (imported !== undefined && !privateLap)
-			source.push(`it${imported}=${registers.tagOperand(page.a[word])};iw${imported}=${registers.wordOperand(page.a[word])};`);
-		if (op === OpCode.VARARG && page.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
+			source.push(`it${imported}=${registers.tagOperand(decoded.a[word])};iw${imported}=${registers.wordOperand(decoded.a[word])};`);
+		if (op === OpCode.VARARG && decoded.b[word] === 0) { registerTop = 0; resetsRegisterTop = true; }
 		else if (op === OpCode.VARARG || op === OpCode.LOADNIL) {
-			const count = page.b[word] - (op === OpCode.VARARG ? 1 : 0);
-			if (count > 0) registerTop = Math.max(registerTop, page.a[word] + count);
-		} else if (!compiledBlockEndsBlock(op, page.b[word]) && op !== OpCode.SETFIELD && op !== OpCode.SETT && op !== OpCode.SETI && !store && !words
-			&& op !== OpCode.TBC && op !== OpCode.MTC0 && op !== OpCode.SETUP && op !== OpCode.SETGL) registerTop = Math.max(registerTop, page.a[word] + 1);
+			const count = decoded.b[word] - (op === OpCode.VARARG ? 1 : 0);
+			if (count > 0) registerTop = Math.max(registerTop, decoded.a[word] + count);
+		} else if (!compiledBlockEndsBlock(op, decoded.b[word]) && op !== OpCode.SETFIELD && op !== OpCode.SETT && op !== OpCode.SETI && !store && !words
+			&& op !== OpCode.TBC && op !== OpCode.MTC0 && op !== OpCode.SETUP && op !== OpCode.SETGL) registerTop = Math.max(registerTop, decoded.a[word] + 1);
 	}
 	source.push(registers.writeBack());
-	const finalOp = page.ops[finalWord];
+	const finalOp = decoded.ops[finalWord];
 	let terminalExit = CompiledBlockExit.Continue;
 	switch (finalOp) {
-		case OpCode.WIDE: terminalExit = CompiledBlockExit.HardHalt; break;
-		case DecodedDispatchOp.ReservedInstruction: terminalExit = CompiledBlockExit.ReservedInstruction; break;
-		case DecodedDispatchOp.InvalidImageOperand: terminalExit = CompiledBlockExit.InvalidOperand; break;
+		case DispatchOp.ReservedInstruction: terminalExit = CompiledBlockExit.ReservedInstruction; break;
+		case DispatchOp.InvalidImageOperand: terminalExit = CompiledBlockExit.InvalidOperand; break;
 		case OpCode.HALT: terminalExit = CompiledBlockExit.Halt; break;
 		case OpCode.CALL: terminalExit = CompiledBlockExit.Call; break;
 		case OpCode.RET: terminalExit = CompiledBlockExit.Return; break;
@@ -380,15 +373,15 @@ export function emitJavaScriptBlock(
 		case OpCode.CONCAT: terminalExit = CompiledBlockExit.Concat; break;
 		case OpCode.CONCATN: terminalExit = CompiledBlockExit.ConcatRange; break;
 		case OpCode.CLOSURE: terminalExit = CompiledBlockExit.CreateClosure; break;
-		case OpCode.MTC0: terminalExit = page.b[finalWord] === COP0_EXEC
-			? CompiledBlockExit.ExecuteFunction : page.b[finalWord] === COP0_STATUS
+		case OpCode.MTC0: terminalExit = decoded.b[finalWord] === COP0_EXEC
+			? CompiledBlockExit.ExecuteFunction : decoded.b[finalWord] === COP0_STATUS
 			? CompiledBlockExit.ControlBoundary : CompiledBlockExit.Continue; break;
 		case OpCode.RFE: terminalExit = CompiledBlockExit.ExceptionReturn; break;
 	}
 	const terminal: CompiledBlockExitSite = {
 		exit: terminalExit,
 		resumesFrame: compiledBlockExitResumesFrame(terminalExit),
-		exitA: page.a[finalWord], exitB: page.b[finalWord], exitC: page.c[finalWord], exitBx: page.bx[finalWord], exitWord: finalWord, page,
+		exitA: decoded.a[finalWord], exitB: decoded.b[finalWord], exitC: decoded.c[finalWord], exitBx: decoded.bx[finalWord], exitWord: finalWord, decoded,
 		skippedInstructionWidth,
 		cycles, registerTop, resetsRegisterTop, nextPc, currentPc, lastPc,
 		linkedBlock: null, previousIncoming: null, nextIncoming: null,
@@ -402,31 +395,31 @@ export function emitJavaScriptBlock(
 		exits.push({ ...terminal, exit: skippedInstructionWidth === 0 ? CompiledBlockExit.SkipInstruction : CompiledBlockExit.Continue,
 			nextPc: (terminal.nextPc + skippedInstructionWidth * INSTRUCTION_BYTES) >>> 0 });
 		sourceWords += skippedInstructionWidth;
-		if (skippedInstructionWidth !== 0 && endWord < DECODED_PAGE_WORDS && page.ops[endWord] === OpCode.JMP && page.a[endWord] === 0
-			&& page.dispatchOps[endWord] !== DecodedDispatchOp.Observe) {
+		if (skippedInstructionWidth !== 0 && endWord < decoded.ops.length && decoded.ops[endWord] === OpCode.JMP && decoded.a[endWord] === 0
+			&& (decoded.code.words[endWord] & 0xff) !== DispatchOp.Observe) {
 			// A comparison can exhaust its grant, including a string surcharge.
 			// Preserve the boundary before executing the fused JMP.
 			deferredJumpIndex = exits.length;
 			exits.push({ ...terminal });
 			exits[terminalIndex] = { ...terminal, cycles: terminal.cycles + BASE_CYCLES[OpCode.JMP],
 				currentPc: terminal.nextPc, lastPc: (terminal.nextPc + (skippedInstructionWidth - 1) * INSTRUCTION_BYTES) >>> 0,
-				nextPc: page.bx[endWord], exitWord: endWord,
-				exitA: page.a[endWord], exitB: page.b[endWord], exitC: page.c[endWord], exitBx: page.bx[endWord] };
+				nextPc: decoded.bx[endWord], exitWord: endWord,
+				exitA: decoded.a[endWord], exitB: decoded.b[endWord], exitC: decoded.c[endWord], exitBx: decoded.bx[endWord] };
 		}
 	} else if (finalOp === OpCode.ISNEXT || finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP || finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
 		takenIndex = exits.length;
-		exits.push({ ...terminal, nextPc: page.bx[finalWord] });
+		exits.push({ ...terminal, nextPc: decoded.bx[finalWord] });
 	}
 	return { firstWord, terminal: exits[terminalIndex], sourceWords,
 		body: source.join('\n'), registers, finalWord, terminalIndex, takenIndex, deferredJumpIndex, comparisonExit };
 }
 
-export function finishJavaScriptBlock(page: DecodedInstructionPage, block: EmittedJavaScriptBlock,
+export function finishJavaScriptBlock(decoded: DecodedCode, block: EmittedJavaScriptBlock,
 	transfer: (index: number) => string): string {
-	const finalOp = page.ops[block.finalWord];
+	const finalOp = decoded.ops[block.finalWord];
 	if (compiledBlockComparison(finalOp)) {
-		const expected = page.a[block.finalWord] !== 0;
-		return emitComparison(page, block.finalWord, block.registers, block.comparisonExit, matched => {
+		const expected = decoded.a[block.finalWord] !== 0;
+		return emitComparison(decoded, block.finalWord, block.registers, block.comparisonExit, matched => {
 			if (matched !== expected) return transfer(block.takenIndex);
 			const terminal = transfer(block.terminalIndex);
 			return block.deferredJumpIndex < 0 ? terminal
@@ -435,7 +428,7 @@ export function finishJavaScriptBlock(page: DecodedInstructionPage, block: Emitt
 	}
 	if (finalOp === OpCode.ISNEXT || finalOp === OpCode.FORPREP || finalOp === OpCode.FORLOOP) return `if(forTaken){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;
 	if (finalOp === OpCode.JMPIF || finalOp === OpCode.JMPIFNOT) {
-		const truth = `${finalOp === OpCode.JMPIFNOT ? '!' : ''}${block.registers.truthy(page.a[block.finalWord])}`;
+		const truth = `${finalOp === OpCode.JMPIFNOT ? '!' : ''}${block.registers.truthy(decoded.a[block.finalWord])}`;
 		return `if(${truth}){${transfer(block.takenIndex)}}else{${transfer(block.terminalIndex)}}`;
 	}
 	return transfer(block.terminalIndex);

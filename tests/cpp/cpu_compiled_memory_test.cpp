@@ -1,6 +1,5 @@
 #include "common/endian.h"
 #include "machine/cpu/cpu.h"
-#include "machine/cpu/decoded_instruction.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "support/native_region_fixture.h"
 #include "machine/cpu/table.h"
@@ -13,6 +12,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/native_float_environment.h"
+#include "support/bytecode_writer.h"
 
 #include <array>
 #include <cstring>
@@ -48,12 +48,12 @@ struct CpuMachine {
 test::Blua32TestImage memoryLoop(OpCode op, MemoryAccessKind kind, u8 displacement = 0) {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 4, 0, 0);
+	writeAD(image.text, 0, Bc::KSMI, 4, 1);
 	writeInstruction(image.text, 1, static_cast<u8>(OpCode::WIDE), 0, 0, 0);
 	writeInstruction(image.text, 2, static_cast<u8>(op), 0, 1, static_cast<u8>(kind), displacement);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::MOV), 6, 0, 0);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 3, Bc::MOV, 6, 0);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 5, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}, {.firstWord = 5, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
 	return image;
@@ -64,7 +64,7 @@ void countedStoresPreserveTheirPrefixOnWindowFault() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 	writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_WORDS), 0, 63, 2, 56); // RK(B) = K0.
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 1, Bc::HALT, 0, 0);
 	image.constants = {static_cast<i32>(address)};
 	image.functions = {{.firstWord = 0, .wordCount = 1, .maxStack = 1}, {.firstWord = 1, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
@@ -89,11 +89,11 @@ void countedStoresPreserveUnknownRangeLanes() {
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x100u;
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::K1), 3, 0, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::KSMI), 5, 0, 9);
+	writeAD(image.text, 0, Bc::KSMI, 3, 1);
+	writeASD(image.text, 1, Bc::KSMI, 5, 9);
 	writeInstruction(image.text, 2, static_cast<u8>(OpCode::STORE_MEM_WORDS), 3, 63, 3, 56);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::HALT), 0, 0, 0);
-	writeInstruction(image.text, 16, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 3, Bc::HALT, 0, 0);
+	writeAD(image.text, 16, Bc::HALT, 0, 0);
 	image.constants = {static_cast<i32>(address)};
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}, {.firstWord = 16, .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;
@@ -610,7 +610,7 @@ void resumedStoreRetainsDecodedOperation() {
 		require(cpu.runUntilDepth(0, 20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "store reaches the endpoint wait");
 		const auto saved = cpu.captureRuntimeState();
 		std::array<u8, INSTRUCTION_BYTES> replacement;
-		writeInstruction(replacement, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
+		writeAD(replacement, 0, Bc::KSMI, 0, 1);
 		machine.memory.writeMappedU32LE(code + 2u * INSTRUCTION_BYTES, readLE32(replacement.data()));
 		cpu.restoreRuntimeState(saved);
 		device.ready = true;
@@ -629,13 +629,13 @@ void resumedStoreRetainsDecodedOperation() {
 void externalTakeoverFlushesOnlyTheUnacceptedStore() {
 	for (const bool scalar : {false, true}) for (int takeover = 0; takeover < 4; ++takeover) {
 		auto image = memoryLoop(OpCode::STORE_MEM, MemoryAccessKind::Word);
-		writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 0, 0, 0);
-		writeInstruction(image.text, 7, static_cast<u8>(OpCode::RET), 0, 2, 0);
+		writeAD(image.text, 6, Bc::KSMI, 0, 1);
+		writeAD(image.text, 7, Bc::RET, 0, 2);
 		image.functions.push_back({.firstWord = 6, .wordCount = 2, .maxStack = 1});
-		writeInstruction(image.text, 8, static_cast<u8>(OpCode::LOADK), 0, 0, 0);
-		writeInstruction(image.text, 9, static_cast<u8>(OpCode::LOADK), 1, 0, 1);
-		writeInstruction(image.text, 10, static_cast<u8>(OpCode::STORE_MEM), 0, 1, static_cast<u8>(MemoryAccessKind::Word));
-		writeInstruction(image.text, 11, static_cast<u8>(OpCode::RET), 0, 1, 0);
+		writeAD(image.text, 8, Bc::LOADK, 0, 0);
+		writeAD(image.text, 9, Bc::LOADK, 1, 1);
+		writeABC(image.text, 10, Bc::STW, 0, 1, 0);
+		writeAD(image.text, 11, Bc::RET, 0, 1);
 		image.functions.push_back({.firstWord = 8, .wordCount = 4, .maxStack = 2});
 		image.constants = {static_cast<i32>(0x87654321u), static_cast<i32>(IO_BASE + 0x5000u)};
 		CpuMachine machine(image, scalar);
@@ -741,7 +741,7 @@ void generatedMemoryMayRetireExecutingSource() {
 			std::vector<u8> replacement;
 			int reads = 0;
 		} source{machine.memory, std::vector<u8>(INSTRUCTION_BYTES)};
-		writeInstruction(source.replacement, 0, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeAD(source.replacement, 0, Bc::HALT, 0, 0);
 		constexpr u32 port = RAM_BASE + 0x5000;
 		if (load) machine.memory.mapIoRead(port, &source, [](void* context, u32, MappedBusSignals) -> u32 {
 			auto& source = *static_cast<Source*>(context);
@@ -778,8 +778,8 @@ void dmaMemorySpanRetiresGeneratedCode() {
 		if (!scalar) test::waitForNativeEntry(cpu, page, 0);
 		if (!scalar) require(page.nativeBlocks && page.nativeBlocks->entry(0), "DMA test starts with a published native RAM entry");
 		std::array<u8, 2u * INSTRUCTION_BYTES> replacement{};
-		writeInstruction(replacement, 0, static_cast<u8>(OpCode::K1), 0, 0, 0);
-		writeInstruction(replacement, 1, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+		writeAD(replacement, 0, Bc::KSMI, 0, 1);
+		writeAD(replacement, 1, Bc::HALT, 0, 0);
 		const u32 source = DYNAMIC_RAM_BASE + 0x2000u;
 		machine.memory.writeBytes(source, replacement.data(), replacement.size());
 		machine.memory.transferDmaBlock(source, DYNAMIC_RAM_BASE, 2u, 4u, 4u, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
@@ -842,12 +842,12 @@ void fatalHelperErrorsLeaveTheNativeFrameBeforeUnwinding() {
 void changingSuccessorsDoNotRecompileStablePredecessors() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::STORE_MEM_D), 0, 1, 3);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::K1), 6, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::BXOR), 0, 0, 4);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::ADD), 7, 6, 2);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::JMP), 0, 63, 59, 255);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::K0), 6, 0, 0);
+	writeABC(image.text, 0, Bc::STU32, 0, 1, 0);
+	writeAD(image.text, 1, Bc::KSMI, 6, 1);
+	writeABC(image.text, 2, Bc::BXORVV, 0, 0, 4);
+	writeABC(image.text, 3, Bc::ADDVV, 7, 6, 2);
+	writeAJ(image.text, 4, Bc::JMP, 0, -5);
+	writeAD(image.text, 8, Bc::KSMI, 6, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}};
 	CpuMachine machine(image);
 	machine.memory.writeBytes(DYNAMIC_RAM_BASE, image.text.data(), image.text.size());
@@ -876,20 +876,20 @@ void cachedValuesReachFieldMemoryAndFaultOwners() {
 	NativeBlockRunState nativeRunState;
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeInstruction(image.text, 0, static_cast<u8>(OpCode::MOV), 0, 1, 0);
-	writeInstruction(image.text, 1, static_cast<u8>(OpCode::GETFIELD), 2, 0, 0);
-	writeInstruction(image.text, 2, static_cast<u8>(OpCode::K0), 3, 0, 0);
-	writeInstruction(image.text, 3, static_cast<u8>(OpCode::DIV), 4, 12, 13);
-	writeInstruction(image.text, 4, static_cast<u8>(OpCode::SETFIELD), 0, 1, 4);
-	writeInstruction(image.text, 5, static_cast<u8>(OpCode::STORE_MEM), 4, 5, static_cast<u8>(MemoryAccessKind::F64LE));
-	writeInstruction(image.text, 6, static_cast<u8>(OpCode::K1), 6, 0, 0);
-	writeInstruction(image.text, 7, static_cast<u8>(OpCode::ADD), 7, 6, 2);
-	writeInstruction(image.text, 8, static_cast<u8>(OpCode::MOV), 8, 0, 0);
-	writeInstruction(image.text, 9, static_cast<u8>(OpCode::MOV), 9, 7, 0);
-	writeInstruction(image.text, 10, static_cast<u8>(OpCode::GETFIELD), 10, 8, 1);
-	writeInstruction(image.text, 11, static_cast<u8>(OpCode::MOV), 11, 10, 0);
-	writeInstruction(image.text, 12, static_cast<u8>(OpCode::JMP), 0, 63, 51, 255);
-	writeInstruction(image.text, 13, static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, 0, Bc::MOV, 0, 1);
+	writeABC(image.text, 1, Bc::GETFIELD, 2, 0, 0);
+	writeAD(image.text, 2, Bc::KSMI, 3, 0);
+	writeABC(image.text, 3, Bc::DIVVV, 4, 12, 13);
+	writeABC(image.text, 4, Bc::SETFIELD, 0, 1, 4);
+	writeABC(image.text, 5, Bc::STF64, 4, 5, 0);
+	writeAD(image.text, 6, Bc::KSMI, 6, 1);
+	writeABC(image.text, 7, Bc::ADDVV, 7, 6, 2);
+	writeAD(image.text, 8, Bc::MOV, 8, 0);
+	writeAD(image.text, 9, Bc::MOV, 9, 7);
+	writeABC(image.text, 10, Bc::GETFIELD, 10, 8, 1);
+	writeAD(image.text, 11, Bc::MOV, 11, 10);
+	writeAJ(image.text, 12, Bc::JMP, 0, -13);
+	writeAD(image.text, 13, Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = 13, .maxStack = 14}, {.firstWord = 13, .wordCount = 1}};
 	image.constants = {std::string("stable"), std::string("result")}; image.exceptionFunctionIndex = 1;
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x1000;
@@ -948,7 +948,7 @@ void wordProducerContinuationsMatchCompletedResults() {
 	for (size_t i = 0; i < code.size(); ++i) {
 		const auto& op = code[i]; writeInstruction(image.text, i, static_cast<u8>(op.op), op.a, op.b, op.c, op.ext);
 	}
-	writeInstruction(image.text, code.size(), static_cast<u8>(OpCode::HALT), 0, 0, 0);
+	writeAD(image.text, code.size(), Bc::HALT, 0, 0);
 	image.functions = {{.firstWord = 0, .wordCount = static_cast<u32>(code.size()), .maxStack = 16},
 		{.firstWord = static_cast<u32>(code.size()), .wordCount = 1}};
 	image.exceptionFunctionIndex = 1;

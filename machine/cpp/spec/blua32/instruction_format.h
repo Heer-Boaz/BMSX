@@ -5,75 +5,56 @@
 
 namespace bmsx {
 
-enum class ValueMoveKind : uint32_t { Copy = 0, FloatBits = 1, FloatFromBits = 2 };
-
+// One fixed 32-bit instruction word, laid out like LuaJIT's lj_bc.h:
+//   | B(8) | C(8) | A(8) | OP(8) |   format ABC
+//   |    D(16)    | A(8) | OP(8) |   format AD
+// A jump stores J biased by INSTRUCTION_JUMP_BIAS in D, counted in words
+// from the successor instruction.
 constexpr int INSTRUCTION_BYTES = 4;
-constexpr int MAX_OP_BITS = 6;
-constexpr int MAX_OPERAND_BITS = 6;
-constexpr int MAX_BX_BITS = 12;
 
-constexpr int EXT_A_BITS = 2;
-constexpr int EXT_B_BITS = 3;
-constexpr int EXT_C_BITS = 3;
-constexpr int EXT_BX_BITS = 8;
+constexpr uint32_t MAX_INSTRUCTION_A = 0xffu;
+constexpr uint32_t MAX_INSTRUCTION_B = 0xffu;
+constexpr uint32_t MAX_INSTRUCTION_C = 0xffu;
+constexpr uint32_t MAX_INSTRUCTION_D = 0xffffu;
+constexpr int INSTRUCTION_JUMP_BIAS = 0x8000;
+constexpr int MIN_INSTRUCTION_J = -INSTRUCTION_JUMP_BIAS;
+constexpr int MAX_INSTRUCTION_J = static_cast<int>(MAX_INSTRUCTION_D) - INSTRUCTION_JUMP_BIAS;
+constexpr int MIN_INSTRUCTION_SD = -0x8000;
+constexpr int MAX_INSTRUCTION_SD = 0x7fff;
+// LJ_MAX_SLOTS: register operands and frame sizes stay below NO_REG.
+constexpr uint32_t MAX_FUNCTION_SLOTS = 250u;
+// Constants a C/B operand can name directly; LOADK reaches the rest through D.
+constexpr uint32_t MAX_SHORT_CONSTANT = MAX_INSTRUCTION_C;
 
-constexpr int BASE_OPERAND_A_BITS = MAX_OPERAND_BITS + EXT_A_BITS;
-constexpr int BASE_OPERAND_BC_BITS = MAX_OPERAND_BITS + EXT_B_BITS;
-constexpr int BASE_BX_BITS = MAX_BX_BITS + EXT_BX_BITS;
-// Bit 19 selects the BIOS namespace without a WIDE prefix. Either bank's
-// 17 bytes per slot in 4 MiB RAM bound its ordinal below this bit.
-inline constexpr uint32_t SYSTEM_GLOBAL_BX = 1 << (BASE_BX_BITS - 1);
+constexpr uint8_t instructionOp(uint32_t word) { return static_cast<uint8_t>(word); }
+constexpr uint32_t instructionA(uint32_t word) { return (word >> 8) & 0xffu; }
+constexpr uint32_t instructionB(uint32_t word) { return word >> 24; }
+constexpr uint32_t instructionC(uint32_t word) { return (word >> 16) & 0xffu; }
+constexpr uint32_t instructionD(uint32_t word) { return word >> 16; }
+constexpr int instructionJ(uint32_t word) { return static_cast<int>(word >> 16) - INSTRUCTION_JUMP_BIAS; }
+constexpr int instructionSD(uint32_t word) { return static_cast<int16_t>(word >> 16); }
 
-constexpr int MAX_LOW_OPERAND = (1 << MAX_OPERAND_BITS) - 1;
-constexpr int MAX_LOW_BX = (1 << MAX_BX_BITS) - 1;
-constexpr int MAX_WIDE = MAX_LOW_OPERAND;
-
-constexpr int MAX_BASE_OPERAND_A = (1 << BASE_OPERAND_A_BITS) - 1;
-constexpr int MAX_BASE_OPERAND_BC = (1 << BASE_OPERAND_BC_BITS) - 1;
-constexpr int MAX_BASE_BX = (1 << BASE_BX_BITS) - 1;
-constexpr int MAX_WIDE_OPERAND = (MAX_WIDE << MAX_OPERAND_BITS) | MAX_LOW_OPERAND;
-constexpr int MAX_SIGNED_BX_BITS = BASE_BX_BITS + MAX_OPERAND_BITS;
-constexpr int SIGNED_BX_SIGN_BIT = 1 << (MAX_SIGNED_BX_BITS - 1);
-constexpr int MAX_SIGNED_BX = SIGNED_BX_SIGN_BIT - 1;
-constexpr int MIN_SIGNED_BX = -SIGNED_BX_SIGN_BIT;
-
-constexpr int MAX_EXT_REGISTER_A = (MAX_WIDE << BASE_OPERAND_A_BITS) | MAX_BASE_OPERAND_A;
-constexpr int MAX_EXT_REGISTER_BC = (MAX_WIDE << BASE_OPERAND_BC_BITS) | MAX_BASE_OPERAND_BC;
-constexpr int MAX_EXT_REGISTER = MAX_EXT_REGISTER_BC;
-constexpr int MAX_EXT_CONST = (1 << (MAX_OPERAND_BITS + EXT_B_BITS - 1)) - 1;
-constexpr int MAX_EXT_BX = (MAX_WIDE << BASE_BX_BITS) | MAX_BASE_BX;
-
-constexpr int CLOSURE_ADDRESS_REGISTER_WIDE_C = 1 << (MAX_OPERAND_BITS - 1);
-constexpr int CLOSURE_ADDRESS_REGISTER_FLAG = CLOSURE_ADDRESS_REGISTER_WIDE_C << (MAX_OPERAND_BITS + EXT_C_BITS);
-
-constexpr int signExtend(uint32_t value, int bits) {
-	const int shift = 32 - bits;
-	return static_cast<int>(value << shift) >> shift;
+constexpr uint32_t instructionABC(uint32_t op, uint32_t a, uint32_t b, uint32_t c) {
+	return op | (a << 8) | (c << 16) | (b << 24);
 }
 
-constexpr uint8_t instructionOpcode(uint32_t word) {
-	return static_cast<uint8_t>((word >> (3 * MAX_OPERAND_BITS)) & ((1 << MAX_OP_BITS) - 1));
+constexpr uint32_t instructionAD(uint32_t op, uint32_t a, uint32_t d) {
+	return op | (a << 8) | (d << 16);
 }
 
-constexpr uint32_t instructionLowB(uint32_t word) {
-	return (word >> MAX_OPERAND_BITS) & MAX_LOW_OPERAND;
+constexpr uint32_t instructionAJ(uint32_t op, uint32_t a, int j) {
+	return instructionAD(op, a, static_cast<uint32_t>(j + INSTRUCTION_JUMP_BIAS));
 }
 
-constexpr uint32_t instructionBx(uint32_t body, uint32_t wideB, bool withExtension) {
-	return (wideB << BASE_BX_BITS)
-		| (withExtension ? (body >> 24) << MAX_BX_BITS : 0u)
-		| (body & MAX_LOW_BX);
+constexpr uint32_t instructionASD(uint32_t op, uint32_t a, int sd) {
+	return instructionAD(op, a, static_cast<uint32_t>(sd) & 0xffffu);
 }
 
-constexpr int instructionSignedBx(uint32_t bx, int width) {
-	return signExtend(bx, BASE_BX_BITS + (width - 1) * MAX_OPERAND_BITS);
+// Absolute guest PC of a J operand at pc.
+constexpr uint32_t instructionJumpTarget(uint32_t pc, uint32_t word) {
+	return pc + static_cast<uint32_t>((1 + instructionJ(word)) * INSTRUCTION_BYTES);
 }
 
-constexpr uint32_t instructionBranchTarget(uint32_t pc, int width, uint32_t bx) {
-	return pc + static_cast<uint32_t>((width + instructionSignedBx(bx, width)) * INSTRUCTION_BYTES);
-}
-uint32_t packInstructionWord(uint8_t op, uint8_t a, uint8_t b, uint8_t c, uint8_t ext = 0);
-void writeInstruction(std::span<uint8_t> code, int index, uint8_t op, uint8_t a, uint8_t b, uint8_t c, uint8_t ext = 0);
 void writeInstructionWord(std::span<uint8_t> code, int index, uint32_t word);
 uint32_t readInstructionWord(std::span<const uint8_t> code, int index);
 

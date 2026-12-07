@@ -1,5 +1,4 @@
 #include "machine/cpu/jit/worker.h"
-#include "machine/cpu/decoded_instruction.h"
 
 #include <cassert>
 #include <chrono>
@@ -10,7 +9,6 @@
 namespace bmsx {
 
 NativeCompilerWorker::NativeCompilerWorker() {
-	m_workspace.frozen = &m_decoded;
 	// Build the process-wide entry gate before emission moves to the worker.
 	nativeBlockGate();
 	m_thread = std::thread(&NativeCompilerWorker::run, this);
@@ -31,18 +29,13 @@ NativeSourceWorkspace& NativeCompilerWorker::beginCapture(size_t instructionBoun
 		throw std::length_error("Native capture exceeds the preparation region.");
 	// Every emitted instruction can reference at most one skipped body.
 	// Reserve before handing out pointers; no source row may move until take().
-	m_decoded.clear();
-	m_decoded.reserve(2 * instructionBound);
+	m_workspace.prepare(instructionBound);
 	return m_workspace;
 }
 
 void NativeCompilerWorker::submit(const NativeCodeBindings& bindings, NativeCompilationOptions options, bool profile) {
 	assert(idle());
-	if (bindings.sourcePages.size() > NATIVE_VERSION_REGION_MAX_PAGES)
-		throw std::length_error("Native capture exceeds the preparation page count.");
-	m_sourcePages.assign(bindings.sourcePages.begin(), bindings.sourcePages.end());
 	m_bindings = bindings;
-	m_bindings.sourcePages = m_sourcePages;
 	m_options = options;
 	m_profile = profile;
 	m_error = nullptr;

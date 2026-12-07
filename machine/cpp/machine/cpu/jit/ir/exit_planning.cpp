@@ -206,19 +206,19 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 	block.inlineBuiltin = !block.frame && reachesEnd && cpuOwned && call
 		&& static_cast<unsigned>(call->supplied) <= 2u && call->requested <= 1;
 	if (std::holds_alternative<NativeComparison>(final) && skipped) {
-		block.skippedWidth = skipped->width;
-		block.sourceWords += skipped->width;
+		block.skippedWidth = 1;
+		++block.sourceWords;
 		block.hasFusedJump = tail->jump != NativePairedJump::ResumeAtJump && nativeComparisonPairsJump(*skipped);
 		block.issuedJump = tail->jump == NativePairedJump::Issued;
 		if (block.hasFusedJump) block.fusedJumpCycles = skipped->baseCycles;
 	} else if (auto* iterator = std::get_if<NativeTableIterator>(&operations.back().operation); iterator && skipped) {
-		block.skippedWidth = iterator->skipWidth = skipped->width;
-		block.sourceWords += skipped->width;
+		block.skippedWidth = iterator->skipWidth = 1;
+		++block.sourceWords;
 	}
 	const auto [kind, operands] = std::visit(NativeTerminalExit{}, final);
 	const auto* jump = std::get_if<NativeJump>(&final);
 	block.terminal = {.exit = kind, .operands = operands,
-		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->bx() : last.pc + u32{last.width} * INSTRUCTION_BYTES};
+		.nextPc = jump ? jump->target : block.hasFusedJump ? skipped->operand : last.pc + u32{last.width} * INSTRUCTION_BYTES};
 	block.nativeSuccessor = reachesEnd && kind == NativeBlockExit::Continue;
 	if (tail && block.nativeSuccessor) block.deadAfter = tail->deadAfter;
 }
@@ -246,8 +246,6 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, int base, std::spa
 		state.nextPc = pc + u32{instruction.width} * INSTRUCTION_BYTES;
 		state.lastPc = state.nextPc - INSTRUCTION_BYTES;
 		const auto* memory = std::get_if<NativeMemoryAccess>(&instruction.operation);
-		if (memory && memory->format == MemoryAccessKind::F64LE)
-			state.cycles += F64_ACCESS_EXTRA_CYCLES;
 		const auto* table = std::get_if<NativeTableAccess>(&instruction.operation);
 		if (table && table->mode == NativeTableMode::ReadMethod)
 			state.top = state.top.written(instruction.slots.writes.end() - base);

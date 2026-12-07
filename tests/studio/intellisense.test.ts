@@ -28,8 +28,7 @@ import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { INSTRUCTION_BYTES, MAX_BASE_OPERAND_BC, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
@@ -733,10 +732,8 @@ return buffer`;
 		assert.equal(reads.mock.callCount(), 0);
 	});
 
-	test(`suspended inspection consumes final word locations across WIDE instructions at O${optLevel}`, () => {
-		// The numeric table key requires a WIDE operand independently of
-		// register allocation. Keep target live across the extended access.
-		const key = MAX_BASE_OPERAND_BC + 1;
+	test(`suspended inspection consumes final word locations from the current instruction at O${optLevel}`, () => {
+		const key = 256;
 		const source = `input_value = 42\noutput = {[${key}] = 1}\nlocal target = input_value\nlocal data = output\nhalt_until_irq\nreturn data[${key}], target`;
 		const { runtime, bridge, analysis, image } = createIntellisenseRuntime(source, optLevel);
 		const cpu = runtime.machine.cpu;
@@ -748,9 +745,7 @@ return buffer`;
 		const functionIndex = blua32FunctionIndexAtAddress(layout, cpu.readFrameFunctionAddress(frameIndex));
 		const codeAddress = layout.functions[functionIndex].codeAddress;
 		const slot = image.symbols.metadata.localSlotsByFunction[functionIndex].find(local => local.name === 'target')!;
-		assert.equal((readInstructionWord(layout.textBytes, (pc - layout.header.textAddress) / INSTRUCTION_BYTES) >>> 18) & 0x3f, OpCode.WIDE);
 		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, pc), true);
-		assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, pc + INSTRUCTION_BYTES), true, 'prefix and following opcode describe the same live-in value');
 		for (const range of slot.liveWordRanges) {
 			assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, codeAddress + range.start * INSTRUCTION_BYTES), true);
 			assert.equal(blua32SlotLiveAtPc(slot.liveWordRanges, codeAddress, codeAddress + range.end * INSTRUCTION_BYTES), false, 'interval end is exclusive');
