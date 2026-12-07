@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
@@ -66,9 +67,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(cpu.readFrameCallSitePc(1), read);
 			assert.equal(callback.registers.get(0), valueTable(forwarded));
 			assert.equal(callback.registers.get(1), key, 'callback gets the original key, not the normalized table key');
-			assert.equal(frame.registers.get(6), valueTable(table), 'aliased destination has not received its result yet');
-			assert.equal(frame.registers.getInteger(8), 57);
-			if (op === OpCode.SELF) assert.equal(frame.registers.get(7), valueTable(table));
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(6), valueTable(table), 'aliased destination has not received its result yet');
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(8), 57);
+			if (op === OpCode.SELF) assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(7), valueTable(table));
 			const checkpoint = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
 				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
@@ -314,9 +315,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16));
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'the issuing read owns the fault');
-			assert.equal(frame.registers.get(6), valueTable(root), 'failed inherited read retains original aliased destination');
-			assert.equal(frame.registers.getInteger(8), 57);
-			if (op === OpCode.SELF) assert.equal(frame.registers.get(7), valueTable(root), 'SELF retains its preceding receiver publication');
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(6), valueTable(root), 'failed inherited read retains original aliased destination');
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(8), 57);
+			if (op === OpCode.SELF) assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(7), valueTable(root), 'SELF retains its preceding receiver publication');
 		}
 	});
 

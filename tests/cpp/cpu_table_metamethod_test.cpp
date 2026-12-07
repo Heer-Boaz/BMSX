@@ -340,7 +340,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded,
 		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
-	require(child->previous && cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == storePc
+	require(cpu.activeThread()->frameDepth() > 1u && cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == storePc
 		&& cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) == successor
 		&& child->registers.get(0) == valueTable(root.address()) && child->registers.get(1) == valueString(field)
 		&& child->registers.get(2) == valueInteger(41) && isNil(root.getStringKey(field)),
@@ -374,8 +374,8 @@ void callableNewIndexDiscardsAllResults() {
 		}
 		parity(generated, scalar, 1);
 		const auto* child = generated.cpu.activeThread()->currentFrame;
-		require(child->previous && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == generated.rom.textAddress
-			&& child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == key
+		require(generated.cpu.activeThread()->frameDepth() > 1u && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == generated.rom.textAddress
+			&& child->registers.get(0) == generated.cpu.readFrameRegister(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == key
 			&& child->registers.get(2) == valueInteger(73) && generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::SETT),
 			"the callback sees the original nil or raw NaN and starts a real three-argument activation");
 		parity(generated, scalar, cycles(OpCode::SETFIELD) + cycles(OpCode::RET));
@@ -405,7 +405,7 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	}
 	parity(generated, scalar, 1);
 	const auto* child = generated.cpu.activeThread()->currentFrame;
-	require(child->previous && child->registers.get(0) == child->previous->registers.get(0) && child->registers.get(1) == child->registers.get(0)
+	require(generated.cpu.activeThread()->frameDepth() > 1u && child->registers.get(0) == generated.cpu.readFrameRegister(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2, 0) && child->registers.get(1) == child->registers.get(0)
 		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::LEN),
 		"table LEN calls its method with both receiver operands and no raw length probes");
 	parity(generated, scalar, cycles(OpCode::LOADK) + cycles(OpCode::RET) + cycles(OpCode::MOV) + cycles(OpCode::HALT));

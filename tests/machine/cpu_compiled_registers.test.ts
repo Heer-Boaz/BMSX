@@ -20,7 +20,7 @@ test('output locals become observable only after their definition, including hel
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 22 }] }, 4);
 	const address = image.image.header.bssAddress;
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-	const frame = cpu.rootThread.frameAtDepth(0);
+	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setInteger(1, address);
 	cpu.runUntilDepth(0, 1024);
 	const page = frame.code!, first = 0;

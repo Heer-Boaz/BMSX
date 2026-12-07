@@ -25,10 +25,10 @@ test('inline RAM stays in its admitted source group and retains the complete cha
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 9 }] }, RAM_CODE_FIXTURE_BYTES);
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu } of machines) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, DYNAMIC_RAM_BASE);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, DYNAMIC_RAM_BASE);
 		cpu.runUntilDepth(0, 2048);
 	}
-	const frame = machines[0].cpu.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = machines[0].cpu.rootThread.currentFrame!, page = frame.code!;
 	const first = 0;
 	assert.ok(page.compiledBlocks!.entries[first], 'the starting entry is compiled before the grant sweep');
 	assert.equal(page.compiledBlocks!.entries[first]!.sourceWords, 6);
@@ -70,16 +70,16 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		if (inRam) installRamFunction(memory, text, 33, { maxStack: 12 });
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
+		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, start);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 4096);
-	const cache = machines[0].cpu.rootThread.frameAtDepth(0).code!.compiledBlocks!;
+	const cache = machines[0].cpu.rootThread.currentFrame!.code!.compiledBlocks!;
 	const entry = 0;
 	assert.ok(cache.entries[entry]); assert.equal(cache.entries[entry]!.sourceWords, 13);
 	const loopCycles = 12 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	for (const { cpu } of machines) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, start);
 		assert.deepEqual(runFixtureSchedule(cpu, Array<number>(20 * loopCycles).fill(1)), { result: RunResult.Yielded, consumed: 20 * loopCycles });
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(240)); assert.equal(cpu.readFramePc(0), start);
@@ -89,7 +89,7 @@ for (const inRam of [false, true]) test(`short grants do not promote sequential 
 	assert.equal(cache.entries[entry + 4], null);
 	const prefixCycles = BASE_CYCLES[OpCode.JMP] + 8 * BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	for (const { cpu } of machines) for (let visit = 0; visit < 24; ++visit) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, start + 32 * INSTRUCTION_BYTES);
 		assert.deepEqual(runFixtureSchedule(cpu, [1, prefixCycles + 10 * loopCycles - 1]), { result: RunResult.Yielded, consumed: prefixCycles + 10 * loopCycles });
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(128)); assert.equal(cpu.readFramePc(0), start);
@@ -107,11 +107,11 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const pc = image.image.functions[0].codeAddress, address = DYNAMIC_RAM_BASE + 0x4000;
 	for (const { cpu } of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, address);
+		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, address);
 		for (let i = 0; i < 5; ++i) r.setInteger(8 + i, 73 + i);
 		cpu.runUntilDepth(0, 1024);
 	}
-	const cache = js.cpu.rootThread.frameAtDepth(0).code!.compiledBlocks!, first = cache.entries[0]!;
+	const cache = js.cpu.rootThread.currentFrame!.code!.compiledBlocks!, first = cache.entries[0]!;
 	const store = cache.entries[4]!;
 	const prefixCycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	const storeCycles = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 5;
@@ -122,7 +122,7 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 		prefixCycles + storeCycles + 1, loopCycles, loopCycles + 1]) {
 		for (const { cpu, memory } of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(7, 99);
+			const frame = cpu.rootThread.currentFrame!; frame.top = 0; frame.registers.setInteger(7, 99);
 			for (let index = 0; index < 5; ++index) memory.writeMappedWord(address + index * 4, 0);
 			assert.deepEqual(runFixtureSchedule(cpu, [grant, 3 * loopCycles - grant]), { result: RunResult.Yielded, consumed: 3 * loopCycles });
 			assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.pc, pc);
@@ -137,7 +137,7 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 			memory.mapIoWrite(IO_BASE + 0x5000 + i * 4, port, (state, _address, word) => state.writes.push(word));
 			memory.mapIoWriteReady<typeof port>(IO_BASE + 0x5000 + i * 4, state => state.ready);
 		}
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, IO_BASE + 0x5000); frame.registers.setInteger(7, 99);
+		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, IO_BASE + 0x5000); frame.registers.setInteger(7, 99);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		runGuestToHalt(cpu, prefixCycles + 1);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.STORE_MEM_WORDS]);
@@ -170,17 +170,17 @@ test('linked memory side exits retain predecessor state before MMIO and synchron
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, 7, { maxStack: 12 }); memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x800, 5);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x800); frame.registers.setInteger(1, 1);
 		frame.registers.setInteger(2, 0); frame.registers.setInteger(9, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
-	const page = machines[0].cpu.rootThread.frameAtDepth(0).code!, root = page.compiledBlocks!.entries[0]!;
+	const page = machines[0].cpu.rootThread.currentFrame!.code!, root = page.compiledBlocks!.entries[0]!;
 	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
 	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, address); frame.top = 0;
+			const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 		}
 		runFixedOffer(machines[0].cpu, machines[1].cpu, 6);

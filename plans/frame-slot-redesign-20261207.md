@@ -1343,3 +1343,98 @@ Checks run for part 2: C++ ctest interpreter 105/105, native blocks
 catalog failure); `test:studio` (only the three known actor failures);
 `test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
 `test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.
+
+## Progress: stage B3 step 4b part 3, the node chain is gone (2026-12-08, C++ + TS)
+
+A thread no longer has a host node per frame. `CallFrame::previous`, `next`
+and `registerCount`, `Thread::firstFrame`, `frameAtDepth`, `frameIndex`, the
+parked node list and the retained-depth counter are removed in both
+implementations.
+
+What exists now:
+
+- `Thread` owns two views: the running frame's and the one a return hands
+  over to. `currentFrame` is null or the running view. A call rebinds the
+  running view in place (`acquireFrame` returns it); `pushFrame` reads the
+  caller's base and resume position before it does so.
+- `CPU::publishCaller` returns the hand-over view, built from the leaving
+  frame's link, or null for a thread's first frame. `executeReturn` takes
+  the ordinary Lua-to-Lua return inline (caller base from the link's call
+  register, code from the caller's closure) and leaves for
+  `executeSpecialReturn` on the link's type bits, as LuaJIT's `BC_RET`
+  does (vm_arm.dasc, `ands CARG1, PC, #FRAME_TYPE; bne ->BC_RETV1_Z`). TS
+  now has the same split.
+- `unwindToBase` binds the survivor's view from the link of the lowest
+  discarded frame and calls `Thread::discardFrames(count)`.
+- `writeFrameExecution` addresses a frame by index through the cursor: the
+  closure through `Thread::setFrameClosure(base, closure)`, a suspended
+  frame's position through the link of the frame above it. `setFramePc` is
+  gone.
+- A frame is identified by thread, depth and base, never by view pointer
+  (`runBuiltinFunction` after a builtin that can replace the activation).
+
+Native tier (C++):
+
+- `NativeCpuRunState::pendingFrames` is an array of `NATIVE_PENDING_FRAMES`
+  (16) views for activations entered in a grant and not yet published;
+  `nextPendingFrame` is the free entry. `state.frame` is the last pending
+  view, or the thread's running view when none is pending. A full array
+  takes the semantic CALL, which publishes first. The trace entry check
+  that used the retained depth now checks room for the trace's inlined
+  activations (`NativeStopReason::PendingFrames`).
+- `publishActivation` writes the pending frame slots bottom-up and copies
+  the top view into the running view (`Thread::publishAdmittedFrame`).
+- A return from a pending activation goes to the view below it (emitted
+  gate, unchanged in cost). A return from a published frame derives its
+  caller from the link in `CPU::tryReturnNativeFrame`; the continuation is
+  `code->entryCell(pc)`. `CallFrame::nativeContinuationCell/Pc` and the
+  loop that cleared them in every node are gone.
+- The trace recorder reads the root function of inherited inlined
+  activations from the stack (`codeForClosure`).
+
+Finding: a protected record's issuer can lie below the running frame.
+An `xpcall` message handler runs above the frames an error has not yet
+discarded. No view of the issuer is needed there: the handler's arguments
+are detached and the invocation happens in the running frame. Register
+arguments are the issuer's, and then the issuer runs. `invokeProtectedTarget`
+therefore uses the running frame; `protectedCaller` is asked only after an
+unwind or during a return, when the issuer is the running or hand-over
+view. Covered by `tests/fixtures/lua_generic_for_close.lua`.
+
+Open points for the performance pass (not done here, by decision to
+implement first):
+
+- The emitted native return gate no longer has an inline path for a
+  published frame; that return calls `tryReturnNativeFrame`. It resolves
+  the caller's prepared code from its closure on every such return (ROM:
+  `versionIndex`; RAM: the `ramCode` map). LuaJIT reaches it in one load
+  (`LFUNC->field_pc`).
+- TS `executeSpecialReturn` and `publishCaller` resolve the caller's code
+  address and register count from the function directory instead of a
+  cached `code`.
+- An entered native activation copies `thread` and `controlMemory` into its
+  pending view (two stores per call).
+
+Tests:
+
+- Removed `reusing a frame view does not publish it before activation`
+  (`tests/machine/cpu_frame_chain.test.ts`): it pinned node reuse.
+- Tests that read a suspended caller through a retained node read it from
+  the stack (`tests/helpers/frame_view.ts`, `frameOnStack`). The sites were
+  found by running the suites with a temporary check that failed on any
+  use of a view after its frame stopped running, so no test silently reads
+  the wrong frame. Two studio tests that mocked `registers.get` on every
+  node now mock `CPU.readThreadRegister`, the reader inspection uses.
+- Tests that asserted node identity across an operation compare depth,
+  base, position and function.
+
+Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` catalog failure);
+`test:studio` (only the three known actor failures); `test:rompacker`
+357/357; `test:table-iteration`, `test:coroutines`,
+`test:cartridge-conformance`, `test:runtime-replay`, `test:hot-resume`;
+`tsc` for machine, ide and tests. Not run: `test:gc-stress` and
+`test:frame-evaluation-parity` (both failed before this branch).
+
+Next: step 4c (run-loop stop condition by base; `FrameDepth` counter
+removed), then the performance pass.

@@ -47,7 +47,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 	test(`same-layout ROM replacement republishes a retained activation (${backend})`, () => {
 		const image = linkFunctions();
 		const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		const oldImage = frame.executionImage;
 		const address = frame.functionAddress, entry = frame.pc;
 		for (let call = 0; call < 16; ++call) {

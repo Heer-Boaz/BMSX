@@ -1090,7 +1090,7 @@ void testWarmedGeneratedDmaSharedBus() {
 	constexpr int warmBursts = NativeTraceHotCounts::HotLoop + 7;
 	const int programBurst = 4 * BASE_CYCLES[u8(OpCode::STORE_MEM_D)];
 	for (auto* runtime : runtimes) {
-		auto& frame = *runtime->machine.cpu.activeThread()->frameAtDepth(0);
+		auto& frame = *runtime->machine.cpu.activeThread()->currentFrame;
 		const std::array<u32, 8> values{source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0};
 		for (size_t index = 0; index < values.size(); ++index) frame.registers.set(index, valueInteger(values[index]));
 		for (u32 word = 0; word < 256; ++word) runtime->machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
@@ -1101,7 +1101,7 @@ void testWarmedGeneratedDmaSharedBus() {
 		runtime->frameScheduler.runCyclesToNextLogicalTick(*runtime, 2 * BASE_CYCLES[u8(OpCode::JMP)] + programBurst + warmBursts * loopCycles);
 		require(frame.pc() == triggerPc && frame.registers.get(6) == valueInteger(warmBursts), "the real DMA loop warms through its admitted bursts");
 	}
-	auto& generatedFrame = *generated.machine.cpu.activeThread()->frameAtDepth(0);
+	auto& generatedFrame = *generated.machine.cpu.activeThread()->currentFrame;
 	test::waitForNativeEntry(generated.machine.cpu, *generatedFrame.code, triggerPc);
 	require(generatedFrame.code->compiledEntry(triggerPc), "the real DMA trigger has a warmed generated path");
 	const auto run = [&](i64 grant) {

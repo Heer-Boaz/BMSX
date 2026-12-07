@@ -106,7 +106,7 @@ for i = 1, 512 do retained = calculate(retained) end`);
 	assert.equal(f.cpu.isHaltedUntilIrq(), true);
 	assert.equal(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('retained')), valueInteger(1536));
 	const depth = f.cpu.getFrameDepth();
-	const compiledEntry = (pc: number) => compiledEntryInImage(f.cpu.activeThread.frameAtDepth(depth - 1).executionImage, pc);
+	const compiledEntry = (pc: number) => compiledEntryInImage(f.cpu.activeThread.currentFrame!.executionImage, pc);
 	let calculate = f.cpu.getGlobalByKey(f.cpu.stringPool.intern('calculate'));
 	assert.equal(valueTag(calculate), ValueTag.Closure);
 	const original = compiledEntry(f.cpu.captureClosureBinding(asClosure(calculate)).codeAddress);
@@ -114,13 +114,13 @@ for i = 1, 512 do retained = calculate(retained) end`);
 	f.cpu.beginCompletionCall(asClosure(calculate), [valueInteger(2)]);
 	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
-	const parked = f.cpu.activeThread.frameAtDepth(depth - 1);
+	const parkedBase = f.cpu.activeThread.currentFrame!.stackBase;
 	f.cpu.setGlobalByKey(f.cpu.stringPool.intern('retained'), valueInteger(9876));
 	const source = f.model.buffer.getText(), offset = source.indexOf('x + 3');
 	assert.ok(offset >= 0);
 	f.model.pushEditOperations([{ offset, deleteLength: 'x + 3'.length, text: 'x + 7' }]);
 	assert.deepEqual(await f.service.resume().completion, { status: 'completed', applied: true });
-	assert.equal(f.cpu.getFrameDepth(), depth); assert.equal(f.cpu.activeThread.frameAtDepth(depth - 1), parked);
+	assert.equal(f.cpu.getFrameDepth(), depth); assert.equal(f.cpu.activeThread.currentFrame!.stackBase, parkedBase);
 	assert.equal(f.cpu.isHaltedUntilIrq(), true);
 	assert.equal(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('retained')), valueInteger(9876), 'Hot Resume must not repeat startup or replace live globals');
 	const caller = f.cpu.readFramePc(depth - 1); // Installation may relocate the parked instruction.
@@ -563,6 +563,7 @@ test('relocation rejection preserves installed media and the real retained frame
 	const f = await fixture(t, 'local function parked() while true do halt_until_irq end end\nparked()');
 	const media = f.sources.currentBlua32Media;
 	const frame = f.cpu.activeThread.currentFrame!;
+	const retained = [f.cpu.getFrameDepth(), frame.stackBase, frame.pc, frame.functionAddress];
 	f.model.pushEditOperations([{ offset: 0, deleteLength: f.model.buffer.length, text: 'module<entry>\nwhile true do halt_until_irq end' }]);
 	const operation = f.service.resume();
 	assert.equal((await operation.admission).status, 'not-admitted');
@@ -573,7 +574,7 @@ test('relocation rejection preserves installed media and the real retained frame
 	assert.equal(result.applied, false);
 	assert.equal(f.tasks.ready, true);
 	assert.equal(f.sources.currentBlua32Media, media);
-	assert.equal(f.cpu.activeThread.currentFrame!, frame);
+	assert.deepEqual([f.cpu.getFrameDepth(), frame.stackBase, frame.pc, frame.functionAddress], retained);
 });
 
 // Source-refresh operations use a real workspace owner, separate from recovery.

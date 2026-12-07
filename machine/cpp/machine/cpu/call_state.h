@@ -218,10 +218,14 @@ struct CallResultPlacement {
 	constexpr bool open() const { return word == 0u; }
 };
 
+// A host view of one activation: its register window and the translation
+// state of its function. A thread owns two (thread.h): the running frame,
+// the counterpart of the interpreter registers BASE, KBASE and PC in LuaJIT's
+// vm_arm.dasc, and the frame a return hands over to. No view exists per
+// suspended frame: BC_RET re-creates the caller's state from its frame slot
+// (LFUNC->field_pc, vm_arm.dasc ->BC_RET_Z), and so does CPU::publishCaller.
 struct CallFrame {
 	Thread* thread = nullptr;
-	CallFrame* previous = nullptr;
-	CallFrame* next = nullptr;
 	Memory* controlMemory = nullptr;
 	// The window's first slot in the thread's stack. Host state of this view:
 	// the thread record publishes only the running frame's (ThreadField::Base).
@@ -289,26 +293,20 @@ struct CallFrame {
 	// framesize, lj_obj.h). The running frame ends at ThreadField::StackTop.
 	// A frame resumed by a return gets its function's registers again
 	// (CPU::publishCaller); until then a suspended frame's view is the host's
-	// own and no reader of the stack depends on it (registerCount below).
+	// own and no reader of the stack depends on it.
 	void growRegisterWindow(i32 capacity);
-	// The registers the stack alone gives this frame (Thread::bindFrameViews,
-	// debuggers): the running frame ends at StackTop, a suspended one below
-	// the activation above it.
-	inline i32 registerCount() const;
 	Blua32ExecutionImage* executionImage = nullptr;
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	PreparedCode* code = nullptr;
 	bool hotCallEntry = false; // An activation event, not a branch to word zero.
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// The native grant owns this activation until return or publication
-	// before an observer. Its call site stays live until publication.
+	// Set only in a view of the native grant's pending activations
+	// (NativeCpuRunState::pendingFrames): entered in the grant, not yet
+	// published. Its call site stays live until return or publication.
 	const NativeBlockExitSite* pendingNativeCall = nullptr;
 	u32 pendingNativeClosure;
 	// 0, or a variadic window's distance to its real frame slot.
 	u32 pendingNativeVarargDistance;
-	// Host translation binding for the suspended caller. Not guest/saved state.
-	void* const* nativeContinuationCell = nullptr;
-	u32 nativeContinuationPc = 0;
 #endif
 	ValueSpan registers;
 };

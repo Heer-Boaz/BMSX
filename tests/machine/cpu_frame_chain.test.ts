@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { publishedValue } from '../helpers/cpu_execution';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -7,7 +8,7 @@ import { valueTag, ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, va
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
-import { FRAME_DETACHED_SLOTS, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, ProtectedCallKind, ProtectedField, type CallFrame } from '../../machine/ts/machine/cpu/call_state';
+import { FRAME_DETACHED_SLOTS, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, ProtectedCallKind, ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
@@ -159,29 +160,6 @@ test('a stack grows when only its increment fits and rewinds to the old tag plan
 	assert.equal(Buffer.compare(memory.captureSaveState().ram, expected), 0);
 });
 
-test('reusing a frame view does not publish it before activation', () => {
-	const { cpu } = createTestSystemCpu(callImage(8, 1));
-	const thread = cpu.rootThread, frames: CallFrame[] = [];
-	thread.leaveFrame();
-	for (let index = 0; index < 8; ++index) {
-		const frame = thread.acquireFrame();
-		frame.bindWindow(0, 0);
-		assert.equal(thread.frameDepth, index, 'preparation does not activate a frame');
-		thread.enterFrame(frame); frames.push(frame);
-		assert.equal(frame.previous, index === 0 ? null : frames[index - 1]);
-	}
-	while (thread.frameDepth > 1) thread.leaveFrame();
-	const prepared = thread.acquireFrame();
-	assert.equal(prepared, frames[1]);
-	assert.equal(thread.frameIndex(prepared), -1, 'retained but inactive frames are not diagnostic stack entries');
-	assert.equal(thread.currentFrame, frames[0]);
-	thread.enterFrame(prepared); prepared.enterProtected(3); thread.leaveFrame();
-	assert.equal(thread.currentFrame, frames[0], 'the retired protected slot is not active');
-	thread.leaveFrame();
-	assert.equal(thread.frameDepth, 0); assert.equal(thread.currentFrame, null);
-	assert.equal(thread.acquireFrame(), frames[0], 'an empty thread keeps its first prepared node');
-});
-
 for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`open RET uses the physical value frontier (${backend})`, () => {
 		const text = new Uint8Array(INSTRUCTION_BYTES);
@@ -224,9 +202,9 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.getFrameDepth(), 3);
 		assert.equal(cpu.rootThread.protectedDepth, 1);
 		assert.equal(cpu.rootThread.currentFrame!.protectedContinuationIndex, -1);
-		assert.equal(cpu.rootThread.currentFrame!.previous!.protectedContinuationIndex, 0);
+		assert.notEqual(cpu.readThreadFrameFlags(cpu.rootThread.address, 1) & FRAME_PROTECTED, 0);
 		const snapshot = cpu.captureRuntimeState();
-		assert.equal(cpu.rootThread.currentFrame!.previous!.protectedContinuationIndex, 0);
+		assert.notEqual(cpu.readThreadFrameFlags(cpu.rootThread.address, 1) & FRAME_PROTECTED, 0);
 		const ram = cpu.memory.captureSaveState();
 		cpu.rootThread.resizeStack(1024);
 		assert.notEqual(cpu.heapAllocator.allocate(8192, true), 0); // Block in-place expansion.
@@ -234,13 +212,13 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.rootThread.resizeStack(2048);
 		assert.notEqual(cpu.rootThread.stackOffset(), oldStack);
 		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Flags), 0);
-		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Caller), cpu.rootThread.firstFrame!.stackBase, 'the record names its issuer by base');
+		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Caller), frameOnStack(cpu, cpu.rootThread, 0).stackBase, 'the record names its issuer by base');
 		assert.equal(cpu.rootThread.protectedWord(0, ProtectedField.Wanted), 3);
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
 		assert.equal(cpu.rootThread.currentFrame!.protectedContinuationIndex, -1);
-		assert.equal(cpu.rootThread.currentFrame!.previous!.protectedContinuationIndex, 0);
+		assert.notEqual(cpu.readThreadFrameFlags(cpu.rootThread.address, 1) & FRAME_PROTECTED, 0);
 		assert.equal(cpu.runUntilDepth(2, 100), RunResult.Halted);
 		assert.equal(cpu.rootThread.protectedDepth, 1, 'ordinary child return must not finish protection');
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
@@ -252,11 +230,10 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.memory.restoreSaveState(ram);
 		cpu.restoreRuntimeState(snapshot);
 		const protectedControl = cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.ProtectedBlock);
-		const target = cpu.rootThread.currentFrame!.previous!;
 		cpu.memory.writeRamRecordWord(protectedControl + ProtectedField.Wanted, 4);
 		// Wanted 4 selects three results: the third slot is nil padding that
 		// the original Wanted 3 would not have written.
-		cpu.rootThread.currentFrame!.previous!.registers.setInteger(2, 99);
+		frameOnStack(cpu, cpu.rootThread, 1).registers.setInteger(2, 99);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		const caller = cpu.rootThread.currentFrame!;
 		assert.equal(caller.registers.getTag(2), ValueTag.Nil, 'return placement consumes the RAM record, not a cached host continuation');
@@ -284,29 +261,31 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 	test(`return growth keeps the callee rooted until results have moved (${backend})`, () => {
 		const { cpu } = createTestSystemCpu(callImage(8, 62), backend), thread = cpu.rootThread;
 		while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
-		const caller = thread.firstFrame!, callee = thread.currentFrame!;
+		const callee = thread.currentFrame!;
 		const result = cpu.stringPool.intern('returning-frame-only'); callee.registers.set(0, valueString(result)); callee.top = 1;
 		const trackedBytes = cpu.luaHeap.usedBytes();
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		assert.equal(cpu.stringPool.find('returning-frame-only'), result);
+		const caller = thread.currentFrame!;
 		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.registers.capacity(), 64);
 		for (let index = 1; index < 62; ++index) assert.equal(caller.registers.getTag(index), ValueTag.Nil);
-		assert.equal(thread.currentFrame, caller); assert.equal(caller.next, callee);
+		assert.equal(thread.frameDepth, 1);
 	});
 
 	for (const callerStack of [8, 200]) test(`a suspended caller keeps room for its function's registers (${backend}, registers=${callerStack})`, () => {
 		const { cpu } = createTestSystemCpu(callImage(8, 1, 0, callerStack), backend), thread = cpu.rootThread;
 		while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
-		const caller = thread.firstFrame!;
+		const callerBase = frameOnStack(cpu, thread, 0).stackBase;
 		thread.resizeStack(512);
 		// The callee runs low in the stack: only the caller's function needs more.
 		assert.ok(thread.stackTop * 3 < 512);
 		cpu.collectTrackedHeapBytes();
 		assert.equal(thread.stackRegisters.capacity(), callerStack === 200 ? 512 : 256);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
-		assert.equal(thread.currentFrame, caller);
-		assert.equal(thread.stackTop, caller.stackBase + callerStack, 'the caller resumes with its function\'s registers');
+		const caller = thread.currentFrame!;
+		assert.equal(caller.stackBase, callerBase);
+		assert.equal(thread.stackTop, callerBase + callerStack, 'the caller resumes with its function\'s registers');
 		assert.equal(caller.registers.capacity(), callerStack);
 	});
 
@@ -317,7 +296,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		if (completion) {
 			assert.throws(() => cpu.beginCompletionCall(caller.registers.getClosure(0)), error => error === LUA_OUT_OF_MEMORY_SIGNAL);
 			assert.equal(thread.frameDepth, 1); assert.equal(thread.stackTop, top);
-			assert.equal(caller.next!.executionImage, null);
 		} else {
 			cpu.runUntilDepth(0, 2);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
@@ -329,7 +307,8 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			assert.equal(handler.entryMultres, thread.multres, 'the interrupted MULTRES lies below the frame slot');
 			assert.equal(thread.stackRegisters.getTag(handler.stackBase - 1 - FRAME_SLOT_ENTRY_MULTRES), ValueTag.Integer, 'a control slot is a Value');
 		}
-		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.registerCount, 8);
+		const first = frameOnStack(cpu, thread, 0);
+		assert.equal(first.stackBase, base); assert.equal(first.registers.capacity(), 8);
 	});
 }
 
@@ -372,10 +351,10 @@ test(`a live frame slot links to its caller and is the plain function again afte
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
 	const { cpu } = createTestSystemCpu(image, backend), thread = cpu.rootThread;
 	while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
-	const caller = thread.firstFrame!, callee = thread.currentFrame!;
+	const caller = frameOnStack(cpu, thread, 0), callee = thread.currentFrame!;
 	assert.equal(callee.stackBase, caller.stackBase + 3, 'the frame slot is the callee register');
 	assert.equal(callee.callerResumeIndex, 2, 'the link is the word after the CALL');
-	assert.equal(caller.isDetached, true, "no CALL word entered the thread's first frame");
+	assert.equal(thread.stackRegisters.getTag(caller.stackBase - 1) & FRAME_TYPE_MASK, FRAME_TYPE_DETACHED, "no CALL word entered the thread's first frame");
 	assert.equal(callee.isDetached, false); assert.equal(callee.controlFlags, 0);
 	assert.equal((thread.stackRegisters.getTag(callee.stackBase - 1) & FRAME_LINK_SLOT_MASK) >>> FRAME_LINK_SLOT_SHIFT, 2, 'the link names the callee register');
 	const during = cpu.readFrameRegister(0, 2);
@@ -399,7 +378,7 @@ test(`a variadic frame links below its arguments and carries its distance below 
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] });
 	const { cpu } = createTestSystemCpu(image, backend), thread = cpu.rootThread;
 	while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
-	const caller = thread.firstFrame!, callee = thread.currentFrame!;
+	const caller = frameOnStack(cpu, thread, 0), callee = thread.currentFrame!;
 	assert.equal(callee.stackBase, caller.stackBase + 4, 'two supplied arguments, the slot below the window, then the window');
 	assert.equal(callee.varargDistance, 3, 'the slot below the window points down to the callee register');
 	assert.equal(callee.callerResumeIndex, 4, 'the link on the callee register is the word after the CALL');

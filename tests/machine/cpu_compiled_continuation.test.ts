@@ -22,7 +22,7 @@ for (const operation of [Bc.NEWT, Bc.GETI]) test(`same-frame helpers continue th
 	writeAJ(code, 2, Bc.JMP, 0, -3);
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, code, 3, { maxStack: 4 });
-		if (operation === Bc.GETI) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable());
+		if (operation === Bc.GETI) cpu.rootThread.currentFrame!.registers.setTable(0, cpu.createTable());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, sourcePc);
 	}
 	const loopCycles = BC_CYCLES[operation]
@@ -33,7 +33,7 @@ for (const operation of [Bc.NEWT, Bc.GETI]) test(`same-frame helpers continue th
 		assert.equal(cpu.readFramePc(0), sourcePc);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(7));
 	}
-	const frame = generated.cpu.rootThread.frameAtDepth(0);
+	const frame = generated.cpu.rootThread.currentFrame!;
 	const owner = frame.executionImage;
 	assert.ok(compiledEntryAt(frame, sourcePc));
 	for (const grant of [8 * loopCycles, 1, 2, 3, 4, 5, 6, 7]) {

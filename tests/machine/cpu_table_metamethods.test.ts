@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -69,7 +70,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				if (nilStore) assert.equal(callback.registers.getTag(2), ValueTag.Nil);
 				else assert.equal(callback.registers.get(2), valueInteger(91));
 			}
-			assert.equal(frame.registers.getInteger(8), 57);
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(8), 57);
 			const pending = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
 				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
@@ -177,7 +178,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NON_TABLE);
 		assert.equal(cpu.readEpcWord(), pc);
-		assert.equal(frame.registers.getInteger(3), 17);
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(3), 17);
 	});
 
 	test(`absent __newindex forwarding reaches raw storage or rejects a non-table receiver (${backend})`, () => {

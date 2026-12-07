@@ -37,7 +37,7 @@ struct CpuMachine {
   cpu.runUntilDepth(0, 10000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
   if (!scalar) {
-   test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->code, rom.textAddress);
+   test::waitForNativeEntry(cpu, *cpu.activeThread()->currentFrame->code, rom.textAddress);
   }
 #endif
  }
@@ -57,7 +57,7 @@ void writeRoutes(bool scalar) {
   image.functions = {{.firstWord=0, .wordCount=2, .maxStack=5}};
   CpuMachine machine(image, scalar);
   auto& cpu = machine.cpu;
-  auto* frame = cpu.activeThread()->frameAtDepth(0);
+  auto* frame = cpu.activeThread()->currentFrame;
   auto r = frame->registers;
   const bool integer = op == OpCode::SETI;
   const Value key = integer ? valueInteger(1) : valueString(cpu.stringPool().intern("field"));
@@ -166,7 +166,7 @@ void rebuildWork(bool scalar) {
   image.exceptionFunctionIndex = 1;
   CpuMachine machine(image, scalar);
   auto& cpu = machine.cpu;
-  auto* frame = cpu.activeThread()->frameAtDepth(0);
+  auto* frame = cpu.activeThread()->currentFrame;
   auto r = frame->registers;
   r.set(0, valueTable(cpu.createTable(0, 1).address())); r.set(1, valueString(cpu.stringPool().intern("warm"))); r.set(2, valueInteger(73));
   machine.warm(scalar);
@@ -233,7 +233,7 @@ void hostGrantScratch(bool scalar) {
  CpuMachine machine(image, scalar);
  auto& cpu = machine.cpu;
  DeviceScheduler scheduler(cpu); scheduler.setNowCycles(73);
- auto* frame = cpu.activeThread()->frameAtDepth(0);
+ auto* frame = cpu.activeThread()->currentFrame;
  auto table = cpu.createTable();
  const Value key = valueString(cpu.stringPool().intern("field"));
  frame->registers.set(0, valueTable(table.address())); frame->registers.set(1, key); frame->registers.set(2, valueInteger(91)); frame->setTop(static_cast<bmsx::i32>(3));
@@ -272,7 +272,7 @@ int main() {
    if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
    cpu.installBootPrimitives();
    const Value next = cpu.getSystemGlobalByKey(cpu.stringPool().intern("__bmsx_next"));
-   auto* frame = cpu.activeThread()->frameAtDepth(0);
+   auto* frame = cpu.activeThread()->currentFrame;
    const int grant = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 1;
    const auto runNext = [&](TableRecord table, Value after, int count) {
     cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
@@ -334,14 +334,14 @@ int main() {
    cpu.runUntilDepth(0, 20000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
    if (!scalar) {
-    test::waitForNativeEntry(cpu, *cpu.activeThread()->frameAtDepth(0)->code, rom.textAddress);
+    test::waitForNativeEntry(cpu, *cpu.activeThread()->currentFrame->code, rom.textAddress);
    }
 #endif
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
    const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
    if (cpu.runUntilDepth(0, grant) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0)
     throw std::runtime_error("NEWT must charge its fixed cost independently of the reservation");
-   if (cpu.activeThread()->frameAtDepth(0)->pc() != rom.textAddress + INSTRUCTION_BYTES || !valueIsTable(cpu.readFrameRegister(0, 0)))
+   if (cpu.activeThread()->currentFrame->pc() != rom.textAddress + INSTRUCTION_BYTES || !valueIsTable(cpu.readFrameRegister(0, 0)))
     throw std::runtime_error("an exact grant must stop after creating the table and before the next instruction");
    asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap()).forEachEntry([](Value, Value) { throw std::runtime_error("new table contains a mapping"); });
   }

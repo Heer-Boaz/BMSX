@@ -47,7 +47,7 @@ test('published CPU observations distinguish a ready pending MMIO effect and req
 		const port = IO_BASE + 0x5000 + index * 4, endpoint = endpoints[index];
 		memory.mapIoWrite(port, endpoint, (state, address, value) => { state.writes.push({ address, value }); }, IoWriteStorage.Device);
 		memory.mapIoWriteReady(port, (state: typeof endpoint) => state.ready);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 73); frame.registers.setInteger(1, port); frame.top = 2;
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Halted);
 		assert.equal(cpu.isMemoryWriteBlocked(), true);

@@ -3,6 +3,7 @@ export { ThreadStatus, THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, THREAD_INITIA
 import { THREAD_STACK_SLOT_BYTES } from './thread_record';
 import { CallFrame, FRAME_LINK_SHIFT, FRAME_SLOT_TAG_MASK, frameVarargDistance, PROTECTED_CALL_BYTES, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, PROTECTED_CALL_PARENT, PROTECTED_NO_CALLER, PROTECTED_VALUE_TAG_SHIFT, ProtectedField, ProtectedCallKind } from './call_state';
 import type { GcHeap } from './gc_heap';
+import type { Blua32ExecutionImage } from './execution_image';
 import { valueFromTag, valueNil, valuePayload, valueTag, type Value } from './value';
 import { writeLE32 } from '../../common/endian';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
@@ -11,7 +12,7 @@ import * as Upvalue from './upvalue';
 
 /** Reusable CPU execution bank bound to one raw Thread record; never a guest identity. */
 export class Thread {
-	public firstFrame: CallFrame | null = null;
+	/** Null without a frame, else the running view. */
 	public currentFrame: CallFrame | null = null;
 	public get frameDepth(): number { return this.read(ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
 	public readonly stackRegisters = new ValueSlots(0);
@@ -22,31 +23,27 @@ export class Thread {
 	public get pc(): number { return this.read(ThreadField.Pc); }
 	public set pc(word: number) { this.write(ThreadField.Pc, word); }
 	public set stackTop(top: number) { this.write(ThreadField.StackTop, top); }
-	// Only the attached prefix is visible to the CPU and its observers.
-	private lastBoundFrame: CallFrame | null = null;
-	private parkedFrameViews: CallFrame | null = null;
+	// The running frame's view, and the view a return hands over to (C++ Thread::m_running,
+	// m_handover). A call rebinds the running view in place.
+	private readonly running: CallFrame;
+	private readonly handover: CallFrame;
+	private handoverBound = false;
 	private boundProtectedOffset = 0;
 	private recordWordOffset = 0;
 	private readonly cursor: FrameCursor;
 	public address = 0;
 	public constructor(private readonly heap: GcHeap) {
 		this.cursor = new FrameCursor(heap.memory);
+		this.running = new CallFrame(this, heap);
+		this.handover = new CallFrame(this, heap);
 	}
 	public bindAddress(address: number): void {
-		if (this.lastBoundFrame !== null) {
-			this.lastBoundFrame.next = this.parkedFrameViews;
-			this.parkedFrameViews = this.firstFrame;
-			this.firstFrame = this.lastBoundFrame = null;
-		}
-		this.currentFrame = null;
+		this.detachFrameViews();
 		this.stackRegisters.unbind();
 		this.boundProtectedOffset = 0;
 		this.address = address;
 		this.recordWordOffset = (address & RAM_RECORD_WORD_MASK) >>> 2;
 	}
-	// Parked host references must not keep retired image catalogs alive.
-	public dropParkedFrameViews(): void { this.parkedFrameViews = null; }
-
 	private read(field: ThreadField): number { return this.heap.memory.ramWords[this.recordWordOffset + (field >>> 2)]; }
 	private write(field: ThreadField, word: number): void { this.heap.memory.writeRamRecordWord(this.address + field, word); }
 
@@ -85,10 +82,9 @@ export class Thread {
 	}
 	public protectedCaller(index: number): CallFrame | null {
 		const caller = this.protectedWord(index, ProtectedField.Caller);
-		// A base above the running frame's has no activation any more.
-		for (let frame = this.currentFrame; frame !== null; frame = frame.previous) {
-			if (frame.stackBase <= caller) return frame.stackBase === caller ? frame : null;
-		}
+		// The issuer runs, or a return is handing over to it.
+		if (this.currentFrame !== null && this.running.stackBase === caller) return this.running;
+		if (this.handoverBound && this.handover.stackBase === caller) return this.handover;
 		return null;
 	}
 	public closingIndex(level: number): number {
@@ -132,8 +128,9 @@ export class Thread {
 	}
 
 	private rebindFrames(): void {
-		for (let frame = this.currentFrame; frame !== null; frame = frame.previous)
-			frame.registers.rebind(this.stackRegisters, frame.stackBase, frame.registers.capacity());
+		if (this.currentFrame !== null) this.running.registers.rebind(this.stackRegisters, this.running.stackBase, this.running.registers.capacity());
+		// A return in progress: its caller's view moves with the stack as well.
+		if (this.handoverBound) this.handover.registers.rebind(this.stackRegisters, this.handover.stackBase, this.handover.registers.capacity());
 	}
 
 	public resizeStack(capacity: number, root = valueNil()): void {
@@ -145,27 +142,37 @@ export class Thread {
 		this.rebindFrames();
 	}
 
-	/** Prepare the first inactive node; stack growth can collect before entry. */
-	public acquireFrame(): CallFrame {
-		return this.frameNode(this.currentFrame);
+	/** The view of the activation being entered: a call rebinds the running view in place. */
+	public acquireFrame(): CallFrame { return this.running; }
+
+	/** The frame a return hands over to: the caller's window, read from the leaving frame's link
+	 * (CPU.publishCaller). Its code is bound when needed. */
+	public bindHandover(base: number, extent: number, image: Blua32ExecutionImage): CallFrame {
+		const view = this.handover;
+		view.stackBase = base;
+		view.registers.rebind(this.stackRegisters, base, extent);
+		view.executionImage = image;
+		view.code = null;
+		this.handoverBound = true;
+		return view;
 	}
 
-	private frameNode(previous: CallFrame | null): CallFrame {
-		const attached = previous === null ? this.firstFrame : previous.next;
-		if (attached !== null) return attached;
-		let frame = this.parkedFrameViews;
-		if (frame !== null) {
-			this.parkedFrameViews = frame.next;
-			frame.next = null;
-			frame.previous = previous;
-			frame.registers.unbind();
-			frame.executionImage = null!;
-			frame.code = null;
-		} else frame = new CallFrame(this, previous, this.heap);
-		if (previous === null) this.firstFrame = frame;
-		else previous.next = frame;
-		this.lastBoundFrame = frame;
-		return frame;
+	private installHandover(): void {
+		const running = this.running, view = this.handover;
+		running.stackBase = view.stackBase;
+		running.registers.rebind(this.stackRegisters, view.stackBase, view.registers.capacity());
+		running.executionImage = view.executionImage;
+		running.code = view.code;
+		running.hotCallEntry = false;
+		Thread.releaseFrameView(view);
+		this.handoverBound = false;
+	}
+
+	// Inactive views must not keep retired image catalogs alive.
+	private static releaseFrameView(frame: CallFrame): void {
+		frame.registers.unbind();
+		frame.executionImage = null!;
+		frame.code = null;
 	}
 
 	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */
@@ -184,34 +191,23 @@ export class Thread {
 
 	public detachFrameViews(): void {
 		this.currentFrame = null;
-		for (let frame = this.firstFrame; frame !== null; frame = frame.next) {
-			frame.registers.unbind();
-			frame.executionImage = null!;
-			frame.code = null;
-		}
+		Thread.releaseFrameView(this.running);
+		Thread.releaseFrameView(this.handover);
+		this.handoverBound = false;
 	}
 
+	/** No frame stores its base or extent: the record gives the running view its own
+	 * (ThreadField.Base, StackTop). Frames below it have no view (C++ Thread::bindFrameViews). */
 	public bindFrameViews(): void {
 		this.detachFrameViews();
 		const depth = this.frameDepth;
-		for (let index = 0; index < depth; ++index) {
-			const frame = this.frameNode(this.currentFrame);
-			frame.code = null;
-			frame.hotCallEntry = false;
-			this.currentFrame = frame;
-		}
 		this.bindStack();
-		// No frame stores its base or extent: the stack gives each view its own, from the running
-		// frame down (C++ Thread::bindFrameViews).
 		if (depth === 0) return;
-		const cursor = this.cursor.toRunning(this.address);
-		for (let frame = this.currentFrame!; ;) {
-			frame.stackBase = cursor.base;
-			frame.registers.rebind(this.stackRegisters, cursor.base, cursor.end - cursor.base);
-			frame = frame.previous!;
-			if (frame === null) break;
-			cursor.toCaller();
-		}
+		const cursor = this.cursor.toRunning(this.address), running = this.running;
+		running.stackBase = cursor.base;
+		running.registers.rebind(this.stackRegisters, cursor.base, cursor.end - cursor.base);
+		running.hotCallEntry = false;
+		this.currentFrame = running;
 	}
 
 	public hasScopeExitWork(): boolean { return (this.read(ThreadField.OpenHead) | this.protectedDepth) !== 0; }
@@ -253,45 +249,60 @@ export class Thread {
 		}
 	}
 
+	/** Clear the link bits of a discarded frame's slots: they become plain closures again. A
+	 * result already placed on one has no link bits. */
+	private unlinkFrameSlot(slot: number): void {
+		const slots = this.stackRegisters, linked = slots.getTag(slot);
+		if (linked >>> FRAME_LINK_SHIFT === 0) return;
+		slots.setEncoded(slot, linked & FRAME_SLOT_TAG_MASK, slots.getPayload(slot));
+		// A variadic window: the real slot below its arguments as well.
+		const distance = frameVarargDistance(linked);
+		if (distance !== 0) {
+			const real = slots.getTag(slot - distance);
+			if (real >>> FRAME_LINK_SHIFT !== 0) slots.setEncoded(slot - distance, real & FRAME_SLOT_TAG_MASK, slots.getPayload(slot - distance));
+		}
+	}
+
+	/** The hand-over view (the survivor) becomes the running one, or none when no frame is left. */
+	private retire(depth: number): void {
+		if (depth === 0) {
+			this.currentFrame = null;
+			this.stackTop = 0;
+			this.publishFrame(0, 0);
+			Thread.releaseFrameView(this.running);
+			return;
+		}
+		// The caller's view was derived, and its registers set, before the results were placed
+		// (CPU.publishCaller).
+		this.installHandover();
+		this.stackTop = this.running.stackBase + this.running.registers.capacity();
+		this.publishFrame(depth, this.running.stackBase);
+	}
+
 	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close
 	 * upvalues; RET consumes its results before this. */
 	public leaveFrame(): void {
-		const frame = this.currentFrame!;
-		// The frame slot becomes the plain closure again. A result already placed on it has no link bits.
-		const slot = frame.stackBase - 1, linked = this.stackRegisters.getTag(slot);
-		if (linked >>> FRAME_LINK_SHIFT !== 0) {
-			this.stackRegisters.setEncoded(slot, linked & FRAME_SLOT_TAG_MASK, this.stackRegisters.getPayload(slot));
-			// A variadic window: the real slot below its arguments as well.
-			const distance = frameVarargDistance(linked);
-			if (distance !== 0) {
-				const real = this.stackRegisters.getTag(slot - distance);
-				if (real >>> FRAME_LINK_SHIFT !== 0) this.stackRegisters.setEncoded(slot - distance, real & FRAME_SLOT_TAG_MASK, this.stackRegisters.getPayload(slot - distance));
-			}
+		this.unlinkFrameSlot(this.running.stackBase - 1);
+		this.retire(this.frameDepth - 1);
+	}
+
+	/** Discard `count` frames whose results nobody takes (C++ Thread::discardFrames). */
+	public discardFrames(count: number): void {
+		const frame = this.cursor.toRunning(this.address);
+		for (let left = count; ;) {
+			this.unlinkFrameSlot(frame.base - 1);
+			if (--left === 0) break;
+			frame.toCaller();
 		}
-		this.currentFrame = frame.previous;
-		// The caller's registers were set before the results were placed (CPU.publishCaller).
-		const caller = this.currentFrame;
-		this.stackTop = caller === null ? 0 : caller.stackBase + caller.registers.capacity();
-		this.publishFrame(this.frameDepth - 1, caller === null ? 0 : caller.stackBase);
-		frame.executionImage = null!;
-		frame.code = null;
-		frame.registers.unbind();
+		this.retire(this.frameDepth - count);
 	}
 
-	/** Cold diagnostic/snapshot conversion; execution uses current/previous. */
-	public frameAtDepth(index: number): CallFrame {
-		let frame = this.firstFrame!;
-		while (index-- > 0) frame = frame.next!;
-		return frame;
+	/** Replace the function of the frame with this base: the closure in its frame slot, and in the
+	 * real slot below a variadic window's arguments (C++ Thread::setFrameClosure). */
+	public setFrameClosure(base: number, closure: number): void {
+		const slots = this.stackRegisters, below = base - 1, distance = frameVarargDistance(slots.getTag(below));
+		slots.setEncoded(below, slots.getTag(below), closure);
+		if (distance !== 0) slots.setEncoded(below - distance, slots.getTag(below - distance), closure);
 	}
-
-	public frameIndex(target: CallFrame): number {
-		let frame = this.firstFrame;
-		for (let index = 0; index < this.frameDepth; ++index, frame = frame!.next)
-			if (frame === target) return index;
-		return -1;
-	}
-
-	/** Keep the first spare (possibly prepared), then free alternate spares. */
 
 }

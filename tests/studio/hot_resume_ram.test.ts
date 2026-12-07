@@ -108,9 +108,9 @@ return run(17)
 	const address = cpu.captureClosureBinding(asClosure(handler)).functionAddress;
 	cpu.setGlobalByKey(key, valueNil());
 	// Remove ordinary stack copies so only the active xpcall can retain it.
-	for (let frame = cpu.activeThread.firstFrame; frame !== null; frame = frame.next)
-		for (let slot = 0; slot < frame.top; ++slot)
-			if (frame.registers.get(slot) === handler) frame.registers.setNil(slot);
+	const stack = cpu.activeThread.stackRegisters;
+	for (let slot = 0; slot < cpu.activeThread.stackTop; ++slot)
+		if (stack.get(slot) === handler) stack.setNil(slot);
 	cpu.collectTrackedHeapBytes();
 	const edit = identityHotResumeRevision(image.image);
 	buildHotResumeRelocation(cpu, [edit, null, null], cpu.getFrameDepth());

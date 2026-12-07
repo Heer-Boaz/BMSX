@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -104,8 +105,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 			cpu.runUntilDepth(0, 5); assert.equal(cpu.instructionBudgetRemaining, -2);
 			assert.equal(cpu.readCauseWord() & 0x7c, CPU_CAUSE_CODE_TRAP);
-			assert.equal(publishedValue(frame.registers.get(6)), valueBool(true), 'invalid LEN retains the aliased destination');
-			assert.equal(publishedValue(frame.registers.get(8)), valueNil());
+			assert.equal(publishedValue(frameOnStack(cpu, cpu.activeThread, 0).registers.get(6)), valueBool(true), 'invalid LEN retains the aliased destination');
+			assert.equal(publishedValue(frameOnStack(cpu, cpu.activeThread, 0).registers.get(8)), valueNil());
 		}
 	});
 }

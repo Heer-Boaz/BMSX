@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
@@ -61,7 +62,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const calleePc = image.image.functions[1].codeAddress;
 		cpu.setExecutionHook((_domain, pc) => pc === calleePc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
-		const parent = cpu.rootThread.firstFrame!, child = cpu.rootThread.currentFrame!;
+		const parent = frameOnStack(cpu, cpu.rootThread, 0), child = cpu.rootThread.currentFrame!;
 		assert.equal(child.stackBase, parent.stackBase + 5);
 		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.registers.capacity());
 		assert.equal(cpu.rootThread.stackRegisters.capacity(), 128, 'callee shares the existing allocation, not an appended maxStack window');

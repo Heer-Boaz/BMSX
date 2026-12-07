@@ -22,7 +22,7 @@ test('operand kinds are part of the opcode and every eight-bit field reaches its
 				constants: Array.from({ length: limit }, (_, i) => numberConstantFromHost(i + 0.25)),
 			}, RAM_CODE_FIXTURE_BYTES));
 			if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			for (let i = 0; i < limit; i++) registers.setFloat(i, -(i + 0.75));
 			const register = (index: number) => -(index + 0.75), constant = (index: number) => index + 0.25;
 			const left = bc === Bc.ADDKV ? constant(b) : register(b);
@@ -44,7 +44,7 @@ test('displaced load uses its eight-bit register fields and a word-scaled displa
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const address = DYNAMIC_RAM_BASE + 0x1000;
 		memory.writeMappedU32LE(address, 0x12345678);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(255, address - (255 << 2));
+		cpu.rootThread.currentFrame!.registers.setInteger(255, address - (255 << 2));
 		assert.equal(cpu.runUntilDepth(0, BC_CYCLES[Bc.LDU32]), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFrameRegister(0, 255), valueInteger(0x12345678));
@@ -60,7 +60,7 @@ test('counted word store takes its full count from C and its per-word surcharge'
 			functions: [{ firstWord: 0, wordCount: 2, maxStack: 256 }] }, RAM_CODE_FIXTURE_BYTES));
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const address = DYNAMIC_RAM_BASE + 0x4000;
-		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		const registers = cpu.rootThread.currentFrame!.registers;
 		for (let i = 1; i < 254; i++) registers.setInteger(i, i);
 		registers.setInteger(0, 0x10203040);
 		registers.setInteger(254, 0xa1b2c3d4);

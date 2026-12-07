@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule, compiledEntryAt } from '../helpers/cpu_execution';
@@ -44,7 +45,7 @@ for (const count of [0, 5, 128]) test(`generated word span preserves conversions
 	const charge = 2 * BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM_WORDS]
 		+ count + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.HALT];
 	for (const { cpu } of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setInteger(0, target); r.setInteger(12, 73);
 		for (let i = 0; i < count; ++i) if (i !== 4) r.setInteger(8 + i, i + 100);
 		for (let visit = 0; visit < 24; ++visit) {
@@ -53,14 +54,14 @@ for (const count of [0, 5, 128]) test(`generated word span preserves conversions
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 		}
 	}
-	const frame = js.cpu.rootThread.frameAtDepth(0), page = frame.code!, block = page.compiledBlocks!.entries[0]!;
+	const frame = js.cpu.rootThread.currentFrame!, page = frame.code!, block = page.compiledBlocks!.entries[0]!;
 	assert.equal(block.sourceWords, 6, 'inline RAM and its consuming arithmetic share the bounded source group');
 	assert.ok(block.region.exits.some(exit => exit.exit === CompiledBlockExit.WriteWords && exit.currentPc === pc + 3 * INSTRUCTION_BYTES));
 	for (const [value, expectedWord] of [[valueFloat(-0), 0], [valueFloat(-1.75), 0xffffffff], [valueFloat(2 ** 32 + 512), 512], [valueFloat(3.4028234663852886e38), 0], [valueInteger(-1), 0xffffffff]] as const) {
 		for (const grant of [1, 3, 4, 5, charge - 1, charge, 4 * charge]) {
 			for (const { cpu, memory } of [js, ref]) {
 				cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				const active = cpu.rootThread.frameAtDepth(0); active.registers.set(12, value); active.top = 0;
+				const active = cpu.rootThread.currentFrame!; active.registers.set(12, value); active.top = 0;
 				const run = runFixtureSchedule(cpu, [grant, charge]);
 				assert.equal(run.result, RunResult.Halted); assert.equal(run.consumed, charge);
 				assert.equal(active.registers.getInteger(7), 2, 'clean cached operands survive the bulk write');
@@ -77,7 +78,7 @@ test('an invalid word after a valid prefix faults at STWORDS, without undoing th
 	for (const invalid of [valueFloatBits(0xffc01234), valueFloat(Infinity), valueNil(), valueBool(true)]) {
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		for (const { cpu, memory } of [js, ref]) {
-			const r = cpu.rootThread.frameAtDepth(0).registers;
+			const r = cpu.rootThread.currentFrame!.registers;
 			r.setInteger(0, DYNAMIC_RAM_BASE); r.setInteger(6, 1); r.set(8, valueFloat(-1.75)); r.setInteger(9, 92); r.setInteger(10, 93);
 			for (let i = 0; i < 12; ++i) {
 				cpu.clearHaltUntilIrq();
@@ -105,7 +106,7 @@ for (const unaligned of [false, true]) test(`a zero-count store checks only alig
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu } of [js, ref]) for (let visit = 0; visit < 24; ++visit) {
 		cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, DYNAMIC_RAM_BASE);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, DYNAMIC_RAM_BASE);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 	}
 	for (const address of unaligned ? [IO_BASE + 0x5001] : [0, 0xfffffffc, IO_BASE + 0x5000]) {
@@ -114,7 +115,7 @@ for (const unaligned of [false, true]) test(`a zero-count store checks only alig
 			memory.mapIoWrite(IO_BASE + 0x5000, probes, () => assert.fail('empty stores do not write'));
 			memory.mapIoWriteReady(IO_BASE + 0x5000, () => { probes.push(1); return false; });
 			cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, address);
+			cpu.rootThread.currentFrame!.registers.setInteger(0, address);
 		}
 		assert.equal(runFixedOffer(js.cpu, ref.cpu, 100), RunResult.Halted);
 		assertParity(js.cpu, ref.cpu); assert.equal(probes.length, 0); assert.equal(js.memory.readBusFaultSequence(), 0);
@@ -128,7 +129,7 @@ test('counted preflight blocks on a later IO word before an earlier bus fault or
 	const image = wordProgram(3), pc = image.image.functions[0].codeAddress;
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu } of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, DYNAMIC_RAM_BASE);
+		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, DYNAMIC_RAM_BASE);
 		for (let i = 8; i <= 12; ++i) r.setInteger(i, 0);
 		cpu.runUntilDepth(0, 160);
 	}
@@ -140,7 +141,7 @@ test('counted preflight blocks on a later IO word before an earlier bus fault or
 			memory.mapIoWriteReady(IO_BASE + i * 4, (state: typeof device, address) => { state.probes.push(address); return address === IO_BASE || state.ready; });
 		}
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, IO_BASE - 4);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, IO_BASE - 4);
 		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 		assert.equal(cpu.instructionBudgetRemaining, 11); assert.equal(memory.readBusFaultSequence(), 0);
 		assert.equal(cpu.readFramePc(0), pc + 3 * INSTRUCTION_BYTES); assert.equal(cpu.stalledMemoryWriteAddress(), IO_BASE + 4);
@@ -159,7 +160,7 @@ test('counted stores commit their public RAM prefix before faulting at the live 
 	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const end = js.memory.ramBusEnd(), target = end - 3 * 4;
 	for (const { cpu, memory } of [js, scalar]) {
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, DYNAMIC_RAM_BASE);
 		for (let i = 8; i <= 12; ++i) frame.registers.setInteger(i, 0);
 		cpu.runUntilDepth(0, 180);
@@ -180,7 +181,7 @@ test('counted IO writes preflight once, preserve the completed fault prefix, and
 	const image = wordProgram(5), pc = image.image.functions[0].codeAddress, target = IO_BASE + 0x5000;
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter), devices = [];
 	for (const { cpu } of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, DYNAMIC_RAM_BASE);
+		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, DYNAMIC_RAM_BASE);
 		for (let i = 8; i <= 12; ++i) r.setInteger(i, 0);
 		cpu.runUntilDepth(0, 180);
 	}
@@ -193,11 +194,11 @@ test('counted IO writes preflight once, preserve the completed fault prefix, and
 			});
 			memory.mapIoWriteReady(target + i * 4, (state: typeof device) => { state.trace.push(`r${i}`); return state.ready; });
 		}
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, target); frame.registers.setInteger(12, 42); frame.registers.setInteger(10, 73); frame.registers.setInteger(7, 99);
+		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, target); frame.registers.setInteger(12, 42); frame.registers.setInteger(10, 73); frame.registers.setInteger(7, 99);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); cpu.runUntilDepth(0, 20);
 		assert.deepEqual(device.trace, ['r0', 'r1', 'r2', 'r3', 'r4', 'w0', 'w1', 'w2']); assert.deepEqual(device.values, [42, 1, 73]);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR); assert.equal(cpu.readEpcWord(), pc + 3 * INSTRUCTION_BYTES);
-		assert.equal(frame.registers.getInteger(7), 99); assert.equal(cpu.captureRuntimeState().memoryWriteBlocked, false);
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(7), 99); assert.equal(cpu.captureRuntimeState().memoryWriteBlocked, false);
 	}
 	assertParity(js.cpu, ref.cpu); assert.deepEqual(devices[0], devices[1]);
 });
@@ -209,17 +210,17 @@ for (const blocked of [false, true]) test(`later counted blocks retain earlier c
 	writeAJ(text, 4, Bc.JMP, 0, -5); writeAD(text, 32, Bc.HALT, 0, 0); writeAJ(text, 33, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 32 }, { firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter), pc = image.image.functions[0].codeAddress;
-	for (const { cpu } of [js, ref]) { const r = cpu.rootThread.frameAtDepth(0).registers;
+	for (const { cpu } of [js, ref]) { const r = cpu.rootThread.currentFrame!.registers;
 		for (let i = 8; i < 23; ++i) r.setInteger(i, 0);
 		r.setInteger(0, DYNAMIC_RAM_BASE); r.setInteger(1, DYNAMIC_RAM_BASE + 64); cpu.runUntilDepth(0, 200); }
-	const block = compiledEntryAt(js.cpu.rootThread.frameAtDepth(0), pc)!;
+	const block = compiledEntryAt(js.cpu.rootThread.currentFrame!, pc)!;
 	assert.equal(block.sourceWords, 5, 'both guarded RAM spans remain in the same bounded group');
 	for (const { cpu, memory } of [js, ref]) {
 		memory.mapIoWrite(IO_BASE + 0x5000, null, () => assert.fail('not ready')); memory.mapIoWriteReady(IO_BASE + 0x5000, () => false);
-		const frame = cpu.rootThread.frameAtDepth(0); frame.top = 0; frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);
+		const frame = cpu.rootThread.currentFrame!; frame.top = 0; frame.registers.setInteger(1, blocked ? IO_BASE + 0x5000 : memory.ramBusEnd() - 4);
 		frame.registers.setInteger(7, 99); frame.registers.setInteger(20, 73);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); cpu.runUntilDepth(0, 20);
-		assert.equal(frame.registers.getInteger(7), 99);
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(7), 99);
 		if (blocked) assert.equal(cpu.instructionBudgetRemaining, 7);
 		else { assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR); assert.equal(memory.readMappedWord(memory.ramBusEnd() - 4), 73); }
 	}
@@ -238,7 +239,7 @@ for (const count of [1, 128, 242]) test(`a counted span retains its full charge 
 	const charge = BASE_CYCLES[OpCode.STORE_MEM_WORDS] + count + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (let attempt = 0; attempt < 24; ++attempt) for (const { cpu, memory } of [js, ref]) {
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, target); frame.registers.setInteger(7, 99);
+		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, target); frame.registers.setInteger(7, 99);
 		for (let i = 0; i < count; ++i) frame.registers.setInteger(8 + i, 0x20000000 | i);
 		cpu.clearHaltUntilIrq(); cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 		assert.equal(cpu.runUntilDepth(0, 0), RunResult.Yielded);
@@ -252,5 +253,5 @@ for (const count of [1, 128, 242]) test(`a counted span retains its full charge 
 		}
 	}
 	assertParity(js.cpu, ref.cpu);
-	assert.ok(compiledEntryAt(js.cpu.rootThread.frameAtDepth(0), start));
+	assert.ok(compiledEntryAt(js.cpu.rootThread.currentFrame!, start));
 });

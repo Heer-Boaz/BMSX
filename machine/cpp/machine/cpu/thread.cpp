@@ -7,23 +7,24 @@
 
 namespace bmsx {
 Thread::Thread(GcHeap& heap, u32 address) : address(address),
-	nativeRecord(address != 0u ? heap.memory.ramData() + (address & RAM_RECORD_WORD_MASK) : nullptr), heap(heap), memory(heap.memory) {}
+	nativeRecord(address != 0u ? heap.memory.ramData() + (address & RAM_RECORD_WORD_MASK) : nullptr), heap(heap), memory(heap.memory) {
+	for (CallFrame* view : {&m_running, &m_handover}) {
+		view->thread = this;
+		view->controlMemory = &heap.memory;
+	}
+}
 
 void Thread::select(u32 selected) {
-	if (m_lastBoundFrame) {
-		m_lastBoundFrame->next = m_parkedFrameViews;
-		m_parkedFrameViews = firstFrame;
-		firstFrame = m_lastBoundFrame = nullptr;
-	}
 	address = selected;
 	nativeRecord = selected != 0u ? heap.memory.ramData() + (selected & RAM_RECORD_WORD_MASK) : nullptr;
 	currentFrame = nullptr;
+	releaseFrameView(m_running);
+	releaseFrameView(m_handover);
+	m_handoverBound = false;
+	m_running.executionImage = m_handover.executionImage = nullptr;
 	stack = {};
 	stackCapacity = 0;
 	boundProtectedOffset = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	m_retainedFrameDepth = 0;
-#endif
 	recordedWriteEpoch = 0;
 }
 
@@ -47,15 +48,7 @@ void Thread::setError(Value value) {
 }
 
 
-Thread::~Thread() {
-	for (auto* frame : {firstFrame, m_parkedFrameViews}) {
-		while (frame) {
-			auto* next = frame->next;
-			delete frame;
-			frame = next;
-		}
-	}
-}
+Thread::~Thread() = default;
 
 u32 Thread::stackOffset() const { return stack.slotAddress(); }
 u32 Thread::protectedCapacity() const { return read(ThreadField::ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK; }
@@ -73,11 +66,9 @@ void Thread::setMessageHandlerDepth(u32 index, u32 depth) {
 }
 CallFrame* Thread::protectedCaller(u32 index) const {
 	const u32 caller = protectedWord(index, ProtectedField::Caller);
-	// A base above the running frame's has no activation any more.
-	for (CallFrame* frame = currentFrame; frame; frame = frame->previous) {
-		const u32 at = static_cast<u32>(frame->stackBase());
-		if (at <= caller) return at == caller ? frame : nullptr;
-	}
+	// The issuer runs, or a return is handing over to it.
+	if (currentFrame && static_cast<u32>(m_running.stackBase()) == caller) return const_cast<CallFrame*>(&m_running);
+	if (m_handoverBound && static_cast<u32>(m_handover.stackBase()) == caller) return const_cast<CallFrame*>(&m_handover);
 	return nullptr;
 }
 CallResultPlacement Thread::protectedResult(u32 index) const {
@@ -128,8 +119,9 @@ void Thread::bindStack() {
 }
 
 void Thread::rebindRegisters() {
-	for (auto* frame = currentFrame; frame; frame = frame->previous)
-		frame->registers = stack.subspan(frame->stackBase(), frame->registers.size());
+	if (currentFrame) m_running.registers = stack.subspan(m_running.stackBase(), m_running.registers.size());
+	// A return in progress: its caller's view moves with the stack as well.
+	if (m_handoverBound) m_handover.registers = stack.subspan(m_handover.stackBase(), m_handover.registers.size());
 }
 
 void Thread::resizeStack(size_t capacity, Value root) {
@@ -147,74 +139,43 @@ void Thread::growStack(size_t valueEnd, Value root) {
 	resizeStack(std::max<size_t>(8, nextPowerOfTwo(valueEnd)), root);
 }
 
-CallFrame* Thread::frameNode(CallFrame* previous) {
-	CallFrame*& frame = previous ? previous->next : firstFrame;
-	if (frame) return frame;
-	if (m_parkedFrameViews) {
-		frame = m_parkedFrameViews;
-		m_parkedFrameViews = frame->next;
-		frame->next = nullptr;
-		releaseFrameView(*frame);
-		frame->executionImage = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCell = {};
-		frame->nativeContinuationPc = 0;
-#endif
-	} else {
-		frame = new CallFrame;
-		frame->thread = this;
-		frame->controlMemory = &heap.memory;
-	}
-	frame->previous = previous;
-	m_lastBoundFrame = frame;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	++m_retainedFrameDepth;
-#endif
-	return frame;
-}
-
-CallFrame* Thread::bindNextFrame() {
-	return frameNode(currentFrame);
-}
-
 void Thread::detachFrameViews() {
-	while (currentFrame) {
-		auto* frame = currentFrame;
-		currentFrame = frame->previous;
-		frame->registers = {};
-		frame->code = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame->nativeContinuationCell = {};
-#endif
-	}
+	currentFrame = nullptr;
+	releaseFrameView(m_running);
+	releaseFrameView(m_handover);
+	m_handoverBound = false;
 }
 
+// No frame stores its base or extent: the record gives the running view its
+// own (ThreadField::Base, StackTop). Frames below it have no view.
 void Thread::bindFrameViews() {
 	detachFrameViews();
 	const size_t depth = frameDepth();
-	for (size_t index = 0; index < depth; ++index) {
-		currentFrame = frameNode(currentFrame);
-		currentFrame->code = nullptr;
-		currentFrame->hotCallEntry = false;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		currentFrame->nativeContinuationCell = {};
-#endif
-	}
-	// Parked views of an earlier selection serve native entries above the
-	// live depth, so a coroutine switch does not return them to the interpreter.
-	for (size_t spare = depth + 8u; spare != 0u && m_parkedFrameViews; --spare) frameNode(m_lastBoundFrame);
 	bindStack();
-	// No frame stores its base or extent: the stack gives each view its own,
-	// from the running frame down.
 	if (!depth) return;
-	auto cursor = ThreadRecord::runningFrame(heap.memory, address);
-	for (auto* frame = currentFrame;;) {
-		frame->stackBaseSlot = static_cast<i32>(cursor.base);
-		frame->registers = stack.subspan(cursor.base, cursor.end - cursor.base);
-		frame = frame->previous;
-		if (!frame) break;
-		cursor.toCaller();
+	const auto cursor = ThreadRecord::runningFrame(heap.memory, address);
+	m_running.stackBaseSlot = static_cast<i32>(cursor.base);
+	m_running.registers = stack.subspan(cursor.base, cursor.end - cursor.base);
+	m_running.hotCallEntry = false;
+	currentFrame = &m_running;
+}
+
+void Thread::discardFrames(u32 count) {
+	FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address);
+	for (u32 left = count;;) {
+		unlinkFrameSlot(static_cast<size_t>(frame.base) - 1u);
+		if (--left == 0u) break;
+		frame.toCaller();
 	}
+	const u32 depth = static_cast<u32>(frameDepth()) - count;
+	if (!depth) {
+		currentFrame = nullptr;
+		publishFrame(0u, 0, 0);
+		releaseFrameView(m_running);
+		return;
+	}
+	installHandover();
+	publishFrame(depth, m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
 }
 
 void Thread::closeUpvaluesAbove(u32 base) {
@@ -254,12 +215,6 @@ bool Thread::hasOpenCapture(u32 slot) const {
 		if (open <= word) return open == word;
 	}
 	return false;
-}
-
-CallFrame* Thread::frameAtDepth(size_t depth) const {
-	auto* frame = firstFrame;
-	for (size_t index = 0; index < depth; ++index) frame = frame->next;
-	return frame;
 }
 
 } // namespace bmsx

@@ -41,7 +41,7 @@ function createRuntime(mode: CpuExecutionBackend): Runtime {
 	});
 	runtime.boot();
 	runtime.frameScheduler.runCyclesToNextLogicalTick(512);
-	const frame = runtime.machine.cpu.activeThread.frameAtDepth(0);
+	const frame = runtime.machine.cpu.activeThread.currentFrame!;
 	const entry = system.image.functions[0].codeAddress;
 	if (mode === CpuExecutionBackend.JavaScript) {
 		assert.ok(compiledEntryAt(frame, entry), 'generated entry is installed before the boundary');

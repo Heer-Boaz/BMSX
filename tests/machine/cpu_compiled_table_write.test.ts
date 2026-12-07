@@ -25,7 +25,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`SETFIELD under ${press
 	const table = cpu.createTable(512, 2), beforeKey = cpu.stringPool.intern('before'), field = cpu.stringPool.find('field')!;
 	tables.setStringKey(table, beforeKey, valueInteger(9));
 	tables.setStringKey(table, cpu.stringPool.intern('beside'), valueInteger(10));
-	const regs = cpu.rootThread.frameAtDepth(0).registers;
+	const regs = cpu.rootThread.currentFrame!.registers;
 	regs.setTable(0, table); regs.setInteger(1, 73);
 	budget.setCollectionTarget(budget.capacity());
 	const backing = TableRecords.storageBytes(0, 64);
@@ -72,17 +72,17 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const pc = image.image.functions[0].codeAddress;
 	for (const { cpu } of [js, scalar]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(0, cpu.createTable(4, 0));
 		r.setInteger(1, 71);
 	}
 	const loopCycles = BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.GETI] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js.cpu, scalar.cpu, 64 * loopCycles);
-	const frame = js.cpu.rootThread.frameAtDepth(0);
+	const frame = js.cpu.rootThread.currentFrame!;
 	const entry = compiledEntryAt(frame, pc);
 	assert.ok(entry, 'the JavaScript path adopted a compiled table region');
 	for (const { cpu, memory } of [js, scalar]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		const table = r.getPayload(0), storage = cpu.gc.tables.arrayAddress(table);
 		for (const address of [table + TableHeader.ArrayStorage, storage]) {
 			memory.clearBusFault();
@@ -98,7 +98,7 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 		assert.deepEqual(runFixtureSchedule(cpu, [1, loopCycles - 1]), { result: RunResult.Yielded, consumed: loopCycles });
 		assert.equal(cpu.readFramePc(0), pc);
 		assert.equal(cpu.readFrameRegister(0, 2), valueInteger(89));
-		assert.equal(cpu.gc.tables.getInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1), valueInteger(89));
+		assert.equal(cpu.gc.tables.getInteger(cpu.rootThread.currentFrame!.registers.getPayload(0), 1), valueInteger(89));
 	}
 });
 
@@ -114,7 +114,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const image = linkRawTestSystemBlua32({ text, constants: ['field', false],
 			functions: [{ firstWord: 0, wordCount: 5, maxStack: 10 }] });
 		const cpu = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers, key = cpu.stringPool.intern('field');
+		const frame = cpu.rootThread.currentFrame!, r = frame.registers, key = cpu.stringPool.intern('field');
 		r.setTable(0, cpu.createTable(0, 8)); r.setString(1, key); r.setInteger(4, 13);
 		cpu.runUntilDepth(0, 600);
 		const pc = image.image.functions[0].codeAddress;
@@ -155,15 +155,15 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(0, cpu.createTable(0, 1)); r.setString(1, cpu.stringPool.intern('field')); r.setInteger(9, 1);
 		cpu.runUntilDepth(0, 504);
 	}
-	const frame = js.rootThread.frameAtDepth(0), entry = 0;
+	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.ok(frame.code!.compiledBlocks!.entries[entry], 'growth is reached from adopted generated code');
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
+		const frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		const retained = cpu.createTable(1024, 1); cpu.gc.tables.setStringKey(retained, cpu.stringPool.intern('payload'), valueString(cpu.stringPool.intern('retained')));
 		r.setTable(0, cpu.createTable()); r.setTable(9, retained); r.setBoolean(12, true); frame.top = 0;
 		const trackedBytes = cpu.luaHeap.usedBytes();
@@ -172,7 +172,7 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 	for (const cpu of [js, ref]) {
 		assert.equal(runFixtureSchedule(cpu, [516, 516]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
-		const r = cpu.rootThread.frameAtDepth(0).registers, retained = r.getPayload(7);
+		const r = cpu.rootThread.currentFrame!.registers, retained = r.getPayload(7);
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
 		assert.equal(cpu.gc.tables.getStringKey(r.getPayload(0), cpu.stringPool.find('field')!), valueTable(retained));
 	}

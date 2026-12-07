@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { assertPublishedCpuState, compiledEntryAt } from '../helpers/cpu_execution';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -31,10 +32,10 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 	const pc = image.image.functions[0].codeAddress, entry = 0;
 	for (const cpu of [js, ref]) for (let warm = 0; warm < 12; ++warm) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 1); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 2);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 1); cpu.rootThread.currentFrame!.registers.setInteger(1, 2);
 		cpu.runUntilDepth(0, 4);
 	}
-	const frame = js.rootThread.frameAtDepth(0), block = frame.code!.compiledBlocks!.entries[entry]!;
+	const frame = js.rootThread.currentFrame!, block = frame.code!.compiledBlocks!.entries[entry]!;
 	assert.ok(block, 'the JS backend actually compiled the fixture');
 	const numbers: [Value, string][] = [[valueInteger(0), '0'], [valueFloat(-0), '-0.0'], [valueFloatBits(0xffa12345), 'nan'],
 		[valueFloat(Infinity), 'inf'], [valueFloat(-Infinity), '-inf'], [valueFloat(1.234565), '1.234565']];
@@ -42,14 +43,14 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 		const expected = kind < numbers.length ? numbers[kind][1] : 'λ\0🍻';
 		for (const cpu of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const root = cpu.rootThread.frameAtDepth(0), r = root.registers; root.top = 0;
+			const root = cpu.rootThread.currentFrame!, r = root.registers; root.top = 0;
 			if (kind < numbers.length) r.set(0, numbers[kind][0]);
 			else r.setString(0, cpu.stringPool.intern(textToByteString(expected)));
 			r.setString(1, cpu.stringPool.intern('!'));
 		}
 		for (const cpu of [js, ref]) {
 			assert.equal(cpu.runUntilDepth(0, 4), RunResult.Yielded);
-			const root = cpu.rootThread.frameAtDepth(0);
+			const root = cpu.rootThread.currentFrame!;
 			assert.equal(root.registers.getTag(destination), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(destination)), expected + '!');
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
@@ -73,7 +74,7 @@ for (const count of [0, 3, 128]) test(`compiled CONCATN reads exactly its regist
 	for (let warm = 0; warm < 12; ++warm) {
 		for (const cpu of [js, ref]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			const root = cpu.rootThread.frameAtDepth(0), r = root.registers; root.top = 0;
+			const root = cpu.rootThread.currentFrame!, r = root.registers; root.top = 0;
 			for (let i = 0; i < count; ++i) {
 				if (i === 0) r.setString(32, cpu.stringPool.intern('L'));
 				else if (i === 1) r.setInteger(33, -34); else r.setInteger(32 + i, i % 10);
@@ -87,13 +88,13 @@ for (const count of [0, 3, 128]) test(`compiled CONCATN reads exactly its regist
 		assertParity(js, ref);
 
 		for (const cpu of [js, ref]) {
-			const root = cpu.rootThread.frameAtDepth(0);
+			const root = cpu.rootThread.currentFrame!;
 			assert.equal(root.registers.getTag(33), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(33)), expected);
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
 		}
 	}
-	const frame = js.rootThread.frameAtDepth(0), entry = 0;
+	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.ok(frame.code!.compiledBlocks!.entries[entry]);
 });
 
@@ -115,14 +116,14 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress;
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(9, 1); r.setInteger(1, 2); r.setInteger(2, 3);
+		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(9, 1); r.setInteger(1, 2); r.setInteger(2, 3);
 		cpu.runUntilDepth(0, closure ? 405 : 400);
 	}
 	const entry = 0;
-	assert.ok(js.rootThread.frameAtDepth(0).code!.compiledBlocks!.entries[entry]);
+	assert.ok(js.rootThread.currentFrame!.code!.compiledBlocks!.entries[entry]);
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, table = cpu.createTable(1024, 1);
+		const root = cpu.rootThread.currentFrame!, r = root.registers, table = cpu.createTable(1024, 1);
 		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('payload'), valueString(cpu.stringPool.intern('retained')));
 		r.setTable(9, table); r.setString(1, cpu.stringPool.intern('fresh-')); r.setString(2, cpu.stringPool.intern('result'));
 		r.set(12, valueBool(true)); root.top = 0;
@@ -132,7 +133,7 @@ for (const closure of [false, true]) test(`compiled allocation publishes moved r
 	for (const cpu of [js, ref]) assert.equal(cpu.runUntilDepth(0, 516), RunResult.Halted);
 	assertParity(js, ref);
 	for (const cpu of [js, ref]) {
-		const root = cpu.rootThread.frameAtDepth(0), r = root.registers, retained = r.getPayload(7);
+		const root = cpu.rootThread.currentFrame!, r = root.registers, retained = r.getPayload(7);
 		assert.equal(r.getTag(7), ValueTag.Table); assert.equal(r.getTag(9), ValueTag.Nil);
 		cpu.gc.collect();
 		assert.equal(cpu.gc.tables.getStringKey(retained, cpu.stringPool.find('payload')!), valueString(cpu.stringPool.find('retained')!));
@@ -164,7 +165,7 @@ test('hot immediate CLOSURE resolves the function constant to a canonical static
 	const loopCycles = BASE_CYCLES[OpCode.KSMI] + 2 * BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 	for (const cpu of [js, ref]) {
 		assert.equal(cpu.runUntilDepth(0, 32 * loopCycles), RunResult.Yielded);
-		const root = cpu.rootThread.frameAtDepth(0);
+		const root = cpu.rootThread.currentFrame!;
 		assert.equal(root.registers.getTag(0), ValueTag.Closure);
 		assert.equal(root.registers.get(0), root.registers.get(1)); assert.equal(root.registers.get(0), root.registers.get(2));
 		assert.equal(cpu.captureClosureBinding(root.registers.getClosure(0)).functionAddress, target);
@@ -172,7 +173,7 @@ test('hot immediate CLOSURE resolves the function constant to a canonical static
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'each complete STATIC loop pays two closure bases and no captures');
 	}
 	assertParity(js, ref);
-	assert.ok(compiledEntryAt(js.rootThread.frameAtDepth(0), image.image.functions[0].codeAddress));
+	assert.ok(compiledEntryAt(js.rootThread.currentFrame!, image.image.functions[0].codeAddress));
 });
 
 for (const descriptors of [false, true]) test(`hot register CLOSURE preserves its prefix and destination on bus failure (upvalues=${descriptors})`, () => {
@@ -188,7 +189,7 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 	for (const { cpu } of [left, right]) {
 		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(target)); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.GETGL] + BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.JMP]));
 	}
-	const js = left.cpu, ref = right.cpu, frame = js.rootThread.frameAtDepth(0);
+	const js = left.cpu, ref = right.cpu, frame = js.rootThread.currentFrame!;
 	const entry = 0;
 	assert.equal(frame.code!.compiledBlocks!.entries[entry]!.terminal.exit, CompiledBlockExit.CreateClosure);
 	for (const { cpu, memory } of [left, right]) {
@@ -201,11 +202,11 @@ for (const descriptors of [false, true]) test(`hot register CLOSURE preserves it
 			memory.writeMappedU32LE(TEST_RAM_FUNCTION + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 1);
 		}
 		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(descriptors ? TEST_RAM_FUNCTION : bad));
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(8, 73); cpu.rootThread.frameAtDepth(0).top = 0;
+		cpu.rootThread.currentFrame!.registers.setInteger(8, 73); cpu.rootThread.currentFrame!.top = 0;
 	}
 	for (const cpu of [js, ref]) {
 		assert.equal(cpu.runUntilDepth(0, 6), RunResult.Halted);
-		const root = cpu.rootThread.frameAtDepth(0);
+		const root = cpu.rootThread.currentFrame!;
 		assert.equal(cpu.captureRuntimeState().hardHalted, true);
 		assert.equal(root.registers.get(8), valueInteger(73));
 		assert.equal(cpu.readCurrentInstructionPc(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
@@ -231,7 +232,7 @@ for (const source of [0, 249]) test(`compiled CLOSURE reads its live register ad
 		cpu.setGlobalByKey(cpu.stringPool.find('target')!, valueInteger(image.symbols.functionAddresses[1]));
 		cpu.runUntilDepth(0, 400);
 	}
-	const frame = js.rootThread.frameAtDepth(0), pc = image.image.functions[0].codeAddress;
+	const frame = js.rootThread.currentFrame!, pc = image.image.functions[0].codeAddress;
 	assert.ok(compiledEntryAt(frame, pc));
 	for (const index of [2, 1, 2, 2, 1]) {
 		for (const cpu of [js, ref]) {
@@ -240,7 +241,7 @@ for (const source of [0, 249]) test(`compiled CLOSURE reads its live register ad
 		}
 		for (const cpu of [js, ref]) {
 			assert.equal(cpu.runUntilDepth(0, 4), RunResult.Yielded);
-			const root = cpu.rootThread.frameAtDepth(0);
+			const root = cpu.rootThread.currentFrame!;
 			assert.equal(root.registers.getTag(source), ValueTag.Closure);
 			assert.equal(cpu.captureClosureBinding(root.registers.getClosure(source)).functionAddress, image.symbols.functionAddresses[index]);
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
@@ -261,17 +262,17 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 16 }, { firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1, constants: ['12'] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1); cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 2);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, 1); cpu.rootThread.currentFrame!.registers.setInteger(2, 2);
 		cpu.runUntilDepth(0, range ? 396 : 320);
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
-		const r = cpu.rootThread.frameAtDepth(0).registers, id = cpu.stringPool.intern('x'.repeat(bytes));
-		r.setString(1, id); r.setString(2, id); r.setInteger(0, 73); cpu.rootThread.frameAtDepth(0).top = 0;
+		const r = cpu.rootThread.currentFrame!.registers, id = cpu.stringPool.intern('x'.repeat(bytes));
+		r.setString(1, id); r.setString(2, id); r.setInteger(0, 73); cpu.rootThread.currentFrame!.top = 0;
 	}
-	const frame = js.rootThread.frameAtDepth(0), pc = image.image.functions[0].codeAddress;
+	const frame = js.rootThread.currentFrame!, pc = image.image.functions[0].codeAddress;
 	assert.ok(compiledEntryAt(frame, pc));
 	for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		const root = cpu.rootThread.frameAtDepth(0);
+		const root = cpu.rootThread.currentFrame!;
 		const reads = 2 * bytes >= MAIN_RAM_SIZE ? t.mock.method(cpu.stringPool, 'copyBytes') : null;
 		assert.equal(cpu.runUntilDepth(0, range ? 5 : 4), RunResult.Yielded);
 		if (reads !== null) assert.equal(reads.mock.callCount(), 0, 'no payload reads before the size fault');
@@ -280,7 +281,7 @@ test(`compiled concatenation retains the exact fault prefix (range=${range}, ope
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
 		assert.equal(cpu.getFrameDepth(), 2);
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'OOM adds no collector debit');
-		assert.equal(root.registers.get(0), valueInteger(73));
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(73));
 	}
 	assertParity(js, ref);
 });
@@ -304,6 +305,6 @@ for (const over of [false, true]) test(`CONCATN faults on an unallocatable mixed
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
-		assert.equal(valueTag(frame.registers.get(0)), ValueTag.Nil); assert.equal(frame.top, 0);
+		assert.equal(valueTag(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0)), ValueTag.Nil); assert.equal(cpu.activeThread.multres, 0);
 	}
 });

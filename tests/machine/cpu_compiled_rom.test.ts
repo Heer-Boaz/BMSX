@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -97,7 +98,7 @@ test('one cold RET does not compile its caller, repeated actual transfers do', (
 		};
 		const entry = (word: number) => {
 			const pc = image.image.header.textAddress + word * 4;
-			return compiledEntryInImage(cpu.rootThread.frameAtDepth(0).executionImage, pc);
+			return compiledEntryInImage(cpu.rootThread.currentFrame!.executionImage, pc);
 		};
 		for (let i = 0; i <= COMPILED_BLOCK_THRESHOLD; ++i) call(2, 1);
 		call(0, 2);
@@ -152,9 +153,9 @@ test('one ROM function translates through a physical page boundary with field fe
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(0, 1);
 		cpu.gc.tables.storeStringKey(table, cpu.stringPool.intern('field'), ValueTag.Integer, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table);
+		cpu.rootThread.currentFrame!.registers.setTable(0, table);
 	}
-	const frame = js.rootThread.frameAtDepth(0);
+	const frame = js.rootThread.currentFrame!;
 	for (const cpu of [js, ref]) cpu.runUntilDepth(0, 100 * cycles);
 	const code = frame.code!, head = compiledEntryAt(frame, pc)!;
 	assert.equal(code.compiledBlocks!.sourceUnits, head.region.sourceUnits);
@@ -209,11 +210,11 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const machines = [machine(bytes, cartridgeSlots(card), CpuExecutionBackend.JavaScript),
 			machine(bytes, cartridgeSlots(card), CpuExecutionBackend.Interpreter)];
 		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.frameAtDepth(0);
+			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - (displaced ? 1020 : 0));
 			frame.registers.setInteger(2, 1); cpu.runUntilDepth(0, 999);
 		}
-		const frame = machines[0].cpu.rootThread.frameAtDepth(0), code = frame.code!;
+		const frame = machines[0].cpu.rootThread.currentFrame!, code = frame.code!;
 		const block = compiledEntryAt(frame, image.image.functions[0].codeAddress)!;
 		assert.equal(block.sourceWords, 4);
 		const probe = new ValueSlots(frame.registers.capacity());
@@ -235,7 +236,7 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 			const offers = backed ? Array.from({ length: 17 }, (_value, index) => index + 1) : [loadCycles];
 			for (const grant of offers) {
 			for (const { cpu } of machines) {
-				const registers = cpu.rootThread.frameAtDepth(0).registers;
+				const registers = cpu.rootThread.currentFrame!.registers;
 				registers.setInteger(0, 73); registers.setInteger(3, 79); registers.setInteger(5, 83);
 				registers.setInteger(1, address - (displaced ? 1020 : 0));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
@@ -283,7 +284,7 @@ test('ROM replacement, data selection, reset and restore keep a RAM function coh
 	const machines = [machine(bytes, cartridgeSlots(slot0, slot1), CpuExecutionBackend.JavaScript),
 		machine(bytes, cartridgeSlots(slot0, slot1), CpuExecutionBackend.Interpreter)];
 	for (const [index, { cpu, memory, addresses }] of machines.entries()) {
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		writeRamFunction(memory, record, DYNAMIC_RAM_BASE, source.text.subarray(0, 4 * INSTRUCTION_BYTES), { maxStack: 8 });
 		frame.registers.setInteger(1, data); frame.registers.setInteger(2, 1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, DYNAMIC_RAM_BASE);
@@ -307,8 +308,8 @@ test('ROM replacement, data selection, reset and restore keep a RAM function coh
 		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOAD_MEM_D]), RunResult.Yielded);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
 		assert.equal(cpu.readEpcWord(), DYNAMIC_RAM_BASE);
-		assert.equal(frame.registers.get(0), valueInteger(55));
-		assert.equal(frame.top, top);
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(55));
+		assert.equal(cpu.activeThread.multres, top);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), CART_ROM_BASE);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_WORD);
@@ -338,7 +339,7 @@ test('F64 on physical storage reports the first unbacked word without committing
 	]) {
 		const machines = [machine(bytes, slots, CpuExecutionBackend.JavaScript), machine(bytes, slots, CpuExecutionBackend.Interpreter)];
 		for (const [index, { cpu, memory }] of machines.entries()) {
-			const frame = cpu.rootThread.frameAtDepth(0);
+			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
 			frame.registers.setInteger(2, 1);
 			cpu.runUntilDepth(0, 1000);
@@ -347,8 +348,8 @@ test('F64 on physical storage reports the first unbacked word without committing
 			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			runGuestToHalt(cpu, 20);
-			assert.equal(frame.registers.get(0), valueInteger(73));
-			assert.equal(frame.top, 0);
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(73));
+			assert.equal(cpu.activeThread.multres, 0);
 			assert.equal(cpu.readEpcWord(), pc);
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
 			assert.equal(memory.readBusFaultSequence(), 1);
@@ -372,7 +373,7 @@ test('data SELECT does not change the physical socket supplying executable instr
 		const { cpu, memory } = machine(pair0.systemRomBytes, cartridgeSlots(cart0, cart1), backend);
 		// Enter through CP0.EXEC, establishing socket 0 before any cartridge fetch.
 		cpu.runUntilDepth(0, 7);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		assert.equal(frame.executionImage.executionDomainId, 0);
 		assert.equal(frame.pc, pair0.cartImage.functions[0].codeAddress);
 		frame.registers.setInteger(1, CART_ROM_BASE + data); frame.registers.setInteger(2, 1);
@@ -449,10 +450,10 @@ for (const ramRecord of [false, true]) {
 		const loopCycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + calleeCycles
 			+ (ramRecord ? relayCycles : 0) + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		for (const { cpu } of machines) {
-			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(3), valueInteger(ramRecord ? 11 : 22));
+			assert.equal(cpu.rootThread.currentFrame!.registers.get(3), valueInteger(ramRecord ? 11 : 22));
 			cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], entry);
 		}
-		const root = machines[0].cpu.rootThread.frameAtDepth(0);
+		const root = machines[0].cpu.rootThread.currentFrame!;
 		assert.ok(compiledEntryInImage(root.executionImage, entry),
 			'the repeated caller has a generated entry');
 		for (let grant = 1; grant <= 128; ++grant) {
@@ -471,7 +472,7 @@ for (const ramRecord of [false, true]) {
 		}
 		if (ramRecord) {
 			assert.equal(machines[0].cpu.readFrameExecutionDomain(1), SYSTEM_EXECUTION_DOMAIN_ID);
-			const relay = machines[0].cpu.rootThread.frameAtDepth(1);
+			const relay = machines[0].cpu.rootThread.currentFrame!;
 			const relayEntry = pair.systemImage.functions[1].codeAddress;
 			assert.ok(compiledEntryInImage(relay.executionImage, relayEntry),
 				'the system relay is also generated');
@@ -491,7 +492,7 @@ for (const ramRecord of [false, true]) {
 			'the callee body is generated as well as its caller');
 		for (const { cpu } of machines) {
 			assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
-			assert.equal(cpu.rootThread.frameAtDepth(0).registers.get(0), valueInteger(ramRecord ? 11 : 22),
+			assert.equal(cpu.rootThread.currentFrame!.registers.get(0), valueInteger(ramRecord ? 11 : 22),
 				'the result uses the constants of the closure-bound execution image');
 		}
 	});
@@ -519,7 +520,7 @@ test('closure records bind their selected socket and survive cross-domain calls 
 	writeLE32(cards[1], record - CART_ROM_BASE + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, pair.cartImage.functions[1].codeAddress);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu, memory } = machine(pair.systemRomBytes, cartridgeSlots(cards[0], cards[1]), backend);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		const entry = pair.systemImage.functions[0].codeAddress;
 		const closures = [];
 		for (const slot of [0, 1]) {
@@ -540,7 +541,7 @@ test('closure records bind their selected socket and survive cross-domain calls 
 		cpu.restoreRuntimeState(state);
 		for (const slot of [0, 1]) {
 			memory.writeMappedWord(IO_CART_SELECT, 1 - slot);
-			const closure = cpu.rootThread.frameAtDepth(0).registers.getClosure(slot);
+			const closure = cpu.rootThread.currentFrame!.registers.getClosure(slot);
 			cpu.beginCompletionCall(closure);
 			cpu.runUntilDepth(1, 100);
 			const result: Value[] = [];

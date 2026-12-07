@@ -202,7 +202,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	cpu.setInstructionObserver({ points, observe(_domain, pc, registers) {
 		const read = readSites.get(pc);
 		if (read !== undefined) {
-			const frame = cpu.activeThread.frameAtDepth(cpu.activeThread.frameDepth - 1);
+			const frame = cpu.activeThread.currentFrame!;
 			const code = frame.code!;
 			const c = instructionC(code.base[(pc - code.firstPc) / INSTRUCTION_BYTES]);
 			const field = read.op === OpCode.GETFIELD

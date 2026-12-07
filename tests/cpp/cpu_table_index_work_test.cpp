@@ -335,8 +335,9 @@ void faultsOnce() {
 		require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
 			&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES,
 			"chain error belongs to actual instruction/prefix start");
-		auto r = generated.cpu.activeThread()->frameAtDepth(0)->registers;
-		require(r.get(6) == r.get(0) && r.get(8) == valueInteger(57) && (op != OpCode::SELF || r.get(7) == r.get(0)),
+		// The fault handler runs above the faulting frame, which is frame 0.
+		const auto r = [&](int index) { return generated.cpu.readFrameRegister(0, index); };
+		require(r(6) == r(0) && r(8) == valueInteger(57) && (op != OpCode::SELF || r(7) == r(0)),
 			"fault leaves destination and following marker intact but retains SELF receiver");
 		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 			"published CPU latches agree at the declared fixture checkpoint");
@@ -442,17 +443,20 @@ void callableIndexUsesARealDetachedActivation() {
 		const int grant = callCycles;
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
-		const auto* caller = generated.cpu.activeThread()->firstFrame;
-		const auto* handler = generated.cpu.activeThread()->currentFrame;
+		// The caller is frame 0, the handler runs above it.
+		const auto caller = [&](int index) { return generated.cpu.readFrameRegister(0, index); };
+		const auto* handlerThread = generated.cpu.activeThread();
+		const auto callerFrame = ThreadRecord::frameAt(generated.cpu.memory(), handlerThread->address, 0u, static_cast<u32>(handlerThread->frameDepth()));
+		const auto* handler = handlerThread->currentFrame;
 		const auto readPc = generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES;
 		const auto nextPc = generated.rom.textAddress + program.starts[2] * INSTRUCTION_BYTES;
 		require(generated.cpu.instructionBudgetRemaining == grant - callCycles
-			&& handler->previous == caller && handler->stackBase() >= caller->stackBase() + caller->registerCount()
+			&& handlerThread->frameDepth() == 2u && static_cast<u32>(handler->stackBase()) >= callerFrame.end
 			&& generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == readPc && generated.cpu.readFramePc(static_cast<int>(generated.cpu.activeThread()->frameDepth()) - 2) == nextPc,
 			"the indexed read charges one traversal and admits a non-overlapping frame at the original opcode PC");
-		require(handler->registers.get(0) == caller->registers.get(2) && handler->registers.get(1) == caller->registers.get(1)
-			&& caller->registers.get(6) == caller->registers.get(0)
-			&& (op != OpCode::SELF || caller->registers.get(7) == caller->registers.get(0)),
+		require(handler->registers.get(0) == caller(2) && handler->registers.get(1) == caller(1)
+			&& caller(6) == caller(0)
+			&& (op != OpCode::SELF || caller(7) == caller(0)),
 			"the current forwarded receiver and original key reach the handler, while SELF keeps its initial receiver");
 		require(test::samePublishedCpuState(generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()),
 			"published CPU latches agree at the declared fixture checkpoint");
@@ -498,16 +502,15 @@ void builtinIndexPreservesResultAndFaultBoundaries() {
 			frame->setTop(static_cast<bmsx::i32>(11u));
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
-		const auto* frame = generated.cpu.activeThread()->firstFrame;
-		require(frame->registers.get(7) == frame->registers.get(0) && frame->registers.get(8) == valueInteger(57),
+		require(generated.cpu.readFrameRegister(0, 7) == generated.cpu.readFrameRegister(0, 0) && generated.cpu.readFrameRegister(0, 8) == valueInteger(57),
 			"method lookup preserves SELF's receiver and adjacent slots even when invocation faults");
 		if (fault) {
 			require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_EXPLICIT_ERROR
 				&& generated.cpu.readEpcWord() == generated.rom.textAddress + program.starts[1] * INSTRUCTION_BYTES
-				&& frame->registers.get(6) == frame->registers.get(0),
+				&& generated.cpu.readFrameRegister(0, 6) == generated.cpu.readFrameRegister(0, 0),
 				"faulting builtin indexer blames the original SELF and leaves its result untouched");
 		} else {
-			const Value result = frame->registers.get(6);
+			const Value result = generated.cpu.readFrameRegister(0, 6);
 			require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
 				&& generated.cpu.instructionBudgetRemaining == 3 - 2 - 17 - 1,
 				"the builtin sees the receiver Table and returns one result at its ordinary primitive price");

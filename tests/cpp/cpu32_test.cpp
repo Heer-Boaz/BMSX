@@ -590,7 +590,7 @@ void installedForwardJoinChecksIndependentEntry() {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], direct ? join : start);
-			auto& frame = *cpu.activeThread()->frameAtDepth(0);
+			auto& frame = *cpu.activeThread()->currentFrame;
 			frame.registers.set(0, valueBool(route == 1));
 			frame.registers.set(7, valueFloat(3.25f));
 			frame.setTop(8);

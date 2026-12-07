@@ -10,11 +10,8 @@ namespace bmsx {
 namespace {
 constexpr auto returnContinuation = NativeBlockAbi::helperResultOffset;
 
-// R0: RET, R3: pending CALL site or, for a physical frame, the caller's CALL word
-// (its A is the result base and its C the wanted count, CPU::callReceiver);
-// transitionExit: receiving frame. Decline
+// R0: RET, R3: the pending CALL site; transitionExit: receiving frame. Decline
 // before the first architectural write, with R0 intact. On success R3 holds the caller's new top.
-template<bool physical>
 void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	constexpr auto state = SLJIT_S2;
 	constexpr auto slots = NativeBlockAbi::slots;
@@ -40,20 +37,11 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	auto* supplied = sljit_emit_label(c);
 	sljit_set_label(fixed, supplied);
 	sljit_set_label(nonnegative, supplied);
-	if constexpr (physical) {
-		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R3, 0, SLJIT_IMM, 16);
-		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 0xff);
-		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, 1);
-	} else
-		sljit_emit_op1(c, SLJIT_MOV32_S16, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), requested);
+	sljit_emit_op1(c, SLJIT_MOV32_S16, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), requested);
 	auto* selected = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_R1, 0);
 	sljit_set_label(selected, sljit_emit_label(c));
-	if constexpr (physical) {
-		sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 8);
-		sljit_emit_op2(c, SLJIT_AND, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_IMM, 0xff);
-	} else
-		sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), callee);
+	sljit_emit_op1(c, SLJIT_MOV_U16, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), callee);
 	auto* discard = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), resultEnd, SLJIT_R3, 0);
@@ -68,13 +56,6 @@ void emitReturnResults(sljit_compiler* c, sljit_label* semanticReturn) {
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R1, 0, SLJIT_MEM1(state),
 		offsetof(NativeBlockRunState, registerCapacity)), semanticReturn);
-
-	// A published frame slot becomes the plain closure before a result can
-	// be placed on it (Thread::leaveFrame). Every decline to the semantic
-	// return lies before this store.
-	if constexpr (physical)
-		sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots),
-			static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)), SLJIT_IMM, static_cast<sljit_sw>(ValueTag::Closure));
 
 	// BC_RET copies forward. A shared callee starts above the CALL slot;
 	// a detached callee starts above the receiving frame's entire window.
@@ -116,117 +97,55 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 
 	// The existing gate owns an already published register cache. Until
 	// every guard succeeds R0 is the original RET and the grant is unchanged.
+	// Only a pending activation returns here.
 	auto* label = sljit_emit_label(c);
 	NativeBlockAbi::loadState(c, state);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, NativeBlockAbi::credit, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R1), pending);
-	auto* physical = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, previous));
-	// A transient caller already passed admission in this grant. Crossing
-	// its materialized frontier also admits the physical bank and stop depth.
-	auto* nested = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);
-	auto admitCaller = [&] {
-		// The caller executes in the leaving frame's image, hence its domain.
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, executionImage));
-		sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, executionImage)), semanticReturn);
-		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
-		sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_MEM1(state), offsetof(NativeCpuRunState, targetDepth)), semanticReturn);
-		sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-			SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticReturn);
-	};
-	admitCaller();
+	// A published frame has no caller view. The helper derives the caller
+	// from the leaving frame's link (LuaJIT's BC_RET takes the caller's PC
+	// from the frame slot, `ldr PC, [BASE, FRAME_PC]`).
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
+	// The caller is the pending view below, already admitted in this grant.
+	sljit_emit_op2(c, SLJIT_SUB, target, 0, SLJIT_R1, 0, SLJIT_IMM, sizeof(CallFrame));
+	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, state, 0, SLJIT_IMM, offsetof(NativeCpuRunState, pendingFrames));
+	auto* nested = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_R2, 0);
+	// Below the first pending one it is the thread's running view. Crossing
+	// that frontier also admits the physical bank and stop depth.
+	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
+	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(target), SLJIT_OFFSETOF(Thread, currentFrame));
+	// The caller executes in the leaving frame's image, hence its domain.
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, executionImage));
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, executionImage)), semanticReturn);
+	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R2, 0,
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, targetDepth)), semanticReturn);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticReturn);
 	sljit_set_label(nested, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), cells);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), returnContinuation, SLJIT_R2, 0);
-	emitReturnResults<false>(c, semanticReturn);
-	// R3 is the receiving top. A departed activation leaves nothing to
-	// retire; only still-live pending frames are published on an exit.
-	auto* retire = sljit_emit_jump(c, SLJIT_JUMP);
+	emitReturnResults(c, semanticReturn);
 
-	sljit_set_label(physical, sljit_emit_label(c));
-	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, previous));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, target, 0, SLJIT_IMM, 0), semanticReturn);
-	admitCaller();
-	// The leaving frame's link is the caller's resume position, a word index
-	// in the caller's function (LuaJIT's BC_RET takes the caller's PC from
-	// the frame slot, `ldr PC, [BASE, FRAME_PC]`). R2 = its byte offset; the
-	// caller's compiled continuation must be the one at that position.
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(target), offsetof(CallFrame, code));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
-	// The caller resumes with its function's registers (CPU::publishCaller):
-	// the bound of the results below and its new top. A suspended frame's
-	// view is not architectural state, so a later decline may leave it set.
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, capacity));
-	sljit_emit_op1(c, SLJIT_MOV, SLJIT_MEM1(target), window + ValueSpan::sizeOffset(), SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::slots),
-		static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
-	// Only an ordinary link returns here; a variadic window walks down to
-	// its real slot in the semantic return (LuaJIT BC_RET: `ands CARG1, PC,
-	// #FRAME_TYPE; bne ->BC_RETV1_Z`).
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R2, 0, SLJIT_IMM, FRAME_TYPE_MASK);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0), semanticReturn);
-	sljit_emit_op2(c, SLJIT_LSHR32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, FRAME_LINK_INDEX_SHIFT - 2);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R2, 0, SLJIT_R2, 0, SLJIT_IMM, ~static_cast<sljit_sw>(INSTRUCTION_BYTES - 1));
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, firstPc));
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R2, 0);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationPc)), semanticReturn);
-	// R3 = the caller's CALL word, the one before that position (LuaJIT's
-	// `ldr INS, [PC, #-4]` in BC_RET). The dispatch copy keeps the operands;
-	// a word that must be prepared again takes the semantic return.
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, words));
-	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(SLJIT_R3), -INSTRUCTION_BYTES);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeContinuationCell));
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), returnContinuation, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R3, 0, SLJIT_IMM, 0xff);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, dispatchByte(DispatchOp::Refresh)), semanticReturn);
-	emitReturnResults<true>(c, semanticReturn);
-
-	// R3 (result base + placed count) becomes the caller's MULTRES below,
-	// unconditionally. For an open request that is exactly MULTRES; for a
-	// fixed or implicit (metamethod) request MULTRES is dead in the caller,
-	// so storing the same word costs less than testing the request kind.
-	// There is no max() against the caller's old Top: Top is not a register
-	// extent (NativeFrameTop), and the GC scans to StackTop.
+	// R3 is the receiving top. The departed activation's view is free again;
+	// only still-live pending frames are published on an exit.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, currentFrame), target, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, nativeRecord));
-	// The caller is the running frame again: its base is the thread's
-	// (LuaJIT's BC_RET leaves the caller's base in BASE).
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::Base), SLJIT_R0, 0);
-	sljit_emit_op1(c, SLJIT_MOV, SLJIT_R2, 0, SLJIT_MEM1(target), window + ValueSpan::sizeOffset());
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::StackTop), SLJIT_R0, 0, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::FrameDepth), SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
-	sljit_set_label(retire, sljit_emit_label(c));
-
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), pending, SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, code), SLJIT_IMM, 0);
-	sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, hotCallEntry), SLJIT_IMM, 0);
-	for (auto field : {ValueSpan::slotsOffset(), ValueSpan::sizeOffset(), ValueSpan::ramOffset()})
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), window + field, SLJIT_IMM, 0);
+	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), offsetof(NativeCpuRunState, nextPendingFrame), SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, target, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R3, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth),
 		SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
 		SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
-	auto* materialized = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);
+	auto* published = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
 		SLJIT_MEM1(target), offsetof(CallFrame, pendingNativeClosure));
 	auto* rebind = sljit_emit_jump(c, SLJIT_JUMP);
-	sljit_set_label(materialized, sljit_emit_label(c));
-	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), offsetof(NativeCpuRunState, firstPendingFrame), SLJIT_IMM, 0);
+	sljit_set_label(published, sljit_emit_label(c));
 	// The caller's function: the payload word of its frame slot (base - 1).
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(target), window + ValueSpan::slotsOffset());
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),

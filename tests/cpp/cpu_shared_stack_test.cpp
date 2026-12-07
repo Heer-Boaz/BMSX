@@ -123,7 +123,7 @@ void formalReservationRoots(bool interpreted) {
 	parent->registers.set(11, valueTable(table.address())); parent->setTop(static_cast<bmsx::i32>(12));
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* child = cpu.activeThread()->currentFrame;
-	require(cpu.getFrameDepth() == 2 && child->registerCount() == 7,
+	require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(1) == 7,
 		"the formal count owns every argument even when maxStack is smaller");
 	cpu.collectHeap();
 	const auto snapshot = cpu.captureRuntimeState();
@@ -153,17 +153,19 @@ void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
-	auto* caller = thread->currentFrame;
+	// A frame is identified by its base: the thread has one running view.
+	const bmsx::i32 callerBase = thread->currentFrame->stackBase();
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
-	require(cpu.getFrameDepth() == 2 && thread->currentFrame->previous == caller, "the callee runs on the caller's register");
+	require(cpu.getFrameDepth() == 2 && thread->currentFrame->stackBase() == callerBase + 1, "the callee runs on the caller's register");
 	thread->resizeStack(512);
 	// The callee runs low in the stack: only the caller's function needs more.
 	require(thread->stackTop() * 3 < 512, "the running frame alone would let the stack shrink");
 	cpu.collectHeap();
 	require(thread->stackCapacity == (callerStack == 200u ? 512u : 256u), "a suspended caller keeps room for its function's registers");
 	cpu.runUntilDepth(1, BASE_CYCLES[static_cast<u8>(OpCode::RET)]);
-	require(thread->currentFrame == caller && thread->stackTop() == caller->stackBase() + static_cast<bmsx::i32>(callerStack)
-		&& caller->registers.size() == callerStack, "the caller resumes with its function's registers");
+	require(cpu.getFrameDepth() == 1 && thread->currentFrame->stackBase() == callerBase
+		&& thread->stackTop() == callerBase + static_cast<bmsx::i32>(callerStack)
+		&& thread->currentFrame->registers.size() == callerStack, "the caller resumes with its function's registers");
 }
 
 void capturedSlotSurvivesOpenTop(int top) {
@@ -226,7 +228,7 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 		const Value* link = handler->linkSlot();
 		require((valueHeader(*link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && handler->hasControlFlag(FRAME_EXCEPTION)
 			&& valueIsInteger(link[-FrameControlSlot::EntryMultres]) && handler->entryMultres() == thread->multres()
-			&& handler->stackBase() == handler->previous->stackBase() + handler->previous->registerCount() + static_cast<i32>(FRAME_DETACHED_SLOTS) + 1,
+			&& static_cast<u32>(handler->stackBase()) == ThreadRecord::frameAt(cpu.memory(), thread->address, static_cast<u32>(thread->frameDepth()) - 2u, static_cast<u32>(thread->frameDepth())).end + FRAME_DETACHED_SLOTS + 1u,
 			"the fault handler is detached: its kind is in its link and the interrupted MULTRES in a Value slot below it");
 	} else {
 		require(cpu.readLuaFaultReasonWord() == 0u && thread->frameDepth() == 1,
@@ -250,17 +252,17 @@ void frameSlotLink(bool interpreted) {
 	auto* thread = cpu.activeThread();
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
-	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
-	require(callee->stackBase() == caller->stackBase() + 3 && callee->callerResumeIndex() == 2u
+	const auto caller = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u); auto* callee = thread->currentFrame;
+	require(static_cast<u32>(callee->stackBase()) == caller.base + 3u && callee->callerResumeIndex() == 2u
 		&& frameLinkRegister(thread->stack.get(static_cast<size_t>(callee->stackBase()) - 1u)) == 2u,
 		"the callee register is the frame slot; its link names that register and the word after the CALL");
-	require((valueHeader(*caller->linkSlot()) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && caller->controlFlags() == 0u
+	require((valueHeader(*caller.linkSlot()) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && caller.flags() == 0u
 		&& (valueHeader(*callee->linkSlot()) & FRAME_TYPE_MASK) == 0u,
 		"no CALL word entered the thread's first frame; the callee's link is an ordinary one");
 	const Value during = cpu.readFrameRegister(0, 2);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
 	cpu.runUntilDepth(1, 100);
-	require(thread->frameDepth() == 1 && caller->registers.get(2) == during, "the register holds the plain function again after the call");
+	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 2) == during, "the register holds the plain function again after the call");
 }
 
 // LuaJIT BC_IFUNCV: the real link stays below the arguments; the slot below
@@ -283,16 +285,16 @@ void variadicFrameSlots(bool interpreted) {
 	auto* thread = cpu.activeThread();
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its variadic callee");
-	auto* caller = thread->firstFrame; auto* callee = thread->currentFrame;
-	require(callee->stackBase() == caller->stackBase() + 4 && callee->varargDistance() == 3u && callee->callerResumeIndex() == 4u
+	const u32 callerBase = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u).base; auto* callee = thread->currentFrame;
+	require(static_cast<u32>(callee->stackBase()) == callerBase + 4u && callee->varargDistance() == 3u && callee->callerResumeIndex() == 4u
 		&& callee->registers.get(0) == valueInteger(5),
 		"the window lies above the supplied arguments, its lower slot points down to the callee register, which links to the word after the CALL");
 	const Value during = cpu.readFrameRegister(0, 0);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure) && cpu.readFrameRegister(0, 3) == during,
 		"a host reader sees the function on both slots");
 	cpu.runUntilDepth(1, 100);
-	require(thread->frameDepth() == 1 && caller->registers.get(0) == during && caller->registers.get(3) == during
-		&& caller->registers.get(2) == valueInteger(6),
+	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 0) == during && cpu.readFrameRegister(0, 3) == during
+		&& cpu.readFrameRegister(0, 2) == valueInteger(6),
 		"both slots hold the plain function again after the call and the extra argument is untouched");
 }
 

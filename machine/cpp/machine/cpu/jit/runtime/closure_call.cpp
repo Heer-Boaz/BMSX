@@ -10,10 +10,15 @@
 namespace bmsx {
 namespace {
 
-inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitSite& exit, CallFrame& callee,
+// The caller checked NativeCpuRunState::admitsPendingFrame.
+inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitSite& exit,
 	u32 closure, PreparedCode* code, int stackBase, u32 varargDistance, size_t capacity, int top) noexcept {
 	auto& state = run.state;
-	callee.executionImage = state.frame->executionImage;
+	const CallFrame& caller = *state.frame;
+	CallFrame& callee = *run.nextPendingFrame++;
+	callee.thread = caller.thread;
+	callee.controlMemory = caller.controlMemory;
+	callee.executionImage = caller.executionImage;
 	callee.code = code;
 	callee.hotCallEntry = false;
 	callee.registers = callee.thread->stack.subspan(stackBase, capacity);
@@ -21,7 +26,6 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	callee.stackBaseSlot = stackBase;
 	callee.pendingNativeVarargDistance = varargDistance;
 	callee.pendingNativeCall = &exit;
-	if (!run.firstPendingFrame) run.firstPendingFrame = &callee;
 	state.frame = &callee;
 	++state.frameDepth;
 	state.closure = closure;
@@ -46,14 +50,14 @@ void NativeCpuRunState::materializeInline(NativeCpuRunState* run, const NativeBl
 		const u32 closure = frame.closure.address ? frame.closure.address : closures[i];
 		const auto& functions = state.frame->executionImage->romFunctions;
 		auto* code = functions.prepared[functions.versionIndex(layout.prototype)].get();
-		enterNativeActivation(*run, *frame.call, *state.frame->next, closure, code, base, 0u,
+		enterNativeActivation(*run, *frame.call, closure, code, base, 0u,
 			layout.capacity, formals);
 	}
 	state.registerCapacity = leaf->target.capacity;
 	state.registerTop = exit->top.resolve(state.registerTop);
 }
 
-void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept {
+void NativeCpuRunState::writePendingFrame(const CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept {
 	const auto base = frame.stackBase();
 	const u32 distance = frame.pendingNativeVarargDistance;
 	const auto closure = frame.pendingNativeClosure;
@@ -64,39 +68,20 @@ void NativeCpuRunState::writePendingFrame(CallFrame& frame, u32 callSlot, u32 ca
 }
 
 void NativeCpuRunState::publishActivation(u32 pc) noexcept {
-	if (!firstPendingFrame) {
-		state.frame->thread->setAdmittedPc(pc);
-		state.frame->thread->setAdmittedMultres(state.registerTop);
-		return;
-	}
-
-	auto* callee = firstPendingFrame;
-	auto& parent = *callee->previous;
-	auto& thread = *parent.thread;
-	const auto& firstCall = *callee->pendingNativeCall;
-	thread.setAdmittedMultres(state.registerTop);
-	parent.nativeContinuationCell = firstCall.continuationCell;
-	parent.nativeContinuationPc = firstCall.nextPc;
-	u32 callerResumeIndex = parent.code->index(firstCall.nextPc);
-	i32 callerBase = parent.stackBase();
-	for (;;) {
-		const bool current = callee == state.frame;
-		const auto* nextCall = current ? nullptr : callee->next->pendingNativeCall;
-		const auto resume = current ? pc : nextCall->nextPc;
-		const i32 base = callee->stackBase();
-		writePendingFrame(*callee, static_cast<u32>(base - 1 - static_cast<i32>(callee->pendingNativeVarargDistance) - callerBase), callerResumeIndex);
-		callerBase = base;
-		if (!current) callerResumeIndex = callee->code->index(resume);
-		callee->pendingNativeCall = nullptr;
-		callee->nativeContinuationPc = resume;
-		callee->nativeContinuationCell = current ? decltype(callee->nativeContinuationCell){} : nextCall->continuationCell;
-		if (current) break;
-		callee = callee->next;
-	}
+	auto& thread = *state.frame->thread;
 	// The running frame's position; each frame below resumes at the link above it.
 	thread.setAdmittedPc(pc);
-	thread.publishAdmittedFrame(*callee, state.frameDepth, state.stackBase + static_cast<i32>(callee->registers.size()));
-	firstPendingFrame = nullptr;
+	thread.setAdmittedMultres(state.registerTop);
+	if (!hasPendingFrame()) return;
+
+	const CallFrame* caller = thread.currentFrame;
+	for (const CallFrame* callee = pendingFrames.data(); callee != nextPendingFrame; caller = callee++) {
+		const i32 slot = callee->stackBase() - 1 - static_cast<i32>(callee->pendingNativeVarargDistance);
+		writePendingFrame(*callee, static_cast<u32>(slot - caller->stackBase()), caller->code->index(callee->pendingNativeCall->nextPc));
+	}
+	thread.publishAdmittedFrame(*caller, state.frameDepth);
+	nextPendingFrame = pendingFrames.data();
+	state.frame = thread.currentFrame;
 }
 
 std::optional<NativeFixedCallPlan> CPU::captureNativeFixedCall(Blua32ExecutionImage& image, u32 prototype, int supplied) const {
@@ -180,8 +165,7 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	// backing and paid the instruction prefix. This path cannot grow it.
 	auto& thread = *caller.thread;
 	const u32 depth = state.frameDepth + 1u;
-	auto* callee = thread.retainedFrameForEntry(caller, depth);
-	if (!callee || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
+	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
 	const int supplied = call.supplied < 0 ? std::max(state.registerTop - base - 1, 0) : call.supplied;
 	const auto admitted = ArgumentPlacement::forEntry(state.stackBase + base + 1, supplied, *function);
 	if (!admitted) return nullptr;
@@ -204,9 +188,9 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	} else {
 		thread.stack.clearAdmitted(placement.stackBase + copied, padded);
 	}
-	enterNativeActivation(*run, *exit, *callee, closure, code, placement.stackBase, placement.varargDistance(),
+	enterNativeActivation(*run, *exit, closure, code, placement.stackBase, placement.varargDistance(),
 		placement.capacity, placement.top());
-	callee->hotCallEntry = !target;
+	state.frame->hotCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, function->codeAddress);
 }
 
@@ -244,8 +228,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	void* const target = binding.entryCell ? *binding.entryCell : nullptr;
 	auto& thread = *caller.thread;
 	const u32 depth = state.frameDepth + 1u;
-	auto* callee = thread.retainedFrameForEntry(caller, depth);
-	if (!callee || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
+	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
 	const i32 stackBase = state.stackBase + base + 1;
 	if (static_cast<size_t>(stackBase) + plan.capacity > thread.stackCapacity) return nullptr;
 	// The semantic CALL refuses a captured frame slot.
@@ -253,8 +236,8 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 
 	const int top = plan.copied + plan.padded;
 	thread.stack.clearAdmitted(stackBase + plan.copied, plan.padded);
-	enterNativeActivation(*run, *exit, *callee, closure, binding.code, stackBase, 0u, plan.capacity, top);
-	callee->hotCallEntry = !target;
+	enterNativeActivation(*run, *exit, closure, binding.code, stackBase, 0u, plan.capacity, top);
+	state.frame->hotCallEntry = !target;
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, plan.entryPc);
 }
 

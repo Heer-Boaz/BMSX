@@ -62,7 +62,7 @@ for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as 
 	const returnPc = cpu.readFramePc(0) + 3 * INSTRUCTION_BYTES;
 	cpu.setExecutionHook((_domain, pc) => pc === returnPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
-	assert.equal(cpu.rootThread.frameAtDepth(0).top, 4, 'open CALL accepts zero results without reviving earlier arguments');
+	assert.equal(cpu.rootThread.currentFrame!.top, 4, 'open CALL accepts zero results without reviving earlier arguments');
 	if (op === OpCode.NEWT) {
 		const weak = cpu.createTable(1, 0);
 		const mode = cpu.createTable(0, 1);
@@ -76,7 +76,7 @@ for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as 
 	const saved = cpu.captureRuntimeState();
 	cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 	cpu.restoreRuntimeState(saved);
-	assert.equal(cpu.rootThread.frameAtDepth(0).registers.getTag(0), op === OpCode.KSMI ? ValueTag.Integer : ValueTag.Table,
+	assert.equal(cpu.rootThread.currentFrame!.registers.getTag(0), op === OpCode.KSMI ? ValueTag.Integer : ValueTag.Table,
 		'snapshot preserves the caller local below its call area');
 	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 	const values: Value[] = [];
@@ -198,7 +198,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	});
 	const address = image.symbols.functionAddresses[1];
 	const { cpu } = createTestSystemCpu(image);
-	const entry = cpu.readFramePc(0), functionAddress = cpu.rootThread.frameAtDepth(0).functionAddress;
+	const entry = cpu.readFramePc(0), functionAddress = cpu.rootThread.currentFrame!.functionAddress;
 	const cold = cpu.captureRuntimeState();
 	const coldRam = cpu.memory.captureSaveState();
 	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.LOADNIL]), RunResult.Yielded);

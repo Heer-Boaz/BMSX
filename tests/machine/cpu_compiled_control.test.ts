@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { assertPublishedCpuState, runFixedOffer, compiledEntryAt, compiledEntryInImage, preparedCodes } from '../helpers/cpu_execution';
@@ -39,14 +40,14 @@ test('compiled CP0 loads retain raw words as Integers and consume the live regis
 			cpu.restoreRuntimeState(state); cpu.runUntilDepth(0, 900);
 		}
 		assertParity(js, ref);
-		assert.ok(compiledEntryAt(js.rootThread.frameAtDepth(0), image.image.functions[0].codeAddress));
+		assert.ok(compiledEntryAt(js.rootThread.currentFrame!, image.image.functions[0].codeAddress));
 		const expected = [(word & ~CPU_STATUS_USER_MODE_CURRENT) >>> 0, word, (word ^ 0x13579bdf) >>> 0, ~word >>> 0, word, 0];
 		for (let i = 0; i < expected.length; ++i) assert.equal(js.readFrameRegister(0, i), valueInteger(expected[i]));
 		assert.equal(js.readFrameRegister(0, 9), valueInteger(word + 1), 'Integer addition wraps the word');
 		for (const cpu of [js, ref]) { cpu.writeEpcWord((word + 1) >>> 0); cpu.runUntilDepth(0, 18); }
 		assertParity(js, ref); assert.equal(js.readFrameRegister(0, 2), valueInteger(word + 1));
 		for (const cpu of [js, ref]) {
-			const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, CPU_STATUS_USER_MODE_CURRENT);
+			const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, CPU_STATUS_USER_MODE_CURRENT);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1], image.image.functions[1].codeAddress); cpu.runUntilDepth(0, 1);
 			frame.registers.setInteger(0, 73); frame.registers.setInteger(8, 73); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress); cpu.runUntilDepth(0, 18);
@@ -66,15 +67,15 @@ test('compiled CP0 writes convert words without changing their sources or ignore
 	writeAJ(text, 5, Bc.JMP, 0, -6);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 13 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	for (const cpu of [js, ref]) { const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, 0); r.setInteger(1, 0); r.setInteger(12, -1); cpu.runUntilDepth(0, 600); }
-	assert.ok(compiledEntryAt(js.rootThread.frameAtDepth(0), image.image.functions[0].codeAddress));
+	for (const cpu of [js, ref]) { const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, 0); r.setInteger(1, 0); r.setInteger(12, -1); cpu.runUntilDepth(0, 600); }
+	assert.ok(compiledEntryAt(js.rootThread.currentFrame!, image.image.functions[0].codeAddress));
 	for (const [source, result, word] of [
 		[valueInteger(-1), valueInteger(-1), 0xffffffff], [valueFloat(-0), valueFloat(0), 0],
 		[valueFloat(-1.5), valueFloat(-1.5), 0xffffffff], [valueFloat(2 ** 32), valueFloat(2 ** 32), 0],
 		[valueFloat(2 ** 32 + 512), valueFloat(2 ** 32 + 512), 512],
 	] as const) {
 		for (const cpu of [js, ref]) {
-			const frame = cpu.rootThread.frameAtDepth(0);
+			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.set(0, source); frame.pc = image.image.functions[0].codeAddress;
 		}
 		runFixedOffer(js, ref, BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.MFC0] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
@@ -95,7 +96,7 @@ test('a compiled Status write returns for pending IRQ arbitration before its suc
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 7 }, { firstWord: 16, wordCount: 2 }], irqFunctionIndex: 1 });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript), ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	for (const { cpu, memory, irqController } of [js, ref]) {
-		const frame = cpu.rootThread.frameAtDepth(0); frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 0);
+		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 0);
 		cpu.runUntilDepth(0, 400); frame.top = 0; frame.registers.setInteger(0, 1); frame.registers.setInteger(6, 73);
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_VBLANK); irqController.raise(IRQ_VBLANK);
 		assert.equal(cpu.runUntilDepth(0, 32), RunResult.Halted); assert.equal(cpu.isExceptionFrame(1), true);
@@ -125,7 +126,7 @@ test('a later unknown selector keeps its own sparse fault edge after the privile
 	writeAJ(source.text, 4, Bc.JMP, 0, -3); source.functions[0].wordCount = 5;
 	const image = linkRawTestSystemBlua32(source), js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, CPU_STATUS_USER_MODE_CURRENT); r.setTable(12, cpu.createTable());
+		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, CPU_STATUS_USER_MODE_CURRENT); r.setTable(12, cpu.createTable());
 		cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(8)); cpu.runUntilDepth(0, 900);
 		cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(0)); assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 	}
@@ -137,9 +138,9 @@ for (const op of [Bc.MFC0, Bc.MTC0] as const) {
 	test(`compiled opcode ${op} checks privilege before selector and preserves the faulted destination`, () => {
 		const image = linkRawTestSystemBlua32(faultLoopSource(op));
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		const registers = js.rootThread.frameAtDepth(0).registers;
+		const registers = js.rootThread.currentFrame!.registers;
 		for (const cpu of [js, ref]) {
-			const r = cpu.rootThread.frameAtDepth(0).registers; r.setInteger(0, CPU_STATUS_USER_MODE_CURRENT); r.setTable(12, cpu.createTable());
+			const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, CPU_STATUS_USER_MODE_CURRENT); r.setTable(12, cpu.createTable());
 			cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(0xa5a5a508));
 		}
 		const original = registers.get(12);
@@ -149,11 +150,11 @@ for (const op of [Bc.MFC0, Bc.MTC0] as const) {
 			assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 			assert.equal(cpu.readFrameRegister(0, 12), original);
 		}
-		const blocks = preparedCodes(js.rootThread.frameAtDepth(0).executionImage).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null) ?? []);
+		const blocks = preparedCodes(js.rootThread.currentFrame!.executionImage).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null) ?? []);
 		assert.ok(blocks.some(block => block.region.exits.some(exit => exit.exit === CompiledBlockExit.ControlFault && exit.currentPc === js.readEpcWord())));
 		assert.ok(blocks.some(block => block.terminal.exit === CompiledBlockExit.ExceptionReturn));
 		for (const cpu of [js, ref]) {
-			if (op === Bc.MTC0) cpu.rootThread.frameAtDepth(0).registers.setInteger(12, -1);
+			if (op === Bc.MTC0) frameOnStack(cpu, cpu.rootThread, 0).registers.setInteger(12, -1);
 			cpu.setGlobalByKey(cpu.stringPool.find('returnStatus')!, valueInteger(0));
 			assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
 		}
@@ -180,7 +181,7 @@ test('compiled EXEC replaces frames after returning and rejects a non-static tar
 	}
 	assertParity(js, ref);
 	const entry = image.image.functions[0].codeAddress;
-	assert.ok(compiledEntryInImage(js.rootThread.frameAtDepth(0).executionImage, entry), 'EXEC enters a warmed function');
+	assert.ok(compiledEntryInImage(js.rootThread.currentFrame!.executionImage, entry), 'EXEC enters a warmed function');
 	for (const cpu of [js, ref]) {
 		for (const key of ['next', 'start']) cpu.setGlobalByKey(cpu.stringPool.find(key)!, valueInteger(image.symbols.functionAddresses[2]));
 		assert.equal(cpu.runUntilDepth(0, 4), RunResult.Halted);
@@ -198,7 +199,7 @@ test('compiled NMI return samples active EPC then restores retained words withou
 	for (const cpu of [js, ref]) {
 		const state = cpu.captureRuntimeState(); state.statusWord = 0xa5a5a511; state.causeWord = 0xdeadbeef; state.epcWord = 0x12345679;
 		state.badAddressWord = 0x87654321; state.luaFaultReasonWord = 0x80000000; state.exceptionDomainWord = 7;
-		cpu.restoreRuntimeState(state); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0); cpu.runUntilDepth(0, 300);
+		cpu.restoreRuntimeState(state); cpu.rootThread.currentFrame!.registers.setInteger(1, 0); cpu.runUntilDepth(0, 300);
 	}
 	for (let iteration = 0; iteration < 12; ++iteration) {
 		for (const cpu of [js, ref]) {
@@ -211,7 +212,7 @@ test('compiled NMI return samples active EPC then restores retained words withou
 		}
 		assertParity(js, ref);
 	}
-	assert.ok(compiledEntryInImage(js.rootThread.frameAtDepth(0).executionImage, image.image.functions[1].codeAddress));
+	assert.ok(compiledEntryInImage(js.rootThread.currentFrame!.executionImage, image.image.functions[1].codeAddress));
 });
 
 test('a public FORLOOP reached without preparation places the tag of its datapath', () => {
@@ -224,7 +225,7 @@ test('a public FORLOOP reached without preparation places the tag of its datapat
 	writeAJ(text, 5, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 4 }] });
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.frameAtDepth(0);
+		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		cpu.runUntilDepth(0, 128 * (BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP]));
 		if (backend === CpuExecutionBackend.JavaScript) {
 			assert.ok(compiledEntryAt(frame, frame.pc + 2 * INSTRUCTION_BYTES));

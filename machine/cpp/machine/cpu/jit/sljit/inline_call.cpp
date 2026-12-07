@@ -24,8 +24,13 @@ void NativeLowering::emitTraceStackCheck(NativeTraceStack need, NativeTraceStack
 		entryCheck<NativeStopReason::ThreadStack>(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nativeStackCapacity)), replay);
 	}
 	if (need.depth > checked.depth) {
+		// Every inlined activation needs a pending view at an exit
+		// (NativeCpuRunState::materializeInline).
+		static_assert(NATIVE_INLINE_DEPTH <= NATIVE_PENDING_FRAMES);
+		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nextPendingFrame), SLJIT_R2, 0);
+		entryCheck<NativeStopReason::PendingFrames>(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R0, 0, SLJIT_IMM,
+			offsetof(NativeCpuRunState, pendingFrames) + (NATIVE_PENDING_FRAMES - need.depth) * sizeof(CallFrame)), replay);
 		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, need.depth);
-		entryCheck<NativeStopReason::RetainedDepth>(sljit_emit_cmp(c, SLJIT_GREATER | SLJIT_32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, retainedFrameDepth)), replay);
 		// Only a latch in [root, root+depth] can be crossed. A latch below
 		// this root (e.g. in an IRQ handler), or -1, is outside that interval.
 		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, haltedCallDepth));

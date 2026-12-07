@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -108,7 +109,7 @@ test('string.byte uses exact relative byte positions in a builtin CALL', () => {
 				text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 3 }, { firstWord: 3, wordCount: 2 }],
 				exceptionFunctionIndex: 1,
 			}, RAM_CODE_FIXTURE_BYTES), backend);
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			registers.setBuiltinFunction(0, BuiltinFunctionId.StringByte);
 			registers.setString(1, cpu.stringPool.intern(textToByteString(source)));
 			if (position !== undefined) registers.set(2, position);
@@ -133,14 +134,14 @@ test('LOADKR converts its Number index to U32 and faults outside the constant po
 	for (const [input, expected] of [[valueInteger(0), 11], [valueFloat(1.9), 29], [valueFloat(2 ** 32), 11], [valueFloat(-0), 11]] as const) {
 		const image = returnImage(instructionAD(Bc.LOADKR, 0, 0));
 		const { cpu } = createTestSystemCpu(image);
-		cpu.rootThread.frameAtDepth(0).registers.set(0, input);
+		cpu.rootThread.currentFrame!.registers.set(0, input);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(expected));
 	}
 	for (const input of [valueInteger(2), valueInteger(-1), valueFloat(NaN), valueFloat(Infinity), valueFloat(-Infinity)]) {
 		const image = returnImage(instructionAD(Bc.LOADKR, 0, 0));
 		const { cpu } = createTestSystemCpu(image);
-		cpu.rootThread.frameAtDepth(0).registers.set(0, input);
+		cpu.rootThread.currentFrame!.registers.set(0, input);
 		const pc = cpu.readFramePc(0);
 		cpu.runUntilDepth(0, 1);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
@@ -170,7 +171,7 @@ test('CLOSURE faults on an out-of-window descriptor without publishing its desti
 		}, RAM_CODE_FIXTURE_BYTES);
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.rootThread.resizeStack(64);
-		const parent = cpu.rootThread.frameAtDepth(0);
+		const parent = cpu.rootThread.currentFrame!;
 		assert.equal(parent.registers.capacity(), 4, 'the parent window, not the larger Thread backing, bounds a register capture');
 		assert.equal(parent.captureCount, 0);
 		parent.registers.setInteger(0, 73);
@@ -180,8 +181,8 @@ test('CLOSURE faults on an out-of-window descriptor without publishing its desti
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.readEpcWord(), pc, 'the CLOSURE is the faulting instruction');
-		assert.equal(parent.registers.get(2), valueInteger(91), 'the failed CLOSURE leaves its destination untouched');
-		assert.equal(parent.registers.get(0), valueInteger(73), 'the previous valid descriptor leaves its source unchanged');
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(2), valueInteger(91), 'the failed CLOSURE leaves its destination untouched');
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(73), 'the previous valid descriptor leaves its source unchanged');
 	}
 });
 
@@ -200,7 +201,7 @@ test('BOR accepts exact signed Integers and never truncates a Float as a word op
 		] as const) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			const pc = cpu.readFramePc(0);
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			registers.setInteger(0, 91); registers.set(1, input); registers.setInteger(2, 0);
 			cpu.runUntilDepth(0, 1);
 			if (expected === null) {
@@ -219,7 +220,7 @@ test('zero-count LOADNIL writes no slot', () => {
 	const image = returnImage(instructionAD(Bc.LOADNIL, 6, 0));
 	const { cpu } = createTestSystemCpu(image);
 	const window = cpu.getFrameRegisterCount(0);
-	const registers = cpu.rootThread.frameAtDepth(0).registers;
+	const registers = cpu.rootThread.currentFrame!.registers;
 	for (let i = 0; i < window; ++i) registers.setInteger(i, 100 + i);
 	cpu.runUntilDepth(0, 1);
 	for (let i = 0; i < window; ++i) assert.equal(cpu.readFrameRegister(0, i), valueInteger(100 + i));
@@ -260,11 +261,11 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			}, RAM_CODE_FIXTURE_BYTES));
 			if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 			const table = cpu.createTable(0, 0);
-			cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 91);
-			cpu.rootThread.frameAtDepth(0).registers.setTable(1, table);
+			cpu.rootThread.currentFrame!.registers.setInteger(0, 91);
+			cpu.rootThread.currentFrame!.registers.setTable(1, table);
 			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 			assert.equal(cpu.getFrameDepth(), 2);
-			const callee = cpu.rootThread.frameAtDepth(1);
+			const callee = cpu.rootThread.currentFrame!;
 			const samples: Value[] = [valueFloat(-0), valueNil(), valueBool(false), valueString(cpu.stringPool.intern('result')), valueTable(table)];
 			for (let i = 0; i < produced; ++i) callee.registers.set(5 + i, samples[i % 5]);
 			callee.top = 5 + produced;
@@ -272,11 +273,11 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			assert.equal(cpu.getFrameDepth(), 1);
 			const targetCount = requested === 0 ? produced : requested;
 			// Only an open request (C=0) is a MULTRES producer.
-			if (requested === 0) assert.equal(cpu.rootThread.frameAtDepth(0).top, 2 + targetCount);
+			if (requested === 0) assert.equal(cpu.rootThread.currentFrame!.top, 2 + targetCount);
 			assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 			assert.equal(cpu.readFrameRegister(0, 1), valueTable(table));
 			for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), i < produced ? samples[i % 5] : valueNil());
-			const caller = cpu.rootThread.frameAtDepth(0);
+			const caller = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.rootThread.stackTop, caller.stackBase + caller.registers.capacity());
 		}
 	}
@@ -295,7 +296,7 @@ test('builtin-owned result ranges survive destination growth with an exact open 
 		const table = cpu.createTable(1, 0);
 		const result = valueString(cpu.stringPool.intern('result'));
 		if (kind === 2) cpu.gc.tables.setInteger(table, 1, result);
-		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		const registers = cpu.rootThread.currentFrame!.registers;
 		registers.setInteger(0, 91); registers.setBoolean(1, true);
 		registers.setBuiltinFunction(2, kind === 0 ? BuiltinFunctionId.Select : BuiltinFunctionId.Next);
 		registers.set(3, kind === 0 ? valueInteger(1) : valueTable(table));
@@ -304,7 +305,7 @@ test('builtin-owned result ranges survive destination growth with an exact open 
 		assert.equal(cpu.readCauseWord(), 0);
 		const targetCount = requested === 0 ? kind : requested;
 		// Only an open request (C=0) is a MULTRES producer.
-		if (requested === 0) assert.equal(cpu.rootThread.frameAtDepth(0).top, 2 + targetCount);
+		if (requested === 0) assert.equal(cpu.rootThread.currentFrame!.top, 2 + targetCount);
 		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91));
 		assert.equal(valueTag(cpu.readFrameRegister(0, 1)), ValueTag.True);
 		for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), kind === 2 && i < 2 ? (i === 0 ? valueInteger(1) : result) : valueNil());
@@ -327,8 +328,8 @@ test('an observation edge waits for the instruction', () => {
 		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 		const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 		cpu.reset();
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(6, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(7, 99);
+		cpu.rootThread.currentFrame!.registers.setInteger(6, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(7, 99);
 		const pc = cpu.readFramePc(0);
 		let edges = 0;
 		cpu.setInstructionObserver({ points: [new Set([pc]), new Set(), new Set()],
@@ -340,8 +341,8 @@ test('an observation edge waits for the instruction', () => {
 		assert.equal(cpu.activeThread.frameDepth, 2);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_IRQ);
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
-		assert.equal(cpu.activeThread.frameAtDepth(0).registers.getInteger(6), 99);
-		assert.equal(cpu.activeThread.frameAtDepth(1).registers.getInteger(0), 1);
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(6), 99);
+		assert.equal(cpu.activeThread.currentFrame!.registers.getInteger(0), 1);
 	}
 });
 
@@ -397,7 +398,7 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 		writeAJ(code, 1, Bc.JMP, 0, -2);
 		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 2 });
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, RAM_RECORD, pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, destination);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, destination);
 		let observations = 0;
 		if (observed) cpu.setInstructionObserver({
 			points: [new Set([pc]), new Set(), new Set()],
@@ -406,7 +407,7 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 		for (const word of [instructionAD(Bc.KSMI, 0, 1), instructionABC(Bc.STU32, 0, 1, 0), instructionAD(Bc.KSMI, 0, 0)]) {
 			writeInstructionWord(code, 0, word);
 			memory.writeBytes(pc, code.subarray(0, INSTRUCTION_BYTES));
-			cpu.rootThread.frameAtDepth(0).pc = pc;
+			cpu.rootThread.currentFrame!.pc = pc;
 			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 1 - BC_CYCLES[instructionOp(word)]);
 			assert.equal(cpu.readFramePc(0), pc + INSTRUCTION_BYTES);
@@ -434,7 +435,7 @@ test('partial code writes retain unrelated decoded starts and the page watch', (
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, RAM_RECORD, pc);
 		assert.equal(cpu.runUntilDepth(0, 9 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
 		assert.equal(cpu.readFramePc(0), pc);
-		const prepared = cpu.rootThread.frameAtDepth(0).code!;
+		const prepared = cpu.rootThread.currentFrame!.code!;
 		const refreshing = (word: number) => (prepared.words[word] & 0xff) === DispatchOp.Refresh;
 		assert.equal(refreshing(0), false);
 		assert.equal(refreshing(8), false);
@@ -468,7 +469,7 @@ test('rewriting the second word of a fused pair across a page invalidates the fu
 		const pc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 5 });
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, RAM_RECORD, pc);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 2);
 		frame.registers.setInteger(1, 3);
 		frame.registers.setInteger(2, 1);
@@ -505,7 +506,7 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		const calleePc = image.image.functions[1].codeAddress;
 		let edges = 0;
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 99);
+		cpu.rootThread.currentFrame!.registers.setInteger(2, 99);
 		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
 		const callPc = cpu.readFramePc(0);
 		if (edgeKind === 4 || edgeKind === 5) {
@@ -517,7 +518,7 @@ test('closure call and return preserve grants, depth, register bases and call-si
 			assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[edgeKind === 4 ? OpCode.CALL : OpCode.RET] + 1), RunResult.Halted);
 			assert.equal(cpu.instructionBudgetRemaining, 1);
 			assert.equal(cpu.readFrameRegister(0, 2), valueInteger(99));
-			if (edgeKind === 4) assert.equal(cpu.activeThread.frameAtDepth(1).registers.getTag(0), ValueTag.Nil);
+			if (edgeKind === 4) assert.equal(cpu.activeThread.currentFrame!.registers.getTag(0), ValueTag.Nil);
 			continue;
 		}
 		if (edgeKind === 2) cpu.setInstructionObserver({ points: [new Set([callPc]), new Set(), new Set()],
@@ -529,8 +530,8 @@ test('closure call and return preserve grants, depth, register bases and call-si
 			assert.equal(cpu.activeThread.frameDepth, 3);
 			assert.equal(cpu.readCauseWord(), CPU_CAUSE_IRQ);
 			assert.equal(cpu.readEpcWord(), calleePc);
-			assert.equal(cpu.activeThread.frameAtDepth(1).registers.getTag(0), ValueTag.Nil);
-			assert.equal(cpu.activeThread.frameAtDepth(2).registers.getInteger(0), 1);
+			assert.equal(frameOnStack(cpu, cpu.activeThread, 1).registers.getTag(0), ValueTag.Nil);
+			assert.equal(cpu.activeThread.currentFrame!.registers.getInteger(0), 1);
 			continue;
 		}
 		assert.equal(cpu.activeThread.frameDepth, 2);

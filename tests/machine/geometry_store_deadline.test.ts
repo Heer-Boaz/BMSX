@@ -41,7 +41,7 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	});
 	runtime.boot();
 	const { memory, scheduler, cpu, geometryController: geoController } = runtime.machine;
-	const frame = cpu.activeThread.frameAtDepth(0);
+	const frame = cpu.activeThread.currentFrame!;
 	const entry = frame.pc;
 	frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x4000);
 	frame.registers.setInteger(1, 0);

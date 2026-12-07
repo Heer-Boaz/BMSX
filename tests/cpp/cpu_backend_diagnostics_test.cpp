@@ -49,7 +49,7 @@ struct Fixture {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		else if (prepare) {
 			runtime.machine.cpu.prepareSystemNativeCode();
-			const auto* frame = runtime.machine.cpu.rootThread()->frameAtDepth(0);
+			const auto* frame = runtime.machine.cpu.rootThread()->currentFrame;
 			const auto& functions = frame->executionImage->romFunctions;
 			const auto& code = functions.prepared[functions.versionIndex(rom.functionAddresses[0])];
 			require(code->compiledEntry(rom.textAddress), "the diagnostic native case has a published entry");
@@ -59,7 +59,7 @@ struct Fixture {
 #endif
 	}
 
-	CallFrame& frame() { return *runtime.machine.cpu.activeThread()->frameAtDepth(0); }
+	CallFrame& frame() { return *runtime.machine.cpu.activeThread()->currentFrame; }
 	void restart() {
 		runtime.machine.cpu.clearHaltUntilIrq();
 		runtime.machine.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);

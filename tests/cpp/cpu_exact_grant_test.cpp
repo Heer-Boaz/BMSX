@@ -50,14 +50,14 @@ void require(bool condition, const char* message) {
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 const PreparedCode& romCode(Machine& machine, u32 function) {
-	auto& functions = machine.cpu.rootThread()->frameAtDepth(0)->executionImage->romFunctions;
+	auto& functions = machine.cpu.rootThread()->currentFrame->executionImage->romFunctions;
 	return *functions.prepared[static_cast<size_t>(functions.versionIndex(machine.rom.functionAddresses[function]))];
 }
 
 void waitForNativeEntries(Machine& machine, u32 base, std::initializer_list<u32> offsets) {
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	for (;;) {
-		const auto* code = machine.cpu.rootThread()->frameAtDepth(0)->code;
+		const auto* code = machine.cpu.rootThread()->currentFrame->code;
 		bool ready = code != nullptr;
 		for (u32 offset : offsets) {
 			if (!ready) break;
@@ -99,7 +99,7 @@ void exactGrant(bool store) {
 			BC_CYCLES[u8(Bc::MOV)], BC_CYCLES[u8(store ? Bc::STU32 : Bc::NEWT)], BC_CYCLES[u8(Bc::JMP)]};
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			auto& frame = *cpu.rootThread()->frameAtDepth(0);
+			auto& frame = *cpu.rootThread()->currentFrame;
 			frame.registers.set(4, valueInteger(address));
 			frame.registers.set(5, valueInteger(0x12345678));
 			frame.setTop(6);
@@ -159,7 +159,7 @@ void divisionBudget(bool skip) {
 		image.functions = {{.firstWord = 0, .wordCount = word, .maxStack = 6}};
 		Machine native(image, false), scalar(image, true);
 		for (auto* machine : {&native, &scalar}) {
-			auto* frame = machine->cpu.rootThread()->frameAtDepth(0);
+			auto* frame = machine->cpu.rootThread()->currentFrame;
 			frame->registers.set(3, valueInteger(9)); frame->registers.set(4, valueInteger(-7)); frame->registers.set(5, valueInteger(3));
 			machine->cpu.runUntilDepth(0, skip ? 600 : 7100);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -173,7 +173,7 @@ void divisionBudget(bool skip) {
 			for (auto* machine : {&native, &scalar}) {
 				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 					machine->rom.functionAddresses[0], machine->rom.textAddress);
-				auto* frame = machine->cpu.rootThread()->frameAtDepth(0);
+				auto* frame = machine->cpu.rootThread()->currentFrame;
 				frame->registers.set(quotient, valueNil()); frame->registers.set(floor, valueNil()); frame->registers.set(2, valueNil());
 				require(machine->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "division loop yields at its next admission boundary");
 				if (skip) {
@@ -221,7 +221,7 @@ void divisionBudget(bool skip) {
 		for (const auto& values : cases) for (auto* machine : {&native, &scalar}) {
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
 				machine->rom.functionAddresses[0], machine->rom.textAddress);
-			auto* frame = machine->cpu.rootThread()->frameAtDepth(0);
+			auto* frame = machine->cpu.rootThread()->currentFrame;
 			frame->registers.set(4, valueFloat(values[0])); frame->registers.set(5, valueFloat(values[1]));
 			require(machine->cpu.runUntilDepth(0, 71) == RunResult::Yielded && machine->cpu.instructionBudgetRemaining == 0,
 				"nonfinite and signed-zero operands keep the same fixed division budget");
@@ -265,7 +265,7 @@ void exactGrantSweep(bool scalarControl) {
 #endif
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			auto& frame = *cpu.rootThread()->frameAtDepth(0);
+			auto& frame = *cpu.rootThread()->currentFrame;
 			frame.registers.set(4, valueInteger(address));
 			frame.registers.set(5, valueInteger(0x12345678));
 			frame.setTop(6);
@@ -327,7 +327,7 @@ void irqAfterNativeMmioBeforeShortSuccessor() {
 #endif
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			auto& frame = *cpu.rootThread()->frameAtDepth(0);
+			auto& frame = *cpu.rootThread()->currentFrame;
 			frame.registers.set(0, valueInteger(19));
 			frame.registers.set(1, valueInteger(7));
 			frame.registers.set(2, valueInteger(27));
@@ -371,7 +371,7 @@ void nmiAfterShortGrant() {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the original offer publishes a resumable state");
-			auto& frame = *cpu.rootThread()->frameAtDepth(0);
+			auto& frame = *cpu.rootThread()->currentFrame;
 			const u32 pc = cpu.readFramePc(0), cause = cpu.readCauseWord(), epc = cpu.readEpcWord();
 			const int top = frame.top();
 			const std::array registers{frame.registers.get(0), frame.registers.get(1), frame.registers.get(2)};
@@ -404,7 +404,7 @@ void rewriteAndObserveAfterShortGrant() {
 			test::installRamFunction(machine->memory, image.text, 4, {.maxStack = 4});
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 			for (int n = 0; n < 30; ++n) machine->cpu.runUntilDepth(0, 128);
-			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->frameAtDepth(0);
+			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->currentFrame;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native) {
 				waitForNativeEntries(*machine, DYNAMIC_RAM_BASE, {0});
@@ -427,7 +427,7 @@ void rewriteAndObserveAfterShortGrant() {
 			machine->memory.writeBytes(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native && !restore) {
-				const auto* code = machine->cpu.activeThread()->frameAtDepth(0)->code;
+				const auto* code = machine->cpu.activeThread()->currentFrame->code;
 				require(!code || !code->compiledEntry(DYNAMIC_RAM_BASE),
 					"rewriting a dependent word retires the published native predecessor");
 			}
@@ -497,7 +497,7 @@ void exactCallVarargSweep() {
 			}
 			require(result == RunResult::Halted && supplied - remaining == work,
 				"each independent funding schedule completes the same finite work with exact total charges");
-			const auto& frame = *cpu.rootThread()->frameAtDepth(0);
+			const auto& frame = *cpu.rootThread()->currentFrame;
 			require(cpu.activeThread()->frameDepth() == 1 && cpu.readFramePc(0) == machine->rom.textAddress + 5u * INSTRUCTION_BYTES
 				&& frame.registers.get(0) == valueInteger(1),
 				"CALL, open VARARG and RET publish the requested result");

@@ -53,7 +53,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	auto& frame = *cpu.activeThread()->frameAtDepth(0);
+	auto& frame = *cpu.activeThread()->currentFrame;
 	auto& memory = machine.memory;
 	test::writeRamFunction(memory, function, entryPc, image.text, {.maxStack = 2});
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);

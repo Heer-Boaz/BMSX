@@ -190,6 +190,7 @@ test('Reboot captures entry and text at admission, resets through the exclusive 
 test('preparation rejection preserves the installed execution and does not poison the queue', async t => {
 	const f = await fixture(t);
 	const media = f.sources.currentBlua32Media, frame = f.cpu.activeThread.currentFrame!;
+	const retained = [f.cpu.getFrameDepth(), frame.stackBase, frame.pc, frame.functionAddress];
 	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '\nend end\n' }]);
 	const result = await f.service.reboot().completion;
 	assert.equal(result.status, 'rejected');
@@ -198,7 +199,7 @@ test('preparation rejection preserves the installed execution and does not poiso
 	await f.tasks.join();
 	assert.equal(f.tasks.ready, true);
 	assert.equal(f.sources.currentBlua32Media, media);
-	assert.equal(f.cpu.activeThread.currentFrame!, frame);
+	assert.deepEqual([f.cpu.getFrameDepth(), frame.stackBase, frame.pc, frame.functionAddress], retained);
 	assert.equal(f.resets(), 0);
 	f.model.undo();
 	assert.deepEqual(await f.service.reboot().completion, { status: 'reset', reset: true, installed: true });

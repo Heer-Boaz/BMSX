@@ -56,7 +56,7 @@ test('ordinary writes cannot mutate private image maps or embedded constants', (
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: [integerConstant(7)], globalNames: ['first', 'second'] });
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-	const frame = cpu.rootThread.frameAtDepth(0), execution = frame.executionImage;
+	const frame = cpu.rootThread.currentFrame!, execution = frame.executionImage;
 	cpu.setGlobalByKey(cpu.stringPool.find('first')!, valueInteger(10));
 	cpu.setGlobalByKey(cpu.stringPool.find('second')!, valueInteger(20));
 	assert.equal(cpu.runUntilDepth(0, 4096), RunResult.Yielded);

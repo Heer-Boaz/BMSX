@@ -204,12 +204,8 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, PreparedCode& root, s
 void CPU::clearNativeContinuationBindings() {
 	m_nativeTrace.cancel();
 	m_nativeHotCounts = {};
-	// Include suspended coroutines, exception activations and pooled nodes;
-	// clearing only the running resumer chain would leave borrowed entry cells.
-	visitThreadViews([](Thread& thread) {
-		for (auto* frame = thread.firstFrame; frame; frame = frame->next)
-			frame->nativeContinuationCell = {};
-	});
+	// No frame borrows an entry cell: a return finds its caller's
+	// continuation through the caller's code (CPU::tryReturnNativeFrame).
 }
 
 } // namespace bmsx

@@ -1,3 +1,4 @@
+import { FRAME_NMI } from '../../../machine/ts/machine/cpu/call_state';
 import { inputFocus } from '../../../ide/input/focus';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE, SYS_STATUS_SUPERVISOR_RESUMABLE } from '../../../machine/ts/spec/bmsx/io';
 import { check, type StudioFixture } from './studio_fixture';
@@ -61,9 +62,8 @@ export async function runStudioTerminal(test: StudioFixture) {
 	await command('lua bios_terminal_probe'); await test.capture?.('bios-reopened');
 	await command('cont');
 	await until(() => !ide.editor.terminal.active && test.tasks.ready, 'BIOS terminal: CONT returns to held cartridge');
-	for (let frame = runtime.machine.cpu.activeThread.currentFrame; frame !== null; frame = frame.previous) {
-		check(!frame.isNonMaskableExceptionFrame, 'CONT leaves no active NMI frame');
-	}
+	runtime.machine.cpu.forEachThreadFrame(runtime.machine.cpu.activeThread.address,
+		(_index, frame) => check((frame.flags & FRAME_NMI) === 0, 'CONT leaves no active NMI frame'));
 	check((runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0
 		&& !ide.debugger.plans.controlActive && test.execution.userPaused,
 		'CONT leaves the physical supervisor without clearing independent host pause (the caller may still be an IRQ)');

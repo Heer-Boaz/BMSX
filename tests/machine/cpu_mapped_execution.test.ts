@@ -85,17 +85,17 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 	writeRamFunction(memory, RAM_FUNCTION_ADDRESS, RAM_CODE_ADDRESS, code, { maxStack: 4 });
 	const instantiate = (maxStack: number) => {
 		memory.writeMappedU32LE(RAM_FUNCTION_ADDRESS + BLUA32_FUNCTION_MAX_STACK_OFFSET, maxStack);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, RAM_FUNCTION_ADDRESS);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 		cpu.runUntilDepth(0, 2);
 		return frame.registers.get(0);
 	};
 	const retained = instantiate(4);
-	cpu.rootThread.frameAtDepth(0).registers.set(2, retained);
+	cpu.rootThread.currentFrame!.registers.set(2, retained);
 	for (let maxStack = 5; maxStack < 35; ++maxStack) instantiate(maxStack);
 	const latest = instantiate(35);
-	cpu.rootThread.frameAtDepth(0).top = 3;
+	cpu.rootThread.currentFrame!.top = 3;
 	const countVersions = (): number => {
 		let count = 0;
 		for (const closure of allocatedObjectRecords(cpu)) {

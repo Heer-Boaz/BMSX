@@ -22,12 +22,12 @@ import type { Blua32ExecutionImage } from '../../machine/ts/machine/cpu/executio
 
 import { BC_ARITH_OPERATIONS, BC_ARITH_FIRST_VV, BC_ARITH_FIRST_VK, BC_ARITH_FIRST_KV, BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
 function compiledEntries(cpu: CPU): number {
+	const frame = cpu.rootThread.currentFrame;
 	let count = 0;
-	for (let frame = cpu.rootThread.currentFrame; frame !== null; frame = frame.previous) {
-		for (const page of preparedCodes(frame.executionImage)) {
-			if (page.compiledBlocks === null) continue;
-			for (const block of page.compiledBlocks.entries) if (block !== null) ++count;
-		}
+	if (frame === null) return count;
+	for (const page of preparedCodes(frame.executionImage)) {
+		if (page.compiledBlocks === null) continue;
+		for (const block of page.compiledBlocks.entries) if (block !== null) ++count;
 	}
 	return count;
 }
@@ -62,7 +62,7 @@ return n`, 'cpu-default.lua'));
 	const images: Blua32ExecutionImage[] = [], charges: number[] = [];
 	for (const runtime of [fast, scalar]) {
 		runtime.boot(); const cpu = runtime.machine.cpu;
-		images.push(cpu.rootThread.frameAtDepth(0).executionImage);
+		images.push(cpu.rootThread.currentFrame!.executionImage);
 		let result = RunResult.Yielded, cycles = 0;
 		while (result === RunResult.Yielded) { result = cpu.runUntilDepth(0, 31); cycles += 31 - cpu.instructionBudgetRemaining; }
 		charges.push(cycles);
@@ -93,13 +93,13 @@ test('generated JavaScript preserves complete loop work across independent fundi
 		.reduce((sum, op) => sum + BASE_CYCLES[op], 0);
 	const iterations = 64, total = iterations * loopCharge;
 	for (const cpu of machines) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, 0);
 		cpu.runUntilDepth(0, (COMPILED_BLOCK_THRESHOLD + 1) * loopCharge);
 	}
 	assert.ok(compiledEntries(machines[0]) > 0);
 	for (const first of [0, 1, 2, 3, 5, 6, 7, 63, 257]) for (const cpu of machines) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, 0);
 		assert.deepEqual(runFixtureSchedule(cpu, [first, total - first]), { result: RunResult.Yielded, consumed: total });
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFramePc(0), entry);
@@ -119,15 +119,15 @@ test('long generated runs yield at bounded groups, resume with edited Values', (
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, additions + 1, { maxStack: 3 });
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, 1);
 	}
 	js.runUntilDepth(0, 10000);
-	const frame = js.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = js.rootThread.currentFrame!, page = frame.code!;
 	assert.ok(compiledEntryAt(frame, pc));
 	for (const cpu of [js]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, pc);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 0);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
 	}
 	js.runUntilDepth(0, 1);
 	assert.equal(frame.registers.getInteger(0), group);
@@ -138,7 +138,7 @@ test('long generated runs yield at bounded groups, resume with edited Values', (
 	assert.equal(frame.registers.getInteger(0), group, 'zero credit executes no next group');
 	assert.equal(frame.pc, pc + group * INSTRUCTION_BYTES);
 	for (const cpu of [js]) {
-		const current = cpu.rootThread.frameAtDepth(0);
+		const current = cpu.rootThread.currentFrame!;
 		current.registers.setFloat(0, 0.25); current.registers.setInteger(1, 2); current.top = 1;
 	}
 	js.runUntilDepth(0, 1);
@@ -174,13 +174,13 @@ test('fragmented funding pays for one complete allocation iteration', () => {
 	assert.ok(compiledEntries(machines[0].cpu) > 0);
 	for (const grant of [0, 1, total - 1, total]) for (const { cpu } of machines) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.rootThread.frameAtDepth(0).registers.clear(4, 0);
+		cpu.rootThread.currentFrame!.registers.clear(4, 0);
 		const before = allocatedObjectRecords(cpu).length;
 		assert.deepEqual(runFixtureSchedule(cpu, [grant, total - grant]), { result: RunResult.Yielded, consumed: total }, `offer=${grant}, backend=${cpu === machines[0].cpu ? 'JS' : 'scalar'}, pc=${cpu.readFramePc(0)}, last=${cpu.lastPc}, remaining=${cpu.instructionBudgetRemaining}`);
 		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE);
 		assert.equal(allocatedObjectRecords(cpu).length, before + 1, 'one complete iteration allocates exactly once');
 		for (const slot of [0, 1, 2]) assert.equal(cpu.readFrameRegister(0, slot), valueInteger(1));
-		assert.equal(cpu.rootThread.frameAtDepth(0).registers.getTag(3), ValueTag.Table);
+		assert.equal(cpu.rootThread.currentFrame!.registers.getTag(3), ValueTag.Table);
 	}
 });
 
@@ -197,7 +197,7 @@ test('fragmented funding preserves one complete public RAM store iteration', () 
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, 5, { maxStack: 6 });
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		const registers = cpu.rootThread.currentFrame!.registers;
 		registers.setInteger(4, target); registers.setInteger(5, 0x12345678);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, (COMPILED_BLOCK_THRESHOLD + 1) * total);
@@ -250,11 +250,11 @@ test('generated moves retain reference values, string ids, boolean kinds and con
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 12 }], constants: [constant] }, RAM_CODE_FIXTURE_BYTES);
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		for (const cpu of [js, ref]) cpu.rootThread.frameAtDepth(0).registers.setTable(0, cpu.createTable(0, 0));
+		for (const cpu of [js, ref]) cpu.rootThread.currentFrame!.registers.setTable(0, cpu.createTable(0, 0));
 		runFixedOffer(js, ref, 900);
 		assert.ok(compiledEntries(js) > 0);
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-		const registers = js.rootThread.frameAtDepth(0).registers;
+		const registers = js.rootThread.currentFrame!.registers;
 		assert.equal(registers.getPayload(4), registers.getPayload(0));
 		assert.equal(registers.getTag(7), ValueTag.False);
 		assert.equal(registers.getTag(8), ValueTag.True);
@@ -297,21 +297,21 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, Op
 			// Warm the actual arithmetic entry with valid inputs even for in-place MOD/DIV.
 			for (let pass = 0; pass <= COMPILED_BLOCK_THRESHOLD; ++pass) {
 				for (const cpu of [js, ref]) {
-					const r = cpu.rootThread.frameAtDepth(0).registers;
+					const r = cpu.rootThread.currentFrame!.registers;
 					r.setInteger(0, 3); r.setInteger(1, 2);
 					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 				}
 				runFixedOffer(js, ref, BASE_CYCLES[op] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 			}
 			assert.ok(compiledEntries(js) > 0);
-			const frame = js.rootThread.frameAtDepth(0);
+			const frame = js.rootThread.currentFrame!;
 			assert.ok(compiledEntryAt(frame, pc), 'the numeric entry compiled');
 			for (const left of values) for (const right of values) {
 				faultObservations.fill(0);
 				expectedFaultDestination = destination === 0 ? left : destination === 1 ? right : valueInteger(91);
 				for (const cpu of [js, ref]) {
 					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-					const r = cpu.rootThread.frameAtDepth(0).registers;
+					const r = cpu.rootThread.currentFrame!.registers;
 					r.set(0, left); r.set(1, right); r.setInteger(2, 91); r.setInteger(3, 97);
 				}
 				runFixedOffer(js, ref, BASE_CYCLES[op] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
@@ -338,7 +338,7 @@ test('writes to cached RAM source retire generated functions before the next exe
 	const { cpu, memory } = createTestSystemCpu(linkRamFunctionHostImage(5), CpuExecutionBackend.JavaScript);
 	installRamFunction(memory, loopCode(), 6, { maxStack: 5 });
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-	cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
+	cpu.rootThread.currentFrame!.registers.setInteger(1, 0);
 	cpu.runUntilDepth(0, 600);
 	assert.ok(compiledEntries(cpu) > 0);
 	const replacement = new Uint8Array(INSTRUCTION_BYTES);
@@ -421,11 +421,11 @@ test('dependent generated instructions preserve return values, faults and total 
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 33, maxStack: 8 }, writeSkipFaultInstructionHandler(text, 33)], exceptionFunctionIndex: 1, constants }, RAM_CODE_FIXTURE_BYTES);
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		const owner = js.rootThread.frameAtDepth(0).executionImage;
+		const owner = js.rootThread.currentFrame!.executionImage;
 		for (let visit = 0; visit < COMPILED_BLOCK_THRESHOLD + 8; ++visit) {
 			const outputs = [js, ref].map(cpu => {
 				if (visit !== 0) cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0]);
-				const registers = cpu.rootThread.frameAtDepth(0).registers;
+				const registers = cpu.rootThread.currentFrame!.registers;
 				for (let reg = 0; reg < initialValues.length; ++reg) registers.set(reg, initialValues[reg]);
 				registers.setTable(0, cpu.createTable());
 				const inputTable = registers.get(0);
@@ -465,7 +465,7 @@ return n, t.value, other.value
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) cpu.installBootPrimitives();
-	const executionImage = js.rootThread.frameAtDepth(0).executionImage;
+	const executionImage = js.rootThread.currentFrame!.executionImage;
 	const entered: Array<() => number> = [];
 	let expected = 0, field = 2;
 	for (let i = 1; i <= 120; ++i) { if (i % 11 === 0) field = 2; ++field; expected += field; }
@@ -510,16 +510,16 @@ test('generated field hits commit their stores and faults publish only the execu
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(0, 1);
 		cpu.gc.tables.storeStringKey(table, cpu.stringPool.intern('field'), ValueTag.Integer, 0);
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
+		cpu.rootThread.currentFrame!.registers.setTable(0, table);
+		cpu.rootThread.currentFrame!.registers.setInteger(1, 1);
 		cpu.runUntilDepth(0, 1200);
 	}
-	assert.ok(compiledEntryAt(js.rootThread.frameAtDepth(0), entry));
+	assert.ok(compiledEntryAt(js.rootThread.currentFrame!, entry));
 	const loopCharge = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.GETFIELD]
 		+ BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
 	for (let grant = 1; grant <= 40; ++grant) for (const cpu of [js, ref]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		const current = cpu.rootThread.frameAtDepth(0), table = current.registers.getPayload(0), field = cpu.stringPool.intern('field');
+		const current = cpu.rootThread.currentFrame!, table = current.registers.getPayload(0), field = cpu.stringPool.intern('field');
 		cpu.gc.tables.setStringKey(table, field, valueInteger(0));
 		const total = 4 * loopCharge;
 		assert.deepEqual(runFixtureSchedule(cpu, [grant, total - grant]), { result: RunResult.Yielded, consumed: total });
@@ -529,7 +529,7 @@ test('generated field hits commit their stores and faults publish only the execu
 		assert.equal(cpu.readFrameRegister(0, 4), valueInteger(4));
 	}
 	for (const cpu of [js, ref]) {
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setBoolean(0, false); frame.top = 0;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
@@ -541,7 +541,7 @@ test('generated field hits commit their stores and faults publish only the execu
 test('sparse observation and instrumented stops retire or bypass compiled blocks without lost instruction boundaries', () => {
 	const image = loopImage();
 	const cpu = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 0);
+	cpu.rootThread.currentFrame!.registers.setInteger(1, 0);
 	cpu.runUntilDepth(0, 600);
 	assert.ok(compiledEntries(cpu) > 0);
 	const observedPc = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
@@ -609,7 +609,7 @@ for (const op of [OpCode.JMPIF, OpCode.JMPIFNOT]) test(`generated conditional ${
 		for (let grant = 1; grant <= 30; ++grant) {
 			for (const cpu of [js, ref]) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-				const registers = cpu.rootThread.frameAtDepth(0).registers;
+				const registers = cpu.rootThread.currentFrame!.registers;
 				registers.set(0, value);
 				registers.set(63, value);
 			}
@@ -657,7 +657,7 @@ test('generated HALT survives a nested call and resumes after NMI', () => {
 		}
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 	}
-	const block = compiledEntryAt(js.rootThread.frameAtDepth(0), entry)!;
+	const block = compiledEntryAt(js.rootThread.currentFrame!, entry)!;
 	assert.equal(block.terminal.exit, CompiledBlockExit.Halt, 'the executed HALT is a generated exit, not interpreter dispatch');
 	for (const cpu of [js, ref]) {
 		const saved = cpu.captureRuntimeState();

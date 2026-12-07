@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -71,7 +72,7 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		functions: [{ firstWord: 0, wordCount: 6, numParams: 2, maxStack: 8 }] });
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.frameAtDepth(0), registers = frame.registers;
+		const frame = cpu.rootThread.currentFrame!, registers = frame.registers;
 		const pc = frame.pc;
 		const table = cpu.createTable(3, 2);
 		registers.setBuiltinFunction(0, BuiltinFunctionId.Next);
@@ -141,7 +142,7 @@ test('compiled LOADK, LOADKR and RK stores preserve the owning image literal', (
 		const pc = image.image.functions[0].codeAddress;
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 		const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		const frames = [js.rootThread.frameAtDepth(0), scalar.rootThread.frameAtDepth(0)];
+		const frames = [js.rootThread.currentFrame!, scalar.rootThread.currentFrame!];
 		const tables = [js, scalar].map((cpu, i) => {
 			const table = cpu.createTable(1);
 			cpu.gc.tables.setInteger(table, 1, valueInteger(0));
@@ -172,7 +173,7 @@ test('negative integer keys use hash storage without disturbing the array', () =
 	const pc = image.image.functions[0].codeAddress, key = -0x7ffffffe;
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
+		const frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		const table = cpu.createTable(1, 1), child = cpu.createTable(), meta = cpu.createTable(0, 1);
 		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
 		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
@@ -210,13 +211,13 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress;
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(0, cpu.createTable(4, 1)); r.setInteger(1, 1); r.setInteger(2, 3);
 	}
 	const loopCycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.SETT]
 		+ BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.LEN] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMPIFNOT];
 	runFixedOffer(js, ref, 64 * loopCycles);
-	const frame = js.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = js.rootThread.currentFrame!, page = frame.code!;
 	const entry = 0;
 	const block = page.compiledBlocks!.entries[entry]!;
 	assert.equal(block.sourceWords, 7);
@@ -226,7 +227,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 		valueFloat(-Infinity), valueBool(false), valueBool(true), 'field'] as const) {
 		for (const value of [valueNil(), valueBool(false), valueBool(true), valueFloat(-0), valueFloatBits(0xffc01234), valueFloat(Infinity), 'value'] as const) {
 			for (const cpu of [js, ref]) {
-				const r = cpu.rootThread.frameAtDepth(0).registers;
+				const r = cpu.rootThread.currentFrame!.registers;
 				cpu.clearHaltUntilIrq();
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 				r.set(1, key === 'field' ? valueString(cpu.stringPool.intern(key)) : key);
@@ -242,7 +243,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 		}
 	}
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		cpu.clearHaltUntilIrq();
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		r.setTable(1, cpu.createTable()); r.setTable(2, cpu.createTable());
@@ -263,14 +264,14 @@ test('exact Float array keys retain the Integer price while fractional and out-o
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const baseCycles = BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.JMP];
 	for (const cpu of [js, ref]) {
-		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		const registers = cpu.rootThread.currentFrame!.registers;
 		registers.setTable(0, cpu.createTable(2, 8)); registers.setInteger(1, 1); registers.setInteger(2, 73);
 	}
 	runFixedOffer(js, ref, 64 * baseCycles);
 	for (const key of [valueInteger(1), valueFloat(1), valueFloat(-0), valueFloat(1.5), valueFloat(2 ** 31), valueFloat(Infinity)]) {
 		for (const value of [valueNil(), valueBool(false), valueInteger(73)]) {
 			for (const cpu of [js, ref]) {
-				const table = cpu.createTable(2, 8), registers = cpu.rootThread.frameAtDepth(0).registers;
+				const table = cpu.createTable(2, 8), registers = cpu.rootThread.currentFrame!.registers;
 				cpu.gc.tables.setInteger(table, 1, valueInteger(99));
 				registers.setTable(0, table); registers.set(1, key); registers.set(2, value);
 			}
@@ -279,7 +280,7 @@ test('exact Float array keys retain the Integer price while fractional and out-o
 			runFixedOffer(js, ref, baseCycles);
 			assert.equal(js.instructionBudgetRemaining, 0, 'key representation cannot change the cost of the same array hit');
 			for (const cpu of [js, ref]) {
-				const table = cpu.rootThread.frameAtDepth(0).registers.getPayload(0);
+				const table = cpu.rootThread.currentFrame!.registers.getPayload(0);
 				assert.equal(cpu.readFrameRegister(0, 3), value);
 				assert.equal(cpu.gc.tables.get(table, key), value);
 				if (!inArray) assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(99), 'non-integral keys cannot alias an array slot');
@@ -298,13 +299,13 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 	for (const cpu of [js, ref]) {
 		const own = cpu.createTable(2, 0), parent = cpu.createTable(2, 0), meta = cpu.createTable(0, 1);
 		cpu.gc.tables.setInteger(parent, 1, valueInteger(73)); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(parent)); cpu.gc.tables.setMetatableAddress(own, meta);
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, own); cpu.rootThread.frameAtDepth(0).registers.setInteger(1, 1);
+		cpu.rootThread.currentFrame!.registers.setTable(0, own); cpu.rootThread.currentFrame!.registers.setInteger(1, 1);
 	}
 	const loopCycles = BASE_CYCLES[generic ? OpCode.GETT : OpCode.GETI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js, ref, 64 * loopCycles);
 	for (const value of [valueBool(false), valueInteger(0), valueNil(), valueBool(true), valueInteger(19), valueNil()]) {
 		for (const cpu of [js, ref]) {
-			cpu.gc.tables.setInteger(cpu.rootThread.frameAtDepth(0).registers.getPayload(0), 1, value);
+			cpu.gc.tables.setInteger(cpu.rootThread.currentFrame!.registers.getPayload(0), 1, value);
 			const charge = loopCycles;
 			assert.deepEqual(runFixtureSchedule(cpu, [1, charge - 1]), { result: RunResult.Yielded, consumed: charge });
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
@@ -312,7 +313,7 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 			assert.equal(cpu.readFrameRegister(0, 4), isNil(value) ? valueInteger(73) : value);
 		}
 	}
-	const frame = js.rootThread.frameAtDepth(0), entry = 0;
+	const frame = js.rootThread.currentFrame!, entry = 0;
 	const region = frame.code!.compiledBlocks!.entries[entry]!.region;
 	assert.deepEqual(region.entries.flatMap(source => Array.from({ length: source.sourceWords }, (_, i) => source.firstWord + i)),
 		[entry, entry + 1, entry + 2], 'the field load and cold continuation retain complete source ownership');
@@ -333,14 +334,14 @@ test('compiled array stores update the sequence and length searches preserve liv
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(2, 4);
 		for (let i = 1; i <= 5; ++i) cpu.gc.tables.setInteger(table, i, valueInteger(i));
-		cpu.rootThread.frameAtDepth(0).registers.setTable(0, table); cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 2);
+		cpu.rootThread.currentFrame!.registers.setTable(0, table); cpu.rootThread.currentFrame!.registers.setInteger(2, 2);
 	}
 	const loopCycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.LEN]
 		+ BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMPIFNOT];
 	runFixedOffer(js, ref, 64 * loopCycles);
 	for (const value of [valueNil(), valueBool(false), valueNil(), valueInteger(2)]) {
 		for (const cpu of [js, ref]) {
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			registers.set(2, value); registers.setBoolean(7, true);
@@ -366,7 +367,7 @@ test('compiled byte length retains live definitions and destination/source alias
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 5 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		cpu.rootThread.frameAtDepth(0).registers.setString(1, cpu.stringPool.intern(textToByteString('Aé雪\0😀')));
+		cpu.rootThread.currentFrame!.registers.setString(1, cpu.stringPool.intern(textToByteString('Aé雪\0😀')));
 	}
 	const loopCycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.LEN]
 		+ BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
@@ -377,7 +378,7 @@ test('compiled byte length retains live definitions and destination/source alias
 		assert.equal(cpu.readFrameRegister(0, 2), valueInteger(11));
 		assert.equal(cpu.readFrameRegister(0, 3), valueInteger(18));
 	}
-	const frame = js.rootThread.frameAtDepth(0), entry = 0;
+	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.equal(frame.code!.compiledBlocks!.entries[entry]!.sourceWords, 5);
 });
 
@@ -393,13 +394,13 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueInteger(73));
-		cpu.rootThread.frameAtDepth(0).registers.setTable(9, table); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
+		cpu.rootThread.currentFrame!.registers.setTable(9, table); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	}
-	const frame = js.rootThread.frameAtDepth(0), entry = 0;
+	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.equal(frame.code!.compiledBlocks!.entries[entry]!.sourceWords, 3);
 	assert.equal(frame.registers.get(7), frame.registers.get(9));
 	for (const cpu of [js, ref]) {
-		const root = cpu.rootThread.frameAtDepth(0), table = root.registers.getPayload(9), meta = cpu.createTable(0, 1);
+		const root = cpu.rootThread.currentFrame!, table = root.registers.getPayload(9), meta = cpu.createTable(0, 1);
 		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueNil()); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
 		cpu.gc.tables.setMetatableAddress(table, meta); root.top = 0;
 	}
@@ -407,7 +408,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 		assert.equal(runFixtureSchedule(cpu, [1, 10_000]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		const root = cpu.rootThread.frameAtDepth(0);
+		const root = frameOnStack(cpu, cpu.rootThread, 0);
 		assert.equal(root.registers.get(7), root.registers.get(9));
 		assert.equal(root.registers.get(6), root.registers.get(9), 'failed lookup does not replace the method destination with a transient missing value');
 	}
@@ -428,7 +429,7 @@ for (const [op, key] of [
 		{ firstWord: 32, wordCount: 2 }], constants: ['field'], exceptionFunctionIndex: 1 });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const cpu = createTestSystemCpu(image, backend).cpu;
-		const frame = cpu.rootThread.frameAtDepth(0), r = frame.registers;
+		const frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		const table = cpu.createTable(2, 1);
 		const encodedKey = key === 'field' ? valueString(cpu.stringPool.intern(key)) : key;
 		cpu.gc.tables.set(table, encodedKey, valueInteger(73));
@@ -445,9 +446,9 @@ for (const [op, key] of [
 		assert.equal(runFixtureSchedule(cpu, [1, 10_000]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		assert.equal(r.getInteger(3), 91, 'an exhausted lookup has no result to publish');
-		assert.equal(r.getInteger(4), 57, 'the following instruction did not execute');
-		assert.equal(r.getInteger(6), 17, 'the completed prefix remains visible');
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(3), 91, 'an exhausted lookup has no result to publish');
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(4), 57, 'the following instruction did not execute');
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(6), 17, 'the completed prefix remains visible');
 	}
 });
 
@@ -463,15 +464,15 @@ test('compiled nil-key traps precede any invalid table mutation or destination w
 		{ firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1 });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(0, cpu.createTable(2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.runUntilDepth(0, 504);
-		r.setNil(1); r.setInteger(3, 19); cpu.rootThread.frameAtDepth(0).top = 0;
+		r.setNil(1); r.setInteger(3, 19); cpu.rootThread.currentFrame!.top = 0;
 	}
 	for (const cpu of [js, ref]) {
 		assert.equal(runFixtureSchedule(cpu, [1, 128]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NIL);
 		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		const registers = cpu.rootThread.frameAtDepth(0).registers;
+		const registers = frameOnStack(cpu, cpu.rootThread, 0).registers;
 		assert.equal(registers.getInteger(3), 19);
 		assert.equal(cpu.gc.tables.getInteger(registers.getPayload(0), 1), valueInteger(73));
 	}
@@ -485,7 +486,7 @@ test('fresh compiled records retain sparse operands, nil fields and table identi
 	const image = linkRawTestSystemBlua32({ text, constants: keys, functions: [{ firstWord: 0, wordCount: 6, maxStack: 12 }] });
 	const cost = BASE_CYCLES[OpCode.NEWT] + keys.length * BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.frameAtDepth(0);
+		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		const child = cpu.createTable(), ids = keys.map(k => cpu.stringPool.find(k)!);
 		frame.registers.setInteger(1, 31); frame.registers.setNil(3); frame.registers.setTable(7, child); frame.registers.setTable(9, child);
 		frame.top = 10;

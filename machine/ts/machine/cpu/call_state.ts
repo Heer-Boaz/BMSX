@@ -111,8 +111,12 @@ export function frameLinkFlags(tagWord: number): number {
 	return type === FRAME_TYPE_DETACHED ? (tagWord >>> FRAME_LINK_SLOT_SHIFT) & 0xff : type === FRAME_TYPE_PROTECTED ? FRAME_PROTECTED : 0;
 }
 
+/** A host view of one activation's window. A thread has one for its running frame (C++
+ * CallFrame); a frame below it has none and is read from the stack (thread_record.ts FrameCursor),
+ * as LuaJIT keeps only BASE/KBASE/PC for the running function and re-derives a caller from its
+ * frame slot on return (vm_arm.dasc ->BC_RET_Z). A frame is identified by its thread and base,
+ * never by a view. */
 export class CallFrame {
-	public next: CallFrame | null = null;
 	public readonly registers = new ValueSlots(0);
 	public executionImage: Blua32ExecutionImage = null!;
 	// Prepared code of the frame's function; null until the interpreter binds it.
@@ -122,17 +126,8 @@ export class CallFrame {
 	// ThreadField.Base for the running frame and the frame links for the ones below it
 	// (thread_record.ts FrameCursor; C++ CallFrame::stackBaseSlot).
 	public stackBase = 0;
-	/** The registers the stack alone gives this frame (C++ CallFrame::registerCount): the running
-	 * frame ends at StackTop, a suspended one below the activation above it. No control word
-	 * stores the extent; `registers` holds it for the running frame and a return sets it again
-	 * (CPU.publishCaller). */
-	public get registerCount(): number {
-		if (this === this.thread.currentFrame) return this.thread.stackTop - this.stackBase;
-		const above = this.next!;
-		return above.stackBase - 1 - above.varargDistance - (above.isDetached ? FRAME_DETACHED_SLOTS : 0) - this.stackBase;
-	}
 	public readonly controlMemory: Memory;
-	public constructor(public readonly thread: Thread, public previous: CallFrame | null, heap: GcHeap) {
+	public constructor(public readonly thread: Thread, heap: GcHeap) {
 		this.controlMemory = heap.memory;
 	}
 
@@ -151,11 +146,6 @@ export class CallFrame {
 	}
 	/** The frame slot directly below the bound window. */
 	public get closureAddress(): number { return this.registers.getPayload(-1); }
-	public set closureAddress(address: number) {
-		const below = this.stackBase - 1, distance = this.varargDistance, slots = this.thread.stackRegisters;
-		slots.setEncoded(below, slots.getTag(below), address);
-		if (distance !== 0) slots.setEncoded(below - distance, slots.getTag(below - distance), address);
-	}
 	/** The tag word of the frame's real slot: below a variadic window's supplied arguments. */
 	public get linkWord(): number { return this.registers.getTag(-1 - this.varargDistance); }
 	/** The caller's resume position, from this frame's link. */

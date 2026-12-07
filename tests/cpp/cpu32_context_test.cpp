@@ -259,15 +259,18 @@ void captures() {
 			for (int grant = 1; grant <= 40; ++grant) {
 				const auto image = capturedChunk(false, open);
 				Number32Machine native(image), scalar(image, false);
-				CallFrame* parents[2]{};
+				// The stack slot of the outer frame's register 8, per machine.
+				size_t parents[2]{};
 				for (int i = 0; i < 2; ++i) {
 					auto& m = i == 0 ? native : scalar;
 					auto closure = beginCaptured(m, open);
 					auto* frame = m.cpu.activeThread()->currentFrame;
 					const u32 cell = ClosureRecord::captureAddress(m.cpu.memory(), closure, 0);
 					if (open) {
-						parents[i] = frame->previous;
-						parents[i]->registers.set(8, value);
+						auto* thread = m.cpu.activeThread();
+						const u32 depth = static_cast<u32>(thread->frameDepth());
+						parents[i] = ThreadRecord::frameAt(m.cpu.memory(), thread->address, depth - 2u, depth).base + 8u;
+						thread->stack.set(parents[i], value);
 					}
 					Upvalue::store(m.cpu.gcHeap(), cell, value);
 					frame->registers.set(0, value);
@@ -283,7 +286,7 @@ void captures() {
 						"open and closed cells copy complete words, including the selected Float payload");
 				}
 				if (open)
-					require(parents[0]->registers.get(8) == parents[1]->registers.get(8),
+					require(native.cpu.activeThread()->stack.get(parents[0]) == scalar.cpu.activeThread()->stack.get(parents[1]),
 						"open outer-frame writes retain every Float/Integer bit");
 			}
 }

@@ -376,7 +376,7 @@ test('a scheduled admission finishes pending final remark and continues the same
 	const slots = 8192, weak = cpu.createTable(slots, 0), meta = cpu.createTable(0, 1);
 	gc.tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, meta);
-	const frame = cpu.rootThread.frameAtDepth(0);
+	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak);
 	frame.top = 1;
 	gc.tables.setInteger(weak, slots, valueTable(cpu.createTable()));
@@ -449,7 +449,7 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 	memory.writeMappedU32LE(0x08000014, 256);
 	memory.writeMappedU32LE(0x08000018, 0x00000000);
 	memory.writeMappedU32LE(0x08000020, 1);
-	const frame = cpu.activeThread.frameAtDepth(cpu.activeThread.frameDepth - 1);
+	const frame = cpu.activeThread.currentFrame!;
 	const pc = frame.pc;
 	assert.equal(dmaController.captureState().scheduledBlockCycles, 514);
 	runtime.frameScheduler.runCyclesToNextLogicalTick(513);
@@ -487,17 +487,17 @@ test('warmed generated MMIO starts DMA, yields the bus, and resumes only after r
 	const continuationCycles = BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	const dmaCycles = 514;
 	for (const runtime of runtimes) {
-		const registers = runtime.machine.cpu.activeThread.frameAtDepth(0).registers;
+		const registers = runtime.machine.cpu.activeThread.currentFrame!.registers;
 		[source, target, 256, 0, 1, IO_DMA0_READ_ADDR, 0, 0].forEach((value, index) => registers.setInteger(index, value));
 		for (let word = 0; word < 256; ++word) runtime.machine.memory.writeMappedU32LE(source + word * 4, 0x12340000 + word);
 		runtime.frameScheduler.runCyclesToNextLogicalTick(16 * (storeCycles + dmaCycles + continuationCycles));
-		assert.equal(runtime.machine.cpu.activeThread.frameAtDepth(0).pc, entry);
+		assert.equal(runtime.machine.cpu.activeThread.currentFrame!.pc, entry);
 		assert.equal(registers.getInteger(6), 16);
 	}
-	const generated = runtimes[0].machine.cpu.activeThread.frameAtDepth(0);
+	const generated = runtimes[0].machine.cpu.activeThread.currentFrame!;
 	const regions = new Set(generated.code!.compiledBlocks!.entries.flatMap(block => block === null ? [] : [block.region]));
 	const runGenerated = [...regions].map(region => ({ region, spy: t.mock.method(region, 'execute') }));
-	assert.equal(runtimes[1].machine.cpu.activeThread.frameAtDepth(0).code!.compiledBlocks, null);
+	assert.equal(runtimes[1].machine.cpu.activeThread.currentFrame!.code!.compiledBlocks, null);
 	const run = (grant: number): void => {
 		for (const runtime of runtimes) runtime.frameScheduler.runCyclesToNextLogicalTick(grant);
 		assert.deepEqual(captureRuntimeSaveState(runtimes[0]), captureRuntimeSaveState(runtimes[1]),
@@ -517,7 +517,7 @@ test('warmed generated MMIO starts DMA, yields the bus, and resumes only after r
 		run(storeCycles + admittedDmaCycles);
 		assert.ok(runGenerated.some(({ spy }) => spy.mock.callCount() !== 0), 'the workload executed generated code');
 		const { cpu, memory, dmaController } = runtimes[0].machine;
-		const frame = cpu.activeThread.frameAtDepth(0);
+		const frame = cpu.activeThread.currentFrame!;
 		assert.equal(frame.pc, entry + 20);
 		assert.equal(frame.registers.getInteger(6), 16 + iteration);
 		assert.equal(dmaController.cpuBusHeld(), true);

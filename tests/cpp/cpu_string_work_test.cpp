@@ -34,7 +34,7 @@ struct CpuMachine {
 	}
 	CallFrame& restart() {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
-		return *cpu.activeThread()->frameAtDepth(0);
+		return *cpu.activeThread()->currentFrame;
 	}
 };
 

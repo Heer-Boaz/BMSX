@@ -1,10 +1,12 @@
 #pragma once
 
 #include "machine/cpu/jit/runtime/exit_trace.h"
+#include <array>
 #include <exception>
 #include <optional>
 #include <type_traits>
 
+#include "machine/cpu/call_state.h"
 #include "machine/cpu/jit/runtime/block.h"
 #include "spec/blua32/builtin.h"
 
@@ -29,6 +31,10 @@ enum class NativeBuiltinCallOutcome : u32 {
 	CompletedResume,
 };
 
+// Activations a grant may enter without publishing them. One more takes the
+// semantic CALL, which publishes the pending ones first.
+inline constexpr u32 NATIVE_PENDING_FRAMES = 16;
+
 // A CPU grant owns this transient native frame. The register/cycle prefix is
 // shared with the standalone block ABI; only the CPU dispatcher uses the tail.
 struct NativeCpuRunState {
@@ -47,14 +53,22 @@ struct NativeCpuRunState {
 	int targetDepth;
 	u32 cartridgeSlot = 0;
 	size_t nativeStackCapacity = 0;
-	u32 retainedFrameDepth = 0;
 	i32 haltedCallDepth = -1;
 	u32 closureDomain = 0;
-	CallFrame* firstPendingFrame = nullptr;
+	// Activations entered in this grant whose frame links and thread words
+	// are not written yet, bottom first; the caller of the first one is the
+	// thread's running view. LuaJIT keeps the same facts in a trace's
+	// snapshot until an exit restores them (snapshot_framelinks and
+	// lj_snap_restore, lj_snap.c). state.frame is the last pending view, or
+	// the running view when none is pending.
+	std::array<CallFrame, NATIVE_PENDING_FRAMES> pendingFrames;
+	CallFrame* nextPendingFrame = pendingFrames.data();
+	bool hasPendingFrame() const { return nextPendingFrame != pendingFrames.data(); }
+	bool admitsPendingFrame() const { return nextPendingFrame != pendingFrames.data() + NATIVE_PENDING_FRAMES; }
 	// Materialize live activations at a published boundary in their admitted
 	// RAM extent. An activation that has already returned needs no record.
 	static void materializeInline(NativeCpuRunState*, const NativeBlockExitSite*, const u32* closures) noexcept;
-	void writePendingFrame(CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept;
+	void writePendingFrame(const CallFrame& frame, u32 callSlot, u32 callerResumeIndex) const noexcept;
 	void publishActivation(u32 pc) noexcept;
 	std::exception_ptr error;
 	std::optional<Replay> replay{};

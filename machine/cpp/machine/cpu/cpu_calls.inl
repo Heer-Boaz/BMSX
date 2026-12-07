@@ -52,15 +52,23 @@ inline CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& co
 // protected and detached activations leave this path on its type.
 inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	const int count = produced < 0 ? std::max(frame.top() - a, 0) : produced;
-	const Value link = *frame.linkSlot();
+	const Value* const linkSlot = frame.linkSlot();
+	const Value link = *linkSlot;
 	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return executeSpecialReturn(frame, a, count, frameLinkFlags(link));
-	CallFrame* caller = frame.previous;
+	// The caller is re-created from its frame slot, as ->BC_RET_Z does
+	// (vm_arm.dasc: base from the CALL word's A, LFUNC from the frame slot,
+	// LFUNC->field_pc, KBASE): its base lies `register` slots below this
+	// frame's slot, its code is its closure's, and it resumes with its
+	// function's registers (LuaJIT: base + framesize).
+	Thread& thread = *m_activeThread;
+	// The link is on the frame's real slot: below a variadic window's arguments.
+	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - static_cast<i32>(frameLinkRegister(link));
+	const u32 closure = valuePayload(thread.stack.slots()[callerBase - 1]);
+	CallFrame* caller = &thread.bindHandover(callerBase, 0u, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
 	const u32 resume = frameLinkIndex(link);
-	// CPU::publishCaller for a frame a CALL word entered: the caller's
-	// position, and its function's registers (LuaJIT: base + framesize).
-	PreparedCode& code = caller->code ? *caller->code : codeForFrame(*caller);
-	m_activeThread->setPc(code.firstPc + resume * INSTRUCTION_BYTES);
-	caller->registers.setSize(code.capacity);
+	PreparedCode& code = codeForFrame(*caller);
+	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);
+	caller->registers = thread.stack.subspan(static_cast<size_t>(callerBase), code.capacity);
 	const auto result = callReceiver(*caller, code, resume);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
@@ -71,13 +79,13 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 		registers.copyFrom(frame.registers, result.base, a, placement.copied, placement.padded);
 	}
 	caller->placeResultTop(result, placed);
-	m_activeThread->leaveFrame();
-	resumeFrameBank(*caller);
+	thread.leaveFrame();
+	resumeFrameBank(*thread.currentFrame);
 	return true;
 }
 
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
-	publishCaller(frame, *frame.linkSlot());
+	CallFrame* caller = publishCaller(frame, *frame.linkSlot());
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};
@@ -120,7 +128,6 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		resumeFrameBank();
 		return false;
 	}
-	CallFrame* caller = frame.previous;
 	const u32 resumer = caller ? 0u : m_activeThread->resumer();
 	if (resumer != 0u) {
 		Thread* thread = m_activeThread;

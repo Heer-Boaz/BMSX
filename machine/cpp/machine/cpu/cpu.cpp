@@ -504,9 +504,6 @@ void CPU::switchFrameBank(CallFrame& frame) {
 	if (image != frame.executionImage) {
 		frame.executionImage = image;
 		frame.code = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		frame.nativeContinuationCell = {};
-#endif
 	}
 	latchActiveExecutionImage(domain, image);
 }
@@ -527,8 +524,9 @@ void CPU::replaceExecutionImage(Blua32ExecutionBoot executionBoot) {
 	}
 	if (previousImage) {
 		visitThreadViews([&](Thread& thread) {
-			for (auto* frame = thread.firstFrame; frame; frame = frame->next) {
-				if (frame->executionImage != previousImage.get()) continue;
+			// Only the running view caches translation state; a frame below
+			// it gets its image and code from its closure when a return resumes it.
+			if (auto* frame = thread.currentFrame; frame && frame->executionImage == previousImage.get()) {
 				frame->executionImage = activatedImage;
 				frame->code = nullptr;
 			}
@@ -613,7 +611,7 @@ Value CPU::getGlobalByKey(StringId key) const {
 
 void CPU::bindPhysicalFrames(Thread& thread) {
 	thread.bindFrameViews();
-	for (auto* frame = thread.currentFrame; frame; frame = frame->previous)
+	if (auto* frame = thread.currentFrame)
 		frame->executionImage = m_executionImagesByDomain[static_cast<size_t>(frame->executionDomain() + 1)].get();
 }
 
@@ -688,8 +686,13 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 // frame's function is its closure's prototype; a RAM function uses the
 // closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	auto& image = *frame.executionImage;
-	const u32 closure = frame.closureAddress(), functionAddress = ClosureRecord::prototype(m_memory, closure);
+	PreparedCode& code = codeForClosure(*frame.executionImage, frame.closureAddress());
+	frame.code = &code;
+	return code;
+}
+
+PreparedCode& CPU::codeForClosure(Blua32ExecutionImage& image, u32 closure) {
+	const u32 functionAddress = ClosureRecord::prototype(m_memory, closure);
 	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	PreparedCode* code;
 	if (const i32 version = image.romFunctions.versionIndex(functionAddress); version >= 0)
@@ -701,7 +704,6 @@ PreparedCode& CPU::codeForFrame(CallFrame& frame) {
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
 		code = &ramCode(image, functionAddress, m_functionRecordLatch.entry);
 	}
-	frame.code = code;
 	return *code;
 }
 
@@ -1456,8 +1458,9 @@ void CPU::deliverLuaFault(u32 reason, Value error) {
 bool CPU::returnThreadError(Value error) {
 	Thread* thread = m_activeThread;
 	if (thread->resumer() == 0u) return false;
-	for (auto* frame = thread->currentFrame; frame; frame = frame->previous)
-		if (frame->hasControlFlag(FRAME_EXCEPTION | FRAME_COMPLETION)) return false;
+	u32 kinds = 0u;
+	ThreadRecord::forEachFrame(m_memory, thread->address, [&](const FrameCursor& frame) { kinds |= frame.flags(); });
+	if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) != 0u) return false;
 	thread->setStatus(ThreadStatus::Failed);
 	thread->setError(error);
 	returnToResumer({nullptr, &error, 0, 1}, false);
@@ -1481,8 +1484,13 @@ bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultP
 	}
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
+	// A builtin can replace the running activation (reset, thread switch). A
+	// frame is identified by its thread, depth and base: the view is rebound.
+	const Thread* const thread = m_activeThread;
+	const size_t depth = thread->frameDepth();
+	const i32 base = frame.stackBase();
 	callBuiltinFunction(id, arguments.values(), out, result.limit());
-	if (m_activeThread->frameDepth() != 0 && m_activeThread->currentFrame == &frame) {
+	if (m_activeThread == thread && depth != 0 && thread->frameDepth() == depth && frame.stackBase() == base) {
 		writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
 		return result.isConcat();
 	}
@@ -1506,7 +1514,6 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 }
 
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
-	CallFrame& caller = protectedCaller(continuationIndex);
 	if (valueIsClosure(target)) {
 		const u32 closure = asClosure(target);
 		auto* frame = arguments.frame
@@ -1537,7 +1544,13 @@ void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallV
 		return;
 	}
 	if (valueIsTable(target)) {
-		invokeCallableTable(caller, {}, target, arguments, continuationIndex, false);
+		// The invocation happens in the running frame. Register arguments are
+		// the issuer's, and the issuer then runs (startProtectedCall); a
+		// handler takes detached arguments above frames an error has not
+		// discarded yet, so its issuer may lie below them and has no view.
+		CallFrame* const running = m_activeThread->currentFrame;
+		if (!running) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		invokeCallableTable(*running, {}, target, arguments, continuationIndex, false);
 		return;
 	}
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -2676,8 +2689,19 @@ void CPU::unwindToBase(u32 base) {
 		restoreEntryMultres(first.linkSlot());
 		thread.closeUpvalues(first.base);
 		// Only the surviving frame resumes: the discarded ones need no position or registers.
-		for (int n = count; n > 1; --n) thread.leaveFrame();
-		leaveFrame(thread);
+		// Its view comes from the link of the lowest discarded frame.
+		if (static_cast<u32>(count) != thread.frameDepth()) {
+			const Value* slot = first.linkSlot();
+			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
+			FrameCursor survivor = first;
+			survivor.toCaller();
+			const u32 closure = survivor.closure();
+			thread.setPc(closureCodeAddress(closure) + frameLinkIndex(*slot) * INSTRUCTION_BYTES);
+			size_t extent = closureRegisterCapacity(closure);
+			if (detached) extent = std::max(extent, static_cast<size_t>(survivor.end - survivor.base));
+			thread.bindHandover(static_cast<i32>(survivor.base), extent, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
+		}
+		thread.discardFrames(static_cast<u32>(count));
 		resumeFrameBank();
 	}
 	u32 depth = thread.protectedDepth();
@@ -2735,14 +2759,6 @@ u32 CPU::closureRegisterCapacity(u32 closure) const {
 	return version ? version->entry.registerCapacity() : 0u;
 }
 
-void CPU::setFramePc(CallFrame& frame, u32 pc, u32 codeAddress) {
-	if (&frame == frame.thread->currentFrame) { frame.setPc(pc); return; }
-	const u32 index = (pc - codeAddress) / INSTRUCTION_BYTES;
-	CallFrame& child = *frame.next;
-	const size_t slot = static_cast<size_t>(child.stackBase()) - 1u - child.varargDistance();
-	child.thread->stack.set(slot, frameSlotWithResume(child.thread->stack.get(slot), index));
-}
-
 // A frame's position. The running frame publishes it in its thread; a
 // suspended frame resumes at the link of the activation above it, a word
 // index inside its own function (LuaJIT reads a caller's PC from the callee's
@@ -2768,16 +2784,21 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 // open producer and its consumer, so it was placed above the caller's whole
 // extent and hands exactly that back; a function retargeted meanwhile
 // (writeFrameExecution) still gets its registers.
-void CPU::publishCaller(CallFrame& frame, Value link) {
-	CallFrame* caller = frame.previous;
-	if (!caller) return;
-	const PreparedCode* code = caller->code;
-	const u32 closure = caller->closureAddress();
-	frame.thread->setPc((code ? code->firstPc : closureCodeAddress(closure)) + frameLinkIndex(link) * INSTRUCTION_BYTES);
-	size_t extent = code ? code->capacity : closureRegisterCapacity(closure);
-	if ((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED)
-		extent = std::max(extent, static_cast<size_t>(frame.linkSlot() - FRAME_DETACHED_SLOTS - caller->registers.slots()));
-	caller->registers.setSize(extent);
+CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
+	Thread& thread = *frame.thread;
+	if (thread.frameDepth() == 1u) return nullptr;
+	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
+	// and frame_prevd, lj_frame.h).
+	const Value* slot = frame.linkSlot();
+	const bool detached = (valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
+	const i32 linkIndex = static_cast<i32>(slot - thread.stack.slots());
+	const i32 base = detached ? static_cast<i32>(valuePayload(slot[-FrameControlSlot::CallerBase]))
+		: linkIndex - static_cast<i32>(frameLinkRegister(link));
+	const u32 closure = valuePayload(thread.stack.slots()[base - 1]);
+	thread.setPc(closureCodeAddress(closure) + frameLinkIndex(link) * INSTRUCTION_BYTES);
+	size_t extent = closureRegisterCapacity(closure);
+	if (detached) extent = std::max(extent, static_cast<size_t>(linkIndex - static_cast<i32>(FRAME_DETACHED_SLOTS) - base));
+	return &thread.bindHandover(base, extent, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
 }
 
 // Leave the running frame without results.
@@ -2916,36 +2937,47 @@ void CPU::writeFrameExecution(
 	const auto prototype = decodePrototype(functionRecord);
 	const u32 registerCount = prototype.entry.registerCapacity();
 	if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-	CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
-	if (&frame == m_activeThread->currentFrame) abortStalledMemoryWrite();
+	Thread& thread = *m_activeThread;
+	const bool running = static_cast<size_t>(frameIndex) + 1u == thread.frameDepth();
+	const u32 base = activeFrame(frameIndex).base;
 	// A suspended frame gets its function's registers when a return resumes
 	// it (publishCaller); only their backing is reserved here.
-	if (&frame == m_activeThread->currentFrame) ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
-	else if (const size_t end = static_cast<size_t>(frame.stackBase()) + registerCount; end > m_activeThread->stackCapacity)
-		m_activeThread->resizeStack(nextPowerOfTwo(end));
+	if (running) {
+		abortStalledMemoryWrite();
+		ensureRegisterCapacity(*thread.currentFrame, static_cast<int>(registerCount) - 1);
+	} else if (const size_t end = static_cast<size_t>(base) + registerCount; end > thread.stackCapacity)
+		thread.resizeStack(nextPowerOfTwo(end));
 	// A frame's function and domain are its closure's. A closure of this
 	// function stays (image replacement rewrites closure records in place and
 	// keeps their identity); only a real retarget installs another closure.
 	// Cartridge slots share one address window, so the domain is compared too.
-	if (frame.functionAddress() == functionAddress && frame.executionDomain() == executionDomainId) {
+	const u32 closure = valuePayload(thread.stack.get(base - 1u));
+	if (ClosureRecord::prototype(m_memory, closure) == functionAddress && ClosureRecord::domain(m_memory, closure) == executionDomainId) {
 	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
 		&& functionRecord.upvalueCount == 0u) {
-		frame.setClosure(staticClosureForRecord(prototype));
+		thread.setFrameClosure(base, staticClosureForRecord(prototype));
 	} else {
-		const u32 count = frame.captureCount();
+		// The old closure stays rooted by its frame slot while the new one is allocated.
+		const u32 count = ClosureRecord::captureCount(m_memory, closure);
 		u32 replacement = allocateClosure(prototype, count, false);
 		for (u32 index = 0; index < count; ++index)
-			ClosureRecord::setCaptureAddress(m_memory, replacement, index, frame.captureAddress(index));
-		frame.setClosure(replacement);
+			ClosureRecord::setCaptureAddress(m_memory, replacement, index,
+				m_memory.readRamRecordWord(ClosureRecord::captureWordAddress(closure, index)));
+		thread.setFrameClosure(base, replacement);
 	}
-	frame.executionImage = functionRecord.image;
-	if (&frame == m_activeThread->currentFrame) latchActiveExecutionImage(executionDomainId, frame.executionImage);
-	frame.code = nullptr;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	frame.nativeContinuationCell = {};
-#endif
-	frame.hotCallEntry = pc == prototype.entry.codeAddress;
-	setFramePc(frame, pc, prototype.entry.codeAddress);
+	if (running) {
+		CallFrame& frame = *thread.currentFrame;
+		frame.executionImage = functionRecord.image;
+		latchActiveExecutionImage(executionDomainId, frame.executionImage);
+		frame.code = nullptr;
+		frame.hotCallEntry = pc == prototype.entry.codeAddress;
+		thread.setPc(pc);
+		return;
+	}
+	// A suspended frame keeps no translation state: its position is the link
+	// of the frame above it, and a return re-creates the rest from its closure.
+	const size_t slot = activeFrame(frameIndex + 1).linkIndex();
+	thread.stack.set(slot, frameSlotWithResume(thread.stack.get(slot), (pc - prototype.entry.codeAddress) / INSTRUCTION_BYTES));
 }
 
 u32 CPU::createClosure(CallFrame& frame) {
@@ -3073,10 +3105,12 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
 	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
+	// The link reads the caller's base and position from the running view,
+	// which the callee's window then takes over in place.
+	writeDetachedFrameSlots(placement.argumentBase - 1, closure, result, flags);
 	frame->executionImage = image;
 	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);
-	writeDetachedFrameSlots(placement.argumentBase - 1, closure, result, flags);
 	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);
 	const auto [copied, padded] = placement.formals;

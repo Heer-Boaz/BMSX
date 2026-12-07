@@ -31,7 +31,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 + count }] }, 4 * Math.max(count, 1));
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			const address = image.image.header.bssAddress;
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			registers.setInteger(0, address);
 			for (let i = 0; i < count; ++i) registers.setInteger(8 + i, 0xcafe0000 + i);
 			let cycles = 0;
@@ -45,7 +45,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			}
 			if (backend === CpuExecutionBackend.JavaScript) {
 				const pc = image.image.functions[0].codeAddress;
-				assert.ok(compiledEntryAt(cpu.rootThread.frameAtDepth(0), pc));
+				assert.ok(compiledEntryAt(cpu.rootThread.currentFrame!, pc));
 			}
 			report(backend, `workload=cpu_counted_u32_write words=${count}`, cycles);
 		}
@@ -57,7 +57,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] }, 8);
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			const address = image.image.header.bssAddress;
-			const registers = cpu.rootThread.frameAtDepth(0).registers;
+			const registers = cpu.rootThread.currentFrame!.registers;
 			registers.setInteger(0, address); registers.setInteger(1, 17);
 			let cycles = 0;
 			for (let i = 0; i < 12; ++i) {
@@ -86,7 +86,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			}
 			if (backend === CpuExecutionBackend.JavaScript) {
 				const pc = image.image.functions[0].codeAddress;
-				assert.ok(compiledEntryAt(cpu.rootThread.frameAtDepth(0), pc));
+				assert.ok(compiledEntryAt(cpu.rootThread.currentFrame!, pc));
 			}
 			report(backend, `workload=cpu_scalar_${op === OpCode.STORE_MEM_D ? 'write' : 'read'} kind=${kind}`, cycles);
 		}

@@ -27,7 +27,7 @@ test('fixed division budgets preserve every admission boundary and debt', () => 
 	++word;
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: quotient + 6 }] });
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-	const frame = cpu.rootThread.frameAtDepth(0), base = frame.pc;
+	const frame = cpu.rootThread.currentFrame!, base = frame.pc;
 	frame.registers.setInteger(3, 9); frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
 	cpu.runUntilDepth(0, 7100);
 	const boundaries = [0, divWord, floorWord, markerWord, jumpWord, 0];
@@ -71,7 +71,7 @@ test('skipped division bodies pay no execution budget', () => {
 	++word;
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: word, maxStack: 6 }] });
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-	const frame = cpu.rootThread.frameAtDepth(0), base = frame.pc;
+	const frame = cpu.rootThread.currentFrame!, base = frame.pc;
 	frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
 	cpu.runUntilDepth(0, 600);
 	for (let grant = 0; grant <= 6; ++grant) {

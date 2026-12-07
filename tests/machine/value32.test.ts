@@ -53,12 +53,12 @@ test('overlapping values and nested frame windows retain live numeric bits after
 	thread.resizeStack(16); first.growRegisterWindow(8);
 	first.registers.setFloatBits(3, 0xffc00000); thread.resizeStack(64);
 	assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
-	const second = thread.acquireFrame();
-	second.bindWindow(first.stackBase + 4, 4);
+	// A call rebinds the running view in place; the caller's registers stay on the stack.
+	const firstBase = first.stackBase, second = thread.acquireFrame();
+	second.bindWindow(firstBase + 4, 4);
 	thread.enterFrame(second);
 	second.registers.setInteger(0, 123); thread.resizeStack(96);
-	assert.equal(second.registers.getInteger(0), 123); assert.equal(first.registers.get(3), v.valueFloatBits(0xffc00000));
-	thread.leaveFrame(); assert.equal(thread.currentFrame, first);
+	assert.equal(second.registers.getInteger(0), 123); assert.equal(thread.stackRegisters.get(firstBase + 3), v.valueFloatBits(0xffc00000));
 });
 
 test('finite Float display reads back as the same number, including the sign of zero', () => {

@@ -23,7 +23,6 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	thread.recordWindowWrites(cpu->m_memory.ramWriteWatches());
 	closureDomain = ClosureRecord::domainBits(image.executionDomainId);
 	nativeStackCapacity = thread.stackCapacity;
-	retainedFrameDepth = thread.retainedFrameDepth();
 	haltedCallDepth = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqFrameDepth : -1;
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	state.constants = image.constPool;

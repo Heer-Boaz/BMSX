@@ -87,7 +87,6 @@ void NativeTraceRecording::recordFunctionSlots(const NativeSourceInstruction& ro
 
 void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
-	auto* root = &frame;
 	trace.hashSlots.clear(); trace.prototypeProbes.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.functions.clear();
 	trace.origin = std::move(origin);
@@ -120,11 +119,19 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		trace.frames[parent] = {f->target, call.currentPc, call.nextPc, parent, f->base, f->depth,
 			call.operands.call.requested, call.top, f->closure};
 		if (f->closure.address) m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(f->closure.address));
-		root = root->previous;
 	}
 	trace.image = frame.executionImage; trace.rootPc = pc;
-	trace.prototype = root->functionAddress();
-	trace.rootCode = root->code ? root->code : &codeForFrame(*root);
+	if (!trace.inheritedFrames) {
+		trace.prototype = frame.functionAddress();
+		trace.rootCode = frame.code ? frame.code : &codeForFrame(frame);
+	} else {
+		// The root runs below the inherited activations: read its function
+		// from the stack. Inlined calls stay in one image.
+		FrameCursor root = ThreadRecord::runningFrame(m_memory, m_activeThread->address);
+		for (u32 above = trace.inheritedFrames; above != 0u; --above) root.toCaller();
+		trace.prototype = ClosureRecord::prototype(m_memory, root.closure());
+		trace.rootCode = &codeForClosure(*frame.executionImage, root.closure());
+	}
 	trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth() - trace.inheritedFrames; trace.slot = slot;
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = false;

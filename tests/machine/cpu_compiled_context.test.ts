@@ -1,3 +1,4 @@
+import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -75,7 +76,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const loopCycles = 2 * BASE_CYCLES[OpCode.GETGL] + 4 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js, ref, 50 * loopCycles);
-	const frame = js.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = js.rootThread.currentFrame!, page = frame.code!;
 	const entry = 0;
 	const block = page.compiledBlocks!.entries[entry]!;
 	assert.equal(block.sourceWords, 8);
@@ -84,7 +85,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 	}
 	for (const value of [valueNil(), valueBool(false), valueBool(true), valueInteger(-1), valueFloat(-0), valueFloatBits(0xffa12345), valueFloat(Infinity), 'text'] as const) {
 		for (const cpu of [js, ref]) {
-			const r = cpu.rootThread.frameAtDepth(0).registers;
+			const r = cpu.rootThread.currentFrame!.registers;
 			r.set(12, value === 'text' ? valueString(cpu.stringPool.intern(value)) : value);
 			cpu.setGlobalByKey(cpu.stringPool.intern('shared'), r.get(12));
 			cpu.setSystemGlobalByKey(cpu.stringPool.intern('shared'), valueInteger(73));
@@ -95,7 +96,7 @@ test('compiled globals use the live banks across growth, keep namespaces distinc
 		assert.equal(js.getGlobalByKey(js.stringPool.find('copied')!), valueInteger(73));
 	}
 	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.frameAtDepth(0).registers;
+		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(12, cpu.createTable(0, 0));
 		cpu.setGlobalByKey(cpu.stringPool.intern('shared'), r.get(12));
 	}
@@ -122,7 +123,7 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 	const loopCycles = 2 * BASE_CYCLES[OpCode.SETGL] + BASE_CYCLES[OpCode.LOADNIL]
 		+ BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	cpu.runUntilDepth(0, 50 * loopCycles);
-	const frame = cpu.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = cpu.rootThread.currentFrame!, page = frame.code!;
 	const pc = image.image.functions[0].codeAddress, offset = 0;
 	const block = page.compiledBlocks!.entries[offset]!;
 	const cart = cpu.createTable(1, 0), system = cpu.createTable(1, 0), descendant = cpu.createTable(1, 0);
@@ -174,10 +175,10 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 	for (const cpu of [js, ref]) for (let visit = 0; visit < 24; ++visit) {
 		cpu.clearHaltUntilIrq();
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(2, 7);
+		cpu.rootThread.currentFrame!.registers.setInteger(2, 7);
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
 	}
-	const frame = js.rootThread.frameAtDepth(0), page = frame.code!;
+	const frame = js.rootThread.currentFrame!, page = frame.code!;
 	const entry = 0;
 	assert.equal(page.compiledBlocks!.entries[entry]!.sourceWords, 7);
 	const expected = [valueNil(), valueBool(false), valueBool(true), valueString(js.stringPool.find('literal')!),
@@ -190,12 +191,12 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 		for (const cpu of [js, ref]) {
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-			cpu.rootThread.frameAtDepth(0).registers.set(2, input);
+			cpu.rootThread.currentFrame!.registers.set(2, input);
 		}
 		assert.equal(runFixedOffer(js, ref, 100), RunResult.Halted);
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		for (const cpu of [js, ref]) {
-			const active = cpu.rootThread.frameAtDepth(0);
+			const active = cpu.rootThread.currentFrame!;
 			assert.equal(active.registers.get(3), expected[index]);
 			assert.equal(active.registers.getTag(8), ValueTag.Nil);
 			assert.equal(active.registers.getTag(9), ValueTag.Nil);
@@ -211,20 +212,20 @@ test('a hot LOADKR fault publishes its prefix before trapping without writing th
 		writeAJ(text, 2, Bc.JMP, 0, -3);
 		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 12 }], constants: [integerConstant(11)] });
 		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		for (const cpu of [js, ref]) { cpu.rootThread.frameAtDepth(0).registers.setInteger(11, 0); cpu.runUntilDepth(0, 300); }
-		const frame = js.rootThread.frameAtDepth(0), page = frame.code!;
+		for (const cpu of [js, ref]) { cpu.rootThread.currentFrame!.registers.setInteger(11, 0); cpu.runUntilDepth(0, 300); }
+		const frame = js.rootThread.currentFrame!, page = frame.code!;
 		const entry = 0;
 		assert.ok(page.compiledBlocks!.entries[entry]);
 		for (const cpu of [js, ref]) {
-			cpu.rootThread.frameAtDepth(0).registers.setInteger(10, 73);
-			cpu.rootThread.frameAtDepth(0).registers.set(11, bad);
-			cpu.rootThread.frameAtDepth(0).top = 0;
+			cpu.rootThread.currentFrame!.registers.setInteger(10, 73);
+			cpu.rootThread.currentFrame!.registers.set(11, bad);
+			cpu.rootThread.currentFrame!.top = 0;
 		}
 		runFixedOffer(js, ref, 3);
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		assert.equal(frame.registers.get(10), valueInteger(73));
+		assert.equal(frameOnStack(js, js.activeThread, 0).registers.get(10), valueInteger(73));
 	}
 });
 
@@ -246,7 +247,7 @@ test('bad encoded operands trap at the issuing word without debiting a successor
 			{ firstWord: 0, wordCount: 2, maxStack: 3 }, { firstWord: 2, wordCount: 2 },
 		], exceptionFunctionIndex: 1 });
 		const { cpu } = createTestSystemCpu(image);
-		const frame = cpu.rootThread.frameAtDepth(0), pc = frame.pc;
+		const frame = cpu.rootThread.currentFrame!, pc = frame.pc;
 		frame.registers.setInteger(0, 73);
 		let visits = 0;
 		if (observed) cpu.setInstructionObserver({
@@ -258,7 +259,7 @@ test('bad encoded operands trap at the issuing word without debiting a successor
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_TRAP);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.readEpcWord(), pc);
-		assert.equal(frame.registers.get(0), valueInteger(73));
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(73));
 		assert.equal(visits, observed ? 1 : 0);
 	}
 });
@@ -276,7 +277,7 @@ test('compiled comparison skips an invalid operand without executing it', () => 
 	const loopCycles = BC_CYCLES[Bc.NEVV] + BC_CYCLES[Bc.JMP];
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.frameAtDepth(0);
+		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 9);
 		frame.registers.setInteger(1, 9);
 		frame.registers.setInteger(2, 73);
@@ -289,7 +290,7 @@ test('compiled comparison skips an invalid operand without executing it', () => 
 		assert.equal(cpu.runUntilDepth(0, BC_CYCLES[Bc.NEVV] + BC_CYCLES[Bc.LOADK]), RunResult.Yielded);
 		assert.equal(cpu.readEpcWord(), pc + INSTRUCTION_BYTES);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-		assert.equal(frame.registers.get(2), valueInteger(73));
+		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(2), valueInteger(73));
 	}
 });
 
@@ -411,10 +412,10 @@ test('an empty compiled open VARARG changes top without touching or growing the 
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
-		cpu.rootThread.frameAtDepth(0).registers.setInteger(0, 73); cpu.runUntilDepth(0, 600);
+		cpu.rootThread.currentFrame!.registers.setInteger(0, 73); cpu.runUntilDepth(0, 600);
 	}
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-	const frame = js.rootThread.frameAtDepth(0);
+	const frame = js.rootThread.currentFrame!;
 	assert.equal(frame.top, 31); assert.equal(frame.registers.capacity(), 4); assert.equal(frame.registers.get(0), valueInteger(73));
 	const entry = 0;
 	const block = frame.code!.compiledBlocks!.entries[entry]!;
@@ -431,10 +432,10 @@ test('a fresh vararg frame places the arguments used by a warm loop', () => {
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const scalar = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	runFixedOffer(js, scalar, 1200);
-	const root = js.rootThread.frameAtDepth(0), start = image.image.functions[0].codeAddress;
+	const root = js.rootThread.currentFrame!, start = image.image.functions[0].codeAddress;
 	assert.ok(compiledEntryInImage(root.executionImage, start), 'the loop has a compiled entry');
 	for (const cpu of [js, scalar]) {
-		cpu.beginCompletionCall(cpu.rootThread.frameAtDepth(0).closure, [11, 22, 33, 44].map(valueInteger));
+		cpu.beginCompletionCall(cpu.rootThread.currentFrame!.closure, [11, 22, 33, 44].map(valueInteger));
 	}
 	const loop = BASE_CYCLES[OpCode.VARARG] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 	runFixedOffer(js, scalar, 4 * loop, 1);
@@ -464,7 +465,7 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		cpu.runUntilDepth(0, 2);
-		cpu.rootThread.frameAtDepth(0).top = 1;
+		cpu.rootThread.currentFrame!.top = 1;
 		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 		for (let visit = 0; visit < 24; ++visit) {
 			cpu.clearHaltUntilIrq();
@@ -472,34 +473,34 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 			assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
 		}
 	}
-	const first = js.rootThread.frameAtDepth(1), page = first.code!;
+	const first = js.rootThread.currentFrame!, page = first.code!;
 	const entry = 0;
 	const block = page.compiledBlocks!.entries[entry]!;
 	assert.ok(block.sourceWords >= 7, 'varargs and their consumers stay in generated code');
 	for (const count of [0, 2, 63]) {
 		for (const cpu of [js, ref]) {
 			cpu.clearHaltUntilIrq();
-			const closure = cpu.rootThread.frameAtDepth(1).closure;
+			const closure = cpu.rootThread.currentFrame!.closure;
 			cpu.writeFrameExecution(1, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1], image.image.functions[1].codeAddress + 8 * INSTRUCTION_BYTES);
 			assert.equal(cpu.runUntilDepth(1, 2), RunResult.Halted);
-			const root = cpu.rootThread.frameAtDepth(0);
+			const root = cpu.rootThread.currentFrame!;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
 			root.registers.setClosure(0, closure);
 			for (let i = 0; i < count; ++i) root.registers.set(i + 1, i === 0 ? valueBool(false) : i === 1 ? valueNil() : valueInteger(i));
 			root.top = count + 1;
 			assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
-			assert.equal(cpu.rootThread.frameAtDepth(1).varargCount, count);
+			assert.equal(cpu.rootThread.currentFrame!.varargCount, count);
 		}
 		for (const cpu of [js, ref]) {
 			assert.equal(runFixtureSchedule(cpu, [0, 1, 1, 2, 1, 1, 2, 1, 1000]).result, RunResult.Halted);
-			const frame = cpu.rootThread.frameAtDepth(1);
+			const frame = cpu.rootThread.currentFrame!;
 			assert.equal(frame.pc, image.image.functions[1].codeAddress + 7 * INSTRUCTION_BYTES);
 			assert.equal(frame.top, count, 'the second open VARARG replaces, rather than maximizes, top');
 			for (let i = 0; i < count; ++i) assert.equal(frame.registers.get(i), i === 0 ? valueBool(false) : i === 1 ? valueNil() : valueInteger(i));
 		}
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-		if (count === 63) assert.ok(js.rootThread.frameAtDepth(1).registers.capacity() > 16);
-		assert.equal(js.rootThread.frameAtDepth(1).top, count, 'the second open VARARG replaces, rather than maximizes, top');
+		if (count === 63) assert.ok(js.rootThread.currentFrame!.registers.capacity() > 16);
+		assert.equal(js.rootThread.currentFrame!.top, count, 'the second open VARARG replaces, rather than maximizes, top');
 		assert.equal(page.compiledBlocks!.entries[entry]!.region.entries[0].sourceWords, 7,
 			'the complete generated body survives frame relocation and added helper-resume entries');
 	}

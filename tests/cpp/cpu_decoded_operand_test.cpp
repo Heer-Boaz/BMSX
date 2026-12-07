@@ -145,7 +145,7 @@ void rewrittenCallWord(bool scalar) {
 	const int entered = BC_CYCLES[u8(Bc::CLOSUREREG)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::CALL)];
 	require(m.cpu.runUntilDepth(0, entered) == RunResult::Yielded && m.cpu.getFrameDepth() == 2,
 		"the funded CALL enters its callee");
-	const Value closure = caller.registers.get(4); // Register 0 is the live frame slot.
+	const Value closure = m.cpu.readFrameRegister(0, 4); // Register 0 is the live frame slot.
 	// Two results at register 2 instead of one at register 0.
 	writeABC(text, 2, Bc::CALL, 2, 1, 3);
 	m.memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, text.data() + 2 * INSTRUCTION_BYTES, INSTRUCTION_BYTES);

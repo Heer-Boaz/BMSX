@@ -431,6 +431,7 @@ private:
 	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
 	PreparedCode& codeForFrame(CallFrame& frame);
+	PreparedCode& codeForClosure(Blua32ExecutionImage& image, u32 closure);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
 	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
@@ -459,10 +460,9 @@ private:
 	}
 	u32 callerResumeIndex();
 	u32 closureCodeAddress(u32 closure) const;
-	void setFramePc(CallFrame& frame, u32 pc, u32 codeAddress);
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
-	void publishCaller(CallFrame& frame, Value link);
+	CallFrame* publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
 	void writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags);
 	void restoreEntryMultres(const Value* linkSlot);

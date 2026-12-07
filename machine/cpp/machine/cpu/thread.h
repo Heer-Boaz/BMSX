@@ -16,16 +16,20 @@ struct Thread {
 
 	// The call path (CPU::pushFrame, leaveFrame) is straight-line inline code:
 	// only a missing frame view or storage growth leaves it.
-	CallFrame* acquireFrame() {
-		if (auto* frame = currentFrame ? currentFrame->next : firstFrame) return frame;
-		return bindNextFrame();
+	// The view a new activation is bound to: the running view, in place.
+	CallFrame* acquireFrame() { return &m_running; }
+	// The frame a return hands over to: the caller's window, read from the
+	// leaving frame's link (CPU::publishCaller). Its code is bound when needed.
+	CallFrame& bindHandover(i32 base, size_t extent, Blua32ExecutionImage* image) {
+		m_handover.stackBaseSlot = base;
+		m_handover.registers = stack.subspan(static_cast<size_t>(base), extent);
+		m_handover.executionImage = image;
+		m_handover.code = nullptr;
+		m_handoverBound = true;
+		return m_handover;
 	}
 	// The new activation is the top: its window end is the stack top.
 	void enterFrame(CallFrame* frame, i32 top) {
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		// Ordinary/interpreter and exception entries have no compiled callsite.
-		if (currentFrame) currentFrame->nativeContinuationCell = {};
-#endif
 		currentFrame = frame;
 		publishFrame(static_cast<u32>(frameDepth()) + 1u, top, frame->stackBase());
 	}
@@ -42,22 +46,32 @@ struct Thread {
 		auto* frame = currentFrame;
 		// The frame slot becomes the plain closure again. A result already
 		// placed on it has no link bits.
-		const size_t slot = static_cast<size_t>(frame->stackBase()) - 1u;
-		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u) {
-			stack.set(slot, valueFromTag(valueTag(linked), valuePayload(linked)));
-			// A variadic window: the real slot below its arguments as well.
-			if (const u32 distance = frameVarargDistance(linked)) {
-				const Value real = stack.get(slot - distance);
-				if ((valueHeader(real) >> FRAME_LINK_SHIFT) != 0u) stack.set(slot - distance, valueFromTag(valueTag(real), valuePayload(real)));
-			}
+		unlinkFrameSlot(static_cast<size_t>(frame->stackBase()) - 1u);
+		const u32 depth = static_cast<u32>(frameDepth()) - 1u;
+		if (!depth) {
+			currentFrame = nullptr;
+			publishFrame(0u, 0, 0);
+			// Inactive pointers are not roots; active paths establish them before use.
+			releaseFrameView(m_running);
+			return;
 		}
-		currentFrame = frame->previous;
-		// The caller's registers were set before the results were placed (CPU::publishCaller).
-		if (currentFrame) publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame->stackBase() + static_cast<i32>(currentFrame->registers.size()), currentFrame->stackBase());
-		else publishFrame(0u, 0, 0);
-		// Inactive pointers are not roots; active paths establish them before use.
-		releaseFrameView(*frame);
+		// The caller's view was derived, and its registers set, before the
+		// results were placed (CPU::publishCaller).
+		installHandover();
+		publishFrame(depth, m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
 	}
+	// Replace the function of the frame with this base: the closure in its
+	// frame slot, and in the real slot below a variadic window's arguments.
+	void setFrameClosure(u32 base, u32 closure) {
+		const size_t below = static_cast<size_t>(base) - 1u;
+		const u32 distance = frameVarargDistance(stack.get(below));
+		if (distance != 0u) stack.set(below, frameVarargSlotValue(closure, distance));
+		stack.set(below - distance, frameSlotWithClosure(stack.get(below - distance), closure));
+	}
+	// Discard `count` frames whose results nobody takes: their frame slots
+	// become plain closures, and the hand-over view (the survivor, or none
+	// when every frame goes) becomes the running one.
+	void discardFrames(u32 count);
 	void detachFrameViews();
 	void bindFrameViews();
 	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
@@ -78,7 +92,6 @@ struct Thread {
 	u32 pc() const { return read(ThreadField::Pc); }
 	void setPc(u32 pc) { write(ThreadField::Pc, pc); }
 	void setStackTop(i32 top) { write(ThreadField::StackTop, static_cast<u32>(top)); }
-	CallFrame* frameAtDepth(size_t depth) const;
 	void resizeStack(size_t capacity, Value root = valueNil());
 	// A frame needs stack slots only (LuaJIT BC_IFUNCF checks maxstack alone).
 	void reserveFrame(size_t valueEnd, Value root = valueNil()) {
@@ -88,29 +101,24 @@ struct Thread {
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// Depth up to which a frame view already exists. No linked-list walk,
-	// table scan or host allocation on a native call.
-	u32 retainedFrameDepth() const { return m_retainedFrameDepth; }
-	CallFrame* retainedFrameForEntry(const CallFrame& caller, u32 nextDepth) const {
-		return nextDepth <= retainedFrameDepth() ? caller.next : nullptr;
+	// The native grant publishes its top pending activation: the running
+	// view takes its window, at this depth.
+	void publishAdmittedFrame(const CallFrame& top, u32 depth) {
+		m_running.stackBaseSlot = top.stackBaseSlot;
+		m_running.executionImage = top.executionImage;
+		m_running.code = top.code;
+		m_running.hotCallEntry = top.hotCallEntry;
+		m_running.registers = top.registers;
+		publishAdmittedRunning(depth);
 	}
-	void publishAdmittedFrame(CallFrame& frame, u32 depth, i32 top) {
-		currentFrame = &frame;
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(frame.stackBase()));
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
-	}
-	void retireAdmittedFrame(CallFrame& leaving, CallFrame& caller, u32 depth) {
-		publishAdmittedFrame(caller, depth, caller.stackBase() + static_cast<i32>(caller.registers.size()));
-		releaseFrameView(leaving);
+	// A native return hands over to the caller bound with bindHandover.
+	void retireAdmittedFrame(u32 depth) {
+		installHandover();
+		publishAdmittedRunning(depth);
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
 	void setAdmittedPc(u32 pc) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Pc), pc); }
 	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
-	void discardPendingFrame(CallFrame& leaving) {
-		leaving.pendingNativeCall = nullptr;
-		releaseFrameView(leaving);
-	}
 #endif
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every
@@ -154,10 +162,7 @@ struct Thread {
 	void setTransferResult(CallResultPlacement);
 	Value error() const;
 	void setError(Value value);
-	// Retained nodes are this CPU view bank's translation cache. Only the
-	// live prefix named by depth has frame slots and roots on the stack; a
-	// retired node's fields have no meaning.
-	CallFrame* firstFrame = nullptr;
+	// Null without a frame, else the running view.
 	CallFrame* currentFrame = nullptr;
 	// The bank exposes the selected record's physical bounds to generated
 	// calls. stackTop is the current physical activation extent; caller
@@ -166,17 +171,35 @@ struct Thread {
 	size_t stackCapacity = 0;
 	u8* nativeRecord;
 private:
-	// Only the attached prefix is visible to the CPU and its observers.
-	CallFrame* m_lastBoundFrame = nullptr;
-	CallFrame* m_parkedFrameViews = nullptr;
+	CallFrame m_running;
+	CallFrame m_handover;
+	bool m_handoverBound = false;
+	void installHandover() {
+		m_running.stackBaseSlot = m_handover.stackBaseSlot;
+		m_running.executionImage = m_handover.executionImage;
+		m_running.code = m_handover.code;
+		m_running.hotCallEntry = false;
+		m_running.registers = m_handover.registers;
+		releaseFrameView(m_handover);
+		m_handoverBound = false;
+	}
+	// Clear the link bits of a discarded frame's slots.
+	void unlinkFrameSlot(size_t slot) {
+		if (const Value linked = stack.get(slot); (valueHeader(linked) >> FRAME_LINK_SHIFT) != 0u) {
+			stack.set(slot, valueFromTag(valueTag(linked), valuePayload(linked)));
+			// A variadic window: the real slot below its arguments as well.
+			if (const u32 distance = frameVarargDistance(linked)) {
+				const Value real = stack.get(slot - distance);
+				if ((valueHeader(real) >> FRAME_LINK_SHIFT) != 0u) stack.set(slot - distance, valueFromTag(valueTag(real), valuePayload(real)));
+			}
+		}
+	}
 	static void releaseFrameView(CallFrame& frame) {
 		frame.registers = {};
 		frame.code = nullptr;
 	}
 	friend struct CallFrame;
 	u32 protectedCapacity() const;
-	CallFrame* frameNode(CallFrame* previous);
-	CallFrame* bindNextFrame();
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
 	void closeOpenPrefix(u32 head, u32 firstSlot);
@@ -197,7 +220,13 @@ private:
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 	u32 boundProtectedOffset = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	u32 m_retainedFrameDepth = 0;
+	void publishAdmittedRunning(u32 depth) {
+		currentFrame = &m_running;
+		const u32 base = static_cast<u32>(m_running.stackBase());
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + static_cast<u32>(m_running.registers.size()));
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
+	}
 #endif
 	u32 recordedWriteEpoch = 0;
 	GcHeap& heap;
@@ -208,25 +237,13 @@ inline u32 CallFrame::pc() const { return thread->pc(); }
 inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
-inline void CallFrame::setClosure(u32 closure) {
-	const size_t below = static_cast<size_t>(stackBase()) - 1u;
-	const u32 distance = varargDistance();
-	if (distance != 0u) thread->stack.set(below, frameVarargSlotValue(closure, distance));
-	thread->stack.set(below - distance, frameSlotWithClosure(thread->stack.get(below - distance), closure));
-}
+inline void CallFrame::setClosure(u32 closure) { thread->setFrameClosure(static_cast<u32>(stackBase()), closure); }
 inline void CallFrame::enterProtected(u32 continuation) {
 	const size_t slot = static_cast<size_t>(stackBase()) - 1u - varargDistance();
 	const Value link = thread->stack.get(slot);
 	thread->stack.set(slot - static_cast<size_t>((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 		? FrameControlSlot::ReceiverBase : FrameControlSlot::ProtectedIndex), valueInteger(static_cast<i32>(continuation)));
 	thread->stack.set(slot, frameProtectedLink(link));
-}
-
-inline i32 CallFrame::registerCount() const {
-	if (this == thread->currentFrame) return thread->stackTop() - stackBase();
-	const Value* slot = next->linkSlot();
-	if ((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED) slot -= FRAME_DETACHED_SLOTS;
-	return static_cast<i32>(slot - registers.slots());
 }
 
 // Inline with the call path (CPU::pushFrame). The thread record learns the

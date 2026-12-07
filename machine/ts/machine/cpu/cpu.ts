@@ -939,7 +939,6 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private releaseImageData(image: Blua32ExecutionImage): void {
-		for (const bank of this.threadBanks) bank.dropParkedFrameViews();
 		const names = image.globalMapBase, constants = image.constantBase;
 		if (names !== 0) {
 			image.globalMapBase = 0;
@@ -1239,11 +1238,11 @@ export class CPU implements MappedPageInvalidator {
 				if (previous !== null) {
 					for (const thread of this.threadBanks) {
 						if (thread.address === 0) continue;
-						for (let frame = thread.firstFrame; frame !== null; frame = frame.next) {
-							if (frame.executionImage !== previous) continue;
-							frame.executionImage = image;
-							frame.code = null;
-						}
+						// Only the running frame has a view; a return re-derives a caller's.
+						const frame = thread.currentFrame;
+						if (frame === null || frame.executionImage !== previous) continue;
+						frame.executionImage = image;
+						frame.code = null;
 					}
 				}
 				if (previous !== null) this.releaseImageData(previous);
@@ -1310,7 +1309,10 @@ export class CPU implements MappedPageInvalidator {
 	 * the closure's latched record, else the published function record.
 	 */
 	private codeForFrame(frame: CallFrame): PreparedCode {
-		const image = frame.executionImage, functionAddress = frame.functionAddress, closure = frame.closureAddress;
+		return frame.code = this.codeForClosure(frame.executionImage, frame.closureAddress);
+	}
+	private codeForClosure(image: Blua32ExecutionImage, closure: number): PreparedCode {
+		const functionAddress = Closure.prototypeAddress(this.memory, closure);
 		const lane = romFunctionVersionLane(image.romFunctions, functionAddress);
 		let code: PreparedCode;
 		if (lane >= 0) code = this.romCode(image, lane);
@@ -1322,7 +1324,6 @@ export class CPU implements MappedPageInvalidator {
 				throw new Error('A frame names a function record that is no longer published.');
 			code = this.ramCode(image, functionAddress, this.functionRecordLatch);
 		}
-		frame.code = code;
 		return code;
 	}
 
@@ -1477,13 +1478,6 @@ export class CPU implements MappedPageInvalidator {
 		const lane = directory === undefined ? -1 : romFunctionVersionLane(directory, this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS));
 		return lane < 0 ? 0 : functionRegisterCapacity(directory!.versions[lane + RomFunctionLane.NumParams], directory!.versions[lane + RomFunctionLane.MaxStack]);
 	}
-	private setFramePc(frame: CallFrame, pc: number, codeAddress: number): void {
-		if (frame === frame.thread.currentFrame) { frame.pc = pc; return; }
-		const index = ((pc - codeAddress) >>> 0) / INSTRUCTION_BYTES;
-		const child = frame.next!, slots = child.thread.stackRegisters, slot = child.stackBase - 1 - child.varargDistance;
-		// The same frame resuming its caller elsewhere: type, register and kind stay.
-		slots.setEncoded(slot, ((slots.getTag(slot) & ((1 << FRAME_LINK_INDEX_SHIFT) - 1)) | (index << FRAME_LINK_INDEX_SHIFT)) >>> 0, child.closureAddress);
-	}
 	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
 	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
 	 * caller's PC from the callee's frame slot, lj_frame.h frame_pc). */
@@ -1504,14 +1498,19 @@ export class CPU implements MappedPageInvalidator {
 	 * possibly between an open producer and its consumer, so it was placed above the caller's
 	 * whole extent and hands exactly that back; a function retargeted meanwhile
 	 * (writeFrameExecution) still gets its registers (C++ CPU::publishCaller). */
-	private publishCaller(frame: CallFrame): void {
-		const caller = frame.previous;
-		if (caller === null) return;
-		const code = caller.code, closure = caller.closureAddress;
-		frame.thread.pc = ((code !== null ? code.firstPc : this.closureCodeAddress(closure)) + frame.callerResumeIndex * INSTRUCTION_BYTES) >>> 0;
-		let extent = code !== null ? code.capacity : this.closureRegisterCapacity(closure);
-		if (frame.isDetached) extent = Math.max(extent, frame.stackBase - 1 - frame.varargDistance - FRAME_DETACHED_SLOTS - caller.stackBase);
-		caller.registers.setSize(extent);
+	private publishCaller(frame: CallFrame): CallFrame | null {
+		const thread = frame.thread;
+		if (thread.frameDepth === 1) return null;
+		// The caller's base, as FrameCursor.toCaller reads it (LuaJIT frame_prevl and frame_prevd,
+		// lj_frame.h).
+		const slots = thread.stackRegisters, linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
+		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
+		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		const closure = slots.getPayload(base - 1);
+		thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+		let extent = this.closureRegisterCapacity(closure);
+		if (detached) extent = Math.max(extent, linkIndex - FRAME_DETACHED_SLOTS - base);
+		return thread.bindHandover(base, extent, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
 	}
 	/** Leave the running frame without results. */
 	private leaveFrame(thread: Thread): void {
@@ -1528,8 +1527,8 @@ export class CPU implements MappedPageInvalidator {
 	}
 	public bindPhysicalFrames(thread: Thread): void {
 		thread.bindFrameViews();
-		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
-			frame.executionImage = this.executionImagesByDomain[frame.executionDomain + 1]!;
+		const frame = thread.currentFrame;
+		if (frame !== null) frame.executionImage = this.executionImagesByDomain[frame.executionDomain + 1]!;
 	}
 
 	public invalidateMappedWords(key: number, firstWord: number, endWord: number): void {
@@ -1871,14 +1870,15 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const returnFromNmi = frame.isNonMaskableExceptionFrame;
 		const returnPc = this.cop0Words[COP0_EPC];
-		const caller = frame.previous;
-		frame.thread.multres = frame.entryMultres;
-		frame.thread.closeUpvalues(frame.stackBase);
-		this.leaveFrame(frame.thread);
+		const thread = frame.thread;
+		thread.multres = frame.entryMultres;
+		thread.closeUpvalues(frame.stackBase);
+		this.leaveFrame(thread);
 		this.resumeFrameBank();
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 			| ((this.cop0Words[COP0_STATUS] >> 2) & CPU_STATUS_RFE_RESTORE_MASK)) >>> 0;
-		if (caller) caller.pc = returnPc;
+		const caller = thread.currentFrame;
+		if (caller !== null) thread.pc = returnPc;
 		if (returnFromNmi) {
 			this.cop0Words[COP0_CAUSE] = this.nmiReturnCauseWord;
 			this.cop0Words[COP0_EPC] = this.nmiReturnEpcWord;
@@ -2110,11 +2110,13 @@ export class CPU implements MappedPageInvalidator {
 	private unwindToBase(base: number): void {
 		const thread = this.activeThread;
 		// The lowest frame to discard, found from the running frame down.
-		let firstBase = 0, firstLink = 0, count = 0, left = thread.frameDepth;
-		if (left !== 0) {
-			for (const frame = this.indexedFrame.toRunning(thread.address); frame.base > base; frame.toCaller()) {
-				firstBase = frame.base; firstLink = frame.linkIndex; ++count;
-				if (--left === 0) break;
+		const depth = thread.frameDepth, survivor = this.indexedFrame;
+		let firstBase = 0, firstLink = 0, count = 0;
+		if (depth !== 0) {
+			// Past the loop the cursor is the surviving frame, if one is left.
+			for (survivor.toRunning(thread.address); survivor.base > base; survivor.toCaller()) {
+				firstBase = survivor.base; firstLink = survivor.linkIndex;
+				if (++count === depth) break;
 			}
 		}
 		if (count !== 0) {
@@ -2125,13 +2127,20 @@ export class CPU implements MappedPageInvalidator {
 				thread.multres = slots.getInteger(firstLink - FRAME_SLOT_ENTRY_MULTRES);
 			thread.closeUpvalues(firstBase);
 			// Only the surviving frame resumes: the discarded ones need no position or registers.
-			for (let n = count; n > 1; --n) thread.leaveFrame();
-			this.leaveFrame(thread);
+			// Its view comes from the link of the lowest discarded frame.
+			if (count !== depth) {
+				const closure = survivor.closure;
+				thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+				let extent = this.closureRegisterCapacity(closure);
+				if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) extent = Math.max(extent, survivor.end - survivor.base);
+				thread.bindHandover(survivor.base, extent, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
+			}
+			thread.discardFrames(count);
 			this.resumeFrameBank();
 		}
-		let depth = thread.protectedDepth;
-		while (depth > 0 && thread.protectedWord(depth - 1, ProtectedField.Caller) > thread.base) --depth;
-		thread.protectedDepth = depth;
+		let records = thread.protectedDepth;
+		while (records > 0 && thread.protectedWord(records - 1, ProtectedField.Caller) > thread.base) --records;
+		thread.protectedDepth = records;
 	}
 
 	private charge(cycles: number): void {
@@ -2280,33 +2289,49 @@ export class CPU implements MappedPageInvalidator {
 		if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))
 			|| (pc & (INSTRUCTION_BYTES - 1)) !== 0 || ((pc - this.functionRecordLatch.codeAddress) >>> 0) >= this.functionRecordLatch.codeByteCount)
 			throw new Error('Frame execution must enter an instruction of its published function.');
-		const frame = this.activeThread.frameAtDepth(frameIndex);
-		if (frame === this.activeThread.currentFrame) this.abortStalledMemoryWrite();
+		const thread = this.activeThread, address = thread.address;
+		const running = frameIndex + 1 === thread.frameDepth;
+		const base = this.threadFrame(address, frameIndex).base;
 		const registerCount = functionRegisterCapacity(this.functionRecordLatch.numParams, this.functionRecordLatch.maxStack);
 		if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
+		const slots = thread.stackRegisters;
 		// A suspended frame gets its function's registers when a return resumes it
 		// (publishCaller); only their backing is reserved here.
-		if (frame === this.activeThread.currentFrame) this.ensureRegisterCapacity(frame, registerCount - 1);
-		else this.ensureStackCapacity(frame.stackBase + registerCount, valueClosure(frame.closureAddress));
-		const record = this.functionRecordLatch;
+		if (running) {
+			this.abortStalledMemoryWrite();
+			this.ensureRegisterCapacity(thread.currentFrame!, registerCount - 1);
+		} else this.ensureStackCapacity(base + registerCount, valueClosure(slots.getPayload(base - 1)));
+		const record = this.functionRecordLatch, closure = slots.getPayload(base - 1);
 		// A frame's function and domain are its closure's. A closure of this function stays (C++
 		// CPU::writeFrameExecution): image replacement rewrites closure records in place and keeps
 		// their identity. Cartridge slots share one address window, so the domain is compared too.
-		if (frame.functionAddress === functionAddress && frame.executionDomain === executionDomainId) {
-		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) frame.closureAddress = this.staticClosureFromLatch();
+		if (Closure.prototypeAddress(this.memory, closure) === functionAddress && Closure.domain(this.memory, closure) === executionDomainId) {
+		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) thread.setFrameClosure(base, this.staticClosureFromLatch());
 		else {
-			const count = frame.captureCount, latched = !record.romBacked;
+			// The old closure stays rooted by its frame slot while the new one is allocated.
+			const count = Closure.captureCount(this.memory, closure), latched = !record.romBacked;
 			const replacement = this.luaHeap.allocateRecord(Closure.closureRecordBytes(count, latched), true, 0, 0);
 			Closure.initializeRecord(this.memory, replacement, record, false, this.gc.white(), count, latched);
 			this.gc.publishObject(replacement);
-			for (let index = 0; index < count; ++index) Closure.setCaptureAddress(this.memory, replacement, index, frame.captureAddress(index));
-			frame.closureAddress = replacement;
+			for (let index = 0; index < count; ++index)
+				Closure.setCaptureAddress(this.memory, replacement, index, Closure.captureAddress(this.memory, closure, index));
+			thread.setFrameClosure(base, replacement);
 		}
-		frame.executionImage = image;
-		if (frame === this.activeThread.currentFrame) this.latchActiveExecutionImage(executionDomainId, image);
-		frame.code = null;
-		frame.hotCallEntry = pc === this.functionRecordLatch.codeAddress;
-		this.setFramePc(frame, pc, this.functionRecordLatch.codeAddress);
+		if (running) {
+			const frame = thread.currentFrame!;
+			frame.executionImage = image;
+			this.latchActiveExecutionImage(executionDomainId, image);
+			frame.code = null;
+			frame.hotCallEntry = pc === record.codeAddress;
+			thread.pc = pc;
+			return;
+		}
+		// A suspended frame keeps no translation state: its position is the link of the frame
+		// above it, and a return re-creates the rest from its closure.
+		const slot = this.threadFrame(address, frameIndex + 1).linkIndex;
+		const index = ((pc - record.codeAddress) >>> 0) / INSTRUCTION_BYTES;
+		// The same frame resuming its caller elsewhere: type, register and kind stay.
+		slots.setEncoded(slot, ((slots.getTag(slot) & ((1 << FRAME_LINK_INDEX_SHIFT) - 1)) | (index << FRAME_LINK_INDEX_SHIFT)) >>> 0, slots.getPayload(slot));
 	}
 
 
@@ -2452,16 +2477,45 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
+	/** LuaJIT's BC_RET (vm_arm.dasc) reads the frame link once, takes the ordinary Lua-to-Lua
+	 * return inline and leaves for other frame types on the type bits. Same shape here (C++
+	 * CPU::executeReturn): a thread's first frame, protected and detached activations leave this
+	 * path on the link's type. */
 	private executeReturn(frame: CallFrame, a: number, b: number): boolean {
-		const registers = frame.registers, resume = frame.callerResumeIndex;
+		const registers = frame.registers, thread = frame.thread, slots = thread.stackRegisters;
 		const total = decodeValueCount(b, Math.max(frame.top - a, 0));
+		// The link is on the frame's real slot: below a variadic window's arguments.
+		const linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
+		if ((link & FRAME_TYPE_MASK) !== 0) return this.executeSpecialReturn(frame, a, total);
+		// The caller is re-created from its frame slot, as ->BC_RET_Z does: its base lies
+		// `register` slots below this frame's slot, its code is its closure's, and it resumes
+		// with its function's registers (LuaJIT: base + framesize).
+		const callerBase = linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff), closure = slots.getPayload(callerBase - 1);
+		const caller = thread.bindHandover(callerBase, 0, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
+		const code = this.codeForFrame(caller), resume = link >>> FRAME_LINK_INDEX_SHIFT;
+		caller.registers.setSize(code.capacity);
+		// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
+		const word = this.callWord(caller, resume), dest = instructionA(word), wanted = instructionC(word);
+		if (total !== 0 && a + total > registers.capacity()) {
+			const copied = Math.min(total, selectedCallResultCount(wanted, total));
+			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		}
+		// The return is admitted: from here the thread's position is the caller's.
+		thread.pc = (code.firstPc + resume * INSTRUCTION_BYTES) >>> 0;
+		this.writeReturnValues(caller, dest, wanted, registers, a, total);
+		thread.leaveFrame();
+		this.resumeFrameBank();
+		return true;
+	}
+
+	private executeSpecialReturn(frame: CallFrame, a: number, total: number): boolean {
+		const registers = frame.registers;
 		if (total !== 0 && a + total > registers.capacity()) {
 			const copied = this.returnSourceCount(frame, total);
 			if (copied !== 0 && a + copied > registers.capacity()) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		}
 		// The return is admitted: from here the thread's position is the caller's.
-		this.publishCaller(frame);
-		const frameIndex = this.activeThread.frameDepth - 1;
+		const caller = this.publishCaller(frame);
 		if (frame.restoresEntryMultres) frame.thread.multres = frame.entryMultres;
 		const index = frame.protectedContinuationIndex;
 		if (index >= 0) {
@@ -2493,7 +2547,7 @@ export class CPU implements MappedPageInvalidator {
 			this.resumeFrameBank();
 			return false;
 		}
-		if (frameIndex === 0 && this.activeThread.resumer !== 0) {
+		if (caller === null && this.activeThread.resumer !== 0) {
 			const finished = this.activeThread;
 			finished.status = ThreadStatus.Dead;
 			this.returnToResumer(registers, a, total);
@@ -2501,19 +2555,15 @@ export class CPU implements MappedPageInvalidator {
 			frame.thread.leaveFrame(); this.finishConcatReturns();
 			return false;
 		}
-		if (frameIndex === 0) {
+		if (caller === null) {
 			this.latchCompletionValues(registers, a, total);
 			frame.thread.leaveFrame();
 			this.resumeFrameBank();
 			return true;
 		}
-		const caller = frame.previous!;
-		// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
 		// A detached activation keeps its receiver below its frame slot.
-		let dest: number, wanted: number;
-		if (frame.isDetached) { dest = frame.returnBase; wanted = frame.returnCount; }
-		else { const word = this.callWord(caller, resume); dest = instructionA(word); wanted = instructionC(word); }
-		this.writeReturnValues(caller, dest, wanted, registers, a, total);
+		const dest = frame.returnBase;
+		this.writeReturnValues(caller, dest, frame.returnCount, registers, a, total);
 		frame.thread.leaveFrame();
 		this.resumeFrameBank();
 		if (dest & CONCAT_RESULT_BASE) { this.finishConcatReturns(); return false; }
@@ -2546,8 +2596,8 @@ export class CPU implements MappedPageInvalidator {
 			return Math.max(0, Math.min(produced, selectedCallResultCount(wanted, produced + 1) - 1));
 		}
 		if (frame.returnToCompletionLatch) return produced;
-		if (frame.previous !== null)
-			return Math.min(produced, selectedCallResultCount(frame.isDetached ? frame.returnCount : instructionC(this.callWord(frame.previous, frame.callerResumeIndex)), produced));
+		// A detached activation with a caller: its receiver lies below its frame slot.
+		if (thread.frameDepth > 1) return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
 		const resumer = thread.resumer;
 		if (resumer === 0) return produced;
 		const wanted = this.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
@@ -3326,6 +3376,10 @@ export class CPU implements MappedPageInvalidator {
 		const shared = fromFrame && args.thread === thread;
 		const first = fromFrame ? args.stackBase + argBase : argBase;
 		const count = fromSlots ? supplied : args.length;
+		// The link is the running frame's published resume position inside its function. Read the
+		// caller now: the new activation rebinds the running view in place.
+		const caller = thread.currentFrame, callerBase = caller === null ? 0 : caller.stackBase;
+		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
 		// Every activation has a frame slot directly below its window: the callee
 		// register of a CALL, or one reserved at the old top when the arguments
 		// are detached or come from another thread. A variadic activation puts a
@@ -3358,17 +3412,14 @@ export class CPU implements MappedPageInvalidator {
 			frame.registers.clear(numParams - copied, copied);
 			for (let i = 0; i < extras; ++i) thread.stackRegisters.set(varargBase + i, args[numParams + i]);
 		}
-		// The link is the running frame's published resume position inside its function.
-		// It belongs to the slot below the arguments; a variadic window has a second
+		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
-		const caller = thread.currentFrame;
-		const resume = caller === null ? 0 : ((caller.pc - (caller.code ?? this.codeForFrame(caller)).firstPc) >>> 0) / INSTRUCTION_BYTES;
 		if (shared) thread.stackRegisters.setEncoded(argumentBase - 1, frameLinkWord(argBase - 1, resume), closure);
 		else {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ CPU::writeDetachedFrameSlots).
 			const slots = thread.stackRegisters, slot = argumentBase - 1;
-			slots.setInteger(slot - FRAME_SLOT_CALLER_BASE, caller === null ? 0 : caller.stackBase);
+			slots.setInteger(slot - FRAME_SLOT_CALLER_BASE, callerBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_WORD, receiverWord & ~CALL_RESULT_IMPLICIT);
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
@@ -3821,8 +3872,8 @@ export class CPU implements MappedPageInvalidator {
 	private returnThreadError(error: Value): boolean {
 		const thread = this.activeThread;
 		if (thread.resumer === 0) return false;
-		for (let frame = thread.currentFrame; frame !== null; frame = frame.previous)
-			if (frame.isExceptionFrame || frame.returnToCompletionLatch) return false;
+		const kinds = this.threadFrameKinds(thread.address);
+		if ((kinds & (FRAME_EXCEPTION | FRAME_COMPLETION)) !== 0) return false;
 		thread.status = ThreadStatus.Failed;
 		thread.error = error;
 		this.returnToResumer(null, 0, 1);
@@ -3851,8 +3902,11 @@ export class CPU implements MappedPageInvalidator {
 		const results = this.acquireBuiltinResults();
 		try {
 			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
+			// A builtin can replace the running activation (reset, thread switch). A frame is
+			// identified by its thread, depth and base: the view is rebound.
+			const thread = this.activeThread, depth = thread.frameDepth, base = frame.stackBase;
 			this.callBuiltinFunction(id, builtinArgs, results, selectedCallResultCount(returnCount, -1));
-			if (this.activeThread.frameDepth > 0 && this.activeThread.currentFrame! === frame) {
+			if (this.activeThread === thread && depth !== 0 && thread.frameDepth === depth && frame.stackBase === base) {
 				this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
 				return (callBase & CONCAT_RESULT_BASE) !== 0;
 			}
@@ -3903,7 +3957,11 @@ export class CPU implements MappedPageInvalidator {
 		argumentCount: number,
 		detached?: ValueSlots,
 	): void {
-		const caller = this.protectedCaller(continuationIndex);
+		// The invocation happens in the running frame. Register arguments are the issuer's, and the
+		// issuer then runs (startProtectedCall); a handler takes detached arguments above frames an
+		// error has not discarded yet, so its issuer may lie below them and has no view.
+		const caller = this.activeThread.currentFrame;
+		if (caller === null) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		switch (valueTag(target)) {
 			case ValueTag.Closure: {
 				const closure = valuePayload(target);
@@ -4285,7 +4343,6 @@ export class CPU implements MappedPageInvalidator {
 		this.gc.onRecordRetirement?.(null);
 		for (const bank of this.threadBanks) {
 			bank.bindAddress(0);
-			bank.dropParkedFrameViews();
 		}
 		this.memory.clearMappedPageWriteWatches();
 		this.executionImagesByDomain.fill(null);

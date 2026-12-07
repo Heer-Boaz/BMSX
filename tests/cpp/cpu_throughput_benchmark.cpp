@@ -220,7 +220,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);
 	cpu.reset();
-	ValueSpan registers = cpu.activeThread()->frameAtDepth(0)->registers;
+	ValueSpan registers = cpu.activeThread()->currentFrame->registers;
 	registers.set(0, valueInteger(1)); registers.set(1, valueInteger(3));
 	registers.set(2, valueInteger(7)); registers.set(3, valueInteger(65535));
 	std::optional<TableRecord> retained;
@@ -393,7 +393,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	size_t nativeCodeBytes = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	std::unordered_set<const NativeCodeRegion*> regions;
-	test::forEachPreparedCode(*cpu.activeThread()->frameAtDepth(0)->executionImage, [&](const PreparedCode& code) {
+	test::forEachPreparedCode(*cpu.activeThread()->currentFrame->executionImage, [&](const PreparedCode& code) {
 		if (!code.native) return;
 		for (auto* use = code.native->users; use; use = use->next) {
 			const auto* region = use->region;
