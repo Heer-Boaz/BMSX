@@ -219,8 +219,10 @@ private:
 			// outside an open producer/consumer pair its value is unspecified.
 			const auto word = [&](const Memory& memory, u32 frame, FrameField field) { return memory.readRamRecordWord(frame + static_cast<u32>(field)); };
 			const u32 abase = word(a, af, FrameField::StackBase), bbase = word(b, bf, FrameField::StackBase);
-			const u32 capacity = word(a, af, FrameField::StackCapacity);
-			if (capacity != word(b, bf, FrameField::StackCapacity)
+			// No control word stores an extent: the running frame ends at
+			// StackTop, a suspended one below the activation above it.
+			const u32 capacity = x.frameEnd(a, i, depth, ThreadRecord::read(a, address, ThreadField::StackTop)) - abase;
+			if (capacity != y.frameEnd(b, i, depth, ThreadRecord::read(b, address, ThreadField::StackTop)) - bbase
 				|| !slots(x.slots(a).subspan(abase, capacity), y.slots(b).subspan(bbase, capacity), capacity)) return false;
 			// A variadic window's supplied arguments lie between its real frame
 			// slot and the slot below the window (frameVarargDistance).

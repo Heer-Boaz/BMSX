@@ -123,7 +123,7 @@ void formalReservationRoots(bool interpreted) {
 	parent->registers.set(11, valueTable(table.address())); parent->setTop(static_cast<bmsx::i32>(12));
 	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* child = cpu.activeThread()->currentFrame;
-	require(cpu.getFrameDepth() == 2 && child->stackCapacity() == 7,
+	require(cpu.getFrameDepth() == 2 && child->registerCount() == 7,
 		"the formal count owns every argument even when maxStack is smaller");
 	cpu.collectHeap();
 	const auto snapshot = cpu.captureRuntimeState();
@@ -135,6 +135,35 @@ void formalReservationRoots(bool interpreted) {
 	const auto values = cpu.readCompletionValues();
 	require(values.size() == 7 && asTable(values.get(6), cpu.gcHeap()).getInteger(1) == valueInteger(73),
 		"all formal results survive overlapping return transfer");
+}
+
+// No control word stores a frame's extent: a return gives the caller its
+// function's registers again, so a shrinking stack keeps room for them.
+void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
+	test::Blua32TestImage image;
+	image.text.resize(4 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
+	writeABC(image.text, 1, Bc::CALL, 0, 1, 2);
+	writeAD(image.text, 2, Bc::RET, 0, 2);
+	writeAD(image.text, 3, Bc::RET, 0, 2);
+	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = callerStack}, {.firstWord = 3, .wordCount = 1, .maxStack = 8}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	auto* thread = cpu.activeThread();
+	auto* caller = thread->currentFrame;
+	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	require(cpu.getFrameDepth() == 2 && thread->currentFrame->previous == caller, "the callee runs on the caller's register");
+	thread->resizeStack(512);
+	// The callee runs low in the stack: only the caller's function needs more.
+	require(thread->stackTop() * 3 < 512, "the running frame alone would let the stack shrink");
+	cpu.collectHeap();
+	require(thread->stackCapacity == (callerStack == 200u ? 512u : 256u), "a suspended caller keeps room for its function's registers");
+	cpu.runUntilDepth(1, BASE_CYCLES[static_cast<u8>(OpCode::RET)]);
+	require(thread->currentFrame == caller && thread->stackTop() == caller->stackBase() + static_cast<bmsx::i32>(callerStack)
+		&& caller->registers.size() == callerStack, "the caller resumes with its function's registers");
 }
 
 void capturedSlotSurvivesOpenTop(int top) {
@@ -197,7 +226,7 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 		const Value* link = handler->linkSlot();
 		require((valueHeader(*link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED && handler->hasControlFlag(FRAME_EXCEPTION)
 			&& valueIsInteger(link[-FrameControlSlot::EntryMultres]) && handler->entryMultres() == thread->multres()
-			&& handler->stackBase() == handler->previous->stackBase() + handler->previous->stackCapacity() + static_cast<i32>(FRAME_DETACHED_SLOTS) + 1,
+			&& handler->stackBase() == handler->previous->stackBase() + handler->previous->registerCount() + static_cast<i32>(FRAME_DETACHED_SLOTS) + 1,
 			"the fault handler is detached: its kind is in its link and the interrupted MULTRES in a Value slot below it");
 	} else {
 		require(cpu.readLuaFaultReasonWord() == 0u && thread->frameDepth() == 1,
@@ -326,6 +355,7 @@ int main() {
 		frameSlotLink(true); frameSlotLink(false);
 		variadicFrameSlots(true); variadicFrameSlots(false);
 		for (bool interpreted : {true, false}) for (int captured : {0, 1}) capturedCalleeRegister(interpreted, captured);
+		for (bool interpreted : {true, false}) for (u32 registers : {8u, 200u}) suspendedCallerRegisters(interpreted, registers);
 		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);
 		std::cout << "shared stack tests passed\n";

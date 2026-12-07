@@ -17,7 +17,7 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-function callImage(maxStack: number, returns: number, base = 0) {
+function callImage(maxStack: number, returns: number, base = 0, callerStack = 8) {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.CLOSURE, base, 0);
 	writeABC(text, 1, Bc.CALL, base, 1, returns === 0 ? 0 : returns + 1);
@@ -25,7 +25,7 @@ function callImage(maxStack: number, returns: number, base = 0) {
 	writeAD(text, 3, Bc.RET, 0, 2);
 	writeAJ(text, 4, Bc.JMP, 0, -1);
 	return linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 8 },
+		{ firstWord: 0, wordCount: 3, maxStack: callerStack },
 		{ firstWord: 3, wordCount: 1, maxStack },
 		{ firstWord: 4, wordCount: 1, maxStack: 8 },
 	], exceptionFunctionIndex: 2,
@@ -334,9 +334,24 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.luaHeap.setCollectionTarget(trackedBytes);
 		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
 		assert.equal(cpu.stringPool.find('returning-frame-only'), result);
-		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.stackCapacity, 64);
+		assert.equal(caller.registers.getStringId(0), result); assert.equal(caller.registers.capacity(), 64);
 		for (let index = 1; index < 62; ++index) assert.equal(caller.registers.getTag(index), ValueTag.Nil);
 		assert.equal(thread.currentFrame, caller); assert.equal(caller.next, callee);
+	});
+
+	for (const callerStack of [8, 200]) test(`a suspended caller keeps room for its function's registers (${backend}, registers=${callerStack})`, () => {
+		const { cpu } = createTestSystemCpu(callImage(8, 1, 0, callerStack), backend), thread = cpu.rootThread;
+		while (thread.frameDepth !== 2) cpu.runUntilDepth(0, 1);
+		const caller = thread.firstFrame!;
+		thread.resizeStack(512);
+		// The callee runs low in the stack: only the caller's function needs more.
+		assert.ok(thread.stackTop * 3 < 512);
+		cpu.collectTrackedHeapBytes();
+		assert.equal(thread.stackRegisters.capacity(), callerStack === 200 ? 512 : 256);
+		assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+		assert.equal(thread.currentFrame, caller);
+		assert.equal(thread.stackTop, caller.stackBase + callerStack, 'the caller resumes with its function\'s registers');
+		assert.equal(caller.registers.capacity(), callerStack);
 	});
 
 	for (const completion of [false, true]) test(`failed call admission leaves no unallocated extent (${backend}, completion=${completion})`, () => {
@@ -358,7 +373,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			assert.equal(handler.entryMultres, thread.multres, 'the interrupted MULTRES lies below the frame slot');
 			assert.equal(thread.stackRegisters.getTag(handler.stackBase - 1 - FRAME_SLOT_ENTRY_MULTRES), ValueTag.Integer, 'a control slot is a Value');
 		}
-		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.stackCapacity, 8);
+		assert.equal(thread.firstFrame, caller); assert.equal(caller.stackBase, base); assert.equal(caller.registerCount, 8);
 	});
 }
 

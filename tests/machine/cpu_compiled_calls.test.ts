@@ -130,7 +130,7 @@ test('CALL shares supplied argument slots without clearing them', () => {
 	for (const { cpu } of machines) {
 		const thread = cpu.rootThread;
 		const top = thread.frameAtDepth(0).stackBase + 8;
-		assert.equal(thread.frameAtDepth(0).stackCapacity, 8);
+		assert.equal(thread.frameAtDepth(0).registers.capacity(), 8);
 		assert.equal(thread.stackTop, top);
 		assert.ok(thread.stackRegisters.capacity() >= 16, 'the argument address lies inside retained allocation, not outside its backing');
 		// CALL R7,B=2 reads one argument from the slot above the caller's
@@ -198,7 +198,7 @@ for (const { numParams, maxStack, argCount } of [
 				const closureValue = caller.registers.get(0);
 				const args: Value[] = [valueFloatBits(0x80000000), valueFloatBits(0xffa12345), valueString(cpu.stringPool.intern('call-initialization')), valueBool(false), valueBool(true), closureValue].slice(0, argCount);
 				assert.equal(thread.stackTop, caller.stackBase + 8);
-				assert.equal(caller.stackCapacity, 8);
+				assert.equal(caller.registers.capacity(), 8);
 				assert.ok(thread.stackRegisters.capacity() >= 32);
 				for (let index = thread.stackTop; index < 32; ++index) thread.stackRegisters.set(index, closureValue);
 				if (completion) cpu.beginCompletionCall(closure, args);
@@ -220,9 +220,11 @@ for (const { numParams, maxStack, argCount } of [
 				assert.equal(cpu.getFrameDepth(), 2);
 				assert.equal(callee.pc, calleeEntry);
 				assert.equal(callee.stackBase, base);
-				assert.equal(callee.stackCapacity, capacity);
+				assert.equal(callee.registers.capacity(), capacity);
 				assert.equal(thread.stackTop, base + capacity, 'all formal parameters belong to the active rooted reservation');
-				assert.equal(caller.stackCapacity, 8);
+				// A detached entry lies above its caller's whole extent; a CALL's
+				// callee starts inside it and the caller's registers return with it.
+				if (completion) assert.equal(caller.registerCount, 8);
 				assert.equal(thread.stackRegisters.capacity(), retainedCapacities[machineIndex]);
 				for (let index = 0; index < argCount; ++index) assert.equal(callee.registers.get(index), argumentsByMachine[machineIndex][index],
 					'argument movement preserves number identity, value tags and references');
@@ -264,7 +266,7 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 	for (const { cpu } of machines) {
 		const thread = cpu.rootThread;
 		const top = thread.frameAtDepth(0).stackBase + 8;
-		assert.equal(thread.frameAtDepth(0).stackCapacity, 8);
+		assert.equal(thread.frameAtDepth(0).registers.capacity(), 8);
 		assert.equal(thread.stackTop, top);
 		assert.ok(thread.stackRegisters.capacity() >= 16);
 		thread.stackRegisters.setInteger(top, 71);
@@ -279,7 +281,7 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		const first = thread.frameAtDepth(0).stackBase + 8;
 		// Three supplied arguments, the variadic frame slot, then the window.
 		assert.equal(callee.stackBase, first + 4);
-		assert.equal(callee.stackCapacity, 4);
+		assert.equal(callee.registers.capacity(), 4);
 		assert.equal(callee.registers.get(0), valueInteger(71));
 		assert.equal(callee.varargBase, first + 1);
 		assert.equal(callee.varargCount, 2);
@@ -356,7 +358,7 @@ test('function records that exceed the physical stack or capture capacity fault 
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY);
 			assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[captureCount ? OpCode.CLOSURE : OpCode.CALL]);
 			assert.equal(caller.registers.get(0), value);
-			assert.equal(caller.stackCapacity, 1);
+			assert.equal(caller.registerCount, 1);
 		}
 	}
 });

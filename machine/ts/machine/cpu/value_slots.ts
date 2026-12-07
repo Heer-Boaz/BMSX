@@ -30,6 +30,8 @@ export class ValueSlots implements ValueWriteTarget {
 		this.words = this.storage.words; this.floats = this.storage.floats; this.size = size;
 	}
 	public capacity(): number { return this.size; }
+	/** The same slots with another extent (C++ BasicValueSpan::setSize). */
+	public setSize(size: number): void { this.size = size; }
 	public byteLength(): number { return this.size * VALUE_SLOT_BYTES; }
 	public ramOffset(): number { return this.base * 4; }
 	public bindRam(memory: Memory, offset: number, size: number, relocate = false): void {

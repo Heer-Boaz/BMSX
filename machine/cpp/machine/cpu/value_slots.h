@@ -44,6 +44,8 @@ public:
 	Memory* ram() const { return m_ram; }
 	u32 slotAddress() const { return static_cast<u32>(reinterpret_cast<const u8*>(m_slots) - m_ram->ramData()); }
 	size_t size() const { return m_size; }
+	// The same slots with another extent.
+	void setSize(size_t size) { m_size = size; }
 	bool containsRange(size_t first, size_t count) const { return count == 0 || first + count <= m_size; }
 	Slot* slots() const { return m_slots; }
 	Value get(size_t index) const { return m_slots[index]; }

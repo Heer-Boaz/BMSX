@@ -415,7 +415,7 @@ test('an empty compiled open VARARG changes top without touching or growing the 
 	}
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 	const frame = js.rootThread.frameAtDepth(0);
-	assert.equal(frame.top, 31); assert.equal(frame.stackCapacity, 4); assert.equal(frame.registers.get(0), valueInteger(73));
+	assert.equal(frame.top, 31); assert.equal(frame.registers.capacity(), 4); assert.equal(frame.registers.get(0), valueInteger(73));
 	const entry = 0;
 	const block = frame.code!.compiledBlocks!.entries[entry]!;
 	assert.equal(block.sourceWords, 2);
@@ -498,7 +498,7 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 			for (let i = 0; i < count; ++i) assert.equal(frame.registers.get(i), i === 0 ? valueBool(false) : i === 1 ? valueNil() : valueInteger(i));
 		}
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-		if (count === 63) assert.ok(js.rootThread.frameAtDepth(1).stackCapacity > 16);
+		if (count === 63) assert.ok(js.rootThread.frameAtDepth(1).registers.capacity() > 16);
 		assert.equal(js.rootThread.frameAtDepth(1).top, count, 'the second open VARARG replaces, rather than maximizes, top');
 		assert.equal(page.compiledBlocks!.entries[entry]!.region.entries[0].sourceWords, 7,
 			'the complete generated body survives frame relocation and added helper-resume entries');

@@ -138,7 +138,7 @@ export class Thread {
 
 	private rebindFrames(): void {
 		for (let frame = this.currentFrame; frame !== null; frame = frame.previous)
-			frame.registers.rebind(this.stackRegisters, frame.stackBase, frame.stackCapacity);
+			frame.registers.rebind(this.stackRegisters, frame.stackBase, frame.registers.capacity());
 	}
 
 	private bindFrameControls(start: number): void {
@@ -233,6 +233,8 @@ export class Thread {
 			this.currentFrame = frame;
 		}
 		this.bindStack();
+		// No control word stores an extent: the stack gives each view its own.
+		for (let frame = this.currentFrame; frame !== null; frame = frame.previous) frame.registers.setSize(frame.registerCount);
 	}
 
 	public hasScopeExitWork(): boolean { return (this.read(ThreadField.OpenHead) | this.protectedDepth) !== 0; }
@@ -281,7 +283,8 @@ export class Thread {
 			}
 		}
 		this.currentFrame = frame.previous;
-		this.stackTop = this.currentFrame === null ? 0 : this.currentFrame.stackBase + this.currentFrame.stackCapacity;
+		// The caller's registers were set before the results were placed (CPU.publishCaller).
+		this.stackTop = this.currentFrame === null ? 0 : this.currentFrame.stackBase + this.currentFrame.registers.capacity();
 		this.publishDepth(this.frameDepth - 1);
 		frame.executionImage = null!;
 		frame.code = null;

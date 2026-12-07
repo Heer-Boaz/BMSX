@@ -270,8 +270,7 @@ int CPU::placeNativeVarargs(NativeBlockRunState* state, int first, int requested
 	const auto placement = ValuePlacement::fit(available, open ? available : requested);
 	const int count = placement.count();
 	const int top = first + count;
-	const int capacity = pending ? static_cast<int>(frame.registers.size())
-		: frame.readAdmittedWindow(FrameField::StackCapacity);
+	const int capacity = static_cast<int>(frame.registers.size());
 	if (count != 0 && top > capacity) return 0;
 
 	const int source = (pending ? state->stackBase : frame.readAdmittedWindow(FrameField::StackBase))

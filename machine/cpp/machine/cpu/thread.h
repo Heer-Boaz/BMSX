@@ -47,7 +47,8 @@ struct Thread {
 			}
 		}
 		currentFrame = frame->previous;
-		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + currentFrame->stackCapacity() : 0);
+		// The caller's registers were set before the results were placed (CPU::publishCaller).
+		publishFrame(static_cast<u32>(frameDepth()) - 1u, currentFrame ? currentFrame->stackBase() + static_cast<i32>(currentFrame->registers.size()) : 0);
 		// Inactive pointers are not roots; active paths establish them before use.
 		releaseFrameView(*frame);
 	}
@@ -95,7 +96,7 @@ struct Thread {
 	}
 	void retireAdmittedFrame(CallFrame& leaving, CallFrame& caller, u32 depth) {
 		const auto base = caller.readAdmittedWindow(FrameField::StackBase);
-		publishAdmittedFrame(caller, depth, base + caller.readAdmittedWindow(FrameField::StackCapacity));
+		publishAdmittedFrame(caller, depth, base + static_cast<i32>(caller.registers.size()));
 		releaseFrameView(leaving);
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
@@ -220,6 +221,13 @@ inline void CallFrame::enterProtected(u32 continuation) {
 	thread->stack.set(slot - static_cast<size_t>((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 		? FrameControlSlot::ReceiverBase : FrameControlSlot::ProtectedIndex), valueInteger(static_cast<i32>(continuation)));
 	thread->stack.set(slot, frameProtectedLink(link));
+}
+
+inline i32 CallFrame::registerCount() const {
+	if (this == thread->currentFrame) return thread->stackTop() - stackBase();
+	const Value* slot = next->linkSlot();
+	if ((valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED) slot -= FRAME_DETACHED_SLOTS;
+	return static_cast<i32>(slot - registers.slots());
 }
 
 // Inline with the call path (CPU::pushFrame); the record is written

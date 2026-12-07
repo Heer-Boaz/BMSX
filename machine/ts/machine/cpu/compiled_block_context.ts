@@ -58,7 +58,7 @@ export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: numbe
 		}
 		case OpCode.VARARG: {
 			if (b === 1) return '';
-			const growth = b === 0 ? `if(n>0 && ${a}+n>F.stackCapacity) ${registers.exit(exit)}` : '';
+			const growth = b === 0 ? `if(n>0 && ${a}+n>F.registers.capacity()) ${registers.exit(exit)}` : '';
 			let published = '';
 			if (b === 0) published = registers.prepareDynamicOverwrite(a, 'n');
 			else registers.discardRange(a, a + b - 1);

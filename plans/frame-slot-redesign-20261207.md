@@ -912,7 +912,7 @@ actor_workspace_controls), `test:table-iteration`, `test:coroutines`,
 `test:cartridge-conformance`, `test:runtime-replay`, `test:hot-resume`;
 `tsc -p machine/ts`, `-p ide`, tests typecheck.
 
-## Stage B3 step 3 design: no stored base or extent (2026-12-07, not implemented)
+## Stage B3 step 3 design: no stored base or extent (2026-12-07; 3a implemented below)
 
 LuaJIT read: `lj_gc.c` `gc_traverse_thread` and `gc_traverse_frames`,
 `lj_obj.h` `curr_topL`, `vm_arm.dasc` `BC_IFUNCF`, `BC_RET`,
@@ -977,3 +977,77 @@ Open points to settle while implementing:
 
 Order: 3a removes `StackCapacity` (point 1), 3b removes `StackBase` and
 the record (points 2 to 4).
+
+## Progress: stage B3 step 3a, no stored extent; the record keeps one word (2026-12-07, C++ + TS)
+
+`FrameField` is `{ StackBase }` and `FRAME_CONTROL_BYTES` is 4.
+
+How the extent is found now:
+
+- Running frame: `ThreadField::StackTop − base`. The frame node's
+  register view (`CallFrame::registers`) holds the same size.
+- A frame resumed by a return: `publishCaller` (C++ and TS; the hot
+  `executeReturn` path has it inline) sets the caller's view before any
+  result is placed.
+  - The leaving frame was entered by a CALL word (Lua or shared
+    Protected): the caller gets its function's capacity
+    (`PreparedCode::capacity`), as LuaJIT's `curr_topL`. Results beyond
+    that grow it as before (`ensureRegisterCapacity`).
+  - The leaving frame is detached: the caller gets the larger of its
+    function's capacity and the extent below the detached control slots.
+    The second covers an interruption between an open producer and its
+    consumer; the first covers a function retargeted meanwhile
+    (`writeFrameExecution`).
+- A suspended frame that is only read (diagnostic builtins, IDE,
+  parity harness, open-capture windows): it ends below the activation
+  above it, and below that activation's control slots when it is
+  detached (`ThreadStorageLayout::frameEnd`, `CallFrame::registerCount`).
+  A suspended frame's node view is not trusted anywhere.
+- Restore (`Thread::bindFrameViews`) derives every view from the stack.
+
+Other owners:
+
+- Collector: the Values stage scans to `StackTop` (it was the top
+  frame's `base + capacity`, the same number).
+- Stack shrink keeps `max(StackTop, suspended base + function capacity)`,
+  as `lj_state_shrinkstack` with `gc_traverse_frames`. The capacity comes
+  from `CPU::closureRegisterCapacity` (latched entry or ROM directory, no
+  code preparation), passed as `FrameCapacities`.
+- Native tier: `tryReturnNativeFrame` and the emitted return gate bound
+  the results by the caller's `PreparedCode::capacity`, store it as the
+  caller's view size and publish `StackTop` from it. The record loads of
+  the capacity are gone from the gate (one code load replaces one record
+  load). A return to a pending (unpublished) caller keeps that caller's
+  view: no frame state was published for it.
+- `unwindToDepth` publishes position and registers only for the
+  surviving frame.
+
+Departures from LuaJIT and their BMSX requirement:
+
+- The running frame's extent can exceed its function's capacity (open
+  results, VARARG). LuaJIT keeps such values above `framesize` only
+  until their consumer, with no collection in between. BMSX can suspend
+  and collect at every instruction boundary, so the values must lie
+  below the scanned top.
+- The detached rule above has no LuaJIT counterpart for the same reason.
+
+Known difference between backends (private state only): after a call
+that the native tier inlined or kept pending, a caller grown by open
+results keeps its grown extent; the interpreter resets it at the
+return. `StackTop` can differ by that amount. Dead MULTRES values
+already differ the same way.
+
+Tests: TS `cpu_frame_chain` and C++ `cpu_shared_stack` gained "a
+suspended caller keeps room for its function's registers" (shrink with
+caller capacity 8 and 200, then the return). The synthetic grown-caller
+part of the TS shrink test and the assertions on the removed word were
+removed or changed to read the view or the derived extent.
+
+Checks run: C++ ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` catalog
+failure); `test:studio` (only the three known actor failures);
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide, tests.
+
+Next: step 3b (`ThreadField::Base`, caller base from the link's register
+field, one more detached control slot, no frame record).

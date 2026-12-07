@@ -38,8 +38,7 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
 // by a CALL stores no receiver. The dispatch copy keeps a word's operands
 // and only replaces its op byte.
-inline CallResultPlacement CPU::callReceiver(CallFrame& caller, u32 resume) {
-	PreparedCode& code = caller.code ? *caller.code : codeForFrame(caller);
+inline CallResultPlacement CPU::callReceiver(CallFrame& caller, PreparedCode& code, u32 resume) {
 	const u32 index = resume - 1u;
 	u32 word = code.words[index];
 	if (instructionOp(word) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] word = refreshCallWord(caller, code, index);
@@ -57,13 +56,17 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) return executeSpecialReturn(frame, a, count, frameLinkFlags(link));
 	CallFrame* caller = frame.previous;
 	const u32 resume = frameLinkIndex(link);
-	publishCallerPc(frame, resume);
-	const auto result = callReceiver(*caller, resume);
+	// CPU::publishCaller for a frame a CALL word entered: the caller's
+	// position, and its function's registers (LuaJIT: base + framesize).
+	PreparedCode& code = caller->code ? *caller->code : codeForFrame(*caller);
+	m_activeThread->setPc(code.firstPc + resume * INSTRUCTION_BYTES);
+	caller->registers.setSize(code.capacity);
+	const auto result = callReceiver(*caller, code, resume);
 	const auto placement = ValuePlacement::fit(count, result.selected(count));
 	const int placed = placement.count();
 	if (!frame.registers.containsRange(a, placement.copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	if (placed > 0) {
-		ValueSpan& registers = result.base + placed > caller->stackCapacity()
+		ValueSpan& registers = static_cast<u32>(result.base + placed) > code.capacity
 			? ensureRegisterCapacity(*caller, result.base + placed - 1) : caller->registers;
 		registers.copyFrom(frame.registers, result.base, a, placement.copied, placement.padded);
 	}
@@ -74,7 +77,7 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 }
 
 BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int count, u32 flags) {
-	publishCallerPc(frame, frame.callerResumeIndex());
+	publishCaller(frame, *frame.linkSlot());
 	const auto admitResults = [&](int copied) {
 		if (!frame.registers.containsRange(a, copied)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	};

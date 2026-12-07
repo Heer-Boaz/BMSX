@@ -46,7 +46,10 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	// prepared again is the semantic return's work.
 	u32 pc = 0u;
 	u32 callWord = 0u;
-	if (pending) pc = pending->nextPc;
+	// A published caller resumes with its function's registers
+	// (CPU::publishCaller); a pending one never left them.
+	size_t callerExtent;
+	if (pending) { pc = pending->nextPc; callerExtent = caller->registers.size(); }
 	else {
 		const PreparedCode* code = caller->code;
 		const u32 resume = leaving.callerResumeIndex();
@@ -55,6 +58,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 			return nullptr;
 		}
 		pc = code->firstPc + resume * INSTRUCTION_BYTES;
+		callerExtent = code->capacity;
 	}
 	const auto result = pending
 		? CallResultPlacement::call(pending->operands.call.callee, pending->operands.call.requested)
@@ -62,7 +66,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	const auto placement = ValuePlacement::fit(produced, result.selected(produced));
 	const int count = placement.count();
 	const int extent = result.base + count;
-	if ((count != 0 && static_cast<size_t>(extent) > caller->registers.size())
+	if ((count != 0 && static_cast<size_t>(extent) > callerExtent)
 		|| !leaving.registers.containsRange(source, placement.copied)) {
 		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Window;)
 		return nullptr;
@@ -83,6 +87,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		thread.stack.setAdmitted(slot, valueClosure(thread.stack.admittedPayload(slot)));
 		if (distance != 0u) thread.stack.setAdmitted(slot - distance, valueClosure(thread.stack.admittedPayload(slot)));
 	}
+	caller->registers.setSize(callerExtent);
 	caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
 	if (pending) {
 		if (run->firstPendingFrame == &leaving) run->firstPendingFrame = nullptr;

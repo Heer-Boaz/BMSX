@@ -158,6 +158,11 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	// caller's compiled continuation must be the one at that position.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R3, 0, SLJIT_MEM1(target), offsetof(CallFrame, code));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R3, 0, SLJIT_IMM, 0), semanticReturn);
+	// The caller resumes with its function's registers (CPU::publishCaller):
+	// the bound of the results below and its new top. A suspended frame's
+	// view is not architectural state, so a later decline may leave it set.
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R3), offsetof(PreparedCode, capacity));
+	sljit_emit_op1(c, SLJIT_MOV, SLJIT_MEM1(target), window + ValueSpan::sizeOffset(), SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(NativeBlockAbi::slots),
 		static_cast<sljit_sw>(VALUE_HEADER_BYTE_OFFSET) - static_cast<sljit_sw>(sizeof(Value)));
 	// Only an ordinary link returns here; a variadic window walks down to
@@ -190,14 +195,14 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	// fixed or implicit (metamethod) request MULTRES is dead in the caller,
 	// so storing the same word costs less than testing the request kind.
 	// There is no max() against the caller's old Top: Top is not a register
-	// extent (FrameField::Top, NativeFrameTop), and the GC scans to capacity.
+	// extent (NativeFrameTop), and the GC scans to StackTop.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(state), frame);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, currentFrame), target, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R1), SLJIT_OFFSETOF(Thread, nativeRecord));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, nativeControl));
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackBase));
-	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), static_cast<int>(FrameField::StackCapacity));
+	sljit_emit_op1(c, SLJIT_MOV, SLJIT_R2, 0, SLJIT_MEM1(target), window + ValueSpan::sizeOffset());
 	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::StackTop), SLJIT_R0, 0, SLJIT_R2, 0);
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(SLJIT_R1), static_cast<int>(ThreadField::FrameDepth), SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
 	sljit_set_label(retire, sljit_emit_label(c));

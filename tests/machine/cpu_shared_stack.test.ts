@@ -65,7 +65,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
 		const parent = cpu.rootThread.firstFrame!, child = cpu.rootThread.currentFrame!;
 		assert.equal(child.stackBase, parent.stackBase + 5);
-		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.stackCapacity);
+		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.registers.capacity());
 		assert.equal(cpu.rootThread.stackRegisters.capacity(), 128, 'callee shares the existing allocation, not an appended maxStack window');
 		assert.equal(child.registers.get(0), valueInteger(37));
 		assert.equal(child.registers.getTag(1), ValueTag.Nil, 'only the missing parameter is nil-filled');
@@ -73,7 +73,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(parent.registers.get(5), valueInteger(41), 'the argument and parameter are the same physical slot');
 		assert.equal(parent.registers.get(0), valueInteger(1));
 		const snapshot = cpu.captureRuntimeState();
-		assert.equal(cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.StackTop), child.stackBase + child.stackCapacity, 'the thread header owns the shared stack extent');
+		assert.equal(cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.StackTop), child.stackBase + child.registers.capacity(), 'the thread header owns the shared stack extent');
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
 		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);

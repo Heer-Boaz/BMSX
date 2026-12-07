@@ -137,7 +137,7 @@ void Thread::bindStack() {
 
 void Thread::rebindRegisters() {
 	for (auto* frame = currentFrame; frame; frame = frame->previous)
-		frame->registers = stack.subspan(frame->stackBase(), frame->stackCapacity());
+		frame->registers = stack.subspan(frame->stackBase(), frame->registers.size());
 }
 
 void Thread::bindFrameControls() {
@@ -248,6 +248,9 @@ void Thread::bindFrameViews() {
 #endif
 	}
 	bindStack();
+	// No control word stores an extent: the stack gives each view its own.
+	for (auto* frame = currentFrame; frame; frame = frame->previous)
+		frame->registers.setSize(static_cast<size_t>(frame->registerCount()));
 }
 
 void Thread::closeFrameUpvalues(u32 first) {

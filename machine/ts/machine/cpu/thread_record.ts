@@ -1,6 +1,6 @@
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_EXCEPTION, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_CONTROL_BYTES, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, FrameField, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -38,6 +38,7 @@ export const THREAD_INITIAL_VALUES = 8;
 export const THREAD_INITIAL_FRAMES = 2;
 export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
+export interface FrameCapacities { closureRegisterCapacity(closure: number): number; }
 export class ThreadLayout {
 	public block = 0;
 	public offset = 0;
@@ -92,8 +93,7 @@ export class ThreadRecords {
 		if (length < (writing ? 4 : 3)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const operand = integerOperand(registers.get(base + 2)) >>> 0;
 		if (id === BuiltinFunctionId.GetFrameRegister || id === BuiltinFunctionId.SetFrameRegister) {
-			const capacity = memory.readRamRecordWord(frame + FrameField.StackCapacity);
-			if (operand >= capacity) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (operand >= this.frameEnd(layout, index) - memory.readRamRecordWord(frame + FrameField.StackBase)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const slot = memory.readRamRecordWord(frame + FrameField.StackBase) + operand;
 			this.values.bindRam(memory, layout.offset, layout.capacity);
 			if (writing) {
@@ -154,6 +154,15 @@ export class ThreadRecords {
 	/** The link of a frame: where the frame below it resumes (call_state.ts). */
 	public frameResumeIndex(layout: ThreadLayout, frame: number): number {
 		return this.frameLinkWord(layout, frame) >>> FRAME_LINK_INDEX_SHIFT;
+	}
+	/** One past a frame's registers (C++ ThreadStorageLayout::frameEnd): the running frame ends at
+	 * StackTop, a suspended one below the activation above it, and below that activation's
+	 * control slots when no CALL word entered it. */
+	public frameEnd(layout: ThreadLayout, index: number): number {
+		if (index + 1 === layout.depth) return layout.top;
+		const above = this.frameAddress(layout, index + 1);
+		const slot = this.memory.readRamRecordWord(above + FrameField.StackBase) - 1 - this.frameVarargDistance(layout, above);
+		return (this.frameLinkWord(layout, above) & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED ? slot - FRAME_DETACHED_SLOTS : slot;
 	}
 	/** The tag word of a frame's real slot: below a variadic window's supplied arguments. */
 	public frameLinkWord(layout: ThreadLayout, frame: number): number {
@@ -258,14 +267,17 @@ export class ThreadRecords {
 		this.budget.resizeRecordCharge(capacity * stride, bytes);
 		return bytes;
 	}
-	public shrinkStack(address: number, layout: ThreadLayout): number {
+	/** A return gives a suspended frame its function's registers again (CPU.publishCaller), so the
+	 * stack keeps room for them, as lj_state_shrinkstack keeps the largest frame + framesize. The
+	 * function record belongs to the CPU's published images (C++ FrameCapacities). */
+	public shrinkStack(address: number, layout: ThreadLayout, capacities: FrameCapacities): number {
 		let retained = 0;
 		if (layout.capacity > 16) {
 			let used = layout.top;
-			for (let index = 0; index < layout.depth && used * 3 < layout.capacity; ++index) {
+			for (let index = 0; index + 1 < layout.depth && used * 3 < layout.capacity; ++index) {
 				const frame = this.frameAddress(layout, index);
 				used = Math.max(used, this.memory.readRamRecordWord(frame + FrameField.StackBase)
-					+ this.memory.readRamRecordWord(frame + FrameField.StackCapacity));
+					+ capacities.closureRegisterCapacity(this.frameClosure(layout, frame)));
 			}
 			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;

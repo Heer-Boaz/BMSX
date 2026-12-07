@@ -171,7 +171,7 @@ test('CLOSURE faults on an out-of-window descriptor without publishing its desti
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.rootThread.resizeStack(64);
 		const parent = cpu.rootThread.frameAtDepth(0);
-		assert.equal(parent.stackCapacity, 4, 'the parent window, not the larger Thread backing, bounds a register capture');
+		assert.equal(parent.registers.capacity(), 4, 'the parent window, not the larger Thread backing, bounds a register capture');
 		assert.equal(parent.captureCount, 0);
 		parent.registers.setInteger(0, 73);
 		parent.registers.setInteger(2, 91);
@@ -277,7 +277,7 @@ test('return ranges preserve shifted source slots when growing the caller stack'
 			assert.equal(cpu.readFrameRegister(0, 1), valueTable(table));
 			for (let i = 0; i < targetCount; ++i) assert.equal(publishedValue(cpu.readFrameRegister(0, 2 + i)), i < produced ? samples[i % 5] : valueNil());
 			const caller = cpu.rootThread.frameAtDepth(0);
-			assert.equal(cpu.rootThread.stackTop, caller.stackBase + caller.stackCapacity);
+			assert.equal(cpu.rootThread.stackTop, caller.stackBase + caller.registers.capacity());
 		}
 	}
 });

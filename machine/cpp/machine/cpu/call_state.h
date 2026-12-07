@@ -50,8 +50,8 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // exception frame (the interrupted instruction). CPU::readFrameCallSitePc.
 // How an activation was entered, where its results go and which MULTRES it
 // interrupted are in its frame link and the slots below it (FRAME_TYPE_*).
-enum class FrameField : u32 { StackBase = 0, StackCapacity = 4 };
-constexpr u32 FRAME_CONTROL_BYTES = 8;
+enum class FrameField : u32 { StackBase = 0 };
+constexpr u32 FRAME_CONTROL_BYTES = 4;
 // A live frame slot is its function's closure Value with a link in the header
 // bits above the tag byte: two type bits, the slot's register in the
 // caller's window (the A operand of the caller's CALL word; 0 for a frame
@@ -213,9 +213,9 @@ struct CallResultPlacement {
 struct FrameEntryControl {
 	i32 stackBase, capacity;
 
+	// The extent is not a control word (CallFrame::registers).
 	template<typename Write> void writeWords(Write&& write) const {
 		write(FrameField::StackBase, static_cast<u32>(stackBase));
-		write(FrameField::StackCapacity, static_cast<u32>(capacity));
 	}
 };
 
@@ -243,8 +243,8 @@ struct CallFrame {
 	// receiver), read only by the open consumer that follows it (CALL with
 	// B == 0, RET with D == 0, SETLIST with an open count). It is NOT the
 	// extent of live registers: register writes never change it, and the GC
-	// scans a frame up to its capacity (gc_heap.cpp), as LuaJIT scans to
-	// framesize (lj_gc.c gc_traverse_frames). Do not reintroduce a per-write
+	// scans the stack up to StackTop (gc_heap.cpp), as LuaJIT scans to
+	// th->top (lj_gc.c gc_traverse_thread). Do not reintroduce a per-write
 	// "extend top": it cost the interpreter a compare and select on every
 	// register store.
 	void setTop(i32 top);
@@ -308,8 +308,17 @@ struct CallFrame {
 	}
 #endif
 	i32 stackBase() const { return readWindow(FrameField::StackBase); }
-	i32 stackCapacity() const { return readWindow(FrameField::StackCapacity); }
+	// The frame's registers end where `registers` does: no control word
+	// stores the extent (LuaJIT keeps none either: curr_topL is base +
+	// framesize, lj_obj.h). The running frame ends at ThreadField::StackTop.
+	// A frame resumed by a return gets its function's registers again
+	// (CPU::publishCaller); until then a suspended frame's view is the host's
+	// own and no reader of the stack depends on it (registerCount below).
 	void growRegisterWindow(i32 capacity);
+	// The registers the stack alone gives this frame (Thread::bindFrameViews,
+	// debuggers): the running frame ends at StackTop, a suspended one below
+	// the activation above it.
+	inline i32 registerCount() const;
 	Blua32ExecutionImage* executionImage = nullptr;
 	// Prepared code of the frame's function; null until the interpreter binds it.
 	PreparedCode* code = nullptr;

@@ -12,7 +12,7 @@ import {
 } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
-import { FRAME_CONTROL_BYTES, FRAME_SLOT_TAG_MASK, FrameField, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
+import { FRAME_CONTROL_BYTES, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
@@ -350,20 +350,17 @@ export class GcHeap {
 		if (stage === ThreadTraceStage.Values) {
 			let liveTop = this.threads.openSlotTop(address);
 			if (layout.depth !== 0) {
-				const current = this.threads.frameAddress(layout, layout.depth - 1);
-				// The running frame is scanned to its capacity, as LuaJIT scans each
-				// Lua frame to its framesize (lj_gc.c gc_traverse_frames) and PUC
-				// Lua to ci->top (C++ GcHeap, gc_heap.cpp). FrameField.Top is
-				// MULTRES (call_state.ts), not a live extent, so the interpreter
+				// The stack is scanned to the running frame's end, StackTop, as
+				// LuaJIT scans to th->top (lj_gc.c gc_traverse_thread) and PUC
+				// Lua to ci->top (C++ GcHeap, gc_heap.cpp). MULTRES
+				// (call_state.ts) is not a live extent, so the interpreter
 				// keeps no per-store extent. Safe because the atomic Clear stage
 				// below nils every slot above this extent: a slot always holds a
 				// live value or nil, never a reference to a swept object. A dead
 				// value in an unused register survives until it is overwritten or
-				// its frame exits. Do not bound this by Top again: Clear would then
-				// wipe live registers above a MULTRES that is not an extent.
-				const base = memory.readRamRecordWord(current + FrameField.StackBase);
-				const capacity = memory.readRamRecordWord(current + FrameField.StackCapacity);
-				liveTop = Math.max(liveTop, base + capacity);
+				// its frame exits. Do not bound this by MULTRES: Clear would then
+				// wipe live registers above it.
+				liveTop = Math.max(liveTop, layout.top);
 			}
 			const ram = memory.ramWords, slots = layout.offset >>> 2;
 			while (next < liveTop && work < limit) {
@@ -803,7 +800,7 @@ export class GcHeap {
 			if (kind !== THREAD_RECORD_KIND || !compactThreads || address === growingThread) return 1;
 			const layout = this.threadLayout;
 			this.threads.readLayout(address, layout);
-			const retained = this.threads.shrinkStack(address, layout);
+			const retained = this.threads.shrinkStack(address, layout, this.cpu);
 			// Rebind the tag plane and reservations. Sweep charges retained extents, not host copies.
 			if (retained !== 0) this.cpu.rebindRelocatedThread(address);
 			return 1 + 2 * ceilDiv4(retained);

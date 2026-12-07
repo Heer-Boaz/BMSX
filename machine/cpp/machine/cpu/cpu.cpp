@@ -45,9 +45,8 @@ namespace {
 struct OpenCaptureWindows {
 	u32 next, stackOffset, lowest = UINT32_MAX, highestTop = 0;
 
-	u32 prefix(const Memory& memory, u32 frame) {
+	u32 prefix(const Memory& memory, u32 frame, u32 end) {
 		const u32 base = memory.readRamRecordWord(frame + u32(FrameField::StackBase));
-		const u32 end = base + memory.readRamRecordWord(frame + u32(FrameField::StackCapacity));
 		u32 top = lowest < end ? std::min(end, highestTop) : base;
 		while (next) {
 			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_REF) - stackOffset) / sizeof(Value);
@@ -448,7 +447,8 @@ void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u
 						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
 					}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, storage.frameAddress(i)));
+					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, storage.frameAddress(i),
+						storage.frameEnd(memory, i, depth, ThreadRecord::read(memory, address, ThreadField::StackTop))));
 #endif
 				}
 			}
@@ -998,7 +998,8 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 			const u32 depth = ThreadRecord::count(cpu.m_memory, address, ThreadField::FrameDepth);
 			for (u32 i = depth; i-- > 0u;) {
 				const u32 frame = storage.frameAddress(i);
-				const u32 prefix = open.prefix(cpu.m_memory, frame);
+				const u32 prefix = open.prefix(cpu.m_memory, frame,
+					storage.frameEnd(cpu.m_memory, i, depth, ThreadRecord::read(cpu.m_memory, address, ThreadField::StackTop)));
 				if (!prefix) continue;
 				const auto domain = ClosureRecord::domain(cpu.m_memory, storage.frameClosure(cpu.m_memory, i));
 				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
@@ -2656,7 +2657,9 @@ void CPU::unwindToDepth(int targetDepth) {
 		// Leaving a detached activation puts back the MULTRES it interrupted.
 		restoreEntryMultres(*m_activeThread->frameAtDepth(static_cast<size_t>(targetDepth)));
 		m_activeThread->closeFrameUpvalues(targetDepth);
-		for (int n = count; n; --n) leaveFrame(*m_activeThread);
+		// Only the surviving frame resumes: the discarded ones need no position or registers.
+		for (int n = count; n > 1; --n) m_activeThread->leaveFrame();
+		leaveFrame(*m_activeThread);
 		resumeFrameBank();
 	}
 	u32 depth = m_activeThread->protectedDepth();
@@ -2698,6 +2701,16 @@ u32 CPU::closureCodeAddress(u32 closure) const {
 	return version ? version->entry.codeAddress : 0u;
 }
 
+// The registers a closure's function runs in (FunctionEntry::registerCapacity),
+// without preparing its code; 0 for a function no image publishes any more.
+u32 CPU::closureRegisterCapacity(u32 closure) const {
+	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
+	if (binding.latched()) return ClosureRecord::readLatchedEntry(m_memory, closure).registerCapacity();
+	const auto& image = m_executionImagesByDomain[static_cast<size_t>(binding.domain() + 1)];
+	const auto* version = image ? image->romFunctions.find(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS)) : nullptr;
+	return version ? version->entry.registerCapacity() : 0u;
+}
+
 // A frame's position. The running frame publishes it in its thread; a
 // suspended frame resumes at the link of the activation above it, a word
 // index inside its own function (LuaJIT reads a caller's PC from the callee's
@@ -2723,19 +2736,33 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 }
 
 // A leaving frame first hands the thread's position back to its caller, from
-// its link `resume`, before any result is placed (LuaJIT's BC_RET loads PC
-// from the frame slot before it copies results, vm_arm.dasc): an ordinary
-// CALL's first result lands on the frame slot itself, and a predicate result
-// skips an instruction of the caller.
-void CPU::publishCallerPc(CallFrame& frame, u32 resume) {
-	if (CallFrame* caller = frame.previous)
-		frame.thread->setPc((caller->code ? caller->code->firstPc : closureCodeAddress(caller->closureAddress())) + resume * INSTRUCTION_BYTES);
+// its link, before any result is placed (LuaJIT's BC_RET loads PC from the
+// frame slot before it copies results, vm_arm.dasc): an ordinary CALL's first
+// result lands on the frame slot itself, and a predicate result skips an
+// instruction of the caller.
+// The caller's registers are set here as well, because no control word
+// stores them. LuaJIT's caller resumes with base + framesize (curr_topL,
+// lj_obj.h): open values above that were consumed by the CALL. A detached
+// activation interrupted its caller at any instruction, possibly between an
+// open producer and its consumer, so it was placed above the caller's whole
+// extent and hands exactly that back; a function retargeted meanwhile
+// (writeFrameExecution) still gets its registers.
+void CPU::publishCaller(CallFrame& frame, Value link) {
+	CallFrame* caller = frame.previous;
+	if (!caller) return;
+	const PreparedCode* code = caller->code;
+	const u32 closure = caller->closureAddress();
+	frame.thread->setPc((code ? code->firstPc : closureCodeAddress(closure)) + frameLinkIndex(link) * INSTRUCTION_BYTES);
+	size_t extent = code ? code->capacity : closureRegisterCapacity(closure);
+	if ((valueHeader(link) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED)
+		extent = std::max(extent, static_cast<size_t>(frame.linkSlot() - FRAME_DETACHED_SLOTS - caller->registers.slots()));
+	caller->registers.setSize(extent);
 }
 
 // Leave the running frame without results.
 void CPU::leaveFrame(Thread& thread) {
 	CallFrame& frame = *thread.currentFrame;
-	publishCallerPc(frame, frame.callerResumeIndex());
+	publishCaller(frame, *frame.linkSlot());
 	thread.leaveFrame();
 }
 
@@ -2789,8 +2816,8 @@ bool CPU::isNonMaskableExceptionFrame(int frameIndex) const {
 }
 
 int CPU::getFrameRegisterCount(int frameIndex) const {
-	// The frame's register window. FrameField::Top is MULTRES, not a live extent.
-	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->stackCapacity();
+	// The frame's register window. MULTRES is not a live extent.
+	return m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex))->registerCount();
 }
 
 Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
@@ -2866,9 +2893,11 @@ void CPU::writeFrameExecution(
 	if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
 	CallFrame& frame = *m_activeThread->frameAtDepth(static_cast<size_t>(frameIndex));
 	if (&frame == m_activeThread->currentFrame) abortStalledMemoryWrite();
-	if (registerCount > static_cast<u32>(frame.stackCapacity())) {
-		ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
-	}
+	// A suspended frame gets its function's registers when a return resumes
+	// it (publishCaller); only their backing is reserved here.
+	if (&frame == m_activeThread->currentFrame) ensureRegisterCapacity(frame, static_cast<int>(registerCount) - 1);
+	else if (const size_t end = static_cast<size_t>(frame.stackBase()) + registerCount; end > m_activeThread->stackCapacity)
+		m_activeThread->resizeStack(nextPowerOfTwo(end));
 	// A frame's function and domain are its closure's. A closure of this
 	// function stays (image replacement rewrites closure records in place and
 	// keeps their identity); only a real retarget installs another closure.
@@ -3074,7 +3103,7 @@ void CPU::setRegister(CallFrame& frame, int index, Value value) {
 }
 
 ValueSpan& CPU::ensureRegisterCapacity(CallFrame& frame, int index, Value root) {
-	if (index < frame.stackCapacity()) {
+	if (static_cast<size_t>(index) < frame.registers.size()) {
 		return frame.registers;
 	}
 	const size_t needed = static_cast<size_t>(index) + 1;

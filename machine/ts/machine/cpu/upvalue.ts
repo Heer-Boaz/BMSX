@@ -29,8 +29,7 @@ export class OpenCaptureWindows {
 	private lowest = 0xffffffff;
 	private highestTop = 0;
 	public constructor(private next: number, private readonly stackOffset: number) {}
-	public prefix(memory: Memory, base: number, capacity: number): number {
-		const end = base + capacity;
+	public prefix(memory: Memory, base: number, end: number): number {
 		let top = this.lowest < end ? Math.min(end, this.highestTop) : base;
 		while (this.next) {
 			const slot = (memory.readRamRecordWord(this.next + UPVALUE_REF) - this.stackOffset) / VALUE_SLOT_BYTES;

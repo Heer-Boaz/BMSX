@@ -38,9 +38,9 @@ export const enum ProtectedCallKind {
 // C++ call_state.h, LuaJIT frame_pc).
 // How an activation was entered, where its results go and which MULTRES it interrupted are in
 // its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
-export const enum FrameField { StackBase = 0, StackCapacity = 4 }
+export const enum FrameField { StackBase = 0 }
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
-export const FRAME_CONTROL_BYTES = 8;
+export const FRAME_CONTROL_BYTES = 4;
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: two
 // type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
 // for a frame that no CALL word entered) and the caller's resume position as a word index in the
@@ -124,7 +124,15 @@ export class CallFrame {
 		return this.controlMemory.readRamRecordWord(this.controlOffset + field) | 0;
 	}
 	public get stackBase(): number { return this.readWindow(FrameField.StackBase); }
-	public get stackCapacity(): number { return this.readWindow(FrameField.StackCapacity); }
+	/** The registers the stack alone gives this frame (C++ CallFrame::registerCount): the running
+	 * frame ends at StackTop, a suspended one below the activation above it. No control word
+	 * stores the extent; `registers` holds it for the running frame and a return sets it again
+	 * (CPU.publishCaller). */
+	public get registerCount(): number {
+		if (this === this.thread.currentFrame) return this.thread.stackTop - this.stackBase;
+		const above = this.next!;
+		return above.stackBase - 1 - above.varargDistance - (above.isDetached ? FRAME_DETACHED_SLOTS : 0) - this.stackBase;
+	}
 	public controlOffset = 0;
 
 	public readonly controlMemory: Memory;
@@ -140,17 +148,13 @@ export class CallFrame {
 		this.hotCallEntry = true;
 		const memory = this.controlMemory, ram = memory.ramData(), offset = this.controlOffset;
 		writeLE32(ram, offset + FrameField.StackBase, base);
-		writeLE32(ram, offset + FrameField.StackCapacity, capacity);
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 		memory.invalidateRamWrite(offset, FRAME_CONTROL_BYTES);
 	}
 	public growRegisterWindow(capacity: number): void {
-		const memory = this.controlMemory, address = this.controlOffset + FrameField.StackCapacity;
-		writeLE32(memory.ramData(), address, capacity);
 		const base = this.stackBase;
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
-		memory.invalidateRamWrite(address, 4);
 	}
 	/** The frame slot directly below the bound window. */
 	public get closureAddress(): number { return this.registers.getPayload(-1); }
@@ -186,8 +190,8 @@ export class CallFrame {
 	// VARARG requesting all results, a RET into such a CALL), read only by
 	// the open consumer that follows it (CALL with open arguments, open RET,
 	// open SETLIST). It is NOT the extent of live registers: register writes
-	// never change it, and the GC scans a frame up to its capacity
-	// (gc_heap.ts), as LuaJIT scans to framesize (lj_gc.c gc_traverse_frames).
+	// never change it, and the GC scans the stack up to StackTop
+	// (gc_heap.ts), as LuaJIT scans to th->top (lj_gc.c gc_traverse_thread).
 	// Outside an open producer/consumer pair its value is unspecified. Do not
 	// reintroduce a per-write "extend top"; it cost every register store.
 	// A placement word of 0 is an open request (C++ CallResultPlacement::open).

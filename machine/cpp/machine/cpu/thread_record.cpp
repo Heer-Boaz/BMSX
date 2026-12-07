@@ -43,7 +43,8 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 		case BuiltinFunctionId::GetFrameRegister:
 		case BuiltinFunctionId::SetFrameRegister: {
 			const u32 reg = static_cast<u32>(integerOperand(args[2]));
-			if (reg >= field(FrameField::StackCapacity))
+			const u32 end = layout.frameEnd(memory, index, depth, read(memory, thread, ThreadField::StackTop));
+			if (reg >= end - field(FrameField::StackBase))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const u32 slot = field(FrameField::StackBase) + reg;
 			auto registers = layout.slots(memory);
@@ -169,17 +170,17 @@ static u32 shrinkControls(GcHeap& heap, u32 address, ThreadField capacityField, 
 	return bytes;
 }
 
-u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout) {
+u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, FrameCapacities capacities) {
 	auto& memory = heap.memory;
 	const u32 depth = count(memory, address, ThreadField::FrameDepth);
 	u32 used = read(memory, address, ThreadField::StackTop);
 	u32 retained = 0;
 	if (layout.valueCapacity > 16) {
-		for (u32 index = 0; index < depth && static_cast<u64>(used) * 3 < layout.valueCapacity; ++index) {
-			const u32 frame = layout.frameAddress(index);
-			const u32 base = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackBase));
-			const u32 capacity = memory.readRamRecordWord(frame + static_cast<u32>(FrameField::StackCapacity));
-			used = std::max(used, base + capacity);
+		// As lj_state_shrinkstack keeps the largest frame + framesize
+		// (lj_gc.c gc_traverse_frames). The running frame ends at StackTop.
+		for (u32 index = 0; index + 1u < depth && static_cast<u64>(used) * 3 < layout.valueCapacity; ++index) {
+			const u32 base = memory.readRamRecordWord(layout.frameAddress(index) + static_cast<u32>(FrameField::StackBase));
+			used = std::max(used, base + capacities.read(capacities.owner, layout.frameClosure(memory, index)));
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;

@@ -3,7 +3,6 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { FrameField } from '../../machine/ts/machine/cpu/call_state';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -12,7 +11,7 @@ import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { HEAP_LOGICAL_OCCUPIED_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
-import { THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
+import { THREAD_STACK_SLOT_BYTES, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { GcPhase, GC_MODE_META, GC_REMARK_VISIT_INDEX, GC_ROOT_CURSOR, GC_TRACE_RECORD, GC_TRACE_CURSOR } from '../../machine/ts/machine/cpu/gc_heap';
@@ -66,7 +65,7 @@ test('incremental marking preserves changed table edges, metatables and final re
 	for (const id of expectedIds) assert.ok(allocatedObjectRecords(cpu).includes(id));
 	assert.equal(cpu.gc.tables.getInteger(target, 1), valueTable(arrayChild)); assert.equal(cpu.gc.tables.getStringKey(target, field), valueTable(fieldChild));
 	assert.equal(cpu.gc.tables.metatableAddress(target), metatable); assert.equal(frame.registers.getPayload(1), rootChild);
-	frame.registers.clear(frame.stackCapacity); frame.top = 0;
+	frame.registers.clear(frame.registers.capacity()); frame.top = 0;
 	cpu.collectTrackedHeapBytes();
 	for (const id of expectedIds) assert.ok(!allocatedObjectRecords(cpu).includes(id));
 });
@@ -917,7 +916,6 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	memory.writeRamRecordWord(address + ThreadField.FrameDepth, 1);
 	memory.writeRamRecordWord(address + ThreadField.StackTop, 1);
 	const frame = memory.readRamRecordWord(address + ThreadField.FrameBlock);
-	memory.writeRamRecordWord(frame + FrameField.StackCapacity, THREAD_INITIAL_VALUES);
 	const child = cpu.createTable();
 	memory.writeRamRecordWord(block, child);
 	memory.writeRamRecordWord(block + 4, ValueTag.Table);
@@ -940,7 +938,6 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	assert.equal(memory.readRamRecordWord(reducedBlock), child);
 	assert.equal(memory.readRamRecordWord(reducedBlock + 4), ValueTag.Table);
 	assert.equal(memory.readRamRecordWord(address + ThreadField.FrameBlock), frame, 'shrinking values leaves the frame allocation in place');
-	assert.equal(memory.readRamRecordWord(frame + FrameField.StackCapacity), THREAD_INITIAL_VALUES);
 	assert.equal(arena.occupiedBytes(), baselineBytes + controlBytes + arena.allocationBytes(reducedBlock) + childBytes);
 	while (gc.phase() !== GcPhase.Sweep) gc.step();
 	const state = cpu.captureRuntimeState(), ram = memory.captureSaveState();
@@ -990,7 +987,7 @@ test('a collected coroutine releases its object and stack allocations', () => {
 	assert.equal(sweep() + 1, liveWork, 'only the surviving Thread is visited at the next collection');
 });
 
-test('sweep shrinks cold stacks with hysteresis, preserves caller windows and rebinds views', () => {
+test('sweep shrinks cold stacks with hysteresis and rebinds views', () => {
 	const cpu = machine(), thread = cpu.rootThread, frame = thread.currentFrame!;
 	thread.resizeStack(1024);
 	frame.registers.setInteger(0, 123); frame.top = 1;
@@ -1009,21 +1006,6 @@ test('sweep shrinks cold stacks with hysteresis, preserves caller windows and re
 	assert.equal(arena.occupiedBytes(), physical - oldStackBytes + newStackBytes);
 	frame.registers.setInteger(0, 456);
 	assert.equal(thread.stackRegisters.getInteger(frame.stackBase), 456);
-	const parentCapacity = frame.stackCapacity;
-	frame.growRegisterWindow(200);
-	thread.reserveFrame(thread.stackRegisters.capacity());
-	const child = thread.acquireFrame();
-	// The child's frame slot is the parent's register 1, its window starts at register 2.
-	const childBase = frame.stackBase + 2;
-	child.controlMemory.writeRamRecordPair(child.controlOffset + FrameField.StackBase, childBase, 8);
-	child.top = 0;
-	child.closureAddress = frame.closureAddress; child.executionImage = frame.executionImage;
-	child.registers.rebind(thread.stackRegisters, childBase, 8);
-	thread.enterFrame(child); thread.stackTop = childBase + 8;
-	cpu.collectTrackedHeapBytes();
-	assert.equal(thread.stackRegisters.capacity(), 512, 'the overlapping caller window, not just current stackTop, prevents shrinking');
-	thread.leaveFrame();
-	frame.controlMemory.writeRamRecordWord(frame.controlOffset + FrameField.StackCapacity, parentCapacity);
 	const grown = 2048;
 	cpu.luaHeap.setCollectionTarget(0);
 	cpu.gc.collect(valueNil(), valueNil(), valueNil(), thread.address);

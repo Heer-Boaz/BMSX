@@ -158,7 +158,7 @@ test('one ROM function translates through a physical page boundary with field fe
 	for (const cpu of [js, ref]) cpu.runUntilDepth(0, 100 * cycles);
 	const code = frame.code!, head = compiledEntryAt(frame, pc)!;
 	assert.equal(code.compiledBlocks!.sourceUnits, head.region.sourceUnits);
-	const probe = new ValueSlots(frame.stackCapacity);
+	const probe = new ValueSlots(frame.registers.capacity());
 	probe.setTable(0, frame.registers.getPayload(0));
 	const table = probe.getPayload(0), key = js.stringPool.intern('field');
 	const run = { remainingCycles: cycles, memoryAddress: 0 };
@@ -216,7 +216,7 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const frame = machines[0].cpu.rootThread.frameAtDepth(0), code = frame.code!;
 		const block = compiledEntryAt(frame, image.image.functions[0].codeAddress)!;
 		assert.equal(block.sourceWords, 4);
-		const probe = new ValueSlots(frame.stackCapacity);
+		const probe = new ValueSlots(frame.registers.capacity());
 		probe.setInteger(1, 4 - (displaced ? 1020 : 0));
 		probe.setInteger(2, 1);
 		const loadCycles = BC_CYCLES[BC_LOAD_FIRST + format];
@@ -483,7 +483,7 @@ for (const ramRecord of [false, true]) {
 			assert.equal(cpu.getFrameDepth(), ramRecord ? 3 : 2);
 			const callee = cpu.rootThread.currentFrame!;
 			assert.equal(callee.executionImage.executionDomainId, ramRecord ? SYSTEM_EXECUTION_DOMAIN_ID : 0, 'the callee uses the domain bound at closure creation');
-			assert.equal(callee.stackCapacity, 8, 'CALL consumes the execution-socket record, not SELECT metadata');
+			assert.equal(callee.registers.capacity(), 8, 'CALL consumes the execution-socket record, not SELECT metadata');
 			assert.equal(callee.pc, ramRecord ? code : pair.cartImage.functions[1].codeAddress);
 		}
 		const callee = machines[0].cpu.rootThread.currentFrame!;

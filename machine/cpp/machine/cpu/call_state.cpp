@@ -11,12 +11,9 @@ void CallFrame::bindControl(Memory& memory, u32 offset) {
 }
 
 void CallFrame::growRegisterWindow(i32 capacity) {
-	const u32 address = controlOffset + static_cast<u32>(FrameField::StackCapacity);
-	writeLE32(controlMemory->ramData() + address, static_cast<u32>(capacity));
 	const int base = stackBase();
 	registers = thread->stack.subspan(base, capacity);
 	if (this == thread->currentFrame) thread->setStackTop(base + capacity);
-	controlMemory->invalidateRamWrite(address, sizeof(u32));
 }
 
 } // namespace bmsx

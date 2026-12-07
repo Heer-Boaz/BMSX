@@ -56,6 +56,15 @@ struct ThreadStorageLayout {
 		const Value* below = reinterpret_cast<const Value*>(memory.ramData() + offset() + (base - 1u) * THREAD_STACK_SLOT_BYTES);
 		return below - static_cast<ptrdiff_t>(bmsx::frameVarargDistance(*below));
 	}
+	// One past a frame's registers, of `depth` frames ending at `stackTop`: a
+	// suspended frame ends below the activation above it, and below that
+	// activation's control slots when no CALL word entered it.
+	u32 frameEnd(const Memory& memory, u32 index, u32 depth, u32 stackTop) const {
+		if (index + 1u == depth) return stackTop;
+		const Value* slot = frameLinkSlot(memory, index + 1u);
+		const u32 at = static_cast<u32>(slot - reinterpret_cast<const Value*>(memory.ramData() + offset()));
+		return (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED ? at - FRAME_DETACHED_SLOTS : at;
+	}
 	// The link of a frame: where the frame below it resumes (call_state.h).
 	u32 frameResumeIndex(const Memory& memory, u32 index) const { return frameLinkIndex(*frameLinkSlot(memory, index)); }
 	// The FRAME_* kind of a frame, from its link.
@@ -107,7 +116,14 @@ void invokeDiagnostic(GcHeap&, FramePositions, BuiltinFunctionId, BuiltinArgsVie
 void initialize(GcHeap&, u32 address, u32 valueBlock, u32 frameBlock, u32 entry);
 bool resizeStackBacking(GcHeap&, u32 address, u32 capacity);
 u32 growControls(GcHeap&, u32 address, ThreadField field, u32 capacity, u32 staged = 0u);
-u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout);
+// A return gives a suspended frame its function's registers again
+// (CPU::publishCaller), so the stack keeps room for them. The function record
+// belongs to the CPU's published images (CPU::closureRegisterCapacity).
+struct FrameCapacities {
+	const void* owner;
+	u32 (*read)(const void* owner, u32 closure);
+};
+u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout, FrameCapacities);
 }
 
 } // namespace bmsx
