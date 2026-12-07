@@ -911,3 +911,69 @@ Checks run: C++ sets 105/96/113; `test:machine` (only affine_visuals),
 actor_workspace_controls), `test:table-iteration`, `test:coroutines`,
 `test:cartridge-conformance`, `test:runtime-replay`, `test:hot-resume`;
 `tsc -p machine/ts`, `-p ide`, tests typecheck.
+
+## Stage B3 step 3 design: no stored base or extent (2026-12-07, not implemented)
+
+LuaJIT read: `lj_gc.c` `gc_traverse_thread` and `gc_traverse_frames`,
+`lj_obj.h` `curr_topL`, `vm_arm.dasc` `BC_IFUNCF`, `BC_RET`,
+`->vm_growstack_l`.
+
+What they prove:
+
+- No frame stores its base or its extent. BASE is a VM register; the
+  caller's base is the callee's minus `1 + A` of the CALL word
+  (`BC_RET`: `decode_RA8 RA, INS; sub CARG4, CARG3, RA`).
+- A Lua frame's extent is its prototype's `framesize`. Function entry
+  checks `BASE + framesize` against `L->maxstack` once (`BC_IFUNCF`);
+  a return checks nothing.
+- The collector marks every slot from the stack start to `th->top` and
+  clears the rest in the atomic pass (`gc_traverse_thread`). The frame
+  walk only computes the largest `frame + framesize`, so that a shrink
+  never cuts below what a suspended frame needs when it resumes.
+
+What BMSX has today:
+
+- `FrameField::StackCapacity` can exceed the function's capacity: a
+  frame's window is grown for open results and VARARG
+  (`ensureRegisterCapacity`, `growRegisterWindow`), and that grown value
+  is restored as the thread's top when a callee leaves.
+- The collector already scans linearly to the running frame's
+  `base + capacity`, which is `ThreadField::StackTop`, and clears above.
+
+Design:
+
+1. Extent. A suspended frame's extent is its function's capacity, as
+   `framesize`. Only the running frame can be larger, and its extent is
+   `StackTop − base`. On an ordinary return the top becomes
+   `caller base + caller capacity`, raised to the end of the placed
+   results. On leaving a detached frame the top becomes the old top,
+   which is the slot below its control slots: such a frame can interrupt
+   an open producer before its consumer.
+   Why this is safe: registers above a CALL's A are temporaries of that
+   call; a slot above the scanned top is nil or a value that the atomic
+   pass has cleared, never a swept reference.
+2. Base. `ThreadField::Base` holds the running frame's base. A frame
+   entered by a CALL finds its caller at `slot − A`; a detached frame
+   needs one more Integer slot with its caller's base, because its
+   caller's top may have been grown.
+3. With both gone the frame record, `ThreadField::FrameBlock` and
+   `FrameCapacity`, and their growth, shrink, binding and history
+   ranges disappear.
+4. Readers of a thread that is not bound to frame nodes (diagnostics
+   builtins, IDE, collector shrink) walk down from `ThreadField::Base`
+   with a cursor. An index-by-depth read becomes a walk; loops over all
+   frames must use the cursor, not an index per iteration.
+
+Open points to settle while implementing:
+
+- The stack shrink needs each suspended frame's capacity, which lives
+  in its function record. Either the shrink reads it through the
+  closure, or a return checks the stack bound. LuaJIT does the former.
+- The emitted return gate takes the caller's base from the link's
+  register field and its capacity from the caller's prepared code; it
+  loads both from the record today.
+- `ThreadField::FrameDepth` stays a counter in this step. Depth-based
+  contracts (`ProtectedField::Caller`, `runUntilDepth`) are step 4's.
+
+Order: 3a removes `StackCapacity` (point 1), 3b removes `StackBase` and
+the record (points 2 to 4).
