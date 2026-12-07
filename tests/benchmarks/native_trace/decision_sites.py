@@ -113,7 +113,7 @@ def bmsx_sites(directory, manifest, binutils):
     # (ELF REL addends); resolve against the measured main executable's load bias.
     syms = symbols(elf, binutils)
     ((base, size),) = [(a, s) for a, s, n in syms if n.endswith("CPU::runLoop<false>(int, int)::targets")]
-    guest, internal, _ = opcode_names(native=True)
+    guest, internal, _ = opcode_names()
     (seg,) = [s for s in main["segments"] if s["virtualAddress"] <= base < s["virtualAddress"] + s["bytes"]]
     with elf.open("rb") as f:
         f.seek(seg["fileOffset"] + base - seg["virtualAddress"])
