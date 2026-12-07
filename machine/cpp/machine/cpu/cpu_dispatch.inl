@@ -1,12 +1,27 @@
 // Executable BLua32 handlers. Fields decode inline from the prepared word, as
 // LuaJIT's ins_next decodes A/D: operand kinds are part of the opcode and
 // operands were verified when the word was prepared.
+//
+// Read the performance contract above CPU::runLoop (cpu.cpp) before editing.
+// In short, for every handler:
+//  - `word` is the issuing word and ip already points past it. Use
+//    CURRENT_PC / WORD_INDEX when a guest PC or index is needed; they are
+//    derived, there is no `pc` variable.
+//  - Change control only with DISPATCH_JUMP / DISPATCH_SKIP_NEXT (they record
+//    the branch source for lastPc). Never assign ip directly.
+//  - Write registers with SET_REGISTER_FAST / STORE_REGISTER / STORE_PRIMITIVE
+//    on the fast path (admitted, typed stores). Not frame->registers.set().
+//  - Before calling any helper that can fault, allocate, call out, read the
+//    grant or move the stack: PUBLISH_SCALAR_FRONTIER(), then either
+//    DISPATCH_CONTINUE() or RESUME_SCALAR_FRONTIER() before touching loop
+//    state again.
+//  - Leave the loop after an instruction with REQUEST_SCALAR_EXIT() (a dispatch
+//    row swap), not with a flag that DISPATCH_NEXT would have to test.
 
 #define OP_A static_cast<int>(instructionA(word))
 #define OP_B static_cast<int>(instructionB(word))
 #define OP_C static_cast<int>(instructionC(word))
 #define OP_D instructionD(word)
-#define JUMP_TARGET (nextPc + static_cast<u32>(instructionJ(word) * INSTRUCTION_BYTES))
 #define KVALUE(index) IMAGE.constPool.get(static_cast<size_t>(CODE.constantBase + static_cast<u32>(index)))
 // Operands of an arithmetic word by its kind: VK, KV or VV.
 #define ARITH_LEFT(bc, w) ((bc) >= BC_ARITH_FIRST_KV && (bc) < BC_ARITH_FIRST_VV \
@@ -16,9 +31,13 @@
 DISPATCH_INTERNAL(Refresh) {
 	// The word was never prepared or its guest word changed (lj_dispatch_update:
 	// the state lives in what dispatch reads, not in a per-instruction test).
-	if (!refreshWord(IMAGE, CODE, index, !Instrumented)) {
+	// Reached through the dispatch row (the dispatch copy's op byte), never
+	// through a per-instruction "is this word prepared" test.
+	if (!refreshWord(IMAGE, CODE, WORD_INDEX, !Instrumented)) {
 		// The word was not issued: publish the predecessor's frontier, if any.
+		const u32 pc = CURRENT_PC;
 		if constexpr (!Instrumented) {
+			const u32 previousPc = PREDECESSOR_PC(ip - 1);
 			if (scalarFrame && previousPc != pc) publishScalarFrontier(*scalarFrame, previousPc, pc, registerTop, publishedTop);
 			scalarFrame = nullptr;
 		}
@@ -28,17 +47,20 @@ DISPATCH_INTERNAL(Refresh) {
 		DISPATCH_CONTINUE();
 	}
 	// A Refresh word carries no operands: reload them with the prepared word.
-	word = CODE.words[index];
-	op = Instrumented ? singleStepOp(CODE, index, instructionOp(word)) : instructionOp(word);
+	word = ip[-1];
+	op = Instrumented ? singleStepOp(CODE, WORD_INDEX, instructionOp(word)) : instructionOp(word);
 	goto dispatch_select;
 }
 
 DISPATCH_INTERNAL(Observe) {
 	PUBLISH_SCALAR_FRONTIER();
-	canReuseFrame = false;
-	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, pc, FRAME.registers);
+	m_instructionObserver.observe(m_instructionObserver.context, IMAGE.executionDomainId, CURRENT_PC, FRAME.registers);
 	RESUME_SCALAR_FRONTIER();
-	op = instructionOp(CODE.base[index]);
+	// Leave after this instruction: the observer may change what the next one sees.
+	// The exit takes effect at the next dispatch (dispatch_exit), after this
+	// instruction has executed through the static row below.
+	if constexpr (!Instrumented) REQUEST_SCALAR_EXIT();
+	op = instructionOp(CODE.base[WORD_INDEX]);
 	DISPATCH_OP();
 }
 
@@ -48,33 +70,33 @@ DISPATCH_INTERNAL(ReservedInstruction)
 	DISPATCH_CONTINUE();
 
 DISPATCH_INTERNAL(InvalidImageOperand)
-	instructionBudgetRemaining -= CODE.cycles(index);
+	instructionBudgetRemaining -= CODE.cycles(WORD_INDEX);
 	throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 DISPATCH_INTERNAL(HotCall) {
 	const bool entry = std::exchange(FRAME.hotCallEntry, false);
 	if (entry) {
-		const NativeTraceAnchor anchor{&CODE, pc, NativeTraceEvent::Call};
+		const NativeTraceAnchor anchor{&CODE, CURRENT_PC, NativeTraceEvent::Call};
 		if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
-			publishScalarFrontier(FRAME, previousPc, pc, registerTop, publishedTop);
+			PUBLISH_UNISSUED_FRONTIER();
 			publishedTop = registerTop;
 			hotNativeRoot(FRAME, anchor);
 			if (m_nativeTrace.phase == NativeTraceRecording::Recording) goto dispatch_select;
 		}
 	}
-	op = instructionOp(CODE.base[index]);
+	op = instructionOp(CODE.base[WORD_INDEX]);
 	DISPATCH_OP();
 }
 
 DISPATCH_INTERNAL(HotLoop) {
-	const NativeTraceAnchor anchor{&CODE, pc, NativeTraceEvent::Loop};
-	op = instructionOp(CODE.base[index]);
+	const NativeTraceAnchor anchor{&CODE, CURRENT_PC, NativeTraceEvent::Loop};
+	op = instructionOp(CODE.base[WORD_INDEX]);
 	if (m_nativeHotCounts.tick(anchor.counterPc(), anchor.event)) {
 		const bool taken = op == u8(Bc::JMP) || (op == u8(Bc::FORLOOP)
 			? !isNil(nextNumericFor(FRAME.registers, OP_A)) : isTruthy(REG(OP_A)) == (op == u8(Bc::JMPIF)));
 		if (taken) {
-			publishScalarFrontier(FRAME, previousPc, pc, registerTop, publishedTop);
+			PUBLISH_UNISSUED_FRONTIER();
 			publishedTop = registerTop;
 			hotNativeRoot(FRAME, anchor);
 		}
@@ -85,13 +107,13 @@ DISPATCH_INTERNAL(HotLoop) {
 DISPATCH_INTERNAL(Compiled) {
 	FRAME.hotCallEntry = false;
 	if constexpr (std::endian::native == std::endian::little) {
-		if (!nativeState.replay || nativeState.replay->pc != pc) {
+		if (const u32 pc = CURRENT_PC; !nativeState.replay || nativeState.replay->pc != pc) {
 			nativeBlock = CODE.compiledEntry(pc);
 			goto dispatch_native_block;
 		}
 		nativeState.replay.reset();
 	}
-	op = instructionOp(CODE.base[index]);
+	op = instructionOp(CODE.base[WORD_INDEX]);
 	DISPATCH_OP();
 }
 #else
@@ -105,18 +127,22 @@ DISPATCH_INTERNAL(Compiled)
 DISPATCH_INTERNAL(FusedShlBxor)
 DISPATCH_INTERNAL(FusedShrBxor)
 DISPATCH_INTERNAL(FusedAddShl) {
-	const u8 first = instructionOp(CODE.base[index]);
+	const u8 first = instructionOp(CODE.base[WORD_INDEX]);
 	instructionBudgetRemaining -= BC_CYCLES[first];
 	const Value left = ARITH_LEFT(first, word), right = ARITH_RIGHT(first, word);
 	SET_REGISTER_FAST(OP_A, op == dispatchByte(DispatchOp::FusedAddShl) ? valueAdd(left, right)
 		: valueInteger(op == dispatchByte(DispatchOp::FusedShlBxor)
 			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
-	const u32 second = CODE.base[index + 1u];
+	const u32 second = CODE.base[WORD_INDEX + 1u];
 	const u8 secondOp = instructionOp(second);
-	previousPc = pc;
-	pc = nextPc;
-	nextPc = pc + INSTRUCTION_BYTES;
-	BMSX_TRACE_ONLY(traceScalarIssue(index + 1u, secondOp);)
+	// The second word issues as part of this dispatch: advance ip over it as
+	// a fetch would. PREDECESSOR_PC(ip) then names the second word, and the
+	// second word's own predecessor is the first: the pair was entered at its
+	// first word, and branchTarget never lies ahead of the word being
+	// executed (a straight-line run only moves forward; every transfer resets
+	// it). A jump that lands on the second word dispatches it on its own.
+	++ip;
+	BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, secondOp);)
 	instructionBudgetRemaining -= BC_CYCLES[secondOp];
 	const i32 x = integerOperand(ARITH_LEFT(secondOp, second)), y = integerOperand(ARITH_RIGHT(secondOp, second));
 	SET_REGISTER_FAST(static_cast<int>(instructionA(second)), valueInteger(op == dispatchByte(DispatchOp::FusedAddShl)
@@ -160,7 +186,7 @@ DISPATCH_LABEL(KSMI) {
 }
 
 DISPATCH_LABEL(KBOOL) {
-	FRAME.registers.setPrimitive(OP_A, OP_D ? ValueTag::True : ValueTag::False);
+	STORE_PRIMITIVE(OP_A, OP_D ? ValueTag::True : ValueTag::False);
 	EXTEND_TOP(OP_A + 1);
 	DISPATCH_NEXT();
 }
@@ -178,7 +204,7 @@ DISPATCH_LABEL(LOADNIL) {
 DISPATCH_LABEL(TBC) {
 	const int a = OP_A;
 	const auto closingTag = FRAME.registers.tag(a);
-	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc, closingTag == ValueTag::Nil ? "TBC:nil"
+	BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closingTag == ValueTag::Nil ? "TBC:nil"
 		: closingTag == ValueTag::False ? "TBC:false" : "TBC:register");)
 	if (closingTag > ValueTag::False) {
 		PUBLISH_SCALAR_FRONTIER();
@@ -192,8 +218,8 @@ DISPATCH_LABEL(ISNEXT) {
 	const int a = OP_A;
 	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)
 		&& FRAME.registers.tag(a + 1) == ValueTag::Table && FRAME.registers.tag(a + 2) == ValueTag::Nil) {
-		FRAME.registers.set(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
-		SET_NEXT_PC(JUMP_TARGET);
+		STORE_REGISTER(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
+		DISPATCH_JUMP();
 	}
 	DISPATCH_NEXT();
 }
@@ -474,7 +500,7 @@ DISPATCH_LABEL(UNM) {
 
 DISPATCH_LABEL(NOT) {
 	const int a = OP_A;
-	FRAME.registers.setPrimitive(a, FRAME.registers.tag(OP_D) <= ValueTag::False ? ValueTag::True : ValueTag::False);
+	STORE_PRIMITIVE(a, FRAME.registers.tag(OP_D) <= ValueTag::False ? ValueTag::True : ValueTag::False);
 	EXTEND_TOP(a + 1);
 	DISPATCH_NEXT();
 }
@@ -546,37 +572,39 @@ DISPATCH_LABEL(JMP) {
 		const u32 level = FRAME.stackBase() + a - 1u;
 		FRAME.thread->closeUpvalues(level);
 		const int closing = FRAME.thread->closingIndex(a - 1u);
-		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(pc, closing < 0 ? "JMP:no-closing-slot" : "JMP:run-close");)
+		BMSX_TRACE_ONLY(if (m_traceObserver) m_traceObserver->scalarPath(CURRENT_PC, closing < 0 ? "JMP:no-closing-slot" : "JMP:run-close");)
 		if (closing >= 0) {
-			SET_NEXT_PC(JUMP_TARGET);
+			// Transfer first: the published frontier is then "JMP issued,
+			// continue at its target" (lastPc = this JMP via branchSource).
+			DISPATCH_JUMP();
 			PUBLISH_SCALAR_FRONTIER();
 			closeJump(FRAME, closing, a - 1u);
 			DISPATCH_CONTINUE();
 		}
 	}
-	SET_NEXT_PC(JUMP_TARGET);
+	DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(FORPREP) {
-	if (!prepareNumericFor(FRAME.registers, OP_A, m_stringPool)) { SET_NEXT_PC(JUMP_TARGET); }
+	if (!prepareNumericFor(FRAME.registers, OP_A, m_stringPool)) { DISPATCH_JUMP(); }
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(FORLOOP) {
 	const int a = OP_A;
 	const auto next = nextNumericFor(FRAME.registers, a);
-	if (!isNil(next)) { FRAME.registers.set(a, next); SET_NEXT_PC(JUMP_TARGET); }
+	if (!isNil(next)) { STORE_REGISTER(a, next); DISPATCH_JUMP(); }
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(JMPIF) {
-	if (FRAME.registers.tag(OP_A) > ValueTag::False) SET_NEXT_PC(JUMP_TARGET);
+	if (FRAME.registers.tag(OP_A) > ValueTag::False) DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(JMPIFNOT) {
-	if (FRAME.registers.tag(OP_A) <= ValueTag::False) SET_NEXT_PC(JUMP_TARGET);
+	if (FRAME.registers.tag(OP_A) <= ValueTag::False) DISPATCH_JUMP();
 	DISPATCH_NEXT();
 }
 
@@ -671,7 +699,6 @@ DISPATCH_LABEL(RFE) {
 #undef ARITH_RIGHT
 #undef ARITH_LEFT
 #undef KVALUE
-#undef JUMP_TARGET
 #undef OP_D
 #undef OP_C
 #undef OP_B

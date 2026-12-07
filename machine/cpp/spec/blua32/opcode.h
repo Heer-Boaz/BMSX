@@ -25,7 +25,71 @@ constexpr bool opcodeHasBranchTarget(OpCode op) {
 		|| op == OpCode::ISNEXT || op == OpCode::FORPREP || op == OpCode::FORLOOP;
 }
 
-extern const std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES;
+// The base prices include a uniform cycle allowance for instruction supply.
+// Every executable encoding of an operation (bytecode.h) shares its price.
+// Kept constexpr in this header so BC_CYCLES (bytecode.h) can be computed at
+// compile time and charged as immediates by the interpreter.
+inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
+	2u, // MOV
+	2u, // LOADK
+	2u, // LOADNIL
+	3u, // LOAD_MEM_D
+	2u, // TBC
+	2u, // KBOOL
+	8u, // SETLIST
+	8u, // ITERN
+	2u, // KSMI
+	3u, // STORE_MEM_D
+	2u, // ISNEXT
+	16u, // GETT
+	16u, // SETT
+	24u, // NEWT
+	2u, // ADD
+	2u, // SUB
+	2u, // MUL
+	32u, // DIV
+	34u, // MOD
+	33u, // FLOORDIV
+	128u, // POW
+	2u, // BAND
+	2u, // BOR
+	2u, // BXOR
+	2u, // SHL
+	2u, // SHR
+	2u, // CONCAT
+	3u, // CONCATN
+	2u, // UNM
+	2u, // NOT
+	3u, // LEN
+	2u, // BNOT
+	2u, // EQ
+	2u, // LT
+	2u, // LE
+	2u, // MFC0
+	2u, // MTC0
+	2u, // JMP
+	2u, // JMPIF
+	2u, // JMPIFNOT
+	8u, // CLOSURE
+	3u, // GETUP
+	4u, // SETUP
+	3u, // VARARG
+	32u, // CALL
+	16u, // RET
+	3u, // STORE_MEM_WORDS
+	2u, // RFE
+	2u, // LOADKR
+	4u, // FORPREP
+	2u, // FORLOOP
+	3u, // GETGL
+	4u, // SETGL
+	8u, // GETI
+	8u, // SETI
+	16u, // GETFIELD
+	16u, // SETFIELD
+	17u, // SELF
+	2u, // HALT
+};
 // Scalar register operands only; register/count ranges are interpreted by their operation.
 inline constexpr uint8_t REGISTER_OPERAND_A = 1u;
 inline constexpr uint8_t REGISTER_OPERAND_B = 2u;

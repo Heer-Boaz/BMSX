@@ -88,10 +88,6 @@ inline FusionFirst fusionFirst(u8 bc) {
 	}
 }
 
-// Issue tariff by dispatch op. Internal handlers bill the guest opcode they
-// execute themselves. Initialized on first use, after the spec tables.
-const std::array<u8, DISPATCH_OP_COUNT>& dispatchCycles();
-
 /** One published function's code, prepared once for direct dispatch (lj_bcread.c bcread_bytecode). */
 struct PreparedCode {
 	u32 functionAddress, firstPc, endPc;

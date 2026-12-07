@@ -49,11 +49,110 @@ inline constexpr std::array<MemoryAccessKind, BC_MEMORY_KIND_COUNT> BC_MEMORY_KI
 	MemoryAccessKind::U32LE, MemoryAccessKind::F32LE, MemoryAccessKind::F64LE,
 };
 
-// Semantic operation and word format of each executable opcode.
-extern const std::array<OpCode, BC_COUNT> BC_OPERATION;
-extern const std::array<BcFormat, BC_COUNT> BC_FORMAT;
-// Issue tariff of each executable opcode: its operation's price.
-extern const std::array<uint8_t, BC_COUNT> BC_CYCLES;
+// Semantic operation, word format and issue tariff of each executable
+// opcode: its operation's price, plus the F64 transfer surcharge.
+namespace detail {
+
+struct BytecodeRows {
+	std::array<OpCode, BC_COUNT> operation{};
+	std::array<BcFormat, BC_COUNT> format{};
+	std::array<uint8_t, BC_COUNT> cycles{};
+};
+
+constexpr BytecodeRows makeRows() {
+	BytecodeRows rows;
+	const auto row = [&](Bc bc, OpCode op, BcFormat format) {
+		rows.operation[static_cast<size_t>(bc)] = op;
+		rows.format[static_cast<size_t>(bc)] = format;
+	};
+	row(Bc::MOV, OpCode::MOV, BcFormat::AD);
+	row(Bc::MOVFI, OpCode::MOV, BcFormat::AD);
+	row(Bc::MOVIF, OpCode::MOV, BcFormat::AD);
+	row(Bc::LOADK, OpCode::LOADK, BcFormat::AD);
+	row(Bc::KSMI, OpCode::KSMI, BcFormat::ASD);
+	row(Bc::KBOOL, OpCode::KBOOL, BcFormat::AD);
+	row(Bc::LOADNIL, OpCode::LOADNIL, BcFormat::AD);
+	row(Bc::LOADKR, OpCode::LOADKR, BcFormat::AD);
+	row(Bc::GETGL, OpCode::GETGL, BcFormat::AD);
+	row(Bc::SETGL, OpCode::SETGL, BcFormat::AD);
+	row(Bc::GETSGL, OpCode::GETGL, BcFormat::AD);
+	row(Bc::SETSGL, OpCode::SETGL, BcFormat::AD);
+	row(Bc::GETUP, OpCode::GETUP, BcFormat::AD);
+	row(Bc::SETUP, OpCode::SETUP, BcFormat::AD);
+	row(Bc::GETT, OpCode::GETT, BcFormat::ABC);
+	row(Bc::GETFIELD, OpCode::GETFIELD, BcFormat::ABC);
+	row(Bc::GETI, OpCode::GETI, BcFormat::ABC);
+	row(Bc::SELF, OpCode::SELF, BcFormat::ABC);
+	row(Bc::SETT, OpCode::SETT, BcFormat::ABC);
+	row(Bc::SETTK, OpCode::SETT, BcFormat::ABC);
+	row(Bc::SETFIELD, OpCode::SETFIELD, BcFormat::ABC);
+	row(Bc::SETFIELDK, OpCode::SETFIELD, BcFormat::ABC);
+	row(Bc::SETI, OpCode::SETI, BcFormat::ABC);
+	row(Bc::SETIK, OpCode::SETI, BcFormat::ABC);
+	row(Bc::NEWT, OpCode::NEWT, BcFormat::ABC);
+	row(Bc::SETLIST, OpCode::SETLIST, BcFormat::AD);
+	for (uint8_t i = 0; i < BC_ARITH_COUNT; ++i) {
+		row(static_cast<Bc>(BC_ARITH_FIRST_VK + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
+		row(static_cast<Bc>(BC_ARITH_FIRST_KV + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
+		row(static_cast<Bc>(BC_ARITH_FIRST_VV + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);
+	}
+	row(Bc::UNM, OpCode::UNM, BcFormat::AD);
+	row(Bc::NOT, OpCode::NOT, BcFormat::AD);
+	row(Bc::LEN, OpCode::LEN, BcFormat::AD);
+	row(Bc::BNOT, OpCode::BNOT, BcFormat::AD);
+	row(Bc::CONCAT, OpCode::CONCAT, BcFormat::ABC);
+	row(Bc::CONCATN, OpCode::CONCATN, BcFormat::ABC);
+	for (uint8_t i = 0; i < BC_COMPARE_COUNT; ++i) {
+		row(static_cast<Bc>(BC_COMPARE_FIRST_VK + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
+		row(static_cast<Bc>(BC_COMPARE_FIRST_KV + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
+		row(static_cast<Bc>(BC_COMPARE_FIRST_VV + i), BC_COMPARE_OPERATIONS[i], BcFormat::ABC);
+	}
+	row(Bc::JMP, OpCode::JMP, BcFormat::AJ);
+	row(Bc::JMPIF, OpCode::JMPIF, BcFormat::AJ);
+	row(Bc::JMPIFNOT, OpCode::JMPIFNOT, BcFormat::AJ);
+	row(Bc::FORPREP, OpCode::FORPREP, BcFormat::AJ);
+	row(Bc::FORLOOP, OpCode::FORLOOP, BcFormat::AJ);
+	row(Bc::ISNEXT, OpCode::ISNEXT, BcFormat::AJ);
+	row(Bc::ITERN, OpCode::ITERN, BcFormat::ABC);
+	row(Bc::CALL, OpCode::CALL, BcFormat::ABC);
+	row(Bc::RET, OpCode::RET, BcFormat::AD);
+	row(Bc::VARARG, OpCode::VARARG, BcFormat::AD);
+	row(Bc::TBC, OpCode::TBC, BcFormat::AD);
+	row(Bc::CLOSURE, OpCode::CLOSURE, BcFormat::AD);
+	row(Bc::CLOSUREREG, OpCode::CLOSURE, BcFormat::AD);
+	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {
+		row(static_cast<Bc>(BC_LOAD_FIRST + i), OpCode::LOAD_MEM_D, BcFormat::ABC);
+		row(static_cast<Bc>(BC_STORE_FIRST + i), OpCode::STORE_MEM_D, BcFormat::ABC);
+	}
+	row(Bc::STWORDS, OpCode::STORE_MEM_WORDS, BcFormat::ABC);
+	row(Bc::MFC0, OpCode::MFC0, BcFormat::AD);
+	row(Bc::MTC0, OpCode::MTC0, BcFormat::AD);
+	row(Bc::RFE, OpCode::RFE, BcFormat::AD);
+	row(Bc::HALT, OpCode::HALT, BcFormat::AD);
+	return rows;
+}
+
+inline constexpr BytecodeRows BC_ROWS = makeRows();
+
+constexpr std::array<uint8_t, BC_COUNT> makeCycles() {
+	std::array<uint8_t, BC_COUNT> cycles{};
+	for (size_t bc = 0; bc < BC_COUNT; ++bc) cycles[bc] = BASE_CYCLES[static_cast<size_t>(BC_ROWS.operation[bc])];
+	cycles[static_cast<size_t>(Bc::LDF64)] += F64_ACCESS_EXTRA_CYCLES;
+	cycles[static_cast<size_t>(Bc::STF64)] += F64_ACCESS_EXTRA_CYCLES;
+	return cycles;
+}
+
+} // namespace detail
+
+inline constexpr std::array<OpCode, BC_COUNT> BC_OPERATION = detail::BC_ROWS.operation;
+inline constexpr std::array<BcFormat, BC_COUNT> BC_FORMAT = detail::BC_ROWS.format;
+// Issue tariff per executable opcode. This table is constexpr and lives in
+// the header ON PURPOSE: the scalar interpreter charges it at each handler
+// label as BC_CYCLES[Bc::X] (cpu.cpp DISPATCH_CHARGE), which only folds to an
+// immediate operand when the table is a compile-time constant visible in that
+// translation unit. Moving it back into a .cpp (an extern array) turns every
+// charge into a table load on the hot path.
+inline constexpr std::array<uint8_t, BC_COUNT> BC_CYCLES = detail::makeCycles();
 
 constexpr bool bcHasJump(uint8_t bc) {
 	return bc == static_cast<uint8_t>(Bc::JMP) || bc == static_cast<uint8_t>(Bc::JMPIF)

@@ -12,15 +12,6 @@
 
 namespace bmsx {
 
-const std::array<u8, DISPATCH_OP_COUNT>& dispatchCycles() {
-	static const std::array<u8, DISPATCH_OP_COUNT> cycles = [] {
-		std::array<u8, DISPATCH_OP_COUNT> table{};
-		std::copy(BC_CYCLES.begin(), BC_CYCLES.end(), table.begin());
-		return table;
-	}();
-	return cycles;
-}
-
 const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc) {
 	for (u32 pc = firstPc; pc < endPc; pc += INSTRUCTION_BYTES, words += INSTRUCTION_BYTES) {
 		const u32 word = readLE32(words);

@@ -800,3 +800,106 @@ workloads warm the real producer and count completed work without relying on
 code-view pointer identity or one native entry per Lua helper.
 
 Evidence for these runs: `/tmp/bmsx-native-continue.FrtHvM`.
+
+## C++ interpreter dispatch loop toward `ins_NEXT` (2026-12-07, uncommitted)
+
+LuaJIT reference read: `vm_arm.dasc` fixed registers (`KBASE` r5, `PC` r6,
+`DISPATCH` r7, `BASE` r9, `INS` lr) and `ins_NEXT1..3` (post-indexed
+`ldr INS, [PC], #4`, table load, `bx`, no per-instruction test);
+`lj_dispatch.c` `lj_dispatch_update` (mode bits select the dynamic table;
+`DISPMODE_INS` fills every entry with `lj_vm_inshook`/`lj_vm_record`/
+`lj_vm_profhook`, otherwise the static table is copied back) and
+`->vm_inshook` (count hook decremented only in hook mode, then re-dispatch
+through `GG_DISP2STATIC`); hot counting only at `FORL/ITERL/LOOP/FUNCF`.
+
+Changes (`machine/cpu/cpu.cpp` run loop, `cpu_dispatch.inl`,
+`jit/trace_recording.h`, `spec/blua32/opcode.h`, `bytecode.h`):
+
+1. Issue tariff is a constant of each handler label (`BC_CYCLES` constexpr),
+   not a table load at dispatch.
+2. `const u32* ip` is the live word pointer (LuaJIT `PC`: the word after the
+   issuing one); `pc/nextPc/previousPc/index` per-instruction locals are gone.
+   Guest PCs are derived only when published. `lastPc` stays exact without a
+   per-instruction store: transfers record `branchSource` (issuing PC) and
+   `branchTarget` (first word of the new straight-line run); the predecessor
+   of `ip` is `branchSource` at the run start, otherwise `ip - 1`.
+3. `canReuseFrame` is gone. An exit request (observer, pending final mark)
+   selects an exit row whose every entry runs `dispatch_exit` (un-issue the
+   fetched word, publish, leave), as `DISPMODE_INS` installs `vm_inshook`.
+   Native builds: third row of `NativeTraceRecording` (mode bits combined in
+   `selectDispatch`, exit overrides record as hooks override recording in
+   LuaJIT). Non-native computed builds: a local row pointer. Switch builds
+   (non-GNU) keep a flag in `DISPATCH_NEXT`: a switch has no row to swap.
+   `DISPATCH_NEXT` tests only the grant.
+
+Rejected: a loop-local budget synchronized at publish/resume. On Thumb-2 the
+local is spilled (eight callee-saved registers, already oversubscribed) and
+the count got worse than step 2; reverted.
+
+QEMU Cortex-A7 counts, B-era ROMs, one measured call, host instructions
+(checksums and guest cycles identical to B in every step):
+
+| fixture | B | 1 tariff | 2 ip | 4 exit row |
+|---|---:|---:|---:|---:|
+| scalar_loop | 259,076 | 260,079 | 210,839 | 199,553 (−23.0%) |
+| field_loop | 987,452 | 984,361 | 838,837 | 806,041 (−18.4%) |
+| actor_update_calls | 28,079,273 | 27,992,603 | 25,770,276 | 25,304,143 (−9.9%) |
+
+Step 5, rewind history as a mode (as the native tier already did): the
+interpreter records its thread window once per history epoch
+(`Thread::recordWindowWrites`, formerly `recordNativeWrites`, now shared) at
+fetch and at every RESUME (stack moves reset the epoch), and
+`SET_REGISTER_FAST` uses the admitted store (`ValueSpan::setAdmitted`)
+instead of `set` with its per-store `historyWritesArmed` test.
+Instrumented execution keeps the recording store.
+
+| fixture | B | 5 admitted stores |
+|---|---:|---:|
+| scalar_loop | 259,076 | 169,317 (−34.6%) |
+| field_loop | 987,452 | 724,609 (−26.6%) |
+| actor_update_calls | 28,079,273 | 24,327,494 (−13.4%) |
+
+MOV (handler + tail) 36 → 30 host instructions. Tests: nojit 82/82 and
+native 77/77 fresh CTest (including `ram_history`, `cpu_save_state_replay`,
+`libretro_save_state`, both rewind recording policies, the migrated exact
+grant scenarios), `npm run test:runtime-replay` PASS.
+
+`cpu_exact_grant_test.cpp` migrated to the current contract: Bc tariffs,
+per-function `PreparedCode` entries (warmup publishes the function entry
+only), RAM code through `installRamFunction`, a transfer after HALT, native
+skipped-division loop as one bounded group (as its non-skip case already
+was). The per-word numeric feedback scenarios (adaptive/copied/native
+arithmetic profile) were removed with their registrations: that mechanism no
+longer exists. 9/9 scenarios pass in nojit and native builds.
+
+Item 3 finding (registerTop): BMSX's GC already follows LuaJIT
+(`lj_gc.c` `gc_traverse_thread`/`gc_traverse_frames`): it marks the top
+frame up to `base + min(Top, capacity)` and clears every slot above in the
+atomic phase (`gc_heap.cpp` `ThreadTraceStage::Clear`), so marking to frame
+capacity (LuaJIT `framesize`, `curr_topL`) is safe. The per-write maximum
+exists because `FrameField::Top` is also the open-count carrier (LuaJIT
+`MULTRES`) consumed by CALL/RET/SETLIST and compared as published state
+between TS/C++ and native/scalar. Removing it means splitting those roles in
+TS, C++ interpreter, JIT (return gate, dispatch, recording), GC and tests.
+
+Stack writes: field_loop 145,317 → 89,972. The dispatch tail is now
+`mov; ldr r3,[sb],#4; str (word spill); uxtb; ldr (table from stack); ldr;
+orr; bx` (8, of which 2 are spill traffic and 1 a register shuffle).
+
+Remaining per-handler overhead in a MOV (≈30 host instructions; LuaJIT ≈8):
+- grant: load/subtract/store of `instructionBudgetRemaining`, then reload and
+  compare (6). It is reloaded because the register stores alias it;
+- `frame->registers` words/tags pointers reloaded after every store (`ldrd`
+  twice): the `u8` tag store is a character-type store and aliases everything;
+- `ValueSpan::setEncoded` → `recordPrivateValueWrite` history-watch test on
+  every register write (5: `ldr m_ram; cbz; ldr; lsls; bpl`);
+- `registerTop = max(...)` (3) and the word spill/reload (2).
+These belong to the value-slot store contract and the grant representation,
+not to dispatch; they are the next measured targets.
+
+Tests run: nojit 72/72 and native-blocks 67/67 freshly linked CTest tests;
+`npm run test:runtime-replay` (replay, cross-core default/javascript, host
+and libretro rewind) PASS. Not runnable: 30 C++ test sources still in the
+pre-cutover encoding (`cpu_boundary`, `cpu_exact_grant`, `cpu_compiled_*`,
+`native_*`, …); their binaries in `build-native-cpu-blocks` are stale and
+were excluded. TS run loop not yet restructured (parity open).

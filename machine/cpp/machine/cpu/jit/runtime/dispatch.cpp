@@ -529,7 +529,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 				return nullptr;
 			}
-			thread.recordNativeWrites(cpu.m_memory.ramWriteWatches());
+			thread.recordWindowWrites(cpu.m_memory.ramWriteWatches());
 			frame = thread.currentFrame;
 			state.frame = frame;
 			state.frameDepth = depth;

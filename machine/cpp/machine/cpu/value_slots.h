@@ -9,6 +9,26 @@
 #include "machine/cpu/value_storage.h"
 
 namespace bmsx {
+// Admitted stores go through these one-member types. Do not "simplify" them
+// into writeLE32/memcpy or a plain u8 store.
+//
+// Why: memcpy and u8 stores are character-typed accesses, which C++ allows to
+// alias ANY object. After such a store GCC must assume that every other
+// object may have changed, so the interpreter reloaded its grant
+// (CPU::instructionBudgetRemaining) and this span's m_words/m_tags pointers
+// after every register write (measured on the Cortex-A7: two extra loads per
+// MOV, plus lost register allocation). An access whose base type is
+// AdmittedWord/AdmittedTag can only alias objects of those types or of their
+// member types (type-based alias analysis on the base type). A CPU or
+// CallFrame field is neither, so GCC keeps those values in registers across
+// the store, while ordinary u32/u8 reads of the same slot still observe it,
+// because the wrapper contains exactly that member type.
+//
+// The planes are guest RAM laid out little-endian; on a big-endian host the
+// payload store falls back to writeLE32 (see setAdmitted).
+struct AdmittedWord { u32 value; };
+struct AdmittedTag { u8 value; };
+
 // A borrowed logical register window. It is not a contiguous Value* and never
 // creates proxy references; reads/writes explicitly transport the two planes.
 template<bool Constant> class BasicValueSpan {
@@ -106,15 +126,25 @@ public:
 		result.m_ram = m_ram;
 		return result;
 	}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// The CPU grant has already admitted and accounted for the linear RAM
-	// ranges. These operations do not call out to the bus or its observers.
+	// Writes inside the executing thread's register window: the "admitted"
+	// stores of the scalar interpreter and the native tier.
+	// Precondition: the owning thread recorded its window for the current
+	// rewind-history epoch (Thread::recordWindowWrites) and has not moved its
+	// stack since. Then these stores need neither the per-store
+	// historyWritesArmed() test of set()/setPrimitive() nor any bus call.
+	// Violating the precondition loses rewind history for the written page;
+	// it does not affect execution. Use set() everywhere else.
 	u32 admittedPayload(size_t index) const {
 		return readLE32(reinterpret_cast<const u8*>(m_words + index));
 	}
 	void setAdmitted(size_t index, Value value) requires (!Constant) {
-		writeLE32(reinterpret_cast<u8*>(m_words + index), valuePayload(value));
-		m_tags[index] = static_cast<u8>(valueTag(value));
+		if constexpr (std::endian::native == std::endian::little)
+			reinterpret_cast<AdmittedWord*>(m_words)[index].value = valuePayload(value);
+		else writeLE32(reinterpret_cast<u8*>(m_words + index), valuePayload(value));
+		setPrimitiveAdmitted(index, valueTag(value));
+	}
+	void setPrimitiveAdmitted(size_t index, ValueTag tag) requires (!Constant) {
+		reinterpret_cast<AdmittedTag*>(m_tags)[index].value = static_cast<u8>(tag);
 	}
 	void clearAdmitted(size_t first, size_t count) requires (!Constant) {
 		if (count != 0) clearLinear(first, count);
@@ -124,8 +154,6 @@ public:
 		if (copied != 0) copyLinearFrom(destination, source, first, copied);
 		if (padded != 0) clearLinear(destination + copied, padded);
 	}
-
-#endif
 
 private:
 	void copyLinearFrom(size_t destination, BasicValueSpan<true> source, size_t first, size_t count) requires (!Constant) {
