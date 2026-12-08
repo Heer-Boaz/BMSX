@@ -22,9 +22,11 @@ SNESMINI_CMAKE_COMMON_ARGS = \
 	-DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
 	-DCMAKE_C_COMPILER_LAUNCHER=ccache \
 	-DCMAKE_CXX_COMPILER_LAUNCHER=ccache
+# The Cortex-A7 runs the interpreter: compiled regions cost more in L2 traffic
+# than they save in instructions (plans/native-call-guard-and-jit-policy-20261208.md).
 SNESMINI_MACHINE_CMAKE_ARGS = \
 	$(SNESMINI_CMAKE_COMMON_ARGS) \
-	-DBMSX_ENABLE_NATIVE_BLOCKS=ON \
+	-DBMSX_ENABLE_NATIVE_BLOCKS=OFF \
 	-DCMAKE_INTERPROCEDURAL_OPTIMIZATION="$(SNESMINI_ENABLE_LTO)"
 
 .PHONY: libretro-snesmini libretro-snesmini-debug
@@ -65,7 +67,6 @@ libretro-snesmini-build-inner:
 		-DBMSX_BUILD_LIBRETRO_HOST=OFF \
 		-DBMSX_ENABLE_GLES2=ON \
 		-DBMSX_GLES2_SOFTWARE_GX=ON \
-		-DBMSX_NATIVE_COMPILER_WORKER=ON \
 		-DBMSX_ENABLE_ZLIB=OFF \
 		-DGLESV2_LIBRARY="$(SNESMINI_SDK_USR_LIB_DIR)/libGLESv2.so"
 	cmake --build "$(SNESMINI_BUILD_DIR)" --config "$(SNESMINI_BUILD_TYPE)" --parallel "$$(nproc)" --target bmsx_libretro
