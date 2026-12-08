@@ -20,7 +20,7 @@ async function main(): Promise<void> {
 		verbose: { type: 'boolean', short: 'v', default: false },
 		'output-dir': { type: 'string', default: process.env.ROM_OUTPUT_DIR ?? './dist' },
 		'store-dir': { type: 'string', default: './.bmsx/builds' },
-		skiptypecheck: { type: 'boolean' }, help: { type: 'boolean', short: 'h' },
+		help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
 		ui.writeOut('Usage: rompacker --mode bios|rompack -romname <cart> [--debug] [-O0..-O3] [--force]\n'

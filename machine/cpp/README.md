@@ -94,7 +94,7 @@ or Node owners above the same machine-facing device and render boundaries.
 
 1. **Machine-first ownership**: CPU, RAM/ROM, MMIO, device state, execution, and save-state live under `machine/cpp/machine`; the BIOS remains guest media.
 2. **Host edges stay outside the machine**: libretro entrypoint code lives in `hosts/libretro`; the local frontend executable lives in `hosts/libretro_host`.
-3. **Mirrored contracts**: TS and C++ runtime slices are audited by `npm run audit:core-parity`.
+3. **Mirrored contracts**: TS and C++ runtime slices are audited by `npm run audit`.
 
 ### Libretro Integration
 

@@ -1754,8 +1754,8 @@ The existing cartridge-library input tick system is a separate sampling owner: i
 Use the [complete APU program](#worked-blua-program):
 
 ```sh
-npm run build:toolchain:cart -- apu_manual --debug
-npm run headless:test -- apu_manual tests/carts/apu_manual/apu_manual_assert.lua
+npm run build:cart -- apu_manual --debug
+npm test -- cart apu_manual tests/carts/apu_manual/apu_manual_assert.lua
 ```
 
 Expect:
@@ -1771,14 +1771,14 @@ This checks 16 transfer words and private-RAM roundtrip, separate DMA/APU comple
 The numeric headless check above runs assertions in a derived test cartridge; it does not demonstrate audible output. For ordinary ROM playback, build the existing `apu_manual` cart and non-debug browser player from the repository root:
 
 ```sh
-npm run build:product:browser-player
-npm run build:toolchain:cart -- apu_manual
+npm run build:product -- --target browser-player
+npm run build:cart -- apu_manual
 ```
 
 Reuse the already-running `dist` server on port 8080; do not start a duplicate. Only when starting from scratch, run:
 
 ```sh
-npm run serve:dist
+npm run serve
 ```
 
 Open **http://127.0.0.1:8080/index.html?rom=apu_manual.rom**. Keep `index.html` in the URL: the server's root redirect drops the query. Wait for “Press any key, button or touch screen to start...”, then **press and release a keyboard key**, or **finish a screen touch**. This non-debug startup awaits audio resume before creating the guest runtime.
@@ -1812,10 +1812,10 @@ prerequisite. With the [checkout prerequisites](../docs/programming/getting-star
 repository root:
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- gte_cue_manual --debug
-npm run headless:test -- gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
-npm run headless:tooling -- --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- gte_cue_manual --debug
+npm test -- cart gte_cue_manual tests/carts/gte_cue_manual/gte_cue_manual_assert.lua
+npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_cue_manual/gte_cue_manual_demo.json gte_cue_manual
 ```
 
 The cartridge build exports `dist/gte_cue_manual.debug.rom` and its matching
@@ -1849,10 +1849,10 @@ No earlier example cartridge is needed. With the [checkout prerequisites](../doc
 run from the repository root:
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- gte_clip_manual --debug
-npm run headless:test -- gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
-npm run headless:tooling -- --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- gte_clip_manual --debug
+npm test -- cart gte_clip_manual tests/carts/gte_clip_manual/gte_clip_manual_assert.lua
+npm run headless -- --tooling --debug --ttl 5 --input-timeline tests/carts/gte_clip_manual/gte_clip_manual_demo.json gte_clip_manual
 ```
 
 The build exports `dist/gte_clip_manual.debug.rom` and its matching

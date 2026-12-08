@@ -115,32 +115,6 @@ Long operations wait on owner completion/events, not repeated provider polls.
 User Stop cancels owned work without undoing already performed guest writes.
 Image requests and inspection are on demand, never a continuous model feed.
 
-## First-slice validation (2026-09-24)
-
-* `runtime_inspection_tools.test.ts`: compiled guest globals, typed numeric/string/
-  boolean/reference keys, aliases/cycles, one table walk across pages, unchanged
-  guest heap/clock, unavailable symbols, foreign/expired handles, operation
-  admission and prompt/connection retirement. Conversation tests cover actual
-  dispatch without extra inference or implicit resume. Focused bundle: 35 pass.
-* `studio_runtime_tools.test.ts`: real browser, authorized HTTP and Codex
-  app-server, with a deterministic local Responses fixture. Software, WebGL2 and
-  WebGPU each read the installed World and a nested object while retaining dirty
-  source, guest heap and execution position. Actual execution with the editor
-  closed, rewind restore and recorded forward stepping all retire references;
-  the stopped historical target remains inspectable. Eight expected model
-  requests per workflow, one connection, no background model polling.
-* Full Lua suite: 2399 pass, one skip. Ordinary assistant suite (including new
-  runtime cases): 18 pass. Existing runtime-inspection UI/Hot Resume/rewind
-  regression: WebGL2 pass. HTTP/ordinary server admission: 16 pass.
-* Browser Studio build and IDE/common/browser/Node host typechecks pass.
-  The tests project still reports 96 diagnostics: a compiler-host comparison
-  against HEAD before this slice found identical diagnostics, none introduced
-  or removed. Strict architecture audit: zero issues.
-
-This is automated integration evidence, not live-model reasoning, personal
-account authentication, screenshot delivery to Codex, native Terminal parity or
-completion of the full acceptance workflow.
-
 ## Game-image slice: design gate
 
 The image is the retained completed game frame, after device quantization and
@@ -185,45 +159,6 @@ inspection tree. Execution/replacement invalidates that pending observation;
 new mutation intent or readback failure rejects it. When idle, observation and
 GPU-copy admission remain synchronous. Studio does not reach into the host
 presentation loop, and ordinary host callers can reuse capture without Codex.
-
-## Game-image validation (2026-09-24)
-
-* The pinned Codex 0.156.1 app-server forwards an `inputImage` tool attachment
-  into the next Responses request as `input_image` with `detail: high`.
-  Existing text-only results remain text. Contract suite: 6 pass.
-* Actual browser machine -> authorized HTTP -> production CodexSession -> real
-  app-server -> deterministic Responses fixture: software, WebGL2 and WebGPU
-  deliver the same 256x192 Nemesis frame byte-for-byte. Native texture and decoded
-  delivered PNG hashes match. The image excludes the visible Studio/assistant
-  overlay. Current cycles/tick and publication identity remain explicit; guest
-  clock, heap and dirty source are unchanged. Nine expected model requests and
-  one connection per workflow, no background polling. Full assistant suite:
-  18 pass; all three runtime/image workflows also rerun after the ownership gate.
-* Independent 65x3 asymmetric texture vectors verify orientation, channels,
-  ownership and WebGPU row padding for both RGBA and BGRA textures. Native
-  software/GLES2 tests cover the same values, committed/partial history,
-  graph-rebuild unavailability, CRT/overlay exclusion and GL binding retention.
-  Native capture/presenter/overlay bundle: 3 pass.
-* Capture unit tests cover unavailable frames, task admission, foreign targets,
-  cancellation before/during readback, explicit GPU failures and retained pause.
-  Conversation Stop, disconnect and turn completion discard late image replies
-  without another model request or a poisoned task queue. Focused bundle:
-  42 pass. Full Lua suite: 2406 pass, one skip. HTTP suite: 16 pass.
-* Browser Studio and Node tooling builds plus IDE/common/browser/Node typechecks
-  pass. Strict architecture audit: zero issues; core parity audit passes.
-  Tests-project comparison against HEAD retains 96 existing diagnostic sites;
-  four messages only change their missing-member lists/counts for expanded
-  presenter/presentation types. No new diagnostic site or error code.
-
-This proves automated pixel delivery, not a live model's visual reasoning or
-personal-account authentication. Images are requested observations, not a
-continuous video stream. At this slice boundary, execution/rewind tools were still
-open; the next section records frame navigation. Contextual Terminal invocation
-with native parity and Scenario Lab execution were still open at that boundary;
-their later implementations are linked in the acceptance table. Later contracts
-also record test-target debugging, basic semantic builder tools and Actor
-execution. Complex builder transfer/retarget and complete fix/save/install/rerun
-acceptance remain open.
 
 ## Frame navigation: implementation gate
 
@@ -273,64 +208,3 @@ without allocations. `HostExecutionControl` and `HostRewind` change intent revis
 on explicit commands. `applyRuntimeSaveState` (TS/C++) forwards its already-owned
 restore origin on state replacement. No per-instruction hooks, new snapshot
 copies, register conversions, or extra guest evaluations are introduced.
-
-## Frame-navigation validation (2026-09-24)
-
-`studio_step_frames` takes a target, direction and positive count;
-`studio_seek_history` takes a target and retained machine cycles. Both await the
-owner's result. `studio_runtime_status.history` exposes range, review position
-and operation availability. The reported position is actual machine time, not
-the UI's requested seek destination. Frame navigation does not promise a gameplay
-update per video tick and is distinct from source/instruction stepping.
-
-* The real browser machine -> authorized HTTP -> Codex app-server -> deterministic
-  Responses workflow passes on software, WebGL2 and WebGPU. It inspects, advances
-  four video boundaries, rejects an expired borrowed handle, reinspects, rewinds
-  two, captures the game image, seeks and replays retained input. Actual receipts
-  match the machine, source remains dirty/uninstalled, and no tool changes panes.
-  A second prompt advances a long batch; the visible Stop control interrupts real
-  execution and leaves the target paused and inspectable. Ordinary Next/Previous
-  Frame commands then use the same owner. Exactly 13 model requests, two explicit
-  prompts, one connection and one interrupt per workflow; no background polling.
-* The 62-test focused bundle covers real scheduler progress, one restore for a
-  backward batch, replay-to-live transition, retained-start/range outcomes,
-  mutation and initialization admission, cancellation during a queued GPU fence,
-  failed task retirement, reset/external-load provenance and independent newer
-  execution/history intent. Conversation Stop/disconnect/completion discard late
-  results; a provider request cancellation aborts navigation/capture even before
-  turn completion, without retiring other tool requests. These are automated
-  integration/unit tests, not live-model reasoning.
-* Native frame-scheduler tests assert HistorySeek versus ExternalLoad provenance;
-  the real-cart native host-rewind conformance runner passes. This slice changes
-  callback provenance, not native scheduler/history semantics or Terminal parity.
-* Full assistant/browser suite: 21 pass. Full Lua suite: 2422 pass, one skip.
-  HTTP admission suite: 16 pass. Product Studio/Node tooling
-  builds and IDE/common/browser/Node typechecks pass. Architecture-boundary
-  audit: zero issues; core parity audit passes. The tests project retains its 96
-  pre-existing diagnostics; the new navigation tests introduce none.
-* Ordinary Studio workflows and runtime-inspection/Hot Resume/rewind workflows
-  also pass on WebGL2. These exercise the visible command routes separately from
-  provider tools; no new global gameplay keybinding or Codex-specific control was
-  added.
-
-The subsequent [Terminal slice](studio_lua_terminal.md) adds actual conversation
-execution, stopped/completed observations, request cancellation and physical
-BIOS-monitor parity. That initial slice explicitly supported only the Terminal's
-own session namespace. The subsequent
-[named global-register access](book1/blua-programs.md) slice permits explicit
-`getglobal`/`setglobal` calls to the actual ordinary registerfile and live cart
-objects, including from a conversation. The
-[binding-context slice](studio_terminal_contexts.md) now also supplies implicit
-cart bindings through the same compiler and registers, on both machines.
-
-Subsequent slices add [Continue/source-debugger operations](studio_source_debugger.md)
-and [scenario discovery/execution](studio_test_execution.md). Frame-context Lua,
-cross-turn test-debugger handoff and authoring Actor actions/stored methods are
-also implemented as recorded in the acceptance table above. Complex builder
-transfer/retarget review and the complete reproduce/fix/rerun acceptance flow
-remain open.
-
-The subsequent [retained test inspection](studio_test_inspection.md) slice adds
-actual phase-thread stack/scopes/objects and compiled-source reads, shared with
-ordinary Scenario Lab. This is read-only post-mortem at case end, not a copied
-fault heap or live test execution control. Test pixel capture remains open.

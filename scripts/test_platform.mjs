@@ -35,11 +35,11 @@ if (mode === 'assistant') {
 	// All packaged Studio tests consume these products. Refresh them once rather
 	// than rerunning the focused npm entrypoints with overlapping preparation.
 	const ready = await Promise.all([
-		execute('npm', ['run', 'build:product:node-host-tools']),
-		execute('npm', ['run', 'build:product:browser-studio', '--', '--debug']),
+		execute('npm', ['run', 'build:product', '--', '--target', 'node-host-tools']),
+		execute('npm', ['run', 'build:product', '--', '--target', 'browser-studio', '--debug']),
 		(async () => {
 			for (const cart of ['studio_test', 'hot_resume_test']) {
-				if (!await execute('npm', ['run', 'build:toolchain:cart', '--', cart, '--debug'])) return false;
+				if (!await execute('npm', ['run', 'build:cart', '--', cart, '--debug'])) return false;
 			}
 			return true;
 		})(),

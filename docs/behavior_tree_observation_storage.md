@@ -24,7 +24,7 @@ is alleen de opslag van feiten uit de werkelijke cartlib-lowering.
 
 ## Representatie en callsites
 
-`testlib/behaviour_tree/compile_recorder.lua` blijft de expliciet toegelaten
+`cartlib/testing/behaviour_tree/compile_recorder.lua` blijft de expliciet toegelaten
 consument. `programs[compiled]` en `completed_bindings[component]` behouden hun
 bestaande zwakke-sleutellifetime. Geen automatische Studio-toelating.
 
@@ -121,42 +121,3 @@ routes **3.720.145 cycli voor 9.984 ticks van beide actors**, met **nul extra
 guestbytes na opwarming**. Geen host-RSS-, peak-memory-, native-timing- of
 volledige gameframeclaim. De afweging is koud geheugen tegenover
 koude kolomwrites, niet performancewinst op de BT-tickroute.
-
-## Uitgevoerd bewijs
-
-- Tien gerichte BT-proeven slagen: O0/O3 brede/diepe bomen en sparse nil,
-  gedeelde declaraties/collapse, mutable input, weak-key lifetime en cycli,
-  geneste/falende rebind, herregistratie zonder retained groei en CPU-restore.
-  De kostentest controleert de 11 extra retained objecten en gelijke tickkosten.
-- De volledige Lua-suite slaagt: **1791 geslaagd, 1 bestaande skip**.
-  De twee extra tests gebruiken de bestaande compiler-/CPU-harnasowners;
-  geen cartafhankelijke bronregels of gekopieerde evaluators.
-- De echte `--studio-preload`-workflow slaagt op software, WebGL2 en WebGPU:
-  eerste module-scope registratie, late instance-inspectie, no-change init,
-  gewijzigde Save/Hot Resume, compilefout, Undo/Save/Reboot en rewind. De
-  guestreader leest dezelfde kolommen na iedere heap-/programovergang.
-  Ook de volledige bestaande `--studio`-workflow slaagt op alle drie de
-  renderers, inclusief graphauthoring/Undo, focus/pointer en Scenario Cancel.
-- `test:runtime-replay` slaagt met de normale game én de onafhankelijke
-  preloadcart in TS/C++, inclusief volledige cross-core state/historyvergelijking.
-  De bestaande host-rewind- en echte libretro-ABI-proeven slagen eveneens.
-  Native CTest: **31/31**. Dit is geen native UI- of native timingmeting.
-- IDE-typecheck, core-parity, architecture-boundaries (0 issues), indentation
-  en `git diff --check` slagen. De tests-projecttypecheck heeft ongewijzigd
-  **46 bestaande diagnostics**; geen nieuwe en geen verzwegen clean-claim.
-
-De nieuwe kolommen worden in de expliciete preloadproef geïnspecteerd, niet
-automatisch door een gewone Studio-BT-graph. Producttoelating, bronkoppeling
-en graphcoherentie blijven de hierboven benoemde open owners.
-
-Reproduceren:
-
-```sh
-npx tsx --test --import ./tests/helpers/test_setup.ts tests/machine/behavior_compilation.test.ts tests/machine/preload_module.test.ts
-npm run test:runtime-replay
-node tests/conformance/runtime_replay/browser.mjs --studio-preload dist/bmsx-bios.debug.rom dist/nemesis_s.debug.rom
-```
-
-[profiler-tables]: https://github.com/firefox-devtools/profiler/blob/a7ff1a5a8c9ec354f415c020962a1c425150c1e9/src/profile-logic/data-structures.ts#L115-L165
-[profiler-import]: https://github.com/firefox-devtools/profiler/blob/a7ff1a5a8c9ec354f415c020962a1c425150c1e9/src/profile-logic/import/chrome.ts#L706-L721
-[limbo-data]: https://github.com/limbonaut/limboai/blob/v1.8.0/editor/debugger/behavior_tree_data.cpp#L20-L52

@@ -6,7 +6,7 @@ from pathlib import Path
 import yaml
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'scripts/nemesis_s/stadsburg'))
+sys.path.insert(0, str(ROOT / 'carts/nemesis_s/dev/tools/stadsburg'))
 from stage_map import compile_actor_cells, compile_actor_cues
 
 

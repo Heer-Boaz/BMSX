@@ -4,7 +4,7 @@ Install completed Release carts, the accepted libretro core and the custom host
 directly over SSH:
 
 ```sh
-npm run deploy:snesmini -- --ssh root@169.254.13.37
+npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37
 ```
 
 This does not require the Windows Hakchi application or its PC collection. The
@@ -14,13 +14,13 @@ files are installed with checksums; existing saves and unrelated games remain
 untouched, and the Clover menu is restarted after installation.
 
 Add `--build` to build the Release carts, core and host first. The default
-`deploy/snesmini.json` selects games, stable menu IDs, folder and artwork;
+`scripts/snesmini/deploy_profile.json` selects games, stable menu IDs, folder and artwork;
 `--profile <file>` selects another profile.
 
 Optionally keep a PC Hakchi collection in sync too:
 
 ```sh
-npm run deploy:snesmini -- --ssh root@169.254.13.37 \
+npx tsx scripts/snesmini/deploy.ts -- --ssh root@169.254.13.37 \
   --hakchi-dir /mnt/c/Users/boazp/apps/hakchi2
 ```
 
@@ -36,13 +36,13 @@ proxy alongside the host; no service runs while it is not in use. Controller
 commands require the corresponding physical Clovercon to be connected.
 
 ```sh
-npm run control:snesmini -- --ssh root@169.254.13.37 button start
-npm run control:snesmini -- --ssh root@169.254.13.37 button left
-npm run control:snesmini -- --ssh root@169.254.13.37 button select start
-npm run control:snesmini -- --ssh root@169.254.13.37 button a --player 2
-npm run control:snesmini -- --ssh root@169.254.13.37 button reset
-npm run control:snesmini -- --ssh root@169.254.13.37 reset
-npm run control:snesmini -- --ssh root@169.254.13.37 keyboard
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button start
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button left
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button select start
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button a --player 2
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 button reset
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 reset
+python3 scripts/snesmini/control.py --ssh root@169.254.13.37 keyboard
 ```
 
 Buttons are named by the SNES controller labels: `a`, `b`, `x`, `y`, `l`, `r`,

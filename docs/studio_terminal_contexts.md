@@ -252,166 +252,6 @@ never acquired a captured cell. Firmware-readable named scopes and at-stop
 frame-evaluation admission remain separate gates, including that lexical
 coverage; the public Terminal still has only cart/session contexts.
 
-### Capture-location validation (2026-09-24)
-
-- Actual O0/O3 execution covers mutable/const captures, register-backed and
-  closure-backed locations through two inline levels, repeated inline calls,
-  eliminated capture cells and removed high registers. Shared conversation
-  scope/value requests read the same real table. Metadata reads do not touch
-  registers; inspection leaves guest heap usage and machine time unchanged.
-- Source-map tests preserve physical indices while mapping inline chains to
-  authored source. Relinking separates current and removed capture origins.
-  TS and native symbols round-trip register, upvalue and absent locations.
-- Full Lua: 2531 pass, one skip. Rompacker: 182 pass. The browser -> ordinary
-  authorized server -> Codex app-server -> deterministic Responses suite passes
-  all 45 tests on software/WebGL2/WebGPU, including actual stopped-cart scope
-  reads and ordinary Scenario Lab inspection. Stack conversation screenshots
-  were inspected. This is automated integration evidence, not live-model
-  reasoning, personal authentication or a new native frame-name frontend.
-- Native symbol-format test, ten TS/C++ physical frame-evaluation parity vectors
-  and the actual BIOS monitor Terminal parity all pass. BIOS/Nemesis and
-  browser/Node products were rebuilt. Product typechecks pass; the tests project
-  retains the same 95 baseline diagnostics after normalizing line positions.
-  Architecture boundaries report zero issues; core parity, indentation and
-  `git diff --check` pass.
-- Eight representative programs at O0 and O3 have identical complete `Program`
-  hashes against `6f28e0108`, including instructions, prototypes and constants.
-  The patch changes no machine or per-frame dispatch path. This is
-  code-generation/ownership evidence, not a general throughput benchmark.
-
-## Validation (2026-09-24)
-
-- The actual browser -> authorized ordinary HTTP -> native Codex app-server ->
-  deterministic local Responses workflow passes on software, WebGL2 and WebGPU.
-  Conversation calls implicitly mutate a real ordinary global and the installed
-  World object, execute nested `load`, retain pre-error writes, then observe the
-  distinct isolated session. Context is present in receipts and scrollback;
-  the manual choice is unchanged. The ordinary context selector reads back both
-  namespaces. Breakpoint/Continue, queued cancellation, visible Stop, later-prompt
-  control, dirty-source retention and stale operation rejection still pass.
-  Sixteen expected model requests, one connection per workflow; no provider
-  polling. Screenshots were inspected.
-- The ordinary `--studio-terminal` workflow passes on all three renderers:
-  default cart context, palette context selection, nested load, captures, print,
-  errors, pause/continue, source stops, input history, pane close/reopen,
-  save/restore and reboot. This is automated runtime/UI evidence, not a UI-only
-  development session or physical-phone test.
-- `test:terminal-parity` sends identical HID commands to the physical BIOS
-  monitor on TypeScript and native C++. Debug-transmit output is byte-identical,
-  including implicit reads/writes, the actual cart `new_game` call, local
-  shadowing, retained closures with live global reads, nested load, isolation,
-  nil/false, case handling and pre-error mutation. No host evaluator or injected
-  global values. This is native firmware/runtime evidence, not a native Studio
-  frontend or source-frame evaluator.
-- Four compiler tests cover O0/O3, caller-image independence, mutable public
-  accessor names, local/upvalue shadowing, tuple/loop/path/method emission,
-  explicit environments, late global definitions, separate system bank,
-  generated lexical-symbol identity, collection and exact restore. A retained
-  loaded loop performs 10,000 global increments with unchanged guest allocation
-  accounting **before** collection and unchanged register count. This is a
-  bounded no-allocation check, not a universal performance benchmark. Boot
-  primitives are captured at module initialization; firmware clears their
-  boot-only registers afterwards.
-- Final focused compiler/Terminal/global bundle: 18 pass. Full Lua: 2,508 pass,
-  one skipped. Full assistant/browser: 45 pass. Rompacker: 182 pass. Product
-  IDE/common/browser/Node typechecks and Studio/Node builds pass. The tests
-  project retains its same 95 pre-existing diagnostics (normalized multiset
-  compared with the pre-slice baseline), not a clean tests-project typecheck.
-  Strict architecture audit: zero issues; core-parity audit, indentation and
-  `git diff --check` pass.
-
-These fixtures prove execution and transport, not live-model reasoning or
-personal-account authentication. Selected-frame Lua bindings, test-target
-evaluation, cross-turn test-debugger handoff, conversational Actor mutation and
-complete apply/save/build/install/rerun acceptance remain open. Rebuild the BIOS
-and linked carts together; old BIOS firmware does not implement the new context
-argument. Existing conversations retain their original tool schemas as described
-in [conversation compatibility](studio_assistant_conversations.md).
-
-## Declaration metadata validation (2026-09-24)
-
-- The same browser -> ordinary authorized HTTP -> Codex app-server ->
-  deterministic Responses workflows now verify declaration flags on live
-  Nemesis receiver/parameter/local/upvalue entries on software, WebGL2 and
-  WebGPU. Each uses its existing 14 requests and one connection. A const local
-  can simultaneously be `unavailable`; no value is reconstructed.
-- The failed-test workflow verifies a `<const>` table binding and the actual
-  member changed by teardown, through both conversation tools and the ordinary
-  keyboard-driven Scenario Lab inspector. All three renderers pass (10 requests,
-  one connection each). The inspected WebGPU screenshot visibly shows
-  `probe <const> [string]` and mutable member `answer = 99`. This is automated
-  integration/UI evidence, not a UI-only development session or live-model test.
-- Fifty focused tests pass, including O0/O3 transitive captures, distinct
-  shadowed declarations, dirty-source independence, generated source mapping,
-  inline remapping, dead mutable locations and retained capture layouts.
-  Const table-member mutation remains ordinary Lua. Inspections leave guest
-  time/heap accounting unchanged and do not add register reads for metadata or
-  unavailable locations.
-- Full Lua: 2,513 pass, one skip. Rompacker: 182 pass. Full assistant/browser:
-  45 pass. Native C++ symbol-format tests round-trip both declaration flag
-  values. BIOS/Nemesis, browser Studio and Node tooling builds pass. Product
-  typechecks pass; the tests-project diagnostic multiset remains the same 95
-  pre-existing entries after source-position normalization. Strict architecture
-  audit: zero issues; core-parity, indentation and `git diff --check` pass.
-
-Debug ROMs must be rebuilt to carry the required symbol field; there is no
-legacy-symbol default. Neither CPU implementation, BIOS evaluator nor machine
-state format changes in this slice. Native codec coverage is not native named
-frame evaluation. Selected-frame evaluation and its firmware metadata/lifetime
-contract remain open as described above.
-
-## Physical evaluator core validation (2026-09-24)
-
-- Twelve focused O0/O3 tests execute the actual firmware compiler and frame
-  accessors. They cover direct local and open/closed upvalue writes, table
-  identity, nil/false and exact multi-return tuples, retained pre-error writes,
-  const/unavailable compilation errors, lexical shadowing, generated-symbol
-  identity and explicit environment precedence. Escaped accessors reject reads
-  and writes after protected completion/error; explicitly copied lexical values
-  retain ordinary closure semantics. A weak-reference test verifies that an
-  expired accessor does not retain its completed guest thread.
-- `test:frame-evaluation-parity` runs ten of those firmware vectors natively
-  and on TypeScript, using identical O0/O3 ROMs. Full final runtime snapshots
-  match. A coroutine keeps a live frame scope across yield, collection and a
-  deliberate HALT; both runtimes encode/decode/apply the full save state there,
-  retain the exact CPU graph, then resume the same scope. The saved active
-  runtime states also match across TS/C++. Normal restore presentation
-  invalidation remains owned by the GPU, not normalized away in these tests.
-- Two O0/O3 allocation tests compile a frame-access loop once, warm the call
-  stack, and repeat 10,000 direct read/write iterations above its pinned
-  ancestor. Guest allocation accounting before collection and global register
-  count remain unchanged. This is a bounded guest-allocation measurement, not
-  an assertion about all host allocations or universal performance.
-- Mutation of public `pcall` and `lua_compiler.load` reproduced an evaluator
-  failure before the ownership fix. The REPL now captures its own compiler and
-  protection functions at initialization; both runtime vectors verify real
-  mutation/error handling and scope expiry while the public names are changed.
-- Full Lua: 2,525 pass, one skip; rompacker: 182 pass. The CP0 resume test still
-  asserts fault cause, continued execution and user-mode restoration, with a
-  1,000-cycle completion budget rather than the former 100-cycle startup cap
-  (the current O0/O3 fixture takes 109 cycles). Product typechecks pass; tests
-  retain the same 95 baseline diagnostics after source-position normalization.
-- The ordinary physical BIOS monitor parity test passes through real HID input
-  on TS/native C++. The keyboard/pointer-driven Studio Terminal workflow passes
-  on software/WebGL2/WebGPU, including the updated protected-invocation source
-  breakpoint, pause, retained draft, save/restore and reboot. WebGPU result and
-  paused screenshots were inspected. This is automated runtime/UI evidence,
-  not a UI-only development session or personal-phone test.
-- Full assistant/browser: 45 pass through the real app-server and deterministic
-  local Responses fixtures. Each of the three Terminal workflows still makes
-  exactly 16 expected model requests with one connection; frame context remains
-  explicitly rejected. Conversation-produced Terminal results and the retained
-  paused stack were also visually inspected. BIOS/linked Nemesis, browser
-  Studio and Node tooling builds pass. Strict architecture audit: zero issues;
-  core-parity audit, indentation and `git diff --check` pass.
-
-These fixtures supply their own exact physical locations. They do **not** prove
-installed-source frame admission, native frame-name resolution, cancellation
-retirement or frame-context conversation tools. Those gates remain open; the
-public Terminal still accepts only `cart` and `session`. There is no added
-Codex button, public raw-slot command, provider poller or new machine-state
-format.
-
 ## Firmware-readable scope gate
 
 The diagnostic directory in each physical ROM owns its packed names and
@@ -444,49 +284,6 @@ GC edge, snapshot field, scheduler work or renderer change. Boot retirement
 includes the new private primitive. Scope lookup must not change cartridge bus
 selection to inspect another domain. Public frame evaluation remains gated on
 complete lexical coverage and pinned-stop admission/cancellation.
-
-## Installed-name resolver validation (2026-09-24)
-
-- Twenty O0/O3 firmware tests cover actual named local/capture writes, const
-  rejection, unavailable shadowing, repeated inline invocations, physical
-  upvalues remapped to caller registers, missing diagnostics and RAM functions
-  without installed symbols. Completion-call injection resolves the retained
-  ancestor's own PC and changes its live parameter without advancing its PC,
-  frame depth or HALT state. The latter admission probe is a CPU test, not a
-  public debugger-stop evaluation feature.
-- Fourteen firmware vectors pass on TypeScript and native C++ with identical
-  full final snapshots; the live coroutine/save-restore vector also retains
-  identical suspended snapshots. Names in the new vectors come from the actual
-  packed directory, not fixture-supplied locations. Two ROM tests compare every
-  mapped instruction and logical inline depth against installed Studio scopes.
-  Native interval/metadata-format tests pass.
-- The raw fault test takes 101 cycles including boot-slot retirement. Its
-  non-timing completion limit is now 1,000 cycles; exception-root, trap-cause
-  and fault-reason assertions remain intact. Full Lua: 2,539 pass, one skip.
-  Rompacker: 184 pass. Product typechecks and browser/Node builds pass. The
-  tests-project diagnostic multiset is unchanged at 95 baseline entries after
-  source-position normalization. Strict architecture audit: zero issues;
-  core-parity, indentation and `git diff --check` pass.
-- The ordinary BIOS Terminal still produces byte-identical TS/native output
-  from real HID input. The manual Studio Terminal workflow and all 45 assistant
-  integration tests pass on software/WebGL2/WebGPU. WebGPU results, pause and
-  conversation screenshots were inspected. The rebuilt physical fault probe
-  still prints `entry.lua:15:3` and its actual source line; its six assertions
-  pass and the monitor/source-overlay captures were inspected. These are
-  automated runtime/UI checks, not live-model or personal-phone evidence.
-- Scope tables add 457,714 bytes to the debug BIOS and 1,117,968 bytes to the
-  debug Nemesis ROM. Twenty warmed re-encodings averaged about 23 ms and 60 ms
-  respectively on this workstation during validation. This is bounded tooling
-  cost, not a universal throughput benchmark. Resolution is explicit; no source
-  lookup, table construction or new hook is added to ordinary frame execution.
-
-Rebuild BIOS and linked debug carts together for the extended directory. The
-public Terminal still accepts only `cart` and `session`. Complete free-name
-coverage, stopped-cart/data-bus admission, borrow retirement on cancellation,
-rewind/replacement, native frame selection and conversation frame context remain
-open. The existing stack-conversation screenshot also retains a breakpoint
-status label after its completed Terminal result; this slice does not change
-that UI status owner. No Codex-only control or provider polling was introduced.
 
 ## Outer lexical-name ownership gate
 
@@ -527,50 +324,6 @@ semantics and coverage remain an explicit gate before public frame context; do
 not infer full dialect coverage from the outer-local tests. The installed ROM
 and symbols consumers must be rebuilt together for the new metadata schema.
 
-## Outer lexical-name validation (2026-09-24)
-
-- O0/O3 compiler tests distinguish unused locals, folded constants, parameters,
-  implicit receivers, explicit `self` shadowing, recursive const-function names
-  and declarations that only become visible after the function definition.
-  Static-module predeclaration does not make later locals visible. Hot Resume
-  keeps the original physical cell prefix while reporting a newly shadowing,
-  uncaptured declaration as unavailable. Source mapping preserves this identity
-  and the existing physical locations.
-- The new firmware vector failed before the producer change on both O0 and O3.
-  It now rejects reads/writes of unavailable lexical names without reading or
-  changing same-name globals; a newly declared evaluation-local still shadows
-  normally. Sixteen firmware vectors pass with identical full TS/native final
-  snapshots, plus identical suspended/save-restored coroutine snapshots. Native
-  symbols tests also preserve declarations that have never owned a capture.
-- Full Lua: 2,551 pass, one skip. Rompacker: 184 pass, including failed Scenario
-  Lab threads where a callback's uncaptured name must not borrow another frame's
-  value. Sixteen complete `Program` hashes remain identical to the pre-slice
-  compiler, including instructions, constants, stack sizes and captures.
-- The shared BIOS Terminal remains byte-identical under actual TS/native HID
-  input. All 45 assistant integration tests and the manual Terminal workflow
-  pass on software/WebGL2/WebGPU. The conversation stack test additionally checks
-  the real cart's uncaptured `clear_color` binding through the tool transport on
-  all three renderers. Terminal results/cart-context and conversation screenshots
-  were inspected. This is automated runtime/UI evidence, not live-model or
-  personal-phone testing.
-- BIOS and Nemesis debug ROMs, browser Studio and Node tooling were rebuilt.
-  Product typechecks pass; the tests-project diagnostic multiset remains the same
-  95 baseline entries after position normalization. Strict architecture audit:
-  zero issues; core-parity, changed-file indentation and `git diff --check` pass.
-  Repository-wide indentation still flags five unchanged files in `ide/runtime`,
-  tests and `third_party/cjson`; this slice does not reformat them.
-- The broader names cost debug storage: the packed scope directories now occupy
-  1,273,585 bytes in BIOS and 2,647,762 bytes in Nemesis. Twenty warmed encodings
-  averaged about 40 ms and 86 ms respectively after the validation jobs finished.
-  No source lookup, capture allocation or new hook enters normal guest execution;
-  these figures measure tooling work, not universal throughput.
-
-Public frame context remains closed pending static-storage/type coverage,
-selected-stop/cart-bus admission, borrow retirement on cancellation and machine
-replacement/rewind, native frame selection, and conversation frame admission.
-The ordinary cart/session Terminal and source inspection are not gated on those
-unfinished frame-evaluation capabilities.
-
 ## Static-storage identity gate
 
 The next coverage audit found an existing producer error: distinct lexical
@@ -603,35 +356,6 @@ link time. There are no changed CPU, firmware dispatch, scheduler, renderer or
 GC hot-path callsites. Validate actual shadowed storage on both runtimes, section
 initialization, module exports and unchanged linked ROM bytes for non-colliding
 programs before publishing static locations to Terminal/inspection.
-
-### Static-storage identity validation (2026-09-24)
-
-- Eight new O0/O3 guest tests failed before the fix. They now prove separate
-  same-name `.bss`, `.data` and `.rodata` addresses, cold initializers, and
-  persistent independent function-local storage. The linker test also covers
-  every address relocation kind, second-symbol indices and byte addends.
-- The shared firmware fixture evaluates a selected-frame callback which owns
-  shadowed static declarations. The full 18-vector O0/O3 suite passes on TS and
-  C++, including complete serialized-state equality. This proves linked storage
-  and callback execution, **not direct static-name evaluation**.
-- Full Lua suite: 2561 pass, one skip. ROM suite: 185 pass, including const-module
-  exports and system/cart initialization. Product typechecks pass; the tests
-  project retains exactly the same 95 baseline diagnostics after normalizing
-  shifted line/column positions. Architecture audit: zero issues; core parity,
-  changed-file indentation and `git diff --check` pass.
-- Eight non-colliding fixture ROMs and rebuilt BIOS/Nemesis debug ROMs have
-  byte-identical SHA-256 hashes before/after. The fix changes tooling address
-  resolution from a linear name search to direct indexing, with no added guest
-  execution cost. No new interactive UI proof is claimed for this compiler slice.
-
-The coverage audit also found two compiler boundaries: source `struct` names
-fall through to global value lookup, and the firmware loader requested only one
-result from a call, even in a return-list tail. The latter is now corrected by
-the shared [call-result arity slice](studio_lua_terminal.md#firmware-call-result-arity-gate).
-The source type/value boundary and scoped type-layout identity are corrected
-below; neither alone establishes complete frame semantics.
-Static/type debug metadata and public frame admission remain separate unfinished
-work; this storage correction does not add a Terminal context or Codex-only UI.
 
 ## Type/value semantic boundary
 
@@ -670,35 +394,6 @@ spelling. The scoped-layout slice below supplies lexical declaration identity
 and declaration-owned constant resolution, including forward type references.
 Static/type frame metadata remains separate work. No new Terminal context is
 exposed by the diagnostic change.
-
-### Type/value boundary validation (2026-09-24)
-
-- The focused suite has 47 tests covering root/lexical reads, writes, calls,
-  member/index bases, static initializers, array-length expressions, nested
-  closures, const-module exports and source mapping. Every negative source is
-  compiled at O0 and O3. Thirty-seven initial cases failed before the fix; the
-  positive shadowing cases continue to execute correctly on the real CPU.
-- Snapshot tests retain an old type diagnostic while a newer workspace version
-  publishes an ordinary same-name global. Identifier diagnostics allocate no
-  navigation target lists and activate no value-inference work; this is checked
-  through the resolver's public query surface.
-- Full Lua: 2,654 pass, one skip. ROM suite: 185 pass. Product typechecks pass;
-  the tests project retains the same 95 baseline diagnostics after normalizing
-  line/column shifts. Strict architecture audit: zero issues; core parity,
-  changed-file indentation and `git diff --check` pass.
-- The 45-test assistant integration bundle passes. The updated source/review
-  conversation additionally sends the type diagnostic through the actual
-  browser/HTTP/Codex-app-server route on software, WebGL2 and WebGPU. All three
-  keep 21 expected model requests and one connection. Ordinary Problems consumes
-  the same diagnostic object. The WebGPU shared-diagnostics screenshot was
-  visually inspected; it displays both the undefined-name and type/value errors.
-  This is deterministic model-fixture evidence, not live-model reasoning.
-- Physical BIOS HID Terminal parity and all 20 O0/O3 frame-evaluation vectors
-  pass on TS/C++, including complete final-state and suspended/save-restored
-  coroutine comparisons. Rebuilt BIOS/Nemesis debug ROMs have identical SHA-256
-  hashes to the pre-slice artifacts. Browser Studio and Node tooling were rebuilt
-  in release and debug configurations. No new frame-context capability or native
-  source-type evaluator is claimed.
 
 ## Scoped static type layout gate
 
@@ -810,133 +505,6 @@ ROM/symbol producers and consumers must be rebuilt together, without an old-sche
 fallback. This is named-location coverage, not a promise that the limited BIOS
 loader accepts source-compiler typed-memory syntax or that public frame admission
 is already implemented.
-
-### Installed static-name validation (2026-09-24)
-
-- Compiler/linker tests cover all three storage sections, source remapping,
-  shared syntax with distinct semantic owners, repeated inline occurrences,
-  shadowing in either direction and removal/relinking. Static names create no
-  local register or closure capture. Allocated storage remains in the declaration
-  catalog even without an executable word in its scope. Unused type declarations
-  are described without forcing their layout to resolve.
-- The host inspector and packed firmware directory agree at every mapped PC and
-  logical depth in the O0/O3 scope fixture. Ordinary inspection and conversation
-  scope tools expose the same address/type records without register/global reads,
-  guest allocation or execution. Address words remain exact, rather than being
-  rounded by Lua's numeric display. Source hover resolves an installed static
-  definition/publication rather than falling through to a same-name global.
-- All 26 O0/O3 firmware frame vectors pass on TS/C++, including complete final
-  state parity and suspended/save-restored coroutine states. Address reads,
-  non-value type rejection, immutable name binding, local shadowing and repeated
-  inlining are exercised in real firmware. The native symbols codec and physical
-  BIOS/HID Terminal parity tests also pass. These are not public selected-frame
-  Terminal admission tests.
-- Global-only catalogs with no frame-name collisions need no per-PC visibility
-  pass. Ten alternating warmed fresh-source compile/link samples measured
-  9.25/9.32 ms for 256 primitive declarations, 27.89/27.40 ms for the 96-type
-  fixture, and 225.68/229.86 ms for the firmware fixture (before/after). Linked
-  instruction bytes are identical in each pair. Catalog/symbol/packed-directory
-  storage costs 15,984 / 11,020 / 884 extra ROM bytes respectively. This is a
-  measured tooling cost, not a guest execution speedup.
-- Full Lua: 2,725 pass, one skip; ROM suite: 185 pass. The 92-test focused
-  compiler/hover/stack bundle passes. Product typechecks pass; the tests project
-  retains its 95 baseline diagnostics after position normalization. Strict
-  architecture audit reports zero issues; core parity and the native codec pass.
-  BIOS/Nemesis debug ROMs and browser/Node tooling release/debug products were
-  rebuilt. BIOS debug is 16,740,208 bytes, 43,428 bytes larger than before this
-  slice, still within the unchanged 16 MiB image limit.
-- The 45 assistant integration tests passed together. The new stopped-Nemesis
-  conversation inspects the same `cartlib_render_commands` address and non-value
-  `game_text_record` type as ordinary Studio on software/WebGL2/WebGPU. Visible
-  transcript captures are under `/tmp/bmsx-studio-chat/stack-tools-*`. This uses
-  a scripted model fixture with the real browser, server and Codex process, not
-  evidence of live-model reasoning or personal-phone testing.
-- Repeated Terminal browser runs also exposed an independent intermittent
-  context-button gesture failure. It is reproducible when status-row expiry
-  moves the action after pointer-down but before release; no Lua namespace error
-  was established. Keep this UI layout issue separate from the installed-name
-  proof rather than treating a passing rerun as a fix.
-
-#### Follow-up: workbench layout publication
-
-The context-button failure has a deterministic reproduction in
-`runAssistantTerminal`: after the manual cart evaluation, show a one-second
-status message and advance two host frames; reset its duration to 1.5 host frames,
-then use the ordinary pointer helper on `terminal.context`. Before the correction,
-the two hover frames still observed the old action bounds. Mouse-down observed
-top 256; the next pane update moved the same action to top 266, so release
-correctly cancelled the gesture.
-The pointer and 768-by-576 canvas remain stationary. The diagnostic patch/log are
-`/tmp/static-names-terminal-context-expiry-repro.patch` and
-`/tmp/static-names-terminal-context-expiry.log`.
-
-`CartEditor.update` expired feedback and updated its pane before
-`CartEditor.draw` called `refreshWorkbenchLayout`. The pane therefore saw the
-previous content bounds for one update. Tab-bar height/scrollbar layout was also
-produced inside painting. This is a shared layout-publication problem,
-not a reason to retry clicks, relax matching-release semantics, pin stale hit
-rectangles or add a Terminal-specific workaround.
-
-The correction separates tab/chrome measurement and layout from painting.
-`CartEditor.update` now expires feedback, calls the tab layout owner, publishes
-shared content bounds and only then updates its pane. Visible menu state and
-geometry are also prepared before paint. The retained records reference the
-existing input-lifetime hit rectangles; no second geometry tree or input wrapper
-was added. Synchronous viewport changes use the same owner, with unchanged tab
-geometry retained on the next update. Dirty/clean presentation is observed even
-when an already-pinned input does not advance the tab-group revision. Label and
-keybinding measurements are retained, closed menus do no command queries, and
-feedback wrapping now includes the font in its cache key. Matching-release and
-pointer capture were not relaxed; the test click helper was not changed.
-
-VS Code's [Part layout and header/footer relayout](https://github.com/microsoft/vscode/blob/main/src/vs/workbench/browser/part.ts)
-is the ownership reference; Playwright's [stable-target actionability](https://github.com/microsoft/playwright/blob/main/packages/injected/src/injectedScript.ts)
-is the test reference. Both were inspected before implementation. This correction
-changes only host IDE layout, not the TS/C++ machine or BIOS Terminal contract.
-
-Validation:
-
-- The deterministic browser regression failed before the owner correction
-  (`/tmp/workbench-layout-terminal-before.log`) and passes afterwards. The
-  45-test assistant bundle passes, including the real Terminal conversation on
-  software, WebGL2 and WebGPU. Three further full-backend Terminal repetitions
-  also pass (nine conversations, `/tmp/workbench-layout-terminal-repeat-*.log`).
-  The context picker is visibly open in the inspected
-  `/tmp/bmsx-studio-chat/terminal-tools-*-context-picker.png` captures. This is
-  automated browser/server/Codex-process evidence with a scripted model fixture,
-  not live-model reasoning or personal-phone testing.
-- The ordinary Scene Editor viewport scenario passes on all three backends.
-  Font changes with overflowing tabs and Problems-panel resize now assert equal
-  parent/child bounds after one update, without the former extra reflow frame.
-  It also exercises hover, popup routing, capture cancellation and authored edits.
-  Evidence: `/tmp/workbench-layout-scene.log` and
-  `/tmp/workbench-layout-scene-*.png`.
-- Focused chrome/tab/scrollbar/context-menu tests: 28 pass. They test layout
-  without paint, paint without measurement/reveal/command queries, dirty-to-clean
-  changes without a membership revision, rename/font/viewport invalidation,
-  retained hits, menu retirement, keybinding alignment and feedback wrapping.
-  Full Lua: 2,732 pass, one skip. Product typechecks and browser/Node tooling
-  release/debug builds pass. Tests-project typecheck retains the same 95
-  diagnostics after location normalization. Strict architecture audit reports
-  zero issues; core parity and `git diff --check` pass. Repository indentation
-  check still reports five byte-identical-to-HEAD files outside this slice
-  (`ide/runtime/sources.ts`, `tests/helpers/coroutine.ts`,
-  `tests/studio/semantic_keyed_shapes.test.ts`, and `third_party/cjson/cJSON.{c,h}`).
-- Nine alternating warmed before/after samples (4,000 warmup and 20,000 measured
-  frames each) compare this chrome owner with `c6e707c90`. Median microseconds per
-  layout/overlay-command-emission frame are 0.578/0.319 with four tabs and no menu,
-  1.516/1.239 with 40 tabs and no menu, and 3.872/2.002 with 40 tabs and Run open.
-  Warm text measurements fall from 5/5/33 to zero; command queries from 58/58/58
-  to 0/0/24 respectively. The command-state fixture has constant answers, so this
-  measures chrome overhead, not actual command-service cost, GPU rendering or
-  overall gameplay speed. Probe and raw samples:
-  `/tmp/workbench-layout-profile{.ts,-build.mjs,.jsonl}`.
-
-Open gates remain: public selected-stop admission, cancellation and replacement/
-rewind borrow retirement, native frame selection, direct typed-memory expressions
-in the limited BIOS loader, and conversation admission to that frame context.
-The installed-name layer is shared Studio infrastructure; no Codex-only control
-or alternate runtime evaluator was added.
 
 ## Pinned-stop admission gate
 
@@ -1065,45 +633,6 @@ ordinary guest state. Host-side scope retirement must consume that owning
 representation directly, not reconstruct local tables or execute arbitrary Lua
 cleanup after a fault.
 
-### Validated coroutine-retirement slice
-
-- The regression against the previous BIOS reproduces a host `TypeError` from
-  a frame-register accessor after `coroutine.close` (`/tmp/frame-lifetime-before.log`).
-  The new firmware returns the explicit ended-scope Lua error for both reads and
-  writes instead of reaching a removed physical frame.
-- The 46 focused firmware tests pass at O0/O3. New cases cover closing, isolation
-  between two suspended coroutines, a rejected close of the running coroutine,
-  collection with live accessors, collection of abandoned evaluations, and
-  releasing the compiler name index while an expired accessor remains reachable
-  (`/tmp/frame-lifetime-metadata-before.log` reproduces the initial retention).
-  The existing 10,000-iteration accessor tests retain zero guest allocations
-  after compilation. This is not a claim that a table lookup is free.
-- All 40 frame-evaluation vectors and 30 coroutine/completion vectors pass
-  TS/native C++ parity, including complete saved states. Actual BIOS/HID Terminal
-  output parity also passes. No CPU frame, opcode, GC or save-state field changed.
-- Full Lua: 2,757 pass, one skip. ROM suite: 185 pass. Product machine/toolchain/
-  IDE/host typechecks pass; tests retain the same 95 baseline diagnostics after
-  source-position normalization. The broader `scripts` typecheck still reports
-  its two existing diagnostics (unused import and model-resource `datatype`).
-- All 45 assistant integration tests pass with the real browser, ordinary HTTP
-  server and Codex app-server against a scripted local model fixture. The ordinary
-  Terminal workflow and private pinned-IRQ admission probe pass on software,
-  WebGL2 and WebGPU; screenshots visibly retain the source breakpoint. These are
-  automated integration tests, not live-model reasoning or public frame-context
-  UI proof. Browser Studio and Node tooling release/debug builds also pass.
-- Strict architecture audit reports zero issues; core parity and diff checks
-  pass. The indentation audit still names its five baseline files. Of those,
-  `tests/helpers/coroutine.ts` now has the firmware dependency and ownership test; the existing
-  embedded-source indentation findings are outside its changed lines.
-
-
-**Still gated:** public frame selection/evaluation and explicit host call/source
-retirement. Stop is a suspension, not permission to unwind or revoke all guest
-evaluations. A machine reset replaces the heap; a save-state restore must retain
-ordinary guest scopes as saved state, not indiscriminately revoke them merely
-because Studio exists. Those ownership distinctions must be tested at the real
-admission/replacement boundaries before exposing a frame-context Terminal tool.
-
 ## Public frame admission and retirement
 
 Implementation contract, verified against the current owners before editing:
@@ -1140,61 +669,6 @@ frame state, dispatch loop or save-state format changes. `monitor.enter` reads
 headers once, before enabling IRQs, and retains the nearest exception index.
 The physical monitor command accepts only ancestors below that boundary.
 
-
-### Public-route validation and limits
-
-- Actual Nemesis IRQ source stop: ordinary context picker and Terminal input
-  evaluate the IRQ local and an ancestor's static address on software, WebGL2
-  and WebGPU. Completion preserves every ancestor PC and the active IRQ. Manual
-  selection survives return to the same stop and expires on Continue.
-- The real native Codex app-server and ordinary authorized HTTP bridge execute
-  `studio_evaluate_frame` against that IRQ on all three backends. Tests check
-  actual local writes, pre-error mutations, exact result tuples and expired
-  inspection handles. Model responses are scripted locally: this proves the
-  tool route, not live-model reasoning or personal phone/LAN interaction.
-- Inspection requests await already admitted history/GPU tasks before opening
-  their borrow. A real WebGPU race reproduced the need; no retry/polling of Codex
-  or guest execution is used to make the target available.
-- Actual BIOS monitor/HID input produces byte-identical TS/C++ output for frame
-  read/write, protected Lua error and unavailable inline scope. `FRAMES` is a
-  physical listing, not a native source-debugger UI.
-- Unit/firmware tests cover monotonic stop identity, late completion after reset,
-  Hot Resume and source replacement, and retirement of real suspended firmware
-  accessors. Source installation clears the registry before replacing locations;
-  failed completion unwind clears only matching thread/frame scopes before pop.
-  Restoring saved guest scopes remains the firmware/CPU save-state contract.
-
-At this slice boundary, the public frame-evaluation -> fault recovery/Hot Resume
--> rewind/restore -> reevaluation scenario was still required; the later recovery
-section below records it. Richer native logical-frame navigation, live Actor
-mutations and the complete reviewed-source save/install/rerun chain remain open.
-No claim of unrestricted Lua syntax or optimized-out value reconstruction is made.
-
-Final validation for this public slice:
-
-- `npm run test:lua`: 2771 passed, 1 skipped; includes the reproduced/fixed
-  disconnect-after-acquisition race and real firmware-scope retirement tests.
-- `npm run test:studio-assistant`: 48 passed. The three frame conversation
-  tests also passed separately after the final cancellation-lifetime fix.
-- `npm run test:frame-evaluation-parity`: 42 O0/O3 TS/C++ cases, full snapshots.
-- `npm run test:terminal-parity`: actual BIOS/HID TS/C++ parity, including frame
-  mutations/errors. `npm run test:rompacker`: 185 passed.
-- Ordinary browser Terminal workflow passed on software, WebGL2 and WebGPU;
-  inspected screenshots show the frame picker, selected context and conversation
-  transcript. Evidence: `/tmp/public-frame-terminal-owned-*` and
-  `/tmp/bmsx-studio-chat/frame-tools-*-frame-terminal.png`.
-- Machine/toolchain/IDE/browser/Node product typechecks and release/debug browser
-  and Node builds passed; native libretro debug core rebuilt. Test-project
-  typecheck retains the same 95 normalized baseline errors, not new errors.
-- Strict architecture audit: zero issues; core-parity audit and `git diff --check`
-  passed. Indentation check retains its five existing file warnings.
-- Debug BIOS is 16,180,179 bytes, leaving 597,037 bytes under the unchanged
-  16 MiB hardware budget. Release BIOS also contains the new monitor command.
-
-These checks establish the named surfaces, not a general performance benchmark.
-No new work was added to normal CPU dispatch or rendering; frame-name discovery
-and context-label projection occur only on explicit selection/change.
-
 ## Public recovery workflow: relocation ownership
 
 The real browser frame-evaluation/restore/Hot Resume workflow exposed a wrong
@@ -1223,32 +697,6 @@ The second reproduced failure was an accepted Hot Resume leaving its retained
 Terminal control plan suspended. `applyRuntimeDebuggerHotResume` now releases
 that pause, like the source stop, without discarding the plan or its observer.
 Rejected edits never reach this transition.
-
-`studio_frame_recovery.ts` exercises the actual installed Nemesis VBlank wait:
-
-1. Start a selected-frame evaluation, escape a reader of a live local, pause,
-   capture the machine, continue, pause again and restore the saved active call.
-   The old Terminal operation is interrupted and its frame selection expires;
-   the restored firmware borrow points at the restored physical thread.
-2. Continue to a new installed source stop. Ordinary return retires the restored
-   borrow; another evaluation reads the fresh frame and observes the old reader
-   rejecting access. The prior operation's result remains unchanged.
-3. Hot Resume a real canonical-source edit with another paused frame evaluation
-   still on the stack. Installation retires the old binding scope; init and the
-   original call finish independently, without resurrecting the old source stop.
-4. Call the installed cartlib metadata reader with an unmapped physical address.
-   The BIOS reports a real data-bus fault and nonzero supervisor sequence, not
-   a protected Lua error. Hot Resume unwinds the failed completion root, retires
-   its scope and preserves the write performed before the fault. Fresh frame
-   evaluation succeeds; the escaped failed-call reader stays expired.
-5. Record ordinary gameplay, seek retained history, inspect its actual stack,
-   advance exactly one recorded video frame, explicitly branch from history and
-   evaluate at a new source stop. Every replaced inspection expires.
-
-This is automated public-owner integration evidence with visible Terminal
-screenshots, not a UI-only authoring workflow or live-model reasoning. It does
-not add a new conversation command or continuous provider polling. Source edit
-and state capture/restore use the existing workbench/model/runtime owners.
 
 Recovery validation (2026-09-24):
 

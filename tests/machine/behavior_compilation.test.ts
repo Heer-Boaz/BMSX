@@ -12,8 +12,8 @@ import { ALL_EXECUTION_DOMAINS_MASK, SYSTEM_EXECUTION_DOMAIN_ID } from '../../ma
 import { INSTRUCTION_BYTES, instructionOp, readInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 
 const recorderModule = {
-	path: 'testlib/behaviour_tree/compile_recorder',
-	source: readFileSync('testlib/behaviour_tree/compile_recorder.lua', 'utf8'),
+	path: 'cartlib/testing/behaviour_tree/compile_recorder',
+	source: readFileSync('cartlib/testing/behaviour_tree/compile_recorder.lua', 'utf8'),
 };
 
 const observationChannels = ['bt.compile.begin', 'bt.compile.node', 'bt.compile.end', 'bt.bind.complete'];
@@ -66,7 +66,7 @@ probe.drop_definition()
 
 emitted.test('compilation identity survives equal callbacks, and failure publishes no completed capture', `
 local compiler<const> = require('cartlib/behaviour_tree/program')
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder').new()
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder').new()
 local result<const> = require('cartlib/behaviour_tree/result')
 local callback<const> = function() return result.success end
 local shared<const> = { type = 'task', task = { execute = callback } }
@@ -88,7 +88,7 @@ assert(recorder.programs[unobserved] == nil)
 
 const effectiveKind = `
 local compiler<const> = require('cartlib/behaviour_tree/program')
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder').new()
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder').new()
 local result<const> = require('cartlib/behaviour_tree/result')
 local calls = 0
 local prototype<const> = { type = 'task', task = { execute = function() calls = calls + 1; return result.success end } }
@@ -106,7 +106,7 @@ test('BT observation retains the effective node kind from the supported table-pr
 
 observed.test('BT columns preserve sparse values and broad/deep occurrence indices (O3)', `
 local compiler<const> = require('cartlib/behaviour_tree/program')
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder').new()
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder').new()
 local result<const> = require('cartlib/behaviour_tree/result')
 local callback<const> = function() return result.success end
 local task<const> = { type = 'task', task = { execute = callback } }
@@ -167,7 +167,7 @@ for (const optLevel of [3] as const) test(`BT records follow program/actor reach
 	const { cpu } = createCartlibProgramHarness(`
 local compiler<const> = require('cartlib/behaviour_tree/program')
 local component<const> = require('cartlib/behaviour_tree/bt_component')
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder').new()
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder').new()
 local result<const> = require('cartlib/behaviour_tree/result')
 local weak_values<const> = { __mode = 'v' }
 local task<const> = { type = 'task', task = { execute = function() return result.success end } }
@@ -230,7 +230,7 @@ function probe.drop_first() probe.first = nil end
 observed.test('BT completion records distinguish nested, failed and detached rebinds from current field state', `
 local compiler<const> = require('cartlib/behaviour_tree/program')
 local component<const> = require('cartlib/behaviour_tree/bt_component')
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder').new()
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder').new()
 local result<const> = require('cartlib/behaviour_tree/result')
 local inner<const> = compiler.compile('same', { root = { type = 'wait', duration_ticks = 2 } })
 local outer<const> = compiler.compile('same', { root = { type = 'wait', duration_ticks = 3 } })

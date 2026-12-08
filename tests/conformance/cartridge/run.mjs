@@ -40,9 +40,9 @@ async function hash(path) {
 }
 
 try {
-	run('BIOS build', 'npm', ['run', 'build:toolchain:bios']);
-	run('conformance cartridge build', 'npm', ['run', 'build:toolchain:cart', '--', 'cartridge_conformance']);
-	run('data cartridge build', 'npm', ['run', 'build:toolchain:cart', '--', 'cartridge_data_conformance']);
+	run('BIOS build', 'npm', ['run', 'build:bios']);
+	run('conformance cartridge build', 'npm', ['run', 'build:cart', '--', 'cartridge_conformance']);
+	run('data cartridge build', 'npm', ['run', 'build:cart', '--', 'cartridge_data_conformance']);
 	const nativeRunner = nativeConformanceRunner('bmsx_cartridge_conformance_runner', { parallel: '2' });
 
 	await Promise.all([

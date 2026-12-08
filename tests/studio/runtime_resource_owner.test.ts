@@ -155,7 +155,7 @@ test('catalog location follows canonical source provenance without changing exec
 	const shared = { ...luaSource(sharedPath, 'shared-world', 'return 42'), sourceKind: 'library' as const };
 	const local = { ...luaSource('cartlib/local.lua', 'local-world', 'return 1'),
 		normalized_source_path: 'carts/test/cartlib/local.lua', sourceKind: 'library' as const };
-	const testlib = { ...luaSource('testlib/assert.lua', 'test-assert', 'return true'),
+	const testlib = { ...luaSource('cartlib/testing/assert.lua', 'test-assert', 'return true'),
 		sourceKind: 'source-only' as const, program_module: false };
 	const generated = { ...luaSource('bmsx/gpu.lua', 'generated-gpu', 'return {}'),
 		normalized_source_path: 'carts/test/bmsx/gpu.lua', generated: true };

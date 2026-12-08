@@ -1,6 +1,6 @@
 local world<const> = require('cartlib/world/world')
 local registry<const> = require('cartlib/registry')
-local actioneffect_recorder<const> = require('testlib/actioneffects/recorder')
+local actioneffect_recorder<const> = require('cartlib/testing/actioneffects/recorder')
 local player_actioneffects<const> = require('player/actioneffects')
 local fixture<const> = require('tests/carts/pietious/fixture')
 

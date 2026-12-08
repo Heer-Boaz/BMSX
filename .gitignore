@@ -10,8 +10,6 @@
 **.js.map
 # Ignore all minimised CSS files
 **.min.css
-# Ignore all .js files in the rom-folder
-rom/**/*.js
 !pako_inflate.min.js
 !gl-matrix-min.js
 # Ignore any temp code runner files
@@ -27,7 +25,6 @@ rom/**/*.js
 !scripts/rompacker/rompacker.rompack.d.ts
 !resourceids.d.ts
 !rompack.d.ts
-rom/ignore
 bmsx/**.js
 dist/game_debug.html
 dist/game.html
@@ -35,7 +32,6 @@ dist/manifest.json
 !machine/ts/**.d.ts
 machine/ts/bmsx.d.ts
 !machine/ts/types/globals.d.ts
-src/testrom/res/_ignore/detective_piet/**
 tsconfig.buildinfo
 scripts/tmp
 # Ignore all folders named .bmsx (directories only, not files)
@@ -95,16 +91,6 @@ third_party/retroarch-gles2
 # Ignore all files in the .external folder
 .external/**
 
-# Don't ignore special files that are needed for development
-!carts/esther/res/_ignore/dkc1_physics_reference.asm
-!carts/esther/res/_ignore/Routine_Macros_DKC1.asm
-
-carts/pietious/res/_ignore/**
-!carts/pietious/res/_ignore/
-!carts/pietious/res/_ignore/c++/
-# !carts/pietious/res/_ignore/c++/**.cpp
-# !carts/pietious/res/_ignore/c++/gameinteractions.cpp
-# !carts/pietious/res/_ignore/**.py
 # Workspace artifact/job store, independent of dist exports
 /.bmsx/
 
@@ -118,3 +104,6 @@ carts/pietious/res/_ignore/**
 
 # Shared VS Code cart selection input.
 !/.vscode/carts.txt
+
+# Built by the bmsx-asm install script
+extensions/vscode/bmsx-asm/*.vsix

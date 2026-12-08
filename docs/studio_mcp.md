@@ -18,9 +18,9 @@ assistant. Its login, history, queue, interruption and dynamic tools remain.
    no desktop input. Neither needs the embedded assistant to connect or sign in.
 3. Start a Studio-dependent Codex session with the existing server address:
    ```sh
-   npm run codex:studio
-   npm run codex:studio -- -- resume <thread-id>
-   npm run codex:studio -- --server http://127.0.0.1:8095 -- resume <thread-id>
+   node scripts/dev/studio-codex.mjs
+   node scripts/dev/studio-codex.mjs -- -- resume <thread-id>
+   node scripts/dev/studio-codex.mjs -- --server http://127.0.0.1:8095 -- resume <thread-id>
    ```
    `scripts/dev/studio-codex.mjs` resolves this repository independently of the
    caller's working directory and starts the ordinary Codex executable/profile.
@@ -238,51 +238,6 @@ Studio conversation --------------------> WorkspaceToolService
   retires their execution/read authority.
 - No guest ABI, cart or mirrored TS/C++ runtime behavior changed. These are host
   Studio capabilities; exposing them does not install MCP into the emulated console.
-
-## Validation
-
-`node --test tests/platform/studio_codex_startup.test.mjs` exercises the explicit
-native startup boundary, separately from the runtime/browser suite below. The
-upstream mechanisms are Codex's [live MCP readiness and required-server
-admission](https://github.com/openai/codex/blob/main/codex-rs/config/src/mcp_types.rs)
-and its [headers-helper process lifecycle](https://github.com/openai/codex/blob/main/codex-rs/rmcp-client/src/http_headers.rs).
-No alternate protocol implementation or local tool catalog is introduced.
-
-`npm run test:studio-mcp` builds the product and ROMs, then runs the ordinary server
-against an isolated authored workspace and real Chromium. It covers external Lua
-execution, actual frame advancement/cancellation, game images, context/window
-isolation, and a visible review's Apply/Save/Undo path. The installed Codex process
-also discovers/calls MCP directly. A canary verifies that this never starts the
-embedded Codex or creates its account profile. Evidence images are written to
-`/tmp/bmsx-studio-mcp/` for visual inspection.
-
-This is protocol, real-runtime and visible-UI evidence, not paid-model inference
-or a physical-phone test. MCP exposes tools; the separate
-[CLI conversation view](studio_conversation_view.md) displays native history and
-live daemon-owned conversations. The existing embedded conversation functionality
-is not removed, and the external conversation view does not take over controls.
-
-Validation of this slice (2026-09-29): the MCP product test, Codex protocol/session/
-workbench tests, assistant HTTP tests and conversation tests passed. IDE, Node
-and common-host typechecks passed, debug/release Studio and headless tooling
-built, and the architecture audit reported zero issues. Apply and Undo screenshots
-were inspected, not just generated.
-
-The broad `test:studio-assistant` run was **51 passed, 12 failed**, not green.
-All 12 failing cases were reproduced in an isolated checkout of the unmodified
-`4c7ba84f8` baseline with the same installed dependencies and ROMs:
-
-- device-login browser tests expect the old exact device-page URL;
-- successful-login tests observe three quota requests where they expect two;
-- semantic-review tests assert that review never saves;
-- source-Save tests fail their pending-acknowledgement assertion.
-
-Each group runs on software, WebGL2 and WebGPU. The baseline WebGPU login had a
-reconnect timeout in the combined run; its isolated rerun reproduced the quota
-assertion. These existing failures were not removed or relaxed to make the MCP
-slice appear green. The current MCP product test checks that visible Apply leaves the file unchanged,
-then checks the independently acknowledged Ctrl+S and working-copy Undo. The
-historical implicit-Save behavior was corrected; see [source lifecycle](studio_source_lifecycle.md#source-admission-versus-relinking).
 
 ## Production references
 

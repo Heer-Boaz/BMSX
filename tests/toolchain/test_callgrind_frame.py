@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import re
 import unittest
 
-from scripts.analysis.callgrind_frame import read_costs, RomFunctions
+from scripts.profiling.callgrind_frame import read_costs, RomFunctions
 
 
 class FrameAttribution(unittest.TestCase):

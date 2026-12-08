@@ -259,14 +259,14 @@ export { BrowserHostClock } from './hosts/browser/timing';
 export { Input } from './hosts/common/input/manager';`, resolveDir: process.cwd() },
 		bundle: true, platform: 'browser', format: 'iife', globalName: 'layoutTraceFixture', write: false, tsconfig: 'tsconfig.base.json',
 	});
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	let controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	for (const name of ['neutral', 'u', 'ru', 'r', 'rd', 'd', 'ld', 'l', 'lu']) {
 		controls = controls.replace(`@@DPAD_${name.toUpperCase()}@@`, `data:image/png;base64,${(await readFile(`rom/d-pad-${name}.png`)).toString('base64')}`);
 	}
 
 	const page = await openBrowserTestPage(t, { viewport: { width: 852, height: 393 }, isMobile: true, hasTouch: true });
-	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
+	await page.setContent(`<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><style>${await readFile('hosts/browser/gamebase.css', 'utf8')}</style><div id="player-surface">${controls}<canvas id="gamescreen" width="320" height="240" style="display:block"></canvas></div>`);
 	await page.addScriptTag({ content: bootstrap.outputFiles[0].text });
 	await page.addScriptTag({ content: fixture.outputFiles[0].text });
 	const a = await page.evaluate(() => {

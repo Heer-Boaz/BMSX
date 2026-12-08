@@ -85,36 +85,3 @@ onderscheidt eveneens popup-owned grabs van gewone child-targets en respecteert
 stacking order. Overgenomen wordt die eigenaarsscheiding, niet Qt's close-policy,
 zichtbaarheidsfallbacks of pointer-naar-item-model. Test expliciet dat een popup
 zijn eigen drag behoudt maar nooit een achtergrondgrab doorlaat.
-
-## Bewijs van deze interactieslice (2026-09-11)
-
-- Zes onafhankelijke controltests dekken release-admission, popup-scope,
-  query/geometrie/session-cancellation, Ctrl+Home/End versus gewone caretkeys,
-  fractional-scroll-hitmapping en lazy tekstvoorbereiding op tiny/msx.
-- De echte Studio-proef opent File Search vanuit een Scene-property en bedient
-  de picker via fysieke input. Dezelfde eerste press-time-tegenproef faalt op
-  `f853f9681`, vóór gebruik van de nieuwe viewport-API. Huidige volledige
-  Studio-workflows en Pietious source/graph/Undo-navigation slagen allebei op
-  software, WebGL2 en WebGPU. Een aparte echte-machine-smoke toont de laatste
-  catalogusrij na Ctrl+End; tiny/software-screenshot visueel gecontroleerd.
-- Volledige Lua-suite: 1545 tests, 1544 geslaagd, één bestaande skip. IDE typecheck,
-  architecture-boundaries strict (0), core parity, indentation en browserproduct-
-  build slagen. Tests typecheck houdt dezelfde 51 bestaande diagnostieken.
-
-`tests/conformance/runtime_replay/profile_quick_input.ts` meet admission/filter/
-layout plus warme `update()`-frames, niet de renderer, hele host of GC. Vóór lazy
-voorbereiding werd de hele catalogus gemeten; daarna uitsluitend tien zichtbare
-rijen bij deze viewport. Tien warmups en 25 samples per mediaan; één eerder
-proces vóór, drie afzonderlijke rustige processen ná:
-
-| Catalogus | Open vóór (ms) | Open ná (ms, bereik medianen) | Voorbereide rijen vóór → ná |
-| --- | ---: | ---: | ---: |
-| 128 | 0,098 | 0,047–0,052 | 128 → 10 |
-| 1024 | 0,484 | 0,082–0,087 | 1024 → 10 |
-| 8192 | 4,025 | 0,705–0,756 | 8192 → 10 |
-
-Warme updates kosten in deze microproef ongeveer 0,021 microseconde per frame
-in plaats van 0,012: de zichtbare-rangecheck voegt werk toe, maar geen catalogus-
-scan, labelmeting of rijallocatie. Dit is geen paired hardwarebenchmark of
-bewijs over zwakke apparaten. Provider-matching en symbol-/locationconvergentie
-blijven open; deze meting verklaart die rest niet afgerond.

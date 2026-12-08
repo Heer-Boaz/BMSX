@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // ROM Pack Inspector CLI
-// Usage: npx tsx scripts/rominspector.ts <romfile> [--ui] [--list-assets] [--manifest] [--blua32-asm]
+// Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--ui] [--list-assets] [--manifest] [--blua32-asm] [--blua32-symbols]
 
 import * as fs from 'fs/promises';
 import { parseArgs } from 'node:util';
@@ -192,6 +192,7 @@ async function main() {
 			'asset-symbols': { type: 'boolean' },
 			manifest: { type: 'boolean' },
 			'blua32-asm': { type: 'boolean' },
+			'blua32-symbols': { type: 'boolean' },
 			'cycle-cost': { type: 'boolean' },
 		},
 	});
@@ -201,11 +202,12 @@ async function main() {
 	const assetSymbolsFlag = values['asset-symbols'] === true;
 	const manifestFlag = values.manifest === true;
 	const blua32AsmFlag = values['blua32-asm'] === true;
+	const blua32SymbolsFlag = values['blua32-symbols'] === true;
 	const cycleCostFlag = values['cycle-cost'] === true;
 	const romfile = positionals[0];
 
 	if (!romfile) {
-		console.error('Usage: npx tsx scripts/rominspector.ts <romfile> [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--cycle-cost]');
+		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
@@ -214,6 +216,7 @@ async function main() {
 		console.error('  --manifest      Print cart manifest details to stdout');
 		console.error('  --cycle-cost    Print fantasy CPU cycle cost analysis');
 		console.error('  --blua32-asm    Print physical BLua32 disassembly and exit');
+		console.error('  --blua32-symbols Print the BLua32 symbol tables and exit');
 		process.exit(1);
 	}
 
@@ -254,6 +257,20 @@ async function main() {
 			console.warn(`Source comments unavailable for ${missingSourcePaths.length} Lua path(s); ROM is stripped or partial.`);
 		}
 		console.log(disassembleBlua32Image(image, symbols, sourceTextByPath, { assembly: true }));
+		process.exit(0);
+	}
+
+	if (blua32SymbolsFlag) {
+		const { symbols } = loadBlua32ImageFromAssets(rombin, tocEntries);
+		if (symbols === null) {
+			console.error('ROM has no BLua32 symbols; it is stripped.');
+			process.exit(1);
+		}
+		const { systemGlobalNames, globalNames } = symbols.metadata;
+		console.log(`function addresses: ${symbols.functionAddresses.length}`);
+		console.log(`module functions: ${symbols.moduleFunctions.length}`);
+		console.log(`system globals (${systemGlobalNames.length}):\n${systemGlobalNames.join('\n')}`);
+		console.log(`globals (${globalNames.length}):\n${globalNames.join('\n')}`);
 		process.exit(0);
 	}
 

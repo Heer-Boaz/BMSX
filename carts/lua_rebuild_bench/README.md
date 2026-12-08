@@ -1,61 +1,52 @@
 # Matched Lua table/call workload
 
-This is the supplied `rebuild_modes.lua` workload: 1,825 objects, six source
-calls and seven named field writes per object, plus the list and its writes.
-The pool is constructed and retained in every variant. `reuse` still allocates
-a fresh list; `ctor` initializes fields before writing them again. Their timing
-differences are not pure allocation or call-cost measurements.
+The `rebuild_modes.lua` workload: 1,825 objects, six calls and seven named
+field writes per object, plus the list and its writes. The original pool,
+helper functions and `frame()` are kept verbatim apart from BLua's lowercase
+identifiers. `entry.lua` disables the linter for that code: adding `<const>`,
+inlining the getters/setters or rewriting the nil-producing expression would
+change the workload.
 
-The original pool, helper functions and `frame()` are retained verbatim except
-for BLua's mandatory lowercase identifiers (`N_OBJECTS`, `MODE`, `Actor`). The
-local lint exemption preserves the experiment: adding `<const>`, inlining
-getters/setters or rewriting the nil-producing expression changes this workload.
-No game code, guest costs or table representation is modified.
+The variants `normal`, `ctor` and `reuse` use the same ROM. The pool is built
+and kept in every variant; `reuse` still allocates a fresh list, and `ctor`
+initializes the fields before writing them again. `nogc` is not supported:
+there is no guest operation that stops the collector.
 
-`normal`, `ctor` and `reuse` use the same ROM. `nogc` is deliberately unsupported:
-there is no guest GC-stop operation. The standalone native benchmark grants one
-work unit at the next vblank and waits for completion and a halted CPU before
-granting the next. A unit may occupy multiple guest frames. After ten warmups,
-the harness invokes the existing collector once outside all measured intervals,
-matching the original script's untimed collection. Then it measures 200 units.
-Every result must be 4,998,675. Completion never means a partly executed unit.
+## Build and run
 
-Build the cartridge with the ordinary packer:
-
-```
-npm run build:toolchain:cart -- lua_rebuild_bench -O3
+```sh
+npm run build:cart -- lua_rebuild_bench -O3
 ```
 
-Configure the native test build with `BMSX_DIAGNOSTIC_CPU_TIMING=ON`,
-`BMSX_DIAGNOSTIC_CPU_SLICES=OFF`, and `BMSX_BUILD_TESTS=ON`. Build target
-`bmsx_lua_rebuild_benchmark`, then run through the bounded test runner:
+Configure the native build with `BMSX_DIAGNOSTIC_CPU_TIMING=ON`,
+`BMSX_DIAGNOSTIC_CPU_SLICES=OFF` and `BMSX_BUILD_TESTS=ON`, build the target
+`bmsx_lua_rebuild_benchmark` and run it with the variant as last argument:
 
-```
+```sh
 npm run test:exec -- <build>/bmsx_lua_rebuild_benchmark \
   dist/system/bmsx-bios.rom dist/lua_rebuild_bench.rom normal
 ```
 
-The diagnostic is default-OFF and Linux-only. It times actual
-`CPU::run` slices with monotonic and thread-CPU clocks, without opcode
-counters in generated code. JSONL output is deferred until the run finishes;
-records are preallocated. Report CPU-thread time and guest cycles per completed
-unit, GC counts/time, compilation work and guest ticks. The CPU envelope includes
-vblank IRQ handling and the small cart completion protocol; it excludes device
-advancement, host rendering, audio draining, inspection and background compiler
-CPU time. It is not an exact entry/return function profiler. Do not subtract an
-unrelated idle-cart frame or label scheduled idle cycles as executed work.
+The harness grants one work unit at a VBlank and waits until it has completed
+and the CPU has halted; a unit may take several guest frames. It runs ten
+warm-up units, one collection outside the measured intervals, then 200
+measured units. Every unit must return 4,998,675.
 
-`beginMonotonicNs` and `endMonotonicNs` bound each complete work unit for
-host-sample correlation. Those wider intervals also contain device advancement
-and harness control; their difference is not CPU-slice time. Exclude startup,
-warmup and the untimed collection from profiles, and keep measured units with
-and without collection distinguishable. `BMSX_NATIVE_PERF_MAP=ON` publishes the
-generated-code ranges for Linux `perf` without per-instruction probes.
+## Reading the output
 
-This test boots the real BIOS and advances all devices, but consumes GPU commands
-without rendering them and rejects readback. It does not exercise libretro,
-Mali, ALSA, presentation latency or a complete Pietious room. Use identical ROMs
-on x86 and ARM. Retain the compiler options and raw records with any measurements.
-PUC's integer arithmetic and GC policy differ from BLua32; identical source does
-not mean identical implementation work, and a matched microbenchmark is not a
-whole-game speedup claim.
+The diagnostic is Linux-only. It times the `CPU::run` slices with monotonic
+and thread-CPU clocks and writes JSONL records when the run has finished:
+CPU-thread time and guest cycles per completed unit, GC counts and time,
+compilation work and guest ticks.
+
+- The CPU time includes VBlank interrupt handling and the cart's completion
+  protocol. It excludes device advancement, host rendering, audio, inspection
+  and background compiler time.
+- `beginMonotonicNs` and `endMonotonicNs` bound each whole unit for
+  correlation with host samples; that interval also contains device
+  advancement and harness control.
+- Keep units with and without a collection apart.
+- Use identical ROMs on x86 and ARM.
+- `BMSX_NATIVE_PERF_MAP=ON` publishes the generated-code ranges for `perf`.
+
+The benchmark boots the BIOS and advances all devices but renders nothing.

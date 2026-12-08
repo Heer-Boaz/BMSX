@@ -2,13 +2,11 @@ import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { LuaSourceReader } from '../../ide/language/lua/source_reader';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { buildBehaviorSourceDocument } from '../../ide/workbench/contrib/behavior_lens/recognizer';
 import { collectBehaviorRegistrations } from '../../ide/workbench/contrib/behavior_lens/registrations';
 import type { BehaviorSourceNode } from '../../ide/workbench/contrib/behavior_lens/model';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
-import { playableStudioCartSkip } from '../helpers/playable_studio_carts.mjs';
 
 const API_MODULES = ['cartlib/fsm/library','cartlib/behaviour_tree/library','cartlib/actioneffects'];
 
@@ -55,30 +53,6 @@ tree:register('colon', {})`, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: '
 	const document = buildBehaviorSourceDocument(resource, snapshot);
 	assert.deepEqual(document.definitions.map(definition => definition.rowKey), registrations.map(entry => entry.rowKey));
 	assert.ok(flatten(document.definitions).some(node => node.kind === 'state' && node.label === 'idle'));
-});
-
-test('behavior lens gives reused Moon behavior-tree initializers distinct view occurrences', { skip: playableStudioCartSkip }, () => {
-	const path = 'carts/nemesis_s/enemies/moon_tree.lua';
-	const document = buildDocument(path, readFileSync(path, 'utf8'));
-	assert.equal(document.definitions.length, 1);
-	assert.equal(document.definitions[0].behaviorKind, 'behavior_tree');
-
-	const nodes = flatten(document.definitions);
-	const flyAttackOccurrences = nodes.filter(node => node.detail.startsWith('fly_attack'));
-	assert.equal(flyAttackOccurrences.length, 2);
-	assert.equal(flyAttackOccurrences[0].authoredRange.start.line, 14);
-	assert.equal(flyAttackOccurrences[1].authoredRange.start.line, 14);
-	assert.deepEqual(
-		flyAttackOccurrences.map(node => node.referenceRange!.start.line).sort((left, right) => left - right),
-		[149, 182],
-	);
-	assert.notEqual(flyAttackOccurrences[0].rowKey, flyAttackOccurrences[1].rowKey);
-	const deathRayOccurrences = nodes.filter(node => node.detail.startsWith('death_ray_attack'));
-	assert.equal(deathRayOccurrences.length, 3);
-	assert.equal(new Set(deathRayOccurrences.map(node => node.rowKey)).size, 3);
-	assert.ok(deathRayOccurrences.every(node => node.authoredRange.start.line === 105));
-	assert.ok(nodes.some(node => node.kind === 'service' && node.label === 'services.spawn_mini_moon'));
-	assert.ok(nodes.some(node => node.kind === 'decorator' && node.label === 'loop'));
 });
 
 test('behavior lens finds const state-machine topology authored inside a closure', () => {
@@ -190,36 +164,6 @@ local function hidden(register_tree) register_tree('not_an_api', {}) end
 `);
 	assert.deepEqual(document.definitions.map(definition => definition.behaviorKind), ['behavior_tree', 'state_machine', 'action_effect']);
 	assert.deepEqual(document.definitions.map(definition => definition.occurrenceRange.start.line), [3, 6, 8]);
-});
-
-test('behavior registration correspondence resolves literal and immutable const ids in the two games', { skip: playableStudioCartSkip }, () => {
-	const nemesisPath = 'carts/nemesis_s/player/actioneffects.lua';
-	const nemesis = collectBehaviorRegistrations(
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: nemesisPath },
-		new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(readFileSync(nemesisPath, 'utf8'), { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: nemesisPath })], API_MODULES))),
-	).registrations;
-	assert.equal(nemesis.length, 1);
-	assert.deepEqual({
-		resource: nemesis[0].resource,
-		behaviorKind: nemesis[0].behaviorKind,
-		semanticId: nemesis[0].semanticId,
-		line: nemesis[0].range.start.line,
-	}, {
-		resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: nemesisPath },
-		behaviorKind: 'action_effect',
-		semanticId: 'fire_salvo',
-		line: 16,
-	});
-
-	const pietiousPath = 'carts/pietious/player/actioneffects.lua';
-	const pietious = collectBehaviorRegistrations(
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: pietiousPath },
-		new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(readFileSync(pietiousPath, 'utf8'), { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: pietiousPath })], API_MODULES))),
-	).registrations;
-	assert.deepEqual(
-		pietious.map(source => source.semanticId),
-		['pepernoot', 'spyglass', 'halo'],
-	);
 });
 
 test('behavior registration discovery retains duplicates and leaves dynamic ids unresolved', () => {

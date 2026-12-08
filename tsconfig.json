@@ -8,7 +8,6 @@
 		{ "path": "./hosts/common" }
 	],
 	"exclude": [
-		"./tests/**.*",
-		"./scripts/ast-transform/**.*"
+		"./tests/**.*"
 	]
 }

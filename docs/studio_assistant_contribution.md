@@ -6,7 +6,7 @@ contracts, not as a second editor or a browser tunnel to Codex RPC.
 ## Use
 
 1. Build the browser Studio and debug BIOS/cart normally. Use the existing
-   development server (`npm run serve:dist` or the LAN/WSL launcher).
+   development server (`npm run serve` or the LAN/WSL launcher).
    Codex is part of that server, without an assistant flag or separate command.
    The installed Codex CLI supplies the app-server on the server machine;
    admission checks capabilities and ownership, not a pinned version number.
@@ -196,97 +196,6 @@ The real-cart test found Codex truncating the large JSON source catalog in its
 history. The process policy now disables that lossy tool-log truncation for
 JS-representable output, and checks the effective setting. This does **not**
 enlarge the provider's context window or hide context-limit failures.
-
-## Validation and limits
-
-- `npm run test:studio-assistant`: fifteen cases, running native history/queue/steering, retained test evidence, the conversation,
-  pending/failed account and successful login workflows on actual software,
-  WebGL2 and WebGPU Studio presentation,
-  authorized HTTP leases and the installed CLI, with offline Responses/issuer fixtures.
-  Visible keyboard and
-  pointer routes exercise the multiline composer and its Undo/Redo, both fonts,
-  Lua/YAML proposal, review Apply and joint source Undo, pane switching, Stop of
-  a waiting provider stream, Discard, stale review after an ordinary source edit,
-  disabled stale Apply, and close/reopen retirement. Applied/discarded/stale
-  headings are asserted and captured on all three backends.
-  Actual subsequent Responses request bodies contain the corresponding applied,
-  discarded and stale review observations; the applied case includes ordinary
-  joint Undo before submission. Fresh reads see that Undo, while the proposal's
-  one-shot historical outcome remains applied. The request count proves that no
-  review action triggers another model request and acknowledged outcomes are not
-  repeated after Stop.
-  Guest cycles and audio stay paused while the pane waits, without a separate
-  requested pause. Model/tool IO, reviews and Stop remain usable. Hiding Studio
-  releases its hold and reopening the retained pane pauses again; neither action
-  clears an independent user pause. This corrects the original live-guest policy
-  on 2026-09-24. Authored project files remain
-  unchanged. These device-input fixtures now use the headless clipboard explicitly;
-  real OS clipboard behavior is checked separately with native browser input in
-  `tests/platform/studio_clipboard.test.ts` and `studio_assistant_images.test.ts`. Selected-message, composer,
-  account-code (both fonts) and review screenshots were inspected.
-  The real process also requests Lua/YAML diagnostics before each review: the
-  unsaved Lua error is visible in ordinary Problems, while YAML reports unsupported.
-  The shared-diagnostics screenshot was inspected; source bytes and guest code
-  remain unchanged by analysis.
-  The account workflow covers pending polling, Copy code, the fixed login
-  destination with popup blocking enabled and no opener/referrer, cancel after
-  the code, actual polling failure, cancel before a held start response, close
-  while signing in and explicit reconnect through the composer. The login destination is
-  intercepted before external navigation. No account is authorized, credentials
-  created, thread started or prompt sent in those pending/failed account cases.
-  The separate successful-login workflow exercises real device-code exchange,
-  close/reopen and history use with the private account profile, token revocation
-  and profile removal on Sign out, then reconnect requiring a new authorization.
-  Authorization retains the unsent draft and never automatically submits it. Signed-in screenshots in
-  both fonts and the signed-out screenshot were inspected.
-- `npm run test:codex-account`: fourteen passing login/adapter contract cases,
-  including actual local-issuer polling/cancel/logout and test-only protocol
-  ordering injection. Successful login uses a **non-forwarding local TLS proxy**
-  and synthetic account tokens, with unchanged official URLs, process configuration
-  and RPC responses. `openssl` creates a temporary CA trusted only by the test
-  executable; no host trust store is modified. The fixture admits only measured
-  account endpoints and an empty model catalog, never inference or remote traffic.
-  The real CLI persists the synthetic tokens in its private mode-0600 auth file;
-  public events contain neither token. Three regressions issue prompt/login/logout
-  directly during the refresh notification, before browser state could gate them.
-  Logout originally succeeded in that window; the process owner now rejects all
-  three until the current snapshot arrives. No personal authorization is claimed.
-- Conversation tests cover source capture, shared history, close/workspace
-  teardown, delayed old operations, login cancellation, account replacement and
-  authoritative streamed-message completion. Projection exercises 10,000 chunks
-  (50,000 source code units) with less than 450,000 units reread, then 1,000
-  unchanged updates with zero additional reads/measurements. This is a bounded-
-  work assertion, not a whole-application latency claim.
-  Settlement tests retain a later 60,000-code-unit message and forbid any text
-  read or measurement while updating an earlier proposal's heading. Five shared
-  proposal cases verify one notification after authority retirement, including
-  history conflict/failure. A detached-view teardown case replaces the transcript
-  before another frame and verifies that no old offsets or edit state survive.
-- Review-feedback tests cover all four terminal states, pending settlement during
-  admission, applying-state observation during ordinary content publication,
-  competing proposals, known rejection, and connection/account replacement with
-  delayed acknowledgements. The real HTTP/CLI test verifies structured data and
-  the unchanged multiline Unicode prompt in the actual provider request.
-- Regression bundle: **2387 Lua tests passed, 1 skipped**; process/stdio **24**,
-  independent Codex contract **5**, assistant HTTP/entry **16**, workspace HTTP **7**,
-  process/workbench **1**, and account **9** pass. Actual WebGL2 cold-page session
-  restoration passes. Source-save/local-only/reconnect workflows pass on all
-  three renderers through the same shared renderer fixture used by the assistant.
-  IDE/browser/Node typechecks and both Studio product builds pass. The full
-  tests-project typecheck retains **96 pre-existing diagnostics**, with no new
-  diagnostics; it is not reported as green. Architecture audit: **0 issues**.
-  Changed-file indentation and `git diff --check` pass.
-
-These are automated browser/contract tests, **not UI-only authoring**, personal
-account authorization or paid-model verification. Native history is scoped to the
-Studio profile, not imported VS Code/CLI or ChatGPT conversations. There is no
-automatic reconnect, general shell, direct model file writer,
-provider picker, background multi-agent workflow or OS-wide sandbox claim.
-
-For the durable conversation/queue owners, native protocol details, cold-resume
-capability audit and current validation, see [conversation lifecycle](studio_assistant_conversations.md).
-The native history and queue are not a Studio transcript database or client-side
-dequeue loop. Older tests described above remain regressions for source authority.
 
 ## Production references studied before implementation
 

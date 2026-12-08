@@ -4,7 +4,7 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { linkTestSystemBlua32 } from './blua32';
 import { COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
 
-const testModules = ['context', 'execution'].map(name => ({ path: `testlib/${name}`, source: readFileSync(`testlib/${name}.lua`, 'utf8') }));
+const testModules = ['context', 'execution'].map(name => ({ path: `cartlib/testing/${name}`, source: readFileSync(`cartlib/testing/${name}.lua`, 'utf8') }));
 const bootSource = `local raise<const> = __bmsx_error
 assert = function(value, message) if not value then raise(message) end end
 pcall = __bmsx_pcall
@@ -96,7 +96,7 @@ end
 assert(seen.a and seen.b and seen.c and seen[co])
 return true`,
 	test_lifecycle: `
-local execution<const> = require('testlib/execution')
+local execution<const> = require('cartlib/testing/execution')
 local cleaned = false
 execution.bind({ kind = 'integration',
  setup = function(t, fixture) fixture.value = 7 end,

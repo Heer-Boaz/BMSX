@@ -11,9 +11,9 @@ import { expandBrowserKeyboardTemplate } from '../../scripts/products/browser_ke
 // https://github.com/novnc/noVNC/blob/b17d04c1a1a926a59f4a04bb866332b429f2ce37/tests/test.display.js
 
 test('gamebase CSS preserves boot, control and keyboard presentation across player sizes', async t => {
-	const template = expandBrowserKeyboardTemplate(await readFile('gamebase.html', 'utf8'))
-		.replace('/*#css*/', await readFile('gamebase.css', 'utf8'))
-		.replace('@@BMSX_LOGO@@', `data:image/png;base64,${(await readFile('rom/bmsx.png')).toString('base64')}`)
+	const template = expandBrowserKeyboardTemplate(await readFile('hosts/browser/gamebase.html', 'utf8'))
+		.replace('/*#css*/', await readFile('hosts/browser/gamebase.css', 'utf8'))
+		.replace('@@BMSX_LOGO@@', `data:image/png;base64,${(await readFile('hosts/browser/res/bmsx.png')).toString('base64')}`)
 		.replace(/<link\b[^>]*>/g, '').replace(/<script\b[^>]*>[\s\S]*?<\/script>/g, '')
 		.replace(/@@BMSX_[A-Z_]+@@/g, '');
 	const bundle = await build({

@@ -2,7 +2,7 @@ local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local registry<const> = require('cartlib/registry')
 local rom_dir<const> = require('cartlib/rom_dir')
 local world<const> = require('cartlib/world/world')
-local transition_recorder<const> = require('testlib/fsm/transition_recorder')
+local transition_recorder<const> = require('cartlib/testing/fsm/transition_recorder')
 require('constants')
 local apu_slot<const>: *word = 0x08000148
 local selected_apu_source<const>: *word = 0x0800018c

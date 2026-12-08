@@ -1,7 +1,7 @@
-export const RECORDER32_MODULES = ['testlib/fsm/transition_recorder', 'testlib/actioneffects/recorder', 'cartlib/clock'];
+export const RECORDER32_MODULES = ['cartlib/testing/fsm/transition_recorder', 'cartlib/testing/actioneffects/recorder', 'cartlib/clock'];
 export const RECORDER32_INITIALIZE = `
-local fsm<const> = require('testlib/fsm/transition_recorder')
-local effects<const> = require('testlib/actioneffects/recorder')
+local fsm<const> = require('cartlib/testing/fsm/transition_recorder')
+local effects<const> = require('cartlib/testing/actioneffects/recorder')
 recorder_roots = {
  fsm.new({id='machine.instance',def_id='machine'},3),
  effects.new({owner={id='owner',definition_id='definition'}},3),
@@ -14,8 +14,8 @@ return recorder_roots
 // Requesting a non-power-of-two capacity also checks the producer
 // representation: the allocated ring rounds up before masking word counters.
 export const RECORDER32_ROM_SOURCE = `
-local fsm<const> = require('testlib/fsm/transition_recorder')
-local effects<const> = require('testlib/actioneffects/recorder')
+local fsm<const> = require('cartlib/testing/fsm/transition_recorder')
+local effects<const> = require('cartlib/testing/actioneffects/recorder')
 local boot<const> = require('test/boot')
 return boot.pcall(function()
  local channel<const> = fsm.new({id='machine.instance',def_id='machine'},3)

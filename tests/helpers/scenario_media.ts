@@ -96,19 +96,19 @@ export async function buildScenarioMediaFixture(
 		resid: 'source-only-module',
 		type: 'lua',
 		buffer: Buffer.from(SCENARIO_FIXTURE_SOURCE_ONLY_MODULE_SOURCE),
-		source_path: 'testlib/fixture.lua',
-		normalized_source_path: 'testlib/fixture.lua',
+		source_path: 'cartlib/testing/fixture.lua',
+		normalized_source_path: 'cartlib/testing/fixture.lua',
 	};
 	const unselectedSourceOnlyModule: RomAsset = {
 		resid: 'unselected-source-only-module',
 		type: 'lua',
 		buffer: Buffer.from(SCENARIO_FIXTURE_UNSELECTED_MODULE_SOURCE),
-		source_path: 'testlib/unselected.lua',
-		normalized_source_path: 'testlib/unselected.lua',
+		source_path: 'cartlib/testing/unselected.lua',
+		normalized_source_path: 'cartlib/testing/unselected.lua',
 	};
 	const frameworkAssets: RomAsset[] = [];
 	for (const name of ['context', 'execution']) {
-		frameworkAssets.push({ resid: `testlib/${name}`, type: 'lua', buffer: await readFile(`testlib/${name}.lua`), source_path: `testlib/${name}.lua`, normalized_source_path: `testlib/${name}.lua` });
+		frameworkAssets.push({ resid: `cartlib/testing/${name}`, type: 'lua', buffer: await readFile(`cartlib/testing/${name}.lua`), source_path: `cartlib/testing/${name}.lua`, normalized_source_path: `cartlib/testing/${name}.lua` });
 	}
 	const cartAssets = [
 		...frameworkAssets,

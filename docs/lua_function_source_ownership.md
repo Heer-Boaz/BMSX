@@ -49,44 +49,6 @@ return, explicit nil and an unmodeled expression; it does not make those values
 fully modeled. Value-term equality still is not written-occurrence identity.
 Expression-value keys are not editor bookmarks or Hot Resume prototype IDs.
 
-## Independent evidence
-
-`tests/studio/semantic_function_sources.test.ts` has eleven fixtures independent of
-game files, identifiers and line numbers. They cover separate body/return/self
-ownership, equal written returns, unmodeled returns, nested closures and caller
-attribution, lexical reassignment, surplus right-hand functions, and public
-cross-module result resolution.
-
-The CPU fixture installs two methods through two installer functions, captures
-the first method, installs the second, and calls both on one receiver. Ordinary
-BLua32 compilation/execution returns `11, 22`. It does not use a mock cartlib or
-host Lua evaluator. The resolver fixture separately proves that possible result
-members from both bodies survive; this is not a claim about exact reaching
-definitions or exclusive call targets.
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/semantic_function_sources.test.ts tests/studio/semantic_function_summary.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/lua_source/profile_function_sources.ts
-```
-
-Validation for this slice:
-
-- Full `npm run test:lua`: 1,296 passed, one existing skip, zero failures.
-- Lua toolchain and IDE project typechecks passed. The tests project still has
-  51 diagnostics: an exact baseline/current comparison has identical files,
-  codes, messages and multiplicities, ignoring shifted source offsets.
-- Strict architecture-boundary audit: zero issues; core-parity audit passed.
-- Debug browser Studio, node-headless tooling, BIOS, Nemesis S and Pietious
-  builds passed.
-- Actual browser Studio workflows and Pietious navigation passed separately on
-  software, WebGL2 and WebGPU, including ordinary source/history operations.
-  These remain regression gates, not a claim that B03/B04 or all UX is complete.
-
-Reproduction commands and profiling boundaries also live in
-[`tests/conformance/lua_source/README.md`](../tests/conformance/lua_source/README.md).
-
 ## Measured host cost
 
 Node v22.23.1; four isolated baseline/current process pairs, using the same

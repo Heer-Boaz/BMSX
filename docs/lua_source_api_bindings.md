@@ -79,27 +79,6 @@ changes discovery; Undo restores it. No live heap read, new file/resource type,
 cartlib hook, machine word or C++ runtime field is introduced. These are tooling
 facts, not mirrored hardware data; guest hot paths are unchanged.
 
-## Evidence and remaining scope
-
-Independent fixtures cover ordinary/const imports, member aliases, shadowing,
-parallel local initialization, nested and later writes, unknown inputs, all
-three behavior APIs, scene discovery/project agreement and incremental Undo.
-The existing BT, ActionEffect and scene workflow fixtures now also use ordinary
-imports; imported FSM source editing and the compiled Set Initial/Hot Resume
-fixture exercise that spelling through the existing product harness.
-
-Workspace profiling reuses `tests/helpers/performance.ts`, separately reporting
-retained-parse binding, fresh snapshot plus catalog, and retained-snapshot catalog
-rebuilding. It prints the discovered registrations so equal timings cannot hide
-lost results. Validation results are recorded below.
-
-**Still open after the local-binding slice:** API reexports through another
-module's implementation. The follow-through below now covers explicit return
-aliases, not wrappers or runtime-replaced exports. Existing imported
-*definition data* support is separate. Cross-file BT relocation and loaded
-definition/instance inspection remain their own gates; this does not close D1,
-D2 or D3 as a whole.
-
 ## Measured query cost
 
 Three alternating baseline/current process pairs, Node 22.23.1, no concurrent
@@ -121,37 +100,6 @@ whole workspace. The profiler supplies retained parse objects explicitly: the
 existing 24-file parse cache cannot retain all 191 inputs, so relying on it
 would also measure repeated parsing. The preliminary runs did that and are not
 the binder-only measurements above.
-
-## Validation
-
-- The ordinary-import Lens and scene-alias regressions both fail on the
-  unchanged baseline and pass after the owner correction.
-- Full `test:lua`: **1,733 passed, one existing skip**, zero failures.
-- `compile:toolchain`, IDE typecheck and browser Studio build pass. Tests
-  typecheck retains the same **51 pre-existing diagnostics**, compared by
-  diagnostic text with the baseline rather than only by count.
-- Full physical Studio workflows pass independently on **software, WebGL2 and
-  WebGPU**. The reused fixtures exercise ordinary-import BT/ActionEffect/scene
-  discovery and editing, imported FSM initial edits, navigation, dirty/Save,
-  Undo/Redo, pause/rewind, and normal source application.
-- The separate compiled FSM Set Initial workflow passes on all three backends:
-  its ordinary module local survives three actual Hot Resume installations;
-  cold reboot then instantiates the newly selected initial state. This is not
-  inferred from source-only tests.
-- Strict architecture boundaries report zero issues; core-parity audit,
-  indentation check and `git diff --check` pass. No machine, host or cartlib
-  production source changed. The software workflow screenshot was inspected.
-
-The browser harness uses isolated source workspaces and its actual product
-file API. Logs include the existing deliberate fault/compile-rejection probes
-and fixture HTTP 404s; scenario gates passed without uncaught workflow errors. The user's
-running server and IDE storage were not modified. These tests do not establish
-native-host UI behavior, arbitrary Lua reflection or complete factory inference.
-
-Run evidence: `/tmp/bmsx-module-bindings-{lua,workflows,initial-live}.log`,
-`/tmp/bmsx-module-bindings-retained-{before,after}-{1,2,3}.json`, plus the
-typecheck/build/audit logs with the same prefix. No additional browser test
-driver, generated game ROM fixture or runtime validation layer was introduced.
 
 ## Explicit API reexports (follow-through from `2737af288`)
 
@@ -240,51 +188,3 @@ stack independence without query caps. The existing physical Studio workflows
 are extended for scene draft revocation and an actually compiled FSM API bridge,
 including normal Save/Reboot and Hot Resume; no new browser driver or fake ROM
 is introduced.
-
-### Reexport query measurements
-
-Three alternating `2737af288`/current process pairs, the same retained-parse
-profiler, 10 warmups and median of 25 samples. No concurrent validation or
-browser process during profiling. All six runs have the same 191 files,
-1,217,338 UTF-16 units and **32 identical registration resource/label/line
-tuples**. Values below are medians of the three process medians.
-
-| Host operation | Baseline | Reexports |
-| --- | ---: | ---: |
-| Bind retained parses | 80.750 ms | 80.227 ms |
-| New snapshot and catalog | 4.191 ms | 4.510 ms |
-| Rebuild catalog on retained snapshot | 0.162 ms | 0.201 ms |
-
-This is not a speedup or zero-cost claim: cross-module admission adds about
-0.32 ms to the fresh snapshot/catalog and 0.04 ms to catalog rebuilding in this
-workspace. These are invocation/generation operations, not per-frame topology
-or guest work. It does not measure total UI latency, peak memory or the separate
-contextual factory/call queries. Artifacts:
-`/tmp/bmsx-module-reexports-verified-{before,after}-{1,2,3}.json`.
-
-### Reexport validation
-
-- The independent reexported-registration regression fails on unchanged
-  `2737af288` (no registrations) and passes with the language query.
-- Full `test:lua`: **1,743 passed, one existing skip**, zero failures.
-- Toolchain build, IDE typecheck and browser Studio build pass. Tests typecheck
-  has exactly the same **51 pre-existing diagnostics**, compared by full text.
-- Full physical Studio workflows pass on **software, WebGL2 and WebGPU**. The
-  scene probe opens through a real reexport, preserves a valid focused draft
-  across an equivalent provider edit, revokes it safely even when commit occurs
-  before the next frame, and restores admission through provider Undo. It then
-  exercises the existing tiny/MSX font, focus, scroll and ordinary source edits.
-- The separate compiled FSM workflow passes on all three renderers. Its bridge
-  is an ordinary saved Lua module, compiled by the normal toolchain. Set Initial,
-  Undo and Redo each go through actual Hot Resume, retaining the live FSM/state
-  and its mutable data. Cold reboot instantiates the changed initial state.
-- Strict architecture boundaries report zero issues. Core-parity audit,
-  indentation and diff checks pass. Software Scene and FSM captures were
-  inspected. Intentional guest/compile-fault probes and fixture HTTP 404s remain
-  in the browser log; workflow fault gates pass.
-
-Final evidence is under `/tmp/bmsx-module-reexports-verified-*`, including
-`workflows.log`, `initial-live.log`, `lua.log`, typechecks, build/audit logs and
-per-backend screenshots. The user's browser server and IDE storage were not
-modified. These are browser-host and tooling proofs, not a claim of native UI,
-unrestricted Lua reflection or completion of D1/D2/D3 as a whole.

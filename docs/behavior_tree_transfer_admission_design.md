@@ -83,39 +83,6 @@ generation/read-only gate, and pass actual transferred-callback Save/Hot Resume.
 Only then does a physical reconnect gesture expose the operation. No new
 command, picker, keybinding, graph database or cartlib hook in this slice.
 
-## Evidence
-
-- Thirteen independent source tests cover empty targets, metadata, compatible
-  sharing, cross-role sharing (including attachments), weighted field bytes,
-  aliases, overlapping syntax, parallel/weighted descendants, unresolved
-  topology, local issues versus inherited display warnings, actual shadowed
-  declarations, syntax recovery and retained query results.
-- An additional compiled BLua/cartlib test performs admitted inward/outward
-  transfers and observes task orders `1213` and `1231`, exact source-list counts
-  and retained metadata. Normal Undo restores the source. This is cold
-  execution of admitted source, **not** relocated-callback Hot Resume.
-- The actual Studio bookmark workflow queries the live document/semantic
-  snapshot: two origin uses, four target uses, an alias-descendant rejection,
-  retained repeated checks, unchanged source/geometry, then ordinary
-  transfer/bookmark/history/navigation. No game file/definition/line is a
-  contract of the new fixture. Full Studio and Pietious navigation both pass
-  on software, WebGL2 and WebGPU, with uncaught-page-error gates. Existing
-  source-lookup HTTP 404 messages remain in the logs.
-- Full Lua suite: **1,178 pass, one skip, zero failures**. IDE typecheck,
-  browser-Studio/headless-tooling debug builds and the actual headless Lens
-  test (**59 assertions**) pass. The tests project retains its **51 baseline
-  diagnostics**, identical file/code/message/multiplicity; two offsets move
-  with an import. The tests project is not claimed typecheck-clean.
-- Strict architecture audit: zero issues. Core-parity, indentation and diff
-  checks pass. No machine, cartlib, C++ or guest frame path was changed.
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/behavior_tree_transfer.test.ts tests/studio/fsm_hot_resume.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/behavior_graph/profile_transfer_admission.ts
-```
-
 ## Cost boundary
 
 Normal source projection adds one local issue word per resolved BT node. A

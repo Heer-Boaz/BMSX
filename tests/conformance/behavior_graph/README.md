@@ -39,87 +39,6 @@ fake parser, second graph schema or generated game ROM. Tests cover:
 - variable-width/height tidy layout, asymmetry and a 10,000-level iterative tree;
 - shared retained geometry, clipping, pointer capture and focus/input lifecycle.
 
-## Actual Studio, all three backends
-
-Build the BIOS and the two debug carts through the normal product toolchain.
-Playwright/Chromium is a host test tool. If installed outside this checkout, set
-`BMSX_PLAYWRIGHT_MODULE=/absolute/path/to/playwright/index.mjs`.
-
-```sh
-mkdir -p /tmp/bmsx-bt-graph
-node tests/conformance/runtime_replay/browser.mjs --studio-navigation nemesis_s \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/bmsx-bt-graph/nemesis.png
-node tests/conformance/runtime_replay/browser.mjs --studio-navigation pietious \
-  dist/system/bmsx-bios.debug.rom dist/pietious.debug.rom /tmp/bmsx-bt-graph/pietious.png
-node tests/conformance/runtime_replay/browser.mjs --studio \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/bmsx-bt-graph/studio.png
-```
-
-Each command runs software, WebGL2 and WebGPU independently. Accelerated tests
-use Chromium/SwiftShader, not a software fallback. The current game-source
-navigation cases are integration smoke; they do not define the graph contract.
-
-`studio_behavior_source.ts` and `studio_behavior_graph.ts` install the same
-independent Lua fixture into a **text model only**, open registrations through
-the real Command Palette and exercise keyboard, controller and pointer routes.
-They test fully expanded membership, modifier/focus scoping, spaces typed in the palette,
-Details/Source actions, weight/decorator field
-navigation, physical edge selection, pane return, hidden edits and Undo. The
-paused machine's position and installed media do not change. The original
-source is restored before further product workflows; only the final screenshot
-presentation leaves its fixture in the unsaved text model. It never installs a
-fixture cartridge. Captures show the expanded weighted fixture at 384×288 with
-the actual IDE tiny font, not a mock drawing or a screenshot of a game BT.
-
-`studio_graph_navigation.ts` runs from both the BT workflow and the concrete FSM
-retarget workflow: middle/Space-primary pan over selected editable items, both
-scrollbars, Shift-wheel and palette interruption must preserve the selected
-source bookmark, text version, dirty state and shared Undo/Redo stacks. There is
-no Children command or Space/Y folding route. See the [navigation contract](../../../docs/graph_navigation_design.md)
-and the separate [actual DOM pointer probes](../graph_viewport/README.md).
-
-`studio_bt_membership.ts` installs `behavior_membership_fixture.ts` in the same
-paused textmodel and tests known sibling slots around opaque builders, a nested
-unknown list, weighted connection versus child/weight Source, held pointer,
-keyboard/controller navigation, hidden UTF-16 edits, Undo and retained idle
-geometry. The capture points are `STUDIO: BT partial children ready for visual
-inspection` and `STUDIO: BT partial choices ready for visual inspection`.
-The independent `behavior_tree_membership.test.ts` tests also retain original
-list constructor/issues, alias identity, known mutation and numeric/computed
-keys. `fsm_hot_resume.test.ts` runs that exact authored source on its existing
-real BLua/cartlib CPU harness; the opaque builders execute there, not in the IDE.
-
-The full Studio suite also checks the ordinary Scene Editor, FSM graph,
-ActionEffect inspector, focus, source save, pause/rewind/Hot Resume, reboot and Scenario Lab.
-
-`studio_bt_moves.ts` uses the independent `behavior_order_fixture.ts`: actual
-Earlier/Later palette commands, held Source pointer, metadata versus child order, weighted
-wrappers, shared initializers, expanded source selection, graph/code/palette
-Undo/Redo, source navigation, readonly/current-generation admission and retained
-warm geometry. Capture markers: `STUDIO: BT reordered children ready for visual
-inspection` and `STUDIO: BT reordered choices ready for visual inspection`.
-The [authoring contract](../../../docs/behavior_tree_authoring_design.md) keeps
-this bounded action separate from a complete visual editor or a live-BT-rebind
-end-to-end claim.
-
-The Pietious navigation profile additionally runs `studio_source_recovery.ts`:
-the first code view can follow a visual edit and its timed autosave. Source,
-Enter, double-click and Details navigation must emit no content edits or dirty
-state; the ordinary timer and closing/reopening the IDE remain active.
-Independent collection/session tests live in `workspace_storage.test.ts`.
-See [the recovery contract](../../../docs/studio_source_recovery_design.md)
-for the reproduced failure and the separate unreproduced dirty-source report.
-Expected negative guest-fault cases retain their existing fault gate. A passing
-build alone is not evidence for these workflows or physical-device performance.
-
-The existing headless cart integration remains runnable after rebuilding its
-product (its game-specific golden assertions remain a separate test-fixture task):
-
-```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run ide:test -- nemesis_s tests/ide/behavior_lens.idetest.js
-```
-
 ## Separate cost boundaries
 
 ```sh
@@ -141,31 +60,6 @@ a JavaScript zero-allocation proof or a speed guarantee for another host.
 ## FSM source contracts
 
 ### Initial-state authoring and actual live installation
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/lua_string_edits.test.ts tests/studio/state_machine_initial.test.ts \
-  tests/studio/state_graph_view.test.ts tests/studio/fsm_hot_resume.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/behavior_graph/profile_initial.ts
-node tests/conformance/runtime_replay/browser.mjs --studio-fsm-initial \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/bmsx-bt-graph/initial.png
-```
-
-`fsm_initial_fixture.ts` supplies independent authored Lua, not game FSM golden
-data. `studio_fsm_initial.ts` runs in the full Studio and navigation profiles:
-actual node selection, a held Set Initial click, shared-parent effects, Source
-without content changes, code/graph/palette focus, hidden Undo/Redo, read-only and
-source-generation admission. That route only changes the retained text model.
-
-The separate `--studio-fsm-initial` mode runs `studio_fsm_initial_live.ts` through
-all three backends and the real product source writer/compiler/media owners.
-It saves/reboots a small ordinary Lua entry in the isolated browser workspace,
-edits its initial state and performs three actual Hot Resume installs after
-edit/Undo/Redo. It verifies preserved FSM/current-state/data identities and the
-changed definition, then explicitly reboots and verifies new initial entry.
-The test needs the shipped cart only to boot the normal Studio; no current game
-behavior definition, line number or manually constructed ROM is its contract.
 
 The profiler measures cold indexing, a retained target-map lookup and explicit
 edit+Undo separately. It consumes the results and checks exact source/history
@@ -200,8 +94,6 @@ The profiler separates retained-source projection, analysis+first candidate
 and repeated current-candidate queries. Only current evidence is retained;
 visited targets do not accumulate a plan cache. It excludes parser, layout,
 pointer routing, GPU, guest execution, Hot Resume, complete frames and heap/GC.
-The existing real-browser source/navigation and full Studio suites above remain
-the integration gates for the changed typed source facts and source links.
 
 ### Retarget edit / exact proof history
 
@@ -218,13 +110,6 @@ callback returns, shared constructors/registrations, long strings/quote style,
 CRLF/UTF-16, hidden edits, immutable history values, entry bookmarks and deletion
 without namesake recovery. The real Node ELK worker must discard old endpoints
 and publish the exact selected proof after edit, hidden Undo and Redo.
-
-`studio_fsm_bookmarks.ts` is part of both browser workflows above. Physical
-traversal selects the proof; the fixture supplies an admitted target to the real
-source operation. Held Source activation, hidden code Undo and graph palette
-Redo use ordinary controls and the shared working copy. It checks responsiveness,
-source coordinates, generation invalidation and unchanged machine/media. This
-is not an endpoint-drag or new Hot Resume workflow claim.
 
 The bookmark profiler selects the last consumer in 32/1,024 shared branches.
 It separates explicit capture, pending-copy mapping and resolution through the
@@ -247,23 +132,6 @@ The matrix covers root/relative paths, cancelled descents, concurrent steps,
 exact/_/# lookup and quoted/escaped names. Source tests also cover first-result
 callback evidence, scoped aliases, guards, parent handlers, initial entries,
 multiple registrations, duplicate keys, partial source and known mutation.
-
-The same browser commands above now run `studio_fsm_source.ts`: a real paused
-Studio text model, registration picker, held Source clicks, hidden edits to a
-const callback target, activation, retained idle generations and ordinary Undo.
-It does not compile/install fixture media, replace the machine or depend on a
-particular game's FSM line numbers.
-
-`studio_fsm_selection.ts` also opens the actual Details action and command
-palette on a reused callback with identical returns. A held click on the second
-return opens that return's source. Prefix/return insertion, ordinary Undo,
-deletion with hidden Undo, and invalidating an open source picker exercise the
-input-owned proof selection and shared Quick Input session lifetime. The
-fixture is `FSM_PROOF_SOURCE`, not the live Nemesis/Pietious source schema.
-These source contracts now run through the concrete FSM graph and its shared
-source inspector; they do not depend on obsolete outline twisties or row hits.
-Returning from Details/Source must highlight the chosen proof without a new
-layout. A source-only field must not leave the old graph card highlighted.
 
 The implemented callback subset is inline functions and file-local `<const>`
 bindings. Returns in nested functions, root entry and exit handlers are not
@@ -302,16 +170,6 @@ boundary must snap to one integer canvas grid for text, bounds and reveal.
 Transport tests cover native disposal, missing worker assets and registration
 failure with a queued late reply. No no-op disposal or in-process host fallback.
 
-`studio_state_graph.ts` is part of both browser navigation runs and the full
-Studio run above. It installs `FSM_DIAGRAM_SOURCE` into the paused text model,
-uses the actual registration picker and packaged worker, and checks physical
-edge double-click, Tab traversal, pan, hidden source refresh, detached pointer
-capture and canonical Undo. It does not advance the machine or install media.
-The capture point is `STUDIO: FSM diagram ready for visual inspection`; it shows
-two identical returns as separate selectable arrows and a labelled self-loop.
-The headless IDE test uses its product-bundled native Node worker, not the
-in-process engine used by the domain-free geometry unit tests.
-
 The concrete profile has 4/37/145 scopes and 5/49/193 edges. It reports the first
 layout including thread startup, then the median of five layouts on that thread.
 That boundary includes source-to-card measurement, clone/transport, ELK routing
@@ -346,22 +204,12 @@ refcounted activity and rebind preserving runtime state. This does not run in
 the editor or add runtime metadata for visualization. Ordinary trace erasure
 and measured hot-path/retained-heap tests remain part of that same suite.
 
-Both browser navigation runs and the full Studio suite include
-`studio_actioneffect_source.ts`: multiple effects in one text model, exact held
-Source gestures, hidden UTF-16 edits, activation refresh, ordinary Undo, and
-explicit computed fields and requirement-entry source links. The capture point
-is `STUDIO: ActionEffect partial source ready for visual inspection`. Idle frames
-reuse the source generation/property rows and request no graph layout; machine
-cycles and installed media remain unchanged. The property-view slice below now
-uses these same fixtures; the earlier source prerequisite proved only the outline.
-
 The cold profile measures 24/1,024 registrations sharing a twelve-field
 constructor (408/17,408 source nodes). It separates source generation on cached
 semantic data, construction of a single typed body, and input refresh including
 source correspondence (single-body timing uses batches of 1,000). These are
 distinct experiments, not additive frame costs;
 they exclude parsing, drawing, runtime execution and total Studio frame time.
-
 
 ## ActionEffect property inspector
 
@@ -382,17 +230,6 @@ all authored fields and requirement occurrences, partial/empty/removed source,
 exact source excerpts (including spaces and long-string case), separate category
 and source folds, hidden UTF-16 edits, Undo and no graph-engine startup.
 
-`studio_actioneffect_source.ts` additionally drives the real pane through held
-Enter, group double-click, controller navigation/A, palette interruption, property
-double-click and the shared Source action. A popup interrupts even an unfinished
-double-click; an edited larger requirement list exercises physical wheel and
-Home/End before normal Undo removes it. Hidden edits invalidate old hit rows;
-reactivation retains the corresponding field and ordinary Undo restores it.
-The complete capture point is
-`STUDIO: ActionEffect complete properties ready for visual inspection`; the
-partial-source point above remains. Both depict the same real 384x288 property
-view, not a separate test renderer or a graph layout with invented edges.
-
 The profile varies the chosen effect's requirements from 1 to 256 to 4,096,
 keeping all twelve effect fields. It separates cold source-to-property projection
 from cold column/text layout. Warm concrete-input updates, pointer hit testing and
@@ -411,15 +248,6 @@ npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_drag.ts
 ```
-
-`studio_bt_drag.ts` runs in both the full Studio workflow and the Pietious
-navigation workflow, on software/WebGL2/WebGPU. It edits independent Lua in the
-ordinary working copy, not cart-specific line numbers or a generated graph ROM.
-Physical press/move/release covers nonadjacent sibling insertion, weighted
-connection payloads, source navigation and hidden Undo, Escape, palette, outside
-drop, readonly/source-version cancellation, physical wheel and edge scrolling
-through a twelve-child tree. No viewport-state write is used to reach the
-initially offscreen destination. A press/drag never installs or resumes a cart.
 
 Capture points are `STUDIO: BT drag preview ready for visual inspection` and
 `STUDIO: BT offscreen sibling insertion ready for visual inspection`.
@@ -444,17 +272,6 @@ npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_edit.ts
 ```
-
-`studio_bt_remove.ts` shares the independent authored order fixture with the
-source and real BLua/cartlib tests. The actual palette, tiny-font Remove action
-and focus-scoped Delete remove a single source-list entry, including a weighted
-wrapper selected through its connection. Source navigation, code Delete, hidden
-Undo/Redo, readonly/generation admission and a captured drag interrupted by a
-source deletion use the normal workbench routes. The removed occurrence loses
-selection; no successor or restored namesake inherits it. Runtime media and
-the paused machine remain unchanged. Capture markers are `STUDIO: BT removal
-action ready for visual inspection` and `STUDIO: BT removed child ready for
-visual inspection`.
 
 `profile_edit.ts` separates retained membership admission, syntax-edit construction,
 PieceTree apply/Undo and the concrete source-removal entrypoint plus Undo at
@@ -482,13 +299,6 @@ alias versus distinct constructor identity; it is not a live BT rebind test.
 Common removal-admission tests also cover roots, parallel roles, attachments,
 unknown/keyed/mutated lists and recovery; duplicate consumes the same evidence.
 
-`studio_bt_duplicate.ts` runs in both actual Studio workflows and the navigation
-gate. It exercises held action-bar/shortcut input, palette origin, source links,
-code focus, hidden history, readonly/current-generation admission and duplication
-during an actually admitted drag. The paused machine/media must not change.
-Capture markers are `STUDIO: BT duplicate action ready for visual inspection`
-and `STUDIO: BT duplicated child ready for visual inspection`.
-
 The additional `profile_edit.ts` results measure duplicate construction and the
 entrypoint+Undo in batches of 100, and preconstructed PieceTree apply+Undo in
 batches of 1,000, converted to microseconds per operation. All use ten warmups
@@ -511,12 +321,6 @@ The compiled BLua/cartlib oracle performs admitted inward/outward transfers and
 observes task order, list sizes and metadata, followed by exact source Undo.
 This is not a transferred-callback Hot Resume test.
 
-`studio_source_bookmarks.ts` queries the actual retained source/semantic snapshot
-across two registrations and four shared destination occurrences before its
-existing transfer/history/navigation workflow. Repeated admission must retain
-the result without changing source or layout. Both actual Studio workflows run
-this probe on software/WebGL2/WebGPU. There is no new reconnect gesture or command.
-
 `profile_transfer_admission.ts` varies shared destination registrations from 32 to
 1,024. It separates analysis plus first query, retained cache hits and source
 projection without rebinding. Batches contain 100, 10,000 and 10 operations
@@ -528,50 +332,8 @@ and remaining command/fold/live-install gates are in
 
 ## FSM endpoint authoring and impact review
 
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/state_machine_drag.test.ts tests/studio/workspace_edit_review_pane.test.ts
-node tests/conformance/runtime_replay/browser.mjs --studio-fsm-retarget \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/bmsx-fsm-drag/review.png
-npx tsx --tsconfig tsconfig.base.json tests/conformance/behavior_graph/profile_fsm_drag.ts
-```
-
-The live test authors the independent `FSM_RETARGET_CART_SOURCE` through the
-ordinary working-copy Save/Reboot route, not a synthetic ROM or a game-specific
-FSM fixture. It physically selects and drags an exact connection endpoint,
-checks capture/palette/Escape cancellation, separate review rows and buttons,
-readonly/source/pane invalidation, Source, hidden Undo and palette Redo. The
-normal Save/Hot Resume then preserves two live FSM identities and retained data.
-Actual ICU keyboard samples trigger both guest callbacks; guards first refuse,
-then admit normal exit/entry into the edited target. No host Lua calls or guest
-state patches. A separate single-use direct path commits on drop. The final
-capture shows a real, unapplied reverse proposal at the IDE's tiny-font size.
-
 `profile_fsm_drag.ts` uses real source/index owners and native-worker geometry.
 It separates capability, first candidate, movement within the same header and
 construction of the exact edit proposal and recognized-use evidence. Run in
 isolation after tests/builds. It does not measure the retained review pane,
 pointer dispatch, GPU raster, guest/Hot Resume, heap/GC or complete-frame cost.
-
-## BT reparent: dedicated live installation flow
-
-```sh
-node tests/conformance/runtime_replay/browser.mjs --studio-bt-reparent \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/bt-live.png
-```
-
-`studio_bt_reparent_live.ts` uses the existing renderer projects, isolated real
-workspace server and command/pointer harness. Its executable source is
-`tests/helpers/behavior_reparent_live_fixture.ts`, not a game's BT definition.
-After ordinary Save/Reboot it runs a real indexed cartlib BT through ICU input,
-then drags a task into a nested sequence and accepts the actual source review.
-Save alone leaves installed media and the paused guest unchanged. Hot Resume
-changes the task order from `123` to `213`; one source Undo, Save and a second
-Hot Resume restore `123`. The same actor, BT and blackboard remain, retaining
-semantic value `73`. There are no host Lua calls or host writes to guest tables.
-
-The browser scenario owner is shared across software/WebGL2/WebGPU. Its initial
-workflow and post-installation phase surround backend-specific readback checks;
-the full existing workflow's reboot/readback order is unchanged. Final software
-captures use its real published framebuffer. This test does not claim that old
-compiler-owned task execution slots survive rebind, or close cross-file edits.

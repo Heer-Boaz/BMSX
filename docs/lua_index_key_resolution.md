@@ -46,30 +46,3 @@ and exact source ranges. The document is the text-model owner, not a one-FSM
 limit. The subsequent [Behavior Quick Access](behavior_quick_access.md) slice
 replaces file-level admission with individual registration choices. Regression
 coverage distinguishes two FSMs and identically named states in one document.
-
-## Validation
-
-- The reciprocal-map regression in `tests/studio/semantic_value_graph.test.ts`
-  fails with `RangeError: Maximum call stack size exceeded` before the owner
-  fix. Afterwards it resolves both direct and indirect keys and rejects
-  members belonging to the other key; termination alone is not the assertion.
-- The actual Nemesis headless route reaches `79:6`, completes subsequent idle
-  frames and renders the enclosing `fsm_library.register(machine_name,
-  blueprint)` parameter hint. The pre-fix process stalls after Source reveal.
-- `studio_behavior_navigation.ts` runs the physical palette, picker, outline
-  expansion, selection and visible Source button against the real cart. It
-  checks the exact cursor, the automatically resolved signature, subsequent
-  keyboard input and reopening the retained lens without advancing the paused
-  machine. The complete Studio workflow suite passes on software, WebGL2 and
-  WebGPU; it does not select or mock a backend in this regression.
-- Dedicated lens and registration-index tests distinguish `player` and `enemy`
-  FSMs in one source, including repeated state names, separate source ranges
-  and retained per-id lookup results. No additional cartlib schema is needed.
-- `test:lua`: 967 passed, one pre-existing skipped test; `test:rompacker`: 122
-  passed. IDE typecheck, strict architecture-boundary audit, core-parity audit,
-  indentation check and `git diff --check` pass. The tests-project typecheck
-  retains its 52 baseline diagnostics with no new diagnostics.
-- Node headless tooling and browser Studio debug products were rebuilt.
-
-This proves the reported navigation/query regression and the tested key
-identities. It is not a claim of universal semantic termination or latency.

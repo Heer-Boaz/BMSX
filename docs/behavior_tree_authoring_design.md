@@ -101,31 +101,6 @@ folds daarvan worden niet op naam teruggevonden. Na een latere selectie van
 zulke ingevoegde tekst mag Undo die selectie verwijderen. Dat is dezelfde
 bestaande broncorrespondentieregel, niet een verborgen graph-recoverypad.
 
-## Bewijs
-
-- `behavior_order_fixture.ts` is zelfstandige gewone Lua, gedeeld door tests en
-  de fysieke workbenchproef; geen afhankelijkheid van game-definitienamen of
-  regelnummers, geen fixture-ROM of host-evaluator.
-- `behavior_tree_edit.test.ts` bewijst metadata versus arrayrank, opaque values,
-  shared occurrences, subtree-expansion, weighted node/edge-selectie, endpoints,
-  parallelrollen, unknown/computed/numeric/mutated lists, recovery en retained
-  warme admission. `lua_table_moves.test.ts` bewijst de edit-/triviagrens.
-- `fsm_hot_resume.test.ts` compileert de exact bewerkte fixture op de bestaande
-  BLua/cartlib CPU-harness: nested-first geeft `1213`, nested-last `1312`;
-  gewichten blijven aan hun eigen child gekoppeld. Dit bewijst guestuitvoering,
-  niet op zichzelf een live Hot Resume van die fixture.
-- De corpusgate controleert **23.262 moves in 312 Lua-bestanden** tegen de
-  volledige AST en echte PieceTree-Undo, zonder bestanden uit te sluiten.
-- `studio_bt_moves.ts` gebruikt de werkelijke palette/action-bar, held pointer,
-  graphfocus, codefocus, hidden Undo, readonly resourceadmission en source-links.
-  De generieke source-only fixture verandert de gepauzeerde Machine niet.
-  De volledige Studio-suite test daarnaast de gewijzigde Scene-moveprimitive
-  met gewone Save/Hot Resume, dezelfde levende actor en capture-cellen.
-
-De bestaande productworkflow en de CPU-oracle zijn afzonderlijk bewijs. Een
-specifieke live BT-reorder/rebind-sessie via Hot Resume is hiermee niet als
-nieuwe end-to-end proef afgevinkt.
-
 ## Referentiecontract: slepen en verbindingen
 
 De op Git gecontroleerde aigen-versie is
@@ -177,57 +152,6 @@ Metingen en reproductie: `tests/conformance/behavior_graph/profile.ts`,
 `/tmp/bmsx-bt-move/`. Zie de validatieresultaten hieronder voor de afgebakende
 hostkosten, niet een totale Studio-frame- of doelhardwaregarantie.
 
-### Gemeten hostkosten en validatie van de oorspronkelijke commandslice (2026-09-09)
-
-Geïsoleerde Node 22.23.1-metingen, tien warmups en mediaan van 25 samples.
-Moveconstructie gebruikt dezelfde bewaarde parse/sourcesnapshot; de grootste
-table in elk bestand levert hetzelfde aangrenzende paar voor parent en patch.
-500 operaties/sample voor de root, 20 voor het grote bestand:
-
-| Bron | Bytes | Constructie parent → nu (ms) | PieceTree apply+Undo parent → nu (ms) | Gekopieerde UTF-16-eenheden parent → nu |
-| --- | ---: | ---: | ---: | ---: |
-| `nemesis_s/scenes/root.lua` | 1.264 | 0,02122 → 0,02081 | 0,00124 → 0,00127 | 400 → 200 |
-| `pietious/player/player.lua` | 100.446 | 1,70471 → 1,68736 | 0,00126 → 0,00088 | 52 → 31 |
-
-Dit is geen snelheidswinstclaim: de kleine timingverschillen zijn gevoelig voor
-JIT/GC/timervariatie. Wel aantoonbaar: de geselecteerde bron wordt niet opnieuw
-gekopieerd; gewone edit/history-administratie bevat twee in plaats van één
-operatie. Bovenstaande kosten sluiten semantic refresh, views en Hot Resume uit.
-
-De retained graphproef meet cold source/card/layout afzonderlijk en warm
-hit/draw+quad-emissie in batches van 1.000:
-
-| Siblings / opaque child | Kaarten | Source (ms) | Cards (ms) | Layout (ms) | Hit (µs) | Draw+quads (µs) |
-| --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| 24 / nee | 74 | 0,1775 | 0,1486 | 0,0811 | 0,1538 | 14,3013 |
-| 1.024 / nee | 3.074 | 1,9032 | 3,5457 | 0,4228 | 9,0181 | 162,5836 |
-| 24 / ja | 74 | 0,0676 | 0,1236 | 0,0180 | 0,1637 | 16,2232 |
-| 1.024 / ja | 3.074 | 1,5700 | 4,5712 | 0,4017 | 10,1904 | 163,1730 |
-
-Warm: nul fontmetingen, dezelfde quadstorage. Deze proef sluit parsing,
-GPU-upload/raster en totale Studio-frames uit; geen fysieke GPU- of
-JS-allocation-profilerclaim.
-
-Validatie:
-- Lua: **1.100 geslaagd, één bestaande skip**; ROM-packer: **123 geslaagd**.
-- IDE-typecheck en browser/headless-productbuilds slagen. Tests-typecheck blijft
-  **51 bestaande diagnostics**; file/code/message/multiplicity gelijk aan parent,
-  twee posities verschoven door imports. Dit is geen groene tests-typecheck.
-- Volledige Studio-workflow op **software, WebGL2 en WebGPU** geslaagd, inclusief
-  Scene Save/Hot Resume op de gewijzigde primitive. Beide navigatieworkflows
-  (Nemesis/Pietious) slagen op dezelfde drie backends, met de onafhankelijke
-  BT-movefixture en readonly/generation-proeven.
-- Zes echte 384×288 tiny-fontcaptures geïnspecteerd: drie siblings, alle
-  action-bar-buttons, subtree-expansion en weighted edge/selectie blijven
-  zichtbaar. Browser-GPU-bewijs gebruikt Chromium/SwiftShader, geen fysieke GPU.
-- Headless Behavior Lens: **59 assertions**; strikte architecture-audit:
-  **0 issues**; core-parity-, indentation- en diff-checks slagen.
-
-De eerste browserproef vond dat graphfocus zijn eigen commandtarget nodig
-heeft; beide concrete Lens-controls binden nu hun documenthistorie expliciet.
-Er is geen commandbubbling of feature-lokale Ctrl-Z-handler toegevoegd. De
-herhaalde productproeven gebruiken uitsluitend deze definitieve route.
-
 ## `STUDIO-BT-DRAG-REORDER-01`: interactiecontract
 
 De volgende afgebakende stap is dezelfde bronlijst herordenen met slepen,
@@ -275,46 +199,6 @@ Reconnect/reparent, scopeverplaatsing en een eigen canvas-layoutdocument
 vallen buiten deze stap. De melding van spontaan dirty worden bij Source
 blijft afzonderlijk open zolang die niet gereproduceerd is.
 
-### Validatie van drag-reorder (2026-09-09)
-
-- **37** gerichte capture/graph/sourceproeven; de volledige Lua-suite:
-  **1.117 geslaagd, één bestaande skip**. De insertionmatrix omvat ieder
-  before/after-doel van drie siblings, metadata, opaque waarden, weighted
-  node/edge-payloads, no-op, descendant/andere-occurrence-afwijzing en één Undo.
-- De volledige echte Studio-workflow **én** de Pietious navigation/recovery-route
-  slagen op software, WebGL2 en WebGPU. De nieuwe dragproef gebruikt zelfstandige
-  authored Lua; de omliggende cartflows blijven integratiesmoke. Source,
-  hidden Undo, Escape, palette, buiten-drop, readonly/sourcewijziging, werkelijk
-  wielscrollen en randscrollen met held pointer zijn via echte hostinput bediend.
-- De domeinvrije graph-viewportgate slaagt op alle drie backends, inclusief
-  zes pixel-crop-oracles per backend, target resize en pane-/capturelifecycle.
-  De echte 384×288-previewcaptures zijn geïnspecteerd: tiny-fontpayload boven
-  de insertionmarkering, geen label dat door de dropmarkering wordt bedekt.
-  GPU-tests gebruiken Chromium/SwiftShader, geen certificering van fysieke GPU's.
-- Browser Studio en Node tooling herbouwd; headless Behavior Lens:
-  **59 assertions**. IDE-typecheck, strict architecture-boundaries (nul issues),
-  core-parity, indentationcheck en `git diff --check` slagen. Het tests-project
-  heeft **51 bestaande typecheckdiagnostics, nul extra**; dat project is niet groen.
-
-Geïsoleerde Node 22.23.1-metingen, 1.000 operaties per sample, tien warmups,
-mediaan van 25. Eenheden hieronder zijn microseconden per operatie:
-
-| Siblings | Stationaire hover | Stationaire drag | Bewegende drag/hit | Preview + overlay/quad-emissie |
-| ---: | ---: | ---: | ---: | ---: |
-| 24 | 0,006 | 0,029 | 0,059 | 7,454 |
-| 1.024 | 0,060 | 0,017 | 1,201 | 12,679 |
-
-Dit zijn afzonderlijke hostmetingen, geen onderling snelheidswinstbewijs:
-JIT/callshape beïnvloedt vooral de zeer kleine stationaire getallen. Bewegende
-hit-testing gebruikt de bestaande lineaire graph-hitowner; stationair zijn er
-**nul nieuwe hitqueries**. Eén dragsessie en dezelfde graph/feedback/quadbuffers
-blijven behouden. Dit bewijst geen totale heapallocatie, GPU-kosten of volledige
-Studio-frametijd. Parsing, drop-editkosten en Hot Resume liggen buiten deze meting.
-
-Reproductie staat in `tests/conformance/behavior_graph/README.md`; lokale logs,
-metingen en captures staan onder `/tmp/bmsx-bt-drag/`. Reconnect/reparent en de
-niet-gereproduceerde spontane dirty-melding zijn hiermee niet afgevinkt.
-
 ## `STUDIO-BT-CHILD-REMOVE-01`: een authored occurrence verwijderen
 
 De [LimboAI remove-actie](https://github.com/limbonaut/limboai/blob/3f14ea4c26911e8b8e30c6bcdb575fc589a59deb/editor/limbo_ai_editor_plugin.cpp#L822-L855)
@@ -349,47 +233,6 @@ Warm enablement leest uitsluitend retained membership, versie, readonly en
 focus. Tokens/source worden alleen bij de expliciete verwijderactie opgevraagd.
 Machine, compiler, cartlib, wereldtick en C++ blijven ongewijzigd.
 
-### Validatie van source-removal (2026-09-09)
-
-- **1.126 Lua-tests geslaagd, één bestaande skip.** Zeven zelfstandige
-  removalproeven dekken first/middle/last/sole, opaque members, wrapper versus
-  child, gedeelde constructors, namesakes, exterior trivia, source-correspondence
-  en Undo/Redo. De gedeelde focusproef bewaakt Delete zonder modifiers/repeat en
-  zonder overerving naar tekstvelden of gameplay.
-- De echte BLua/cartlib-proef compileert de gewijzigde onafhankelijke fixture:
-  verwijderde children geven uitvoervolgorde `123`, `13` of `112`; de weighted
-  proef behoudt de gewichten `1` en `3` bij de overgebleven eigen children.
-  Dit is guestuitvoeringsbewijs, geen nieuwe live BT-Hot-Resume-rebindproef.
-- De volledige Studio-workflow en de Pietious navigation/recovery-workflow
-  slagen op **software, WebGL2 en WebGPU**. Fysieke Source, code-Delete,
-  action-bar, palette, hidden Undo/Redo, readonly/generation en Delete tijdens
-  een bewezen werkende captured drag gebruiken de gewone hostinput. Zes echte
-  384×288 tiny-fontcaptures geïnspecteerd; de toolbar past en een verwijderd
-  child laat geen verkeerde selectie achter. Chromium/SwiftShader is geen
-  fysieke-GPU-certificering.
-- IDE-typecheck, browser/headless-productbuilds en headless Behavior Lens
-  (**59 assertions**) slagen. Strikte architecture-audit: nul issues;
-  core-parity, indentation- en diff-check slagen. Tests-project: **51 bestaande
-  diagnostics, nul extra file/code/message/multiplicity**; twee offsets zijn
-  door een import verschoven. Dit project is dus niet volledig typecheckgroen.
-
-Geïsoleerde Node 22.23.1-meting: 1.000 operaties per sample, tien warmups,
-mediaan van 25. Alle onderstaande waarden zijn microseconden per operatie:
-
-| Siblings / source UTF-16 | Retained admission | Editconstructie | PieceTree apply + Undo | Removal-entrypoint + Undo |
-| --- | ---: | ---: | ---: | ---: |
-| 24 / 1.158 | 0,023 | 0,116 | 0,516 | 0,805 |
-| 1.024 / 41.158 | 0,007 | 0,042 | 0,691 | 0,980 |
-
-Twee edits verwijderen in beide fixtures zes UTF-16-eenheden. De bron-/graph-
-projectie blijft behouden tijdens de admissionproef. De laatste kolom bevat
-snapshot-/parsecachetoegang na Undo, niet semantic refresh, relayout, render,
-Save/Hot Resume of totale Studio-frametijd. Submicrosecondeverschillen zijn
-gevoelig voor JIT/callshape; dit is geen schaalbaarheidswinst of heap-profiel.
-Reproductie: `tests/conformance/behavior_graph/profile_edit.ts`; alle logs,
-metingen en captures: `/tmp/bmsx-bt-authoring-next/`. Reparent/reconnect en de
-afzonderlijke, nog niet gereproduceerde dirty-source-melding blijven open.
-
 ## `STUDIO-BT-CHILD-DUPLICATE-01`: een authored occurrence dupliceren
 
 [LimboAI Duplicate](https://github.com/limbonaut/limboai/blob/3f14ea4c26911e8b8e30c6bcdb575fc589a59deb/editor/limbo_ai_editor_plugin.cpp#L773-L799)
@@ -420,48 +263,3 @@ graphprojectie. Alleen de expliciete edit leest fieldsyntax en laat de bestaande
 insertionowner eenmaal lexen. Compiler, cartlib, machine en C++ blijven
 ongewijzigd. Reparent/reconnect vereist nog scope-/binding- en ownershipbewijs;
 deze lokale kopie is daarvoor geen shortcut.
-
-### Validatie van source-duplicatie (2026-09-09)
-
-- **1.133 Lua-tests geslaagd, één bestaande skip.** De nieuwe zelfstandige
-  sourceproeven dekken first/middle/last/sole, metadata, grouping/CRLF/interne
-  comments, alias/opaque/inline syntax, complete weighted wrappers, gedeelde
-  constructors, herhaalde copies en geselecteerde folds door hidden Undo/Redo.
-  De bestaande gemeenschappelijke admissionproeven blijven gelden voor roots,
-  parallelrollen, attachments, unknown/keyed/mutated lists en recovery.
-- De echte BLua/cartlib-oracle bewijst uitvoervolgorde `11123`, `112123` of
-  `11233`: alias-entries blijven dezelfde Lua-waarde; twee builder-calls of
-  inline choice-constructors leveren hun eigen waarden. De weighted proef
-  behoudt `1,9,9,3` en de oorspronkelijke childreferenties. Dit is geen nieuwe
-  live BT-Hot-Resume-rebindproef.
-- Volledige Studio-workflow en Pietious navigation/autosave-recovery slagen
-  op **software, WebGL2 en WebGPU**. Action-bar, palette-origin, Ctrl/Cmd+D,
-  held input, source-links, codefocus, hidden Undo/Redo, readonly/generation en
-  dupliceren tijdens een bewezen werkende captured drag gebruiken echte
-  hostinput. Zes echte tiny-fontcaptures geïnspecteerd: toolbar en vier siblings
-  passen; de geselecteerde tweede occurrence behoudt haar uitgeklapte subtree.
-  Chromium/SwiftShader, geen fysieke-GPU-certificering.
-- Browser/headless-productbuilds, IDE-typecheck en headless Behavior Lens
-  (**59 assertions**) slagen. Strikte architecture-audit: nul issues; core-parity,
-  indentation- en diff-check slagen. Tests-project: **51 bestaande diagnostics,
-  dezelfde file/code/message/multiplicity**. Twee bestaande offsets verschuiven
-  door de import; het tests-project is niet volledig typecheckgroen.
-
-Geïsoleerde Node 22.23.1-meting, tien warmups en mediaan van 25; alle waarden
-hieronder zijn microseconden per operatie:
-
-| Siblings / source UTF-16 | Retained admission | Duplicateconstructie | PieceTree apply + Undo | Duplicate-entrypoint + Undo |
-| --- | ---: | ---: | ---: | ---: |
-| 24 / 1.158 | 0,023 | 10,779 | 0,395 | 11,502 |
-| 1.024 / 41.158 | 0,008 | 258,425 | 0,440 | 262,888 |
-
-Constructie/entrypoint gebruikt 100 operaties per sample, admission/apply 1.000.
-De kopie voegt in deze fixtures één edit van zeven UTF-16-eenheden toe. De
-expliciete insertionowner lext eenmaal: die kosten groeien met de brongrootte,
-niet tijdens enablement/draw/hover. Dit meet geen semantic refresh, relayout,
-autosave, Save/Hot Resume, GPU of totale edit-to-visible-frametijd en is geen
-heap-profiel. Reproductie: `tests/conformance/behavior_graph/profile_edit.ts`;
-logs, primaire referentiecode en captures: `/tmp/bmsx-bt-duplicate/`.
-
-Reparent/reconnect en de afzonderlijke nog niet gereproduceerde spontane
-dirty-source-melding zijn hiermee niet afgevinkt.

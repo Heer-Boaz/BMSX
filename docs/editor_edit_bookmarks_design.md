@@ -97,50 +97,6 @@ The subsequent [transfer-admission owner](behavior_tree_transfer_admission_desig
 supplies source-list role/sharing, subtree and binding queries. It does not
 turn these bookmarks into reconnect UI or remove the live-installation gate.
 
-## Validation
-
-`editor_edit_state.test.ts` covers publication after the actual edit, one-time
-result computation, coalescing, type-owned grouping, no-ops, branch truncation
-and revert. `behavior_source_bookmark.test.ts` uses independent authored Lua:
-ordinary and weighted node/edge selection, duplicate registrations, repeated
-destination uses, equal existing children, selected descendants outside the
-transferred bytes, intentional registration changes, hidden edits, immutable
-history values and deletion without recovery.
-
-`studio_source_bookmarks.ts` uses the actual shared working copy and controller,
-physical navigation and held Source clicks, graph/code focus, palette Redo and
-code Undo while the Lens is hidden. It verifies exact source coordinates,
-responsiveness and unchanged machine cycles/installed media. Both full Studio
-and Pietious navigation workflows include it; no game definition or line number
-is part of the new fixture contract.
-
-The reverse direction is exercised too: physical code typing, then Undo/Redo
-from graph focus, must update the hidden code input before the code widget is
-reattached. No Undo/Redo caller applies stored cursor state a second time.
-Two independent model-owner regressions also cover retained input replacement,
-subscription disposal, foreign state types and non-aliased cursor anchors.
-
-Reproduce the independent gates and profiling with:
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/editor_edit_state.test.ts tests/studio/behavior_source_bookmark.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/lua_source/profile_bookmarks.ts
-```
-
-Completed gates for this slice:
-
-| Gate | Result |
-| --- | --- |
-| Focused history/bookmark/model-owner tests | 23 pass, including 12 new independent cases; no cart-source line contracts. |
-| Full `npm run test:lua` | 1,164 pass, one skip, no failures. |
-| IDE TypeScript | Pass. The tests-project comparison retains its 51 baseline diagnostics with no additions; this is not a clean tests-project typecheck claim. |
-| Browser Studio and node-headless-tooling debug builds | Pass. |
-| Actual headless Nemesis Behavior Lens | 59 assertions pass. |
-| Full Studio workflow and Pietious navigation workflow | Both pass on software, WebGL2 and WebGPU, including hidden history in both directions. The gate rejects uncaught page errors; existing source-lookup HTTP 404 messages remain in the logs. |
-| Strict architecture boundaries, core-parity audit, indentation, diff check | Pass; zero architecture-boundary issues. No native/runtime change is claimed or required by this host-only slice. |
-
 ## Measured costs
 
 Node 22.23.1 on this development host, isolated from builds/browser tests.

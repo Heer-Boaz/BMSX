@@ -25,7 +25,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('tool execution uses actual isolated cases, source admission, terminal waits and run-specific cancellation', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-tools-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
-	const source = `local helper<const> = require('testlib/fixture')
+	const source = `local helper<const> = require('cartlib/testing/fixture')
 return { kind = 'integration',
  teardown = function(t) t:log('cleanup begins'); t:wait_ticks(2); t:log('cleanup ends') end,
  tests = {
@@ -130,7 +130,7 @@ return { kind = 'integration',
 	await advanceUntil(() => !service.active);
 	assert.equal(own.state, 'cancelled'); assert.equal(own.items[0].logs.at(own.items[0].logs.length - 1).text, 'cleanup ends');
 
-	const helper = sources.catalog.luaResources.find(resource => resource.path === 'testlib/fixture.lua')!;
+	const helper = sources.catalog.luaResources.find(resource => resource.path === 'cartlib/testing/fixture.lua')!;
 	models.retain(helper, 'lua', 'end end -- invalid dependency, valid test declaration');
 	const beforeFailure = targets.length;
 	const failed = service.start(service.collection.roots[0].id);

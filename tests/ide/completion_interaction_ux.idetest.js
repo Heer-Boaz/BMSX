@@ -1,5 +1,5 @@
 // Dedicated fixture Lua: automatic suggestion lifetime across unrelated focus and selection.
-// Run: npm run ide:test -- studio_test tests/ide/completion_interaction_ux.idetest.js --ttl 120
+// Run: npm test -- ide studio_test tests/ide/completion_interaction_ux.idetest.js --ttl 120
 // No injected completion provider, model writes or native Studio session is involved.
 const press = async (...codes) => {
 	t.controlInput(codes.map(code => ({ type: 'key', code, down: true }))); await t.frames(2);

@@ -32,7 +32,7 @@ test('Studio reboots a suite target, retains a failed machine and leaves the aut
 	afterTest(t, () => { workspaceDirtyRecords.clear(); editorTextModelService.clear(); });
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-isolation-'));
 	try {
-		const source = `local fixture = require('testlib/fixture')
+		const source = `local fixture = require('cartlib/testing/fixture')
 bss scratch: word[1]
 return { kind = 'unit', tests = {
  first = function() assert(fixture == 'edited helper'); isolated = 9; scratch[0] = 42 end,
@@ -73,7 +73,7 @@ return { kind = 'unit', tests = {
 		const module = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], SCENARIO_FIXTURE_TEST_SOURCE_PATH);
 		// A saved source-only helper does not dirty the gameplay image. Test compilation
 		// still consumes it, independently of unsaved editor models.
-		const helper = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['testlib/fixture'];
+		const helper = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'];
 		helper.src = helper.base_src = `return 'edited helper'`;
 		workspaceDirtyRecords.set(buildWorkspaceDirtyEntryPath(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).projectRootPath, TEST_CARTRIDGE_CONTEXT_IDS[0], helper.source_path),
 			{ contents: 'return "foreign helper"', updatedAt: helper.update_timestamp + 1 });
@@ -85,7 +85,7 @@ return { kind = 'unit', tests = {
 		const helperModel = models.retain(sources.catalog.luaResources.find(resource => resource.path === helper.source_path)!, 'lua', helper.src);
 		const originalState = captureRuntimeMachineState(authoring.runtime);
 		const originalMedia = sources.currentBlua32Media;
-		const originalSource = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['testlib/fixture'].src;
+		const originalSource = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'].src;
 		const accepted = runs.start(module.parentId);
 		let completed = false;
 		const completion = runs.wait(accepted).then(run => { completed = true; return run; });
@@ -116,9 +116,9 @@ return { kind = 'unit', tests = {
 		assert.notEqual(runs.session!.failedExecution!.target.runtime, authoring.runtime);
 		assert.deepEqual(captureRuntimeMachineState(authoring.runtime), originalState);
 		assert.equal(sources.currentBlua32Media, originalMedia);
-		assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['testlib/fixture'].src, originalSource);
+		assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'].src, originalSource);
 		assert.equal(sources.cartridgeBlua32MediaDirty[0], false);
-		const addedSource = "local helper = require('testlib/fixture')\nreturn { kind = 'unit', tests = { added = function() assert(helper == 'edited helper') end } }";
+		const addedSource = "local helper = require('cartlib/testing/fixture')\nreturn { kind = 'unit', tests = { added = function() assert(helper == 'edited helper') end } }";
 		const added = createScenarioTestSourceRecord('tests/carts/example/new_assert.lua', 99, addedSource);
 		registerLuaSourceRecord(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, added);
 		sources.cartridgeBlua32MediaDirty[0] = true; // The workspace admission owner marks this build input.

@@ -175,7 +175,7 @@ test('New File cannot advance after focus return retires its invoking part conte
 	assert.ok(f.group.model.activeTab!.resource === f.resource, 'retiring an operation context does not delete its authored document');
 });
 
-for (const [path, generated] of [['cartlib/shared.lua', false], ['testlib/context.lua', false], ['bmsx/assets.lua', true]] as const) {
+for (const [path, generated] of [['cartlib/shared.lua', false], ['cartlib/testing/context.lua', false], ['bmsx/assets.lua', true]] as const) {
 	test(`New File from ${path} asks for an authoring project instead of borrowing its execution context`, t => {
 		const f = fixture(t, path, path, generated);
 		openCreateResourcePrompt(f.editor, f.group, f.sources.catalog, f.clock, f.resource);

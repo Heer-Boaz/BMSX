@@ -159,7 +159,7 @@ for (const [path, kind, source] of [
 test('Files separates canonical project, shared and generated ownership while reveal opens the retained dirty resource', async t => {
 	const local = createScenarioTestSourceRecord('cartlib/local.lua', 1, 'return 1');
 	const shared = createScenarioTestSourceRecord('runtime/world.lua', 1, 'return 42', 'cartlib/world.lua');
-	const tests = createScenarioTestSourceRecord('testlib/assert.lua', 1, 'return true', 'testlib/assert.lua');
+	const tests = createScenarioTestSourceRecord('cartlib/testing/assert.lua', 1, 'return true', 'cartlib/testing/assert.lua');
 	const generated = { ...createScenarioTestSourceRecord('bmsx/gpu.lua', 1, 'return {}'), generated: true };
 	const f = fixture(t, [local, shared, tests, generated]);
 	const reveal = (path: string) => {

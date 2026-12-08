@@ -27,7 +27,7 @@ export async function buildSourceCartridgeFixture(
 		await writeFile(path, module.source);
 	}
 	const programFiles = collectCartSourceFiles([root]);
-	const libraryFiles = collectCartSourceFiles(['cartlib', 'testlib']);
+	const libraryFiles = collectCartSourceFiles(['cartlib']);
 	const inputs = await prepareRomInputs(options.resourceRoots ?? [], [...programFiles, ...libraryFiles], { kind: 'filesystem' });
 	const metadata = await getResMetaList(inputs, {
 		domain: 'cart', extraLuaFiles: programFiles, virtualRoot: root,

@@ -93,7 +93,7 @@ const CART_MODULE_FILES = [
 	['cartlib/util/clear_map', 'cartlib/util/clear_map.lua'],
 	['cartlib/fsm/frame_program', 'cartlib/fsm/frame_program.lua'],
 	['cartlib/fsm/fsm', 'cartlib/fsm/fsm.lua'],
-	['testlib/fsm/transition_recorder', 'testlib/fsm/transition_recorder.lua'],
+	['cartlib/testing/fsm/transition_recorder', 'cartlib/testing/fsm/transition_recorder.lua'],
 	['cartlib/fsm/library', 'cartlib/fsm/library.lua'],
 	['cartlib/fsm/fsm_component', 'cartlib/fsm/fsm_component.lua'],
 	['cartlib/behaviour_tree/result', 'cartlib/behaviour_tree/result.lua'],

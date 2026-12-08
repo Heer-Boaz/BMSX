@@ -6,10 +6,10 @@ import { load as parseYaml } from 'js-yaml';
 import { parseCartManifest, type CartManifest } from '../../machine/ts/rompack/manifest';
 import { prepareGLTFDocument, type GLTFDocument } from './gltfloader';
 import { resolveReadPath, type FileAccess } from '../lib/file_access';
+import { PROJECT_EXCLUDED_DIRECTORIES } from '../../toolchain/ts/lua/source_paths';
 
 export const biosResPath = './machine/bios/res';
 export const biosSourcePath = './machine/bios';
-export const testlibLuaPath = './testlib';
 
 const RESOURCE_SCAN_EXCLUDE = new Set(['.rom', '.js', '.ts', '.map', '.tsbuildinfo']);
 
@@ -43,7 +43,7 @@ async function collectResources(directory: string, files: string[], access: File
 	const actualDirectory = resolveReadPath(access, directory);
 	const entries = await readdir(actualDirectory, { withFileTypes: true });
 	for (const entry of entries) {
-		if (entry.name.includes('_ignore') || entry.name.toLowerCase() === '.bmsx') continue;
+		if (PROJECT_EXCLUDED_DIRECTORIES.has(entry.name)) continue;
 		const path = join(directory, entry.name);
 		const directoryEntry = entry.isSymbolicLink()
 			? (await stat(resolveReadPath(access, path))).isDirectory()

@@ -1,5 +1,5 @@
 // Dedicated Lua member and require-path producers through ordinary Workbench input.
-// Run: npm run ide:test -- studio_test tests/ide/completion_context_ux.idetest.js --ttl 120
+// Run: npm test -- ide studio_test tests/ide/completion_context_ux.idetest.js --ttl 120
 // No provider, candidate injection, model writes or native Studio session is involved.
 const press = async (...codes) => {
 	t.controlInput(codes.map(code => ({ type: 'key', code, down: true }))); await t.frames(2);

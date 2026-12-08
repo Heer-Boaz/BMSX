@@ -106,7 +106,7 @@ test('special keys and the inverted-T cursor cluster occupy authored positions r
 });
 
 test('package expansion uses every authored HTML fragment, including the close-button artwork', async () => {
-	let source = await readFile('gamebase.html', 'utf8');
+	let source = await readFile('hosts/browser/gamebase.html', 'utf8');
 	for (const fragment of ['page', 'row', 'key', 'mode', 'close']) {
 		const opening = `<template data-bmsx-keyboard="${fragment}">`;
 		assert.ok(source.includes(opening));
@@ -130,8 +130,8 @@ test('package expansion uses every authored HTML fragment, including the close-b
 test('Player and Studio package the same complete keyboard before any host script runs', async t => {
 	const folder = await mkdtemp(join(tmpdir(), 'bmsx-keyboard-template-'));
 	afterTest(t, () => rm(folder, { recursive: true, force: true }));
-	await mkdir(join(folder, 'rom'));
-	for (const file of ['gamebase.html', 'gamebase.css', 'rom/bmsx.png', 'rom/manifest.json']) {
+	await mkdir(join(folder, 'hosts/browser/res'), { recursive: true });
+	for (const file of ['hosts/browser/gamebase.html', 'hosts/browser/gamebase.css', 'hosts/browser/res/bmsx.png', 'hosts/browser/res/manifest.json']) {
 		await copyFile(file, join(folder, file));
 	}
 	const builder = new URL('../../scripts/products/browser_build.ts', import.meta.url).href;
@@ -139,7 +139,7 @@ test('Player and Studio package the same complete keyboard before any host scrip
 import { buildBrowserPlayerPackage, buildBrowserStudioPackage } from ${JSON.stringify(builder)};
 await buildBrowserPlayerPackage({ debug: false, romName: '', title: 'BMSX', shortName: 'BMSX' });
 await buildBrowserStudioPackage(false);`], { cwd: folder });
-	const expanded = expandBrowserKeyboardTemplate(await readFile('gamebase.html', 'utf8'));
+	const expanded = expandBrowserKeyboardTemplate(await readFile('hosts/browser/gamebase.html', 'utf8'));
 	const markup = expanded.match(/<section id="bmsx-touch-keyboard"[\s\S]*?<\/section>/)![0];
 	const page = await openBrowserTestPage(t);
 	for (const file of ['index.html', 'player.template.html', 'player.input-trace.template.html', 'studio.html', 'studio.template.html']) {
@@ -168,9 +168,9 @@ await buildBrowserStudioPackage(false);`], { cwd: folder });
 });
 
 test('responsive keyboard geometry and trusted native input lifetimes', { concurrency: 3 }, async t => {
-	const template = expandBrowserKeyboardTemplate(await readFile('gamebase.html', 'utf8'));
+	const template = expandBrowserKeyboardTemplate(await readFile('hosts/browser/gamebase.html', 'utf8'));
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
-	const css = await readFile('gamebase.css', 'utf8');
+	const css = await readFile('hosts/browser/gamebase.css', 'utf8');
 	const bundle = await build({
 		stdin: { contents: `export { BrowserOnscreenKeyboard } from './hosts/browser/onscreen_keyboard';
 export { BROWSER_KEYBOARD_PAGES } from './hosts/browser/onscreen_keyboard_layout';

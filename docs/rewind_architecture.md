@@ -188,7 +188,7 @@ host invocation. Current host pacing/delivery metadata comparisons remain
 separate from guest state.
 
 Validation: the full Lua suite passes (1789 tests, one existing skip), all
-31 native CTest targets pass, and `npm run test:runtime-replay` exercises both
+31 native CTest targets pass, and `npm test -- runtime-replay` exercises both
 Nemesis and the independent preloaded BT cart through the same runners.
 Trusted-state replay, disk codec, checkpoint reuse, sparse seeks and history
 branching compare complete CPU state without grant filters, including TS/C++

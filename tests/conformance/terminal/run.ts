@@ -13,8 +13,8 @@ function run(command: string, args: string[]): string {
 	assert.equal(result.status, 0, `${command} ${args.join(' ')} (${result.signal ?? result.status})\n${result.stdout}\n${result.stderr}`);
 	return result.stdout;
 }
-run('npm', ['run', 'build:toolchain:bios', '--', '--debug']);
-run('npm', ['run', 'build:toolchain:cart', '--', 'hot_resume_test', '--debug']);
+run('npm', ['run', 'build:bios', '--', '--debug']);
+run('npm', ['run', 'build:cart', '--', 'hot_resume_test', '--debug']);
 const nativeRunner = nativeConformanceRunner('bmsx_terminal_conformance_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-terminal-parity-'));
 const events = ['200 0 0 0', '2 0 0 1', '20 0 0 0'];

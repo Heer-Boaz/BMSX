@@ -2,17 +2,17 @@
 set -euo pipefail
 
 if [[ $# != 3 ]]; then
-	echo 'Usage: npm run test:suite -- <native-release-build> <native-debug-build> <interpreter-build>' >&2
+	echo 'Usage: npm test -- suite <native-release-build> <native-debug-build> <interpreter-build>' >&2
 	exit 2
 fi
 if ! grep -qx 'BMSX_BUILD_LIBRETRO:BOOL=ON' "$1/CMakeCache.txt" ||
 	! grep -qx 'BMSX_ENABLE_GLES2:BOOL=ON' "$1/CMakeCache.txt"; then
-	echo 'test:suite needs a completed Release core with libretro and GLES2 enabled.' >&2
+	echo 'The suite needs a completed Release core with libretro and GLES2 enabled.' >&2
 	exit 2
 fi
 if ! grep -qx 'BMSX_BUILD_LIBRETRO_HOST:BOOL=ON' "$2/CMakeCache.txt" ||
 	! grep -qx 'BMSX_BUILD_EGL_TESTS:BOOL=ON' "$2/CMakeCache.txt"; then
-	echo 'test:suite needs a completed Debug build with BMSX_BUILD_LIBRETRO_HOST and BMSX_BUILD_EGL_TESTS enabled.' >&2
+	echo 'The suite needs a completed Debug build with BMSX_BUILD_LIBRETRO_HOST and BMSX_BUILD_EGL_TESTS enabled.' >&2
 	exit 2
 fi
 

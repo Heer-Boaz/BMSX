@@ -312,53 +312,6 @@ self-contained `review.html`, `measurements.json` and the simulated captures.
 The active Studio/account session was untouched; no model requests or additional
 test contracts were added for this review.
 
-## Validation and trying it
-
-- `test:lua`: 2,826 passing tests, one existing skip. Focused Markdown, composer,
-  conversation/footer and font tests also cover streamed delimiter/CRLF splits,
-  preserved code whitespace, italic glyph pixels and idle cache identity. Strong
-  emphasis keeps the normal/italic glyph metrics and selection foreground.
-- Automated Chromium coverage: 18 assistant/presentation cases across software,
-  WebGL2 and WebGPU, both font sizes, light/dark themes, narrow logical surfaces, pointer/keyboard
-  Copy, history/queue/Direct/Stop, and the ordinary paused cart. The three
-  presentation cases also exercise model/effort/speed pickers, cancellation and
-  draft growth/scrolling. Captures include wide and narrow tables in both themes;
-  captions and generated presentation strings are not frozen as test contracts.
-  They assert exactly two intentional model requests and
-  one connection, and inspect the actual provider request's model/effort/tier;
-  rendering, resizing and timers send none.
-- Real installed App Server with offline model/issuer fixtures: contract 6/6,
-  session/catalog 32/32, account 16/16, HTTP 16/16, workbench 1/1. Quota reads cover
-  successful login, unavailable remote usage, sparse updates and initial-read
-  ordering. Unconfigured model/effort defaults are compared with the installed
-  catalog and actual offline inference requests. Login/reconnect browser captures
-  include the real account-quota projection without rendering polls. These fixtures
-  use no personal credentials or paid model requests.
-- Native host font/atlas, clipping and GLES2 tests: 3/3. IDE/Node typechecks,
-  architecture-boundary audit, core-parity audit and both browser Studio builds
-  pass. Generated atlas artifacts are shared with C++.
-- The new presentation owners and touched atlas/font producer pass the scoped
-  quality scanner. Broader touched-file scanning retains pre-existing findings;
-  comparison against HEAD found no introduced rules. Repository-wide scripts and
-  tests typechecks still have the same 2 and 96 diagnostics as HEAD, respectively,
-  including the missing optional Playwright type dependency. These are not
-  reported as green typechecks.
-
-The browser tests use the real Studio composition and real HTTP/process owners,
-but an offline model fixture: this is automated UI evidence, not a claim of an
-end-to-end paid model run or exclusively manual Studio authoring. Captures are
-written to `/tmp/bmsx-studio-chat/presentation-<backend>-*.png`.
-
-Rebuild with the ordinary `build:product:browser-studio` (with `-- --debug` for
-the debug product). Restart the existing development server to load the updated
-Node metadata events, then reload the same Studio URL. No extra server, login
-flow or access restrictions are introduced. A metadata-only check against the
-existing authenticated server reproduced the stale-process failure (account events
-without configuration/usage), then verified model, effort, weekly quota and cold
-history settings after restart. No live inference was requested.
-Character coverage beyond the
-existing font maps is intentionally unchanged.
-
 ## Requested UI checklist
 
 | Request | Implementation and check |

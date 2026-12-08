@@ -1,11 +1,6 @@
-import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asClosure } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { profileWarmGuestKernel } from '../helpers/guest_kernel';
-import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';
 
 test('playback prefixes share compact frames and evaluators while transport/seek/completion stay local', () => {
 	const { cpu } = createCartlibProgramHarness(`
@@ -111,82 +106,4 @@ assert(events['late.frame']==nil and events['late.time']==nil and events['late.c
 assert(owner.tags.carry==0 and owner.tags.timecarry==0, 'later wraps retained tag counts')
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 25_000_000);
-});
-
-test('Pietious HUD replays retained programs and parameters without a heap reservation', t => {
-	const { cpu } = createCartlibProgramHarness(`
-local ui_module<const> = require('ui')
-local component<const> = require('cartlib/timeline/timeline_component')
-local timeline<const> = require('cartlib/timeline/timeline')
-require('cartlib/clock').configure_tick_intervals(1,1)
-ui_module.define_ui_fsm()
-local owner<const> = setmetatable({player={status={health=48,weapon_level=48}},
- visual={set_draw_function=function() end}},ui_module.ui)
-function owner:get_component(_) return self.visual end
-owner.timelines=component.new(owner,{clock_mode='manual'})
-local health<const> = owner.timelines:define('ui.tl.health',ui_definition.timelines['ui.tl.health'].def)
-local weapon<const> = owner.timelines:define('ui.tl.weapon',ui_definition.timelines['ui.tl.weapon'].def)
-owner:ctor()
-local health_program<const>, weapon_program<const> = health.program,weapon.program
-assert(health_program.frame_builder==nil and weapon_program.frame_builder==nil
- and health_program.frames.__timelinerange and health_program.length==97)
-local event<const> = {value=48}
-function animate_hud(count)
- for i=1,count do
-  event.value=i%2==0 and 48 or 24
-  owner:animate_health_change(nil,event)
-  owner.timelines:tick_gameplay(10000)
-  assert(owner.hud_health_level==event.value and not health.playing)
- end
- assert(health.program==health_program and weapon.program==weapon_program
-  and health.evaluate_play==health_program.evaluate_play)
-end
--- The previous dynamic-frame path remains valid for genuinely dynamic frame
--- contents. Exercise that real implementation as a construction-cost control.
-local legacy_owner<const> = {hud_health_level=48}
-local legacy<const> = component.new(legacy_owner,{clock_mode='manual'})
-legacy:define('meter',{
- phase='presentation',frames=function(params) return timeline.range(params.frame_count) end,
- apply=health_program.apply_function,
-})
-function animate_dynamic(count)
- for i=1,count do
-  local target<const> = i%2==0 and 48 or 24
-  local current<const> = legacy_owner.hud_health_level
-  legacy:play('meter',{snap_to_start=false,params={from=current,
-   direction=target>current and 1 or -1,frame_count=math.abs(target-current)*2+1}})
-  legacy:tick_gameplay(10000)
-  assert(legacy_owner.hud_health_level==target)
- end
-end
--- Restarting a partly played meter uses its displayed value, while the other
--- meter retains its own parameters and immutable evaluator.
-event.value=24; owner:animate_health_change(nil,event)
-owner.timelines:tick_gameplay(60)
-local partial<const> = owner.hud_health_level
-assert(partial<48 and partial>24)
-event.value=40; owner:animate_weapon_change(nil,event)
-event.value=48; owner:animate_health_change(nil,event)
-assert(owner.health_playback.params.from==partial and owner.weapon_playback.params.from==48)
-owner.timelines:tick_gameplay(10000)
-assert(owner.hud_health_level==48 and owner.hud_weapon_level==40)
-`, { modules: [
-		{ path: 'ui', source: readFileSync('carts/pietious/ui.lua', 'utf8') },
-		{ path: 'constants', source: readFileSync('carts/pietious/constants.lua', 'utf8') },
-		{ path: 'cartlib/gx/image', source: 'local image={blit=function() end}; return {resolve=function() return image end}' },
-		{ path: 'cartlib/component/custom_visual_component', source: 'return {}' },
-		// Capture the authored timelines; rendering and FSM event delivery do
-		// not participate in this playback/allocation measurement.
-		{ path: 'cartlib/fsm/library', source: 'return {register=function(_,definition) ui_definition=definition end}' },
-	] });
-	cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, 20 * 0x10000);
-	runGuestToHalt(cpu, 25_000_000);
-	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
-	const shared = profileWarmGuestKernel(cpu, closure('animate_hud'), 64, 30_000_000);
-	const dynamic = profileWarmGuestKernel(cpu, closure('animate_dynamic'), 64, 30_000_000);
-	assert.equal(shared.reservations, 0, 'retained bytes alone must not hide construction/collection churn');
-	assert.equal(shared.requestedBytes, 0);
-	assert.ok(dynamic.reservations > 0, 'the real frame-builder control must allocate its new programs');
-	assert.ok(shared.cycles < dynamic.cycles, 'sharing a program must remove actual construction work');
-	t.diagnostic(`64 HUD animations: shared ${shared.reservations} reservations / ${shared.requestedBytes} requested bytes / ${shared.cycles} cycles; dynamic frame-builder ${dynamic.reservations} reservations / ${dynamic.requestedBytes} requested bytes / ${dynamic.reservedBytes} physical bytes / ${dynamic.cycles} cycles`);
 });

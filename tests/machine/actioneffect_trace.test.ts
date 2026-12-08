@@ -44,12 +44,12 @@ const CART_MODULE_FILES = [
 	['cartlib/component/base_component', 'cartlib/component/base_component.lua'],
 	['cartlib/clock', 'cartlib/clock.lua'],
 	['cartlib/actioneffects/actioneffect_component', 'cartlib/actioneffects/actioneffect_component.lua'],
-	['testlib/actioneffects/recorder', 'testlib/actioneffects/recorder.lua'],
+	['cartlib/testing/actioneffects/recorder', 'cartlib/testing/actioneffects/recorder.lua'],
 ] as const;
 
 const TRACE_ENTRY_SOURCE = `
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
-local actioneffect_recorder<const> = require('testlib/actioneffects/recorder')
+local actioneffect_recorder<const> = require('cartlib/testing/actioneffects/recorder')
 
 local owner<const> = {
 	id = 'trace_owner.1',

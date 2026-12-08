@@ -285,7 +285,7 @@ const TRANSITION_CALL_GRANT = DETACHED_TRANSITION_CYCLES + RECORDER_TRANSITION_C
 const TRANSITION_RECORDER_ENTRY_SOURCE = `
 local fsm_library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
-local transition_recorder<const> = require('testlib/fsm/transition_recorder')
+local transition_recorder<const> = require('cartlib/testing/fsm/transition_recorder')
 
 local target<const> = {
 	id = 'trace_target',

@@ -11,12 +11,6 @@ const cases = new Map([
 		input: ['--input-timeline', 'tests/carts/renderhwtest/quick_menu_demo.json'],
 		analyzer: 'tests/carts/renderhwtest/analyze_quick_menu.mjs',
 	}],
-	['pietious-scanout-headless', {
-		diagnostic: true,
-		cart: 'pietious',
-		input: ['--test', 'tests/carts/pietious/pietious_scanout_assert.lua'],
-		analyzer: 'tests/carts/pietious/analyze_scanout.mjs',
-	}],
 	['bare-metal-frame-scan', {
 		diagnostic: true,
 		cart: 'bare_metal_cart',
@@ -48,9 +42,9 @@ function run(command, args) {
 }
 
 if (phase !== 'run') {
-	await run('npm', ['run', 'build:product:node-headless-tooling', '--', '--debug']);
+	await run('npm', ['run', 'build:product', '--', '--target', 'node-headless-tooling', '--debug']);
 	for (const { cart } of selected.values()) {
-		await run('npm', ['run', 'build:toolchain:cart', '--', cart, '--debug']);
+		await run('npm', ['run', 'build:cart', '--', cart, '--debug']);
 	}
 }
 if (phase !== 'prepare') {

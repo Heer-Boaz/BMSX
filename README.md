@@ -50,7 +50,7 @@ are supplied by `sudo apt-get install librsvg2-bin fonts-liberation fonts-dejavu
 From the repository root, build and publish locally with one command:
 
 ```sh
-npm run manual:build
+npm run manual -- build
 ```
 
 The PDFs are committed under `docs/pdf/` for direct viewing on GitHub:
@@ -65,7 +65,7 @@ download menu. This directory stays outside Git and can be served or copied as
 a whole. Native MathML and system fonts avoid font/formula CDNs. No GitHub build
 or deployment is involved.
 
-For local browsing, `npm run manual:preview` serves the HTML with live reload.
+For local browsing, `npm run manual -- preview` serves the HTML with live reload.
 The [authoring guide](docs/manual/README.md) describes source conventions.
 
 ## Project Layout
@@ -95,7 +95,7 @@ The [authoring guide](docs/manual/README.md) describes source conventions.
 - shared cart Lua lives in `cartlib`
 - current carts live in `carts/<cart-folder>`
 - current cart resources live in `carts/<cart-folder>/res`
-- `build:toolchain:cart` takes the cart folder name, not the ROM manifest name
+- `build:cart` takes the cart folder name, not the ROM manifest name
 - headless/CLI use debug artifacts
 - libretro/custom-host runs require non-debug BIOS and non-debug cart ROMs
 
@@ -147,13 +147,13 @@ and [PCRTC](docs/book1/pcrtc.md) references, not a second table in this README.
 Build BIOS debug artifacts:
 
 ```bash
-npm run build:toolchain:bios -- --debug --force
+npm run build:bios -- --debug --force
 ```
 
 Build a cart debug ROM:
 
 ```bash
-npm run build:toolchain:cart -- pietious --debug --force
+npm run build:cart -- pietious --debug --force
 ```
 
 ROM builds share immutable, content-addressed output bytes in `.bmsx/builds`.
@@ -169,8 +169,8 @@ Existing stores can first admit their existing exports/publication receipts and
 inspect deduplication or collection without changing artifact contents:
 
 ```bash
-npm run build:store -- deduplicate --publication-root .bmsx/hosting --export-root dist
-npm run build:store -- collect --publication-root .bmsx/hosting --export-root dist
+npx tsx scripts/rompacker/store.ts -- deduplicate --publication-root .bmsx/hosting --export-root dist
+npx tsx scripts/rompacker/store.ts -- collect --publication-root .bmsx/hosting --export-root dist
 ```
 
 Add `--apply` to perform the selected operation. Offline collection requires the
@@ -181,38 +181,32 @@ publication/export directories, authored files or source recovery records.
 Build the browser player:
 
 ```bash
-npm run build:product:browser-player -- --debug --force
+npm run build:product -- --target browser-player --debug --force
 ```
 
 Build browser Studio:
 
 ```bash
-npm run build:product:browser-studio -- --debug --force
+npm run build:product -- --target browser-studio --debug --force
 ```
 
 Build the headless player or the separate validation tooling:
 
 ```bash
-npm run build:product:node-headless-player -- --debug --force
-npm run build:product:node-headless-tooling -- --debug --force
-```
-
-Force-build headless + BIOS + cart and run:
-
-```bash
-npm run headless:forcebuildallrun -- pietious
+npm run build:product -- --target node-headless-player --debug --force
+npm run build:product -- --target node-headless-tooling --debug --force
 ```
 
 Run an already-built cart in headless mode:
 
 ```bash
-npm run headless:game -- pietious
+npm run headless -- pietious
 ```
 
 Run render parity through the TypeScript and C++ headless runtimes:
 
 ```bash
-npm run test:render-parity
+npm test -- render-parity
 ```
 
 Use the affected test file for the local edit/test loop. Add the Node
@@ -229,12 +223,13 @@ Prepare these before a focused run on a fresh worktree, or when their build
 inputs change:
 
 ```bash
-npm run build:toolchain:bios -- --debug
-npm run build:toolchain:cart -- studio_test --debug
+npm run build:bios -- --debug
+npm run build:cart -- studio_test --debug
 ```
 
-Use `test:machine`, `test:toolchain`, `test:hosts`, or `test:studio` for a
-whole area. `test:lua` covers all four; `test:rompacker`, native CTest, and the
+`npm test` without arguments lists the named suites; a suite builds the inputs
+it needs. Use `npm test -- machine`, `toolchain`, `hosts`, or `studio` for a
+whole area. `lua` covers all four; `rompacker`, native CTest, and the
 conformance runners are separate. Area runs compile the TypeScript test files
 with shared Node ESM chunks, and print one report per worker lane. The Studio
 shards share a process within each lane; the other areas keep file isolation.
@@ -250,7 +245,7 @@ npm run test:exec -- ctest --test-dir build-cpp-tests-debug -R '^bmsx_geometry_s
 ```
 
 The runtime replay test can also consume runners from a completed native
-Release build: `npm run test:runtime-replay -- --native-build-dir build-cpp-tests`.
+Release build: `npm test -- runtime-replay --native-build-dir build-cpp-tests`.
 Build the replay targets first (the command without that flag does this) and
 rebuild them after native source changes. Replay uses a dedicated
 audio/video/input cartridge. It compares small observations after real restore,
@@ -269,7 +264,7 @@ Run the Node areas, ROM packer, Debug CTest, headless conformance and the two
 headless host presentation scenarios together in one memory budget with:
 
 ```bash
-npm run test:headless -- build-cpp-tests build-cpp-tests-debug build-cpp-tests-interpreter
+npm test -- headless build-cpp-tests build-cpp-tests-debug build-cpp-tests-interpreter
 ```
 
 Use three completed builds with `BMSX_BUILD_TESTS=ON`: Release with native
@@ -289,7 +284,7 @@ hardware checks still have separate entrypoints.
 For routine integration on Linux/WSL, run the automated suite with:
 
 ```bash
-npm run test:suite -- build-cpp-tests build-cpp-tests-debug build-cpp-tests-interpreter
+npm test -- suite build-cpp-tests build-cpp-tests-debug build-cpp-tests-interpreter
 ```
 
 Enable `BMSX_BUILD_LIBRETRO_HOST=ON` and `BMSX_BUILD_EGL_TESTS=ON` in the Debug
@@ -302,26 +297,20 @@ groups, the platform tests (including Studio, Chromium and SNES Mini tooling),
 the headless authoring and Hot Resume workflows, and native renderer parity.
 The standalone renderer parity entrypoint still prepares its own products.
 This is not a physical SNES Mini, a Windows Job Object, an
-external desktop clipboard (`test:studio-clipboard:os`), or a run of the manually
-selected cart and IDE scenarios. The long bare-metal demo and Pietious
-gameplay scanout are explicit diagnostics (`test:bare-metal-frame-scan` and
-`test:pietious-scanout-headless`). The default renderer parity check keeps
+external desktop clipboard (`tests/platform/studio_external_clipboard.test.ts`), or a run of the manually
+selected cart and IDE scenarios. The long bare-metal demo is an explicit
+diagnostic (`npm test -- presentation bare-metal-frame-scan`). The default renderer parity check keeps
 only the BIOS monitor smoke and consecutive GX/depth-mesh frames.
 
-`npm run test:platform` runs just the platform tests and refreshes their shared
-packaged inputs once. Use `npm test -- <test files>` while editing and the suite
+`npm test -- platform` runs just the platform tests and refreshes their shared
+packaged inputs once; followed by test files, it refreshes those inputs and
+runs only these files. Use `npm test -- <test files>` while editing and the suite
 for integration.
 
-Use `npm run test:browser-platform` for the browser-host fixtures, including
+Use `npm test -- browser-platform` for the browser-host fixtures, including
 real Chromium input, media and rendering. Install the matching browser with
 `npx playwright install chromium` if needed. This does not run Studio's
 end-to-end workflows or the desktop clipboard tests.
-
-Studio tests that depend on the live content of a playable cart are temporarily
-skipped by default. The generic Studio fixtures and the separate cart/hardware
-smokes stay enabled. To reproduce a parked suite deliberately, run
-`BMSX_TEST_PLAYABLE_STUDIO_CARTS=1 npm run test:studio-workflows` or
-`BMSX_TEST_PLAYABLE_STUDIO_CARTS=1 npm run test:ide-yaml`.
 
 All test scripts use `scripts/test.sh`: a shared cgroup v2 `memory.max` cap of
 **at most 8 GiB** for the test process and its ordinary subprocesses. Existing
@@ -369,20 +358,20 @@ process-scope tests) can run outside it; this is a guardrail, not a sandbox.
 Run an explicit scenario test:
 
 ```bash
-npm run headless:test -- pietious tests/carts/pietious/pietious_room_reload_assert.lua
+npm test -- cart pietious tests/carts/pietious/pietious_room_reload_assert.lua
 ```
 
 Important:
 
-- `headless:forcebuildallrun` and `headless:game` take the cart folder name
-- `test:render-parity` incrementally builds the render test carts and compares exact pixels from TS headless software, C++ libretro software and offscreen GLES2
+- `npm run headless` takes the cart folder name
+- `npm test -- render-parity` incrementally builds the render test carts and compares exact pixels from TS headless software, C++ libretro software and offscreen GLES2
 - headless runs `dist/host_headless.debug.js` with `dist/system/bmsx-bios.debug.rom`; it does not dynamically load `dist/libbmsx.debug.js`
-- `headless:tooling` runs the separate `dist/host_headless_tooling.debug.js` validation product
-- scenario tests are always explicit; `headless:game` does not auto-load assert modules
+- `npm run headless -- --tooling` runs the separate `dist/host_headless_tooling.debug.js` validation product
+- scenario tests are always explicit; the player does not auto-load assert modules
 - the ordinary player never scans `tests/` or auto-loads `<cart>_demo.json`
 - headless tooling timelines run unpaced, so the full scenario completes as fast as the emulator can simulate it
 - use `--capture-dir <dir>` with a headless timeline, guest test or IDE test to keep its images separate from the source directory; otherwise captures go in the source's sibling `screenshots/` directory
-- `headless:test` and `headless:forcebuildalltest` are the explicit scenario-test paths
+- `npm test -- cart <rom> <test-file>` is the explicit scenario-test path
 - Lua scenario tests run through the shared
   `ide/workbench/contrib/scenario_lab/execution_service.ts` owner; the headless
   host only adapts that owner to its frame and capture lifecycle. The packaged
@@ -397,32 +386,34 @@ Libretro requires non-debug BIOS and non-debug cart ROMs. Do not run it against 
 Build the non-debug BIOS and cart ROM:
 
 ```bash
-npm run build:toolchain:bios -- --force
-npm run build:toolchain:cart -- pietious --force
+npm run build:bios -- --force
+npm run build:cart -- pietious --force
 ```
 
 Build the libretro core:
 
 ```bash
-npm run build:product:libretro-wsl
+npm run build:product -- --target libretro-wsl
 ```
 
 Build the custom WSL libretro host:
 
 ```bash
-npm run build:libretro-host-wsl:debug
+make libretro-host-wsl-debug
 ```
 
 Run the custom libretro host:
 
 ```bash
-npm run run:libretro-host:wsl:headless -- ./dist/pietious.rom
+SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build-libretro-host-wsl/bmsx_libretro_host \
+	--core ./dist/libretro_bmsx.so --system-dir ./dist/system --video sdl --backend software \
+	--no-audio --auto-timeline ./dist/pietious.rom
 ```
 
 Important:
 
-- `run:libretro-host:wsl:headless` now runs silently by default with `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy`
-- the headless libretro-host path also passes `--no-audio`, so bare-metal smoke runs do not depend on an SDL or ALSA audio sink
+- `SDL_VIDEODRIVER=dummy` and `SDL_AUDIODRIVER=dummy` keep this run silent
+- `--no-audio` keeps bare-metal smoke runs independent of an SDL or ALSA audio sink
 - the silent SDL path uses the software backend on purpose
 - the libretro core loads `dist/system/bmsx-bios.rom`, not `dist/system/bmsx-bios.debug.rom`
 - the ROM argument must be the non-debug cart ROM, for example `./dist/pietious.rom`
@@ -462,6 +453,8 @@ Options:
 - `--manifest` print the cart manifest (and project root path) as JSON
 - `--blua32-asm` print the physical BLua32 disassembly and exit; source-line
   comments are included when the ROM is not stripped
+- `--blua32-symbols` print the BLua32 symbol tables (function and module
+  function counts, system and cart global names) and exit
 - `--asset-symbols` print the generated `bmsx/assets` ROM address symbols
 - `--cycle-cost` print a BLua32 cycle-cost analysis
 - `--ui` / `--ui-native` open the interactive native inspector UI
@@ -473,7 +466,7 @@ at a glance.
 
 ## Notes
 
-- `build:toolchain:cart` means “build a BLua cartridge ROM”
+- `build:cart` means “build a BLua cartridge ROM”
 - cart folder resolution is `carts/<name>`
 - old TypeScript full-game projects were removed instead of being kept as compatibility fallbacks
 - the last complete branch that still contains the old TypeScript full-game runtime lives at `archive/ts-full-engine`

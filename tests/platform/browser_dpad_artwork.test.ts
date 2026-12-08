@@ -20,9 +20,9 @@ test('transparent digital D-pad stays passive and preserves every raw direction 
 	const tsxLoader = createRequire(join(repository, 'package.json')).resolve('tsx');
 	const fixture = await mkdtemp(join(tmpdir(), 'bmsx-dpad-artwork-'));
 	afterTest(t, () => rm(fixture, { recursive: true, force: true }));
-	await mkdir(join(fixture, 'rom'));
+	await mkdir(join(fixture, 'hosts/browser/res'), { recursive: true });
 	// Packaging must not need any of the retired opaque D-pad PNGs.
-	for (const path of ['gamebase.html', 'gamebase.css', 'rom/bmsx.png', 'rom/manifest.json']) {
+	for (const path of ['hosts/browser/gamebase.html', 'hosts/browser/gamebase.css', 'hosts/browser/res/bmsx.png', 'hosts/browser/res/manifest.json']) {
 		await copyFile(join(repository, path), join(fixture, path));
 	}
 	const buildModule = pathToFileURL(join(repository, 'scripts/products/browser_build.ts')).href;
@@ -44,7 +44,7 @@ export { createInputControllerSnapshot } from './machine/ts/machine/devices/inpu
 	const errors: string[] = [];
 	page.on('pageerror', error => errors.push(error.message));
 	const controls = html.slice(html.indexOf('<div id="controller-viewport"'), html.indexOf('<div id="gameContainer">'));
-	const artworkPage = `<!doctype html><style>${await readFile('gamebase.css', 'utf8')} body { background: rgb(31, 127, 211); }</style>${controls}`;
+	const artworkPage = `<!doctype html><style>${await readFile('hosts/browser/gamebase.css', 'utf8')} body { background: rgb(31, 127, 211); }</style>${controls}`;
 	await page.setContent(artworkPage);
 	await page.addScriptTag({ content: bundle.outputFiles[0].text });
 	const initializeArtwork = () => {

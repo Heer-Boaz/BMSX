@@ -762,16 +762,14 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 	endif()
 	if(BMSX_SNESMINI_TARGET)
 		add_executable(bmsx_snesmini_input
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy.c
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_merge.c
-			${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
+			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_proxy.c
+			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
 		)
-		target_include_directories(bmsx_snesmini_input PRIVATE ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
 	endif()
 
 	add_executable(bmsx_libretro_host
 		${BMSX_LIBRETRO_HOST_DIR}/main.c
-		${BMSX_LIBRETRO_HOST_DIR}/clover.c
+		${BMSX_LIBRETRO_HOST_DIR}/snesmini/clover.c
 		${BMSX_LIBRETRO_HOST_DIR}/audio_output.c
 		${BMSX_LIBRETRO_HOST_DIR}/audio_queue.c
 		${BMSX_LIBRETRO_HOST_DIR}/core_options.c
@@ -795,6 +793,7 @@ if(BMSX_BUILD_LIBRETRO_HOST)
 
 	target_link_libraries(bmsx_libretro_host PRIVATE dl rt pthread m ZLIB::ZLIB)
 	target_include_directories(bmsx_libretro_host PRIVATE
+		${BMSX_LIBRETRO_HOST_DIR}
 		${BMSX_LIBRETRO_DIR}
 		${CMAKE_CURRENT_SOURCE_DIR}/../../third_party/cjson
 	)
@@ -825,16 +824,15 @@ if(BMSX_BUILD_TESTS)
 	if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
 		add_executable(bmsx_snesmini_input_merge_tests
 			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/snesmini_input_merge_test.c
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_merge.c
+			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
 		)
-		target_include_directories(bmsx_snesmini_input_merge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini)
+		target_include_directories(bmsx_snesmini_input_merge_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy)
 		add_test(NAME bmsx_snesmini_input_merge_tests COMMAND bmsx_snesmini_input_merge_tests)
 		add_executable(bmsx_snesmini_input_proxy_tests
 			${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/snesmini_input_proxy_test.c
-			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_merge.c
-			${BMSX_LIBRETRO_HOST_DIR}/keyboard_input.c
+			${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy/input_merge.c
 		)
-		target_include_directories(bmsx_snesmini_input_proxy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini ${BMSX_LIBRETRO_HOST_DIR} ${BMSX_LIBRETRO_DIR})
+		target_include_directories(bmsx_snesmini_input_proxy_tests PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/../../scripts/snesmini/input_proxy)
 		add_test(NAME bmsx_snesmini_input_proxy_tests COMMAND bmsx_snesmini_input_proxy_tests)
 		set_tests_properties(bmsx_snesmini_input_proxy_tests PROPERTIES TIMEOUT 10)
 	endif()

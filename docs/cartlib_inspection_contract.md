@@ -73,13 +73,3 @@ index plus their inline call chain. Binding happens once per image replacement.
 If symbols, function or a live physical operand are absent, observation is
 explicitly unavailable. Do not add guest instructions, force a lower
 optimization level, infer a value from source or consult a similarly named local.
-
-## Evidence
-
-`tests/studio/event_history.test.ts` executes real cartlib dispatch at O0/O3,
-including a parameter-renamed source variant and a complete CPU-state/cycle/heap
-comparison with observation disabled. `function_probe.test.ts` covers native
-and inlined entry locations; TS and C++ symbol tests retain formal identities.
-Actor/behavior inspection tests cover retained identity, membership, suspended
-lifetime and stored values; they are not proof of every arbitrary cart layout.
-Debug/release execution-equivalence tests remain required for metadata changes.

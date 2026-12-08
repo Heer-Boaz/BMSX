@@ -52,30 +52,3 @@ main/background-rollen blijven zichtbaar. FSM-kaarten houden naam/structurele
 rol en een compacte aanwijzing voor onopgeloste bron. Bewijssoort, bronbestand,
 exacte range, guards en onbekende bijdragen blijven in Details. Geen no-path-
 waarschuwing voor callbacks die eenvoudig geen transitie retourneren.
-
-## Bewijs
-
-Volledige lange/multiline waarden, scroll/hits/focus op tiny-resolutie met Problems,
-Source/Back en annuleren zonder sourceversie/dirty/Undo of machineclockwijziging.
-Onafhankelijke authored fixtures; daadwerkelijke software/WebGL2/WebGPU-flow.
-Zonder deze gate is de B01-gebruikersflow niet afgerond.
-
-De onafhankelijke bronfixture bevat een echte taskreferentie en een inline
-callback van 70 regels. De browserproef opent Problems, leest voorbij de
-viewport, controleert retained rows/graph/pan/selectie, houdt Source ingedrukt,
-gaat via gewone navigatie terug en verwijdert alleen zijn eigen bronwijziging
-met één Undo. FSM-fixtures houden guards, identieke returnbewijzen, unknown
-callbacks en impliciete entry zonder verzonnen bronveld inspecteerbaar.
-De controls meten niet opnieuw bij 100 ongewijzigde updates; paint bezoekt alleen
-zichtbare rows/regels. Dit is gerichte layout-/renderbewijsvoering, geen
-volledige host-/GC- of fysieke SNES Mini-performancemeting.
-
-Validatie: 1.405 Lua-tests geslaagd, één bestaande skip (1.406 totaal);
-IDE-typecheck en browser-Studio-build groen. Tests-typecheck behoudt dezelfde
-51 bestaande diagnostics. De echte Pietious-navigation en volledige Studio-
-workflow slagen op software, WebGL2 en WebGPU, inclusief de bestaande
-Save/Hot Resume/Reboot-keten. Extra WebGPU-captures van het compacte FSM en de
-inspector bovenaan en diep in de callback zijn visueel bekeken; Problems blijft
-zichtbaar en de volledige callback blijft bereikbaar. De rendererproeven zijn
-correctheidsproeven, geen fysieke GPU-performanceclaims. Strict architecture-
-audit: 0 issues; core-parity, indentation en diff-check groen.

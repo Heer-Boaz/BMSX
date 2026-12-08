@@ -5,7 +5,7 @@ export const BT_COMPILATION_PROBE_SOURCE = `
 local library<const> = require('cartlib/behaviour_tree/library')
 local component<const> = require('cartlib/behaviour_tree/bt_component')
 ${WORLD_ACTOR_FIXTURE}
-local recorder<const> = require('testlib/behaviour_tree/compile_recorder')
+local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder')
 local result<const> = require('cartlib/behaviour_tree/result')
 
 local task<const> = {

@@ -14,7 +14,7 @@ const ui = createCliUi({ bannerTitle: 'BMSX SNES MINI', labelWidth: 14 });
 async function main(): Promise<void> {
 	const { values } = parseArgs({ options: {
 		'hakchi-dir': { type: 'string' }, ssh: { type: 'string' },
-		profile: { type: 'string', default: 'deploy/snesmini.json' },
+		profile: { type: 'string', default: 'scripts/snesmini/deploy_profile.json' },
 		'store-dir': { type: 'string', default: '.bmsx/builds' },
 		'core-dir': { type: 'string', default: 'dist/snesmini/core/current' },
 		'host-dir': { type: 'string', default: 'dist/snesmini/host/current' },
@@ -22,7 +22,7 @@ async function main(): Promise<void> {
 		'collection-only': { type: 'boolean', default: false }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: npm run deploy:snesmini -- --ssh root@<mini-address> [--build] [--hakchi-dir <directory>]\n'
+		ui.writeOut('Usage: npx tsx scripts/snesmini/deploy.ts -- --ssh root@<mini-address> [--build] [--hakchi-dir <directory>]\n'
 			+ '  --build             Build Release carts, core and host with the existing build owners first.\n'
 			+ '  --hakchi-dir <dir>  Also update this PC Hakchi collection; close Hakchi only for this option.\n'
 			+ '  --collection-only  With --hakchi-dir, update only the PC collection, not the mini.\n'
@@ -39,11 +39,11 @@ async function main(): Promise<void> {
 	}
 	const profile: MiniProfile = JSON.parse(await readFile(resolve(values.profile), 'utf8'));
 	if (values.build) {
-		for (const args of [['run', 'build:platform:libretro-snesmini'], ['run', 'build:libretro-host-snesmini'],
-			...profile.games.map(game => ['run', 'build:toolchain:cart', '--', game.target])]) {
-			const result = spawnSync('npm', args, { stdio: 'inherit' });
+		for (const [command, ...args] of [['make', 'libretro-snesmini'], ['make', 'libretro-host-snesmini'],
+			...profile.games.map(game => ['npm', 'run', 'build:cart', '--', game.target])]) {
+			const result = spawnSync(command, args, { stdio: 'inherit' });
 			if (result.error !== undefined) throw result.error;
-			if (result.status !== 0) throw new Error(`Build failed: npm ${args.join(' ')}`);
+			if (result.status !== 0) throw new Error(`Build failed: ${command} ${args.join(' ')}`);
 		}
 	}
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-mini-'));

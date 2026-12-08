@@ -1,5 +1,5 @@
 // Headless IDE test: hot-resume tracked-heap behaviour.
-// Run: npm run ide:test -- <gameromname> tests/ide/hot_resume_heap.idetest.js
+// Run: npm test -- ide <gameromname> tests/ide/hot_resume_heap.idetest.js
 //
 function fmt(s) {
 	return `tracked=${s.tracked} code=${s.codeBytes} functions=${s.functions} consts=${s.constants} modules=${s.moduleFunctions} globals=${s.globals}`;

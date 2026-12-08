@@ -3,7 +3,7 @@
 Run from the repository root:
 
 ```sh
-npm run test:keyboard-parity
+npm test -- keyboard-parity
 ```
 
 The command configures/builds the native runner locally, runs the **same vectors**

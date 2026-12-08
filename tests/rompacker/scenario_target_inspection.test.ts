@@ -155,7 +155,7 @@ return { kind = 'unit',
 	assert.equal(service.canInspect(result), false); assert.throws(() => service.inspect(result), /no longer/);
 	assert.equal(result.source, source, 'historical accepted evidence remains independent of target disposal');
 	service.cancel(next); await service.wait(next);
-	const closedSource = `local execution<const> = require('testlib/execution')
+	const closedSource = `local execution<const> = require('cartlib/testing/execution')
 return { kind = 'unit', teardown = function() execution.cancel('body') end,
  tests = { closed = function() error('closed by cleanup') end } }`;
 	document.pushEditOperations([{ offset: 0, deleteLength: document.buffer.length, text: closedSource }]);

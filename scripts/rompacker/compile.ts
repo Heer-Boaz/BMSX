@@ -155,7 +155,7 @@ export async function compileCart(prepared: PreparedUnit, outputDirectory: strin
 	if (biosImports !== undefined) {
 		progress({ type: 'phase', message: 'Lint cart + shared Lua' });
 			await lintCartSources({ sources: cartSourceFiles.map(file => inputs.files.get(resolve(file))!), profile: 'cart' });
-			await lintCartSources({ sources: [...librarySourceFiles, ...testLibraryFiles].map(file => inputs.files.get(resolve(file))!), profile: 'bios' });
+			await lintCartSources({ sources: librarySourceFiles.map(file => inputs.files.get(resolve(file))!), profile: 'bios' });
 	}
 
 	progress({ type: 'phase', message: 'Write cartridge ROM' });

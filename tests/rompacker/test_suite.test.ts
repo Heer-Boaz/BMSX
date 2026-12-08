@@ -11,7 +11,7 @@ import { buildTestCartridge, UNIT_TEST_ENTRY_MODULE_PATH } from '../../toolchain
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH } from '../helpers/scenario_media';
 
 const path = SCENARIO_FIXTURE_TEST_SOURCE_PATH;
-const source = `local fixture<const> = require('testlib/fixture')
+const source = `local fixture<const> = require('cartlib/testing/fixture')
 return {
 	kind = 'unit',
 	setup = function(t, fixture) fixture.value = 17 end,

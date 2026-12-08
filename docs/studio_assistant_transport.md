@@ -2,7 +2,7 @@
 
 The browser and Node transport are composed with the
 [workspace conversation and account controls](studio_assistant_contribution.md)
-in the existing development server. Ordinary `serve:dist`, direct
+in the existing development server. Ordinary `npm run serve`, direct
 `node scripts/serve-dist.mjs` and the LAN/WSL launcher expose the same endpoints.
 There is no separate assistant command or flag. The entry loads its existing
 TypeScript dependency itself; no extra Node loader argument is required.
@@ -84,53 +84,3 @@ This follows [Node's pipe backpressure](https://github.com/nodejs/node/blob/main
 not a larger arbitrary message-size budget or a secondary event queue.
 Source proposals remain governed by the [source-tool context](studio_source_tools.md)
 and ordinary workspace review, not by transport IDs.
-
-## Evidence and limits
-
-- `npm run test:assistant-http`: **16 passing tests**, covering the actual CLI
-  with an offline Responses fixture, real listeners and a real Chromium client.
-  They cover origin/lease admission, tool exchange, interruption, disconnect and
-  explicit replacement, duplicate replies, lost headers/body, expired capability,
-  large framed messages, stream backpressure and process/profile shutdown. Chromium shares one
-  admission with ordinary file IO and saves after assistant disconnect.
-  Structured review observations and the unchanged Unicode/multiline prompt are
-  verified in the actual Responses request produced by the installed process.
-- The actual plain-Node production entry is separately spawned without an
-  assistant/loader flag, from a disposable workspace. Local and advertised LAN
-  addresses connect the real CLI using an empty private profile, save source
-  alongside the live stream, enforce a single lease and join shutdown. Merely
-  serving a page or requesting platform admission starts no process. Unauthorized
-  requests cannot touch the profile; an intentionally wrong executable is rejected.
-- Mobile-viewport Chromium uses the real browser file/assistant clients through
-  that production LAN listener, sharing one admission and saving after disconnect.
-  This is transport coverage, not a full phone Studio boot. No secure-origin
-  override is used; plain LAN HTTP remains an insecure browser context.
-- Three framing/admission unit cases cover fragmented Unicode, malformed EOF
-  and cancellation during delayed platform admission. Existing process tests
-  (**19**), independent contract tests (**5**), source-workbench exchange (**1**)
-  and workspace HTTP tests remain green.
-- Full Lua suite: **2322 passed, 1 skipped**. IDE/browser/Node typechecks and both
-  Studio product builds pass; strict architecture audit reports **0 issues**.
-  The full tests-project typecheck still has its **96 baseline diagnostics**,
-  with none in the new transport owners/fixtures; it is not reported as green.
-- Actual WebGL2 Studio source-save acknowledgement/local-only/reconnect,
-  cold-page session restoration and Lua/YAML edit-review/Undo/disconnect flows
-  pass. The YAML local-only and pending/stale review screenshots were inspected.
-  This is automated browser evidence, not UI-only authoring. Changed-file
-  indentation and `git diff --check` pass.
-
-The counts above record the transport slice; current lifecycle coverage is in
-[conversation lifecycle](studio_assistant_conversations.md).
-
-These transport tests alone are **not** a chat-pane, real account authorization,
-paid-inference or OS-sandbox demonstration. The separate
-[contribution tests](studio_assistant_contribution.md) cover the visible pane
-and the device-code protocol with offline fixtures. No credentials were
-copied and no remote model requests were made. The pinned process capability
-limits and same-user threat model remain in the [process contract](studio_codex_process_contract.md).
-
-Before implementation, the pinned Codex [App Server client](https://github.com/openai/codex/blob/b4b055cfc8fccc0040d13aa4304cf9ba61c2e27e/codex-rs/app-server-client/src/lib.rs)
-was studied for independent response/event processing and shutdown, and VS Code's
-[IPC process owner](https://github.com/microsoft/vscode/blob/1.104.0/src/vs/base/parts/ipc/node/ipc.cp.ts)
-for request/listener retirement. BMSX deliberately adopts neither an unbounded
-consumer queue nor lazy reconnect for source-edit authority.

@@ -94,51 +94,6 @@ The alias-chain test checks the resolved query result rather than requiring the
 selection index itself to assert a callee. Actual applications, not only
 navigation labels, are checked for the shared-function example.
 
-## Measurements
-
-Five alternating baseline/current process pairs, Intel Core Ultra 7 265KF,
-191 Lua files / 1,218,055 UTF-16 source units / 1,690 function summaries.
-No builds or test suites ran concurrently. Bundled baseline and current runners
-use the same corpus and assertions.
-
-| Query | Baseline median (range) | Repaired median (range) |
-| --- | ---: | ---: |
-| First component completion | 711.0 ms (686.0–736.4) | 368.4 ms (327.4–380.4) |
-| After velocity-expression edit | 614.9 ms (607.8–623.3) | 277.7 ms (270.8–283.1) |
-| After unrelated method addition | 611.2 ms (583.0–629.0) | 245.1 ms (241.6–255.6) |
-
-| Work for the cold query | Baseline | Repaired |
-| --- | ---: | ---: |
-| Instantiated calls | 1,542 | 510 |
-| Call evaluations | 7,051 | 2,216 |
-| Value evaluations | 18,515 | 6,249 |
-| Member evaluations | 10,696 | 3,158 |
-| Solver waves | 26 | 24 |
-
-The diagnostic dependency graph falls from about 147,000 entries / 531,000
-edges to 63,000 entries / 158,000 edges. These retained-graph counts are not
-measurements of all transient allocations or GC time.
-
-Three alternating process pairs of the existing smaller profilers checked
-independent receivers, direct functions/methods and parameter forwarding.
-Most query medians stayed similar or improved. Two increased: 32 receivers
-from 1.017 to 1.043 ms, and 256 callsites with written parameters from 6.010
-to 6.342 ms. This is a correctness repair with a substantial improvement on
-the demonstrated cart workload, not a universal speedup. Those profiles retain
-parsed/bound facts, use fresh semantic queries and exclude guest execution.
-
-Cold/edit timing includes snapshot creation, query-store construction and
-completion; edit samples also bind the changed file. Initial whole-workspace
-binding, UI rendering and guest execution are excluded. Unchanged repeats retain
-the same answer without additional solver work. These are language-service
-measurements, not a new user-authoring or device-runtime validation.
-
-Reproduce the workload with
-`tests/conformance/lua_source/profile_component_completion.ts`. Paired results,
-baseline/current bundles, diagnostic traces and CPU profile are retained under
-`.bmsx/authoring/nemesis-user-session/performance/receiver-proof-*` and
-`demand-trace-*` (local ignored artifacts).
-
 ## Why the previous optimization trials did not help
 
 The cache-entry trial changed allocations on cache misses but retained roughly
@@ -157,12 +112,3 @@ construction dominates. Retaining old numeric term IDs or copying the monotone
 solved graph across edits is not a valid incremental design. Further query
 pruning likewise needs a demonstrated irrelevant dependency, not a time budget
 or a list of known cart functions.
-
-## Validation
-
-- `npm run test:lua`: 1,899 passed, one pre-existing skip, zero failures.
-- `npm run compile:toolchain`: passed.
-- `npm run audit:architecture-boundaries:strict`: zero issues.
-- Five full-corpus benchmark pairs and three pairs of the smaller profilers,
-  including answer and unchanged-query work assertions.
-- `git diff --check`: passed.

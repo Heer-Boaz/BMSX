@@ -1,6 +1,5 @@
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
 import type { EditorModelEdit, EditorTextEdit } from '../../ide/editor/model/text_model';
@@ -9,7 +8,6 @@ import { buildPietiousSource, createPietiousPositionEdit } from '../../ide/workb
 import { buildNemesisSource, createNemesisMarkerMoveEdit } from '../../ide/workbench/contrib/cart_maps/nemesis_source';
 import { parseStructuredTextDocument } from '../../toolchain/ts/rompack/aem';
 import { afterTest } from '../helpers/test_cleanup';
-import { playableStudioCartSkip } from '../helpers/playable_studio_carts.mjs';
 
 function apply(source: string, edits: readonly EditorTextEdit[]): string {
 	for (let index = edits.length - 1; index >= 0; index -= 1) {
@@ -18,29 +16,6 @@ function apply(source: string, edits: readonly EditorTextEdit[]): string {
 	}
 	return source;
 }
-
-test('real Pietious room edits only the existing coordinate tokens, retaining every other byte', { skip: playableStudioCartSkip }, () => {
-	const castleSource = readFileSync('carts/pietious/res/data/castle_map.yaml', 'utf8');
-	const document = buildPietiousSource(castleSource, 3);
-	assert.equal(document.diagnostic, null);
-	const room = document.rooms.find(room => room.id === '2')!;
-	assert.equal(room.width, 32);
-	assert.equal(room.rows.length, 20);
-	const object = room.objects.find(object => object.type === 'rock')!;
-	assert.equal(object.x, 13);
-	assert.equal(object.y, 13);
-	const edit = createPietiousPositionEdit(document, object, 14, -4);
-	assert.equal(edit.version, 3);
-	assert.equal(edit.edits.length, 2);
-	const next = apply(castleSource, edit.edits);
-	assert.equal(next, castleSource.slice(0, object.xNode!.range![0]) + '14'
-		+ castleSource.slice(object.xNode!.range![1], object.yNode!.range![0]) + '-4'
-		+ castleSource.slice(object.yNode!.range![1]));
-	const reparsed = buildPietiousSource(next, 4).rooms.find(room => room.id === '2')!.objects[object.index];
-	assert.deepEqual([reparsed.x, reparsed.y], [14, -4]);
-	const sourceOnly = document.rooms.flatMap(room => room.objects).filter(object => !object.editable);
-	assert.deepEqual(sourceOnly.map(object => object.type).sort(), ['breakablewall', 'disappearingwall', 'vlokspawner']);
-});
 
 test('Pietious flow tokens, reversed x/y fields, comments and CRLF remain authored', () => {
 	const source = '# header\r\n2:\r\n  map: ["🙂.."] # untouched\r\n  objects:\r\n    - { type: \'rock\', y: 0x0d, condition: [ {a: true} ], x: -2 } # keep\r\n';
@@ -87,14 +62,6 @@ test('Pietious unsupported and incomplete authoring is explicitly source-only, i
 		assert.deepEqual(unsupported.rooms, []);
 		assert.equal(unsupported.source, invalid);
 	}
-});
-
-test('the generated Stadsburg stage is not editable as an authored glyph map', { skip: playableStudioCartSkip }, () => {
-	const stageSource = readFileSync('carts/nemesis_s/res/data/nemesis_s_stage.yaml', 'utf8');
-	const document = buildNemesisSource(stageSource, 5);
-	assert.ok(document.diagnostic);
-	assert.deepEqual(document.markers, []);
-	assert.equal(document.source, stageSource);
 });
 
 test('Nemesis escaped codepoints are mapped to logical guest columns and exact source bytes', () => {

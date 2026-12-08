@@ -14,7 +14,7 @@
 
 #include "libretro.h"
 #include "audio_output.h"
-#include "clover.h"
+#include "snesmini/clover.h"
 #include "core_session.h"
 #include "core_options.h"
 #include "frame_pacer.h"

@@ -68,64 +68,6 @@ remain host source tooling; cartlib, runtime, physical ROM ABI and C++ execution
 are unchanged. Declaration identity still serves binding/navigation; it is not
 an execution context.
 
-## Evidence and scope
-
-`tests/studio/semantic_write_owners.test.ts` contains seven independent fixtures:
-different and equal writes to one captured binding, replacement member writes,
-nested closures, a later module write, public workspace member resolution, and
-actual summary instantiation with compiled BLua execution as a separate oracle.
-
-The instantiation fixture starts with only the module's `0`, adds only `11`
-after instantiating `left`, and only then adds `22` for `right`. The ordinary
-compiler/CPU fixture calls both setters and returns the observed pair `11, 22`.
-The semantic relation deliberately remains a may-value union, not a replay of
-the variable's latest runtime state. No game names or mutable cart line numbers
-are fixtures, and no mock cartlib or host evaluator is used.
-
-```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/semantic_write_owners.test.ts tests/studio/semantic_function_sources.test.ts
-npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
-  tests/conformance/lua_source/profile_function_sources.ts
-```
-
-### Measured host costs
-
-Node v22.23.1; four isolated baseline/current process pairs, with identical
-bundling and the existing profiler above. Each timing is the median of four
-process medians, each with ten warmups and 25 samples. Binding uses a retained
-parse; the fresh workspace query uses retained file facts and a real returned
-member. Times are milliseconds unless stated otherwise.
-
-| Named bodies | Bind before / after | Identities + summaries before / after | Fresh workspace + first query before / after |
-| --- | --- | --- | --- |
-| 32 | 0.104 / 0.101 | 0.077 / 0.050 | 0.170 / 0.166 |
-| 1,024 | 4.854 / 4.783 | 6.827 / 0.607 | 9.947 / 2.792 |
-
-At 1,024 bodies the summary-build process medians ranged from 6.521–7.256 ms
-before to 0.593–0.644 ms after; workspace/query ranged from 9.361–10.693 to
-2.692–2.822 ms. Retained query medians at that size were about 0.0126
-microseconds in both versions. These tiny warm timings are JIT-sensitive.
-Both versions retain the expected summary count, one instantiated call and one
-CallFact pass. This fixture measures the removed whole-file-per-function scan,
-not universal speedup, heap allocation, rendering, guest execution or Hot Resume.
-
-Validation:
-
-- Full Lua suite: 1,303 passed, one existing skip, zero failures.
-- Toolchain and IDE typechecks passed. The tests-project typecheck retains the
-  same 51 existing diagnostics as the baseline (identical
-  file/code/message/multiplicity, ignoring shifted offsets).
-- Strict architecture audit: zero issues; core-parity audit passed.
-- Debug browser Studio, headless tooling, BIOS, Nemesis S and Pietious builds
-  passed. Actual browser Studio workflows and Pietious navigation passed on
-  software, WebGL2 and WebGPU separately, including source/history regression
-  gates. This is not a new graph feature or source-completeness proof.
-
-Temporary before/after probes, timings, validation logs and browser captures are
-in `/tmp/bmsx-write-owners`; regression fixtures and the shared profiler are
-checked in.
-
 ## Still open: hypothetical projection is not execution evidence
 
 The original public-query counterexample still matters:

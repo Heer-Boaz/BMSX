@@ -143,7 +143,7 @@ npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/lua_source/profile_parameter_context.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/lua_source/profile_recursive_inputs.ts
-npx tsx --tsconfig tsconfig.base.json scripts/dev/profile_lua_semantics.ts \
+npx tsx --tsconfig tsconfig.base.json scripts/profiling/profile_lua_semantics.ts \
   --incoming carts/nemesis_s/player/player.lua:1179:9 \
   carts/nemesis_s/player/player.lua carts/nemesis_s cartlib
 ```
@@ -155,7 +155,7 @@ and isolated CPU/phase profiles in the parent directory.
 
 Validation:
 
-- `npm run test:lua`: 1,377 passed, one pre-existing skip, zero failures.
+- `npm test -- lua`: 1,377 passed, one pre-existing skip, zero failures.
 - Toolchain Lua and IDE `tsc --noEmit`: passed. Tests-project diagnostics remain
   exactly the same 51 as the baseline by file/code/message/multiplicity; the
   tests project is **not** claimed type-clean.

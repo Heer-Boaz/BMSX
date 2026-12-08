@@ -82,12 +82,6 @@ comments, empty targets, CRLF/Unicode, grouping and literals. Actual compiled
 BLua checks order and a deliberately changed lexical capture. The cartlib
 oracle checks actual BT composition, not a simulated host evaluator.
 
-`studio_table_transfer.ts` is included in both browser Studio workflows. It
-applies the language operation to the normal Lua working copy, consumes its
-result through ordinary source navigation, and exercises actual palette Undo
-and keyboard Redo. It must neither stall the IDE nor change the paused machine.
-It intentionally does **not** pretend that a graph reparent gesture exists.
-
 `profile_transfer.ts` separates construction, prebuilt PieceTree apply/Undo and
 the full transfer entrypoint/Undo. Run it without other tests. Timings include
 explicit lossless lexing but not semantics, layout or rendering. The inserted
@@ -134,9 +128,7 @@ owner contracts and validation: `docs/lua_recursive_inputs.md`.
 ## Edit-associated selection
 
 The independent `editor_edit_state.test.ts` and `behavior_source_bookmark.test.ts`
-gates exercise before/after selection on the same document Undo record. The
-actual Studio suites additionally run `studio_source_bookmarks.ts` against
-physical source navigation, hidden Lens refresh and normal history commands.
+gates exercise before/after selection on the same document Undo record.
 `profile_bookmarks.ts` measures retained source-path capture/resolution and
 typed-state history production separately from parsing/rendering. Contract,
 primary references and commands: `docs/editor_edit_bookmarks_design.md`.

@@ -10,7 +10,7 @@ pipeline. No cart ROM, asset packer or current game-source location is needed.
 ## Browser backends
 
 ```sh
-npm run build:product:browser-studio -- --debug --force
+npm run build:product -- --target browser-studio --debug --force
 node tests/conformance/graph_viewport/run.mjs /tmp/bmsx-graph-viewport/screenshots
 ```
 
@@ -117,16 +117,6 @@ selection to the same session; its separate integration proof is documented in
 AST, cart ABI or graph-authoring model crosses the layout engine boundary.
 Node geometry tests remain explicitly in-process; actual headless Studio uses
 a native thread and a separately bundled worker asset, with its own tests.
-
-The existing full Studio runner additionally exercises capture interruption
-through the **actual** dispatcher and Command Palette in
-`runtime_replay/studio_pointer_capture.ts`; closing the palette while held must
-not restart a drag:
-
-```sh
-node tests/conformance/runtime_replay/browser.mjs --studio \
-  dist/system/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/studio.png
-```
 
 ## Shared connection control
 

@@ -39,16 +39,17 @@ libretro-host-snesmini libretro-host-snesmini-debug:
 	BMSX_SNESMINI_WORKFLOW="host" \
 		"$(CURDIR)/scripts/snesmini/build.sh"
 
-.PHONY: libretro-host-wsl-debug
-libretro-host-wsl-debug:
+.PHONY: libretro-host-wsl libretro-host-wsl-debug
+libretro-host-wsl libretro-host-wsl-debug: LIBRETRO_HOST_WSL_BUILD_TYPE = $(if $(filter %-debug,$@),Debug,Release)
+libretro-host-wsl libretro-host-wsl-debug:
 	cmake -S machine/cpp -B build-libretro-host-wsl \
 		-G Ninja \
 		-DCMAKE_C_COMPILER_LAUNCHER=ccache \
 		-DCMAKE_CXX_COMPILER_LAUNCHER=ccache \
-		-DCMAKE_BUILD_TYPE=Debug \
+		-DCMAKE_BUILD_TYPE=$(LIBRETRO_HOST_WSL_BUILD_TYPE) \
 		-DBMSX_BUILD_LIBRETRO_HOST=ON \
 		-DBMSX_BUILD_LIBRETRO=OFF
-	cmake --build build-libretro-host-wsl --config Debug --parallel "$$(nproc)" --target bmsx_libretro_host
+	cmake --build build-libretro-host-wsl --config $(LIBRETRO_HOST_WSL_BUILD_TYPE) --parallel "$$(nproc)" --target bmsx_libretro_host
 	@mkdir -p "$(SNESMINI_DIST_DIR)"
 	cp build-libretro-host-wsl/bmsx_libretro_host "$(SNESMINI_DIST_DIR)/bmsx_libretro_host.wsl"
 

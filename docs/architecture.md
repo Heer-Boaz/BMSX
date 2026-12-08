@@ -37,7 +37,7 @@ A directory name does not determine book membership or product ownership.
 | Host presentation | Video presentation, output audio, overlays and platform resource lifetimes | `machine/{ts,cpp}/render`, `machine/ts/audio`, host output owners |
 | Studio | Resource models, editing, source tools, debugging and authoring workflows | `ide` |
 | Independent cartridge software | Optional game libraries, engines and example cartridges | `cartlib`, `carts` |
-| Test infrastructure | Native/TS tests, derived guest tests and conformance runners | `tests`, `testlib` |
+| Test infrastructure | Native/TS tests, derived guest tests and conformance runners | `tests`, `cartlib/testing` |
 
 `cartlib` and the project's packers/converters have the position of a game
 studio's internal development software. They are not console hardware, resident
@@ -258,7 +258,7 @@ through the [inspection contract](cartlib_inspection_contract.md); that is an
 internal integration contract, not a console ABI. Generic machine inspection
 must not depend on cartlib membership or names.
 
-`testlib` belongs only to explicitly derived test programs. Guest test code is
+`cartlib/testing` belongs only to explicitly derived test programs. Guest test code is
 not a runtime dependency of ordinary cartridges or installed firmware. Test
 source discovery, case isolation and execution lifetime belong to the
 [guest-testing system](guest_testing.md).

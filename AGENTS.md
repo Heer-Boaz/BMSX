@@ -223,8 +223,8 @@ sound. A violation must be corrected at its owner before integration.
 
 ## Tests
 
-- Run tests only through `npm test -- <test files>`, the existing
-  `npm run test:*` scripts or `npm run test:exec -- <command>`; on Windows use
+- Run tests only through `npm test -- <suite or test files>` (`npm test` lists
+  the suites) or `npm run test:exec -- <command>`; on Windows use
   `scripts/test-windows.ps1`. These enforce the memory limit. Do not bypass them
   or raise the limit; a memory-limit failure is a failing test.
 - Run the tests that own the changed contract; use full suites only for

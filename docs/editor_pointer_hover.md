@@ -43,29 +43,6 @@ proportional to the actual hovered route, not the number of workspace controls.
   focus/capture services. No service bag, hit-test registry, guest pointer state,
   compiler ABI or C++ runtime representation is introduced.
 
-## Executed evidence (2026-09-11)
-
-- Enter once, move retains membership, leave once; nested hits, explicit detach,
-  and synchronous removal from notification callbacks.
-- Action bars, graph hover and list/inspector feedback lose hover when a higher
-  route consumes input. A captured drag and keyboard selection survive leave.
-- Actual Studio: Source button → Problems/chrome/popup without clicking; canvas
-  leave and editor hide; source navigation and the existing Undo/Hot Resume gates.
-- Nine new independent unit cases cover the service, actual action/graph/tree/
-  inspector controls and error-overlay replacement. Full Lua suite: 1535 pass,
-  one existing skip, no failures. IDE typecheck passes; tests typecheck retains
-  the exact 51-error baseline. Architecture/parity/indent/diff gates and the
-  browser product build pass.
-- The actual Studio case added to the independent scene-viewport fixture fails
-  on `178357311` at Source → Problems, not at a new API or mock. It passes in
-  software, WebGL2 and WebGPU, with both fonts and an actual command palette,
-  menu, outside-canvas pointer and editor deactivation. Existing source/Undo/
-  Hot Resume workflows and Pietious navigation remain the broader live gates.
-- The final software image was inspected alongside the previous committed
-  image. This is not a claim that every existing visual issue is solved: the
-  pre-existing Problems-row overlap in this short-viewport image is unchanged.
-  Menu-bar keyboard/navigation convergence is also not claimed by this slice.
-
 ## Cost boundary
 
 `profile_pointer_hover.ts` uses retained targets and 100,000-poll batches,

@@ -1,10 +1,9 @@
 # Runtime Bench
 
 One cartridge for interpreter/native and host/renderer comparisons. It boots
-through the real BIOS and uses cartlib's input and World schedule. No assets
-are needed beyond the existing default font.
+through the BIOS and uses cartlib's input and World schedule.
 
-## Controls and work
+## Controls and modes
 
 | Control | Keyboard | Controller |
 | --- | --- | --- |
@@ -13,34 +12,27 @@ are needed beyond the existing default font.
 | Restart selected run | X | A |
 
 The initial selection is **WORLD DRAW, 16 rows**. Populations are 16, 128 and
-512. Each selection/restart starts a deterministic **256-update run**, then
-holds its final state. Input remains active after completion.
+512. Each selection or restart starts a deterministic **256-update run**, then
+holds its final state.
 
-1. **LUA TABLES:** ordinary nested tables, numeric/indexed fields, eight-slot
-   histories and bounded row replacement. The common BIOS/input/World schedule
-   remains; this mode skips World actor lifecycle and event dispatch.
-2. **WORLD NO DRAW:** prefab-created WorldObjects, retained active-definition
-   views, Registry identity and tag changes, object-method calls, scoped event
-   subscriptions and structural admission/disposal barriers.
-3. **WORLD DRAW:** exactly the same World simulation as mode 2, plus a retained
-   visual component and default-font text submitted by `world:render()`.
+1. **LUA TABLES:** nested tables, numeric and indexed fields, eight-slot
+   histories and row replacement, without World actors or event dispatch.
+2. **WORLD NO DRAW:** prefab-created WorldObjects, Registry identity and tag
+   changes, object-method calls, scoped event subscriptions and structural
+   admission/disposal.
+3. **WORLD DRAW:** the same simulation as mode 2, plus a retained visual
+   component and text submitted by `world:render()`.
 
-Every eighth update broadcasts a pulse (the table reference applies the same
-state transition directly). Every sixteenth update replaces one row/object.
-Other row/history/event storage is retained. There is no host-time input, random
-seed or scene-dependent work reduction. Drawing displays all live rows and
-refreshes the work/counter text every sixteen updates.
+Every eighth update broadcasts a pulse; every sixteenth replaces one row or
+object. Modes 1 and 2 draw only the selection card at reset, and mode 3 stops
+drawing once the run has finished, so an average over a whole timeline
+includes idle time.
 
-All modes present **one selection card at reset**; modes 1/2 submit no more draw
-work until selection/restart. Mode 3 presents its completed result once, then
-stops drawing too. Thus neither a long timeline nor an average over its idle
-tail is an active-work throughput measurement.
+## Reading the result
 
-## Completed-work contract
-
-`runtime_bench` is the actual guest state table, not a host profile API. Read
-its `mode`, `size_index`, `count`, `generation`, `steps`, `target_steps`, `work`,
-`checksum`, `events`, `replacements` and `finished` fields. For a completed run:
+The guest state table `runtime_bench` has the fields `mode`, `size_index`,
+`count`, `generation`, `steps`, `target_steps`, `work`, `checksum`, `events`,
+`replacements` and `finished`. A completed run has:
 
 | Rows | Steps | Work | Events | Replacements | Checksum |
 | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -48,43 +40,23 @@ its `mode`, `size_index`, `count`, `generation`, `steps`, `target_steps`, `work`
 | 128 | 256 | 32768 | 4096 | 16 | 1659401335 |
 | 512 | 256 | 131072 | 16384 | 16 | 831473187 |
 
-The checksum accumulates each update before its replacement barrier; it is not
-a serialization hash. The regression additionally compares every row's final
-position, velocity, statistics and history, and checks World/Registry membership.
+Compare interpreter and native with the same ROM, mode, population and
+completed work; the modes execute different guest code. Report setup, active
+work and the idle time after completion separately.
 
-Compare interpreter/native with **the same ROM, mode, population and completed
-work**. Modes have different guest implementations and instruction counts;
-matching gameplay fields across modes does not mean identical CPU/device state.
-Report setup, active work and completed idle separately. No frame-rate or timing
-conclusion follows from a successful determinism check.
+## Build and run
 
-## Build and validate
+Build with `-O3`; for the release cartridge:
 
 ```sh
-npm run build:toolchain:cart -- runtime_bench --debug -O3
-npm run build:toolchain:bios -- --debug
-npm run build:product:node-headless-tooling -- --debug
-npm run headless:test -- runtime_bench tests/carts/runtime_bench/determinism_assert.lua
+npm run build:cart -- runtime_bench -O3
 ```
 
-The three integration cases use real keyboard/pad input, complete all modes at
-each population, restart the plain-table run and compare the retained results.
-They exercise BIOS/cartlib and headless software rendering, not a visible
-libretro window. For the release cartridge use:
+Guest test: `tests/carts/runtime_bench/determinism_assert.lua`.
 
-```sh
-npm run build:toolchain:cart -- runtime_bench -O3
-```
-
-Nine `tests/carts/runtime_bench/{plain,world,draw}_{16,128,512}.json` timelines
-select the mode/population, restart at marker 480 and end at marker 2400. Their
-40-frame key holds are for ordinary sampled input. These are **host timeline
-markers, not simulation steps or proof of completion**. The libretro host counts
-completed cartridge-session `retro_run()` calls, independent of video delivery;
-the Node tooling timeline counts presented frames from cartridge activation.
-Read the guest completed-work fields rather than assuming these clocks advance
-one simulation update per marker. Use the same host/clock for a paired run.
-
-The protocol follows [MAME's fixed-emulated-time benchmark distinction](https://docs.mamedev.org/commandline/commandline-all.html#mame-commandline-bench)
-and [DuckStation's regression runner](https://github.com/stenzek/duckstation/blob/master/src/duckstation-regtest/regtest_host.cpp):
-explicit input/horizon, separate rendering configurations and state validation.
+The timelines `tests/carts/runtime_bench/{plain,world,draw}_{16,128,512}.json`
+select mode and population, restart the run at frame 480 and end at frame
+2400. These are host frames, not simulation steps: the libretro host counts
+`retro_run()` calls, the Node tooling host presented frames. Check `finished`
+and the completed-work fields, and use the same host for both runs of a
+comparison. See [Building and running a cart](../README.md).

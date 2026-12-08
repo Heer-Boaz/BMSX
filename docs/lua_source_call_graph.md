@@ -76,42 +76,6 @@ solved by an incoming index alone. The subsequent
 to their exact callee sites. None of these slices is a completeness certificate
 for the future source-editor consumer.
 
-## Evidence
-
-- 26 independent call-context tests pass, including the query-order regression,
-  shared frames, recursion, negative dependency reads, later incoming edges,
-  imported factory paths and lexical closure ancestry. The paired-input fixture
-  also executes on the CPU at O0 and O3. No cart-specific source line is needed
-  by these contract tests.
-- Full Lua suite: 1,507 passed, one existing skip, no failures. Toolchain and IDE
-  typechecks pass; the tests project retains exactly its 51 baseline diagnostics.
-  Architecture/parity/indentation audits pass.
-- The actual Studio workflow and Pietious Source/navigation browser gates pass
-  on software, WebGL2 and WebGPU. This is regression coverage, not proof of a
-  source-editor integration that this slice deliberately has not implemented.
-- Four alternating isolated-process comparisons against `788e6858d`, using the
-  same 191-file / 1,217,268-byte Nemesis/cartlib workspace:
-
-  | Boundary | Baseline median | Current median | Baseline / current range |
-  | --- | ---: | ---: | --- |
-  | Bind workspace | 265.518 ms | 263.714 ms | 260.554–272.848 / 254.960–267.397 ms |
-  | Cold `self.actioneffects` symbol query | 263.849 ms | 265.853 ms | 248.637–267.635 / 249.933–297.142 ms |
-  | Edited-file semantic update | 3.817 ms | 4.385 ms | 3.458–5.562 / 3.443–5.349 ms |
-
-  All solver work counts remain identical: 1,690 summaries, 319 frames, 10
-  passes and 969 call evaluations. This is not a cold-query speedup, nor is a
-  roughly 266 ms interactive cold query the eventual performance goal.
-- The independent source-ancestry probe at 1/64/256/1,024 callers takes
-  0.045/0.689/2.520/21.435 ms cold, including creation of a fresh query store but
-  excluding binding, execution and rendering. It retains 3/129/513/2,049 calls
-  and application edges. Warm lookups in 10,000-lookup batches are approximately
-  0.009/0.009/0.009/0.016 microseconds each. These narrow retained-query numbers
-  are not end-to-end Studio latency claims.
-
-Artifacts: `/tmp/bmsx-source-call-graph/`. An earlier paired run is retained in
-its `initial/` directory; the final run also avoids redundantly asking the
-instantiation owner to compose an already queried body.
-
 ## Contextual written values (2026-09-12)
 
 Follow-up starting at `1fda33ae3`. The call graph now feeds a demand-only
@@ -186,49 +150,3 @@ explicit boundaries, not a hidden second evaluator or Lens-specific exception.
   addition to paired real-workspace and ordinary-query regression measurements.
   Existing browser Source/Back routes are regression coverage only until the
   multi-resource Lens consumer is connected.
-
-### Validation of contextual written values
-
-Artifacts: `/tmp/bmsx-source-bindings/`. The independent fixtures also execute
-the relevant Lua on the CPU at O0/O3. The editor-model test changes only an
-imported factory, retains the importing file's binder facts, and checks the new
-provider range, non-mutating reads and Undo; it does not substitute for the
-not-yet-connected multi-resource Lens consumer.
-
-- Full Lua suite: **1,631 passed, one existing skip, zero failures**.
-- Toolchain and IDE TypeScript pass. The tests project still reports the same
-  **51 baseline diagnostics**, comparing complete diagnostic blocks after
-  normalizing locations; it is not a clean typecheck.
-- Strict architecture audit, core parity, indentation and `git diff --check`
-  pass. This slice changes no guest/runtime representation or C++ code.
-- Fresh browser Studio build; Studio workflows and source navigation pass on
-  software, WebGL2 and WebGPU. All six end captures are byte-identical to the
-  previous slice. Captures were inspected, not treated as proof of new Lens
-  authoring or correct UX everywhere in the pre-existing screens.
-
-Four alternating isolated process pairs against `1fda33ae3`, Node 22.23.1,
-Core Ultra 7 265KF/WSL, unpinned hybrid cores. Numbers are medians, not budgets:
-
-| Cold query boundary | Before | After |
-| --- | ---: | ---: |
-| Real Nemesis workspace, `player.lua:1179:9` | 253.061 ms | 251.045 ms |
-| 1,024 retained call contexts | 17.797 ms | 17.641 ms |
-| 1,024 source ancestries | 21.337 ms | 20.848 ms |
-| Closure-source lookup, 1,024 unrelated bodies | 17.250 ms | 16.551 ms |
-| 32 ordinary parameter/member queries | 1.055 ms | 1.190 ms |
-| 256 written parameter/member queries | 8.864 ms | 8.989 ms |
-
-Real-workspace ranges overlap (241.580–255.543 versus 250.055–255.309 ms);
-some synthetic cases are slower. Real-workspace solver work is unchanged:
-1,690 summaries, 319 frames, 955 call / 2,719 value / 1,339 member evaluations.
-Median process wall time is 0.71 s on both versions; peak RSS is 320,834 versus
-321,266 KiB. These are not heap-allocation or whole-IDE latency measurements,
-and roughly 250 ms is still too slow for the interactive latency gate.
-
-The new `profile_contextual_sources.ts` traces both argument lanes for every
-caller through aliases and factory returns: 1 / 64 / 256 / 1,024 callers take
-0.225 / 1.464 / 4.649 / 33.247 ms cold. Warm point-plus-trace lookups take
-0.023–0.050 microseconds in 10,000-read batches, with no additional query
-evaluations. Cold includes fresh query owners and call discovery, but excludes
-parsing, rendering and guest execution. No previous implementation exists for
-this complete trace workload, so those figures are not a speedup claim.

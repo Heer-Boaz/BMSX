@@ -2,7 +2,7 @@ import { WORLD_ACTOR_FIXTURE } from './world_actor_fixture';
 
 export const PRELOAD_TRACE_CHANNELS = ['bt.compile.begin', 'bt.compile.node', 'bt.compile.end', 'bt.bind.complete'];
 export const PRELOAD_SOURCE_MODULES = [
-	{ path: 'observation', source: `local recorder<const> = require('testlib/behaviour_tree/compile_recorder')
+	{ path: 'observation', source: `local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder')
 return recorder.new()
 ` },
 	{ path: 'game', source: `local library<const> = require('cartlib/behaviour_tree/library')

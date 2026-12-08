@@ -11,7 +11,6 @@ let gitTrackedFilesCache: string[] | undefined;
 const FILESYSTEM_SOURCE_SCAN_EXCLUDED_DIRECTORIES = new Set([
 	'.bmsx',
 	'.git',
-	'_ignore',
 	'node_modules',
 ]);
 

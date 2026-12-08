@@ -22,9 +22,9 @@ const BUTTONS = [
 ] as const;
 
 test('native touchscreen shoulders reach the gamepad ABI and host shortcut owners', async t => {
-	const template = await readFile('gamebase.html', 'utf8');
+	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
 	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
-	const css = await readFile('gamebase.css', 'utf8');
+	const css = await readFile('hosts/browser/gamebase.css', 'utf8');
 	const bundle = await build({
 		stdin: {
 			contents: `export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';

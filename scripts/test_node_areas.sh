@@ -7,7 +7,7 @@ case "${1-}" in
 	selected)
 		shift
 		if [[ $# == 0 ]]; then
-			echo 'Usage: npm test -- [node test options] <test files>; use npm run test:lua for all four areas.' >&2
+			echo 'Usage: npm test -- [node test options] <test files>; name a suite such as lua for all four areas.' >&2
 			exit 2
 		fi
 		# Build workers inherit the loader config but operate in their workspace.

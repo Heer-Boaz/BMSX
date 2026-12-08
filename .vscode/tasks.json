@@ -1,5 +1,5 @@
 // Task labels are named  <KIND> · <TARGET>
-//   KIND  BUILD / BUILD ALL (chained, --force) / VALIDATE / DEPLOY / SERVE / RUN / CLEAN / SETUP / TOOLS
+//   KIND  BUILD / BUILD ALL (chained, --force) / TYPECHECK / DEPLOY / SERVE / RUN / CLEAN / SETUP / TOOLS
 //   Tasks that exist in both modes ask "debug | release" (picker, remembered); single-mode
 //   tasks carry the mode in their name. "cart" = the ROM picked from .vscode/carts.txt.
 // Terminal split-groups (presentation.group): BUILD, LIBRETRO, DEPLOY, RUN, MAINTENANCE.
@@ -10,12 +10,12 @@
 	"version": "2.0.0",
 	"tasks": [
 		{
-			"label": "BUILD · machine (browser compile)",
+			"label": "TYPECHECK · machine + toolchain",
 			"type": "shell",
 			"command": "npm",
 			"args": [
 				"run",
-				"compile:machine"
+				"typecheck"
 			],
 			"problemMatcher": [],
 			"group": {
@@ -40,7 +40,7 @@
 		{
 			"label": "BUILD · browser player",
 			"type": "shell",
-			"command": "npm run build:product:browser-player -- ${input:buildmode}",
+			"command": "npm run build:product -- --target browser-player ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -61,7 +61,7 @@
 		{
 			"label": "BUILD · browser studio",
 			"type": "shell",
-			"command": "npm run build:product:browser-studio -- ${input:buildmode}",
+			"command": "npm run build:product -- --target browser-studio ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -82,7 +82,7 @@
 		{
 			"label": "BUILD · BIOS",
 			"type": "shell",
-			"command": "npm run build:toolchain:bios -- ${input:buildmode}",
+			"command": "npm run build:bios -- ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -105,7 +105,7 @@
 		{
 			"label": "BUILD · cart",
 			"type": "shell",
-			"command": "npm run build:toolchain:cart -- ${input:romtobuild} ${input:buildmode}",
+			"command": "npm run build:cart -- ${input:romtobuild} ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -126,13 +126,9 @@
 			}
 		},
 		{
-			"label": "VALIDATE · BIOS",
+			"label": "BUILD · BIOS (force)",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"validate:toolchain:bios"
-			],
+			"command": "npm run build:bios -- ${input:buildmode} --force",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -155,7 +151,7 @@
 		{
 			"label": "BUILD · node headless player",
 			"type": "shell",
-			"command": "npm run build:product:node-headless-player -- ${input:buildmode}",
+			"command": "npm run build:product -- --target node-headless-player ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -176,7 +172,7 @@
 		{
 			"label": "BUILD · node CLI player",
 			"type": "shell",
-			"command": "npm run build:product:node-cli-player -- ${input:buildmode}",
+			"command": "npm run build:product -- --target node-cli-player ${input:buildmode}",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -197,7 +193,7 @@
 		{
 			"label": "BUILD · libretro core WSL",
 			"type": "shell",
-			"command": "npm run build:product:libretro-wsl -- ${input:buildmode}",
+			"command": "npm run build:product -- --target libretro-wsl ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -220,7 +216,7 @@
 		{
 			"label": "BUILD · libretro core Windows",
 			"type": "shell",
-			"command": "npm run build:product:libretro-win -- ${input:buildmode}",
+			"command": "npm run build:product -- --target libretro-win ${input:buildmode}",
 			"problemMatcher": [
 				"$tsc"
 			],
@@ -264,11 +260,7 @@
 		{
 			"label": "BUILD · libretro host WSL · debug",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"build:libretro-host-wsl:debug"
-			],
+			"command": "make libretro-host-wsl-debug",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -310,7 +302,7 @@
 		{
 			"label": "BUILD ALL · browser studio + BIOS + cart (force)",
 			"type": "shell",
-			"command": "npm run build:product:browser-studio -- ${input:buildmode} --force && npm run build:toolchain:bios -- ${input:buildmode} --force && npm run build:toolchain:cart -- ${input:romtobuild} ${input:buildmode} --force",
+			"command": "npm run build:product -- --target browser-studio ${input:buildmode} --force && npm run build:bios -- ${input:buildmode} --force && npm run build:cart -- ${input:romtobuild} ${input:buildmode} --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -331,13 +323,7 @@
 		{
 			"label": "BUILD ALL · libretro WSL core + host + BIOS + cart · debug (force)",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"libretro-wsl:forcebuildall",
-				"--",
-				"${input:romtobuild}"
-			],
+			"command": "npm run build:product -- --target libretro-wsl --debug --force && make libretro-host-wsl-debug && npm run build:bios -- --debug --force && npm run build:cart -- ${input:romtobuild} --debug --force",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -373,12 +359,12 @@
 				"clear": true,
 				"group": "DEPLOY"
 			},
-			"command": "npm run build:product:browser-player && npm run build:toolchain:bios && npm run build:toolchain:cart -- ${input:romtobuild}"
+			"command": "npm run build:product -- --target browser-player && npm run build:bios && npm run build:cart -- ${input:romtobuild}"
 		},
 		{
 			"label": "SERVE · dist on :8080 (background)",
 			"type": "shell",
-			"command": "${workspaceFolder}/startserver.sh",
+			"command": "npm run serve",
 			"isBackground": true,
 			"problemMatcher": {
 				"owner": "bmsx-serve",
@@ -410,7 +396,7 @@
 			"command": "npm",
 			"args": [
 				"run",
-				"headless:game",
+				"headless",
 				"--",
 				"${input:romtobuild}"
 			],
@@ -433,7 +419,7 @@
 		{
 			"label": "RUN · RetroArch",
 			"type": "shell",
-			"command": "npm run run:retroarch -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "bash ${workspaceFolder}/scripts/run-retroarch.sh ./dist/${input:romtobuild}${input:romext}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -453,7 +439,7 @@
 		{
 			"label": "RUN · libretro custom host WSL (headless)",
 			"type": "shell",
-			"command": "npm run run:libretro-host:wsl:headless -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "env SDL_VIDEODRIVER=dummy SDL_AUDIODRIVER=dummy ./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video sdl --backend software --no-audio --auto-timeline ./dist/${input:romtobuild}${input:romext}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -473,7 +459,7 @@
 		{
 			"label": "RUN · libretro custom host WSL (FB)",
 			"type": "shell",
-			"command": "npm run run:libretro-host:wsl:fb -- ./dist/${input:romtobuild}${input:romext}.rom",
+			"command": "./build-libretro-host-wsl/bmsx_libretro_host --core ./dist/libretro_bmsx.so --system-dir ./dist/system --video fb --backend software ./dist/${input:romtobuild}${input:romext}.rom",
 			"problemMatcher": [],
 			"group": "test",
 			"icon": {
@@ -496,7 +482,7 @@
 			"command": "npm",
 			"args": [
 				"run",
-				"clean:dist"
+				"clean"
 			],
 			"problemMatcher": [],
 			"group": "build",
@@ -518,11 +504,7 @@
 		{
 			"label": "CLEAN · workspace state (.bmsx)",
 			"type": "shell",
-			"command": "npm",
-			"args": [
-				"run",
-				"clean:workspace-state"
-			],
+			"command": "node scripts/clean-workspace-state.mjs",
 			"problemMatcher": [],
 			"group": "build",
 			"icon": {
@@ -567,7 +549,7 @@
 		{
 			"label": "TOOLS · fix indentation",
 			"type": "npm",
-			"script": "fix:indent",
+			"script": "format",
 			"detail": "node scripts/fix-ts-indentation-safe.js",
 			"problemMatcher": [],
 			"icon": {
@@ -578,7 +560,7 @@
 		{
 			"label": "PRELAUNCH · cart (remembered cart + mode)",
 			"type": "shell",
-			"command": "npm run build:toolchain:cart -- ${input:rememberedcart} ${input:rememberedflag}",
+			"command": "npm run build:cart -- ${input:rememberedcart} ${input:rememberedflag}",
 			"problemMatcher": [
 				"$tsc"
 			],

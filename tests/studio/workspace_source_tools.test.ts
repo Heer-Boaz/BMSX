@@ -360,7 +360,7 @@ test('structured source creation and reopening share excluded-folder admission',
 	const files = new MemoryWorkspaceFiles();
 	await openWorkspaceRecords(files); afterTest(t, closeWorkspaceRecords);
 	const sources = createScenarioTestSourceState([createScenarioTestSourceRecord('cart.lua', 1)]);
-	for (const directory of ['.bmsx', '.git', '_ignore', 'node_modules', 'test']) {
+	for (const directory of ['.bmsx', '.git', 'dev', 'node_modules', 'test']) {
 		for (const name of ['events.aem.yaml', 'events.aem.json', 'level.yaml']) {
 			const relativePath = `res/${directory}/${name}`;
 			const path = `carts/nemesis_s/${relativePath}`;

@@ -36,9 +36,9 @@ import type { ScenarioTestSource } from './scenario_test';
 import type { RomSourceLayer } from './source';
 import { compiledBlua32Sources, readBlua32CompiledSource, type Blua32CompiledSource } from './blua32_sources';
 
-export const TEST_EXECUTION_MODULE_PATH = 'testlib/execution';
+export const TEST_EXECUTION_MODULE_PATH = 'cartlib/testing/execution';
 
-export const UNIT_TEST_ENTRY_MODULE_PATH = 'testlib/unit_entry';
+export const UNIT_TEST_ENTRY_MODULE_PATH = 'cartlib/testing/unit_entry';
 const UNIT_TEST_ENTRY_SOURCE = 'module<entry>\nreturn';
 
 /** One captured source namespace, independent of the ROM's packed source directory. */

@@ -20,7 +20,7 @@ async function main(): Promise<void> {
 		'store-dir': { type: 'string', default: './.bmsx/builds' }, help: { type: 'boolean', short: 'h' },
 	} });
 	if (values.help) {
-		ui.writeOut('Usage: deploy:browser --artifact <id> --host-dir <built-player-dir> --output-dir <new-export-dir> [--store-dir <dir>]\n'
+		ui.writeOut('Usage: npx tsx scripts/products/deploy_builder.ts --artifact <id> --host-dir <built-player-dir> --output-dir <new-export-dir> [--store-dir <dir>]\n'
 			+ '  --media-base-url <https://host/path/> --media-output-dir <dir>  Export media separately and use its public URLs.\n');
 		ui.writeOut('  --input-trace  Package the built native-input trace page and its early diagnostic script.\n');
 		ui.writeOut('  --push-media   Commit and push only this package\'s ROMs in the media output\'s git checkout.\n');

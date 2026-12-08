@@ -13,20 +13,12 @@
 #include <sys/wait.h>
 #include <unistd.h>
 
-static bool configured_keys[BTN_MISC];
-
 static int fake_ioctl(int fd, unsigned long request, ...) {
 	(void)fd;
 	if (request == UI_DEV_CREATE) return 0;
 	va_list args;
 	va_start(args, request);
-	if (request == UI_SET_KEYBIT) {
-		const unsigned code = va_arg(args, unsigned);
-		configured_keys[code] = true;
-		va_end(args);
-		return 0;
-	}
-	if (request == UI_SET_EVBIT || request == UI_SET_PHYS) {
+	if (request == UI_SET_KEYBIT || request == UI_SET_EVBIT || request == UI_SET_PHYS) {
 		va_end(args);
 		return 0;
 	}
@@ -45,7 +37,7 @@ static int fake_ioctl(int fd, unsigned long request, ...) {
 
 #define ioctl fake_ioctl
 #define main snesmini_input_proxy_main
-#include "../../scripts/snesmini/input_proxy.c"
+#include "../../scripts/snesmini/input_proxy/input_proxy.c"
 #undef main
 #undef ioctl
 
@@ -72,11 +64,6 @@ int main(void) {
 	require(read(device[0], &keyboard, sizeof(keyboard)) == sizeof(keyboard), "the complete keyboard descriptor is written");
 	require(strcmp(keyboard.name, "BMSX Remote Keyboard") == 0 && keyboard.id.bustype == BUS_VIRTUAL,
 		"the keyboard has its own virtual device identity");
-	require(configured_keys[KEY_A] && configured_keys[KEY_LEFTSHIFT] && configured_keys[KEY_F5]
-		&& configured_keys[KEY_CAPSLOCK] && configured_keys[KEY_KP1] && configured_keys[KEY_F15],
-		"the keyboard advertises the frontend's supported physical keys");
-	require(!configured_keys[KEY_POWER] && !configured_keys[KEY_VOLUMEUP],
-		"unmapped system controls are not published by the keyboard device");
 	close(device[0]); close(device[1]);
 
 	int remote[2], physical[2], output[2];

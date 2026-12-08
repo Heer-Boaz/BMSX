@@ -61,66 +61,6 @@ generic semantic and compiled BLua oracles remain required. Paired real-workspac
 and synthetic construction/query measurements must retain the same targets and
 report regressions rather than hiding them with a feature cache.
 
-## Measurements
-
-Four alternating isolated baseline/current process pairs, Node 22.23.1 on
-Core Ultra 7 265KF, using the existing conformance profilers and identical
-bundling. Baseline substitutes `b3a98cbc9`'s four changed language owners.
-Figures are medians of the four process results (synthetic results themselves
-use repeated samples), in milliseconds:
-
-| Surface | Before | After |
-| --- | ---: | ---: |
-| Real workspace cold symbol query | 233.696 | 228.744 |
-| Real workspace initial parse + binding | 259.988 | 270.343 |
-| Edited-file binding over the profiler's retained parses | 5.188 | 3.931 |
-| Bind 1,024 ordinary functions | 4.985 | 4.979 |
-| Bind 1,024 methods | 3.928 | 3.537 |
-| Summaries, 1,024 functions | 0.597 | 0.564 |
-| Summaries, 1,024 methods | 0.620 | 0.586 |
-| First query, 1,024 methods | 2.552 | 2.674 |
-| All 256 uncalled receiver queries | 7.829 | 8.225 |
-| 256 callsites, unwritten parameters | 7.115 | 7.264 |
-| 256 callsites, written parameters | 8.371 | 8.463 |
-| Recursive inputs, 64 links | 12.033 | 12.039 |
-
-The real corpus remains 191 files / 1,217,268 bytes, 1,690 summaries and 303
-instantiations, with the same source target. Call work is 833 rather than 843
-evaluations; value evaluations are 2,580 rather than 2,581. Other reported query
-counts are unchanged. Query ranges overlap (228.922–236.783 vs
-220.126–235.379 ms), so this is not a substantial workspace latency improvement.
-Process peak RSS medians are 302.8 / 301.6 MiB, not retained heap measurements.
-
-Several synthetic queries and initial workspace binding cost more, while method
-binding improves. The first origin-only experiment also regressed the receiver
-workload; snapshot-owned raw-root interning removes repeated ownership lookups,
-but does not make every workload faster. These costs remain visible. No feature
-cache, removed alias propagation, timeout or claim that B04's latency gate is
-closed accompanies this representation correction.
-
-Artifacts and the paired bundling script are in `/tmp/bmsx-source-context/`.
-The existing reproducible harnesses are `tests/conformance/lua_source/profile_*`
-and `scripts/dev/profile_lua_semantics.ts`. None of these numbers measures a
-complete host frame, GPU, gameplay or an SNES-mini.
-
-## Validation
-
-- Five independent origin/root tests pass, covering actual constructor/call
-  syntax, implicit receiver versus closure, retained parser nodes in a fresh
-  bind, changed imports with an unchanged consumer and late literal flags.
-- Full Lua suite: 1,434 passed, one existing skip, zero failures. This includes
-  the existing compiled BLua function/receiver/capture oracles, not only map tests.
-- IDE typecheck, debug Studio build, strict architecture audit (zero issues),
-  core parity, indentation and diff checks pass. Tests-project typecheck has
-  exactly the same 51 baseline diagnostics; it is not clean.
-- Actual Studio workflows and Pietious navigation pass on software, WebGL2 and
-  WebGPU, including hidden source refresh, source/history, autosave, zoomed
-  graph edits and normal Save/Hot Resume. No extra test-only renderer or Lua
-  evaluator is used.
-
-The stronger source query and B03/B06 authoring remain open. This slice removes
-encoded owned-source identity, not the remaining value/source/context distinction.
-
 ## Follow-through: literal payloads, before implementation
 
 The next producer boundary is the literal root. It currently discards the typed
@@ -137,37 +77,3 @@ not as the stored literal representation and never with a Lens-local decoder.
 Source equality compares typed scalar payloads with the same value identity as
 the map (including equal NaNs and sign-insensitive zero), without allocating keys.
 This still describes a value, not the written occurrence of every equal literal.
-
-### Literal follow-through evidence
-
-Four alternating isolated process pairs against `52037b2cf`, with the same
-Node/hardware/harnesses as above. Medians in milliseconds:
-
-| Surface | Before | After |
-| --- | ---: | ---: |
-| Real workspace cold symbol query | 227.124 | 230.087 |
-| Real workspace initial parse + binding | 261.773 | 260.736 |
-| Edited-file binding | 5.282 | 4.145 |
-| Bind 1,024 ordinary functions | 4.934 | 4.829 |
-| Bind 1,024 methods | 3.574 | 3.423 |
-| Summaries, 1,024 ordinary functions | 0.572 | 0.544 |
-| First query, 1,024 methods | 2.689 | 2.641 |
-| All 256 uncalled receiver queries | 8.100 | 7.727 |
-| 256 callsites, unwritten / written parameter | 7.129 / 8.326 | 7.146 / 8.410 |
-| Recursive inputs, 64 links | 12.085 | 11.772 |
-
-The real query ranges overlap (226.132–232.918 / 226.167–232.983 ms).
-Every reported query-work count and target is unchanged; peak process RSS
-medians are 296.3 / 294.6 MiB. This is a representation correction, **not** a
-claimed workspace latency win. The remaining cold-query cost and the small
-parameter-workload regressions are not hidden by a timeout or feature cache.
-
-The sixth independent test exercises typed literal payload retention, distinct
-primitive identities, signed zero and representable non-finite constants.
-Full Lua suite: 1,435 passed, one existing skip. IDE typecheck, debug Studio
-build, strict architecture audit, core parity, indentation and diff checks pass;
-the tests-project typecheck retains exactly the same 51 baseline diagnostics.
-Actual full Studio workflows and Pietious source/navigation workflows pass on
-software, WebGL2 and WebGPU separately. This guards the current UI; it does not
-claim the still-open B04 query or B03/B06 authoring has been delivered.
-Artifacts: `/tmp/bmsx-literal-values/`.

@@ -93,8 +93,8 @@ return capture.node_count, capture.nodes.type[1] == 'sequence', capture.nodes.ty
 		preloadModules: ['fixture/observation'],
 		traceStatements: ['bt.compile.begin', 'bt.compile.node', 'bt.compile.end', 'bt.bind.complete'],
 		modules: [
-			{ path: 'testlib/behaviour_tree/compile_recorder', source: readFileSync('testlib/behaviour_tree/compile_recorder.lua', 'utf8') },
-			{ path: 'fixture/observation', source: `local recorder<const> = require('testlib/behaviour_tree/compile_recorder')
+			{ path: 'cartlib/testing/behaviour_tree/compile_recorder', source: readFileSync('cartlib/testing/behaviour_tree/compile_recorder.lua', 'utf8') },
+			{ path: 'fixture/observation', source: `local recorder<const> = require('cartlib/testing/behaviour_tree/compile_recorder')
 return recorder.new()` },
 			{ path: 'fixture/game', source: `local library<const> = require('cartlib/behaviour_tree/library')
 local component<const> = require('cartlib/behaviour_tree/bt_component')

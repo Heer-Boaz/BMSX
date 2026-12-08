@@ -99,8 +99,8 @@ entry wrapper, ready/update callback or command-return protocol.
 
 `ide/testing/{target,input,execution,run}.ts` owns physical targets, input,
 bounded phase execution and serial run lifetime respectively. Studio and the
-Node CLI use this same owner. `testlib/execution.lua` retains phase coroutines;
-`testlib/context.lua` supplies sequential integration operations using ordinary
+Node CLI use this same owner. `cartlib/testing/execution.lua` retains phase coroutines;
+`cartlib/testing/context.lua` supplies sequential integration operations using ordinary
 Lua yield/resume. The CPU knows nothing about tests.
 
 Studio projects project/module/case nodes and current source ranges. Edited
@@ -213,17 +213,17 @@ by running a demonstration cartridge per library. It advances actual console
 ticks before comparing the BIOS clock to the machine timer.
 
 ```sh
-npm run build:product:node-headless-tooling -- --debug
-npm run build:toolchain:cart -- emptycart --debug
-npm run headless:test -- emptycart tests/carts/emptycart/bios_runtime_assert.lua
+npm run build:product -- --target node-headless-tooling --debug
+npm run build:cart -- emptycart --debug
+npm test -- cart emptycart tests/carts/emptycart/bios_runtime_assert.lua
 ```
 
-The same BIOS suite runs as part of `npm run test:headless`. Named cartridge
+The same BIOS suite runs as part of `npm test -- headless`. Named cartridge
 scenarios still run through the same host owner, with `--case` for a specific
 test. For example:
 
 ```sh
-npm run headless:test -- nemesis_s tests/carts/nemesis_s/nemesis_s_pause_assert.lua --case input_pause_retains_simulation_and_music
+npm test -- cart nemesis_s tests/carts/nemesis_s/nemesis_s_pause_assert.lua --case input_pause_retains_simulation_and_music
 ```
 
 References studied: [Lua coroutines](https://github.com/lua/lua/blob/v5.4.8/lcorolib.c),

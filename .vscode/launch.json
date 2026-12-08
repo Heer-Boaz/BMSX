@@ -9,7 +9,7 @@
 	//   SOURCE   file   = file:// straight from dist/ (WSL Edge only; Windows can't read
 	//                     the WSL path without \\wsl$ tricks).
 	//            server = http://localhost:8080 served from WSL (task "SERVE · dist
-	//                     on :8080" (start it yourself) or `npm run serve:dist:wsl`); WSL forwards
+	//                     on :8080" (start it yourself) or `npm run serve`); WSL forwards
 	//                     localhost to Windows, so both browsers can use it.
 	// Server configs drop the file:// security flags (not needed over http).
 	// No fixed --remote-debugging-port / userDataDir: js-debug picks a free port and a
@@ -173,7 +173,7 @@
 			"experimentalNetworking": "off",
 			"runtimeArgs": [
 				"run",
-				"headless:game",
+				"headless",
 				"--",
 				"${input:romtobuild}"
 			],

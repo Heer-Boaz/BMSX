@@ -133,7 +133,7 @@ for (const [directory, proposedPath] of [['', 'res/data/events.aem.yaml'], ['res
 
 test('actual Files creation enablement follows source membership while excluded folders retain physical New Folder', async t => {
 	const f = await fixture(t);
-	const paths = ['scripts', 'node_modules', 'test', '.git', '_ignore'] as const;
+	const paths = ['scripts', 'node_modules', 'test', '.git', 'dev'] as const;
 	for (const path of paths) await f.directories.createDirectory(f.directories.directory(f.root, ''), path);
 	const panel = await showFiles(f), files = f.files.records.size, resources = [...f.sources.catalog.resources];
 	const luaCommands = ['createResource', 'animation.create', 'animation.createSprite',

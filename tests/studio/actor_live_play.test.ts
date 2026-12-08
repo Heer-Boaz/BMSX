@@ -42,44 +42,6 @@ async function fixture(t: TestContext) {
 		native, source, sourceVersion, sourceText };
 }
 
-test('Run on a live FSM executes its entry and then the whole game; Pause and Step keep the same machine', async t => {
-	const f = await fixture(t);
-	f.select('moving');
-	const bounds = f.view.actionBar.items.find(item => item.command === 'actorLab.run')!.bounds;
-	f.native.apply([{ type: 'pointer', x: (bounds.left + bounds.right) / 2, y: (bounds.top + bounds.bottom) / 2 },
-		{ type: 'button', button: 'primary', down: true }, { type: 'button', button: 'primary', down: false }]);
-	const operation = f.ide.actorExecution.active!;
-	assert.ok(operation); assert.equal(f.part.quickInput.visible, false);
-	await f.until(() => operation.result !== undefined);
-	assert.equal(operation.result!.status, 'completed');
-	assert.equal(f.view.interaction.running, true); assert.equal(f.execution.paused, false);
-	assert.equal(f.value(f.runner, 'entries'), valueInteger(1));
-	const first = asInteger(f.value(f.runner, 'updates')), other = asInteger(f.value(f.bystander, 'updates'));
-	const presentation = f.ide.guest.readStringMember(f.value(f.runner, 'visual'), 'presentation_oy');
-	const before = new Uint8Array(f.backend.borrowPresentedPixels());
-	for (let i = 0; i < 12; i++) await f.frame();
-	assert.ok(asInteger(f.value(f.runner, 'updates')) > first);
-	assert.ok(asInteger(f.value(f.bystander, 'updates')) > other, 'unselected BT actor is simulated too');
-	assert.notEqual(f.ide.guest.readStringMember(f.value(f.runner, 'visual'), 'presentation_oy'), presentation,
-		'the controller-started presentation timeline advances alongside gameplay');
-	assert.notDeepEqual(f.backend.borrowPresentedPixels(), before, 'normal World rendering changes completed pixels');
-	f.editor.commands.execute('actorLab.playback', f.pane.commandTarget);
-	const stopped = f.value(f.runner, 'updates'), cycles = f.runtime.machine.scheduler.currentNowCycles();
-	for (let i = 0; i < 3; i++) await f.frame();
-	assert.equal(f.value(f.runner, 'updates'), stopped); assert.equal(f.runtime.machine.scheduler.currentNowCycles(), cycles);
-	f.editor.commands.execute('stepFrame', f.pane.commandTarget);
-	const step = f.ide.frameNavigation.active!; assert.ok(step);
-	await f.until(() => step.result !== undefined);
-	assert.equal(step.result!.status, 'completed'); assert.equal(f.execution.paused, true);
-	assert.ok(f.runtime.machine.scheduler.currentNowCycles() > cycles);
-	assert.equal(f.source.version, f.sourceVersion, 'runtime actions never rewrite authored source');
-	assert.equal(f.source.buffer.getText(), f.sourceText);
-	const timeline = f.view.runtime.roots[0].children.flatMap(node => node.children).find(node => node.kind === 'timeline')!;
-	f.controller.projection.reveal(timeline); f.editor.update(0);
-	assert.equal(f.editor.commands.isEnabled('actorLab.run', f.pane.commandTarget), false,
-		'registration alone does not authorize a new timeline play with invented targets or parameters');
-});
-
 test('Run in the live state graph honors cartlib transition guards and follows actual activity', async t => {
 	const f = await fixture(t);
 	f.select('blocked'); f.controller.openStateGraph(f.view, editorViewState.font.renderFont()); f.editor.update(0);

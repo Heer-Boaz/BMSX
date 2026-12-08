@@ -11,7 +11,7 @@ als ephemerons][lua]: een waarde houdt haar eigen zwakke sleutel niet alsnog
 in leven. Beide mechanismen zijn daadwerkelijk gelezen. BMSX heeft deze
 GC-semantiek al in beide CPUs; geen nieuwe debug-rootregistratie is nodig.
 
-De bestaande expliciete `testlib`-opname krijgt:
+De bestaande expliciete `cartlib/testing`-opname krijgt:
 
 - `programs[compiled_program]`: één opname per werkelijk voltooid programma,
   met zwakke sleutels. Geen catalogus op id-string, callbacktuple of bronpad.
@@ -58,69 +58,3 @@ opgeslagen Studio-data. Opname vóór de eerste compilatie, late attach,
 compacte productopslag, allocation-/bronmapping en live graphcoherentie
 blijven afzonderlijke productgates. Detach stopt toekomstige waarneming; de
 afgekoppelde recorder bevat historische completionfeiten, geen live bindingen.
-
-## Uitvoerbaar bewijs en kosten
-
-De bestaande gedeelde CPU-fixture voert echte cartlib-compilatie, publicatie
-en componentbinding uit. De aanvullende proeven zijn niet afhankelijk van
-de inhoud of regelnummers van een gamecart:
-
-- O0/O3: oude en nieuwe programma's met dezelfde id en gelijke callbacks
-  blijven verschillend. Een nieuwe registrypublicatie verandert niet de
-  geregistreerde completion van een oude, nog niet hergebonden component.
-- Een ongebruikte maar geregistreerde definitie houdt haar opname; een alleen
-  gecompileerd, nergens vastgehouden programma niet. Ook een cyclus van
-  component → completionprogramma → callback → component wordt opgeruimd.
-- Na 32 herregistraties met GC blijft de retained heap gelijk. De bestaande
-  CPU-checkpointproef herstelt de nieuwe associaties en speelt twee keer dezelfde
-  uitvoering af, met opnieuw gelezen guestreferenties.
-- Een abortcallback bindt werkelijk een tussenliggend programma voordat de
-  buitenste rebind verdergaat. Een falende abort publiceert geen nieuwe
-  completion. De test leest ook de reeds gewijzigde activityslot; geen rollback.
-- O0/O3-vergelijking met `23a6bcbe0`'s `bt_component.lua`, binnen verder dezelfde
-  actuele fixture: gewiste `bt.bind.complete` levert **identieke code,
-  constants en closure-layout** op.
-
-O3, de bestaande 65-occurrencefixture met twee actors; registratie inclusief
-hun eerste constructie. Setup is `recorder.new()`, afzonderlijk gemeten nadat
-de fixturemodules al zijn geïnitialiseerd; retained is na GC. De vaste
-module-initialisatiekosten zijn dus niet de setupkolom:
-
-| Route | Code fixture | Setup retained | Registratie-allocatie | Registratie retained | Registratiecycli |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Gewist | 165.080 B | 0 B | 20.060 B | 14.688 B | 7.721 |
-| Alle traces, geen recorder | 165.572 B | 0 B | 20.060 B | 14.688 B | 7.992 |
-| Opname + completion geselecteerd | 165.572 B | 368 B | 35.224 B | 28.316 B | 12.619 |
-| Alleen de vier koude kanalen | 165.444 B | 368 B | 35.224 B | 28.316 B | 12.619 |
-
-Alle routes houden **3.720.145 cycli voor 9.984 ticks van beide actors**, zonder
-guestallocaties na opwarming. De capture kost dus nog steeds **13.628 extra
-retained bytes**, plus 368 bytes setup. Dit is niet ineens compacte, gratis
-productopslag. De fixturecode omvat de expliciete testlib-consument en haar
-checks; het codeverschil met de vorige fixture is geen gewone game-ROM-overhead.
-Geen host-RSS-, piekgeheugen-, volledige worldframe- of native-profielclaim.
-
-## Validatie
-
-- Acht gerichte opname-/lifetimeproeven; volledige Lua-suite **1784 geslaagd,
-  1 bestaande skip**. De voorafgaande compilerselectieslice haalt ook de
-  volledige rompacker-suite (**124/124**).
-- Nemesis-debug-ROM opnieuw gebouwd. De bestaande echte Studio-runtime-
-  inspectie én volledige Studio-workflows slagen op software, WebGL2 en WebGPU:
-  onder andere no-change init, midden-in-rebind, callback-Source, gewijzigde
-  bron, compilefout, rewind, graphbewerking/Undo, focus en Scenario Cancel.
-  Dit is regressiebewijs voor de gewone route, **geen** al aangesloten live
-  BT-topologieopname in de UI.
-- IDE-typecheck, architecture-boundaries (0 issues), core-parity, indentation
-  en `git diff --check` slagen. Tests-projecttypecheck: dezelfde 46 bestaande
-  diagnostics; geen nieuwe. Geen gewijzigde C++-runtime of nieuw native-
-  recorderbewijs in deze slice.
-
-Reproduceren van de onafhankelijke guestproeven:
-
-```sh
-npx tsx --test --import ./tests/helpers/test_setup.ts tests/machine/behavior_compilation.test.ts
-```
-
-[llvm]: https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/llvm/include/llvm/ExecutionEngine/JITEventListener.h#L33-L63
-[lua]: https://github.com/lua/lua/blob/v5.4.8/lgc.c#L468-L527

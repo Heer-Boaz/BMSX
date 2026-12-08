@@ -4,8 +4,8 @@ Pass the cartridge build target as the positional argument. With its release
 ROM in `dist/` and the BIOS in `dist/system/`, from the checkout:
 
 ```sh
-npm run trace:jit-exits -- nemesis_s
-npm run trace:jit-exits -- pietious --ticks 73 --press 60 --release 63 --mask 0x8000000 --until pietious.room.populate.end
+npm run test:exec -- python3 tests/benchmarks/native_trace/report.py capture nemesis_s
+npm run test:exec -- python3 tests/benchmarks/native_trace/report.py capture pietious --ticks 73 --press 60 --release 63 --mask 0x8000000 --until pietious.room.populate.end
 ```
 
 The first command captures 120 logical ticks from boot, without controller input
@@ -23,7 +23,7 @@ as such, not replaced with the next slow gameplay tick. Use the same ROMs and
 controller timeline as the physical run. For example:
 
 ```sh
-npm run trace:jit-exits -- pietious --peak-from /path/to/mini-release.log \
+npm run test:exec -- python3 tests/benchmarks/native_trace/report.py capture pietious --peak-from /path/to/mini-release.log \
   --input-timeline tests/carts/pietious/pietious_demo.json
 ```
 
@@ -117,7 +117,7 @@ observer, perf map, gate profiling, CPU slice diagnostics and worker OFF.
 Use the same Release flags and harness for both revisions. For example:
 
 ```sh
-npm run trace:jit-cost -- pietious --runner /path/to/candidate/bmsx_trace_tick_cost \
+npm run test:exec -- python3 tests/benchmarks/native_trace/report.py arm-cost pietious --runner /path/to/candidate/bmsx_trace_tick_cost \
   --baseline-runner /path/to/baseline/bmsx_trace_tick_cost --qemu /path/to/qemu-arm \
   --plugin /path/to/count_plugin.so --ticks 73 --press 60 --release 63 --mask 0x8000000
 ```
@@ -130,7 +130,7 @@ overwritten traces using their final map.
 
 ## Local ARM: which guard, which arm, and what ran next?
 
-First use `trace:jit-exits -- <cart>` to rank the actual cartridge's scalar
+First use `report.py capture <cart>` to rank the actual cartridge's scalar
 work. For a comparison with LuaJIT, give **the same Lua input** to both engines.
 The positional argument is a [shared workload](../luajit_compare/README.md#fixture-contract),
 not a BLua32 ROM (LuaJIT cannot execute the BIOS, MMIO or cartridge bytecode).
@@ -138,8 +138,8 @@ There are no per-cartridge run targets.
 
 ```sh
 case=tests/benchmarks/luajit_compare/fixtures/pietious_collect_events.lua
-npm run trace:decisions -- "$case" --output /tmp/decisions
-npm run trace:opcodes -- "$case" --output /tmp/opcodes
+npm run test:exec -- python3 tests/benchmarks/native_trace/decisions.py "$case" --output /tmp/decisions
+npm run test:exec -- python3 tests/benchmarks/native_trace/opcodes.py "$case" --output /tmp/opcodes
 ```
 
 For interpreter coverage outside the game's instruction mix, pass

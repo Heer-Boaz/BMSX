@@ -69,7 +69,7 @@ export async function createAssistantStudioFixture(t: TestContext, evidenceName:
 	const privateBrowser = !headless || browserOptions.nativeClipboard;
 	const browser = await (privateBrowser ? launchAssistantBrowser(headless) : (workerBrowser ??= launchAssistantBrowser(true)));
 	if (privateBrowser) closeBrowserContext = () => browser.close();
-	for (const path of ['carts/studio_test', 'cartlib', 'machine/bios', 'testlib', 'tests/carts/studio_test']) {
+	for (const path of ['carts/studio_test', 'cartlib', 'machine/bios', 'tests/carts/studio_test']) {
 		await cp(path, join(root, path), { recursive: true,
 			filter: async path => (await stat(path)).isDirectory() || /\.(lua|yaml|yml)$/.test(path) });
 	}

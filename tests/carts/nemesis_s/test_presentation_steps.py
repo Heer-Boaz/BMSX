@@ -4,7 +4,7 @@ from pathlib import Path
 from struct import unpack_from
 
 ROOT = Path(__file__).resolve().parents[3]
-sys.path.insert(0, str(ROOT / 'scripts/nemesis_s'))
+sys.path.insert(0, str(ROOT / 'carts/nemesis_s/dev/tools'))
 from build_presentation_steps import compile_presentation_steps
 
 

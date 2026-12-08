@@ -46,7 +46,7 @@ No 8 GiB allocation or BMSX runtime is needed for these gate checks.
 ### ROM-backed FSM evaluator adoption
 
 ```sh
-npm run test:firmware-fsm-parity
+npm test -- firmware-fsm-parity
 ```
 
 This diagnostic builds Debug native-ON and native-OFF runners, then executes
@@ -79,7 +79,7 @@ does not establish real-game coverage, cache-churn rates or throughput.
 Existing matching runner binaries can be supplied without rebuilding:
 
 ```sh
-npm run test:firmware-fsm-parity -- \
+npm test -- firmware-fsm-parity \
   /path/native/bmsx_firmware_fsm_runner /path/interpreter/bmsx_firmware_fsm_runner
 ```
 

@@ -67,7 +67,7 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const cartridge = await readFile(join(first, 'fresh.debug.rom'));
 	const index = await parseCartridgeIndex(cartridge);
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
-	assert.equal(index.entries.find(entry => entry.source_path === 'testlib/execution.lua')!.program_module, false);
+	assert.equal(index.entries.find(entry => entry.source_path === 'cartlib/testing/execution.lua')!.program_module, false);
 	const media = await loadRomToolingMedia(system, [cartridge, null]);
 	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
 	const authoring = new OffscreenMachine(system, [cartridge, null], PSX_MACHINE_SPEC, new TestInput());

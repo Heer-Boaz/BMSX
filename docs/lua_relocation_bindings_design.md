@@ -66,35 +66,6 @@ explicit parent-changing selection through document Undo/Redo. It does not
 weaken or replace this lexical analysis, target-role admission or capture/Hot
 Resume correspondence.
 
-## Evidence
-
-- Eleven independent tests cover lexical membership, equal-valued shadows,
-  initializer visibility, local/global changes, nested closures, recursive
-  locals, computed keys, writes, implicit/explicit `self` and function-local
-  varargs. Compiled BLua executes original and transferred captures, receivers
-  and vararg operands; no running-cart heap is used as a semantic oracle.
-- The corpus gate performs **4,277 transfers in 312 tracked Lua files**. It
-  compares **4,787 external bindings**, including **680 changed bindings**, with
-  a full bind after the actual text edit. Origin positions travel through the
-  ordinary text-change mapping; Undo restores the exact source. This checks
-  prospective evidence against an actual rebind, not just the same query twice
-  on the original source. The syntax transfer's whole-AST oracle stays separate.
-- Full Lua suite: **1,152 passed, one skipped**. Toolchain and IDE typechecks
-  pass. The tests project's 51 existing diagnostics are unchanged against the
-  parent; that project is not claimed typecheck-clean.
-- Existing Studio workflows and Pietious navigation pass on **software,
-  WebGL2 and WebGPU**. The actual headless Nemesis Behavior Lens test passes
-  all 59 assertions; browser-Studio and headless-tooling debug products build.
-  These are regression gates for the changed binder, not reconnect UI or
-  relocated-callback Hot Resume proof.
-- Architecture-boundary, core-parity, indentation and diff checks pass. No
-  machine/C++ or guest hot path is changed.
-
-Reproduction commands live in
-[`tests/conformance/lua_source/README.md`](../tests/conformance/lua_source/README.md).
-The corpus selects current syntax rather than fixed game names or source lines;
-the independent fixtures establish the language contract.
-
 ## Measured owner cost
 
 The binder retains **one additional scope-kind property**, copied from its

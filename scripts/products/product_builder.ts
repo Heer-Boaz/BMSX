@@ -12,6 +12,7 @@ import {
 import { buildLibretroProduct } from './libretro_build';
 import { buildNodeHeadlessTooling, buildNodePlayer } from './node_build';
 import { buildProcessScope } from './process_scope_build';
+import { generateHostAtlases } from '../render/generate_host_system_atlas';
 import { PROCESS_SCOPE_SUPPORTED } from '../../hosts/node/process_scope/product';
 import {
 	javascriptProductFilename,
@@ -87,6 +88,11 @@ async function main(): Promise<void> {
 	ui.divider('Product');
 	ui.bullet('Target', pc.cyan(target));
 	ui.bullet('Debug', debug ? pc.green('enabled') : pc.dim('disabled'));
+
+	// The native Studio server tools are the one product without the machine.
+	if (target !== 'node-host-tools') {
+		ui.bullet('Host atlases', await generateHostAtlases() ? pc.green('generated') : pc.dim('up-to-date'));
+	}
 
 	switch (target) {
 		case 'machine-runtime': {

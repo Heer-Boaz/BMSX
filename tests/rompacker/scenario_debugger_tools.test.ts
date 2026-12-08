@@ -185,8 +185,8 @@ test('debugger admission waits settle on cancelled preparation, failed build and
 	const waiting = tools.execute('studio_wait_test_debugger', { run: first.data.run });
 	service.cancel(service.results.liveRun!);
 	const cancelled = await waiting; assert.ok(cancelled.kind === 'test-run'); assert.equal(cancelled.data.state, 'cancelled');
-	f.models.retain(f.sources.catalog.luaResources.find(resource => resource.contextId === f.module.resource.contextId && resource.path === 'testlib/fixture.lua')!, 'lua', 'end end');
-	f.document.pushEditOperations([{ offset: 0, deleteLength: 0, text: "local helper<const> = require('testlib/fixture')\n" }]);
+	f.models.retain(f.sources.catalog.luaResources.find(resource => resource.contextId === f.module.resource.contextId && resource.path === 'cartlib/testing/fixture.lua')!, 'lua', 'end end');
+	f.document.pushEditOperations([{ offset: 0, deleteLength: 0, text: "local helper<const> = require('cartlib/testing/fixture')\n" }]);
 	const failed = await tools.execute('studio_debug_test', { scope: f.scope }); assert.ok(failed.kind === 'test-run');
 	const finished = await settle(tools.execute('studio_wait_test_debugger', { run: failed.data.run })); assert.ok(finished.kind === 'test-run'); assert.equal(finished.data.state, 'failed');
 	f.models.clear();

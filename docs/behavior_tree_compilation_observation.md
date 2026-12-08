@@ -49,7 +49,7 @@ van alle actors. `library.register` publiceert pas daarna en bindt vervolgens
 de geïndexeerde componenten. Bij een compilefout wordt geen voltooid programma
 gemeld. Er is geen rollback of vervangende definitie.
 
-`testlib/behaviour_tree/compile_recorder.lua` is de expliciete proefconsument.
+`cartlib/testing/behaviour_tree/compile_recorder.lua` is de expliciete proefconsument.
 Hij wordt niet automatisch in gewone cartridges, Studio of Hot Resume geladen.
 De eerste versie bewaart uitsluitend de laatste voltooide opname; loskoppelen
 stopt nieuwe opnames, maar wist niet de opname die de proef nog inspecteert.
@@ -131,47 +131,3 @@ Compilerobservatie is technisch bruikbaar zonder tickinstrumentatie, maar
 deze expliciete meetrecorder kost **13.588 extra retained bytes** voor 65
 occurrences, plus 212 bytes setup. Hij wordt niet zonder verder opslag-/lifetimeontwerp de Studio-
 debugdatabase. Er is geen productkeuze verhuld als een gratis debugflag.
-
-## Bewijs, hergebruik en resterend werk
-
-- Vijf gerichte CPU-proeven: O0/O3 lowering/sharing/GC/restore; gelijke callbacks
-  bij verschillende programma's; compilefout/detach; prototypevelden; kosten.
-- De bestaande FSM/BT-testbuilder is naar `tests/helpers/cartlib_cpu.ts`
-  gebracht en ondersteunt echte aanvullende/vervangende bronmodules. Alle
-  bestaande tests gebruiken diezelfde builder. Geen tweede compiler of kopie
-  van de evaluator. De gedeelde completion-callhulp rapporteert CPU-cycli.
-- Volledige Lua-suite: **1778 geslaagd, 1 bestaande skip**. De IDE-typecheck
-  slaagt; de tests-projecttypecheck houdt **46 bestaande diagnostics** over,
-  zonder nieuwe diagnostics. Twee oude literal-padtypefouten verdwijnen door
-  de gedeelde moduleproducer. Dat is geen claim dat de tests typeclean zijn.
-- De opnieuw gebouwde gewone Nemesis-ROM doorloopt de bestaande werkelijke
-  Studio-runtime-inspectie op software/WebGL2/WebGPU, inclusief no-change init,
-  rebind, gewijzigde bron, compilefout en rewind. Dat is regressiebewijs voor
-  de gewone route, niet een al gebouwde live-BT-graphopname.
-- Ook de volledige bestaande Studio-workflows slagen op die drie renderers,
-  inclusief authoring/Undo, Source, focus, pointerbediening en Scenario Lab.
-  Architecture-boundaries (0 issues), core-parity, indentation en
-  `git diff --check` slagen.
-
-Reproduceren:
-
-```sh
-npx tsx --test --import ./tests/helpers/test_setup.ts tests/machine/behavior_compilation.test.ts
-npx tsx --test --import ./tests/helpers/test_setup.ts tests/machine/trace_statement.test.ts tests/studio/fsm_hot_resume.test.ts
-```
-
-D3 blijft open voor de concrete compacte productopslag, opname vóór de eerste
-compilatie zonder Studio-eenmalige boottruc, late attach, precieze program-/
-actorbinding tijdens rebind en allocation-/authored-sourcecorrespondentie.
-Gewone debug-ROMs en Hot Resume blijven traces wissen; globaal `emit` aanzetten
-zou óók de bestaande FSM/ActionEffect-runtime-events aanzetten en is geen
-aanvaardbare shortcut. De [compilervervolgslice](lua_trace_selection.md) biedt
-nu exacte kanaalselectie; de opnameproef kan daarmee alleen de drie koude
-BT-compilekanalen aanzetten. Dat installeert geen Studio-recorder.
-Er zijn geen gewijzigde TS/C++-runtimefiles of nieuwe
-hardwarevelden. Deze slice claimt geen nieuwe native recorder-/libretroproef.
-
-[jit-attach]: https://github.com/LuaJIT/LuaJIT/blob/c6ffc141a8762b41703f9287d63d93622a13dd8f/src/lib_jit.c#L123-L148
-[jit-event]: https://github.com/LuaJIT/LuaJIT/blob/c6ffc141a8762b41703f9287d63d93622a13dd8f/src/lj_vmevent.h#L38-L64
-[llvm-event]: https://github.com/llvm/llvm-project/blob/llvmorg-20.1.8/llvm/include/llvm/ExecutionEngine/JITEventListener.h#L33-L63
-[limbo-instance]: https://github.com/limbonaut/limboai/blob/3f14ea4c26911e8b8e30c6bcdb575fc589a59deb/bt/behavior_tree.cpp#L80-L103

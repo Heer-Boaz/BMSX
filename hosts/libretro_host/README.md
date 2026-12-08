@@ -1,18 +1,31 @@
 # bmsx_libretro_host
 
-Linux **fbdev + evdev** libretro frontend for the SNES Mini.
+Libretro frontend for Linux. Unlike RetroArch, this executable directly loads a libretro core via `dlopen()` and drives it through the libretro callbacks.
 
-Unlike RetroArch, this executable directly loads a libretro core via `dlopen()` and drives it through the libretro callbacks.
+It has two output paths, selected with `--video`:
+
+- `fb`: `/dev/fb0` with evdev input. This is the path used on the SNES Mini.
+- `sdl`: an SDL window with SDL audio and input, for desktop Linux and WSL. It is built only when not cross-compiling.
+
+Code that exists only for the SNES Mini lives in `snesmini/`: the Clover menu integration.
+
+## Build (desktop Linux / WSL)
+
+```bash
+make libretro-host-wsl
+```
+
+This needs SDL2 and writes `build-libretro-host-wsl/bmsx_libretro_host`.
 
 ## Build (SNES Mini)
 
 From repo root:
 
 ```bash
-npm run import:snesmini-rootfs -- /path/to/extracted-rootfs-or-tar
-npm run setup:snesmini
-npm run build:platform:libretro-snesmini
-npm run build:libretro-host-snesmini
+bash scripts/snesmini/import_runtime_root.sh /path/to/extracted-rootfs-or-tar
+make snesmini-sysroot
+make libretro-snesmini
+make libretro-host-snesmini
 ```
 
 The imported root must come from the target device. The compile SDK and its
@@ -36,8 +49,8 @@ changes that link.
 For debug artifacts use:
 
 ```bash
-npm run build:platform:libretro-snesmini:debug
-npm run build:libretro-host-snesmini:debug
+make libretro-snesmini-debug
+make libretro-host-snesmini-debug
 ```
 
 Debug builds publish to `core/debug` and `host/debug`, never the Release
@@ -62,14 +75,14 @@ and timing still require the real SNES Mini.
 Close Hakchi on the PC and return the mini to its Clover menu. From Linux/WSL:
 
 ```bash
-npm run deploy:snesmini -- \
+npx tsx scripts/snesmini/deploy.ts -- \
   --hakchi-dir /path/to/hakchi2 \
   --ssh root@169.254.13.37 --build
 ```
 
 `--build` first invokes the existing Release core, host and cartridge build
 entrypoints. Omit it to install the selected completed products without building.
-The default profile, `deploy/snesmini.json`, installs **pietsona** (`2025`),
+The default profile, `scripts/snesmini/deploy_profile.json`, installs **pietsona** (`2025`),
 **Nemesis S** and **Pietious** in the existing **More games...** folder. Their
 stable Clover IDs, display names and source artwork live in this deployment
 profile; no cartridge manifest icon convention is introduced here. `--profile`
