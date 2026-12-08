@@ -165,3 +165,102 @@ Run after the removal: `test:machine`, `test:studio`, `test:rompacker`,
 Remaining failures are the ones from before the change: `affine_visuals`
 image catalog, three actor viewport tests, three `function_probe` TODOs.
 AGENTS.md now states the calibrated fixed table.
+
+## Production-core check: guest profile and saturated workloads (2026-12-08)
+
+Question: do Pietious and Nemesis S lose their frames to glyph-by-glyph
+string processing of their data, and to the calls that come with it?
+Measured on `998b9e782` (the price table above).
+
+Method. A temporary guest profiler in an interpreter-only x86 build counts
+every issued word per guest PC and every builtin call per call site, and
+takes a guest call-stack sample each 256 issued cycles; release ROMs built
+with symbols name the functions. Guest work is the same on every backend, so
+these counts hold for the Mini. Host time comes from the Mini itself: the
+games' own frames, and two mini-carts whose phases run one workload back to
+back for 24 frames, so a frame spends its whole 680,600-cycle grant on it.
+Each was timed with the production core and with an interpreter-only core
+(`BMSX_ENABLE_NATIVE_BLOCKS=OFF`). The patch, scripts, mini-carts and raw
+results are outside the repository in `~/.cache/bmsx/guest-profile-20261208/`.
+
+Guest work (old-price cycles are the table before this trial):
+
+| window | guest words | Lua calls | builtin calls | old-price cycles | new-price cycles |
+|---|---:|---:|---:|---:|---:|
+| Pietious startup (to frame 200) | 2.21 M | 75,300 | 33,569 | 16.6 M (24 frames) | 28.3 M (42 frames) |
+| Nemesis S startup (to frame 200) | 1.18 M | 35,200 | 8,479 | 8.1 M (12 frames) | 12.8 M (19 frames) |
+| Pietious room change | 60,400 | 1,487 | 1,281 | 0.40 M | 0.54 M |
+| Pietious play, per frame | 6,600 | 293 | 1 | 54,000 | 49,000 |
+
+Share of the startup's new-price cycles by what is on the guest stack:
+
+| | Pietious | Nemesis S |
+|---|---:|---:|
+| BIOS compiler (`compiler/*`), called by cartlib at admission | 35.1% | 18.8% |
+| `cartlib/fsm/*` | 31.9% | 38.0% |
+| `cartlib/timeline/*` | 15.1% | 18.4% |
+| `cartlib/input/*` | 14.0% | 15.0% |
+| `cartlib/bin` (decoding the cooked data) | 5.2% | 3.4% |
+| BIOS string library or a string builtin | 9.3% | 1.6% |
+
+(Rows overlap: the compiler runs under fsm, timeline and input.) Pietious
+calls `compile_syntax` 82 times during startup, Nemesis S 16 times. The
+string builtins of the Pietious startup: 14,787 `string.byte`, 4,752
+`string.sub`, 1,566 `from_bytes`. In a room change `collision.rebuild` is
+20.9% of the cycles; its glyph loop is about half of that.
+
+Host time of one saturated frame on the Mini, less the idle frame (2.3 ms):
+
+| workload | production core, ms | interpreter-only, ms | ratio | per item, production core |
+|---|---:|---:|---:|---|
+| `string.byte(row, x)` per glyph, store to `u8` | 1.1 | 9.3 | 0.12 | 0.17 µs per glyph |
+| `row:sub(x, x) == '#'` per glyph | 0.4 | 7.2 | 0.06 | 0.10 µs per glyph |
+| table read per glyph | 1.1 | 11.2 | 0.10 | 0.08 µs per glyph |
+| arithmetic loop | 0.9 | 7.8 | 0.11 | |
+| field reads in a loop | 0.3 | 7.3 | 0.04 | |
+| field stores (existing keys) in a loop | 0.2 | 1.7 | 0.10 | |
+| new table with seven new fields | 6.0 (frames to 14.2) | 8.9 | 0.67 | 5.9 µs per table |
+| BIOS `find` (plain) and `match` | 7.4 | 8.5 | 0.87 | 126 µs per pair |
+| BIOS `string.format('%s.%d')` | 11.2 | 10.1 | 1.11 | 69 µs per call |
+| `event_matcher.compile` (cartlib, BIOS compiler) | 15.1 (frames to 26.0) | 9.6 | 1.57 | 2.0 ms per compile |
+| empty Lua function call in a loop | 19.8 | 7.2 | 2.75 | 1.38 µs per call |
+| Lua call with three arguments | 17.6 | 8.1 | 2.19 | 1.53 µs per call |
+| method call (`o:get()`) | 16.4 | 9.1 | 1.81 | 1.47 µs per call |
+| two calls with field access per iteration | 8.0 | 3.9 | 2.06 | 1.34 µs per call |
+
+The games on the Mini, production core against interpreter-only:
+
+| | production core | interpreter-only |
+|---|---:|---:|
+| Pietious startup, sum of the burst frames | 747 ms (38 frames) | 630 ms (40 frames) |
+| Pietious startup, frames over 20 ms | 15 | 7 |
+| Nemesis S startup, sum of the burst frames | 249 ms (13 frames) | 215 ms (13 frames) |
+| Pietious play (frames 900-1300), average frame | 7.9 / 7.1 ms | 6.4 / 6.4 ms |
+| Nemesis S play (frames 200-1150), average frame | 5.9 / 6.2 ms | 5.7 / 5.4 ms |
+
+A Pietious room change adds about 10 ms of host time over two frames
+(10.5 and 13.8 ms against 7.3 ms); neither frame exceeds the period.
+
+Findings.
+
+- Glyph-by-glyph string processing is not what costs host time. It is the
+  cheapest guest work measured: a frame that does nothing else costs the Mini
+  about 1 ms. The Pietious startup frames that are 43-72% string work
+  (castle load) are its fastest (12-16 ms); they make the most builtin calls
+  (2,400-3,600 a frame) and the fewest table allocations.
+- A Lua-to-Lua call from native code costs about 1.4 µs on the Mini, 2 to
+  2.75 times the interpreter's call. (Cause found later: the native call guard
+  refused every call while any capture was open; see
+  `plans/native-call-guard-and-jit-policy-20261208.md`.) Callgrind on x86 shows about 1,000 host
+  instructions per empty call and return: `tryCallNativeFrame` and
+  `tryReturnNativeFrame` 309, `runLoop` 222, generated code 140,
+  `NativeSnapshotMap::restore` 108, the rest in frame publication and entry
+  lookup. Call-heavy guest code is therefore slower with native blocks than
+  without them, and both games are call-heavy: the interpreter-only core is
+  faster at startup and during play.
+- The startup is dominated by admission work in cartlib: definitions are
+  compiled in the guest by the BIOS compiler and built into tables. The
+  compile workload is the only one whose saturated frame exceeds the period.
+- The price table follows interpreter work, so work the native compiler
+  handles well is priced 10 to 20 times above its host cost on the production
+  core, and call-heavy work is priced below it.

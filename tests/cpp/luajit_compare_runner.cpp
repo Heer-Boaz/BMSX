@@ -97,7 +97,7 @@ std::uintptr_t instructionAddress(void* entry) {
 void writeExit(std::ostream& out, const NativeBlockExitSite& site) {
 	out << "{\"kind\":\"" << NATIVE_GATE_EXIT_NAMES[static_cast<size_t>(site.exit)] << "\",\"currentPc\":" << site.currentPc
 		<< ",\"lastPc\":" << site.lastPc << ",\"nextPc\":" << site.nextPc
-		<< ",\"cycles\":" << site.cycles << ",\"registerTop\":" << site.top.extent() << ",\"exactTop\":" << (site.top.exact() ? "true" : "false") << '}';
+		<< ",\"cycles\":" << site.cycles << ",\"placedResults\":" << site.top.resolve(0) << ",\"exactTop\":" << (site.top.exact() ? "true" : "false") << '}';
 }
 
 void writeBinary(const fs::path& path, const PerfRange& range) {
