@@ -1,7 +1,7 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 
 import { asClosure, valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
-import { CpuSuspendedRunResult } from '../../machine/ts/machine/runtime/cpu_executor';
+import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
@@ -19,14 +19,10 @@ export class GuestFixture {
 	public entryReached = false;
 	public callPending = false;
 	public lastCallCycles = 0;
-	private returnThread!: number;
 	/** The base of the frame the pending call was begun in; 0 on an empty thread. */
-	private returnFloor = 0;
 	private readonly suiteSlot: string;
-	private readonly stoppedGrant: FrameState = {
-		updateExecuted: false, cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
-		cycleCarryGranted: 0, activeCpuUsedCycles: 0, deferredAllocationCycles: 0,
-	};
+	private readonly stoppedGrant: FrameState = createGuestGrant();
+	private readonly runGrant: FrameState = createGuestGrant();
 
 	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge) {
 		this.suiteSlot = buildModuleExportSlotName(program.suite.modulePath, []);
@@ -45,8 +41,7 @@ export class GuestFixture {
 			this.advanceHeldCpu(cycles);
 			return;
 		}
-		const cpu = this.runtime.machine.cpu;
-		this.runtime.cpuExecution.runSuspendedUntilReturn(0, cycles, cpu.rootThread.address);
+		advanceGuest(this.runtime, this.runGrant, cycles);
 	}
 
 	/** Null binds only the module's shared setup/teardown fixture, not a case body. */
@@ -71,18 +66,16 @@ export class GuestFixture {
 		if (!this.callPending) {
 			const exceptionDepth = cpu.readExceptionReturnFrameDepth();
 			if (exceptionDepth !== -1) {
-				// The frame the exception interrupted: the run continues while anything lies above it.
-				const interrupted = exceptionDepth === 0 ? 0 : cpu.readThreadFrameBase(cpu.activeThread.address, exceptionDepth - 1);
-				runtime.cpuExecution.runSuspendedUntilReturn(interrupted, cycles, cpu.activeThread.address);
+				advanceGuest(runtime, this.runGrant, cycles);
 				this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
 				return false;
 			}
 			if (!runtime.admitExternalCpuMutation()) return false;
 			this.beginCall('resume', args);
 		}
-		const status = runtime.cpuExecution.runSuspendedUntilReturn(this.returnFloor, cycles, this.returnThread);
+		const status = advanceGuest(runtime, this.runGrant, cycles);
 		this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
-		if (status !== CpuSuspendedRunResult.Completed) return false;
+		if (status !== GuestAdvance.Returned) return false;
 		this.callPending = false;
 		return true;
 	}
@@ -110,8 +103,6 @@ export class GuestFixture {
 		const cpu = this.runtime.machine.cpu, pool = cpu.stringPool;
 		// Resolve the current guest module, not closures borrowed from an older heap.
 		const execution = valuePayload(cpu.getGlobalByKey(pool.intern(EXECUTION_SLOT)));
-		this.returnThread = cpu.activeThread.address;
-		this.returnFloor = cpu.activeThread.base;
 		cpu.beginCompletionCall(asClosure(cpu.gc.tables.getStringKey(execution, pool.intern(method))), args);
 		this.callPending = true;
 	}

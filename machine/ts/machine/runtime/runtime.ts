@@ -134,20 +134,6 @@ export class Runtime {
 		if (this.videoBoundaryWaiters !== undefined) for (const publish of this.videoBoundaryWaiters) publish();
 	}
 
-	/** The borrowed result view is invalidated by subsequent CPU execution, call entry, reset, or state restore. */
-	public callClosure(fn: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): ReadonlyArray<Value> {
-		if (!this.admitExternalCpuMutation()) {
-			throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
-		}
-		const cpu = this.machine.cpu;
-		this.history.stop();
-		const floor = cpu.activeThread.base;
-		this.completionValues.length = 0;
-		cpu.beginCompletionCall(fn, args);
-		this.cpuExecution.runSuspendedUntilReturn(floor);
-		return this.readCompletionValues();
-	}
-
 	/** The borrowed result view is invalidated by subsequent result reads. */
 	public readCompletionValues(): ReadonlyArray<Value> {
 		this.machine.cpu.readCompletionValues(this.completionValues);

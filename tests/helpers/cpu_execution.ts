@@ -1,3 +1,6 @@
+import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
+import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import assert from 'node:assert/strict';
 import { AllocationRecovery, CPU, PendingAllocationKind, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
@@ -164,4 +167,13 @@ export function runThroughReturns(cpu: CPU, budget: number): RunResult {
 	let result = cpu.run(budget);
 	while (result === RunResult.Returned && cpu.instructionBudgetRemaining > 0) result = cpu.run(cpu.instructionBudgetRemaining);
 	return result;
+}
+
+/** A host call run to its return: what an IDE consumer does (SuspendedGuestSession.callClosure). */
+export function callGuestClosure(runtime: Runtime, closure: number, args: ReadonlyArray<Value> = []): ReadonlyArray<Value> {
+	if (!runtime.admitExternalCpuMutation()) throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
+	runtime.history.stop();
+	runtime.machine.cpu.beginCompletionCall(closure, args);
+	advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES);
+	return runtime.readCompletionValues();
 }

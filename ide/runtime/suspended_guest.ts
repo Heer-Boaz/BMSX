@@ -11,6 +11,8 @@ import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { EMPTY_CALL_ARGS, type Value, asInteger, asStringId, asClosure, isTruthy, valueNil, valueString, valuePayload, valueIsTable, valueToString, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
+import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+import { advanceGuest, createGuestGrant } from './guest_advance';
 import { observedRecordLifetime, retireObservedRecordLifetimes } from './record_lifetimes';
 
 export type SuspendedGuestValue = Value;
@@ -66,6 +68,7 @@ export class SuspendedGuestSession {
 	private readonly entryScratch = new ScratchBuffer<ValueSlots>(() => new ValueSlots(2));
 	private readonly previewParts = new ScratchBuffer<string[]>(() => []);
 	private readonly previewVisited = new Set<number>();
+	private readonly callGrant = createGuestGrant();
 	private readonly storedParts: string[] = [];
 	private readonly formatStoredEntry = (key: Value, entry: Value): void => {
 		this.storedParts.push(`${this.formatValue(key)}: ${this.previewValue(entry, 1, STORED_ENTRIES_PREVIEW_LIMIT)}`);
@@ -151,7 +154,14 @@ export class SuspendedGuestSession {
 		args: ReadonlyArray<SuspendedGuestValue> = EMPTY_CALL_ARGS,
 	): ReadonlyArray<SuspendedGuestValue> {
 		this.invalidate();
-		return this.runtime.callClosure(asClosure(value), args);
+		const runtime = this.runtime;
+		if (!runtime.admitExternalCpuMutation()) {
+			throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
+		}
+		runtime.history.stop();
+		runtime.machine.cpu.beginCompletionCall(asClosure(value), args);
+		advanceGuest(runtime, this.callGrant, MAX_CPU_SLICE_CYCLES);
+		return runtime.readCompletionValues();
 	}
 
 	public kind(value: SuspendedGuestValue): SuspendedGuestValueKind {

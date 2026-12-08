@@ -120,6 +120,10 @@ bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 		if (consumeSystemReset(runtime)) {
 			return false;
 		}
+		// A completion call returned inside the frame: the cart below it continues.
+		if (result == CpuExecutionResult::Returned) {
+			continue;
+		}
 		if (result == CpuExecutionResult::Halted && !cpu.hasFrame()) {
 			runtime.m_pendingCall = Runtime::PendingCall::None;
 			runtime.frameScheduler.clearQueuedTime();

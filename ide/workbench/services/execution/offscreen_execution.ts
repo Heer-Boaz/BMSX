@@ -2,6 +2,7 @@ import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
 import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
+import { advanceGuest, createGuestGrant } from '../../../runtime/guest_advance';
 import { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { TestInput } from '../../../testing/input';
 import { PlayFixture } from '../../../testing/play_fixture';
@@ -18,6 +19,7 @@ export class OffscreenExecution {
 	private closing = false;
 	private failed = false;
 	private pending: Promise<void> = Promise.resolve();
+	private readonly callGrant = createGuestGrant();
 	private closeOperation: Promise<void> | undefined;
 	public constructor(public readonly media: ExecutionMedia) {
 		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeSlots, media.machineModel, new TestInput());
@@ -55,10 +57,10 @@ export class OffscreenExecution {
 			if (!runtime.admitExternalCpuMutation()) {
 				throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 			}
-			const cpu = runtime.machine.cpu, thread = cpu.activeThread.address, floor = cpu.activeThread.base;
+			const cpu = runtime.machine.cpu;
 			cpu.beginCompletionCall(closure, args);
 			await this.pump(() => !cpu.completionCallPending(), () => {
-				runtime.cpuExecution.runSuspendedUntilReturn(floor, runtime.timing.cpuCyclesPerMillisecond * 8, thread);
+				advanceGuest(runtime, this.callGrant, runtime.timing.cpuCyclesPerMillisecond * 8);
 			}, 5000);
 			cpu.readCompletionValues(values);
 		});

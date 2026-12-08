@@ -1,3 +1,5 @@
+import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
+import { callGuestClosure } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
@@ -111,7 +113,7 @@ fault_workspace[0] = 2`,
 			// must quiesce before the exception handler can publish the fault.
 			for (let grant = 0; execution.active && !machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();
-				runtime.cpuExecution.runSuspendedUntilReturn(0, DEFAULT_TEST_BUDGETS.quantumCycles, cpu.rootThread.address);
+				advanceGuest(runtime, createGuestGrant(), DEFAULT_TEST_BUDGETS.quantumCycles);
 			}
 			assert.equal(machine.systemController.cpuHeld(), true);
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);

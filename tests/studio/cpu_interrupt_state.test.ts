@@ -1,3 +1,6 @@
+import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
+import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
+import { callGuestClosure } from '../helpers/cpu_execution';
 import { runToFrameCount } from '../helpers/cpu_execution';
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
@@ -62,7 +65,6 @@ import {
 import {
 	CpuExecutionResult,
 	CpuExecutionState,
-	CpuSuspendedRunResult,
 	runDueRuntimeTimers,
 } from '../../machine/ts/machine/runtime/cpu_executor';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
@@ -205,7 +207,6 @@ function makeRuntime(cpu: CPU, irqController: IrqController, sliceStats?: { begi
 		completionValues: [],
 		cpuExecution: null,
 		admitExternalCpuMutation: Runtime.prototype.admitExternalCpuMutation,
-		callClosure: Runtime.prototype.callClosure,
 		readCompletionValues: Runtime.prototype.readCompletionValues,
 		completionCallPending: Runtime.prototype.completionCallPending,
 	} as unknown as Runtime;
@@ -437,11 +438,10 @@ test('instrumented maskable-interrupt fence does not delay a pending NMI', () =>
 	assert.deepEqual(sliceStats, { begin: 1, end: 1 });
 });
 
-test('suspended executor keeps an address-based completion call pending at a debugger stop and resumes to base depth', () => {
+test('the guest advance keeps an address-based completion call pending at a debugger stop and resumes to base depth', () => {
 	const sliceStats = { begin: 0, end: 0 };
-	const { cpu, cpuExecution, images } = makeCrossDomainHookRuntime(sliceStats);
+	const { cpu, runtime, images } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
-	const floor = cpu.activeThread.base;
 	const systemLeafAddress = images.systemSymbols.functionAddresses[2];
 	const systemLeafPc = images.systemImage.functions[2].codeAddress;
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, systemLeafAddress);
@@ -452,8 +452,8 @@ test('suspended executor keeps an address-based completion call pending at a deb
 	);
 
 	assert.equal(
-		cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.ExecutionStopped,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Stopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
 	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
@@ -461,15 +461,15 @@ test('suspended executor keeps an address-based completion call pending at a deb
 
 	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.Completed,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
 	);
 	assert.equal(cpu.completionCallPending(), false);
 	assert.equal(cpu.getFrameDepth(), baseDepth);
 	assert.deepEqual(sliceStats, { begin: 2, end: 2 });
 });
 
-test('suspended execution observes CPU hook reconfiguration at the next burst', () => {
+test('the guest advance observes CPU hook reconfiguration at the next burst', () => {
 	const sliceStats = { begin: 0, end: 0 };
 	const { cpu, cpuExecution, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
@@ -491,15 +491,15 @@ test('suspended execution observes CPU hook reconfiguration at the next burst', 
 	);
 
 	assert.equal(
-		cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.Completed,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
 	);
 	assert.equal(hookCalls, 1);
 	assert.ok(sliceStats.begin > 1);
 	assert.equal(sliceStats.end, sliceStats.begin);
 });
 
-test('suspended executor returns control without advancing hardware while the system controller holds the CPU', () => {
+test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
@@ -514,8 +514,8 @@ test('suspended executor returns control without advancing hardware while the sy
 	);
 
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.Halted,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Pending,
 	);
 	assert.equal(runtime.completionCallPending(), true);
 	assert.equal(cpu.getFrameDepth(), baseDepth + 1);
@@ -685,7 +685,7 @@ test('CPU closure calls that execute HALT without a scheduled interrupt park wit
 	const haltClosure = asClosure(cpu.readFrameRegister(0, 0));
 	const runtime = makeRuntime(cpu, irqController);
 
-	const out = runtime.callClosure(haltClosure, EMPTY_CALL_ARGS);
+	const out = callGuestClosure(runtime, haltClosure, EMPTY_CALL_ARGS);
 
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	assert.equal(cpu.getFrameDepth(), 2);
@@ -750,16 +750,16 @@ test('a host call ends the wait of the frame it runs above', () => {
 		0,
 	);
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.ExecutionStopped,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Stopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilReturn(floor),
-		CpuSuspendedRunResult.Completed,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Returned,
 	);
 	assert.equal(cpu.completionCallPending(), false);
 	assert.equal(cpu.getFrameDepth(), baseDepth);
@@ -804,7 +804,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 
 	const restoredClosure = asClosure(cpu.getGlobalByKey(closureKey));
 	const runtime = makeRuntime(cpu, irqController);
-	const results = runtime.callClosure(restoredClosure);
+	const results = callGuestClosure(runtime, restoredClosure);
 	assert.equal(results, runtime.readCompletionValues());
 	const borrowedTable = valuePayload(results[0]);
 	cpu.collectTrackedHeapBytes();
@@ -828,7 +828,7 @@ test('CPU aborts a physical completion call at its marked root', () => {
 	assert.deepEqual(materializeCpuCompletionValues(cpu), []);
 });
 
-test('Runtime callClosure leaves its completion frame pending when the shared executor hits a breakpoint', () => {
+test('a host call leaves its completion frame pending when the driver hits a breakpoint', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);
 	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
@@ -841,16 +841,17 @@ test('Runtime callClosure leaves its completion frame pending when the shared ex
 	);
 	const before = runtime.machine.scheduler.nowCycles;
 
-	assert.deepEqual(runtime.callClosure(closure), []);
+	assert.deepEqual(callGuestClosure(runtime, closure), []);
 	assert.equal(runtime.machine.scheduler.nowCycles, before, 'the breakpoint stops before the first instruction');
 	assert.equal(runtime.machine.scheduler.isCpuSliceActive(), false);
 	assert.equal(runtime.completionCallPending(), true);
 	assert.equal(cpu.readFramePc(0), closurePc);
 
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
+	// The call's frame is the thread's first: the run ends on the empty thread, not on a return to a caller.
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilReturn(0),
-		CpuSuspendedRunResult.Completed,
+		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
+		GuestAdvance.Pending,
 	);
 	assert.equal(runtime.completionCallPending(), false);
 	assert.equal(runtime.readCompletionValues().length, 1);

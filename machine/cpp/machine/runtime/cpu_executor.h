@@ -15,25 +15,19 @@ enum class CpuExecutionResult {
 	Halted,
 	Yielded,
 	ExecutionStopped,
-};
-
-enum class CpuSuspendedRunResult {
-	Completed,
-	Yielded,
-	Halted,
-	ExecutionStopped,
+	// A completion frame returned to a live caller (RunResult::Returned): the host call is over.
+	Returned,
 };
 
 class CpuExecutionState {
 public:
 	bool runStoppedCpu(Runtime& runtime, FrameState& frameState);
-	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState);
+	// Runs until the budget, a halt, an execution stop or the return of a
+	// completion frame. A host that began a completion call passes
+	// CpuRunKind::Direct: its allocations are settled inside the run instead
+	// of parking for the frame owner.
+	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState, CpuRunKind kind = CpuRunKind::Scheduled);
 	InstructionStepResult runInstruction(Runtime& runtime, FrameState& frameState);
-	// Run a thread while its running frame lies above `floor`: the base of the
-	// frame a completion call was begun in (0: until the thread has no frame).
-	// The call's completion frame ends the run where it returns (CPU::run), and
-	// nothing can replace it meanwhile: it blocks unwinding.
-	CpuSuspendedRunResult runSuspendedUntilReturn(Runtime& runtime, u32 floor, int cycleBudget = MAX_CPU_SLICE_CYCLES, u32 targetThread = 0u);
 
 private:
 	enum class CpuSliceResult : uint8_t {
@@ -44,12 +38,14 @@ private:
 		ParkedAllocation,
 		ExecutionStopped,
 		Halted,
+		Returned,
 	};
 
 	CpuSliceResult runSlice(
 		Runtime& runtime,
 		FrameState& frameState,
-		int maximumCpuCycles
+		int maximumCpuCycles,
+		CpuRunKind kind = CpuRunKind::Scheduled
 	);
 };
 

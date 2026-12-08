@@ -19,6 +19,7 @@
 #include "machine/runtime/save_state/codec.h"
 #include "machine/scheduler/device.h"
 #include "support/blua32_test_rom.h"
+#include "support/guest_call.h"
 #include "support/cartridge_fixture.h"
 #include "support/bytecode_writer.h"
 
@@ -743,8 +744,8 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	require(closureTable.get(slot0ClosureValue) == bmsx::valueInteger(77) && bmsx::isNil(closureTable.get(slot1ClosureValue)),
 		"closure table keys retain their own execution domain");
 	require(cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(222), "slot 1 startup executes the canonical closure against slot 1 code");
-	require(runtime.callClosure(slot0Closure).get(0) == bmsx::valueInteger(111), "slot 0 closure executes its bound socket while slot 1 is active");
-	require(runtime.callClosure(slot1Closure).get(0) == bmsx::valueInteger(222), "slot 1 closure executes its bound socket");
+	require(bmsx::test::callGuestClosure(runtime, slot0Closure).get(0) == bmsx::valueInteger(111), "slot 0 closure executes its bound socket while slot 1 is active");
+	require(bmsx::test::callGuestClosure(runtime, slot1Closure).get(0) == bmsx::valueInteger(222), "slot 1 closure executes its bound socket");
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0u);
 	require(
 		cpu.activeCartridgeSlot() == 1,
@@ -780,8 +781,8 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 		cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(222),
 		"wire restore preserves the slot 1 closure result"
 	);
-	require(runtime.callClosure(bmsx::asClosure(restoredClosureValue)).get(0) == bmsx::valueInteger(111), "restored slot 0 closure executes slot 0 code");
-	require(runtime.callClosure(restoredPublished).get(0) == bmsx::valueInteger(222), "restored slot 1 closure executes slot 1 code");
+	require(bmsx::test::callGuestClosure(runtime, bmsx::asClosure(restoredClosureValue)).get(0) == bmsx::valueInteger(111), "restored slot 0 closure executes slot 0 code");
+	require(bmsx::test::callGuestClosure(runtime, restoredPublished).get(0) == bmsx::valueInteger(222), "restored slot 1 closure executes slot 1 code");
 }
 
 void testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWireFormat() {
@@ -933,7 +934,7 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 	require(bmsx::valuePayload(cpu.readCompletionValues().get(0)) == restoredTable.address(), "completion latch roots its restored heap result");
 
 	bmsx::u32 restoredClosure = bmsx::asClosure(cpu.getGlobalByKey(closureKey));
-	const bmsx::ConstValueSpan results = fixture.runtime.callClosure(restoredClosure);
+	const bmsx::ConstValueSpan results = bmsx::test::callGuestClosure(fixture.runtime, restoredClosure);
 	const auto latch = cpu.readCompletionValues();
 	require(results.slots() == latch.slots(), "Runtime borrows the CPU completion latch without copying");
 	bmsx::TableRecord borrowedTable = bmsx::asTable(results.get(0), cpu.gcHeap());
@@ -962,37 +963,6 @@ void testCpuAbortsPhysicalCompletionCallAtMarkedRoot() {
 	require(cpu.readCompletionValues().size() == 0, "completion value latch is cleared");
 }
 
-void testSuspendedCompletionReturnsAtPhysicalCpuHold() {
-	SystemRuntimeFixture fixture(
-		makeCompletionLatchSystemImage(),
-		makeRuntimeImage(bmsx::Bc::RET)
-	);
-	bmsx::Runtime& runtime = fixture.runtime;
-	bmsx::CPU& cpu = runtime.machine.cpu;
-	require(cpu.run(100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
-	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0));
-	const bmsx::StringId closureKey = cpu.stringPool().intern("held_completion_call");
-	cpu.setGlobalByKey(closureKey, bmsx::valueClosure(closure));
-
-	runtime.machine.scheduler.reset();
-	bmsx::SystemControllerState systemState = runtime.machine.systemController.captureState();
-	systemState.supervisorPhase = bmsx::SYSTEM_SUPERVISOR_PHASE_BUS_QUIESCE;
-	systemState.supervisorTransitionTarget = bmsx::SYSTEM_SUPERVISOR_TARGET_FAULT;
-	runtime.machine.systemController.restoreState(systemState);
-	runtime.machine.scheduler.scheduleDeviceService(bmsx::DEVICE_SERVICE_SYSTEM, 7);
-	const bmsx::u32 floor = cpu.activeThread()->base();
-	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(closureKey)));
-
-	require(
-		runtime.cpuExecution.runSuspendedUntilReturn(runtime, floor)
-			== bmsx::CpuSuspendedRunResult::Halted,
-		"suspended completion returns when the physical system controller holds the CPU"
-	);
-	require(runtime.machine.scheduler.nowCycles() == 0, "suspended completion does not advance held hardware deadlines");
-	require(runtime.completionCallPending(), "held suspended completion remains physically pending");
-	require(cpu.activeThread()->base() > floor, "held suspended completion preserves its frame");
-}
-
 void testExternalClosureAdvancesToGteInterlockDeadline() {
 	ExternalClosureFixture fixture;
 	const bmsx::i64 cycleBefore = fixture.runtime.machine.scheduler.nowCycles();
@@ -1010,7 +980,7 @@ void testExternalClosureAdvancesToGteInterlockDeadline() {
 		},
 		.context = &accepted,
 	});
-	const bmsx::ConstValueSpan out = fixture.runtime.callClosure(fixture.closures[0]);
+	const bmsx::ConstValueSpan out = bmsx::test::callGuestClosure(fixture.runtime, fixture.closures[0]);
 	fixture.runtime.machine.gxGte.setPlusObserver({});
 	require(accepted == std::vector<std::array<bmsx::i64, 2>>{{cycleBefore + 7, cycleBefore + 12}, {cycleBefore + 12, cycleBefore + 17}},
 		"both commands are admitted exactly once, with the retained retry accepted at the first completion edge without another store base");
@@ -1035,7 +1005,7 @@ void testExternalClosureVectorsPendingNmiThroughCpuEntry() {
 	const bmsx::i64 cycleBefore = fixture.runtime.machine.scheduler.nowCycles();
 	fixture.cpu.requestNonMaskableInterrupt();
 
-	const bmsx::ConstValueSpan out = fixture.runtime.callClosure(fixture.closures[1]);
+	const bmsx::ConstValueSpan out = bmsx::test::callGuestClosure(fixture.runtime, fixture.closures[1]);
 
 	require(
 		fixture.runtime.machine.scheduler.nowCycles()
@@ -1227,7 +1197,6 @@ int main() {
 	testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveStateLatch();
 	testCompletionCallReturnLatchSurvivesSaveStateAndGc();
 	testCpuAbortsPhysicalCompletionCallAtMarkedRoot();
-	testSuspendedCompletionReturnsAtPhysicalCpuHold();
 	testExternalClosureAdvancesToGteInterlockDeadline();
 	testExternalClosureVectorsPendingNmiThroughCpuEntry();
 	testRuntimeRestorePreservesInFlightFrameBudget();

@@ -222,9 +222,6 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 		&& scheduler.nowCycles() == firstVblank && scheduler.acceptedCpuCycles() == total - 1
 		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == 0 && fixture.input.sampleCount == 1,
 		"settling retired time crosses one VBlank without running or charging the CPU again");
-	require(runtime.cpuExecution.runSuspendedUntilReturn(runtime, 0u, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
-		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == pc,
-		"suspended execution cannot consume scheduled device time between ticks");
 	const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	const auto run = [&] {
 		if (withReadback) {

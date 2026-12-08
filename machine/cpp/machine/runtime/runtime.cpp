@@ -27,19 +27,6 @@ Runtime::Runtime(
 
 Runtime::~Runtime() = default;
 
-auto Runtime::callClosure(u32 fn, BuiltinArgsView args) -> ConstValueSpan {
-	const auto& scheduler = machine.scheduler;
-	if (scheduler.acceptedCpuCycles() != 0 || scheduler.isCpuSliceActive() || machine.gxGpu.backendServiceBlocksMachine()) {
-		throw std::runtime_error("External Lua closure execution requires a settled CPU and device frontier.");
-	}
-	history.stop();
-	CPU& cpu = machine.cpu;
-	const u32 floor = cpu.activeThread()->base();
-	cpu.beginCompletionCall(fn, args);
-	cpuExecution.runSuspendedUntilReturn(*this, floor);
-	return readCompletionValues();
-}
-
 auto Runtime::readCompletionValues() const -> ConstValueSpan {
 	return machine.cpu.readCompletionValues();
 }

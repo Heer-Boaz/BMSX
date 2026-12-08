@@ -1727,3 +1727,38 @@ test:machine (only affine_visuals), test:studio (only the three actor
 tests), test:rompacker 357/357; coroutines, table-iteration,
 cartridge-conformance, runtime-replay, hot-resume scripts; tsc for the
 test project.
+
+## runSuspendedUntilReturn removed (2026-12-08, C++ + TS)
+
+One slice driver remains. `runSlice` reports `Returned` when a completion
+frame returns (LuaJIT: `->vm_return` to a C frame), `runWithBudget` ends
+there with `CpuExecutionResult::Returned`, and the frame loop continues the
+cart below it, as before. `runWithBudget(state, kind)` takes the run kind:
+a host call passes `Direct`, so its allocations settle inside the run.
+Removed: `CpuExecutionState::runSuspendedUntilReturn` (a second ~100-line
+driver with its own deadline, halt and bus-hold handling),
+`CpuSuspendedRunResult`, `Runtime::callClosure` (C++ had no production
+caller).
+
+IDE consumers use `advanceGuest(runtime, grant, cycles)`
+(ide/runtime/guest_advance.ts), which composes `runStoppedCpu` and
+`runWithBudget`: `SuspendedGuestSession.callClosure` (AEM reload),
+`offscreen_execution.call`, `ide/testing/guest_fixture.ts`. The stop is the
+return event, not "the thread's base is back at a floor".
+Behaviour notes: the fixture's wait for an exception handler now runs its
+whole cycle grant instead of ending at the next device deadline after the
+handler left (it never stopped exactly at RFE); the removed driver's
+guards (CPU held, accepted cycles) are the helper's.
+
+Tests: the driver's own tests moved to `advanceGuest` (cpu_interrupt_state)
+or went with the driver (C++ `testSuspendedCompletionReturnsAtPhysicalCpuHold`,
+one frame_scheduler assertion); harness callers use
+`callGuestClosure` (tests/helpers/cpu_execution.ts,
+tests/cpp/support/guest_call.h).
+Checks: ctest 113/113 and 105/105; test:machine, test:studio,
+test:rompacker (only the known affine and actor failures); coroutines,
+table-iteration, cartridge-conformance, runtime-replay, hot-resume;
+test:hosts; test:lua and test:platform fail only where they fail at
+`ff7f3e335` (actor tests, "Space toggles the inspected runtime", the
+Studio/Codex browser tests); test:terminal-parity fails identically at
+`ff7f3e335`.

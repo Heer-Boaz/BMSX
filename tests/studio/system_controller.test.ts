@@ -1,3 +1,5 @@
+import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
+import { callGuestClosure } from '../helpers/cpu_execution';
 import { cartridgeSlots } from '../helpers/cartridge';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
@@ -583,8 +585,8 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(valueTag(cpu.gc.tables.get(closureTable, slot1Closure)), ValueTag.Nil);
 	assert.deepEqual(guest.linkedFunctionLocation(slot1Closure), { domain: 1, address: cpu.captureClosureBinding(asClosure(slot1Closure)).functionAddress });
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
-	assert.deepEqual(runtime.callClosure(slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
-	assert.deepEqual(runtime.callClosure(asClosure(slot1Closure)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
+	assert.deepEqual(callGuestClosure(runtime, slot0Object), [valueInteger(111)], 'a slot 0 closure still executes slot 0 while slot 1 is active');
+	assert.deepEqual(callGuestClosure(runtime, asClosure(slot1Closure)), [valueInteger(222)], 'the slot 1 closure executes slot 1');
 	assert.equal(cpu.activeCartridgeSlot(), 1);
 	const slot1SourceRange = blua32SourceRangeAtPc(
 		slot1.cartSymbols,
@@ -630,8 +632,8 @@ test('guest cartridge selection and EXEC-latched closures survive the runtime sa
 	assert.equal(cpu.getGlobalByKey(selectedClosureResultName), valueInteger(222));
 	assert.equal(guest.linkedFunctionLocation(restoredClosure)!.domain, 0, 'wire restore retains the closure-bound domain');
 	assert.equal(guest.linkedFunctionLocation(restoredPublishedClosure)!.domain, 1);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredClosure)), [valueInteger(111)]);
-	assert.deepEqual(runtime.callClosure(asClosure(restoredPublishedClosure)), [valueInteger(222)]);
+	assert.deepEqual(callGuestClosure(runtime, asClosure(restoredClosure)), [valueInteger(111)]);
+	assert.deepEqual(callGuestClosure(runtime, asClosure(restoredPublishedClosure)), [valueInteger(222)]);
 });
 
 test('distinct non-static closures remain distinct table keys through the runtime save-state wire format', () => {
