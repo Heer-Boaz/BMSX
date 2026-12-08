@@ -144,15 +144,15 @@ int main(int argc, char** argv) {
 				const int depth = cpu.getFrameDepth();
 				const auto pc = cpu.readFramePc(depth - 1);
 				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("probe"))));
-				if (cpu.run(100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0
-					|| !cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
+				// A host call ends the root's wait: the root re-tests its condition afterwards.
+				if (cpu.run(100000) != RunResult::Returned || cpu.readLuaFaultReasonWord() != 0
+					|| cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
 					|| cpu.readFramePc(depth - 1) != pc || valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("entered"))) != ValueTag::True)
-					throw std::runtime_error("tooling must not consume the root HALT");
+					throw std::runtime_error("the tooling call did not return to the root where it stopped");
 				const auto bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 				runtime.rebootSystem();
 				applyRuntimeSaveState(runtime, decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-				if (!cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread()) throw std::runtime_error("codec lost the HALT owner");
-				cpu.clearHaltUntilIrq();
+				if (cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread()) throw std::runtime_error("codec changed the resumed root");
 			}
 			auto result = RunResult::Yielded;
 			if (mode == "interrupted") {

@@ -1167,8 +1167,7 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32s(state.globalMapBases);
 	writer.boolean(state.hardHalted);
 	writer.u32(state.lastPc);
-	writer.u32(state.haltedUntilIrqThreadAddress);
-	writer.u32(state.haltedUntilIrqBase);
+	writer.boolean(state.waitingForInterrupt);
 	writer.boolean(state.interruptEventPending);
 	writer.boolean(state.memoryWriteBlocked);
 	writer.u32(state.memoryWriteBlockedAddress);
@@ -1230,8 +1229,7 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	reader.u32s(state.globalMapBases);
 	state.hardHalted = reader.boolean();
 	state.lastPc = reader.u32();
-	state.haltedUntilIrqThreadAddress = reader.u32();
-	state.haltedUntilIrqBase = reader.u32();
+	state.waitingForInterrupt = reader.boolean();
 	state.interruptEventPending = reader.boolean();
 	state.memoryWriteBlocked = reader.boolean();
 	state.memoryWriteBlockedAddress = reader.u32();

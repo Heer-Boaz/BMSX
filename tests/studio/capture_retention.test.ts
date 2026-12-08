@@ -49,7 +49,7 @@ return 42`;
 	runGuestToHalt(cpu, 100000);
 	const depth = cpu.getFrameDepth();
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('evaluate'))), [valueInteger(1)]);
-	assert.equal(cpu.run(100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(8)]);
 	const fresh = compile(before.replace('value + 7', 'value * 2 + 9'), initial, optLevel);
 	const revision = prove(initial, fresh);
@@ -62,7 +62,7 @@ return 42`;
 	assert.equal(cpu.lastPc, lastPc, 'ROM replacement is not an instruction fetch');
 	assert.equal(cpu.getFrameDepth(), depth);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('evaluate'))), [valueInteger(1)]);
-	assert.equal(cpu.run(100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(11)]);
 });
 
@@ -577,7 +577,7 @@ return 0`;
 	const change = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('change')));
 	const depth = cpu.getFrameDepth();
 	cpu.beginCompletionCall(read);
-	assert.equal(cpu.run(100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(3)]);
 	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial);
 	const revision = prove(initial, fresh);
@@ -588,7 +588,7 @@ return 0`;
 	applyHotResumeObservations(cpu, relocation);
 	for (const fn of [change, read]) {
 		cpu.beginCompletionCall(fn);
-		assert.equal(cpu.run(100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Returned);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 	}
 });

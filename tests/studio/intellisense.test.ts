@@ -674,7 +674,7 @@ halt_until_irq`;
 		assert.equal(cpu.luaHeap.usedBytes(), bytes);
 		assert.equal(cpu.readFramePc(depth - 1), pc);
 		cpu.beginCompletionCall(asClosure(guest.readStringMember(subject, 'inherited')), [subject, valueInteger(5)]);
-		assert.equal(cpu.run(1000), RunResult.Halted);
+		assert.equal(cpu.run(1000), RunResult.Returned);
 		assert.equal(guest.readStringMember(subject, 'value'), valueInteger(15), 'the receiver is the instance, not its prototype');
 	});
 

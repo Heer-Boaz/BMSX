@@ -84,7 +84,6 @@ public:
 			|| !reference(ValueTag::Thread, a.rootThreadAddress, b.rootThreadAddress)
 			|| !reference(ValueTag::Thread, a.activeThreadAddress, b.activeThreadAddress)
 			|| !reference(ValueTag::Thread, a.completionThreadAddress, b.completionThreadAddress)
-			|| !reference(ValueTag::Thread, a.haltedUntilIrqThreadAddress, b.haltedUntilIrqThreadAddress)
 			|| !value(a.stringIndexTable, b.stringIndexTable)
 			|| !globals(a.systemGlobals, b.systemGlobals) || !globals(a.globals, b.globals)
 			|| a.completionValues.size() != b.completionValues.size()) return false;
@@ -279,7 +278,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
 		a.systemGlobals.count, a.globals.count, a.hardHalted,
 		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress,
-		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqBase, a.haltedUntilIrqThreadAddress,
+		a.lastExecutionDomainId, a.lastPc, a.waitingForInterrupt,
 		a.interruptEventPending, a.memoryWriteBlocked, a.statusWord, a.causeWord, a.epcWord,
 		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
 		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
@@ -287,7 +286,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
 		b.systemGlobals.count, b.globals.count, b.hardHalted,
 		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress,
-		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqBase, b.haltedUntilIrqThreadAddress,
+		b.lastExecutionDomainId, b.lastPc, b.waitingForInterrupt,
 		b.interruptEventPending, b.memoryWriteBlocked, b.statusWord, b.causeWord, b.epcWord,
 		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
 		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,

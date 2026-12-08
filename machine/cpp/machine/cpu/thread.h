@@ -85,6 +85,8 @@ struct Thread {
 	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
 	// One past the highest slot an open capture refers to; 0 without one.
 	u32 openSlotTop() const { return ThreadRecord::openSlotTop(memory, address); }
+	// One load of the bound record: the common call has no open capture at all.
+	bool hasOpenCaptures() const { return read(ThreadField::OpenHead) != 0u; }
 	// A frame slot must not be an open capture: guest code could then store to
 	// it through the capture. The list is ordered from the highest slot down,
 	// so a call above every open capture decides on the head alone.
@@ -107,6 +109,18 @@ struct Thread {
 	void bindStack();
 	u32 stackOffset() const;
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
+	// The interpreter's inline call and return (CPU::enterLuaCall,
+	// leaveLuaCall): the running view takes another window of this stack.
+	// Inside a grant that recorded this thread's window (recordWindowWrites).
+	void enterAdmittedWindow(u32 base, u32 capacity, PreparedCode* code, bool call) {
+		m_running.stackBaseSlot = static_cast<i32>(base);
+		m_running.code = code;
+		m_running.hotCallEntry = call;
+		m_running.registers = stack.subspan(base, capacity);
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + capacity);
+		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
+	}
+	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// The native grant publishes its top pending activation: the running
 	// view takes its window.
@@ -125,7 +139,6 @@ struct Thread {
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
 	void setAdmittedPc(u32 pc) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Pc), pc); }
-	void setAdmittedMultres(i32 top) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Multres), static_cast<u32>(top)); }
 #endif
 	// Rewind history is a mode, not a per-store test (the same idea as
 	// LuaJIT's lj_dispatch_update: pay when the mode changes, not on every

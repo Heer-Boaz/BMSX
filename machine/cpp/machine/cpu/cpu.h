@@ -146,9 +146,8 @@ struct CpuRuntimeState {
 	std::vector<Value> completionValues;
 	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 lastPc = 0;
-	// The base of the frame that executed HALT; 0 without a latch.
-	u32 haltedUntilIrqBase = 0u;
-	u32 haltedUntilIrqThreadAddress = 0;
+	// HALT executed and no interrupt has been accepted since.
+	bool waitingForInterrupt = false;
 	bool interruptEventPending = false;
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
@@ -245,10 +244,10 @@ public:
 	void requestYield();
 	void haltUntilIrq();
 	void clearHaltUntilIrq();
-	bool isHaltedUntilIrq() const {
-		return m_haltedUntilIrqThreadAddress == m_activeThread->address
-			&& m_haltedUntilIrqBase == m_activeThread->base();
-	}
+	// HALT is a state of the CPU, as WFI is on a conventional one: it ends
+	// when an exception is entered or a host call begins, whichever frame
+	// executed it. Guest code re-tests its condition after HALT returns.
+	bool isHaltedUntilIrq() const { return (m_runSignals & RunWaitingInterrupt) != 0u; }
 	bool isMemoryWriteBlocked() const { return (m_runSignals & RunMemoryBlocked) != 0u; }
 	uint32_t stalledMemoryWriteAddress() const { return m_memoryWriteBlockedAddress; }
 	void resumeMemoryWrite(uint32_t address);
@@ -458,9 +457,6 @@ private:
 	void executeFunctionAddress(u32 functionAddress);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
-	bool retargetsHaltedFrame(const Thread& thread, u32 base) const {
-		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqBase == base;
-	}
 	u32 callerResumeIndex();
 	u32 closureCodeAddress(u32 closure) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
@@ -481,6 +477,9 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
+	PreparedCode* activeRomCode(u32 closure);
+	bool enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume);
+	u32 leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
 	void executeVararg(CallFrame& frame, int first, int requested);
 	void writeReturnValuesFromRegisters(CallFrame& frame, CallResultPlacement, const CallFrame& source, int sourceBase, int sourceCount);
@@ -608,8 +607,6 @@ private:
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
-	u32 m_haltedUntilIrqBase = 0u;
-	u32 m_haltedUntilIrqThreadAddress = 0u;
 	bool m_interruptEventPending = false;
 	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {
@@ -617,6 +614,8 @@ private:
 		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
 		// A completion frame returned to a live caller: the run ends (executeSpecialReturn).
 		RunReturned = 1u << 5,
+		// HALT executed: nothing runs until an interrupt is accepted.
+		RunWaitingInterrupt = 1u << 6,
 	};
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;

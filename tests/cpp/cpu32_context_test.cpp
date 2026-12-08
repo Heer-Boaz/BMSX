@@ -49,7 +49,10 @@ void parity(Number32Machine& native, Number32Machine& scalar) {
 int completePrograms(Number32Machine& native, Number32Machine& scalar, int firstOffer) {
 	const auto a = test::runFixtureSchedule(native.cpu, {firstOffer, 1000});
 	const auto b = test::runFixtureSchedule(scalar.cpu, {firstOffer, 1000});
-	require(a.result == RunResult::Halted && b.result == RunResult::Halted,
+	// A call over the fixture's halted fault handler ends with Returned: the
+	// host call ended that wait, so the handler is a live caller again.
+	const auto ended = [](RunResult result) { return result == RunResult::Halted || result == RunResult::Returned; };
+	require(a.result == b.result && ended(a.result),
 		"the declared context schedules reach return or the fixture's fault handler");
 	require(a.consumed == b.consumed, "independent context executions charge the same completed program");
 	return a.consumed;

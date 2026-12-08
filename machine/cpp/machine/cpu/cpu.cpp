@@ -186,8 +186,6 @@ void CPU::reset() {
 	clearCallStack();
 	for (auto& view : m_transferViews) view.select(0u);
 	m_heap.stringIndexTable = valueNil();
-	m_haltedUntilIrqBase = 0u;
-	m_haltedUntilIrqThreadAddress = 0u;
 	m_interruptEventPending = false;
 	m_runSignals = 0u;
 	m_memoryWriteBlockedAddress = 0u;
@@ -871,10 +869,8 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
 		? CPU_STATUS_CART_ENTRY
 		: CPU_STATUS_SYSTEM_ENTRY;
-	m_haltedUntilIrqBase = 0u;
-	m_haltedUntilIrqThreadAddress = 0u;
 	m_interruptEventPending = false;
-	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield);
+	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield | RunWaitingInterrupt);
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
 	m_pendingAllocation = {};
@@ -897,7 +893,8 @@ void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
 	args = BuiltinArgsView(m_localRoots.data() + m_localRoots.size() - args.size(), args.size());
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	m_completionThreadAddress = m_activeThread->address;
-	m_runSignals &= ~RunYield;
+	// A host call runs the CPU: it ends a wait, as an exception entry does.
+	m_runSignals &= ~(RunYield | RunWaitingInterrupt);
 	pushFrame(closure, args, {}, FRAME_COMPLETION);
 }
 
@@ -925,7 +922,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.rootThreadAddress = m_rootView.address;
 	state.activeThreadAddress = m_activeThread->address;
 	state.completionThreadAddress = m_completionThreadAddress;
-	state.haltedUntilIrqThreadAddress = m_haltedUntilIrqThreadAddress;
 	state.systemGlobals = m_systemGlobalBank.captureState();
 	state.globals = m_globalBank.captureState();
 	state.executionCartridgeSlot = m_activeExecutionDomainId;
@@ -945,7 +941,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
 	state.lastExecutionDomainId = m_lastExecutionDomainId;
 	state.lastPc = lastPc;
-	state.haltedUntilIrqBase = m_haltedUntilIrqBase;
+	state.waitingForInterrupt = (m_runSignals & RunWaitingInterrupt) != 0u;
 	state.interruptEventPending = m_interruptEventPending;
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
@@ -1047,8 +1043,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_programExecutionDomainId = state.programExecutionDomainId;
 	m_lastExecutionDomainId = state.lastExecutionDomainId;
 	lastPc = state.lastPc;
-	m_haltedUntilIrqBase = state.haltedUntilIrqBase;
-	m_haltedUntilIrqThreadAddress = state.haltedUntilIrqThreadAddress;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
@@ -1065,6 +1059,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_nmiReturnLuaFaultReasonWord = state.nmiReturnLuaFaultReasonWord;
 	m_nmiReturnExceptionDomainWord = state.nmiReturnExceptionDomainWord;
 	m_runSignals = (state.hardHalted ? RunHardHalted : 0u)
+		| (state.waitingForInterrupt ? RunWaitingInterrupt : 0u)
 		| (state.memoryWriteBlocked ? RunMemoryBlocked : 0u)
 		| (state.nonMaskableInterruptPending ? RunNonMaskableInterrupt : 0u)
 		| (state.yieldRequested ? RunYield : 0u);
@@ -1079,15 +1074,11 @@ void CPU::haltUntilIrq() {
 		m_interruptEventPending = false;
 		return;
 	}
-	m_haltedUntilIrqBase = m_activeThread->base();
-	m_haltedUntilIrqThreadAddress = m_activeThread->address;
-	m_runSignals &= ~RunYield;
+	m_runSignals = (m_runSignals & ~RunYield) | RunWaitingInterrupt;
 }
 
 void CPU::hardHalt() {
-	m_runSignals = (m_runSignals & ~RunYield) | RunHardHalted;
-	m_haltedUntilIrqBase = 0u;
-	m_haltedUntilIrqThreadAddress = 0u;
+	m_runSignals = (m_runSignals & ~(RunYield | RunWaitingInterrupt)) | RunHardHalted;
 }
 
 
@@ -1714,9 +1705,7 @@ void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
 }
 
 void CPU::clearHaltUntilIrq() {
-	m_haltedUntilIrqBase = 0u;
-	m_haltedUntilIrqThreadAddress = 0u;
-	m_runSignals &= ~RunYield;
+	m_runSignals &= ~(RunYield | RunWaitingInterrupt);
 }
 
 void CPU::requestNonMaskableInterrupt() {
@@ -1744,7 +1733,7 @@ bool CPU::enterPendingInterrupt() {
 	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked()) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
-		const bool hadHaltLatch = m_haltedUntilIrqBase != 0u;
+		const bool hadHaltLatch = isHaltedUntilIrq();
 		const u32 returnCauseWord = m_cop0Words[COP0_CAUSE];
 		const u32 returnEpcWord = m_cop0Words[COP0_EPC];
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
@@ -1766,7 +1755,7 @@ bool CPU::enterPendingInterrupt() {
 	}
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
-		const bool hadHaltLatch = m_haltedUntilIrqBase != 0u;
+		const bool hadHaltLatch = isHaltedUntilIrq();
 		enterException(image, image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
@@ -1860,9 +1849,7 @@ CallFrame* CPU::enterException(
 }
 
 void CPU::clearHaltAfterAcceptedInterrupt() {
-	m_haltedUntilIrqBase = 0u;
-	m_haltedUntilIrqThreadAddress = 0u;
-	m_runSignals &= ~RunYield;
+	m_runSignals &= ~(RunYield | RunWaitingInterrupt);
 }
 
 void CPU::blockMappedWrite(CallFrame& frame, uint32_t address) {
@@ -1886,12 +1873,11 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCycles) {
 	// A thread without a frame has nothing to run: its first frame returned.
 	if (!thread.currentFrame) return GrantAdmission::Halted;
-	if ((m_runSignals & (RunHardHalted | RunMemoryBlocked | RunReturned)) != 0u
-		|| retargetsHaltedFrame(thread, thread.base())) {
+	constexpr u32 stops = RunHardHalted | RunMemoryBlocked | RunReturned | RunWaitingInterrupt;
+	if ((m_runSignals & stops) != 0u) {
 		// A completion frame returned to this frame. A caller that is halted or
 		// blocked reports that instead.
-		const bool returned = (m_runSignals & (RunHardHalted | RunMemoryBlocked | RunReturned)) == RunReturned
-			&& !retargetsHaltedFrame(thread, thread.base());
+		const bool returned = (m_runSignals & stops) == RunReturned;
 		m_runSignals &= ~RunReturned;
 		return returned ? GrantAdmission::Returned : GrantAdmission::Halted;
 	}
@@ -2057,6 +2043,8 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	else budget -= (cycles); \
 } while (0)
 	CallFrame* scalarFrame = nullptr;
+	// The word an inline call or return continues at (dispatch_enter_window).
+	[[maybe_unused]] u32 enteredIndex = 0;
 	// LuaJIT's BASE (vm_arm.dasc keeps it in a fixed register, and handlers
 	// address slots off it, never through the frame): the executing frame's
 	// register planes as loop locals. Loaded wherever ip is re-derived
@@ -2515,6 +2503,23 @@ dispatch_native_block: {
 			}
 #endif
 
+dispatch_enter_window: __attribute__((unused));
+			// Continue in another window of this thread (CPU::enterLuaCall,
+			// leaveLuaCall), at word enteredIndex of the running view's code.
+			// The issuing CALL or RET becomes lastPc, as a published frontier
+			// would have made it, and the run starts at the entered word. The
+			// frontier stays unpublished and the grant in its register. One
+			// shared block, for the reason given below.
+			if constexpr (!Instrumented) {
+				lastPc = CURRENT_PC;
+				code = frame->code;
+				ip = code->words.get() + enteredIndex;
+				regs = frame->registers;
+				m_runStart = ip;
+				m_runSource = nullptr;
+				DISPATCH_NEXT();
+			}
+
 dispatch_rebind_frame:
 			if constexpr (Instrumented) goto dispatch_continue;
 			// After a Lua-to-Lua call or return the next word is the callee's
@@ -2534,8 +2539,7 @@ dispatch_rebind_frame:
 			// (LuaJIT's BC_RET tests the link type only, vm_arm.dasc).
 			{
 				CallFrame* const entered = thread.currentFrame;
-				if (entered->executionImage == image && entered->code
-					&& !retargetsHaltedFrame(thread, static_cast<u32>(entered->stackBase()))) {
+				if (entered->executionImage == image && entered->code) {
 					frame = entered;
 					code = entered->code;
 					RESUME_SCALAR_FRONTIER();
@@ -2543,8 +2547,6 @@ dispatch_rebind_frame:
 				}
 			}
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
-				// A pure frame transition can activate the HALT latch.
-				if (isHaltedUntilIrq()) return RunResult::Halted;
 				frame = thread.currentFrame;
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
@@ -3288,7 +3290,6 @@ void CPU::markRootThreads(GcHeap& heap) {
 	heap.markThread(m_rootView.address);
 	if (m_activeThread) heap.markThread(m_activeThread->address);
 	heap.markThread(m_completionThreadAddress);
-	heap.markThread(m_haltedUntilIrqThreadAddress);
 }
 
 // end repeated-sequence-acceptable

@@ -99,8 +99,7 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 	}
 	state->registerTop = base + receiving;
 	state->remainingCycles -= BUILTIN_CYCLES[static_cast<size_t>(id)];
-	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
-		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<u32>(state->stackBase)))
+	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine())
 		return NativeBuiltinCallOutcome::CompletedStop;
 	return NativeBuiltinCallOutcome::CompletedResume;
 }
@@ -520,11 +519,9 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		const bool sameWindow = transition == NativeBlockTransition::SameWindow;
 		if (!sameWindow) {
 			auto& thread = *cpu.m_activeThread;
-			// A boundary frame returned (CPU::executeSpecialReturn), or the
-			// transition reached the HALT latch's frame.
-			const bool boundary = !thread.currentFrame || (cpu.m_runSignals & CPU::RunReturned) != 0u;
-			if (boundary || cpu.retargetsHaltedFrame(thread, thread.base())) {
-				BMSX_TRACE_ONLY(run->witness.reason = boundary ? NativeStopReason::Boundary : NativeStopReason::Halted;)
+			// A boundary frame returned (CPU::executeSpecialReturn).
+			if (!thread.currentFrame || (cpu.m_runSignals & CPU::RunReturned) != 0u) {
+				BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::Boundary;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -534,7 +531,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			frame = thread.currentFrame;
 			state.frame = frame;
 			run->nativeStackCapacity = thread.stackCapacity;
-			run->haltedBase = cpu.m_haltedUntilIrqThreadAddress == thread.address ? cpu.m_haltedUntilIrqBase : 0u;
 		}
 		// Read-only helpers preserve the admitted window. Other same-frame
 		// helpers can relocate it but leave the image, bank and globals bound.

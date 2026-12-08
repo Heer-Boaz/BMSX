@@ -168,7 +168,6 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	const auto admitted = ArgumentPlacement::forEntry(state.stackBase + base + 1, supplied, *function);
 	if (!admitted) return nullptr;
 	const auto& placement = *admitted;
-	if (cpu.retargetsHaltedFrame(thread, static_cast<u32>(placement.stackBase))) return nullptr;
 	// The semantic CALL refuses a captured frame slot.
 	if (thread.capturesFrameSlot(placement.argumentBase, placement.frameSlot())) return nullptr;
 	const size_t stackBase = placement.stackBase;
@@ -227,7 +226,7 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	void* const target = binding.entryCell ? *binding.entryCell : nullptr;
 	auto& thread = *caller.thread;
 	const i32 stackBase = state.stackBase + base + 1;
-	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, static_cast<u32>(stackBase))) return nullptr;
+	if (!run->admitsPendingFrame()) return nullptr;
 	if (static_cast<size_t>(stackBase) + plan.capacity > thread.stackCapacity) return nullptr;
 	// The semantic CALL refuses a captured frame slot.
 	if (thread.capturesFrameSlot(stackBase, stackBase - 1)) return nullptr;

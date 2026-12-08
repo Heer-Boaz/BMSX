@@ -63,7 +63,7 @@ private:
 	void lowerOperation(const NativeTruthBranch&, const NativeInstruction&);
 	void lowerOperation(const NativeComparison&, const NativeInstruction&);
 	sljit_jump* emitStringSliceEquality(const NativeStringSliceEquality&, const NativeInstruction&);
-	std::array<sljit_jump*, 3> emitBuiltinBoundaryGuards();
+	std::array<sljit_jump*, 2> emitBuiltinBoundaryGuards();
 	void lowerOperation(const NativeIsNext&, const NativeInstruction&);
 	void lowerOperation(const NativeTableIterator&, const NativeInstruction&);
 	void lowerOperation(const NativeInlineEnter&, const NativeInstruction&);

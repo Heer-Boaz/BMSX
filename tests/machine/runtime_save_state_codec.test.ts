@@ -547,8 +547,7 @@ function createRuntimeSaveState(): RuntimeSaveState {
 
 			lastExecutionDomainId: 0,
 			lastPc: 0,
-			haltedUntilIrqBase: 0,
-			haltedUntilIrqThreadAddress: 0,
+			waitingForInterrupt: false,
 			interruptEventPending: false,
 			memoryWriteBlocked: false,
 			memoryWriteBlockedAddress: 0,

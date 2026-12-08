@@ -644,6 +644,12 @@ DISPATCH_LABEL(CALL) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	++m_diagnosticExecutionProfile.interpreterOpcodes.call;
 #endif
+	if constexpr (!Instrumented) {
+		if (enterLuaCall(thread, regs.slots(), instructionA(word), word, static_cast<u32>(ip - code->words.get()))) [[likely]] {
+			enteredIndex = 0u;
+			goto dispatch_enter_window;
+		}
+	}
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeCall(FRAME, OP_A, decodeValueCount(OP_B, -1), decodeValueCount(OP_C, -1))) {
 		DISPATCH_REBIND_FRAME();
@@ -652,6 +658,10 @@ DISPATCH_LABEL(CALL) {
 }
 
 DISPATCH_LABEL(RET) {
+	if constexpr (!Instrumented) {
+		enteredIndex = leaveLuaCall(thread, regs.slots(), regs.size(), instructionA(word), instructionD(word));
+		if (enteredIndex != 0u) [[likely]] goto dispatch_enter_window;
+	}
 	PUBLISH_SCALAR_FRONTIER();
 	if (executeReturn(FRAME, OP_A, decodeValueCount(static_cast<int>(OP_D), -1))) {
 		DISPATCH_REBIND_FRAME();

@@ -52,8 +52,6 @@ struct NativeCpuRunState {
 	CPU* cpu;
 	u32 cartridgeSlot = 0;
 	size_t nativeStackCapacity = 0;
-	// The HALT latch's frame base when it is on this thread; 0 otherwise.
-	u32 haltedBase = 0;
 	u32 closureDomain = 0;
 	// Activations entered in this grant whose frame links and thread words
 	// are not written yet, bottom first; the caller of the first one is the

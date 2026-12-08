@@ -730,7 +730,7 @@ while true do end
 	}
 });
 
-test('suspended completion execution runs above a parked frame and re-exposes the latent HALT latch', () => {
+test('a host call ends the wait of the frame it runs above', () => {
 	const { cpu, irqController } = makeHaltCpu();
 	const runtime = makeRuntime(cpu, irqController);
 	const baseDepth = cpu.getFrameDepth();
@@ -741,7 +741,7 @@ test('suspended completion execution runs above a parked frame and re-exposes th
 	cpu.beginCompletionCallInExecutionDomain(0, completionFunctionAddress);
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 	const suspendedState = cpu.captureRuntimeState();
-	assert.equal(suspendedState.haltedUntilIrqBase, floor, 'the latch still names the halted frame below the call');
+	assert.equal(suspendedState.waitingForInterrupt, false);
 	cpu.restoreRuntimeState(suspendedState);
 
 	runtime.machine.cpu.setExecutionHook(
@@ -763,20 +763,8 @@ test('suspended completion execution runs above a parked frame and re-exposes th
 	);
 	assert.equal(cpu.completionCallPending(), false);
 	assert.equal(cpu.getFrameDepth(), baseDepth);
-	assert.equal(cpu.isHaltedUntilIrq(), true);
-});
-
-test('an IRQ accepted above suspended completion execution consumes the latent HALT latch once', () => {
-	const { cpu, memory, irqController } = makeHaltCpu();
-	const completionFunctionAddress = HALT_TEST_IMAGES.cartSymbols.functionAddresses[1];
-	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
-	cpu.beginCompletionCallInExecutionDomain(0, completionFunctionAddress);
-	irqController.raise(IRQ_VBLANK);
-
-	assert.equal(cpu.enterPendingInterrupt(), true);
-	const state = cpu.captureRuntimeState();
-	assert.equal(state.haltedUntilIrqBase, 0);
-	assert.equal(state.interruptEventPending, false);
+	// The frame below runs again and re-tests its condition, as after any wake-up.
+	assert.equal(cpu.isHaltedUntilIrq(), false);
 });
 
 test('IRQ mask starts closed and gates pending maskable IRQs', () => {

@@ -781,7 +781,6 @@ while true do halt_until_irq end
 	let completed = false;
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, depth, 'completion', true, value => { completed = value; }), 'workbench');
 	runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
-	assert.equal(cpu.isHaltedUntilIrq(), true);
 	// Ordinary scheduler wakeup can enter IRQ before didExecute observes the call.
 	irqController.raise(IRQ_VBLANK); assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.getFrameDepth(), depth + 1);

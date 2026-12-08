@@ -665,9 +665,9 @@ test('generated HALT survives a nested call and resumes after NMI', () => {
 		assert.equal(cpu.isHaltedUntilIrq(), true);
 		const depth = cpu.getFrameDepth();
 		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[2]);
-		assert.equal(cpu.run(100), RunResult.Halted);
+		assert.equal(cpu.run(100), RunResult.Returned);
 		assert.equal(cpu.getFrameDepth(), depth);
-		assert.equal(cpu.isHaltedUntilIrq(), true, 'returning from a deeper tooling call restores the root HALT condition');
+		assert.equal(cpu.isHaltedUntilIrq(), false, 'a host call ends the wait: the root re-tests its condition');
 		cpu.requestNonMaskableInterrupt();
 		assert.equal(cpu.enterPendingInterrupt(), true);
 		assert.equal(cpu.isHaltedUntilIrq(), false);

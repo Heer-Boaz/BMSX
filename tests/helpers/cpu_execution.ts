@@ -53,7 +53,7 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
 		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues.map(publishedValue),
 		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,
-		haltedUntilIrqBase: state.haltedUntilIrqBase, haltedUntilIrqThreadAddress: state.haltedUntilIrqThreadAddress,
+		waitingForInterrupt: state.waitingForInterrupt,
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },

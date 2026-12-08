@@ -9,15 +9,13 @@
 namespace bmsx {
 
 // A returning builtin may run through the next guest instruction only if
-// no observer, halt or interrupt owns that boundary.
-std::array<sljit_jump*, 3> NativeLowering::emitBuiltinBoundaryGuards() {
+// no observer, halt or interrupt owns that boundary. A halt is a run signal.
+std::array<sljit_jump*, 2> NativeLowering::emitBuiltinBoundaryGuards() {
 	auto* c = m_compiler;
-	std::array<sljit_jump*, 3> stops;
+	std::array<sljit_jump*, 2> stops;
 	auto& cpu = *m_bindings.cpu;
 	stops[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_runSignals), SLJIT_IMM, 0);
-	stops[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
-		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_haltedUntilIrqBase), SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_cop0Words[COP0_STATUS]),
 		SLJIT_IMM, CPU_STATUS_INTERRUPT_ENABLE_CURRENT);
@@ -25,7 +23,7 @@ std::array<sljit_jump*, 3> NativeLowering::emitBuiltinBoundaryGuards() {
 	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_pendingFlags),
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_irqController.m_mask));
-	stops[2] = sljit_emit_jump(c, SLJIT_NOT_ZERO);
+	stops[1] = sljit_emit_jump(c, SLJIT_NOT_ZERO);
 	sljit_set_label(masked, sljit_emit_label(c));
 	return stops;
 }
@@ -55,7 +53,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 	if (site.supplied == 2) {
 		// The completed CALL already admits its fixed arguments. The
 		// general helper still owns other forms and the observer boundary.
-		std::array<sljit_jump*, 8> general{};
+		std::array<sljit_jump*, 7> general{};
 		general[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, id.reg, 0,
 			SLJIT_IMM, static_cast<u32>(BuiltinFunctionId::StringByte));
 		general[1] = guardTag(base + 1, ValueTag::String, SLJIT_R0);
@@ -66,7 +64,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 		if (receiving) {
 			emitPayload(base + 1, SLJIT_R1);
 			sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_R1, 0, SLJIT_IMM, RAM_BASE);
-			general[6] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32,
+			general[5] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32,
 				SLJIT_R2, 0, SLJIT_IMM, CART_ROM_BASE - RAM_BASE);
 			emitPayload(base + 2, SLJIT_R0);
 			sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, SLJIT_IMM, 1);
@@ -74,7 +72,7 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), BLUA32_STRING_LENGTH_OFFSET);
 			if constexpr (std::endian::native == std::endian::big)
 				sljit_emit_op1(c, SLJIT_REV32, SLJIT_R2, 0, SLJIT_R2, 0);
-			general[7] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_R2, 0);
+			general[6] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_R2, 0);
 			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R0, 0);
 			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), BLUA32_STRING_RECORD_HEADER_SIZE);
 			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer));

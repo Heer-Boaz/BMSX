@@ -55,15 +55,16 @@ try {
 			assert.ok(cpu.isHaltedUntilIrq());
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!)));
-			runGuestToHalt(cpu, 100_000);
+			// A host call ends the root's wait: the root re-tests its condition afterwards.
+			assert.equal(cpu.run(100_000), RunResult.Returned);
+			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			assert.equal(cpu.activeThread, cpu.rootThread);
 			assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.find('entered')!)), ValueTag.True);
-			assert.ok(cpu.isHaltedUntilIrq() && cpu.getFrameDepth() === depth && cpu.readFramePc(depth - 1) === pc);
+			assert.ok(!cpu.isHaltedUntilIrq() && cpu.getFrameDepth() === depth && cpu.readFramePc(depth - 1) === pc);
 			const bytes = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 			runtime.rebootSystem();
 			applyRuntimeSaveState(runtime, decodeRuntimeSaveState(bytes, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-			assert.ok(cpu.isHaltedUntilIrq() && cpu.activeThread === cpu.rootThread);
-			cpu.clearHaltUntilIrq();
+			assert.ok(!cpu.isHaltedUntilIrq() && cpu.activeThread === cpu.rootThread);
 			runGuestToHalt(cpu, 100_000);
 			assert.deepEqual(runtime.readCompletionValues().map(valueTag), [ValueTag.True]);
 		} else {

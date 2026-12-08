@@ -69,10 +69,6 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	}
 
 	// No run boundary is tested: this caller was entered into by a CALL word.
-	if (run->cpu->retargetsHaltedFrame(thread, static_cast<u32>(pending ? caller->stackBase() : callerBase))) {
-		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Halted;)
-		return nullptr;
-	}
 
 	const auto& returned = exit->operands.returned;
 	const int source = returned.first;

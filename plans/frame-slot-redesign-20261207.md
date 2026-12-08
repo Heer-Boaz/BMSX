@@ -1614,3 +1614,116 @@ Checks run: ctest interpreter 105/105, native blocks 96/96, full
 the tests.
 
 Next: the performance re-check.
+
+## Performance pass 1: inline Lua call/return, HALT as a CPU state (2026-12-08)
+
+Basis `ff7f3e335`. Runner: Thumb-2/ARM interpreter-only build (GCC 15,
+`build-arm-interp`), QEMU count plugin, one measured call, fixtures
+recompiled from the current tree. Guest cycles and checksums unchanged.
+
+| fixture | after 4c | this pass | change |
+|---|---|---|---|
+| actor_update_calls | 17,798,834 | 12,285,727 | -31.0% |
+| field_loop | 571,292 | 570,791 | 0 |
+| scalar_loop | 117,412 | 116,911 | 0 |
+
+The fixture makes 12,288 calls in the window: the call+return pair lost
+~449 host instructions. First measurement after 4c per call: pushFrame 211,
+executeReturn 174, codeForClosure/executionImageForDomain/versionIndex 94,
+publishScalarFrontier 36, callerResumeIndex 17, plus the handlers.
+Now: the CALL handler runs ~105 and the RET handler ~120 instructions, plus
+~20 in the shared window switch: about 245 per pair. The target (<100) is
+not met.
+
+### What was built (C++ interpreter)
+
+`CPU::enterLuaCall` / `leaveLuaCall` (cpu_calls.inl), reached from the
+CALL and RET handlers before any frontier is published, and one shared
+block `dispatch_enter_window` (cpu.cpp). LuaJIT read: `vm_arm.dasc`
+BC_CALL (`ldrd CARG34, [BASE, RA]!`, `checkfunc`, `ins_call`: PC to the
+frame slot, `LFUNC->field_pc`, dispatch), BC_IFUNCF (maxstack compare,
+KBASE, nil the missing parameters), BC_RET/BC_RET_Z (`ands CARG1, PC,
+#FRAME_TYPE`, copy, base from the CALL word's A, LFUNC from the frame
+slot, KBASE). They call no runtime function and store no L->base.
+The fast path takes: a closure of the latched domain without latched
+prototype, a fixed (non-variadic) function whose window fits, no open
+capture at or above the callee register; on return a Lua-type link, a
+caller CALL word that is not Refresh, results inside both windows.
+Everything else falls to the unchanged executeCall/executeReturn.
+The window switch must stay one shared block: assigning code/ip/regs in the
+two handlers moved a loop local to the stack (field_loop +4.7%,
+scalar_loop +7.9%). Out-of-line (NOINLINE) variants cost the same total
+(94 + 113 in the functions): the code is long, not only spilled.
+
+### Where the remaining ~245 go (per pair, approximate)
+
+- closure -> prepared code, twice (call and return): RAM base, binding
+  byte, prototype word, table base, divide by the 40-byte record, vector
+  load, null test: ~16 each. LuaJIT: one load (LFUNC->pc).
+- running view and record: stackBaseSlot, code, hotCallEntry, registers
+  (3 words), StackTop, Base: 8 stores each way. LuaJIT keeps BASE in a
+  register and stores it before a runtime call only.
+- lastPc/m_runStart/m_runSource: ~9 each way (exact lastPc for fault
+  reports and the IDE hover, without a per-instruction store).
+- stack capacity, open-capture test, variadic flag, Refresh test,
+  result/parameter count decoding with MULTRES, link build, unlink store.
+- spills: about a fifth of both handlers are `[sp]` loads/stores; the loop
+  has no free callee-saved register.
+
+Next candidates, in order of expected gain: (1) keep the window in loop
+locals and store the view/record in publishScalarFrontier (LuaJIT's
+"save BASE before a C call"); (2) a function index in the closure record
+or a cached RAM base to shorten the resolve; (3) variadic entry inline
+(BC_IFUNCV). TS has no inline path yet: its interpreter publishes the PC
+per instruction, so the same split needs its own measurement.
+
+### HALT is a CPU state (C++ and TS, interpreter and JIT)
+
+Finding: the latch named a frame (thread + base) only so that a host
+completion call could run above a halted frame and leave it halted. Every
+`halt_until_irq` in the BIOS and cartlib is inside `while <condition> do
+halt_until_irq end` (kernel/vblank.lua, kernel/dma.lua, cartlib dma, gx,
+collision), an NMI already woke the halted frame (enterException cleared
+the latch), and any unrelated IRQ did too. So a wake-up after a host call
+costs the guest one more loop test and nothing else.
+
+Now: `RunWaitingInterrupt` in `m_runSignals` (TS `waitingForInterrupt`).
+HALT sets it; exception entry, `beginCompletionCall`, hardHalt and reset
+clear it. Removed: `m_haltedUntilIrqBase`/`ThreadAddress`,
+`retargetsHaltedFrame`, the base compare in the interpreter call/return
+and rebind, `NativeCpuRunState::haltedBase`, the compare in the emitted
+call gate and return gate, the trace entry check
+(`NativeStopReason::HaltedFrame`), `NativeReturnCheck::Halted`, the checks
+in closure_call.cpp/return.cpp/dispatch.cpp, one of the three builtin
+boundary guards, the GC root for the halted thread. State field
+`waitingForInterrupt` (codec: one boolean).
+
+Behaviour change: a completion call above a halted frame ends with
+`Returned`, and the frame below runs again instead of staying halted.
+Tests of the old contract were rewritten (coroutine `halted_tooling_call`
+in both runners, cpu_interrupt_state, cpu_compiled_blocks, hot_resume_service,
+capture_retention, firmware_frame_evaluation, intellisense,
+ide_debugger_state, cpu32_context) or removed (latch-by-base edges in
+cpu_boundaries, "IRQ consumes the latent latch").
+
+### runSuspendedUntilReturn: consumers (inventory, nothing removed yet)
+
+- C++: `Runtime::callClosure` only, and no production code calls that
+  (hosts: none). 16 test files use it as a harness.
+- TS: `Runtime.callClosure` <- `SuspendedGuestSession.callClosure` <-
+  `aem.ts` (reload_from_rom); `offscreen_execution.call` (async pump);
+  `ide/testing/guest_fixture.ts`.
+- Not consumers: IDE evaluation (`guest_call.ts`) and Hot Resume init
+  calls inject completion frames but run through debugger control plans
+  on the ordinary scheduled loop.
+Necessary semantics: a boundary frame that ends the run (LuaJIT FRAME_C /
+->vm_return) and hands results to the host. Implementation-specific: a
+second slice driver that advances device time until the thread's base is
+back at a floor. LuaJIT has no counterpart: lj_vm_call runs to completion
+on the C stack and has no device clock.
+
+Checks: ctest 113/113 (native blocks) and 105/105 (interpreter);
+test:machine (only affine_visuals), test:studio (only the three actor
+tests), test:rompacker 357/357; coroutines, table-iteration,
+cartridge-conformance, runtime-replay, hot-resume scripts; tsc for the
+test project.

@@ -34,6 +34,81 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 }
 
+// The interpreter's Lua-to-Lua call and return, as LuaJIT's BC_CALL with
+// BC_IFUNCF and BC_RET (vm_arm.dasc). BC_CALL checks the callee's tag, stores
+// the caller's PC in the frame slot and continues at LFUNC->pc; BC_IFUNCF
+// checks maxstack and nils the missing parameters; BC_RET tests the link's
+// type bits, copies the results and takes the caller's base from the CALL
+// word's A. None of them calls the runtime or stores L->base: BASE, PC and
+// KBASE live in registers. The same split here: these two handle the fixed
+// function of the latched domain whose window fits, inside the loop, without
+// publishing a frontier, and return null for everything else (the general
+// executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack, BC_IFUNCV and
+// vm_return). Departures, each a BMSX requirement:
+//  - the callee's code is found through its closure's function record (a
+//    guest record cannot hold a host pointer), and a closure of another
+//    execution domain or with a latched RAM prototype leaves the path;
+//  - the running window is also stored in the thread's view and record
+//    (base, top), because helpers, the collector and the debugger read the
+//    record at any publish, where LuaJIT stores L->base before each C call;
+//  - a frame slot must not be an open capture (CPU::pushFrame), so the
+//    highest open capture is compared;
+//  - the left frame slot becomes the plain closure again: a register holds
+//    a value, never link bits.
+BMSX_ALWAYS_INLINE PreparedCode* CPU::activeRomCode(u32 closure) {
+	// One compare for both: the latched domain's bits, and no latched prototype.
+	const u32 binding = m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) & (CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE);
+	if (binding != ClosureRecord::domainBits(m_activeExecutionDomainId)) [[unlikely]] return nullptr;
+	const auto& functions = m_activeExecutionImage->romFunctions;
+	return functions.prepared[functions.closureVersion(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS))].get();
+}
+
+// `resume` is the caller's word after the CALL. The entered code is the running view's.
+BMSX_ALWAYS_INLINE bool CPU::enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume) {
+	const Value function = base[a];
+	if (!valueIsClosure(function)) [[unlikely]] return false;
+	const u32 closure = asClosure(function);
+	PreparedCode* const code = activeRomCode(closure);
+	if (!code || (code->entry.flags & BLUA32_FUNCTION_VARARG) != 0u) [[unlikely]] return false;
+	Value* const window = base + a + 1u;
+	const u32 calleeBase = static_cast<u32>(window - thread.stack.slots());
+	if (calleeBase + code->capacity > thread.stackCapacity || (thread.hasOpenCaptures() && thread.openSlotTop() >= calleeBase)) [[unlikely]] return false;
+	const u32 b = instructionB(word);
+	const u32 supplied = b != 0u ? b - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a) - 1, 0));
+	window[-1] = frameSlotValue(closure, a, resume);
+	for (u32 index = supplied; index < code->entry.numParams; ++index) window[index] = valueNil();
+	thread.enterAdmittedWindow(calleeBase, code->capacity, code, true);
+	return true;
+}
+
+// Returns the caller's word index to continue at (never 0: a CALL precedes
+// it), or 0. The caller's code is the running view's.
+BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d) {
+	const Value link = base[-1];
+	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) [[unlikely]] return 0u;
+	Value* const callerWindow = base - 1 - frameLinkRegister(link);
+	PreparedCode* const code = activeRomCode(valuePayload(callerWindow[-1]));
+	if (!code) [[unlikely]] return 0u;
+	const u32 resume = frameLinkIndex(link);
+	const u32 call = code->words[resume - 1u];
+	const u32 callerBase = static_cast<u32>(callerWindow - thread.stack.slots());
+	if (instructionOp(call) == dispatchByte(DispatchOp::Refresh)) [[unlikely]] return 0u;
+	const u32 count = d != 0u ? d - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a), 0));
+	const u32 c = instructionC(call);
+	const u32 placed = c != 0u ? c - 1u : count;
+	const u32 copied = std::min(count, placed);
+	const u32 receiver = instructionA(call);
+	if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return 0u;
+	base[-1] = valueClosure(valuePayload(link));
+	Value* const results = callerWindow + receiver;
+	const Value* const produced = base + a;
+	for (u32 index = 0; index < copied; ++index) results[index] = produced[index];
+	for (u32 index = copied; index < placed; ++index) results[index] = valueNil();
+	if (c == 0u) thread.setAdmittedMultres(static_cast<i32>(receiver + placed));
+	thread.enterAdmittedWindow(callerBase, code->capacity, code, false);
+	return resume;
+}
+
 // LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base (RA)
 // and the wanted count (`ldr INS, [PC, #-4]`, vm_arm.dasc): a frame entered
 // by a CALL stores no receiver. The dispatch copy keeps a word's operands

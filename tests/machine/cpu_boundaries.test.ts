@@ -485,7 +485,7 @@ test('rewriting the second word of a fused pair across a page invalidates the fu
 });
 
 test('closure call and return preserve grants, depth, register bases and call-side observer IRQs', () => {
-	for (const instrumented of [false, true]) for (const edgeKind of [0, 2, 4, 5]) {
+	for (const instrumented of [false, true]) for (const edgeKind of [0, 2]) {
 		const text = new Uint8Array(9 * INSTRUCTION_BYTES);
 		writeAD(text, 0, Bc.CLOSURE, 3, 0);
 		writeABC(text, 1, Bc.CALL, 3, 1, 2);
@@ -509,20 +509,6 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		cpu.rootThread.currentFrame!.registers.setInteger(2, 99);
 		assert.equal(cpu.run(1), RunResult.Yielded);
 		const callPc = cpu.readFramePc(0);
-		if (edgeKind === 4 || edgeKind === 5) {
-			if (edgeKind === 5) assert.equal(cpu.run(BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.KSMI]), RunResult.Yielded);
-			const state = cpu.captureRuntimeState();
-			// The latch names a frame by base: the callee CALL A=3 is about to enter, or the caller.
-			const callerBase = cpu.readThreadFrameBase(cpu.rootThread.address, 0);
-			state.haltedUntilIrqBase = edgeKind === 4 ? callerBase + 4 : callerBase;
-			state.haltedUntilIrqThreadAddress = state.activeThreadAddress;
-			cpu.restoreRuntimeState(state);
-			assert.equal(cpu.run(BASE_CYCLES[edgeKind === 4 ? OpCode.CALL : OpCode.RET] + 1), RunResult.Halted);
-			assert.equal(cpu.instructionBudgetRemaining, 1);
-			assert.equal(cpu.readFrameRegister(0, 2), valueInteger(99));
-			if (edgeKind === 4) assert.equal(cpu.activeThread.currentFrame!.registers.getTag(0), ValueTag.Nil);
-			continue;
-		}
 		if (edgeKind === 2) cpu.setInstructionObserver({ points: [new Set([callPc]), new Set(), new Set()],
 			observe: () => { edges += 1; irq.raise(IRQ_GPU); } });
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);

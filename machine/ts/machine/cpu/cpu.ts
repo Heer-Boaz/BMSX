@@ -193,8 +193,8 @@ export type CpuRuntimeState = {
 	lastExecutionDomainId: ExecutionDomainId;
 	lastPc: number;
 	/** The base of the frame that executed HALT; 0 without a latch. */
-	haltedUntilIrqBase: number;
-	haltedUntilIrqThreadAddress: number;
+	/** HALT executed and no interrupt has been accepted since. */
+	waitingForInterrupt: boolean;
 	interruptEventPending: boolean;
 	memoryWriteBlocked: boolean;
 	memoryWriteBlockedAddress: number;
@@ -295,10 +295,11 @@ export class CPU implements MappedPageInvalidator {
 	private nameKey!: StringId;
 	private packCountKey!: StringId;
 	private modeKey!: StringId;
-	private haltedUntilIrqBase = 0;
+	/** HALT is a state of the CPU, as WFI is on a conventional one: it ends when an exception is
+	 * entered or a host call begins, whichever frame executed it. Guest code re-tests its condition. */
+	private waitingForInterrupt = false;
 	/** A completion frame returned to a live caller: the run ends (executeSpecialReturn). */
 	private boundaryReturned = false;
-	private haltedUntilIrqThread = 0;
 	private interruptEventPending = false;
 	private memoryWriteBlocked = false;
 	private memoryWriteBlockedAddress = 0;
@@ -831,8 +832,7 @@ export class CPU implements MappedPageInvalidator {
 		this.clearCallStack();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
 		this.gc.stringIndexTable = valueNil();
-		this.haltedUntilIrqBase = 0;
-		this.haltedUntilIrqThread = 0;
+		this.waitingForInterrupt = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
@@ -1643,8 +1643,7 @@ export class CPU implements MappedPageInvalidator {
 		this.programExecutionDomainId = image.executionDomainId;
 		const cartridgeEntry = image.executionDomainId >= 0;
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
-		this.haltedUntilIrqBase = 0;
-		this.haltedUntilIrqThread = 0;
+		this.waitingForInterrupt = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
@@ -1677,6 +1676,8 @@ export class CPU implements MappedPageInvalidator {
 			this.abortStalledMemoryWrite();
 			this.clearCompletionValues();
 			this.completionThread = this.activeThread.address;
+			// A host call runs the CPU: it ends a wait, as an exception entry does.
+			this.waitingForInterrupt = false;
 			this.yieldRequested = false;
 			this.pushFrame(closure, args, FRAME_COMPLETION);
 		} finally {
@@ -1725,27 +1726,24 @@ export class CPU implements MappedPageInvalidator {
 			this.interruptEventPending = false;
 			return;
 		}
-		this.haltedUntilIrqBase = this.activeThread.base;
-		this.haltedUntilIrqThread = this.activeThread.address;
+		this.waitingForInterrupt = true;
 		this.yieldRequested = false;
 	}
 
 	private hardHalt(): void {
 		this.hardHalted = true;
-		this.haltedUntilIrqBase = 0;
-		this.haltedUntilIrqThread = 0;
+		this.waitingForInterrupt = false;
 		this.yieldRequested = false;
 	}
 
 
 	public clearHaltUntilIrq(): void {
-		this.haltedUntilIrqBase = 0;
-		this.haltedUntilIrqThread = 0;
+		this.waitingForInterrupt = false;
 		this.yieldRequested = false;
 	}
 
 	public isHaltedUntilIrq(): boolean {
-		return this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqBase === this.activeThread.base;
+		return this.waitingForInterrupt;
 	}
 
 	public isMemoryWriteBlocked(): boolean {
@@ -1816,7 +1814,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.pendingMemory.kind !== PendingMemoryKind.None || this.pendingAllocation !== null) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
-			const hadHaltLatch = this.haltedUntilIrqBase !== 0;
+			const hadHaltLatch = this.waitingForInterrupt;
 			const returnCauseWord = this.cop0Words[COP0_CAUSE];
 			const returnEpcWord = this.cop0Words[COP0_EPC];
 			const returnBadAddressWord = this.cop0Words[COP0_BAD_ADDRESS];
@@ -1838,7 +1836,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (this.canAcceptMaskableInterruptLine()) {
 			const image = this.isUserMode() ? this.executionImageForDomain(this.programExecutionDomainId)! : this.systemImage;
-			const hadHaltLatch = this.haltedUntilIrqBase !== 0;
+			const hadHaltLatch = this.waitingForInterrupt;
 			this.enterException(
 				image,
 				image.irqFunctionAddress,
@@ -1941,8 +1939,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private clearHaltAfterAcceptedInterrupt(): void {
-		this.haltedUntilIrqBase = 0;
-		this.haltedUntilIrqThread = 0;
+		this.waitingForInterrupt = false;
 		this.yieldRequested = false;
 	}
 
@@ -2936,10 +2933,8 @@ export class CPU implements MappedPageInvalidator {
 			// Warm continuations, including cross-page calls and builtins, keep the
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
-			// A boundary frame returned (executeSpecialReturn), or the transition reached the HALT
-			// latch's frame.
-			if (thread.currentFrame === null || this.boundaryReturned || remaining <= 0 || !this.gc.nativeGrantAllowed()
-				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqBase === thread.base)) return;
+			// A boundary frame returned (executeSpecialReturn).
+			if (thread.currentFrame === null || this.boundaryReturned || remaining <= 0 || !this.gc.nativeGrantAllowed()) return;
 			frame = thread.currentFrame!;
 			const pc = frame.pc;
 			if (!redispatch && exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
@@ -4342,8 +4337,7 @@ export class CPU implements MappedPageInvalidator {
 			completionValues,
 			lastExecutionDomainId: this.lastExecutionDomainId,
 			lastPc: this.lastPc,
-			haltedUntilIrqBase: this.haltedUntilIrqBase,
-			haltedUntilIrqThreadAddress: this.haltedUntilIrqThread,
+			waitingForInterrupt: this.waitingForInterrupt,
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: this.memoryWriteBlocked,
 			memoryWriteBlockedAddress: this.memoryWriteBlockedAddress,
@@ -4405,8 +4399,7 @@ export class CPU implements MappedPageInvalidator {
 		this.programExecutionDomainId = state.programExecutionDomainId;
 		this.lastExecutionDomainId = state.lastExecutionDomainId;
 		this.lastPc = state.lastPc;
-		this.haltedUntilIrqBase = state.haltedUntilIrqBase;
-		this.haltedUntilIrqThread = state.haltedUntilIrqThreadAddress;
+		this.waitingForInterrupt = state.waitingForInterrupt;
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlocked = state.memoryWriteBlocked;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
@@ -4450,7 +4443,6 @@ export class CPU implements MappedPageInvalidator {
 		add(this.gc.stringIndexTable);
 		objects.push(this.rootThread.address, this.activeThread.address);
 		if (this.completionThread !== 0) objects.push(this.completionThread);
-		if (this.haltedUntilIrqThread !== 0) objects.push(this.haltedUntilIrqThread);
 		for (const versions of this.staticClosures.addressGroups())
 			for (const closure of versions) if (!this.gc.sweepGarbage(closure)) objects.push(closure);
 		for (const value of this.localRoots) add(value);
@@ -4563,7 +4555,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public markRootThreads(heap: GcHeap): void {
 		heap.markThread(this.rootThread.address); heap.markThread(this.activeThread.address); heap.markThread(this.completionThread);
-		heap.markThread(this.haltedUntilIrqThread);
 	}
 
 	public retireStaticClosure(address: number): void {
