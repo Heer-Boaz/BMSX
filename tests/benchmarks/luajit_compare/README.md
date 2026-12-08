@@ -204,7 +204,7 @@ checksum. Compare the result with `fixtures.json` as a separate check.
 The chunk's returned closure is held in an existing host-created global root
 so completion-latch replacement cannot collect it. The fixture never reads
 that root. The host calls the same closure through `beginCompletionCall` and
-`runUntilDepth`; it does not reboot or reconstruct the source between calls.
+`CPU::run`; it does not reboot or reconstruct the source between calls.
 
 ## Capture the same LuaJIT invocation
 

@@ -36,7 +36,7 @@ npm run test:exec -- <build>/bmsx_lua_rebuild_benchmark \
 ```
 
 The diagnostic is default-OFF and Linux-only. It times actual
-`CPU::runUntilDepth` slices with monotonic and thread-CPU clocks, without opcode
+`CPU::run` slices with monotonic and thread-CPU clocks, without opcode
 counters in generated code. JSONL output is deferred until the run finishes;
 records are preallocated. Report CPU-thread time and guest cycles per completed
 unit, GC counts/time, compilation work and guest ticks. The CPU envelope includes

@@ -10,10 +10,11 @@ import { createTestRuntime } from '../helpers/runtime_sources';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('suspended member reads consume lookup results without executing or charging guest work', () => {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeABC(text, 0, Bc.CALL, 0, 2, 1);
 	writeAD(text, 1, Bc.HALT, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
+	writeAD(text, 2, Bc.RET, 0, 1);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }] });
 	const runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	cpu.reset();
 	const guest = new SuspendedGuestSession(runtime), key = cpu.stringPool.intern('member');
@@ -54,9 +55,10 @@ test('suspended member reads consume lookup results without executing or chargin
 });
 
 test('suspended classification and inspection distinguish machine numeric subtypes without executing', () => {
-	const text = new Uint8Array(INSTRUCTION_BYTES);
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.HALT, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 4 }] });
+	writeAD(text, 1, Bc.RET, 0, 1);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 4 }] });
 	const runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	cpu.reset();
 	const guest = new SuspendedGuestSession(runtime), inspection = new InspectionValues('numeric', guest);
