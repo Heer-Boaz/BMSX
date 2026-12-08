@@ -86,13 +86,13 @@ export const decodeValueCount = (operand: number, openCount: number): number =>
 // Every executable encoding of an operation (bytecode.ts) shares its price.
 export const BASE_CYCLES = new Uint8Array([
 	2, 2, 2, 3, 2, 3, 32, 30,
-	2, 3, 2, 10, 32, 160, 4, 4,
+	2, 3, 2, 10, 64, 160, 4, 4,
 	4, 6, 6, 6, 24, 4, 4, 4,
 	4, 4, 120, 160, 4, 4, 23, 4,
 	4, 4, 4, 2, 2, 3, 4, 4,
 	120, 5, 9, 12, 16, 18, 3, 2,
-	2, 10, 5, 4, 5, 8, 24, 8,
-	32, 9, 2,
+	2, 10, 5, 4, 5, 8, 64, 8,
+	64, 9, 2,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.

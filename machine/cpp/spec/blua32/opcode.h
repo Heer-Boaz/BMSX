@@ -42,7 +42,7 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	3u, // STORE_MEM_D
 	2u, // ISNEXT
 	10u, // GETT
-	32u, // SETT
+	64u, // SETT
 	160u, // NEWT
 	4u, // ADD
 	4u, // SUB
@@ -84,9 +84,9 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	4u, // GETGL
 	5u, // SETGL
 	8u, // GETI
-	24u, // SETI
+	64u, // SETI
 	8u, // GETFIELD
-	32u, // SETFIELD
+	64u, // SETFIELD
 	9u, // SELF
 	2u, // HALT
 };

@@ -113,3 +113,25 @@ Open:
 - AGENTS.md still states that host measurements must not change guest
   tariffs; that wording is the user's to change.
 - Tests and fixtures that assert cycle counts.
+
+## Second trial: stores at 64 cycles (user decision, 2026-12-08)
+
+SETFIELD, SETT and SETI cost 64 cycles each. Growth is not moved into NEWT:
+that price would depend on how a cart happens to fill its tables.
+
+| game (frames) | core | avg ms | max ms | frames over the period |
+|---|---|---:|---:|---:|
+| Nemesis S (1200) | fs | 5.99 | 46.5 | 8 |
+| | stores 32 | 5.68 | 29.3 | 9 |
+| | stores 64 | 5.75 | 30.3 | 6 |
+| 2025 (600) | fs | 5.98 | 37.1 | 6 |
+| | stores 32 | 5.95 | 28.7 | 8 |
+| | stores 64 | 6.05 | 26.7 | 3 |
+| Pietious (2400) | fs | 6.52 | 46.7 | 23 |
+| | stores 32 | 6.38 | 40.3 | 18 |
+| | stores 64 | 6.33 | 35.9 | 14 |
+
+Startup burst with stores at 64: Pietious 15-36 ms over about 38 frames,
+most frames 15-20 ms; Nemesis S 16-31 ms over 13 frames; 2025 17-27 ms over
+10 frames. First room load in Pietious at 1.621 s guest time (1.370 s
+before the trial).
