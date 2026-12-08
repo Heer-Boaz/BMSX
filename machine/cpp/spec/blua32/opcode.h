@@ -35,59 +35,59 @@ inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
 	2u, // LOADNIL
 	3u, // LOAD_MEM_D
 	2u, // TBC
-	2u, // KBOOL
-	8u, // SETLIST
-	8u, // ITERN
+	3u, // KBOOL
+	32u, // SETLIST
+	30u, // ITERN
 	2u, // KSMI
 	3u, // STORE_MEM_D
 	2u, // ISNEXT
-	16u, // GETT
-	16u, // SETT
-	24u, // NEWT
-	2u, // ADD
-	2u, // SUB
-	2u, // MUL
-	32u, // DIV
-	34u, // MOD
-	33u, // FLOORDIV
-	128u, // POW
-	2u, // BAND
-	2u, // BOR
-	2u, // BXOR
-	2u, // SHL
-	2u, // SHR
-	2u, // CONCAT
-	3u, // CONCATN
-	2u, // UNM
-	2u, // NOT
-	3u, // LEN
-	2u, // BNOT
-	2u, // EQ
-	2u, // LT
-	2u, // LE
+	10u, // GETT
+	32u, // SETT
+	160u, // NEWT
+	4u, // ADD
+	4u, // SUB
+	4u, // MUL
+	6u, // DIV
+	6u, // MOD
+	6u, // FLOORDIV
+	24u, // POW
+	4u, // BAND
+	4u, // BOR
+	4u, // BXOR
+	4u, // SHL
+	4u, // SHR
+	120u, // CONCAT
+	160u, // CONCATN
+	4u, // UNM
+	4u, // NOT
+	23u, // LEN
+	4u, // BNOT
+	4u, // EQ
+	4u, // LT
+	4u, // LE
 	2u, // MFC0
 	2u, // MTC0
-	2u, // JMP
-	2u, // JMPIF
-	2u, // JMPIFNOT
-	8u, // CLOSURE
-	3u, // GETUP
-	4u, // SETUP
-	3u, // VARARG
-	32u, // CALL
-	16u, // RET
+	3u, // JMP
+	4u, // JMPIF
+	4u, // JMPIFNOT
+	120u, // CLOSURE
+	5u, // GETUP
+	9u, // SETUP
+	12u, // VARARG
+	16u, // CALL
+	18u, // RET
 	3u, // STORE_MEM_WORDS
 	2u, // RFE
 	2u, // LOADKR
-	4u, // FORPREP
-	2u, // FORLOOP
-	3u, // GETGL
-	4u, // SETGL
+	10u, // FORPREP
+	5u, // FORLOOP
+	4u, // GETGL
+	5u, // SETGL
 	8u, // GETI
-	8u, // SETI
-	16u, // GETFIELD
-	16u, // SETFIELD
-	17u, // SELF
+	24u, // SETI
+	8u, // GETFIELD
+	32u, // SETFIELD
+	9u, // SELF
 	2u, // HALT
 };
 // Scalar register operands only; register/count ranges are interpreted by their operation.
