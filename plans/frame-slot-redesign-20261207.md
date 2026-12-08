@@ -1762,3 +1762,84 @@ test:hosts; test:lua and test:platform fail only where they fail at
 `ff7f3e335` (actor tests, "Space toggles the inspected runtime", the
 Studio/Codex browser tests); test:terminal-parity fails identically at
 `ff7f3e335`.
+
+## SNES Mini measurement of the branch (2026-12-08, `fbdb6236e`)
+
+Production core (`npm run build:platform:libretro-snesmini`: native blocks on,
+LTO, gcc-10, ARM mode), real hardware, UI stopped. Carts and BIOS rebuilt from
+the branch are byte-identical to the ones used for the baseline.
+
+### A/B: 30-tick burst, empty timeline, three interleaved rounds
+
+`core_without_present` average in ms. `old` is the core from before the
+branch, `cont` the core of 2026-12-07, `fs` is `fbdb6236e`.
+
+| game      | old                  | cont                 | fs                   |
+|-----------|----------------------|----------------------|----------------------|
+| Pietious  | 21.61 / 21.60 / 21.45 | 21.56 / 21.68 / 21.38 | 23.21 / 21.57 / 21.65 |
+| Nemesis S | 8.27 / 8.45 / 8.34   | 8.83 / 8.49 / 8.46   | 8.52 / 8.46 / 8.38   |
+| 2025      | 9.40 / 8.71 / 8.80   | 8.79 / 8.75 / 8.81   | 8.70 / 8.75 / 8.66   |
+
+The three cores are equal within the run-to-run spread. The runner gain of
+performance pass 1 (`actor_update_calls` 17.8M to 12.3M instructions) does not
+show in the games.
+
+### Where the burst time goes (timer sampler, 100 us, burst frames only)
+
+Profiling core = the production configuration plus `BMSX_NATIVE_PERF_MAP=ON`.
+Pietious frames 51-73 (8500 samples, 25-57 ms per frame), Nemesis S frames
+51-57 (2889), 2025 frames 51-59 (2663). Share of burst time:
+
+| category                         | Pietious | Nemesis S | 2025  |
+|----------------------------------|----------|-----------|-------|
+| interpreter (all of it)          | 34.9%    | 33.9%     | 33.0% |
+| of which `runLoop<false>` itself | 23.6%    | 22.4%     | 22.8% |
+| table                            | 17.3%    | 18.9%     | 17.8% |
+| GC                               | 11.1%    | 4.7%      | 3.9%  |
+| libc / pthread                   | 8.5%     | 10.1%     | 12.7% |
+| JIT code                         | 6.3%     | 4.4%      | 5.5%  |
+| JIT gates and exits              | 5.3%     | 5.1%      | 4.5%  |
+| allocator                        | 4.7%     | 6.4%      | 4.2%  |
+| gfx / host                       | 3.7%     | 4.9%      | 5.5%  |
+| other                            | 7.8%     | 11.1%     | 12.2% |
+
+Inside `runLoop<false>` (Pietious, 2003 samples; the function is 65.6 KB):
+
+- No handler dominates: GETFIELD 8.2%, RET 7.5%, SETFIELD 6.7%, CALL 5.9%,
+  MOV 3.7%, the loop entry before the first dispatch 8.0%, the out-of-line
+  slow paths of all handlers together 17.3%.
+- By kind of instruction: dispatch (the five-instruction tail plus the first
+  two instructions of the target, where a mispredicted indirect branch lands)
+  28%; stack-relative loads and stores 23%; `this`-relative loads and stores
+  11%; the budget decrement and test 1.4%.
+- CALL plus RET are 13.4% of the loop, 3.2% of the burst. The general paths
+  (`pushFrame`, `executeReturn`, `runBuiltinFunction`, `callBuiltinFunction`,
+  `writeReturnValues`) add about 3% of the burst.
+
+Outside the loop, the larger groups (Pietious, share of the burst):
+
+- Table growth on field stores: `newKey` 2.7%, `resize` 1.8%, `setOwn` 1.6%,
+  `reinsertMapping` 1.0%, `tryOverwriteString` 1.0%, `storeTableFieldIndex`
+  0.8%, `resolveAssignmentChain` 0.5%; lookups: `stringNode` 2.1%.
+- First execution of code: `StringPool::lookupRom` 1.4%, `decodeOperation`
+  0.6%, `verifyInstructionWord` 0.6%, `resolveImageRecord` 0.5%, `refreshWord`
+  0.5%, `Blua32RomFunctionDirectory::read` 0.5%, `selectDispatchOp` 0.4%,
+  `lookupRamChain` 0.4%: about 5%.
+- Interpreter/native transitions: gates 5.3% plus `recordNativeInstruction`
+  1.4%, `dispatchNativeExit` 1.1%, `NativeSnapshotMap::restore` 1.0%,
+  `tryReturnNativeFrame` 0.9%, `tryCallNativeFrame` 0.7%,
+  `NativeFunctionCode::entry` 0.5%, `submitNativeRecording` 0.5%,
+  `tryCallNativeFixedFrame` 0.4%, `publishActivation` 0.4%, `enterFrame` 0.4%:
+  about 12.6%, twice the time spent in native code itself (6.3%).
+
+### What this means for the order of work
+
+The dispatch loop is the largest single function, but it is under a quarter of
+the burst, and its cost is spread over dispatch, spills and many handlers. A
+loop twice as fast would take a 37 ms Pietious burst frame to about 33 ms.
+Meeting the 20 ms period needs the table, GC and allocator group (33%), the
+transitions (12.6%) and first-execution work (5%) as well.
+
+Gate every further interpreter change on this burst with the production core,
+and measure with the 100 us sampler; the runner instruction counts did not
+predict the games.
