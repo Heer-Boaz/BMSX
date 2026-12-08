@@ -135,3 +135,22 @@ Startup burst with stores at 64: Pietious 15-36 ms over about 38 frames,
 most frames 15-20 ms; Nemesis S 16-31 ms over 13 frames; 2025 17-27 ms over
 10 frames. First room load in Pietious at 1.621 s guest time (1.370 s
 before the trial).
+
+## Test state when published to master (2026-12-08, user decision)
+
+Published with the tests not yet following the new tariff. `npm run test:machine`
+with these prices: 36 failures against 2 known ones before (`affine_visuals`
+is one of the known). The new failures are in files that give a fixed grant
+or assert a debit or remaining budget: `cpu_cycle_costs`, `cpu_nominal_costs`,
+`cpu_bulk_costs`, `cpu_string_work`, `cpu_table_index_work`,
+`cpu_table_length_work`, `cpu_table_metamethods`, `cpu_compiled_*`,
+`cpu_shared_stack`, `cpu_frame_chain`, `cpu_boundaries`,
+`cpu_mapped_execution`, `compiled_history_sequence`,
+`compiler_table_shapes`, `compiler_register_lifetimes`,
+`actioneffect_trace`. Their assertions compare small cycle amounts, a run
+result that says the grant ran out, or expect code to have become hot inside
+a fixed grant. Checked by reading the assertion lines, not by rewriting each
+test. The other suites and the C++ tests were not run with these prices.
+
+To do: let these tests state their work and funding from the price tables
+instead of literals, or remove the ones that only restate a tariff.
