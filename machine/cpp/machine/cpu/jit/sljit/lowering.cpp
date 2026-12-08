@@ -1,6 +1,7 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/thread.h"
 #include "machine/cpu/jit/sljit/gate.h"
+#include "machine/cpu/jit/sljit/thread_layout.h"
 #include "machine/cpu/upvalue.h"
 #include "machine/common/numeric.h"
 
@@ -271,15 +272,16 @@ void NativeLowering::lowerOperation(const NativeJump& jump, const NativeInstruct
 		auto& close = *sideExit(row.slow);
 		if (!m_bindings.cpu) { emitExit(close); return; }
 		auto* c = m_compiler;
+		// BC_UCLO (vm_arm.dasc) calls lj_func_closeuv only with an open
+		// upvalue. Here a closing slot, or a capture at or above the closed
+		// level, takes the semantic JMP; captures of lower locals stay open.
 		NativeBlockAbi::loadState(c, SLJIT_R2);
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(NativeBlockRunState, frame));
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), offsetof(CallFrame, thread));
-		sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), SLJIT_OFFSETOF(Thread, nativeRecord));
-		constexpr auto loadCount = std::endian::native == std::endian::big ? SLJIT_REV32 : SLJIT_MOV32;
-		sljit_emit_op1(c, loadCount, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), int(ThreadField::ProtectedDepth));
+		emitThreadRecord(c, SLJIT_R2, SLJIT_R2);
+		sljit_emit_op1(c, nativeRecordWordLoad, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), int(ThreadField::ProtectedDepth));
 		sljit_emit_op2(c, SLJIT_AND32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, THREAD_CONTROL_COUNT_MASK);
-		sljit_emit_op2(c, SLJIT_OR32, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_R2), int(ThreadField::OpenHead));
 		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, 0), close, m_cache.state());
+		fault(emitOpenCaptureAtOrAbove(c, SLJIT_R2, NativeBlockAbi::slots, (jump.close - 1) * sljit_sw(sizeof(Value))),
+			close, m_cache.state());
 	}
 	emitExit(m_blocks[m_current]->terminal);
 }

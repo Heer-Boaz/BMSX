@@ -3065,7 +3065,7 @@ export class CPU implements MappedPageInvalidator {
 						break;
 					case Bc.JMP:
 						nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
-						if (a !== 0 && frame.thread.hasScopeExitWork()) {
+						if (a !== 0 && frame.thread.hasScopeExitWork(frame.stackBase + a - 1)) {
 							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
 							frame.thread.closeUpvalues(frame.stackBase + a - 1);
 							const closing = frame.thread.closingIndex(a - 1);

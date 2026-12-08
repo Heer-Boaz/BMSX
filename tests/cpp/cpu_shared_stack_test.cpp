@@ -178,7 +178,7 @@ void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
 // A frame slot holds the activation's function. A capture open on it would let
 // the callee store to its own frame slot; a capture on any other register only
 // aliases a value.
-void capturedCalleeRegister(bool interpreted, int captured) {
+void capturedCalleeRegister(bool interpreted, u32 captured) {
 	test::Blua32TestImage image;
 	image.text.resize(5 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
@@ -195,7 +195,8 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	cpu.run(50);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
 	auto* thread = cpu.activeThread();
 	if (captured == 0) {
 		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && thread->frameDepth() == 2
@@ -210,6 +211,54 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 	} else {
 		require(cpu.readLuaFaultReasonWord() == 0u && thread->frameDepth() == 1,
 			"a capture above the callee register does not stop the call");
+	}
+}
+
+// A warm loop makes the same comparison in its compiled CALL. The capture on
+// register 2 is open for the whole loop and lies below the callee register 4;
+// the later one is on `late`.
+void capturedCalleeRegisterInWarmLoop(bool interpreted, u32 late) {
+	test::Blua32TestImage image;
+	image.text.resize(11 * INSTRUCTION_BYTES);
+	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
+	writeAD(image.text, 1, Bc::CLOSURE, 3, 0);
+	writeAD(image.text, 2, Bc::MOV, 4, 3);
+	writeABC(image.text, 3, Bc::CALL, 4, 1, 1);
+	writeAJ(image.text, 4, Bc::JMPIFNOT, 0, -3);
+	writeAD(image.text, 5, Bc::CLOSURE, 7, 0);
+	writeAJ(image.text, 6, Bc::JMP, 0, -5);
+	for (int word = 7; word < 10; ++word) writeAD(image.text, word, Bc::RET, 0, 1);
+	writeAJ(image.text, 10, Bc::JMP, 0, -1);
+	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8},
+		{.firstWord = 7, .wordCount = 1, .maxStack = 1},
+		{.firstWord = 8, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, 2}}},
+		{.firstWord = 9, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, late}}},
+		{.firstWord = 10, .wordCount = 1, .maxStack = 8}};
+	image.exceptionFunctionIndex = 4;
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 2)},
+		{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
+		{5, test::blua32TestFunctionAddress(RomImageDomain::System, 3)}};
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
+	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
+	auto* thread = cpu.activeThread();
+	thread->currentFrame->registers.set(0, valueBool(false));
+	const int closure = BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)];
+	const int lap = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
+		+ BASE_CYCLES[static_cast<u8>(OpCode::RET)] + BASE_CYCLES[static_cast<u8>(OpCode::JMPIFNOT)];
+	cpu.run(2 * closure + 512 * lap);
+	runToFrameCount(cpu, 1);
+	require(cpu.readLuaFaultReasonWord() == 0u, "a capture below the callee register does not stop a warm call");
+	thread->currentFrame->registers.set(0, valueBool(true));
+	cpu.run(2 * lap + closure + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+	if (late == 4u) {
+		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && thread->frameDepth() == 2
+			&& thread->currentFrame->functionAddress() == rom.functionAddresses[4],
+			"a warm CALL refuses a callee register that became an open capture");
+	} else {
+		runToFrameCount(cpu, 1);
+		require(cpu.readLuaFaultReasonWord() == 0u, "a capture above the callee register does not stop a warm call");
 	}
 }
 
@@ -331,6 +380,8 @@ int main() {
 		slidingFixedCall(false);
 		formalReservationRoots(true); formalReservationRoots(false);
 		privatePhysicalStack();
+		for (bool interpreted : {true, false}) for (u32 captured : {0u, 1u}) capturedCalleeRegister(interpreted, captured);
+		for (bool interpreted : {true, false}) for (u32 late : {4u, 6u}) capturedCalleeRegisterInWarmLoop(interpreted, late);
 		frameSlotLink(true); frameSlotLink(false);
 		variadicFrameSlots(true); variadicFrameSlots(false);
 		for (bool interpreted : {true, false}) for (u32 registers : {8u, 200u}) suspendedCallerRegisters(interpreted, registers);

@@ -30,3 +30,34 @@ test('generated loops close real iterator resources and captures, preserve empty
 	}
 	assert.deepEqual(charges[0], charges[1]);
 });
+
+test('a scope exit closes the captures of its own level and leaves a lower capture open', () => {
+	// `low` is captured for the whole loop, below the loop body's level. `inner` is captured
+	// at that level on some laps only. Both closures escape, so both captures are real.
+	const source = `return function()
+	local total = 0
+	local low = 0
+	local readers = {}
+	readers[1] = function() return low end
+	local kept = {}
+	for i = 1, 300 do
+		local inner = i
+		if i % 100 == 0 then kept[#kept + 1] = function() return inner end end
+		low = low + 1
+		total = total + readers[1]()
+	end
+	return total + kept[1]() + kept[2]() + kept[3]()
+end`;
+	const image = linkTestSystemBlua32(compileLuaSource(source, 'scope_levels.lua', 3));
+	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
+		const { cpu } = createTestSystemCpu(image, backend);
+		runGuestToHalt(cpu, 100000);
+		const [fn] = materializeCpuCompletionValues(cpu);
+		for (let i = 0; i < 4; ++i) {
+			cpu.beginCompletionCall(asClosure(fn));
+			runGuestToHalt(cpu, 1000000);
+			// 1 + 2 + ... + 300 through the open capture, and 100 + 200 + 300 from the closed ones.
+			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(45750)]);
+		}
+	}
+});

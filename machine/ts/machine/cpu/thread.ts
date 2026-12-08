@@ -216,7 +216,15 @@ export class Thread {
 		this.currentFrame = running;
 	}
 
-	public hasScopeExitWork(): boolean { return (this.read(ThreadField.OpenHead) | this.protectedDepth) !== 0; }
+	/** A closing JMP has work when the thread holds a protected record or a capture is open at
+	 * or above the closed level. The open list runs from the highest slot down, so its head
+	 * decides alone (C++ emitOpenCaptureAtOrAbove). */
+	public hasScopeExitWork(firstSlot: number): boolean {
+		if (this.protectedDepth !== 0) return true;
+		const head = this.read(ThreadField.OpenHead);
+		return head !== 0
+			&& this.heap.memory.readRamRecordWord(head + Upvalue.UPVALUE_REF) >= this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
+	}
 	public closeUpvalues(firstSlot: number): void {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) this.closeOpenPrefix(head, firstSlot);

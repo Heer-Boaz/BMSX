@@ -296,7 +296,7 @@ export function emitJavaScriptBlock(
 		} else if (op === OpCode.TBC) {
 			source.push(`if(${registers.tagOperand(decoded.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.JMP && decoded.a[word]) {
-			source.push(`if(F.thread.hasScopeExitWork()) ${registers.exit(exitIndex)}`);
+			source.push(`if(F.thread.hasScopeExitWork(F.stackBase+${decoded.a[word] - 1})) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.FORPREP) {
 			const a = decoded.a[word], init = registers.wordOperand(a), limit = registers.wordOperand(a + 1), step = registers.wordOperand(a + 2);
 			source.push(`const ft=${registers.tagOperand(a)}, intFor=ft===${ValueTag.Integer}, stride=intFor?(${step}|0):bf(${step});
