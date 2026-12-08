@@ -11,5 +11,5 @@ export const COROUTINE_FIRMWARE_MODULES = ['debug/frame_scopes', 'coroutine'].ma
 }));
 
 /** The public string library and its modules (base and table are boot dependencies). */
-export const STRING_FIRMWARE_PATHS = ['string', 'string/base', 'string/pattern', 'string/pattern_match', 'string/format',
-	'number/format', 'string/pack', 'string/float/decode', 'string/float/encode'] as const;
+export const STRING_FIRMWARE_PATHS = ['string', 'string/base', 'string/pattern', 'string/format',
+	'string/pack', 'string/float/decode', 'string/float/encode'] as const;

@@ -9,6 +9,8 @@ import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { libraryString, libraryInteger, libraryToInteger, StringRange } from './string_library';
 import { putTable } from './join_buffer';
+import { PatternMatcher } from './string_pattern';
+import { StringFormatter } from './string_format';
 import { isRamStringId, StringPool, type StringId } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
@@ -284,6 +286,8 @@ export class CPU implements MappedPageInvalidator {
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
 	private readonly stringRange: StringRange;
+	private readonly patternMatcher: PatternMatcher;
+	private readonly stringFormatter: StringFormatter;
 	private concatKey!: StringId;
 	private closeKey!: StringId;
 	private callKey!: StringId;
@@ -423,6 +427,8 @@ export class CPU implements MappedPageInvalidator {
 		this.packCountKey = this.stringPool.intern('n');
 		this.modeKey = this.stringPool.intern('__mode');
 		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey, lengthKey);
+		this.patternMatcher = new PatternMatcher(this.stringPool);
+		this.stringFormatter = new StringFormatter(this.gc, this.stringPool, this.concatBuffer, this.toStringKey, this.nameKey);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
 		this.globalBank = new GlobalBank(memory, this.gc);
 		this.errorInErrorHandlingStringId = this.stringPool.intern('error in error handling');
@@ -3585,6 +3591,14 @@ export class CPU implements MappedPageInvalidator {
 				break;
 			case BuiltinFunctionId.TableJoin:
 				putTable(this.gc, this.stringPool, this.concatBuffer, args, out); break;
+			case BuiltinFunctionId.StringFind:
+				this.patternMatcher.findOrMatch(args, out, true); break;
+			case BuiltinFunctionId.StringMatch:
+				this.patternMatcher.findOrMatch(args, out, false); break;
+			case BuiltinFunctionId.StringSearch:
+				this.patternMatcher.searchStep(args, out); break;
+			case BuiltinFunctionId.StringFormat:
+				this.stringFormatter.run(args, out); break;
 			case BuiltinFunctionId.TablePack: {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.

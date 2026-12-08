@@ -125,5 +125,5 @@ return checksum, format('%#010x/%d', -1, 0x80000000), format('%.99f', blua32.flo
 end)
 `;
 
-export const FORMAT32_MODULES = ['base', 'number/parse', 'number/format',
+export const FORMAT32_MODULES = ['base', 'number/parse',
 	'table', 'math', 'math/random', 'math/trig', 'math/trig/reduce', 'string/base', 'string/format'];

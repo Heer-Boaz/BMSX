@@ -14,7 +14,7 @@ import { isConcatOperand, isNil, valueFromTag, valueInteger, valueNil, valuePayl
 // or a host continuation. The common synchronous join never creates a box.
 const LENGTH = 4, DATA = 8, CAPACITY = 12;
 export const JOIN_BUFFER_BYTES = 16;
-function appendJoinBuffer(heap: GcHeap, box: number, tail: ConcatBuffer, method: Value, receiver: Value, final = false): number {
+export function appendJoinBuffer(heap: GcHeap, box: number, tail: ConcatBuffer, method: Value, receiver: Value, final = false): number {
 	const n = tail.byteLength;
 	if (!n) return box;
 	const mem = heap.memory, ram = mem.ramData();
@@ -48,7 +48,7 @@ export function releaseJoinBuffer(heap: GcHeap, box: number): void {
 	const data = heap.memory.readRamRecordWord(box + DATA);
 	if (data) heap.budget.releaseRecord(data, heap.memory.readRamRecordWord(box + CAPACITY));
 }
-function finishJoinBuffer(heap: GcHeap, strings: StringPool, box: number, tail: ConcatBuffer): number {
+export function finishJoinBuffer(heap: GcHeap, strings: StringPool, box: number, tail: ConcatBuffer): number {
 	appendJoinBuffer(heap, box, tail, valueNil(), valueNil(), true);
 	const mem = heap.memory, data = mem.readRamRecordWord(box + DATA);
 	if (!data) return strings.intern('');
