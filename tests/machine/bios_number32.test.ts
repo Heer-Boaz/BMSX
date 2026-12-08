@@ -25,7 +25,7 @@ function run(source: string, optLevel: 0 | 3, backend: CpuExecutionBackend) {
 	const program = compileLuaChunkToProgram(parseLuaChunk(source, 'number32.lua').chunk, parsedModules, { entrySource: source, optLevel, programDomain: 'system' });
 	const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image, backend);
 	cpu.installBootPrimitives();
-	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
+	assert.equal(cpu.run(budget), RunResult.Halted);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	return { image, cpu, results };
@@ -80,7 +80,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS decimal ${ba
 			const text = digits.slice(0,-places)+'.'+digits.slice(-places);
 			const expected = delta < 0n ? lower : delta > 0n ? lower+1 : (lower & 1) === 0 ? lower : lower+1;
 			cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
-			assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
+			assert.equal(cpu.run(budget),RunResult.Halted);
 			const actual = materializeCpuCompletionValues(cpu);
 			assert.deepEqual(actual,[v.valueFloatBits(expected)],text);
 		}
@@ -120,7 +120,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS literal ${ba
 	}
 	for (const [text, bits] of texts) {
 		cpu.beginCompletionCall(closure,[v.valueString(cpu.stringPool.intern(text))]);
-		assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
+		assert.equal(cpu.run(budget),RunResult.Halted);
 		const actual = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(actual,[v.valueFloatBits(bits)],text);
 	}

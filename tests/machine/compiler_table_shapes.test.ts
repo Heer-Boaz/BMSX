@@ -26,7 +26,7 @@ return receiver.x, forwarded.x, plain.alpha, plain.beta, plain[1], plain[2], pla
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_shapes.lua', optLevel));
 		const { cpu } = createTestSystemCpu(image);
 		cpu.setGlobalByKey(cpu.stringPool.find('setmetatable')!, valueBuiltinFunction(BuiltinFunctionId.SetMetatable));
-		assert.equal(cpu.runUntilDepth(0, 1_000), RunResult.Halted);
+		assert.equal(cpu.run(1_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results.slice(0, -1), [valueNil(), ...[32, 41, 42, 51, 52, 60].map(valueInteger)]);
@@ -56,7 +56,7 @@ return result.original, result.one, result.two, result.three, result.four, statu
 	for (const level of [0, 3] as const) {
 		const image = linkTestSystemBlua32(compileLuaSource(source, 'table_growth_request.lua', level));
 		const { cpu } = createTestSystemCpu(image);
-		assert.equal(cpu.runUntilDepth(0, 10_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000), RunResult.Halted);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results.slice(0, -1), [7, 13, 12, 14, 15, 20].map(valueInteger));
 	}

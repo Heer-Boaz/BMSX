@@ -192,7 +192,8 @@ export type CpuRuntimeState = {
 	completionValues: Value[];
 	lastExecutionDomainId: ExecutionDomainId;
 	lastPc: number;
-	haltedUntilIrqFrameDepth: number;
+	/** The base of the frame that executed HALT; 0 without a latch. */
+	haltedUntilIrqBase: number;
 	haltedUntilIrqThreadAddress: number;
 	interruptEventPending: boolean;
 	memoryWriteBlocked: boolean;
@@ -225,6 +226,8 @@ export const enum RunResult {
 	Yielded,
 	ExecutionStopped,
 	ParkedAllocation,
+	/** A completion frame returned to a live caller. */
+	Returned,
 }
 
 export const enum CpuRunKind { Idle, Direct, Scheduled }
@@ -260,7 +263,7 @@ export type ExecutionHook = (
 
 
 export class CPU implements MappedPageInvalidator {
-	/** Current runUntilDepth grant; consumed by the caller, not checkpoint state. */
+	/** Current run grant; consumed by the caller, not checkpoint state. */
 	public instructionBudgetRemaining: number = 0;
 	public lastPc: number = 0;
 	public readonly rootThread: Thread;
@@ -273,6 +276,7 @@ export class CPU implements MappedPageInvalidator {
 	// One cursor for a read of one frame, one for a walk over all of them: a visitor may read a frame.
 	private readonly indexedFrame: FrameCursor;
 	private readonly walkedFrame: FrameCursor;
+	private readonly countedFrame: FrameCursor;
 	public readonly memory: Memory;
 
 	public readonly luaHeap: LuaHeap;
@@ -291,7 +295,9 @@ export class CPU implements MappedPageInvalidator {
 	private nameKey!: StringId;
 	private packCountKey!: StringId;
 	private modeKey!: StringId;
-	private haltedUntilIrqFrameDepth = -1;
+	private haltedUntilIrqBase = 0;
+	/** A completion frame returned to a live caller: the run ends (executeSpecialReturn). */
+	private boundaryReturned = false;
 	private haltedUntilIrqThread = 0;
 	private interruptEventPending = false;
 	private memoryWriteBlocked = false;
@@ -320,7 +326,7 @@ export class CPU implements MappedPageInvalidator {
 	private instructionObserver: InstructionObserverBinding | null = null;
 	private executionHookDomainMask: ExecutionDomainMask = 0;
 	private preMaskableInterruptExecutionHookDomainMask: ExecutionDomainMask = 0;
-	private runUntilDepthEntry = this.runUntilDepthNormal;
+	private runEntry = this.runNormal;
 	private compiledSourceGraph: CompiledSourceGraph | null = null;
 	private readonly compiledCodeCache = new CompiledCodeCache();
 	private readonly compiledRunState: CompiledRegionRunState = {
@@ -395,6 +401,7 @@ export class CPU implements MappedPageInvalidator {
 		this.memory = memory;
 		this.indexedFrame = new FrameCursor(memory);
 		this.walkedFrame = new FrameCursor(memory);
+		this.countedFrame = new FrameCursor(memory);
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
 		this.heapAllocator = new HeapAllocator(memory);
 		this.luaHeap = new LuaHeap(this);
@@ -824,7 +831,7 @@ export class CPU implements MappedPageInvalidator {
 		this.clearCallStack();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
 		this.gc.stringIndexTable = valueNil();
-		this.haltedUntilIrqFrameDepth = -1;
+		this.haltedUntilIrqBase = 0;
 		this.haltedUntilIrqThread = 0;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
@@ -1419,7 +1426,13 @@ export class CPU implements MappedPageInvalidator {
 	public readThreadError(address: number): Value {
 		return valueFromTag(this.memory.readRamRecordByte(address + ThreadField.ErrorKind), this.memory.readRamRecordWord(address + ThreadField.ErrorWord));
 	}
-	public readThreadFrameDepth(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
+	/** How many frames a thread has: a walk of its links (LuaJIT's lj_debug_frame), for the debugger
+	 * readers. The run loop keeps no count. */
+	public readThreadFrameDepth(address: number): number { return this.countedFrame.count(address); }
+	/** The base of frame `index` of a thread: what names a frame on its stack. */
+	public readThreadFrameBase(address: number, index: number): number { return this.threadFrame(address, index).base; }
+	/** A thread's running frame base (ThreadField.Base); 0 without a frame. */
+	public readThreadBase(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.Base); }
 	/** One frame of a thread that need not be bound to frame nodes. No frame stores its base: the
 	 * read walks down from the running frame (FrameCursor; C++ ThreadRecord::frameAt). */
 	private threadFrame(address: number, index: number): FrameCursor {
@@ -1500,12 +1513,13 @@ export class CPU implements MappedPageInvalidator {
 	 * (writeFrameExecution) still gets its registers (C++ CPU::publishCaller). */
 	private publishCaller(frame: CallFrame): CallFrame | null {
 		const thread = frame.thread;
-		if (thread.frameDepth === 1) return null;
 		// The caller's base, as FrameCursor.toCaller reads it (LuaJIT frame_prevl and frame_prevd,
 		// lj_frame.h).
 		const slots = thread.stackRegisters, linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
 		const detached = (link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED;
 		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		// A thread's first frame: nothing to hand over to.
+		if (base === 0) { thread.releaseHandover(); return null; }
 		const closure = slots.getPayload(base - 1);
 		thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
 		let extent = this.closureRegisterCapacity(closure);
@@ -1629,7 +1643,7 @@ export class CPU implements MappedPageInvalidator {
 		this.programExecutionDomainId = image.executionDomainId;
 		const cartridgeEntry = image.executionDomainId >= 0;
 		this.cop0Words[COP0_STATUS] = cartridgeEntry ? CPU_STATUS_CART_ENTRY : CPU_STATUS_SYSTEM_ENTRY;
-		this.haltedUntilIrqFrameDepth = -1;
+		this.haltedUntilIrqBase = 0;
 		this.haltedUntilIrqThread = 0;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
@@ -1701,9 +1715,9 @@ export class CPU implements MappedPageInvalidator {
 		this.executionHook = hook;
 		this.executionHookDomainMask = domainMask;
 		this.preMaskableInterruptExecutionHookDomainMask = preMaskableInterruptDomainMask;
-		this.runUntilDepthEntry = hook === null
-			? this.runUntilDepthNormal
-			: this.runUntilDepthInstrumented;
+		this.runEntry = hook === null
+			? this.runNormal
+			: this.runInstrumented;
 	}
 
 	public haltUntilIrq(): void {
@@ -1711,27 +1725,27 @@ export class CPU implements MappedPageInvalidator {
 			this.interruptEventPending = false;
 			return;
 		}
-		this.haltedUntilIrqFrameDepth = this.activeThread.frameDepth;
+		this.haltedUntilIrqBase = this.activeThread.base;
 		this.haltedUntilIrqThread = this.activeThread.address;
 		this.yieldRequested = false;
 	}
 
 	private hardHalt(): void {
 		this.hardHalted = true;
-		this.haltedUntilIrqFrameDepth = -1;
+		this.haltedUntilIrqBase = 0;
 		this.haltedUntilIrqThread = 0;
 		this.yieldRequested = false;
 	}
 
 
 	public clearHaltUntilIrq(): void {
-		this.haltedUntilIrqFrameDepth = -1;
+		this.haltedUntilIrqBase = 0;
 		this.haltedUntilIrqThread = 0;
 		this.yieldRequested = false;
 	}
 
 	public isHaltedUntilIrq(): boolean {
-		return this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === this.activeThread.frameDepth;
+		return this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqBase === this.activeThread.base;
 	}
 
 	public isMemoryWriteBlocked(): boolean {
@@ -1802,7 +1816,7 @@ export class CPU implements MappedPageInvalidator {
 		if (this.pendingMemory.kind !== PendingMemoryKind.None || this.pendingAllocation !== null) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
-			const hadHaltLatch = this.haltedUntilIrqFrameDepth >= 0;
+			const hadHaltLatch = this.haltedUntilIrqBase !== 0;
 			const returnCauseWord = this.cop0Words[COP0_CAUSE];
 			const returnEpcWord = this.cop0Words[COP0_EPC];
 			const returnBadAddressWord = this.cop0Words[COP0_BAD_ADDRESS];
@@ -1824,7 +1838,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (this.canAcceptMaskableInterruptLine()) {
 			const image = this.isUserMode() ? this.executionImageForDomain(this.programExecutionDomainId)! : this.systemImage;
-			const hadHaltLatch = this.haltedUntilIrqFrameDepth >= 0;
+			const hadHaltLatch = this.haltedUntilIrqBase !== 0;
 			this.enterException(
 				image,
 				image.irqFunctionAddress,
@@ -1927,16 +1941,24 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private clearHaltAfterAcceptedInterrupt(): void {
-		this.haltedUntilIrqFrameDepth = -1;
+		this.haltedUntilIrqBase = 0;
 		this.haltedUntilIrqThread = 0;
 		this.yieldRequested = false;
 	}
 
+	/** Whether the active thread has a frame to run (ThreadField.Base is not 0). */
+	public hasFrame(): boolean { return this.activeThread.currentFrame !== null; }
+
+	/** How many frames the active thread has: a walk of its links, for debugger readers. */
 	public getFrameDepth(): number {
 		return this.activeThread.frameDepth;
 	}
 
-	public runUntilDepth(targetDepth: number, instructionBudget: number, target: number = this.rootThread.address, kind = CpuRunKind.Direct): RunResult {
+	/** Run the active thread until its grant is spent or it stops. There is no target depth: a run
+	 * ends where a boundary frame returns, as LuaJIT leaves the VM at a FRAME_C link (vm_arm.dasc
+	 * ->vm_return). Halted: the thread has no frame, or the CPU halted. Returned: a completion
+	 * frame returned to a live caller (C++ CPU::run). */
+	public run(instructionBudget: number, kind = CpuRunKind.Direct): RunResult {
 		if (this.pendingAllocation !== null) {
 			this.instructionBudgetRemaining = instructionBudget;
 			return RunResult.ParkedAllocation;
@@ -1945,7 +1967,7 @@ export class CPU implements MappedPageInvalidator {
 		this.runKind = kind;
 		try {
 			for (;;) {
-				const result = this.runUntilDepthEntry(this.activeThread.address === target ? targetDepth : 0, instructionBudget);
+				const result = this.runEntry(instructionBudget);
 				if (!this.threadSwitchRequested) return result;
 				this.threadSwitchRequested = false;
 				this.yieldRequested = false;
@@ -1966,12 +1988,14 @@ export class CPU implements MappedPageInvalidator {
 		return true;
 	}
 
-	private runUntilDepthNormal(targetDepth: number, instructionBudget: number): RunResult {
+	private runNormal(instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
 		const thread = this.activeThread;
-		while (thread.frameDepth > targetDepth) {
+		// A thread without a frame has nothing to run: its first frame returned.
+		while (thread.currentFrame !== null) {
 			try {
-				if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) return RunResult.Halted;
+				if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) { this.boundaryReturned = false; return RunResult.Halted; }
+				if (this.boundaryReturned) { this.boundaryReturned = false; return RunResult.Returned; }
 				if (this.yieldRequested) { this.yieldRequested = false; return RunResult.Yielded; }
 				if (!this.admitMutatorGrant()) return RunResult.Yielded;
 				if (this.pendingMemory.kind !== PendingMemoryKind.None) {
@@ -1992,7 +2016,7 @@ export class CPU implements MappedPageInvalidator {
 						? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 					continue;
 				}
-				if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, targetDepth, false) === ALLOCATION_PARKED)
+				if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, false) === ALLOCATION_PARKED)
 					return RunResult.ParkedAllocation;
 			} catch (error) {
 				this.handleRunLoopError(error);
@@ -2010,21 +2034,21 @@ export class CPU implements MappedPageInvalidator {
 		frame.pc = nextPc;
 	}
 
-	private runUntilDepthInstrumented(targetDepth: number, instructionBudget: number): RunResult {
+	private runInstrumented(instructionBudget: number): RunResult {
 		this.instructionBudgetRemaining = instructionBudget;
 		const thread = this.activeThread;
 		const executionHook = this.executionHook!;
 		const executionDomainMask = this.executionHookDomainMask;
 		const preMaskableInterruptExecutionDomainMask =
 			this.preMaskableInterruptExecutionHookDomainMask;
-		while (thread.frameDepth > targetDepth) {
+		while (thread.currentFrame !== null) {
 			try {
-				while (thread.frameDepth > targetDepth) {
-					if (this.hardHalted
-						|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)
-						|| this.memoryWriteBlocked) {
+				while (thread.currentFrame !== null) {
+					if (this.hardHalted || this.isHaltedUntilIrq() || this.memoryWriteBlocked) {
+						this.boundaryReturned = false;
 						return RunResult.Halted;
 					}
+					if (this.boundaryReturned) { this.boundaryReturned = false; return RunResult.Returned; }
 					if (this.yieldRequested) {
 						this.yieldRequested = false;
 						return RunResult.Yielded;
@@ -2069,7 +2093,7 @@ export class CPU implements MappedPageInvalidator {
 						this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 						continue;
 					}
-					if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, targetDepth, true) === ALLOCATION_PARKED)
+					if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, true) === ALLOCATION_PARKED)
 						return RunResult.ParkedAllocation;
 				}
 			} catch (error) {
@@ -2110,13 +2134,13 @@ export class CPU implements MappedPageInvalidator {
 	private unwindToBase(base: number): void {
 		const thread = this.activeThread;
 		// The lowest frame to discard, found from the running frame down.
-		const depth = thread.frameDepth, survivor = this.indexedFrame;
+		const survivor = this.indexedFrame;
 		let firstBase = 0, firstLink = 0, count = 0;
-		if (depth !== 0) {
-			// Past the loop the cursor is the surviving frame, if one is left.
+		if (thread.currentFrame !== null) {
+			// Past the loop the cursor is the surviving frame, or base 0 when none is left.
 			for (survivor.toRunning(thread.address); survivor.base > base; survivor.toCaller()) {
 				firstBase = survivor.base; firstLink = survivor.linkIndex;
-				if (++count === depth) break;
+				++count;
 			}
 		}
 		if (count !== 0) {
@@ -2128,7 +2152,8 @@ export class CPU implements MappedPageInvalidator {
 			thread.closeUpvalues(firstBase);
 			// Only the surviving frame resumes: the discarded ones need no position or registers.
 			// Its view comes from the link of the lowest discarded frame.
-			if (count !== depth) {
+			if (survivor.base === 0) thread.releaseHandover();
+			else {
 				const closure = survivor.closure;
 				thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
 				let extent = this.closureRegisterCapacity(closure);
@@ -2179,12 +2204,10 @@ export class CPU implements MappedPageInvalidator {
 
 	/** The FRAME_* kinds of all frames of a thread together. */
 	private threadFrameKinds(address: number): number {
-		let left = this.readThreadFrameDepth(address), kinds = 0;
-		if (left === 0) return 0;
-		for (const frame = this.indexedFrame.toRunning(address); ; frame.toCaller()) {
-			kinds |= frame.flags;
-			if (--left === 0) return kinds;
-		}
+		let kinds = 0;
+		if (this.memory.readRamRecordWord(address + ThreadField.Base) !== 0)
+			for (const frame = this.indexedFrame.toRunning(address); frame.base !== 0; frame.toCaller()) kinds |= frame.flags;
+		return kinds;
 	}
 	public completionCallPending(): boolean {
 		return (this.threadFrameKinds(this.completionThread) & FRAME_COMPLETION) !== 0;
@@ -2545,6 +2568,9 @@ export class CPU implements MappedPageInvalidator {
 			this.latchCompletionValues(registers, a, total);
 			frame.thread.leaveFrame();
 			this.resumeFrameBank();
+			// The boundary frame of a host call (LuaJIT's FRAME_C, ->vm_return): the run ends
+			// here. Without a caller the empty thread ends it.
+			if (caller !== null) this.boundaryReturned = true;
 			return false;
 		}
 		if (caller === null && this.activeThread.resumer !== 0) {
@@ -2556,10 +2582,11 @@ export class CPU implements MappedPageInvalidator {
 			return false;
 		}
 		if (caller === null) {
+			// A thread's first frame: nothing to rebind, the run ends.
 			this.latchCompletionValues(registers, a, total);
 			frame.thread.leaveFrame();
 			this.resumeFrameBank();
-			return true;
+			return false;
 		}
 		// A detached activation keeps its receiver below its frame slot.
 		const dest = frame.returnBase;
@@ -2597,7 +2624,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (frame.returnToCompletionLatch) return produced;
 		// A detached activation with a caller: its receiver lies below its frame slot.
-		if (thread.frameDepth > 1) return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
+		if (!frame.isFirstFrame) return Math.min(produced, selectedCallResultCount(frame.returnCount, produced));
 		const resumer = thread.resumer;
 		if (resumer === 0) return produced;
 		const wanted = this.memory.readRamRecordWord(resumer + ThreadField.ReturnCount);
@@ -2779,7 +2806,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private executeCompiledBlock(frame: CallFrame, code: PreparedCode, word: number, targetDepth: number): typeof SCALAR_DISPATCH | typeof ALLOCATION_PARKED | undefined {
+	private executeCompiledBlock(frame: CallFrame, code: PreparedCode, word: number): typeof SCALAR_DISPATCH | typeof ALLOCATION_PARKED | undefined {
 		const thread = this.activeThread;
 		let block = code.compiledBlocks!.entries[word];
 		if (block === null || !this.gc.nativeGrantAllowed()) return SCALAR_DISPATCH;
@@ -2909,8 +2936,10 @@ export class CPU implements MappedPageInvalidator {
 			// Warm continuations, including cross-page calls and builtins, keep the
 			// same generated execution loop. No recursive block or opcode dispatch.
 			remaining = this.instructionBudgetRemaining;
-			if (thread.frameDepth <= targetDepth || remaining <= 0 || !this.gc.nativeGrantAllowed()
-				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqFrameDepth === thread.frameDepth)) return;
+			// A boundary frame returned (executeSpecialReturn), or the transition reached the HALT
+			// latch's frame.
+			if (thread.currentFrame === null || this.boundaryReturned || remaining <= 0 || !this.gc.nativeGrantAllowed()
+				|| (this.haltedUntilIrqThread === this.activeThread.address && this.haltedUntilIrqBase === thread.base)) return;
 			frame = thread.currentFrame!;
 			const pc = frame.pc;
 			if (!redispatch && exit.resumesFrame && pc === exit.nextPc && exit.linkedBlock !== null) {
@@ -2983,7 +3012,7 @@ export class CPU implements MappedPageInvalidator {
 		return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
 	}
 
-	private executeCode(frame: CallFrame, code: PreparedCode, firstPc: number, targetDepth: number, singleStep: boolean): typeof ALLOCATION_PARKED | undefined {
+	private executeCode(frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean): typeof ALLOCATION_PARKED | undefined {
 		const registers = frame.registers, image = frame.executionImage, words = code.words, base = code.firstPc, k = code.constantBase;
 		const previousDomain = this.lastExecutionDomainId;
 		let nextPc = firstPc, pc = firstPc, previousPc = firstPc, issuedEnd = firstPc;
@@ -3237,7 +3266,7 @@ export class CPU implements MappedPageInvalidator {
 					case DispatchOp.Compiled: {
 						frame.hotCallEntry = false;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						const result = this.executeCompiledBlock(frame, code, index, targetDepth);
+						const result = this.executeCompiledBlock(frame, code, index);
 						if (result !== SCALAR_DISPATCH) return result;
 						op = code.base[index] & 0xff;
 						this.instructionBudgetRemaining -= BC_CYCLES[op];
@@ -3903,10 +3932,10 @@ export class CPU implements MappedPageInvalidator {
 		try {
 			builtinArgs.bind(detached ?? frame.registers, argumentBase, argCount);
 			// A builtin can replace the running activation (reset, thread switch). A frame is
-			// identified by its thread, depth and base: the view is rebound.
-			const thread = this.activeThread, depth = thread.frameDepth, base = frame.stackBase;
+			// identified by its thread and base: the view is rebound.
+			const thread = this.activeThread, base = thread.base;
 			this.callBuiltinFunction(id, builtinArgs, results, selectedCallResultCount(returnCount, -1));
-			if (this.activeThread === thread && depth !== 0 && thread.frameDepth === depth && frame.stackBase === base) {
+			if (this.activeThread === thread && base !== 0 && thread.base === base) {
 				this.writeReturnValues(frame, callBase, returnCount, results.slots, 0, results.length);
 				return (callBase & CONCAT_RESULT_BASE) !== 0;
 			}
@@ -4313,7 +4342,7 @@ export class CPU implements MappedPageInvalidator {
 			completionValues,
 			lastExecutionDomainId: this.lastExecutionDomainId,
 			lastPc: this.lastPc,
-			haltedUntilIrqFrameDepth: this.haltedUntilIrqFrameDepth,
+			haltedUntilIrqBase: this.haltedUntilIrqBase,
 			haltedUntilIrqThreadAddress: this.haltedUntilIrqThread,
 			interruptEventPending: this.interruptEventPending,
 			memoryWriteBlocked: this.memoryWriteBlocked,
@@ -4376,7 +4405,7 @@ export class CPU implements MappedPageInvalidator {
 		this.programExecutionDomainId = state.programExecutionDomainId;
 		this.lastExecutionDomainId = state.lastExecutionDomainId;
 		this.lastPc = state.lastPc;
-		this.haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
+		this.haltedUntilIrqBase = state.haltedUntilIrqBase;
 		this.haltedUntilIrqThread = state.haltedUntilIrqThreadAddress;
 		this.interruptEventPending = state.interruptEventPending;
 		this.memoryWriteBlocked = state.memoryWriteBlocked;

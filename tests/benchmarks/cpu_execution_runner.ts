@@ -29,7 +29,7 @@ for (let pass = 0; pass <= warmupPasses; ++pass) {
 	result = RunResult.Yielded; cycles = slices = maxDeadlineOverrunCycles = 0;
 	const start = performance.now();
 	while (result === RunResult.Yielded) {
-		result = cpu.runUntilDepth(0, grant);
+		result = cpu.run(grant);
 		cycles += grant - cpu.instructionBudgetRemaining;
 		++slices;
 		maxDeadlineOverrunCycles = Math.max(maxDeadlineOverrunCycles, -cpu.instructionBudgetRemaining);

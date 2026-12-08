@@ -55,7 +55,7 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 		const std::string left = repeat % 3 == 2 ? right : prefix + (repeat % 3 == 1 ? "a😀雪" : "z😀雪");
 		frame.registers.set(1, valueString(machine.cpu.stringPool().intern(left)));
 		frame.registers.set(2, valueString(machine.cpu.stringPool().intern(right)));
-		machine.cpu.runUntilDepth(0, 1);
+		machine.cpu.run(1);
 		const int cycles = BASE_CYCLES[static_cast<u8>(op)];
 		require(machine.cpu.instructionBudgetRemaining == 1 - cycles, "logical text work charges agree on cold and warm native paths");
 		if (op == OpCode::CONCAT || op == OpCode::CONCATN) {
@@ -82,7 +82,7 @@ void selectAndChar(bool scalar) {
 				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
 				frame.registers.set(1, selector == -32 ? valueString(machine.cpu.stringPool().intern(" -0x20 ")) : valueInteger(selector));
 				for (int i = 1; i <= 32; ++i) frame.registers.set(i + 1, valueInteger(i));
-				machine.cpu.runUntilDepth(0, 1);
+				machine.cpu.run(1);
 				const auto expected = selector == 33 ? valueNil() : valueInteger(selector == -1 || selector == 32 ? 32 : 1);
 				if (wanted != 1 && !(wanted == 0 && selector == 33)) require(test::samePublishedValue(frame.registers.get(0), expected), "a valid selector returns the requested argument suffix");
 				const int available = selector == 33 ? 0 : selector == -1 || selector == 32 ? 1 : 32;
@@ -97,7 +97,7 @@ void selectAndChar(bool scalar) {
 				frame.registers.set(0, machine.cpu.createBuiltinFunction(builtin));
 				frame.registers.set(1, valueInteger(invalid ? -1 : 65));
 				frame.registers.set(2, valueInteger(0)); frame.registers.set(3, valueInteger(0xff));
-				machine.cpu.runUntilDepth(0, 1);
+				machine.cpu.run(1);
 				if (invalid) require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT, "discarding char results must not discard validation");
 				require(machine.cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2, "string.char charges its fixed price including on a bad byte");
 			}
@@ -129,7 +129,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 			const int placed = wanted ? wanted - 1 : produced;
 			const int cost = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] +
 				BUILTIN_CYCLES[static_cast<size_t>(BuiltinFunctionId::Select)];
-			require(machine.cpu.runUntilDepth(0, cost) == RunResult::Yielded &&
+			require(machine.cpu.run(cost) == RunResult::Yielded &&
 				machine.cpu.instructionBudgetRemaining == 0 && machine.cpu.readFramePc(0) == machine.rom.textAddress + INSTRUCTION_BYTES,
 				"select places its results before yielding on its exact grant");
 			// Only an open request (C=0) is a MULTRES producer.
@@ -179,7 +179,7 @@ void stringSlice() {
 			frame.registers.set(2, slice.first);
 			frame.registers.set(3, slice.last);
 			frame.setTop(4);
-			require(cpu.runUntilDepth(0, 1) == RunResult::Yielded
+			require(cpu.run(1) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<u8>(OpCode::CALL)] - 2,
 				"StringSub charges CALL, tier two");
 			require(cpu.readFramePc(0) == machine->rom.textAddress + INSTRUCTION_BYTES,
@@ -203,7 +203,7 @@ void stringSlice() {
 		frame.registers.set(2, first);
 		frame.registers.set(3, last);
 		frame.setTop(4);
-		machine.cpu.runUntilDepth(0, 1);
+		machine.cpu.run(1);
 		require(machine.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 			"StringSub rejects noninteger arguments even when its result is discarded");
 	}
@@ -236,7 +236,7 @@ void mappedStringCopiesStorage() {
 		frame.registers.set(1, valueInteger(static_cast<i32>(address)));
 		frame.registers.set(2, valueInteger(count));
 		frame.setTop(3);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		return frame;
 	};
 	const auto id = asStringId(call(machine, source, static_cast<i32>(bytes.size())).registers.get(0));

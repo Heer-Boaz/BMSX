@@ -705,7 +705,7 @@ return { _objects = { actor, other } }` },
 		update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	const f = fixture(t, { image, registry });
 	const sourceModel = f.ide.models.retain(f.sources.catalog.luaResources[0], 'lua', source);
-	f.host.runtime.machine.cpu.runUntilDepth(0, 100_000);
+	f.host.runtime.machine.cpu.run(100_000);
 	f.host.execution.setPauseReason(HostPauseReason.AwaitingLaunch, false);
 	f.ide.inspection.pause();
 	const controller = f.editor.actorLab, input = controller.resolveInput();

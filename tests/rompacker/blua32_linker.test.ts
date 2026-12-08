@@ -729,10 +729,10 @@ test('late link values update every use without overwriting an unrelated functio
 		new Map([['font_len', 8192]]),
 	);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
-	assert.equal(cpu.runUntilDepth(0, 256), RunResult.Halted);
+	assert.equal(cpu.run(256), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(73), valueInteger(2048)]);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1]);
-	assert.equal(cpu.runUntilDepth(0, 256), RunResult.Halted);
+	assert.equal(cpu.run(256), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(2048)]);
 });
 
@@ -1042,7 +1042,7 @@ test('BLua32 hot revision preserves removed function records without a resumable
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu({ romBytes }, backend);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1], retired.codeAddress);
-		cpu.runUntilDepth(0, BASE_CYCLES[OpCode.MOV]);
+		cpu.run(BASE_CYCLES[OpCode.MOV]);
 		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
 		assert.equal(cpu.readEpcWord(), retired.codeAddress);
 	}

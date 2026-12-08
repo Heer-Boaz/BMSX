@@ -42,10 +42,10 @@ test('a funded interpreter pair charges both instructions and stops before the n
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const entryPc = image.image.functions[0].codeAddress;
 	const setup = 2 * BASE_CYCLES[OpCode.KSMI];
-	assert.equal(cpu.runUntilDepth(0, setup), RunResult.Yielded);
+	assert.equal(cpu.run(setup), RunResult.Yielded);
 	assert.equal(cpu.readFramePc(0), entryPc + 2 * INSTRUCTION_BYTES);
 
-	assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+	assert.equal(cpu.run(1), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SHL] - BASE_CYCLES[OpCode.BXOR]);
 	assert.equal(cpu.readFramePc(0), entryPc + 4 * INSTRUCTION_BYTES);
 	assert.equal(cpu.lastPc, entryPc + 3 * INSTRUCTION_BYTES);

@@ -46,7 +46,7 @@ int main(int argc, char** argv) {
 		// No restore or instruction observer: both would change the native cache being measured.
 		for (int phase = 0; phase <= 8; ++phase) {
 			constexpr int grant = 1000000;
-			const auto result = cpu.runUntilDepth(0, grant);
+			const auto result = cpu.run(grant);
 			activeCycles += grant - cpu.instructionBudgetRemaining;
 			require(result == RunResult::Halted && cpu.readLuaFaultReasonWord() == 0 && cpu.readExceptionReturnFrameDepth() == -1,
 				"firmware FSM phase must reach its real HALT/completion without a fault");

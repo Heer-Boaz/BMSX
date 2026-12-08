@@ -72,7 +72,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 					for (let i = 0; i < 12; ++i) {
 						if (i !== 0) m.cpu.beginCompletionCall(m.closure);
 						m.setup(scenario, scenario === 'control' ? v.valueInteger(0) : v.valueInteger(3));
-						assert.equal(m.cpu.runUntilDepth(0, 1000), RunResult.Halted);
+						assert.equal(m.cpu.run(1000), RunResult.Halted);
 						assert.equal(m.cpu.getFrameDepth(), 0, 'warming must complete the function');
 						assert.equal(m.cpu.readExceptionReturnFrameDepth(), -1, 'warming must not retain an exception');
 					}
@@ -90,7 +90,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 					const frame = m.cpu.activeThread.currentFrame!;
 					let boundary: 'completion' | 'fault' | undefined;
 					for (const grant of schedule.grants) {
-						const result = m.cpu.runUntilDepth(0, grant);
+						const result = m.cpu.run(grant);
 						if (m.cpu.readExceptionReturnFrameDepth() >= 0) {
 							boundary = 'fault'; ++faults;
 							break;

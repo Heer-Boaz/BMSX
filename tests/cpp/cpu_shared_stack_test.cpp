@@ -18,6 +18,13 @@ void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
 }
 
+// The CPU has no stop at a chosen frame (a debugger's hook has): step one-cycle
+// grants to the first instruction boundary where the thread has `frames` frames.
+void runToFrameCount(CPU& cpu, int frames) {
+	for (int grants = 100; grants > 0 && cpu.getFrameDepth() != frames; --grants) cpu.run(1);
+	require(cpu.getFrameDepth() == frames, "the fixture reaches the frame it observes");
+}
+
 void slidingFixedCall(bool interpreted) {
 	test::Blua32TestImage image;
 	image.text.resize(9 * INSTRUCTION_BYTES);
@@ -39,14 +46,14 @@ void slidingFixedCall(bool interpreted) {
 	CPU cpu(memory, irq, addresses);
 	cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	cpu.runUntilDepth(0, 20000);
-	cpu.runUntilDepth(1, 100);
+	cpu.run(20000);
+	runToFrameCount(cpu, 1);
 	auto* thread = cpu.activeThread();
 	auto* parent = thread->currentFrame;
 	require(thread->frameDepth() == 1, "warm execution returns to the original frame");
 	require(parent->registers.get(0) == valueInteger(1), "the lower caller prefix survives calls");
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress + INSTRUCTION_BYTES);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "exhausted CALL grant leaves the callee before its first instruction");
 	auto* child = thread->currentFrame;
@@ -55,7 +62,7 @@ void slidingFixedCall(bool interpreted) {
 	const auto snapshot = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(snapshot);
 	thread = cpu.activeThread();
-	cpu.runUntilDepth(1, 100);
+	runToFrameCount(cpu, 1);
 	parent = thread->currentFrame;
 	require(parent->registers.get(4) == valueInteger(37) && isNil(parent->registers.get(5)), "overlapping return copies retain values and padding");
 }
@@ -83,10 +90,10 @@ void slidingVarargCall(bool interpreted, bool open) {
 	CPU cpu(memory, irq, addresses);
 	cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	cpu.runUntilDepth(0, 20000);
-	cpu.runUntilDepth(1, 100);
+	cpu.run(20000);
+	runToFrameCount(cpu, 1);
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress + INSTRUCTION_BYTES);
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
 		+ 3 * BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* thread = cpu.activeThread();
 	require(thread->frameDepth() == 2, "vararg CALL enters before executing the body");
@@ -95,7 +102,7 @@ void slidingVarargCall(bool interpreted, bool open) {
 	cpu.collectHeap();
 	const auto snapshot = cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(snapshot);
-	cpu.runUntilDepth(1, 100);
+	runToFrameCount(cpu, 1);
 	auto* parent = cpu.activeThread()->currentFrame;
 	// Only the open CALL is a MULTRES producer; a fixed request leaves Top dead.
 	require((!open || static_cast<bmsx::i32>(parent->top()) == 7) && parent->registers.get(4) == valueInteger(1)
@@ -121,7 +128,7 @@ void formalReservationRoots(bool interpreted) {
 	for (int index = 0; index < 6; ++index) parent->registers.set(5 + index, valueInteger(index));
 	auto table = cpu.createTable(1, 0); table.setInteger(1, valueInteger(73));
 	parent->registers.set(11, valueTable(table.address())); parent->setTop(static_cast<bmsx::i32>(12));
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* child = cpu.activeThread()->currentFrame;
 	require(cpu.getFrameDepth() == 2 && cpu.getFrameRegisterCount(1) == 7,
 		"the formal count owns every argument even when maxStack is smaller");
@@ -131,7 +138,7 @@ void formalReservationRoots(bool interpreted) {
 	child = cpu.activeThread()->currentFrame;
 	require(asTable(child->registers.get(6), cpu.gcHeap()).getInteger(1) == valueInteger(73),
 		"the last formal remains rooted through forced collection and restore");
-	cpu.runUntilDepth(0, 100);
+	cpu.run(100);
 	const auto values = cpu.readCompletionValues();
 	require(values.size() == 7 && asTable(values.get(6), cpu.gcHeap()).getInteger(1) == valueInteger(73),
 		"all formal results survive overlapping return transfer");
@@ -155,14 +162,14 @@ void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
 	auto* thread = cpu.activeThread();
 	// A frame is identified by its base: the thread has one running view.
 	const bmsx::i32 callerBase = thread->currentFrame->stackBase();
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(cpu.getFrameDepth() == 2 && thread->currentFrame->stackBase() == callerBase + 1, "the callee runs on the caller's register");
 	thread->resizeStack(512);
 	// The callee runs low in the stack: only the caller's function needs more.
 	require(thread->stackTop() * 3 < 512, "the running frame alone would let the stack shrink");
 	cpu.collectHeap();
 	require(thread->stackCapacity == (callerStack == 200u ? 512u : 256u), "a suspended caller keeps room for its function's registers");
-	cpu.runUntilDepth(1, BASE_CYCLES[static_cast<u8>(OpCode::RET)]);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::RET)]);
 	require(cpu.getFrameDepth() == 1 && thread->currentFrame->stackBase() == callerBase
 		&& thread->stackTop() == callerBase + static_cast<bmsx::i32>(callerStack)
 		&& thread->currentFrame->registers.size() == callerStack, "the caller resumes with its function's registers");
@@ -187,13 +194,13 @@ void capturedSlotSurvivesOpenTop(int top) {
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	u32 stopPc = rom.textAddress + 4 * INSTRUCTION_BYTES;
 	cpu.setExecutionHook({[](void* context, ExecutionDomainId, u32 pc) { return pc == *static_cast<u32*>(context); }, &stopPc, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	require(cpu.runUntilDepth(0, 100) == RunResult::ExecutionStopped, "stop after open VARARG changes top");
+	require(cpu.run(100) == RunResult::ExecutionStopped, "stop after open VARARG changes top");
 	require(static_cast<bmsx::i32>(cpu.activeThread()->currentFrame->top()) == top, "raw open VARARG retains its exact top");
 	cpu.collectHeap(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
 	require(valueIsTable(cpu.activeThread()->currentFrame->registers.get(2)), "an open capture owns its slot even above lowered top");
-	cpu.setExecutionHook({}); cpu.runUntilDepth(0, 100);
+	cpu.setExecutionHook({}); cpu.run(100);
 	auto closure = asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("read")));
-	cpu.beginCompletionCall(closure); cpu.runUntilDepth(0, 100);
+	cpu.beginCompletionCall(closure); cpu.run(100);
 	const auto values = cpu.readCompletionValues();
 	require(values.size() == 1 && valueIsTable(values.get(0)), "closing the capture retains its value after the source frame returns");
 }
@@ -218,7 +225,7 @@ void capturedCalleeRegister(bool interpreted, int captured) {
 	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	cpu.runUntilDepth(0, 50);
+	cpu.run(50);
 	auto* thread = cpu.activeThread();
 	if (captured == 0) {
 		require(cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT && thread->frameDepth() == 2
@@ -250,7 +257,7 @@ void frameSlotLink(bool interpreted) {
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its callee");
 	const auto caller = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u); auto* callee = thread->currentFrame;
 	require(static_cast<u32>(callee->stackBase()) == caller.base + 3u && callee->callerResumeIndex() == 2u
@@ -261,7 +268,7 @@ void frameSlotLink(bool interpreted) {
 		"no CALL word entered the thread's first frame; the callee's link is an ordinary one");
 	const Value during = cpu.readFrameRegister(0, 2);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
-	cpu.runUntilDepth(1, 100);
+	runToFrameCount(cpu, 1);
 	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 2) == during, "the register holds the plain function again after the call");
 }
 
@@ -283,7 +290,7 @@ void variadicFrameSlots(bool interpreted) {
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
-	cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
+	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + 2 * BASE_CYCLES[static_cast<u8>(OpCode::KSMI)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "the funded CALL enters its variadic callee");
 	const u32 callerBase = ThreadRecord::frameAt(cpu.memory(), thread->address, 0u, 2u).base; auto* callee = thread->currentFrame;
 	require(static_cast<u32>(callee->stackBase()) == callerBase + 4u && callee->varargDistance() == 3u && callee->callerResumeIndex() == 4u
@@ -292,7 +299,7 @@ void variadicFrameSlots(bool interpreted) {
 	const Value during = cpu.readFrameRegister(0, 0);
 	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure) && cpu.readFrameRegister(0, 3) == during,
 		"a host reader sees the function on both slots");
-	cpu.runUntilDepth(1, 100);
+	runToFrameCount(cpu, 1);
 	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 0) == during && cpu.readFrameRegister(0, 3) == during
 		&& cpu.readFrameRegister(0, 2) == valueInteger(6),
 		"both slots hold the plain function again after the call and the extra argument is untouched");
@@ -315,7 +322,7 @@ void privatePhysicalStack() {
 	auto* thread = cpu.activeThread(); auto& regs = thread->currentFrame->registers;
 	regs.set(0, valueInteger(41));
 	thread->currentFrame->setTop(1);
-	cpu.runUntilDepth(0, 512 * cycles);
+	cpu.run(512 * cycles);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	test::waitForFixtureWorkerRequests(cpu);
@@ -338,7 +345,7 @@ void privatePhysicalStack() {
 	memory.writeRamRecordWord(slot, 73u);
 	require(regs.get(0) == valueInteger(73), "the bound Value plane is the physical RAM");
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
-	cpu.runUntilDepth(0, cycles);
+	cpu.run(cycles);
 	require(regs.get(1) == valueInteger(73), "warmed execution reads the private physical register");
 	const auto checkpoint = cpu.captureRuntimeState(); const auto ram = memory.captureSaveState();
 	regs.set(1, valueInteger(7)); memory.restoreSaveState(ram); cpu.restoreRuntimeState(checkpoint);

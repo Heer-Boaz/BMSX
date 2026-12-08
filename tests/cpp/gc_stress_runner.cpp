@@ -41,7 +41,7 @@ int runPressureStage(bmsx::CPU& cpu) {
 	int finalSteps = 0;
 	for (int call = 0; call < 12000; ++call) {
 		if (cpu.gcHeap().finalMarkPending()) { cpu.gcHeap().finishFinalMark(); ++finalSteps; continue; }
-		const auto result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
+		const auto result = cpu.run(call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 		require(cpu.readExceptionReturnFrameDepth() == -1 && cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault in allocation pressure fixture");
 		if (result != bmsx::RunResult::Yielded) {
 			require(result == bmsx::RunResult::Halted && cpu.isHaltedUntilIrq(), "the guest reaches its actual phase barrier");
@@ -101,7 +101,7 @@ void exercisePressure(bmsx::CPU& cpu, [[maybe_unused]] bool compiled) {
 	require(observe() == parked, "collector frontier, retained values and allocation target rewind together");
 	cpu.clearHaltUntilIrq();
 	for (int step = 0; global("pressure") == std::get<2>(parked) && step < 16; ++step)
-		require(cpu.runUntilDepth(0, 2048) == RunResult::Yielded, "the uncaptured suffix has not completed");
+		require(cpu.run(2048) == RunResult::Yielded, "the uncaptured suffix has not completed");
 	require(global("pressure") != std::get<2>(parked), "the uncaptured prefix writes a fresh pressure object");
 	history.restore(memory, midPages, midPages); cpu.restoreRuntimeState(state);
 	require(observe() == parked, "same-map seek restores the uncaptured allocation");
@@ -111,7 +111,7 @@ void exercisePressure(bmsx::CPU& cpu, [[maybe_unused]] bool compiled) {
 	require(observe() == finished && cpu.instructionBudgetRemaining == remaining,
 		"replaying the automatic collection suffix reproduces the observed heap, caller and grant remainder");
 	cpu.clearHaltUntilIrq();
-	require(cpu.runUntilDepth(0, 2048) == RunResult::Halted, "the final phase returns normally");
+	require(cpu.run(2048) == RunResult::Halted, "the final phase returns normally");
 }
 }
 
@@ -148,7 +148,7 @@ int main(int argc, char** argv) {
 		auto result = bmsx::RunResult::Yielded;
 		bool restored = false;
 		for (int call = 0; call < 50000 && result == bmsx::RunResult::Yielded; ++call) {
-			result = cpu.runUntilDepth(0, call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
+			result = cpu.run(call % 3 == 0 ? 1 : call % 3 == 1 ? 17 : 2048);
 			require(cpu.readLuaFaultReasonWord() == 0, "unexpected guest fault during GC stress");
 			if (cpu.isHaltedUntilIrq()) {
 				cpu.collectHeap();
@@ -161,7 +161,7 @@ int main(int argc, char** argv) {
 				const auto pc = cpu.readFramePc(depth - 1);
 				const auto ram = cpu.memory().captureSaveState();
 				const auto state = cpu.captureRuntimeState();
-				cpu.runUntilDepth(0, 2048);
+				cpu.run(2048);
 				require(cpu.readLuaFaultReasonWord() == 0, "unexpected fault in the rewind suffix");
 				require(cpu.gcHeap().phase() != phase || cpu.getFrameDepth() != depth || cpu.readFramePc(depth - 1) != pc,
 					"the live collector or program counter must advance before rewind");

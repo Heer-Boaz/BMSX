@@ -26,16 +26,16 @@ export const enum ThreadField {
 	// from the link of the one above it (FrameCursor; C++ ThreadField::Base).
 	Base = 32,
 	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	FrameDepth = 56, ProtectedDepth = 60,
+	ProtectedDepth = 56,
 	// The running frame's position; a suspended frame's is the link above it (C++ ThreadField::Pc).
-	Pc = 64,
-	ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
+	Pc = 60,
+	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
 	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
-	Multres = 80,
+	Multres = 76,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 84;
+export const THREAD_HEAP_BYTES = 80;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
@@ -47,7 +47,8 @@ export class ThreadLayout {
 	public offset = 0;
 	public capacity = 0;
 	public continuations = 0;
-	public depth = 0;
+	/** The running frame's base; 0 without a frame. */
+	public base = 0;
 	public protectedDepth = 0;
 	public top = 0;
 	public protectedBlock = 0;
@@ -59,9 +60,10 @@ export class ThreadLayout {
  * a CALL word entered finds its caller's base from the call register in its link. A detached frame
  * was placed above its caller's whole extent, which no link field spans, so it keeps the caller's
  * base in a control slot (FRAME_SLOT_CALLER_BASE).
- * A walk starts at the running frame (ThreadField.Base, StackTop) and ends after
- * ThreadField.FrameDepth frames. Reading frame `index` is a walk of depth - 1 - index steps: a
- * loop over all frames advances one cursor.
+ * A walk starts at the running frame (ThreadField.Base, StackTop) and ends at the thread's first
+ * frame, whose detached link has caller base 0: one step further the cursor's base is 0, which no
+ * frame has. No count is kept (LuaJIT's lj_debug_frame walks to the stack bottom the same way).
+ * Reading frame `index` is a walk: a loop over all frames advances one cursor.
  */
 export class FrameCursor {
 	public base = 0;
@@ -77,6 +79,13 @@ export class FrameCursor {
 		this.base = memory.readRamRecordWord(address + ThreadField.Base);
 		this.end = memory.readRamRecordWord(address + ThreadField.StackTop);
 		return this;
+	}
+	/** How many frames a thread has: a walk, for the debugger readers. Moves this cursor. */
+	public count(address: number): number {
+		let frames = 0;
+		if (this.memory.readRamRecordWord(address + ThreadField.Base) !== 0)
+			for (this.toRunning(address); this.base !== 0; this.toCaller()) ++frames;
+		return frames;
 	}
 	/** Frame `index` of `depth`, counted from the thread's first frame. */
 	public toFrame(address: number, index: number, depth: number): this {
@@ -121,7 +130,7 @@ export class ThreadRecords {
 		if (length === 0 || registers.getTag(base) !== ValueTag.Thread)
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const thread = registers.getThread(base, heap);
-		const depth = memory.readRamRecordWord(thread + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK;
+		const depth = this.cursor.count(thread);
 		if (id === BuiltinFunctionId.FrameCount) {
 			out.push(valueInteger(depth));
 			return;
@@ -185,7 +194,7 @@ export class ThreadRecords {
 		target.offset = target.block & RAM_RECORD_WORD_MASK;
 		target.capacity = memory.readRamRecordWord(address + ThreadField.StackCapacity);
 		target.continuations = memory.readRamRecordWord(address + ThreadField.ProtectedCapacity) & THREAD_CONTROL_COUNT_MASK;
-		target.depth = memory.readRamRecordWord(address + ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK;
+		target.base = memory.readRamRecordWord(address + ThreadField.Base);
 		target.protectedDepth = memory.readRamRecordWord(address + ThreadField.ProtectedDepth) & THREAD_CONTROL_COUNT_MASK;
 		target.top = memory.readRamRecordWord(address + ThreadField.StackTop);
 		target.protectedBlock = memory.readRamRecordWord(address + ThreadField.ProtectedBlock);
@@ -283,12 +292,10 @@ export class ThreadRecords {
 		let retained = 0;
 		if (layout.capacity > 16) {
 			let used = layout.top;
-			if (layout.depth !== 0) {
+			if (layout.base !== 0) {
 				const frame = this.cursor.toRunning(address);
-				for (let left = layout.depth - 1; left !== 0 && used * 3 < layout.capacity; --left) {
-					frame.toCaller();
+				for (frame.toCaller(); frame.base !== 0 && used * 3 < layout.capacity; frame.toCaller())
 					used = Math.max(used, frame.base + capacities.closureRegisterCapacity(frame.closure));
-				}
 			}
 			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;

@@ -125,7 +125,7 @@ void everyGrant() {
 				auto r = frame->registers;
 				r.set(6, valueInteger(91)); r.set(8, valueNil()); r.set(9, valueNil());
 				asTable(r.get(10), m->cpu.gcHeap()).setInteger(1, valueInteger(-1));
-				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "LEN loop remains runnable");
+				require(m->cpu.run(grant) == RunResult::Yielded, "LEN loop remains runnable");
 				const int consumed = grant - m->cpu.instructionBudgetRemaining;
 				int charged = 0, completed = 0;
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
@@ -143,15 +143,15 @@ void everyGrant() {
 		for (auto* m:{&generated,&scalar}) {
 			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);
 			const auto ram = m->memory.captureSaveState();
-			const auto before=m->cpu.captureRuntimeState();m->cpu.runUntilDepth(0,total);const auto after=m->cpu.captureRuntimeState();const auto afterRam=m->memory.captureSaveState();const int debt=m->cpu.instructionBudgetRemaining;
+			const auto before=m->cpu.captureRuntimeState();m->cpu.run(total);const auto after=m->cpu.captureRuntimeState();const auto afterRam=m->memory.captureSaveState();const int debt=m->cpu.instructionBudgetRemaining;
 			m->memory.restoreSaveState(ram);
-			m->cpu.restoreRuntimeState(before);m->cpu.runUntilDepth(0,total);require(m->cpu.instructionBudgetRemaining==debt,"restored table repeats the same fixed charge");sameSnapshot(m->cpu.captureRuntimeState(),after);
+			m->cpu.restoreRuntimeState(before);m->cpu.run(total);require(m->cpu.instructionBudgetRemaining==debt,"restored table repeats the same fixed charge");sameSnapshot(m->cpu.captureRuntimeState(),after);
 			require(m->memory.captureSaveState().ram == afterRam.ram, "restore reproduces this backend's own heap and stack");
 			auto r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueString(m->cpu.stringPool().intern("é😀\0"sv)));
-			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,total);
+			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.run(total);
 			require(m->cpu.instructionBudgetRemaining==0&&m->cpu.readFrameRegister(0,6)==valueInteger(7),"String LEN uses the same fixed charge");
 			r=m->cpu.activeThread()->currentFrame->registers;r.set(0, valueBool(true));r.set(8, valueNil());
-			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.runUntilDepth(0,5);
+			m->cpu.writeFrameExecution(0,SYSTEM_EXECUTION_DOMAIN_ID,m->rom.functionAddresses[0],m->rom.textAddress);m->cpu.run(5);
 			require(m->cpu.instructionBudgetRemaining==-2&&(m->cpu.readCauseWord()&0x7c)==CPU_CAUSE_CODE_TRAP
 				&&valueTag(m->cpu.readFrameRegister(0,6)) == ValueTag::True&&isNil(m->cpu.readFrameRegister(0,8)),
 				"invalid LEN preserves its aliased destination and charges only the attempted instruction");

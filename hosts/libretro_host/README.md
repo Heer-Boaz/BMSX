@@ -212,7 +212,7 @@ Options:
   `cpu_consumed_cycles` is scheduled time outside CPU slices, including idle
   and DMA/MMIO-wait advancement; it is not device host execution time.
   `cpu_slices` and `cpu_consumed_cycles` are interval deltas of the existing
-  CPU-lifetime counters around `CPU::runUntilDepth`. Consumption is emulated
+  CPU-lifetime counters around `CPU::run`. Consumption is emulated
   budget cycles, not retired instructions or host nanoseconds.
   `gc_collections` counts collection cycles started in the interval;
   `gc_steps` counts full-collection increments and synchronous small collections;

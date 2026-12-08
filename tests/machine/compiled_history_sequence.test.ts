@@ -27,7 +27,7 @@ for (const alias of [true, false]) test(`rewind restores generated field writes 
 		cpu.clearHaltUntilIrq();
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, fn, pc);
 		f.registers.setTable(0, first);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		assert.equal(cpu.run(100), RunResult.Halted);
 	}
 	assert.ok(compiledEntryAt(f, pc));
 	cpu.clearHaltUntilIrq();
@@ -37,7 +37,7 @@ for (const alias of [true, false]) test(`rewind restores generated field writes 
 	if (!alias) tables.setStringKey(second, key, valueInteger(42));
 	const archive = new RamHistory(); archive.start(memory);
 	const before = archive.capture(memory, null);
-	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+	assert.equal(cpu.run(100), RunResult.Halted);
 	const after = archive.capture(memory, before);
 	const checkStored = () => {
 		assert.equal(publishedValue(tables.getStringKey(first, key)), alias ? valueBool(false) : valueInteger(29));
@@ -68,7 +68,7 @@ test('rewind restores a generated array overwrite and a subsequent store through
 		cpu.clearHaltUntilIrq();
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, fn, pc);
 		f.registers.setInteger(3, 2);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		assert.equal(cpu.run(100), RunResult.Halted);
 	}
 	assert.ok(compiledEntryAt(f, pc));
 	cpu.clearHaltUntilIrq();
@@ -79,7 +79,7 @@ test('rewind restores a generated array overwrite and a subsequent store through
 	tables.setInteger(table, 2049, valueNil());
 	const archive = new RamHistory(); archive.start(memory);
 	const before = archive.capture(memory, null);
-	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+	assert.equal(cpu.run(100), RunResult.Halted);
 	const after = archive.capture(memory, before);
 	for (const i of [1, 2, 2049]) assert.equal(tables.getInteger(table, i), valueInteger(41));
 	archive.restore(memory, after, before);

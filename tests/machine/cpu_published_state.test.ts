@@ -49,7 +49,7 @@ test('published CPU observations distinguish a ready pending MMIO effect and req
 		memory.mapIoWriteReady(port, (state: typeof endpoint) => state.ready);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 73); frame.registers.setInteger(1, port); frame.top = 2;
-		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Halted);
+		assert.equal(cpu.run(1), RunResult.Halted);
 		assert.equal(cpu.isMemoryWriteBlocked(), true);
 		assert.deepEqual(endpoint.writes, [], 'an unready endpoint has not accepted its store');
 		frame.registers.setInteger(1, 0); // The decoded operation owns the retained target.
@@ -65,10 +65,10 @@ test('published CPU observations distinguish a ready pending MMIO effect and req
 	first.requestYield();
 	assert.notDeepEqual(publishedCpuState(first.captureRuntimeState()), publishedCpuState(ready),
 		'the requested yield changes the next observable transition');
-	assert.equal(first.runUntilDepth(0, 8), RunResult.Yielded);
+	assert.equal(first.run(8), RunResult.Yielded);
 	assert.deepEqual(endpoints[0].writes, [], 'yield precedes the retained bus side effect');
 	for (const [index, { cpu }] of machines.entries()) {
-		assert.equal(cpu.runUntilDepth(0, 8), RunResult.Halted);
+		assert.equal(cpu.run(8), RunResult.Halted);
 		assert.deepEqual(endpoints[index].writes, [{ address: IO_BASE + 0x5000 + index * 4, value: 73 }],
 			'the resumed instruction commits its own originally decoded target exactly once');
 		assert.equal(cpu.instructionBudgetRemaining, 8 - BASE_CYCLES[OpCode.HALT], 'resumption does not charge the store base twice');

@@ -55,7 +55,7 @@ try {
 			assert.ok(cpu.isHaltedUntilIrq());
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!)));
-			runGuestToHalt(cpu, 100_000, depth);
+			runGuestToHalt(cpu, 100_000);
 			assert.equal(cpu.activeThread, cpu.rootThread);
 			assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.find('entered')!)), ValueTag.True);
 			assert.ok(cpu.isHaltedUntilIrq() && cpu.getFrameDepth() === depth && cpu.readFramePc(depth - 1) === pc);
@@ -75,7 +75,7 @@ try {
 					assert.equal(cpu.enterPendingInterrupt(), true);
 					admitted = true;
 				}
-				result = cpu.runUntilDepth(0, 17);
+				result = cpu.run(17);
 				assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			}
 			assert.ok(admitted && result === RunResult.Halted);

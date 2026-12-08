@@ -31,7 +31,7 @@ return ram_outer() == 6`, optLevel);
 		return depth >= 2 && blua32FunctionIndexAtAddress(image.image, cpu.readFrameFunctionAddress(depth - 1)) === -1
 			&& blua32FunctionIndexAtAddress(image.image, cpu.readFrameFunctionAddress(depth - 2)) === -1;
 	}, SYSTEM_EXECUTION_DOMAIN_MASK, SYSTEM_EXECUTION_DOMAIN_MASK);
-	assert.equal(cpu.runUntilDepth(0, 30_000_000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(30_000_000), RunResult.ExecutionStopped);
 	cpu.setExecutionHook(null, 0, 0);
 	const ramDepth = cpu.getFrameDepth();
 	assert.equal(blua32FunctionIndexAtAddress(image.image, cpu.readFrameFunctionAddress(ramDepth - 1)), -1);
@@ -79,7 +79,7 @@ halt_until_irq
 	const { cpu } = createTestSystemCpu(image);
 	cpu.installBootPrimitives();
 	let result = RunResult.Yielded;
-	for (let step = 0; step < 10 && result === RunResult.Yielded; ++step) result = cpu.runUntilDepth(0, 1_000_000);
+	for (let step = 0; step < 10 && result === RunResult.Yielded; ++step) result = cpu.run(1_000_000);
 	assert.equal(result, RunResult.Halted);
 	assert.equal(cpu.activeThread, cpu.rootThread);
 	const worker = asThread(cpu.getGlobalByKey(cpu.stringPool.intern('worker')), cpu.gc);
@@ -101,7 +101,7 @@ return run(17)
 `, 0);
 	const { cpu } = createTestSystemCpu(image);
 	cpu.installBootPrimitives();
-	assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted);
+	assert.equal(cpu.run(1_000_000), RunResult.Halted);
 	assert.ok(cpu.isHaltedUntilIrq());
 	const key = cpu.stringPool.find('observed_handler')!;
 	const handler = cpu.getGlobalByKey(key);
@@ -117,7 +117,7 @@ return run(17)
 	edit.revision.functionAddresses[blua32FunctionIndexAtAddress(image.image, address)] = 0;
 	assert.throws(() => buildHotResumeRelocation(cpu, [edit, null, null], cpu.getFrameDepth()), /closure/);
 	cpu.clearHaltUntilIrq();
-	assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted);
+	assert.equal(cpu.run(1_000_000), RunResult.Halted);
 	const result: Value[] = [];
 	cpu.readCompletionValues(result);
 	assert.deepEqual(result.map(publishedValue), [valueBool(true), valueBool(false), valueInteger(17)]);

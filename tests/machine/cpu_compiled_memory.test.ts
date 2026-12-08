@@ -1,7 +1,7 @@
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { publishedValue, assertPublishedCpuState, runFixedOffer, runFixtureSchedule, compiledEntryAt } from '../helpers/cpu_execution';
+import { publishedValue, assertPublishedCpuState, runFixedOffer, runFixtureSchedule, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -104,7 +104,7 @@ test('cached values reach field, memory and fault owners without stale tags or n
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(1, table); frame.registers.setInteger(5, address);
 		frame.registers.setFloat(12, Infinity); frame.registers.setFloat(13, Infinity);
-		cpu.runUntilDepth(0, (COMPILED_BLOCK_THRESHOLD + 1) * loopCycles);
+		cpu.run((COMPILED_BLOCK_THRESHOLD + 1) * loopCycles);
 	}
 	const entry = image.image.functions[0].codeAddress;
 	assert.ok(compiledEntryAt(machines[0].cpu.rootThread.currentFrame!, entry));
@@ -123,7 +123,7 @@ test('cached values reach field, memory and fault owners without stale tags or n
 		const current = cpu.rootThread.currentFrame!;
 		current.registers.setInteger(1, 5); current.top = 0;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		assert.equal(cpu.run(100), RunResult.Halted);
 		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(0), 5, 'the field fault sees the new cached base, not the old table slot');
 		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(2), 22, 'the failed field destination remains unchanged');
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
@@ -141,7 +141,7 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		for (const machine of [js, ref]) {
 			machine.cpu.rootThread.currentFrame!.registers.setInteger(1, address - (displaced ? 1020 : 0));
 			machine.cpu.rootThread.currentFrame!.registers.setInteger(0, 1);
-			machine.cpu.runUntilDepth(0, 1200);
+			machine.cpu.run(1200);
 		}
 		assert.ok(compiledEntryAt(js.cpu.rootThread.currentFrame!, entry));
 		const loopCycles = BASE_CYCLES[OpCode.KSMI] + BC_CYCLES[BC_STORE_FIRST + format]
@@ -177,7 +177,7 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 			const machine = createTestSystemCpu(loads, backend);
 			machine.cpu.rootThread.currentFrame!.registers.setInteger(1, machine.memory.ramBusEnd() - widths[format]);
 			machine.cpu.rootThread.currentFrame!.registers.setInteger(3, machine.memory.ramBusEnd() - widths[format]);
-			machine.cpu.runUntilDepth(0, 1200);
+			machine.cpu.run(1200);
 			assert.equal(machine.cpu.readFrameRegister(0, 2), format >= MemoryAccessKind.F32LE ? valueFloat(0) : valueInteger(0));
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(machine.cpu.rootThread.currentFrame!.code!.compiledBlocks!.sourceUnits > 0);
 		}
@@ -197,7 +197,7 @@ test('an invalid scalar store faults at the issuing word without writing either 
 				const frame = cpu.rootThread.currentFrame!;
 				frame.registers.setInteger(0, 1); frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
 				const entry = image.image.functions[0].codeAddress;
-				cpu.runUntilDepth(0, 1200);
+				cpu.run(1200);
 				if (cpu === js.cpu) assert.ok(compiledEntryAt(frame, entry));
 				frame.registers.set(0, source); frame.registers.setInteger(6, 37);
 				memory.writeMappedWord(DYNAMIC_RAM_BASE, 0x11223344); memory.writeMappedWord(DYNAMIC_RAM_BASE + 4, 0x55667788);
@@ -222,20 +222,20 @@ test('a generated MMIO store checks readiness before width faults or source cons
 	for (const { cpu, memory } of machines) {
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 12); frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		const target = RAM_BASE + 0x5000;
 		const device = { ready: false, writes: 0 };
 		memory.mapIoWrite(target, device, state => { ++state.writes; });
 		memory.mapIoWriteReady(target, (state: typeof device) => state.ready);
 		frame.top = 0; frame.registers.setInteger(1, target);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().memoryWriteBlocked, true);
 		assert.equal(memory.readBusFaultSequence(), 0);
 		assert.equal(device.writes, 0);
 		device.ready = true;
 		cpu.resumeMemoryWrite(target);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 		assert.equal(memory.readBusFaultSequence(), 1);
 		assert.equal(device.writes, 0, 'the attempted U16 store faults rather than becoming a register write');
 	}
@@ -248,11 +248,11 @@ test('a generated F64 load retains its destination when the second bus transfer 
 	for (const { cpu, memory } of machines) {
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x404 - 1020);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		frame.registers.setInteger(0, 73); frame.top = 0;
 		frame.registers.setInteger(1, memory.ramBusEnd() - 4 - 1020);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(0), 73);
 		assert.equal(cpu.captureRuntimeState().epcWord, image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
 		assert.equal(memory.readBusFaultSequence(), 1);
@@ -268,7 +268,7 @@ test('a watched RAM store retires its own generated source only after returning'
 		installRamFunction(memory, image.image.textBytes, 4, { maxStack: 8 });
 		frame.registers.setInteger(0, 7); frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		const page = frame.code!;
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0]);
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
@@ -276,11 +276,11 @@ test('a watched RAM store retires its own generated source only after returning'
 		frame.top = 0; frame.registers.setInteger(0, readLE32(replacement, 0));
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		assert.equal(cpu.runUntilDepth(0, 5), RunResult.Yielded);
+		assert.equal(cpu.run(5), RunResult.Yielded);
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(6), 7, 'the future MOV was not executed');
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 	}
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.deepEqual(machines[0].memory.ramData().subarray(0, machines[0].memory.ramBusEnd() - RAM_BASE),
@@ -295,7 +295,7 @@ test('a DMA memory span retires generated RAM code before its next execution', (
 		installRamFunction(memory, image.image.textBytes, 4, { maxStack: 8 });
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		const page = frame.code!;
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(page.compiledBlocks!.entries[0]);
 		const replacement = new Uint8Array(2 * INSTRUCTION_BYTES);
@@ -307,7 +307,7 @@ test('a DMA memory span retires generated RAM code before its next execution', (
 		if (backend === CpuExecutionBackend.JavaScript) assert.equal(page.compiledBlocks!.entries[0], null);
 		frame.registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+		assert.equal(cpu.run(100), RunResult.Halted);
 		assert.equal(frame.registers.getInteger(0), 1);
 	}
 });
@@ -332,7 +332,7 @@ test('continuous RAM rewrites are visible on the next loop iteration', () => {
 		frame.registers.setInteger(2, 1);
 		frame.registers.setInteger(4, readLE32(text, INSTRUCTION_BYTES) ^ readLE32(text, 8 * INSTRUCTION_BYTES));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 200 * loopCycles);
+		cpu.run(200 * loopCycles);
 	}
 	for (const grant of [1200, 1, 2, 3, 9, 33, 256]) {
 		const cycles = 200 * loopCycles;
@@ -357,7 +357,7 @@ for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume 
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		const page = frame.code!;
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0]);
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
@@ -371,13 +371,13 @@ for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume 
 		});
 		frame.top = 0; frame.registers.setInteger(1, port);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		assert.equal(cpu.run(grant), RunResult.Yielded);
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE + (grant === 5 ? 2 * INSTRUCTION_BYTES : 0));
 		assert.equal(frame.registers.getInteger(0), 11);
 		assert.equal(frame.registers.getInteger(6), grant === 5 ? 7 : 11);
 		assert.equal(device.reads, 1);
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 	}
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 });
@@ -389,7 +389,7 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 		const entry = image.image.functions[0].codeAddress, frame = cpu.rootThread.currentFrame!;
 		memory.writeMappedWord(DYNAMIC_RAM_BASE + 0x1000, 7);
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
-		cpu.runUntilDepth(0, 1200);
+		cpu.run(1200);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, entry));
 		const failure = new Error('test device failure'), device = { fail: true, reads: 0 };
 		const address = RAM_BASE + 0x5000;
@@ -403,13 +403,13 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 		});
 		frame.top = 0; frame.registers.setInteger(1, address);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		assert.throws(() => cpu.runUntilDepth(0, 9), error => error === failure, 'the original host exception is preserved');
+		assert.throws(() => cpu.run(9), error => error === failure, 'the original host exception is preserved');
 		assert.equal(device.reads, 1); assert.equal(frame.pc, entry + 2 * INSTRUCTION_BYTES);
 		assert.equal(cpu.instructionBudgetRemaining, 4);
 		assert.equal(frame.registers.getInteger(0), 7); assert.equal(frame.registers.getInteger(6), 7);
 		device.fail = false;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		assert.equal(cpu.runUntilDepth(0, 18), RunResult.Yielded);
+		assert.equal(cpu.run(18), RunResult.Yielded);
 		assert.equal(device.reads, 3);
 		assert.equal(frame.registers.getInteger(0), 11); assert.equal(frame.registers.getInteger(6), 11);
 	}
@@ -451,7 +451,7 @@ test('word producers, overwrites and externally entered continuations preserve c
 		for (const { cpu } of machines) for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			const warmed = cpu.runUntilDepth(0, 1000);
+			const warmed = cpu.run(1000);
 			assert.equal(warmed, RunResult.Halted, `warm visit=${visit}, pc=${cpu.readFramePc(0) - start}, fault=${cpu.readCauseWord()}, budget=${cpu.instructionBudgetRemaining}`);
 		}
 		assert.ok(compiledEntryAt(generated.cpu.rootThread.currentFrame!, start),
@@ -496,7 +496,7 @@ test('a ready edge completes the latched store without refetching rewritten code
 		frame.registers.setInteger(0, 0x12345678);
 		frame.registers.setInteger(1, code + 0x2000);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, code);
-		cpu.runUntilDepth(0, 2400);
+		cpu.run(2400);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(frame.code!.compiledBlocks!.sourceUnits > 0);
 		const device = { ready: false, writes: [] as number[] };
 		const port = IO_BASE + 0x5000;
@@ -504,7 +504,7 @@ test('a ready edge completes the latched store without refetching rewritten code
 		memory.mapIoWriteReady(port, (state: typeof device) => state.ready);
 		frame.registers.setInteger(1, port);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, code);
-		assert.equal(cpu.runUntilDepth(0, 20), RunResult.Halted);
+		assert.equal(cpu.run(20), RunResult.Halted);
 		const saved = cpu.captureRuntimeState();
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
 		writeAD(replacement, 0, Bc.KSMI, 0, 1);
@@ -512,12 +512,12 @@ test('a ready edge completes the latched store without refetching rewritten code
 		cpu.restoreRuntimeState(saved);
 		device.ready = true;
 		cpu.resumeMemoryWrite(port);
-		cpu.runUntilDepth(0, 0);
+		cpu.run(0);
 		assert.deepEqual(device.writes, [], 'a zero grant does not resume the pending instruction');
 		cpu.requestYield();
-		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.run(1), RunResult.Yielded);
 		assert.deepEqual(device.writes, [], 'a requested yield precedes the pending side effect');
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.deepEqual(device.writes, [0x12345678]);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.MOV]);
 		assert.equal(cpu.readFramePc(0), code + 3 * INSTRUCTION_BYTES, 'the successor MOV uses the new grant');
@@ -549,28 +549,28 @@ test('external call entry and active-PC redirection flush an unaccepted physical
 			memory.mapIoWriteReady(port, (state: typeof device) => state.ready);
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(0, 0x12345678); frame.registers.setInteger(1, port);
-			assert.equal(cpu.runUntilDepth(0, 10), RunResult.Halted);
+			assert.equal(cpu.run(10), RunResult.Halted);
 			if (takeover === 'call-ready' || takeover === 'redirect') { device.ready = true; cpu.resumeMemoryWrite(port); }
 			if (takeover === 'redirect') {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-				cpu.runUntilDepth(0, 10);
+				cpu.run(10);
 				assert.deepEqual(device.writes, [], 'setting the active PC does not execute the abandoned store');
 			} else if (takeover === 'abort-call') {
 				cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[2]);
-				cpu.runUntilDepth(1, 20);
+				runToFrameCount(cpu, 1, 20);
 				assert.equal(cpu.isMemoryWriteBlocked(), true);
 				cpu.abortCompletionCall(1);
 				device.ready = true;
-				cpu.runUntilDepth(0, 20);
+				cpu.run(20);
 				assert.deepEqual(device.writes, [0x12345678], 'unwinding abandons the callee wait, not the caller instruction');
 				assert.equal(cpu.getFrameDepth(), 1);
 			} else {
 				cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1]);
-				assert.equal(cpu.runUntilDepth(1, 10), RunResult.Halted);
+				assert.ok(runToFrameCount(cpu, 1, 10));
 				assert.equal(cpu.getFrameDepth(), 1);
 				assert.deepEqual(device.writes, [], 'the suspended access does not execute in the injected call');
 				device.ready = true;
-				cpu.runUntilDepth(0, 10);
+				cpu.run(10);
 				assert.deepEqual(device.writes, [0x12345678], 'the caller starts a fresh store at its retained PC');
 			}
 		}

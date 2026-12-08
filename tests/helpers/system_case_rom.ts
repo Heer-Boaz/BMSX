@@ -27,7 +27,7 @@ export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) 
 	const cpu = runtime.machine.cpu;
 	let suspensions = 0;
 	for (let grant = 0; grant < maxGrants; grant++) {
-		const result = cpu.runUntilDepth(0, 1_000_000);
+		const result = cpu.run(1_000_000);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0, 'the guest suite must not fault');
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 		if (result === RunResult.Yielded) continue;

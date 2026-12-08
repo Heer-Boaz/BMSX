@@ -11,7 +11,7 @@ class BuiltinArgsView;
 class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
-constexpr size_t THREAD_HEAP_BYTES = 84;
+constexpr size_t THREAD_HEAP_BYTES = 80;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
@@ -24,14 +24,14 @@ enum class ThreadField : u32 {
 	// above it (FrameCursor).
 	Base = 32,
 	ProtectedCapacity = 36, ErrorWord = 40, ErrorKind = 44, CallBase = 48, ReturnCount = 52,
-	FrameDepth = 56, ProtectedDepth = 60,
+	ProtectedDepth = 56,
 	// The running frame's published position. A suspended frame's position is
 	// the link in the frame slot of the activation above it (call_state.h).
-	Pc = 64,
-	ProtectedBlock = 68, OpenHead = 72, OpenThreadsNext = 76,
+	Pc = 60,
+	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
 	// LuaJIT's MULTRES: the end of the open values of the last open producer
 	// (call_state.h, CallFrame::setTop), one word per thread, not per frame.
-	Multres = 80,
+	Multres = 76,
 };
 
 // Eighteen count bits span the largest control reservation in the RAM bank.
@@ -61,8 +61,10 @@ struct ThreadStorageLayout {
 // extent, which no link field spans, so it keeps the caller's base in a
 // control slot (FrameControlSlot::CallerBase).
 // A walk starts at the running frame (ThreadField::Base, StackTop) and ends
-// after ThreadField::FrameDepth frames. Reading frame `index` is a walk of
-// depth - 1 - index steps: a loop over all frames advances one cursor.
+// at the thread's first frame, whose detached link has caller base 0: one
+// step further the cursor's base is 0, which no frame has. No count is kept
+// (LuaJIT's lj_debug_frame walks to the stack bottom the same way). Reading
+// frame `index` is a walk: a loop over all frames advances one cursor.
 struct FrameCursor {
 	const Value* stack;
 	u32 base;
@@ -124,14 +126,14 @@ inline FrameCursor runningFrame(const Memory& memory, u32 address) {
 }
 // Every frame of a thread, from the running one down.
 template<typename Visit> void forEachFrame(const Memory& memory, u32 address, Visit&& visit) {
-	u32 left = count(memory, address, ThreadField::FrameDepth);
-	if (!left) return;
-	FrameCursor frame = runningFrame(memory, address);
-	for (;;) {
-		visit(frame);
-		if (--left == 0u) return;
-		frame.toCaller();
-	}
+	if (!read(memory, address, ThreadField::Base)) return;
+	for (FrameCursor frame = runningFrame(memory, address); frame.base != 0u; frame.toCaller()) visit(frame);
+}
+// How many frames a thread has: a walk, for the debugger readers.
+inline u32 frameCount(const Memory& memory, u32 address) {
+	u32 frames = 0u;
+	forEachFrame(memory, address, [&](const FrameCursor&) { ++frames; });
+	return frames;
 }
 // Frame `index` of `depth`, counted from the thread's first frame.
 inline FrameCursor frameAt(const Memory& memory, u32 address, u32 index, u32 depth) {

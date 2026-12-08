@@ -67,7 +67,7 @@ void comparisonResults(bool scalar, OpCode operation, size_t predicate, bool exp
 		regs.set(1, c.right);
 		const bool assigned = c.results[predicate] == expected;
 		constexpr int grant = 64;
-		require(m.cpu.runUntilDepth(0, grant) == RunResult::Halted
+		require(m.cpu.run(grant) == RunResult::Halted
 			&& m.cpu.readCompletionValues().get(0) == valueBool(assigned)
 			&& m.cpu.instructionBudgetRemaining == grant - 20 - 2 * assigned,
 			"numeric and String predicates select the guest arm and charge only the instructions it executes");
@@ -95,7 +95,7 @@ void constantsBelongToTheirImage(bool scalar) {
 		m.cpu.writeFrameExecution(0, domain, rom.functionAddresses[0], rom.textAddress);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueString(m.cpu.stringPool().intern("same-slot")));
 		constexpr int grant = 64;
-		require(m.cpu.runUntilDepth(0, grant) == RunResult::Halted && m.cpu.isHaltedUntilIrq()
+		require(m.cpu.run(grant) == RunResult::Halted && m.cpu.isHaltedUntilIrq()
 			&& m.cpu.readFrameRegister(0, 1) == valueBool(equals)
 			&& m.cpu.instructionBudgetRemaining == grant - 6 - 2 * equals,
 			"the same K operand compares against the constant of its executing function image");

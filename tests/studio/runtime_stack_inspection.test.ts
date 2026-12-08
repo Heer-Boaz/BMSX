@@ -44,7 +44,7 @@ function fixture(source: string, optLevel: 0 | 3, breakpoint?: number, faulting 
 	}
 	runtime.machine.cpu.reset();
 	if (faulting) { runtime.machine.cpu.installBootPrimitives(); runToSupervisorFault(runtime); }
-	else assert.equal(runtime.machine.cpu.runUntilDepth(0, 100_000), breakpoint === undefined ? RunResult.Halted : RunResult.ExecutionStopped);
+	else assert.equal(runtime.machine.cpu.run(100_000), breakpoint === undefined ? RunResult.Halted : RunResult.ExecutionStopped);
 	f.inspection.pause();
 	return f;
 }
@@ -475,12 +475,12 @@ test('manual frame contexts retain only installed source identity and expire acr
 	assert.throws(() => f.luaEvaluation.frameContext(frame), /current debugger stop/);
 	source.install(f.sources.currentBlua32Media, f.debuggerState.breakpoints.bindings.pcs);
 	assert.equal(source.stop, undefined);
-	assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(100_000), RunResult.ExecutionStopped);
 	assert.notEqual(source.stop!.id, context.stopId);
 	const next = f.luaEvaluation.frameContext(frame);
 	source.reset();
 	assert.equal(f.luaEvaluation.contextAvailable(next), false);
-	assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(100_000), RunResult.ExecutionStopped);
 	assert.notEqual(source.stop!.id, next.stopId, 'reset cannot recycle source-stop identities');
 	inspection.dispose();
 });
@@ -489,7 +489,7 @@ test('a debugger completion root does not invent a guest call site in its suspen
 	const f = fixture('function park() halt_until_irq end\npark()', 0), cpu = f.runtime.machine.cpu;
 	const depth = cpu.getFrameDepth(), suspendedPc = cpu.readFramePc(depth - 1);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('park'))));
-	assert.equal(cpu.runUntilDepth(depth, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(readRuntimeStackFrames(cpu, f.sources)[depth - 1].tracePc, suspendedPc);
 });
 

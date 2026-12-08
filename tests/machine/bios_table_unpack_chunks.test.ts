@@ -31,7 +31,7 @@ local function verify()
 end
 observed_ok,observed_error=pcall(verify)
 `, {optLevel});
-		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
+		assert.equal(cpu.run(20_000_000), RunResult.Halted);
 		assert.equal(valueTag(cpu.getGlobalByKey(cpu.stringPool.intern('observed_ok'))), ValueTag.True);
 	});
 	test('Lua lists, numeric select and print preserve their results and errors', () => {
@@ -82,7 +82,7 @@ local long<const> = string.from_bytes(long_ascii,257)
 assert(#long==257 and string.byte(long,1)==65 and string.byte(long,256)==65 and string.byte(long,257)==65,
  'chunk boundary')
 `, {optLevel});
-		assert.equal(cpu.runUntilDepth(0, 20_000_000), RunResult.Halted);
+		assert.equal(cpu.run(20_000_000), RunResult.Halted);
 		assert.equal(cpu.captureRuntimeState().hardHalted, false);
 		assert.equal(cpu.getFrameDepth(), 0);
 	});

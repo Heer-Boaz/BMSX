@@ -3,7 +3,7 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readLE32 } from '../../machine/ts/common/endian';
-import { publishedValue, runFixedOffer, runFixtureSchedule, compiledEntryAt } from '../helpers/cpu_execution';
+import { publishedValue, runFixedOffer, runFixtureSchedule, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { isNil, valuePayload, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -82,13 +82,13 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		const step = (word: number) => {
 			cpu.clearHaltUntilIrq();
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc + word * INSTRUCTION_BYTES);
-			assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+			assert.equal(cpu.run(100), RunResult.Halted);
 		};
 		// Warm the production function entry, not an arbitrary interior PC.
 		const args = [registers.get(0), registers.get(1)];
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 			cpu.beginCompletionCall(frame.closureAddress, args);
-			assert.equal(cpu.runUntilDepth(1, 100), RunResult.Halted);
+			assert.equal(cpu.run(100), RunResult.Halted, "the entered function parks at its HALT");
 			cpu.abortCompletionCall(1);
 			cpu.clearHaltUntilIrq();
 		}
@@ -179,14 +179,14 @@ test('negative integer keys use hash storage without disturbing the array', () =
 		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
 		cpu.gc.tables.setMetatableAddress(child, meta);
 		r.setTable(0, table); r.setInteger(1, 1); r.setInteger(2, 89); r.setTable(5, child); r.setInteger(7, 1);
-		cpu.runUntilDepth(0, 1024);
+		cpu.run(1024);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(compiledEntryAt(frame, pc));
 		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
 		cpu.gc.tables.setInteger(table, key, valueInteger(73));
 		r.setInteger(1, key);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP]);
+		cpu.run(3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP]);
 		assert.equal(r.getInteger(3), 73);
 		assert.equal(r.getInteger(4), 89);
 		assert.equal(cpu.gc.tables.getInteger(table, key), valueInteger(89));
@@ -394,7 +394,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const table = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueInteger(73));
-		cpu.rootThread.currentFrame!.registers.setTable(9, table); cpu.runUntilDepth(0, 32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
+		cpu.rootThread.currentFrame!.registers.setTable(9, table); cpu.run(32 * (BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SELF] + BASE_CYCLES[OpCode.JMP]));
 	}
 	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.equal(frame.code!.compiledBlocks!.entries[entry]!.sourceWords, 3);
@@ -434,7 +434,7 @@ for (const [op, key] of [
 		const encodedKey = key === 'field' ? valueString(cpu.stringPool.intern(key)) : key;
 		cpu.gc.tables.set(table, encodedKey, valueInteger(73));
 		r.setTable(0, table); r.set(1, encodedKey); r.setInteger(9, 17);
-		cpu.runUntilDepth(0, 32 * (2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]));
+		cpu.run(32 * (2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.JMP]));
 		if (backend === CpuExecutionBackend.JavaScript) {
 			const entry = 0;
 			assert.ok(frame.code!.compiledBlocks!.entries[entry], 'exercise an adopted generated loop');
@@ -465,7 +465,7 @@ test('compiled nil-key traps precede any invalid table mutation or destination w
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.currentFrame!.registers;
-		r.setTable(0, cpu.createTable(2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.runUntilDepth(0, 504);
+		r.setTable(0, cpu.createTable(2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.run(504);
 		r.setNil(1); r.setInteger(3, 19); cpu.rootThread.currentFrame!.top = 0;
 	}
 	for (const cpu of [js, ref]) {
@@ -490,7 +490,7 @@ test('fresh compiled records retain sparse operands, nil fields and table identi
 		const child = cpu.createTable(), ids = keys.map(k => cpu.stringPool.find(k)!);
 		frame.registers.setInteger(1, 31); frame.registers.setNil(3); frame.registers.setTable(7, child); frame.registers.setTable(9, child);
 		frame.top = 10;
-		cpu.runUntilDepth(0, cost * 96);
+		cpu.run(cost * 96);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		const first = valuePayload(frame.registers.get(0));
 		assert.equal(cpu.gc.tables.getStringKey(first, ids[1]), valueNil());
@@ -499,7 +499,7 @@ test('fresh compiled records retain sparse operands, nil fields and table identi
 		frame.registers.setTable(10, first); frame.top = 11;
 		cpu.collectTrackedHeapBytes();
 		frame.registers.setInteger(1, 73); frame.registers.setInteger(3, 7); frame.registers.setNil(9);
-		cpu.runUntilDepth(0, cost);
+		cpu.run(cost);
 		const second = valuePayload(frame.registers.get(0));
 		assert.notEqual(first, second);
 		assert.equal(cpu.gc.tables.getStringKey(first, ids[0]), valueInteger(31));

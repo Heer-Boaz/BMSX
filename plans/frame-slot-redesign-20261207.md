@@ -1550,4 +1550,67 @@ BMSX contract:
   hook reads the derived count, as a `lua_sethook` client does. There is
   no production API to stop at an arbitrary depth; tests that used one
   are rewritten onto a boundary frame or removed.
-- The trace recorder counts its own inlined calls relative to the root.
+- The trace recorder names its root by base and derives the relative
+  depth of each recorded instruction by walking the links down to that
+  base, at most the inline limit long. LuaJIT keeps `J->framedepth`
+  because its recorder sees calls and returns; this one sees
+  instructions, so a counter would need work in the call and return
+  handlers.
+
+## Progress: stage B3 step 4c (2026-12-08, C++ and TS)
+
+Implemented as designed above.
+
+- `ThreadField::FrameDepth` is gone; the record is 80 bytes (`Pc` 60,
+  `Multres` 76). `publishFrame` stores top and base only. A leave finds
+  "no caller" from the hand-over view: `publishCaller` and `unwindToBase`
+  release it when the caller base is 0 (`Thread::releaseHandover`), which
+  also drops a view that a faulting return left bound.
+- `CPU::run(grant, kind)` replaces `runUntilDepth`; `RunResult::Returned`
+  is new (appended, so other values keep their numbers). The completion
+  branch of `executeSpecialReturn` raises `RunReturned` when a caller
+  remains; `admitGrant` turns it into `Returned`, or `Halted` when that
+  caller is halted or blocked. The shared block after CALL and RET makes
+  no boundary test. A special return that empties the thread returns
+  false, so the loop reaches `admitGrant`, which reports `Halted`.
+- Native tier: `NativeBlockRunState::frameDepth`,
+  `NativeCpuRunState::targetDepth` and `haltedCallDepth` are gone. The
+  emitted call gate lost the depth add, spill and store; the return gate
+  lost the decrement and the target compare. HALT compares use
+  `haltedBase` against the callee's or caller's base; a trace entry
+  checks that the latch base is not inside the slots the trace uses.
+- `runSuspendedUntilReturn(floor)` replaces `runSuspendedUntilDepth`;
+  `Runtime::callClosure` and the IDE's call drivers pass the base of the
+  frame the call began in. `DeviceScheduler::runCpuSlice(grant, kind)`.
+  The scheduled slice treats `Returned` as "more to run".
+- `getFrameDepth` / `readThreadFrameDepth` are walks, used by the
+  debugger readers, the IDE's hook plans and tests. The frame loop asks
+  `hasFrame()` instead.
+- Saved state: `haltedUntilIrqBase` (u32) replaces the depth field.
+
+Behaviour that changed:
+
+- A direct `run` on a thread where a completion call returns to a
+  running caller ends with `Returned`. A debugger plan's hook then stops
+  at the next instruction of the following run, as it does under the
+  scheduled CPU.
+- `ide/testing/guest_fixture.ts` waits for a pending exception by
+  position. Its run no longer stops at the handler's RFE itself: the
+  interrupted code continues for the rest of that slice.
+
+Tests: depth-targeted runs that were completion calls became plain
+runs. Runs to a fixed depth of an ordinary call use
+`runToFrameCount` (tests/helpers/cpu_execution.ts; C++ local helper in
+cpu_shared_stack_test.cpp), which steps one-cycle grants and reads the
+derived count, or an exact grant. Those sites no longer run their callee
+under one large grant, so they cover the compiled return path less than
+before; the guest-program suites cover it.
+
+Checks run: ctest interpreter 105/105, native blocks 96/96, full
+113/113; `test:machine` (only the known `affine_visuals` failure),
+`test:studio` (only the three known actor failures), `test:rompacker`,
+`test:table-iteration`, `test:coroutines`, `test:cartridge-conformance`,
+`test:runtime-replay`, `test:hot-resume`; `tsc` for machine, ide and
+the tests.
+
+Next: the performance re-check.

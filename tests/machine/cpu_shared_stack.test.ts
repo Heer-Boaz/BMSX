@@ -61,7 +61,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		const calleePc = image.image.functions[1].codeAddress;
 		cpu.setExecutionHook((_domain, pc) => pc === calleePc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
+		assert.equal(cpu.run(100), RunResult.ExecutionStopped);
 		const parent = frameOnStack(cpu, cpu.rootThread, 0), child = cpu.rootThread.currentFrame!;
 		assert.equal(child.stackBase, parent.stackBase + 5);
 		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.registers.capacity());
@@ -76,7 +76,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
 		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		cpu.runUntilDepth(0, 100);
+		cpu.run(100);
 		const result: Value[] = [];
 		cpu.readCompletionValues(result);
 		assert.equal(result.length, 2);
@@ -132,7 +132,7 @@ return read(), a, b, c, d
 		cpu.installBootPrimitives();
 		let result = RunResult.Yielded;
 		for (let step = 0; step < 1000 && result === RunResult.Yielded; ++step) {
-			result = cpu.runUntilDepth(0, 13);
+			result = cpu.run(13);
 			if (cpu.isHaltedUntilIrq()) {
 				cpu.collectTrackedHeapBytes();
 				cpu.clearHaltUntilIrq();
@@ -182,14 +182,14 @@ for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 3
 		], globalNames: ['read'], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
+		assert.equal(cpu.run(100), RunResult.ExecutionStopped);
 		assert.equal(cpu.rootThread.currentFrame!.top, top);
 		cpu.collectTrackedHeapBytes(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
 		const table = cpu.rootThread.currentFrame!.registers.get(2);
 		assert.equal(cpu.rootThread.currentFrame!.registers.getTag(2), ValueTag.Table, 'capture owns its cell independently of the open result range');
-		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0); cpu.runUntilDepth(0, 100);
+		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0); cpu.run(100);
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('read'))));
-		cpu.runUntilDepth(0, 100);
+		cpu.run(100);
 		const values: Value[] = []; cpu.readCompletionValues(values);
 		assert.deepEqual(values, [table]);
 	});
@@ -205,7 +205,7 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	const { cpu, memory } = createTestSystemCpu(image, backend);
 	const fn = image.image.functions[0], thread = cpu.rootThread, regs = thread.currentFrame!.registers;
 	const cycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
-	regs.setInteger(0, 41); cpu.runUntilDepth(0, 512 * cycles);
+	regs.setInteger(0, 41); cpu.run(512 * cycles);
 	if (backend === CpuExecutionBackend.JavaScript)
 		assert.ok(compiledEntryAt(thread.currentFrame!, fn.codeAddress),
 			'the private-stack regression exercises a warmed JavaScript entry');
@@ -226,7 +226,7 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	memory.writeRamRecordWord(slot, 73);
 	assert.equal(regs.getInteger(0), 73, 'the already bound Value plane is physical RAM');
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, fn.address, fn.codeAddress);
-	cpu.runUntilDepth(0, cycles);
+	cpu.run(cycles);
 	assert.equal(regs.getInteger(1), 73, 'warmed execution reads the private physical register');
 	const checkpoint = cpu.captureRuntimeState(), ram = memory.captureSaveState();
 	regs.setInteger(1, 7); memory.restoreSaveState(ram); cpu.restoreRuntimeState(checkpoint);

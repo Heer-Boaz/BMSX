@@ -105,7 +105,7 @@ Run run(Fixture& fixture, int grant) {
 	const auto interpreterOpsBefore = scheduler.diagnosticInterpreterOpcodes;
 #endif
 	const auto deviceTime = scheduler.nowCycles(), accepted = scheduler.acceptedCpuCycles();
-	const auto result = scheduler.runCpuSlice(0, grant);
+	const auto result = scheduler.runCpuSlice(grant);
 	require(scheduler.nowCycles() == deviceTime && scheduler.acceptedCpuCycles() == accepted
 		&& !scheduler.isCpuSliceActive(), "direct diagnostic slices preserve device time and release their active scope");
 	const int consumed = grant - cpu.instructionBudgetRemaining;

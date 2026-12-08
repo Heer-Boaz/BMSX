@@ -23,7 +23,7 @@ test('Studio tools share automatic history with the viewer, page snapshots and r
 	assert.equal(started.data.status, 'live');
 	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!));
 	cpu.beginCompletionCall(fn, [valueInteger(3)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(10_000_000), RunResult.Halted);
 	const request = { target, generation: events.generation, sequence: 1, count: 1 };
 	const page = await tools.execute('studio_read_events', request);
 	assert.ok('events' in page.data);
@@ -40,7 +40,7 @@ test('Studio tools share automatic history with the viewer, page snapshots and r
 	assert.throws(() => tools.execute('studio_seek_event', seek), /cleared/);
 	assert.equal(events.count, 0);
 	const generation = events.generation, sequence = events.endSequence;
-	cpu.beginCompletionCall(fn, [valueInteger(events.capacity + 1)]); cpu.runUntilDepth(0, 10_000_000);
+	cpu.beginCompletionCall(fn, [valueInteger(events.capacity + 1)]); cpu.run(10_000_000);
 	assert.throws(() => tools.execute('studio_read_events', { target, generation, sequence, count: 1 }), /expired/);
 	assert.throws(() => tools.execute('studio_seek_event', { target, generation, sequence }), /expired/);
 	await tools.execute('studio_event_history', { target, action: 'status' });
@@ -77,7 +77,7 @@ test('event navigation is admitted by recording provenance and cancelled by the 
 	history.captureCheckpoint();
 	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!));
 	cpu.beginCompletionCall(fn, [valueInteger(1)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(10_000_000), RunResult.Halted);
 	const event = f.events.at(0);
 	assert.equal(f.events.canSeek(event), false, 'an emission in the live unfinished interval has no retained endpoint yet');
 	runtime.machine.scheduler.advanceTo(10_000_000 - cpu.instructionBudgetRemaining);

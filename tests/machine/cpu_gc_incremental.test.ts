@@ -81,7 +81,7 @@ test('the second mark traces newly inserted edges and does not retain weak value
 		{ firstWord: 0, wordCount: 4, maxStack: 8 },
 		{ firstWord: 4, wordCount: 1, upvalueDescs: [{ inStack: true, index: 4, immutable: false }] },
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }));
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const gc = cpu.gc;
 	const frame = cpu.rootThread.currentFrame!, tables = gc.tables;
 	const strong = cpu.createTable(GC_STEP_WORDS, 8), weak = cpu.createTable(1, 0), growing = cpu.createTable();
@@ -168,14 +168,14 @@ test('completion Values form a resumable root range after the real returning fra
 		functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 2, isVararg: true }],
 		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
 	}));
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const results: Value[] = [];
 	cpu.readCompletionValues(results);
 	const callee = valuePayload(results[0]), target = cpu.createTable();
 	const args = new Array(GC_STEP_WORDS + 64).fill(valueInteger(7));
 	args[args.length - 1] = valueTable(target);
 	cpu.beginCompletionCall(callee, args);
-	assert.equal(cpu.runUntilDepth(0, 4 * args.length + 1000), RunResult.Halted);
+	assert.equal(cpu.run(4 * args.length + 1000), RunResult.Halted);
 	assert.equal(cpu.rootThread.frameDepth, 0);
 	cpu.readCompletionValues(results);
 	assert.equal(results.length, args.length);
@@ -295,7 +295,7 @@ test('major marking resumes large closure captures from a RAM snapshot', () => {
 	const lastTarget = cpu.createTable();
 	frame.registers.setTable(0, cpu.createTable());
 	frame.registers.setTable(1, lastTarget); frame.top = 2;
-	cpu.runUntilDepth(0, 20000);
+	cpu.run(20000);
 	frame.registers.clear(3);
 	const closure = frame.registers.getPayload(3);
 	const cell = Closure.captureAddress(memory, closure, 0);
@@ -913,7 +913,7 @@ test('a rooted raw Thread frame retains its table edge and is collected without 
 	const wide = 64;
 	cpu.luaHeap.reserveThreadStack(address, wide, valueNil());
 	const block = memory.readRamRecordWord(address + ThreadField.StackBlock);
-	memory.writeRamRecordWord(address + ThreadField.FrameDepth, 1);
+	memory.writeRamRecordWord(address + ThreadField.Base, 1);
 	memory.writeRamRecordWord(address + ThreadField.StackTop, 1);
 	const child = cpu.createTable();
 	memory.writeRamRecordWord(block, child);
@@ -963,7 +963,7 @@ test('a collected coroutine releases its object and stack allocations', () => {
 		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	}));
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('create'), valueBuiltinFunction(BuiltinFunctionId.CoroutineCreate));
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const { gc } = cpu, frame = cpu.rootThread.currentFrame!;
 	const address = valuePayload(frame.registers.get(0));
 	const bytes = gc.allocationBytes(address);

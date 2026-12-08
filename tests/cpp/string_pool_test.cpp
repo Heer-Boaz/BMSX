@@ -529,7 +529,7 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
 		cpu.reset();
-		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the real image returns a dynamic callee");
+		require(cpu.run(1000) == RunResult::Halted, "the real image returns a dynamic callee");
 		const auto completion = cpu.readCompletionValues();
 		require(valueIsClosure(completion.get(0)), "call admission receives an actual guest closure");
 		auto closure = asClosure(completion.get(0));
@@ -545,13 +545,13 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		cpu.beginCompletionCall(closure, BuiltinArgsView(args.data(), args.size()));
 		require((!finalPending || !cpu.gcHeap().finalMarkPending()) && cpu.stringPool().find(text) == id,
 			"call entry roots its incoming argument before final marking and stack growth");
-		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "the admitted callee returns normally");
+		require(cpu.run(1000) == RunResult::Halted, "the admitted callee returns normally");
 		const auto result = cpu.readCompletionValues();
 		require(result.size() == 1 && valueIsString(result.get(0)) && asStringId(result.get(0)) == id, "the real call preserves the original string ID");
 		require(cpu.stringPool().toString(id) == text, "the result owns its original payload");
 		const BuiltinArgsView forwarded(result);
 		cpu.beginCompletionCall(closure, forwarded);
-		require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "completion-latch arguments can be admitted as the next call's input");
+		require(cpu.run(1000) == RunResult::Halted, "completion-latch arguments can be admitted as the next call's input");
 		const auto forwardedResult = cpu.readCompletionValues();
 		require(forwardedResult.size() == 1 && asStringId(forwardedResult.get(0)) == id, "admission consumes its retained argument copy before clearing the old latch");
 }

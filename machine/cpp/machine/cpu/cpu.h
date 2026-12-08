@@ -146,7 +146,8 @@ struct CpuRuntimeState {
 	std::vector<Value> completionValues;
 	ExecutionDomainId lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 lastPc = 0;
-	int haltedUntilIrqFrameDepth = -1;
+	// The base of the frame that executed HALT; 0 without a latch.
+	u32 haltedUntilIrqBase = 0u;
 	u32 haltedUntilIrqThreadAddress = 0;
 	bool interruptEventPending = false;
 	bool memoryWriteBlocked = false;
@@ -246,7 +247,7 @@ public:
 	void clearHaltUntilIrq();
 	bool isHaltedUntilIrq() const {
 		return m_haltedUntilIrqThreadAddress == m_activeThread->address
-			&& m_haltedUntilIrqFrameDepth == static_cast<int>(m_activeThread->frameDepth());
+			&& m_haltedUntilIrqBase == m_activeThread->base();
 	}
 	bool isMemoryWriteBlocked() const { return (m_runSignals & RunMemoryBlocked) != 0u; }
 	uint32_t stalledMemoryWriteAddress() const { return m_memoryWriteBlockedAddress; }
@@ -261,7 +262,12 @@ public:
 	void setInstructionObserver(InstructionObserverBinding binding);
 
 	void setExecutionHook(ExecutionHookBinding binding);
-	RunResult runUntilDepth(int targetDepth, int instructionBudget, u32 target = 0u, CpuRunKind kind = CpuRunKind::Direct);
+	// Run the active thread until its grant is spent or it stops. There is no
+	// target depth: a run ends where a boundary frame returns, as LuaJIT leaves
+	// the VM at a FRAME_C link (vm_arm.dasc ->vm_return). Halted: the thread has
+	// no frame, or the CPU halted. Returned: a completion frame returned to a
+	// live caller.
+	RunResult run(int instructionBudget, CpuRunKind kind = CpuRunKind::Direct);
 	bool allocationParked() const { return m_pendingAllocation.recovery != AllocationRecovery::None; }
 	bool allocationReady() const {
 		return m_pendingAllocation.recovery == AllocationRecovery::RetryCurrent
@@ -293,6 +299,9 @@ public:
 	Thread* activeThread() const { return m_activeThread; }
 	Thread* rootThread() { return &m_rootView; }
 	const Thread* rootThread() const { return &m_rootView; }
+	// Whether the active thread has a frame to run (ThreadField::Base is not 0).
+	bool hasFrame() const { return m_activeThread->currentFrame != nullptr; }
+	// How many frames the active thread has: a walk of its links, for debugger readers.
 	int getFrameDepth() const { return static_cast<int>(m_activeThread->frameDepth()); }
 	ExecutionDomainId readFrameExecutionDomain(int frameIndex) const;
 	ExecutionDomainId readLastExecutionDomain() const;
@@ -328,7 +337,7 @@ public:
 		u32 pc
 	);
 
-	// Current runUntilDepth grant; consumed by the caller, not checkpoint state.
+	// Current run grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
 	u32 lastPc = 0;
 
@@ -341,26 +350,20 @@ private:
 	// that the per-instruction state (ip, word, op) needs.
 	const u32* m_runStart = nullptr;
 	const u32* m_runSource = nullptr;
-	// The depth the current run returns at. Read only at loop entry and frame
-	// rebinds; a member for the same register reason (runs do not nest).
-	int m_runTargetDepth = 0;
 
 	friend class BuiltinResultsScratchScope;
 	friend class GcHeap;
 	friend class LuaHeap;
-	using RunUntilDepthEntry = RunResult (*)(CPU&, int, int);
-	enum class GrantAdmission : u8 { Admitted, Halted, RequestedYield, Yielded };
+	using RunEntry = RunResult (*)(CPU&, int);
+	enum class GrantAdmission : u8 { Admitted, Halted, Returned, RequestedYield, Yielded };
 
-	GrantAdmission admitGrant(const Thread&, int targetDepth, int remainingCycles);
-	static RunResult runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget);
-	static RunResult runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget);
+	GrantAdmission admitGrant(const Thread&, int remainingCycles);
+	static RunResult runNormal(CPU& cpu, int instructionBudget);
+	static RunResult runInstrumented(CPU& cpu, int instructionBudget);
 	void publishScalarFrontier(CallFrame& frame, u32 pc, u32 nextPc, int budget);
 	static u8 singleStepOp(const PreparedCode& code, u32 index, u8 op);
 	template <bool Instrumented>
-	RunResult runLoop(
-		int targetDepth,
-		int instructionBudget
-	);
+	RunResult runLoop(int instructionBudget);
 	// Ordinary CALL arguments borrow frame slots by index so backing growth can
 	// rebind them. Detached implicit calls carry complete Values until admission.
 	struct CallValueSource {
@@ -455,8 +458,8 @@ private:
 	void executeFunctionAddress(u32 functionAddress);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
-	bool retargetsHaltedFrame(const Thread& thread, int depth) const {
-		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth;
+	bool retargetsHaltedFrame(const Thread& thread, u32 base) const {
+		return m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqBase == base;
 	}
 	u32 callerResumeIndex();
 	u32 closureCodeAddress(u32 closure) const;
@@ -605,13 +608,15 @@ private:
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
-	int m_haltedUntilIrqFrameDepth = -1;
+	u32 m_haltedUntilIrqBase = 0u;
 	u32 m_haltedUntilIrqThreadAddress = 0u;
 	bool m_interruptEventPending = false;
 	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {
 		RunMemoryBlocked = 1u << 0, RunHardHalted = 1u << 1, RunNonMaskableInterrupt = 1u << 2,
 		RunYield = 1u << 3, RunThreadSwitch = 1u << 4,
+		// A completion frame returned to a live caller: the run ends (executeSpecialReturn).
+		RunReturned = 1u << 5,
 	};
 	u32 m_runSignals = 0u;
 	uint32_t m_memoryWriteBlockedAddress = 0;
@@ -655,7 +660,7 @@ private:
 
 	ExecutionHookBinding m_executionHookBinding{nullptr, nullptr, 0u, 0u};
 	InstructionObserverBinding m_instructionObserver;
-	RunUntilDepthEntry m_runUntilDepthEntry = &CPU::runUntilDepthNormal;
+	RunEntry m_runEntry = &CPU::runNormal;
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;

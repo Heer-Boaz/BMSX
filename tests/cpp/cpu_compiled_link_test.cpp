@@ -53,7 +53,7 @@ void loopChangesPath(bool scalar, bool inRam) {
 	const int add = common + BC_CYCLES[u8(Bc::ADDVV)] + BC_CYCLES[u8(Bc::JMP)];
 	const int sub = common + BC_CYCLES[u8(Bc::SUBVV)];
 	const auto run = [&](int grant, int expected, int previous) {
-		require(cpu.runUntilDepth(0, grant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+		require(cpu.run(grant) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 			&& cpu.readFramePc(0) == head && cpu.readFrameRegister(0, 2) == valueInteger(expected)
 			&& cpu.readFrameRegister(0, 5) == valueInteger(previous),
 			"the funded loop follows the live branch, observes its own previous value and pays its actual work");

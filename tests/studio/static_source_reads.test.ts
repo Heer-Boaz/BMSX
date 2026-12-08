@@ -300,7 +300,7 @@ return register`;
 			assert.throws(compile, /jumps into the scope of local 'first'/);
 		} else {
 			const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compile()));
-			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+			assert.equal(cpu.run(100000), RunResult.Halted);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 		}
 	}

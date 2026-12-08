@@ -38,7 +38,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
    frame.registers.setTable(1, table);
    frame.registers.set(2, after);
    frame.registers.setInteger(7, 91);
-   assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+   assert.equal(cpu.run(grant), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0,
     'NEXT charges only the primitive, not the result width');
    assert.equal(frame.top, count, 'success returns two values; exhaustion returns one nil');
@@ -91,7 +91,7 @@ assert(count == 1 and key == nil and value == nil)
 return true`, 3);
   const { cpu } = createTestSystemCpu(image, backend);
   cpu.installBootPrimitives();
-  assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+  assert.equal(cpu.run(100000), RunResult.Halted);
   const values: Value[] = [];
   cpu.readCompletionValues(values);
   assert.deepEqual(values.map(valueTag), [ValueTag.True]);
@@ -104,7 +104,7 @@ return true`, 3);
    writeAJ(text, 1, Bc.JMP, 0, -2);
    const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }] });
    const { cpu } = createTestSystemCpu(image, backend);
-   cpu.runUntilDepth(0, 20000);
+   cpu.run(20000);
    const entry = image.image.functions[0].codeAddress;
    if (backend === CpuExecutionBackend.JavaScript) {
     const page = cpu.rootThread.currentFrame!.code!;
@@ -112,7 +112,7 @@ return true`, 3);
    }
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    const grant = BASE_CYCLES[OpCode.NEWT];
-   assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+   assert.equal(cpu.run(grant), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0);
    assert.equal(cpu.rootThread.currentFrame!.pc, image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
    const table = cpu.rootThread.currentFrame!.registers.getPayload(0);
@@ -136,7 +136,7 @@ return true`, 3);
   for (const replay of [false, true]) {
    if (replay) { cpu.memory.restoreSaveState(ram); cpu.restoreRuntimeState(before); }
    assert.ok(isNil(tables.getInteger(t, old + 1)));
-   assert.equal(cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Yielded);
+   assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SETT]);
    cpu.collectTrackedHeapBytes();
    assert.equal(cpu.gc.tableRecordAddress(child), child);
@@ -163,7 +163,7 @@ return true`, 3);
   r.setBuiltinFunction(a, BuiltinFunctionId.RawSet);
   r.setTable(a+1, t); r.set(a+2, key); r.setInteger(a+3, 9);
   frame.top = a + 4;
-  assert.equal(cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled), RunResult.Yielded);
+  assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.Yielded);
   assert.equal(tables.get(t, key), valueInteger(9));
   assert.equal(frame.registers.get(a), valueTable(t));
   if (protect) assert.ok(valuesEqual(frame.registers.get(0), valueBool(true)));
@@ -191,7 +191,7 @@ return true`, 3);
     }
     return table;
    };
-   prepare(integer ? 1 : 0, integer ? 0 : 1); cpu.runUntilDepth(0, 10000);
+   prepare(integer ? 1 : 0, integer ? 0 : 1); cpu.run(10000);
    if (backend === CpuExecutionBackend.JavaScript) {
     assert.ok(compiledEntryAt(frame, entry),
      'the allocating miss is entered from an adopted generated region');
@@ -200,7 +200,7 @@ return true`, 3);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    const base = BASE_CYCLES[op] + (op === OpCode.CALL ? 1 : 0);
    const lap = base + BASE_CYCLES[OpCode.JMP];
-   assert.equal(cpu.runUntilDepth(0, lap), RunResult.Yielded);
+   assert.equal(cpu.run(lap), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0);
    assert.equal(frame.pc, entry);
    assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
@@ -211,7 +211,7 @@ return true`, 3);
      cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
      r.setInteger(op === OpCode.CALL ? 3 : 2, payload);
      const grant = 1;
-     assert.equal(cpu.runUntilDepth(0, grant, cpu.rootThread.address, kind), RunResult.Yielded);
+     assert.equal(cpu.run(grant, kind), RunResult.Yielded);
      const jumped = frame.pc === entry;
      assert.ok(frame.pc === entry + INSTRUCTION_BYTES || (jumped && backend === CpuExecutionBackend.JavaScript && op !== OpCode.CALL));
      assert.equal(cpu.instructionBudgetRemaining, grant - base - (jumped ? BASE_CYCLES[OpCode.JMP] : 0));
@@ -237,7 +237,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    const frame = cpu.rootThread.currentFrame!, r = frame.registers;
    const entry = image.image.functions[0].codeAddress;
    r.setTable(0, cpu.createTable(0, 1)); r.set(1, valueString(cpu.stringPool.intern('warm'))); r.setInteger(2, 73);
-   cpu.runUntilDepth(0, 10000);
+   cpu.run(10000);
    if (backend === CpuExecutionBackend.JavaScript) {
     assert.ok(compiledEntryAt(frame, entry));
    }
@@ -280,7 +280,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    }
    const key = r.get(1);
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-   assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
+   assert.equal(cpu.run(BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0, 'SETT pays only its opcode tariff, including on OOM');
    assert.equal(cpu.readFramePc(0), scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);
    if (scenario === 'failed-growth') {
@@ -321,7 +321,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
   cpu.restoreRuntimeState(saved);
   assert.equal(cpu.instructionBudgetRemaining, -99, 'restore does not price reconstructed storage');
   assert.equal(scheduler.currentNowCycles(), 73);
-  assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+  assert.equal(cpu.run(1), RunResult.Yielded);
   assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SETT], 'the next execution owns a fresh grant');
   assert.equal(cpu.gc.tables.get(cpu.rootThread.currentFrame!.registers.getPayload(0), key), valueInteger(91));
  });

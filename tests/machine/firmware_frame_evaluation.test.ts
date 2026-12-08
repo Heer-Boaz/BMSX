@@ -28,14 +28,14 @@ return exercise(0)
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), name = cpu.stringPool.find('advance')!;
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(name)));
-	assert.equal(cpu.runUntilDepth(depth, 30_000_000), RunResult.Halted);
+	assert.equal(cpu.run(30_000_000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(10000)]);
 	const heap = cpu.collectTrackedHeapBytes(), globals = cpu.globalSlotCount;
 	const ram = cpu.memory.captureSaveState(), saved = cpu.captureRuntimeState();
 	for (let iteration = 0; iteration < 2; iteration++) {
 		cpu.memory.restoreSaveState(ram); cpu.restoreRuntimeState(saved);
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(name)));
-		assert.equal(cpu.runUntilDepth(depth, 30_000_000), RunResult.Halted);
+		assert.equal(cpu.run(30_000_000), RunResult.Halted);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(20000)]);
 		assert.equal(cpu.getFrameDepth(), depth);
 		assert.equal(cpu.luaHeap.usedBytes(), heap, 'no transient guest allocation before explicit collection');
@@ -73,7 +73,7 @@ return park(42)
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('named_completion_probe')!)), [valueInteger(depth - 1)]);
-	assert.equal(cpu.runUntilDepth(depth, 30_000_000), RunResult.Halted);
+	assert.equal(cpu.run(30_000_000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc, 'lookup/evaluation did not advance the selected activation');
@@ -129,7 +129,7 @@ return exercise(42)
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('discover_stopped_scope')!)), [valueInteger(depth - 1)]);
-	assert.equal(cpu.runUntilDepth(depth, 30_000_000), RunResult.Halted);
+	assert.equal(cpu.run(30_000_000), RunResult.Halted);
 	const values = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(values, [valueBool(true), valueBool(true)], values.map(value => valueToString(value, cpu.stringPool)).join('\t'));
 	assert.equal(cpu.getFrameDepth(), depth);

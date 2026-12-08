@@ -37,7 +37,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`SETFIELD under ${press
 	while (arena.allocate(grown, true) !== 0) {}
 	if (pressure === 'fragmented') arena.free(hole);
 	const pc = cpu.readFramePc(0);
-	const result = cpu.runUntilDepth(0, 1, cpu.rootThread.address, CpuRunKind.Scheduled);
+	const result = cpu.run(1, CpuRunKind.Scheduled);
 	if (pressure !== 'exhausted') {
 		assert.equal(result, RunResult.Yielded);
 		assert.equal(cpu.readFramePc(0), pc + INSTRUCTION_BYTES);
@@ -116,7 +116,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 		const cpu = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 		const frame = cpu.rootThread.currentFrame!, r = frame.registers, key = cpu.stringPool.intern('field');
 		r.setTable(0, cpu.createTable(0, 8)); r.setString(1, key); r.setInteger(4, 13);
-		cpu.runUntilDepth(0, 600);
+		cpu.run(600);
 		const pc = image.image.functions[0].codeAddress;
 		assert.ok(compiledEntryAt(frame, pc));
 		const parent = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(parent, key, valueInteger(71));
@@ -131,7 +131,7 @@ for (const generic of [false, true]) for (const constant of [false, true]) {
 				const written = constant ? valueBool(false) : value;
 
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.runUntilDepth(0, 24);
+				cpu.run(24);
 				assert.equal(publishedValue(cpu.gc.tables.getStringKey(table, key)), publishedValue(written));
 				assert.equal(cpu.gc.tables.getTrackedHeapBytes(table), before);
 				assert.equal(publishedValue(r.get(8)), publishedValue(values[n])); assert.equal(publishedValue(r.get(9)), publishedValue(values[n])); assert.equal(publishedValue(r.get(2)), publishedValue(value));
@@ -157,7 +157,7 @@ for (const generic of [false, true]) test(`growing string stores publish moved r
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.currentFrame!.registers;
 		r.setTable(0, cpu.createTable(0, 1)); r.setString(1, cpu.stringPool.intern('field')); r.setInteger(9, 1);
-		cpu.runUntilDepth(0, 504);
+		cpu.run(504);
 	}
 	const frame = js.rootThread.currentFrame!, entry = 0;
 	assert.ok(frame.code!.compiledBlocks!.entries[entry], 'growth is reached from adopted generated code');

@@ -340,7 +340,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	const i64 measuredCycles = 2000000 * static_cast<i64>(cyclesPerWorkUnit);
 	u32 codeOutcomes = 0;
 	for (int warmup = 0; warmup < 64; ++warmup) {
-		const auto result = cpu.runUntilDepth(0, cycleGrant);
+		const auto result = cpu.run(cycleGrant);
 		if (result != RunResult::Yielded || cpu.readCauseWord() != 0u) {
 			std::cerr << "Invalid benchmark workload " << name << " cause=" << cpu.readCauseWord()
 				<< " epc=" << cpu.readEpcWord() << " bus_address=" << memory.readIoU32(IO_SYS_BUS_FAULT_ADDR) << '\n';
@@ -377,7 +377,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 	const auto start = std::chrono::steady_clock::now();
 	while (cycles < measuredCycles) {
 		const int budget = static_cast<int>(std::min<i64>(cycleGrant, measuredCycles - cycles));
-		if (cpu.runUntilDepth(0, budget) != RunResult::Yielded) throw std::runtime_error("Runnable CPU benchmark stopped.");
+		if (cpu.run(budget) != RunResult::Yielded) throw std::runtime_error("Runnable CPU benchmark stopped.");
 		cycles += budget - cpu.instructionBudgetRemaining;
 	}
 	const auto nanoseconds = std::chrono::duration_cast<std::chrono::nanoseconds>(std::chrono::steady_clock::now() - start).count();

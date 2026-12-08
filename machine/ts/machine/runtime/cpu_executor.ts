@@ -144,7 +144,11 @@ export class CpuExecutionState {
 		}
 	}
 
-	public runSuspendedUntilDepth(targetDepth: number, cycleBudget = MAX_CPU_SLICE_CYCLES, targetThread: number = this.runtime.machine.cpu.activeThread.address): CpuSuspendedRunResult {
+	/** Run a thread while its running frame lies above `floor`: the base of the frame a completion
+	 * call was begun in (0: until the thread has no frame). The call's completion frame ends the
+	 * run where it returns (CPU.run), and nothing can replace it meanwhile: it blocks unwinding
+	 * (C++ CpuExecutionState::runSuspendedUntilReturn). */
+	public runSuspendedUntilReturn(floor: number, cycleBudget = MAX_CPU_SLICE_CYCLES, targetThread: number = this.runtime.machine.cpu.activeThread.address): CpuSuspendedRunResult {
 		const runtime = this.runtime;
 		const machine = runtime.machine;
 		const cpu = machine.cpu;
@@ -155,7 +159,7 @@ export class CpuExecutionState {
 		const endCycle = scheduler.nowCycles + cycleBudget;
 		if (cpu.gc.finalMarkPending()) cpu.gc.finishFinalMark();
 		runDueRuntimeTimers(runtime);
-		while (cpu.readThreadFrameDepth(targetThread) > targetDepth) {
+		while (cpu.readThreadBase(targetThread) > floor) {
 			if (scheduler.nowCycles >= endCycle) return CpuSuspendedRunResult.Yielded;
 			if (machine.gxGpu.backendServiceBlocksMachine()
 				|| machine.systemController.cpuHeld()) {
@@ -190,7 +194,7 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget | 0;
 				}
 			}
-			const result = scheduler.runCpuSlice(targetDepth, sliceBudget, targetThread);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (consumed > 0) {
 				advanceRuntimeTime(runtime, consumed);
@@ -199,7 +203,7 @@ export class CpuExecutionState {
 				}
 			}
 			if (cpu.gc.finalMarkPending()) cpu.gc.finishFinalMark();
-			if (cpu.readThreadFrameDepth(targetThread) <= targetDepth) {
+			if (cpu.readThreadBase(targetThread) <= floor) {
 				return CpuSuspendedRunResult.Completed;
 			}
 			if (result === RunResult.ExecutionStopped) {
@@ -278,7 +282,7 @@ export class CpuExecutionState {
 			state.activeCpuUsedCycles += consumed;
 			scheduler.acceptedCpuCycles = consumed;
 			settleTime(runtime, scheduler.nowCycles + consumed, ClockRun.RetiredCpu);
-			return cpu.getFrameDepth() !== 0 ? CpuSliceResult.InstructionYielded : CpuSliceResult.InstructionHalted;
+			return cpu.hasFrame() ? CpuSliceResult.InstructionYielded : CpuSliceResult.InstructionHalted;
 		}
 		let advanced = scheduler.hasDueTimer();
 		let tickCompleted = runDueRuntimeTimers(runtime);
@@ -317,7 +321,7 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget | 0;
 				}
 			}
-			const result = scheduler.runCpuSlice(0, sliceBudget, undefined, CpuRunKind.Scheduled);
+			const result = scheduler.runCpuSlice(sliceBudget, CpuRunKind.Scheduled);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
 			if (result === RunResult.ParkedAllocation) {
 				state.deferredAllocationCycles = consumed;

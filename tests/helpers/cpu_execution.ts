@@ -53,7 +53,7 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
 		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues.map(publishedValue),
 		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,
-		haltedUntilIrqFrameDepth: state.haltedUntilIrqFrameDepth, haltedUntilIrqThreadAddress: state.haltedUntilIrqThreadAddress,
+		haltedUntilIrqBase: state.haltedUntilIrqBase, haltedUntilIrqThreadAddress: state.haltedUntilIrqThreadAddress,
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
@@ -82,21 +82,21 @@ export function assertPublishedCpuState(actual: CpuRuntimeState, expected: CpuRu
 /** Execute an offer chosen by the fixture independently on both CPUs.
  * Use this only when that offer reaches a known common observation point;
  * grant-granularity tests inspect each backend independently. */
-export function runFixedOffer(generated: CPU, reference: CPU, grant: number, depth = 0): RunResult {
-	const result = generated.runUntilDepth(depth, grant);
-	const referenceResult = reference.runUntilDepth(depth, grant);
+export function runFixedOffer(generated: CPU, reference: CPU, grant: number): RunResult {
+	const result = generated.run(grant);
+	const referenceResult = reference.run(grant);
 	assert.equal(referenceResult, result, 'the fixture offer reaches the declared observation point in both backends');
 	return result;
 }
 
 /** Funding is chosen before execution; each CPU carries only its own debt.
  * The fixture names a finite completion or a known whole-work observation. */
-export function runFixtureSchedule(cpu: CPU, funding: readonly number[], depth = 0): { result: RunResult; consumed: number } {
+export function runFixtureSchedule(cpu: CPU, funding: readonly number[]): { result: RunResult; consumed: number } {
 	let credit = 0, consumed = 0, result = RunResult.Yielded;
 	for (const offer of funding) {
 		const available = offer + credit;
 		if (available <= 0) { credit = available; continue; }
-		result = cpu.runUntilDepth(depth, available);
+		result = cpu.run(available);
 		credit = cpu.instructionBudgetRemaining;
 		consumed += available - credit;
 		if (result !== RunResult.Yielded) break;
@@ -135,4 +135,33 @@ export function allocatedObjectRecords(cpu: CPU): number[] {
 	const records: number[] = [];
 	cpu.gc.visitObjectRecords(records, (records, address) => { records.push(address); });
 	return records;
+}
+
+/** The CPU has no stop at a chosen frame; a debugger's hook has. Step one-cycle grants to the
+ * first instruction boundary where the active thread has at most `frames` frames. `budget` bounds
+ * the whole walk, and the CPU's remaining grant is the unspent part of it afterwards. False when
+ * the budget ran out or the CPU stopped first. */
+export function runToFrameCount(cpu: CPU, frames: number, budget: number): boolean {
+	let credit = budget;
+	while (cpu.getFrameDepth() > frames && credit > 0) {
+		const result = cpu.run(1);
+		credit -= 1 - cpu.instructionBudgetRemaining;
+		if (result !== RunResult.Yielded && result !== RunResult.Returned) break;
+	}
+	cpu.instructionBudgetRemaining = credit;
+	return cpu.getFrameDepth() <= frames;
+}
+
+/** runToFrameCount on a generated and a reference CPU, each with its own budget. */
+export function runBothToFrameCount(generated: CPU, reference: CPU, frames: number, budget: number): void {
+	assert.equal(runToFrameCount(generated, frames, budget), runToFrameCount(reference, frames, budget),
+		'both backends reach the observed frame');
+}
+
+/** Run as the scheduled CPU does (CpuExecutionState.runSlice): a completion frame's return ends
+ * one run, not the grant, so the caller below continues with what is left of the budget. */
+export function runThroughReturns(cpu: CPU, budget: number): RunResult {
+	let result = cpu.run(budget);
+	while (result === RunResult.Returned && cpu.instructionBudgetRemaining > 0) result = cpu.run(cpu.instructionBudgetRemaining);
+	return result;
 }

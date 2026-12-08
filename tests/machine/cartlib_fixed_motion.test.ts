@@ -29,7 +29,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 			{ entrySource: source, programDomain: 'system', optLevel });
 		const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
-		assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted);
+		assert.equal(cpu.run(1_000_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results, [valueBool(true)]);

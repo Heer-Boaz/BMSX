@@ -30,11 +30,13 @@ void NativeLowering::emitTraceStackCheck(NativeTraceStack need, NativeTraceStack
 		sljit_emit_op2(c, SLJIT_SUB, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, nextPendingFrame), SLJIT_R2, 0);
 		entryCheck<NativeStopReason::PendingFrames>(sljit_emit_cmp(c, SLJIT_GREATER, SLJIT_R0, 0, SLJIT_IMM,
 			offsetof(NativeCpuRunState, pendingFrames) + (NATIVE_PENDING_FRAMES - need.depth) * sizeof(CallFrame)), replay);
-		sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R0, 0, state, offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, need.depth);
-		// Only a latch in [root, root+depth] can be crossed. A latch below
-		// this root (e.g. in an IRQ handler), or -1, is outside that interval.
-		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, haltedCallDepth));
-		entryCheck<NativeStopReason::HaltDepth>(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, need.depth), replay);
+	}
+	if (need.depth != 0 && (need.depth > checked.depth || need.slots > checked.slots)) {
+		// The HALT latch names its frame by base. Only a latch whose base lies
+		// in the slots this trace's activations use can be crossed. A latch
+		// below this root (e.g. in an IRQ handler), or none (0), is outside.
+		sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R0, 0, state, offsetof(NativeCpuRunState, haltedBase), state, offsetof(NativeBlockRunState, stackBase));
+		entryCheck<NativeStopReason::HaltedFrame>(sljit_emit_cmp(c, SLJIT_LESS_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, need.slots), replay);
 	}
 }
 

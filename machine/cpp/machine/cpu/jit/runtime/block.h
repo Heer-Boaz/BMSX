@@ -75,7 +75,6 @@ struct NativeBlockRunState {
 	int registerTop = 0;
 	u32 closure = 0;
 	i32 stackBase = 0;
-	u32 frameDepth = 0;
 	void* exitCode = nullptr;
 	// Host base of guest main RAM; the gate pins it for the whole native frame.
 	u8* ram = nullptr;

@@ -1336,7 +1336,7 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) original.gpu.writeGp0(word);
 	for (bmsx::u32 i = 0; i < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000u);
 	require(!original.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
-	require(original.scheduler.runCpuSlice(0, 20) == bmsx::RunResult::Halted, "CPU halts at a blocked GP0 store");
+	require(original.scheduler.runCpuSlice(20) == bmsx::RunResult::Halted, "CPU halts at a blocked GP0 store");
 	require(original.cpu.isMemoryWriteBlocked() && original.cpu.stalledMemoryWriteAddress() == bmsx::IO_GX_GPU_GP0,
 		"the blocked GP0 address is retained");
 	original.scheduler.advanceTo(20 - original.cpu.instructionBudgetRemaining);
@@ -1364,7 +1364,7 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 		target->scheduler.advanceTo(29);
 		require(!target->cpu.isMemoryWriteBlocked(), "GPU completion releases the blocked store");
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "store still awaits retry");
-		for (int attempt = 0; attempt < 4 && target->cpu.getFrameDepth() > 0; ++attempt) target->scheduler.runCpuSlice(0, 20);
+		for (int attempt = 0; attempt < 4 && target->cpu.getFrameDepth() > 0; ++attempt) target->scheduler.runCpuSlice(20);
 		require(target->cpu.getFrameDepth() == 0 && !target->cpu.isMemoryWriteBlocked(), "store and return retire");
 		while (target->scheduler.nextDeadline() < 45) {
 			const bmsx::i64 deadline = target->scheduler.nextDeadline();

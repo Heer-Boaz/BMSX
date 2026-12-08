@@ -60,7 +60,7 @@ function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ 
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, new IrqController(memory), executionAddressSpace);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	return { memory, values: materializeCpuCompletionValues(cpu), image: finalized.image };
 }
 
@@ -130,7 +130,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset();
 	let result = RunResult.Yielded;
-	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.runUntilDepth(0, 100000);
+	for (let i = 0; i < 10 && result === RunResult.Yielded; i++) result = cpu.run(100000);
 	assert.equal(result, RunResult.Halted);
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(305419896)]);

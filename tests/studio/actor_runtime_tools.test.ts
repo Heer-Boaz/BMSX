@@ -101,7 +101,7 @@ test.describe('Actor runtime tools', () => {
 		const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
 		runtime.machine.cpu.reset();
-		if (run) runtime.machine.cpu.runUntilDepth(0, 100_000);
+		if (run) runtime.machine.cpu.run(100_000);
 		const f = createRuntimeInspectionFixture(runtime, sources);
 		f.inspection.pause();
 		const inspection = f.inspection.open(), actors = inspection.lifetime.add(new ActorRuntimeInspection(inspection));
@@ -1180,7 +1180,7 @@ return world`));
 end
 return world`), false), cpu = f.runtime.machine.cpu;
 		const beforeBirth = captureCpuCheckpoint(cpu);
-		cpu.runUntilDepth(0, 100_000);
+		cpu.run(100_000);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true), choice = readActorChoices(f.sources, f.guest, -1)[0];
 		input.domain = choice.domain; input.actorHashId = choice.hashId;
 		const projection = new ActorProjection(input, f.sources, f.guest);
@@ -1220,7 +1220,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 		projection.resumeHistory();
 		assert.equal(input.actorHashId, 0);
 		assert.equal(input.outline.rows.length, 0);
-		cpu.runUntilDepth(0, 100_000);
+		cpu.run(100_000);
 		projection.update();
 		assert.equal(input.outline.rows.length, 0, 'a later allocation cannot take over the missing selection');
 		input.dispose(); f.stop.dispose();
@@ -1447,7 +1447,7 @@ return world`));
 	test('historical actor absence keeps collapse and follow bookmarks but heap replacement retires them', t => {
 		const f = fixture(t, ENTRY, false), cpu = f.runtime.machine.cpu;
 		resources.add(f.stop);
-		const beforeBirth = captureCpuCheckpoint(cpu); cpu.runUntilDepth(0, 100_000);
+		const beforeBirth = captureCpuCheckpoint(cpu); cpu.run(100_000);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
 		input.domain = -1; input.actorHashId = readActorChoices(f.sources, f.guest, -1)[0].hashId;
 		const projection = new ActorProjection(input, f.sources, f.guest); projection.update();

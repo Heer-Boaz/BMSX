@@ -24,7 +24,7 @@ function compile(source: string, optLevel: 0 | 1 | 2 | 3) {
 function execute(source: string, opt: 0 | 1 | 2 | 3, backend: CpuExecutionBackend) {
 	const image = linkTestSystemBlua32(compile(source, opt));
 	const { cpu } = createTestSystemCpu(image, backend);
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	const results = materializeCpuCompletionValues(cpu); return { cpu, results, image };
 }
 
@@ -101,7 +101,7 @@ for (const opt of [3] as const) test(`O${opt}: invalid constant operations remai
 		const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 		cpu.setExecutionHook((_domain, pc) => pc === exceptionPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const exceptionPc = image.image.functions.find(fn => fn.address === image.vectors.exceptionFunctionAddress)!.codeAddress;
-		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.ExecutionStopped);
+		assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT, expression);
 	}
 });
@@ -121,7 +121,7 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
 	for (const address of [0x7ffffffc, 0x1000000, 0xffffffff]) {
 		applyBlua32LinkValues(linked, 'assets', new Map([['start', address]]));
-		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.runUntilDepth(0, 100000);
+		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.run(100000);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.deepEqual(results, [v.valueInteger((address + 4) | 0), v.valueFloat(Math.fround(address | 0) / 2)]);
 	}

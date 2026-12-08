@@ -202,6 +202,12 @@ export class CallFrame {
 		slots.setInteger(slot - (detached ? FRAME_SLOT_RECEIVER_BASE : FRAME_SLOT_PROTECTED_INDEX), continuation);
 		slots.setEncoded(slot, (detached ? link | (FRAME_PROTECTED << FRAME_LINK_SLOT_SHIFT) : link | FRAME_TYPE_PROTECTED) >>> 0, slots.getPayload(slot));
 	}
+	/** A thread's first frame: its detached link names no caller (caller base 0). */
+	public get isFirstFrame(): boolean {
+		const slot = -1 - this.varargDistance;
+		return (this.registers.getTag(slot) & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED
+			&& this.registers.getPayload(slot - FRAME_SLOT_CALLER_BASE) === 0;
+	}
 	public get returnToCompletionLatch(): boolean { return (this.controlFlags & FRAME_COMPLETION) !== 0; }
 	/** A detached activation of a kind that puts the interrupted MULTRES back (C++ CPU::restoreEntryMultres). */
 	public get restoresEntryMultres(): boolean {

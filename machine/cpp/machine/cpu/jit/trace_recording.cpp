@@ -121,6 +121,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		if (f->closure.address) m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(f->closure.address));
 	}
 	trace.image = frame.executionImage; trace.rootPc = pc;
+	trace.rootBase = static_cast<u32>(frame.stackBase());
 	if (!trace.inheritedFrames) {
 		trace.prototype = frame.functionAddress();
 		trace.rootCode = frame.code ? frame.code : &codeForFrame(frame);
@@ -131,8 +132,9 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		for (u32 above = trace.inheritedFrames; above != 0u; --above) root.toCaller();
 		trace.prototype = ClosureRecord::prototype(m_memory, root.closure());
 		trace.rootCode = &codeForClosure(*frame.executionImage, root.closure());
+		trace.rootBase = root.base;
 	}
-	trace.thread = m_activeThread->address; trace.depth = m_activeThread->frameDepth() - trace.inheritedFrames; trace.slot = slot;
+	trace.thread = m_activeThread->address; trace.slot = slot;
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = false;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -233,7 +235,17 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 
 u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8 dispatch) {
 	auto& trace = m_nativeTrace;
-	const auto depth = m_activeThread->frameDepth() - trace.depth;
+	// How many activations above the root this instruction runs in: a walk of
+	// the links down to the root's base, at most the inline limit long. A
+	// frame below the root, or a root that is gone, ends the recording like a
+	// call that is too deep. (LuaJIT's recorder keeps J->framedepth in
+	// lj_record_call/lj_record_ret; this recorder sees instructions, not
+	// calls, and no thread word counts frames.)
+	u32 depth = 0u;
+	for (FrameCursor above = ThreadRecord::runningFrame(m_memory, m_activeThread->address);
+		above.base != trace.rootBase; above.toCaller()) {
+		if (above.base < trace.rootBase || ++depth > NATIVE_INLINE_DEPTH) { depth = NATIVE_INLINE_DEPTH + 1u; break; }
+	}
 	const u32 prototype = code.functionAddress;
 	const u32 word = code.index(pc);
 	const auto row = NativeSourceInstruction::decode(m_memory, *frame.executionImage, code, word);

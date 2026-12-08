@@ -38,7 +38,7 @@ inline constexpr u32 NATIVE_PENDING_FRAMES = 16;
 // A CPU grant owns this transient native frame. The register/cycle prefix is
 // shared with the standalone block ABI; only the CPU dispatcher uses the tail.
 struct NativeCpuRunState {
-	NativeCpuRunState(CPU& cpu, int targetDepth);
+	explicit NativeCpuRunState(CPU& cpu);
 	void enterFrame(CallFrame& frame, int budget);
 	struct Replay {
 		u32 pc;
@@ -50,10 +50,10 @@ struct NativeCpuRunState {
 	NativeBlockRunState state;
 	BMSX_TRACE_ONLY(NativeExitWitness witness; NativeReturnCheck returnCheck = NativeReturnCheck::None;)
 	CPU* cpu;
-	int targetDepth;
 	u32 cartridgeSlot = 0;
 	size_t nativeStackCapacity = 0;
-	i32 haltedCallDepth = -1;
+	// The HALT latch's frame base when it is on this thread; 0 otherwise.
+	u32 haltedBase = 0;
 	u32 closureDomain = 0;
 	// Activations entered in this grant whose frame links and thread words
 	// are not written yet, bottom first; the caller of the first one is the

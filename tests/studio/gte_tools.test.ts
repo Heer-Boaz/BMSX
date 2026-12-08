@@ -46,7 +46,7 @@ function fixture(t: TestContext, program = PROGRAM) {
 		createBlua32SourceImage(images.cartImage, images.cartSymbols, new Map([['entry',
 			{ displayPath: 'entry.lua', content: { kind: 'text', text: program } }]]), TEST_CARTRIDGE_CONTEXT_IDS[0]), null,
 	] };
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
 	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
 		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
@@ -98,7 +98,7 @@ test('GTE tools return detached actual raw words and source descriptors without 
 	await tools.execute('studio_gte_history', { target, action: 'start' });
 	runtime.machine.scheduler.setNowCycles(0x100000000 + 43);
 	cpu.beginCompletionCall(f.issue, [valueInteger(3)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const request = { target, generation: gteHistory.generation, sequence: gteHistory.firstSequence, count: 2 };
 	const beforeCpu = cpu.captureRuntimeState(), beforeCycles = runtime.machine.scheduler.currentNowCycles();
 	const page = await tools.execute('studio_read_gte_commands', request);
@@ -159,7 +159,7 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	writeAD(code, 1, Bc.RET, 0, 0);
 	cpu.memory.writeBytes(codeAddress, code);
 	cpu.beginCompletionCall(chunk, [valueInteger(IO_GX_GTE_COMMAND), valueInteger(0x00080001)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	assert.equal(gteHistory.count, 1);
 	const record = gteHistory.at(gteHistory.firstSequence);
 	assert.equal(cpu.captureClosureBinding(chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
@@ -182,7 +182,7 @@ for (const cancellation of ['request', 'prompt'] as const) test(`GTE navigation 
 	physical.start({ checkpointCapacity: 2, inputCapacity: 8, checkpointIntervalCycles: 1000000 });
 	physical.captureCheckpoint();
 	cpu.beginCompletionCall(f.issue, [valueInteger(1)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const record = gteHistory.at(gteHistory.firstSequence), cycles = record.cycles, sequence = record.sequence;
 	const request = { target, generation: gteHistory.generation, sequence };
 	assert.throws(() => tools.execute('studio_seek_gte_command', request), /retained physical recording/);

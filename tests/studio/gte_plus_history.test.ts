@@ -35,11 +35,11 @@ test('PLUS history retains accepted operands separately from later writable inpu
 	const { images } = createCartlibProgramHarness(PROGRAM);
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
 	const history = new RuntimeGteHistory(runtime, sources), lease = history.observe();
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const invoke = (name: string) => {
 		const start = runtime.machine.scheduler.nowCycles;
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!)), []);
-		assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+		assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 		runtime.machine.scheduler.advanceTo(start + BUDGET - cpu.instructionBudgetRemaining);
 	};
 	invoke('accept');

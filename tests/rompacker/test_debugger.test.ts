@@ -172,7 +172,7 @@ return { kind = 'unit',
 		assert.equal((await finished).status, 'finished'); assert.equal(execution.active, false);
 		assert.equal(f.result.state, 'passed', JSON.stringify(f.result.failures)); assert.equal(f.result.logs.at(0).text, 'cleanup');
 		assert.deepEqual(captureRuntimeMachineState(authoring.runtime), original);
-		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
+		assert.equal(authoringStops, 0); assert.equal(authoring.runtime.machine.cpu.run(1000), RunResult.ExecutionStopped);
 		assert.equal(authoringStops, 1, 'binding the test debugger never overwrites the authoring hook');
 	});
 

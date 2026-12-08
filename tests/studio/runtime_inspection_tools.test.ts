@@ -26,7 +26,7 @@ return probe
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	runtime.machine.cpu.reset(); runtime.machine.cpu.runUntilDepth(0, 100_000);
+	runtime.machine.cpu.reset(); runtime.machine.cpu.run(100_000);
 	const f = createRuntimeInspectionFixture(runtime, sources);
 	f.inspection.pause();
 	return f;

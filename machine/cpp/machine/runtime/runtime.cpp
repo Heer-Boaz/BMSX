@@ -34,9 +34,9 @@ auto Runtime::callClosure(u32 fn, BuiltinArgsView args) -> ConstValueSpan {
 	}
 	history.stop();
 	CPU& cpu = machine.cpu;
-	const int depth = cpu.getFrameDepth();
+	const u32 floor = cpu.activeThread()->base();
 	cpu.beginCompletionCall(fn, args);
-	cpuExecution.runSuspendedUntilDepth(*this, depth);
+	cpuExecution.runSuspendedUntilReturn(*this, floor);
 	return readCompletionValues();
 }
 

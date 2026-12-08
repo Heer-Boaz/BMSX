@@ -72,7 +72,7 @@ return true`;
 export function runGcPressureStage(cpu: CPU): void {
 	for (let call = 0; call < 12000; ++call) {
 		if (cpu.gc.finalMarkPending()) { cpu.gc.finishFinalMark(); continue; }
-		const result = cpu.runUntilDepth(0, call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
+		const result = cpu.run(call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
 		if (cpu.readExceptionReturnFrameDepth() !== -1) assert.fail(`guest fault ${cpu.readLuaFaultReasonWord()} at ${cpu.readEpcWord().toString(16)}: ${valueToString(cpu.readFrameRegister(cpu.readExceptionReturnFrameDepth(), 0), cpu.stringPool)}`);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		if (result !== RunResult.Yielded) {
@@ -134,7 +134,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	assert.deepEqual(observe(), parked, 'collector frontier, retained values and allocation target rewind together');
 	cpu.clearHaltUntilIrq();
 	for (let step = 0; global('pressure') === parked.pressure && step < 16; ++step)
-		assert.equal(cpu.runUntilDepth(0, 2048), RunResult.Yielded);
+		assert.equal(cpu.run(2048), RunResult.Yielded);
 	assert.notEqual(global('pressure'), parked.pressure, 'the uncaptured prefix writes a fresh pressure object');
 	history.restore(cpu.memory, midPages, midPages); cpu.restoreRuntimeState(state);
 	assert.deepEqual(observe(), parked, 'same-map seek restores the uncaptured allocation');
@@ -143,7 +143,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	assert.deepEqual(observe(), finished, 'the allocation suffix reproduces the observed heap and caller');
 	assert.equal(cpu.instructionBudgetRemaining, remaining);
 	cpu.clearHaltUntilIrq();
-	assert.equal(cpu.runUntilDepth(0, 2048), RunResult.Halted);
+	assert.equal(cpu.run(2048), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const result: Value[] = []; cpu.readCompletionValues(result);
 	assert.deepEqual(result.map(valueTag), [ValueTag.True]);

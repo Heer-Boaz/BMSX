@@ -313,7 +313,6 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		work = THREAD_HEAP_BYTES / sizeof(u32) + m_stringPool.takeMarkWork();
 	}
 	const auto layout = ThreadRecord::storageLayout(memory, address);
-	const u32 depth = ThreadRecord::count(memory, address, ThreadField::FrameDepth);
 	auto stage = static_cast<ThreadTraceStage>(cursor >> TRACE_CURSOR_BITS);
 	u32 next = cursor & TRACE_CURSOR_MASK;
 	bool complete = false;
@@ -336,7 +335,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 	}
 	if (stage == ThreadTraceStage::Values) {
 		u32 liveTop = ThreadRecord::openSlotTop(memory, address);
-		if (depth != 0u) {
+		if (ThreadRecord::read(memory, address, ThreadField::Base)) {
 			// The stack is scanned to the running frame's end, StackTop, as
 			// LuaJIT scans to th->top (lj_gc.c gc_traverse_thread) and PUC
 			// Lua to ci->top. MULTRES (call_state.h) is not a live extent,

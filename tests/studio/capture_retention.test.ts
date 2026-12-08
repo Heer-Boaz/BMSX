@@ -49,7 +49,7 @@ return 42`;
 	runGuestToHalt(cpu, 100000);
 	const depth = cpu.getFrameDepth();
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('evaluate'))), [valueInteger(1)]);
-	assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(8)]);
 	const fresh = compile(before.replace('value + 7', 'value * 2 + 9'), initial, optLevel);
 	const revision = prove(initial, fresh);
@@ -62,7 +62,7 @@ return 42`;
 	assert.equal(cpu.lastPc, lastPc, 'ROM replacement is not an instruction fetch');
 	assert.equal(cpu.getFrameDepth(), depth);
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('evaluate'))), [valueInteger(1)]);
-	assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(11)]);
 });
 
@@ -446,7 +446,7 @@ return read()`;
 	const checkpointIndex = initial.linked.symbols.metadata.functionIds.findIndex(id => id.endsWith('/local:checkpoint'));
 	const checkpointPc = initial.linked.layout.functions[checkpointIndex].codeAddress;
 	cpu.setExecutionHook((_domain, pc) => pc === checkpointPc, executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID), 0);
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
 	const fresh = compile(before.replace('return extra, state', 'return state'), initial, 0);
 	const revision = prove(initial, fresh);
 	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null] as const;
@@ -473,7 +473,7 @@ return update()`;
 	assert.ok(initial.linked.symbols.metadata.resumePointsByFunction[startupIndex].some(point => point.resumeId === 'startup.entry.return'));
 	cpu.setExecutionHook((_domain, pc) => pc === initial.linked.layout.functions[checkpointIndex].codeAddress,
 		executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID), 0);
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
 	const after = before.replace('local function checkpoint', "local second<const> = require('second')\nlocal function checkpoint")
 		.replace('return first.value', 'return second.value');
 	const fresh = compile(after, initial, optLevel, modules);
@@ -577,7 +577,7 @@ return 0`;
 	const change = asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('change')));
 	const depth = cpu.getFrameDepth();
 	cpu.beginCompletionCall(read);
-	assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(3)]);
 	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial);
 	const revision = prove(initial, fresh);
@@ -588,7 +588,7 @@ return 0`;
 	applyHotResumeObservations(cpu, relocation);
 	for (const fn of [change, read]) {
 		cpu.beginCompletionCall(fn);
-		assert.equal(cpu.runUntilDepth(depth, 100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Halted);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 	}
 });

@@ -129,7 +129,7 @@ void cumulativeCountersAndRealGc() {
 	resetLibretroNativeGateProfile(); logs.clear();
 	const auto gcBefore = cpu.diagnosticGcProfile().collections;
 	const auto start = now();
-	{ NativeGateProfileFrame frame(&cpu, logMessage); cpu.runUntilDepth(0, 2); cpu.collectHeap(); }
+	{ NativeGateProfileFrame frame(&cpu, logMessage); cpu.run(2); cpu.collectHeap(); }
 	const auto end = now(); interval(summary(0), start, end, 0, true);
 	const auto first = fields(summary(0).line);
 	require(first.at("dispatch_entries") == 1 && first.at("null_returns") == 1

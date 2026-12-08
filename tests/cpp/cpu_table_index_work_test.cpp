@@ -108,7 +108,7 @@ void grantsAndRestore() {
 				auto* frame = m->cpu.activeThread()->currentFrame;
 				auto r = frame->registers;
 				r.set(6, valueInteger(91)); r.set(7, valueNil()); r.set(8, valueInteger(57)); frame->setTop(2);
-				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "an ordinary read loop remains runnable");
+				require(m->cpu.run(grant) == RunResult::Yielded, "an ordinary read loop remains runnable");
 				const int consumed = grant - m->cpu.instructionBudgetRemaining;
 				int charged = 0, completed = 0;
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
@@ -132,9 +132,9 @@ void grantsAndRestore() {
 			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			const auto ram = m->memory.captureSaveState();
 			const auto before = m->cpu.captureRuntimeState();
-			m->cpu.runUntilDepth(0, total); const auto after = m->cpu.captureRuntimeState(); const auto afterRam = m->memory.captureSaveState(); const int debt = m->cpu.instructionBudgetRemaining;
+			m->cpu.run(total); const auto after = m->cpu.captureRuntimeState(); const auto afterRam = m->memory.captureSaveState(); const int debt = m->cpu.instructionBudgetRemaining;
 			m->memory.restoreSaveState(ram);
-			m->cpu.restoreRuntimeState(before); m->cpu.runUntilDepth(0, total);
+			m->cpu.restoreRuntimeState(before); m->cpu.run(total);
 			require(m->cpu.instructionBudgetRemaining == debt, "restore reproduces semantic work independently of native/cache hints");
 			sameSnapshot(m->cpu.captureRuntimeState(), after);
 			require(m->memory.captureSaveState().ram == afterRam.ram, "restore reproduces its own heap and stack");
@@ -367,7 +367,7 @@ void warmedOneHopUsesLiveMappings() {
 				auto* frame = m->cpu.activeThread()->currentFrame;
 				frame->registers.set(7, valueNil()); frame->registers.set(8, valueInteger(57));
 				frame->setTop(static_cast<bmsx::i32>(3u));
-				require(m->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the one-hop lookup remains runnable");
+				require(m->cpu.run(grant) == RunResult::Yielded, "the one-hop lookup remains runnable");
 				const int consumed = grant - m->cpu.instructionBudgetRemaining;
 				int charged = 0, completed = 0;
 				while (charged < consumed && completed < static_cast<int>(charges.size())) charged += charges[completed++];
@@ -602,7 +602,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 				&& resumed->registers.get(10) == valueInteger(1),
 				"resume fills only the suspended index result without truncating its live guest window");
 			cpu.clearHaltUntilIrq();
-			require(cpu.runUntilDepth(0, 1000) == RunResult::Halted && cpu.activeThread()->address == rootThread
+			require(cpu.run(1000) == RunResult::Halted && cpu.activeThread()->address == rootThread
 				&& cpu.readLuaFaultReasonWord() == 0 && valueTag(cpu.readFrameRegister(0, 3)) == ValueTag::True
 				&& cpu.readFrameRegister(0, 4) == valueInteger(1),
 				"the coroutine completes the ordinary read using the supplied result");
@@ -640,7 +640,7 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			registers.set(2, valueInteger(7));
 			frame.setTop(3);
 			const int iteration = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-			cpu.runUntilDepth(0, iteration);
+			cpu.run(iteration);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
 			const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 			const auto color = [&](u32 address) { return machine->memory.readRamRecordByte(address + GC_COLOR_OFFSET); };
@@ -659,7 +659,7 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			registers.set(2, valueTable(child));
 			require(gc.nativeGrantAllowed() == (wanted != GcPhase::Atomic),
 				"only final Atomic excludes native mutation grants");
-			cpu.runUntilDepth(0, iteration);
+			cpu.run(iteration);
 			require(cpu.instructionBudgetRemaining == 0
 				&& TableRecord(gc, owner).getStringKey(key) == valueTable(child)
 				&& (gc.isAlive(child) || color(owner) == 2u), "the native or stopped scalar field barrier retains the new edge at the store tariff");
@@ -683,7 +683,7 @@ void stringReceiver() {
 			auto r = cpu.activeThread()->currentFrame->registers;
 			r.set(20, cpu.createBuiltinFunction(BuiltinFunctionId::SetStringIndex)); r.set(21, valueTable(installed.address()));
 			r.set(0, valueString(cpu.stringPool().intern("receiver"))); r.set(8, valueInteger(57));
-			require(cpu.runUntilDepth(0, 7) == RunResult::Yielded, "the real builtin installs the String index Table");
+			require(cpu.run(7) == RunResult::Yielded, "the real builtin installs the String index Table");
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		require(generated.cpu.instructionBudgetRemaining == 3 - 2 - 16

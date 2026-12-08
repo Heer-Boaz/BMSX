@@ -41,7 +41,7 @@ inline void waitForFixtureWorkerRequests(CPU& cpu) {
 	const auto submitted = cpu.readNativeCompilationProfile().prepareRequests;
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	while (cpu.readNativeCompilationProfile().backgroundCompleted < submitted) {
-		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
+		if (cpu.run(cpu.instructionBudgetRemaining) != RunResult::Yielded)
 			throw std::runtime_error("native publication requires a runnable exhausted CPU");
 		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("submitted native compilation was not published");
 		std::this_thread::yield();
@@ -52,7 +52,7 @@ template<class Ready> void waitForNativePublication(CPU& cpu, Ready ready) {
 	if (cpu.instructionBudgetRemaining > 0) throw std::runtime_error("native publication requires an exhausted warm grant");
 	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
 	while (!ready()) {
-		if (cpu.runUntilDepth(0, cpu.instructionBudgetRemaining) != RunResult::Yielded)
+		if (cpu.run(cpu.instructionBudgetRemaining) != RunResult::Yielded)
 			throw std::runtime_error("native publication requires a runnable exhausted CPU");
 		if (std::chrono::steady_clock::now() >= deadline) throw std::runtime_error("requested native entry was not published");
 		std::this_thread::yield();
@@ -184,26 +184,31 @@ private:
 	bool thread(u32 address) {
 		auto& a = left.memory(); auto& b = right.memory();
 		for (const auto field : {ThreadField::Status, ThreadField::CallBase,
-			ThreadField::ReturnCount, ThreadField::FrameDepth, ThreadField::ProtectedDepth, ThreadField::Pc})
+			ThreadField::ReturnCount, ThreadField::ProtectedDepth, ThreadField::Pc})
 			if (ThreadRecord::read(a, address, field) != ThreadRecord::read(b, address, field)) return false;
 		if (!reference(ValueTag::Thread, ThreadRecord::read(a, address, ThreadField::Resumer), ThreadRecord::read(b, address, ThreadField::Resumer))
 			|| !reference(ValueTag::Closure, ThreadRecord::read(a, address, ThreadField::Entry), ThreadRecord::read(b, address, ThreadField::Entry))
 			|| !value(ThreadRecord::error(a, address), ThreadRecord::error(b, address))) return false;
 		const auto x = ThreadRecord::storageLayout(a, address), y = ThreadRecord::storageLayout(b, address);
-		const u32 depth = ThreadRecord::count(a, address, ThreadField::FrameDepth);
+		const bool framed = ThreadRecord::read(a, address, ThreadField::Base) != 0u;
+		if (framed != (ThreadRecord::read(b, address, ThreadField::Base) != 0u)) return false;
 		// Both threads are walked from their running frames down. Window bases
 		// only locate each owner's storage; the running frame's position is the
 		// thread's Pc, a suspended frame resumes at the link of the activation
 		// above it.
-		FrameCursor fa = depth ? ThreadRecord::runningFrame(a, address) : FrameCursor{}, fb = depth ? ThreadRecord::runningFrame(b, address) : FrameCursor{};
-		for (u32 left = depth; left != 0u; --left) {
+		FrameCursor fa = framed ? ThreadRecord::runningFrame(a, address) : FrameCursor{}, fb = framed ? ThreadRecord::runningFrame(b, address) : FrameCursor{};
+		// Both walks end at the thread's first frame, one step before base 0.
+		while (fa.base != 0u || fb.base != 0u) {
+			if (!fa.base || !fb.base) return false;
+			FrameCursor callerA = fa, callerB = fb;
+			callerA.toCaller(); callerB.toCaller();
 			// How the activation was entered is its link's kind. A frame entered
 			// by a CALL has no stored receiver: it is the caller's CALL word,
 			// which the Pc comparison covers (CPU::callReceiver). A detached
 			// frame keeps its receiver, or a protected target its record index,
 			// in the slots below its link.
 			const Value* al = fa.linkSlot(); const Value* bl = fb.linkSlot();
-			if (left != 1u && fa.callerResumeIndex() != fb.callerResumeIndex()) return false;
+			if ((callerA.base != 0u) != (callerB.base != 0u) || (callerA.base != 0u && fa.callerResumeIndex() != fb.callerResumeIndex())) return false;
 			const u32 flags = frameLinkFlags(*al);
 			if (flags != frameLinkFlags(*bl) || ((valueHeader(*al) ^ valueHeader(*bl)) & FRAME_TYPE_MASK) != 0u) return false;
 			if ((valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_PROTECTED
@@ -227,7 +232,7 @@ private:
 			const u32 distance = fa.varargDistance();
 			if (distance != fb.varargDistance()) return false;
 			if (distance != 0u && !slots(x.slots(a).subspan(fa.base - distance, distance - 1u), y.slots(b).subspan(fb.base - distance, distance - 1u), distance - 1u)) return false;
-			if (left != 1u) { fa.toCaller(); fb.toCaller(); }
+			fa = callerA; fb = callerB;
 		}
 		const u32 protectedDepth = ThreadRecord::count(a, address, ThreadField::ProtectedDepth);
 		for (u32 i = 0; i < protectedDepth; ++i) {
@@ -274,7 +279,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
 		a.systemGlobals.count, a.globals.count, a.hardHalted,
 		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress,
-		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqFrameDepth, a.haltedUntilIrqThreadAddress,
+		a.lastExecutionDomainId, a.lastPc, a.haltedUntilIrqBase, a.haltedUntilIrqThreadAddress,
 		a.interruptEventPending, a.memoryWriteBlocked, a.statusWord, a.causeWord, a.epcWord,
 		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
 		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
@@ -282,7 +287,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
 		b.systemGlobals.count, b.globals.count, b.hardHalted,
 		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress,
-		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqFrameDepth, b.haltedUntilIrqThreadAddress,
+		b.lastExecutionDomainId, b.lastPc, b.haltedUntilIrqBase, b.haltedUntilIrqThreadAddress,
 		b.interruptEventPending, b.memoryWriteBlocked, b.statusWord, b.causeWord, b.epcWord,
 		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
 		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
@@ -336,9 +341,9 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 // For fixtures with an explicitly chosen common endpoint. Each CPU receives
 // exactly the stated offer. Tests own their expected charges and observations;
 // this helper neither advances either CPU again nor changes published state.
-inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant, int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
-	const auto result = generated.runUntilDepth(depth, grant, 0u, kind);
-	const auto referenceResult = reference.runUntilDepth(depth, grant, 0u, kind);
+inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant, CpuRunKind kind = CpuRunKind::Direct) {
+	const auto result = generated.run(grant, kind);
+	const auto referenceResult = reference.run(grant, kind);
 	if (referenceResult != result)
 		throw std::runtime_error("the fixed fixture offer reaches different outcomes");
 	return result;
@@ -353,14 +358,14 @@ struct FixtureExecution {
 // actual credit/debt between offers, just as its caller must; never derive an
 // offer or a stopping point from another CPU's reported work.
 inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding,
-	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
+	CpuRunKind kind = CpuRunKind::Direct) {
 	int supplied = 0, remaining = 0;
 	RunResult result = RunResult::Yielded;
 	for (const int offer : funding) {
 		supplied += offer;
 		remaining += offer;
 		if (remaining <= 0) continue;
-		result = cpu.runUntilDepth(depth, remaining, 0u, kind);
+		result = cpu.run(remaining, kind);
 		remaining = cpu.instructionBudgetRemaining;
 		if (result != RunResult::Yielded) break;
 	}
@@ -368,8 +373,8 @@ inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> fundin
 }
 
 inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
-	int depth = 0, CpuRunKind kind = CpuRunKind::Direct) {
-	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()}, depth, kind);
+	CpuRunKind kind = CpuRunKind::Direct) {
+	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()}, kind);
 }
 
 } // namespace bmsx::test

@@ -201,12 +201,12 @@ test('EQ ignores unused Nil/boolean payloads without changing either Lua value',
 	const image = comparisonImage(OpCode.EQ, false);
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
-		cpu.runUntilDepth(0, 800);
+		cpu.run(800);
 		for (const kind of [ValueTag.Nil, ValueTag.False, ValueTag.True]) {
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setEncoded(0, kind, 1); frame.registers.setEncoded(1, kind, 2);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.EQ]);
+			cpu.run(BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.EQ]);
 			assert.equal(frame.pc, image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES);
 			assert.equal(frame.registers.getTag(0), kind); assert.equal(frame.registers.getTag(1), kind);
 		}
@@ -319,7 +319,7 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 						}
 						cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION,
 							DYNAMIC_RAM_BASE + entryWord * INSTRUCTION_BYTES);
-						assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[op]), RunResult.Yielded);
+						assert.equal(cpu.run(BASE_CYCLES[op]), RunResult.Yielded);
 					}
 					const [js, scalar] = machines.map(machine => machine.cpu);
 					assert.equal(js.readFramePc(0), DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES);

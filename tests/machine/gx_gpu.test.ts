@@ -1838,7 +1838,7 @@ test('blocked CPU GP0 store resumes after completion across device restore', () 
 	for (const word of [0x020000ff, 0, 0x00010001]) original.gpu.writeGp0(word);
 	for (let i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000);
 	assert.equal(original.memory.mappedWriteReady(IO_GX_GPU_GP0), false);
-	assert.equal(original.scheduler.runCpuSlice(0, 20), RunResult.Halted);
+	assert.equal(original.scheduler.runCpuSlice(20), RunResult.Halted);
 	assert.equal(original.cpu.isMemoryWriteBlocked(), true);
 	assert.equal(original.cpu.stalledMemoryWriteAddress(), IO_GX_GPU_GP0);
 	original.scheduler.advanceTo(20 - original.cpu.instructionBudgetRemaining);
@@ -1864,7 +1864,7 @@ test('blocked CPU GP0 store resumes after completion across device restore', () 
 		target.scheduler.advanceTo(29);
 		assert.equal(target.cpu.isMemoryWriteBlocked(), false);
 		assert.equal(target.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0, 'blocked store has not yet retired');
-		for (let attempt = 0; attempt < 4 && target.cpu.getFrameDepth() > 0; ++attempt) target.scheduler.runCpuSlice(0, 20);
+		for (let attempt = 0; attempt < 4 && target.cpu.getFrameDepth() > 0; ++attempt) target.scheduler.runCpuSlice(20);
 		assert.equal(target.cpu.getFrameDepth(), 0, 'the blocked store and return retire');
 		assert.equal(target.cpu.readLuaFaultReasonWord(), 0, 'the retried store and return complete without a Lua fault');
 		assert.equal(target.cpu.isMemoryWriteBlocked(), false);

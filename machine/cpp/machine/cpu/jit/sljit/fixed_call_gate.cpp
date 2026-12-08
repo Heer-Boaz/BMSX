@@ -13,7 +13,6 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	constexpr auto slots = NativeBlockAbi::slots;
 	constexpr auto frame = offsetof(NativeBlockRunState, frame);
 	constexpr auto stack = offsetof(NativeBlockRunState, stackBase);
-	constexpr auto depth = offsetof(NativeBlockRunState, frameDepth);
 	constexpr auto top = offsetof(NativeBlockRunState, registerTop);
 	constexpr auto closure = offsetof(NativeBlockRunState, closure);
 	constexpr auto window = offsetof(CallFrame, registers);
@@ -28,8 +27,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	constexpr auto callTarget = NativeBlockAbi::helperResultOffset;
 	constexpr auto callStack = callTarget + sizeof(void*);
 	constexpr auto callClosure = callStack + sizeof(u32);
-	constexpr auto callDepth = callClosure + sizeof(u32);
-	static_assert(callDepth + sizeof(u32) <= NativeBlockAbi::stackBytes);
+	static_assert(callClosure + sizeof(u32) <= NativeBlockAbi::stackBytes);
 
 	auto* label = sljit_emit_label(c);
 	NativeBlockAbi::loadState(c, state);
@@ -72,19 +70,18 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R2), 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(SLJIT_SP), callTarget, SLJIT_R2, 0);
-	sljit_emit_op2(c, SLJIT_ADD32, SLJIT_R3, 0, SLJIT_MEM1(state), depth, SLJIT_IMM, 1);
 	// The callee's view is the next pending one; a full set takes the
 	// semantic CALL, which publishes them.
 	sljit_emit_op1(c, SLJIT_MOV_P, saved, 0, SLJIT_MEM1(state), nextPending);
 	sljit_emit_op2(c, SLJIT_SUB, SLJIT_R2, 0, saved, 0, state, 0);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM,
 		offsetof(NativeCpuRunState, pendingFrames) + NATIVE_PENDING_FRAMES * sizeof(CallFrame)), semanticCall);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticCall);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callDepth, SLJIT_R3, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_IMM, 1);
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R3, 0, SLJIT_MEM1(state), stack);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R1, 0);
+	// The HALT latch names its frame by base (0: none).
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R3, 0,
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedBase)), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callStack, SLJIT_R3, 0);
 	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), capacity);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R3, 0, SLJIT_R3, 0, SLJIT_R2, 0);
@@ -135,7 +132,6 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callClosure);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), closure, SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeClosure), SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), depth, SLJIT_MEM1(SLJIT_SP), callDepth);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(state), nextPending, saved, 0, SLJIT_IMM, sizeof(CallFrame));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, saved, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), callTarget);

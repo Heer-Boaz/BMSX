@@ -15,7 +15,7 @@ const consoleSource='return {write=function() end,end_line=function() end}';modu
 const budget=1000000;
 function run(source:string,optLevel:0|3,backend:CpuExecutionBackend){
  const image=linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source,'pack32.lua').chunk,modules,{entrySource:source,optLevel,programDomain:'system'}));
- const {cpu}=createTestSystemCpu(image,backend);cpu.installBootPrimitives();assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
+ const {cpu}=createTestSystemCpu(image,backend);cpu.installBootPrimitives();assert.equal(cpu.run(budget),RunResult.Halted);
  const results = materializeCpuCompletionValues(cpu);assert.equal(cpu.readLuaFaultReasonWord(),0);
  return {image,cpu,results};
 }

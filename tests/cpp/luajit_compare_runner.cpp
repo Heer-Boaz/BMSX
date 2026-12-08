@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		const auto* image = cpu.rootThread()->currentFrame->executionImage;
 #endif
-		requireCompletion(cpu, cpu.runUntilDepth(0, grant));
+		requireCompletion(cpu, cpu.run(grant));
 		const auto setupCycles = static_cast<i64>(grant) - cpu.instructionBudgetRemaining;
 		const auto returned = cpu.readCompletionValues();
 		require(returned.size() == 1 && valueIsClosure(returned.get(0)), "Lua source chunk must return one benchmark function");
@@ -306,7 +306,7 @@ int main(int argc, char** argv) {
 		Value expected = valueNil();
 		for (size_t warmup = 0; warmup < warmupCycles.size(); ++warmup) {
 			cpu.beginCompletionCall(closure);
-			requireCompletion(cpu, cpu.runUntilDepth(0, grant));
+			requireCompletion(cpu, cpu.run(grant));
 			warmupCycles[warmup] = static_cast<i64>(grant) - cpu.instructionBudgetRemaining;
 			const auto value = checksum(cpu);
 			if (warmup == 0) expected = value;
@@ -326,7 +326,7 @@ int main(int argc, char** argv) {
 		bmsx_model_begin(0, 0);
 #endif
 		cpu.beginCompletionCall(closure);
-		const auto result = cpu.runUntilDepth(0, grant);
+		const auto result = cpu.run(grant);
 #ifdef BMSX_COMPARE_ARM_TIMING_MODEL
 		bmsx_model_end(0, 0);
 #endif

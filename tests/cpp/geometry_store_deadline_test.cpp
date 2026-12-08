@@ -59,7 +59,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);
 	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));
-	for (int i = 0; i < 30; ++i) cpu.runUntilDepth(0, 128);
+	for (int i = 0; i < 30; ++i) cpu.run(128);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (native) test::waitForFixtureWorkerRequests(cpu);
 #endif

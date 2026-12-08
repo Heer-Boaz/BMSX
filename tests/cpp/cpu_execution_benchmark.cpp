@@ -53,7 +53,7 @@ int main(int argc, char** argv) {
 			result = bmsx::RunResult::Yielded; cycles = slices = 0; maxDeadlineOverrun = 0;
 			const auto start = std::chrono::steady_clock::now();
 			while (result == bmsx::RunResult::Yielded) {
-				result = cpu.runUntilDepth(0, grant);
+				result = cpu.run(grant);
 				cycles += grant - cpu.instructionBudgetRemaining;
 				++slices;
 				maxDeadlineOverrun = std::max(maxDeadlineOverrun, -cpu.instructionBudgetRemaining);

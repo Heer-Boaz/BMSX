@@ -28,7 +28,7 @@ for (const operation of [Bc.NEWT, Bc.GETI]) test(`same-frame helpers continue th
 	const loopCycles = BC_CYCLES[operation]
 		+ BC_CYCLES[Bc.KSMI] + BC_CYCLES[Bc.JMP];
 	for (const { cpu } of machines) {
-		assert.equal(cpu.runUntilDepth(0, 80 * loopCycles), RunResult.Yielded);
+		assert.equal(cpu.run(80 * loopCycles), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFramePc(0), sourcePc);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(7));
@@ -48,7 +48,7 @@ for (const operation of [Bc.NEWT, Bc.GETI]) test(`same-frame helpers continue th
 	for (const { memory } of machines) memory.writeBytes(targetPc, code.subarray(INSTRUCTION_BYTES, 2 * INSTRUCTION_BYTES));
 	assert.equal(compiledEntryInImage(owner, targetPc), null, 'the edited word has no stale compiled entry');
 	for (const { cpu } of machines) {
-		assert.equal(cpu.runUntilDepth(0, 80 * loopCycles), RunResult.Yielded);
+		assert.equal(cpu.run(80 * loopCycles), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFramePc(0), sourcePc);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(13));

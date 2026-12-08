@@ -16,14 +16,14 @@ const runtime = new Runtime({
 }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;
 runtime.boot();
-assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+assert.equal(cpu.run(grant), RunResult.Halted);
 cpu.readCompletionValues(results);
 const closure = valuePayload(results[0]);
 cpu.setGlobalByKey(cpu.stringPool.intern('__bmsx_compare_benchmark'), results[0]);
 
 function call(): number {
 	cpu.beginCompletionCall(closure);
-	assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+	assert.equal(cpu.run(grant), RunResult.Halted);
 	cpu.readCompletionValues(results);
 	assert.equal(results.length, 1);
 	assert.equal(results[0], expected);

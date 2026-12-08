@@ -87,14 +87,14 @@ void snapshotsRequireACompletedCpuGrant() {
 		.domainMask = bmsx::SYSTEM_EXECUTION_DOMAIN_MASK,
 		.preMaskableInterruptDomainMask = 0u,
 	});
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped,
+	require(cpu.run(1000) == bmsx::RunResult::ExecutionStopped,
 		"execution hook publishes a stopped grant");
 	require(observer.captureRejected && observer.restoreRejected && cpu.readFramePc(0) == pc,
 		"capture and restore reject an active grant before changing its state");
 	cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(anchor);
 	cpu.setExecutionHook({});
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted,
+	require(cpu.run(1000) == bmsx::RunResult::Halted,
 		"published snapshots remain usable after the observer returns");
 }
 
@@ -105,7 +105,7 @@ void replayAllocationIdentities() {
 	const auto anchorRam = cpu.memory().captureSaveState();
 
 	const auto anchorBytes = bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(machine.runtime));
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "program completes");
+	require(cpu.run(1000) == bmsx::RunResult::Halted, "program completes");
 	const auto values = cpu.readCompletionValues();
 	const std::array expectedIds{
 		bmsx::valuePayload(values.get(0)),
@@ -118,8 +118,8 @@ void replayAllocationIdentities() {
 		cpu.memory().restoreSaveState(anchorRam);
 		cpu.restoreRuntimeState(anchor);
 		require(bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(machine.runtime)) == anchorBytes, "full CPU state is restored independently of the previous grant");
-		require(cpu.runUntilDepth(0, 1) == bmsx::RunResult::Yielded, "the next call consumes only its newly supplied grant");
-		require(cpu.runUntilDepth(0, budget) == bmsx::RunResult::Halted, "replay completes with a fresh grant");
+		require(cpu.run(1) == bmsx::RunResult::Yielded, "the next call consumes only its newly supplied grant");
+		require(cpu.run(budget) == bmsx::RunResult::Halted, "replay completes with a fresh grant");
 		const auto replay = cpu.readCompletionValues();
 		require(bmsx::valuePayload(replay.get(0)) == expectedIds[0], "table identity must replay");
 		require(bmsx::valuePayload(replay.get(1)) == expectedIds[1], "cold canonical closure identity must replay");
@@ -150,7 +150,7 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 			.domainMask = bmsx::SYSTEM_EXECUTION_DOMAIN_MASK,
 			.preMaskableInterruptDomainMask = 0u,
 		});
-		require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped, "stop after zero-result CALL");
+		require(cpu.run(1000) == bmsx::RunResult::ExecutionStopped, "stop after zero-result CALL");
 		// CALL C=0 is a MULTRES producer: zero results leave Top at the call slot.
 		require(cpu.activeThread()->currentFrame->top() == 4, "open result MULTRES stays exact");
 		if (op == bmsx::OpCode::NEWT) {
@@ -169,7 +169,7 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 		const auto restored = cpu.readFrameRegister(0, 0);
 		require(op == bmsx::OpCode::KSMI ? bmsx::valueIsInteger(restored) : bmsx::valueIsTable(restored),
 			"snapshot preserves the caller local below its call area");
-		require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "restored frame returns");
+		require(cpu.run(1000) == bmsx::RunResult::Halted, "restored frame returns");
 		const auto values = cpu.readCompletionValues();
 		require(values.size() == 1u, "explicit RET returns its reserved register");
 		if (op == bmsx::OpCode::KSMI) require(values.get(0) == bmsx::valueInteger(1), "numeric register survives restore");
@@ -187,7 +187,7 @@ void inspectOpenAndClosedClosure() {
 		.domainMask = bmsx::SYSTEM_EXECUTION_DOMAIN_MASK,
 		.preMaskableInterruptDomainMask = 0u,
 	});
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::ExecutionStopped, "stop after capture, before the defining frame returns");
+	require(cpu.run(1000) == bmsx::RunResult::ExecutionStopped, "stop after capture, before the defining frame returns");
 	const auto open = cpu.captureRuntimeState();
 	const auto openRam = cpu.memory().captureSaveState();
 	auto closure = bmsx::asClosure(cpu.readFrameRegister(0, 1));
@@ -195,11 +195,11 @@ void inspectOpenAndClosedClosure() {
 	const auto table = cpu.readFrameRegister(0, 0);
 	require(cpu.readClosureUpvalue(closure, 0) == table, "read the live defining register without calling the closure");
 	cpu.setExecutionHook({});
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted, "defining frame returns normally");
+	require(cpu.run(1000) == bmsx::RunResult::Halted, "defining frame returns normally");
 	closure = bmsx::asClosure(cpu.readCompletionValues().get(1));
 	const std::array args{bmsx::valueInteger(99)};
 	cpu.beginCompletionCall(closure, {args.data(), args.size()});
-	require(cpu.runUntilDepth(0, 1000) == bmsx::RunResult::Halted && cpu.readClosureUpvalue(closure, 0) == table,
+	require(cpu.run(1000) == bmsx::RunResult::Halted && cpu.readClosureUpvalue(closure, 0) == table,
 		"reusing the defining slot does not change the returned closure");
 	cpu.memory().restoreSaveState(openRam);
 	cpu.restoreRuntimeState(open);
@@ -263,7 +263,7 @@ void restoreUnrootedCanonicalClosure() {
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto cold = cpu.captureRuntimeState();
 	const auto coldRam = cpu.memory().captureSaveState();
-	cpu.runUntilDepth(0, bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]
+	cpu.run(bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]
 		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL)]);
 	const auto warm = cpu.captureRuntimeState();
 	const auto warmRam = cpu.memory().captureSaveState();
@@ -276,14 +276,14 @@ void restoreUnrootedCanonicalClosure() {
 			probe.record = record;
 	});
 	require(probe.record != 0u, "unrooted canonical closure is still physically allocated");
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const auto expectedId = bmsx::valuePayload(cpu.readCompletionValues().get(0));
 	cpu.memory().restoreSaveState(coldRam);
 	cpu.restoreRuntimeState(cold);
 	cpu.memory().restoreSaveState(warmRam);
 	cpu.restoreRuntimeState(warm);
 	require(cpu.gcHeap().closureRecordAddress(probe.record) == probe.record, "restore retains the physical canonical record without a host object list");
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	require(bmsx::valuePayload(cpu.readCompletionValues().get(0)) == expectedId, "warm cache restore must preserve the next guest allocation identity");
 
 	cpu.memory().restoreSaveState(warmRam);
@@ -295,7 +295,7 @@ void restoreUnrootedCanonicalClosure() {
 	const auto sweepRam = cpu.memory().captureSaveState();
 	const auto build = [&] {
 		cpu.writeFrameExecution(0, bmsx::SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
-		cpu.runUntilDepth(0, bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]);
+		cpu.run(bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]);
 		return bmsx::valuePayload(cpu.readFrameRegister(0, 0));
 	};
 	const auto replacement = build();
@@ -315,7 +315,7 @@ void capturePreservesGlobalRegisters() {
 	image.closureRelocations.clear();
 	SnapshotMachine machine(image);
 	auto& cpu = machine.runtime.machine.cpu;
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const auto key = cpu.stringPool().intern("answer");
 	require(cpu.getGlobalByKey(key) == bmsx::valueInteger(1), "SETGL writes the named owner");
 	const auto ram = cpu.memory().captureSaveState();
@@ -335,7 +335,7 @@ void restoreHardHalt() {
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto start = cpu.captureRuntimeState();
 	const auto startRam = cpu.memory().captureSaveState();
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const auto halted = cpu.captureRuntimeState();
 	const auto haltedRam = cpu.memory().captureSaveState();
 	const auto haltedPc = cpu.readFramePc(0);
@@ -345,7 +345,7 @@ void restoreHardHalt() {
 	require(!cpu.captureRuntimeState().hardHalted, "restoring before halt clears the latch");
 	cpu.memory().restoreSaveState(haltedRam);
 	cpu.restoreRuntimeState(halted);
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const auto after = cpu.captureRuntimeState();
 	require(after.hardHalted && cpu.readFramePc(0) == haltedPc, "restored hard halt does not execute further instructions");
 }

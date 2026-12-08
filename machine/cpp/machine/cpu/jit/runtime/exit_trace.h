@@ -5,8 +5,8 @@
 namespace bmsx {
 enum class NativeStopReason : u8 {
 	Semantic, NoPage, NoEntry, Credit, Collector, GuardReplay, HotSide, Device,
-	Parked, Signal, Depth, Halted, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
-	EntryWindow, EntryResultWindow, ThreadStack, PendingFrames, HaltDepth, EntryCaptures, EntryTag, EntryAlignment,
+	Parked, Signal, Boundary, Halted, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
+	EntryWindow, EntryResultWindow, ThreadStack, PendingFrames, HaltedFrame, EntryCaptures, EntryTag, EntryAlignment,
 };
 }
 
@@ -20,7 +20,7 @@ enum class NativeTraceTier : u8 { Frontier, Scalar, Native };
 enum NativeScalarContext : u8 { ScalarRecording = 1, ScalarAtomic = 2, ScalarHook = 4, ScalarRestart = 8 };
 enum class NativeExitRoute : u8 { Gate, Transfer, Builtin };
 enum class NativeSideStatus : u8 { None, Cold, RecordingRequested, TriesSpent, FamilyFull, RecorderBusy, WorkerPending, Linked, NoCredit };
-enum class NativeReturnCheck : u8 { None, Credit, Bank, NoCaller, Image, Protected, Completion, Depth, Window };
+enum class NativeReturnCheck : u8 { None, Credit, Bank, NoCaller, Image, Protected, Completion, Halted, Window };
 struct NativeExitWitness {
 	NativeBlockExit kind = NativeBlockExit::Continue;
 	NativeExitRoute route = NativeExitRoute::Gate;

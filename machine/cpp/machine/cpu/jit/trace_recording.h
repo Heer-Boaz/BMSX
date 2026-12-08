@@ -52,7 +52,8 @@ struct NativeTraceRecording {
 		selectDispatch();
 	}
 	Blua32ExecutionImage* image;
-	u32 rootPc, prototype, thread, depth, slot;
+	// rootBase: the root activation's base, which names it on the thread's stack.
+	u32 rootPc, prototype, thread, rootBase, slot;
 	void cancel() { setPhase(Idle); constants.reset(); origin = {}; }
 	std::unique_ptr<NativeTraceConstants> constants;
 	NativeSideOrigin origin;

@@ -41,7 +41,7 @@ test('reset, EXEC and restore use the heap capacity of the active image', () => 
 	assert.equal(cpu.luaHeap.capacity(), limit - pageRound(systemEnd));
 	const savedMemory = memory.captureSaveState();
 	const savedCpu = cpu.captureRuntimeState();
-	assert.equal(cpu.runUntilDepth(0, 1_000_000), RunResult.Halted, 'the cartridge clears its BSS and returns');
+	assert.equal(cpu.run(1_000_000), RunResult.Halted, 'the cartridge clears its BSS and returns');
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 	assert.equal(cpu.heapAllocator.floorAddress(), pageRound(cartEnd));
 	assert.equal(cpu.luaHeap.capacity(), limit - pageRound(cartEnd));
@@ -58,7 +58,7 @@ test('EXEC refuses a cartridge whose statics overlap a live heap page before wri
 	assert.ok(live >= pageRound(systemEnd), 'the new static region overlaps a live allocation');
 	const marker = cartEnd - 4 - RAM_BASE;
 	memory.ramView.setUint32(marker & ~3, 0x5eed5eed, true);
-	cpu.runUntilDepth(0, 10000);
+	cpu.run(10000);
 	assert.equal(cpu.captureRuntimeState().hardHalted, true);
 	assert.equal(heap.floorAddress(), pageRound(systemEnd));
 	assert.equal(memory.ramView.getUint32(marker & ~3, true), 0x5eed5eed, 'cartridge BSS stays untouched');
@@ -75,14 +75,14 @@ test('warm RAM code is retired when the floor shrinks and can run again after re
 	writeRamFunction(memory, prototypeAddress, pc, code, { maxStack: 2 });
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
 	const loop = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
-	cpu.runUntilDepth(0, 100 * loop);
+	cpu.run(100 * loop);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1));
 	const page = cpu.rootThread.currentFrame!.code!;
 	assert.ok(page.compiledBlocks?.entries[0], 'a warm executable page is translated');
 	const ram = memory.captureSaveState(), saved = cpu.captureRuntimeState();
 	assert.equal(cpu.heapAllocator.setFloor(pc), true);
 	assert.ok(!page.compiledBlocks?.entries[0], 'the floor change retires coded entries');
-	cpu.runUntilDepth(0, 1);
+	cpu.run(1);
 	assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR);
 	assert.equal(cpu.readEpcWord(), pc);
 
@@ -90,6 +90,6 @@ test('warm RAM code is retired when the floor shrinks and can run again after re
 	cpu.restoreRuntimeState(saved);
 	writeAD(code, 0, Bc.KSMI, 0, 0);
 	memory.writeBytes(pc, code);
-	cpu.runUntilDepth(0, loop);
+	cpu.run(loop);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(0));
 });

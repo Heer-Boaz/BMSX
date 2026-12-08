@@ -55,10 +55,10 @@ export class OffscreenExecution {
 			if (!runtime.admitExternalCpuMutation()) {
 				throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 			}
-			const cpu = runtime.machine.cpu, thread = cpu.activeThread.address, depth = cpu.readThreadFrameDepth(thread);
+			const cpu = runtime.machine.cpu, thread = cpu.activeThread.address, floor = cpu.activeThread.base;
 			cpu.beginCompletionCall(closure, args);
 			await this.pump(() => !cpu.completionCallPending(), () => {
-				runtime.cpuExecution.runSuspendedUntilDepth(depth, runtime.timing.cpuCyclesPerMillisecond * 8, thread);
+				runtime.cpuExecution.runSuspendedUntilReturn(floor, runtime.timing.cpuCyclesPerMillisecond * 8, thread);
 			}, 5000);
 			cpu.readCompletionValues(values);
 		});

@@ -25,7 +25,7 @@ function compile(source: string, optLevel: 0 | 3) {
 function run(source: string, opt: 0 | 3, backend: CpuExecutionBackend) {
 	const image = compile(source, opt), { cpu } = createTestSystemCpu(image, backend);
 	cpu.installBootPrimitives();
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	return { image, cpu, results };
@@ -92,12 +92,12 @@ return math.random(), math.random(1, 17), math.random(), math.random(1, 17)`, 3)
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
-		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Halted);
 		assert.ok(cpu.isHaltedUntilIrq());
 		const checkpoint = captureCpuCheckpoint(cpu);
 		const draw = () => {
 			cpu.clearHaltUntilIrq();
-			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+			assert.equal(cpu.run(100000), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			const values = materializeCpuCompletionValues(cpu);
 			assert.equal(values.length, 4);

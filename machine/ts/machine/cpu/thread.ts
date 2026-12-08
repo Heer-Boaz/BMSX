@@ -14,7 +14,8 @@ import * as Upvalue from './upvalue';
 export class Thread {
 	/** Null without a frame, else the running view. */
 	public currentFrame: CallFrame | null = null;
-	public get frameDepth(): number { return this.read(ThreadField.FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
+	/** How many frames the thread has: a walk of the links, for debugger readers and tests. */
+	public get frameDepth(): number { return this.counter.count(this.address); }
 	public readonly stackRegisters = new ValueSlots(0);
 	public get stackTop(): number { return this.read(ThreadField.StackTop); }
 	public get multres(): number { return this.read(ThreadField.Multres) | 0; }
@@ -31,9 +32,11 @@ export class Thread {
 	private boundProtectedOffset = 0;
 	private recordWordOffset = 0;
 	private readonly cursor: FrameCursor;
+	private readonly counter: FrameCursor;
 	public address = 0;
 	public constructor(private readonly heap: GcHeap) {
 		this.cursor = new FrameCursor(heap.memory);
+		this.counter = new FrameCursor(heap.memory);
 		this.running = new CallFrame(this, heap);
 		this.handover = new CallFrame(this, heap);
 	}
@@ -147,6 +150,12 @@ export class Thread {
 
 	/** The frame a return hands over to: the caller's window, read from the leaving frame's link
 	 * (CPU.publishCaller). Its code is bound when needed. */
+	/** No caller takes over: the frame about to leave is the thread's first, or every frame is
+	 * discarded. Also drops a view a faulting return left bound (C++ Thread::releaseHandover). */
+	public releaseHandover(): void {
+		Thread.releaseFrameView(this.handover);
+		this.handoverBound = false;
+	}
 	public bindHandover(base: number, extent: number, image: Blua32ExecutionImage): CallFrame {
 		const view = this.handover;
 		view.stackBase = base;
@@ -178,15 +187,13 @@ export class Thread {
 	/** The running frame: its base is the thread's, as LuaJIT's L->base (C++ Thread::publishFrame). */
 	public enterFrame(frame: CallFrame): void {
 		this.currentFrame = frame;
-		this.publishFrame(this.frameDepth + 1, frame.stackBase);
+		this.publishFrame(frame.stackBase);
 	}
 
-	private publishFrame(depth: number, base: number): void {
+	private publishFrame(base: number): void {
 		const memory = this.heap.memory, ram = memory.ramData(), record = this.address & RAM_RECORD_WORD_MASK;
 		writeLE32(ram, record + ThreadField.Base, base);
-		writeLE32(ram, record + ThreadField.FrameDepth, depth);
 		memory.invalidateRamWrite(record + ThreadField.Base, 4);
-		memory.invalidateRamWrite(record + ThreadField.FrameDepth, 4);
 	}
 
 	public detachFrameViews(): void {
@@ -200,9 +207,8 @@ export class Thread {
 	 * (ThreadField.Base, StackTop). Frames below it have no view (C++ Thread::bindFrameViews). */
 	public bindFrameViews(): void {
 		this.detachFrameViews();
-		const depth = this.frameDepth;
 		this.bindStack();
-		if (depth === 0) return;
+		if (this.base === 0) return;
 		const cursor = this.cursor.toRunning(this.address), running = this.running;
 		running.stackBase = cursor.base;
 		running.registers.rebind(this.stackRegisters, cursor.base, cursor.end - cursor.base);
@@ -220,18 +226,15 @@ export class Thread {
 		const head = this.read(ThreadField.OpenHead);
 		if (head) {
 			// The lowest frame above that base: its window and everything above it.
-			let first = 0, left = this.frameDepth;
-			for (const frame = this.cursor.toRunning(this.address); frame.base > base; frame.toCaller()) {
-				first = frame.base;
-				if (--left === 0) break;
-			}
+			let first = 0;
+			if (this.base !== 0) for (const frame = this.cursor.toRunning(this.address); frame.base > base; frame.toCaller()) first = frame.base;
 			this.closeOpenPrefix(head, first);
 		}
 	}
 	/** The running frame's base (ThreadField.Base); 0 without a frame. */
 	public get base(): number { return this.read(ThreadField.Base); }
 	/** How a protected record names the frame that issues it. */
-	public get callerKey(): number { return this.frameDepth !== 0 ? this.base : PROTECTED_NO_CALLER; }
+	public get callerKey(): number { return this.currentFrame !== null ? this.base : PROTECTED_NO_CALLER; }
 	private closeOpenPrefix(head: number, firstSlot: number): void {
 		const memory = this.heap.memory;
 		const level = this.stackOffset() + firstSlot * THREAD_STACK_SLOT_BYTES;
@@ -264,11 +267,13 @@ export class Thread {
 	}
 
 	/** The hand-over view (the survivor) becomes the running one, or none when no frame is left. */
-	private retire(depth: number): void {
-		if (depth === 0) {
+	private retire(): void {
+		// A thread's first frame has no caller to hand over to (CPU.publishCaller), and an unwind
+		// of every frame binds none (CPU.unwindToBase).
+		if (!this.handoverBound) {
 			this.currentFrame = null;
 			this.stackTop = 0;
-			this.publishFrame(0, 0);
+			this.publishFrame(0);
 			Thread.releaseFrameView(this.running);
 			return;
 		}
@@ -276,14 +281,14 @@ export class Thread {
 		// (CPU.publishCaller).
 		this.installHandover();
 		this.stackTop = this.running.stackBase + this.running.registers.capacity();
-		this.publishFrame(depth, this.running.stackBase);
+		this.publishFrame(this.running.stackBase);
 	}
 
 	/** A departed activation leaves nothing to retire but its frame slot. Scope exits close
 	 * upvalues; RET consumes its results before this. */
 	public leaveFrame(): void {
 		this.unlinkFrameSlot(this.running.stackBase - 1);
-		this.retire(this.frameDepth - 1);
+		this.retire();
 	}
 
 	/** Discard `count` frames whose results nobody takes (C++ Thread::discardFrames). */
@@ -294,7 +299,7 @@ export class Thread {
 			if (--left === 0) break;
 			frame.toCaller();
 		}
-		this.retire(this.frameDepth - count);
+		this.retire();
 	}
 
 	/** Replace the function of the frame with this base: the closure in its frame slot, and in the

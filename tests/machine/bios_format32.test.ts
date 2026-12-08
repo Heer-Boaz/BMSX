@@ -31,7 +31,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
 		const budget = 500_000_000;
-		assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
+		assert.equal(cpu.run(budget), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results = materializeCpuCompletionValues(cpu);
 		assert.equal(v.valueTag(results[0]), v.ValueTag.True, v.valueTag(results[1]) === v.ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
@@ -62,7 +62,7 @@ return true`;
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.installBootPrimitives();
-		assert.equal(cpu.runUntilDepth(0, 2_000_000), RunResult.Halted);
+		assert.equal(cpu.run(2_000_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueBool(true)]);
 	}

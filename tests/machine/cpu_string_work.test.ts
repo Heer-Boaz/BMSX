@@ -53,7 +53,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				const left = repeat % 3 === 2 ? right : prefix + textToByteString(repeat % 3 === 1 ? 'a😀雪' : 'z😀雪');
 				frame.registers.setString(1, cpu.stringPool.intern(left));
 				frame.registers.setString(2, cpu.stringPool.intern(right));
-				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+				assert.equal(cpu.run(grant), RunResult.Halted);
 				assert.equal(cpu.instructionBudgetRemaining, 0);
 				if (!comparison) assert.equal(cpu.stringPool.bytes(frame.registers.getStringId(0)), left + right);
 				else {
@@ -74,7 +74,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		r.setBuiltinFunction(0, BuiltinFunctionId.Select);
 		r.setInteger(1, -3);
 		for (let i = 0; i < 3; ++i) r.setInteger(i + 2, i + 10);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		const count = wanted === 0 ? 3 : wanted - 1;
 		// Only the open request (C=0) is a MULTRES producer.
 		if (wanted === 0) assert.equal(frame.top, count);
@@ -89,7 +89,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		frame.registers.setBuiltinFunction(0, BuiltinFunctionId.Select);
 		frame.registers.setString(1, cpu.stringPool.intern(selector));
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		if (selector === '#') assert.equal(frame.top, 0);
 		else assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	});
@@ -102,7 +102,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { cpu } = createTestSystemCpu(image, backend), r = cpu.rootThread.currentFrame!.registers;
 		r.setBuiltinFunction(0, BuiltinFunctionId.StringChar);
 		r.setInteger(1, invalid ? -1 : 65); r.setInteger(2, 0); r.setInteger(3, 0xff);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		if (invalid) assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2, 'fixed CALL and string.char prices');
 	});
@@ -132,7 +132,7 @@ test(`StringSub copies the inclusive raw byte span and resumes at the next instr
 		f.registers.set(2, first);
 		f.registers.set(3, last);
 		f.top = 4;
-		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.run(1), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
 			'CALL and the StringSub primitive');
 		assert.equal(f.pc, pc + INSTRUCTION_BYTES);
@@ -157,7 +157,7 @@ test(`StringSub rejects noninteger arguments even when its result is discarded`,
 		f.registers.set(2, first);
 		f.registers.set(3, last);
 		f.top = 4;
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	}
 });
@@ -192,7 +192,7 @@ test('mapped byte String copies RAM at a fixed price, and never reads an inadmis
 		frame.registers.setInteger(1, target);
 		frame.registers.setInteger(2, count);
 		frame.top = 3;
-		owner.runUntilDepth(0, 1);
+		owner.run(1);
 		return frame;
 	}
 
@@ -253,7 +253,7 @@ local a,b,c,d = dynamic(span, string.byte)
 assert(a == 255 and b == 128 and c == 195 and d == nil)
 assert(select("#", dynamic("", string.byte)) == 1) -- non-final CALL adjusts to one nil
 `, { optLevel: 3 });
-	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+	assert.equal(cpu.run(10_000_000), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.equal(cpu.getFrameDepth(), 0);
@@ -261,7 +261,7 @@ assert(select("#", dynamic("", string.byte)) == 1) -- non-final CALL adjusts to 
 
 test('Lua byte strings preserve relative ranges, exact arguments and zero/multiple results', () => {
 	const { cpu } = createCartlibProgramHarness(readFileSync('tests/fixtures/lua_string_ranges.lua', 'utf8'), {optLevel: 3});
-	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+	assert.equal(cpu.run(10_000_000), RunResult.Halted);
 	assert.equal(cpu.readCauseWord(), 0);
 	assert.equal(cpu.getFrameDepth(), 0);
 });

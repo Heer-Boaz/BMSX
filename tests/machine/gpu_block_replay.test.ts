@@ -43,7 +43,7 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 	for (const word of [0x020000ff, 0, 0x00010001]) gpu.writeGp0(word);
 	for (let index = 0; index < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000);
 	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false);
-	assert.equal(scheduler.runCpuSlice(0, 20), RunResult.Halted);
+	assert.equal(scheduler.runCpuSlice(20), RunResult.Halted);
 	assert.equal(cpu.isMemoryWriteBlocked(), true);
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const encoded = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -68,7 +68,7 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 		advance(29);
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0);
-		for (let attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(0, 20);
+		for (let attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		assert.equal(cpu.getFrameDepth(), 0);
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
 		advance(44);
@@ -105,7 +105,7 @@ test('runtime restore keeps a GP0 DMA ownership stall distinct from FIFO complet
 	memory.writeMappedU32LE(IO_DMA0_TRANSFER_COUNT, 1);
 	memory.writeMappedU32LE(IO_DMA0_CONTROL, DMA_ROUTE_TO_GPU);
 	memory.writeMappedU32LE(IO_DMA0_TRIGGER, DMA_TRIGGER_START);
-	assert.equal(scheduler.runCpuSlice(0, 20), RunResult.Halted);
+	assert.equal(scheduler.runCpuSlice(20), RunResult.Halted);
 	assert.equal(cpu.isMemoryWriteBlocked(), true);
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const encoded = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -117,7 +117,7 @@ test('runtime restore keeps a GP0 DMA ownership stall distinct from FIFO complet
 		assert.equal(cpu.isMemoryWriteBlocked(), true);
 		memory.writeMappedU32LE(IO_DMA0_TRIGGER, DMA_TRIGGER_STOP);
 		assert.equal(cpu.isMemoryWriteBlocked(), false, 'STOP releases the port without waiting for an unrelated GPU completion');
-		for (let attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(0, 20);
+		for (let attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		assert.equal(cpu.getFrameDepth(), 0);
 	}
 });

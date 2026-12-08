@@ -222,7 +222,7 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 		&& scheduler.nowCycles() == firstVblank && scheduler.acceptedCpuCycles() == total - 1
 		&& frameScheduler.lastTickSequence == 1 && frameScheduler.lastTickCpuUsedCycles == 0 && fixture.input.sampleCount == 1,
 		"settling retired time crosses one VBlank without running or charging the CPU again");
-	require(runtime.cpuExecution.runSuspendedUntilDepth(runtime, 0, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
+	require(runtime.cpuExecution.runSuspendedUntilReturn(runtime, 0u, static_cast<int>(total)) == CpuSuspendedRunResult::Yielded
 		&& scheduler.nowCycles() == firstVblank && cpu.readFramePc(0) == pc,
 		"suspended execution cannot consume scheduled device time between ticks");
 	const auto saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -366,10 +366,10 @@ void testParkedNewTableRetiresBeforeVblank(bool native) {
 		auto updated = asTable(result, cpu.gcHeap());
 		require(isNil(updated.getStringKey(keyX)) && isNil(updated.getStringKey(keyY)),
 			"neither following field executes during retry");
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		require(updated.getStringKey(keyX) == valueInteger(31) && isNil(updated.getStringKey(keyY)),
 			"the first original field executes at its normal following instruction");
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		require(updated.getStringKey(keyY) == valueInteger(57), "the second field executes exactly at its own frontier");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
@@ -423,7 +423,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (native) {
-		cpu.runUntilDepth(0, 4096);
+		cpu.run(4096);
 		test::waitForNativeEntry(cpu, *frame.code, entry);
 	}
 #endif
@@ -580,7 +580,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	auto& cpu = runtime.machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool().intern("pcall"), cpu.createBuiltinFunction(BuiltinFunctionId::PCall));
-	for (int n = 0; n < 3; ++n) cpu.runUntilDepth(0, 1);
+	for (int n = 0; n < 3; ++n) cpu.run(1);
 	require(cpu.getFrameDepth() == 2 && cpu.rootThread()->protectedDepth() == 1, "real pcall owns the waiting write");
 	const auto callerPc = cpu.readFramePc(0);
 	const auto writePc = cpu.readFramePc(1);
@@ -601,7 +601,7 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	require(!arena.allocate(5120u, true), "the replacement cannot fit before entering its real recovery path");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	const auto before = captureRuntimeSaveState(runtime);
-	cpu.runUntilDepth(0, 1); // The direct CPU owner deliberately retains synchronous recovery.
+	cpu.run(1); // The direct CPU owner deliberately retains synchronous recovery.
 	const int inlineCharge = 1 - cpu.instructionBudgetRemaining;
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
 
@@ -821,7 +821,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	gpu.onService(scheduler.currentNowCycles());
 	for (u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
 	for (u32 i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) gpu.writeGp0(0xe1000000u);
-	require(scheduler.runCpuSlice(0, 20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
+	require(scheduler.runCpuSlice(20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto state = captureRuntimeSaveState(runtime);
 	scheduler.advanceTo(29);
@@ -835,7 +835,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU completion");
 	gpu.onService(29);
 	require(!cpu.isMemoryWriteBlocked(), "restored GPU completion releases CPU");
-	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(0, 20);
+	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(20);
 	require(cpu.getFrameDepth() == 0, "restored GP0 store and return retire");
 }
 

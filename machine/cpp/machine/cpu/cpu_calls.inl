@@ -126,6 +126,9 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 		m_completionValueCount = count;
 		m_activeThread->leaveFrame();
 		resumeFrameBank();
+		// The boundary frame of a host call (LuaJIT's FRAME_C, ->vm_return):
+		// the run ends here. Without a caller the empty thread ends it.
+		if (caller) m_runSignals |= RunReturned;
 		return false;
 	}
 	const u32 resumer = caller ? 0u : m_activeThread->resumer();
@@ -155,7 +158,8 @@ BMSX_NOINLINE inline bool CPU::executeSpecialReturn(CallFrame& frame, int a, int
 	m_activeThread->leaveFrame();
 	resumeFrameBank();
 	if (concat) { finishConcatReturns(); return false; }
-	return true;
+	// A thread's first frame: nothing to rebind, the run ends.
+	return caller != nullptr;
 }
 
 inline void CPU::executeVararg(CallFrame& frame, int a, int requested) {

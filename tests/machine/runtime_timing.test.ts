@@ -393,7 +393,7 @@ test('a NEWT with refused backing retires once before VBlank, including after sa
 		if (mode === CpuExecutionBackend.JavaScript) {
 			for (let n = 0; n < 24; ++n) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.runUntilDepth(0, 1);
+				cpu.run(1);
 			}
 			assert.ok(compiledEntryAt(frame, entry), 'actual JavaScript NEWT block');
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
@@ -456,7 +456,7 @@ test('a NEWT with refused backing retires once before VBlank, including after sa
 			assert.equal(samples, 1);
 			assert.equal(valueTag(tables.getStringKey(table, keyX)), ValueTag.Nil);
 			assert.equal(valueTag(tables.getStringKey(table, keyY)), ValueTag.Nil);
-			cpu.runUntilDepth(0, 2 * BASE_CYCLES[OpCode.SETFIELD]);
+			cpu.run(2 * BASE_CYCLES[OpCode.SETFIELD]);
 			assert.equal(tables.getStringKey(table, keyX), valueInteger(31));
 			assert.equal(tables.getStringKey(table, keyY), valueInteger(57));
 			return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -517,7 +517,7 @@ test('a physically refused SETT retires before queued VBlank, even after a check
 		if (mode === CpuExecutionBackend.JavaScript) {
 			for (let n = 0; n < 24; ++n) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.runUntilDepth(0, 1);
+				cpu.run(1);
 			}
 			assert.ok(compiledEntryAt(frame, entry), 'the SETT has generated code for a positive grant');
 		}
@@ -748,7 +748,7 @@ test('parked SETT resumes the fresh epoch and faults once through pcall', () => 
 	const { cpu, scheduler } = runtime.machine;
 	const fs = runtime.frameScheduler;
 	cpu.setSystemGlobalByKey(cpu.stringPool.intern('pcall'), valueBuiltinFunction(BuiltinFunctionId.PCall));
-	for (let n = 0; n < 3; ++n) cpu.runUntilDepth(0, 1);
+	for (let n = 0; n < 3; ++n) cpu.run(1);
 	assert.equal(cpu.getFrameDepth(), 2);
 	assert.equal(cpu.rootThread.protectedDepth, 1);
 	const callerPc = cpu.readFramePc(0), writePc = cpu.readFramePc(1);
@@ -765,7 +765,7 @@ test('parked SETT resumes the fresh epoch and faults once through pcall', () => 
 	cpu.gc.step(valueNil(), valueNil(), valueNil(), 0, false, 1);
 
 	const before = captureRuntimeSaveState(runtime);
-	cpu.runUntilDepth(0, 1);
+	cpu.run(1);
 	const inlineCharge = 1 - cpu.instructionBudgetRemaining;
 	assert.equal(cpu.getFrameDepth(), 1, 'direct CPU retains synchronous recovery');
 	applyRuntimeSaveState(runtime, before);

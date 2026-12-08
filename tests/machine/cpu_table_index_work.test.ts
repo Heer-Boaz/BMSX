@@ -13,7 +13,7 @@ import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/co
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint, compiledEntryAt } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
@@ -50,8 +50,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setTable(0, table); frame.registers.set(1, key);
 			frame.registers.setInteger(12, 91); frame.top = 13;
 			const readCycles = BASE_CYCLES[op];
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE]);
-			cpu.runUntilDepth(0, (readCycles + 6) * 68);
+			cpu.run(BASE_CYCLES[OpCode.CLOSURE]);
+			cpu.run((readCycles + 6) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
 				assert.ok(compiledEntryAt(frame, loop));
 			cpu.gc.tables.setStringKey(meta, indexKey, valueTable(forwarded));
@@ -60,7 +60,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.gc.tables.set(table, key, valueNil());
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			frame.registers.setInteger(8, 57);
-			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
+			assert.equal(cpu.run(3), RunResult.Yielded);
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + readCycles);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.rootThread.frameDepth, 2);
@@ -72,7 +72,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			if (op === OpCode.SELF) assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(7), valueTable(table));
 			const checkpoint = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
-				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
+				assert.ok(runToFrameCount(cpu, 1, 1));
 				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 				frame = cpu.rootThread.currentFrame!;
 				assert.equal(frame.registers.get(6), key);
@@ -112,7 +112,7 @@ return true`, 0);
 		cpu.installBootPrimitives();
 		const targetKey = cpu.stringPool.intern('lookup_target');
 		for (let attempts = 0; attempts < 2048 && isNil(cpu.getGlobalByKey(targetKey)); ++attempts) {
-			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+			assert.equal(cpu.run(1), RunResult.Yielded);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
 		const target = cpu.getGlobalByKey(targetKey);
@@ -121,14 +121,14 @@ return true`, 0);
 			valueBuiltinFunction(BuiltinFunctionId.CoroutineYield));
 		const waitKey = cpu.stringPool.intern('waiting_to_resume');
 		for (let attempts = 0; attempts < 2048 && valueTag(cpu.getGlobalByKey(waitKey)) !== ValueTag.True; ++attempts) {
-			assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+			assert.equal(cpu.run(1), RunResult.Yielded);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		}
 		assert.equal(valueTag(cpu.getGlobalByKey(waitKey)), ValueTag.True);
 		const saved = captureCpuCheckpoint(cpu);
 		let expected: ReturnType<typeof captureCpuCheckpoint>;
 		for (let replay = 0; replay < 2; ++replay) {
-			assert.equal(cpu.runUntilDepth(0, 20000), RunResult.Halted);
+			assert.equal(cpu.run(20000), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 			const completed = captureCpuCheckpoint(cpu);
@@ -174,17 +174,17 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				}
 			}
 			const total = 2 + BASE_CYCLES[op];
-			cpu.runUntilDepth(0, (total + 4) * 68);
+			cpu.run((total + 4) * 68);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			frame.registers.setInteger(8, 91);
-			assert.equal(cpu.runUntilDepth(0, total + 4), RunResult.Yielded);
+			assert.equal(cpu.run(total + 4), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0, 'one complete lap pays MOV, field read, MOV and JMP');
 			const expected = inherited ? valueBool(false) : valueNil();
 			assert.equal(frame.registers.get(6), expected); assert.equal(frame.registers.get(8), expected);
 			if (inherited) {
 				cpu.gc.tables.set(meta, method, valueTable(root));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-				cpu.runUntilDepth(0, 3);
+				cpu.run(3);
 				assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 				assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op]);
 			}
@@ -209,14 +209,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 					++placed;
 				}
 				const charge = 2 + BASE_CYCLES[op];
-				cpu.runUntilDepth(0, (charge + 4) * 68);
+				cpu.run((charge + 4) * 68);
 				if (backend === CpuExecutionBackend.JavaScript)
 					assert.ok(compiledEntryAt(frame, start));
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 				const saved = captureCpuCheckpoint(cpu);
 				for (const grant of [3, charge, charge + 1]) {
 					frame.registers.setInteger(8, 91);
-					assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+					assert.equal(cpu.run(grant), RunResult.Yielded);
 					const jumped = frame.pc === start;
 					const marker = jumped || frame.pc === start + starts[3] * INSTRUCTION_BYTES;
 					assert.ok(marker || frame.pc === start + starts[2] * INSTRUCTION_BYTES);
@@ -231,7 +231,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			cpu.gc.tables.set(root, key, valueNil());
 			chain(cpu, root, 2, key, valueBool(false));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			cpu.runUntilDepth(0, 6 + BASE_CYCLES[op]);
+			cpu.run(6 + BASE_CYCLES[op]);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(valueTag(frame.registers.get(8)), ValueTag.False);
 		}
@@ -259,7 +259,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const root = cpu.createTable(2, 2); cpu.gc.tables.set(root, key, valueBool(false));
 			frame.registers.setTable(0, root); frame.registers.set(1, key);
 			const ownLoop = 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 2 + 2;
-			cpu.runUntilDepth(0, ownLoop * 64);
+			cpu.run(ownLoop * 64);
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, loop));
 			cpu.gc.tables.set(root, key, valueNil()); chain(cpu, root, depth, key, valueBool(false));
 			if (depth === 1) {
@@ -272,7 +272,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 				frame.registers.setInteger(6, 91); frame.registers.setNil(7); frame.registers.setInteger(8, 57);
 				frame.top = 2;
-				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+				assert.equal(cpu.run(grant), RunResult.Yielded);
 				const consumed = grant - cpu.instructionBudgetRemaining;
 				let charged = 0, completed = 0;
 				while (charged < consumed && completed < charges.length) charged += charges[completed++];
@@ -291,8 +291,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(cpu.luaHeap.usedBytes(), heap, 'warm/cold hints and repeated reads allocate no guest storage');
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			const memory = cpu.memory.captureSaveState(), saved = cpu.captureRuntimeState();
-			cpu.runUntilDepth(0, total); const debt = cpu.instructionBudgetRemaining, after = cpu.captureRuntimeState();
-			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(saved); cpu.runUntilDepth(0, total);
+			cpu.run(total); const debt = cpu.instructionBudgetRemaining, after = cpu.captureRuntimeState();
+			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(saved); cpu.run(total);
 			frame = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.instructionBudgetRemaining, debt);
 			assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), after), 'restore reproduces depth/work without derived slot-cache state');
@@ -306,12 +306,12 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const key = kind === 'string' ? valueString(cpu.stringPool.intern('field')) : kind === 'number' ? valueInteger(1) : valueBool(false);
 			const root = cpu.createTable(2, 2); cpu.gc.tables.set(root, key, valueInteger(73));
 			frame.registers.setTable(0, root); frame.registers.set(1, key);
-			cpu.runUntilDepth(0, (2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 2 + 2) * 64);
+			cpu.run((2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16) + 2 + 2) * 64);
 			cpu.gc.tables.set(root, key, valueNil());
 			const meta = cpu.createTable(0, 1); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(root)); cpu.gc.tables.setMetatableAddress(root, meta);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 			frame.registers.setInteger(8, 57);
-			cpu.runUntilDepth(0, 3);
+			cpu.run(3);
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + (op === OpCode.SELF ? 17 : op === OpCode.GETI ? 8 : 16));
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);
 			assert.equal(cpu.readEpcWord(), base + starts[1] * INSTRUCTION_BYTES, 'the issuing read owns the fault');
@@ -327,18 +327,18 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const installed = cpu.createTable(0, 2); cpu.gc.tables.set(installed, key, valueInteger(19));
 		frame.registers.set(20, valueBuiltinFunction(BuiltinFunctionId.SetStringIndex)); frame.registers.setTable(21, installed);
 		frame.registers.set(0, valueString(cpu.stringPool.intern('receiver')));
-		cpu.runUntilDepth(0, 7);
+		cpu.run(7);
 		assert.equal(frame.pc, base + INSTRUCTION_BYTES);
-		cpu.runUntilDepth(0, 22 * 64);
+		cpu.run(22 * 64);
 		cpu.gc.tables.set(installed, key, valueNil()); chain(cpu, installed, 3, key, valueInteger(73));
 		const loop = base + starts[0] * INSTRUCTION_BYTES;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
-		frame.registers.setInteger(8, 57); cpu.runUntilDepth(0, 22);
+		frame.registers.setInteger(8, 57); cpu.run(22);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(frame.registers.getInteger(6), 73); assert.equal(frame.registers.getInteger(8), 73);
 		cpu.gc.tables.setStringKey(cpu.gc.tables.metatableAddress(installed), cpu.stringPool.intern('__index'), valueTable(cpu.createTable()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
-		cpu.runUntilDepth(0, 22);
+		cpu.run(22);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(valueTag(frame.registers.get(6)), ValueTag.Nil, 'missing terminal mapping is resolved nil, not a fault');
 	});
@@ -355,7 +355,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, start = frame.pc;
 		const r = frame.registers, tables = cpu.gc.tables;
 		r.setTable(0, cpu.createTable(1, 0)); r.setInteger(1, 1); r.set(2, valueBool(false)); frame.top = 9;
-		cpu.runUntilDepth(0, 2000);
+		cpu.run(2000);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, start));
 		for (const capacity of [1, 8192]) for (const spare of [0, 1]) {
 			const table = cpu.createTable(capacity, spare);
@@ -363,7 +363,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			r.setTable(0, table); r.set(1, valueFloat(capacity + 1)); r.setInteger(8, 91);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
 			const lap = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
-			assert.equal(cpu.runUntilDepth(0, lap), RunResult.Yielded);
+			assert.equal(cpu.run(lap), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(frame.pc, start);
 			assert.equal(valueTag(tables.getInteger(table, capacity + 1)), ValueTag.False);

@@ -55,15 +55,15 @@ void expensiveInstructionDebtAndSkip() {
 			auto regs = m->cpu.activeThread()->currentFrame->registers;
 			regs.set(1, valueInteger(2));
 			regs.set(2, valueInteger(3));
-			const auto result = m->cpu.runUntilDepth(0, 1);
+			const auto result = m->cpu.run(1);
 			const bool returned = result == RunResult::Halted;
 			require(m->cpu.instructionBudgetRemaining == 1 - price - (returned ? 16 : 0),
 				"one positive grant pays the full tariff for every completed instruction");
 			if (!returned) {
 				require(result == RunResult::Yielded && m->cpu.readFrameRegister(0, 0) == expected,
 					"the completed arithmetic result is published before its successor");
-				require(m->cpu.runUntilDepth(0, 0) == RunResult::Yielded, "no new work starts without credit");
-				require(m->cpu.runUntilDepth(0, 16) == RunResult::Halted && m->cpu.instructionBudgetRemaining == 0,
+				require(m->cpu.run(0) == RunResult::Yielded, "no new work starts without credit");
+				require(m->cpu.run(16) == RunResult::Halted && m->cpu.instructionBudgetRemaining == 0,
 					"the next funded grant pays just for RET");
 			}
 			require(m->cpu.readCompletionValues().get(0) == expected, "arithmetic produces the same result");
@@ -76,7 +76,7 @@ void expensiveInstructionDebtAndSkip() {
 		for (const bool interpreted : {false, true}) {
 			Machine m(image, interpreted);
 			m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17));
-			require(m.cpu.runUntilDepth(0, 18) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+			require(m.cpu.run(18) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
 				&& m.cpu.readCompletionValues().get(0) == valueInteger(17), "skipping an expensive instruction charges no work for it");
 		}
 	}
@@ -90,7 +90,7 @@ void creationAndCallWorkOnce() {
 	image.functions = {{.firstWord=0, .wordCount=2}};
 	for (const bool interpreted : {false, true}) {
 		Machine m(image, interpreted);
-		require(m.cpu.runUntilDepth(0, 40) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+		require(m.cpu.run(40) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
 			&& valueIsTable(m.cpu.readCompletionValues().get(0)), "a table allocation and its return pay 24 + 16");
 	}
 	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
@@ -102,7 +102,7 @@ void creationAndCallWorkOnce() {
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	for (const bool interpreted : {false, true}) {
 		Machine m(image, interpreted);
-		require(m.cpu.runUntilDepth(0, 74) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
+		require(m.cpu.run(74) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
 			&& m.cpu.readCompletionValues().get(0) == valueInteger(7),
 			"closure, explicit call, and both returns pay their issue tariffs once with no placement charge");
 	}

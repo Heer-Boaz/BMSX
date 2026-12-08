@@ -105,7 +105,7 @@ return true`;
 	const issueFunction = asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.find('issue')!));
 	const issue = (word: number) => {
 		f.cpu.beginCompletionCall(issueFunction, [valueInteger(word)]);
-		assert.equal(f.host.runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
+		assert.equal(f.host.runtime.machine.scheduler.runCpuSlice(10_000_000), RunResult.Halted);
 	};
 	f.firstGroup.openEditor(source); issue(17); source.update(); source.select(0);
 	f.secondGroup.openEditor(receiver); issue(29); receiver.update(); receiver.select(1); issue(41);

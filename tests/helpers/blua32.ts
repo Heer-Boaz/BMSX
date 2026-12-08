@@ -578,6 +578,6 @@ export function createTestBlua32PairCpu(
 export function runCompiledTestSystem(compiled: CompiledSystemProgram, cycleBudget: number): CPU {
 	const finalized = linkTestSystemBlua32(compiled);
 	const cpu = createTestSystemCpu(finalized).cpu;
-	assert.equal(cpu.runUntilDepth(0, cycleBudget), RunResult.Halted);
+	assert.equal(cpu.run(cycleBudget), RunResult.Halted);
 	return cpu;
 }

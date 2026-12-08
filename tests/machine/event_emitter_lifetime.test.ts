@@ -225,7 +225,7 @@ function resume_emission()
  assert(next(events._global_listeners) == nil and next(events._scoped_listeners) == nil)
 end
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		const snapshot = cpu.captureRuntimeState();
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
@@ -234,7 +234,7 @@ return true`, { optLevel });
 		cpu.beginCompletionCall(resume);
 		let result = RunResult.Yielded;
 		for (let grant = 0; grant < 10000 && result === RunResult.Yielded; grant++) {
-			result = cpu.runUntilDepth(0, 17);
+			result = cpu.run(17);
 			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 		}
 		assert.equal(result, RunResult.Halted);
@@ -256,7 +256,7 @@ function failure_kernel(count)
  return true
 end
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('failure_kernel')!));
 		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
 		let first = 0;
@@ -264,7 +264,7 @@ return true`, { optLevel });
 			cpu.beginCompletionCall(kernel, [valueInteger(32)]);
 			let result = RunResult.Yielded;
 			for (let grant = 0; grant < 1000 && result === RunResult.Yielded; grant++) {
-				result = cpu.runUntilDepth(0, 1000);
+				result = cpu.run(1000);
 				assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 			}
 			assert.equal(result, RunResult.Halted);
@@ -303,13 +303,13 @@ function finish_traversal()
  assert(next(events._subscriptions_by_subscriber) == nil and next(events._global_listeners) == nil)
 end
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		cpu.collectTrackedHeapBytes();
 		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
 		for (let index = 1; index <= 3; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil,
 			'retired traversal nodes do not own subscribers or handler captures');
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('finish_traversal')!)));
-		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Halted);
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 	});
 
@@ -338,7 +338,7 @@ end
 assert(received == 64 and next(events._subscriptions_by_subscriber) == nil)
 assert(next(events._global_listeners) == nil and next(events._scoped_listeners) == nil)
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 	});
 
@@ -348,10 +348,10 @@ function faulty_handler(self) self.missing_callback() end
 port:on({ event = 'fault', handler = faulty_handler })
 function emit_fault() port:emit('fault'); error('faulty handler returned normally') end
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_fault')!)));
 		for (let grant = 0; grant < 10000 && cpu.readExceptionReturnFrameDepth() === -1; grant++) {
-			cpu.runUntilDepth(0, 1);
+			cpu.run(1);
 		}
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION,
 			'event dispatch must not catch and rethrow a native fault as an explicit error');
@@ -372,7 +372,7 @@ function success_kernel(rounds)
  assert(count == before + rounds * 5)
 end
 return true`, { optLevel });
-		assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('success_kernel')!));
 		const profile = profileWarmGuestKernel(cpu, kernel, 1024);
 		assert.equal(profile.reservations, 0);

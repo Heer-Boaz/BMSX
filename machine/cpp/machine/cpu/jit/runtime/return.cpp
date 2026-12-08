@@ -68,9 +68,9 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		resume = frameLinkIndex(link);
 	}
 
-	const u32 receivingDepth = state.frameDepth - 1u;
-	if (static_cast<int>(receivingDepth) <= run->targetDepth || run->cpu->retargetsHaltedFrame(thread, static_cast<int>(receivingDepth))) {
-		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Depth;)
+	// No run boundary is tested: this caller was entered into by a CALL word.
+	if (run->cpu->retargetsHaltedFrame(thread, static_cast<u32>(pending ? caller->stackBase() : callerBase))) {
+		BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Halted;)
 		return nullptr;
 	}
 
@@ -128,11 +128,10 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		CallFrame& view = thread.bindHandover(callerBase, callerExtent, leaving.executionImage);
 		view.code = code;
 		view.registers.placeAdmitted(result.base, results, source, placement.copied, placement.padded);
-		thread.retireAdmittedFrame(receivingDepth);
+		thread.retireAdmittedFrame();
 		caller = thread.currentFrame;
 	}
 	state.frame = caller;
-	state.frameDepth = receivingDepth;
 	// The caller's MULTRES. Exact for an open request; for a fixed or
 	// implicit request it is dead, and the same unconditional store is
 	// cheaper than a test (same rule as the sljit return gate).

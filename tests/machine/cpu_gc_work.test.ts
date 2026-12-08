@@ -294,7 +294,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			for (let warm = 0; warm < COMPILED_BLOCK_THRESHOLD + 2; ++warm) {
 				cpu.clearHaltUntilIrq();
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.runUntilDepth(0, 1);
+				cpu.run(1);
 			}
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, pc));
 			cpu.clearHaltUntilIrq();
@@ -302,7 +302,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setNil(0); frame.registers.setNil(7); frame.top = 0;
 			cpu.gc.collect(); cpu.luaHeap.setCollectionTarget(pressure ? 0 : cpu.luaHeap.capacity());
 			const grant = BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
-			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted);
+			assert.equal(cpu.run(grant), RunResult.Halted);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(frame.registers.getTag(0), ValueTag.Table);
 			assert.equal(frame.registers.get(7), valueInteger(37));
@@ -319,7 +319,7 @@ test('a physically refused table store faults at its issue PC without inserting'
 	frame.registers.setTable(0, table); frame.registers.setInteger(1, 1025); frame.top = 2;
 	cpu.gc.step(); assert.ok(cpu.gc.active());
 	while (cpu.heapAllocator.allocate(4088, true)) {}
-	const grant = (n: number) => cpu.runUntilDepth(0, n, cpu.rootThread.address, CpuRunKind.Scheduled);
+	const grant = (n: number) => cpu.run(n, CpuRunKind.Scheduled);
 	assert.equal(grant(1), RunResult.ParkedAllocation);
 	for (let pulses = 0; cpu.allocationParked(); ++pulses) {
 		assert.ok(pulses < 1024, 'allocation recovery must finish');
@@ -338,7 +338,7 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	frame.registers.setTable(0, owner); frame.registers.setInteger(1, slots + 1); frame.top = 2;
 	const garbage = cpu.createTable(Math.trunc((budget.capacity() - budget.usedBytes() - 32768) / VALUE_BYTES), 0);
 	assert.ok(!gc.active() && budget.usedBytes() + VALUE_BYTES * slots > budget.capacity());
-	assert.equal(cpu.runUntilDepth(0, 1, rootThread.address, CpuRunKind.Scheduled), RunResult.ParkedAllocation);
+	assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.ParkedAllocation);
 	assert.ok(!gc.active() && gc.tableRecordAddress(garbage) !== 0, 'issue performs no recovery');
 	assert.equal(valueTag(gc.tables.getInteger(owner, slots + 1)), ValueTag.Nil);
 	for (let pulses = 0; !cpu.allocationReady(); ++pulses) {
@@ -359,12 +359,12 @@ test('CONCAT reclaims space for its String without charging the guest', () => {
 	// Leave no extent for the String until sweep releases the unreachable Table.
 	for (const bytes of [4088, 32, 8]) while (cpu.heapAllocator.allocate(bytes, true)) {}
 	const issue = BASE_CYCLES[OpCode.CONCAT];
-	assert.equal(cpu.runUntilDepth(0, issue), RunResult.Yielded);
+	assert.equal(cpu.run(issue), RunResult.Yielded);
 	assert.equal(cpu.instructionBudgetRemaining, 0);
 	assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 	assert.equal(frame.registers.getTag(0), ValueTag.String);
 	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);
-	assert.equal(cpu.runUntilDepth(0, 2), RunResult.Yielded);
+	assert.equal(cpu.run(2), RunResult.Yielded);
 	assert.equal(frame.registers.get(7), valueInteger(37));
 });
 
@@ -506,14 +506,14 @@ test('ROM constants and the captured operand still execute after rewind', () => 
 		const { cpu, memory } = createTestSystemCpu(image, backend);
 		cpu.rootThread.currentFrame!.registers.setInteger(2, 5);
 		cpu.rootThread.currentFrame!.top = 3;
-		cpu.runUntilDepth(0, 4000);
+		cpu.run(4000);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(17));
 		const ram = memory.captureSaveState(), state = cpu.captureRuntimeState(), occupied = cpu.heapAllocator.occupiedBytes();
 		cpu.rootThread.currentFrame!.registers.setInteger(2, -15);
-		cpu.runUntilDepth(0, 4000);
+		cpu.run(4000);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(-3));
 		memory.restoreSaveState(ram); cpu.restoreRuntimeState(state);
-		cpu.runUntilDepth(0, 4000);
+		cpu.run(4000);
 		assert.equal(cpu.readFrameRegister(0, 1), valueInteger(17));
 		assert.equal(cpu.heapAllocator.occupiedBytes(), occupied, 'restore does not leak constant storage');
 		cpu.reset(); cpu.reset();

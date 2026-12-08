@@ -28,7 +28,7 @@ return trig_roots[1], trig_roots[2], trig_roots[3], trig_roots[4]`;
 			{ entrySource, optLevel, programDomain: 'system' });
 		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
 		cpu.installBootPrimitives();
-		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Halted);
 		const completed = materializeCpuCompletionValues(cpu);
 		const functions = completed.slice(0, 3).map(value => v.asClosure(value));
 		const protectedCall = v.asClosure(completed[3]);
@@ -78,7 +78,7 @@ for (const optLevel of [3] as const) test(`BIOS trig O${optLevel}: physical ROM 
 	const image = linkTestSystemBlua32(program), { cpu } = createTestSystemCpu(image);
 	cpu.installBootPrimitives();
 	const budget = 100_000_000;
-	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
+	assert.equal(cpu.run(budget), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.equal(results.length, 12);

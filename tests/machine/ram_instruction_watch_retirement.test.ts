@@ -59,7 +59,7 @@ test('ordinary writes cannot mutate private image maps or embedded constants', (
 	const frame = cpu.rootThread.currentFrame!, execution = frame.executionImage;
 	cpu.setGlobalByKey(cpu.stringPool.find('first')!, valueInteger(10));
 	cpu.setGlobalByKey(cpu.stringPool.find('second')!, valueInteger(20));
-	assert.equal(cpu.runUntilDepth(0, 4096), RunResult.Yielded);
+	assert.equal(cpu.run(4096), RunResult.Yielded);
 	assert.equal(frame.registers.getInteger(2), 17);
 	assert.ok(compiledEntryAt(frame, image.image.functions[0].codeAddress), 'the fixture exercises a real compiled region');
 	for (const [address, replacement] of [[execution.globalMapBase, memory.readRamRecordWord(execution.globalMapBase + 4)], [execution.constantBase, 13]]) {
@@ -69,6 +69,6 @@ test('ordinary writes cannot mutate private image maps or embedded constants', (
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), address);
 		assert.equal(memory.readRamRecordWord(address), before, 'private image words are not a public mutation interface');
 	}
-	cpu.runUntilDepth(0, 128);
+	cpu.run(128);
 	assert.equal(frame.registers.getInteger(2), 17, 'compiled guest lookup and constants retain their original semantics');
 });

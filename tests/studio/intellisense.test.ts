@@ -189,7 +189,7 @@ function component:scrub_time(key, time)
 end
 `);
 	const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
-	cpu.reset(); cpu.runUntilDepth(0, 100_000);
+	cpu.reset(); cpu.run(100_000);
 	const target = guest.global('target'), component = guest.global('component');
 	const node: ActorNode = { kind: 'timeline', hashId: valuePayload(target), keyIdentity: guest.identity(valueNil()), label: 'test', name: 'test', prefix: '', children: [],
 		value: target, receiver: component, component, key: valueNil(), active: false, stateKeys: [] };
@@ -211,7 +211,7 @@ end
 		if (success) {
 			const args = call!.args(); applied.push(numberToHost(args[2]));
 			guest.invalidate(); cpu.beginCompletionCall(call!.closure, args);
-			cpu.runUntilDepth(0, 100_000);
+			cpu.run(100_000);
 		}
 		call = undefined; observer!(success);
 	};
@@ -446,7 +446,7 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 		0,
 	);
 	runtime.machine.cpu.reset();
-	assert.equal(runtime.machine.cpu.runUntilDepth(0, 10_000), RunResult.ExecutionStopped);
+	assert.equal(runtime.machine.cpu.run(10_000), RunResult.ExecutionStopped);
 	const fault = createRuntimeFaultState();
 	const stack = buildLuaStackFrames(readRuntimeStackFrames(runtime.machine.cpu, bridge.sources)).frames;
 	assert.equal(stack[0].functionName, 'inspect');
@@ -674,7 +674,7 @@ halt_until_irq`;
 		assert.equal(cpu.luaHeap.usedBytes(), bytes);
 		assert.equal(cpu.readFramePc(depth - 1), pc);
 		cpu.beginCompletionCall(asClosure(guest.readStringMember(subject, 'inherited')), [subject, valueInteger(5)]);
-		assert.equal(cpu.runUntilDepth(depth, 1000), RunResult.Halted);
+		assert.equal(cpu.run(1000), RunResult.Halted);
 		assert.equal(guest.readStringMember(subject, 'value'), valueInteger(15), 'the receiver is the instance, not its prototype');
 	});
 

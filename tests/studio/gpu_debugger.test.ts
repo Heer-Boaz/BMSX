@@ -27,7 +27,7 @@ import { afterTest } from '../helpers/test_cleanup';
 function fixture() {
 	const { images } = createCartlibProgramHarness('return true');
 	const { runtime } = eventHistoryRuntime(images);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, 10_000_000), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(10_000_000), RunResult.Halted);
 	const history = new RuntimeGpuHistory(runtime, 3, 128), input = new GpuDebuggerInput(history);
 	const write = (words: readonly number[]) => {
 		for (const word of words) {

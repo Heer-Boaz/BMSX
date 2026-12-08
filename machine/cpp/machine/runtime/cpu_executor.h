@@ -29,7 +29,11 @@ public:
 	bool runStoppedCpu(Runtime& runtime, FrameState& frameState);
 	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState);
 	InstructionStepResult runInstruction(Runtime& runtime, FrameState& frameState);
-	CpuSuspendedRunResult runSuspendedUntilDepth(Runtime& runtime, int targetDepth, int cycleBudget = MAX_CPU_SLICE_CYCLES, u32 targetThread = 0u);
+	// Run a thread while its running frame lies above `floor`: the base of the
+	// frame a completion call was begun in (0: until the thread has no frame).
+	// The call's completion frame ends the run where it returns (CPU::run), and
+	// nothing can replace it meanwhile: it blocks unwinding.
+	CpuSuspendedRunResult runSuspendedUntilReturn(Runtime& runtime, u32 floor, int cycleBudget = MAX_CPU_SLICE_CYCLES, u32 targetThread = 0u);
 
 private:
 	enum class CpuSliceResult : uint8_t {

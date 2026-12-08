@@ -186,7 +186,7 @@ void CPU::reset() {
 	clearCallStack();
 	for (auto& view : m_transferViews) view.select(0u);
 	m_heap.stringIndexTable = valueNil();
-	m_haltedUntilIrqFrameDepth = -1;
+	m_haltedUntilIrqBase = 0u;
 	m_haltedUntilIrqThreadAddress = 0u;
 	m_interruptEventPending = false;
 	m_runSignals = 0u;
@@ -871,7 +871,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_cop0Words[COP0_STATUS] = m_functionRecordLatch.image->executionDomainId >= 0
 		? CPU_STATUS_CART_ENTRY
 		: CPU_STATUS_SYSTEM_ENTRY;
-	m_haltedUntilIrqFrameDepth = -1;
+	m_haltedUntilIrqBase = 0u;
 	m_haltedUntilIrqThreadAddress = 0u;
 	m_interruptEventPending = false;
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield);
@@ -945,7 +945,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
 	state.lastExecutionDomainId = m_lastExecutionDomainId;
 	state.lastPc = lastPc;
-	state.haltedUntilIrqFrameDepth = m_haltedUntilIrqFrameDepth;
+	state.haltedUntilIrqBase = m_haltedUntilIrqBase;
 	state.interruptEventPending = m_interruptEventPending;
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
@@ -1047,7 +1047,7 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_programExecutionDomainId = state.programExecutionDomainId;
 	m_lastExecutionDomainId = state.lastExecutionDomainId;
 	lastPc = state.lastPc;
-	m_haltedUntilIrqFrameDepth = state.haltedUntilIrqFrameDepth;
+	m_haltedUntilIrqBase = state.haltedUntilIrqBase;
 	m_haltedUntilIrqThreadAddress = state.haltedUntilIrqThreadAddress;
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
@@ -1079,14 +1079,14 @@ void CPU::haltUntilIrq() {
 		m_interruptEventPending = false;
 		return;
 	}
-	m_haltedUntilIrqFrameDepth = static_cast<int>(m_activeThread->frameDepth());
+	m_haltedUntilIrqBase = m_activeThread->base();
 	m_haltedUntilIrqThreadAddress = m_activeThread->address;
 	m_runSignals &= ~RunYield;
 }
 
 void CPU::hardHalt() {
 	m_runSignals = (m_runSignals & ~RunYield) | RunHardHalted;
-	m_haltedUntilIrqFrameDepth = -1;
+	m_haltedUntilIrqBase = 0u;
 	m_haltedUntilIrqThreadAddress = 0u;
 }
 
@@ -1485,12 +1485,11 @@ bool CPU::runBuiltinFunction(BuiltinFunctionId id, CallFrame& frame, CallResultP
 	auto outScratch = acquireBuiltinResultScratch();
 	BuiltinResults& out = outScratch.get();
 	// A builtin can replace the running activation (reset, thread switch). A
-	// frame is identified by its thread, depth and base: the view is rebound.
+	// frame is identified by its thread and base: the view is rebound.
 	const Thread* const thread = m_activeThread;
-	const size_t depth = thread->frameDepth();
-	const i32 base = frame.stackBase();
+	const u32 base = thread->base();
 	callBuiltinFunction(id, arguments.values(), out, result.limit());
-	if (m_activeThread == thread && depth != 0 && thread->frameDepth() == depth && frame.stackBase() == base) {
+	if (m_activeThread == thread && base != 0u && thread->base() == base) {
 		writeReturnValues(frame, result, BuiltinArgsView(out.data(), out.size()));
 		return result.isConcat();
 	}
@@ -1715,7 +1714,7 @@ void CPU::runBuiltinStringChar(BuiltinArgsView args, BuiltinResults& out) {
 }
 
 void CPU::clearHaltUntilIrq() {
-	m_haltedUntilIrqFrameDepth = -1;
+	m_haltedUntilIrqBase = 0u;
 	m_haltedUntilIrqThreadAddress = 0u;
 	m_runSignals &= ~RunYield;
 }
@@ -1745,7 +1744,7 @@ bool CPU::enterPendingInterrupt() {
 	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked()) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
-		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
+		const bool hadHaltLatch = m_haltedUntilIrqBase != 0u;
 		const u32 returnCauseWord = m_cop0Words[COP0_CAUSE];
 		const u32 returnEpcWord = m_cop0Words[COP0_EPC];
 		const u32 returnBadAddressWord = m_cop0Words[COP0_BAD_ADDRESS];
@@ -1767,7 +1766,7 @@ bool CPU::enterPendingInterrupt() {
 	}
 	if (canAcceptMaskableInterruptLine()) {
 		Blua32ExecutionImage& image = isUserMode() ? *executionImageForDomain(m_programExecutionDomainId) : *m_systemImage;
-		const bool hadHaltLatch = m_haltedUntilIrqFrameDepth >= 0;
+		const bool hadHaltLatch = m_haltedUntilIrqBase != 0u;
 		enterException(image, image.irqFunctionAddress, CPU_CAUSE_IRQ, m_activeThread->currentFrame->pc());
 		if (!hadHaltLatch) m_interruptEventPending = true;
 		return true;
@@ -1814,10 +1813,7 @@ void CPU::returnFromException(CallFrame& frame) {
 	resumeFrameBank();
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_RFE_RESTORE_MASK)
 		| ((m_cop0Words[COP0_STATUS] >> 2u) & CPU_STATUS_RFE_RESTORE_MASK);
-	if (m_activeThread->frameDepth() != 0) {
-		auto& caller = *m_activeThread->currentFrame;
-		caller.setPc(returnPc);
-	}
+	if (auto* caller = m_activeThread->currentFrame) caller->setPc(returnPc);
 	if (returnFromNmi) {
 		m_cop0Words[COP0_CAUSE] = m_nmiReturnCauseWord;
 		m_cop0Words[COP0_EPC] = m_nmiReturnEpcWord;
@@ -1864,7 +1860,7 @@ CallFrame* CPU::enterException(
 }
 
 void CPU::clearHaltAfterAcceptedInterrupt() {
-	m_haltedUntilIrqFrameDepth = -1;
+	m_haltedUntilIrqBase = 0u;
 	m_haltedUntilIrqThreadAddress = 0u;
 	m_runSignals &= ~RunYield;
 }
@@ -1887,11 +1883,18 @@ void CPU::resumeMemoryWrite(uint32_t address) {
 #include "machine/cpu/cpu_control.inl"
 #include "machine/cpu/cpu_comparison.inl"
 
-inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int targetDepth, int remainingCycles) {
-	const int depth = static_cast<int>(thread.frameDepth());
-	if (depth <= targetDepth || (m_runSignals & (RunHardHalted | RunMemoryBlocked)) != 0u
-		|| (m_haltedUntilIrqThreadAddress == thread.address && m_haltedUntilIrqFrameDepth == depth))
-		return GrantAdmission::Halted;
+inline CPU::GrantAdmission CPU::admitGrant(const Thread& thread, int remainingCycles) {
+	// A thread without a frame has nothing to run: its first frame returned.
+	if (!thread.currentFrame) return GrantAdmission::Halted;
+	if ((m_runSignals & (RunHardHalted | RunMemoryBlocked | RunReturned)) != 0u
+		|| retargetsHaltedFrame(thread, thread.base())) {
+		// A completion frame returned to this frame. A caller that is halted or
+		// blocked reports that instead.
+		const bool returned = (m_runSignals & (RunHardHalted | RunMemoryBlocked | RunReturned)) == RunReturned
+			&& !retargetsHaltedFrame(thread, thread.base());
+		m_runSignals &= ~RunReturned;
+		return returned ? GrantAdmission::Returned : GrantAdmission::Halted;
+	}
 	if ((m_runSignals & RunYield) != 0u) return GrantAdmission::RequestedYield;
 	if (remainingCycles <= 0) return GrantAdmission::Yielded;
 	// lj_trace_exit drives the atomic phase with a published stack, completes
@@ -2019,12 +2022,8 @@ inline u8 CPU::singleStepOp(const PreparedCode& code, u32 index, u8 op) {
 //     actor_update_calls 28.08 M    24.34 M     23.18 M     23.14 M  (-18%)
 // ============================================================================
 template <bool Instrumented>
-BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
-	int targetDepth,
-	int instructionBudget
-) {
+BMSX_DISPATCH_LOOP RunResult CPU::runLoop(int instructionBudget) {
 	instructionBudgetRemaining = instructionBudget;
-	m_runTargetDepth = targetDepth;
 	BMSX_TRACE_ONLY(NativeTraceGrant traceGrant(m_traceObserver, instructionBudgetRemaining);)
 	Thread& thread = *m_activeThread;
 	ExecutionHookBinding hookBinding;
@@ -2209,7 +2208,7 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #define DISPATCH_CONTINUES() (!scalarExitRequested && BUDGET > 0)
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	NativeCpuRunState nativeState(*this, targetDepth);
+	NativeCpuRunState nativeState(*this);
 	const NativeBlock* nativeBlock = nullptr;
 	BMSX_TRACE_ONLY(nativeState.state.traceGrant = &traceGrant;
 		const auto traceScalarIssue = [&](u32 wordIndex, u8 dispatch) {
@@ -2227,14 +2226,15 @@ BMSX_DISPATCH_LOOP RunResult CPU::runLoop(
 #endif
 	for (;;) {
 		try {
-			auto admission = admitGrant(thread, m_runTargetDepth, instructionBudgetRemaining);
+			auto admission = admitGrant(thread, instructionBudgetRemaining);
 			if (admission == GrantAdmission::Admitted && m_pendingMemory.kind != PendingMemoryKind::None) {
 				resumePendingMemoryOperation();
-				admission = admitGrant(thread, m_runTargetDepth, instructionBudgetRemaining);
+				admission = admitGrant(thread, instructionBudgetRemaining);
 			}
 			switch (admission) {
 				case GrantAdmission::Admitted: break;
 				case GrantAdmission::Halted: return RunResult::Halted;
+				case GrantAdmission::Returned: return RunResult::Returned;
 				case GrantAdmission::RequestedYield:
 					m_runSignals &= ~RunYield;
 					return RunResult::Yielded;
@@ -2528,13 +2528,14 @@ dispatch_rebind_frame:
 			// and the exit row are DISPATCH_NEXT's. One shared block, not a
 			// copy per handler: assigning frame/code in CALL and RET made
 			// GCC 10 move frame out of its register in every handler. Only a
-			// domain change, a frame without bound code, the run's target depth
-			// or the HALT latch take the full checks below.
+			// domain change, a frame without bound code or the HALT latch take
+			// the full checks below. No boundary is tested here: a boundary
+			// frame's return is the special return's, which does not rebind
+			// (LuaJIT's BC_RET tests the link type only, vm_arm.dasc).
 			{
-				const int depth = static_cast<int>(thread.frameDepth());
 				CallFrame* const entered = thread.currentFrame;
-				if (depth > m_runTargetDepth && entered->executionImage == image && entered->code
-					&& !retargetsHaltedFrame(thread, depth)) {
+				if (entered->executionImage == image && entered->code
+					&& !retargetsHaltedFrame(thread, static_cast<u32>(entered->stackBase()))) {
 					frame = entered;
 					code = entered->code;
 					RESUME_SCALAR_FRONTIER();
@@ -2542,10 +2543,8 @@ dispatch_rebind_frame:
 				}
 			}
 			if (!SCALAR_EXIT_REQUESTED && instructionBudgetRemaining > 0 && !m_heap.finalMarkPending()) {
-				if (static_cast<int>(thread.frameDepth()) <= m_runTargetDepth) return RunResult::Halted;
-				// A pure frame transition can activate the depth-sensitive HALT latch.
-				if (m_haltedUntilIrqThreadAddress == m_activeThread->address
-					&& m_haltedUntilIrqFrameDepth == static_cast<int>(thread.frameDepth())) return RunResult::Halted;
+				// A pure frame transition can activate the HALT latch.
+				if (isHaltedUntilIrq()) return RunResult::Halted;
 				frame = thread.currentFrame;
 				image = frame->executionImage;
 				if (!image) goto dispatch_continue;
@@ -2604,7 +2603,7 @@ dispatch_continue:
 #undef CHARGE_BUDGET
 #undef BUDGET
 
-RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target, CpuRunKind kind) {
+RunResult CPU::run(int instructionBudget, CpuRunKind kind) {
 	if (allocationParked()) {
 		instructionBudgetRemaining = instructionBudget;
 		return RunResult::ParkedAllocation;
@@ -2613,9 +2612,8 @@ RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target,
 	ScopeExit endGrant([this] { m_runKind = CpuRunKind::Idle; });
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
-	if (target == 0u) target = m_rootView.address;
 	for (;;) {
-		const RunResult result = m_runUntilDepthEntry(*this, m_activeThread->address == target ? targetDepth : 0, instructionBudget);
+		const RunResult result = m_runEntry(*this, instructionBudget);
 		if ((m_runSignals & RunThreadSwitch) == 0u) return result;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
@@ -2626,7 +2624,7 @@ RunResult CPU::runUntilDepth(int targetDepth, int instructionBudget, u32 target,
 	}
 }
 
-RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBudget) {
+RunResult CPU::runNormal(CPU& cpu, int instructionBudget) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	cpu.synchronizeNativeHistoryWrites();
 #endif
@@ -2636,14 +2634,14 @@ RunResult CPU::runUntilDepthNormal(CPU& cpu, int targetDepth, int instructionBud
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Ready) cpu.submitNativeRecording();
 #endif
-	return cpu.runLoop<false>(targetDepth, instructionBudget);
+	return cpu.runLoop<false>(instructionBudget);
 }
 
-RunResult CPU::runUntilDepthInstrumented(CPU& cpu, int targetDepth, int instructionBudget) {
+RunResult CPU::runInstrumented(CPU& cpu, int instructionBudget) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (cpu.m_nativeTrace.phase == NativeTraceRecording::Recording) cpu.m_nativeTrace.cancel();
 #endif
-	return cpu.runLoop<true>(targetDepth, instructionBudget);
+	return cpu.runLoop<true>(instructionBudget);
 }
 
 void CPU::setInstructionObserver(InstructionObserverBinding binding) {
@@ -2660,9 +2658,9 @@ void CPU::setInstructionObserver(InstructionObserverBinding binding) {
 
 void CPU::setExecutionHook(ExecutionHookBinding binding) {
 	m_executionHookBinding = binding;
-	m_runUntilDepthEntry = binding.hook == nullptr
-		? &CPU::runUntilDepthNormal
-		: &CPU::runUntilDepthInstrumented;
+	m_runEntry = binding.hook == nullptr
+		? &CPU::runNormal
+		: &CPU::runInstrumented;
 }
 
 // A depth names its frames by index: the frame below the first discarded one survives.
@@ -2677,10 +2675,9 @@ void CPU::unwindToBase(u32 base) {
 	// The lowest frame to discard, found from the running frame down.
 	FrameCursor first{};
 	int count = 0;
-	if (u32 left = static_cast<u32>(thread.frameDepth())) {
+	if (thread.currentFrame) {
 		for (FrameCursor frame = ThreadRecord::runningFrame(m_memory, thread.address); frame.base > base; frame.toCaller()) {
 			first = frame; ++count;
-			if (--left == 0u) break;
 		}
 	}
 	if (count > 0) {
@@ -2690,11 +2687,12 @@ void CPU::unwindToBase(u32 base) {
 		thread.closeUpvalues(first.base);
 		// Only the surviving frame resumes: the discarded ones need no position or registers.
 		// Its view comes from the link of the lowest discarded frame.
-		if (static_cast<u32>(count) != thread.frameDepth()) {
+		FrameCursor survivor = first;
+		survivor.toCaller();
+		if (survivor.base == 0u) thread.releaseHandover();
+		else {
 			const Value* slot = first.linkSlot();
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
-			FrameCursor survivor = first;
-			survivor.toCaller();
 			const u32 closure = survivor.closure();
 			thread.setPc(closureCodeAddress(closure) + frameLinkIndex(*slot) * INSTRUCTION_BYTES);
 			size_t extent = closureRegisterCapacity(closure);
@@ -2764,7 +2762,7 @@ u32 CPU::closureRegisterCapacity(u32 closure) const {
 // index inside its own function (LuaJIT reads a caller's PC from the callee's
 // frame slot, lj_frame.h frame_pc).
 u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
-	const u32 depth = ThreadRecord::count(m_memory, thread, ThreadField::FrameDepth);
+	const u32 depth = ThreadRecord::frameCount(m_memory, thread);
 	if (index + 1u == depth) return ThreadRecord::read(m_memory, thread, ThreadField::Pc);
 	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
 	const u32 resume = frame.callerResumeIndex();
@@ -2786,7 +2784,6 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 // (writeFrameExecution) still gets its registers.
 CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	Thread& thread = *frame.thread;
-	if (thread.frameDepth() == 1u) return nullptr;
 	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
 	// and frame_prevd, lj_frame.h).
 	const Value* slot = frame.linkSlot();
@@ -2794,6 +2791,8 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	const i32 linkIndex = static_cast<i32>(slot - thread.stack.slots());
 	const i32 base = detached ? static_cast<i32>(valuePayload(slot[-FrameControlSlot::CallerBase]))
 		: linkIndex - static_cast<i32>(frameLinkRegister(link));
+	// A thread's first frame: nothing to hand over to.
+	if (base == 0) { thread.releaseHandover(); return nullptr; }
 	const u32 closure = valuePayload(thread.stack.slots()[base - 1]);
 	thread.setPc(closureCodeAddress(closure) + frameLinkIndex(link) * INSTRUCTION_BYTES);
 	size_t extent = closureRegisterCapacity(closure);

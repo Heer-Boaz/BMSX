@@ -112,7 +112,7 @@ for i = 1, 512 do retained = calculate(retained) end`);
 	const original = compiledEntry(f.cpu.captureClosureBinding(asClosure(calculate)).codeAddress);
 	assert.ok(original, 'the installed program must have generated the callable itself');
 	f.cpu.beginCompletionCall(asClosure(calculate), [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
 	const parkedBase = f.cpu.activeThread.currentFrame!.stackBase;
 	f.cpu.setGlobalByKey(f.cpu.stringPool.intern('retained'), valueInteger(9876));
@@ -128,7 +128,7 @@ for i = 1, 512 do retained = calculate(retained) end`);
 	assert.equal(valueTag(calculate), ValueTag.Closure);
 	for (let attempt = 0; attempt < 12; ++attempt) {
 		f.cpu.beginCompletionCall(asClosure(calculate), [valueInteger(2)]);
-		assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+		assert.equal(f.cpu.run(10000), RunResult.Halted);
 		assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(9)], 'cold and regenerated bodies must use the edited instructions');
 	}
 	const regenerated = compiledEntry(f.cpu.captureClosureBinding(asClosure(calculate)).codeAddress);
@@ -149,7 +149,7 @@ retained_function = make_retained()`);
 	const oldCodeAddress = f.cpu.captureClosureBinding(retained).codeAddress;
 	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(22)]);
 	const source = f.model.buffer.getText();
 	const offset = source.indexOf('retained_value + 3');
@@ -166,7 +166,7 @@ retained_function = make_retained()`);
 	assert.equal(ClosureRecord.captureAddress(f.cpu.memory, retained, 0), upvalue);
 	assert.notEqual(f.cpu.captureClosureBinding(retained).codeAddress, oldCodeAddress, 'the retained closure must follow relocated code');
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(26)]);
 });
 
@@ -183,7 +183,7 @@ retained_function = function(x) return api.calculate(x) end`, [{ path: 'static-a
 	const reference = f.cpu.getGlobalByKey(key), retained = asClosure(reference);
 	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10_000), RunResult.Halted);
+	assert.equal(f.cpu.run(10_000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
 	const model = f.models.retain({ contextLabel: 'fixture-static-source', sourceFilePath: 'static-api.lua',
 		location: { kind: 'workspace' as const, path: 'static-api.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
@@ -195,7 +195,7 @@ retained_function = function(x) return api.calculate(x) end`, [{ path: 'static-a
 	assert.deepEqual(await f.service.resume().completion, { status: 'completed', applied: true });
 	assert.equal(f.cpu.getGlobalByKey(key), reference);
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10_000), RunResult.Halted);
+	assert.equal(f.cpu.run(10_000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(9)]);
 });
 
@@ -243,7 +243,7 @@ put_weak()`);
 	assert.equal(f.cpu.gc.tables.getInteger(weakValues, 1), reference);
 	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
-	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Halted);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(26)]);
 });
 
@@ -463,11 +463,11 @@ test('admission releases the exclusive queue while nested physical init roots re
 	assert.equal(f.service.latestOperation, second);
 	await second.admission;
 	assert.equal(second.status, 'initializing');
-	assert.equal(f.cpu.runUntilDepth(depth + 1, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Returned, 'the newer root returns to the older one');
 	f.debuggerState.plans.pruneCompletedCompletionBatches();
 	assert.deepEqual(await second.completion, { status: 'completed', applied: true });
 	assert.equal(first.result, null, 'the older root has not returned');
-	assert.equal(f.cpu.runUntilDepth(depth, 10000), RunResult.Halted);
+	assert.equal(f.cpu.run(10000), RunResult.Halted);
 	f.debuggerState.plans.pruneCompletedCompletionBatches();
 	assert.deepEqual(await first.completion, { status: 'completed', applied: true });
 });

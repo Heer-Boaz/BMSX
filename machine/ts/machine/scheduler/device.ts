@@ -77,10 +77,10 @@ export class DeviceScheduler {
 		this.schedulerSliceActive = false;
 	}
 
-	public runCpuSlice(targetDepth: number, sliceBudget: number, targetThread: number = this.cpu.rootThread.address, kind = CpuRunKind.Direct): RunResult {
+	public runCpuSlice(sliceBudget: number, kind = CpuRunKind.Direct): RunResult {
 		this.beginCpuSlice(sliceBudget);
 		try {
-			return this.cpu.runUntilDepth(targetDepth, sliceBudget, targetThread, kind);
+			return this.cpu.run(sliceBudget, kind);
 		} finally {
 			this.endCpuSlice();
 		}

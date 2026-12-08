@@ -33,13 +33,13 @@ test('CPU snapshots require a completed execution grant', () => {
 		observed = true;
 		return true;
 	}, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(1000), RunResult.ExecutionStopped);
 	assert.ok(observed);
 	assert.equal(cpu.readFramePc(0), pc);
 	cpu.captureRuntimeState();
 	cpu.restoreRuntimeState(saved);
 	cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
 	assert.deepEqual(values, [valueInteger(1)]);
@@ -61,7 +61,7 @@ for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as 
 	const { cpu } = createTestSystemCpu(image);
 	const returnPc = cpu.readFramePc(0) + 3 * INSTRUCTION_BYTES;
 	cpu.setExecutionHook((_domain, pc) => pc === returnPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(1000), RunResult.ExecutionStopped);
 	assert.equal(cpu.rootThread.currentFrame!.top, 4, 'open CALL accepts zero results without reviving earlier arguments');
 	if (op === OpCode.NEWT) {
 		const weak = cpu.createTable(1, 0);
@@ -78,7 +78,7 @@ for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as 
 	cpu.restoreRuntimeState(saved);
 	assert.equal(cpu.rootThread.currentFrame!.registers.getTag(0), op === OpCode.KSMI ? ValueTag.Integer : ValueTag.Table,
 		'snapshot preserves the caller local below its call area');
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const values: Value[] = [];
 	cpu.readCompletionValues(values);
 	assert.equal(values.length, 1);
@@ -91,7 +91,7 @@ test('a closure completion value refers to separate physical closure and capture
 local root = {}
 return function() return root end
 `, 'snapshot-allocation-order.lua')));
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const state = cpu.captureRuntimeState();
 	const result = state.completionValues[0];
 	const descriptor = asClosure(result);
@@ -113,15 +113,15 @@ return {}, cached, dynamic
 	const anchor = cpu.captureRuntimeState();
 	const anchorRam = cpu.memory.captureSaveState();
 
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const expected = cpu.captureRuntimeState();
 	for (const budget of [1001, 2001, 4001, 8001]) {
 
 		cpu.memory.restoreSaveState(anchorRam);
 		cpu.restoreRuntimeState(anchor);
 		assert.deepEqual(cpu.captureRuntimeState(), anchor);
-		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded, 'the next call consumes only its newly supplied grant');
-		assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
+		assert.equal(cpu.run(1), RunResult.Yielded, 'the next call consumes only its newly supplied grant');
+		assert.equal(cpu.run(budget), RunResult.Halted);
 		assert.deepEqual(cpu.captureRuntimeState(), expected);
 	}
 });
@@ -136,7 +136,7 @@ test('checkpoint capture preserves the authoritative global registers without mu
 		functions: [{ firstWord: 0, wordCount: 3 }],
 		globalNames: ['answer'],
 	}));
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const key = cpu.stringPool.find('answer')!;
 	const heap = [cpu.luaHeap.usedBytes(), cpu.luaHeap.collectionTarget()];
 	const snapshot = cpu.captureRuntimeState();
@@ -201,7 +201,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	const entry = cpu.readFramePc(0), functionAddress = cpu.rootThread.currentFrame!.functionAddress;
 	const cold = cpu.captureRuntimeState();
 	const coldRam = cpu.memory.captureSaveState();
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.LOADNIL]), RunResult.Yielded);
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.LOADNIL]), RunResult.Yielded);
 	const warm = cpu.captureRuntimeState();
 	const warmRam = cpu.memory.captureSaveState();
 	assert.ok(isNil(cpu.readFrameRegister(0, 0)));
@@ -210,7 +210,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 		&& cpu.memory.readRamRecordWord(record + CLOSURE_PROTOTYPE_ADDRESS) === address
 		&& (cpu.memory.readRamRecordByte(record + CLOSURE_BINDING_FLAGS) & CLOSURE_CANONICAL) !== 0)!;
 	assert.ok(closureAddress);
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const expected = cpu.captureRuntimeState();
 	cpu.memory.restoreSaveState(coldRam);
 	cpu.restoreRuntimeState(cold);
@@ -218,7 +218,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	cpu.restoreRuntimeState(warm);
 	assert.equal(cpu.gc.closureRecordAddress(closureAddress), closureAddress);
 	assert.deepEqual(cpu.captureRuntimeState(), warm);
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	assert.deepEqual(cpu.captureRuntimeState(), expected);
 
 	cpu.memory.restoreSaveState(warmRam);
@@ -228,7 +228,7 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	const sweep = cpu.captureRuntimeState(), sweepRam = cpu.memory.captureSaveState();
 	const build = () => {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-		assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
+		assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
 		return cpu.readFrameRegister(0, 0);
 	};
 	const replacement = build();
@@ -250,7 +250,7 @@ test('hard-halt is restored independently of the live future CPU latch', () => {
 	}));
 	const start = cpu.captureRuntimeState();
 	const startingRam = cpu.memory.captureSaveState();
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const halted = cpu.captureRuntimeState();
 	const haltedRam = cpu.memory.captureSaveState(), depth = cpu.getFrameDepth();
 	assert.equal(halted.hardHalted, true);
@@ -259,7 +259,7 @@ test('hard-halt is restored independently of the live future CPU latch', () => {
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	cpu.memory.restoreSaveState(haltedRam);
 	cpu.restoreRuntimeState(halted);
-	cpu.runUntilDepth(0, 1000);
+	cpu.run(1000);
 	const after = cpu.captureRuntimeState();
 	assert.equal(after.hardHalted, true);
 	assert.equal(cpu.getFrameDepth(), depth, 'hard halt retains the restored physical cursor');
@@ -270,7 +270,7 @@ test('CPU capture walks no language records; fresh restore reattaches a graph fr
 	const { cpu } = createTestSystemCpu(image);
 	const key = cpu.stringPool.intern('graph');
 	cpu.setGlobalByKey(key, valueNil());
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const before = cpu.captureRuntimeState();
 	const root = cpu.createTable(1024, 0);
 	const rootValue = valueTable(root);

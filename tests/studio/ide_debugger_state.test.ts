@@ -1,4 +1,4 @@
-import { publishedValue } from '../helpers/cpu_execution';
+import { publishedValue, runThroughReturns } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import { test } from 'node:test';
@@ -96,7 +96,7 @@ test('physical source-stop transitions notify presentation without coupling gues
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [2]);
 	const stops: (typeof state.source.stop)[] = [], unbind = state.source.onDidChangeStop(stop => stops.push(stop));
 	runtime.machine.cpu.reset();
-	assert.equal(runtime.machine.cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(runtime.machine.cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	const retained = state.source.stop!;
 	assert.deepEqual(stops, [retained]);
 	state.source.install(state.sources.currentBlua32Media, state.breakpoints.bindings.pcs);
@@ -116,7 +116,7 @@ test('physical source-stop transitions notify presentation without coupling gues
 for (const admission of ['quiescent', 'at-stop'] as const) test(`a revoked ${admission} evaluation never enters the CPU after asynchronous GPU admission`, async () => {
 	const { runtime, state } = createDebuggerHarness('return function() return 42 end', 0);
 	const cpu = runtime.machine.cpu;
-	cpu.reset(); cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	cpu.reset(); runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	const values: Value[] = []; cpu.readCompletionValues(values);
 	const depth = cpu.getFrameDepth(), guest = new SuspendedGuestSession(runtime);
 	guest.onDidInvalidate(() => assert.fail('a cancelled evaluation cannot invalidate the guest'));
@@ -185,7 +185,7 @@ test('at-stop evaluation cannot publish a new frame before accepted CPU time set
 	}
 	await scheduleRuntimeGuestCall(runtime, guest, state, tasks, request,
 		() => assert.equal(cpu.getFrameDepth(), depth + 1), completed => { outcomes.push(completed); }, assert.fail);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.deepEqual(outcomes, [false, false, true]);
 	const results: Value[] = [];
@@ -223,9 +223,9 @@ while true do counters[1] = counters[1] + 1 end
 		const resource = { contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH };
 		state.breakpoints.toggle(resource, source.split('\n').findIndex(line => line.includes('selected IRQ local')) + 1);
 		if (pauseInCall) state.breakpoints.toggle(resource, source.split('\n').findIndex(line => line.includes('nested evaluation stop')) + 1);
-		cpu.reset(); assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Yielded);
+		cpu.reset(); assert.equal(cpu.run(1000), RunResult.Yielded);
 		irqController.raise(IRQ_VBLANK); assert.equal(cpu.enterPendingInterrupt(), true);
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		assert.equal(state.source.stop !== undefined, true);
 		const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1), thread = cpu.activeThread.address;
 		const exceptionDepth = cpu.readExceptionReturnFrameDepth();
@@ -251,7 +251,7 @@ while true do counters[1] = counters[1] + 1 end
 		assert.equal(cpu.getFrameDepth(), depth + 1, 'call starts above the selected IRQ instead of draining it');
 		assert.equal(cpu.readExceptionReturnFrameDepth(), exceptionDepth);
 		assert.equal(state.source.stop !== undefined, false, 'only the evaluation owns execution while the outer stop is retained');
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		if (pauseInCall) {
 			assert.equal(state.source.stop !== undefined, true);
 			assert.notEqual(state.source.stop!.pc, pc);
@@ -260,7 +260,7 @@ while true do counters[1] = counters[1] + 1 end
 			assert.equal(finished, undefined);
 			assert.equal(guest.global('evaluations'), valueInteger(0), 'the nested breakpoint is before its write');
 			resumeRuntimeDebugger(state, RuntimeDebuggerResumeMode.Continue);
-			assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+			assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		}
 		didExecuteRuntimeDebuggerPlan(state);
 		assert.equal(finished, true); assert.deepEqual(values.map(publishedValue), [valueInteger(42), valueNil(), valueBool(false)]);
@@ -274,7 +274,7 @@ while true do counters[1] = counters[1] + 1 end
 		assert.equal(state.stopPresentationPending, true);
 		assert.equal(state.source.stop, retainedStop, 'completion republishes the same suspension identity');
 		resumeRuntimeDebugger(state, RuntimeDebuggerResumeMode.Continue);
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.Yielded);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.Yielded);
 		assert.equal(memory.readMappedU32LE(irqTail), 42, 'ordinary Continue observes the retained mutation');
 		assert.equal(guest.global('evaluations'), valueInteger(1));
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
@@ -302,7 +302,7 @@ return loops
 		admission: 'quiescent', honorUserStops: true, isCurrent: () => true,
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, completed => { finished = completed; cpu.readCompletionValues(values); }, assert.fail);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.equal(finished, true); assert.deepEqual(values, [valueInteger(42)]);
 	assert.equal(state.source.stop !== undefined, false); assert.equal(guest.global('loops'), valueInteger(0));
@@ -333,7 +333,7 @@ return work -- caller stop
 		admission: 'at-stop', honorUserStops: true, isCurrent: () => true,
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, completed => { outcomes.push(completed); }, assert.fail);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.deepEqual(outcomes, []);
 	const innerPc = state.source.stop!.pc;
@@ -365,7 +365,7 @@ while true do counters[1] = counters[1] + 1 end
 `, optLevel);
 	const irqCount = image.image.header.bssAddress, gameCount = irqCount + IO_WORD_SIZE;
 	const { cpu, memory, irqController } = runtime.machine;
-	cpu.reset(); cpu.runUntilDepth(0, 1000);
+	cpu.reset(); cpu.run(1000);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1), gameBefore = memory.readMappedU32LE(gameCount);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
@@ -394,10 +394,10 @@ while true do counters[1] = counters[1] + 1 end
 	assert.equal(prepared, 0);
 	assert.equal(cpu.getFrameDepth(), irqDepth, 'do not push a completion call above the IRQ');
 	state.plans.setControlSuspended(true);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	assert.equal(memory.readMappedU32LE(irqCount), 0);
 	state.plans.setControlSuspended(false);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc);
 	state.plans.didExecute();
@@ -412,12 +412,12 @@ while true do counters[1] = counters[1] + 1 end
 		return;
 	}
 	assert.equal(prepared, 1); assert.equal(started, 1);
-	cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	assert.equal(cpu.isHaltedUntilIrq(), true, 'the operation can wait for its own interrupt');
 	assert.equal(completed, undefined);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	state.plans.didExecute();
 	assert.deepEqual(result, [valueInteger(1), valueInteger(2)]);
 	assert.equal(completed, true);
@@ -449,19 +449,19 @@ return actor, advance
 	let completed = false;
 	cpu.beginCompletionCall(closure, [values[0], valueInteger(100)]);
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, depth, 'completion', false, value => { completed = value; }), 'workbench');
-	cpu.runUntilDepth(depth, 80);
+	cpu.run(80);
 	const partial = cpu.gc.tables.getStringKey(actor, key);
 	assert.ok(asInteger(partial) > 0 && asInteger(partial) < 100);
 	state.plans.setControlSuspended(true);
 	assert.equal(runtimeDebuggerExecutionRequested(state), false);
 	assert.equal(runtimeDebuggerExecutionIntent(state), HostExecutionIntent.None);
-	assert.equal(cpu.runUntilDepth(depth, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	assert.equal(cpu.gc.tables.getStringKey(actor, key), partial);
 	assert.equal(cpu.getFrameDepth(), depth + 1);
 	state.plans.setControlSuspended(false);
 	assert.equal(runtimeDebuggerExecutionRequested(state), true);
 	assert.equal(runtimeDebuggerExecutionIntent(state), HostExecutionIntent.Workbench);
-	cpu.runUntilDepth(depth, DEBUG_RUN_CYCLE_BUDGET);
+	runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	state.plans.didExecute();
 	assert.equal(completed, true);
 	assert.equal(state.plans.mutationActive, false);
@@ -529,7 +529,7 @@ end
 		},
 	}, () => { started++; }, value => { completed = value; if (value) cpu.readCompletionValues(results); }, assert.fail);
 	const execute = async () => {
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		state.plans.didExecute();
 		await tasks.schedule(() => {}, assert.fail, RuntimeTaskKind.History);
 	};
@@ -538,11 +538,11 @@ end
 	assert.equal(boundaryCalls, 1); assert.equal(prepared, 0); assert.equal(entered, 0, 'receipt call is not final invocation');
 	assert.equal(guest.global('actor'), before);
 	state.plans.setControlSuspended(true);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	assert.equal(guest.global('actor'), before, 'Pause Lua Call also pauses boundary admission');
 	state.plans.setControlSuspended(false);
 	if (cancel === 'waiting') current = false;
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	state.plans.didExecute();
 	if (cancel === 'admission') current = false;
 	await tasks.schedule(() => {}, assert.fail, RuntimeTaskKind.History);
@@ -593,7 +593,7 @@ end
 	writeAD(code, 7, Bc.RET, 0, 1);
 	writeRamFunction(memory, functionAddress, codeAddress, code, { maxStack: 2 });
 	cpu.beginCompletionCall(driver);
-	for (let i = 0; i < 100 && cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1) !== functionAddress; i++) cpu.runUntilDepth(0, 1);
+	for (let i = 0; i < 100 && cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1) !== functionAddress; i++) cpu.run(1);
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), functionAddress);
 	const tasks = new RuntimeTaskQueue({ muteRuntimeTask() {} } as unknown as HostAudioOutput,
 		{ backend: { finishGxGpuReadbacks: async () => {} } } as VideoPresenter);
@@ -607,7 +607,7 @@ end
 		prepare: () => ({ domain: -1, closure: asClosure(guest.global('operation')), args: () => [] }),
 	}, () => {}, ready => { completed = ready; cpu.readCompletionValues(values); }, assert.fail);
 	for (let phase = 0; phase < 3; phase++) {
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		state.plans.didExecute();
 		await tasks.schedule(() => {}, assert.fail, RuntimeTaskKind.History);
 	}
@@ -616,7 +616,7 @@ end
 });
 
 function stoppedSourceLine(harness: DebuggerHarness): number {
-	const result = harness.runtime.machine.cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	const result = runThroughReturns(harness.runtime.machine.cpu, DEBUG_RUN_CYCLE_BUDGET);
 	assert.equal(result, RunResult.ExecutionStopped);
 	assert.equal(harness.state.source.stop !== undefined, true);
 	return blua32SourceRangeAtPc(
@@ -630,7 +630,7 @@ for (const optLevel of [3] as const) for (const honorUserStops of [false, true])
 test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user breakpoints (O${optLevel})`, () => {
 	const { runtime, state } = createDebuggerHarness('return function(value)\n value = value + 1\n return value\nend', optLevel);
 	const cpu = runtime.machine.cpu, values: Value[] = [];
-	cpu.reset(); cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET); cpu.readCompletionValues(values);
+	cpu.reset(); runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET); cpu.readCompletionValues(values);
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [2]);
 	assert.ok(state.breakpoints.bindings.pcs[0].size > 0, 'the real source has an emitted breakpoint PC');
 	let finished = 0;
@@ -638,7 +638,7 @@ test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user brea
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, 0, 'completion', honorUserStops, completed => {
 		assert.equal(completed, true); finished++;
 	}), 'workbench');
-	const result = cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	const result = runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	if (honorUserStops) {
 		assert.equal(result, RunResult.ExecutionStopped);
 		assert.equal(state.source.stop !== undefined, true);
@@ -648,11 +648,11 @@ test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user brea
 		state.plans.didExecute();
 		assert.equal(finished, 0, 'a source breakpoint does not complete or discard the call');
 		const pc = cpu.readFramePc(0);
-		assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+		assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 		assert.equal(cpu.readFramePc(0), pc, 'stopped call remains held without CPU progress');
 		resumeRuntimeDebugger(state, RuntimeDebuggerResumeMode.Continue);
 		assert.equal(state.plans.controlSuspended, false);
-		cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+		runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	} else assert.equal(state.source.stop !== undefined, false);
 	state.plans.didExecute();
 	cpu.readCompletionValues(values);
@@ -775,18 +775,18 @@ while true do halt_until_irq end
 `, optLevel);
 	const irqCount = image.image.header.bssAddress;
 	const { cpu, memory, irqController } = runtime.machine;
-	cpu.reset(); cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET);
+	cpu.reset(); runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	const depth = cpu.getFrameDepth(), guest = new SuspendedGuestSession(runtime);
 	cpu.beginCompletionCall(asClosure(guest.global('operation')), []);
 	let completed = false;
 	pushRuntimeDebuggerControlPlan(state, new RuntimeGuestCallPlan(runtime, depth, 'completion', true, value => { completed = value; }), 'workbench');
-	cpu.runUntilDepth(depth, DEBUG_RUN_CYCLE_BUDGET);
+	runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	// Ordinary scheduler wakeup can enter IRQ before didExecute observes the call.
 	irqController.raise(IRQ_VBLANK); assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.getFrameDepth(), depth + 1);
 	assert.equal(cpu.readFrameReturnsToCompletionLatch(depth), false);
-	assert.equal(cpu.runUntilDepth(0, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET), RunResult.ExecutionStopped);
 	state.plans.didExecute();
 	assert.equal(completed, true); assert.equal(state.source.stop !== undefined, false);
 	assert.equal(memory.readMappedU32LE(irqCount), 0, 'completion stops before an unrelated IRQ instruction');
@@ -797,7 +797,7 @@ for (const level of [3] as const) for (const transition of ['source-install', 'h
 	const { runtime, state } = createDebuggerHarness(`operation = function() return 42 end\nlocal value = 17\nresult = value\nreturn value`, level);
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [3]);
 	const cpu = runtime.machine.cpu;
-	cpu.reset(); assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+	cpu.reset(); assert.equal(cpu.run(100_000), RunResult.ExecutionStopped);
 	const retained = state.source.stop;
 	const guest = new SuspendedGuestSession(runtime);
 	const tasks = new RuntimeTaskQueue({ muteRuntimeTask() {} } as unknown as HostAudioOutput,
@@ -812,7 +812,7 @@ for (const level of [3] as const) for (const transition of ['source-install', 'h
 		state.source.install(state.sources.currentBlua32Media, state.breakpoints.bindings.pcs);
 	} else if (transition === 'hot-resume') state.source.resumeAfterRecompile(false);
 	else state.source.reset();
-	assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+	assert.equal(runThroughReturns(cpu, 100_000), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.equal(completed, true);
 	assert.notEqual(state.source.stop, retained);

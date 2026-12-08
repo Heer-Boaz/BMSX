@@ -72,7 +72,7 @@ for (const optLevel of [0, 3] as const) {
 		let primaryFunction = 0, activeCycles = 0;
 		for (let phase = 0; phase < phases.length; phase++) {
 			const grant = 1_000_000;
-			assert.equal(cpu.runUntilDepth(0, grant), RunResult.Halted, `${name} phase ${phase}`);
+			assert.equal(cpu.run(grant), RunResult.Halted, `${name} phase ${phase}`);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0, `${name} phase ${phase}: guest fault`);
 			activeCycles += grant - cpu.instructionBudgetRemaining;
 			assert.equal(cpu.readExceptionReturnFrameDepth(), -1);

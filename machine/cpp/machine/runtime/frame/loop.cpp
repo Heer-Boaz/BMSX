@@ -120,7 +120,7 @@ bool FrameLoopState::runUpdatePhase(Runtime& runtime) {
 		if (consumeSystemReset(runtime)) {
 			return false;
 		}
-		if (result == CpuExecutionResult::Halted && cpu.getFrameDepth() == 0) {
+		if (result == CpuExecutionResult::Halted && !cpu.hasFrame()) {
 			runtime.m_pendingCall = Runtime::PendingCall::None;
 			runtime.frameScheduler.clearQueuedTime();
 			abandonFrameState(runtime);
@@ -148,7 +148,7 @@ InstructionStepResult FrameLoopState::runUpdateInstruction(Runtime& runtime) {
 		return InstructionStepResult::Blocked;
 	}
 	const InstructionStepResult result = runtime.cpuExecution.runInstruction(runtime, frameState);
-	if (cpu.getFrameDepth() == 0) {
+	if (!cpu.hasFrame()) {
 		runtime.m_pendingCall = Runtime::PendingCall::None;
 		runtime.frameScheduler.clearQueuedTime();
 		abandonFrameState(runtime);

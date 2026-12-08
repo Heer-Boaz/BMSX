@@ -1,6 +1,6 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
-import { allocatedObjectRecords } from '../helpers/cpu_execution';
+import { allocatedObjectRecords, runToFrameCount } from '../helpers/cpu_execution';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
@@ -88,7 +88,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, RAM_FUNCTION_ADDRESS);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		cpu.runUntilDepth(0, 2);
+		cpu.run(2);
 		return frame.registers.get(0);
 	};
 	const retained = instantiate(4);
@@ -138,7 +138,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 	cpu.restoreRuntimeState(state);
 	assert.equal(cpu.captureClosureBinding(cpu.rootThread.currentFrame!.closure).recordUpvalueCount, 3);
 	assert.equal(ClosureRecord.captureCount(cpu.memory, cpu.rootThread.currentFrame!.closure), 0);
-	cpu.runUntilDepth(1, 100);
+	runToFrameCount(cpu, 1, 100);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);
 });
 

@@ -359,7 +359,7 @@ test('GX-GTE observation preserves guest CPU state, heap and cycles and exposes 
 		},
 		after() { assert.equal(observed.scheduler.currentNowCycles(), positions[0].cycles); },
 	});
-	for (const { scheduler } of [baseline, observed]) assert.equal(scheduler.runCpuSlice(0, 1000), RunResult.Halted);
+	for (const { scheduler } of [baseline, observed]) assert.equal(scheduler.runCpuSlice(1000), RunResult.Halted);
 	assert.equal(instructionObservations, 1, 'device observation does not replace CPU instruction observation');
 	assert.equal(positions.length, 1);
 	assert.equal(positions[0].pc, expectedPc);
@@ -690,7 +690,7 @@ test('GX-GTE+ observation preserves real CPU interlock/retry cycles, heap and co
 		published(deadline, cycle) { events.push(['published', cycle, deadline]); },
 	});
 	for (const { cpu, scheduler, memory, gte } of [baseline, observed]) {
-		assert.equal(scheduler.runCpuSlice(0, 1000), RunResult.Halted);
+		assert.equal(scheduler.runCpuSlice(1000), RunResult.Halted);
 		assert.equal(cpu.isMemoryWriteBlocked(), true);
 		assert.equal(1000 - cpu.instructionBudgetRemaining, 2 * BASE_CYCLES[OpCode.LOADK] + 2 * BASE_CYCLES[OpCode.STORE_MEM_D]);
 		scheduler.advanceTo(2 * BASE_CYCLES[OpCode.LOADK] + 2 * BASE_CYCLES[OpCode.STORE_MEM_D]);
@@ -699,7 +699,7 @@ test('GX-GTE+ observation preserves real CPU interlock/retry cycles, heap and co
 		assert.equal(scheduler.popDueTimer(), DEVICE_SERVICE_GTE);
 		gte.onService();
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
-		assert.equal(scheduler.runCpuSlice(0, 1000), RunResult.Halted);
+		assert.equal(scheduler.runCpuSlice(1000), RunResult.Halted);
 		assert.equal(1000 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 		scheduler.advanceTo(secondDeadline);
 		memory.readMappedU32LE(commandAddress);
@@ -729,7 +729,7 @@ test('GX-GTE+ CPU burst interlock is atomic across save, restore and command res
 		GX_GTE_PLUS_FN_VMAD3,
 	];
 	installGtePlusBurstProgram(first.cpu, burstWords);
-	assert.equal(first.cpu.runUntilDepth(0, (burstWords.length + 1) * BASE_CYCLES[OpCode.LOADK]), RunResult.Yielded);
+	assert.equal(first.cpu.run((burstWords.length + 1) * BASE_CYCLES[OpCode.LOADK]), RunResult.Yielded);
 	first.memory.writeMappedU32LE(commandAddress, GX_GTE_PLUS_FN_VMAD3);
 	first.scheduler.beginCpuSlice(10);
 	runGuestToHalt(first.cpu, 10);
@@ -1557,7 +1557,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
   const outstanding = GX_GTE_CYCLES_RTPT - BASE_CYCLES[OpCode.KSMI] - BASE_CYCLES[OpCode.LOAD_MEM_D];
   const grant = baseCycles + outstanding;
   for (let repeat=0;repeat<24;++repeat) {
-   assert.equal(scheduler.runCpuSlice(0,grant),RunResult.Yielded);
+   assert.equal(scheduler.runCpuSlice(grant),RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining,0,`${baseCycles} base cycles plus ${outstanding} outstanding GTE cycles`);
    assert.equal(cpu.rootThread.currentFrame!.pc,image.image.functions[0].codeAddress);
    scheduler.advanceTo(scheduler.nowCycles+grant);

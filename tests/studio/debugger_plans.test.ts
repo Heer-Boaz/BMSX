@@ -189,7 +189,7 @@ test('completion batches retain the physical LIFO root order until every root co
 		'a top-root fault leaves both the lower cart root and top system root incomplete',
 	);
 
-	assert.equal(cpu.runUntilDepth(firstFrameIndex + 1, 100), RunResult.Halted);
+	assert.equal(cpu.run(100), RunResult.Returned, 'the top root returns to the lower one');
 	plans.pruneCompletedCompletionBatches();
 	assert.deepEqual(events, [], 'one returning root does not finish the batch');
 	const lowerRootBatch = plans.completionBatchAtFrame(cpu.activeThread.address, firstFrameIndex);
@@ -200,7 +200,7 @@ test('completion batches retain the physical LIFO root order until every root co
 		'after the top root returns, only the lower cart root remains incomplete',
 	);
 
-	assert.equal(cpu.runUntilDepth(firstFrameIndex, 100), RunResult.Halted);
+	assert.equal(cpu.run(100), RunResult.Halted);
 	plans.pruneCompletedCompletionBatches();
 	assert.equal(plans.completionBatchAtFrame(cpu.activeThread.address, firstFrameIndex), null);
 	assert.deepEqual(events, [{ status: 'completed' }]);
@@ -216,7 +216,7 @@ test('nested init batches complete independently; physical fault settles retaine
 	plans.pushCompletionBatch(cpu.activeThread.address, depth, [0], result => events.push(`old:${result.status}`));
 	cpu.beginCompletionCall(closure);
 	plans.pushCompletionBatch(cpu.activeThread.address, depth + 1, [0], result => events.push(`new:${result.status}`));
-	assert.equal(cpu.runUntilDepth(depth + 1, 100), RunResult.Halted);
+	assert.equal(cpu.run(100), RunResult.Returned, 'the newer call returns to the older one');
 	plans.faultCompletionBatches(7);
 	assert.deepEqual(events, ['new:completed', 'old:faulted'], 'completed init cannot inherit a later fault');
 	assert.ok(plans.completionBatchAtFrame(cpu.activeThread.address, depth), 'faulted roots retain recovery metadata');
@@ -256,7 +256,7 @@ halt_until_irq`, 0));
 	plans.pushCompletionBatch(thread, depth, [SYSTEM_EXECUTION_DOMAIN_ID], result => events.push(result));
 	let switched = false;
 	for (let grant = 0; grant < 10000 && cpu.readThreadFrameDepth(thread) > depth; grant++) {
-		cpu.runUntilDepth(depth, 1, thread);
+		cpu.run(1, thread);
 		plans.pruneCompletedCompletionBatches();
 		if (cpu.activeThread.address !== thread) {
 			switched = true;

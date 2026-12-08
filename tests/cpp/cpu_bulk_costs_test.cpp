@@ -34,7 +34,7 @@ struct CpuMachine {
   if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
  }
  void warm([[maybe_unused]] bool scalar) {
-  cpu.runUntilDepth(0, 10000);
+  cpu.run(10000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
   if (!scalar) {
    test::waitForNativeEntry(cpu, *cpu.activeThread()->currentFrame->code, rom.textAddress);
@@ -73,7 +73,7 @@ void writeRoutes(bool scalar) {
   prepare(integer ? 1 : 0, integer ? 0 : 1); machine.warm(scalar);
   auto table = prepare(0, 0); machine.restart();
   const int base = BC_CYCLES[static_cast<u8>(bc)] + (op == OpCode::CALL ? 1 : 0);
-  if (cpu.runUntilDepth(0, base) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
+  if (cpu.run(base) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
    || frame->pc() != machine.rom.textAddress + INSTRUCTION_BYTES || table.get(key) != valueInteger(73))
    throw std::runtime_error("table insertion charges its fixed semantic miss independently of growth");
   for (const int hash : {8, 1024}) for (auto kind : {CpuRunKind::Direct, CpuRunKind::Scheduled}) {
@@ -83,7 +83,7 @@ void writeRoutes(bool scalar) {
     r.set(op == OpCode::CALL ? 3 : 2, valueInteger(payload));
     machine.restart();
     const int grant = 1;
-    const auto result = cpu.runUntilDepth(0, grant, 0u, kind);
+    const auto result = cpu.run(grant, kind);
     const bool jumped = frame->pc() == machine.rom.textAddress;
     if (result != RunResult::Yielded
      || cpu.instructionBudgetRemaining != grant - base - (jumped ? BASE_CYCLES[static_cast<u8>(OpCode::JMP)] : 0)
@@ -117,7 +117,7 @@ void shrinkSparseArray(bool scalar, int prefix) {
  const auto ram = machine.memory.captureSaveState();
  for (const bool replay : {false, true}) {
   if (replay) { machine.memory.restoreSaveState(ram); cpu.restoreRuntimeState(before); }
-  if (!isNil(table.getInteger(old + 1)) || cpu.runUntilDepth(0, 1, 0, CpuRunKind::Scheduled) != RunResult::Yielded
+  if (!isNil(table.getInteger(old + 1)) || cpu.run(1, CpuRunKind::Scheduled) != RunResult::Yielded
    || cpu.instructionBudgetRemaining != 1 - BASE_CYCLES[static_cast<u8>(OpCode::SETT)]) throw std::runtime_error("store must retire at its tariff");
   cpu.collectHeap();
   if (cpu.gcHeap().tableRecordAddress(child) != child || table.getInteger(old + 1) != valueInteger(73))
@@ -148,7 +148,7 @@ void publishRawStoreBeforeReturning(bool protectedCall, bool dense) {
  frame->registers.set(a+1, valueTable(table.address()));
  frame->registers.set(a+2, key); frame->registers.set(a+3, valueInteger(9));
  frame->setTop(a + 4);
- if (cpu.runUntilDepth(0, 1, 0, CpuRunKind::Scheduled) != RunResult::Yielded
+ if (cpu.run(1, CpuRunKind::Scheduled) != RunResult::Yielded
   || table.get(key) != valueInteger(9) || frame->registers.get(a) != valueTable(table.address())
   || (protectedCall && !valuesEqual(frame->registers.get(0), valueBool(true))) || !isNil(frame->registers.get(15)))
   throw std::runtime_error("rawset returns its target and pads its result after publishing the mapping");
@@ -206,7 +206,7 @@ void rebuildWork(bool scalar) {
    while (cpu.heapAllocator().allocate(4088u, true) != 0) { /* fixture-owned RAM */ }
   }
   const Value key = r.get(1); machine.restart();
-  const auto result = cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
+  const auto result = cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::SETT)]);
   if (result != RunResult::Yielded || cpu.instructionBudgetRemaining != 0
    || cpu.readFramePc(0) != machine.rom.textAddress + (scenario == "failed-growth" ? 0u : INSTRUCTION_BYTES))
    throw std::runtime_error("table rebuild pays SETT once, including on OOM: " + scenario);
@@ -247,7 +247,7 @@ void hostGrantScratch(bool scalar) {
  cpu.restoreRuntimeState(saved);
  if (cpu.instructionBudgetRemaining != -99 || scheduler.currentNowCycles() != 73)
   throw std::runtime_error("restore does not price reconstructed storage");
- if (cpu.runUntilDepth(0, 1) != RunResult::Yielded || cpu.instructionBudgetRemaining != 1 - BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
+ if (cpu.run(1) != RunResult::Yielded || cpu.instructionBudgetRemaining != 1 - BASE_CYCLES[static_cast<u8>(OpCode::SETT)]
   || asTable(cpu.readFrameRegister(0, 0), cpu.gcHeap()).get(key) != valueInteger(91))
   throw std::runtime_error("the next execution owns a fresh grant");
 }
@@ -280,7 +280,7 @@ int main() {
     frame->registers.set(1, valueTable(table.address()));
     frame->registers.set(2, after);
     frame->registers.set(7, valueInteger(91));
-    if (cpu.runUntilDepth(0, grant) != RunResult::Yielded
+    if (cpu.run(grant) != RunResult::Yielded
         || cpu.instructionBudgetRemaining != 0)
      throw std::runtime_error("NEXT charges only the primitive");
     if (static_cast<bmsx::i32>(frame->top()) != count)
@@ -331,7 +331,7 @@ int main() {
    CPU cpu(memory, irq, addresses);
    cpu.reset();
    if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
-   cpu.runUntilDepth(0, 20000);
+   cpu.run(20000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
    if (!scalar) {
     test::waitForNativeEntry(cpu, *cpu.activeThread()->currentFrame->code, rom.textAddress);
@@ -339,7 +339,7 @@ int main() {
 #endif
    cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
    const int grant = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-   if (cpu.runUntilDepth(0, grant) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0)
+   if (cpu.run(grant) != RunResult::Yielded || cpu.instructionBudgetRemaining != 0)
     throw std::runtime_error("NEWT must charge its fixed cost independently of the reservation");
    if (cpu.activeThread()->currentFrame->pc() != rom.textAddress + INSTRUCTION_BYTES || !valueIsTable(cpu.readFrameRegister(0, 0)))
     throw std::runtime_error("an exact grant must stop after creating the table and before the next instruction");

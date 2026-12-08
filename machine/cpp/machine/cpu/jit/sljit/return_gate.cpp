@@ -112,17 +112,16 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_R2, 0, state, 0, SLJIT_IMM, offsetof(NativeCpuRunState, pendingFrames));
 	auto* nested = sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R1, 0, SLJIT_R2, 0);
 	// Below the first pending one it is the thread's running view. Crossing
-	// that frontier also admits the physical bank and stop depth.
+	// that frontier also admits the physical bank and the HALT latch. No run
+	// boundary is tested: a pending activation was entered by a CALL word.
 	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, thread));
 	sljit_emit_op1(c, SLJIT_MOV_P, target, 0, SLJIT_MEM1(target), SLJIT_OFFSETOF(Thread, currentFrame));
 	// The caller executes in the leaving frame's image, hence its domain.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, executionImage));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R1), offsetof(CallFrame, executionImage)), semanticReturn);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R2, 0, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
-	sljit_set_label(sljit_emit_cmp(c, SLJIT_SIG_LESS_EQUAL | SLJIT_32, SLJIT_R2, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, targetDepth)), semanticReturn);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R2, 0, SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
-		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedCallDepth)), semanticReturn);
+		SLJIT_MEM1(state), offsetof(NativeCpuRunState, haltedBase)), semanticReturn);
 	sljit_set_label(nested, sljit_emit_label(c));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), cells);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_R2, 0, SLJIT_IMM, 0), semanticReturn);
@@ -137,8 +136,6 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), offsetof(NativeCpuRunState, nextPendingFrame), SLJIT_R1, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, target, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, registerTop), SLJIT_R3, 0);
-	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth),
-		SLJIT_MEM1(state), offsetof(NativeBlockRunState, frameDepth), SLJIT_IMM, 1);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, stackBase),
 		SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
 	auto* published = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);

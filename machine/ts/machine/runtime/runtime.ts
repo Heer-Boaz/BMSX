@@ -141,10 +141,10 @@ export class Runtime {
 		}
 		const cpu = this.machine.cpu;
 		this.history.stop();
-		const depth = cpu.getFrameDepth();
+		const floor = cpu.activeThread.base;
 		this.completionValues.length = 0;
 		cpu.beginCompletionCall(fn, args);
-		this.cpuExecution.runSuspendedUntilDepth(depth);
+		this.cpuExecution.runSuspendedUntilReturn(floor);
 		return this.readCompletionValues();
 	}
 

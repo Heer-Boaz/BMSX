@@ -12,7 +12,7 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { captureCpuCheckpoint, restoreCpuCheckpoint, compiledEntryAt } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, restoreCpuCheckpoint, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
@@ -44,8 +44,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.set(2, valueInteger(91));
 			frame.registers.set(12, valueInteger(87));
 			frame.top = 13;
-			cpu.runUntilDepth(0, BASE_CYCLES[OpCode.CLOSURE]);
-			cpu.runUntilDepth(0, (BASE_CYCLES[op] + 6) * 68);
+			cpu.run(BASE_CYCLES[OpCode.CLOSURE]);
+			cpu.run((BASE_CYCLES[op] + 6) * 68);
 			if (backend === CpuExecutionBackend.JavaScript)
 				assert.ok(compiledEntryAt(frame, loop));
 			assert.equal(tables.get(source, initialKey), length ? valueBool(false) : valueInteger(91));
@@ -59,7 +59,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			if (nilStore) frame.registers.setNil(2);
 			frame.registers.setInteger(8, 57);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
-			assert.equal(cpu.runUntilDepth(0, 3), RunResult.Yielded);
+			assert.equal(cpu.run(3), RunResult.Yielded);
 			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op]);
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			const callback = cpu.rootThread.currentFrame!;
@@ -73,7 +73,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(8), 57);
 			const pending = captureCpuCheckpoint(cpu);
 			for (let replay = 0; replay < 2; ++replay) {
-				assert.equal(cpu.runUntilDepth(1, 1), RunResult.Halted);
+				assert.ok(runToFrameCount(cpu, 1, 1));
 				assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.RET]);
 				frame = cpu.rootThread.currentFrame!;
 				assert.equal(frame.registers.get(0), valueTable(source), 'discarding results did not write the first register');
@@ -112,7 +112,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setTable(1, table);
 			frame.registers.set(2, key);
 			frame.registers.setNil(3);
-			cpu.runUntilDepth(0, 1);
+			cpu.run(1);
 			assert.equal(cpu.readLuaFaultReasonWord(), fault);
 			if (fault === 0) assert.equal(frame.registers.get(0), method === BuiltinFunctionId.RawGet ? valueNil() : valueTable(table));
 			assert.equal(cpu.gc.tables.getInteger(table, 1),
@@ -142,15 +142,15 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		frame.registers.setBuiltinFunction(8, BuiltinFunctionId.SetStringIndex);
 		frame.registers.setTable(9, stringIndex);
 		tables.set(record, field, valueBool(false));
-		cpu.runUntilDepth(0, 1);
-		cpu.runUntilDepth(0, (cycles + BASE_CYCLES[OpCode.JMP]) * 68);
+		cpu.run(1);
+		cpu.run((cycles + BASE_CYCLES[OpCode.JMP]) * 68);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(compiledEntryAt(frame, pc));
 		for (const key of [valueNil(), valueFloatBits(0x7fa12345)]) {
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			frame.registers.set(1, key);
 			frame.registers.setInteger(3, 17);
-			cpu.runUntilDepth(0, cycles + BASE_CYCLES[OpCode.JMP]);
+			cpu.run(cycles + BASE_CYCLES[OpCode.JMP]);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(valueTag(frame.registers.get(3)), ValueTag.Nil);
 		}
@@ -160,7 +160,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.set(stringIndex, field, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, field);
-		cpu.runUntilDepth(0, cycles + BASE_CYCLES[OpCode.JMP]);
+		cpu.run(cycles + BASE_CYCLES[OpCode.JMP]);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(valueTag(frame.registers.get(3)), ValueTag.False);
 
@@ -168,14 +168,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setMetatableAddress(stringIndex, stringMeta);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.set(1, valueFloatBits(0xffc12345));
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 1);
 		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('table')!));
 
 		tables.setStringKey(meta, indexKey, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.setInteger(3, 17);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NON_TABLE);
 		assert.equal(cpu.readEpcWord(), pc);
 		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(3), 17);
@@ -195,24 +195,24 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const newIndex = cpu.stringPool.intern('__newindex'), pc = frame.pc;
 		frame.registers.setTable(0, source);
 		frame.registers.setInteger(1, 19);
-		cpu.runUntilDepth(0, (BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.JMP]) * 68);
+		cpu.run((BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.JMP]) * 68);
 		tables.setMetatableAddress(source, meta);
 		tables.setInteger(source, 1, valueNil());
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		const checkpoint = captureCpuCheckpoint(cpu);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(19));
 		tables.setStringKey(meta, newIndex, valueTable(forwarded));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		frame.registers.setInteger(1, 31);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(31), 'an own entry is assigned without looking at the hook');
 		assert.equal(valueTag(tables.getInteger(forwarded, 1)), ValueTag.Nil);
 		tables.setInteger(source, 1, valueNil());
 		const copy = tables.copyOwn(meta);
 		tables.setMetatableAddress(source, copy);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.SETI]);
 		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
 		assert.equal(tables.getInteger(forwarded, 1), valueInteger(31), 'the copied own method still handles assignments');
@@ -220,12 +220,12 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setStringKey(meta, newIndex, valueNil());
 		tables.setStringKey(meta, newIndex, valueBool(false));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
 
 		restoreCpuCheckpoint(cpu, checkpoint);
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(19), 'restore reinstates the grant and its raw metatable proof');
 	});
 }

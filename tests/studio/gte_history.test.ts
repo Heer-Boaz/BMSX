@@ -43,7 +43,7 @@ test('GTE evidence pairs actual invocations, not later lighting operands, and re
 	const { runtime, sources } = eventHistoryRuntime(images);
 	const history = new RuntimeGteHistory(runtime, sources), lease = history.observe();
 	runtime.machine.scheduler.setNowCycles(0x100000000 + 43);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	assert.equal(history.count, 2);
 	const projection = history.snapshot(0), lighting = history.snapshot(1);
 	assert.equal(projection.commandWord, 0x00080030);
@@ -68,11 +68,11 @@ test('retained observation leases, ring reuse, replay and install have separate 
 	const generation = history.generation;
 	first.dispose();
 	assert.equal(history.observing, true);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const pinned = history.snapshot(0), reused = new GteCommandSnapshot();
 	const fn = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('issue')!));
 	cpu.beginCompletionCall(fn, [valueInteger(2)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	assert.equal(history.count, 2);
 	assert.equal(history.firstSequence, 4);
 	assert.equal(history.expired, 4);
@@ -85,7 +85,7 @@ test('retained observation leases, ring reuse, replay and install have separate 
 	for (const mode of [HistoryMode.Replaying, HistoryMode.Reviewing]) {
 		runtime.history.mode = mode;
 		cpu.beginCompletionCall(fn, [valueInteger(1)]);
-		assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+		assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 		assert.equal(history.endSequence, end);
 	}
 	runtime.history.mode = HistoryMode.Disabled;
@@ -96,18 +96,18 @@ test('retained observation leases, ring reuse, replay and install have separate 
 	assert.equal(history.generation, generation + 1);
 	assert.equal(pinned.beforeData[0], 0xffc0ffc0);
 	cpu.beginCompletionCall(fn, [valueInteger(1)]);
-	runtime.machine.scheduler.runCpuSlice(0, BUDGET);
+	runtime.machine.scheduler.runCpuSlice(BUDGET);
 	assert.ok(history.at(end).timeline > pinned.timeline);
 	second.dispose();
 	assert.equal(history.observing, false);
 	const stopped = history.endSequence;
-	cpu.beginCompletionCall(fn, [valueInteger(1)]); runtime.machine.scheduler.runCpuSlice(0, BUDGET);
+	cpu.beginCompletionCall(fn, [valueInteger(1)]); runtime.machine.scheduler.runCpuSlice(BUDGET);
 	assert.equal(history.endSequence, stopped);
 	const reopened = history.observe();
 	assert.equal(history.count, 0, 'a new observation session does not follow evidence from before an unobserved gap');
 	assert.equal(history.generation, generation + 2);
 	assert.equal(pinned.beforeData[0], 0xffc0ffc0, 'session replacement does not mutate detached evidence');
-	cpu.beginCompletionCall(fn, [valueInteger(1)]); runtime.machine.scheduler.runCpuSlice(0, BUDGET);
+	cpu.beginCompletionCall(fn, [valueInteger(1)]); runtime.machine.scheduler.runCpuSlice(BUDGET);
 	assert.equal(history.count, 2);
 	assert.equal(history.at(stopped).sequence, stopped);
 	reopened.dispose();
@@ -116,7 +116,7 @@ test('retained observation leases, ring reuse, replay and install have separate 
 test('detached GTE evidence uses physical checkpoint provenance after ring reuse, branch and install', () => {
 	const { images } = createCartlibProgramHarness(PROGRAM);
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	runtime.machine.scheduler.advanceTo(BUDGET - cpu.instructionBudgetRemaining);
 	const history = new RuntimeGteHistory(runtime, sources, 2), lease = history.observe();
 	const physical = runtime.history;
@@ -127,7 +127,7 @@ test('detached GTE evidence uses physical checkpoint provenance after ring reuse
 	const start = runtime.machine.scheduler.nowCycles;
 	let issue = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('issue')!));
 	cpu.beginCompletionCall(issue, [valueInteger(1)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const pinned = history.snapshot(0), installedImage = pinned.image;
 	assert.equal(history.canSeek(pinned), false, 'an unfinished live interval has no retained navigation endpoint');
 	runtime.machine.scheduler.advanceTo(start + BUDGET - cpu.instructionBudgetRemaining);
@@ -136,7 +136,7 @@ test('detached GTE evidence uses physical checkpoint provenance after ring reuse
 
 	const firstBoundary = runtime.machine.scheduler.nowCycles;
 	cpu.beginCompletionCall(issue, [valueInteger(2)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	runtime.machine.scheduler.advanceTo(firstBoundary + BUDGET - cpu.instructionBudgetRemaining);
 	physical.recordInputBoundary(true);
 	assert.ok(pinned.sequence < history.firstSequence);
@@ -152,7 +152,7 @@ test('detached GTE evidence uses physical checkpoint provenance after ring reuse
 
 	issue = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('issue')!));
 	cpu.beginCompletionCall(issue, [valueInteger(1)]);
-	assert.equal(runtime.machine.scheduler.runCpuSlice(0, BUDGET), RunResult.Halted);
+	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const replacement = history.snapshot(endSequence);
 	runtime.machine.scheduler.advanceTo(start + BUDGET - cpu.instructionBudgetRemaining);
 	physical.recordInputBoundary(true);
@@ -178,7 +178,7 @@ test('DMA/host writes never acquire the previous CPU command source', () => {
 	const { images } = createCartlibProgramHarness(PROGRAM);
 	const { runtime, sources } = eventHistoryRuntime(images);
 	const history = new RuntimeGteHistory(runtime, sources), lease = history.observe();
-	runtime.machine.scheduler.runCpuSlice(0, BUDGET);
+	runtime.machine.scheduler.runCpuSlice(BUDGET);
 	const memory = runtime.machine.memory;
 	memory.writeMappedWord(IO_GX_GTE_DATA0, 17);
 	memory.writeMappedWord(IO_GX_GTE_COMMAND, 0);

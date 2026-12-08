@@ -291,7 +291,7 @@ struct ExternalClosureFixture {
 		, cpu(runtime.machine.cpu) {
 		const int publicationCycles = 2 * (bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::CLOSURE)]
 			+ bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::SETGL)]);
-		require(cpu.runUntilDepth(0, publicationCycles) == bmsx::RunResult::Yielded, "system firmware publishes external-call test closures");
+		require(cpu.run(publicationCycles) == bmsx::RunResult::Yielded, "system firmware publishes external-call test closures");
 		for (size_t index = 0; index < closures.size(); ++index) {
 			const bmsx::StringId name =
 				cpu.stringPool().intern(TEST_EXTERNAL_CLOSURE_GLOBALS[index]);
@@ -714,7 +714,7 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	const bmsx::StringId publishedValueName =
 		cpu.stringPool().intern(TEST_CARTRIDGE_VALUE_GLOBAL);
 
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system reset firmware enters the selected cartridge through CP0.EXEC");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "system reset firmware enters the selected cartridge through CP0.EXEC");
 	require(cpu.activeCartridgeSlot() == 0, "CP0.EXEC latches physically selected cartridge slot 0");
 	const bmsx::Value slot0ClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 slot0Closure = bmsx::asClosure(slot0ClosureValue);
@@ -732,7 +732,7 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI enters the system execution selector");
 	require(cpu.readClosureBinding(slot0Closure).executionDomainId == 0, "entering a system exception does not change the closure domain");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler enters the selected cartridge through CP0.EXEC");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "system NMI handler enters the selected cartridge through CP0.EXEC");
 	require(cpu.activeCartridgeSlot() == 1, "CP0.EXEC latches physically selected cartridge slot 1");
 	const bmsx::Value slot1ClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 slot1Closure = bmsx::asClosure(slot1ClosureValue);
@@ -756,7 +756,7 @@ void testGuestExecutionSelectionAndClosureIdentitySurviveTheSaveStateWireFormat(
 		bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler can switch execution back to slot 0");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "system NMI handler can switch execution back to slot 0");
 	require(
 		cpu.getGlobalByKey(publishedValueName) == bmsx::valueInteger(111),
 		"slot 0 supplies the code behind the raw closure address"
@@ -794,12 +794,12 @@ void testDistinctNonStaticClosuresRemainDistinctTableKeysThroughTheSaveStateWire
 	const bmsx::StringId publishedClosureName =
 		cpu.stringPool().intern(TEST_CARTRIDGE_CLOSURE_GLOBAL);
 
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "cartridge startup publishes the first non-static closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "cartridge startup publishes the first non-static closure");
 	const bmsx::Value firstClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 firstClosure = bmsx::asClosure(firstClosureValue);
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "cartridge startup publishes the second non-static closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "cartridge startup publishes the second non-static closure");
 	const bmsx::Value secondClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 secondClosure = bmsx::asClosure(secondClosureValue);
 	require(firstClosure != secondClosure, "non-static closure creation retains object identity");
@@ -846,13 +846,13 @@ void testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveSta
 	const bmsx::StringId publishedClosureName =
 		cpu.stringPool().intern(TEST_CARTRIDGE_CLOSURE_GLOBAL);
 
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "slot 0 publishes the dynamic closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "slot 0 publishes the dynamic closure");
 	const bmsx::Value dynamicClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 dynamicClosure = bmsx::asClosure(dynamicClosureValue);
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "slot 1 publishes the canonical closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "slot 1 publishes the canonical closure");
 	const bmsx::Value canonicalClosureValue = cpu.getGlobalByKey(publishedClosureName);
 	bmsx::u32 canonicalClosure = bmsx::asClosure(canonicalClosureValue);
 	require(dynamicClosure != canonicalClosure, "mixed cartridge closure modes retain distinct object identities");
@@ -884,7 +884,7 @@ void testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveSta
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0u);
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch to the non-static cartridge");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch to the non-static cartridge");
 	bmsx::applyRuntimeSaveState(
 		runtime,
 		bmsx::decodeRuntimeSaveState(
@@ -901,7 +901,7 @@ void testMixedStaticAndNonStaticCartridgeClosuresKeepIdentityAcrossEitherSaveSta
 	runtime.machine.memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 1u);
 	cpu.requestNonMaskableInterrupt();
 	require(cpu.enterPendingInterrupt(), "physical NMI re-enters the system execution selector");
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch back to the static cartridge");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "system NMI handler switches the execution latch back to the static cartridge");
 	const bmsx::Value futureCanonicalValue = cpu.getGlobalByKey(publishedClosureName);
 	require(bmsx::asClosure(futureCanonicalValue) == bmsx::asClosure(restoredCanonicalValue), "future static closure creation reuses the restored canonical identity");
 	require(restoredTable.get(futureCanonicalValue) == bmsx::valueInteger(22), "future canonical closure remains the restored table key");
@@ -913,13 +913,13 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 		makeRuntimeImage(bmsx::Bc::RET)
 	);
 	bmsx::CPU& cpu = fixture.runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
 	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0));
 	const bmsx::StringId closureKey = cpu.stringPool().intern("completion_call");
 	cpu.setGlobalByKey(closureKey, bmsx::valueClosure(closure));
 
 	cpu.beginCompletionCall(closure);
-	require(cpu.runUntilDepth(0, 1) == bmsx::RunResult::Yielded, "completion call remains in flight before RET");
+	require(cpu.run(1) == bmsx::RunResult::Yielded, "completion call remains in flight before RET");
 	const bmsx::CpuRuntimeState state = cpu.captureRuntimeState();
 	require(
 		cpu.getFrameDepth() == 1u && cpu.rootThread()->currentFrame->hasControlFlag(bmsx::FRAME_COMPLETION),
@@ -927,7 +927,7 @@ void testCompletionCallReturnLatchSurvivesSaveStateAndGc() {
 	);
 
 	cpu.restoreRuntimeState(state);
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "restored completion call returns through its retained route");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "restored completion call returns through its retained route");
 	bmsx::TableRecord restoredTable = bmsx::asTable(cpu.readCompletionValues().get(0), cpu.gcHeap());
 	cpu.collectHeap();
 	require(bmsx::valuePayload(cpu.readCompletionValues().get(0)) == restoredTable.address(), "completion latch roots its restored heap result");
@@ -947,7 +947,7 @@ void testCpuAbortsPhysicalCompletionCallAtMarkedRoot() {
 		makeRuntimeImage(bmsx::Bc::RET)
 	);
 	bmsx::CPU& cpu = fixture.runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
 	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0));
 	const int completionFrameIndex = cpu.getFrameDepth();
 	cpu.beginCompletionCall(closure);
@@ -969,7 +969,7 @@ void testSuspendedCompletionReturnsAtPhysicalCpuHold() {
 	);
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::CPU& cpu = runtime.machine.cpu;
-	require(cpu.runUntilDepth(0, 100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
+	require(cpu.run(100) == bmsx::RunResult::Halted, "completion-latch startup returns its callable closure");
 	bmsx::u32 closure = bmsx::asClosure(cpu.readCompletionValues().get(0));
 	const bmsx::StringId closureKey = cpu.stringPool().intern("held_completion_call");
 	cpu.setGlobalByKey(closureKey, bmsx::valueClosure(closure));
@@ -980,17 +980,17 @@ void testSuspendedCompletionReturnsAtPhysicalCpuHold() {
 	systemState.supervisorTransitionTarget = bmsx::SYSTEM_SUPERVISOR_TARGET_FAULT;
 	runtime.machine.systemController.restoreState(systemState);
 	runtime.machine.scheduler.scheduleDeviceService(bmsx::DEVICE_SERVICE_SYSTEM, 7);
-	const int baseDepth = cpu.getFrameDepth();
+	const bmsx::u32 floor = cpu.activeThread()->base();
 	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(closureKey)));
 
 	require(
-		runtime.cpuExecution.runSuspendedUntilDepth(runtime, baseDepth)
+		runtime.cpuExecution.runSuspendedUntilReturn(runtime, floor)
 			== bmsx::CpuSuspendedRunResult::Halted,
 		"suspended completion returns when the physical system controller holds the CPU"
 	);
 	require(runtime.machine.scheduler.nowCycles() == 0, "suspended completion does not advance held hardware deadlines");
 	require(runtime.completionCallPending(), "held suspended completion remains physically pending");
-	require(cpu.getFrameDepth() == baseDepth + 1, "held suspended completion preserves its frame");
+	require(cpu.activeThread()->base() > floor, "held suspended completion preserves its frame");
 }
 
 void testExternalClosureAdvancesToGteInterlockDeadline() {
@@ -1128,7 +1128,7 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
 	for (bmsx::u32 index = 0; index < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000u);
 	require(!memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
-	require(scheduler.runCpuSlice(0, 20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");
+	require(scheduler.runCpuSlice(20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto saved = bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(runtime));
 	const auto advance = [&](bmsx::i64 cycle) {
@@ -1146,7 +1146,7 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 		require(cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "CPU remains blocked before completion");
 		advance(29);
 		require(!cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "GPU completion wakes the CPU before the write");
-		for (int attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(0, 20);
+		for (int attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		require(cpu.getFrameDepth() == 0 && !cpu.isMemoryWriteBlocked(), "blocked store and return retire");
 		advance(44);
 		require((memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "queued IRQ is not early");

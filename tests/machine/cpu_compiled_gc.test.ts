@@ -56,7 +56,7 @@ function tableWriter(array: boolean, dynamic: boolean, weak = false) {
 	const cycles = 2 * BC_CYCLES[store] + BASE_CYCLES[OpCode.LOADNIL] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 		frame.registers.setInteger(1, 9); frame.registers.setInteger(2, 17);
-		assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
+		assert.equal(cpu.run(cycles), RunResult.Yielded);
 	}
 	const pc = image.image.functions[0].codeAddress, page = frame.code!;
 	assert.equal(frame.pc, pc);
@@ -86,7 +86,7 @@ for (const [phaseName, phase] of markPasses) for (const array of [false, true]) 
 		const archive = new RamHistory(); archive.start(memory);
 		const before = archive.capture(memory, null);
 		const occupied = cpu.heapAllocator.occupiedBytes();
-		assert.equal(cpu.runUntilDepth(0, f.cycles), RunResult.Yielded);
+		assert.equal(cpu.run(f.cycles), RunResult.Yielded);
 		assert.ok(f.execution.calls > 0, 'the actual CPU grant executes generated stores during marking');
 		assert.deepEqual(f.execution.exits, [CompiledBlockExit.Continue], 'both barriers return into the generated suffix');
 		assert.equal(gc.phase(), phase, 'returning barriers neither advance GC nor allocate');
@@ -125,7 +125,7 @@ for (const [phaseName, phase] of markPasses) for (const array of [false, true]) 
 		const first = cpu.createTable(), last = cpu.createTable();
 		reachBlackOwner(cpu, receiver, phase);
 		frame.registers.setTable(1, first); frame.registers.setTable(2, last);
-		assert.equal(cpu.runUntilDepth(0, f.cycles), RunResult.Yielded);
+		assert.equal(cpu.run(f.cycles), RunResult.Yielded);
 		assert.ok(f.execution.calls > 0);
 		assert.deepEqual(f.execution.exits, [CompiledBlockExit.Continue]);
 		assert.equal(color(cpu, receiver), 2, 'metatabled owners keep the backward barrier');
@@ -141,7 +141,7 @@ test('a repeated generated string write credits each MarkAgain edge before the h
 	const first = cpu.stringPool.intern('first late generated string'), last = cpu.stringPool.intern('second late generated string');
 	reachBlackOwner(cpu, receiver, GcPhase.MarkAgain);
 	frame.registers.setString(1, first); frame.registers.setString(2, last);
-	assert.equal(cpu.runUntilDepth(0, f.cycles), RunResult.Yielded);
+	assert.equal(cpu.run(f.cycles), RunResult.Yielded);
 	assert.ok(f.execution.calls > 0);
 	assert.equal(cpu.stringPool.takeMarkWork(), 0, 'no host-only mark credit survives the generated store');
 	finishCollection(cpu);
@@ -174,7 +174,7 @@ for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) 
 			+ BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMPIF] + BASE_CYCLES[OpCode.JMP];
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
 			frame.registers.setInteger(9, 17);
-			assert.equal(cpu.runUntilDepth(0, cycles), RunResult.Yielded);
+			assert.equal(cpu.run(cycles), RunResult.Yielded);
 		}
 		const page = frame.code!;
 		const calls: { phase: GcPhase; exit: CompiledBlockExit }[] = [];
@@ -199,7 +199,7 @@ for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) 
 		frame.registers.set(5, valueBool(true));
 		frame.registers.setNil(4);
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.usedBytes());
-		assert.equal(cpu.runUntilDepth(0, 10_000, cpu.rootThread.address, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct), RunResult.Halted);
+		assert.equal(cpu.run(10_000, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const publishedPhase = afterHelper === GcPhase.Atomic ? GcPhase.Sweep : afterHelper;
 		assert.equal(gc.phase(), publishedPhase, 'every grant finishes pending remark at its published frontier and continues');

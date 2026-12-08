@@ -141,7 +141,7 @@ typedef struct BmsxNativeCompilationProfileInterfaceV2 {
  * never reset or restored with machine state. gc_max_step_nanoseconds is a
  * lifetime maximum, not a differenceable counter. gc_atomic_nanoseconds
  * overlaps its roots/trace/weak intervals; mark_again is a separate phase.
- * Cycles are CPU::runUntilDepth budget
+ * Cycles are CPU::run budget
  * consumption, not host time or a count of retired instructions.
  *
  * NativeOrigin includes shared C++ semantics reached from generated execution;

@@ -38,7 +38,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			for (let i = 0; i < 12; ++i) {
 				for (let word = 0; word < Math.max(count, 1); ++word) memory.writeMappedU32LE(address + 4 * word, 0xa5a5a5a5);
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-				cpu.runUntilDepth(0, 1);
+				cpu.run(1);
 				cycles = 1 - cpu.instructionBudgetRemaining;
 				for (let word = 0; word < count; ++word) assert.equal(memory.readMappedU32LE(address + 4 * word), 0xcafe0000 + word);
 				if (count === 0) assert.equal(memory.readMappedU32LE(address), 0xa5a5a5a5);
@@ -71,7 +71,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 					memory.writeMappedU32LE(address + 4, 0xa5a5a5a5);
 				}
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-				cpu.runUntilDepth(0, 1);
+				cpu.run(1);
 				cycles = 1 - cpu.instructionBudgetRemaining;
 				if (op === OpCode.LOAD_MEM_D) assert.equal(registers.get(1), kind === MemoryAccessKind.F64LE ? valueFloat(17) : valueInteger(17));
 				else if (kind === MemoryAccessKind.F64LE) {

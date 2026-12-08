@@ -349,7 +349,7 @@ export class GcHeap {
 		}
 		if (stage === ThreadTraceStage.Values) {
 			let liveTop = this.threads.openSlotTop(address);
-			if (layout.depth !== 0) {
+			if (layout.base !== 0) {
 				// The stack is scanned to the running frame's end, StackTop, as
 				// LuaJIT scans to th->top (lj_gc.c gc_traverse_thread) and PUC
 				// Lua to ci->top (C++ GcHeap, gc_heap.cpp). MULTRES

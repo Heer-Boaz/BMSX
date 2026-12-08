@@ -22,7 +22,7 @@ test('output locals become observable only after their definition, including hel
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setInteger(1, address);
-	cpu.runUntilDepth(0, 1024);
+	cpu.run(1024);
 	const page = frame.code!, first = 0;
 	const block = page.compiledBlocks!.entries[first]!;
 	const old = cpu.createTable(), source = cpu.createTable();

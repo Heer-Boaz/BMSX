@@ -65,8 +65,8 @@ void waitForNativeEntries(Machine& machine, u32 base, std::initializer_list<u32>
 		}
 		if (ready) return;
 		require(std::chrono::steady_clock::now() < deadline, "native entries must actually be published");
-		machine.cpu.runUntilDepth(0, 4000);
-		if (machine.cpu.activeThread()->frameDepth() > 1) machine.cpu.runUntilDepth(1, 100);
+		machine.cpu.run(4000);
+		for (int grants = 100; grants > 0 && machine.cpu.activeThread()->frameDepth() > 1; --grants) machine.cpu.run(1);
 		std::this_thread::yield();
 	}
 }
@@ -116,7 +116,7 @@ void exactGrant(bool store) {
 			} else
 #endif
 				while (remaining > 0) remaining -= charges[completed++];
-			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded
+			require(cpu.run(grant) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == remaining,
 				"each backend retains the complete debit of its own admitted work");
 			const u32 expectedPc = machine->rom.textAddress + (completed % 5) * INSTRUCTION_BYTES;
@@ -161,7 +161,7 @@ void divisionBudget(bool skip) {
 		for (auto* machine : {&native, &scalar}) {
 			auto* frame = machine->cpu.rootThread()->currentFrame;
 			frame->registers.set(3, valueInteger(9)); frame->registers.set(4, valueInteger(-7)); frame->registers.set(5, valueInteger(3));
-			machine->cpu.runUntilDepth(0, skip ? 600 : 7100);
+			machine->cpu.run(skip ? 600 : 7100);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native) waitForNativeEntries(*machine, machine->rom.textAddress, {0});
 #endif
@@ -175,7 +175,7 @@ void divisionBudget(bool skip) {
 					machine->rom.functionAddresses[0], machine->rom.textAddress);
 				auto* frame = machine->cpu.rootThread()->currentFrame;
 				frame->registers.set(quotient, valueNil()); frame->registers.set(floor, valueNil()); frame->registers.set(2, valueNil());
-				require(machine->cpu.runUntilDepth(0, grant) == RunResult::Yielded, "division loop yields at its next admission boundary");
+				require(machine->cpu.run(grant) == RunResult::Yielded, "division loop yields at its next admission boundary");
 				if (skip) {
 					// NEVV, NEVV, JMP: a skipped division has no execution charge.
 					const std::array<int, 3> skippedCharges{BC_CYCLES[u8(Bc::NEVV)], BC_CYCLES[u8(Bc::NEVV)], BC_CYCLES[u8(Bc::JMP)]};
@@ -223,7 +223,7 @@ void divisionBudget(bool skip) {
 				machine->rom.functionAddresses[0], machine->rom.textAddress);
 			auto* frame = machine->cpu.rootThread()->currentFrame;
 			frame->registers.set(4, valueFloat(values[0])); frame->registers.set(5, valueFloat(values[1]));
-			require(machine->cpu.runUntilDepth(0, 71) == RunResult::Yielded && machine->cpu.instructionBudgetRemaining == 0,
+			require(machine->cpu.run(71) == RunResult::Yielded && machine->cpu.instructionBudgetRemaining == 0,
 				"nonfinite and signed-zero operands keep the same fixed division budget");
 			require(frame->pc() == machine->rom.textAddress, "nonfinite results finish the complete generated loop");
 			require(frame->registers.get(quotient) == valueFloat(values[2]) && frame->registers.get(floor) == valueFloat(values[3]),
@@ -280,7 +280,7 @@ void exactGrantSweep(bool scalarControl) {
 #endif
 				for (int n = 0; n < instructions; ++n) remaining -= charges[completed++ % 6];
 			}
-			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded
+			require(cpu.run(grant) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == remaining,
 				"the original offer retains its own full opcode charges, including bounded debt");
 			const u32 expectedPc = machine->rom.textAddress + (completed % 6) * INSTRUCTION_BYTES;
@@ -336,7 +336,7 @@ void irqAfterNativeMmioBeforeShortSuccessor() {
 			frame.setTop(6);
 			machine->irq.raise(IRQ_GPU);
 			const int handlerReturns = (grant - storeCycles + returnCycles - 1) / returnCycles;
-			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded
+			require(cpu.run(grant) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == grant - storeCycles - handlerReturns * returnCycles,
 				"MMIO and each completed RFE retain their original charges");
 			const u32 successor = machine->rom.textAddress + INSTRUCTION_BYTES;
@@ -370,7 +370,7 @@ void nmiAfterShortGrant() {
 #endif
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			require(cpu.runUntilDepth(0, grant) == RunResult::Yielded, "the original offer publishes a resumable state");
+			require(cpu.run(grant) == RunResult::Yielded, "the original offer publishes a resumable state");
 			auto& frame = *cpu.rootThread()->currentFrame;
 			const u32 pc = cpu.readFramePc(0), cause = cpu.readCauseWord(), epc = cpu.readEpcWord();
 			const int top = frame.top();
@@ -378,7 +378,7 @@ void nmiAfterShortGrant() {
 			cpu.requestNonMaskableInterrupt();
 			require(cpu.enterPendingInterrupt() && cpu.readEpcWord() == pc && cpu.activeThread()->frameDepth() == 2,
 				"NMI captures this backend's published continuation without advancing it");
-			require(cpu.runUntilDepth(0, BC_CYCLES[u8(Bc::RFE)]) == RunResult::Yielded
+			require(cpu.run(BC_CYCLES[u8(Bc::RFE)]) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 0 && cpu.activeThread()->frameDepth() == 1
 				&& cpu.readFramePc(0) == pc && frame.top() == top
 				&& cpu.readCauseWord() == cause && cpu.readEpcWord() == epc,
@@ -403,7 +403,7 @@ void rewriteAndObserveAfterShortGrant() {
 		for (auto* machine : {&native, &scalar}) {
 			test::installRamFunction(machine->memory, image.text, 4, {.maxStack = 4});
 			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-			for (int n = 0; n < 30; ++n) machine->cpu.runUntilDepth(0, 128);
+			for (int n = 0; n < 30; ++n) machine->cpu.run(128);
 			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->currentFrame;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native) {
@@ -483,7 +483,7 @@ void exactCallVarargSweep() {
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
-			require(cpu.runUntilDepth(0, BC_CYCLES[u8(Bc::CLOSURE)]) == RunResult::Yielded
+			require(cpu.run(BC_CYCLES[u8(Bc::CLOSURE)]) == RunResult::Yielded
 				&& cpu.instructionBudgetRemaining == 0 && valueIsClosure(cpu.readFrameRegister(0, 10)),
 				"the setup creates exactly one closure and stops before the caller");
 			int supplied = 0, remaining = 0;
@@ -492,7 +492,7 @@ void exactCallVarargSweep() {
 				supplied += grant;
 				remaining += grant;
 				if (remaining <= 0) continue;
-				result = cpu.runUntilDepth(0, remaining);
+				result = cpu.run(remaining);
 				remaining = cpu.instructionBudgetRemaining;
 			}
 			require(result == RunResult::Halted && supplied - remaining == work,

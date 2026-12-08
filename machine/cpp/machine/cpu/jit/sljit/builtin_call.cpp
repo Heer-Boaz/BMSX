@@ -16,8 +16,8 @@ std::array<sljit_jump*, 3> NativeLowering::emitBuiltinBoundaryGuards() {
 	auto& cpu = *m_bindings.cpu;
 	stops[0] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_runSignals), SLJIT_IMM, 0);
-	stops[1] = sljit_emit_cmp(c, SLJIT_SIG_GREATER_EQUAL | SLJIT_32,
-		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_haltedUntilIrqFrameDepth), SLJIT_IMM, 0);
+	stops[1] = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32,
+		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_haltedUntilIrqBase), SLJIT_IMM, 0);
 	sljit_emit_op2(c, SLJIT_AND32 | SLJIT_SET_Z, SLJIT_R0, 0,
 		SLJIT_MEM0(), reinterpret_cast<sljit_sw>(&cpu.m_cop0Words[COP0_STATUS]),
 		SLJIT_IMM, CPU_STATUS_INTERRUPT_ENABLE_CURRENT);

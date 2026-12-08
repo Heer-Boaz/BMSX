@@ -47,7 +47,7 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 			if (!first) cpu.beginCompletionCall(closure); first = false;
 			const regs=cpu.activeThread.currentFrame!.registers;
 			regs.set(0,a); regs.set(1,b); regs.setInteger(2,917);
-			assert.equal(cpu.runUntilDepth(0,1000),RunResult.Halted);
+			assert.equal(cpu.run(1000),RunResult.Halted);
 			const result: v.Value[]=[]; cpu.readCompletionValues(result);
 			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${v.valueTag(a)}:${v.valuePayload(a)} ${v.valueTag(b)}:${v.valuePayload(b)}`);
 		}
@@ -58,7 +58,7 @@ test(`${backend}: operand faults retain their charge and do not publish a destin
 	for (const bad of [v.valueNil(),v.valueBool(true),v.valueString(0)]) {
 		const cpu=machine(OpCode.ADD), regs=cpu.activeThread.currentFrame!.registers;
 		regs.set(0,bad); regs.setInteger(1,1); regs.setInteger(2,917);
-		cpu.runUntilDepth(0,BASE_CYCLES[OpCode.ADD]);
+		cpu.run(BASE_CYCLES[OpCode.ADD]);
 		assert.equal(cpu.readLuaFaultReasonWord(),LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(cpu.readFrameRegister(0,2),v.valueInteger(917));
 	}
@@ -70,7 +70,7 @@ test(`${backend}: numeric MOV opcodes preserve raw payloads`, { skip: !runner },
 		const regs = cpu.activeThread.currentFrame!.registers;
 		regs.set(0, kind === 1 ? v.valueFloatBits(0xffa12345) : v.valueInteger(0xffa12345));
 		regs.setInteger(2,917);
-		cpu.runUntilDepth(0,1);
+		cpu.run(1);
 		assert.equal(cpu.instructionBudgetRemaining,-1);
 		assert.equal(cpu.readFrameRegister(0,2),kind===1?v.valueInteger(0xffa12345):v.valueFloatBits(0xffa12345));
 	}
@@ -78,7 +78,7 @@ test(`${backend}: numeric MOV opcodes preserve raw payloads`, { skip: !runner },
 
 test(`${backend}: unary arithmetic preserves BLua32 signed words and raw Float payloads`, { skip: !runner }, () => {
 	for (const value of [v.valueInteger(-2147483648),v.valueInteger(1),v.valueFloatBits(0x7fa12345),v.valueFloatBits(0xffc00000),v.valueFloatBits(0x80000000)]) {
-		const cpu=machine(OpCode.UNM);cpu.activeThread.currentFrame!.registers.set(0,value);cpu.runUntilDepth(0,100);
+		const cpu=machine(OpCode.UNM);cpu.activeThread.currentFrame!.registers.set(0,value);cpu.run(100);
 		const results:v.Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],n.valueNegate(value));
 	}
 });
@@ -87,19 +87,19 @@ test(`${backend}: scalar memory loads/stores retain raw words and charge the ext
 		const cpu=machine(OpCode.LOAD_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x200;
 		cpu.memory.writeMappedU32LE(address,kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
 		if(kind===MemoryAccessKind.F64LE)cpu.memory.writeMappedF64LE(address,16777217);
-		cpu.activeThread.currentFrame!.registers.setInteger(0,address);cpu.runUntilDepth(0,1);
+		cpu.activeThread.currentFrame!.registers.setInteger(0,address);cpu.run(1);
 		const expected=kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):kind===MemoryAccessKind.F64LE?v.valueFloat(16777216):v.valueInteger(-1);
 		assert.equal(cpu.readFrameRegister(0,2),expected);
 		assert.equal(cpu.instructionBudgetRemaining,1-BASE_CYCLES[OpCode.LOAD_MEM_D]-(kind===MemoryAccessKind.F64LE?2:0));
 	}
 	for(const kind of [MemoryAccessKind.Word,MemoryAccessKind.F32LE,MemoryAccessKind.F64LE]) {
 		const cpu=machine(OpCode.STORE_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x300,regs=cpu.activeThread.currentFrame!.registers;
-		regs.setInteger(0,address);regs.set(2,kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):v.valueInteger(-1));cpu.runUntilDepth(0,1);
+		regs.setInteger(0,address);regs.set(2,kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):v.valueInteger(-1));cpu.run(1);
 		if(kind===MemoryAccessKind.F64LE)assert.equal(cpu.memory.readMappedF64LE(address),-1);
 		else assert.equal(cpu.memory.readMappedU32LE(address),kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
 	}
 	for(const op of [OpCode.LOAD_MEM_D,OpCode.STORE_MEM_D]) {
-		const cpu=machine(op,MemoryAccessKind.F64LE);cpu.activeThread.currentFrame!.registers.setInteger(0,DYNAMIC_RAM_BASE+1);cpu.runUntilDepth(0,1);
+		const cpu=machine(op,MemoryAccessKind.F64LE);cpu.activeThread.currentFrame!.registers.setInteger(0,DYNAMIC_RAM_BASE+1);cpu.run(1);
 		assert.equal(cpu.instructionBudgetRemaining,-4);
 	}
 });
@@ -112,7 +112,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 				if (i !== 0) cpu.beginCompletionCall(closure);
 				const r = cpu.activeThread.currentFrame!.registers;
 				r.setInteger(0, DYNAMIC_RAM_BASE + 0x300); r.setInteger(2, 917);
-				assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted);
+				assert.equal(cpu.run(100), RunResult.Halted);
 			}
 			let generated = 0;
 			if (backend === CpuExecutionBackend.JavaScript) {
@@ -127,7 +127,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 			const r = cpu.activeThread.currentFrame!.registers;
 			r.set(0, bad); r.setInteger(2, 917);
 			const grant = 32;
-			cpu.runUntilDepth(0, grant);
+			cpu.run(grant);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 			assert.equal(cpu.instructionBudgetRemaining, grant - 5 - BASE_CYCLES[OpCode.HALT], 'started transfer plus the real exception handler HALT');
 			assert.equal(r.get(2), v.valueInteger(917));
@@ -145,7 +145,7 @@ test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and
 	const table=cpu.createTable(), child=cpu.createTable();const self=cpu.stringPool.intern('self'),childKey=cpu.stringPool.intern('child');
 	cpu.gc.tables.setStringKey(table, self,v.valueTable(table));cpu.gc.tables.setStringKey(table, childKey,v.valueTable(child));
 	cpu.gc.tables.setMetatableAddress(child, table);cpu.setGlobalByKey(graphKey,v.valueTable(table));
-	cpu.runUntilDepth(0,1);assert.equal(cpu.readFrameRegister(0,2),v.valueFloatBits(0xffa12345));
+	cpu.run(1);assert.equal(cpu.readFrameRegister(0,2),v.valueFloatBits(0xffa12345));
 	const ram=memory.captureSaveState(), state=cpu.captureRuntimeState();const hash=table, childHash=child;
 	cpu.activeThread.currentFrame!.registers.setInteger(2,8);cpu.setGlobalByKey(saved,v.valueInteger(7));
 	for(let i=0;i<10;++i)cpu.createTable();
@@ -157,7 +157,7 @@ test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and
 	assert.equal(restored,hash);assert.equal(restoredChild,childHash);
 	assert.equal(v.valuePayload(cpu.gc.tables.getStringKey(restored, self)),restored);assert.equal(cpu.gc.tables.metatableAddress(restoredChild),restored);
 	assert.deepEqual(cpu.captureRuntimeState(),state);
-	cpu.runUntilDepth(0,100);const result:v.Value[]=[];cpu.readCompletionValues(result);assert.equal(result[0],v.valueFloatBits(0xffa12345));
+	cpu.run(100);const result:v.Value[]=[];cpu.readCompletionValues(result);assert.equal(result[0],v.valueFloatBits(0xffa12345));
 	cpu.gc.collect();assert.equal(v.valuePayload(cpu.getGlobalByKey(graphKey)),restored);
 });
 

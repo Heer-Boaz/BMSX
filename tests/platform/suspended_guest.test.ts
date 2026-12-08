@@ -30,7 +30,7 @@ test('suspended member reads consume lookup results without executing or chargin
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setBuiltinFunction(0, BuiltinFunctionId.SetStringIndex);
 	frame.registers.set(1, parentValue); frame.top = 2;
-	cpu.runUntilDepth(0, 100);
+	cpu.run(100);
 	cpu.instructionBudgetRemaining = 123;
 	const before = cpu.captureRuntimeState(), cycle = runtime.machine.scheduler.nowCycles;
 	for (let repeat = 0; repeat < 3; ++repeat) {

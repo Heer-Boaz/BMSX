@@ -1,3 +1,4 @@
+import { runToFrameCount } from '../helpers/cpu_execution';
 import { Input } from '../../hosts/common/input/manager';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
@@ -134,7 +135,7 @@ function makeHaltCpu(): {
 	systemExceptionFunctionAddress: number;
 } {
 	const { memory, cpu, irqController } = createTestBlua32PairCpu(HALT_TEST_IMAGES);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	return {
 		memory,
 		cpu,
@@ -275,7 +276,7 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 	const dma = new DmaController(memory, cpu, irqController, new DeviceScheduler(cpu));
 	memory.cartridgeController.connect(memory, irqController, dma);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0]), RunResult.Yielded);
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0]), RunResult.Yielded);
 	assert.equal(cpu.getFrameDepth(), 1);
 	assert.equal(cpu.readFrameExecutionDomain(0), 0);
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
@@ -332,9 +333,9 @@ test('instrumented CPU burst snapshots its binding while the hook reconfigures t
 		0,
 	);
 
-	assert.equal(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
+	assert.equal(cpu.run(100), RunResult.ExecutionStopped);
 	assert.equal(hookCalls, 2);
-	assert.notEqual(cpu.runUntilDepth(0, 100), RunResult.ExecutionStopped);
+	assert.notEqual(cpu.run(100), RunResult.ExecutionStopped);
 	assert.equal(hookCalls, 2);
 });
 
@@ -372,7 +373,7 @@ test('device scheduler ends an active CPU slice when instrumented execution thro
 	);
 
 	assert.throws(
-		() => scheduler.runCpuSlice(0, 100),
+		() => scheduler.runCpuSlice(100),
 		(error) => error === failure,
 	);
 	assert.equal(scheduler.isCpuSliceActive(), false);
@@ -380,7 +381,7 @@ test('device scheduler ends an active CPU slice when instrumented execution thro
 
 for (const nested of [false, true]) for (const restore of [false, true]) for (const selectOther of [false, true]) test(`user IRQ while executing a BIOS function selects the cartridge IRQ vector (nested=${nested}, restore=${restore}, selectOther=${selectOther})`, () => {
 	const { cpu, images, runtime } = makeCrossDomainHookRuntime({ begin: 0, end: 0 }, Bc.HALT, nested);
-	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted, 'cart executes HALT inside its system callee');
+	assert.equal(cpu.run(100), RunResult.Halted, 'cart executes HALT inside its system callee');
 	assert.equal(cpu.isUserMode(), true, 'calling BIOS does not change privilege');
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), images.systemSymbols.functionAddresses[nested ? 3 : 2]);
 	if (selectOther) {
@@ -394,7 +395,7 @@ for (const nested of [false, true]) for (const restore of [false, true]) for (co
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), images.cartSymbols.functionAddresses[1],
 		'user interrupt belongs to the cartridge even while a BIOS function is active');
 	runtime.machine.memory.writeMappedWord(IO_IRQ_ACK, IRQ_VBLANK);
-	assert.equal(cpu.runUntilDepth(0, 100), RunResult.Halted, 'IRQ return resumes and completes the interrupted BIOS call');
+	assert.equal(cpu.run(100), RunResult.Halted, 'IRQ return resumes and completes the interrupted BIOS call');
 	assert.equal(cpu.captureRuntimeState().hardHalted, false);
 	assert.equal(cpu.getFrameDepth(), 0);
 });
@@ -440,6 +441,7 @@ test('suspended executor keeps an address-based completion call pending at a deb
 	const sliceStats = { begin: 0, end: 0 };
 	const { cpu, cpuExecution, images } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
+	const floor = cpu.activeThread.base;
 	const systemLeafAddress = images.systemSymbols.functionAddresses[2];
 	const systemLeafPc = images.systemImage.functions[2].codeAddress;
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, systemLeafAddress);
@@ -450,7 +452,7 @@ test('suspended executor keeps an address-based completion call pending at a deb
 	);
 
 	assert.equal(
-		cpuExecution.runSuspendedUntilDepth(baseDepth),
+		cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.ExecutionStopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
@@ -459,7 +461,7 @@ test('suspended executor keeps an address-based completion call pending at a deb
 
 	cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		cpuExecution.runSuspendedUntilDepth(baseDepth),
+		cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.Completed,
 	);
 	assert.equal(cpu.completionCallPending(), false);
@@ -471,6 +473,7 @@ test('suspended execution observes CPU hook reconfiguration at the next burst', 
 	const sliceStats = { begin: 0, end: 0 };
 	const { cpu, cpuExecution, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
+	const floor = cpu.activeThread.base;
 	cpu.beginCompletionCallInExecutionDomain(
 		SYSTEM_EXECUTION_DOMAIN_ID,
 		images.systemSymbols.functionAddresses[2],
@@ -488,7 +491,7 @@ test('suspended execution observes CPU hook reconfiguration at the next burst', 
 	);
 
 	assert.equal(
-		cpuExecution.runSuspendedUntilDepth(baseDepth),
+		cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.Completed,
 	);
 	assert.equal(hookCalls, 1);
@@ -501,6 +504,7 @@ test('suspended executor returns control without advancing hardware while the sy
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
 	const baseDepth = cpu.getFrameDepth();
+	const floor = cpu.activeThread.base;
 	const startCycle = runtime.machine.scheduler.nowCycles;
 	runtime.machine.systemController.cpuHeld = () => true;
 	runtime.machine.scheduler.nextDeadline = () => startCycle + 7;
@@ -510,7 +514,7 @@ test('suspended executor returns control without advancing hardware while the sy
 	);
 
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilDepth(baseDepth),
+		runtime.cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.Halted,
 	);
 	assert.equal(runtime.completionCallPending(), true);
@@ -544,7 +548,7 @@ function makeHaltFrameRuntime(): Runtime {
 		machineModel: { ...PSX_MACHINE_SPEC, cpuFreqHz: 5_000 },
 	}, input);
 	runtime.boot();
-	assert.equal(runtime.machine.cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0]), RunResult.Yielded);
+	assert.equal(runtime.machine.cpu.run(BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0]), RunResult.Yielded);
 	// Isolate IRQ waiting from automatically scheduled peripheral interrupts.
 	runtime.machine.scheduler.nextDeadline = () => Number.MAX_SAFE_INTEGER;
 	return runtime;
@@ -595,7 +599,7 @@ coroutine.resume(worker)
 	cpu.gc.tables.setStringKey(coroutine, cpu.stringPool.intern('resume'), valueBuiltinFunction(BuiltinFunctionId.CoroutineResume));
 	cpu.setGlobalByKey(cpu.stringPool.intern('coroutine'), valueTable(coroutine));
 	let result = RunResult.Yielded;
-	for (let step = 0; step < 10 && result === RunResult.Yielded; step += 1) result = cpu.runUntilDepth(0, 100000);
+	for (let step = 0; step < 10 && result === RunResult.Yielded; step += 1) result = cpu.run(100000);
 	assert.equal(result, RunResult.Halted);
 	const suspended = cpu.captureRuntimeState();
 	assert.notEqual(suspended.activeThreadAddress, suspended.rootThreadAddress);
@@ -632,7 +636,7 @@ function makeCompiledIrqRuntime(source: string): { cpu: CPU; irqController: IrqC
 
 function runCompiledVblankIrq(source: string): { cpu: CPU; irqController: IrqController } {
 	const { cpu, irqController, cpuExecution, state } = makeCompiledIrqRuntime(source);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	// Include repeated vector entry when the guest deliberately leaves the line asserted.
 	state.cycleBudgetGranted = 256;
 	state.cycleBudgetRemaining = 256;
@@ -677,7 +681,7 @@ function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU,
 
 test('CPU closure calls that execute HALT without a scheduled interrupt park without host exception', () => {
 	const { cpu, irqController } = createTestBlua32PairCpu(HALT_CLOSURE_TEST_IMAGES);
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
 	const haltClosure = asClosure(cpu.readFrameRegister(0, 0));
 	const runtime = makeRuntime(cpu, irqController);
 
@@ -701,7 +705,7 @@ test('exception return depth names the outer continuation across a nested NMI', 
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.getFrameDepth(), depth + 2);
 	assert.equal(cpu.readExceptionReturnFrameDepth(), depth, 'nested exception does not replace the outer return target');
-	assert.equal(cpu.runUntilDepth(depth, 100), RunResult.Halted);
+	assert.ok(runToFrameCount(cpu, depth, 100), 'both handlers return');
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc, 'actual RFE returns without executing the interrupted instruction');
 	assert.equal(cpu.isUserMode(), true);
@@ -714,13 +718,13 @@ local amount = 7
 operation = function(value) amount = amount + value; return amount end
 while true do end
 `);
-	assert.equal(cpu.runUntilDepth(0, 2000), RunResult.Yielded);
+	assert.equal(cpu.run(2000), RunResult.Yielded);
 	const baseDepth = cpu.getFrameDepth();
 	const pc = cpu.readFramePc(baseDepth - 1);
 	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('operation')!));
 	for (const [argument, expected] of [[3, 10], [5, 15]]) {
 		cpu.beginCompletionCall(closure, [valueInteger(argument)]);
-		assert.equal(cpu.runUntilDepth(baseDepth, 2000), RunResult.Halted);
+		assert.equal(cpu.run(2000), RunResult.Returned, 'the run ends where the call returns to the parked cart');
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(expected)]);
 		assert.equal(cpu.readFramePc(baseDepth - 1), pc);
 	}
@@ -730,13 +734,14 @@ test('suspended completion execution runs above a parked frame and re-exposes th
 	const { cpu, irqController } = makeHaltCpu();
 	const runtime = makeRuntime(cpu, irqController);
 	const baseDepth = cpu.getFrameDepth();
+	const floor = cpu.activeThread.base;
 	const completionFunctionAddress = HALT_TEST_IMAGES.cartSymbols.functionAddresses[1];
 	const completionPc = HALT_TEST_IMAGES.cartImage.functions[1].codeAddress;
 
 	cpu.beginCompletionCallInExecutionDomain(0, completionFunctionAddress);
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 	const suspendedState = cpu.captureRuntimeState();
-	assert.equal(suspendedState.haltedUntilIrqFrameDepth, baseDepth);
+	assert.equal(suspendedState.haltedUntilIrqBase, floor, 'the latch still names the halted frame below the call');
 	cpu.restoreRuntimeState(suspendedState);
 
 	runtime.machine.cpu.setExecutionHook(
@@ -745,7 +750,7 @@ test('suspended completion execution runs above a parked frame and re-exposes th
 		0,
 	);
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilDepth(baseDepth),
+		runtime.cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.ExecutionStopped,
 	);
 	assert.equal(cpu.completionCallPending(), true);
@@ -753,7 +758,7 @@ test('suspended completion execution runs above a parked frame and re-exposes th
 
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilDepth(baseDepth),
+		runtime.cpuExecution.runSuspendedUntilReturn(floor),
 		CpuSuspendedRunResult.Completed,
 	);
 	assert.equal(cpu.completionCallPending(), false);
@@ -770,7 +775,7 @@ test('an IRQ accepted above suspended completion execution consumes the latent H
 
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	const state = cpu.captureRuntimeState();
-	assert.equal(state.haltedUntilIrqFrameDepth, -1);
+	assert.equal(state.haltedUntilIrqBase, 0);
 	assert.equal(state.interruptEventPending, false);
 });
 
@@ -792,19 +797,19 @@ test('IRQ mask starts closed and gates pending maskable IRQs', () => {
 
 test('completion-call return routing survives save-state through the raw CPU latch', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const closureKey = cpu.stringPool.intern('completion_call');
 	cpu.setGlobalByKey(closureKey, valueClosure(closure));
 
 	cpu.beginCompletionCall(closure);
-	assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+	assert.equal(cpu.run(1), RunResult.Yielded);
 	const state = cpu.captureRuntimeState();
 	assert.equal(cpu.getFrameDepth(), 1);
 	assert.equal(cpu.rootThread.currentFrame!.returnToCompletionLatch, true);
 
 	cpu.restoreRuntimeState(state);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const restoredTable = valuePayload(materializeCpuCompletionValues(cpu)[0]);
 	cpu.collectTrackedHeapBytes();
 	assert.equal(valuePayload(materializeCpuCompletionValues(cpu)[0]), restoredTable);
@@ -820,7 +825,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 
 test('CPU aborts a physical completion call at its marked root', () => {
 	const { cpu } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const completionFrameIndex = cpu.getFrameDepth();
 	cpu.beginCompletionCall(closure);
@@ -837,7 +842,7 @@ test('CPU aborts a physical completion call at its marked root', () => {
 
 test('Runtime callClosure leaves its completion frame pending when the shared executor hits a breakpoint', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const runtime = makeRuntime(cpu, irqController);
 	const closurePc = COMPLETION_LATCH_TEST_IMAGE.image.functions[1].codeAddress;
@@ -856,7 +861,7 @@ test('Runtime callClosure leaves its completion frame pending when the shared ex
 
 	runtime.machine.cpu.setExecutionHook(null, 0, 0);
 	assert.equal(
-		runtime.cpuExecution.runSuspendedUntilDepth(0),
+		runtime.cpuExecution.runSuspendedUntilReturn(0),
 		CpuSuspendedRunResult.Completed,
 	);
 	assert.equal(runtime.completionCallPending(), false);
@@ -885,7 +890,7 @@ test('HALT consumes an interrupt accepted before the wait instruction', () => {
 	assert.equal(cpu.enterPendingInterrupt(), true);
 	assert.equal(cpu.captureRuntimeState().interruptEventPending, true);
 	irqController.acknowledge(IRQ_VBLANK);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 
 	assert.equal(cpu.getFrameDepth(), 0);
 	assert.equal(cpu.isHaltedUntilIrq(), false);
@@ -897,7 +902,7 @@ test('frame loop vectors a pending IRQ above a halted cart frame', () => {
 	const cpu = runtime.machine.cpu;
 	const irqController = runtime.machine.irqController;
 
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
 
@@ -957,10 +962,10 @@ observed_sequence = sequence
 `;
 	for (const optLevel of [3] as const) {
 		const { cpu, irqController } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source, optLevel);
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted, `O${optLevel} initial run`);
+		assert.equal(cpu.run(1000), RunResult.Halted, `O${optLevel} initial run`);
 		irqController.raise(IRQ_VBLANK);
 		assert.equal(cpu.enterPendingInterrupt(), true, `O${optLevel} IRQ entry`);
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted, `O${optLevel} resumed run`);
+		assert.equal(cpu.run(1000), RunResult.Halted, `O${optLevel} resumed run`);
 		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_before')), valueInteger(0), `O${optLevel} snapshot`);
 		assert.equal(cpu.getGlobalByKey(cpu.stringPool.intern('observed_sequence')), valueInteger(1), `O${optLevel} live sequence`);
 	}
@@ -1010,10 +1015,10 @@ halt_until_irq
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+	assert.equal(cpu.run(100000), RunResult.Halted);
 	assert.equal(memory.readMappedU32LE(systemSeenAddress), IRQ_VBLANK);
 	assert.equal(memory.readMappedU32LE(cartSeenAddress), 0);
 	const saved = cpu.captureRuntimeState();
@@ -1022,7 +1027,7 @@ halt_until_irq
 
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(memory.readMappedU32LE(cartSeenAddress), IRQ_VBLANK);
 });
 
@@ -1074,7 +1079,7 @@ test('CPU save-state captured inside an interrupt frame restores and returns to 
 	const runtime = makeHaltFrameRuntime();
 	const cpu = runtime.machine.cpu;
 	const irqController = runtime.machine.irqController;
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	runtime.machine.memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
 	irqController.raise(IRQ_VBLANK);
 	const state = makeFrameState();
@@ -1111,7 +1116,7 @@ halt_until_irq
 	const exceptionEpcAddress = exceptionCauseAddress + IO_WORD_SIZE;
 	const exceptionStatusAddress = exceptionCauseAddress + 2 * IO_WORD_SIZE;
 	const resumedAddress = images.cartImage.header.bssAddress;
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 
 	cpu.requestNonMaskableInterrupt();
@@ -1121,7 +1126,7 @@ halt_until_irq
 	assert.equal(activeState.statusWord, CPU_STATUS_CART_ENTRY << 2);
 	assert.equal(cpu.activeThread.currentFrame!.functionAddress, images.systemVectors.exceptionFunctionAddress);
 	assert.equal(cpu.activeThread.currentFrame!.isExceptionFrame, true);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 
 	assert.equal(memory.readMappedU32LE(exceptionCauseAddress), CPU_CAUSE_NMI);
 	assert.equal(memory.readMappedU32LE(exceptionEpcAddress), activeState.epcWord);
@@ -1183,7 +1188,7 @@ halt_until_irq
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const interruptedFrameDepth = cpu.getFrameDepth();
 	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);
 	irqController.raise(IRQ_VBLANK);
@@ -1258,7 +1263,7 @@ end
 wait()
 `;
 	const { cpu, images } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const frameIndex = cpu.getFrameDepth() - 1;
 	assert.equal(cpu.getFrameUpvalueCount(frameIndex), 1);
 	assert.equal(cpu.readFrameUpvalue(frameIndex, 0), valueInteger(42));
@@ -1309,7 +1314,7 @@ test('unmapped CLOSURE records hard-halt without entering host error handling', 
 	}, RAM_CODE_FIXTURE_BYTES);
 	const { cpu } = createTestSystemCpu(image);
 
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assertFrameFunctionAddresses(cpu, [
 		image.symbols.functionAddresses[0],
 	]);
@@ -1334,7 +1339,7 @@ nothing()
 	const exceptionCauseAddress = images.systemImage.header.bssAddress;
 	const exceptionReasonAddress = exceptionCauseAddress + IO_WORD_SIZE;
 	// Includes compiler startup/boot-slot retirement; this is not a cycle-count test.
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	let exceptionFrameFound = false;
 	for (let frameIndex = 0; frameIndex < cpu.getFrameDepth(); frameIndex += 1) {
@@ -1382,10 +1387,10 @@ progress[1] = 1
 	});
 	memory.mapIoWriteReady(IO_APU_TRANSFER_DATA, () => port.ready);
 
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(cpu.isMemoryWriteBlocked(), true);
 	assert.equal(port.writes, 0);
 	assert.equal(memory.readMappedU32LE(storeCompleteAddress), 0);
@@ -1394,7 +1399,7 @@ progress[1] = 1
 	cpu.requestNonMaskableInterrupt();
 	assert.equal(cpu.peekPendingInterrupt(), AcceptedInterruptKind.NonMaskable);
 	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(memory.readMappedU32LE(exceptionCountAddress), 1);
 	assert.equal(cpu.isMemoryWriteBlocked(), true);
 	assert.equal(port.writes, 0);
@@ -1402,7 +1407,7 @@ progress[1] = 1
 
 	port.ready = true;
 	cpu.resumeMemoryWrite(IO_APU_TRANSFER_DATA);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(port.writes, 1);
 	assert.equal(memory.readMappedU32LE(storeCompleteAddress), 1);
 	assert.equal(memory.readMappedU32LE(cartResumedAddress), 1);
@@ -1428,7 +1433,7 @@ fault_value = cop0.status
 		const faultCauseAddress = images.systemImage.header.bssAddress;
 		const continuedAddress = images.cartImage.header.bssAddress;
 		// Includes compiler startup/boot-slot retirement; this is not a cycle-count test.
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+		assert.equal(cpu.run(1000), RunResult.Halted);
 
 		assert.equal(memory.readMappedU32LE(faultCauseAddress), CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE);
 		assert.equal(memory.readMappedU32LE(continuedAddress), 1);
@@ -1490,7 +1495,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	const { memory, cpu } = createTestBlua32PairCpu(images);
 	const systemExceptionAddress = images.systemSymbols.functionAddresses[1];
 
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.LOAD_MEM_D]), RunResult.Yielded);
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.LOAD_MEM_D]), RunResult.Yielded);
 	const loadFault = cpu.captureRuntimeState();
 	assert.equal(loadFault.causeWord, CPU_CAUSE_CODE_DATA_BUS_ERROR);
 	assert.equal(loadFault.epcWord, images.cartImage.header.textAddress + 2 * INSTRUCTION_BYTES);
@@ -1499,7 +1504,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	assert.equal(cpu.readFrameRegister(0, 1), valueInteger(1));
 	loadFault.epcWord += INSTRUCTION_BYTES;
 	cpu.restoreRuntimeState(loadFault);
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);
 
 	memory.writeMappedU32LE(IO_SYS_BUS_FAULT_ACK, 1);
@@ -1510,7 +1515,7 @@ test('CPU mapped bus errors enter the system exception vector without committing
 	}, RAM_CODE_FIXTURE_BYTES);
 	memory.installSystemRom(systemBurstImage.romBytes);
 	cpu.reset();
-	assert.equal(cpu.runUntilDepth(0, BASE_CYCLES[OpCode.LOADK] + 5 * BASE_CYCLES[OpCode.KSMI]
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.LOADK] + 5 * BASE_CYCLES[OpCode.KSMI]
 		+ BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 2), RunResult.Yielded);
 	const burstFault = cpu.captureRuntimeState();
 	assert.equal(burstFault.causeWord, CPU_CAUSE_CODE_DATA_BUS_ERROR);
@@ -1551,7 +1556,7 @@ test('CPU mapped memory accepts byte addresses and four-byte-aligned f64 address
 	memory.writeMappedU8(byteAddress, 0x5a);
 	memory.writeMappedF64LE(f64Address, Math.PI);
 
-	assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0x5a), valueFloat(Math.PI)]);
 });
 
@@ -1597,7 +1602,7 @@ test('CPU address errors vector before any mapped-memory bus cycle or destinatio
 		memory.writeMappedU32LE(alignedAddress + 8, 0x99aabbcc);
 		const faultSequence = memory.readBusFaultSequence();
 
-		assert.equal(cpu.runUntilDepth(0, 1000), RunResult.Halted, testCase.name);
+		assert.equal(cpu.run(1000), RunResult.Halted, testCase.name);
 		const state = cpu.captureRuntimeState();
 		assert.equal(state.causeWord, testCase.cause, testCase.name);
 		assert.equal(state.epcWord, image.image.header.textAddress + memoryInstruction * INSTRUCTION_BYTES, testCase.name);

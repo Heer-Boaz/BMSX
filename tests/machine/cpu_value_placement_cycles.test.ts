@@ -38,7 +38,7 @@ test('CALL, VARARG and RET keep one price across missing, discarded, padded and 
 			const { cpu } = createTestSystemCpu(image, backend);
 			const root = cpu.rootThread.currentFrame!;
 			for (let i = 0; i < supplied; ++i) root.registers.set(i + 1, args[i]);
-			assert.equal(cpu.runUntilDepth(0, price), RunResult.Halted);
+			assert.equal(cpu.run(price), RunResult.Halted);
 			const result = materializeCpuCompletionValues(cpu);
 			assert.equal(result.length, expected.length);
 			for (let i = 0; i < result.length; ++i) assert.ok(valuesEqual(result[i], expected[i]));
@@ -70,8 +70,9 @@ test('RFE retains an escaped handler local at its instruction price', () => {
 		const { cpu } = createTestSystemCpu(image, backend);
 		cpu.requestNonMaskableInterrupt();
 		assert.ok(cpu.enterPendingInterrupt());
-		runGuestToHalt(cpu, handlerPrice, 1);
+		assert.equal(cpu.run(handlerPrice), RunResult.Yielded, 'the grant ends with the handler\'s RFE');
 		assert.equal(cpu.instructionBudgetRemaining, 0);
+		assert.equal(cpu.getFrameDepth(), 1);
 		runGuestToHalt(cpu, 1000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);
 	}

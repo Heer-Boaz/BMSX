@@ -100,7 +100,7 @@ NativeBuiltinCallOutcome CPU::runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState
 	state->registerTop = base + receiving;
 	state->remainingCycles -= BUILTIN_CYCLES[static_cast<size_t>(id)];
 	if (state->remainingCycles <= 0 || !cpu->m_heap.nativeGrantAllowed() || cpu->m_runSignals || cpu->canAcceptMaskableInterruptLine()
-		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<int>(state->frameDepth)))
+		|| cpu->retargetsHaltedFrame(*frame.thread, static_cast<u32>(state->stackBase)))
 		return NativeBuiltinCallOutcome::CompletedStop;
 	return NativeBuiltinCallOutcome::CompletedResume;
 }
@@ -122,7 +122,7 @@ void* CPU::tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExit
 	cpu.m_currentInstructionPc = exit->currentPc;
 	cpu.m_lastExecutionDomainId = frame.executionImage->executionDomainId;
 	cpu.lastPc = exit->lastPc;
-	if (completion == NativeBuiltinCallOutcome::CompletedResume && static_cast<int>(state.frameDepth) > run->targetDepth) {
+	if (completion == NativeBuiltinCallOutcome::CompletedResume) {
 		void* const* const cell = exit->continuationCell;
 		if (void* target = cell ? *cell : nullptr) {
 #if defined(BMSX_NATIVE_GATE_PROFILE)
@@ -520,10 +520,11 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		const bool sameWindow = transition == NativeBlockTransition::SameWindow;
 		if (!sameWindow) {
 			auto& thread = *cpu.m_activeThread;
-			const auto depth = static_cast<int>(thread.frameDepth());
-			if (depth <= run->targetDepth
-				|| cpu.retargetsHaltedFrame(thread, depth)) {
-				BMSX_TRACE_ONLY(run->witness.reason = depth <= run->targetDepth ? NativeStopReason::Depth : NativeStopReason::Halted;)
+			// A boundary frame returned (CPU::executeSpecialReturn), or the
+			// transition reached the HALT latch's frame.
+			const bool boundary = !thread.currentFrame || (cpu.m_runSignals & CPU::RunReturned) != 0u;
+			if (boundary || cpu.retargetsHaltedFrame(thread, thread.base())) {
+				BMSX_TRACE_ONLY(run->witness.reason = boundary ? NativeStopReason::Boundary : NativeStopReason::Halted;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 				++gateProfile.returns;
 #endif
@@ -532,9 +533,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			thread.recordWindowWrites(cpu.m_memory.ramWriteWatches());
 			frame = thread.currentFrame;
 			state.frame = frame;
-			state.frameDepth = depth;
 			run->nativeStackCapacity = thread.stackCapacity;
-			run->haltedCallDepth = cpu.m_haltedUntilIrqThreadAddress == thread.address ? cpu.m_haltedUntilIrqFrameDepth : -1;
+			run->haltedBase = cpu.m_haltedUntilIrqThreadAddress == thread.address ? cpu.m_haltedUntilIrqBase : 0u;
 		}
 		// Read-only helpers preserve the admitted window. Other same-frame
 		// helpers can relocate it but leave the image, bank and globals bound.

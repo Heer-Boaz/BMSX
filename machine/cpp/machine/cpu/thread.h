@@ -28,10 +28,16 @@ struct Thread {
 		m_handoverBound = true;
 		return m_handover;
 	}
+	// No caller takes over: the frame about to leave is the thread's first, or
+	// every frame is discarded. Also drops a view a faulting return left bound.
+	void releaseHandover() {
+		releaseFrameView(m_handover);
+		m_handoverBound = false;
+	}
 	// The new activation is the top: its window end is the stack top.
 	void enterFrame(CallFrame* frame, i32 top) {
 		currentFrame = frame;
-		publishFrame(static_cast<u32>(frameDepth()) + 1u, top, frame->stackBase());
+		publishFrame(top, frame->stackBase());
 	}
 	void closeUpvalues(u32 firstSlot) {
 		if (const u32 head = read(ThreadField::OpenHead)) closeOpenPrefix(head, firstSlot);
@@ -41,16 +47,16 @@ struct Thread {
 	// The running frame's base (ThreadField::Base); 0 without a frame.
 	u32 base() const { return read(ThreadField::Base); }
 	// How a protected record names the frame that issues it.
-	u32 callerKey() const { return frameDepth() ? base() : PROTECTED_NO_CALLER; }
+	u32 callerKey() const { return currentFrame ? base() : PROTECTED_NO_CALLER; }
 	void leaveFrame() {
 		auto* frame = currentFrame;
 		// The frame slot becomes the plain closure again. A result already
 		// placed on it has no link bits.
 		unlinkFrameSlot(static_cast<size_t>(frame->stackBase()) - 1u);
-		const u32 depth = static_cast<u32>(frameDepth()) - 1u;
-		if (!depth) {
+		// A thread's first frame has no caller to hand over to (CPU::publishCaller).
+		if (!m_handoverBound) {
 			currentFrame = nullptr;
-			publishFrame(0u, 0, 0);
+			publishFrame(0, 0);
 			// Inactive pointers are not roots; active paths establish them before use.
 			releaseFrameView(m_running);
 			return;
@@ -58,7 +64,7 @@ struct Thread {
 		// The caller's view was derived, and its registers set, before the
 		// results were placed (CPU::publishCaller).
 		installHandover();
-		publishFrame(depth, m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
+		publishFrame(m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
 	}
 	// Replace the function of the frame with this base: the closure in its
 	// frame slot, and in the real slot below a variadic window's arguments.
@@ -74,7 +80,8 @@ struct Thread {
 	void discardFrames(u32 count);
 	void detachFrameViews();
 	void bindFrameViews();
-	size_t frameDepth() const { return read(ThreadField::FrameDepth) & THREAD_CONTROL_COUNT_MASK; }
+	// How many frames the thread has: a walk of the links, for debugger readers and tests.
+	size_t frameDepth() const { return ThreadRecord::frameCount(memory, address); }
 	i32 stackTop() const { return static_cast<i32>(read(ThreadField::StackTop)); }
 	// One past the highest slot an open capture refers to; 0 without one.
 	u32 openSlotTop() const { return ThreadRecord::openSlotTop(memory, address); }
@@ -102,19 +109,19 @@ struct Thread {
 	u32 stackByteLength() const { return static_cast<u32>(stack.size()) * THREAD_STACK_SLOT_BYTES; }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// The native grant publishes its top pending activation: the running
-	// view takes its window, at this depth.
-	void publishAdmittedFrame(const CallFrame& top, u32 depth) {
+	// view takes its window.
+	void publishAdmittedFrame(const CallFrame& top) {
 		m_running.stackBaseSlot = top.stackBaseSlot;
 		m_running.executionImage = top.executionImage;
 		m_running.code = top.code;
 		m_running.hotCallEntry = top.hotCallEntry;
 		m_running.registers = top.registers;
-		publishAdmittedRunning(depth);
+		publishAdmittedRunning();
 	}
 	// A native return hands over to the caller bound with bindHandover.
-	void retireAdmittedFrame(u32 depth) {
+	void retireAdmittedFrame() {
 		installHandover();
-		publishAdmittedRunning(depth);
+		publishAdmittedRunning();
 	}
 	// Inside a grant that recorded this thread's window (recordWindowWrites).
 	void setAdmittedPc(u32 pc) { writeLE32(nativeRecord + static_cast<u32>(ThreadField::Pc), pc); }
@@ -126,7 +133,7 @@ struct Thread {
 	// the value stack and this Thread's record. After
 	// that, admitted stores of the scalar interpreter (cpu.cpp: fetch and every
 	// RESUME_SCALAR_FRONTIER) and of the native tier (NativeCpuRunState::
-	// enterFrame, dispatch.cpp) write Values and the depth/top/base words
+	// enterFrame, dispatch.cpp) write Values and the top/base words
 	// without a history test. The cost is that untouched stack pages
 	// count as dirty in that epoch; a per-store test cost five instructions on
 	// every register write. recordedWriteEpoch is reset whenever the stack or
@@ -203,16 +210,15 @@ private:
 	void growStack(size_t valueEnd, Value root);
 	void rebindRegisters();
 	void closeOpenPrefix(u32 head, u32 firstSlot);
-	// Frame entry and exit store the depth, the stack top and the running
+	// Frame entry and exit store the stack top and the running
 	// frame's base as plain stores. All of them lie in the
 	// window recordWindowWrites marks once per history epoch, and none is bus
 	// RAM, so one epoch test after the stores replaces a write-watch or
 	// history test per word (as in the native tier). Marks are per epoch, so
 	// recording after the stores in the same call is equivalent.
-	void publishFrame(u32 depth, i32 top, i32 base) {
+	void publishFrame(i32 top, i32 base) {
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), static_cast<u32>(top));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), static_cast<u32>(base));
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
 		recordWindowWrites(memory.ramWriteWatches());
 	}
 	u32 protectedAddress(u32 index) const;
@@ -220,12 +226,11 @@ private:
 	void write(ThreadField field, u32 word) { memory.writeRamRecordWord(address + static_cast<u32>(field), word); }
 	u32 boundProtectedOffset = 0;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	void publishAdmittedRunning(u32 depth) {
+	void publishAdmittedRunning() {
 		currentFrame = &m_running;
 		const u32 base = static_cast<u32>(m_running.stackBase());
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::StackTop), base + static_cast<u32>(m_running.registers.size()));
 		writeLE32(nativeRecord + static_cast<u32>(ThreadField::Base), base);
-		writeLE32(nativeRecord + static_cast<u32>(ThreadField::FrameDepth), depth);
 	}
 #endif
 	u32 recordedWriteEpoch = 0;

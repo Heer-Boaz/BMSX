@@ -27,7 +27,7 @@ test('operand kinds are part of the opcode and every eight-bit field reaches its
 			const register = (index: number) => -(index + 0.75), constant = (index: number) => index + 0.25;
 			const left = bc === Bc.ADDKV ? constant(b) : register(b);
 			const right = bc === Bc.ADDVK ? constant(c) : register(c);
-			assert.equal(cpu.runUntilDepth(0, BC_CYCLES[bc]), RunResult.Yielded);
+			assert.equal(cpu.run(BC_CYCLES[bc]), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(cpu.readFrameRegister(0, 0), valueFloat(left + right));
 		}
@@ -45,7 +45,7 @@ test('displaced load uses its eight-bit register fields and a word-scaled displa
 		const address = DYNAMIC_RAM_BASE + 0x1000;
 		memory.writeMappedU32LE(address, 0x12345678);
 		cpu.rootThread.currentFrame!.registers.setInteger(255, address - (255 << 2));
-		assert.equal(cpu.runUntilDepth(0, BC_CYCLES[Bc.LDU32]), RunResult.Yielded);
+		assert.equal(cpu.run(BC_CYCLES[Bc.LDU32]), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(cpu.readFrameRegister(0, 255), valueInteger(0x12345678));
 	}
@@ -65,7 +65,7 @@ test('counted word store takes its full count from C and its per-word surcharge'
 		registers.setInteger(0, 0x10203040);
 		registers.setInteger(254, 0xa1b2c3d4);
 		registers.setInteger(255, address);
-		assert.equal(cpu.runUntilDepth(0, BC_CYCLES[Bc.STWORDS] + 255), RunResult.Yielded);
+		assert.equal(cpu.run(BC_CYCLES[Bc.STWORDS] + 255), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(memory.readMappedWord(address), 0x10203040);
 		assert.equal(memory.readMappedWord(address + 254 * 4), 0xa1b2c3d4);

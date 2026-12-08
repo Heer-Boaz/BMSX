@@ -29,13 +29,13 @@ test('fixed division budgets preserve every admission boundary and debt', () => 
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const frame = cpu.rootThread.currentFrame!, base = frame.pc;
 	frame.registers.setInteger(3, 9); frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
-	cpu.runUntilDepth(0, 7100);
+	cpu.run(7100);
 	const boundaries = [0, divWord, floorWord, markerWord, jumpWord, 0];
 	const charges = [2, 32, 33, 2, 2];
 	for (let grant = 0; grant <= 71; ++grant) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 		frame.registers.clear(1, quotient); frame.registers.clear(1, floor); frame.registers.clear(1, 2);
-		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		assert.equal(cpu.run(grant), RunResult.Yielded);
 		let remaining = grant, completed = 0;
 		while (remaining > 0) remaining -= charges[completed++];
 		assert.equal(cpu.instructionBudgetRemaining, remaining, `full admitted charge including debt at grant ${grant}`);
@@ -49,7 +49,7 @@ test('fixed division budgets preserve every admission boundary and debt', () => 
 	for (const [left, right, divided, floored] of [[-0, 3, -0, -0], [1, 0, Infinity, Infinity], [0, 0, NaN, NaN], [Infinity, -2, -Infinity, -Infinity]]) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 		frame.registers.setFloat(4, left); frame.registers.setFloat(5, right);
-		assert.equal(cpu.runUntilDepth(0, 71), RunResult.Yielded);
+		assert.equal(cpu.run(71), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(frame.pc, base);
 		assert.equal(frame.registers.getTag(quotient), ValueTag.Float);
@@ -73,10 +73,10 @@ test('skipped division bodies pay no execution budget', () => {
 	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 	const frame = cpu.rootThread.currentFrame!, base = frame.pc;
 	frame.registers.setInteger(4, -7); frame.registers.setInteger(5, 3);
-	cpu.runUntilDepth(0, 600);
+	cpu.run(600);
 	for (let grant = 0; grant <= 6; ++grant) {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		assert.equal(cpu.run(grant), RunResult.Yielded);
 		const completed = (grant + 1) >> 1;
 		assert.equal(cpu.instructionBudgetRemaining, grant - 2 * completed);
 		assert.equal(frame.pc, base + [0, second, jump, 0][completed] * INSTRUCTION_BYTES);
@@ -97,7 +97,7 @@ test('a table copy pays the same fixed call price for sparse and compact backing
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.set(0, valueBuiltinFunction(BuiltinFunctionId.TableCopy)); frame.registers.setTable(1, source); frame.top = 2;
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.capacity());
-		assert.equal(cpu.runUntilDepth(0, 512), RunResult.Halted);
+		assert.equal(cpu.run(512), RunResult.Halted);
 		assert.equal(frame.registers.getTag(0), ValueTag.Table);
 		assert.equal(valueTag(cpu.gc.tables.getInteger(frame.registers.getPayload(0), 1)), ValueTag.False);
 		assert.equal(512 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.CALL] + BUILTIN_CYCLES[BuiltinFunctionId.TableCopy] + BASE_CYCLES[OpCode.HALT]);

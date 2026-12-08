@@ -77,7 +77,7 @@ end`;
 		]),
 	}, backend);
 	cpu.installBootPrimitives();
-	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted, 'cold boot');
+	assert.equal(cpu.run(10_000_000), RunResult.Halted, 'cold boot');
 	const read = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const lookup = (id: string, system = false) => {
 		runCompletionClosure(cpu, read, [valueString(cpu.stringPool.intern(id)), valueBool(system)]);
@@ -104,7 +104,7 @@ end`;
 	// resource source. Publish the replacement BIOS before re-running init.
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.vectors.initFunctionAddress);
-	assert.equal(cpu.runUntilDepth(0, 10_000_000), RunResult.Halted);
+	assert.equal(cpu.run(10_000_000), RunResult.Halted);
 	assert.equal(asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('preparations'))), 2, 'preparation retains the live program');
 	assert.equal(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('ready_image'))), false, 'directory refresh precedes dependent init');
 	assert.deepEqual(lookup('warm'), [valueInteger(CART_ROM_BASE + 0x120), valueInteger(8)]);
@@ -132,7 +132,7 @@ for (const optLevel of [3] as const) test(`packed system directory O${optLevel}:
 	const { cpu } = createTestBlua32PairCpu({ systemRomBytes: romBytes, cartRomBytes });
 	cpu.installBootPrimitives();
 	const budget = 10_000_000;
-	assert.equal(cpu.runUntilDepth(0, budget), RunResult.Halted);
+	assert.equal(cpu.run(budget), RunResult.Halted);
 	assert.equal(cpu.readLuaFaultReasonWord(), 0);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results, [valueInteger(98), valueInteger(entries.reduce((sum, entry) => sum + entry.start!, 0)), valueInteger(392)]);

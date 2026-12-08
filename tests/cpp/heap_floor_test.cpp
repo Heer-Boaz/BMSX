@@ -89,7 +89,7 @@ void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 	require(machine.cpu.luaHeap().capacity() == limit - systemFloor, "the BIOS has the system heap extent");
 	const auto savedMemory = machine.memory.captureSaveState();
 	const auto savedCpu = machine.cpu.captureRuntimeState();
-	machine.cpu.runUntilDepth(0, 100);
+	machine.cpu.run(100);
 	require(machine.cpu.isCartridgeExecutionActive(), "EXEC entered the cartridge");
 	require(machine.cpu.heapAllocator().floorAddress() == cartFloor, "EXEC takes the cartridge static end");
 	require(machine.cpu.luaHeap().capacity() == limit - cartFloor, "the cartridge has its own heap extent");
@@ -111,7 +111,7 @@ void instructionFetchFollowsTheLiveFloor() {
 	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
 	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
 	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
-	cpu.runUntilDepth(0, 300 * loop);
+	cpu.run(300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->code, pc);
@@ -119,14 +119,14 @@ void instructionFetchFollowsTheLiveFloor() {
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	require(cpu.heapAllocator().setFloor(pc), "lowering the floor covers the old code page");
-	cpu.runUntilDepth(0, 1);
+	cpu.run(1);
 	require(cpu.readCauseWord() == CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR && cpu.readEpcWord() == pc, "the next warm entry faults on fetch, not execution");
 
 	memory.restoreSaveState(ram);
 	cpu.restoreRuntimeState(saved);
 	writeAD(text, 0, Bc::KSMI, 0, 0);
 	memory.writeBytes(pc, text.data(), text.size());
-	cpu.runUntilDepth(0, loop);
+	cpu.run(loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(0), "the restored boundary admits the new contents");
 }
 
@@ -139,7 +139,7 @@ void execRefusesLiveChunksBelowTheFloor() {
 	do { claimed = heap.allocate(4088u, true); } while (claimed >= cartFloor);
 	require(claimed >= CART_BSS, "the new static region overlaps a live allocation");
 	machine.memory.writeRamRecordWord(claimed, 0x5eed5eedu);
-	machine.cpu.runUntilDepth(0, 100);
+	machine.cpu.run(100);
 	require(machine.cpu.captureRuntimeState().hardHalted, "EXEC hard-halts over a live chunk");
 	require(heap.floorAddress() == floor, "the refused floor is not applied");
 	require(machine.memory.readRamRecordWord(claimed) == 0x5eed5eedu, "the overlapping BSS payload stays untouched");

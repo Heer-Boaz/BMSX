@@ -150,9 +150,8 @@ void Thread::detachFrameViews() {
 // own (ThreadField::Base, StackTop). Frames below it have no view.
 void Thread::bindFrameViews() {
 	detachFrameViews();
-	const size_t depth = frameDepth();
 	bindStack();
-	if (!depth) return;
+	if (!base()) return;
 	const auto cursor = ThreadRecord::runningFrame(heap.memory, address);
 	m_running.stackBaseSlot = static_cast<i32>(cursor.base);
 	m_running.registers = stack.subspan(cursor.base, cursor.end - cursor.base);
@@ -167,25 +166,22 @@ void Thread::discardFrames(u32 count) {
 		if (--left == 0u) break;
 		frame.toCaller();
 	}
-	const u32 depth = static_cast<u32>(frameDepth()) - count;
-	if (!depth) {
+	// The survivor was bound as the hand-over (CPU::unwindToBase); none when every frame goes.
+	if (!m_handoverBound) {
 		currentFrame = nullptr;
-		publishFrame(0u, 0, 0);
+		publishFrame(0, 0);
 		releaseFrameView(m_running);
 		return;
 	}
 	installHandover();
-	publishFrame(depth, m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
+	publishFrame(m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
 }
 
 void Thread::closeUpvaluesAbove(u32 base) {
 	if (const u32 head = read(ThreadField::OpenHead)) {
 		// The lowest frame above that base: its window and everything above it.
-		u32 first = 0u, left = static_cast<u32>(frameDepth());
-		for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) {
-			first = frame.base;
-			if (--left == 0u) break;
-		}
+		u32 first = 0u;
+		if (this->base()) for (FrameCursor frame = ThreadRecord::runningFrame(heap.memory, address); frame.base > base; frame.toCaller()) first = frame.base;
 		closeOpenPrefix(head, first);
 	}
 }

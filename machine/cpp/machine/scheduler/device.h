@@ -50,7 +50,7 @@ public:
 		m_activeSliceTargetCycle = m_schedulerNowCycles + sliceBudget;
 	}
 	void endCpuSlice() { m_schedulerSliceActive = false; }
-	RunResult runCpuSlice(int targetDepth, int sliceBudget, u32 targetThread = 0u, CpuRunKind kind = CpuRunKind::Direct);
+	RunResult runCpuSlice(int sliceBudget, CpuRunKind kind = CpuRunKind::Direct);
 	void advanceTo(i64 nowCycles);
 	i64 nextDeadline() const;
 	bool hasDueTimer() const;
@@ -65,7 +65,7 @@ public:
 
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	// Host-only cumulative diagnostics. Unlike the frame CPU budget, these
-	// include only CPU::runUntilDepth consumption, not DMA/MMIO wait loops.
+	// include only CPU::run consumption, not DMA/MMIO wait loops.
 	u64 diagnosticCpuSliceCount = 0;
 	i64 diagnosticCpuSliceConsumedCycles = 0;
 	i64 diagnosticNativeOriginCycles = 0;

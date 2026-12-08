@@ -26,7 +26,7 @@ test('inline RAM stays in its admitted source group and retains the complete cha
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const { cpu } of machines) {
 		cpu.rootThread.currentFrame!.registers.setInteger(1, DYNAMIC_RAM_BASE);
-		cpu.runUntilDepth(0, 2048);
+		cpu.run(2048);
 	}
 	const frame = machines[0].cpu.rootThread.currentFrame!, page = frame.code!;
 	const first = 0;
@@ -39,7 +39,7 @@ test('inline RAM stays in its admitted source group and retains the complete cha
 		const { cpu, memory } = machines[0];
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 		memory.writeU32(DYNAMIC_RAM_BASE, 17);
-		assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+		assert.equal(cpu.run(grant), RunResult.Yielded);
 		const iterations = Math.ceil(grant / loopCycles);
 		assert.equal(cpu.instructionBudgetRemaining, grant - iterations * loopCycles);
 		assert.equal(frame.pc, image.image.functions[0].codeAddress);
@@ -109,7 +109,7 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 	for (const { cpu } of [js, ref]) {
 		const r = cpu.rootThread.currentFrame!.registers; r.setInteger(0, address);
 		for (let i = 0; i < 5; ++i) r.setInteger(8 + i, 73 + i);
-		cpu.runUntilDepth(0, 1024);
+		cpu.run(1024);
 	}
 	const cache = js.cpu.rootThread.currentFrame!.code!.compiledBlocks!, first = cache.entries[0]!;
 	const store = cache.entries[4]!;
@@ -144,7 +144,7 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 		const chargedBeforeWait = prefixCycles + 1 - cpu.instructionBudgetRemaining;
 		assert.equal(frame.pc, pc + 4 * INSTRUCTION_BYTES); assert.equal(cpu.stalledMemoryWriteAddress(), IO_BASE + 0x5000); assert.deepEqual(port.writes, []);
 		port.ready = true; cpu.resumeMemoryWrite(IO_BASE + 0x5000);
-		assert.equal(cpu.runUntilDepth(0, 1), RunResult.Yielded);
+		assert.equal(cpu.run(1), RunResult.Yielded);
 		assert.equal(cpu.instructionBudgetRemaining, 1 - (storeCycles - BASE_CYCLES[OpCode.STORE_MEM_WORDS]));
 		assert.equal(chargedBeforeWait + 1 - cpu.instructionBudgetRemaining, prefixCycles + storeCycles,
 			'the linked store retains its initial base charge and pays its word surcharge exactly once');

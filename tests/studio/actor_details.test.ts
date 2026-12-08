@@ -101,7 +101,7 @@ function fixture(worldSource = WORLD) {
 	});
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	cpu.reset(); cpu.installBootPrimitives(); const beforeBirth = captureCpuCheckpoint(cpu); cpu.runUntilDepth(0, 100_000);
+	cpu.reset(); cpu.installBootPrimitives(); const beforeBirth = captureCpuCheckpoint(cpu); cpu.run(100_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), details = new ActorDetails(sources, guest);
 	const world = runtimeWorld(sources, guest, -1)!;
 	const objects = valuePayload(guest.readStringMember(world, '_objects'));
@@ -219,7 +219,7 @@ test('historical subject absence retains the path, but hidden live-branch admiss
 	f.details.resumeHistory(f.tree, -1, undefined);
 	assert.equal(f.details.retired, true); assert.equal(f.details.available, false);
 	const title = f.details.title;
-	f.cpu.runUntilDepth(0, 100_000); f.update();
+	f.cpu.run(100_000); f.update();
 	assert.equal(f.tree.roots[0].hashId, f.actorHashId, 'the new live branch actually reuses the old allocation identity');
 	f.details.refreshSubject(f.tree, -1, f.target.worldHashId, false);
 	assert.equal(f.details.retired, true); assert.equal(f.details.available, false); assert.equal(f.details.title, title);
@@ -554,7 +554,7 @@ test('live branch admission retires an absent actor before discarded-future allo
 	assert.equal(pin.available, false); assert.equal(pin.retired, false);
 	f.details.watches.resumeHistory(f.tree, -1);
 	assert.equal(pin.retired, true);
-	f.invalidate(); f.cpu.runUntilDepth(0, 100_000); f.update();
+	f.invalidate(); f.cpu.run(100_000); f.update();
 	assert.equal(f.tree.roots[0].hashId, f.target.actorHashId);
 	f.details.refresh(f.tree.roots[0], f.target.path, f.tree, -1, f.target.worldHashId, false);
 	assert.equal(pin.available, false);

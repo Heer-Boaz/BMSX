@@ -46,9 +46,9 @@ void parity(Number32Machine& native, Number32Machine& scalar) {
 		else require(x.get(i) == y.get(i), "context functions preserve raw result tags and words");
 	}
 }
-int completePrograms(Number32Machine& native, Number32Machine& scalar, int firstOffer, int depth = 0) {
-	const auto a = test::runFixtureSchedule(native.cpu, {firstOffer, 1000}, depth);
-	const auto b = test::runFixtureSchedule(scalar.cpu, {firstOffer, 1000}, depth);
+int completePrograms(Number32Machine& native, Number32Machine& scalar, int firstOffer) {
+	const auto a = test::runFixtureSchedule(native.cpu, {firstOffer, 1000});
+	const auto b = test::runFixtureSchedule(scalar.cpu, {firstOffer, 1000});
 	require(a.result == RunResult::Halted && b.result == RunResult::Halted,
 		"the declared context schedules reach return or the fixture's fault handler");
 	require(a.consumed == b.consumed, "independent context executions charge the same completed program");
@@ -245,7 +245,7 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 	return image;
 }
 u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
-	require(machine.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "factory returns a real captured closure");
+	require(machine.cpu.run(1000) == RunResult::Halted, "factory returns a real captured closure");
 	auto closure = asClosure(suspended ? machine.cpu.activeThread()->currentFrame->registers.get(9)
 										: machine.cpu.readCompletionValues().get(0));
 	machine.cpu.setGlobalByKey(
@@ -276,7 +276,7 @@ void captures() {
 					frame->registers.set(0, value);
 					frame->registers.set(1, valueFloatBits(0x7fc12345));
 				}
-				completePrograms(native, scalar, grant, open ? 1 : 0);
+				completePrograms(native, scalar, grant);
 				parity(native, scalar);
 				{
 					requireNative(native.cpu,open ? 1 : 2);

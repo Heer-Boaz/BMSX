@@ -35,7 +35,7 @@ struct Machine {
 	IrqController irq{memory};
 	ExecutionAddressSpace addresses{memory};
 	CPU cpu{memory, irq, addresses};
-	Machine() { cpu.reset(); require(cpu.runUntilDepth(0, 1000) == RunResult::Halted, "fixture reaches HALT"); }
+	Machine() { cpu.reset(); require(cpu.run(1000) == RunResult::Halted, "fixture reaches HALT"); }
 };
 
 void checkReferences(CPU& cpu) {

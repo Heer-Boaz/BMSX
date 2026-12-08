@@ -14,7 +14,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const source = `return function(x) return ${expressions.join(', ')} end`;
 		const machines = ([0, 3] as const).map(optLevel => {
 			const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource(source, 'identities.lua', optLevel)), backend);
-			assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+			assert.equal(cpu.run(100000), RunResult.Halted);
 			return { cpu, closure: asClosure(materializeCpuCompletionValues(cpu)[0]) };
 		});
 		for (const input of [
@@ -38,7 +38,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 	for (const optLevel of [3] as const) test(`identity rewrites do not erase non-Number faults (O${optLevel}, backend ${backend})`, () => {
 		const source = `return ${expressions.map(expr => `function(x) return ${expr} end`).join(', ')}`;
 		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource(source, 'identities.lua', optLevel)), backend);
-		assert.equal(cpu.runUntilDepth(0, 100000), RunResult.Halted);
+		assert.equal(cpu.run(100000), RunResult.Halted);
 		const initial = cpu.captureRuntimeState();
 		const initialRam = cpu.memory.captureSaveState();
 		for (const [index, expr] of expressions.entries()) for (const input of [valueNil(), valueBool(false), valueBool(true)]) {
@@ -48,7 +48,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 			cpu.beginCompletionCall(fn, [input]);
 			// Stop on exception entry, before the fixture's exception vector executes.
 			for (let grant = 0; grant < 16 && cpu.readExceptionReturnFrameDepth() === -1; ++grant) {
-				if (cpu.runUntilDepth(0, 1) === RunResult.Halted) break;
+				if (cpu.run(1) === RunResult.Halted) break;
 			}
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1, expr);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT, expr);

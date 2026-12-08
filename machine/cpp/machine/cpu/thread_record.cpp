@@ -15,7 +15,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	auto& memory = heap.memory;
 	if (!valueIsThread(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const u32 thread = asThread(args[0], heap);
-	const u32 depth = count(memory, thread, ThreadField::FrameDepth);
+	const u32 depth = frameCount(memory, thread);
 	if (id == BuiltinFunctionId::FrameCount) {
 		out.push_back(valueInteger(depth));
 		return;
@@ -153,18 +153,15 @@ static u32 shrinkProtected(GcHeap& heap, u32 address, u32 block, u32 capacity, u
 
 u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, FrameCapacities capacities) {
 	auto& memory = heap.memory;
-	const u32 depth = count(memory, address, ThreadField::FrameDepth);
 	u32 used = read(memory, address, ThreadField::StackTop);
 	u32 retained = 0;
 	if (layout.valueCapacity > 16) {
 		// As lj_state_shrinkstack keeps the largest frame + framesize
 		// (lj_gc.c gc_traverse_frames). The running frame ends at StackTop.
-		if (depth != 0u) {
+		if (read(memory, address, ThreadField::Base)) {
 			FrameCursor frame = runningFrame(memory, address);
-			for (u32 left = depth - 1u; left != 0u && static_cast<u64>(used) * 3 < layout.valueCapacity; --left) {
-				frame.toCaller();
+			for (frame.toCaller(); frame.base != 0u && static_cast<u64>(used) * 3 < layout.valueCapacity; frame.toCaller())
 				used = std::max(used, frame.base + capacities.read(capacities.owner, frame.closure()));
-			}
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;

@@ -20,13 +20,13 @@ public:
 };
 
 static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
-	if (cpu.runUntilDepth(0, 100000) != bmsx::RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("completion fixture did not HALT");
+	if (cpu.run(100000) != bmsx::RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("completion fixture did not HALT");
 	const bmsx::u32 thread = cpu.activeThread()->address;
 	const int depth = cpu.getFrameDepth();
 	const auto protectedDepth = bmsx::ThreadRecord::count(cpu.memory(), thread, bmsx::ThreadField::ProtectedDepth);
 	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("probe"))));
 	for (int grant = 0; grant < 10000 && cpu.completionCallPending() && cpu.readExceptionReturnFrameDepth() == -1; ++grant) {
-		cpu.runUntilDepth(depth, 1, thread);
+		cpu.run(1);
 	}
 	if (cpu.activeThread()->address != thread
 		|| bmsx::ThreadRecord::read(cpu.memory(), thread, bmsx::ThreadField::Status) != static_cast<bmsx::u32>(bmsx::ThreadStatus::Running)
@@ -62,7 +62,7 @@ static void exerciseNestedHistory(bmsx::Runtime& runtime) {
 	};
 	int grants = 0;
 	const auto step = [&] {
-		const auto result = cpu.runUntilDepth(0, 17);
+		const auto result = cpu.run(17);
 		if (cpu.readLuaFaultReasonWord() != 0 || ++grants >= 10000) throw std::runtime_error("nested history failed to progress");
 		if (cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
@@ -140,11 +140,11 @@ int main(int argc, char** argv) {
 				continue;
 			}
 			if (mode == "halted_tooling_call") {
-				if (cpu.runUntilDepth(0, 100000) != RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("root did not HALT");
+				if (cpu.run(100000) != RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("root did not HALT");
 				const int depth = cpu.getFrameDepth();
 				const auto pc = cpu.readFramePc(depth - 1);
 				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("probe"))));
-				if (cpu.runUntilDepth(depth, 100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0
+				if (cpu.run(100000) != RunResult::Halted || cpu.readLuaFaultReasonWord() != 0
 					|| !cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth
 					|| cpu.readFramePc(depth - 1) != pc || valueTag(cpu.getGlobalByKey(*cpu.stringPool().find("entered"))) != ValueTag::True)
 					throw std::runtime_error("tooling must not consume the root HALT");
@@ -164,17 +164,17 @@ int main(int argc, char** argv) {
 						if (!cpu.enterPendingInterrupt()) throw std::runtime_error("NMI was not admitted");
 						admitted = true;
 					}
-					result = cpu.runUntilDepth(0, 17);
+					result = cpu.run(17);
 					if (cpu.readLuaFaultReasonWord() != 0) throw std::runtime_error("guest fault during NMI");
 				}
 				if (!admitted) throw std::runtime_error("NMI must interrupt the live coroutine");
 			} else {
-				result = cpu.runUntilDepth(0, 1000000);
+				result = cpu.run(1000000);
 				if (mode == "suite") for (int stop = 0; stop < 4; ++stop) {
 					if (!cpu.isHaltedUntilIrq()) throw std::runtime_error("missing coroutine collection checkpoint");
 					cpu.collectHeap();
 					cpu.clearHaltUntilIrq();
-					result = cpu.runUntilDepth(0, 1000000);
+					result = cpu.run(1000000);
 				}
 			}
 			const auto values = runtime.readCompletionValues();

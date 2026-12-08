@@ -24,7 +24,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		const image = linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(initialize), modules,
 			{entrySource:initialize,optLevel,programDomain:'system',traceStatements:'erase'}));
 		const {cpu} = createTestSystemCpu(image, backend); cpu.installBootPrimitives();
-		assert.equal(cpu.runUntilDepth(0,1_000_000),RunResult.Halted);
+		assert.equal(cpu.run(1_000_000),RunResult.Halted);
 		const roots = v.valuePayload(materializeCpuCompletionValues(cpu)[0]);
 		const fsm = v.valuePayload(cpu.gc.tables.getInteger(roots, 1)), effects = v.valuePayload(cpu.gc.tables.getInteger(roots, 2));
 		const fsmRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 6)), effectRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 7));
@@ -80,7 +80,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 				cpu.setExecutionHook(() => v.valuePayload(cpu.gc.tables.getInteger(overwritten, 1)) === next
 					&& v.valuePayload(cpu.gc.tables.getInteger(channel, 4)) === published, ALL_EXECUTION_DOMAINS_MASK, ALL_EXECUTION_DOMAINS_MASK);
 				cpu.beginCompletionCall(closure, args);
-				assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+				assert.equal(cpu.run(100_000), RunResult.ExecutionStopped);
 				assert.equal(v.valuePayload(cpu.gc.tables.getInteger(channel, 4)), published, 'the new record is not published yet');
 				assert.throws(() => strict.drain(23), /overflowed its 4-record buffer/);
 				rolling.drain(23);
@@ -106,7 +106,7 @@ for(const optLevel of [0,3] as const) test(`recorder32 O${optLevel}: physical RO
 	const image=linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(RECORDER32_ROM_SOURCE),modules,
 		{entrySource:RECORDER32_ROM_SOURCE,optLevel,programDomain:'system',traceStatements:'erase'}));
 	const {cpu}=createTestSystemCpu(image);cpu.installBootPrimitives();const budget=2_000_000;
-	assert.equal(cpu.runUntilDepth(0,budget),RunResult.Halted);
+	assert.equal(cpu.run(budget),RunResult.Halted);
 	const results=materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results,[v.valueBool(true),v.valueInteger(24),v.valueInteger(9),v.valueInteger(4),v.valueInteger(9),v.valueInteger(4)]);
 	if(process.env.BMSX_CPU32_RUNNER) {

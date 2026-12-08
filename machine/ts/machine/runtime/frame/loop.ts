@@ -237,7 +237,7 @@ export class FrameLoopState {
 			if (this.consumeSystemReset()) {
 				return false;
 			}
-			if (result === CpuExecutionResult.Halted && cpu.getFrameDepth() === 0) {
+			if (result === CpuExecutionResult.Halted && !cpu.hasFrame()) {
 				runtime.pendingCall = null;
 				runtime.frameScheduler.clearQueuedTime();
 				this.abandonFrameState();
@@ -267,7 +267,7 @@ export class FrameLoopState {
 			return InstructionStepResult.Blocked;
 		}
 		const result = runtime.cpuExecution.runInstruction(state);
-		if (cpu.getFrameDepth() === 0) {
+		if (!cpu.hasFrame()) {
 			runtime.pendingCall = null;
 			runtime.frameScheduler.clearQueuedTime();
 			this.abandonFrameState();

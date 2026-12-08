@@ -27,7 +27,6 @@ inline void enterNativeActivation(NativeCpuRunState& run, const NativeBlockExitS
 	callee.pendingNativeVarargDistance = varargDistance;
 	callee.pendingNativeCall = &exit;
 	state.frame = &callee;
-	++state.frameDepth;
 	state.closure = closure;
 	state.stackBase = stackBase;
 	state.registerTop = top;
@@ -79,7 +78,7 @@ void NativeCpuRunState::publishActivation(u32 pc) noexcept {
 		const i32 slot = callee->stackBase() - 1 - static_cast<i32>(callee->pendingNativeVarargDistance);
 		writePendingFrame(*callee, static_cast<u32>(slot - caller->stackBase()), caller->code->index(callee->pendingNativeCall->nextPc));
 	}
-	thread.publishAdmittedFrame(*caller, state.frameDepth);
+	thread.publishAdmittedFrame(*caller);
 	nextPendingFrame = pendingFrames.data();
 	state.frame = thread.currentFrame;
 }
@@ -164,12 +163,12 @@ void* CPU::tryCallNativeFrame(NativeCpuRunState* run, const NativeBlockExitSite*
 	// The caller's native grant has already admitted the contiguous thread
 	// backing and paid the instruction prefix. This path cannot grow it.
 	auto& thread = *caller.thread;
-	const u32 depth = state.frameDepth + 1u;
-	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
+	if (!run->admitsPendingFrame()) return nullptr;
 	const int supplied = call.supplied < 0 ? std::max(state.registerTop - base - 1, 0) : call.supplied;
 	const auto admitted = ArgumentPlacement::forEntry(state.stackBase + base + 1, supplied, *function);
 	if (!admitted) return nullptr;
 	const auto& placement = *admitted;
+	if (cpu.retargetsHaltedFrame(thread, static_cast<u32>(placement.stackBase))) return nullptr;
 	// The semantic CALL refuses a captured frame slot.
 	if (thread.capturesFrameSlot(placement.argumentBase, placement.frameSlot())) return nullptr;
 	const size_t stackBase = placement.stackBase;
@@ -227,9 +226,8 @@ void* CPU::tryCallNativeFixedFrame(NativeCpuRunState* run, const NativeBlockExit
 	if (!binding.entryCell && binding.code) binding.entryCell = binding.code->entryCell(plan.entryPc);
 	void* const target = binding.entryCell ? *binding.entryCell : nullptr;
 	auto& thread = *caller.thread;
-	const u32 depth = state.frameDepth + 1u;
-	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, depth)) return nullptr;
 	const i32 stackBase = state.stackBase + base + 1;
+	if (!run->admitsPendingFrame() || cpu.retargetsHaltedFrame(thread, static_cast<u32>(stackBase))) return nullptr;
 	if (static_cast<size_t>(stackBase) + plan.capacity > thread.stackCapacity) return nullptr;
 	// The semantic CALL refuses a captured frame slot.
 	if (thread.capturesFrameSlot(stackBase, stackBase - 1)) return nullptr;

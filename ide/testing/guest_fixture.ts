@@ -20,7 +20,8 @@ export class GuestFixture {
 	public callPending = false;
 	public lastCallCycles = 0;
 	private returnThread!: number;
-	private returnDepth = 0;
+	/** The base of the frame the pending call was begun in; 0 on an empty thread. */
+	private returnFloor = 0;
 	private readonly suiteSlot: string;
 	private readonly stoppedGrant: FrameState = {
 		updateExecuted: false, cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
@@ -45,7 +46,7 @@ export class GuestFixture {
 			return;
 		}
 		const cpu = this.runtime.machine.cpu;
-		this.runtime.cpuExecution.runSuspendedUntilDepth(0, cycles, cpu.rootThread.address);
+		this.runtime.cpuExecution.runSuspendedUntilReturn(0, cycles, cpu.rootThread.address);
 	}
 
 	/** Null binds only the module's shared setup/teardown fixture, not a case body. */
@@ -70,14 +71,16 @@ export class GuestFixture {
 		if (!this.callPending) {
 			const exceptionDepth = cpu.readExceptionReturnFrameDepth();
 			if (exceptionDepth !== -1) {
-				runtime.cpuExecution.runSuspendedUntilDepth(exceptionDepth, cycles, cpu.activeThread.address);
+				// The frame the exception interrupted: the run continues while anything lies above it.
+				const interrupted = exceptionDepth === 0 ? 0 : cpu.readThreadFrameBase(cpu.activeThread.address, exceptionDepth - 1);
+				runtime.cpuExecution.runSuspendedUntilReturn(interrupted, cycles, cpu.activeThread.address);
 				this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
 				return false;
 			}
 			if (!runtime.admitExternalCpuMutation()) return false;
 			this.beginCall('resume', args);
 		}
-		const status = runtime.cpuExecution.runSuspendedUntilDepth(this.returnDepth, cycles, this.returnThread);
+		const status = runtime.cpuExecution.runSuspendedUntilReturn(this.returnFloor, cycles, this.returnThread);
 		this.lastCallCycles = runtime.machine.scheduler.nowCycles - before;
 		if (status !== CpuSuspendedRunResult.Completed) return false;
 		this.callPending = false;
@@ -108,7 +111,7 @@ export class GuestFixture {
 		// Resolve the current guest module, not closures borrowed from an older heap.
 		const execution = valuePayload(cpu.getGlobalByKey(pool.intern(EXECUTION_SLOT)));
 		this.returnThread = cpu.activeThread.address;
-		this.returnDepth = cpu.getFrameDepth();
+		this.returnFloor = cpu.activeThread.base;
 		cpu.beginCompletionCall(asClosure(cpu.gc.tables.getStringKey(execution, pool.intern(method))), args);
 		this.callPending = true;
 	}

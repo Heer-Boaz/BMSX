@@ -192,7 +192,7 @@ test('Actor same-input reopening preserves queued admission, and an entered call
 	for (const phase of ['request', 'rendezvous']) {
 		assert.equal(f.ide.debugger.plans.controlActive, true, phase);
 		willExecuteRuntimeDebuggerPlan(f.ide.debugger);
-		f.host.runtime.machine.scheduler.runCpuSlice(0, 1_000_000);
+		f.host.runtime.machine.scheduler.runCpuSlice(1_000_000);
 		didExecuteRuntimeDebuggerPlan(f.ide.debugger);
 		await f.host.tasks.join();
 	}
@@ -200,7 +200,7 @@ test('Actor same-input reopening preserves queued admission, and an entered call
 	assert.equal(f.parts.moveEditor(f.origin.activeGroup, f.input, { kind: 'group', group: f.destination.activeGroup }), true);
 	const target = f.destination.activeGroup.panes.activePane!.commandTarget;
 	willExecuteRuntimeDebuggerPlan(f.ide.debugger);
-	f.host.runtime.machine.scheduler.runCpuSlice(0, 1_000_000);
+	f.host.runtime.machine.scheduler.runCpuSlice(1_000_000);
 	didExecuteRuntimeDebuggerPlan(f.ide.debugger);
 	await f.host.tasks.join(); f.ide.actorExecution.afterHostFrame();
 	assert.equal((await operation.completion).status, 'completed');

@@ -37,7 +37,7 @@ try {
 		const counter = installAllocationStress(cpu);
 		let result = RunResult.Yielded, restored = false;
 		for (let call = 0; call < 50_000 && result === RunResult.Yielded; call++) {
-			result = cpu.runUntilDepth(0, call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
+			result = cpu.run(call % 3 === 0 ? 1 : call % 3 === 1 ? 17 : 2048);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0, 'allocation stress must not fault');
 			if (cpu.isHaltedUntilIrq()) {
 				cpu.collectTrackedHeapBytes();
@@ -48,7 +48,7 @@ try {
 				const phase = cpu.gc.phase();
 				const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
 				const checkpoint = captureCpuCheckpoint(cpu);
-				cpu.runUntilDepth(0, 2048);
+				cpu.run(2048);
 				assert.equal(cpu.readLuaFaultReasonWord(), 0);
 				assert.ok(cpu.gc.phase() !== phase || cpu.getFrameDepth() !== depth || cpu.readFramePc(depth - 1) !== pc,
 					'the live collector or program counter advances before rewind');

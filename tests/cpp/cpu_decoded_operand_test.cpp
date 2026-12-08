@@ -55,7 +55,7 @@ void functionConstants(bool scalar) {
 #endif
 	const int grant = 2 * (BC_CYCLES[u8(Bc::CLOSURE)] + BC_CYCLES[u8(Bc::CALL)] + BC_CYCLES[u8(Bc::LOADK)])
 		+ 3 * BC_CYCLES[u8(Bc::RET)];
-	require(m.cpu.runUntilDepth(0, grant) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0,
+	require(m.cpu.run(grant) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0,
 		"both child invocations complete and pay their issue tariffs");
 	const auto result = m.cpu.captureRuntimeState().completionValues;
 	require(result.size() == 2 && result[0] == valueInteger(17) && result[1] == valueInteger(81),
@@ -76,7 +76,7 @@ void invalidOperandTariff(bool scalar) {
 	if (!scalar) m.cpu.prepareSystemNativeCode();
 #endif
 	const int tariff = BC_CYCLES[u8(Bc::ADDVK)];
-	m.cpu.runUntilDepth(0, tariff);
+	m.cpu.run(tariff);
 	require(m.cpu.instructionBudgetRemaining == 0 && m.cpu.readEpcWord() == m.rom.textAddress
 		&& m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 		"an invalid local K operand faults at issue and pays the original opcode");
@@ -100,7 +100,7 @@ void ramCodeWrite(bool scalar) {
 	frame.registers.set(0, valueInteger(0));
 	constexpr int loops = 256;
 	const int loopCycles = BC_CYCLES[u8(Bc::ADDVV)] + BC_CYCLES[u8(Bc::JMP)];
-	require(m.cpu.runUntilDepth(0, BC_CYCLES[u8(Bc::KSMI)] + loops * loopCycles) == RunResult::Yielded
+	require(m.cpu.run(BC_CYCLES[u8(Bc::KSMI)] + loops * loopCycles) == RunResult::Yielded
 		&& m.cpu.instructionBudgetRemaining == 0 && frame.registers.get(0) == valueInteger(loops)
 		&& m.cpu.readFramePc(0) == head, "RAM code completes a fixed funded number of loops");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -111,7 +111,7 @@ void ramCodeWrite(bool scalar) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	require(frame.code->compiledEntry(head) == nullptr, "the watched word withdraws the compiled RAM loop");
 #endif
-	require(m.cpu.runUntilDepth(0, BC_CYCLES[u8(Bc::SUBVV)]) == RunResult::Yielded
+	require(m.cpu.run(BC_CYCLES[u8(Bc::SUBVV)]) == RunResult::Yielded
 		&& m.cpu.instructionBudgetRemaining == 0 && frame.registers.get(0) == valueInteger(loops - 1),
 		"the next grant uses the verified replacement word");
 }
@@ -143,13 +143,13 @@ void rewrittenCallWord(bool scalar) {
 	auto& caller = *m.cpu.activeThread()->currentFrame;
 	caller.registers.set(5, valueInteger(static_cast<i32>(record)));
 	const int entered = BC_CYCLES[u8(Bc::CLOSUREREG)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::CALL)];
-	require(m.cpu.runUntilDepth(0, entered) == RunResult::Yielded && m.cpu.getFrameDepth() == 2,
+	require(m.cpu.run(entered) == RunResult::Yielded && m.cpu.getFrameDepth() == 2,
 		"the funded CALL enters its callee");
 	const Value closure = m.cpu.readFrameRegister(0, 4); // Register 0 is the live frame slot.
 	// Two results at register 2 instead of one at register 0.
 	writeABC(text, 2, Bc::CALL, 2, 1, 3);
 	m.memory.writeBytes(DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES, text.data() + 2 * INSTRUCTION_BYTES, INSTRUCTION_BYTES);
-	require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted && m.cpu.getFrameDepth() == 1,
+	require(m.cpu.run(1000) == RunResult::Halted && m.cpu.getFrameDepth() == 1,
 		"the callee returns into the halting caller");
 	require(caller.registers.get(2) == valueInteger(7) && caller.registers.get(3) == valueInteger(9)
 		&& caller.registers.get(0) == closure,

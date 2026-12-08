@@ -75,13 +75,13 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const table = makeTable(cpu, kind), marker = cpu.createTable(1);
 			frame.registers.setTable(0, table); frame.registers.setTable(10, marker);
 			const charges = [2, 2, 3, 8, 2, 2], total = charges.reduce((a, b) => a + b, 0);
-			cpu.runUntilDepth(0, total * 64);
+			cpu.run(total * 64);
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, base));
 			const heap = cpu.luaHeap.usedBytes();
 			for (let grant = 0; grant <= total; ++grant) {
 				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
 				frame.registers.setInteger(6, 91); frame.registers.setNil(8); frame.registers.setNil(9); cpu.gc.tables.setInteger(marker, 1, valueInteger(-1));
-				assert.equal(cpu.runUntilDepth(0, grant), RunResult.Yielded);
+				assert.equal(cpu.run(grant), RunResult.Yielded);
 				const consumed = grant - cpu.instructionBudgetRemaining;
 				let charged = 0, completed = 0;
 				while (charged < consumed && completed < charges.length) charged += charges[completed++];
@@ -94,16 +94,16 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			}
 			assert.equal(cpu.luaHeap.usedBytes(), heap);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			const memory = cpu.memory.captureSaveState(), before = cpu.captureRuntimeState(); cpu.runUntilDepth(0, total); const after = cpu.captureRuntimeState(), debt = cpu.instructionBudgetRemaining;
-			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(before); cpu.runUntilDepth(0, total); frame = cpu.rootThread.currentFrame!;
+			const memory = cpu.memory.captureSaveState(), before = cpu.captureRuntimeState(); cpu.run(total); const after = cpu.captureRuntimeState(), debt = cpu.instructionBudgetRemaining;
+			cpu.memory.restoreSaveState(memory); cpu.restoreRuntimeState(before); cpu.run(total); frame = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.instructionBudgetRemaining, debt); assert.ok(isDeepStrictEqual(cpu.captureRuntimeState(), after));
 			// String LEN uses the same fixed charge.
 			frame.registers.set(0, valueString(cpu.stringPool.intern(textToByteString('é😀\0'))));
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			cpu.runUntilDepth(0, total); assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.registers.getInteger(6), 7);
+			cpu.run(total); assert.equal(cpu.instructionBudgetRemaining, 0); assert.equal(frame.registers.getInteger(6), 7);
 			frame.registers.setBoolean(0, true); frame.registers.setNil(8);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base);
-			cpu.runUntilDepth(0, 5); assert.equal(cpu.instructionBudgetRemaining, -2);
+			cpu.run(5); assert.equal(cpu.instructionBudgetRemaining, -2);
 			assert.equal(cpu.readCauseWord() & 0x7c, CPU_CAUSE_CODE_TRAP);
 			assert.equal(publishedValue(frameOnStack(cpu, cpu.activeThread, 0).registers.get(6)), valueBool(true), 'invalid LEN retains the aliased destination');
 			assert.equal(publishedValue(frameOnStack(cpu, cpu.activeThread, 0).registers.get(8)), valueNil());
@@ -120,10 +120,10 @@ test('skipped LEN is neither charged nor executed', () => {
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(0, makeTable(cpu, 'descending')); frame.registers.setInteger(1, 1); frame.registers.setInteger(6, 91);
-		const base = frame.pc; cpu.runUntilDepth(0, 6 * 64);
+		const base = frame.pc; cpu.run(6 * 64);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, base));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], base); frame.registers.setNil(8);
-		cpu.runUntilDepth(0, 4); assert.equal(cpu.instructionBudgetRemaining, 0);
+		cpu.run(4); assert.equal(cpu.instructionBudgetRemaining, 0);
 		assert.equal(frame.registers.getInteger(6), 91); assert.equal(frame.registers.getInteger(8), 37);
 	}
 });

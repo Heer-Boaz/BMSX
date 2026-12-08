@@ -5,8 +5,8 @@
 
 namespace bmsx {
 
-NativeCpuRunState::NativeCpuRunState(CPU& owner, int depth)
-	: cpu(&owner), targetDepth(depth) {
+NativeCpuRunState::NativeCpuRunState(CPU& owner)
+	: cpu(&owner) {
 	state.heap = &owner.m_heap;
 	state.globalValues = &owner.m_globalBank.values();
 	state.systemGlobalValues = &owner.m_systemGlobalBank.values();
@@ -23,7 +23,7 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	thread.recordWindowWrites(cpu->m_memory.ramWriteWatches());
 	closureDomain = ClosureRecord::domainBits(image.executionDomainId);
 	nativeStackCapacity = thread.stackCapacity;
-	haltedCallDepth = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqFrameDepth : -1;
+	haltedBase = cpu->m_haltedUntilIrqThreadAddress == thread.address ? cpu->m_haltedUntilIrqBase : 0u;
 	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	state.constants = image.constPool;
 	state.frame = &frame;
@@ -31,7 +31,6 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	state.registerTop = frame.top();
 	state.closure = frame.closureAddress();
 	state.stackBase = frame.stackBase();
-	state.frameDepth = thread.frameDepth();
 	state.exitCode = nativeBlockGate().dispatch;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	state.diagnosticOpcodes = {};

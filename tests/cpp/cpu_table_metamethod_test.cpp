@@ -148,7 +148,7 @@ void stringForwardingUsesTheLibraryAndStopsOnCycles() {
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[2], m->rom.textAddress + install * INSTRUCTION_BYTES);
 		auto r = cpu.activeThread()->currentFrame->registers;
 		r.set(12, cpu.createBuiltinFunction(BuiltinFunctionId::SetStringIndex)); r.set(13, valueTable(methods.address()));
-		cpu.runUntilDepth(0, 1);
+		cpu.run(1);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		r.set(0, valueTable(root.address())); r.set(1, valueNil()); r.set(2, forwarded);
 		r.set(3, valueTable(methodsMeta.address())); r.set(4, valueTable(root.address()));
@@ -319,7 +319,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	};
 
 	start(valueBool(false));
-	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+	require(cpu.run(throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& cpu.readCurrentInstructionPc() == storePc && cpu.lastPc == storePc
 		&& cpu.readFramePc(0) == successor
 		&& cpu.readFrameRegister(0, 8) == valueInteger(57) && cpu.readFrameRegister(0, 10) == valueInteger(1),
@@ -331,13 +331,13 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	meta.setStringKey(cpu.stringPool().intern("__newindex"), method);
 	root.setMetatableAddress(meta.address());
 	start(valueInteger(29));
-	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
+	require(cpu.run(throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
 		&& root.hashAddress() == storage && root.getStringKey(field) == valueInteger(29)
 		&& root.getInteger(1) == valueInteger(17), "the next store updates the own slot in place without a method call");
 
 	root.setStringKey(field, valueNil());
 	start(valueInteger(41));
-	require(cpu.runUntilDepth(0, throughStore) == RunResult::Yielded,
+	require(cpu.run(throughStore) == RunResult::Yielded,
 		"a deleted own field dispatches to the current callable method");
 	const auto* child = cpu.activeThread()->currentFrame;
 	require(cpu.activeThread()->frameDepth() > 1u && cpu.readFramePc(static_cast<int>(cpu.activeThread()->frameDepth()) - 2) - INSTRUCTION_BYTES == storePc
@@ -345,7 +345,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 		&& child->registers.get(0) == valueTable(root.address()) && child->registers.get(1) == valueString(field)
 		&& child->registers.get(2) == valueInteger(41) && isNil(root.getStringKey(field)),
 		"__newindex sees the exact caller frontier and original operands before any store commits");
-	require(cpu.runUntilDepth(0, cycles(OpCode::SETI) + cycles(OpCode::RET) + cycles(OpCode::MOV)) == RunResult::Yielded
+	require(cpu.run(cycles(OpCode::SETI) + cycles(OpCode::RET) + cycles(OpCode::MOV)) == RunResult::Yielded
 		&& cpu.getFrameDepth() == 1 && cpu.instructionBudgetRemaining == 0
 		&& cpu.readFrameRegister(0, 8) == valueTable(root.address()) && cpu.readFramePc(0) == successor + INSTRUCTION_BYTES
 		&& root.getInteger(1) == valueInteger(41) && isNil(root.getStringKey(field)),

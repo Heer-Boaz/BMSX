@@ -42,7 +42,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			r.clear(13, 9);
 			cpu.gc.tables.setInteger(table, 1, valueInteger(11)); cpu.gc.tables.setStringKey(table, key, valueInteger(17));
 			cpu.setSystemGlobalByKey(global, valueInteger(31)); cpu.setGlobalByKey(global, valueInteger(37));
-			assert.equal(cpu.runUntilDepth(0, 0), RunResult.Yielded);
+			assert.equal(cpu.run(0), RunResult.Yielded);
 			assert.equal(frame.pc, base);
 			assert.equal(r.getTag(9), ValueTag.Nil);
 			assert.deepEqual(runFixtureSchedule(cpu, [1, total - 1]), { result: RunResult.Halted, consumed: total });
@@ -79,7 +79,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { cpu } = createTestSystemCpu(image, backend), closure = cpu.rootThread.currentFrame!.closureAddress;
 		for (let i = 0; i < 32; ++i) {
 			if (i) cpu.beginCompletionCall(closure);
-			assert.equal(cpu.runUntilDepth(0, price), RunResult.Halted);
+			assert.equal(cpu.run(price), RunResult.Halted);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			const values: Value[] = []; cpu.readCompletionValues(values);
 			assert.deepEqual(values, [valueInteger(29)]);

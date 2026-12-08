@@ -122,7 +122,7 @@ void scalarNumbers() {
 				registers.set(0, a);
 				registers.set(1, b);
 				registers.set(2, valueInteger(917));
-				require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "numeric function returns");
+				require(m.cpu.run(1000) == RunResult::Halted, "numeric function returns");
 				const auto result = m.cpu.readCompletionValues();
 				require(result.size() == 1 && result.get(0) == expected,
 					"CPU opcode retains the numeric subtype and exact word");
@@ -139,7 +139,7 @@ void scalarNumbers() {
 			: tag == ValueTag::True ? valueBool(true) : valueNil());
 		registers.set(1, valueInteger(1));
 		registers.set(2, valueInteger(917));
-		m.cpu.runUntilDepth(0, BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
+		m.cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::ADD)]);
 		require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 			"non-Numbers take the guest operand fault");
 		require(m.cpu.readFrameRegister(0, 2) == valueInteger(917), "failed arithmetic leaves destination intact");
@@ -153,7 +153,7 @@ void unaryAndCompare() {
 				continue;
 			Number32Machine m(operation(op));
 			m.cpu.activeThread()->currentFrame->registers.set(0, value);
-			m.cpu.runUntilDepth(0, 100);
+			m.cpu.run(100);
 			const auto expected = op == OpCode::UNM ? valueNegate(value) : valueInteger(~asInteger(value));
 			require(m.cpu.readCompletionValues().get(0) == expected,
 				"unary operations preserve subtype and raw negated NaN payloads");
@@ -177,7 +177,7 @@ void unaryAndCompare() {
 			Number32Machine m(image);
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, c.a); regs.set(1, c.b);
-			m.cpu.runUntilDepth(0, 100);
+			m.cpu.run(100);
 			if (op != OpCode::EQ && !c.orderable) {
 				require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT
 					&& m.cpu.readEpcWord() == m.rom.textAddress, "invalid ordering faults at the compare");
@@ -201,7 +201,7 @@ void wordMoves() {
 				const Value source = kind == ValueMoveKind::FloatBits ? valueFloatBits(word) : valueInteger(word);
 				m.cpu.activeThread()->currentFrame->registers.set(0, source);
 				const int charge = BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-				require(m.cpu.runUntilDepth(0, charge) == RunResult::Halted, "word move returns its completed result");
+				require(m.cpu.run(charge) == RunResult::Halted, "word move returns its completed result");
 				const Value expected = kind == ValueMoveKind::FloatFromBits ? valueFloatBits(word)
 									   : kind == ValueMoveKind::FloatBits	? valueInteger(word)
 																			: source;
@@ -220,7 +220,7 @@ void wordMoves() {
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, bad);
 			regs.set(2, valueInteger(917));
-			m.cpu.runUntilDepth(0, 1);
+			m.cpu.run(1);
 			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"word reinterpretation requires its exact numeric subtype");
 			require(
@@ -272,7 +272,7 @@ void typedNativeOperands() {
 				writeAD(image.text, 4, Bc::HALT, 0, 0);
 				writeAJ(image.text, 5, Bc::JMP, 0, -2);
 				Number32Machine m(image);
-				require(m.cpu.runUntilDepth(0, 1000) == RunResult::Halted, "typed operand function returns");
+				require(m.cpu.run(1000) == RunResult::Halted, "typed operand function returns");
 				const auto results = m.cpu.readCompletionValues();
 				if (results.size() != 1 || results.get(0) != expected) {
 					std::cerr << "typed op " << static_cast<int>(op) << " form " << form << " inputs " << std::hex
@@ -318,7 +318,7 @@ void typedNativeComparisons() {
 					const u8 first = form == 1 ? BC_COMPARE_FIRST_KV : form == 2 ? BC_COMPARE_FIRST_VK : BC_COMPARE_FIRST_VV;
 					writeABC(image.text, 2, comparisonBc(first, op, true), 0, 0, 1);
 					Number32Machine m(image);
-					m.cpu.runUntilDepth(0, 100);
+					m.cpu.run(100);
 					const auto order = compareNumbers(left, right);
 					const bool expected = op == OpCode::EQ	 ? order == NumericOrder::Equal
 										  : op == OpCode::LT ? order == NumericOrder::Less
@@ -355,7 +355,7 @@ void nativeOperandFaultPrefix() {
 	writeAJ(image.text, 4, Bc::JMP, 0, -2);
 	Number32Machine m(image);
 	m.cpu.activeThread()->currentFrame->registers.set(2, valueInteger(917));
-	m.cpu.runUntilDepth(0, 5);
+	m.cpu.run(5);
 	require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 		"native known-type contradiction takes the exact guest fault");
 	require(m.cpu.readFrameRegister(0, 0) == valueInteger(17) && m.cpu.readFrameRegister(0, 2) == valueInteger(917),
@@ -378,7 +378,7 @@ void memoryWords() {
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(address));
 		const int loadCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOAD_MEM_D)] + (kind == MemoryAccessKind::F64LE ? 2 : 0);
 		const int totalCharge = loadCharge + BASE_CYCLES[static_cast<u8>(OpCode::RET)];
-		require(m.cpu.runUntilDepth(0, totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
+		require(m.cpu.run(totalCharge) == RunResult::Halted, "a numeric memory load returns its completed result");
 		const Value expected = kind == MemoryAccessKind::F32LE	 ? valueFloatBits(0xffa12345u)
 							   : kind == MemoryAccessKind::F64LE ? valueFloat(16777216.0f)
 																 : valueInteger(-1);
@@ -394,7 +394,7 @@ void memoryWords() {
 		auto regs = m.cpu.activeThread()->currentFrame->registers;
 		regs.set(0, valueInteger(address));
 		regs.set(2, kind == MemoryAccessKind::F32LE ? valueFloatBits(0xffa12345) : valueInteger(-1));
-		m.cpu.runUntilDepth(0, 1);
+		m.cpu.run(1);
 		if (kind == MemoryAccessKind::F64LE)
 			require(m.memory.readMappedF64LE(address) == -1.0, "external binary64 encoding widens Integer exactly");
 		else
@@ -405,7 +405,7 @@ void memoryWords() {
 		auto image = operation(op, static_cast<u32>(MemoryAccessKind::F64LE));
 		Number32Machine m(image, true, MAPPED_PAGE_BYTE_SIZE);
 		m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 1));
-		m.cpu.runUntilDepth(0, 1);
+		m.cpu.run(1);
 		require(m.cpu.instructionBudgetRemaining == -4, "even alignment faults retain the started F64 format charge");
 	}
 	for (auto op : {OpCode::LOAD_MEM_D, OpCode::STORE_MEM_D})
@@ -414,7 +414,7 @@ void memoryWords() {
 			auto regs = m.cpu.activeThread()->currentFrame->registers;
 			regs.set(0, address);
 			regs.set(2, valueInteger(917));
-			m.cpu.runUntilDepth(0, 1);
+			m.cpu.run(1);
 			require(m.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_INVALID_ARGUMENT,
 				"F64 address conversion reports the operand fault");
 			require(m.cpu.instructionBudgetRemaining == -4,
@@ -499,7 +499,7 @@ void scalarRegions() {
 			r.set(1, valueFloat(0));
 		} else if (std::string(name) == "loop")
 			r.set(1, valueInteger(1));
-		m.cpu.runUntilDepth(0, 1000);
+		m.cpu.run(1000);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS) && defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 		if (std::string(name) == "table") {
 			const auto& profile = m.cpu.diagnosticExecutionProfile();
@@ -633,7 +633,7 @@ void typedLoopBoundaries() {
 				// The input schedule belongs to this fixture. Both CPUs independently
 				// finish the function; no progress is chosen from the other's debit.
 				for (const int offer : {grant, 1000}) {
-					result = m.cpu.runUntilDepth(0, offer);
+					result = m.cpu.run(offer);
 					consumed += offer - m.cpu.instructionBudgetRemaining;
 					if (result == RunResult::Halted) break;
 					require(result == RunResult::Yielded, "typed loop schedule remains runnable until return");
@@ -701,7 +701,7 @@ void constantsGlobalsAndRestore() {
 	m.cpu.setGlobalByKey(*m.cpu.stringPool().find("graph"), valueTable(graph.address()));
 	const auto graphHash = graph.address(), childHash = child.address();
 	const int prefixCharge = BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
-	require(m.cpu.runUntilDepth(0, prefixCharge) == RunResult::Yielded && m.cpu.getFrameDepth() == 1,
+	require(m.cpu.run(prefixCharge) == RunResult::Yielded && m.cpu.getFrameDepth() == 1,
 		"the completed source group publishes the real active register graph before RET");
 	require(m.cpu.readFrameRegister(0, 2) == valueFloatBits(0xffa12345), "Float constant preserves signaling NaN bits");
 	const auto state = m.cpu.captureRuntimeState();
@@ -723,7 +723,7 @@ void constantsGlobalsAndRestore() {
 		"heap restore preserves hash identities independently of payload ids");
 	require(valuePayload(restored.getStringKey(self)) == restored.address() && restoredChild.metatableAddress() == restored.address(),
 		"restore remaps cyclic Table and metatable edges");
-	m.cpu.runUntilDepth(0, 100);
+	m.cpu.run(100);
 	require(m.cpu.readCompletionValues().get(0) == valueFloatBits(0xffa12345), "restored function returns exact words");
 }
 void tableHeap() {
@@ -767,11 +767,11 @@ int main(int argc, char** argv) {
 		cpu.prepareSystemNativeCode();
 #endif
 		if (boot) cpu.installBootPrimitives();
-		cpu.runUntilDepth(0, argc >= 4 ? std::stoi(argv[3]) : 100000);
+		cpu.run(argc >= 4 ? std::stoi(argv[3]) : 100000);
 		while (collectAtHalt && cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
 			cpu.clearHaltUntilIrq();
-			cpu.runUntilDepth(0, cpu.instructionBudgetRemaining);
+			cpu.run(cpu.instructionBudgetRemaining);
 		}
 		auto results = cpu.readCompletionValues();
 		std::cout << "budget " << cpu.instructionBudgetRemaining << " fault " << cpu.readLuaFaultReasonWord() << "\n";

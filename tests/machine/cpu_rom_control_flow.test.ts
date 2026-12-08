@@ -13,7 +13,7 @@ import {
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { compiledEntryInImage } from '../helpers/cpu_execution';
+import { compiledEntryInImage, runToFrameCount } from '../helpers/cpu_execution';
 
 function linkFunctions() {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
@@ -52,7 +52,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const address = frame.functionAddress, entry = frame.pc;
 		for (let call = 0; call < 16; ++call) {
 			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, address);
-			assert.equal(cpu.runUntilDepth(1, 200), RunResult.Halted);
+			assert.ok(runToFrameCount(cpu, 1, 200));
 		}
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(oldImage, entry));
 
@@ -60,7 +60,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const incompatible = image.romBytes.slice();
 		writeLE32(incompatible, address + BLUA32_FUNCTION_MAX_STACK_OFFSET, 3);
 		memory.installSystemRom(incompatible);
-		assert.throws(() => cpu.runUntilDepth(0, 200));
+		assert.throws(() => cpu.run(200));
 		assert.throws(() => cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]));
 		assert.equal(cpu.readFramePc(0), oldPc);
 		assert.equal(compiledEntryInImage(oldImage, entry), null);
@@ -69,7 +69,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		writeAD(replacement, entry / INSTRUCTION_BYTES, Bc.KSMI, 0, 7);
 		memory.installSystemRom(replacement);
 		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
-		assert.equal(cpu.runUntilDepth(0, 200), RunResult.Halted);
+		assert.equal(cpu.run(200), RunResult.Halted);
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
 		assert.deepEqual(values, [valueInteger(7)]);

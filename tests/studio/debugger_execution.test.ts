@@ -58,11 +58,11 @@ function fixture(t: TestContext, source = SOURCE, optLevel: 0 | 3 = 0, modules: 
 	afterTest(t, () => { owner.dispose(); f.presenter.dispose(); });
 	const execute = () => {
 		owner.beforeHostFrame();
-		if (!f.execution.executionBlocked(runtimeDebuggerExecutionIntent(state)) && !state.plans.controlSuspended) cpu.runUntilDepth(0, 100_000);
+		if (!f.execution.executionBlocked(runtimeDebuggerExecutionIntent(state)) && !state.plans.controlSuspended) cpu.run(100_000);
 		owner.afterHostFrame();
 	};
 	const line = () => blua32SourceRangeAtPc(image.symbols!, image.image.header.textAddress, state.source.stop!.pc)!.start.line;
-	const stopped = () => { state.breakpoints.set(RESOURCE, [8]); assert.equal(cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped); };
+	const stopped = () => { state.breakpoints.set(RESOURCE, [8]); assert.equal(cpu.run(100_000), RunResult.ExecutionStopped); };
 	return { ...f, state, owner, cpu, execute, stopped, line, image };
 }
 
@@ -275,7 +275,7 @@ local resume<const> = resume_co
 resume(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [6]);
-		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
 		const parent = f.cpu.activeThread.address;
 		const operation = f.owner.resume(mode, 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'step'); assert.equal(f.line(), 7);
@@ -291,7 +291,7 @@ end)
 resume_co(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [3]);
-		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped);
 		const child = f.cpu.activeThread.address;
 		assert.notEqual(child, f.cpu.rootThread.address);
 		assert.equal(f.cpu.getFrameDepth(), 1, 'a coroutine root has a resumer even without a parent frame');
@@ -310,7 +310,7 @@ end)
 resume_co(child)
 root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [2, 4]);
-		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 4);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 4);
 		const operation = f.owner.resume('over', 'workbench'); f.execute();
 		assert.equal((await operation.completion).reason, 'breakpoint'); assert.equal(f.line(), 2);
 		assert.equal(f.state.source.stop!.reason, RuntimeDebuggerStopReason.Breakpoint);
@@ -325,19 +325,19 @@ invoke = function() resume_co(child) end
 root_value = 0
 root_value = 1`, optLevel, THREAD_PRIMITIVES);
 		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [2, 6]);
-		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped); assert.equal(f.line(), 6);
 		const depth = f.cpu.getFrameDepth();
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
 		f.cpu.beginCompletionCall(asClosure(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('invoke'))));
-		assert.equal(f.cpu.runUntilDepth(depth, 100_000, f.cpu.rootThread.address), RunResult.ExecutionStopped);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped);
 		assert.equal(f.line(), 2); assert.equal(f.cpu.getFrameDepth(), depth);
 		assert.notEqual(f.state.source.stop!.thread, f.cpu.rootThread.address);
 		if (recompile) applyRuntimeDebuggerHotResume(f.state, f.state.breakpoints.compile(f.sources.currentBlua32Media));
 		f.state.breakpoints.set(RESOURCE, recompile ? [6] : []);
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-		f.cpu.runUntilDepth(depth, 100_000, f.cpu.rootThread.address);
+		f.cpu.run(100_000);
 		assert.notEqual(f.state.source.domainMask, 0, 'the parked parent still owns resume suppression');
-		f.cpu.runUntilDepth(0, 100_000);
+		f.cpu.run(100_000);
 		assert.equal(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('root_value')), valueInteger(1));
 		f.state.breakpoints.set(RESOURCE, []);
 		assert.equal(f.state.source.domainMask, 0, 'the last suppression releases the instrumented path');
@@ -349,7 +349,7 @@ end)
 close = function() close_co(child) end
 resume_co(child)`, optLevel, THREAD_PRIMITIVES);
 		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [2]);
-		assert.equal(f.cpu.runUntilDepth(0, 100_000), RunResult.ExecutionStopped);
+		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped);
 		const child = f.cpu.activeThread.address;
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
 		// This models the owning completion batch aborting before its resumed instruction.
