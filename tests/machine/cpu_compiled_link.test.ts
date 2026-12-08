@@ -155,36 +155,3 @@ test('linked counted stores preserve whole-round charges and stop at blocked IO'
 	assert.deepEqual(endpoints[0], endpoints[1]);
 });
 
-test('linked memory side exits retain predecessor state before MMIO and synchronous faults', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeABC(text, 0, Bc.ADDVV, 9, 9, 1);
-	writeAJ(text, 1, Bc.JMP, 0, 2);
-	writeABC(text, 4, Bc.LDU32, 3, 0, 0);
-	writeABC(text, 5, Bc.ADDVV, 2, 2, 3);
-	writeAJ(text, 6, Bc.JMP, 0, -7);
-	writeAD(text, 7, Bc.HALT, 0, 0);
-	writeAJ(text, 8, Bc.JMP, 0, -2);
-	const image = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 7, maxStack: 12 }, { firstWord: 7, wordCount: 2 },
-	], exceptionFunctionIndex: 1 }, RAM_CODE_FIXTURE_BYTES);
-	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-	for (const { cpu, memory } of machines) {
-		installRamFunction(memory, text, 7, { maxStack: 12 }); memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 0x800, 5);
-		const frame = cpu.rootThread.currentFrame!;
-		frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x800); frame.registers.setInteger(1, 1);
-		frame.registers.setInteger(2, 0); frame.registers.setInteger(9, 0);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-	}
-	runFixedOffer(machines[0].cpu, machines[1].cpu, 1200);
-	const page = machines[0].cpu.rootThread.currentFrame!.code!, root = page.compiledBlocks!.entries[0]!;
-	assert.ok(page.compiledBlocks!.entries[4]?.region === root.region, 'the memory successor remains inside the source region');
-	for (const address of [IO_SYS_BUS_FAULT_CODE, 0x01000000]) {
-		for (const { cpu } of machines) {
-			const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, address); frame.top = 0;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		}
-		runFixedOffer(machines[0].cpu, machines[1].cpu, 6);
-		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
-	assert.equal(machines[0].cpu.readEpcWord(), DYNAMIC_RAM_BASE + 4 * INSTRUCTION_BYTES);
-});

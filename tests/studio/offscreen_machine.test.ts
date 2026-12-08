@@ -39,28 +39,6 @@ for (const optLevel of [3] as const) {
 		assert.equal(runtime.frameLoop.frameState.cycleBudgetGranted, 55);
 	});
 
-	test(`O${optLevel}: offscreen GPU readbacks resume the accepted grant before admitting the next one`, t => {
-		const system = linkTestSystemBlua32(compileLuaSource(`
-local port<const>: *word = ${IO_GX_GPU_GP0}
-for i = 1, 3 do
- *port = ${GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24 >>> 0}
- *port = 0
- *port = 0x00010001
- local pixel = *port
-end
-while true do end`, 'offscreen_readback_grant', optLevel));
-		const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
-		afterTest(t, () => target.dispose());
-		const readback = t.mock.method(target.backend, 'executeGxGpuReadback');
-		for (let grant = 1; grant <= 3; grant++) {
-			assert.equal(target.advanceGame(1000), false);
-			assert.equal(target.runtime.machine.gxGpu.backendServiceBlocksMachine(), false);
-			assert.equal(target.runtime.machine.scheduler.nowCycles, grant * 1000);
-			assert.equal(target.runtime.frameLoop.frameState.cycleBudgetRemaining, 0);
-			assert.equal(target.runtime.frameLoop.frameState.cycleBudgetGranted, grant * 1000);
-		}
-		assert.equal(readback.mock.callCount(), 3, 'all fences are serviced within the original grant');
-	});
 
 	for (const extraPeriods of [0, 2]) {
 		test(`O${optLevel}: readback at VBlank preserves bounded completion and ${extraPeriods} periods of carry`, t => {

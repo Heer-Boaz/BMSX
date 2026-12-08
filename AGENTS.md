@@ -161,8 +161,15 @@ sound. A violation must be corrected at its owner before integration.
   costs no guest cycles. Pace host work independently; collecting must not
   spend an instruction grant or advance a device clock. Actual guest calls,
   device waits and allocation failure still have observable semantics.
-  Host throughput or wall-clock measurements must not change guest tariffs or
-  select a different guest execution budget. Account for native storage;
+  Guest tariffs are one fixed table, calibrated on the host work of each
+  operation: its executed host instructions relative to `MOV` at 2 cycles,
+  rounded. An operation whose work varies (a store that adds a key, an
+  allocation, a builtin over a string or table) pays one larger fixed price
+  for its typical work; it is still not metered. The table is the same in
+  every backend and on every host. At run time, host throughput or wall-clock
+  measurements must not change a tariff or select a different guest execution
+  budget; recalibrating the table is a deliberate contract change with its
+  measurement recorded in `plans/`. Account for native storage;
   admission precedes proportional allocation, and eviction preserves behavior.
 - The runtime heap is private storage above the ordinary RAM bus boundary.
   Guest code has no interface for inspecting or editing raw heap or collector

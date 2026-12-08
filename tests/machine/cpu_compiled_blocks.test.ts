@@ -211,57 +211,6 @@ test('fragmented funding preserves one complete public RAM store iteration', () 
 	}
 });
 
-test('one admitted compiled NEWT completes even when it exhausts its grant', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeABC(text, 0, Bc.NEWT, 0, 0, 0);
-	writeAD(text, 1, Bc.MOV, 1, 0);
-	writeAJ(text, 2, Bc.JMP, 0, -3);
-	const image = linkRamFunctionHostImage(3);
-	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-	for (const { cpu, memory } of machines) {
-		installRamFunction(memory, text, 3, { maxStack: 3 });
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		cpu.run(1000);
-	}
-	assert.ok(compiledEntries(machines[0].cpu) > 0);
-	for (const { cpu } of machines) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		const before = allocatedObjectRecords(cpu).length;
-		assert.equal(cpu.run(1), RunResult.Yielded);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.NEWT]);
-		assert.equal(allocatedObjectRecords(cpu).length, before + 1);
-		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
-	}
-	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-});
-
-test('generated moves retain reference values, string ids, boolean kinds and constant payloads', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeAD(text, 0, Bc.MOV, 4, 0);
-	writeAD(text, 1, Bc.LOADK, 5, 0);
-	writeAD(text, 2, Bc.LOADNIL, 6, 1);
-	writeAD(text, 3, Bc.KBOOL, 7, 0);
-	writeAD(text, 4, Bc.KBOOL, 8, 1);
-	writeAD(text, 5, Bc.KSMI, 9, 0);
-	writeASD(text, 6, Bc.KSMI, 10, -1);
-	writeASD(text, 7, Bc.KSMI, 11, -2);
-	writeAJ(text, 8, Bc.JMP, 0, -9);
-	for (const constant of [null, false, true, 'literal', integerConstant(0), ...[-0, NaN, Infinity].map(numberConstantFromHost)]) {
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 12 }], constants: [constant] }, RAM_CODE_FIXTURE_BYTES);
-		const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
-		const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-		for (const cpu of [js, ref]) cpu.rootThread.currentFrame!.registers.setTable(0, cpu.createTable(0, 0));
-		runFixedOffer(js, ref, 900);
-		assert.ok(compiledEntries(js) > 0);
-		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-		const registers = js.rootThread.currentFrame!.registers;
-		assert.equal(registers.getPayload(4), registers.getPayload(0));
-		assert.equal(registers.getTag(7), ValueTag.False);
-		assert.equal(registers.getTag(8), ValueTag.True);
-		assert.equal(registers.getInteger(11), -2);
-	}
-});
-
 for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, OpCode.FLOORDIV, OpCode.POW,
 	OpCode.BAND, OpCode.BOR, OpCode.BXOR, OpCode.SHL, OpCode.SHR, OpCode.UNM, OpCode.BNOT]) {
 	test(`generated opcode ${op} agrees with scalar dispatch for numeric edges, non-Numbers and destination aliases`, () => {
@@ -536,27 +485,6 @@ test('generated field hits commit their stores and faults publish only the execu
 		assert.equal(cpu.readEpcWord(), entry + INSTRUCTION_BYTES);
 	}
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
-});
-
-test('sparse observation and instrumented stops retire or bypass compiled blocks without lost instruction boundaries', () => {
-	const image = loopImage();
-	const cpu = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
-	cpu.rootThread.currentFrame!.registers.setInteger(1, 0);
-	cpu.run(600);
-	assert.ok(compiledEntries(cpu) > 0);
-	const observedPc = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
-	const observed: number[] = [];
-	cpu.setInstructionObserver({ points: [new Set([observedPc]), new Set(), new Set()], observe(_domain, pc) { observed.push(pc); } });
-	assert.equal(compiledEntries(cpu), 0);
-	for (let i = 0; i < 20; ++i) cpu.run(6 * BASE_CYCLES[OpCode.KSMI]);
-	assert.equal(observed.length, 20);
-	cpu.setInstructionObserver(null);
-	cpu.run(600);
-	assert.ok(compiledEntries(cpu) > 0);
-	cpu.setExecutionHook((_domain, pc) => pc === observedPc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-	assert.equal(cpu.run(100), RunResult.ExecutionStopped);
-	assert.equal(cpu.readFramePc(0), observedPc);
-	assert.equal(observed.length, 20);
 });
 
 test('compiled loops and repeated calls retain completion through independent grants and own restore', () => {

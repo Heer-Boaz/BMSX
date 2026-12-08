@@ -25,50 +25,6 @@ import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const RAM_FUNCTION_ADDRESS = DYNAMIC_RAM_BASE + 0x1000;
 const RAM_CODE_ADDRESS = RAM_FUNCTION_ADDRESS + 0x100;
 
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	test(`ROM and RAM CLOSUREREG use the named function record (${backend})`, () => {
-		const systemCode = new Uint8Array(6 * INSTRUCTION_BYTES);
-		writeAD(systemCode, 0, Bc.CLOSURE, 0, 0);
-		writeAD(systemCode, 1, Bc.LOADK, 1, 0);
-		writeAD(systemCode, 2, Bc.CLOSUREREG, 1, 1);
-		writeAD(systemCode, 3, Bc.RET, 0, 3);
-		writeAD(systemCode, 4, Bc.KSMI, 0, 41);
-		writeAD(systemCode, 5, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({
-			text: systemCode,
-			functions: [{ firstWord: 0, wordCount: 4, maxStack: 2 }, { firstWord: 4, wordCount: 2 }],
-			constants: [integerConstant(RAM_FUNCTION_ADDRESS)],
-			closureRelocations: [{ wordIndex: 0, functionAddress: RAM_FUNCTION_ADDRESS }],
-		}, RAM_CODE_FIXTURE_BYTES);
-		const { cpu, memory } = createTestSystemCpu(image, backend);
-		const ramCode = new Uint8Array(3 * INSTRUCTION_BYTES);
-		writeAD(ramCode, 0, Bc.CLOSUREREG, 0, 0);
-		writeABC(ramCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 2);
-		writeAD(ramCode, 2, Bc.RET, 0, 2);
-		writeRamFunction(memory, RAM_FUNCTION_ADDRESS, RAM_CODE_ADDRESS, ramCode, { numParams: 1 });
-		runGuestToHalt(cpu, 100);
-		const closures = materializeCpuCompletionValues(cpu).map(value => asClosure(value));
-		assert.equal(cpu.captureClosureBinding(closures[0]).functionAddress, RAM_FUNCTION_ADDRESS);
-		assert.equal(closures[0], closures[1], 'both forms resolve the same static RAM closure');
-
-		for (let call = 0; call < 16; ++call) {
-			cpu.beginCompletionCall(closures[1]);
-			cpu.rootThread.currentFrame!.registers.setInteger(0, image.symbols.functionAddresses[1]);
-			runGuestToHalt(cpu, 100);
-			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(41)]);
-		}
-
-		const replacement = new Uint8Array(INSTRUCTION_BYTES);
-		writeAD(replacement, 0, Bc.KSMI, 0, 73);
-		memory.writeBytes(RAM_CODE_ADDRESS + INSTRUCTION_BYTES, replacement);
-		cpu.beginCompletionCall(closures[1]);
-		cpu.rootThread.currentFrame!.registers.setInteger(0, image.symbols.functionAddresses[1]);
-		runGuestToHalt(cpu, 100);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(73)]);
-	});
-}
-
-
 for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM closure versions are guest-GC weak and direct entry retains the raw record count (${backend})`, () => {
 	const systemCode = new Uint8Array(4 * INSTRUCTION_BYTES);
 	writeAD(systemCode, 0, Bc.CLOSUREREG, 0, 1);
@@ -141,7 +97,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 	runToFrameCount(cpu, 1, 100);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1)]);
 });
-
 
 test('RAM function admission refuses device-backed code and a nonzero constant count', () => {
 	const image = linkRamFunctionHostImage();

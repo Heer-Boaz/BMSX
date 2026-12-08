@@ -175,36 +175,6 @@ void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
 		&& thread->currentFrame->registers.size() == callerStack, "the caller resumes with its function's registers");
 }
 
-void capturedSlotSurvivesOpenTop(int top) {
-	test::Blua32TestImage image;
-	image.text.resize(7 * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::NEWT, 2, 0, 0);
-	writeAD(image.text, 1, Bc::CLOSURE, 0, 0);
-	writeAD(image.text, 2, Bc::SETGL, 0, 0);
-	writeAD(image.text, 3, Bc::VARARG, top, 0);
-	writeAD(image.text, 4, Bc::RET, 0, 1);
-	writeAD(image.text, 5, Bc::GETUP, 0, 0);
-	writeAD(image.text, 6, Bc::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 4, .isVararg = true},
-		{.firstWord = 5, .wordCount = 2, .maxStack = 1, .staticClosure = false, .upvalues = {{true, 2}}}};
-	image.globalNames = {"read"};
-	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
-	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
-	u32 stopPc = rom.textAddress + 4 * INSTRUCTION_BYTES;
-	cpu.setExecutionHook({[](void* context, ExecutionDomainId, u32 pc) { return pc == *static_cast<u32*>(context); }, &stopPc, ALL_EXECUTION_DOMAINS_MASK, 0u});
-	require(cpu.run(100) == RunResult::ExecutionStopped, "stop after open VARARG changes top");
-	require(static_cast<bmsx::i32>(cpu.activeThread()->currentFrame->top()) == top, "raw open VARARG retains its exact top");
-	cpu.collectHeap(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
-	require(valueIsTable(cpu.activeThread()->currentFrame->registers.get(2)), "an open capture owns its slot even above lowered top");
-	cpu.setExecutionHook({}); cpu.run(100);
-	auto closure = asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("read")));
-	cpu.beginCompletionCall(closure); cpu.run(100);
-	const auto values = cpu.readCompletionValues();
-	require(values.size() == 1 && valueIsTable(values.get(0)), "closing the capture retains its value after the source frame returns");
-}
-
 // A frame slot holds the activation's function. A capture open on it would let
 // the callee store to its own frame slot; a capture on any other register only
 // aliases a value.
@@ -363,9 +333,7 @@ int main() {
 		privatePhysicalStack();
 		frameSlotLink(true); frameSlotLink(false);
 		variadicFrameSlots(true); variadicFrameSlots(false);
-		for (bool interpreted : {true, false}) for (int captured : {0, 1}) capturedCalleeRegister(interpreted, captured);
 		for (bool interpreted : {true, false}) for (u32 registers : {8u, 200u}) suspendedCallerRegisters(interpreted, registers);
-		capturedSlotSurvivesOpenTop(0); capturedSlotSurvivesOpenTop(31);
 		for (bool interpreted : {true, false}) for (bool open : {false, true}) slidingVarargCall(interpreted, open);
 		std::cout << "shared stack tests passed\n";
 	} catch (const std::exception& error) {

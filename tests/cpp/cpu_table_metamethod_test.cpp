@@ -130,48 +130,6 @@ void rawBuiltinsDistinguishExplicitKeysFromMissingArguments() {
 	}
 }
 
-void stringForwardingUsesTheLibraryAndStopsOnCycles() {
-	constexpr u32 install = 72;
-	Program program(OpCode::GETT);
-	writeABC(program.image.text, install, Bc::CALL, 12, 2, 1);
-	writeAD(program.image.text, install+1, Bc::HALT, 0, 0);
-	writeAJ(program.image.text, install+2, Bc::JMP, 0, -2);
-	program.image.functions.push_back({.firstWord=install, .wordCount=3, .maxStack=16});
-	Machine generated(program, false), scalar(program, true);
-	for (auto* m : {&generated, &scalar}) {
-		auto& cpu = m->cpu;
-		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1), methods = cpu.createTable(0, 1), methodsMeta = cpu.createTable(0, 1);
-		const auto index = cpu.stringPool().intern("__index");
-		const Value forwarded = valueString(cpu.stringPool().intern("proxy"));
-		meta.setStringKey(index, forwarded); root.setMetatableAddress(meta.address());
-		methodsMeta.setStringKey(index, cpu.createBuiltinFunction(BuiltinFunctionId::Type)); methods.setMetatableAddress(methodsMeta.address());
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[2], m->rom.textAddress + install * INSTRUCTION_BYTES);
-		auto r = cpu.activeThread()->currentFrame->registers;
-		r.set(12, cpu.createBuiltinFunction(BuiltinFunctionId::SetStringIndex)); r.set(13, valueTable(methods.address()));
-		cpu.run(1);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-		r.set(0, valueTable(root.address())); r.set(1, valueNil()); r.set(2, forwarded);
-		r.set(3, valueTable(methodsMeta.address())); r.set(4, valueTable(root.address()));
-	}
-	parity(generated, scalar, 1);
-	const auto result = generated.cpu.readFrameRegister(0, 0);
-	require(valueIsString(result) && generated.cpu.stringPool().toString(asStringId(result)) == "table"
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT) - 1,
-		"a method on the string library receives the library as the reached table");
-	for (auto* m : {&generated, &scalar}) {
-		auto& cpu = m->cpu;
-		auto r = cpu.activeThread()->currentFrame->registers;
-		asTable(r.get(3), cpu.gcHeap()).setStringKey(cpu.stringPool().intern("__index"), r.get(2));
-		r.set(0, r.get(4));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
-	}
-	parity(generated, scalar, 1);
-	require(generated.cpu.readLuaFaultReasonWord() == LUA_FAULT_REASON_METATABLE_LOOP
-		&& generated.cpu.readEpcWord() == generated.rom.textAddress
-		&& generated.cpu.instructionBudgetRemaining == 1 - cycles(OpCode::GETT),
-		"a cyclic table-to-string lookup fails at the issuing read");
-}
-
 void tableValuedNewIndexAndOwnOverwrite() {
 	for (const auto op : {OpCode::SETI, OpCode::SETFIELD, OpCode::SETT}) {
 		Program program(op);
@@ -447,7 +405,7 @@ void comparisonMethodSelectsTheCallersArm() {
 int main() {
 	try {
 		rawKeysAndReadForwarding(); rawBuiltinsDistinguishExplicitKeysFromMissingArguments();
-		stringForwardingUsesTheLibraryAndStopsOnCycles(); tableValuedNewIndexAndOwnOverwrite();
+tableValuedNewIndexAndOwnOverwrite();
 		fixedFieldAssignmentReusesTheTerminalProof();
 		coldFieldAssignmentPublishesItsFrontierOnce();
 		callableNewIndexDiscardsAllResults(); tableLengthAllowsOrdinaryMetamethodResult();

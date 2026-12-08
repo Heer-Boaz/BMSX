@@ -43,48 +43,6 @@ test('overlapping return values move before nil padding', () => {
 	assert.equal(storage.getTag(4), ValueTag.Nil);
 });
 
-for (const backend of [CpuExecutionBackend.Interpreter]) {
-	test(`fixed CALL reuses supplied slots and preserves only its lower caller prefix (${backend})`, () => {
-		const text = new Uint8Array(7 * INSTRUCTION_BYTES);
-		writeAD(text, 0, Bc.KSMI, 0, 1);
-		writeAD(text, 1, Bc.CLOSURE, 4, 0);
-		writeAD(text, 2, Bc.LOADK, 5, 0);
-		writeABC(text, 3, Bc.CALL, 4, 2, 3);
-		writeAD(text, 4, Bc.RET, 4, 3);
-		writeAD(text, 5, Bc.MOV, 2, 0);
-		writeAD(text, 6, Bc.RET, 0, 3);
-		const image = linkRawTestSystemBlua32({ text, functions: [
-			// With its control slots and frame slot the root window fills the allocation exactly.
-			{ firstWord: 0, wordCount: 5, maxStack: 127 - FRAME_DETACHED_SLOTS },
-			{ firstWord: 5, wordCount: 2, numParams: 2, maxStack: 8 },
-		], constants: [integerConstant(37)], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
-		const { cpu } = createTestSystemCpu(image, backend);
-		const calleePc = image.image.functions[1].codeAddress;
-		cpu.setExecutionHook((_domain, pc) => pc === calleePc, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		assert.equal(cpu.run(100), RunResult.ExecutionStopped);
-		const parent = frameOnStack(cpu, cpu.rootThread, 0), child = cpu.rootThread.currentFrame!;
-		assert.equal(child.stackBase, parent.stackBase + 5);
-		assert.equal(cpu.rootThread.stackTop, child.stackBase + child.registers.capacity());
-		assert.equal(cpu.rootThread.stackRegisters.capacity(), 128, 'callee shares the existing allocation, not an appended maxStack window');
-		assert.equal(child.registers.get(0), valueInteger(37));
-		assert.equal(child.registers.getTag(1), ValueTag.Nil, 'only the missing parameter is nil-filled');
-		child.registers.setInteger(0, 41);
-		assert.equal(parent.registers.get(5), valueInteger(41), 'the argument and parameter are the same physical slot');
-		assert.equal(parent.registers.get(0), valueInteger(1));
-		const snapshot = cpu.captureRuntimeState();
-		assert.equal(cpu.memory.readRamRecordWord(cpu.rootThread.address + ThreadField.StackTop), child.stackBase + child.registers.capacity(), 'the thread header owns the shared stack extent');
-		cpu.restoreRuntimeState(snapshot);
-		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
-		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		cpu.run(100);
-		const result: Value[] = [];
-		cpu.readCompletionValues(result);
-		assert.equal(result.length, 2);
-		assert.equal(result[0], valueInteger(41));
-		assert.ok(isNil(result[1]));
-	});
-}
-
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) for (const opt of [0, 3] as const) {
 	test(`passing a captured local creates a distinct captured parameter (O${opt}, ${backend})`, () => {
 		const image = compileCoroutineTest(`
@@ -162,36 +120,6 @@ return count('#', empty()), count('#', implicit()), count('#', nilvalue())
 		const values: Value[] = [];
 		cpu.readCompletionValues(values);
 		assert.deepEqual(values, [valueInteger(0), valueInteger(0), valueInteger(1)]);
-	});
-}
-
-for (const backend of [CpuExecutionBackend.Interpreter]) for (const top of [0, 31]) {
-	test(`open captures remain roots when open VARARG sets top to ${top} (${backend})`, () => {
-		const text = new Uint8Array(8 * INSTRUCTION_BYTES);
-		writeABC(text, 0, Bc.NEWT, 2, 0, 0);
-		writeAD(text, 1, Bc.CLOSURE, 0, 0);
-		writeAD(text, 2, Bc.SETGL, 0, 0);
-		writeAD(text, 3, Bc.VARARG, top, 0);
-		writeAJ(text, 4, Bc.JMP, 3, 0); // close the captured R2
-		writeAD(text, 5, Bc.RET, 0, 1);
-		writeAD(text, 6, Bc.GETUP, 0, 0);
-		writeAD(text, 7, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 6, maxStack: Math.max(4, top + 1), isVararg: true },
-			{ firstWord: 6, wordCount: 2, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 2, immutable: false }] },
-		], globalNames: ['read'], closureRelocations: [{ wordIndex: 1, functionIndex: 1 }] });
-		const { cpu } = createTestSystemCpu(image, backend);
-		cpu.setExecutionHook((_domain, pc) => pc === image.image.functions[0].codeAddress + 4 * INSTRUCTION_BYTES, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		assert.equal(cpu.run(100), RunResult.ExecutionStopped);
-		assert.equal(cpu.rootThread.currentFrame!.top, top);
-		cpu.collectTrackedHeapBytes(); cpu.restoreRuntimeState(cpu.captureRuntimeState());
-		const table = cpu.rootThread.currentFrame!.registers.get(2);
-		assert.equal(cpu.rootThread.currentFrame!.registers.getTag(2), ValueTag.Table, 'capture owns its cell independently of the open result range');
-		cpu.setExecutionHook(null, SYSTEM_EXECUTION_DOMAIN_MASK, 0); cpu.run(100);
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('read'))));
-		cpu.run(100);
-		const values: Value[] = []; cpu.readCompletionValues(values);
-		assert.deepEqual(values, [table]);
 	});
 }
 

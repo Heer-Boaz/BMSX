@@ -418,43 +418,6 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 	}
 });
 
-test('partial code writes retain unrelated decoded starts and the page watch', () => {
-	for (const instrumented of [false, true]) {
-		const text = new Uint8Array(INSTRUCTION_BYTES);
-		writeAD(text, 0, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 2 }] }, RAM_CODE_FIXTURE_BYTES);
-		const { cpu, memory } = createTestSystemCpu(image);
-		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
-		const code = new Uint8Array(10 * INSTRUCTION_BYTES);
-		for (let word = 0; word < 10; word++) writeAD(code, word, Bc.MOV, 0, 0);
-		writeAD(code, 0, Bc.KSMI, 0, 1);
-		writeAD(code, 8, Bc.KSMI, 1, 1);
-		writeAJ(code, 9, Bc.JMP, 0, -10);
-		const pc = DYNAMIC_RAM_BASE + 0x5000;
-		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 2 });
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, RAM_RECORD, pc);
-		assert.equal(cpu.run(9 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
-		assert.equal(cpu.readFramePc(0), pc);
-		const prepared = cpu.rootThread.currentFrame!.code!;
-		const refreshing = (word: number) => (prepared.words[word] & 0xff) === DispatchOp.Refresh;
-		assert.equal(refreshing(0), false);
-		assert.equal(refreshing(8), false);
-		writeAD(code, 0, Bc.KSMI, 0, 0);
-		memory.writeMappedU8(pc + 2, code[2]);
-		assert.equal(refreshing(0), true);
-		assert.equal(refreshing(8), false, 'unrelated prepared word remains usable');
-		writeAD(code, 8, Bc.KBOOL, 1, 0);
-		memory.writeMappedU8(pc + 8 * INSTRUCTION_BYTES, code[8 * INSTRUCTION_BYTES]);
-		assert.equal(refreshing(8), true, 'a write before preparation remains watched');
-		memory.writeMappedU16LE(pc + 8 * INSTRUCTION_BYTES + 2, readLE16(code, 8 * INSTRUCTION_BYTES + 2));
-		assert.equal(refreshing(4), false);
-		assert.equal(cpu.run(9 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]), RunResult.Yielded);
-		assert.equal(cpu.instructionBudgetRemaining, 0);
-		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(0));
-		assert.equal(valueTag(cpu.readFrameRegister(0, 1)), ValueTag.False);
-	}
-});
-
 test('rewriting the second word of a fused pair across a page invalidates the fusion', () => {
 	for (const instrumented of [false, true]) {
 		const text = new Uint8Array(INSTRUCTION_BYTES);

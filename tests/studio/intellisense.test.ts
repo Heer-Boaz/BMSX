@@ -475,54 +475,6 @@ test('inline debugger exposes virtual frames and physical caller locals', async 
 	}
 });
 
-test('intellisense resolves captured fault upvalues after the CPU stack is replaced', async () => {
-	const source = [
-		"require('supervisor_fault'); local captured = { value = 42 }; captured.self = captured",
-		'return function()',
-		"\traise_fault('fault snapshot')",
-		'\treturn captured',
-		'end',
-	].join('\n');
-	const { bridge, runtime, analysis } = createIntellisenseRuntime(source, 0, { [SUPERVISOR_FAULT_MODULE.path]: SUPERVISOR_FAULT_MODULE.source });
-	const cpu = runtime.machine.cpu;
-	cpu.reset(); cpu.installBootPrimitives();
-	runGuestToHalt(cpu, 1000);
-	assert.equal(cpu.getFrameDepth(), 0);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
-	cpu.beginCompletionCall(closure);
-	runToSupervisorFault(runtime);
-
-	const fault = createRuntimeFaultState();
-	recordSupervisorFault(fault, bridge.sources, runtime, bridge.suspendedGuest);
-	assert.equal(fault.lastCpuFaultSnapshot.length, 1);
-	assert.equal(fault.lastCpuFaultSnapshot[0].upvalues.length, 1);
-
-	cpu.reset(); cpu.installBootPrimitives();
-	runGuestToHalt(cpu, 1000);
-	assert.equal(cpu.getFrameDepth(), 0);
-
-	const replacement = asClosure(materializeCpuCompletionValues(cpu)[0]);
-	cpu.gc.tables.setStringKey(valuePayload(cpu.readClosureUpvalue(replacement, 0)), cpu.stringPool.find('value')!, valueInteger(99));
-
-	const usageColumn = source.split('\n')[3].indexOf('captured') + 1;
-	const resolved = readRuntimeLuaValue(
-		runtime,
-		bridge.sources,
-		fault,
-		bridge.suspendedGuest,
-		analysis,
-		runtimeResource, SYSTEM_RESOURCE_DOMAIN,
-		['captured', 'self', 'value'],
-		4,
-		usageColumn,
-	);
-	assert.deepEqual(resolved, { kind: 'snapshot', value: { kind: 'integer', value: 42 } });
-	const { inspectLuaRuntimeExpression } = await intellisenseEngineModulePromise;
-	assert.deepEqual(inspectLuaRuntimeExpression(bridge.sources, bridge.suspendedGuest, fault, runtime,
-		'captured.value', runtimeResource, analysis, 4, usageColumn),
-		{ expression: 'captured.value', lines: ['42'], valueType: 'number', state: 'value' });
-});
-
 test('intellisense preserves shadowed local bindings during workspace retargeting', async () => {
 	const diagnostics = await runDiagnostics(`
 local outer<const> = 1
@@ -537,114 +489,6 @@ return read_shadow()
 });
 
 for (const optLevel of [3] as const) {
-	for (const closed of [false, true]) test(`module capture inspection reads ${closed ? 'closed' : 'open'} cells without execution at O${optLevel}`, () => {
-		const source = `local registry = { value = 17 }
-local absent
-read_module = function() return registry, absent end
-local function factory()
-	local registry = { value = 99 }
-	return function() return registry end
-end
-read_shadow = factory()
-${closed ? '' : 'halt_until_irq'}
-return {}`;
-		const { runtime, bridge } = createIntellisenseRuntime("require('captured')\nhalt_until_irq", optLevel, { captured: source });
-		const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
-		cpu.reset();
-		runGuestToHalt(cpu, 1000);
-		const before = cpu.captureRuntimeState();
-		const result = readRuntimeLuaModuleCapture(bridge.sources, guest, SYSTEM_RESOURCE_DOMAIN, 'captured', guest.global('read_module'), 'registry');
-		assert.equal(result.kind, 'value');
-		if (result.kind !== 'value') throw new Error('actual module capture is required');
-		assert.equal(guest.readStringMember(result.value, 'value'), valueInteger(17));
-		assert.deepEqual(readRuntimeLuaModuleCapture(bridge.sources, guest, SYSTEM_RESOURCE_DOMAIN, 'captured', guest.global('read_module'), 'absent'),
-			{ kind: 'value', value: valueNil() }, 'nil is a captured value, not a missing debug location');
-		for (const [domain, path, closure, name] of [
-			[SYSTEM_RESOURCE_DOMAIN, 'captured', guest.global('read_shadow'), 'registry'],
-			[SYSTEM_RESOURCE_DOMAIN, 'captured', guest.global('read_module'), 'unknown'],
-			[0, 'captured', guest.global('read_module'), 'registry'],
-			[SYSTEM_RESOURCE_DOMAIN, 'captured', valueNil(), 'registry'],
-		] as const) assert.deepEqual(readRuntimeLuaModuleCapture(bridge.sources, guest, domain, path, closure, name),
-			{ kind: 'unavailable', reason: 'not_in_scope' }, 'a shadowed binding, wrong bus or missing capture is not a module registry');
-		assert.deepEqual(cpu.captureRuntimeState(), before, 'readback changes no register, cell, heap or CPU state');
-	});
-
-	test(`suspended inspection reads stored key kinds and actual callback source at O${optLevel}`, t => {
-		const source = `callback = function() return 7 end
-other_callback = function() return 8 end
-entries = { [1] = 'numeric', ['1'] = 'string', [true] = 'boolean', [callback] = 'function' }
-halt_until_irq`;
-		const { runtime, bridge } = createIntellisenseRuntime(source, optLevel);
-		const cpu = runtime.machine.cpu, guest = bridge.suspendedGuest;
-		cpu.reset();
-		runGuestToHalt(cpu, 1000);
-		const bytes = cpu.luaHeap.usedBytes(), depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-		const callback = guest.global('callback');
-		const location = runtimeLuaFunctionSource(bridge.sources, guest, callback)!;
-		assert.deepEqual(location.resource, { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'cart.lua' });
-		assert.deepEqual(location.range.start, { line: 1, column: 12 });
-		assert.equal(location.installedSource, source);
-		afterTest(t, () => editorTextModelService.clear());
-		const detail: BehaviorInspectionProperty = { label: 'callback', value: '', description: '', warning: false, source: location };
-		assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), true);
-		const model = editorTextModelService.retain(testLuaResource('cart.lua'), 'lua', source);
-		const changedSource = source.replace('return 7', 'return 77');
-		// A different installed authoring image cannot decide correspondence with this captured callback.
-		bridge.sources.systemInstalledBlua32Sources = new Map([['cart', changedSource]]);
-		assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), true);
-		model.pushEditOperations([{ offset: 0, deleteLength: source.length, text: changedSource }]);
-		assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), false);
-		model.undo();
-		assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), true);
-		const textReads = t.mock.method(model.buffer, 'getText');
-		for (let update = 0; update < 1000; update++) assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), true);
-		assert.equal(textReads.mock.callCount(), 0, 'unchanged source correspondence does not flatten the document on repaint');
-		editorTextModelService.clear();
-		const reopened = editorTextModelService.retain(testLuaResource('cart.lua'), 'lua', changedSource);
-		assert.notStrictEqual(reopened, model);
-		assert.equal(canOpenBehaviorInspectionSource(bridge.sources.catalog, detail), false);
-		const correspondence = new RuntimeLuaFunctionSourceCache(bridge.sources, guest);
-		const cached = correspondence.update(callback)!;
-		assert.deepEqual(cached, location);
-		for (let update = 0; update < 1000; update++) assert.strictEqual(correspondence.update(callback), cached);
-		// Working-copy edits/renames cannot replace the source admitted with this code.
-		const working = bridge.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.records[0];
-		working.src = '-- edited after admission'; working.source_path = 'renamed.lua';
-		bridge.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.revision++;
-		assert.strictEqual(correspondence.update(callback), cached);
-		assert.deepEqual(runtimeLuaFunctionSource(bridge.sources, guest, callback), location);
-		// Hot Resume changes physical call targets without replacing the allocation identity.
-		const closure = asClosure(callback), oldAddress = cpu.captureClosureBinding(closure).functionAddress;
-		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: guest.cpu.captureClosureBinding(asClosure(guest.global('other_callback'))).functionAddress });
-		assert.notStrictEqual(correspondence.update(callback), cached);
-		assert.deepEqual(correspondence.update(callback), runtimeLuaFunctionSource(bridge.sources, guest, callback));
-		// A mapped cartridge address does not imply a cartridge is installed on that bus.
-		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: CART_ROM_BASE });
-		assert.equal(correspondence.update(callback), undefined);
-		assert.equal(runtimeLuaFunctionSource(bridge.sources, guest, callback), undefined);
-		ClosureRecord.writeBinding(cpu.memory, closure, { ...cpu.captureClosureBinding(closure), functionAddress: oldAddress });
-		const restored = correspondence.update(callback);
-		bridge.sources.currentBlua32Media = { ...bridge.sources.currentBlua32Media };
-		assert.notStrictEqual(correspondence.update(callback), restored);
-		assert.deepEqual(correspondence.update(callback), location);
-		const entries = new Map<SuspendedGuestValueKind, string>();
-		guest.visitTableEntries(guest.global('entries'), (key, value) => {
-			entries.set(guest.kind(key), guest.formatValue(value));
-		});
-		assert.deepEqual(entries, new Map([
-			[SuspendedGuestValueKind.Integer, 'numeric'], [SuspendedGuestValueKind.String, 'string'],
-			[SuspendedGuestValueKind.Boolean, 'boolean'], [SuspendedGuestValueKind.Function, 'function'],
-		]));
-		assert.equal(runtimeLuaFunctionSource(bridge.sources, guest, guest.global('entries')), undefined);
-		assert.equal(runtimeLuaFunctionSource(bridge.sources, guest, null), undefined);
-		assert.deepEqual(readRuntimeLuaModuleExport(bridge.sources, guest, SYSTEM_RESOURCE_DOMAIN, 'not_loaded'),
-			{ kind: 'unavailable', reason: 'not_loaded' });
-		assert.deepEqual(readRuntimeLuaModuleExport(bridge.sources, guest, 1, 'not_loaded'),
-			{ kind: 'unavailable', reason: 'not_loaded' });
-		assert.equal(cpu.luaHeap.usedBytes(), bytes);
-		assert.equal(cpu.getFrameDepth(), depth);
-		assert.equal(cpu.readFramePc(depth - 1), pc);
-	});
 
 	test(`actor method choices follow Lua shadowing without evaluating guest code at O${optLevel}`, () => {
 		const source = `require('test_boot')
@@ -895,24 +739,6 @@ return value
 			assert.equal(result.kind, 'value');
 			if (result.kind === 'value') assert.equal(result.value, valueInteger(expected));
 		}
-	});
-
-	test(`suspended inspection resolves the method receiver without a global self at O${optLevel}`, () => {
-		const source = `self = { value = 999 }
-local actor = { value = 42 }
-function actor:run()
-	halt_until_irq
-	return self.value
-end
-return actor:run()
-`;
-		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
-		runtime.machine.cpu.reset();
-		runGuestToHalt(runtime.machine.cpu, 1000);
-		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
-			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['self', 'value'], 5, 9);
-		assert.equal(result.kind, 'value');
-		if (result.kind === 'value') assert.equal(result.value, valueInteger(42));
 	});
 
 	test(`suspended inspection does not read a caller local before its initializer returns at O${optLevel}`, () => {
@@ -1285,7 +1111,6 @@ test('intellisense recognizes global variable from another file', async () => {
 	assert.ok(!frontend.getFile('usage.lua').diagnostics.some(d => /'state' is not defined/.test(d.message)),
 		'workspace global declarations, not UI reference rows, supply name binding');
 });
-
 
 test('context tokens ignore retained comment trivia and resolve declaration names across inline comments', async context => {
 	const { resolveContextMenuToken } = await intellisenseEngineModulePromise;

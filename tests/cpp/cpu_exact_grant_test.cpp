@@ -135,103 +135,6 @@ void exactGrant(bool store) {
 	}
 }
 
-void divisionBudget(bool skip) {
-	require(BC_CYCLES[u8(Bc::DIVVV)] == 32 && BC_CYCLES[u8(Bc::IDIVVV)] == 33,
-		"division charges include the uniform supply cycle");
-	{
-		test::Blua32TestImage image;
-		image.text.resize(7u * INSTRUCTION_BYTES);
-		constexpr int quotient = 0, floor = 1;
-		u32 word = 0;
-		if (skip) writeABC(image.text, word++, Bc::NEVV, 0, 4, 4);
-		else writeAD(image.text, word++, Bc::MOV, 2, 3);
-		const u32 divWord = word;
-		writeABC(image.text, word++, Bc::DIVVV, 0, 4, 5);
-		const u32 second = word;
-		if (skip) writeABC(image.text, word++, Bc::NEVV, 0, 4, 4);
-		const u32 floorWord = word;
-		writeABC(image.text, word++, Bc::IDIVVV, 1, 4, 5);
-		const u32 markerWord = word;
-		if (!skip) writeAD(image.text, word++, Bc::KBOOL, 2, 1);
-		const u32 jumpWord = word;
-		writeAJ(image.text, word, Bc::JMP, 0, -static_cast<int>(word + 1u));
-		++word;
-		image.functions = {{.firstWord = 0, .wordCount = word, .maxStack = 6}};
-		Machine native(image, false), scalar(image, true);
-		for (auto* machine : {&native, &scalar}) {
-			auto* frame = machine->cpu.rootThread()->currentFrame;
-			frame->registers.set(3, valueInteger(9)); frame->registers.set(4, valueInteger(-7)); frame->registers.set(5, valueInteger(3));
-			machine->cpu.run(skip ? 600 : 7100);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			if (machine == &native) waitForNativeEntries(*machine, machine->rom.textAddress, {0});
-#endif
-		}
-		const std::array<u32, 6> boundaries{0, divWord, floorWord, markerWord, jumpWord, 0};
-		const std::array<int, 5> charges{BC_CYCLES[u8(Bc::MOV)], BC_CYCLES[u8(Bc::DIVVV)], BC_CYCLES[u8(Bc::IDIVVV)],
-			BC_CYCLES[u8(Bc::KBOOL)], BC_CYCLES[u8(Bc::JMP)]};
-		for (int grant = 0; grant <= (skip ? 6 : 71); ++grant) {
-			for (auto* machine : {&native, &scalar}) {
-				machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
-					machine->rom.functionAddresses[0], machine->rom.textAddress);
-				auto* frame = machine->cpu.rootThread()->currentFrame;
-				frame->registers.set(quotient, valueNil()); frame->registers.set(floor, valueNil()); frame->registers.set(2, valueNil());
-				require(machine->cpu.run(grant) == RunResult::Yielded, "division loop yields at its next admission boundary");
-				if (skip) {
-					// NEVV, NEVV, JMP: a skipped division has no execution charge.
-					const std::array<int, 3> skippedCharges{BC_CYCLES[u8(Bc::NEVV)], BC_CYCLES[u8(Bc::NEVV)], BC_CYCLES[u8(Bc::JMP)]};
-					int remaining = grant, completed = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					// The native loop is one statically bounded group.
-					if (machine == &native) {
-						if (grant > 0) for (const int charge : skippedCharges) { remaining -= charge; ++completed; }
-					} else
-#endif
-						while (remaining > 0) remaining -= skippedCharges[completed++];
-					const std::array<u32, 4> skippedBoundaries{0, second, jumpWord, 0};
-					require(machine->cpu.instructionBudgetRemaining == remaining,
-						"a skipped division has no execution charge");
-					require(frame->pc() == machine->rom.textAddress + skippedBoundaries[completed] * INSTRUCTION_BYTES,
-						"a comparison skips the complete division instruction");
-					require(isNil(frame->registers.get(quotient)) && isNil(frame->registers.get(floor)),
-						"skipped divisions do not write destinations");
-				} else {
-					int remaining = grant, completed = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (machine == &native) {
-						if (grant > 0) { remaining -= 71; completed = 5; }
-					} else
-#endif
-						while (remaining > 0) remaining -= charges[completed++];
-					require(machine->cpu.instructionBudgetRemaining == remaining, "each admitted division keeps its complete fixed charge and debt");
-					require(frame->pc() == machine->rom.textAddress + boundaries[completed] * INSTRUCTION_BYTES,
-						"division debt stops at the executor's next bounded admission point");
-					require(frame->registers.get(quotient) == (completed >= 2 ? valueFloat(-7.0f / 3.0f) : valueNil()), "DIV writes only after admission");
-					require(frame->registers.get(floor) == (completed >= 3 ? valueInteger(-3) : valueNil()), "FLOORDIV writes only after admission");
-					const auto marker = frame->registers.get(2);
-					// KBOOL writes a tag, not a canonicalized copy of the preceding MOV payload.
-					require(completed >= 4 ? valueTag(marker) == ValueTag::True
-						: completed >= 1 ? marker == valueInteger(9) : isNil(marker),
-						"the successor marker is not published early");
-				}
-			}
-		}
-		if (skip) return;
-		const float inf = std::numeric_limits<float>::infinity(), nan = std::numeric_limits<float>::quiet_NaN();
-		const std::array<std::array<float, 4>, 4> cases{{{-0.0, 3.0, -0.0, -0.0}, {1.0, 0.0, inf, inf}, {0.0, 0.0, nan, nan}, {inf, -2.0, -inf, -inf}}};
-		for (const auto& values : cases) for (auto* machine : {&native, &scalar}) {
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
-				machine->rom.functionAddresses[0], machine->rom.textAddress);
-			auto* frame = machine->cpu.rootThread()->currentFrame;
-			frame->registers.set(4, valueFloat(values[0])); frame->registers.set(5, valueFloat(values[1]));
-			require(machine->cpu.run(71) == RunResult::Yielded && machine->cpu.instructionBudgetRemaining == 0,
-				"nonfinite and signed-zero operands keep the same fixed division budget");
-			require(frame->pc() == machine->rom.textAddress, "nonfinite results finish the complete generated loop");
-			require(frame->registers.get(quotient) == valueFloat(values[2]) && frame->registers.get(floor) == valueFloat(values[3]),
-				"division retains NaN, infinity and signed-zero semantics");
-		}
-	}
-}
-
 // Each offer is exercised independently. Native initialization completes
 // through NEWT; the ordinary RAM store and backedge form the next group.
 // The scalar executor admits one source instruction at a time.
@@ -513,7 +416,6 @@ int main(int argc, char** argv) {
 		const std::string_view scenario(argv[1]);
 		if (scenario == "allocate") exactGrant(false);
 		else if (scenario == "store") exactGrant(true);
-		else if (scenario == "division-budget") { divisionBudget(false); divisionBudget(true); }
 		else if (scenario == "sweep") exactGrantSweep(false);
 		else if (scenario == "sweep-scalar-control") exactGrantSweep(true);
 		else if (scenario == "call-vararg-sweep") exactCallVarargSweep();

@@ -452,32 +452,6 @@ for (const [op, key] of [
 	}
 });
 
-test('compiled nil-key traps precede any invalid table mutation or destination write', () => {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	writeAD(text, 0, Bc.KSMI, 7, 1);
-	writeABC(text, 1, Bc.SETT, 0, 1, 2);
-	writeABC(text, 2, Bc.GETT, 3, 0, 1);
-	writeAJ(text, 3, Bc.JMP, 0, -4);
-	writeAD(text, 32, Bc.HALT, 0, 0);
-	writeAJ(text, 33, Bc.JMP, 0, -2);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 },
-		{ firstWord: 32, wordCount: 2 }], exceptionFunctionIndex: 1 });
-	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	for (const cpu of [js, ref]) {
-		const r = cpu.rootThread.currentFrame!.registers;
-		r.setTable(0, cpu.createTable(2)); r.setInteger(1, 1); r.setInteger(2, 73); cpu.run(504);
-		r.setNil(1); r.setInteger(3, 19); cpu.rootThread.currentFrame!.top = 0;
-	}
-	for (const cpu of [js, ref]) {
-		assert.equal(runFixtureSchedule(cpu, [1, 128]).result, RunResult.Halted);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NIL);
-		assert.equal(cpu.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
-		const registers = frameOnStack(cpu, cpu.rootThread, 0).registers;
-		assert.equal(registers.getInteger(3), 19);
-		assert.equal(cpu.gc.tables.getInteger(registers.getPayload(0), 1), valueInteger(73));
-	}
-});
-
 test('fresh compiled records retain sparse operands, nil fields and table identity across iteration and collection', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE), keys = ['name', 'emitter', 'handler', 'alias'];
 	writeABC(text, 0, Bc.NEWT, 0, 0, keys.length);

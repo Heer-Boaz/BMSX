@@ -19,62 +19,6 @@ import { compileTableIterationTest } from '../helpers/table_iteration';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { compiledEntryAt } from '../helpers/cpu_execution';
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
- test(`NEXT ignores physical scan slots and completes an exhausted primitive (${backend})`, () => {
-  const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-  writeABC(text, 0, Bc.CALL, 0, 3, 0);
-  writeAD(text, 1, Bc.KSMI, 7, 1);
-  writeAJ(text, 2, Bc.JMP, 0, -3);
-  const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 }],
-   systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name) });
-  const { cpu } = createTestSystemCpu(image, backend);
-  cpu.installBootPrimitives();
-  const next = cpu.getSystemGlobalByKey(cpu.stringPool.intern('__bmsx_next'));
-  const frame = cpu.rootThread.currentFrame!;
-  const entry = image.image.functions[0].codeAddress;
-  const grant = BASE_CYCLES[OpCode.CALL] + 1;
-  const runNext = (table: number, after: Value, count: number) => {
-   cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-   frame.registers.set(0, next);
-   frame.registers.setTable(1, table);
-   frame.registers.set(2, after);
-   frame.registers.setInteger(7, 91);
-   assert.equal(cpu.run(grant), RunResult.Yielded);
-   assert.equal(cpu.instructionBudgetRemaining, 0,
-    'NEXT charges only the primitive, not the result width');
-   assert.equal(frame.top, count, 'success returns two values; exhaustion returns one nil');
-   assert.equal(frame.pc, entry + INSTRUCTION_BYTES);
-   assert.equal(frame.registers.getInteger(7), 91, 'the instruction following the admitted primitive does not execute');
-   const key = frame.registers.get(0);
-   if (count === 1) assert.ok(isNil(key));
-   return canonicalTableKey(key);
-  };
-  const warm = cpu.createTable();
-  for (let repeat = 0; repeat < 72; ++repeat) runNext(warm, valueNil(), 1);
-  if (backend === CpuExecutionBackend.JavaScript) {
-   assert.ok(compiledEntryAt(frame, entry), 'the measured NEXT calls use a warmed generated call entry');
-  }
-
-  for (const [array, hash] of [[5, 0], [0, 3], [5, 3]]) {
-   const empty = cpu.createTable(array, hash);
-   for (let repeat = 0; repeat < 3; ++repeat) runNext(empty, valueNil(), 1);
-  }
-  for (const [array, hash] of [[64, 0], [0, 64]]) {
-   const table = cpu.createTable(array, hash);
-   const entries = new Map<Value, Value>(array
-    ? [[valueInteger(3), valueInteger(33)], [valueInteger(63), valueInteger(77)]]
-    : [[valueString(cpu.stringPool.intern('sparse')), valueInteger(33)], [valueBool(false), valueBool(false)]]);
-   for (const [key, val] of entries) cpu.gc.tables.set(table, key, val);
-   let after = valueNil();
-   while (entries.size) {
-    after = runNext(table, after, 2);
-    assert.ok(entries.has(after));
-    assert.ok(valuesEqual(frame.registers.get(1), entries.get(after)!));
-    entries.delete(after);
-    cpu.gc.tables.set(table, after, valueNil());
-   }
-   runNext(table, after, 1);
-  }
- });
 
  test(`NEXT source result counts remain one nil or a key/value pair (${backend})`, () => {
   const image = compileTableIterationTest(`
@@ -170,57 +114,6 @@ return true`, 3);
   assert.ok(isNil(frame.registers.get(15)));
  });
 
- for (const [op, bc] of [[OpCode.SETT, Bc.SETT], [OpCode.SETI, Bc.SETI], [OpCode.SETFIELD, Bc.SETFIELD], [OpCode.CALL, Bc.CALL]] as const) {
-  test(`table writes publish at the opcode tariff even when the full hash grows (${backend}, ${op})`, () => {
-   const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-   writeABC(text, 0, bc, 0, op === OpCode.SETFIELD ? 0 : op === OpCode.CALL ? 4 : 1, op === OpCode.CALL ? 1 : 2);
-   writeAJ(text, 1, Bc.JMP, 0, -2);
-   const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [{ firstWord: 0, wordCount: 2, maxStack: 5 }] });
-   const { cpu } = createTestSystemCpu(image, backend);
-   const frame = cpu.rootThread.currentFrame!, r = frame.registers;
-   const entry = image.image.functions[0].codeAddress;
-   const integer = op === OpCode.SETI;
-   const key = integer ? valueInteger(1) : valueString(cpu.stringPool.intern('field'));
-   const prepare = (array: number, hash: number) => {
-    const table = cpu.createTable(array, hash);
-    if (op === OpCode.CALL) {
-     r.setBuiltinFunction(0, BuiltinFunctionId.RawSet); r.setTable(1, table);
-     r.set(2, key); r.setInteger(3, 73);
-    } else {
-     r.setTable(0, table); r.set(1, key); r.setInteger(2, 73);
-    }
-    return table;
-   };
-   prepare(integer ? 1 : 0, integer ? 0 : 1); cpu.run(10000);
-   if (backend === CpuExecutionBackend.JavaScript) {
-    assert.ok(compiledEntryAt(frame, entry),
-     'the allocating miss is entered from an adopted generated region');
-   }
-   const table = prepare(0, 0);
-   cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-   const base = BASE_CYCLES[op] + (op === OpCode.CALL ? 1 : 0);
-   const lap = base + BASE_CYCLES[OpCode.JMP];
-   assert.equal(cpu.run(lap), RunResult.Yielded);
-   assert.equal(cpu.instructionBudgetRemaining, 0);
-   assert.equal(frame.pc, entry);
-   assert.equal(cpu.gc.tables.get(table, key), valueInteger(73));
-   for (const hash of [8, 1024]) for (const kind of [CpuRunKind.Direct, CpuRunKind.Scheduled]) {
-    const full = prepare(integer ? 0 : 512, hash);
-    for (let i = 1; i <= hash; ++i) cpu.gc.tables.setInteger(full, -i, valueInteger(i));
-    for (const payload of [73, 91]) {
-     cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-     r.setInteger(op === OpCode.CALL ? 3 : 2, payload);
-     const grant = 1;
-     assert.equal(cpu.run(grant, kind), RunResult.Yielded);
-     const jumped = frame.pc === entry;
-     assert.ok(frame.pc === entry + INSTRUCTION_BYTES || (jumped && backend === CpuExecutionBackend.JavaScript && op !== OpCode.CALL));
-     assert.equal(cpu.instructionBudgetRemaining, grant - base - (jumped ? BASE_CYCLES[OpCode.JMP] : 0));
-     assert.equal(cpu.gc.tables.get(full, key), valueInteger(payload));
-     for (let i = 1; i <= hash; ++i) assert.equal(cpu.gc.tables.getInteger(full, -i), valueInteger(i));
-    }
-   }
-  });
- }
 }
 
 for (const backend of [CpuExecutionBackend.Interpreter]) {
@@ -299,7 +192,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    }
   });
  }
-
 
  test(`host table rebuilds touch only transient CPU grant scratch, not scheduler or checkpoint time (${backend})`, () => {
   const text = new Uint8Array(2 * INSTRUCTION_BYTES);

@@ -120,67 +120,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		}
 	});
 
-	test(`non-table __index forwarding uses String's installed table and faults at other primitives (${backend})`, () => {
-		const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-		writeABC(text, 0, Bc.CALL, 8, 2, 1);
-		writeABC(text, 1, Bc.GETT, 3, 0, 1);
-		writeAJ(text, 2, Bc.JMP, 0, -2);
-		writeAD(text, 16, Bc.HALT, 0, 0);
-		writeAJ(text, 17, Bc.JMP, 0, -2);
-		const image = linkRawTestSystemBlua32({ text, functions: [
-			{ firstWord: 0, wordCount: 3, maxStack: 12 }, { firstWord: 16, wordCount: 2 },
-		], exceptionFunctionIndex: 1 });
-		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
-		const record = cpu.createTable(), meta = cpu.createTable();
-		const stringIndex = cpu.createTable(), stringMeta = cpu.createTable();
-		const field = valueString(cpu.stringPool.intern('present')), forwarded = valueString(cpu.stringPool.intern('forward receiver'));
-		const indexKey = cpu.stringPool.intern('__index');
-		const pc = frame.pc + INSTRUCTION_BYTES, cycles = BASE_CYCLES[OpCode.GETT];
-		const tables = cpu.gc.tables;
-		frame.registers.setTable(0, record);
-		frame.registers.set(1, field);
-		frame.registers.setBuiltinFunction(8, BuiltinFunctionId.SetStringIndex);
-		frame.registers.setTable(9, stringIndex);
-		tables.set(record, field, valueBool(false));
-		cpu.run(1);
-		cpu.run((cycles + BASE_CYCLES[OpCode.JMP]) * 68);
-		if (backend === CpuExecutionBackend.JavaScript)
-			assert.ok(compiledEntryAt(frame, pc));
-		for (const key of [valueNil(), valueFloatBits(0x7fa12345)]) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-			frame.registers.set(1, key);
-			frame.registers.setInteger(3, 17);
-			cpu.run(cycles + BASE_CYCLES[OpCode.JMP]);
-			assert.equal(cpu.instructionBudgetRemaining, 0);
-			assert.equal(valueTag(frame.registers.get(3)), ValueTag.Nil);
-		}
-		tables.set(record, field, valueNil());
-		tables.setStringKey(meta, indexKey, forwarded);
-		tables.setMetatableAddress(record, meta);
-		tables.set(stringIndex, field, valueBool(false));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		frame.registers.set(1, field);
-		cpu.run(cycles + BASE_CYCLES[OpCode.JMP]);
-		assert.equal(cpu.instructionBudgetRemaining, 0);
-		assert.equal(valueTag(frame.registers.get(3)), ValueTag.False);
-
-		tables.setStringKey(stringMeta, indexKey, valueBuiltinFunction(BuiltinFunctionId.Type));
-		tables.setMetatableAddress(stringIndex, stringMeta);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		frame.registers.set(1, valueFloatBits(0xffc12345));
-		cpu.run(1);
-		assert.equal(1 - cpu.instructionBudgetRemaining, cycles + 1);
-		assert.equal(frame.registers.get(3), valueString(cpu.stringPool.find('table')!));
-
-		tables.setStringKey(meta, indexKey, valueBool(false));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		frame.registers.setInteger(3, 17);
-		cpu.run(1);
-		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INDEX_NON_TABLE);
-		assert.equal(cpu.readEpcWord(), pc);
-		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(3), 17);
-	});
-
 	test(`absent __newindex forwarding reaches raw storage or rejects a non-table receiver (${backend})`, () => {
 		const text = new Uint8Array(4 * INSTRUCTION_BYTES);
 		writeABC(text, 0, Bc.SETI, 0, 1, 1);

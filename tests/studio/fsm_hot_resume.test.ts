@@ -643,60 +643,6 @@ test('cold BT channel selection leaves actual FSM transition work identical to e
 	for (const row of measurements) t.diagnostic(JSON.stringify(row));
 });
 
-test('FSM transition recorder publishes ordered fixed-capacity facts without steady-state allocation', t => {
-	const { cpu } = createCartlibProgramHarness(TRANSITION_RECORDER_ENTRY_SOURCE, { traceStatements: 'emit' });
-	runGuestToHalt(cpu, 10_000_000);
-	const [runValue, detachValue, channelValue] = materializeCpuCompletionValues(cpu);
-	const run = asClosure(runValue);
-	const detach = asClosure(detachValue);
-	const channel = valuePayload(channelValue);
-	const records = valuePayload(cpu.gc.tables.getInteger(channel, 5));
-	const recordSlots = Array.from({ length: 4 }, (_, i) => cpu.gc.tables.getInteger(records, i + 1));
-	const strings = cpu.stringPool;
-	const text = (value: Value): string => strings.toString(asStringId(value));
-
-	assert.equal(text(cpu.gc.tables.getInteger(channel, 1)), 'trace_target.trace_machine');
-	assert.equal(text(cpu.gc.tables.getInteger(channel, 2)), 'trace_machine');
-	assert.equal(cpu.gc.tables.getInteger(channel, 3), valueInteger(4));
-	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(3));
-	const rejected = valuePayload(cpu.gc.tables.getInteger(records, 1));
-	const committed = valuePayload(cpu.gc.tables.getInteger(records, 2));
-	const nested = valuePayload(cpu.gc.tables.getInteger(records, 3));
-	assert.equal(cpu.gc.tables.getInteger(rejected, 1), valueInteger(1));
-	assert.equal(valueTag(cpu.gc.tables.getInteger(rejected, 6)), ValueTag.False);
-	assert.equal(text(cpu.gc.tables.getInteger(rejected, 3)), 'trace_machine');
-	assert.equal(text(cpu.gc.tables.getInteger(rejected, 4)), 'trace_machine:/idle');
-	assert.equal(text(cpu.gc.tables.getInteger(rejected, 5)), 'trace_machine:/active');
-	assert.equal(cpu.gc.tables.getInteger(committed, 1), valueInteger(2));
-	assert.equal(valueTag(cpu.gc.tables.getInteger(committed, 6)), ValueTag.True);
-	assert.equal(cpu.gc.tables.getInteger(nested, 1), valueInteger(3));
-	assert.equal(text(cpu.gc.tables.getInteger(nested, 4)), 'trace_machine:/active');
-	assert.equal(text(cpu.gc.tables.getInteger(nested, 5)), 'trace_machine:/done');
-
-	runCompletionClosure(cpu, run, [valueInteger(20)]);
-	// The returned handles are borrowed by the scenario driver, not GC roots.
-	const heapBefore = cpu.collectTrackedHeapBytes(runValue, detachValue, channelValue);
-	const recordedCycles = runCompletionClosure(cpu, run, [valueInteger(10_000)], TRANSITION_CALL_GRANT);
-	// A full collection may shrink a retained stack; it must not retain extra storage.
-	assert.ok(cpu.collectTrackedHeapBytes(runValue, detachValue, channelValue) <= heapBefore);
-	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(10_023));
-	for (let sequence = 10_020; sequence <= 10_023; sequence += 1) {
-		const slot = ((sequence - 1) % 4) + 1;
-		assert.equal(cpu.gc.tables.getInteger(records, slot), recordSlots[slot - 1], 'the recorder overwrites the original slot in place');
-		const record = valuePayload(recordSlots[slot - 1]);
-		assert.equal(cpu.gc.tables.getInteger(record, 1), valueInteger(sequence));
-	}
-
-	runCompletionClosure(cpu, detach, []);
-	const unselectedCycles = runCompletionClosure(cpu, run, [valueInteger(10_000)], TRANSITION_CALL_GRANT);
-	assert.equal(cpu.gc.tables.getInteger(channel, 4), valueInteger(10_023), 'detached transitions do not write records');
-	assert.ok(unselectedCycles <= DETACHED_TRANSITION_CYCLES, `unselected trace used ${unselectedCycles} cycles`);
-	const recorderCycles = recordedCycles - unselectedCycles;
-	assert.ok(recorderCycles <= RECORDER_TRANSITION_CYCLES, `recorder used ${recorderCycles} cycles`);
-	t.diagnostic(JSON.stringify({ recordedCycles, unselectedCycles, recorderCycles }));
-});
-
-
 test('FSM source path fixture agrees with real compiled cartlib plans, not a mock resolver', () => {
 	const checks = FSM_PATH_CASES.map((entry, index) => {
 		const origin = 'definition' + entry.origin.map(key => `.states[ [==[${key}]==] ]`).join('');

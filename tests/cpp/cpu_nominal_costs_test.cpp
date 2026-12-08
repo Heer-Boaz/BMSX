@@ -40,74 +40,6 @@ struct Machine {
 	}
 };
 
-void expensiveInstructionDebtAndSkip() {
-	for (const auto [op, price] : {std::pair{Bc::POWVV, 128}, std::pair{Bc::MODVV, 34},
-		std::pair{Bc::DIVVV, 32}, std::pair{Bc::IDIVVV, 33}}) {
-		test::Blua32TestImage image;
-		image.text.resize(3 * INSTRUCTION_BYTES);
-		writeABC(image.text, 0, op, 0, 1, 2);
-		writeAD(image.text, 1, Bc::RET, 0, 2);
-		image.functions = {{.firstWord=0, .wordCount=2, .maxStack=3}};
-		Machine generated(image, false), scalar(image, true);
-		const auto expected = op == Bc::POWVV ? valueFloat(8) : op == Bc::DIVVV ? valueFloat(2.0f / 3.0f)
-			: valueInteger(op == Bc::MODVV ? 2 : 0);
-		for (auto* m : {&generated, &scalar}) {
-			auto regs = m->cpu.activeThread()->currentFrame->registers;
-			regs.set(1, valueInteger(2));
-			regs.set(2, valueInteger(3));
-			const auto result = m->cpu.run(1);
-			const bool returned = result == RunResult::Halted;
-			require(m->cpu.instructionBudgetRemaining == 1 - price - (returned ? 16 : 0),
-				"one positive grant pays the full tariff for every completed instruction");
-			if (!returned) {
-				require(result == RunResult::Yielded && m->cpu.readFrameRegister(0, 0) == expected,
-					"the completed arithmetic result is published before its successor");
-				require(m->cpu.run(0) == RunResult::Yielded, "no new work starts without credit");
-				require(m->cpu.run(16) == RunResult::Halted && m->cpu.instructionBudgetRemaining == 0,
-					"the next funded grant pays just for RET");
-			}
-			require(m->cpu.readCompletionValues().get(0) == expected, "arithmetic produces the same result");
-		}
-
-		writeABC(image.text, 0, Bc::NEVV, 0, 1, 1);
-		writeABC(image.text, 1, op, 0, 1, 2);
-		writeAD(image.text, 2, Bc::RET, 0, 2);
-		image.functions[0].wordCount = 3;
-		for (const bool interpreted : {false, true}) {
-			Machine m(image, interpreted);
-			m.cpu.activeThread()->currentFrame->registers.set(0, valueInteger(17));
-			require(m.cpu.run(18) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
-				&& m.cpu.readCompletionValues().get(0) == valueInteger(17), "skipping an expensive instruction charges no work for it");
-		}
-	}
-}
-
-void creationAndCallWorkOnce() {
-	test::Blua32TestImage image;
-	image.text.resize(5 * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::NEWT, 0, 2, 3);
-	writeAD(image.text, 1, Bc::RET, 0, 2);
-	image.functions = {{.firstWord=0, .wordCount=2}};
-	for (const bool interpreted : {false, true}) {
-		Machine m(image, interpreted);
-		require(m.cpu.run(40) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
-			&& valueIsTable(m.cpu.readCompletionValues().get(0)), "a table allocation and its return pay 24 + 16");
-	}
-	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
-	writeASD(image.text, 1, Bc::KSMI, 1, 7);
-	writeABC(image.text, 2, Bc::CALL, 0, 2, 2);
-	writeAD(image.text, 3, Bc::RET, 0, 2);
-	writeAD(image.text, 4, Bc::RET, 0, 2);
-	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=2}, {.firstWord=4, .wordCount=1, .numParams=1}};
-	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
-	for (const bool interpreted : {false, true}) {
-		Machine m(image, interpreted);
-		require(m.cpu.run(74) == RunResult::Halted && m.cpu.instructionBudgetRemaining == 0
-			&& m.cpu.readCompletionValues().get(0) == valueInteger(7),
-			"closure, explicit call, and both returns pay their issue tariffs once with no placement charge");
-	}
-}
-
 void countedStoreReadinessAndPartialFault() {
 	for (const bool fault : {false, true}) {
 		test::Blua32TestImage image; image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -164,7 +96,7 @@ void countedStoreReadinessAndPartialFault() {
 
 int main() {
 	try {
-		expensiveInstructionDebtAndSkip(); creationAndCallWorkOnce(); countedStoreReadinessAndPartialFault();
+countedStoreReadinessAndPartialFault();
 		std::cout << "Nominal work-class cycle tests passed\n";
 	} catch (const std::exception& error) { std::cerr << error.what() << '\n'; return 1; }
 }

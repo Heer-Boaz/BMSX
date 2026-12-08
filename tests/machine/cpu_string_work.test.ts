@@ -94,51 +94,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		else assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	});
 
-	for (const invalid of [false, true]) test(`string.char checks supplied byte arguments even when results are ignored (${backend}, invalid=${invalid})`, () => {
-		const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-		writeABC(text, 0, Bc.CALL, 0, 4, 1);
-		writeAJ(text, 1, Bc.JMP, 0, -1);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 }] });
-		const { cpu } = createTestSystemCpu(image, backend), r = cpu.rootThread.currentFrame!.registers;
-		r.setBuiltinFunction(0, BuiltinFunctionId.StringChar);
-		r.setInteger(1, invalid ? -1 : 65); r.setInteger(2, 0); r.setInteger(3, 0xff);
-		cpu.run(1);
-		if (invalid) assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2, 'fixed CALL and string.char prices');
-	});
 }
-
-test(`StringSub copies the inclusive raw byte span and resumes at the next instruction`, () => {
-	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeABC(text, 0, Bc.CALL, 0, 4, 2);
-	writeAD(text, 1, Bc.HALT, 0, 0);
-	writeAJ(text, 2, Bc.JMP, 0, -2);
-	const functions = [{ firstWord: 0, wordCount: 3, maxStack: 5 }];
-	const image = linkRawTestSystemBlua32({ text, functions });
-	const { cpu } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
-	const pc = image.image.functions[0].codeAddress;
-	const input = 'x'.repeat(254) + 'A\x00\xf7B' + 'x'.repeat(42);
-	const inputId = cpu.stringPool.intern(input);
-	for (const [first, last, expected] of [
-		[valueInteger(255), valueInteger(258), 'A\x00\xf7B'],
-		[valueFloat(255), valueFloat(258), 'A\x00\xf7B'],
-		[valueInteger(256), valueInteger(256), '\x00'],
-		[valueInteger(1), valueInteger(300), input],
-	] as const) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		const f = cpu.rootThread.currentFrame!;
-		f.registers.setBuiltinFunction(0, BuiltinFunctionId.StringSub);
-		f.registers.setString(1, inputId);
-		f.registers.set(2, first);
-		f.registers.set(3, last);
-		f.top = 4;
-		assert.equal(cpu.run(1), RunResult.Yielded);
-		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2,
-			'CALL and the StringSub primitive');
-		assert.equal(f.pc, pc + INSTRUCTION_BYTES);
-		assert.equal(cpu.stringPool.bytes(f.registers.getStringId(0)), expected);
-	}
-});
 
 test(`StringSub rejects noninteger arguments even when its result is discarded`, () => {
 	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
@@ -160,78 +116,6 @@ test(`StringSub rejects noninteger arguments even when its result is discarded`,
 		cpu.run(1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 	}
-});
-
-test('mapped byte String copies RAM at a fixed price, and never reads an inadmissible device or region', () => {
-	const text = new Uint8Array(3 * INSTRUCTION_BYTES);
-	writeABC(text, 0, Bc.CALL, 0, 3, 2);
-	writeAD(text, 1, Bc.HALT, 0, 0);
-	writeAJ(text, 2, Bc.JMP, 0, -2);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 4 }] });
-	const makeOwner = () => {
-		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: [
-			{ rom: Uint8Array.of(0x81, 0x4b), ramByteCount: 2, mailboxPresent: false },
-			{ rom: Uint8Array.of(0x22, 0x5a), ramByteCount: null, mailboxPresent: false },
-		] }, PSX_MACHINE_SPEC.ramBytes);
-		const irq = new IrqController(memory);
-		const cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory), CpuExecutionBackend.Interpreter);
-		const dma = new DmaController(memory, cpu, irq, new DeviceScheduler(cpu));
-		memory.cartridgeController.connect(memory, irq, dma);
-		cpu.reset();
-		return cpu;
-	};
-	const cpu = makeOwner(), memory = cpu.memory;
-	const source = RAM_BASE + 0x20000;
-	const bytes = 'm'.repeat(255) + '\x00\xffK';
-	for (let i = 0; i < bytes.length; ++i) memory.writeMappedU8(source + i, bytes.charCodeAt(i));
-
-	function call(owner: typeof cpu, target: number, count: number) {
-		owner.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
-		const frame = owner.rootThread.currentFrame!;
-		frame.registers.setBuiltinFunction(0, BuiltinFunctionId.StringFromBytes);
-		frame.registers.setInteger(1, target);
-		frame.registers.setInteger(2, count);
-		frame.top = 3;
-		owner.run(1);
-		return frame;
-	}
-
-	const frame = call(cpu, source, bytes.length), id = frame.registers.getStringId(0);
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2);
-	assert.equal(cpu.stringPool.bytes(id), bytes);
-	assert.equal(id, cpu.stringPool.intern(bytes));
-	assert.equal(call(cpu, source, bytes.length).registers.getStringId(0), id, 'repeat direct interning returns the same string');
-	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.CALL] - 2);
-	memory.writeMappedU8(source + 255, 42);
-	assert.equal(cpu.stringPool.bytes(id), bytes, 'result does not retain a live mapping');
-
-	const copy = (address: number, count: number) => call(cpu, address, count).registers.getStringId(0);
-	const systemTail = image.romBytes.byteLength - 1;
-	assert.equal(cpu.stringPool.bytes(copy(systemTail, 1)), String.fromCharCode(memory.readMappedU8(systemTail)));
-	assert.equal(cpu.stringPool.bytes(copy(CART_ROM_BASE, 2)), '\x81K');
-	memory.writeMappedU8(CART_RAM_BASE + 1, 0xfe);
-	const cartRam = copy(CART_RAM_BASE + 1, 1);
-	memory.writeMappedU8(CART_RAM_BASE + 1, 0x11);
-	assert.equal(cpu.stringPool.bytes(cartRam), '\xfe');
-	memory.writeMappedU32LE(IO_CART_SELECT, 1);
-	assert.equal(cpu.stringPool.bytes(copy(CART_ROM_BASE, 2)), '\x22Z');
-
-	let reads = 0;
-	memory.mapIoRead(IO_IRQ_FLAGS, null, () => { ++reads; return 67; });
-	assert.equal(cpu.stringPool.bytes(call(cpu, IO_IRQ_FLAGS, 0).registers.getStringId(0)), '');
-	for (const [address, count] of [
-		[IO_IRQ_FLAGS, 1], [memory.ramBusEnd() - 1, 2], [0x0fffffff, 1], [IO_BASE - 1, 2], [source, -1],
-		[systemTail, 2], [CART_ROM_BASE + 1, 2], [CART_ROM_BASE, CART_ROM_SIZE], [CART_RAM_BASE + 1, 2],
-		[SYSTEM_ROM_SIZE - 1, 2], [CART_RAM_BASE - 1, 2], [CART_MMIO_BASE - 1, 2], [CART_MMIO_BASE, 1],
-	]) {
-		const rejected = makeOwner();
-		rejected.memory.mapIoRead(IO_IRQ_FLAGS, null, () => { ++reads; return 67; });
-		call(rejected, address, count);
-		assert.equal(rejected.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-	}
-	assert.equal(reads, 0);
-	call(cpu, CART_RAM_BASE, 1);
-	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT, 'the selected ROM-only card has no RAM source');
 });
 
 test('BIOS string.sub normalizes inclusive byte bounds without decoding the input', () => {

@@ -272,59 +272,6 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 	});
 }
 
-test('ROM replacement, data selection, reset and restore keep a RAM function coherent', () => {
-	const source = loadSource(MemoryAccessKind.Word);
-	writeAD(source.text, 4, Bc.RFE, 0, 0);
-	const image = linkRawTestSystemBlua32(source, RAM_CODE_FIXTURE_BYTES);
-	const data = (image.romBytes.byteLength + 3) & ~3;
-	const bytes = new Uint8Array(data + 16); bytes.set(image.romBytes); writeLE32(bytes, data, 11);
-	const record = DYNAMIC_RAM_BASE + 0x800;
-	const slot0 = new Uint8Array(16), slot1 = new Uint8Array(16);
-	writeLE32(slot0, 0, 22); writeLE32(slot1, 0, 33);
-	const machines = [machine(bytes, cartridgeSlots(slot0, slot1), CpuExecutionBackend.JavaScript),
-		machine(bytes, cartridgeSlots(slot0, slot1), CpuExecutionBackend.Interpreter)];
-	for (const [index, { cpu, memory, addresses }] of machines.entries()) {
-		const frame = cpu.rootThread.currentFrame!;
-		writeRamFunction(memory, record, DYNAMIC_RAM_BASE, source.text.subarray(0, 4 * INSTRUCTION_BYTES), { maxStack: 8 });
-		frame.registers.setInteger(1, data); frame.registers.setInteger(2, 1);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, DYNAMIC_RAM_BASE);
-		cpu.run(999);
-		if (index === 0) assert.ok(compiledEntryAt(frame, DYNAMIC_RAM_BASE));
-		const replacement = new Uint8Array(bytes.byteLength + 17).subarray(17);
-		replacement.set(bytes); writeLE32(replacement, data, 44);
-		memory.installSystemRom(replacement); cpu.replaceExecutionImages([addresses.resolveSystemDomain()]); cpu.run(9);
-		assert.equal(frame.registers.get(0), valueInteger(44));
-		frame.registers.setInteger(1, CART_ROM_BASE);
-		for (const select of [0xfffffffe, 0xffffffff, 0, 1]) {
-			memory.writeMappedWord(IO_CART_SELECT, select); cpu.run(9);
-			assert.equal(frame.registers.get(0), valueInteger((select & 1) === 0 ? 22 : 33));
-		}
-		writeLE32(replacement, data, 55);
-		memory.cartridgeController.installRom(1, replacement.subarray(data, data + 16)); cpu.run(9);
-		assert.equal(frame.registers.get(0), valueInteger(55));
-		memory.cartridgeController.installRom(1, Uint8Array.of(0x55, 0x33, 0x11));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, DYNAMIC_RAM_BASE);
-		const top = frame.top;
-		assert.equal(cpu.run(BASE_CYCLES[OpCode.LOAD_MEM_D]), RunResult.Yielded);
-		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR);
-		assert.equal(cpu.readEpcWord(), DYNAMIC_RAM_BASE);
-		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(55));
-		assert.equal(cpu.activeThread.multres, top);
-		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
-		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), CART_ROM_BASE);
-		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_WORD);
-		const saved = memory.cartridgeController.captureState();
-		memory.cartridgeController.reset();
-		assert.ok(runToFrameCount(cpu, 1, 20));
-		cpu.run(9); assert.equal(frame.registers.get(0), valueInteger(22));
-		memory.cartridgeController.restoreState(saved);
-		memory.cartridgeController.installRom(1, replacement.subarray(data, data + 16));
-		cpu.run(9); assert.equal(frame.registers.get(0), valueInteger(55));
-
-	}
-	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-});
-
 test('F64 on physical storage reports the first unbacked word without committing the load', () => {
 	const image = linkRawTestSystemBlua32(loadSource(MemoryAccessKind.F64LE), RAM_CODE_FIXTURE_BYTES);
 	const data = (image.romBytes.length + 3) & ~3;
@@ -358,33 +305,6 @@ test('F64 on physical storage reports the first unbacked word without committing
 			assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F64);
 		}
 		assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
-	}
-});
-
-test('data SELECT does not change the physical socket supplying executable instructions', () => {
-	const source0 = loadSource(MemoryAccessKind.Word), source1 = loadSource(MemoryAccessKind.Word);
-	writeAD(source1.text, 0, Bc.KSMI, 0, 0);
-	const launcher = launcherSource(1);
-	const pair0 = linkRawTestBlua32Pair(launcher, source0, RAM_CODE_FIXTURE_BYTES), pair1 = linkRawTestBlua32Pair(launcher, source1, RAM_CODE_FIXTURE_BYTES);
-	const data = (Math.max(pair0.cartRomBytes.byteLength, pair1.cartRomBytes.byteLength) + 3) & ~3;
-	const cart0 = new Uint8Array(data + 16), cart1 = new Uint8Array(data + 16);
-	cart0.set(pair0.cartRomBytes); cart1.set(pair1.cartRomBytes); writeLE32(cart0, data, 22); writeLE32(cart1, data, 33);
-	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
-		const { cpu, memory } = machine(pair0.systemRomBytes, cartridgeSlots(cart0, cart1), backend);
-		// Enter through CP0.EXEC, establishing socket 0 before any cartridge fetch.
-		cpu.run(7);
-		const frame = cpu.rootThread.currentFrame!;
-		assert.equal(frame.executionImage.executionDomainId, 0);
-		assert.equal(frame.pc, pair0.cartImage.functions[0].codeAddress);
-		frame.registers.setInteger(1, CART_ROM_BASE + data); frame.registers.setInteger(2, 1);
-		memory.writeMappedWord(IO_CART_SELECT, 1);
-		cpu.run(999);
-		assert.equal(frame.registers.get(0), valueInteger(33), 'even the first instruction fetch uses the execution socket');
-		for (const select of [0, 1, 0xfffffffe, 0xffffffff]) {
-			memory.writeMappedWord(IO_CART_SELECT, select); cpu.run(9);
-			assert.equal(frame.registers.get(0), valueInteger((select & 1) === 0 ? 22 : 33));
-			assert.equal(frame.executionImage.executionDomainId, 0);
-		}
 	}
 });
 

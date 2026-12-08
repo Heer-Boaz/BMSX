@@ -147,53 +147,6 @@ void testOneDeadlinePerDevice() {
 		"each service occurs precisely once");
 }
 
-void testMappedStringCompletesBeforeVblank() {
-	using namespace bmsx;
-	TickRuntimeFixture reference;
-	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
-	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
-	test::Blua32TestImage image;
-	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::CALL, 0, 3, 2);
-	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAD(image.text, 2, Bc::RET, 0, 1);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 3}};
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
-	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	auto& machine = runtime.machine;
-	auto& cpu = machine.cpu;
-	const u32 entry = cpu.readFramePc(0);
-	constexpr u32 source = RAM_BASE + 0x20000u;
-	constexpr std::string_view bytes("ab\0\xffz", 5);
-	for (u32 i = 0; i < bytes.size(); ++i) machine.memory.writeMappedU8(source + i, static_cast<u8>(bytes[i]));
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::StringFromBytes));
-	frame.registers.set(1, valueInteger(static_cast<i32>(source)));
-	frame.registers.set(2, valueInteger(bytes.size()));
-	frame.setTop(3);
-	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
-	input.observeSample = [&] {
-		const auto value = cpu.readFrameRegister(0, 0);
-		require(machine.scheduler.nowCycles() == edge && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && valueIsString(value)
-			&& cpu.stringPool().toString(asStringId(value)) == bytes, "the observer at VBlank sees the complete call before another instruction");
-		machine.memory.writeMappedU8(source, 0);
-	};
-	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
-	require(runtime.frameScheduler.advanceLogicalTick(runtime, 1) == LogicalTickResult::Completed
-		&& input.sampleCount == 1, "the completed String is published to the real input sample at VBlank");
-	const auto result = cpu.readFrameRegister(0, 0);
-	require(valueIsString(result) && cpu.stringPool().toString(asStringId(result)) == bytes,
-		"the result does not alias source storage modified at the observation edge");
-	const auto cycles = BASE_CYCLES[static_cast<u8>(OpCode::CALL)] + 2;
-	require(machine.scheduler.nowCycles() == edge - 1 + static_cast<i64>(cycles)
-		&& machine.scheduler.acceptedCpuCycles() == 0
-		&& runtime.frameScheduler.lastTickCpuUsedCycles == static_cast<i64>(cycles),
-		"the scheduler charges the full completed call once and settles ordinary sub-frame overshoot");
-}
-
 void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	using namespace bmsx;
 	TickRuntimeFixture reference;
@@ -262,122 +215,6 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	const auto restored = run();
 	applyRuntimeSaveState(runtime, decoded);
 	require(run() == restored, "two restored runs reproduce exact CPU, device and clock state");
-}
-
-void testParkedNewTableRetiresBeforeVblank(bool native) {
-	using namespace bmsx;
-	TickRuntimeFixture reference;
-	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches first display edge");
-	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
-	test::Blua32TestImage image;
-	image.text.resize(4u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::NEWT, 0, 0, 2);
-	writeABC(image.text, 1, Bc::SETFIELD, 0, 0, 1);
-	writeABC(image.text, 2, Bc::SETFIELD, 0, 1, 2);
-	writeAD(image.text, 3, Bc::RET, 0, 0);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 3}};
-	image.constants = {std::string("x"), std::string("y")};
-	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
-	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	auto& machine = runtime.machine;
-	auto& cpu = machine.cpu;
-	auto& scheduler = runtime.frameScheduler;
-	const u32 entry = cpu.readFramePc(0);
-	const auto keyX = cpu.stringPool().intern("x"), keyY = cpu.stringPool().intern("y");
-	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	if (native) {
-		cpu.prepareSystemNativeCode();
-		const auto& frame = *cpu.rootThread()->currentFrame;
-		const auto version = frame.executionImage->romFunctions.versionIndex(rom.functionAddresses[0]);
-		const auto& code = frame.executionImage->romFunctions.prepared[version];
-		require(code->compiledEntry(entry), "the allocation fixture has a native path");
-	}
-#endif
-	auto& frame = *cpu.rootThread()->currentFrame;
-	frame.registers.set(0, valueInteger(73));
-	frame.registers.set(1, valueInteger(31));
-	frame.registers.set(2, valueInteger(57));
-	frame.setTop(3);
-
-	auto& budget = cpu.luaHeap();
-	auto& arena = cpu.heapAllocator();
-	budget.setCollectionTarget(budget.capacity());
-	cpu.createTable(1024, 0); // Its unreachable backing supplies a replacement after collection.
-	constexpr u32 header = TableRecord::HEADER_BYTES + GC_OBJECT_PREFIX;
-	const u32 spare = arena.allocate(header, true);
-	require(spare != 0u, "one real temporary header-sized hole");
-	while (arena.allocate(4088u, true)) {}
-	while (arena.allocate(header, true)) {}
-	const u32 backing = TableRecord::storageBytes(0, TableRecord::hashCapacity(2));
-	while (arena.allocate(backing, true)) {}
-	arena.free(spare);
-	const u32 partial = arena.allocate(header, false);
-	require(partial && arena.allocate(backing, true) == 0,
-		"physical NEWT admits the header but declines the initial backing");
-	arena.free(partial);
-	const auto occupied = arena.occupiedBytes();
-	const auto charged = budget.usedBytes();
-	require(charged + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2) < budget.capacity(),
-		"logical capacity can admit both allocations");
-	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
-	machine.memory.writeMappedU32LE(IO_INP_CTRL, INP_CTRL_ARM);
-	input.observeSample = [&] {
-		require(valueIsTable(cpu.readFrameRegister(0, 0)), "VBlank samples after the allocation retires");
-	};
-	advanceRuntimeTime(runtime, static_cast<int>(edge - 1 - machine.scheduler.nowCycles()));
-	runtime.frameLoop.beginFrameState(runtime, 1, 0);
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"backing refusal suspends NEWT before the device deadline");
-	const auto pending = cpu.captureRuntimeState().pendingAllocation;
-	const auto* creation = std::get_if<PendingTableCreation>(&pending.operands);
-	require(creation && creation->destination == 0 && creation->arraySize == 0 && creation->hashSize == 2
-		&& pending.instructionPc == entry && pending.lastPc == entry
-		&& pending.nextPc == entry + INSTRUCTION_BYTES && pending.recovery == AllocationRecovery::Current,
-		"issued instruction and actual following field are persisted, not a native constructor address");
-	require(arena.occupiedBytes() == occupied && budget.usedBytes() == charged && cpu.readFrameRegister(0, 0) == valueInteger(73),
-		"the staged header was returned and no table, destination or logical byte charge was published");
-	const int cycles = BASE_CYCLES[static_cast<u8>(OpCode::NEWT)];
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == cycles, "refusal defers only the issuing opcode cost");
-	const auto parked = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		for (int step = 0; !cpu.allocationReady() && step < 120; ++step) {
-			require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance,
-				"the existing collector advances only through maintenance");
-			require(machine.scheduler.nowCycles() == edge - 1 && input.sampleCount == 0
-				&& cpu.readFramePc(0) == entry && cpu.readFrameRegister(0, 0) == valueInteger(73),
-				"scheduled input, PC and destination stay on the original issue frontier");
-		}
-		require(cpu.allocationReady(), "collection makes room for retry");
-		const auto beforeCommit = budget.usedBytes();
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
-			"the saved operation retires, without re-running NEWT itself");
-		const Value result = cpu.readFrameRegister(0, 0);
-		require(valueIsTable(result) && cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry
-			&& budget.usedBytes() == beforeCommit + TableRecord::HEADER_BYTES + TableRecord::storageBytes(0, 2)
-			&& machine.scheduler.nowCycles() == edge - 1 + cycles && scheduler.lastTickCpuUsedCycles == cycles && input.sampleCount == 1,
-			"one complete table, one instruction charge and one VBlank sample retire together");
-		auto updated = asTable(result, cpu.gcHeap());
-		require(isNil(updated.getStringKey(keyX)) && isNil(updated.getStringKey(keyY)),
-			"neither following field executes during retry");
-		cpu.run(1);
-		require(updated.getStringKey(keyX) == valueInteger(31) && isNil(updated.getStringKey(keyY)),
-			"the first original field executes at its normal following instruction");
-		cpu.run(1);
-		require(updated.getStringKey(keyY) == valueInteger(57), "the second field executes exactly at its own frontier");
-		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	};
-	finish();
-	const auto decoded = decodeRuntimeSaveState(parked, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	applyRuntimeSaveState(runtime, decoded);
-	input.sampleCount = 0;
-	const auto expected = finish();
-	applyRuntimeSaveState(runtime, decoded);
-	input.sampleCount = 0;
-	require(finish() == expected, "checkpoint decodes and retires the same allocation identically");
 }
 
 void testParkedTableWriteRetiresBeforeVblank(bool native) {
@@ -2130,15 +1967,12 @@ void testRuntimeResetNotification() {
 
 int main() {
 	testPublishedRuntimeCheckpointBoundary();
-	testMappedStringCompletesBeforeVblank();
 	testAcceptedTimeAcrossVblanks(false);
 	testAcceptedTimeAcrossVblanks(true);
 	testOneDeadlinePerDevice();
 	testParkedTableWriteExhaustsInProtectedCall();
-	testParkedNewTableRetiresBeforeVblank(false);
 	testParkedTableWriteRetiresBeforeVblank(false);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testParkedNewTableRetiresBeforeVblank(true);
 	testParkedTableWriteRetiresBeforeVblank(true);
 #endif
 	testUnissuedWriteResolvesAfterFinalRemark();

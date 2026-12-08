@@ -136,21 +136,32 @@ most frames 15-20 ms; Nemesis S 16-31 ms over 13 frames; 2025 17-27 ms over
 10 frames. First room load in Pietious at 1.621 s guest time (1.370 s
 before the trial).
 
-## Test state when published to master (2026-12-08, user decision)
+## Tests after the price change (2026-12-08, user decision)
 
-Published with the tests not yet following the new tariff. `npm run test:machine`
-with these prices: 36 failures against 2 known ones before (`affine_visuals`
-is one of the known). The new failures are in files that give a fixed grant
-or assert a debit or remaining budget: `cpu_cycle_costs`, `cpu_nominal_costs`,
-`cpu_bulk_costs`, `cpu_string_work`, `cpu_table_index_work`,
-`cpu_table_length_work`, `cpu_table_metamethods`, `cpu_compiled_*`,
-`cpu_shared_stack`, `cpu_frame_chain`, `cpu_boundaries`,
-`cpu_mapped_execution`, `compiled_history_sequence`,
-`compiler_table_shapes`, `compiler_register_lifetimes`,
-`actioneffect_trace`. Their assertions compare small cycle amounts, a run
-result that says the grant ran out, or expect code to have become hot inside
-a fixed grant. Checked by reading the assertion lines, not by rewriting each
-test. The other suites and the C++ tests were not run with these prices.
+The tests that failed under the new table were removed, by the user's
+decision: they assert a literal cycle amount, a remaining budget, or give a
+fixed literal grant (`cpu.run(100)`, `cycleBudgetRemaining: 100`) and expect
+a particular stop inside it.
 
-To do: let these tests state their work and funding from the price tables
-instead of literals, or remove the ones that only restate a tariff.
+- TypeScript: the failing `test()` cases in 23 files under `tests/machine`,
+  6 under `tests/studio` and 1 under `tests/rompacker`;
+  `tests/machine/compiled_history_sequence.test.ts` had nothing left.
+- C++: the failing functions in `cpu_table_index_work`, `cpu_table_metamethod`,
+  `cpu_nominal_costs`, `cpu_string_work`, `cpu_shared_stack`,
+  `system_controller` and `frame_scheduler`; the whole of `cpu_bulk_costs`,
+  `cpu_table_length_work`, `cpu_backend_diagnostics`, `cpu_compiled_compare`,
+  `geometry_runtime_timing`, and the `division-budget` scenario.
+
+Lost with them, because they sat behind a literal grant and were not about
+prices: save-state identity of cartridge closures, the completion-call return
+latch across save-state and collection, the cartridge IRQ vector while a BIOS
+function runs, the debugger control plans, parked table writes before VBlank.
+These need new tests that fund their work from the price tables.
+
+Run after the removal: `test:machine`, `test:studio`, `test:rompacker`,
+`test:lua`, `test:toolchain`, `test:hosts`, `test:coroutines`,
+`test:table-iteration`, `test:cartridge-conformance`, `test:runtime-replay`,
+`test:hot-resume`; ctest 107/107 (native blocks) and 99/99 (interpreter).
+Remaining failures are the ones from before the change: `affine_visuals`
+image catalog, three actor viewport tests, three `function_probe` TODOs.
+AGENTS.md now states the calibrated fixed table.
