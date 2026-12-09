@@ -41,10 +41,11 @@ effects = { pulse = { active_count = 1, definition = { cooldown_ms = 20 } } } }
 local ordinary<const> = { id = 'ordinary', enabled = true, _owner_component_index = 5, value = 7, [1] = 'numeric', ['1'] = 'string', callback = function() return 1 end }
 local actor<const> = { id = 1, definition_id = 'actor', active = true, health = 0, energy = 0, shield = 0,
 data = { answer = 42, nested = { value = 7 } }, tags = {}, events = {},
-_components = { fsm_component, bt_component, timeline_component, effect_component, ordinary },
-_components_by_class = { [fsm] = { fsm_component }, [bt] = { bt_component }, [timelines] = { timeline_component }, [effects] = { effect_component } } }
+_components = { fsm_component, bt_component, timeline_component, effect_component, ordinary } }
+setmetatable(fsm_component, fsm); setmetatable(bt_component, bt)
+setmetatable(timeline_component, timelines); setmetatable(effect_component, effects)
 local other<const> = { id = 2, definition_id = 'other', active = true, health = 20, energy = 30, shield = 40,
-data = {}, tags = {}, events = {}, _components = {}, _components_by_class = {} }
+data = {}, tags = {}, events = {}, _components = {} }
 local objects<const> = { actor, other }
 local gameplay_time<const> = 0
 local world<const> = {}
@@ -813,7 +814,7 @@ test('Details caption follows shared sibling disambiguation even when the comple
 function add_timeline_component()
  local sibling<const> = { id = 9, enabled = true, _owner_component_index = 6, _entries_by_id = {} }
  actor._components[6] = sibling
- actor._components_by_class[timelines][2] = sibling
+ setmetatable(sibling, timelines)
 end
 return world`);
 	const f = fixture(source); afterTest(t, () => { f.details.dispose(); f.tree.dispose(); });

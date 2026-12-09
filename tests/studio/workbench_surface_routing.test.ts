@@ -688,8 +688,9 @@ function actorFixture(t: TestContext) {
 local state<const> = { definition = { on = {}, state_ids = {} }, states = {}, data = { answer = 42 } }
 local machine<const> = { definition = { on = {}, id = 'flight', state_ids = { 'idle' } }, states = { idle = state }, current_id = 'idle' }
 local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { flight = machine } }
-local actor<const> = { id = 1, active = true, _components = { component }, _components_by_class = { [fsm] = { component } } }
-local other<const> = { id = 2, active = true, _components = {}, _components_by_class = {} }
+local actor<const> = { id = 1, active = true, _components = { component } }
+__bmsx_setmetatable(component, fsm)
+local other<const> = { id = 2, active = true, _components = {} }
 component.owner = actor`, '{ actor, other }'),
 		{ path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 		{ path: 'cartlib/timeline/timeline_component', source: 'return {}' },

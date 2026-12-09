@@ -22,7 +22,8 @@ local idle<const> = { definition = { state_ids = { 'leaf' } }, states = { leaf =
 local parallel<const> = { definition = { is_concurrent = true, state_ids = {} }, states = {} }
 local machine<const> = { definition = { id = 'main', state_ids = { 'idle', 'parallel', 'alias' } }, states = { idle = idle, parallel = parallel, alias = idle }, current_id = 'idle' }
 local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { main = machine } }
-local actor<const> = { id = 1, active = true, _components = { component }, _components_by_class = { [fsm] = { component } } }
+local actor<const> = { id = 1, active = true, _components = { component } }
+__bmsx_setmetatable(component, fsm)
 component.owner = actor
 function remove_machine() component._machines = {} component._machines_by_id.main = nil end
 function remove_state() machine.definition.state_ids = { 'parallel', 'alias' } end
@@ -38,7 +39,7 @@ function fixture(worldSource = WORLD) {
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	cpu.reset(); cpu.run(100_000);
+	cpu.reset(); cpu.installBootPrimitives(); cpu.run(100_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), font = new Font({ variant: 'tiny' });
 	const world = runtimeWorld(sources, guest, -1)!;
 	const actors = runtimeWorldObjects(sources, guest, -1, world)!;

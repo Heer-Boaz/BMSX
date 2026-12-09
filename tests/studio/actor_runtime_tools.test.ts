@@ -66,8 +66,9 @@ local concurrent<const> = { definition = { on = {}, is_concurrent = true, state_
 local machine<const> = { definition = { on = {}, id = 'same', state_ids = { 'idle', 'concurrent' } }, states = { idle = state, concurrent = concurrent }, current_id = 'idle' }
 local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { same = machine } }
 local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_index = 2, _machines_by_id = {} }
-local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor }, _components_by_class = { [fsm] = { component } } }
-local second<const> = { id = '1', definition_id = 'same', active = false, _components = {}, _components_by_class = {} }
+local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor } }
+__bmsx_setmetatable(component, fsm)
+local second<const> = { id = '1', definition_id = 'same', active = false, _components = {} }
 component.owner = actor
 actor.self = actor`, '{ actor, second }')[0].source;
 const ENTRY = `local world<const> = require('cartlib/world/world')
@@ -101,7 +102,7 @@ test.describe('Actor runtime tools', () => {
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 		const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-		runtime.machine.cpu.reset();
+		runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
 		if (run) runtime.machine.cpu.run(100_000);
 		const f = createRuntimeInspectionFixture(runtime, sources);
 		f.inspection.pause();
@@ -375,7 +376,7 @@ test.describe('Actor runtime tools', () => {
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, menuArea), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
 		resources.add({ dispose: () => { quickInput.dispose(); contextMenu.hide(); } });
 		const f = fixture(t, ENTRY.replace('return world', `function remove_subject() objects[1] = objects[2]; objects[2] = nil; world.objects_changed() end
-function replace_subject() objects[2] = { id = 1, definition_id = 'same', active = false, _components = {}, _components_by_class = {} }; world.objects_changed() end
+function replace_subject() objects[2] = { id = 1, definition_id = 'same', active = false, _components = {} }; world.objects_changed() end
 return world`), true, WORLD_SOURCE, []);
 		resources.add(f.stop);
 		const controller = f.controller, input = controller.resolveInput();
@@ -1023,12 +1024,12 @@ local timeline<const> = { id = 1, enabled = true, _owner_component_index = 1, _e
 local first<const> = { id = 2, enabled = true, _owner_component_index = 2, _started = true, _machines = { left, right, alias } }
 local second<const> = { id = 3, enabled = true, _owner_component_index = 3, _started = true, _machines = { right } }
 local actor<const> = { id = 'demo.actor', definition_id = 'demo.actor', active = true,
- _components = { timeline, first, second }, _components_by_class = { [fsm] = { first, second }, [timelines] = { timeline } } }
+ _components = { timeline, first, second } }
+__bmsx_setmetatable(first, fsm); __bmsx_setmetatable(second, fsm); __bmsx_setmetatable(timeline, timelines)
 first.owner = actor; second.owner = actor; timeline.owner = actor`, '{ actor }')[0].source;
 		const f = fixture(t, `local world<const> = require('cartlib/world/world')
-local fsm<const> = require('cartlib/fsm/fsm_component')
 local objects<const> = world.visit_admitted_components()
-function remove_component() objects[1]._components[3] = nil; objects[1]._components_by_class[fsm][2] = nil end
+function remove_component() objects[1]._components[3] = nil end
 return world`, true, source);
 		const choice = readActorChoices(f.sources, f.guest, -1)[0], input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true);
 		input.domain = -1; input.actorHashId = choice.hashId;
@@ -1278,7 +1279,7 @@ local first_fn<const>, second_fn<const> = function() return 1 end, function() re
 local component<const> = { id = 'effects', enabled = true, _owner_component_index = 3,
 	effects = { [first_key] = effect, [second_key] = effect, [first_fn] = effect, [second_fn] = effect } }
 actor._components[3] = component
-actor._components_by_class[effects] = { component }`);
+__bmsx_setmetatable(component, effects)`);
 		const f = fixture(t, ENTRY, true, source); resources.add(f.stop);
 		const tree = new ActorRuntimeTree(); resources.add(tree);
 		tree.update(f.sources, f.guest, -1, f.guest.global('probe'));
@@ -1311,8 +1312,8 @@ local effect<const> = { id = 'effects', enabled = true, _owner_component_index =
 } }
 actor._components[3] = timeline
 actor._components[4] = effect
-actor._components_by_class[timelines] = { timeline }
-actor._components_by_class[effects] = { effect }`);
+__bmsx_setmetatable(timeline, timelines)
+__bmsx_setmetatable(effect, effects)`);
 		const entry = ENTRY.replace('return world', `function activity()
 	probe._components[1]._machines[1].current_id = nil
 	probe._components[3]._entries_by_id.zulu.playing = true

@@ -47,6 +47,7 @@
 local command_list<const> = require('cartlib/gx/command_list')
 local clock<const> = require('cartlib/clock')
 local component_work<const> = require('cartlib/world/component_work')
+local is_instance<const> = require('cartlib/component/component_class').is_instance
 local gx_display<const> = require('cartlib/gx/display')
 local gx_gpu<const> = require('cartlib/gx/gpu')
 local gx_vram<const> = require('cartlib/gx/vram')
@@ -457,13 +458,11 @@ end
 function world.visit_admitted_components(component_class, visit)
 	local matches<const> = {}
 	for object_index = 1, #objects do
-		local bucket<const> = objects[object_index]._components_by_class[component_class]
-		if bucket ~= nil then
-			for component_index = 1, #bucket do
-				local component<const> = bucket[component_index]
-				if registry:get(component.id) == component then
-					matches[#matches + 1] = component
-				end
+		local components<const> = objects[object_index]._components
+		for component_index = 1, #components do
+			local component<const> = components[component_index]
+			if is_instance(component, component_class) and registry:get(component.id) == component then
+				matches[#matches + 1] = component
 			end
 		end
 	end

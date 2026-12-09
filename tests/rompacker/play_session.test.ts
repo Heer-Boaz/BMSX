@@ -105,7 +105,7 @@ for (const optLevel of [3] as const) test(`O${optLevel}: Play inspection uses ad
 });
 
 const ACTOR_WORLD = `local game<const> = require('game')
-local actor<const> = {id='probe',active=true,_components={},_components_by_class={}}
+local actor<const> = {id='probe',active=true,_components={}}
 function actor:change()
  game.marker=33
  return game.marker

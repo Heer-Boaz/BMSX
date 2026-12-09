@@ -2,7 +2,7 @@
 import { isNil, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
-import { runtimeWorldObjects } from '../actor_lab/runtime';
+import { runtimeComponentIsInstance, runtimeWorldObjects } from '../actor_lab/runtime';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 
@@ -20,14 +20,11 @@ export function visitRuntimeComponents(
 	const objects = runtimeWorldObjects(sources, guest, domain, world.value);
 	if (objects === undefined) return false;
 	for (let i = 1, count = tables.length(objects); i <= count; i++) {
-		const object = tables.getInteger(objects, i);
-		const classes = valuePayload(guest.readStringMember(object, '_components_by_class'));
-		const bucket = tables.get(classes, type.value);
-		if (isNil(bucket)) continue;
-		const components = valuePayload(bucket);
+		const components = valuePayload(guest.readStringMember(tables.getInteger(objects, i), '_components'));
 		for (let j = 1, length = tables.length(components); j <= length; j++) {
 			const component = tables.getInteger(components, j);
-			if (tables.get(admitted, guest.readStringMember(component, 'id')) === component) visit(component);
+			if (runtimeComponentIsInstance(guest, component, type.value)
+				&& tables.get(admitted, guest.readStringMember(component, 'id')) === component) visit(component);
 		}
 	}
 	return true;

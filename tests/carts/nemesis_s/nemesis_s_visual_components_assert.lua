@@ -1,3 +1,4 @@
+local is_component_instance<const> = require('cartlib/component/component_class').is_instance
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local test<const> = {}
 local clock<const> = require('cartlib/clock')
@@ -73,8 +74,13 @@ return {
 					x = 240, y = 112,
 				})
 				local rook_animation<const> = rook:get_component(sprite_animation_component)
-				assert(rook.sprite_component == rook_animation
-				and #rook._components_by_class[sprite_component] == 1,
+				local rook_sprites = 0
+				for index = 1, #rook._components do
+					if is_component_instance(rook._components[index], sprite_component) then
+						rook_sprites = rook_sprites + 1
+					end
+				end
+				assert(rook.sprite_component == rook_animation and rook_sprites == 1,
 				'Rook retained a shadow base sprite beside its primary animation')
 				assert(rook_animation.frame_duration_ms
 				== rook_animation_frame_updates * clock.gameplay_delta_milliseconds(),

@@ -26,10 +26,12 @@ import { afterTest } from '../helpers/test_cleanup';
 function fixture(historical = false) {
 	const modules = [
 		{ path: 'cartlib/fsm/fsm_component', source: 'return {}' },
+		{ path: 'test/setmetatable', source: 'return __bmsx_setmetatable' },
 		{ path: 'cartlib/world/world', source: 'local objects<const> = {}\nlocal world<const> = {}\nfunction world.visit_admitted_components() return objects end\nreturn world' },
 		{ path: 'cartlib/registry', source: readFileSync('cartlib/registry.lua', 'utf8') },
 	].map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 	const source = `local objects<const> = require('cartlib/world/world').visit_admitted_components()
+local setmetatable<const> = require('test/setmetatable')
 local registry<const> = require('cartlib/registry')
 local type<const> = require('cartlib/fsm/fsm_component')
 local state<const> = { id = 'root', current_id = 'a', states = {}, data = {
@@ -37,7 +39,8 @@ answer = 42, nested = { value = 7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, [1] = 'numer
 local owner<const> = { id = 2 }
 local component<const> = { id = 1, owner = owner, enabled = true, _started = true,
 _machines = { state }, _machines_by_id = { test = state } }
-owner._components_by_class = { [type] = { component } }
+owner._components = { component }
+setmetatable(component, type)
 objects[1] = owner
 registry:register(component)
 function change() state.current_id = 'b' end
@@ -53,7 +56,7 @@ return component`;
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
-	cpu.reset();
+	cpu.reset(); cpu.installBootPrimitives();
 	const beforeBirth = captureCpuCheckpoint(cpu);
 	cpu.run(100_000);
 	const guest = new SuspendedGuestSession(runtime);

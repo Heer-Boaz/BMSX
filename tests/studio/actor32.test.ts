@@ -38,9 +38,10 @@ local machine<const> = { definition = { id = 'main', state_ids = {1} }, states={
 local states<const> = {id='states',enabled=0,_started=true,_owner_component_index=1,_machines={machine}}
 local entry<const> = {program={duration_ms=16777217},position_ms=0.25,playing=false}
 local timeline<const> = {id='timelines',enabled=true,_owner_component_index=2,_entries_by_id={intro=entry}}
-local parent<const> = {id='parent',active=true,_components={},_components_by_class={},wxx=1.0,wxy=0,wyx=0,wyy=1}
+local parent<const> = {id='parent',active=true,_components={},wxx=1.0,wxy=0,wyx=0,wyy=1}
 local actor<const> = {id=16777217,active=0,parent=parent,ox=16777217,oy=0.25,
- _components={states,timeline},_components_by_class={[fsm]={states},[timelines]={timeline}}}
+ _components={states,timeline}}
+setmetatable(states,fsm); setmetatable(timeline,timelines)
 states.owner=actor; timeline.owner=actor
 function actor:method() return 17 end
 local source<const> = {_texture={source_addr=0x80000000,stream_word_count=4,texture_word_count=8,clut_word_count=0,mode=2,word_width=4,height=6},

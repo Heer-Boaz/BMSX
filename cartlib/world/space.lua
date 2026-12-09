@@ -1,4 +1,5 @@
 local component_class_chain<const> = require('cartlib/component/component_class').chain
+local is_instance<const> = require('cartlib/component/component_class').is_instance
 local dense_set<const> = require('cartlib/util/dense_set')
 
 local space<const> = {}
@@ -90,13 +91,11 @@ function space:visit_active_components(component_class, visit, context)
 	end
 	local objects<const> = self._active_objects
 	for object_index = 1, #objects do
-		local components<const> = objects[object_index]._components_by_class[component_class]
-		if components ~= nil then
-			for component_index = 1, #components do
-				local component<const> = components[component_index]
-				if component._active_space == self then
-					visit(context, component)
-				end
+		local components<const> = objects[object_index]._components
+		for component_index = 1, #components do
+			local component<const> = components[component_index]
+			if component._active_space == self and is_instance(component, component_class) then
+				visit(context, component)
 			end
 		end
 	end

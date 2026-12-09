@@ -28,7 +28,7 @@ import { createHostFrameFixture } from '../helpers/host_frame';
 import { afterTest } from '../helpers/test_cleanup';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const WORLD_MODULES = fakeWorldModules(`local actor<const> = { id = 'actor', definition_id = 'fixture', active = true, _components = {}, _components_by_class = {} }
+const WORLD_MODULES = fakeWorldModules(`local actor<const> = { id = 'actor', definition_id = 'fixture', active = true, _components = {} }
 function actor:mark_for_disposal() self.active = false end
 function actor:rename(name) self.id = name end
 actor.data = actor.rename`, '{ actor }', 'request_mutation_boundary = function() return { reached = true } end');

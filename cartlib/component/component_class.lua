@@ -19,4 +19,16 @@ function component_class.chain(component_class)
 	return created
 end
 
+-- Class membership follows the component's own metatable chain; owners keep
+-- one component list instead of a per-class index.
+function component_class.is_instance(component, ancestor)
+	local chain<const> = component_class.chain(getmetatable(component))
+	for index = 1, #chain do
+		if chain[index] == ancestor then
+			return true
+		end
+	end
+	return false
+end
+
 return component_class

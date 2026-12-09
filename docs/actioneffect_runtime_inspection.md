@@ -62,8 +62,9 @@ nieuwe dispatchbranch. De bestaande C++-veldnaam wordt niet naar TS gekopieerd.
 - `readRuntimeLuaModuleExport` consumeert de compiler-owned exportslotnaam en
   de geïnstalleerde global-registerfilemetadata. Een slot dat nog nil bevat
   bewijst niet dat de moduleinitialisatie is uitgevoerd.
-- De contribution leest de concrete `_components_by_class[component_class]`-lijsten van de toegelaten World-objecten en
-  per component de werkelijk opgeslagen `effects`-entries. Geen heap-/worldscan.
+- De contribution leest de `_components`-lijst van elk toegelaten World-object, selecteert componenten waarvan de
+  metatable-keten de componentklasse bevat (zoals `component_class.is_instance`), en leest per component de
+  werkelijk opgeslagen `effects`-entries. Geen heap-/worldscan.
   De ordinary global-registerfile is gedeeld; een source-domain maakt geen
   tweede heap of slotgebonden componentidentiteit.
 - Alleen de kiezer leent echte component-/effecttabellen. De inspector bewaart

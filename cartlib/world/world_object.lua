@@ -1,6 +1,6 @@
--- Studio reads id, active, parent, _components, _components_by_class and each
--- component's _owner_component_index in place (ide/workbench/contrib/actor_lab/
--- runtime.ts, behavior_lens/runtime_components.ts).
+-- Studio reads id, active, parent and _components in place and classifies each
+-- component by its metatable chain (ide/workbench/contrib/actor_lab/runtime.ts,
+-- behavior_lens/runtime_components.ts).
 -- world_object.lua
 -- base class for all world objects (game entities)
 --
@@ -64,6 +64,7 @@
 --    space's retained system views without destroying it. Components and
 --    subscriptions persist until the object's space is selected again.
 local component_class_chain<const> = require('cartlib/component/component_class').chain
+local is_instance<const> = require('cartlib/component/component_class').is_instance
 local event_emitter<const> = require('cartlib/event_emitter')
 local shallow_copy<const> = table.copy
 local world<const> = require('cartlib/world/world')
@@ -78,7 +79,6 @@ function world_object._initialize(self)
 	self._explicit_tags = nil
 	self._retained_tag_counts = nil
 	self._components = {}
-	self._components_by_class = {}
 	self._bound = false
 	self._constructed = false
 	self.events = event_emitter.events_of(self)
@@ -108,15 +108,14 @@ function world_object:add_component(comp)
 end
 
 function world_object:_attach_component(comp)
-	local component_class<const> = getmetatable(comp)
-	local classes<const> = component_class_chain(component_class)
-	local components_by_class<const> = self._components_by_class
+	local classes<const> = component_class_chain(getmetatable(comp))
+	local components<const> = self._components
 	for class_index = 1, #classes do
 		local class<const> = classes[class_index]
-		local bucket<const> = components_by_class[class]
-		if rawget(class, 'unique') and bucket ~= nil then
-			for component_index = 1, #bucket do
-				if bucket[component_index]._attached then
+		if rawget(class, 'unique') then
+			for component_index = 1, #components do
+				local attached<const> = components[component_index]
+				if attached._attached and is_instance(attached, class) then
 					error('unique component already attached to "' .. self.id .. '"')
 				end
 			end
@@ -124,40 +123,20 @@ function world_object:_attach_component(comp)
 	end
 	comp._attached = true
 	comp._attach_notified = false
-	local components<const> = self._components
 	local component_index<const> = #components + 1
 	components[component_index] = comp
 	comp._owner_component_index = component_index
-	for class_index = 1, #classes do
-		local class<const> = classes[class_index]
-		local bucket = components_by_class[class]
-		if bucket == nil then
-			bucket = {}
-			components_by_class[class] = bucket
-		end
-		local bucket_index<const> = #bucket + 1
-		bucket[bucket_index] = comp
-		if class_index == 1 then
-			comp._owner_class_index = bucket_index
-		end
-	end
 	if not self.marked_for_disposal then
 		comp._attach_notified = true
 		comp:on_attach()
 	end
 end
 
-function world_object:get_component(component_class, id_local)
-	local list<const> = self._components_by_class[component_class]
-	if list == nil then
-		return
-	end
-	if id_local == nil then
-		return list[1]
-	end
-	for index = 1, #list do
-		local component<const> = list[index]
-		if component.id_local == id_local then
+function world_object:get_component(class, id_local)
+	local components<const> = self._components
+	for index = 1, #components do
+		local component<const> = components[index]
+		if (id_local == nil or component.id_local == id_local) and is_instance(component, class) then
 			return component
 		end
 	end
@@ -173,38 +152,6 @@ function world_object:remove_component(comp)
 end
 
 function world_object:_detach_component(comp)
-	local component_class<const> = getmetatable(comp)
-	local classes<const> = component_class_chain(component_class)
-	local components_by_class<const> = self._components_by_class
-	for chain_index = 1, #classes do
-		local class<const> = classes[chain_index]
-		local list<const> = components_by_class[class]
-		local class_index
-		if chain_index == 1 then
-			class_index = comp._owner_class_index
-		else
-			for index = 1, #list do
-				if list[index] == comp then
-					class_index = index
-					break
-				end
-			end
-		end
-		local last_class_index<const> = #list
-		if class_index < last_class_index then
-			local moved<const> = list[last_class_index]
-			list[class_index] = moved
-			if getmetatable(moved) == class then
-				moved._owner_class_index = class_index
-			end
-		end
-		list[last_class_index] = nil
-		if last_class_index == 1 then
-			components_by_class[class] = nil
-		end
-	end
-	comp._owner_class_index = nil
-
 	local components<const> = self._components
 	local component_index<const> = comp._owner_component_index
 	local last_component_index<const> = #components

@@ -1,5 +1,6 @@
 // Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
-import { isNil, numberToHost, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost, valueIsTable, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/table';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
@@ -61,6 +62,20 @@ export function findWorldActor(sources: RuntimeInstalledSourceState, guest: Susp
 	}
 }
 
+/** cartlib component_class.is_instance: the component's class, then each metatable __index parent. */
+export function runtimeComponentIsInstance(guest: SuspendedGuestSession, component: Value, type: Value): boolean {
+	const tables = guest.cpu.gc.tables;
+	const target = valuePayload(type);
+	let address = tables.metatableAddress(valuePayload(component));
+	for (let depth = 0; address !== 0 && depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
+		if (address === target) return true;
+		const parent = tables.metafield(address, guest.cpu.gc.indexKey);
+		if (!valueIsTable(parent)) return false;
+		address = valuePayload(parent);
+	}
+	return false;
+}
+
 const COMPONENT_TYPES = [
 	['cartlib/fsm/fsm_component', 'FSM'], ['cartlib/behaviour_tree/bt_component', 'BT'],
 	['cartlib/timeline/timeline_component', 'TIMELINES'], ['cartlib/actioneffects/actioneffect_component', 'ACTIONEFFECTS'],
@@ -100,17 +115,11 @@ export class ActorRuntimeTree {
 			const componentCount = guest.cpu.gc.tables.length(components);
 			this.kinds.length = componentCount + 1;
 			this.kinds.fill(-1);
-			const classes = valuePayload(guest.readStringMember(actor, '_components_by_class'));
 			for (let i = 0; i < COMPONENT_TYPES.length; i += 1) {
 				const type = readRuntimeLuaModuleExport(sources, guest, domain, COMPONENT_TYPES[i][0]);
 				if (type.kind !== 'value' || isNil(type.value)) continue;
-				const bucketValue = guest.cpu.gc.tables.get(classes, type.value);
-				if (!isNil(bucketValue)) {
-					const bucket = valuePayload(bucketValue);
-					for (let j = 1, length = guest.cpu.gc.tables.length(bucket); j <= length; j += 1) {
-						const index = numberToHost(guest.readStringMember(guest.cpu.gc.tables.getInteger(bucket, j), '_owner_component_index'));
-						this.kinds[index] = i;
-					}
+				for (let j = 1; j <= componentCount; j += 1) {
+					if (runtimeComponentIsInstance(guest, guest.cpu.gc.tables.getInteger(components, j), type.value)) this.kinds[j] = i;
 				}
 			}
 			for (let i = 1; i <= componentCount; i += 1) {
