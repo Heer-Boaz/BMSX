@@ -228,6 +228,7 @@ static void RETRO_CALLCONV keyboard_event(bool down, unsigned keycode, uint32_t 
 }
 
 static constexpr const char* kOptionRewindRecording = "bmsx_rewind_recording";
+static constexpr const char* kOptionGlesThreaded = "bmsx_gles2_threaded";
 static constexpr const char* kOptionGamepadHoldAction = "bmsx_gamepad_hold_action";
 static constexpr const char* kGamepadHoldRewind = "rewind";
 static constexpr const char* kGamepadHoldExit = "exit";
@@ -254,6 +255,14 @@ static constexpr bool kDefaultRewindRecording = false;
 static constexpr bool kDefaultRewindRecording = true;
 #endif
 static constexpr const char* kDefaultRewindRecordingName = kDefaultRewindRecording ? kToggleOn : kToggleOff;
+// The SNES Mini has four cores and a rasterizer that is bound by memory traffic:
+// submission on the frontend thread overlaps the guest there by default.
+#if defined(BMSX_PLATFORM_SNESMINI)
+static constexpr bool kDefaultGlesThreaded = true;
+#else
+static constexpr bool kDefaultGlesThreaded = false;
+#endif
+static constexpr const char* kDefaultGlesThreadedName = kDefaultGlesThreaded ? kToggleOn : kToggleOff;
 static constexpr const char* kDitherOff = "off";
 static constexpr const char* kDitherRGB565 = "rgb565";
 static constexpr const char* kDitherMSX10 = "msx10";
@@ -449,6 +458,16 @@ static retro_core_option_v2_definition g_option_defs_us[] = {
 		kDefaultRewindRecordingName
 	},
 	{
+		kOptionGlesThreaded,
+		"Threaded GLES2 Submission",
+		"Threaded GLES2 Submission",
+		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
+		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
+		"video",
+		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
+		kDefaultGlesThreadedName
+	},
+	{
 		kOptionGamepadHoldAction,
 		"Select + Start Hold",
 		"Select + Start Hold",
@@ -597,6 +616,13 @@ static retro_core_option_definition g_option_defs_v1_us[] = {
 		kDefaultRewindRecordingName
 	},
 	{
+		kOptionGlesThreaded,
+		"Threaded GLES2 Submission",
+		"Run the machine on a worker thread while the frontend thread submits GX work. GLES2 only. Requires restart.",
+		{{kToggleOff, "Off"}, {kToggleOn, "On"}, {nullptr, nullptr}},
+		kDefaultGlesThreadedName
+	},
+	{
 		kOptionGamepadHoldAction,
 		"Select + Start Hold",
 		"Choose the action for holding Select and Start on a controller.",
@@ -607,6 +633,7 @@ static retro_core_option_definition g_option_defs_v1_us[] = {
 };
 
 static char g_option_rewind_recording_var[128] = {};
+static char g_option_gles_threaded_var[128] = {};
 static char g_option_render_backend_var[128] = {};
 static char g_option_crt_postprocessing_var[128] = {};
 static char g_option_crt_noise_var[128] = {};
@@ -631,6 +658,7 @@ static retro_variable g_option_vars[] = {
 	{kOptionDither, nullptr},
 	{kOptionHostShowUsageGizmo, nullptr},
 	{kOptionRewindRecording, nullptr},
+	{kOptionGlesThreaded, nullptr},
 	{kOptionGamepadHoldAction, "Select + Start Hold; rewind|exit"},
 	{nullptr, nullptr}
 };
@@ -891,6 +919,10 @@ static void set_core_options(bool default_gles2) {
 		"Rewind Recording; %s|%s", kDefaultRewindRecordingName,
 		kDefaultRewindRecording ? kToggleOff : kToggleOn);
 	g_option_vars[11].value = g_option_rewind_recording_var;
+	std::snprintf(g_option_gles_threaded_var, sizeof(g_option_gles_threaded_var),
+		"Threaded GLES2 Submission; %s|%s", kDefaultGlesThreadedName,
+		kDefaultGlesThreaded ? kToggleOff : kToggleOn);
+	g_option_vars[12].value = g_option_gles_threaded_var;
 
 	unsigned version = 0;
 	if (environ_cb(RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION, &version) && version >= 2) {
@@ -1183,8 +1215,8 @@ static void sync_runtime_timing(bmsx::Runtime& runtime) {
 static void activate_runtime(bmsx::Runtime& runtime) {
 #if BMSX_ENABLE_GLES2
 	g_gles_frame_worker.reset();
-	const char* threaded = std::getenv("BMSX_GLES2_THREADED");
-	if (g_active_backend == bmsx::BackendType::OpenGLES2 && threaded != nullptr && std::strcmp(threaded, "1") == 0) {
+	if (g_active_backend == bmsx::BackendType::OpenGLES2
+		&& read_toggle_option(kOptionGlesThreaded, "Threaded GLES2 submission", kDefaultGlesThreaded)) {
 		g_gles_frame_worker = std::make_unique<bmsx::GlesFrameWorker>(runtime,
 			*g_video_presenter, *g_input, *g_presentation, *g_overlay_menu, g_single_guest_tick);
 		logging.log(RETRO_LOG_INFO, "[BMSX] Threaded GLES submission enabled\n");

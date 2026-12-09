@@ -252,6 +252,8 @@ Options:
 - `--rewind on|off`: sets the `bmsx_rewind_recording` core option. Automatic
   recording defaults to off on SNES Mini and on elsewhere. Disabling it removes
   periodic rewind checkpoints and their history storage, not manual save states.
+- `--core-option bmsx_gles2_threaded on|off`: threaded GLES2 submission, which
+  defaults to on on SNES Mini and off elsewhere.
 - `--crt-postprocessing on|off`: sets the `bmsx_crt_postprocessing` core option
 - `--crt-noise on|off`: sets the `bmsx_crt_noise` core option
 - `--dither off|rgb565|msx10`: sets the `bmsx_dither` core option

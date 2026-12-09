@@ -174,9 +174,11 @@ screenshots synchronize GPU readback and distort frame times. These integrated
 modes remain available independently of the synthetic experiment below; an
 unfavorable result on one workload does not remove another representation.
 
-## Experimental threaded GLES2 submission
+## Threaded GLES2 submission
 
-`BMSX_GLES2_THREADED=1` enables the C++ libretro emulation worker. The frontend
+The `bmsx_gles2_threaded` core option (the custom host's
+`--core-option bmsx_gles2_threaded on|off`) enables the C++ libretro emulation
+worker. It defaults to on on SNES Mini and off elsewhere. The frontend
 thread keeps its GL context, input polling, audio/video callbacks, menu and rewind.
 The worker publishes completed GX command prefixes into two bounded, owned raw-word
 buffers while the frontend submits earlier work. An ordered Present packet owns
@@ -192,8 +194,7 @@ restore or context teardown. The TypeScript execution route is unchanged.
 For the 2 MiB VRAM model, the command buffers plus snapshot/readback transport
 scratch use approximately 7.28 MiB of additional host RAM, excluding the worker
 stack and renderer resources. Guest VRAM capacity and device timing do not change.
-The route is opt-in for controlled comparisons; local correctness coverage is not
-a claim of faster SNES Mini frame times.
+SNES Mini measurements are in `plans/mini-host-budget-20261209.md`.
 
 ## Independent GLES2 VRAM experiment
 

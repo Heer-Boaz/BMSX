@@ -505,7 +505,7 @@ retro_game_geometry frontendGeometry{};
 GLuint frontendFramebuffer = 0u, frontendTexture = 0u;
 unsigned frontendTargetWidth = 0u, frontendTargetHeight = 0u;
 unsigned frontendSequence = 0u, frontendGeometrySequence = 0u, frontendFramebufferSequence = 0u;
-bool frontendInsideRun = false, frontendCapture = false;
+bool frontendInsideRun = false, frontendCapture = false, frontendThreaded = false;
 unsigned frontendVideoWidth = 0u, frontendVideoHeight = 0u;
 std::vector<u8> frontendPixels;
 
@@ -545,6 +545,7 @@ bool frontendEnvironment(unsigned command, void* data) {
 		if (std::strcmp(variable.key, "bmsx_render_backend") == 0) variable.value = "gles2";
 		else if (std::strcmp(variable.key, "bmsx_rewind_recording") == 0) variable.value = "off";
 		else if (std::strcmp(variable.key, "bmsx_crt_postprocessing") == 0) variable.value = "off";
+		else if (std::strcmp(variable.key, "bmsx_gles2_threaded") == 0) variable.value = frontendThreaded ? "on" : "off";
 		else return false;
 		return true;
 	}
@@ -587,7 +588,7 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 		std::ofstream file(cartPath, std::ios::binary);
 		file.write(reinterpret_cast<const char*>(cart.data()), cart.size());
 	}
-	setenv("BMSX_GLES2_THREADED", threaded ? "1" : "0", 1);
+	frontendThreaded = threaded;
 	glGenFramebuffers(1, &frontendFramebuffer);
 	glGenTextures(1, &frontendTexture);
 	retro_set_environment(frontendEnvironment);
@@ -704,7 +705,6 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 	require(sceneBytes != 0u, "the saved raw scanout fits the existing libretro envelope");
 	writeLE32(envelope.data() + 4u, static_cast<u32>(sceneBytes));
 	{
-		setenv("BMSX_GLES2_THREADED", threaded ? "1" : "0", 1);
 		retro_init();
 		retro_get_system_av_info(&av);
 		frontendGeometry = av.geometry;
@@ -742,7 +742,6 @@ void testLibretroEntry(const test::Blua32TestRom& rom, bool threaded) {
 	glBindFramebuffer(GL_FRAMEBUFFER, 0u);
 	glDeleteFramebuffers(1, &frontendFramebuffer);
 	glDeleteTextures(1, &frontendTexture);
-	unsetenv("BMSX_GLES2_THREADED");
 	std::filesystem::remove_all(directory);
 	std::cout << "GX-WORKER:PASS libretro-entry lifecycle\n";
 }
