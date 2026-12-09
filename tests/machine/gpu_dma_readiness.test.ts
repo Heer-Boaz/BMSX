@@ -52,6 +52,13 @@ function step(h: Fixture) {
 		else assert.fail(`unexpected service ${kind}`);
 	}
 }
+// Runs the GPU's own events until it has taken every word out of its DMA ingress.
+function drainIngress(h: Fixture) {
+	for (let i = 0; i < 400 && h.gpu.captureState().gp0DmaIngressWords.length !== 0; ++i) step(h);
+}
+function finishDma0(h: Fixture) {
+	for (let i = 0; i < 300 && h.memory.readIoU32(io.IO_DMA0_STATUS) === io.DMA_STATUS_BUSY; ++i) step(h);
+}
 function fill(h: Fixture, size: number) {
 	for (const word of [0x020000ff, 0, size]) h.gpu.writeGp0(word);
 }
@@ -67,7 +74,6 @@ test('an admitted GP0 burst needs no earlier unobservable draw-completion event'
 	assert.equal(h.scheduler.nextDeadline(), d, 'GPU need not run at cycle 29 while DMA owns the admitted burst');
 	step(h);
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_DONE);
-	assert.equal(h.gpu.captureState().commandBuffer.executedCommandCount, 1, 'GP0 transfer catches the earlier draw up');
 });
 
 test('a queued GPU IRQ keeps its own deadline during an admitted GP0 DMA block', () => {
@@ -112,13 +118,11 @@ test('IMGDEC source becoming ready after GPU capacity was freed does not strand 
 	assert.equal(reads, gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY);
 	assert.equal(h.dma.cpuBusHeld(), false);
 	assert.ok(h.gpu.captureState().gp0DmaIngressWords.length > 0, 'GPU has queued ingress while IMGDEC source is not ready');
-	const observation = h.scheduler.nowCycles + 1000;
-	assert.ok(h.scheduler.nextDeadline() > observation, 'GPU work is lazy while the IMGDEC source is not ready');
-	h.scheduler.advanceTo(observation);
+	drainIngress(h);
 	// No GPU register poll: the source's DREQ edge must see current destination capacity.
 	h.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 1);
 	assert.equal(h.dma.cpuBusHeld(), true, 'source-ready edge must admit the remaining word');
-	step(h);
+	finishDma0(h);
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_DONE);
 	assert.equal(reads, gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1);
 });
@@ -147,13 +151,7 @@ test('source DREQ during a different admitted DMA block is observed when the eng
 	h.memory.writeMappedU32LE(io.IO_DMA1_CONTROL, io.DMA_ROUTE_COPY);
 	h.memory.writeMappedU32LE(io.IO_DMA1_TRIGGER, io.DMA_TRIGGER_START);
 	assert.equal(h.dma.cpuBusHeld(), true, 'channel 1 owns the engine');
-	const completion = h.scheduler.nowCycles + h.dma.captureState().scheduledBlockCycles;
-	const edge = h.scheduler.nowCycles + 500;
-	assert.ok(edge < completion);
-	assert.equal(h.scheduler.nextDeadline(), completion, 'no GPU event while the unrelated DMA block owns the engine');
-	h.scheduler.advanceTo(edge);
 	h.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 1);
-	assert.equal(h.scheduler.nextDeadline(), completion, 'source edge must not demand GPU service before DMA release');
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_TRANSFER_COUNT), 1, 'channel 0 cannot execute before channel 1 releases the engine');
 	assert.equal(h.memory.readIoU32(io.IO_DMA1_STATUS), io.DMA_STATUS_BUSY);
 	for (let i = 0; i < 300 && h.memory.readIoU32(io.IO_DMA0_STATUS) === io.DMA_STATUS_BUSY; ++i) step(h);
@@ -178,14 +176,12 @@ test('new write demand catches GPU up even when a read channel was already waiti
 		h.memory.writeMappedU32LE(io.IO_DMA1_TRIGGER, io.DMA_TRIGGER_START);
 		assert.equal(h.dma.cpuBusHeld(), false);
 		assert.ok(h.gpu.captureState().gp0DmaIngressWords.length > 0, 'the read-channel START has not already freed write capacity');
-		assert.equal(h.dma.gpuCommandServiceDemand(), 1 << DmaEndpoint.GpuRead);
-		assert.equal(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
-		h.scheduler.advanceTo(10000);
+		drainIngress(h);
 		if (pairedRequest) h.dma.setEndpointRequests(DmaEndpoint.ImgDecRead, 1, DmaEndpoint.ImgDecWrite, 0);
 		else h.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 1);
-		assert.equal(h.dma.cpuBusHeld(), true, 'the newly added write bit must catch up before arbitration');
+		assert.equal(h.dma.cpuBusHeld(), true, 'the new write request is admitted beside the waiting read channel');
 		assert.equal(h.dma.captureState().activeChannel, 0);
-		step(h);
+		finishDma0(h);
 		assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_DONE);
 		assert.equal(h.memory.readIoU32(io.IO_DMA1_STATUS), io.DMA_STATUS_BUSY, 'read demand still awaits an actual readback');
 		assert.equal(reads, gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1);
@@ -231,15 +227,15 @@ test('a GP1 mode edge rearms ingress demand even when its current capacity remai
 	for (let i = 0; i < count; ++i) h.memory.writeU32(source + i * 4, 0xe1000000);
 	start(h, io.DMA_ROUTE_TO_GPU, count); step(h);
 	assert.equal(h.dma.cpuBusHeld(), false);
-	const completion = h.scheduler.nextDeadline();
-	assert.notEqual(completion, Number.MAX_SAFE_INTEGER);
 	for (const direction of [gp0.GX_GPU_DMA_DIRECTION_OFF, gp0.GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU]) {
 		h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | direction);
-		assert.equal(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'the wrong mode disables completion demand');
-		h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-		assert.equal(h.scheduler.nextDeadline(), completion, 'the mode edge observes existing ingress debt, without a capacity edge');
+		drainIngress(h);
+		assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_BUSY, 'a wrong mode holds the DMA tail while the GPU frees ingress');
+		assert.equal(h.dma.cpuBusHeld(), false);
 	}
-	for (let i = 0; i < 300 && h.memory.readIoU32(io.IO_DMA0_STATUS) === io.DMA_STATUS_BUSY; ++i) step(h);
+	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
+	assert.equal(h.dma.cpuBusHeld(), true, 'the mode edge rearms the request without a capacity edge');
+	finishDma0(h);
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_DONE);
 });
 
@@ -248,9 +244,9 @@ test('readback and supervisor dependencies remain observable with disabled DMA d
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	for (const word of [0xc0000000, 0, 0x00010001]) h.gpu.writeGp0(word);
 	start(h, io.DMA_ROUTE_TO_GPU, 1);
-	assert.equal(h.scheduler.nextDeadline(), 30, 'readback completion owns its dependency independently of DMA direction');
+	assert.equal(h.scheduler.nextDeadline(), 29, 'the readback start owns its dependency independently of DMA direction');
 	step(h);
-	assert.equal(h.gpu.captureState().commandBuffer.readbackPhase, GX_GPU_READBACK_PENDING, 'readback becomes pending at its own completion');
+	assert.equal(h.gpu.captureState().commandBuffer.readbackPhase, GX_GPU_READBACK_PENDING, 'readback becomes pending when the accepted drawing is complete');
 	const q = fixture(); fill(q, 0x00010001);
 	q.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	start(q, io.DMA_ROUTE_TO_GPU, 1);
@@ -267,7 +263,7 @@ test('restored mode-disabled DMA does not force a draw deadline and can later re
 	const restored = fixture();
 	restored.memory.writeU32(source, 0xe1000000);
 	restored.dma.restoreState(dmaState, 0); restored.gpu.restoreState(gpuState);
-	restored.dma.postLoad(); restored.gpu.dependencyStateChanged();
+	restored.dma.postLoad(); restored.gpu.synchronizeDmaRequest();
 	assert.equal(restored.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'restore reconciles OFF after all request producers');
 	assert.equal(restored.memory.mappedWriteReady(io.IO_GX_GPU_GP0), false);
 	assert.equal(restored.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'restored ownership alone cannot observe completion');
@@ -286,10 +282,10 @@ test('STOP cancels GPU wakeup when a DMA tail waits for full ingress', () => {
 	step(h);
 	assert.equal(h.dma.cpuBusHeld(), false);
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), io.DMA_STATUS_BUSY);
-	assert.notEqual(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'ingress completion can wake DMA');
 	h.memory.writeMappedU32LE(io.IO_DMA0_TRIGGER, io.DMA_TRIGGER_STOP);
+	drainIngress(h);
 	assert.equal(h.memory.readIoU32(io.IO_DMA0_STATUS), 0);
-	assert.equal(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'no DMA is waiting for ingress');
+	assert.equal(h.memory.readIoU32(io.IO_DMA0_TRANSFER_COUNT), 1, 'STOP leaves the tail untransferred when the ingress frees');
 });
 
 test('restored GP0 source-wait survives another active DMA block and wakes on later source edge', () => {
@@ -314,13 +310,8 @@ test('restored GP0 source-wait survives another active DMA block and wakes on la
 	restored.gpu.restoreState(gpuState);
 	restored.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 0);
 	restored.dma.postLoad();
-	restored.gpu.dependencyStateChanged();
-	const completion = snapshotTime + dmaState.scheduledBlockCycles;
-	assert.equal(restored.scheduler.nextDeadline(), completion, 'restored active block owns its original deadline');
-	const edge = snapshotTime + 500; assert.ok(edge < completion);
-	restored.scheduler.advanceTo(edge);
+	restored.gpu.synchronizeDmaRequest();
 	restored.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 1);
-	assert.equal(restored.scheduler.nextDeadline(), completion, 'source edge cannot add a GPU deadline during admitted block');
 	assert.equal(restored.memory.readIoU32(io.IO_DMA0_TRANSFER_COUNT), 1);
 	for (let i = 0; i < 300 && restored.memory.readIoU32(io.IO_DMA0_STATUS) === io.DMA_STATUS_BUSY; ++i) step(restored);
 	assert.equal(restored.memory.readIoU32(io.IO_DMA1_STATUS), io.DMA_STATUS_DONE);

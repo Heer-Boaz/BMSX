@@ -119,7 +119,7 @@ fault_workspace[0] = 2`,
 			assert.notEqual(cpu.readExceptionReturnFrameDepth(), -1);
 			assert.equal(readSupervisorFaultReport(runtime), undefined);
 			const frameState = runtime.frameLoop.captureState(), pc = cpu.readCurrentInstructionPc();
-			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.executedCommandCount;
+			const gpuCommands = machine.gxGpu.readDeviceOutput().commandBuffer.commandCount;
 			let advanced = 0;
 			for (let grant = 0; execution.active && machine.systemController.cpuHeld() && grant < 1000; grant++) {
 				target.serviceBackend();

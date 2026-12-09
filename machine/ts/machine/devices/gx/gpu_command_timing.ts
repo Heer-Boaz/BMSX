@@ -51,6 +51,10 @@ import {
 } from './gpu_packet';
 
 export const GX_GPU_COMMAND_TICKS_PER_CPU_CYCLE = 2;
+// The device accepts the next command while at most this much accepted work
+// remains. Commands that raise an interrupt or start a readback wait for none.
+export const GX_GPU_COMMAND_RUN_AHEAD_TICKS = 128;
+export const GX_GPU_COMMAND_RUN_AHEAD_CYCLES = GX_GPU_COMMAND_RUN_AHEAD_TICKS / GX_GPU_COMMAND_TICKS_PER_CPU_CYCLE;
 
 function lineTicks(
 	x0: number,

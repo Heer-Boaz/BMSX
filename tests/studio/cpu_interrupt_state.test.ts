@@ -1249,6 +1249,8 @@ test('an atomic CPU instruction completes across the GPUREAD deadline before ser
 	}, RAM_CODE_FIXTURE_BYTES);
 	machine.memory.installSystemRom(image.romBytes);
 	cpu.reset();
+	// A one-cycle state command puts the readback fence inside the first instruction.
+	machine.gxGpu.writeGp0(0xe1000000);
 	machine.gxGpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	machine.gxGpu.writeGp0(0);
 	machine.gxGpu.writeGp0((1 << 16) | 1);

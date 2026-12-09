@@ -42,30 +42,23 @@ inline u32 gp0CommandWordCountForOpcode(u32 opcode) {
 	return 1u;
 }
 
-constexpr u32 GP0_STREAM_IRQ = 1u;
-constexpr u32 GP0_STREAM_READBACK = 2u;
-
 struct Gp0StreamCursor {
 	u32 phase = GX_GPU_GP0_INGRESS_COMMAND;
 	u32 wordsRemaining = 0u;
 	u32 polylineWordsPerVertex = 0u;
 	u32 polylinePayloadPhase = 0u;
 
-	u32 skipPayloadWords(u32 limit) {
-		if (phase != GX_GPU_GP0_INGRESS_FIXED && phase != GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) return 0u;
+	void skipPayloadWords(u32 limit) {
+		if (phase != GX_GPU_GP0_INGRESS_FIXED && phase != GX_GPU_GP0_INGRESS_IMAGE_PAYLOAD) return;
 		const u32 count = std::min(limit, wordsRemaining);
 		wordsRemaining -= count;
 		if (wordsRemaining == 0u) phase = GX_GPU_GP0_INGRESS_COMMAND;
-		return count;
 	}
 
-	u32 advance(u32 word) {
-		u32 boundary = 0u;
+	void advance(u32 word) {
 		switch (phase) {
 		case GX_GPU_GP0_INGRESS_COMMAND: {
 			const u32 opcode = word >> GX_GPU_GP0_OPCODE_SHIFT;
-			if (opcode == GX_GPU_GP0_IRQ_REQUEST) boundary = GP0_STREAM_IRQ;
-			else if (opcode >= GX_GPU_GP0_VRAM_TO_CPU_FIRST && opcode <= GX_GPU_GP0_VRAM_TO_CPU_LAST) boundary = GP0_STREAM_READBACK;
 			if (opcode >= GX_GPU_GP0_CPU_TO_VRAM_FIRST && opcode <= GX_GPU_GP0_CPU_TO_VRAM_LAST) {
 				phase = GX_GPU_GP0_INGRESS_IMAGE_HEADER;
 				wordsRemaining = 2u;
@@ -107,7 +100,6 @@ struct Gp0StreamCursor {
 		default:
 			BMSX_UNREACHABLE();
 		}
-		return boundary;
 	}
 };
 

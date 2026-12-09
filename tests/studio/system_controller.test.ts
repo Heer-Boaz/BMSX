@@ -203,9 +203,11 @@ test('synchronous-fault context entry parks unread GPUREAD and its save-state su
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	gpu.writeGp0(0);
 	gpu.writeGp0((1 << 16) | 1);
-	gpu.onService(Number.MAX_SAFE_INTEGER);
+	const readbackDeadline = machine.scheduler.nowCycles + gpu.captureState().pendingCommandCycles;
+	machine.scheduler.advanceTo(readbackDeadline);
+	gpu.onService(readbackDeadline);
 	const readback = gpu.readDeviceOutput().readbackPort;
-	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
 	readback.pixelBytes[0] = source[0]!;
 	readback.pixelBytes[1] = source[1]!;
 	readback.completeReadback(readback.token);

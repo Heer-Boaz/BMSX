@@ -139,7 +139,7 @@ export class WebGPUBackend implements GPUBackend {
 	getFrameStats() { return { draws: 0, drawIndexed: 0, drawsInstanced: 0, drawIndexedInstanced: 0, bytesUploaded: this._bytesUploaded, vertexBytes: 0, indexBytes: 0, uniformBytes: this._bytesUploaded, textureBytes: 0 }; }
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.executedCommandCount, false);
+		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount, false);
 		gxGpu.retireExecutedCommands();
 	}
 	executeGxGpuReadback(gxGpu: GxGpu): void {

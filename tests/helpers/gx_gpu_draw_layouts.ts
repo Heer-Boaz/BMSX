@@ -67,7 +67,6 @@ export async function renderGxGpuDrawLayouts(fixture: BrowserGxFixture) {
 		const lineStart = buffer.appendWords(line, line.length);
 		buffer.pushCommand(GX_GPU_COMMAND_DRAW_LINE, shaded ? 0x50 : 0x40, lineStart, line.length, 0, 0, 0, 0, 0x0007ffff, 0, 0, GX_GPU_SKIPPED_LINE_NONE);
 		lineExtraWordCounts.push(buffer.drawVertexCount[buffer.commandDrawIndex[1]]);
-		buffer.completeCommandExecution(buffer.commandCount);
 		buffer.sealCommandsForPresentation();
 		const next = { ...machine.gxGpu.readDeviceOutput(), commandBuffer: buffer, readbackPort: buffer.readback };
 		const rendered = await fixture.captureColor(next);

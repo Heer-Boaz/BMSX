@@ -577,7 +577,7 @@ export class HeadlessGPUBackend implements GPUBackend {
 
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuSoftwareVramCommands(this.gxGpuSoftware, output, output.commandBuffer.executedCommandCount);
+		executeGxGpuSoftwareVramCommands(this.gxGpuSoftware, output, output.commandBuffer.commandCount);
 		gxGpu.retireExecutedCommands();
 	}
 

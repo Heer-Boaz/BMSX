@@ -378,7 +378,6 @@ function readGeometryControllerState(reader: BinaryReader): GeometryControllerSt
 
 function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBufferState): void {
 	writer.u64(state.commandCount);
-	writer.u64(state.executedCommandCount);
 	writer.u64(state.presentCommandCount);
 	writer.u64(state.wordCount);
 	writer.u32(state.commandKind.length);
@@ -422,7 +421,6 @@ function writeGxGpuCommandBufferState(writer: BinarySink, state: GxGpuCommandBuf
 function readGxGpuCommandBufferState(reader: BinaryReader): GxGpuCommandBufferState {
 	return {
 		commandCount: reader.u64(),
-		executedCommandCount: reader.u64(),
 		presentCommandCount: reader.u64(),
 		wordCount: reader.u64(),
 		commandKind: reader.u8s(reader.u32()),
@@ -619,7 +617,6 @@ function writeGxGpuState(writer: BinarySink, state: GxGpuState): void {
 	writer.u32(state.gp0IngressPolylineWordsPerVertex);
 	writer.u32(state.gp0IngressPolylinePayloadPhase);
 	writer.i64(state.pendingCommandCycles);
-	writer.u64(state.pendingCommandTargetCount);
 	writer.u32(state.gp0ImageLoadWordsRemaining);
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
@@ -678,7 +675,6 @@ function readGxGpuSaveState(reader: BinaryReader, gxGpuVramByteCount: number): G
 		gp0IngressPolylineWordsPerVertex: reader.u32(),
 		gp0IngressPolylinePayloadPhase: reader.u32(),
 		pendingCommandCycles: reader.i64(),
-		pendingCommandTargetCount: reader.u64(),
 		gp0ImageLoadWordsRemaining: reader.u32(),
 		gp0ImageLoadCommandWordStart: reader.u64(),
 		gp0ImageLoadCommandWordCount: reader.u32(),

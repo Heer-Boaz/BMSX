@@ -232,14 +232,7 @@ test('withdrawing IMGDEC requests leaves an admitted output burst intact', () =>
 	assert.equal(h.machine.imgDecController.captureState().outputWordsRead, 2);
 	const after = h.machine.gxGpu.captureState();
 	assert.equal(after.gp0Word, last);
-	assert.ok(after.pendingCommandCycles > 0);
-	assert.equal(commands.executedCommandCount, 0);
-	assert.equal(h.machine.gxGpu.backendServicePending(), false);
-	assert.equal(h.memory.readIoU32(io.IO_IRQ_FLAGS) & io.IRQ_GPU, 0);
-	const gpuEdge = dmaEdge + after.pendingCommandCycles;
-	while (h.machine.scheduler.nextDeadline() <= gpuEdge) h.pump();
-	assert.equal(h.machine.scheduler.nowCycles, gpuEdge);
-	assert.equal(commands.executedCommandCount, 1);
+	assert.equal(h.memory.readIoU32(io.IO_IRQ_FLAGS) & io.IRQ_GPU, 0, 'the terminal payload completes the upload instead of executing as an IRQ');
 	h.machine.imgDecController.leaveSupervisorContext();
 	const start = commands.commandWordStart[0] + 3;
 	assert.equal(commands.words[start], first);
@@ -274,7 +267,7 @@ test('an admitted IMGDEC upload waits behind an active readback and emits the sa
 			assert.equal(commands.commandCount, 1);
 			assert.deepEqual(queued.gp0FifoWords, [0xa0000000, 0x00200040, 0x00010004, first, last]);
 			const readback = output.readbackPort;
-			assert.equal(readback.claimReadback(commands.executedCommandCount), true);
+			assert.equal(readback.claimReadback(commands.commandCount), true);
 			writeLE32(readback.pixelBytes, 0, 0x34561234);
 			readback.completeReadback(readback.token);
 			assert.equal(gpu.readGp0(), 0x34561234);

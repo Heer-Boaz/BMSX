@@ -51,7 +51,6 @@ export async function renderGxGpuDirtyCells(fixture: BrowserGxFixture) {
 		const buffer = new GxGpuCommandBuffer(machine.dmaController);
 		const draw = Uint32Array.from([0x65808080, (120 << 16) | 120, 16, 0x00010001]);
 		const renderBuffer = async (): Promise<Uint8Array> => {
-			buffer.completeCommandExecution(buffer.commandCount);
 			buffer.sealCommandsForPresentation();
 			const output = { ...machine.gxGpu.readDeviceOutput(), commandBuffer: buffer, readbackPort: buffer.readback };
 			return fixture.captureColor(output);

@@ -817,7 +817,7 @@ export class WebGLBackend implements GPUBackend {
 	}
 	executeGxGpuCommandDrain(gxGpu: GxGpu): void {
 		const output = gxGpu.readDeviceOutput();
-		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.executedCommandCount);
+		executeGxGpuVramCommands(this.gxGpuState, output, output.commandBuffer.commandCount);
 		gxGpu.retireExecutedCommands();
 	}
 	executeGxGpuReadback(gxGpu: GxGpu): void {

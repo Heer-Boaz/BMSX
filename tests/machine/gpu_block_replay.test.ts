@@ -40,7 +40,8 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 	const mode = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SMODE1_LOW);
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
-	for (const word of [0x020000ff, 0, 0x00010001]) gpu.writeGp0(word);
+	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
+	for (const word of [0x020000ff, 0, 0x00100001]) gpu.writeGp0(word);
 	for (let index = 0; index < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000);
 	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false);
 	assert.equal(scheduler.runCpuSlice(20), RunResult.Halted);
@@ -60,20 +61,19 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 		if (iteration !== 0) {
 			applyRuntimeSaveState(runtime, decodeRuntimeSaveState(encoded, memory.ramByteCount(), gpu.readVramSnapshotBytes().byteLength));
 			assert.equal(cpu.isMemoryWriteBlocked(), true, 'CPU wait is restored after the device state');
-			assert.equal(scheduler.nextDeadline(), 29, 'the restored CPU dependency re-arms the GPU completion deadline');
 		}
-		advance(28);
+		advance(46);
 		assert.equal(cpu.isMemoryWriteBlocked(), true);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0);
-		advance(29);
+		advance(47);
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0);
 		for (let attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		assert.equal(cpu.getFrameDepth(), 0);
 		assert.equal(cpu.isMemoryWriteBlocked(), false);
-		advance(44);
+		advance(126);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0);
-		advance(45);
+		advance(127);
 		assert.equal(memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, IRQ_GPU);
 	}
 });

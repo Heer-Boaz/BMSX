@@ -56,7 +56,7 @@ export class OffscreenMachine<TInput extends InputControllerInputSource> {
 			if (gpu.backendCommandDrainPending()) this.backend.executeGxGpuCommandDrain(gpu);
 			else this.backend.executeGxGpuReadback(gpu);
 		} else if (this.runtime.machine.systemController.cpuHeld()
-			&& gpu.readDeviceOutput().commandBuffer.executedCommandCount !== 0) {
+			&& gpu.readDeviceOutput().commandBuffer.commandCount !== 0) {
 			// Supervisor quiescence also retires completed draws when no frame is being presented.
 			this.backend.executeGxGpuCommandDrain(gpu);
 		} else return;

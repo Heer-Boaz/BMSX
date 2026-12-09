@@ -232,7 +232,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					gp0IngressPolylineWordsPerVertex: 2,
 					gp0IngressPolylinePayloadPhase: 1,
 					pendingCommandCycles: 17,
-					pendingCommandTargetCount: 2,
 					gp0ImageLoadWordsRemaining: 3,
 					gp0ImageLoadCommandWordStart: 4,
 					gp0ImageLoadCommandWordCount: 5,
@@ -333,7 +332,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					},
 					commandBuffer: {
 						commandCount: 2,
-						executedCommandCount: 1,
 						presentCommandCount: 1,
 						wordCount: 7,
 						commandKind: [1, 5],

@@ -49,7 +49,7 @@ export function applyRuntimeCheckpointState(runtime: Runtime, state: RuntimeChec
 	applyRuntimeSaveMachineState(runtime, state.machineState);
 	runtime.machine.cpu.restoreRuntimeState(state.cpuState);
 	// The CPU's restored GP0 write wait is observable only after CPU restore.
-	runtime.machine.gxGpu.dependencyStateChanged();
+	runtime.machine.gxGpu.synchronizeDmaRequest();
 	runtime.readCompletionValues();
 	runtime.pendingCall = state.pendingEntryCall ? 'entry' : null;
 	runtime.onStateRestored?.(origin);

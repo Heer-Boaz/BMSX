@@ -9,7 +9,6 @@ import {
 	GX_GPU_COMMAND_DRAW_POLYLINE,
 	GX_GPU_COMMAND_DRAW_RECTANGLE,
 	GX_GPU_COMMAND_DRAW_LINE,
-	GX_GPU_COMMAND_READ_VRAM_TO_CPU,
 	GX_GPU_SKIPPED_LINE_NONE,
 	GxGpuCommandBuffer,
 } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
@@ -53,10 +52,14 @@ test('raw high VRAM extension bits survive draw timing, raster, readback and res
 	gxGpuSoftwareVram.fill(0);
 	executeGxGpuSoftwareCommands(gxGpuSoftware, buffer, 0, 1);
 	assert.equal(gxGpuSoftwareVram[gxGpuSoftwareVramIndex(gxGpuSoftware, 0, 600)], 0x001f);
-	const read = new Uint32Array([0xc0000000, 600 << 16, (1 << 16) | 1]);
-	const readStart = buffer.appendWords(read, read.length);
-	buffer.pushCommand(GX_GPU_COMMAND_READ_VRAM_TO_CPU, 0xc0, readStart, read.length, 0, 0x100, 0, 0, 0, 0, 0, GX_GPU_SKIPPED_LINE_NONE);
-	buffer.completeCommandExecution(2);
+	const read = new GxGpuPacket();
+	read.words.set([0xc0000000, 600 << 16, (1 << 16) | 1]);
+	prepareGpuPacket(read, 3, {
+		drawModeWord: 0, vramYAddressExtensionWord: 0x100, textureWindowWord: 0,
+		drawingAreaTopLeftWord: 0, drawingAreaBottomRightWord: 0,
+		drawingOffsetWord: 0, maskBitModeWord: 0, skippedLineParity: GX_GPU_SKIPPED_LINE_NONE,
+	});
+	buffer.pushPreparedCommand(read, buffer.appendWords(read.words, read.wordCount));
 	assert.equal(buffer.readback.y, 600);
 	const saved = buffer.captureState();
 	buffer.restoreState(saved);
@@ -86,7 +89,6 @@ test('draw operand layouts follow raw commands through restore and prefix retire
 	const saved = buffer.captureState();
 	buffer.restoreState(saved);
 	assert.deepEqual(Array.from(buffer.drawVertexCount.subarray(0, 4)), [4, 3, 1, 2]);
-	buffer.completeCommandExecution(5);
 	buffer.retireCommandsPreservingVram(2);
 	assert.deepEqual(Array.from(buffer.commandDrawIndex.subarray(0, 3)), [0, 1, 2]);
 	assert.deepEqual(Array.from(buffer.drawVertexCount.subarray(0, 3)), [3, 1, 2]);
@@ -146,7 +148,6 @@ function pushFillCommand(commandBuffer: GxGpuCommandBuffer): void {
 		0,
 		GX_GPU_SKIPPED_LINE_NONE,
 	);
-	commandBuffer.completeCommandExecution(commandBuffer.commandCount);
 	commandBuffer.sealCommandsForPresentation();
 }
 

@@ -3009,7 +3009,7 @@ export function registerGxGpuPass(registry: RenderPassLibrary): void {
 }
 
 export async function captureRenderedVramSnapshot(gx: WebGpuGxGpuState, gxGpu: GxGpu, output: GxGpuVramSource): Promise<void> {
-	executeGxGpuVramCommands(gx, output, output.commandBuffer.executedCommandCount, false);
+	executeGxGpuVramCommands(gx, output, output.commandBuffer.commandCount, false);
 	await gx.backend.finishGxGpuReadbacks();
 	const dirty = gx.snapshotDirtyRect;
 	const snapshot = gx.vramSnapshotScratch;

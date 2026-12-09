@@ -232,3 +232,35 @@ Sources read: PCSX-ReARMed 7392607 and DuckStation c8f34ad.
   axis with a running VRAM pointer.
 - Function. BMSX draws nothing the PSX line does not; the difference is price
   and host work per pixel.
+
+## Follow-up: busy-until command timing with a 128-tick run-ahead window
+
+The device used to schedule one completion event per command and keep a
+prepared-command queue with a producer cursor and an executed frontier. It now
+follows the reference emulators: a command executes when the device accepts it
+and extends one busy-until cycle. Ordinary commands are accepted while at most
+128 GPU ticks (64 CPU cycles) of accepted work remain; the GP0 interrupt and
+VRAM-to-CPU wait for all of it. A device event exists only while a queued word
+waits for its admission time.
+
+SNES Mini, ms per saturated frame, same carts and core options as above:
+
+| Workload | before | after |
+|---|---:|---:|
+| DMA 16x16 raw sprites | 20.5 | 17.9 |
+| DMA 16x16 raw sprites, render worker | 13.4 | 12.3 |
+| port 16x16 raw sprites | 37.7 | 35.2 |
+| build and submit | 18.8 | 17.0 |
+| DMA lines | 139.9 | 133.4 |
+| port lines, render worker | 37.9 | 47.6 |
+
+The last row is one measurement each and is not explained; it must be
+repeated before it is read as a regression. Work per phase is unchanged, so
+the gain is the removed events and queue handling. Admitting a whole DMA
+block at once was tried and gave no further gain per unit of work.
+
+Guest-visible differences: a queued command is accepted up to 64 cycles
+before the previous work ends, so the FIFO and the DMA request line free up
+earlier; VRAM-to-CPU becomes active when it is accepted; GP1 reset and clear
+keep the busy time of work already accepted; a CPU store that raises a
+backend fence ends the slice at that store.

@@ -176,7 +176,7 @@ test('settling accepted CPU time retains every physical VBlank across logical gr
 	const output = gpu.readDeviceOutput(), readback = output.readbackPort;
 	assert.equal(frameScheduler.lastTickSequence, 1);
 	assert.ok(fence > firstVblank && scheduler.acceptedCpuCycles === end - fence);
-	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(output.commandBuffer.commandCount), true);
 	assert.equal(frameScheduler.advanceLogicalTick(0), LogicalTickResult.Incomplete);
 	assert.equal(scheduler.nowCycles, fence, 'a submitted readback does not consume accepted work');
 	readback.completeReadback(readback.token);
@@ -203,7 +203,7 @@ test('settling accepted CPU time retains every physical VBlank across logical gr
 	assert.equal(scheduler.acceptedCpuCycles, elapsed - 1, 'rewind checkpoint retained hardware settlement');
 	assert.equal(history.advanceSeek(0), HistorySeekResult.BackendPending);
 	assert.equal(scheduler.nowCycles, fence, 'replay reaches the same hardware readback fence');
-	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
 	readback.completeReadback(readback.token);
 	assert.equal(history.advanceSeek(0), HistorySeekResult.Complete);
 	assert.equal(scheduler.nowCycles, secondVblank);
@@ -239,7 +239,7 @@ test('device settlement retains split grants at a backend fence and resumes with
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24); gpu.writeGp0(0); gpu.writeGp0(0x00010001);
 	assert.equal(scheduler.runDevicesToNextLogicalTick(55), false);
 	const output = gpu.readDeviceOutput(), readback = output.readbackPort;
-	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(output.commandBuffer.commandCount), true);
 	const blockedAt = runtime.machine.scheduler.nowCycles;
 	assert.equal(scheduler.runDevicesToNextLogicalTick(149), false);
 	assert.equal(runtime.machine.scheduler.nowCycles, blockedAt);
@@ -281,27 +281,23 @@ test('supervisor GPU service drains completed subcapacity work after device and 
 		}
 		const completion = gpu.captureState().pendingCommandCycles;
 		assert.ok(completion > 1);
+		const acceptedAt = runtime.machine.scheduler.nowCycles;
+		const serviceBackend = (): void => {
+			for (let pass = 0; pass < 4; ++pass) {
+				while (gpu.backendServicePending()) backend.executeGxGpuCommandDrain(gpu);
+				scheduler.synchronizeBackendService();
+				scheduler.runDevicesToNextLogicalTick(0);
+			}
+		};
 		scheduler.runDevicesToNextLogicalTick(completion - 1);
-		assert.equal(gpu.backendServicePending(), false, 'accepted drawing does not complete early at quiescence');
-		assert.equal(system.cpuHeld(), true);
+		serviceBackend();
+		assert.equal(runtime.machine.scheduler.nowCycles, acceptedAt + completion - 1);
+		assert.equal(system.cpuHeld(), true, 'supervisor entry waits for the accepted drawing time');
 		scheduler.runDevicesToNextLogicalTick(1);
-		const completedAt = runtime.machine.scheduler.nowCycles;
-		assert.equal(gpu.readDeviceOutput().commandBuffer.commandCount, 1);
-		assert.equal(gpu.backendCommandDrainPending(), true, 'one completed command is sufficient at the GPU boundary');
-		scheduler.runDevicesToNextLogicalTick(19);
-		assert.equal(runtime.machine.scheduler.nowCycles, completedAt, 'backend latency does not spend guest cycles');
-		let drains = 0;
-		while (gpu.backendServicePending()) {
-			assert.equal(gpu.backendCommandDrainPending(), true);
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		}
-		assert.equal(drains, 1);
-		scheduler.synchronizeBackendService();
-		scheduler.runDevicesToNextLogicalTick(0);
-		assert.equal(system.cpuHeld(), false);
+		serviceBackend();
+		assert.equal(runtime.machine.scheduler.nowCycles, acceptedAt + completion);
+		assert.equal(system.cpuHeld(), false, 'the end of the accepted drawing releases supervisor context entry');
 		assert.equal(system.supervisorContextActive(), true);
-		assert.equal(runtime.machine.scheduler.nowCycles, completedAt + 19);
 		assert.equal(scheduler.lastTickSequence, 0, 'supervisor entry does not wait for presentation');
 		backend.captureGxGpuVramSnapshot(gpu);
 		assert.equal(gpu.readVramSnapshotBytes()[0], 31, 'the actual backend executes the completed fill before takeover');
@@ -337,22 +333,14 @@ test('supervisor service completes and banks unread GPUREAD through the ordinary
 	const readback = gpu.readDeviceOutput().readbackPort;
 	assert.equal(readback.phase, GX_GPU_READBACK_PENDING);
 	assert.equal(gpu.backendCommandDrainPending(), false, 'readback must produce its bytes before retirement');
-	let readbacks = 0, drains = 0;
-	while (gpu.backendServicePending()) {
-		if (gpu.backendCommandDrainPending()) {
-			assert.equal(readback.phase, GX_GPU_READBACK_READY);
-			assert.equal(readback.pixelCursor, 0, 'retirement must not consume guest pixels');
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		} else {
-			backend.executeGxGpuReadback(gpu);
-			++readbacks;
+	for (let pass = 0; pass < 8 && system.cpuHeld(); ++pass) {
+		while (gpu.backendServicePending()) {
+			if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);
+			else backend.executeGxGpuReadback(gpu);
 		}
+		scheduler.synchronizeBackendService();
+		scheduler.runDevicesToNextLogicalTick(0);
 	}
-	assert.equal(readbacks, 1);
-	assert.equal(drains, 1);
-	scheduler.synchronizeBackendService();
-	scheduler.runDevicesToNextLogicalTick(0);
 	assert.equal(system.cpuHeld(), false);
 	assert.equal(readback.phase, GX_GPU_READBACK_IDLE);
 	assert.equal(gpu.captureState().userIngressContext.readbackPhase, GX_GPU_READBACK_READY);
@@ -917,12 +905,12 @@ test('history seek yields while a submitted backend readback is awaiting complet
 	history.captureCheckpoint();
 	assert.equal(runtime.frameScheduler.runToNextLogicalTick(), false);
 	const output = gpu.readDeviceOutput();
-	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.commandCount), true);
 	output.readbackPort.completeReadback(output.readbackPort.token);
 	assert.equal(runtime.frameScheduler.runToNextLogicalTick(), true);
 	history.beginSeek(history.latestCycles);
 	assert.equal(history.advanceSeek(16384), HistorySeekResult.BackendPending);
-	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.commandCount), true);
 	const cycles = runtime.machine.scheduler.nowCycles;
 	const grant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	assert.equal(gpu.backendServicePending(), false, 'the request has already been submitted');
@@ -938,7 +926,7 @@ test('history seek yields while a submitted backend readback is awaiting complet
 	history.beginSeek(history.earliestCycles);
 	history.beginPlayback();
 	history.advancePlayback(runtime.timing.frameDurationMs);
-	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(output.readbackPort.claimReadback(output.commandBuffer.commandCount), true);
 	const playbackBlocked = runtime.machine.scheduler.nowCycles;
 	const playbackGrant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	history.advancePlayback(600_000);
@@ -985,6 +973,7 @@ test('bounded logical-tick execution resumes a backend fence without granting an
 	const { runtime } = createTickRuntime();
 	const scheduler = runtime.frameScheduler;
 	const gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000);
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	gpu.writeGp0(0);
 	gpu.writeGp0((1 << 16) | 1);
@@ -999,7 +988,7 @@ test('bounded logical-tick execution resumes a backend fence without granting an
 
 	const output = gpu.readDeviceOutput();
 	const readback = output.readbackPort;
-	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(output.commandBuffer.commandCount), true);
 	readback.completeReadback(readback.token);
 	assert.equal(scheduler.runToNextLogicalTick(), true);
 	assert.equal(scheduler.lastTickSequence, 1);
@@ -1062,7 +1051,7 @@ test('raw cycle admission retains split grants during a submitted readback and r
 	assert.equal(scheduler.runCyclesToNextLogicalTick(55), false);
 	const output = gpu.readDeviceOutput();
 	const readback = output.readbackPort;
-	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(output.commandBuffer.commandCount), true);
 	const blockedAt = runtime.machine.scheduler.nowCycles;
 	assert.equal(scheduler.runCyclesToNextLogicalTick(149), false);
 	assert.equal(runtime.machine.scheduler.nowCycles, blockedAt, 'admission does not advance blocked hardware');
@@ -1131,6 +1120,7 @@ test('scheduled bounded execution resumes a backend fence with the accepted host
 	const { runtime } = createTickRuntime();
 	const scheduler = runtime.frameScheduler;
 	const gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000);
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	gpu.writeGp0(0);
 	gpu.writeGp0((1 << 16) | 1);
@@ -1143,7 +1133,7 @@ test('scheduled bounded execution resumes a backend fence with the accepted host
 	const grantedBudget = runtime.frameLoop.frameState.cycleBudgetGranted;
 	const output = gpu.readDeviceOutput();
 	const readback = output.readbackPort;
-	assert.equal(readback.claimReadback(output.commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(output.commandBuffer.commandCount), true);
 	readback.completeReadback(readback.token);
 	assert.equal(scheduler.runScheduledToNextLogicalTick(0), true);
 	assert.equal(scheduler.lastTickSequence, 1);
@@ -1158,13 +1148,14 @@ test('backend completion at VBlank clears suspension without executing another b
 	const scheduler = runtime.frameScheduler;
 	assert.equal(scheduler.runScheduledToNextLogicalTick((edge - 1) / runtime.timing.cpuCyclesPerMillisecond), false);
 	const gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000);
 	gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	gpu.writeGp0(0);
 	gpu.writeGp0(0x00010001);
-	assert.equal(gpu.captureState().pendingCommandCycles, 1);
+	assert.equal(gpu.captureState().pendingCommandCycles, 1, 'readback waits one cycle for the accepted state command');
 	assert.equal(scheduler.runScheduledToNextLogicalTick(1 / runtime.timing.cpuCyclesPerMillisecond), true);
 	const readback = gpu.readDeviceOutput().readbackPort;
-	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), true);
+	assert.equal(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), true);
 	scheduler.synchronizeBackendService();
 	assert.equal(scheduler.runScheduledToNextLogicalTick(1000 / runtime.timing.cpuCyclesPerMillisecond), false);
 	assert.equal(runtime.machine.scheduler.nowCycles, edge, 'submitted backend work remains suspended');

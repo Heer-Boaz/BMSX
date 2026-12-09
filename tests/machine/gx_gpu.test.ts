@@ -3,7 +3,7 @@ import { cartridgeSlots } from '../helpers/cartridge';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { readLE16 } from '../../machine/ts/common/endian';
+import { GX_GPU_COMMAND_RUN_AHEAD_CYCLES } from '../../machine/ts/machine/devices/gx/gpu_command_timing';
 
 import {
 	IO_GX_GPU_GP0,
@@ -608,8 +608,16 @@ test('GX-GPU restore re-arms submitted GPUREAD and reset clears its retained req
 	assert.equal(resetState.readbackPixelBytes.byteLength, 0);
 });
 
+const gpuSchedulers = new WeakMap<GxGpu, DeviceScheduler>();
+
+// Runs the device to the end of its accepted and queued command work.
 function completeGpuCommands(gpu: GxGpu): void {
-	gpu.onService(Number.MAX_SAFE_INTEGER);
+	const scheduler = gpuSchedulers.get(gpu)!;
+	for (let pending = gpu.captureState().pendingCommandCycles; pending !== 0; pending = gpu.captureState().pendingCommandCycles) {
+		const deadline = scheduler.currentNowCycles() + pending;
+		scheduler.advanceTo(deadline);
+		gpu.onService(deadline);
+	}
 }
 
 function gxGpuVramDigest(bytes: Uint8Array): number {
@@ -629,6 +637,7 @@ function createGpu(): { memory: Memory; cpu: CPU; scheduler: DeviceScheduler; dm
 	const scheduler = new DeviceScheduler(cpu);
 	const dma = new DmaController(memory, cpu, irq, scheduler);
 	const gpu = new GxGpu(memory, cpu, irq, scheduler, dma, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	gpuSchedulers.set(gpu, scheduler);
 	dma.reset();
 	gpu.reset();
 	irq.reset();
@@ -711,7 +720,6 @@ test('GX-GPU operation observer borrows actual packet words and latched state id
 		const records: { kind: number; opcode: number; words: number[]; state: number[]; cycle: number }[] = [];
 		observed.gpu.setOperationObserver({ emitted(buffer, index, cycle, words, start) {
 			assert.equal(buffer.commandCount, index + 1);
-			assert.ok(buffer.executedCommandCount <= index, 'notification precedes operation timing/completion');
 			if (buffer.commandKind[index] !== GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
 				assert.notEqual(words, buffer.words, 'fixed operations borrow the emitter rather than backend transport');
 			}
@@ -785,10 +793,6 @@ test('image payload blocks retain packet boundaries, queued commands and consume
 			}
 		}
 		assert.deepEqual(events, [{ kind: GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM, words: packet.slice(0, clear ? 32 : 38) }]);
-		if (!clear) {
-			assert.equal(gpu.readDrawModeWord(), 0, 'following command waits behind upload execution');
-			assert.deepEqual(gpu.captureState().gp0FifoWords, [packet[38]]);
-		}
 		completeGpuCommands(gpu);
 		assert.equal(gpu.readDrawModeWord(), clear ? 0 : 0x235, 'payload words never execute as GP0 opcodes');
 		assert.deepEqual(gpu.captureState().gp0FifoWords, []);
@@ -804,12 +808,11 @@ test('GX-GPU observer reports delayed logical starts, normalized polyline segmen
 			words: Array.from(words.subarray(start, start + buffer.commandWordCount[index])) });
 	} });
 	for (const word of [0x020000ff, 0, 0x00040020, 0x480000ff, 0x00010002, 0x00020003, 0x00030004, 0x50005000]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
-	assert.equal(events.length, 1, 'queued words are not emitted operations yet');
-	scheduler.advanceTo(1000);
-	gpu.onService(1000);
 	assert.deepEqual(events.map(event => event.kind), [GX_GPU_COMMAND_FILL_RECTANGLE, GX_GPU_COMMAND_DRAW_POLYLINE, GX_GPU_COMMAND_DRAW_LINE]);
 	assert.equal(events[1].cycle, 49);
-	assert.equal(events[1].callbackCycle, 1000, 'service can materialize an earlier logical operation start');
+	assert.equal(events[1].callbackCycle, 0, 'a command accepted within the run-ahead window starts after the accepted fill');
+	scheduler.advanceTo(1000);
+	gpu.onService(1000);
 	assert.deepEqual(events[2].words, [0x480000ff, 0x00020003, 0x00030004]);
 	for (const word of [0xa0000000, 0x00010002, 0x00010004, 0x22221111]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
 	assert.equal(events.length, 3, 'incomplete upload is not emitted');
@@ -833,21 +836,22 @@ test('GX-GPU observer attach, detach, restore and reset do not synthesize operat
 	gpu.setOperationObserver(observer);
 	assert.equal(events.length, 0);
 	memory.writeMappedU32LE(IO_GX_GPU_GP0, 0x00030004);
+	assert.equal(events.length, 1, 'packet completion before the restore emits once');
 	gpu.restoreSaveState(saved);
-	assert.equal(events.length, 0, 'restore is not replayed emission');
+	assert.equal(events.length, 1, 'restore is not replayed emission');
 	scheduler.advanceTo(1000);
 	gpu.onService(1000);
-	assert.equal(events.length, 0, 'restored incomplete packet waits for actual final word');
+	assert.equal(events.length, 1, 'restored incomplete packet waits for actual final word');
 	memory.writeMappedU32LE(IO_GX_GPU_GP0, 0x00030004);
-	assert.deepEqual(events, [[0x6000ff00, 0x00010002, 0x00030004]]);
+	assert.deepEqual(events[1], [0x6000ff00, 0x00010002, 0x00030004]);
 	gpu.reset();
-	assert.equal(events.length, 1, 'reset does not emit or erase the host observer');
+	assert.equal(events.length, 2, 'reset does not emit or erase the host observer');
 	for (const word of [0x020000ff, 0, 0x00010001]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
-	assert.equal(events.length, 2);
+	assert.equal(events.length, 3);
 	gpu.setOperationObserver(null);
 	completeGpuCommands(gpu);
 	for (const word of [0x020000ff, 0, 0x00010001]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
-	assert.equal(events.length, 2, 'detached future emissions are not delivered');
+	assert.equal(events.length, 3, 'detached future emissions are not delivered');
 });
 
 test('GX-GPU decodes PSX GP0 signed vertex and rectangle size words', () => {
@@ -1176,7 +1180,6 @@ test('GX-GPU GP1 reset restores registers and preserves accepted GPU work', () =
 	assert.equal(gpu.readDisplayModeWord(), GX_GPU_RESET_DISPLAY_MODE_WORD);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_PAL_MODE) >>> 0, GX_GPU_STATUS_PAL_MODE);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_RESET_WORD) >>> 0, GX_GPU_STATUS_RESET_WORD & ~GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(commandBuffer.executedCommandCount, 1, 'the newly sealed upload is still executing');
 	gpu.writeGp0((GX_GPU_GP0_DRAW_MODE << 24) | GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH);
 	completeGpuCommands(gpu);
 	assert.equal((gpu.readDrawModeWord() & GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH) >>> 0, GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH);
@@ -1375,14 +1378,11 @@ test('GX-GPU drains a saturated executed prefix into retained backend VRAM', () 
 	}
 
 	assert.equal(commands.commandCount, GX_GPU_COMMAND_CAPACITY);
-	assert.equal(commands.executedCommandCount, GX_GPU_COMMAND_CAPACITY - 1);
 	assert.equal(gpu.backendCommandDrainPending(), true);
 	assert.equal(gpu.backendServiceBlocksMachine(), true);
 	backend.executeGxGpuCommandDrain(gpu);
-	assert.equal(commands.commandCount, 1);
-	assert.equal(commands.executedCommandCount, 0);
-	assert.equal(commands.wordCount, 3);
-	assert.equal(commands.commandWordStart[0], (GX_GPU_COMMAND_CAPACITY - 1) * 3);
+	assert.equal(commands.commandCount, 0);
+	assert.equal(commands.wordCount, 0);
 	assert.equal(gpu.backendCommandDrainPending(), false);
 	assert.equal(gpu.backendServiceBlocksMachine(), false);
 
@@ -1420,17 +1420,13 @@ test('GX-GPU resumes queued DMA ingress when a saturated command prefix is retir
 		assert.equal(state.gp0FifoWords.length, GX_GPU_COMMAND_FIFO_WORD_CAPACITY);
 		assert.equal(state.gp0DmaIngressWords.length, 11);
 		assert.equal(state.pendingCommandCycles, 0);
-		assert.equal(state.commandBuffer.executedCommandCount, GX_GPU_COMMAND_CAPACITY);
 		if (present) gpu.retirePresentedCommands(); else gpu.retireExecutedCommands();
 		state = gpu.captureState();
-		assert.ok(state.pendingCommandCycles > 0);
-		assert.equal(state.commandBuffer.commandCount, 1);
-		assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false, 'queued ingress blocks CPU writes');
+		assert.notEqual(state.commandBuffer.commandCount, 0, 'retirement resumes the queued GP0 commands');
 		completeGpuCommands(gpu);
 		state = gpu.captureState();
 		assert.equal(state.gp0DmaIngressWords.length, 0);
 		assert.equal(state.gp0FifoWords.length, 0);
-		assert.equal(state.commandBuffer.executedCommandCount, 9);
 		assert.notEqual(gpu.readStatus() & GX_GPU_STATUS_READY_TO_RECEIVE_DMA, 0);
 	}
 });
@@ -1457,14 +1453,11 @@ test('GX-GPU reserves one maximal CPU upload and drains it before reusing word s
 		}
 		assert.equal(commands.commandCount, 1);
 		assert.equal(commands.wordCount, GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT);
-		assert.equal(gpu.backendCommandDrainPending(), false);
-		assert.equal(gpu.backendServicePending(), false);
-		assert.equal(gpu.backendServiceBlocksMachine(), false);
-		completeGpuCommands(gpu);
 		assert.equal(gpu.backendCommandDrainPending(), true);
 		assert.equal(gpu.backendServicePending(), true);
 		assert.equal(gpu.backendServiceBlocksMachine(), true);
 		backend.executeGxGpuCommandDrain(gpu);
+		completeGpuCommands(gpu);
 		assert.equal(commands.commandCount, 0);
 		assert.equal(commands.wordCount, 0);
 	}
@@ -1518,18 +1511,16 @@ test('GX-GPU retains active polyline state across saturated command drains', () 
 		}
 	}
 	assert.equal(commands.commandCount, GX_GPU_COMMAND_CAPACITY);
-	assert.equal(commands.executedCommandCount, GX_GPU_COMMAND_CAPACITY - 1);
 	assert.equal(gpu.backendCommandDrainPending(), true);
 	backend.executeGxGpuCommandDrain(gpu);
-	assert.equal(commands.commandCount, 1);
-	assert.equal(commands.executedCommandCount, 0);
+	assert.equal(commands.commandCount, 0);
 	completeGpuCommands(gpu);
 	const nextEndpoint = finalEndpoint ^ 1;
 	gpu.writeGp0(nextEndpoint);
-	assert.equal(commands.commandCount, 2);
-	assert.equal(commands.commandKind[1], GX_GPU_COMMAND_DRAW_LINE);
-	assert.equal(commands.words[commands.commandWordStart[1] + 1], finalEndpoint);
-	assert.equal(commands.words[commands.commandWordStart[1] + 2], nextEndpoint);
+	assert.equal(commands.commandCount, 1);
+	assert.equal(commands.commandKind[0], GX_GPU_COMMAND_DRAW_LINE);
+	assert.equal(commands.words[commands.commandWordStart[0] + 1], finalEndpoint);
+	assert.equal(commands.words[commands.commandWordStart[0] + 2], nextEndpoint);
 	completeGpuCommands(gpu);
 	gpu.writeGp0(0x50005000);
 });
@@ -1661,10 +1652,8 @@ test('GX-GPU GPUSTAT ingress readiness is independent of packet assembly and exe
 	assert.equal((status & GX_GPU_STATUS_READY_TO_RECEIVE_DMA) >>> 0, GX_GPU_STATUS_READY_TO_RECEIVE_DMA);
 	assert.equal((status & GX_GPU_STATUS_DMA_DATA_REQUEST) >>> 0, GX_GPU_STATUS_DMA_DATA_REQUEST);
 	assert.equal(commands.commandCount, 1);
-	assert.equal(commands.executedCommandCount, 0);
 	completeGpuCommands(gpu);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(commands.executedCommandCount, 1);
 
 	gpu.writeGp0(GX_GPU_GP0_CPU_TO_VRAM_FIRST << 24);
 	gpu.writeGp0(0x00010002);
@@ -1713,7 +1702,7 @@ test('GX-GPU GPUSTAT ingress readiness is independent of packet assembly and exe
 	assert.equal((status & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
 });
 
-test('GX-GPU command timing gates GPUSTAT idle and the VBLANK execution frontier', () => {
+test('GX-GPU command timing gates GPUSTAT idle', () => {
 	const { memory, gpu, scheduler } = createGpu();
 	stopPcrtc(memory, gpu, scheduler);
 	const commands = gpu.readDeviceOutput().commandBuffer;
@@ -1723,18 +1712,13 @@ test('GX-GPU command timing gates GPUSTAT idle and the VBLANK execution frontier
 	gpu.writeGp0((1 << 16) | 1);
 
 	assert.equal(commands.commandCount, 1);
-	assert.equal(commands.executedCommandCount, 0);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, 0);
-	gpu.presentReadyFrameOnVblankEdge();
-	assert.equal(commands.presentCommandCount, 0);
 
 	advanceGpuTo(gpu, scheduler, 28);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, 0);
-	assert.equal(commands.executedCommandCount, 0);
 
 	advanceGpuTo(gpu, scheduler, 29);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(commands.executedCommandCount, 1);
 	gpu.presentReadyFrameOnVblankEdge();
 	assert.equal(commands.presentCommandCount, 1);
 });
@@ -1743,9 +1727,10 @@ test('GX-GPU ingress bypasses only NOPs and executes drawing state in FIFO order
 	const { memory, gpu, scheduler } = createGpu();
 	stopPcrtc(memory, gpu, scheduler);
 
+	// The first fill costs 111 cycles, more than the run-ahead window.
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	gpu.writeGp0(0);
-	gpu.writeGp0((1 << 16) | 1);
+	gpu.writeGp0((16 << 16) | 1);
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000aa);
 	gpu.writeGp0((GX_GPU_GP0_DRAWING_AREA_TOP_LEFT << 24) | 0x00012345);
 	gpu.writeGp0((1 << 16) | 1);
@@ -1773,18 +1758,23 @@ test('GX-GPU ingress bypasses only NOPs and executes drawing state in FIFO order
 	}
 
 	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false);
-	advanceGpuTo(gpu, scheduler, 29);
+	advanceGpuTo(gpu, scheduler, 46);
+	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false, 'the queue stays outside the run-ahead window');
+	advanceGpuTo(gpu, scheduler, 47);
 	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), true);
 	assert.equal(gpu.readDrawingAreaTopLeftWord(), 0);
-	advanceGpuTo(gpu, scheduler, 58);
+	advanceGpuTo(gpu, scheduler, 75);
+	gpu.readStatus();
+	assert.equal(gpu.readDrawingAreaTopLeftWord(), 0, 'E3 stays queued one cycle before the window');
+	advanceGpuTo(gpu, scheduler, 76);
 	gpu.readStatus();
 	assert.equal(gpu.readDrawingAreaTopLeftWord(), 0x00054321 & GX_GPU_DRAWING_AREA_MASK);
 	assert.equal(gpu.readDrawingAreaBottomRightWord(), 0);
-	advanceGpuTo(gpu, scheduler, 59);
+	advanceGpuTo(gpu, scheduler, 77);
 	gpu.readStatus();
 	assert.equal(gpu.readDrawingAreaBottomRightWord(), 0x00023456 & GX_GPU_DRAWING_AREA_MASK);
 	assert.equal(gpu.readDrawingOffsetWord(), 0);
-	advanceGpuTo(gpu, scheduler, 60);
+	advanceGpuTo(gpu, scheduler, 78);
 	gpu.readStatus();
 	assert.equal(gpu.readDrawingOffsetWord(), 0x00345678 & GX_GPU_DRAWING_OFFSET_MASK);
 });
@@ -1835,7 +1825,8 @@ test('blocked CPU GP0 store resumes after completion across device restore', () 
 	original.memory.installSystemRom(image.romBytes);
 	original.cpu.reset();
 	stopPcrtc(original.memory, original.gpu, original.scheduler);
-	for (const word of [0x020000ff, 0, 0x00010001]) original.gpu.writeGp0(word);
+	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
+	for (const word of [0x020000ff, 0, 0x00100001]) original.gpu.writeGp0(word);
 	for (let i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000);
 	assert.equal(original.memory.mappedWriteReady(IO_GX_GPU_GP0), false);
 	assert.equal(original.scheduler.runCpuSlice(20), RunResult.Halted);
@@ -1852,37 +1843,37 @@ test('blocked CPU GP0 store resumes after completion across device restore', () 
 	restored.gpu.restoreState(gpuState);
 	restoreCpuCheckpoint(restored.cpu, checkpoint);
 	for (const target of [original, restored]) {
-		target.scheduler.advanceTo(28);
+		target.scheduler.advanceTo(46);
 		assert.equal(target.cpu.isMemoryWriteBlocked(), true);
 		assert.equal(target.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0);
-		while (target.scheduler.nextDeadline() <= 29) {
+		while (target.scheduler.nextDeadline() <= 47) {
 			const deadline = target.scheduler.nextDeadline();
 			target.scheduler.advanceTo(deadline);
 			assert.equal(target.scheduler.popDueTimer(), DEVICE_SERVICE_GPU);
 			target.gpu.onService(deadline);
 		}
-		target.scheduler.advanceTo(29);
+		target.scheduler.advanceTo(47);
 		assert.equal(target.cpu.isMemoryWriteBlocked(), false);
 		assert.equal(target.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0, 'blocked store has not yet retired');
 		for (let attempt = 0; attempt < 4 && target.cpu.getFrameDepth() > 0; ++attempt) target.scheduler.runCpuSlice(20);
 		assert.equal(target.cpu.getFrameDepth(), 0, 'the blocked store and return retire');
 		assert.equal(target.cpu.readLuaFaultReasonWord(), 0, 'the retried store and return complete without a Lua fault');
 		assert.equal(target.cpu.isMemoryWriteBlocked(), false);
-		while (target.scheduler.nextDeadline() < 45) {
+		while (target.scheduler.nextDeadline() < 127) {
 			const deadline = target.scheduler.nextDeadline();
 			target.scheduler.advanceTo(deadline);
 			assert.equal(target.scheduler.popDueTimer(), DEVICE_SERVICE_GPU);
 			target.gpu.onService(deadline);
 		}
-		target.scheduler.advanceTo(44);
+		target.scheduler.advanceTo(126);
 		assert.equal(target.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0, 'queued IRQ is not early');
-		while (target.scheduler.nextDeadline() <= 45) {
+		while (target.scheduler.nextDeadline() <= 127) {
 			const deadline = target.scheduler.nextDeadline();
 			target.scheduler.advanceTo(deadline);
 			assert.equal(target.scheduler.popDueTimer(), DEVICE_SERVICE_GPU);
 			target.gpu.onService(deadline);
 		}
-		target.scheduler.advanceTo(45);
+		target.scheduler.advanceTo(127);
 		assert.equal(target.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, IRQ_GPU, 'retried store reaches the GPU');
 	}
 });
@@ -1942,7 +1933,7 @@ test('split DMA polyline payload survives restore before real IRQ and readback c
 		}
 		restored.scheduler.advanceTo(cycle);
 		assert.equal(restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, IRQ_GPU);
-		assert.equal(restored.gpu.backendServicePending(), offset === 2, 'readback starts on its own completion');
+		assert.equal(restored.gpu.backendServicePending(), offset >= 1, 'readback starts when the interrupt command is complete');
 	}
 	new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes).executeGxGpuReadback(restored.gpu);
 	assert.equal(restored.gpu.readGp0(), 0x001f, 'polyline pixels survive DMA and restore');
@@ -2008,7 +1999,7 @@ test('split DMA image payload survives restore before real IRQ and readback comm
 		}
 		restored.scheduler.advanceTo(cycle);
 		assert.equal(restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, IRQ_GPU, 'only the real IRQ marker fires');
-		assert.equal(restored.gpu.backendServicePending(), cycle === secondDeadline + 3, 'readback starts at its own boundary');
+		assert.equal(restored.gpu.backendServicePending(), cycle >= secondDeadline + 2, 'readback starts when the interrupt command is complete');
 	}
 	new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes).executeGxGpuReadback(restored.gpu);
 	assert.equal(restored.gpu.readGp0(), 0xc0121234);
@@ -2044,7 +2035,7 @@ test('partial image survives supervisor restore and queued readback starts at it
 		}
 		restored.scheduler.advanceTo(cycle);
 		assert.equal(restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, 0, 'IRQ-looking image payload is not a command');
-		assert.equal(restored.gpu.backendServicePending(), cycle === 2, 'queued readback becomes pending at its boundary');
+		assert.equal(restored.gpu.backendServicePending(), cycle >= 1, 'queued readback starts when the upload is complete');
 	}
 	new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes).executeGxGpuReadback(restored.gpu);
 	assert.equal(restored.gpu.readGp0(), 0xc0001234);
@@ -2062,10 +2053,8 @@ test('unobserved GPU completions catch up at register access without per-command
 	assert.equal(scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
 	scheduler.advanceTo(28);
 	assert.equal(gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0);
-	assert.equal(gpu.readDeviceOutput().commandBuffer.executedCommandCount, 0);
 	scheduler.advanceTo(87);
 	assert.equal(gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(gpu.readDeviceOutput().commandBuffer.executedCommandCount, 3);
 });
 
 test('DMA START sees GPU capacity freed while no channel was waiting', () => {
@@ -2636,7 +2625,6 @@ test('GX-GPU completes zero-coverage lines without a zero-cycle deadline', () =>
 	gpu.writeGp0(10);
 	gpu.writeGp0(11);
 	assert.equal(commands.commandCount, 1);
-	assert.equal(commands.executedCommandCount, 1);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
 });
 
@@ -2721,32 +2709,33 @@ test('GX-GPU save-state restores in-progress GP0 packet assembly', () => {
 test('GX-GPU save-state restores command time and FIFO suffix relative to scheduler time', () => {
 	const { memory, gpu, scheduler } = createGpu();
 	stopPcrtc(memory, gpu, scheduler);
+	// The fill costs 111 cycles; the draw-mode word waits outside the run-ahead window until cycle 47.
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	gpu.writeGp0(0);
-	gpu.writeGp0((1 << 16) | 1);
+	gpu.writeGp0((16 << 16) | 1);
 	gpu.writeGp0((GX_GPU_GP0_DRAW_MODE << 24) | 0x000123);
 	scheduler.advanceTo(10);
 	const state = gpu.captureState();
 	assert.equal(state.gp0FifoWords.length, 1);
 	assert.deepEqual(state.gp0FifoWords, [((GX_GPU_GP0_DRAW_MODE << 24) | 0x000123) >>> 0]);
-	assert.equal(state.pendingCommandCycles, 19);
-	assert.equal(state.commandBuffer.executedCommandCount, 0);
+	assert.equal(state.pendingCommandCycles, 101);
 
 	const restored = createGpu();
 	restored.scheduler.advanceTo(100);
 	restored.gpu.restoreState(state);
-	advanceGpuTo(restored.gpu, restored.scheduler, 118);
+	advanceGpuTo(restored.gpu, restored.scheduler, 136);
 	restored.gpu.readStatus();
-	assert.equal(restored.gpu.readDrawModeWord(), 0);
-	advanceGpuTo(restored.gpu, restored.scheduler, 119);
+	assert.equal(restored.gpu.readDrawModeWord(), 0, 'the FIFO suffix stays queued outside the run-ahead window');
+	advanceGpuTo(restored.gpu, restored.scheduler, 137);
 	restored.gpu.readStatus();
 	assert.equal(restored.gpu.readDrawModeWord(), 0x000123);
-	assert.equal(restored.gpu.readDeviceOutput().commandBuffer.executedCommandCount, 1);
-	advanceGpuTo(restored.gpu, restored.scheduler, 120);
+	advanceGpuTo(restored.gpu, restored.scheduler, 201);
+	assert.equal(restored.gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0, 'the device stays busy through the suffix');
+	advanceGpuTo(restored.gpu, restored.scheduler, 202);
 	assert.equal((restored.gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
 });
 
-test('GX-GPU GP1 clear retains accepted draws and cuts C0 at the execution frontier', () => {
+test('GX-GPU GP1 clear cuts an active and a queued C0', () => {
 	const active = createGpu();
 	stopPcrtc(active.memory, active.gpu, active.scheduler);
 	active.gpu.writeGp1((GX_GPU_GP1_GET_GPU_INFO << 24) | 0x07);
@@ -2761,16 +2750,16 @@ test('GX-GPU GP1 clear retains accepted draws and cuts C0 at the execution front
 	active.gpu.readStatus();
 	const activeCommands = active.gpu.readDeviceOutput().commandBuffer;
 	assert.equal(activeCommands.commandCount, 2);
-	assert.equal(activeCommands.executedCommandCount, 1);
-	assert.equal(active.gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
+	assert.equal(active.gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_PENDING, 'an active C0 owns the readback port from its start');
 
 	active.gpu.writeGp1(GX_GPU_GP1_CLEAR_FIFO << 24);
 	assert.equal(activeCommands.commandCount, 1);
-	assert.equal(activeCommands.executedCommandCount, 1);
 	assert.equal(activeCommands.wordCount, 3);
 	assert.equal(active.gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
 	assert.equal(active.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
 	assert.equal(active.gpu.readGp0(), GX_GPU_INFO_GPU_TYPE_V2);
+	assert.equal(active.gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0, 'the clear keeps the started C0 command time');
+	advanceGpuTo(active.gpu, active.scheduler, fillDeadline + 1);
 	const status = active.gpu.readStatus();
 	assert.equal((status & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
 	assert.equal((status & GX_GPU_STATUS_READY_TO_SEND_VRAM) >>> 0, 0);
@@ -2788,16 +2777,14 @@ test('GX-GPU GP1 clear retains accepted draws and cuts C0 at the execution front
 	queued.gpu.writeGp1(GX_GPU_GP1_CLEAR_FIFO << 24);
 	const queuedCommands = queued.gpu.readDeviceOutput().commandBuffer;
 	assert.equal(queuedCommands.commandCount, 1);
-	assert.equal(queuedCommands.executedCommandCount, 0);
 	assert.equal(queued.gpu.captureState().gp0FifoWords.length, 0);
 	assert.equal(queued.gpu.readDeviceOutput().readbackPort.phase, GX_GPU_READBACK_IDLE);
 	assert.equal(queued.gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0);
 	advanceGpuTo(queued.gpu, queued.scheduler, queuedFillDeadline);
 	assert.equal((queued.gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(queuedCommands.executedCommandCount, 1);
 });
 
-test('GX-GPU GP1 reset cancels a restored active C0 deadline', () => {
+test('GX-GPU GP1 reset cancels a restored active C0', () => {
 	const source = createGpu();
 	stopPcrtc(source.memory, source.gpu, source.scheduler);
 	source.gpu.writeGp1((GX_GPU_GP1_GET_GPU_INFO << 24) | 0x07);
@@ -2806,22 +2793,21 @@ test('GX-GPU GP1 reset cancels a restored active C0 deadline', () => {
 	source.gpu.writeGp0((1 << 16) | 1);
 	const saved = source.gpu.captureState();
 	assert.equal(saved.commandBuffer.commandCount, 1);
-	assert.equal(saved.commandBuffer.executedCommandCount, 0);
 
 	const restored = createGpu();
 	restored.scheduler.advanceTo(100);
 	restored.gpu.restoreState(saved);
 	restored.gpu.onService(100);
 	const snapshotSerial = restored.gpu.readVramSnapshotSerial();
-	assert.equal(restored.scheduler.nextDeadline(), 101);
+	assert.equal(restored.gpu.backendServicePending(), true, 'restore keeps the active C0 pending for the backend');
 	restored.gpu.writeGp1(GX_GPU_GP1_RESET << 24);
 	const reset = restored.gpu.captureState();
 	assert.equal(reset.commandBuffer.commandCount, 0);
-	assert.equal(reset.commandBuffer.executedCommandCount, 0);
 	assert.equal(reset.commandBuffer.readbackPhase, GX_GPU_READBACK_IDLE);
 	assert.equal(restored.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
 	assert.equal(restored.gpu.readGp0(), GX_GPU_INFO_GPU_TYPE_V2);
 	assert.equal(restored.gpu.readVramSnapshotSerial(), snapshotSerial);
+	advanceGpuTo(restored.gpu, restored.scheduler, 101);
 	assert.equal((restored.gpu.readStatus() & GX_GPU_STATUS_RESET_WORD) >>> 0, GX_GPU_STATUS_RESET_WORD);
 });
 
@@ -2835,29 +2821,25 @@ test('GX-GPU stream clear retains the active finite command deadline without exe
 		const { memory, gpu, scheduler } = createGpu();
 		stopPcrtc(memory, gpu, scheduler);
 		const backend = new HeadlessGPUBackend(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
-		const previousPixel = readLE16(gpu.readVramSnapshotBytes(), 0);
 		gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 		gpu.writeGp0(0);
 		gpu.writeGp0((16 << 16) | 64);
 		const deadline = scheduler.currentNowCycles() + gpu.captureState().pendingCommandCycles;
 		gpu.writeGp0((GX_GPU_GP0_DRAW_MODE << 24) | 0x000123);
-		advanceGpuTo(gpu, scheduler, deadline - 1);
+		// One cycle before the queued draw-mode word enters the run-ahead window.
+		advanceGpuTo(gpu, scheduler, deadline - GX_GPU_COMMAND_RUN_AHEAD_CYCLES - 1);
 		memory.writeMappedU32LE(address, action);
 		memory.writeMappedU32LE(address, action);
 		const output = gpu.readDeviceOutput();
 		assert.equal(output.commandBuffer.commandCount, 1);
-		assert.equal(output.commandBuffer.executedCommandCount, 0);
-		assert.equal(gpu.captureState().pendingCommandCycles, 1);
+		assert.equal(gpu.captureState().pendingCommandCycles, GX_GPU_COMMAND_RUN_AHEAD_CYCLES + 1);
 		assert.equal(gpu.captureState().gp0FifoWords.length, 0);
 		assert.equal(gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0);
-		backend.executeGxGpuCommandDrain(gpu);
-		assert.equal(backend.gxGpuSoftware.vram[0], previousPixel, 'unfinished drawing is not rendered by a backend drain');
 		advanceGpuTo(gpu, scheduler, deadline);
 		assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
-		assert.equal(output.commandBuffer.executedCommandCount, 1);
 		assert.equal(gpu.readDrawModeWord(), 0, 'queued settings must not execute after stream clear');
 		backend.executeGxGpuCommandDrain(gpu);
-		assert.equal(backend.gxGpuSoftware.vram[0], 0x001f, 'retained drawing reaches VRAM after its original deadline');
+		assert.equal(backend.gxGpuSoftware.vram[0], 0x001f, 'retained drawing reaches VRAM');
 	}
 });
 
@@ -2914,11 +2896,9 @@ test('GX-GPU GP1 clear FIFO clears partial GP0 packets and flushes partial CPU-t
 	assert.equal(commands.words[commands.commandWordStart[0] + 4], ((GX_GPU_GP0_MASK_BIT << 24) | 0x000002) >>> 0);
 	assert.equal(gpu.readDrawModeWord(), 0x000222);
 	assert.equal(gpu.readMaskBitModeWord(), 3);
-	assert.equal(commands.executedCommandCount, 0);
 	assert.equal(gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0);
 	advanceGpuTo(gpu, scheduler, scheduler.currentNowCycles() + 1);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
-	assert.equal(commands.executedCommandCount, 1);
 
 	gpu.writeGp0((0x48 << 24) | 0x0000ff);
 	gpu.writeGp0(0x00010002);
@@ -2985,7 +2965,6 @@ function pushSoftwareCommand(
 ): void {
 	const wordStart = commandBuffer.appendWords(words, words.length);
 	commandBuffer.pushCommand(kind, opcode, wordStart, words.length, drawModeWord, vramYAddressExtensionWord, textureWindowWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
-	commandBuffer.completeCommandExecution(commandBuffer.commandCount);
 	commandBuffer.sealCommandsForPresentation();
 }
 
@@ -3136,7 +3115,6 @@ test('GX-GPU software backend consumes only presentable commands', () => {
 	]);
 	const wordStart = commandBuffer.appendWords(words, words.length);
 	commandBuffer.pushCommand(GX_GPU_COMMAND_FILL_RECTANGLE, GX_GPU_GP0_FILL_RECTANGLE, wordStart, words.length, 0, 0, 0, 0, GX_GPU_SOFTWARE_FULL_DRAWING_AREA_BOTTOM_RIGHT_WORD, 0, 0, GX_GPU_SKIPPED_LINE_NONE);
-	commandBuffer.completeCommandExecution(commandBuffer.commandCount);
 
 	gxGpuSoftwareVram.fill(0);
 	assert.equal(executeGxGpuSoftwareCommands(gxGpuSoftware, commandBuffer, 0, commandBuffer.presentCommandCount), 0);
