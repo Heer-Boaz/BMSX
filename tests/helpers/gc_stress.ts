@@ -15,9 +15,16 @@ export function installAllocationStress(cpu: CPU): { allocations: number } {
 	return counter;
 }
 
+// A collection point is a call, as collectgarbage() is in PUC Lua and LuaJIT.
+// The collector scans the halted frame to its end (LuaJIT's framesize); this
+// frame is its one parameter, which the call fills with nil, so the dead
+// registers a returned helper left above the call site are not roots.
+const COLLECT = 'function(_) halt_until_irq end';
+
 export const gcStressVectors = {
 	escaped_variable_not_coroutine: `
 local weak = setmetatable({}, {__mode="v"})
+local collect = ${COLLECT}
 local function launch()
   local thread = coroutine.create(function()
     local unrelated, saved = {}, {41}
@@ -33,11 +40,11 @@ local function launch()
   return get, put
 end
 local get, put = launch()
-halt_until_irq
+collect()
 assert(weak[1] == nil and weak[2] == nil)
 assert(get() == weak[3] and get()[1] == 41)
 put({73})
-halt_until_irq
+collect()
 assert(weak[3] == nil and get()[1] == 73)
 return true`,
 
@@ -192,17 +199,17 @@ return true`,
 local exercise = (function()
 ${readFileSync('tests/fixtures/lua_table_identity_keys.lua', 'utf8')}
 end)()
-return exercise(function() halt_until_irq end)`,
+return exercise(${COLLECT})`,
 	weak_key_ephemerons: `
 local exercise = (function()
 ${readFileSync('tests/fixtures/lua_weak_key_ephemerons.lua', 'utf8')}
 end)()
-return exercise(function() halt_until_irq end)`,
+return exercise(${COLLECT})`,
 	weak_keys_and_values: `
 local exercise = (function()
 ${readFileSync('tests/fixtures/lua_weak_modes.lua', 'utf8')}
 end)()
-return exercise(function() halt_until_irq end)`,
+return exercise(${COLLECT})`,
 	closure_lifetime: `
 local weak = setmetatable({}, { __mode = 'v' })
 local worker = coroutine.create(function()

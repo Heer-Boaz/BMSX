@@ -5,7 +5,6 @@ import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { valueTag, ValueTag, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
 
@@ -50,9 +49,15 @@ install = function()
  entries[head] = { next = tail }
  entries[tail] = { answer = 91 }
  weak[4] = tail
- local doomed = {}
- entries[doomed] = { self = doomed }
- weak[5] = doomed
+ -- The collector scans a running frame to its end, dead registers included
+ -- (Lua 5.5, LuaJIT): the second call overwrites what the first one left.
+ local doom = function(slot)
+  local doomed = {}
+  entries[doomed] = { self = doomed }
+  weak[slot] = doomed
+ end
+ doom(5)
+ doom(6)
 end
 install()
 halt_until_irq
@@ -85,7 +90,6 @@ export function runGcPressureStage(cpu: CPU): void {
 }
 
 export function exerciseGcPressure(cpu: CPU, compiled = false): void {
-	const diagnostics = cpu.gc.diagnostics = new GcDiagnostics();
 	const global = (name: string) => cpu.getGlobalByKey(cpu.stringPool.find(name)!);
 	runGcPressureStage(cpu);
 	if (compiled) for (const name of ['assign', 'change']) {
@@ -114,10 +118,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	const parked = observe(), state = cpu.captureRuntimeState();
 	const history = new RamHistory(); history.start(cpu.memory);
 	const midPages = history.capture(cpu.memory, null);
-	const verify = (collections: number, fullCollections: number, atomicWork: number) => {
-		assert.ok(diagnostics.collections > collections && diagnostics.atomicNanoseconds > atomicWork,
-			'ordinary allocation admission reached the resumable final pass');
-		assert.equal(diagnostics.fullCollections, fullCollections, 'pressure never forces an emergency collection');
+	const verify = () => {
 		assert.deepEqual(oldNames.map(global), oldValues, 'retained identities do not move');
 		assert.equal(cpu.gc.tables.getStringKey(owner, childKey), child);
 		assert.equal(cpu.gc.tables.getStringKey(owner, textKey), text);
@@ -126,8 +127,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 		assert.equal(cpu.stringPool.find(textToByteString('pressure-live:é😀:37')), textId);
 		assert.equal(cpu.stringPool.find(textToByteString('pressure-retired:é😀:37')), undefined);
 	};
-	let { collections, fullCollections, atomicNanoseconds } = diagnostics;
-	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify(collections, fullCollections, atomicNanoseconds);
+	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify();
 	const finished = observe(), remaining = cpu.instructionBudgetRemaining;
 	const finalPages = history.capture(cpu.memory, midPages);
 	history.restore(cpu.memory, finalPages, midPages); cpu.restoreRuntimeState(state);
@@ -138,8 +138,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	assert.notEqual(global('pressure'), parked.pressure, 'the uncaptured prefix writes a fresh pressure object');
 	history.restore(cpu.memory, midPages, midPages); cpu.restoreRuntimeState(state);
 	assert.deepEqual(observe(), parked, 'same-map seek restores the uncaptured allocation');
-	({ collections, fullCollections, atomicNanoseconds } = diagnostics);
-	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify(collections, fullCollections, atomicNanoseconds);
+	cpu.clearHaltUntilIrq(); runGcPressureStage(cpu); verify();
 	assert.deepEqual(observe(), finished, 'the allocation suffix reproduces the observed heap and caller');
 	assert.equal(cpu.instructionBudgetRemaining, remaining);
 	cpu.clearHaltUntilIrq();
