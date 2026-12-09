@@ -1,0 +1,91 @@
+# SNES Mini re-baseline on master (2026-12-09)
+
+New: the production interpreter-only core from master `6f2a3e61a`, with its
+BIOS and ROMs. It includes TDUP, the string host builtins, the allocation park
+removal, the image-bank fix, and exact arena carving with per-byte Sweep
+pacing.
+
+Old: the interpreter-only core of
+[native-call-guard-and-jit-policy-20261208.md](native-call-guard-and-jit-policy-20261208.md)
+(`libretro_bmsx_interp.so`), with its own BIOS and ROMs. TDUP changed the
+image format.
+
+Both used:
+- the same host binary and timelines;
+- three alternating rounds;
+- saves cleared before every run;
+- no swap in use (zram total 0 kB).
+
+Master's Mini core had not compiled since `79eae87fe`: gcc-10's libstdc++ has
+no `std::bit_cast`. `6f2a3e61a` fixes it.
+
+## A/B
+
+"Burst" is the 32 slowest frames after warmup 48 (Pietious 96 frames, Nemesis S
+80). "Play" is the windows of the plan above.
+
+| | old | new | change |
+|---|---|---|---|
+| Pietious burst | 536 / 532 / 533 ms | 554 / 554 / 554 ms | +20 ms (+3.9%) |
+| Pietious slowest frame | 32.0–32.1 ms | 37.5–38.2 ms | +5.5 ms (frame 51) |
+| Pietious frames over 20 ms | 7 / 7 / 7 | 8 / 7 / 7 | |
+| Nemesis S burst | 301 / 305 / 303 ms | 318 / 316 / 319 ms | +15 ms (+5%) |
+| Nemesis S slowest frame | 30.6–31.5 ms | 35.1–35.2 ms | +4.1 ms (frame 51) |
+| Pietious play average | 6.37–6.38 ms | 6.37–6.40 ms | none |
+| Nemesis S play average | 5.44–5.71 ms | 5.50–5.76 ms | none |
+
+Nemesis S frames 64–79, after its burst, are 0.5–1 ms slower each. Its later
+play window is unchanged. After frame 57 the Pietious slow frames move, because
+guest prices changed, so only its sum compares.
+
+## Where the time went
+
+Method: a 100 µs CLOCK_MONOTONIC timer sampler on the main thread, 10.0 samples
+per ms. Figures are ms per run in the burst window, averaged over two runs per
+core.
+
+| category | Pietious old | Pietious new | Nemesis S old | Nemesis S new |
+|---|---:|---:|---:|---:|
+| interpreter loop (`runLoop`) | 182.5 | 186.8 | 80.0 | 76.6 |
+| table | 101.2 | 103.5 | 43.5 | 46.4 |
+| **GC** | **75.6** | **100.2** | **14.2** | **32.4** |
+| interpreter, other | 73.8 | 59.8 | 36.8 | 36.6 |
+| libc (GPU pass 18.6) | 45.1 | 50.5 | 45.8 | 45.2 |
+| allocator | 37.8 | 37.0 | 14.7 | 13.3 |
+| GLES driver | 37.7 | 36.9 | 49.0 | 44.3 |
+| strings | 25.3 | 30.2 | 15.9 | 17.8 |
+| image/ROM | 18.9 | 17.9 | 16.9 | 15.2 |
+| total | 632.7 | 658.2 | 350.7 | 361.5 |
+
+**GC is the regression: +24.6 and +18.1 ms, all marking.**
+- Pietious: `traceTableEdges` +6.9, `markRecord` +6.8, `GcHeap::step` +5.4.
+- Nemesis S: `step` +6.3, `traceTableEdges` +3.8, `markRecord` +3.6, `traceQuantum` +1.8.
+
+The only change in this range that alters pacing is `1d0b3509f`, which makes the
+target the live estimate. TDUP's templates add marking only if they are traced
+every cycle. Neither has been confirmed per commit.
+
+**The rest nets to about zero:**
+- `setOwn`'s 11.8 ms moved into `set`, `assignProbedHash` and `setStringKey`
+  (7.5 ms together).
+- The allocator total is unchanged; `mspace_malloc` is now
+  `bmsx_dlmalloc_allocate`.
+- TDUP's template copy (4.3 ms, plus 3.9 ms of `memcpy`) offsets the construction
+  savings: `newKey` −4.7, `resolveAssignmentChain` −3.5, `allocateTable` −4.9.
+- The runner's −68% per constructor does not reach the game's table time.
+
+**Frame 51, cart start (Pietious, +6.8 ms profiled), is image activation:**
+- string interning: `findImageRecord`, `lookupRom` and `lookupRamChain` together
+  +2.8;
+- `installTableTemplates` +1.0;
+- `memcpy` +1.4.
+
+## Next
+
+1. Find out why marking grew: count collections in the Pietious startup with
+   and without the live-estimate target, and check whether templates are traced
+   as roots.
+2. Then table and allocator work against this profile. In the Pietious burst:
+   table 16%, GC 15%, allocator 6%, and the loop 28%.
+
+Tools (sampler, compare and A/B scripts): `~/.cache/bmsx/mini-tools-20261209/`.
