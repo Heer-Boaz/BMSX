@@ -1,9 +1,9 @@
 #include "machine/cpu/string_format.h"
 
 #include <algorithm>
-#include <bit>
 #include <charconv>
 #include <cstring>
+#include "common/float32.h"
 #include "common/number_format.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/join_buffer.h"
@@ -201,7 +201,7 @@ void StringFormatter::fixed(int point, int precision, bool alternate) {
 // the sign bit, bit 1 marks inf and nan.
 u32 StringFormatter::floatText(Value value, u8 specifier, int precision, bool alternate) {
 	u32 bits;
-	if (valueIsInteger(value)) bits = std::bit_cast<u32>(static_cast<float>(static_cast<i32>(valuePayload(value))));
+	if (valueIsInteger(value)) bits = numberToF32Bits(static_cast<float>(static_cast<i32>(valuePayload(value))));
 	else if (valueIsFloat(value)) bits = valuePayload(value);
 	else throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const u32 sign = bits >> 31, magnitude = bits & 0x7fffffffu;
