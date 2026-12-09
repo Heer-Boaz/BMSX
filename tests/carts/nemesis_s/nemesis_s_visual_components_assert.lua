@@ -79,26 +79,25 @@ return {
 				assert(rook_animation.frame_duration_ms
 				== rook_animation_frame_updates * clock.gameplay_delta_milliseconds(),
 				'Rook animation changed from its four-update actor cadence')
-				local rook_motion<const>: *fixed_point_motion = rook.motion
-				assert(rook_motion->velocity_x == 0
-				and rook_motion->velocity_y == rook_rise_velocity_y_q8,
+				assert(rook.motion.velocity_x == 0
+				and rook.motion.velocity_y == rook_rise_velocity_y_q8,
 				'Rook admission lost its raw Nemesis 2 rise velocity')
 				local player<const> = registry:get('nemesis_s.player.1')
 				local player_x<const> = player.ox
 				local player_y<const> = player.oy
 				player:set_global_position(rook.ox - 1, player_y)
 				rook:update_leaving_chimney()
-				assert(rook_motion->velocity_x == -rook_attack_velocity_x_q8
-				and rook_motion->velocity_y == 0
+				assert(rook.motion.velocity_x == -rook_attack_velocity_x_q8
+				and rook.motion.velocity_y == 0
 				and not rook.stage_scroll_follower.enabled,
 				'Rook launch lost its raw horizontal velocity or stage detachment')
 				player:set_global_position(player.ox, rook.oy - 1)
 				rook:update_attacking_player()
-				assert(rook_motion->velocity_y == -rook_tracking_acceleration_y_q8,
+				assert(rook.motion.velocity_y == -rook_tracking_acceleration_y_q8,
 				'Rook did not accelerate upward toward its retained target')
 				player:set_global_position(player.ox, rook.oy + 1)
 				rook:update_attacking_player()
-				assert(rook_motion->velocity_y == 0,
+				assert(rook.motion.velocity_y == 0,
 				'Rook did not add the raw downward tracking acceleration')
 				player:set_global_position(player_x, player_y)
 			end

@@ -9,14 +9,6 @@ local input_system<const> = require('cartlib/input/input_system')
 local velocity_system<const> = require('cartlib/physics/velocity_system')
 local timeline_system<const> = require('cartlib/timeline/timeline_system')
 local sint_pop_flight_system<const> = require('enemies/sint_pop_flight_system')
-local ballistic_movement_component<const> = require('cartlib/physics/ballistic_movement_component')
-local fixed_point_velocity_component<const> = require('cartlib/physics/fixed_point_velocity_component')
-
--- Live fixed-point movers: enemies, enemy bullets and pickups; ballistic: sacks.
-bss fixed_point_motions: fixed_point_motion[128]
-bss ballistic_motions: ballistic_motion[16]
-fixed_point_velocity_component.use_storage(fixed_point_motions, #fixed_point_motions)
-ballistic_movement_component.use_storage(ballistic_motions, #ballistic_motions)
 
 local gameplay_interval_vblanks<const> = 2
 

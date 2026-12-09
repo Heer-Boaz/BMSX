@@ -1,6 +1,6 @@
 -- Pietious owns bounded retained collision output storage. Source geometry is
 -- measured once from this cart's actual ROM bindings, never from live visuals.
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 local shape<const> = require('cartlib/collision/collision_shape')

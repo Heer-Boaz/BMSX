@@ -51,31 +51,31 @@ end
 -- flight duration belongs in node memory.
 local advance_flight_direction<const> = function(self)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
-	local motion<const>: *fixed_point_motion = self.motion
+	local motion<const> = self.motion
 	local direction_index = self.direction_index
 	local reflected = false
-	local velocity_y<const> = motion->velocity_y
+	local velocity_y<const> = motion.velocity_y
 	if velocity_y >= 0 then
 		if pose_y >= enemy_mijter_max_y then
-			motion->velocity_y = -velocity_y
+			motion.velocity_y = -velocity_y
 			direction_index = (-direction_index) & 0x0f
 			reflected = true
 		end
 	elseif pose_y < enemy_mijter_min_y then
-		motion->velocity_y = -velocity_y
+		motion.velocity_y = -velocity_y
 		direction_index = (-direction_index) & 0x0f
 		reflected = true
 	end
 
-	local velocity_x<const> = motion->velocity_x
+	local velocity_x<const> = motion.velocity_x
 	if velocity_x >= 0 then
 		if pose_x >= enemy_mijter_max_x then
-			motion->velocity_x = -velocity_x
+			motion.velocity_x = -velocity_x
 			direction_index = (8 - direction_index) & 0x0f
 			reflected = true
 		end
 	elseif pose_x < enemy_mijter_min_x then
-		motion->velocity_x = -velocity_x
+		motion.velocity_x = -velocity_x
 		direction_index = (8 - direction_index) & 0x0f
 		reflected = true
 	end
@@ -94,16 +94,15 @@ local advance_flight_direction<const> = function(self)
 			enemy_mijter_direction_max_steps
 		)
 		direction_index = math.random(16) - 1
-		motion->velocity_x = velocity_x_by_direction[direction_index + 1]
-		motion->velocity_y = velocity_y_by_direction[direction_index + 1]
+		motion.velocity_x = velocity_x_by_direction[direction_index + 1]
+		motion.velocity_y = velocity_y_by_direction[direction_index + 1]
 		set_direction_sprite(self, direction_index)
 	end
 	self.flight_direction_ticks = direction_ticks
 end
 
 function mijterfoe:ctor()
-	-- Only the motion words are used: keep the slot address, not the component.
-	self.motion = self:get_component(fixed_point_velocity_component).slot
+	self.motion = self:get_component(fixed_point_velocity_component)
 	set_direction_sprite(self, 12)
 end
 
@@ -127,9 +126,9 @@ function mijterfoe.tick_seek_ceiling(self)
 	and not rm:has_collision_flags_at_tile(tile_x, tile_y + 1, collision_flags_solid_mask)
 	and not rm:has_collision_flags_at_tile(tile_x + 1, tile_y + 1, collision_flags_solid_mask)
 	then
-		local motion<const>: *fixed_point_motion = self.motion
-		motion->velocity_x = 0
-		motion->velocity_y = 0
+		local motion<const> = self.motion
+		motion.velocity_x = 0
+		motion.velocity_y = 0
 		set_direction_sprite(self, 12)
 		return bt_success
 	end
@@ -138,9 +137,9 @@ function mijterfoe.tick_seek_ceiling(self)
 end
 
 function mijterfoe.begin_takeoff(self)
-	local motion<const>: *fixed_point_motion = self.motion
-	motion->velocity_x = 0
-	motion->velocity_y = 256
+	local motion<const> = self.motion
+	motion.velocity_x = 0
+	motion.velocity_y = 256
 	set_direction_sprite(self, 12)
 	return bt_success
 end

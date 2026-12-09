@@ -1,6 +1,6 @@
 -- Cart-owned retained collision storage. Area/projectile slots are exact
 -- four-vertex outputs; packed actor slots use this cart's actual source bound.
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
 local shape<const> = require('cartlib/collision/collision_shape')

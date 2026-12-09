@@ -16,7 +16,6 @@ const modules = [
 	'cartlib/world/tick_group',
 	'cartlib/velocity',
 	'cartlib/util/div_toward_zero',
-	'cartlib/util/slot_pool',
 	'cartlib/physics/ballistic_movement_component',
 	'cartlib/physics/bouncing_movement_component',
 	'cartlib/physics/fixed_point_velocity_component',
@@ -95,10 +94,6 @@ h.reparent(rejected_owner,singular,false)
 local reject<const> = rational.new(rejected_owner,{speed_x_num=1,speed_den=2,speed_accum_x=1})
 reject:on_attach()
 assert(not reject:move() and not reject.motion_committed and reject.speed_accum_x == 1)
-bss fixed_motions: fixed_point_motion[2]
-bss ballistic_motions: ballistic_motion[1]
-fixed.use_storage(fixed_motions, #fixed_motions)
-ballistic.use_storage(ballistic_motions, #ballistic_motions)
 local f<const> = fixed.new(actor,{velocity_x=128,velocity_y=384})
 f:on_attach()
 local bowner<const> = {}
@@ -107,17 +102,14 @@ local b<const> = ballistic.new(bowner,{velocity_x=256,acceleration_x=256})
 b:on_attach()
 local q<const> = fixed.new(rejected_owner,{velocity_x=384,fraction_x=1})
 q:on_attach()
-local fs<const>: *fixed_point_motion = f.slot
-local bs<const>: *ballistic_motion = b.slot
-local qs<const>: *fixed_point_motion = q.slot
 fixed_view.components = {f,b,q}
 ballistic_view.components = {b}
 velocity_system.update_fixed_point()
-assert(actor.wox == 13 and actor.woy == 18 and fs->fraction_x == 128 and fs->fraction_y == 128)
-assert(hierarchy.resolve(bowner).wox == 1 and bs->motion.velocity_x == 512)
-assert(qs->committed == 0 and qs->fraction_x == 1)
+assert(actor.wox == 13 and actor.woy == 18 and f.fraction_x == 128 and f.fraction_y == 128)
+assert(hierarchy.resolve(bowner).wox == 1 and b.velocity_x == 512)
+assert(not q.motion_committed and q.fraction_x == 1)
 velocity_system.update_fixed_point()
-assert(actor.wox == 14 and actor.woy == 20 and bowner.wox == 3 and bs->motion.velocity_x == 768)
+assert(actor.wox == 14 and actor.woy == 20 and bowner.wox == 3 and b.velocity_x == 768)
 local mover<const> = {}
 admit(mover,{xx=1,xy=0,yx=0,yy=1,ox=0,oy=0})
 local m<const> = motor.new(mover,{

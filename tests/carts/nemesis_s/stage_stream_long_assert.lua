@@ -104,16 +104,16 @@ return {kind='integration',phase_cycles={full_tape_and_repeated_checkpoint_strea
             elseif phase ~= track.last_phase then
                 assert(phase == track.last_phase + 1, 'formation skipped a flight phase')
                 local x<const> = foe:get_global_position()
-                local motion<const>: *fixed_point_motion = foe.motion.slot
+                local motion<const> = foe.motion
                 if phase == sint_pop_flight_approach then
-                    assert(x == playfield_width and motion->velocity_x == approach_vx and motion->velocity_y == 0,
+                    assert(x == playfield_width and motion.velocity_x == approach_vx and motion.velocity_y == 0,
                         'the lead member moved before admission')
                 elseif phase == sint_pop_flight_vertical then
-                    assert(x <= sint_pop_vertical_start_x and motion->velocity_x == approach_vx
-                        and motion->velocity_y == velocity.pixels_per_second_to_velocity_q8(vertical_speed),
+                    assert(x <= sint_pop_vertical_start_x and motion.velocity_x == approach_vx
+                        and motion.velocity_y == velocity.pixels_per_second_to_velocity_q8(vertical_speed),
                         'formation turned at the wrong threshold or with the wrong velocity')
                 else
-                    assert(x <= sint_pop_retreat_start_x and motion->velocity_x == retreat_vx and motion->velocity_y == 0,
+                    assert(x <= sint_pop_retreat_start_x and motion.velocity_x == retreat_vx and motion.velocity_y == 0,
                         'formation retreated at the wrong threshold or with the wrong velocity')
                 end
                 track.last_phase = phase

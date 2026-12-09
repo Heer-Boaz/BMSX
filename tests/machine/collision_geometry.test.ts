@@ -9,7 +9,7 @@ import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
 const collisionModules = [
  ...WORLD_CPU_MODULES,
- ...['cartlib/util/slot_pool','cartlib/collision/shape_geometry',
+ ...['cartlib/collision/geometry_pool','cartlib/collision/shape_geometry',
   'cartlib/collision/collision_shape','cartlib/collision/sprite_shape',
   'cartlib/collision/collider_2d_component','cartlib/component/sprite_component',
   'cartlib/component/sprite_animation_component','cartlib/component/tile_strip_component',
@@ -42,7 +42,7 @@ world.start()
 
 local shapes<const> = require('cartlib/collision/collision_shape')
 local sprite_shapes<const> = require('cartlib/collision/sprite_shape')
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local assets<const> = require('fixture_shapes')
 bss geometry: word[40]
@@ -93,7 +93,7 @@ test(`Packed source admission shares image bindings and reserves reflected varia
 const areaPublication = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 bss cache: word[16]
 local storage<const> = pool.new(cache,64,1)
@@ -128,7 +128,7 @@ test(`Repeated area publication retains translation-only geometry (O${optLevel})
 
 const collisionBasis = rom.add(`
 local geometry<const> = require('cartlib/collision/shape_geometry')
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local assets<const> = require('fixture_shapes')
 bss output: word[64]
 local words<const>: *word = output
@@ -174,7 +174,7 @@ test(`Collision basis encoding preserves exact F32 bounds, reflection and disjoi
 const animationBounds = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local sprite<const> = require('cartlib/component/sprite_component')
 local animation<const> = require('cartlib/component/sprite_animation_component')
@@ -234,7 +234,7 @@ test(`Collider source admission reserves animation bounds and separates physical
 const canceledCollider = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 bss canceled_storage: word[16]
 local storage<const> = pool.new(canceled_storage,64,1)
@@ -263,7 +263,7 @@ test(`Canceled collider factory releases constructor-owned geometry without an a
 const stripAdmission = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local strip_component<const> = require('cartlib/component/tile_strip_component')
 local strip_collider<const> = require('cartlib/collision/tile_strip_collider_2d_component')
@@ -326,7 +326,7 @@ test(`Tile-strip source admission precedes publication and empty geometry stays 
 const stripCandidate = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local strip_component<const> = require('cartlib/component/tile_strip_component')
 local strip_collider<const> = require('cartlib/collision/tile_strip_collider_2d_component')
@@ -368,7 +368,7 @@ test(`Tile-strip candidate step and area overflow leave the admitted source unch
 const canceledStrip = rom.add(WORLD_CPU_SETUP+`
 world.start()
 
-local pool<const> = require('cartlib/util/slot_pool')
+local pool<const> = require('cartlib/collision/geometry_pool')
 local strip_component<const> = require('cartlib/component/tile_strip_component')
 local strip_collider<const> = require('cartlib/collision/tile_strip_collider_2d_component')
 bss strip_geometry: word[16]

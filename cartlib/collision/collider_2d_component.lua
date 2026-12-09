@@ -4,7 +4,7 @@ local base_component<const> = require('cartlib/component/base_component')
 local sprite_component<const> = require('cartlib/component/sprite_component')
 local collision_shape<const> = require('cartlib/collision/collision_shape')
 local sprite_shape<const> = require('cartlib/collision/sprite_shape')
-local slot_pool<const> = require('cartlib/util/slot_pool')
+local geometry_pool<const> = require('cartlib/collision/geometry_pool')
 local shape_geometry<const> = require('cartlib/collision/shape_geometry')
 local shallow_copy<const> = table.copy
 
@@ -18,7 +18,7 @@ function collider_2d_component:reserve_geometry(required)
 	local pool<const> = self.geometry_pool
 	if required > pool.slot_bytes then error('collider source exceeds the admitted geometry slot') end
 	if self._geometry_address == nil then
-		self._geometry_address = slot_pool.acquire(pool)
+		self._geometry_address = geometry_pool.acquire(pool)
 	end
 	self._geometry_basis_revision = -1
 end
@@ -230,7 +230,7 @@ end
 -- Scene before returning the final component to World.
 function collider_2d_component:unbind()
 	self:set_sprite(nil)
-	slot_pool.release(self.geometry_pool, self._geometry_address)
+	geometry_pool.release(self.geometry_pool, self._geometry_address)
 	self._geometry_address = nil
 	if self.owner.collider == self then self.owner.collider = nil end
 	base_component.unbind(self)

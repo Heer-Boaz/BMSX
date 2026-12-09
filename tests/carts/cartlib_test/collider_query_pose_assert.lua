@@ -1,14 +1,14 @@
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local collision<const> = require('cartlib/collision/collision_2d')
-local slot_pool<const> = require('cartlib/util/slot_pool')
+local geometry_pool<const> = require('cartlib/collision/geometry_pool')
 local prefab<const> = require('cartlib/world/prefab')
 local world<const> = require('cartlib/world/world')
 
 bss geometry: word[32]
 bss overlap_workspace: word[32]
 collision.use_workspace(overlap_workspace, sizeof(word[32]))
-local pool<const> = slot_pool.new(geometry, 64, 2)
+local pool<const> = geometry_pool.new(geometry, 64, 2)
 prefab.define({ def_id = 'cartlib_test.query_body', class = object_2d,
 	transform = { xx = 1, xy = 0, yx = 1, yy = 1, ox = 10, oy = 10 },
 	components = { collider.factory({ geometry_pool = pool, local_affine = { 1, 0, 0, 1, 2, 1 },
