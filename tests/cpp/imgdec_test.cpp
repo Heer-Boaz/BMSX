@@ -239,13 +239,8 @@ void testAdmittedOutputDmaSurvivesQuiesce() {
 	require(h.machine.scheduler.nowCycles() == dmaEdge
 		&& commands.commandCount == 1 && commands.commandWordCount[0] == 5, "the admitted block completes at its original edge");
 	const auto after = h.machine.gxGpu.captureState();
-	require(after.gp0Word == last && after.pendingCommandCycles > 0 && commands.executedCommandCount == 0
-		&& !h.machine.gxGpu.backendServicePending()
-		&& (h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0, "GP0 latches the terminal payload without executing it as an IRQ");
-	const i64 gpuEdge = dmaEdge + after.pendingCommandCycles;
-	while (h.machine.scheduler.nextDeadline() <= gpuEdge) h.pump();
-	require(h.machine.scheduler.nowCycles() == gpuEdge && commands.executedCommandCount == 1,
-		"the admitted upload still completes at its separate GPU deadline");
+	require(after.gp0Word == last && commands.commandCount == 1
+		&& (h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0, "the terminal payload completes the upload instead of executing as an IRQ");
 	const u32 start = commands.commandWordStart[0] + 3u;
 	require(commands.words[start] == first && commands.words[start + 1u] == last, "prefix and terminal output are consumed in order");
 	require(h.memory.readIoU32(IO_DMA1_STATUS) == DMA_STATUS_DONE, "DMA completes independently of decoder quiesce");
@@ -282,7 +277,7 @@ void testAdmittedImageWaitsForReadback() {
 				&& queued.gp0FifoWords == std::vector<u32>{0xa0000000u, 0x00200040u, 0x00010004u, first, last},
 				"the complete packet waits in the ordinary FIFO, outside the scheduled image");
 			auto& readback = output.readbackPort;
-			require(readback.claimReadback(commands.executedCommandCount), "the backend owns the preceding readback");
+			require(readback.claimReadback(commands.commandCount), "the backend owns the preceding readback");
 			writeLE32(readback.pixelBytes(), 0x34561234u);
 			readback.completeReadback(readback.token());
 			require(gpu.readGp0() == 0x34561234u, "draining the preceding readback releases the upload");

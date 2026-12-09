@@ -74,10 +74,8 @@ void DmaController::onTriggerWrite(u32 channel, u32 value) {
 		return;
 	}
 	if ((value & DMA_TRIGGER_STOP) != 0u) {
-		const u32 hadGpuDemand = gpuCommandServiceDemand();
 		finishChannel(channel, 0u);
 		arbitrate(m_scheduler.currentNowCycles());
-		if (hadGpuDemand != gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 		return;
 	}
 	if ((value & DMA_TRIGGER_START) == 0u || busy(channel)) {
@@ -93,7 +91,6 @@ void DmaController::onTriggerWrite(u32 channel, u32 value) {
 		finishChannel(channel);
 	}
 	arbitrate(m_scheduler.currentNowCycles());
-	if (gpuJob && gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 }
 
 void DmaController::setTiming(
@@ -124,26 +121,17 @@ void DmaController::setTiming(
 void DmaController::setEndpointCapacity(DmaEndpoint endpoint, u32 words) {
 	auto& capacity = m_endpointCapacity[static_cast<u32>(endpoint)];
 	if (capacity == words) return;
-	const bool gpuEndpoint = endpoint == DmaEndpoint::GpuRead || endpoint == DmaEndpoint::GpuWrite;
-	const u32 hadGpuDemand = gpuEndpoint ? 0u : gpuCommandServiceDemand();
 	capacity = words;
-	// A source request can arrive after lazy GPU progress; publish both sides
-	// before admission. GPU's own request update must not re-enter this catch-up.
-	if (!gpuEndpoint && (gpuCommandServiceDemand() & ~hadGpuDemand) != 0u && !m_restorePending) m_gpu->synchronizeDmaRequest();
 	arbitrate(m_scheduler.currentNowCycles());
-	if (!gpuEndpoint && hadGpuDemand != gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 }
 
 void DmaController::setEndpointRequests(DmaEndpoint first, u32 firstWords, DmaEndpoint second, u32 secondWords) {
 	auto& a = m_endpointCapacity[static_cast<u32>(first)];
 	auto& b = m_endpointCapacity[static_cast<u32>(second)];
 	if (a == firstWords && b == secondWords) return;
-	const u32 hadGpuDemand = gpuCommandServiceDemand();
 	a = firstWords;
 	b = secondWords;
-	if ((gpuCommandServiceDemand() & ~hadGpuDemand) != 0u && !m_restorePending) m_gpu->synchronizeDmaRequest();
 	arbitrate(m_scheduler.currentNowCycles());
-	if (hadGpuDemand != gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 }
 
 bool DmaController::ownsReadPort(u32 address) const {
@@ -168,25 +156,6 @@ bool DmaController::hasAdmittedWriteBlock(u32 address) const {
 	if (m_activeChannel == IO_DMA_CHANNEL_COUNT) return false;
 	const auto endpoint = WriteEndpoints[m_registers.channels[m_activeChannel].controlWord & DMA_CONTROL_ROUTE_MASK];
 	return endpoint != DmaEndpoint::Memory && EndpointAddresses[static_cast<u32>(endpoint)] == address;
-}
-
-u32 DmaController::gpuCommandServiceDemand() const {
-	// An admitted burst owns the engine. Completion catches GPU requests up
-	// before another channel can be admitted. A closed admission gate cannot wait.
-	if (m_activeChannel != IO_DMA_CHANNEL_COUNT || m_supervisorAdmissionQuiesceRequested) return 0u;
-	u32 demand = 0u;
-	for (const auto& registers : m_registers.channels) {
-		const u32 route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
-		if ((registers.statusWord & DMA_STATUS_BUSY) == 0u) continue;
-		if (ReadEndpoints[route] == DmaEndpoint::GpuRead) {
-			const auto other = capacityEndpoint(WriteEndpoints[route], registers.writeAddressWord, registers.controlWord, false);
-			if (m_endpointCapacity[static_cast<u32>(other)] != 0u) demand |= 1u << static_cast<u32>(DmaEndpoint::GpuRead);
-		} else if (WriteEndpoints[route] == DmaEndpoint::GpuWrite) {
-			const auto other = capacityEndpoint(ReadEndpoints[route], registers.readAddressWord, registers.controlWord, true);
-			if (m_endpointCapacity[static_cast<u32>(other)] != 0u) demand |= 1u << static_cast<u32>(DmaEndpoint::GpuWrite);
-		}
-	}
-	return demand;
 }
 
 void DmaController::reset() {
@@ -225,9 +194,7 @@ void DmaController::onService(i64) {
 	m_serviceActive = false;
 	clearAdmittedBlock();
 	if (registers.transferCountWord == 0u) finishChannel(channel);
-	if (gpuCommandServiceDemand()) m_gpu->synchronizeDmaRequest();
 	arbitrate(previousDeadline);
-	if (gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 }
 
 DmaControllerState DmaController::captureState() const {
@@ -276,10 +243,8 @@ void DmaController::beginSupervisorControlQuiesce() {
 }
 
 void DmaController::beginSupervisorQuiesce() {
-	const u32 hadGpuDemand = gpuCommandServiceDemand();
 	m_supervisorQuiesceRequested = true;
 	m_supervisorAdmissionQuiesceRequested = true;
-	if (hadGpuDemand != gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 	notifySupervisorBoundary();
 }
 
@@ -292,7 +257,6 @@ void DmaController::enterSupervisorContext() {
 }
 
 void DmaController::leaveSupervisorContext() {
-	const u32 hadGpuDemand = gpuCommandServiceDemand();
 	clearLiveTransfer();
 	m_registers.channels = m_userRegisters.channels;
 	m_registers.mirror(m_memory);
@@ -301,7 +265,6 @@ void DmaController::leaveSupervisorContext() {
 	m_supervisorAdmissionQuiesceRequested = false;
 	clearUserContext();
 	arbitrate(m_scheduler.currentNowCycles());
-	if (hadGpuDemand != gpuCommandServiceDemand()) m_gpu->dependencyStateChanged();
 }
 
 void DmaController::clearLiveTransfer() {
@@ -379,14 +342,12 @@ void DmaController::arbitrate(i64 anchorCycle) {
 		if (write == DmaEndpoint::Memory) words = m_memory.mappedRegionWordSpan(writeAddress, words, writeRegion);
 		if (words != 0u) {
 			const i64 blockCycles = regionSpanCycles(readRegion, words) + regionSpanCycles(writeRegion, words);
-			const u32 hadGpuDemand = gpuCommandServiceDemand();
 			m_activeChannel = channel;
 			m_scheduledBlockWords = words;
 			m_serviceDeadline = anchorCycle + blockCycles;
 			m_scheduler.scheduleDeviceService(DEVICE_SERVICE_DMA, m_serviceDeadline);
 			m_scheduler.requestYieldForEarlierDeadline(m_scheduler.currentNowCycles());
 			m_nextChannel = (channel + 1u) % IO_DMA_CHANNEL_COUNT;
-			if (hadGpuDemand) m_gpu->dependencyStateChanged();
 			return;
 		}
 	}

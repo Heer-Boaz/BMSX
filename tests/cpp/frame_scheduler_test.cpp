@@ -185,7 +185,7 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 			const auto& output = runtime.machine.gxGpu.readDeviceOutput();
 			auto& readback = output.readbackPort;
 			require(fence > firstVblank && scheduler.acceptedCpuCycles() == end - fence
-				&& readback.claimReadback(output.commandBuffer.executedCommandCount),
+				&& readback.claimReadback(output.commandBuffer.commandCount),
 				"the real GPU readback edge retains all unelapsed work");
 			require(offer() == LogicalTickResult::Incomplete && scheduler.nowCycles() == fence,
 				"no accepted clock or guest progress while readback is submitted");
@@ -557,22 +557,23 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	const u32 mode = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SMODE1_LOW);
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
-	for (u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
+	// A 573-cycle fill keeps the queued state commands outside the run-ahead window until cycle 509.
+	for (u32 word : {0x020000ffu, 0u, 0x00640001u}) gpu.writeGp0(word);
 	for (u32 i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) gpu.writeGp0(0xe1000000u);
 	require(scheduler.runCpuSlice(20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);
 	const auto state = captureRuntimeSaveState(runtime);
-	scheduler.advanceTo(29);
-	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "original wait has GPU completion");
-	gpu.onService(29);
-	require(!cpu.isMemoryWriteBlocked(), "original GPU completion releases CPU");
+	scheduler.advanceTo(509);
+	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "original wait has GPU admission");
+	gpu.onService(509);
+	require(!cpu.isMemoryWriteBlocked(), "original GPU admission releases CPU");
 	applyRuntimeSaveState(runtime, state);
 	require(cpu.isMemoryWriteBlocked(), "CPU wait restored after device state");
-	require(scheduler.nextDeadline() == 29, "restored CPU dependency rearms GPU completion deadline");
-	scheduler.advanceTo(29);
-	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU completion");
-	gpu.onService(29);
-	require(!cpu.isMemoryWriteBlocked(), "restored GPU completion releases CPU");
+	require(scheduler.nextDeadline() == 509, "restored CPU dependency rearms GPU admission deadline");
+	scheduler.advanceTo(509);
+	require(scheduler.popDueTimer() == DEVICE_SERVICE_GPU, "restored wait schedules GPU admission");
+	gpu.onService(509);
+	require(!cpu.isMemoryWriteBlocked(), "restored GPU admission releases CPU");
 	for (int i = 0; i < 4 && cpu.getFrameDepth() > 0; ++i) scheduler.runCpuSlice(20);
 	require(cpu.getFrameDepth() == 0, "restored GP0 store and return retire");
 }
@@ -611,26 +612,23 @@ void testSupervisorGpuServiceAtDeviceBoundaries() {
 			require(!dma.hasAdmittedWriteBlock(IO_GX_GPU_GP0), "the last bus cycle releases the admitted burst");
 		}
 		const auto completion = gpu.captureState().pendingCommandCycles;
-		require(completion > 1, "the fill has a future command deadline");
+		require(completion > 1, "the accepted fill has remaining drawing time");
+		const auto acceptedAt = runtime.machine.scheduler.nowCycles();
+		const auto serviceBackend = [&] {
+			for (unsigned pass = 0; pass < 4; ++pass) {
+				while (gpu.backendServicePending()) backend.executeGxGpuCommandDrain(gpu);
+				scheduler.synchronizeBackendService(runtime);
+				scheduler.runDevicesToNextLogicalTick(runtime, 0);
+			}
+		};
 		scheduler.runDevicesToNextLogicalTick(runtime, completion - 1);
-		require(!gpu.backendServicePending() && system.cpuHeld(), "accepted drawing does not complete early at quiescence");
+		serviceBackend();
+		require(runtime.machine.scheduler.nowCycles() == acceptedAt + completion - 1 && system.cpuHeld(),
+			"supervisor entry waits for the accepted drawing's time");
 		scheduler.runDevicesToNextLogicalTick(runtime, 1);
-		const auto completedAt = runtime.machine.scheduler.nowCycles();
-		require(gpu.readDeviceOutput().commandBuffer.commandCount == 1 && gpu.backendCommandDrainPending(),
-			"one completed command is sufficient at the GPU boundary");
-		scheduler.runDevicesToNextLogicalTick(runtime, 19);
-		require(runtime.machine.scheduler.nowCycles() == completedAt, "backend latency does not spend guest cycles");
-		unsigned drains = 0;
-		while (gpu.backendServicePending()) {
-			require(gpu.backendCommandDrainPending(), "the live host service loop selects the completed command prefix");
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		}
-		require(drains == 1, "the completed subcapacity prefix is submitted once");
-		scheduler.synchronizeBackendService(runtime);
-		scheduler.runDevicesToNextLogicalTick(runtime, 0);
-		require(!system.cpuHeld() && system.supervisorContextActive(), "service releases supervisor context entry");
-		require(runtime.machine.scheduler.nowCycles() == completedAt + 19, "only the retained grant resumes");
+		serviceBackend();
+		require(runtime.machine.scheduler.nowCycles() == acceptedAt + completion && !system.cpuHeld() && system.supervisorContextActive(),
+			"the end of the accepted drawing releases supervisor context entry");
 		require(scheduler.lastTickSequence == 0, "supervisor entry does not wait for presentation");
 		backend.captureGxGpuVramSnapshot(gpu);
 		require(gpu.readVramSnapshotBytes()[0] == 31, "the actual backend executes the completed fill before takeover");
@@ -668,23 +666,14 @@ void testSupervisorServiceBanksUnreadReadback() {
 	memory.writeMappedU32LE(IO_SYS_CONTROL, SYS_CONTROL_SUPERVISOR_FAULT);
 	scheduler.runDevicesToNextLogicalTick(runtime, completion + 9);
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.phase() == GX_GPU_READBACK_PENDING && !gpu.backendCommandDrainPending(),
-		"readback must produce its bytes before retirement");
-	unsigned readbacks = 0, drains = 0;
-	while (gpu.backendServicePending()) {
-		if (gpu.backendCommandDrainPending()) {
-			require(readback.phase() == GX_GPU_READBACK_READY && readback.pixelCursor() == 0,
-				"retirement must not consume guest pixels");
-			backend.executeGxGpuCommandDrain(gpu);
-			++drains;
-		} else {
-			backend.executeGxGpuReadback(gpu);
-			++readbacks;
+	for (unsigned pass = 0; pass < 8 && system.cpuHeld(); ++pass) {
+		while (gpu.backendServicePending()) {
+			if (gpu.backendCommandDrainPending()) backend.executeGxGpuCommandDrain(gpu);
+			else backend.executeGxGpuReadback(gpu);
 		}
+		scheduler.synchronizeBackendService(runtime);
+		scheduler.runDevicesToNextLogicalTick(runtime, 0);
 	}
-	require(readbacks == 1 && drains == 1, "the ordinary service loop completes and retires the readback fence once");
-	scheduler.synchronizeBackendService(runtime);
-	scheduler.runDevicesToNextLogicalTick(runtime, 0);
 	require(!system.cpuHeld() && readback.phase() == GX_GPU_READBACK_IDLE, "supervisor starts with empty active readback");
 	const auto state = gpu.captureState();
 	require(state.userIngressContext.readbackPhase == GX_GPU_READBACK_READY && state.userIngressContext.readbackPixelCursor == 0,
@@ -910,7 +899,7 @@ void testDeviceSettlementBackendFence() {
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 55), "device settlement suspends at the backend fence");
 	const auto& output = gpu.readDeviceOutput();
 	auto& readback = output.readbackPort;
-	require(readback.claimReadback(output.commandBuffer.executedCommandCount), "backend claims readback");
+	require(readback.claimReadback(output.commandBuffer.commandCount), "backend claims readback");
 	const auto blockedAt = runtime.machine.scheduler.nowCycles();
 	require(!scheduler.runDevicesToNextLogicalTick(runtime, 149), "admission retains a second split grant during service");
 	require(runtime.machine.scheduler.nowCycles() == blockedAt && runtime.frameLoop.frameState.cycleBudgetGranted == 204, "backend latency consumes no granted cycles");
@@ -974,6 +963,7 @@ void testBoundedLogicalTickResumesBackendFenceWithoutAnotherGrant() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::FrameSchedulerState& scheduler = runtime.frameScheduler;
 	bmsx::GxGpu& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0((1u << 16u) | 1u);
@@ -992,7 +982,7 @@ void testBoundedLogicalTickResumesBackendFenceWithoutAnotherGrant() {
 	const bmsx::GxGpuDeviceOutput& output = gpu.readDeviceOutput();
 	bmsx::GxGpuReadbackPort& readback = output.readbackPort;
 	require(
-		readback.claimReadback(output.commandBuffer.executedCommandCount),
+		readback.claimReadback(output.commandBuffer.commandCount),
 		"backend claims the readback fence"
 	);
 	readback.completeReadback(readback.token());
@@ -1067,7 +1057,7 @@ void testRawCycleAdmissionRetainsSplitGrantsDuringSubmittedReadback() {
 	require(!scheduler.runCyclesToNextLogicalTick(runtime, 55), "readback suspends raw execution");
 	const auto& output = gpu.readDeviceOutput();
 	auto& readback = output.readbackPort;
-	require(readback.claimReadback(output.commandBuffer.executedCommandCount), "backend submits the readback");
+	require(readback.claimReadback(output.commandBuffer.commandCount), "backend submits the readback");
 	const auto blockedAt = runtime.machine.scheduler.nowCycles();
 	require(!scheduler.runCyclesToNextLogicalTick(runtime, 149), "new admission does not complete blocked execution");
 	require(runtime.machine.scheduler.nowCycles() == blockedAt, "admission does not advance blocked hardware");
@@ -1160,6 +1150,7 @@ void testScheduledBoundedTickResumesBackendFenceWithAcceptedHostGrant() {
 	bmsx::Runtime& runtime = fixture.runtime;
 	bmsx::FrameSchedulerState& scheduler = runtime.frameScheduler;
 	bmsx::GxGpu& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0((1u << 16u) | 1u);
@@ -1173,7 +1164,7 @@ void testScheduledBoundedTickResumesBackendFenceWithAcceptedHostGrant() {
 	const bmsx::GxGpuDeviceOutput& output = gpu.readDeviceOutput();
 	bmsx::GxGpuReadbackPort& readback = output.readbackPort;
 	require(
-		readback.claimReadback(output.commandBuffer.executedCommandCount),
+		readback.claimReadback(output.commandBuffer.commandCount),
 		"backend claims the scheduled readback fence"
 	);
 	readback.completeReadback(readback.token());
@@ -1197,13 +1188,14 @@ void testBackendCompletionAtVblankDoesNotExecuteAnotherTick() {
 	auto& scheduler = runtime.frameScheduler;
 	require(!scheduler.runScheduledToNextLogicalTick(runtime, (edge - 1) / runtime.timing.cpuCyclesPerMillisecond), "partial grant stops before VBlank");
 	auto& gpu = runtime.machine.gxGpu;
+	gpu.writeGp0(0xe1000000u);
 	gpu.writeGp0(bmsx::GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24u);
 	gpu.writeGp0(0u);
 	gpu.writeGp0(0x00010001u);
-	require(gpu.captureState().pendingCommandCycles == 1, "readback has a one-cycle command deadline");
+	require(gpu.captureState().pendingCommandCycles == 1, "readback waits one cycle for the accepted state command");
 	require(scheduler.runScheduledToNextLogicalTick(runtime, 1.0 / runtime.timing.cpuCyclesPerMillisecond), "readback and VBlank share a deadline");
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), "backend claims the request");
+	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), "backend claims the request");
 	scheduler.synchronizeBackendService(runtime);
 	require(!scheduler.runScheduledToNextLogicalTick(runtime, 1000.0 / runtime.timing.cpuCyclesPerMillisecond), "submitted work remains suspended");
 	require(runtime.machine.scheduler.nowCycles() == edge, "submitted backend work consumes no machine time");
@@ -1822,12 +1814,12 @@ void testHistoryAwaitingBackendCompletion() {
 	history.captureCheckpoint();
 	require(!runtime.frameScheduler.runToNextLogicalTick(runtime), "recording suspends on readback");
 	const auto& output = gpu.readDeviceOutput();
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "recording backend claims the request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "recording backend claims the request");
 	output.readbackPort.completeReadback(output.readbackPort.token());
 	require(runtime.frameScheduler.runToNextLogicalTick(runtime), "recording reaches VBlank after readback");
 	history.beginSeek(history.latestCycles());
 	require(history.advanceSeek(16384) == bmsx::HistorySeekResult::BackendPending, "replay exposes backend work");
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "replay backend claims the request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "replay backend claims the request");
 	const auto cycles = runtime.machine.scheduler.nowCycles();
 	const auto grant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	require(!gpu.backendServicePending(), "readback has already been submitted");
@@ -1841,7 +1833,7 @@ void testHistoryAwaitingBackendCompletion() {
 	history.beginSeek(history.earliestCycles());
 	history.beginPlayback();
 	history.advancePlayback(runtime.timing.frameDurationMs);
-	require(output.readbackPort.claimReadback(output.commandBuffer.executedCommandCount), "paced replay exposes the same backend request");
+	require(output.readbackPort.claimReadback(output.commandBuffer.commandCount), "paced replay exposes the same backend request");
 	const auto playbackBlocked = runtime.machine.scheduler.nowCycles();
 	const auto playbackGrant = runtime.frameLoop.frameState.cycleBudgetGranted;
 	history.advancePlayback(600000);

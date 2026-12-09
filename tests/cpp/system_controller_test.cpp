@@ -356,7 +356,7 @@ void testSupervisorFaultParksUnreadReadbackAndWireState() {
 	machine.scheduler.advanceTo(readbackDeadline);
 	gpu.onService(readbackDeadline);
 	auto& readback = gpu.readDeviceOutput().readbackPort;
-	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.executedCommandCount), "readback backend claims the completed C0 fence");
+	require(readback.claimReadback(gpu.readDeviceOutput().commandBuffer.commandCount), "readback backend claims the completed C0 fence");
 	readback.pixelBytes()[0] = bytes[0];
 	readback.pixelBytes()[1] = bytes[1];
 	readback.completeReadback(readback.token());
@@ -834,7 +834,8 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	const bmsx::u32 mode = bmsx::gxGpuPcrtcRegisterAddress(bmsx::GX_GPU_PCRTC_SMODE1_LOW);
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | bmsx::GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
-	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
+	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
+	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00100001u}) gpu.writeGp0(word);
 	for (bmsx::u32 index = 0; index < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000u);
 	require(!memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
 	require(scheduler.runCpuSlice(20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");
@@ -851,15 +852,15 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	};
 	for (int iteration = 0; iteration < 2; ++iteration) {
 		if (iteration != 0) bmsx::applyRuntimeSaveState(runtime, bmsx::decodeRuntimeSaveState(saved, memory.ramByteCount(), gpu.readVramSnapshotBytes().size()));
-		advance(28);
-		require(cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "CPU remains blocked before completion");
-		advance(29);
-		require(!cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "GPU completion wakes the CPU before the write");
+		advance(46);
+		require(cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "CPU remains blocked outside the run-ahead window");
+		advance(47);
+		require(!cpu.isMemoryWriteBlocked() && (memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "the first accepted queued word wakes the CPU before the write");
 		for (int attempt = 0; attempt < 4 && cpu.getFrameDepth() > 0; ++attempt) scheduler.runCpuSlice(20);
 		require(cpu.getFrameDepth() == 0 && !cpu.isMemoryWriteBlocked(), "blocked store and return retire");
-		advance(44);
+		advance(126);
 		require((memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "queued IRQ is not early");
-		advance(45);
+		advance(127);
 		require((memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == bmsx::IRQ_GPU, "queued IRQ fires at its boundary");
 	}
 }

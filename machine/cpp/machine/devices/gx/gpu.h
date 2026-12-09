@@ -7,7 +7,7 @@
 #include "spec/gx/pcrtc.h"
 #include "machine/devices/gx/gpu_command_buffer.h"
 #include "machine/devices/gx/gp0_stream.h"
-#include "machine/devices/gx/gpu_prepared_commands.h"
+#include "machine/devices/gx/gpu_packet.h"
 #include "machine/devices/gx/gpu_display.h"
 #include "machine/devices/gx/gpu_pcrtc.h"
 #include "machine/devices/word_fifo.h"
@@ -159,8 +159,8 @@ struct GxGpuState {
 	u32 gp0IngressWordsRemaining = 0u;
 	u32 gp0IngressPolylineWordsPerVertex = 0u;
 	u32 gp0IngressPolylinePayloadPhase = 0u;
+	// Cycles until the accepted command work is complete.
 	i64 pendingCommandCycles = 0;
-	size_t pendingCommandTargetCount = 0u;
 	u32 gp0ImageLoadWordsRemaining = 0;
 	size_t gp0ImageLoadCommandWordStart = 0;
 	u32 gp0ImageLoadCommandWordCount = 0;
@@ -243,7 +243,6 @@ public:
 	void writeGp0(u32 word, MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU);
 	u32 readStatus();
 	void synchronizeDmaRequest();
-	void dependencyStateChanged();
 	u32 writeGp1(u32 word);
 	u32 onService(i64 nowCycles);
 	u32 readDisplayModeWord() const;
@@ -273,9 +272,9 @@ public:
 	}
 	bool backendCommandDrainPending() const {
 		const u8 phase = m_commandBuffer.readback.phase();
-		return m_commandBuffer.executedCommandCount != 0u
+		return m_commandBuffer.commandCount != 0u
 			&& ((phase == GX_GPU_READBACK_IDLE && (commandBufferDrainRequired()
-					|| m_commandBuffer.executedCommandCount >= m_backendSubmissionCommandLimit))
+					|| m_commandBuffer.commandCount >= m_backendSubmissionCommandLimit))
 				|| (m_supervisorIngressQuiesceRequested
 					&& (phase == GX_GPU_READBACK_IDLE || phase == GX_GPU_READBACK_READY)));
 	}
@@ -325,17 +324,15 @@ private:
 	WordFifo<GX_GPU_COMMAND_FIFO_WORD_CAPACITY> m_gp0Fifo;
 	WordFifo<GX_GPU_DMA_INGRESS_WORD_CAPACITY> m_gp0DmaIngress;
 	Gp0StreamCursor m_gp0Ingress;
-	Gp0StreamCursor m_gp0Producer;
-	GxGpuPreparedCommands m_preparedCommands;
 	GxGpuDrawState m_projectedDrawState;
 	GxGpuPacket m_executionPacket;
-	bool m_preparedTimingDirty = true;
-	bool m_processingGp0Pipeline = false;
-	u8 m_deferredServiceFlags = 0u;
-	u32 m_queuedGp0Irqs = 0u;
-	u32 m_queuedGp0Readbacks = 0u;
-	i64 m_pendingCommandCompletionCycle = 0;
-	size_t m_pendingCommandTargetCount = 0u;
+	// A command executes when it is accepted; its cost extends this cycle.
+	// The device is busy until then, and accepts the next command once the
+	// remaining work is within the run-ahead window.
+	i64 m_busyUntilCycle = 0;
+	// The cycle at which the queued command that stopped the pipeline is
+	// accepted, or -1 when the pipeline does not wait for time.
+	i64 m_gp0ResumeCycle = -1;
 	i64 m_deviceServiceDeadlineCycle = -1;
 	GxGpuCommandBuffer m_commandBuffer;
 	GxGpuPcrtc m_pcrtc;
@@ -412,28 +409,26 @@ private:
 	void clearGp0IngressState();
 	void clearPolylineState();
 	void clearImageLoadState();
-	void finishImageLoadToVram(i64 commandStartCycle);
-	void flushImageLoadToVram(i64 commandStartCycle);
+	void finishImageLoadToVram(i64 nowCycles);
+	void flushImageLoadToVram(i64 nowCycles);
 	template <size_t Capacity>
-	void consumeImageLoadWords(WordFifo<Capacity>& source, size_t words, i64 commandStartCycle);
-	void commitImageLoadWords(size_t words, i64 commandStartCycle);
-	void consumeGp0PolylinePayloadWord(u32 word, i64 commandStartCycle);
-	void beginPolylinePayload(const GxGpuPacket& packet, i64 commandStartCycle);
-	void recordGp0ProducerWord(u32 word);
-	void rebuildGp0Producer();
+	void consumeImageLoadWords(WordFifo<Capacity>& source, size_t words, i64 nowCycles);
+	void commitImageLoadWords(size_t words, i64 nowCycles);
+	void consumeGp0PolylinePayloadWord(u32 word, i64 nowCycles);
+	void beginPolylinePayload(const GxGpuPacket& packet, i64 nowCycles);
 	Gp0WordAdmission acceptGp0Word(u32 word);
-	void processGp0Pipeline(i64 commandStartCycle, u32 directImageWords = 0u);
-	void consumeGp0Fifo(i64 commandStartCycle);
+	void processGp0Pipeline(i64 nowCycles, u32 directImageWords = 0u);
+	void consumeGp0Fifo(i64 nowCycles);
+	bool admitGp0Command(i64 nowCycles, bool barrier);
+	void resumeGp0PipelineAfterLoad();
 	void synchronizeCommandExecution(i64 nowCycles);
 	void copyDrawState(GxGpuDrawState& state) const;
-	void prepareGp0Commands();
-	i64 preparedCommandDeadline() const;
-	void rescheduleDeviceService(bool force = false, bool ensureCompletion = false);
-	void beginCommandCompletion(i64 commandTicks, size_t targetCommandCount, i64 commandStartCycle);
-	void executeGp0Command(const GxGpuPacket& packet, i64 commandStartCycle);
-	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 commandStartCycle);
-	void emitFixedGp0Command(u8 kind, u32 opcode, u32 commandWordCount, i64 commandStartCycle);
-	void pushGpuCommand(u8 kind, u32 opcode, size_t wordStart, u32 commandWordCount, i64 commandStartCycle);
+	void rescheduleDeviceService(bool force = false);
+	void chargeCommand(i64 commandTicks, i64 commandStartCycle);
+	void executeGp0Command(const GxGpuPacket& packet, i64 nowCycles);
+	void emitPreparedGp0Command(const GxGpuPacket& packet, i64 nowCycles);
+	void emitFixedGp0Command(u8 kind, u32 opcode, u32 commandWordCount, i64 nowCycles);
+	void pushGpuCommand(u8 kind, u32 opcode, size_t wordStart, u32 commandWordCount, i64 nowCycles);
 	void beginImageLoadToVram(const GxGpuPacket& packet);
 	bool commandBufferDrainRequired() const;
 	void writeDrawModeWord(u32 word);

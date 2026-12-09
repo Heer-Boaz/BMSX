@@ -381,7 +381,6 @@ GeometryControllerState readGeometryControllerState(BinaryReader& reader) {
 
 template<class Writer> void writeGxGpuCommandBufferState(Writer& writer, const GxGpuCommandBufferState& state) {
 	writer.u64(state.commandCount);
-	writer.u64(state.executedCommandCount);
 	writer.u64(state.presentCommandCount);
 	writer.u64(state.wordCount);
 	writer.u32(static_cast<u32>(state.commandKind.size()));
@@ -425,7 +424,6 @@ template<class Writer> void writeGxGpuCommandBufferState(Writer& writer, const G
 GxGpuCommandBufferState readGxGpuCommandBufferState(BinaryReader& reader) {
 	GxGpuCommandBufferState state;
 	state.commandCount = reader.u64();
-	state.executedCommandCount = reader.u64();
 	state.presentCommandCount = reader.u64();
 	state.wordCount = reader.u64();
 	state.commandKind = reader.bytes(reader.u32());
@@ -622,7 +620,6 @@ template<class Writer> void writeGxGpuState(Writer& writer, const GxGpuState& st
 	writer.u32(state.gp0IngressPolylineWordsPerVertex);
 	writer.u32(state.gp0IngressPolylinePayloadPhase);
 	writer.i64(state.pendingCommandCycles);
-	writer.u64(state.pendingCommandTargetCount);
 	writer.u32(state.gp0ImageLoadWordsRemaining);
 	writer.u64(state.gp0ImageLoadCommandWordStart);
 	writer.u32(state.gp0ImageLoadCommandWordCount);
@@ -676,7 +673,6 @@ GxGpuState readGxGpuState(BinaryReader& reader) {
 	state.gp0IngressPolylineWordsPerVertex = reader.u32();
 	state.gp0IngressPolylinePayloadPhase = reader.u32();
 	state.pendingCommandCycles = reader.i64();
-	state.pendingCommandTargetCount = reader.u64();
 	state.gp0ImageLoadWordsRemaining = reader.u32();
 	state.gp0ImageLoadCommandWordStart = reader.u64();
 	state.gp0ImageLoadCommandWordCount = reader.u32();

@@ -54,7 +54,7 @@ void SoftwareBackend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	executeGxGpuSoftwareVramCommands(
 		m_gx_gpu_software,
 		output,
-		output.commandBuffer.executedCommandCount);
+		output.commandBuffer.commandCount);
 	gxGpu.retireExecutedCommands();
 }
 

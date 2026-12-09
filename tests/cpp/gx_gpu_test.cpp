@@ -159,8 +159,7 @@ struct GpuOperationLog {
 	std::vector<ObservedGpuOperation> events;
 	static void emitted(void* context, const bmsx::GxGpuCommandBuffer& buffer, size_t index, bmsx::i64 cycle, std::span<const bmsx::u32> words) {
 		auto& log = *static_cast<GpuOperationLog*>(context);
-		require(buffer.commandCount == index + 1u && buffer.executedCommandCount <= index,
-			"GPU operation callback observes the pushed operation before timing/completion");
+		require(buffer.commandCount == index + 1u, "GPU operation callback observes the pushed operation");
 		if (buffer.commandKind[index] != bmsx::GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM) {
 			require(words.data() != buffer.words.data() + buffer.commandWordStart[index],
 				"fixed operations borrow the emitting datapath rather than backend transport storage");
@@ -239,7 +238,7 @@ void testOperationObserverBorrowsActualPacketsAndLatchedStateForCpuAndDma() {
 		const auto expected = baseline.gpu.captureSaveState(), actual = observed.gpu.captureSaveState();
 		const auto& a = actual.commandBuffer;
 		const auto& e = expected.commandBuffer;
-		require(a.commandCount == e.commandCount && a.executedCommandCount == e.executedCommandCount
+		require(a.commandCount == e.commandCount && a.commandCount == e.commandCount
 			&& a.presentCommandCount == e.presentCommandCount && a.wordCount == e.wordCount && a.words == e.words
 			&& a.commandKind == e.commandKind && a.commandOpcode == e.commandOpcode && a.commandWordStart == e.commandWordStart
 			&& a.commandWordCount == e.commandWordCount && a.commandDrawModeWord == e.commandDrawModeWord
@@ -252,7 +251,7 @@ void testOperationObserverBorrowsActualPacketsAndLatchedStateForCpuAndDma() {
 		require(actual.vramBytes == expected.vramBytes && actual.gp0Word == expected.gp0Word && actual.statusWord == expected.statusWord
 			&& actual.gp0CommandWords == expected.gp0CommandWords && actual.gp0FifoWords == expected.gp0FifoWords
 			&& actual.gp0DmaIngressWords == expected.gp0DmaIngressWords && actual.pendingCommandCycles == expected.pendingCommandCycles
-			&& actual.pendingCommandTargetCount == expected.pendingCommandTargetCount && actual.drawModeWord == expected.drawModeWord,
+			&& actual.drawModeWord == expected.drawModeWord,
 			"GPU observer leaves saved VRAM, ingress, registers and timing identical");
 		require(observed.scheduler.currentNowCycles() == baseline.scheduler.currentNowCycles() && observed.scheduler.nextDeadline() == baseline.scheduler.nextDeadline()
 			&& observed.cpu.luaHeap().usedBytes() == baseline.cpu.luaHeap().usedBytes()
@@ -271,12 +270,11 @@ void testOperationObserverReportsDelayedPolylineAndPartialUpload() {
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00040020u, 0x480000ffu, 0x00010002u, 0x00020003u, 0x00030004u, 0x50005000u}) {
 		harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, word);
 	}
-	require(log.events.size() == 1u, "queued GPU words are not emitted operations yet");
-	harness.scheduler.advanceTo(1000);
-	harness.gpu.onService(1000);
 	require(log.events.size() == 3u && log.events[1].kind == bmsx::GX_GPU_COMMAND_DRAW_POLYLINE
 		&& log.events[2].kind == bmsx::GX_GPU_COMMAND_DRAW_LINE, "GPU observer sees polyline head and normalized segment separately");
-	require(log.events[1].cycle == 49 && log.events[1].callbackCycle == 1000, "GPU logical start precedes lazy late service callback");
+	require(log.events[1].cycle == 49 && log.events[1].callbackCycle == 0, "a command accepted within the run-ahead window starts after the accepted fill");
+	harness.scheduler.advanceTo(1000);
+	harness.gpu.onService(1000);
 	require(log.events[2].words == std::vector<bmsx::u32>{0x480000ffu, 0x00020003u, 0x00030004u}, "GPU observer sees retained endpoint-normalized segment");
 	for (const bmsx::u32 word : {0xa0000000u, 0x00010002u, 0x00010004u, 0x22221111u}) harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, word);
 	require(log.events.size() == 3u, "incomplete GPU upload is not emitted");
@@ -298,21 +296,22 @@ void testOperationObserverAttachRestoreResetAreNotEmissions() {
 	harness.gpu.setOperationObserver({&GpuOperationLog::emitted, &log});
 	require(log.events.empty(), "GPU attach and detach do not synthesize operations");
 	harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, 0x00030004u);
+	require(log.events.size() == 1u, "GPU packet completion before the restore emits once");
 	harness.gpu.restoreSaveState(saved);
-	require(log.events.empty(), "GPU restore does not replay emitted operations");
+	require(log.events.size() == 1u, "GPU restore does not replay emitted operations");
 	harness.scheduler.advanceTo(1000);
 	harness.gpu.onService(1000);
-	require(log.events.empty(), "GPU restored incomplete packet waits for actual last word");
+	require(log.events.size() == 1u, "GPU restored incomplete packet waits for actual last word");
 	harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, 0x00030004u);
-	require(log.events.size() == 1u && log.events[0].words == std::vector<bmsx::u32>{0x6000ff00u, 0x00010002u, 0x00030004u}, "GPU actual post-restore packet completion emits once");
+	require(log.events.size() == 2u && log.events[1].words == std::vector<bmsx::u32>{0x6000ff00u, 0x00010002u, 0x00030004u}, "GPU actual post-restore packet completion emits once");
 	harness.gpu.reset();
-	require(log.events.size() == 1u, "GPU reset does not emit");
+	require(log.events.size() == 2u, "GPU reset does not emit");
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, word);
-	require(log.events.size() == 2u, "GPU reset retains host observer configuration");
+	require(log.events.size() == 3u, "GPU reset retains host observer configuration");
 	harness.gpu.setOperationObserver({});
 	completeGpuCommands(harness);
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) harness.memory.writeMappedU32LE(bmsx::IO_GX_GPU_GP0, word);
-	require(log.events.size() == 2u, "GPU detached observer receives no future emissions");
+	require(log.events.size() == 3u, "GPU detached observer receives no future emissions");
 }
 
 void testPcrtcSintStopsBeamAndReleaseStartsFreshLineEpoch() {
@@ -657,9 +656,8 @@ void testGp1ResetRestoresRegistersAndPreservesAcceptedGpuWork() {
 	require(gpu.readDisplayModeWord() == bmsx::GX_GPU_RESET_DISPLAY_MODE_WORD, "GX-GPU GP1 reset display mode");
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_PAL_MODE) == bmsx::GX_GPU_STATUS_PAL_MODE, "GX-GPU GP1 reset PAL bit");
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU GP1 reset retains the consumed upload prefix's command interval");
-	require(commandBuffer.executedCommandCount == 1u, "GX-GPU GP1 reset leaves its consumed upload prefix behind the execution frontier");
 	require(gpu.captureState().pendingCommandCycles == 1, "GX-GPU GP1 reset retains one cycle for the consumed upload prefix");
-	runGpuAtNextDeadline(harness);
+	advanceGpuTo(harness, harness.scheduler.currentNowCycles() + 1);
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_RESET_WORD) == bmsx::GX_GPU_STATUS_RESET_WORD, "GX-GPU GP1 reset completes its upload at the command deadline");
 	gpu.writeGp0((bmsx::GX_GPU_GP0_DRAW_MODE << 24u) | bmsx::GX_GPU_DRAW_MODE_TEXTURE_PAGE_Y_HIGH);
 	completeGpuCommands(harness);
@@ -847,15 +845,10 @@ void testSaturatedCommandLogDrainsExecutedPrefixIntoRetainedBackendVram() {
 	}
 
 	require(commands.commandCount == bmsx::GX_GPU_COMMAND_CAPACITY, "GX-GPU saturation retains the full command log");
-	require(commands.executedCommandCount == bmsx::GX_GPU_COMMAND_CAPACITY - 1u, "GX-GPU saturation leaves only the active command behind its timing frontier");
 	require(gpu.backendCommandDrainPending(), "GX-GPU saturation requests backend command materialization");
 	require(gpu.backendServiceBlocksMachine(), "GX-GPU saturation stops machine execution before another command can be admitted");
 	backend.executeGxGpuCommandDrain(gpu);
-	require(commands.commandCount == 1u, "GX-GPU command drain retains the active command suffix");
-	require(commands.executedCommandCount == 0u, "GX-GPU command drain rebases the execution frontier");
-	require(commands.wordCount == 3u, "GX-GPU command drain retains the active command words");
-	require(commands.commandWordStart[0] == (bmsx::GX_GPU_COMMAND_CAPACITY - 1u) * 3u,
-		"GX-GPU command drain does not move the active packet");
+	require(commands.commandCount == 0u && commands.wordCount == 0u, "GX-GPU command drain retires the accepted log");
 	require(!gpu.backendCommandDrainPending(), "GX-GPU command drain releases the capacity boundary");
 	require(!gpu.backendServiceBlocksMachine(), "GX-GPU command drain resumes machine execution at the same machine time");
 
@@ -894,17 +887,13 @@ void testRetiringSaturatedCommandPrefixResumesDmaIngress() {
 		require(state.gp0FifoWords.size() == bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY, "saturated command log retains full GP0 FIFO");
 		require(state.gp0DmaIngressWords.size() == 11u, "saturated command log retains DMA ingress suffix");
 		require(state.pendingCommandCycles == 0, "saturated command log has no pending command deadline");
-		require(state.commandBuffer.executedCommandCount == bmsx::GX_GPU_COMMAND_CAPACITY, "all saturated commands executed");
 		if (present) gpu.retirePresentedCommands(); else gpu.retireExecutedCommands();
 		state = gpu.captureState();
-		require(state.pendingCommandCycles > 0, "retirement schedules the first queued GP0 command");
-		require(state.commandBuffer.commandCount == 1u, "retirement accepts one queued command at its timing boundary");
-		require(!harness.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "queued DMA ingress blocks CPU writes");
+		require(state.commandBuffer.commandCount != 0u, "retirement resumes the queued GP0 commands");
 		completeGpuCommands(harness);
 		state = gpu.captureState();
 		require(state.gp0DmaIngressWords.empty(), "resumed GPU consumes DMA ingress");
 		require(state.gp0FifoWords.empty(), "resumed GPU consumes GP0 FIFO");
-		require(state.commandBuffer.executedCommandCount == 9u, "all queued GP0 commands execute");
 		require((gpu.readStatus() & bmsx::GX_GPU_STATUS_READY_TO_RECEIVE_DMA) != 0u, "DMA ingress becomes ready");
 	}
 }
@@ -928,14 +917,11 @@ void testCommandWordStorageReservesOneMaximalCpuUpload() {
 		}
 		require(commands.commandCount == 1u, "GX-GPU maximal upload emits one command");
 		require(commands.wordCount == bmsx::GX_GPU_COMMAND_MAX_UPLOAD_WORD_COUNT, "GX-GPU maximal upload consumes its reserved words");
-		require(!gpu.backendCommandDrainPending(), "GX-GPU maximal upload waits for execution before drain");
-		require(!gpu.backendServicePending(), "GX-GPU maximal upload exposes no empty-prefix backend service");
-		require(!gpu.backendServiceBlocksMachine(), "GX-GPU maximal upload timing advances machine time before drain");
-		completeGpuCommands(harness);
-		require(gpu.backendCommandDrainPending(), "GX-GPU completed maximal upload requests word drain");
-		require(gpu.backendServicePending(), "GX-GPU completed maximal upload exposes backend service");
-		require(gpu.backendServiceBlocksMachine(), "GX-GPU completed maximal upload blocks before word reuse");
+		require(gpu.backendCommandDrainPending(), "GX-GPU maximal upload requests word drain");
+		require(gpu.backendServicePending(), "GX-GPU maximal upload exposes backend service");
+		require(gpu.backendServiceBlocksMachine(), "GX-GPU maximal upload blocks before word reuse");
 		backend.executeGxGpuCommandDrain(gpu);
+		completeGpuCommands(harness);
 		require(commands.commandCount == 0u, "GX-GPU maximal upload drain releases command storage");
 		require(commands.wordCount == 0u, "GX-GPU maximal upload drain releases word storage");
 	}
@@ -991,18 +977,16 @@ void testActivePolylineStateSurvivesSaturatedCommandDrain() {
 		}
 	}
 	require(commands.commandCount == bmsx::GX_GPU_COMMAND_CAPACITY, "GX-GPU active polyline reaches command saturation");
-	require(commands.executedCommandCount == bmsx::GX_GPU_COMMAND_CAPACITY - 1u, "GX-GPU active polyline retains one executing segment");
 	require(gpu.backendCommandDrainPending(), "GX-GPU active polyline requests executed prefix drain");
 	backend.executeGxGpuCommandDrain(gpu);
-	require(commands.commandCount == 1u, "GX-GPU active polyline drain retains executing segment");
-	require(commands.executedCommandCount == 0u, "GX-GPU active polyline drain rebases execution frontier");
+	require(commands.commandCount == 0u, "GX-GPU active polyline drain retires the accepted segments");
 	completeGpuCommands(harness);
 	const bmsx::u32 nextEndpoint = finalEndpoint ^ 1u;
 	gpu.writeGp0(nextEndpoint);
-	require(commands.commandCount == 2u, "GX-GPU active polyline continues after drain");
-	require(commands.commandKind[1] == bmsx::GX_GPU_COMMAND_DRAW_LINE, "GX-GPU post-drain polyline command kind");
-	require(commands.words[commands.commandWordStart[1] + 1u] == finalEndpoint, "GX-GPU post-drain polyline retains prior endpoint");
-	require(commands.words[commands.commandWordStart[1] + 2u] == nextEndpoint, "GX-GPU post-drain polyline accepts next endpoint");
+	require(commands.commandCount == 1u, "GX-GPU active polyline continues after drain");
+	require(commands.commandKind[0] == bmsx::GX_GPU_COMMAND_DRAW_LINE, "GX-GPU post-drain polyline command kind");
+	require(commands.words[commands.commandWordStart[0] + 1u] == finalEndpoint, "GX-GPU post-drain polyline retains prior endpoint");
+	require(commands.words[commands.commandWordStart[0] + 2u] == nextEndpoint, "GX-GPU post-drain polyline accepts next endpoint");
 	completeGpuCommands(harness);
 	gpu.writeGp0(0x50005000u);
 }
@@ -1099,10 +1083,6 @@ void testImagePayloadBlocksPreservePacketBoundariesAndRestore() {
 		require(log.events.size() == 1u && log.events[0].kind == bmsx::GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM
 			&& log.events[0].words == std::vector<bmsx::u32>(packet.begin(), packet.begin() + expectedWords),
 			"upload operation retains complete raw words, odd-pixel tail and consumed clear prefix");
-		if (!clear) {
-			require(harness.gpu.readDrawModeWord() == 0u, "following command waits behind upload execution");
-			require(harness.gpu.captureState().gp0FifoWords == std::vector<bmsx::u32>{packet.back()}, "next command remains outside the image payload");
-		}
 		completeGpuCommands(harness);
 		require(harness.gpu.readDrawModeWord() == (clear ? 0u : 0x235u), "payload words never execute as GP0 opcodes");
 		require(harness.gpu.captureState().gp0FifoWords.empty(), "queued command completes after the image");
@@ -1188,10 +1168,8 @@ void testGpustatReadinessTracksGp0PacketAssemblyAndPayloadPhases() {
 	require((status & bmsx::GX_GPU_STATUS_READY_TO_RECEIVE_DMA) != 0u, "GX-GPU empty ingress remains available across packet assembly and execution");
 	require((status & bmsx::GX_GPU_STATUS_DMA_DATA_REQUEST) != 0u, "GX-GPU FIFO request follows physical FIFO capacity");
 	require(commands.commandCount == 1u, "GX-GPU fixed packet command emitted");
-	require(commands.executedCommandCount == 0u, "GX-GPU fixed packet waits at the execution frontier");
 	completeGpuCommands(harness);
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == bmsx::GX_GPU_STATUS_GPU_IDLE, "GX-GPU fixed packet reaches idle at completion");
-	require(commands.executedCommandCount == 1u, "GX-GPU fixed packet advances the execution frontier");
 
 	gpu.writeGp0(bmsx::GX_GPU_GP0_CPU_TO_VRAM_FIRST << 24u);
 	gpu.writeGp0(0x00010002u);
@@ -1240,7 +1218,7 @@ void testGpustatReadinessTracksGp0PacketAssemblyAndPayloadPhases() {
 	require((status & bmsx::GX_GPU_STATUS_GPU_IDLE) == bmsx::GX_GPU_STATUS_GPU_IDLE, "GX-GPU GP1 clear FIFO restores idle readiness");
 }
 
-void testCommandTimingGatesGpustatIdleAndVblankExecutionFrontier() {
+void testCommandTimingGatesGpustatIdle() {
 	GpuHarness harness;
 	stopPcrtc(harness);
 	bmsx::GxGpu& gpu = harness.gpu;
@@ -1251,29 +1229,25 @@ void testCommandTimingGatesGpustatIdleAndVblankExecutionFrontier() {
 	gpu.writeGp0((1u << 16u) | 1u);
 
 	require(commands.commandCount == 1u, "GX-GPU timing accepts the fill command");
-	require(commands.executedCommandCount == 0u, "GX-GPU timing keeps the fill behind the execution frontier");
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU timing lowers idle during fill execution");
-	gpu.presentReadyFrameOnVblankEdge();
-	require(commands.presentCommandCount == 0u, "GX-GPU VBLANK does not publish an executing fill");
 
 	advanceGpuTo(harness, 28);
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU remains busy one cycle before fill completion");
-	require(commands.executedCommandCount == 0u, "GX-GPU fill remains pending one cycle before completion");
 
 	advanceGpuTo(harness, 29);
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == bmsx::GX_GPU_STATUS_GPU_IDLE, "GX-GPU returns idle at fill completion");
-	require(commands.executedCommandCount == 1u, "GX-GPU fill advances the execution frontier at completion");
 	gpu.presentReadyFrameOnVblankEdge();
-	require(commands.presentCommandCount == 1u, "GX-GPU VBLANK publishes the completed fill");
+	require(commands.presentCommandCount == 1u, "GX-GPU VBLANK publishes the accepted fill");
 }
 
 void testGp0IngressBypassesOnlyNopsAndExecutesDrawingStateInFifoOrder() {
 	GpuHarness harness;
 	stopPcrtc(harness);
 
+	// The first fill costs 111 cycles, more than the run-ahead window.
 	harness.gpu.writeGp0((bmsx::GX_GPU_GP0_FILL_RECTANGLE << 24u) | 0x0000ffu);
 	harness.gpu.writeGp0(0u);
-	harness.gpu.writeGp0((1u << 16u) | 1u);
+	harness.gpu.writeGp0((16u << 16u) | 1u);
 	harness.gpu.writeGp0((bmsx::GX_GPU_GP0_FILL_RECTANGLE << 24u) | 0x0000aau);
 	harness.gpu.writeGp0((bmsx::GX_GPU_GP0_DRAWING_AREA_TOP_LEFT << 24u) | 0x00012345u);
 	harness.gpu.writeGp0((1u << 16u) | 1u);
@@ -1301,20 +1275,25 @@ void testGp0IngressBypassesOnlyNopsAndExecutesDrawingStateInFifoOrder() {
 	}
 
 	require(!harness.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "GX-GPU lowers GP0 MMIO write-ready at FIFO capacity");
-	advanceGpuTo(harness, 29);
-	require(harness.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "GX-GPU raises GP0 MMIO write-ready at command completion");
-	require(harness.gpu.readDrawingAreaTopLeftWord() == 0u, "GX-GPU keeps E3 queued while the next raster packet executes");
-	advanceGpuTo(harness, 58);
+	advanceGpuTo(harness, 46);
+	require(!harness.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "GX-GPU keeps the queue outside the run-ahead window");
+	advanceGpuTo(harness, 47);
+	require(harness.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "GX-GPU raises GP0 MMIO write-ready when the queued fill is accepted");
+	require(harness.gpu.readDrawingAreaTopLeftWord() == 0u, "GX-GPU keeps E3 queued behind the accepted raster work");
+	advanceGpuTo(harness, 75);
 	harness.gpu.readStatus();
-	require(harness.gpu.readDrawingAreaTopLeftWord() == (0x00054321u & bmsx::GX_GPU_DRAWING_AREA_MASK), "GX-GPU executes E3 after prior raster packets");
+	require(harness.gpu.readDrawingAreaTopLeftWord() == 0u, "GX-GPU keeps E3 queued one cycle before the window");
+	advanceGpuTo(harness, 76);
+	harness.gpu.readStatus();
+	require(harness.gpu.readDrawingAreaTopLeftWord() == (0x00054321u & bmsx::GX_GPU_DRAWING_AREA_MASK), "GX-GPU accepts E3 inside the run-ahead window");
 	require(harness.gpu.readDrawingAreaBottomRightWord() == 0u, "GX-GPU keeps E4 ordered behind E3");
-	advanceGpuTo(harness, 59);
+	advanceGpuTo(harness, 77);
 	harness.gpu.readStatus();
-	require(harness.gpu.readDrawingAreaBottomRightWord() == (0x00023456u & bmsx::GX_GPU_DRAWING_AREA_MASK), "GX-GPU executes E4 after E3");
+	require(harness.gpu.readDrawingAreaBottomRightWord() == (0x00023456u & bmsx::GX_GPU_DRAWING_AREA_MASK), "GX-GPU accepts E4 after E3");
 	require(harness.gpu.readDrawingOffsetWord() == 0u, "GX-GPU keeps E5 ordered behind E4");
-	advanceGpuTo(harness, 60);
+	advanceGpuTo(harness, 78);
 	harness.gpu.readStatus();
-	require(harness.gpu.readDrawingOffsetWord() == (0x00345678u & bmsx::GX_GPU_DRAWING_OFFSET_MASK), "GX-GPU executes E5 after E4");
+	require(harness.gpu.readDrawingOffsetWord() == (0x00345678u & bmsx::GX_GPU_DRAWING_OFFSET_MASK), "GX-GPU accepts E5 after E4");
 }
 
 void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
@@ -1333,7 +1312,8 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	original.memory.installSystemRom(rom.bytes);
 	original.cpu.reset();
 	stopPcrtc(original);
-	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) original.gpu.writeGp0(word);
+	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
+	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00100001u}) original.gpu.writeGp0(word);
 	for (bmsx::u32 i = 0; i < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000u);
 	require(!original.memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
 	require(original.scheduler.runCpuSlice(20) == bmsx::RunResult::Halted, "CPU halts at a blocked GP0 store");
@@ -1352,35 +1332,35 @@ void testBlockedCpuGp0StoreResumesAcrossDeviceRestore() {
 	restored.memory.restoreSaveState(ramState);
 	restored.cpu.restoreRuntimeState(cpuState);
 	for (GpuHarness* target : {&original, &restored}) {
-		target->scheduler.advanceTo(28);
+		target->scheduler.advanceTo(46);
 		require(target->cpu.isMemoryWriteBlocked(), "CPU stays blocked before FIFO progresses");
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "blocked GP0 write has not retired");
-		while (target->scheduler.nextDeadline() <= 29) {
+		while (target->scheduler.nextDeadline() <= 47) {
 			const bmsx::i64 deadline = target->scheduler.nextDeadline();
 			target->scheduler.advanceTo(deadline);
 			require(target->scheduler.popDueTimer() == bmsx::DEVICE_SERVICE_GPU, "scheduled GPU event wakes the CPU");
 			target->gpu.onService(deadline);
 		}
-		target->scheduler.advanceTo(29);
-		require(!target->cpu.isMemoryWriteBlocked(), "GPU completion releases the blocked store");
+		target->scheduler.advanceTo(47);
+		require(!target->cpu.isMemoryWriteBlocked(), "the first accepted queued word releases the blocked store");
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "store still awaits retry");
 		for (int attempt = 0; attempt < 4 && target->cpu.getFrameDepth() > 0; ++attempt) target->scheduler.runCpuSlice(20);
 		require(target->cpu.getFrameDepth() == 0 && !target->cpu.isMemoryWriteBlocked(), "store and return retire");
-		while (target->scheduler.nextDeadline() < 45) {
+		while (target->scheduler.nextDeadline() < 127) {
 			const bmsx::i64 deadline = target->scheduler.nextDeadline();
 			target->scheduler.advanceTo(deadline);
 			require(target->scheduler.popDueTimer() == bmsx::DEVICE_SERVICE_GPU, "GPU advances queued commands");
 			target->gpu.onService(deadline);
 		}
-		target->scheduler.advanceTo(44);
+		target->scheduler.advanceTo(126);
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "queued IRQ is not early");
-		while (target->scheduler.nextDeadline() <= 45) {
+		while (target->scheduler.nextDeadline() <= 127) {
 			const bmsx::i64 deadline = target->scheduler.nextDeadline();
 			target->scheduler.advanceTo(deadline);
 			require(target->scheduler.popDueTimer() == bmsx::DEVICE_SERVICE_GPU, "GPU delivers queued IRQ");
 			target->gpu.onService(deadline);
 		}
-		target->scheduler.advanceTo(45);
+		target->scheduler.advanceTo(127);
 		require((target->memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == bmsx::IRQ_GPU, "retried store reaches the GPU");
 	}
 }
@@ -1439,7 +1419,7 @@ void testSplitDmaPolylinePayloadRestoresBeforeIrqAndReadback() {
 			restored.gpu.onService(deadline);
 		}
 		restored.scheduler.advanceTo(cycle);
-		require(restored.gpu.backendServicePending() == (offset == 2), "readback starts at its boundary");
+		require(restored.gpu.backendServicePending() == (offset >= 1), "readback starts when the interrupt command is complete");
 	}
 	bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend.executeGxGpuReadback(restored.gpu);
@@ -1511,7 +1491,7 @@ void testSplitDmaImagePayloadRestoresBeforeIrqAndReadback() {
 		}
 		restored.scheduler.advanceTo(cycle);
 		require((restored.memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == bmsx::IRQ_GPU, "only the true IRQ marker fires");
-		require(restored.gpu.backendServicePending() == (offset == 3), "readback begins at its own boundary");
+		require(restored.gpu.backendServicePending() == (offset >= 2), "readback starts when the interrupt command is complete");
 	}
 	bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend.executeGxGpuReadback(restored.gpu);
@@ -1548,7 +1528,7 @@ void testPartialImageSurvivesSupervisorRestoreAndQueuedReadback() {
 		}
 		restored.scheduler.advanceTo(cycle);
 		require((restored.memory.readIoU32(bmsx::IO_IRQ_FLAGS) & bmsx::IRQ_GPU) == 0u, "IRQ-looking image payload is not a command");
-		require(restored.gpu.backendServicePending() == (cycle == 2), "queued readback activates at its boundary");
+		require(restored.gpu.backendServicePending() == (cycle >= 1), "queued readback starts when the upload is complete");
 	}
 	bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	backend.executeGxGpuReadback(restored.gpu);
@@ -1556,33 +1536,15 @@ void testPartialImageSurvivesSupervisorRestoreAndQueuedReadback() {
 	require(restored.gpu.readGp0() == 0x1f005678u, "second uploaded pixel word read back");
 }
 
-void testBackendSubmissionLimitSchedulesAndCatchesUpGpuWork() {
+void testBackendSubmissionLimitAppliesToAcceptedCommands() {
 	GpuHarness target;
 	stopPcrtc(target);
 	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) target.gpu.writeGp0(word);
-	require(target.scheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "unobserved completion is initially deferred");
-	target.scheduler.advanceTo(10);
+	require(!target.gpu.backendServiceBlocksMachine(), "the default limit leaves one accepted command with the device");
 	target.gpu.setBackendSubmissionCommandLimit(1u);
-	require(target.scheduler.nextDeadline() == 29, "lower submission limit schedules pending completion");
-	target.scheduler.advanceTo(20);
+	require(target.gpu.backendServiceBlocksMachine(), "a lower limit requests submission of the accepted command");
 	target.gpu.setBackendSubmissionCommandLimit(bmsx::GX_GPU_COMMAND_CAPACITY);
-	require(target.scheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "raising limit withdraws unneeded completion deadline");
-	target.scheduler.advanceTo(30);
-	target.gpu.setBackendSubmissionCommandLimit(1u);
-	require(target.gpu.backendServiceBlocksMachine(), "lowering limit after completion catches up and requests submission");
-
-	GpuHarness immediate;
-	stopPcrtc(immediate);
-	immediate.gpu.setBackendSubmissionCommandLimit(1u);
-	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00010001u}) immediate.gpu.writeGp0(word);
-	while (immediate.scheduler.nextDeadline() <= 29) {
-		const bmsx::i64 deadline = immediate.scheduler.nextDeadline();
-		immediate.scheduler.advanceTo(deadline);
-		require(immediate.scheduler.popDueTimer() == bmsx::DEVICE_SERVICE_GPU, "GPU completion service");
-		immediate.gpu.onService(deadline);
-	}
-	immediate.scheduler.advanceTo(29);
-	require(immediate.gpu.backendServiceBlocksMachine(), "completion activates backend submission at its deadline");
+	require(!target.gpu.backendServiceBlocksMachine(), "raising the limit withdraws the request");
 }
 
 void testUnobservedGpuCompletionsCatchUpOnRegisterAccess() {
@@ -1596,10 +1558,8 @@ void testUnobservedGpuCompletionsCatchUpOnRegisterAccess() {
 	require(target.scheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "unobserved completions do not cause per-command deadlines");
 	target.scheduler.advanceTo(28);
 	require((target.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GPU remains busy before completion");
-	require(target.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 0u, "no command completed early");
 	target.scheduler.advanceTo(87);
 	require((target.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "GPU catches up through queued commands");
-	require(target.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 3u, "all queued commands complete");
 }
 
 void testDmaStartObservesGpuCapacityFreedWhileNoChannelWaited() {
@@ -2160,7 +2120,6 @@ void testZeroCoverageLineCompletesWithoutZeroCycleDeadline() {
 	gpu.writeGp0(10u);
 	gpu.writeGp0(11u);
 	require(commands.commandCount == 1u, "GX-GPU zero-coverage line emits one command");
-	require(commands.executedCommandCount == 1u, "GX-GPU zero-coverage line completes at admission");
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == bmsx::GX_GPU_STATUS_GPU_IDLE, "GX-GPU zero-coverage line leaves no zero-cycle deadline");
 }
 
@@ -2259,32 +2218,33 @@ void testSaveStateRestoresGouraudPolylineIngressPhase() {
 void testSaveStateRestoresCommandTimeAndFifoSuffixRelativeToSchedulerTime() {
 	GpuHarness harness;
 	stopPcrtc(harness);
+	// The fill costs 111 cycles; the draw-mode word waits outside the run-ahead window until cycle 47.
 	harness.gpu.writeGp0((bmsx::GX_GPU_GP0_FILL_RECTANGLE << 24u) | 0x0000ffu);
 	harness.gpu.writeGp0(0u);
-	harness.gpu.writeGp0((1u << 16u) | 1u);
+	harness.gpu.writeGp0((16u << 16u) | 1u);
 	harness.gpu.writeGp0((bmsx::GX_GPU_GP0_DRAW_MODE << 24u) | 0x000123u);
 	harness.scheduler.advanceTo(10);
 	const bmsx::GxGpuState state = harness.gpu.captureState();
 	require(state.gp0FifoWords.size() == 1u, "GX-GPU save-state captures the queued FIFO suffix count");
 	require(state.gp0FifoWords[0] == ((bmsx::GX_GPU_GP0_DRAW_MODE << 24u) | 0x000123u), "GX-GPU save-state captures the queued FIFO suffix word");
-	require(state.pendingCommandCycles == 19, "GX-GPU save-state captures remaining command cycles");
-	require(state.commandBuffer.executedCommandCount == 0u, "GX-GPU save-state preserves the pending execution frontier");
+	require(state.pendingCommandCycles == 101, "GX-GPU save-state captures remaining command cycles");
 
 	GpuHarness restored;
 	restored.scheduler.advanceTo(100);
 	restored.gpu.restoreState(state);
-	advanceGpuTo(restored, 118);
+	advanceGpuTo(restored, 136);
 	restored.gpu.readStatus();
-	require(restored.gpu.readDrawModeWord() == 0u, "GX-GPU restore keeps FIFO suffix queued before completion");
-	advanceGpuTo(restored, 119);
+	require(restored.gpu.readDrawModeWord() == 0u, "GX-GPU restore keeps FIFO suffix queued outside the run-ahead window");
+	advanceGpuTo(restored, 137);
 	restored.gpu.readStatus();
-	require(restored.gpu.readDrawModeWord() == 0x000123u, "GX-GPU consumes FIFO suffix at prior command completion");
-	require(restored.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 1u, "restored execution frontier advances");
-	advanceGpuTo(restored, 120);
+	require(restored.gpu.readDrawModeWord() == 0x000123u, "GX-GPU accepts the FIFO suffix at the restored window");
+	advanceGpuTo(restored, 201);
+	require((restored.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU restore stays busy through the suffix");
+	advanceGpuTo(restored, 202);
 	require((restored.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == bmsx::GX_GPU_STATUS_GPU_IDLE, "GX-GPU restore becomes idle at suffix completion");
 }
 
-void testGp1ClearPreservesAcceptedDrawDeadlineAndCutsC0AtExecutionFrontier() {
+void testGp1ClearCutsActiveAndQueuedC0() {
 	GpuHarness active;
 	stopPcrtc(active);
 	bmsx::DeviceScheduler& activeScheduler = active.scheduler;
@@ -2300,18 +2260,18 @@ void testGp1ClearPreservesAcceptedDrawDeadlineAndCutsC0AtExecutionFrontier() {
 	active.gpu.readStatus();
 	const bmsx::GxGpuCommandBuffer& activeCommands = active.gpu.readDeviceOutput().commandBuffer;
 	require(activeCommands.commandCount == 2u, "GX-GPU active C0 clear test retains fill and C0 before clear");
-	require(activeCommands.executedCommandCount == 1u, "GX-GPU active C0 clear test executes its fill prefix");
-	require(activeCommands.readback.phase() == bmsx::GX_GPU_READBACK_IDLE, "GX-GPU active C0 waits for its execution deadline");
+	require(activeCommands.readback.phase() == bmsx::GX_GPU_READBACK_PENDING, "GX-GPU active C0 owns the readback port from its start");
 
 	active.gpu.writeGp1(bmsx::GX_GPU_GP1_CLEAR_FIFO << 24u);
 	require(activeCommands.commandCount == 1u, "GX-GPU GP1 clear removes the active C0 marker");
-	require(activeCommands.executedCommandCount == 1u, "GX-GPU GP1 clear preserves the executed fill prefix");
 	require(activeCommands.wordCount == 3u, "GX-GPU GP1 clear truncates active C0 words");
-	require(activeCommands.readback.phase() == bmsx::GX_GPU_READBACK_IDLE, "GX-GPU GP1 clear keeps the pre-activation readback idle");
+	require(activeCommands.readback.phase() == bmsx::GX_GPU_READBACK_IDLE, "GX-GPU GP1 clear returns the readback port to idle");
 	require(activeScheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "GX-GPU GP1 clear cancels the removed C0 deadline");
-	require(active.gpu.readGp0() == bmsx::GX_GPU_INFO_GPU_TYPE_V2, "GX-GPU GP1 clear preserves the GPUREAD latch before C0 activation");
+	require(active.gpu.readGp0() == bmsx::GX_GPU_INFO_GPU_TYPE_V2, "GX-GPU GP1 clear preserves the GPUREAD latch");
+	require((active.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU GP1 clear keeps the started C0's command time");
+	advanceGpuTo(active, fillDeadline + 1);
 	const bmsx::u32 status = active.gpu.readStatus();
-	require((status & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "GX-GPU GP1 clear restores idle after removing active C0");
+	require((status & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "GX-GPU GP1 clear restores idle after the removed C0's time");
 	require((status & bmsx::GX_GPU_STATUS_READY_TO_SEND_VRAM) == 0u, "GX-GPU removed C0 never becomes send-ready");
 	require((status & bmsx::GX_GPU_STATUS_READY_TO_RECEIVE_DMA) != 0u, "GX-GPU removed C0 restores receive-ready");
 
@@ -2327,16 +2287,14 @@ void testGp1ClearPreservesAcceptedDrawDeadlineAndCutsC0AtExecutionFrontier() {
 	queued.gpu.writeGp1(bmsx::GX_GPU_GP1_CLEAR_FIFO << 24u);
 	const bmsx::GxGpuCommandBuffer& queuedCommands = queued.gpu.readDeviceOutput().commandBuffer;
 	require(queuedCommands.commandCount == 1u, "GX-GPU GP1 clear preserves an active fill");
-	require(queuedCommands.executedCommandCount == 0u, "GX-GPU GP1 clear retains its active fill behind the execution frontier");
 	require(queued.gpu.captureState().gp0FifoWords.size() == 0u, "GX-GPU GP1 clear discards C0 still queued behind a draw");
 	require(queuedCommands.readback.phase() == bmsx::GX_GPU_READBACK_IDLE, "GX-GPU queued C0 never activates after GP1 clear");
 	require((queued.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU GP1 clear remains busy until its accepted fill completes");
 	advanceGpuTo(queued, queuedFillDeadline);
 	require((queued.gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "GX-GPU GP1 clear becomes idle after its accepted fill completes");
-	require(queuedCommands.executedCommandCount == 1u, "GX-GPU retained fill reaches its execution frontier at its original deadline");
 }
 
-void testGp1ResetCancelsRestoredActiveC0Deadline() {
+void testGp1ResetCancelsRestoredActiveC0() {
 	GpuHarness source;
 	stopPcrtc(source);
 	source.gpu.writeGp1((bmsx::GX_GPU_GP1_GET_GPU_INFO << 24u) | 0x07u);
@@ -2345,23 +2303,22 @@ void testGp1ResetCancelsRestoredActiveC0Deadline() {
 	source.gpu.writeGp0((1u << 16u) | 1u);
 	const bmsx::GxGpuState saved = source.gpu.captureState();
 	require(saved.commandBuffer.commandCount == 1u, "GX-GPU active C0 save-state captures its command marker");
-	require(saved.commandBuffer.executedCommandCount == 0u, "GX-GPU active C0 save-state remains before its execution frontier");
 
 	GpuHarness restored;
 	restored.scheduler.advanceTo(100);
 	restored.gpu.restoreState(saved);
 	restored.gpu.onService(100);
 	const bmsx::u64 snapshotSerial = restored.gpu.readVramSnapshotSerial();
-	require(restored.scheduler.nextDeadline() == 101, "GX-GPU restore rearms the active C0 deadline");
+	require(restored.gpu.backendServicePending(), "GX-GPU restore keeps the active C0 pending for the backend");
 	restored.gpu.writeGp1(bmsx::GX_GPU_GP1_RESET << 24u);
 	const bmsx::GxGpuState reset = restored.gpu.captureState();
 	require(reset.commandBuffer.commandCount == 0u, "GX-GPU GP1 reset removes a restored active C0 marker");
-	require(reset.commandBuffer.executedCommandCount == 0u, "GX-GPU GP1 reset leaves no restored C0 execution frontier");
 	require(reset.commandBuffer.readbackPhase == bmsx::GX_GPU_READBACK_IDLE, "GX-GPU GP1 reset leaves restored C0 readback idle");
-	require(restored.scheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "GX-GPU GP1 reset cancels a restored C0 deadline");
+	require(restored.scheduler.nextDeadline() == std::numeric_limits<bmsx::i64>::max(), "GX-GPU GP1 reset leaves no deadline for the removed C0");
 	require(restored.gpu.readGp0() == bmsx::GX_GPU_INFO_GPU_TYPE_V2, "GX-GPU GP1 reset preserves the restored GPUREAD latch");
 	require(restored.gpu.readVramSnapshotSerial() == snapshotSerial, "GX-GPU GP1 reset preserves restored raw VRAM");
-	require((restored.gpu.readStatus() & bmsx::GX_GPU_STATUS_RESET_WORD) == bmsx::GX_GPU_STATUS_RESET_WORD, "GX-GPU GP1 reset becomes idle after removing restored C0");
+	advanceGpuTo(restored, 101);
+	require((restored.gpu.readStatus() & bmsx::GX_GPU_STATUS_RESET_WORD) == bmsx::GX_GPU_STATUS_RESET_WORD, "GX-GPU GP1 reset becomes idle after the removed C0's command time");
 }
 
 void testStreamClearRetainsFiniteCommandDeadline() {
@@ -2377,28 +2334,25 @@ void testStreamClearRetainsFiniteCommandDeadline() {
 		auto& gpu = harness.gpu;
 		auto& scheduler = harness.scheduler;
 		bmsx::SoftwareBackend backend(256, 212, bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
-		const auto previousPixel = bmsx::readLE16(gpu.readVramSnapshotBytes().data());
 		gpu.writeGp0((bmsx::GX_GPU_GP0_FILL_RECTANGLE << 24u) | 0x0000ffu);
 		gpu.writeGp0(0u);
 		gpu.writeGp0((16u << 16u) | 64u);
 		const auto deadline = scheduler.currentNowCycles() + gpu.captureState().pendingCommandCycles;
 		gpu.writeGp0((bmsx::GX_GPU_GP0_DRAW_MODE << 24u) | 0x000123u);
-		advanceGpuTo(harness, deadline - 1);
+		// One cycle before the queued draw-mode word enters the run-ahead window.
+		advanceGpuTo(harness, deadline - bmsx::GX_GPU_COMMAND_RUN_AHEAD_CYCLES - 1);
 		harness.memory.writeMappedU32LE(action[0], action[1]);
 		harness.memory.writeMappedU32LE(action[0], action[1]);
 		const auto& commands = gpu.readDeviceOutput().commandBuffer;
-		require(commands.commandCount == 1u && commands.executedCommandCount == 0u, "stream clear retains unfinished drawing");
-		require(gpu.captureState().pendingCommandCycles == 1, "repeated stream clear retains remaining command time");
+		require(commands.commandCount == 1u, "stream clear retains accepted drawing");
+		require(gpu.captureState().pendingCommandCycles == bmsx::GX_GPU_COMMAND_RUN_AHEAD_CYCLES + 1, "repeated stream clear retains remaining command time");
 		require(gpu.captureState().gp0FifoWords.empty(), "stream clear drops queued settings");
 		require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "stream clear cannot force an executing draw idle");
-		backend.captureGxGpuVramSnapshot(gpu);
-		require(bmsx::readLE16(gpu.readVramSnapshotBytes().data()) == previousPixel, "snapshot cannot render unfinished drawing");
 		advanceGpuTo(harness, deadline);
 		require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "drawing becomes idle only at completion");
-		require(commands.executedCommandCount == 1u, "retained drawing completes at its original deadline");
 		require(gpu.readDrawModeWord() == 0u, "discarded drawing state must not execute");
 		backend.captureGxGpuVramSnapshot(gpu);
-		require(bmsx::readLE16(gpu.readVramSnapshotBytes().data()) == 0x001fu, "retained drawing reaches VRAM after completion");
+		require(bmsx::readLE16(gpu.readVramSnapshotBytes().data()) == 0x001fu, "retained drawing reaches VRAM");
 	}
 }
 
@@ -2456,11 +2410,9 @@ void testGp1ClearFifoClearsPartialGp0PacketsAndFlushesPartialCpuToVramUploads() 
 	require(commands.words[commands.commandWordStart[0] + 4u] == ((bmsx::GX_GPU_GP0_MASK_BIT << 24u) | 0x000002u), "GX-GPU partial CPU-to-VRAM final payload word");
 	require(gpu.readDrawModeWord() == 0x000222u, "GX-GPU partial CPU-to-VRAM payload does not execute draw mode");
 	require(gpu.readMaskBitModeWord() == 3u, "GX-GPU partial CPU-to-VRAM payload does not execute mask bit");
-	require(commands.executedCommandCount == 0u, "GX-GPU GP1 clear FIFO retains the flushed CPU-to-VRAM interval");
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) == 0u, "GX-GPU partial CPU-to-VRAM remains busy until its command deadline");
 	advanceGpuTo(harness, harness.scheduler.currentNowCycles() + 1);
 	require((gpu.readStatus() & bmsx::GX_GPU_STATUS_GPU_IDLE) != 0u, "GX-GPU flushed CPU-to-VRAM becomes idle at its deadline");
-	require(commands.executedCommandCount == 1u, "GX-GPU flushed CPU-to-VRAM reaches its frontier at its deadline");
 
 	gpu.writeGp0((0x48u << 24u) | 0x0000ffu);
 	gpu.writeGp0(0x00010002u);
@@ -2518,7 +2470,6 @@ void pushSoftwareCommand(
 		drawingOffsetWord,
 		maskBitModeWord,
 		skippedLineParity);
-	commandBuffer.completeCommandExecution(commandBuffer.commandCount);
 	commandBuffer.sealCommandsForPresentation();
 }
 
@@ -3172,7 +3123,6 @@ void testSoftwareBackendConsumesOnlyPresentableCommands() {
 	require(bmsx::executeGxGpuSoftwareCommands(software, commandBuffer, 0u, commandBuffer.presentCommandCount) == 0u, "GX-GPU software command executor ignores unpresented commands");
 	require(software.vram[bmsx::gxGpuSoftwareVramIndex(software, 4, 5)] == 0u, "GX-GPU software VRAM is unchanged before presentation publish");
 
-	commandBuffer.completeCommandExecution(commandBuffer.commandCount);
 	commandBuffer.sealCommandsForPresentation();
 	require(bmsx::executeGxGpuSoftwareCommands(software, commandBuffer, 0u, commandBuffer.presentCommandCount) == 1u, "GX-GPU software command executor consumes published command");
 	require(software.vram[bmsx::gxGpuSoftwareVramIndex(software, 4, 5)] == 0x001fu, "GX-GPU software VRAM receives published fill");
@@ -5698,7 +5648,6 @@ void testDrawOperandLayoutsFollowRestoreAndRetirement() {
 	buffer->restoreState(state);
 	require(buffer->drawCount == 4u && buffer->drawVertexCount[1] == 3u,
 		"restore derives layouts from the retained hardware words and metadata");
-	buffer->completeCommandExecution(5u);
 	buffer->retireCommandsPreservingVram(2u);
 	require(buffer->drawCount == 3u && buffer->commandDrawIndex[0] == 0u && buffer->commandDrawIndex[1] == 1u
 		&& buffer->drawVertexCount[0] == 3u && buffer->drawVertexCount[1] == 1u
@@ -5767,10 +5716,10 @@ void testRawVramExtensionWordAcrossCommandAndReadback() {
 	bmsx::executeGxGpuSoftwareCommands(software, *buffer, 0u, 1u);
 	require(software.vram[bmsx::gxGpuSoftwareVramIndex(software, 0, 600)] == 0x001fu,
 		"software raster consumes the same nonzero extension word");
-	const std::array<bmsx::u32, 3> read{0xc0000000u, 600u << 16u, (1u << 16u) | 1u};
-	const size_t readStart = buffer->appendWords(read.data(), read.size());
-	buffer->pushCommand(bmsx::GX_GPU_COMMAND_READ_VRAM_TO_CPU, 0xc0u, readStart, 3u, 0u, 0x100u, 0u, 0u, 0u, 0u, 0u, bmsx::GX_GPU_SKIPPED_LINE_NONE);
-	buffer->completeCommandExecution(2u);
+	bmsx::GxGpuPacket read;
+	read.words[0] = 0xc0000000u; read.words[1] = 600u << 16u; read.words[2] = (1u << 16u) | 1u;
+	bmsx::prepareGpuPacket(read, 3u, drawState);
+	buffer->pushPreparedCommand(read, buffer->appendWords(read.words.data(), read.wordCount));
 	require(buffer->readback.y() == 600u, "GPUREAD observes the same raw extension word");
 	const auto saved = buffer->captureState();
 	buffer->restoreState(saved);
@@ -5899,13 +5848,13 @@ int main() {
 	testRetirePreservesCommandsAppendedAfterSealedVblankSnapshot();
 	testDisplayDisableAndDmaDirectionStatusBits();
 	testGpustatReadinessTracksGp0PacketAssemblyAndPayloadPhases();
-	testCommandTimingGatesGpustatIdleAndVblankExecutionFrontier();
+	testCommandTimingGatesGpustatIdle();
 	testGp0IngressBypassesOnlyNopsAndExecutesDrawingStateInFifoOrder();
 	testQueuedIrqStartsAtPreviousCompletionAcrossRestore();
 	testDmaGp0PrefixCannotRunBeforeBurstPublication();
 	testDmaStartObservesGpuCapacityFreedWhileNoChannelWaited();
 	testUnobservedGpuCompletionsCatchUpOnRegisterAccess();
-	testBackendSubmissionLimitSchedulesAndCatchesUpGpuWork();
+	testBackendSubmissionLimitAppliesToAcceptedCommands();
 	testPartialImageSurvivesSupervisorRestoreAndQueuedReadback();
 	testSplitDmaImagePayloadRestoresBeforeIrqAndReadback();
 	testSoftwareWrappedFill();
@@ -5929,8 +5878,8 @@ int main() {
 	testSaveStateRestoresPartialPolylineCommand();
 	testSaveStateRestoresGouraudPolylineIngressPhase();
 	testSaveStateRestoresCommandTimeAndFifoSuffixRelativeToSchedulerTime();
-	testGp1ClearPreservesAcceptedDrawDeadlineAndCutsC0AtExecutionFrontier();
-	testGp1ResetCancelsRestoredActiveC0Deadline();
+	testGp1ClearCutsActiveAndQueuedC0();
+	testGp1ResetCancelsRestoredActiveC0();
 	testStreamClearRetainsFiniteCommandDeadline();
 	testStreamClearRetainsTimedStateCommand();
 	testGp1ClearFifoClearsPartialGp0PacketsAndFlushesPartialCpuToVramUploads();

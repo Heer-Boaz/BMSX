@@ -3832,7 +3832,7 @@ void OpenGLES2Backend::executeGxGpuPresentation(const GxGpuDeviceOutput& output)
 }
 
 void OpenGLES2Backend::executeGxGpuCommands(const GxGpuCommandStorage& commands) {
-	executeGxGpuCommandPrefix(*m_gx_gpu, commands, commands.executedCommandCount);
+	executeGxGpuCommandPrefix(*m_gx_gpu, commands, commands.commandCount);
 }
 
 void OpenGLES2Backend::replaceGxGpuVramSnapshot(std::span<const u8> bytes, u64 serial) {
@@ -3852,7 +3852,7 @@ void OpenGLES2Backend::executeGxGpuReadback(GxGpu& gxGpu) {
 void OpenGLES2Backend::executeGxGpuCommandDrain(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.executedCommandCount);
+	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.commandCount);
 	gxGpu.retireExecutedCommands();
 }
 
@@ -3863,7 +3863,7 @@ void OpenGLES2Backend::finishGxGpuReadbacks() {
 void OpenGLES2Backend::captureGxGpuVramSnapshot(GxGpu& gxGpu) {
 	OpenGLES2GxGpuState& gx = *m_gx_gpu;
 	const GxGpuDeviceOutput& output = gxGpu.readDeviceOutput();
-	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.executedCommandCount);
+	executeGxGpuVramCommands(gx, output.commandBuffer, output.readbackPort, output.vramSnapshotBytes, output.vramSnapshotSerial, output.commandBuffer.commandCount);
 	gx.drawTargets.resolveAll(gx.sampleDirtyRegions);
 	const GxGpuVramCopyRect& dirty = gx.snapshotDirtyRect;
 	if (dirty.right > dirty.left && dirty.bottom > dirty.top) {

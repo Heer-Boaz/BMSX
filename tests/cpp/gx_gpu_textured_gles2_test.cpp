@@ -551,7 +551,7 @@ static SolidDamageResult renderSolidCapacity(bool useGles, GxGpuDrawTargetMode m
 		for (const u32 word : {last ? 0x0200ff00u : 0x020000ffu,
 			(511u << 16u) | (last ? 992u : 1008u), (2u << 16u) | (last ? 64u : 32u)}) submit(word);
 	}
-	require(gpu.readDeviceOutput().commandBuffer.executedCommandCount == GX_GPU_COMMAND_CAPACITY,
+	require(gpu.readDeviceOutput().commandBuffer.commandCount == GX_GPU_COMMAND_CAPACITY,
 		"all maximum-capacity wrapped fills reach one retained submission");
 	presenter.backend().executeGxGpuCommandDrain(gpu);
 	sampleCopyViewports.clear();
@@ -1306,7 +1306,7 @@ static std::vector<u8> render(std::unique_ptr<GPUBackend> backend, TexturedModel
 		fixture.gpu.writeGp0(pair * 0x10421u);
 	fixture.scheduler.advanceTo(fixture.scheduler.currentNowCycles() + 1'000'000);
 	fixture.gpu.onService(fixture.scheduler.currentNowCycles());
-	require(fixture.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 3u,
+	require(fixture.gpu.readDeviceOutput().commandBuffer.commandCount == 3u,
 		"the tiny upload, intervening draw and maximal upload are admitted in one interval");
 	const auto& maximalCommands = fixture.gpu.readDeviceOutput().commandBuffer;
 	const void* maximalSource = maximalCommands.words.data() + maximalCommands.commandWordStart[2] + 3u;
@@ -1338,54 +1338,6 @@ static std::vector<u8> render(std::unique_ptr<GPUBackend> backend, TexturedModel
 		for (u32 byte = 0u; byte < 4u; ++byte) require(maximalBytes[at + byte] == static_cast<u8>(expected >> (byte * 8u)),
 			"a maximal source page preserves every raw VRAM word");
 	}
-	// Source preparation stops at execution admission, even if the immutable
-	// command buffer already contains the next upload's complete payload.
-	if (profiling) static_cast<OpenGLES2Backend&>(presenter.backend()).beginGxUploadProfileFrame();
-	for (const u32 word : {0xa0000000u, (950u << 16u) | 980u, 0x00010001u, 0x0000001fu})
-		fixture.gpu.writeGp0(word);
-	fixture.scheduler.advanceTo(fixture.scheduler.currentNowCycles() + 10'000);
-	fixture.gpu.onService(fixture.scheduler.currentNowCycles());
-	for (const u32 word : {0xa0000000u, (950u << 16u) | 980u, 0x00010001u, 0x00007c00u})
-		fixture.gpu.writeGp0(word);
-	require(fixture.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 1u
-		&& fixture.gpu.readDeviceOutput().commandBuffer.commandCount == 2u,
-		"the later upload has a complete payload but has not reached its device deadline");
-	generationUploadCalls = 0;
-	generationUploadBytes = 0;
-	observeUploadGeneration = true;
-	presenter.backend().executeGxGpuCommandDrain(fixture.gpu);
-	observeUploadGeneration = false;
-	if (cachedUploads) require(generationUploadCalls == 1u && generationUploadBytes == 2u,
-		"only the completed prefix is published, not the later unexecuted payload");
-	presenter.backend().captureGxGpuVramSnapshot(fixture.gpu);
-	const auto admittedBytes = fixture.gpu.readDeviceOutput().vramSnapshotBytes;
-	const size_t admissionPixel = (950u * 1024u + 980u) * 2u;
-	require(admittedBytes[admissionPixel] == 31u && admittedBytes[admissionPixel + 1u] == 0u,
-		"a snapshot before the second deadline observes only the first upload");
-	observeUploadGeneration = true;
-	presenter.backend().executeGxGpuCommandDrain(fixture.gpu);
-	observeUploadGeneration = false;
-	if (cachedUploads) require(generationUploadCalls == 1u && generationUploadBytes == 2u,
-		"repeating an empty drain publishes no additional source pages");
-	if (profiling) {
-		GxUploadProfileFrame profile;
-		require(static_cast<OpenGLES2Backend&>(presenter.backend()).readGxUploadProfileFrame(0u, profile)
-			&& profile.commands == 1u && profile.logicalBytes == 2u,
-			"pending uploads and empty drains do not contribute profile work");
-	}
-	fixture.scheduler.advanceTo(fixture.scheduler.currentNowCycles() + 10'000);
-	fixture.gpu.onService(fixture.scheduler.currentNowCycles());
-	presenter.backend().executeGxGpuCommandDrain(fixture.gpu);
-	presenter.backend().captureGxGpuVramSnapshot(fixture.gpu);
-	const auto completedBytes = fixture.gpu.readDeviceOutput().vramSnapshotBytes;
-	require(completedBytes[admissionPixel] == 0u && completedBytes[admissionPixel + 1u] == 0x7cu,
-		"the deferred upload becomes visible after its actual completion");
-	if (profiling) {
-		GxUploadProfileFrame profile;
-		require(static_cast<OpenGLES2Backend&>(presenter.backend()).readGxUploadProfileFrame(0u, profile)
-			&& profile.commands == 2u && profile.logicalBytes == 4u,
-			"the deferred upload is attributed exactly once after completion");
-	}
 	// First use of a static atlas is one source-publication boundary for the
 	// existing textured batch, not one copy per first-touched 16x16 cell.
 	for (const u32 word : {0xe2000000u, 0xe3000000u, 0xe40fffffu, 0xe5000000u, 0xe6000000u,
@@ -1416,7 +1368,7 @@ static std::vector<u8> render(std::unique_ptr<GPUBackend> backend, TexturedModel
 		}
 	}
 	const unsigned atlasDraws = draws, atlasGeometryDraws = geometryDraws;
-	require(fixture.gpu.readDeviceOutput().commandBuffer.executedCommandCount == 64u,
+	require(fixture.gpu.readDeviceOutput().commandBuffer.commandCount == 64u,
 		"all static tile commands reach execution before the measured submission");
 	presenter.backend().executeGxGpuCommandDrain(fixture.gpu);
 	if (gles) std::cout << "GX-SOURCE-DEMAND: tiles=64 draws=" << draws - atlasDraws
@@ -1497,7 +1449,7 @@ static std::vector<u8> render(std::unique_ptr<GPUBackend> backend, TexturedModel
 		fixture.scheduler.advanceTo(fixture.scheduler.currentNowCycles() + 10'000);
 		fixture.gpu.onService(fixture.scheduler.currentNowCycles());
 	}
-	require(fixture.gpu.readDeviceOutput().commandBuffer.executedCommandCount == GX_GPU_COMMAND_CAPACITY,
+	require(fixture.gpu.readDeviceOutput().commandBuffer.commandCount == GX_GPU_COMMAND_CAPACITY,
 		"the entire maximum-capacity geometry generation is executed by the device");
 	const unsigned capacityPublications = geometryPublications;
 	presenter.backend().executeGxGpuCommandDrain(fixture.gpu);

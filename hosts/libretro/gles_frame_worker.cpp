@@ -87,7 +87,7 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 		} else if (gpu.backendCommandDrainPending()) {
 			Batch& batch = acquireBatch();
 			batch.operation = Operation::Commands;
-			batch.commands.copyPrefix(output.commandBuffer, output.commandBuffer.executedCommandCount);
+			batch.commands.copyPrefix(output.commandBuffer, output.commandBuffer.commandCount);
 			publishBatch();
 			// Publication owns the bytes now. Retiring the producer is independent
 			// of driver submission, allowing the next guest work to overlap it.

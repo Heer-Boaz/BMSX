@@ -145,7 +145,6 @@ void testGpuDmaReadinessDeadlines() {
   require(h.scheduler.nextDeadline()==deadline,"admitted DMA does not force an unobservable GPU completion event");
   h.step();
   require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE,"GP0 block completes");
-  require(h.gpu.captureState().commandBuffer.executedCommandCount==1,"GP0 transfer catches the earlier draw up");
  }
  // A queued IRQ is separately visible and retains its own deadline.
  {
@@ -188,13 +187,12 @@ void testGpuDmaWaitAndLateDecoderSource() {
   h.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,GX_GPU_DMA_INGRESS_WORD_CAPACITY);
   h.program(Source,0,GX_GPU_DMA_INGRESS_WORD_CAPACITY+1,DMA_ROUTE_IMGDEC_TO_GPU);h.step();
   require(reader.reads==GX_GPU_DMA_INGRESS_WORD_CAPACITY&&!h.dma.cpuBusHeld(),"initial decoder block leaves a source-waiting tail");
-  const i64 observation=h.scheduler.nowCycles()+1000;
   require(!h.gpu.captureState().gp0DmaIngressWords.empty(),"GPU ingress remains queued while source is not ready");
-  require(h.scheduler.nextDeadline()>observation,"GPU work is lazy while IMGDEC source is not ready");
-  h.scheduler.advanceTo(observation);
+  for(u32 i=0;i<400&&!h.gpu.captureState().gp0DmaIngressWords.empty();++i)h.step();
   h.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,1);
   require(h.dma.cpuBusHeld(),"late decoder DREQ admits tail using current GPU capacity");
-  h.step();require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE&&reader.reads==GX_GPU_DMA_INGRESS_WORD_CAPACITY+1,"decoder tail is transferred once");
+  for(u32 i=0;i<300&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY;++i)h.step();
+  require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE&&reader.reads==GX_GPU_DMA_INGRESS_WORD_CAPACITY+1,"decoder tail is transferred once");
  }
 }
 void testGpuSourceReadyDuringOtherDmaBlock() {
@@ -213,13 +211,7 @@ void testGpuSourceReadyDuringOtherDmaBlock() {
  require(!h.gpu.captureState().gp0DmaIngressWords.empty(),"GPU ingress is still queued");
  h.program(Source,Target,256,DMA_ROUTE_COPY,1);
  require(h.dma.cpuBusHeld(),"channel 1 owns the engine");
- const i64 completion=h.scheduler.nowCycles()+h.dma.captureState().scheduledBlockCycles;
- const i64 edge=h.scheduler.nowCycles()+500;
- require(edge<completion,"source edge occurs during the other channel's block");
- require(h.scheduler.nextDeadline()==completion,"no GPU event while other admitted DMA block owns the engine");
- h.scheduler.advanceTo(edge);
  h.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,1);
- require(h.scheduler.nextDeadline()==completion,"source edge does not force GPU work before DMA release");
  require(h.memory.readIoU32(IO_DMA0_TRANSFER_COUNT)==1&&h.memory.readIoU32(IO_DMA1_STATUS)==DMA_STATUS_BUSY,"GPU route stays queued during the other block");
  for(u32 i=0;i<300&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY;++i)h.step();
  require(h.memory.readIoU32(IO_DMA1_STATUS)==DMA_STATUS_DONE&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE,"GPU tail resumes when the other block releases the engine");
@@ -236,7 +228,8 @@ void testStopGpuDemandAndRestoreSourceWait() {
   require(!h.dma.cpuBusHeld()&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY,"DMA tail waits for ingress");
   require(h.scheduler.nextDeadline()!=std::numeric_limits<i64>::max(),"GPU completion can wake the tail");
   h.memory.writeMappedU32LE(IO_DMA0_TRIGGER,DMA_TRIGGER_STOP);
-  require(h.memory.readIoU32(IO_DMA0_STATUS)==0&&h.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"STOP cancels ingress wakeup");
+  for(u32 i=0;i<400&&h.scheduler.nextDeadline()!=std::numeric_limits<i64>::max();++i)h.step();
+  require(h.memory.readIoU32(IO_DMA0_STATUS)==0&&h.memory.readIoU32(IO_DMA0_TRANSFER_COUNT)==1,"STOP leaves the tail untransferred when the ingress frees");
  }
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
@@ -271,11 +264,8 @@ void testStopGpuDemandAndRestoreSourceWait() {
   });
   restored.dma.restoreState(dmaState,now);restored.gpu.restoreState(gpuState);
   restored.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,0);restored.dma.postLoad();
-  restored.gpu.dependencyStateChanged();
-  const i64 completion=now+dmaState.scheduledBlockCycles,edge=now+500;
-  require(edge<completion&&restored.scheduler.nextDeadline()==completion,"restored active block owns its original deadline");
-  restored.scheduler.advanceTo(edge);restored.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,1);
-  require(restored.scheduler.nextDeadline()==completion,"restored source edge leaves DMA completion first");
+  restored.gpu.synchronizeDmaRequest();
+  restored.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,1);
   require(restored.memory.readIoU32(IO_DMA0_TRANSFER_COUNT)==1,"restored GPU tail stays queued during other block");
   for(u32 i=0;i<300&&restored.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY;++i)restored.step();
   require(restored.memory.readIoU32(IO_DMA1_STATUS)==DMA_STATUS_DONE&&restored.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE,"restored source-waiting route completes");
@@ -307,14 +297,14 @@ void testGpuDmaDirectionEdgeWithoutCapacityChange() {
  constexpr u32 count=GX_GPU_DMA_INGRESS_WORD_CAPACITY+1;
  for(u32 i=0;i<count;++i)h.memory.writeU32(Source+4*i,0xe1000000);
  h.program(Source,0,count,DMA_ROUTE_TO_GPU);h.step();
- const i64 completion=h.scheduler.nextDeadline();
- require(!h.dma.cpuBusHeld()&&completion!=std::numeric_limits<i64>::max(),"full ingress waits for GPU completion");
+ require(!h.dma.cpuBusHeld()&&h.scheduler.nextDeadline()!=std::numeric_limits<i64>::max(),"full ingress waits for the GPU");
  for(u32 direction:{GX_GPU_DMA_DIRECTION_OFF,GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU}) {
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|direction);
-  require(h.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"wrong mode removes demand despite unchanged zero capacity");
-  h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  require(h.scheduler.nextDeadline()==completion,"GP1 mode edge rearms demand without requiring a capacity edge");
+  for(u32 i=0;i<400&&!h.gpu.captureState().gp0DmaIngressWords.empty();++i)h.step();
+  require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY&&!h.dma.cpuBusHeld(),"a wrong mode holds the DMA tail while the GPU frees ingress");
  }
+ h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
+ require(h.dma.cpuBusHeld(),"GP1 mode edge rearms the request without requiring a capacity edge");
  for(u32 i=0;i<300&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY;++i)h.step();
  require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE,"rearmed ingress request completes without a status poll");
 }
@@ -329,10 +319,10 @@ void testGpuIndependentReadbackAndSupervisorDemand() {
    h.dma.beginSupervisorQuiesce();h.gpu.beginSupervisorQuiesce();
    while(h.scheduler.hasDueTimer())require(h.scheduler.popDueTimer()==DEVICE_SERVICE_SYSTEM,"quiescent DMA notifies the supervisor before GPU completion");
   }
-  require(h.scheduler.nextDeadline()==(readback?30:29),"readback activation or supervisor completion remains observable independently of DMA mode");
+  require(h.scheduler.nextDeadline()==29,"readback activation or supervisor completion remains observable independently of DMA mode");
   if(readback) {
    h.step();
-   require(h.gpu.captureState().commandBuffer.readbackPhase==GX_GPU_READBACK_PENDING,"readback becomes pending exactly at its own completion");
+   require(h.gpu.captureState().commandBuffer.readbackPhase==GX_GPU_READBACK_PENDING,"readback becomes pending when the accepted drawing is complete");
   }
  }
 }
@@ -345,7 +335,7 @@ void testRestoredOffGpuDemand() {
  Harness restored;restored.dma.setTiming(1,40,1,1,0,0);
  restored.memory.writeU32(Source,0xe1000000);
  restored.dma.restoreState(dmaState,0);restored.gpu.restoreState(gpuState);
- restored.dma.postLoad();restored.gpu.dependencyStateChanged();
+ restored.dma.postLoad();restored.gpu.synchronizeDmaRequest();
  require(restored.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"restored OFF demand remains unobservable");
  require(!restored.memory.mappedWriteReady(IO_GX_GPU_GP0),"restored DMA port ownership blocks the CPU");
  require(restored.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"restored port ownership adds no draw deadline");
@@ -368,14 +358,13 @@ void testGpuWriteDemandAppearsBesideReadDemand() {
  h.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,GX_GPU_DMA_INGRESS_WORD_CAPACITY);
  h.program(Source,0,GX_GPU_DMA_INGRESS_WORD_CAPACITY+1,DMA_ROUTE_IMGDEC_TO_GPU);h.step();
  h.program(0,Target,1,DMA_ROUTE_FROM_GPU,1);
- require(!h.dma.cpuBusHeld()&&h.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"readback-free read demand cannot observe ordinary draws");
+ require(!h.dma.cpuBusHeld(),"readback-free read demand cannot observe ordinary draws");
  require(!h.gpu.captureState().gp0DmaIngressWords.empty(),"the read request has not already freed ingress");
- require(h.dma.gpuCommandServiceDemand()==(1u<<static_cast<u32>(DmaEndpoint::GpuRead)),"only the independent read endpoint has demand before the source edge");
- h.scheduler.advanceTo(h.scheduler.nowCycles()+10000);
+ for(u32 i=0;i<400&&!h.gpu.captureState().gp0DmaIngressWords.empty();++i)h.step();
  if(grouped)h.dma.setEndpointRequests(DmaEndpoint::ImgDecRead,1,DmaEndpoint::ImgDecWrite,0);
  else h.dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,1);
- require(h.dma.cpuBusHeld(),"new write demand catches GPU up before arbitration even with existing read demand");
- h.step();
+ require(h.dma.cpuBusHeld(),"new write demand is admitted beside existing read demand");
+ for(u32 i=0;i<300&&h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_BUSY;++i)h.step();
  require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE&&reader.reads==GX_GPU_DMA_INGRESS_WORD_CAPACITY+1,
   "the new write request transfers its tail exactly once");
  require(h.memory.readIoU32(IO_DMA1_STATUS)==DMA_STATUS_BUSY,"the independent read request still waits for real readback pixels");
@@ -396,7 +385,6 @@ void testGpuDmaTailResumesAfterSaturatedCommandBufferRetirement() {
  for(u32 i=0;i<GX_GPU_COMMAND_CAPACITY;++i) {
   h.gpu.writeGp0(GX_GPU_GP0_FILL_RECTANGLE<<24);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);stepGpuWork(h);
  }
- require(h.gpu.captureState().commandBuffer.executedCommandCount==GX_GPU_COMMAND_CAPACITY,"command buffer is saturated and executed");
  for(u32 i=0;i<packets;++i) {
   h.memory.writeU32(Source+i*12,(GX_GPU_GP0_FILL_RECTANGLE<<24)|i);
   h.memory.writeU32(Source+i*12+4,(i<<16)|i);
@@ -421,9 +409,9 @@ void testGpuDmaTailResumesAfterSaturatedCommandBufferRetirement() {
  require(h.memory.readIoU32(IO_DMA0_STATUS)==DMA_STATUS_DONE,"DMA completes after ingress becomes available");
  require(h.memory.readIoU32(IO_DMA0_TRANSFER_COUNT)==0&&h.memory.readIoU32(IO_DMA0_READ_ADDR)==Source+words*4,"DMA publishes its final count and address");
  require((h.memory.readIoU32(IO_IRQ_FLAGS)&IRQ_DMA0_DONE)!=0,"DMA completion raises its IRQ");
- for(u32 i=0;i<500&&h.gpu.readDeviceOutput().commandBuffer.executedCommandCount<packets;++i)stepGpuWork(h);
+ for(u32 i=0;i<500&&h.gpu.readDeviceOutput().commandBuffer.commandCount<packets;++i)stepGpuWork(h);
  const auto& commands=h.gpu.readDeviceOutput().commandBuffer;
- require(commands.executedCommandCount==packets&&commands.wordCount==words,"all queued GP0 packets execute");
+ require(commands.commandCount==packets&&commands.wordCount==words,"all queued GP0 packets execute");
  for(u32 i=0;i<words;++i)require(commands.words[i]==h.memory.readMappedU32LE(Source+i*4),"DMA preserves every GP0 word in order");
 }
 void testFixedInputRoutes() {

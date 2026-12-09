@@ -168,8 +168,8 @@ int main(int argc, char** argv) {
 				const auto renderStart = Clock::now();
 				if (gpu.backendCommandDrainPending()) {
 					const auto& buffer = gpu.readDeviceOutput().commandBuffer;
-					commands += buffer.executedCommandCount;
-					words += buffer.executedCommandCount == 0 ? 0 : buffer.commandWordStart[buffer.executedCommandCount - 1] + buffer.commandWordCount[buffer.executedCommandCount - 1];
+					commands += buffer.commandCount;
+					words += buffer.commandCount == 0 ? 0 : buffer.commandWordStart[buffer.commandCount - 1] + buffer.commandWordCount[buffer.commandCount - 1];
 					if (presenter) presenter->backend().executeGxGpuCommandDrain(gpu);
 					else gpu.retireExecutedCommands();
 				} else {
