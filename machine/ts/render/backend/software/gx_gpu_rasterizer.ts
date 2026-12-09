@@ -77,29 +77,8 @@ function absI32(value: number): number {
 	return value < 0 ? -value : value;
 }
 
-const GX_GPU_SOFTWARE_LINE_XY_SCALE = 0x100000000;
-const GX_GPU_SOFTWARE_LINE_XY_HALF = 0x80000000;
-const GX_GPU_SOFTWARE_LINE_SUBPIXEL_BIAS = 1024;
 const GX_GPU_SOFTWARE_LINE_RGB_SCALE = 0x1000;
 const GX_GPU_SOFTWARE_LINE_RGB_HALF = 0x800;
-
-function lineMakeFixedXY(value: number): number {
-	return value * GX_GPU_SOFTWARE_LINE_XY_SCALE + GX_GPU_SOFTWARE_LINE_XY_HALF;
-}
-
-function lineDivideFixedXYDelta(delta: number, steps: number): number {
-	return integerDivide(
-		delta * GX_GPU_SOFTWARE_LINE_XY_SCALE
-			- (delta < 0 ? steps - 1 : 0)
-			+ (delta > 0 ? steps - 1 : 0),
-		steps,
-	);
-}
-
-function lineFixedXYToCoord(value: number): number {
-	const quotient = integerDivide(value, GX_GPU_SOFTWARE_LINE_XY_SCALE);
-	return value < 0 && value % GX_GPU_SOFTWARE_LINE_XY_SCALE !== 0 ? quotient - 1 : quotient;
-}
 
 function lineMakeFixedRgb(value: number): number {
 	return value * GX_GPU_SOFTWARE_LINE_RGB_SCALE + GX_GPU_SOFTWARE_LINE_RGB_HALF;
@@ -738,9 +717,6 @@ export function drawGxGpuSoftwareLineSegment(software: GxGpuSoftwareState, comma
 	const areaTop = gxGpuDrawingAreaTop(topLeftWord, bottomRightWord, vramYAddressExtensionWord);
 	const areaRight = gxGpuDrawingAreaRightExclusive(topLeftWord, bottomRightWord);
 	const areaBottom = gxGpuDrawingAreaBottomExclusive(topLeftWord, bottomRightWord, vramYAddressExtensionWord);
-	const absDx = absI32(x1 - x0);
-	const absDy = absI32(y1 - y0);
-	const steps = absDx >= absDy ? absDx : absDy;
 	if (x0 > x1) {
 		const swapX = x0;
 		const swapY = y0;
@@ -761,45 +737,99 @@ export function drawGxGpuSoftwareLineSegment(software: GxGpuSoftwareState, comma
 	const checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const skippedLineParity = commandBuffer.commandSkippedLineParity[commandIndex];
-	let xStep = 0;
-	let yStep = 0;
-	let rStep = 0;
-	let gStep = 0;
-	let bStep = 0;
+	// The major axis advances one pixel per step. The minor axis advances when
+	// its error passes half a pixel; on an exact tie Y advances and X holds.
+	const deltaX = x1 - x0;
+	const absDy = absI32(y1 - y0);
+	const yDirection = y1 < y0 ? -1 : 1;
+	const xMajor = deltaX >= absDy;
+	const steps = xMajor ? deltaX : absDy;
+	const errorStep = 2 * (xMajor ? absDy : deltaX);
+	const errorPeriod = 2 * steps;
+	const errorLimit = xMajor ? errorPeriod : errorPeriod + 1;
+	// Coordinates wrap at eleven signed bits. Only a segment that stays inside
+	// that range can be cut to the drawing area before it is walked.
+	const minY = y0 < y1 ? y0 : y1;
+	const maxY = y0 > y1 ? y0 : y1;
+	const wraps = x0 < -1024 || x1 > 1023 || minY < -1024 || maxY > 1023;
+	let firstStep = 0;
+	let lastStep = steps;
+	if (!wraps) {
+		const before = xMajor ? areaLeft - x0 : (yDirection > 0 ? areaTop - y0 : y0 - (areaBottom - 1));
+		const through = xMajor ? areaRight - 1 - x0 : (yDirection > 0 ? areaBottom - 1 - y0 : y0 - areaTop);
+		if (before > firstStep) firstStep = before;
+		if (through < lastStep) lastStep = through;
+		if (firstStep > lastStep) return;
+	}
+	let x = x0;
+	let y = y0;
+	let error = steps;
+	if (firstStep !== 0) {
+		const total = steps + firstStep * errorStep;
+		let crossings = integerDivide(total, errorPeriod);
+		error = total - crossings * errorPeriod;
+		if (!xMajor && error === 0) {
+			crossings -= 1;
+			error = errorPeriod;
+		}
+		if (xMajor) {
+			x += firstStep;
+			y += yDirection * crossings;
+		} else {
+			y += yDirection * firstStep;
+			x += crossings;
+		}
+	}
+	const majorXStep = xMajor ? 1 : 0;
+	const majorYStep = xMajor ? 0 : yDirection;
+	const minorXStep = xMajor ? 0 : 1;
+	const minorYStep = xMajor ? yDirection : 0;
 	const r0 = colorR8(color0);
 	const g0 = colorG8(color0);
 	const b0 = colorB8(color0);
-	if (steps !== 0) {
-		xStep = lineDivideFixedXYDelta(x1 - x0, steps);
-		yStep = lineDivideFixedXYDelta(y1 - y0, steps);
+	const plain = color0 === color1 && !ditherEnabled && !blendEnabled && !checkMaskBit;
+	let rStep = 0;
+	let gStep = 0;
+	let bStep = 0;
+	if (!plain && steps !== 0) {
 		rStep = lineDivideFixedRgbDelta(colorR8(color1), r0, steps);
 		gStep = lineDivideFixedRgbDelta(colorG8(color1), g0, steps);
 		bStep = lineDivideFixedRgbDelta(colorB8(color1), b0, steps);
 	}
-	let currentX = lineMakeFixedXY(x0) - GX_GPU_SOFTWARE_LINE_SUBPIXEL_BIAS;
-	let currentY = lineMakeFixedXY(y0) - (yStep < 0 ? GX_GPU_SOFTWARE_LINE_SUBPIXEL_BIAS : 0);
-	let currentR = lineMakeFixedRgb(r0);
-	let currentG = lineMakeFixedRgb(g0);
-	let currentB = lineMakeFixedRgb(b0);
-	for (let step = 0; step <= steps; step += 1) {
-		const x = gxGpuSigned11(lineFixedXYToCoord(currentX));
-		const y = gxGpuSigned11(lineFixedXYToCoord(currentY));
-		if (x >= areaLeft && y >= areaTop && x < areaRight && y < areaBottom && (y & 1) !== skippedLineParity) {
-			gxGpuSoftwareWriteRenderVramPixel(software,
-				x,
-				y,
-				lineFixedRgbToByte(currentR),
-				lineFixedRgbToByte(currentG),
-				lineFixedRgbToByte(currentB),
-				ditherEnabled,
-				blendEnabled,
-				blendMode,
-				checkMaskBit,
-				setMaskBit,
-			);
+	let currentR = lineMakeFixedRgb(r0) + firstStep * rStep;
+	let currentG = lineMakeFixedRgb(g0) + firstStep * gStep;
+	let currentB = lineMakeFixedRgb(b0) + firstStep * bStep;
+	const plainWord = (r0 >>> 3) | ((g0 >>> 3) << 5) | ((b0 >>> 3) << 10) | (setMaskBit ? 0x8000 : 0);
+	const vram = software.vram;
+	for (let step = firstStep; step <= lastStep; step += 1) {
+		const pixelX = wraps ? gxGpuSigned11(x) : x;
+		const pixelY = wraps ? gxGpuSigned11(y) : y;
+		if (pixelX >= areaLeft && pixelY >= areaTop && pixelX < areaRight && pixelY < areaBottom && (pixelY & 1) !== skippedLineParity) {
+			if (plain) {
+				vram[gxGpuSoftwareVramIndex(software, pixelX, pixelY)] = plainWord;
+			} else {
+				gxGpuSoftwareWriteRenderVramPixel(software,
+					pixelX,
+					pixelY,
+					lineFixedRgbToByte(currentR),
+					lineFixedRgbToByte(currentG),
+					lineFixedRgbToByte(currentB),
+					ditherEnabled,
+					blendEnabled,
+					blendMode,
+					checkMaskBit,
+					setMaskBit,
+				);
+			}
 		}
-		currentX += xStep;
-		currentY += yStep;
+		x += majorXStep;
+		y += majorYStep;
+		error += errorStep;
+		if (error >= errorLimit) {
+			error -= errorPeriod;
+			x += minorXStep;
+			y += minorYStep;
+		}
 		currentR += rStep;
 		currentG += gStep;
 		currentB += bStep;

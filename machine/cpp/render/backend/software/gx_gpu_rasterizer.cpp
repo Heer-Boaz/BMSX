@@ -13,24 +13,8 @@ inline i32 absI32(i32 value) {
 	return value < 0 ? -value : value;
 }
 
-constexpr i64 kGxGpuSoftwareLineXYScale = 0x100000000ll;
-constexpr i64 kGxGpuSoftwareLineXYHalf = 0x80000000ll;
-constexpr i64 kGxGpuSoftwareLineSubpixelBias = 1024;
 constexpr i32 kGxGpuSoftwareLineRGBScale = 0x1000;
 constexpr i32 kGxGpuSoftwareLineRGBHalf = 0x800;
-
-inline i64 lineMakeFixedXY(i32 value) {
-	return static_cast<i64>(value) * kGxGpuSoftwareLineXYScale + kGxGpuSoftwareLineXYHalf;
-}
-
-inline i64 lineDivideFixedXYDelta(i64 delta, i32 steps) {
-	return (delta * kGxGpuSoftwareLineXYScale - ((delta < 0) ? (steps - 1) : 0) + ((delta > 0) ? (steps - 1) : 0)) / steps;
-}
-
-inline i32 lineFixedXYToCoord(i64 value) {
-	const i64 quotient = value / kGxGpuSoftwareLineXYScale;
-	return static_cast<i32>(value < 0 && (value % kGxGpuSoftwareLineXYScale) != 0 ? quotient - 1 : quotient);
-}
 
 inline i32 lineMakeFixedRgb(u32 value) {
 	return static_cast<i32>(value) * kGxGpuSoftwareLineRGBScale + kGxGpuSoftwareLineRGBHalf;
@@ -790,9 +774,6 @@ void drawGxGpuSoftwareLineSegment(
 	const i32 areaTop = static_cast<i32>(gxGpuDrawingAreaTop(topLeftWord, bottomRightWord, vramYAddressExtensionWord));
 	const i32 areaRight = static_cast<i32>(gxGpuDrawingAreaRightExclusive(topLeftWord, bottomRightWord));
 	const i32 areaBottom = static_cast<i32>(gxGpuDrawingAreaBottomExclusive(topLeftWord, bottomRightWord, vramYAddressExtensionWord));
-	const i32 absDx = absI32(x1 - x0);
-	const i32 absDy = absI32(y1 - y0);
-	const i32 steps = absDx >= absDy ? absDx : absDy;
 	if (x0 > x1) {
 		const i32 swapX = x0;
 		const i32 swapY = y0;
@@ -813,48 +794,111 @@ void drawGxGpuSoftwareLineSegment(
 	const bool checkMaskBit = gxGpuMaskBitCheckBeforeDraw(maskBitModeWord);
 	const bool setMaskBit = gxGpuMaskBitSetWhileDrawing(maskBitModeWord);
 	const i32 skippedLineParity = static_cast<i32>(commandBuffer.commandSkippedLineParity[commandIndex]);
-	i64 xStep = 0;
-	i64 yStep = 0;
-	i32 rStep = 0;
-	i32 gStep = 0;
-	i32 bStep = 0;
+	// The major axis advances one pixel per step. The minor axis advances when
+	// its error passes half a pixel; on an exact tie Y advances and X holds.
+	const i32 deltaX = x1 - x0;
+	const i32 absDy = absI32(y1 - y0);
+	const i32 yDirection = y1 < y0 ? -1 : 1;
+	const bool xMajor = deltaX >= absDy;
+	const i32 steps = xMajor ? deltaX : absDy;
+	const i32 errorStep = 2 * (xMajor ? absDy : deltaX);
+	const i32 errorPeriod = 2 * steps;
+	const i32 errorLimit = xMajor ? errorPeriod : errorPeriod + 1;
+	// Coordinates wrap at eleven signed bits. Only a segment that stays inside
+	// that range can be cut to the drawing area before it is walked.
+	const i32 minY = y0 < y1 ? y0 : y1;
+	const i32 maxY = y0 > y1 ? y0 : y1;
+	const bool wraps = x0 < -1024 || x1 > 1023 || minY < -1024 || maxY > 1023;
+	i32 firstStep = 0;
+	i32 lastStep = steps;
+	if (!wraps) {
+		const i32 before = xMajor ? areaLeft - x0 : (yDirection > 0 ? areaTop - y0 : y0 - (areaBottom - 1));
+		const i32 through = xMajor ? areaRight - 1 - x0 : (yDirection > 0 ? areaBottom - 1 - y0 : y0 - areaTop);
+		if (before > firstStep) firstStep = before;
+		if (through < lastStep) lastStep = through;
+		if (firstStep > lastStep) return;
+	}
+	i32 x = x0;
+	i32 y = y0;
+	i32 error = steps;
+	if (firstStep != 0) {
+		const i32 total = steps + firstStep * errorStep;
+		i32 crossings = total / errorPeriod;
+		error = total - crossings * errorPeriod;
+		if (!xMajor && error == 0) {
+			crossings -= 1;
+			error = errorPeriod;
+		}
+		if (xMajor) {
+			x += firstStep;
+			y += yDirection * crossings;
+		} else {
+			y += yDirection * firstStep;
+			x += crossings;
+		}
+	}
+	const i32 majorXStep = xMajor ? 1 : 0;
+	const i32 majorYStep = xMajor ? 0 : yDirection;
+	const i32 minorXStep = xMajor ? 0 : 1;
+	const i32 minorYStep = xMajor ? yDirection : 0;
 	const u32 r0 = colorR8(color0);
 	const u32 g0 = colorG8(color0);
 	const u32 b0 = colorB8(color0);
-	if (steps != 0) {
-		xStep = lineDivideFixedXYDelta(static_cast<i64>(x1 - x0), steps);
-		yStep = lineDivideFixedXYDelta(static_cast<i64>(y1 - y0), steps);
-		rStep = lineDivideFixedRgbDelta(colorR8(color1), r0, steps);
-		gStep = lineDivideFixedRgbDelta(colorG8(color1), g0, steps);
-		bStep = lineDivideFixedRgbDelta(colorB8(color1), b0, steps);
-	}
-	i64 currentX = lineMakeFixedXY(x0) - kGxGpuSoftwareLineSubpixelBias;
-	i64 currentY = lineMakeFixedXY(y0) - (yStep < 0 ? kGxGpuSoftwareLineSubpixelBias : 0);
-	i32 currentR = lineMakeFixedRgb(r0);
-	i32 currentG = lineMakeFixedRgb(g0);
-	i32 currentB = lineMakeFixedRgb(b0);
-	for (i32 step = 0; step <= steps; step += 1) {
-		const i32 x = gxGpuSigned11(static_cast<u32>(lineFixedXYToCoord(currentX)));
-		const i32 y = gxGpuSigned11(static_cast<u32>(lineFixedXYToCoord(currentY)));
-		if (x >= areaLeft && y >= areaTop && x < areaRight && y < areaBottom && (y & 1) != skippedLineParity) {
-			gxGpuSoftwareWriteRenderVramPixel(
-				software,
-				x,
-				y,
-				lineFixedRgbToByte(currentR),
-				lineFixedRgbToByte(currentG),
-				lineFixedRgbToByte(currentB),
-				ditherEnabled,
-				blendEnabled,
-				blendMode,
-				checkMaskBit,
-				setMaskBit);
+	auto walk = [&]<bool Wraps, bool Plain>() {
+		i32 rStep = 0;
+		i32 gStep = 0;
+		i32 bStep = 0;
+		if (!Plain && steps != 0) {
+			rStep = lineDivideFixedRgbDelta(colorR8(color1), r0, steps);
+			gStep = lineDivideFixedRgbDelta(colorG8(color1), g0, steps);
+			bStep = lineDivideFixedRgbDelta(colorB8(color1), b0, steps);
 		}
-		currentX += xStep;
-		currentY += yStep;
-		currentR += rStep;
-		currentG += gStep;
-		currentB += bStep;
+		i32 currentR = lineMakeFixedRgb(r0) + firstStep * rStep;
+		i32 currentG = lineMakeFixedRgb(g0) + firstStep * gStep;
+		i32 currentB = lineMakeFixedRgb(b0) + firstStep * bStep;
+		const u16 plainWord = static_cast<u16>((r0 >> 3u) | ((g0 >> 3u) << 5u) | ((b0 >> 3u) << 10u) | (setMaskBit ? 0x8000u : 0u));
+		for (i32 step = firstStep; step <= lastStep; step += 1) {
+			const i32 pixelX = Wraps ? gxGpuSigned11(static_cast<u32>(x)) : x;
+			const i32 pixelY = Wraps ? gxGpuSigned11(static_cast<u32>(y)) : y;
+			if (pixelX >= areaLeft && pixelY >= areaTop && pixelX < areaRight && pixelY < areaBottom && (pixelY & 1) != skippedLineParity) {
+				if constexpr (Plain) {
+					software.vram[gxGpuSoftwareVramIndex(software, pixelX, pixelY)] = plainWord;
+				} else {
+					gxGpuSoftwareWriteRenderVramPixel(
+						software,
+						pixelX,
+						pixelY,
+						lineFixedRgbToByte(currentR),
+						lineFixedRgbToByte(currentG),
+						lineFixedRgbToByte(currentB),
+						ditherEnabled,
+						blendEnabled,
+						blendMode,
+						checkMaskBit,
+						setMaskBit);
+				}
+			}
+			x += majorXStep;
+			y += majorYStep;
+			error += errorStep;
+			if (error >= errorLimit) {
+				error -= errorPeriod;
+				x += minorXStep;
+				y += minorYStep;
+			}
+			currentR += rStep;
+			currentG += gStep;
+			currentB += bStep;
+		}
+	};
+	const bool plain = color0 == color1 && !ditherEnabled && !blendEnabled && !checkMaskBit;
+	if (wraps) {
+		if (plain) walk.template operator()<true, true>();
+		else walk.template operator()<true, false>();
+	} else if (plain) {
+		walk.template operator()<false, true>();
+	} else {
+		walk.template operator()<false, false>();
 	}
 }
 

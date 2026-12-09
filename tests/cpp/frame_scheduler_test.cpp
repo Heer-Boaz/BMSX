@@ -558,7 +558,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
 	// A 573-cycle fill keeps the queued state commands outside the run-ahead window until cycle 509.
-	for (u32 word : {0x020000ffu, 0u, 0x00640001u}) gpu.writeGp0(word);
+	for (u32 word : {0x020000ffu, 0u, 0x006e0040u}) gpu.writeGp0(word);
 	for (u32 i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) gpu.writeGp0(0xe1000000u);
 	require(scheduler.runCpuSlice(20) == RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU is blocked at GP0 before checkpoint");
 	scheduler.advanceTo(20 - cpu.instructionBudgetRemaining);

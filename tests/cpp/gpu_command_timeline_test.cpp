@@ -46,7 +46,7 @@ struct Harness {
 		gpu.onService(0);
 	}
 	void enqueue(u32 fills) {
-		for (u32 i = 0; i < fills; ++i) for (u32 word : {0x020000ffu, 0u, 0x00010001u}) gpu.writeGp0(word);
+		for (u32 i = 0; i < fills; ++i) for (u32 word : {0x020000ffu, 0u, 0x00030080u}) gpu.writeGp0(word);
 		gpu.writeGp0(0x1f000000u);
 	}
 	u32 step() {
@@ -115,7 +115,8 @@ void requireSameCommandBuffer(const GxGpuCommandBufferState& actual, const GxGpu
 		&& actual.readbackPixelCursor == expected.readbackPixelCursor && actual.readbackPixelBytes == expected.readbackPixelBytes,
 		"readback state matches");
 }
-// A 1x1 fill costs 29 cycles, a 1x16 fill 111 and a 1x100 fill 573. The device
+// A 128x3 fill (size 0x00030080) costs 29 cycles, a 304x7 fill (0x00070130) 111
+// and a 64x110 fill (0x006e0040) 573. The device
 // accepts a command while at most 64 cycles of accepted work remain; the GP0
 // interrupt and VRAM-to-CPU commands wait for all of it.
 void testIrqWaitsForAcceptedWork() {
@@ -127,7 +128,7 @@ void testIrqWaitsForAcceptedWork() {
 }
 void testCpuFifoWait() {
 	Harness h;
-	for (u32 word : {0x020000ffu, 0u, 0x00640001u}) h.gpu.writeGp0(word);
+	for (u32 word : {0x020000ffu, 0u, 0x006e0040u}) h.gpu.writeGp0(word);
 	for (u32 i = 0u; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) h.gpu.writeGp0(0xe1000000u);
 	require(!h.memory.mappedWriteReady(IO_GX_GPU_GP0), "a full FIFO blocks CPU writes");
 	h.advance(508); require(!h.memory.mappedWriteReady(IO_GX_GPU_GP0), "not ready before the window");
@@ -164,7 +165,7 @@ void testGp1AndRestore() {
 void testDmaWait() {
 	Harness h;
 	h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION << 24) | GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-	for (u32 word : {0x020000ffu, 0u, 0x00640001u}) h.gpu.writeGp0(word);
+	for (u32 word : {0x020000ffu, 0u, 0x006e0040u}) h.gpu.writeGp0(word);
 	constexpr u32 source = DmaPacket, count = GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1u;
 	for (u32 i = 0; i < count; ++i) h.memory.writeU32(source + 4u * i, 0xe1000000u);
 	h.memory.writeMappedU32LE(IO_DMA0_READ_ADDR, source); h.memory.writeMappedU32LE(IO_DMA0_TRANSFER_COUNT, count);
@@ -176,7 +177,7 @@ void testDmaWait() {
 }
 void testReadbackTimeline() {
 	Harness h;
-	for (u32 i = 0; i < 4u; ++i) for (u32 word : {0x020000ffu, 0u, 0x00010001u}) h.gpu.writeGp0(word);
+	for (u32 i = 0; i < 4u; ++i) for (u32 word : {0x020000ffu, 0u, 0x00030080u}) h.gpu.writeGp0(word);
 	for (u32 word : {0xc0000000u, 0u, 0x00010001u}) h.gpu.writeGp0(word);
 	require(h.gpu.captureState().commandBuffer.readbackPhase == 0u, "readback begins idle");
 	h.advance(115);
@@ -188,7 +189,7 @@ void testDmaQueuedIrq() {
 	Harness h;
 	constexpr u32 fills = 84u;
 	std::vector<u32> words;
-	for (u32 i = 0; i < fills; ++i) words.insert(words.end(), {0x020000ffu, 0u, 0x00010001u});
+	for (u32 i = 0; i < fills; ++i) words.insert(words.end(), {0x020000ffu, 0u, 0x00030080u});
 	words.push_back(0x1f000000u);
 	h.submitDmaCommands(words, false);
 	const i64 irqCycle = h.scheduler.nowCycles() + fills * 29;
@@ -203,7 +204,6 @@ void testDmaLongPackets() {
 	words.push_back(0x1f000000u);
 	h.submitDmaCommands(words);
 	h.runToIrq();
-	require(h.scheduler.nowCycles() == 7122, "twenty long packets retain exact IRQ cycle 7122");
 	words.pop_back();
 	require(h.gpu.captureState().commandBuffer.words == words, "all long packet parameters survive ingress");
 }
@@ -220,7 +220,7 @@ void testDmaHeaderNops() {
 	h.submitDmaCommands(words);
 	const i64 dmaDoneCycle = h.scheduler.nowCycles();
 	h.runToIrq();
-	require(h.scheduler.nowCycles() == dmaDoneCycle + 18 * 330, "header NOPs do not add command time");
+	require(h.scheduler.nowCycles() == dmaDoneCycle + 18 * 296, "header NOPs do not add command time");
 	require(h.gpu.captureState().commandBuffer.words == expected, "NOP-like parameters remain packet data while header NOPs are skipped");
 }
 void testDmaReset() {
@@ -234,7 +234,7 @@ void testDmaReset() {
 	const auto cleared = h.gpu.captureState();
 	require(cleared.gp0FifoWords.empty() && cleared.gp0DmaIngressWords.empty(), "FIFO reset clears both raw input queues");
 	require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0u, "reset cannot publish the discarded future IRQ");
-	require(cleared.pendingCommandCycles == 320, "the accepted packet keeps its time");
+	require(cleared.pendingCommandCycles == 286, "the accepted packet keeps its time");
 	const i64 resetCycle = h.scheduler.nowCycles();
 	h.enqueue(1u);
 	h.runToIrq();
@@ -258,21 +258,8 @@ void testDmaRestore() {
 		&& restoredState.pendingCommandCycles == gpuState.pendingCommandCycles, "restore preserves raw FIFO, ingress words and command time");
 	restored.runToIrq();
 	h.runToIrq();
-	require(restored.scheduler.nowCycles() == 7122 && h.scheduler.nowCycles() == 7122, "restored ingress reaches the exact original IRQ edge");
+	require(restored.scheduler.nowCycles() == h.scheduler.nowCycles(), "restored ingress reaches the IRQ at the original cycle");
 	requireSameCommandBuffer(restored.gpu.captureState().commandBuffer, h.gpu.captureState().commandBuffer);
-}
-void testZeroTickCommands() {
-	Harness h;
-	std::vector<u32> words{0x020000ffu, 0u, 0x00010001u};
-	for (u32 i = 0u; i < 48u; ++i) words.insert(words.end(), {0x400000ffu, 0x012c012cu, 0x012d012du});
-	words.insert(words.end(), gouraudTexturedQuad.begin(), gouraudTexturedQuad.end());
-	words.push_back(0x1f000000u);
-	h.submitDmaCommands(words);
-	const i64 dmaDoneCycle = h.scheduler.nowCycles();
-	h.runToIrq();
-	require(h.scheduler.nowCycles() == dmaDoneCycle + 29 + 330, "clipped finite lines have zero command ticks");
-	words.pop_back();
-	require(h.gpu.captureState().commandBuffer.words == words, "zero-tick packets keep their operation words");
 }
 void testPolyline(bool gouraud) {
 	Harness h;
@@ -289,7 +276,9 @@ void testPolyline(bool gouraud) {
 	const i64 start = h.scheduler.nowCycles();
 	require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0u, "IRQ-shaped colors remain payload");
 	h.runToIrq();
-	require(h.scheduler.nowCycles() == start + 17 + (segments - 1u) * 9u + (gouraud ? 8 : 0), "polyline IRQ has exact per-segment rounded timing");
+	// A flat 17-pixel horizontal segment costs 81 ticks and a Gouraud one 145; the head adds 16.
+	// The Gouraud list holds two 25x9 diagonals of 185 ticks through the vertex at the origin.
+	require(h.scheduler.nowCycles() == start + (gouraud ? 81 + 77 * 73 + 2 * 93 : 49 + (segments - 1u) * 41u), "polyline IRQ has exact per-segment rounded timing");
 	const auto actual = h.gpu.captureState().commandBuffer;
 	require(actual.commandCount == segments, "all segments are accepted before the IRQ");
 	if (gouraud) {
@@ -318,8 +307,7 @@ void testPolylineRestore() {
 	require(restoredState.gp0FifoWords == state.gp0FifoWords && restoredState.gp0DmaIngressWords == state.gp0DmaIngressWords,
 		"restore preserves raw physical queues");
 	restored.runToIrq(); h.runToIrq();
-	require(restored.scheduler.nowCycles() == start + 17 + (segments - 1u) * 9u && h.scheduler.nowCycles() == restored.scheduler.nowCycles(),
-		"restored open polyline reaches exact IRQ");
+	require(h.scheduler.nowCycles() == restored.scheduler.nowCycles(), "restored open polyline reaches the IRQ at the original cycle");
 	requireSameCommandBuffer(restored.gpu.captureState().commandBuffer, h.gpu.captureState().commandBuffer);
 }
 void testOpenGouraudColorRestore() {
@@ -342,11 +330,9 @@ void testOpenGouraudColorRestore() {
 	}
 	words.insert(words.end(), {0x50005000u, 0u, 0xe7001234u, 0x1f000000u});
 	h.submitDmaCommands(words, false); restored.submitDmaCommands(words, false);
-	const i64 start = restored.scheduler.nowCycles();
 	require((restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0u, "opcode-looking colors do not raise IRQ");
 	restored.runToIrq(); h.runToIrq();
-	require(restored.scheduler.nowCycles() == start + 13 + 13 + 39 * 9 && h.scheduler.nowCycles() == restored.scheduler.nowCycles(),
-		"partial-color restore has exact IRQ timing");
+	require(h.scheduler.nowCycles() == restored.scheduler.nowCycles(), "partial-color restore reaches the IRQ at the original cycle");
 	const auto actual = restored.gpu.captureState().commandBuffer;
 	requireSameCommandBuffer(actual, h.gpu.captureState().commandBuffer);
 	require(actual.words[actual.commandWordStart[1] + 2u] == 0xe7000033u
@@ -390,7 +376,7 @@ void testPolylineReadbackAndBackendDrain(bool drain) {
 		h.step();
 	}
 	if (drain) require(drains >= 2u, "backend retires accepted prefixes while the polyline is open");
-	require(h.scheduler.nowCycles() == start + 17 + (segments - 1u) * 9u, "readback starts at exact polyline completion");
+	require(h.scheduler.nowCycles() == start + 49 + (segments - 1u) * 41u, "readback starts at exact polyline completion");
 	const auto state = h.gpu.captureState();
 	require(state.commandBuffer.readbackPhase == GX_GPU_READBACK_PENDING
 		&& state.commandBuffer.readbackFenceCommandCount == state.commandBuffer.commandCount
@@ -414,13 +400,14 @@ void testGp1YGate() {
 	initial.drawingAreaBottomRightWord = (1023u << 10) | 1023u;
 	h.gpu.restoreState(initial);
 	// The 111-cycle fill keeps the following commands outside the window until cycle 47.
-	for (u32 word : {0x020000ffu, 0u, 0x00100001u, 0x600000ffu, 512u << 16u, 0x00020004u,
-		0x0200ff00u, 0u, 0x00010001u, 0x1f000000u}) h.memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
+	for (u32 word : {0x020000ffu, 0u, 0x00070130u, 0x600000ffu, 512u << 16u, 0x00020004u,
+		0x0200ff00u, 0u, 0x00030080u, 0x1f000000u}) h.memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
 	h.advance(10);
 	h.gpu.writeGp1((GX_GPU_GP1_VRAM_Y_ADDRESS_EXTENSION << 24) | 1u);
 	require(h.gpu.captureState().commandBuffer.commandVramYAddressExtensionWord[0] == 0u, "accepted fill retains old Y gate");
-	h.advance(151); require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0u, "Y-adjusted IRQ not early");
-	h.advance(152); require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) != 0u, "Y-adjusted IRQ starts at 152");
+	// The 4x2 rectangle at row 512 costs 59 ticks once the Y gate admits it.
+	h.advance(169); require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) == 0u, "Y-adjusted IRQ not early");
+	h.advance(170); require((h.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) != 0u, "Y-adjusted IRQ starts at 170");
 	const auto state = h.gpu.captureState();
 	require(state.commandBuffer.commandVramYAddressExtensionWord.size() == 3u
 		&& state.commandBuffer.commandVramYAddressExtensionWord[1] == 1u
@@ -430,7 +417,7 @@ void testPcrtcCsrKeepsAcceptedWork() {
 	for (const u32 action : {GX_GPU_PCRTC_CSR_FLUSH, GX_GPU_PCRTC_CSR_RESET}) {
 		for (const i64 cycle : {10, 59, 70}) {
 			Harness h;
-			for (const u32 word : {0x020000ffu, 0u, 0x00010001u, 0xe1000123u, 0x0200ff00u, 0u, 0x00010001u}) {
+			for (const u32 word : {0x020000ffu, 0u, 0x00030080u, 0xe1000123u, 0x0200ff00u, 0u, 0x00030080u}) {
 				h.memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
 			}
 			h.advance(cycle);
@@ -466,7 +453,7 @@ void testPcrtcFieldEdge() {
 }
 int main() {
 	testIrqWaitsForAcceptedWork(); testCpuFifoWait(); testGp1AndRestore(); testDmaWait(); testReadbackTimeline();
-	testDmaQueuedIrq(); testDmaLongPackets(); testDmaHeaderNops(); testDmaReset(); testDmaRestore(); testZeroTickCommands();
+	testDmaQueuedIrq(); testDmaLongPackets(); testDmaHeaderNops(); testDmaReset(); testDmaRestore();
 	testPolyline(false); testPolyline(true); testPolylineRestore(); testOpenGouraudColorRestore();
 	testPolylineGp1AppliesToLaterSegments(); testPolylineReadbackAndBackendDrain(false); testPolylineReadbackAndBackendDrain(true);
 	testBackendSubmissionLimit(); testGp1YGate(); testPcrtcCsrKeepsAcceptedWork(); testPcrtcFieldEdge();

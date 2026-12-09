@@ -21,6 +21,8 @@ namespace {
 using namespace bmsx;
 void require(bool value, const char* message) { if (!value) throw std::runtime_error(message); }
 constexpr u32 Source=DYNAMIC_RAM_BASE+0x1000, Target=DYNAMIC_RAM_BASE+0x4000;
+// Fill sizes named by their cost: 128x3 and 64x110.
+constexpr u32 Fill29Cycles=0x00030080, Fill573Cycles=0x006e0040;
 struct Harness {
  std::array<u8,8> system{{4,3,2,1,8,7,6,5}}, cart{{0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55}};
  Memory memory;
@@ -136,7 +138,7 @@ void testGpuDmaReadinessDeadlines() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);
   require(h.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"unobserved draw starts lazily");
   for(u32 i=0;i<4;++i)h.memory.writeU32(Source+4*i,0xe1000000);
   h.scheduler.advanceTo(10);h.program(Source,0,4,DMA_ROUTE_TO_GPU);
@@ -150,7 +152,7 @@ void testGpuDmaReadinessDeadlines() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);h.gpu.writeGp0(0x1f000000);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);h.gpu.writeGp0(0x1f000000);
   for(u32 i=0;i<4;++i)h.memory.writeU32(Source+4*i,0xe1000000);
   h.scheduler.advanceTo(10);h.program(Source,0,4,DMA_ROUTE_TO_GPU);
   require(h.scheduler.nextDeadline()==29,"IRQ retains GPU deadline during an admitted DMA block");
@@ -164,7 +166,7 @@ void testGpuDmaWaitAndLateDecoderSource() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
   constexpr u32 count=GX_GPU_DMA_INGRESS_WORD_CAPACITY+1;
   for(u32 i=0;i<count;++i)h.memory.writeU32(Source+4*i,0xe1000000);
   h.program(Source,0,count,DMA_ROUTE_TO_GPU);h.step();
@@ -177,7 +179,7 @@ void testGpuDmaWaitAndLateDecoderSource() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
   struct Reader { Harness* h;u32 reads; } reader{&h,0};
   h.memory.mapIoRead(IO_IMGDEC_DATA,&reader,[](void* p,u32,MappedBusSignals) {
    auto& r=*static_cast<Reader*>(p);
@@ -198,7 +200,7 @@ void testGpuDmaWaitAndLateDecoderSource() {
 void testGpuSourceReadyDuringOtherDmaBlock() {
  Harness h;h.dma.setTiming(1,40,1,1,0,0);
  h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
- h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+ h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
  struct Reader { Harness* h;u32 reads; } reader{&h,0};
  h.memory.mapIoRead(IO_IMGDEC_DATA,&reader,[](void* p,u32,MappedBusSignals) {
   auto& r=*static_cast<Reader*>(p);
@@ -221,7 +223,7 @@ void testStopGpuDemandAndRestoreSourceWait() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
   constexpr u32 count=GX_GPU_DMA_INGRESS_WORD_CAPACITY+1;
   for(u32 i=0;i<count;++i)h.memory.writeU32(Source+4*i,0xe1000000);
   h.program(Source,0,count,DMA_ROUTE_TO_GPU);h.step();
@@ -234,7 +236,7 @@ void testStopGpuDemandAndRestoreSourceWait() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_OFF);
   h.memory.writeU32(Source,0xe1000000);h.program(Source,0,1,DMA_ROUTE_TO_GPU);
   require(!h.dma.cpuBusHeld()&&h.scheduler.nextDeadline()==std::numeric_limits<i64>::max(),"an OFF GP0 route cannot be released by draw completion");
@@ -246,7 +248,7 @@ void testStopGpuDemandAndRestoreSourceWait() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
   struct Reader { Harness* h;u32 reads; } reader{&h,0};
   h.memory.mapIoRead(IO_IMGDEC_DATA,&reader,[](void* p,u32,MappedBusSignals) {
    auto& r=*static_cast<Reader*>(p);if(++r.reads==1)r.h->dma.setEndpointCapacity(DmaEndpoint::ImgDecRead,0);
@@ -275,7 +277,7 @@ void testStopGpuDemandAndRestoreSourceWait() {
 void testGpuDmaDirectionObservability() {
  {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU);
   h.program(Source,0,1,DMA_ROUTE_TO_GPU);
   require(h.dma.ownsWritePort(IO_GX_GPU_GP0),"wrong-direction GP0 job retains its write port");
@@ -283,7 +285,7 @@ void testGpuDmaDirectionObservability() {
  }
  for(u32 direction:{GX_GPU_DMA_DIRECTION_OFF,GX_GPU_DMA_DIRECTION_CPU_TO_GP0,GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU}) {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|direction);
   h.program(0,Target,1,DMA_ROUTE_FROM_GPU);
   require(h.dma.ownsReadPort(IO_GX_GPU_GP0),"GPUREAD job retains its read port");
@@ -293,7 +295,7 @@ void testGpuDmaDirectionObservability() {
 void testGpuDmaDirectionEdgeWithoutCapacityChange() {
  Harness h;h.dma.setTiming(1,40,1,1,0,0);
  h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
- h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+ h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
  constexpr u32 count=GX_GPU_DMA_INGRESS_WORD_CAPACITY+1;
  for(u32 i=0;i<count;++i)h.memory.writeU32(Source+4*i,0xe1000000);
  h.program(Source,0,count,DMA_ROUTE_TO_GPU);h.step();
@@ -311,7 +313,7 @@ void testGpuDmaDirectionEdgeWithoutCapacityChange() {
 void testGpuIndependentReadbackAndSupervisorDemand() {
  for(bool readback:{true,false}) {
   Harness h;h.dma.setTiming(1,40,1,1,0,0);
-  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);
+  h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill29Cycles);
   h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_OFF);
   if(readback) {h.gpu.writeGp0(0xc0000000);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00010001);}
   h.program(Source,0,1,DMA_ROUTE_TO_GPU);
@@ -328,7 +330,7 @@ void testGpuIndependentReadbackAndSupervisorDemand() {
 }
 void testRestoredOffGpuDemand() {
  Harness h;h.dma.setTiming(1,40,1,1,0,0);
- h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+ h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
  h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_OFF);
  h.memory.writeU32(Source,0xe1000000);h.program(Source,0,1,DMA_ROUTE_TO_GPU);
  const auto gpuState=h.gpu.captureState();const auto dmaState=h.dma.captureState();
@@ -348,7 +350,7 @@ void testGpuWriteDemandAppearsBesideReadDemand() {
  for(bool grouped:{false,true}) {
  Harness h;h.dma.setTiming(1,40,1,1,0,0);
  h.gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION<<24)|GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
- h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(0x00640001);
+ h.gpu.writeGp0(0x020000ff);h.gpu.writeGp0(0);h.gpu.writeGp0(Fill573Cycles);
  struct Reader { Harness* h;u32 reads; } reader{&h,0};
  h.memory.mapIoRead(IO_IMGDEC_DATA,&reader,[](void* context,u32,MappedBusSignals) {
   auto& r=*static_cast<Reader*>(context);

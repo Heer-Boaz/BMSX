@@ -835,7 +835,7 @@ void testRuntimeCodecRestoresBlockedGp0StoreWakeup() {
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | bmsx::GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
 	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
-	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00100001u}) gpu.writeGp0(word);
+	for (const bmsx::u32 word : {0x020000ffu, 0u, 0x00070130u}) gpu.writeGp0(word);
 	for (bmsx::u32 index = 0; index < bmsx::GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000u);
 	require(!memory.mappedWriteReady(bmsx::IO_GX_GPU_GP0), "full GP0 FIFO blocks CPU writes");
 	require(scheduler.runCpuSlice(20) == bmsx::RunResult::Halted && cpu.isMemoryWriteBlocked(), "CPU blocks on a GP0 store");

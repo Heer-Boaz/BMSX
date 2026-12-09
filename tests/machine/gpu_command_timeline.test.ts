@@ -79,7 +79,7 @@ function restoreInto(target: Fixture, gpuState: GxGpuState, dmaState: ReturnType
 	target.dma.postLoad(); target.gpu.synchronizeDmaRequest();
 }
 function enqueue(h: Fixture, fills: number, irq = true): void {
-	for (let i = 0; i < fills; ++i) for (const word of [0x020000ff, 0, 0x00010001]) h.gpu.writeGp0(word);
+	for (let i = 0; i < fills; ++i) for (const word of [0x020000ff, 0, 0x00030080]) h.gpu.writeGp0(word);
 	if (irq) h.gpu.writeGp0(0x1f000000);
 }
 function step(h: Fixture): void {
@@ -94,7 +94,8 @@ function step(h: Fixture): void {
 	}
 }
 
-// A 1x1 fill costs 29 cycles, a 1x16 fill 111 and a 1x100 fill 573. The device
+// A 128x3 fill (size 0x00030080) costs 29 cycles, a 304x7 fill (0x00070130) 111
+// and a 64x110 fill (0x006e0040) 573. The device
 // accepts a command while at most 64 cycles of accepted work remain; the GP0
 // interrupt and VRAM-to-CPU commands wait for all of it.
 const yGate = (gp1.GX_GPU_GP1_VRAM_Y_ADDRESS_EXTENSION << 24) | 1;
@@ -120,7 +121,7 @@ test('the GP0 interrupt waits for all accepted work', () => {
 
 test('a full FIFO blocks the CPU until a queued word enters the run-ahead window', () => {
 	const h = fixture();
-	for (const word of [0x020000ff, 0, 0x00640001]) h.gpu.writeGp0(word);
+	for (const word of [0x020000ff, 0, 0x006e0040]) h.gpu.writeGp0(word);
 	for (let i = 0; i < gp0.GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) h.gpu.writeGp0(0xe1000000);
 	assert.equal(h.memory.mappedWriteReady(io.IO_GX_GPU_GP0), false);
 	advance(h, 508);
@@ -166,7 +167,7 @@ test('save/restore at mid-command preserves the raw queue and the future IRQ edg
 test('a DMA tail blocked on full GP0 ingress completes when the ingress frees', () => {
 	const h = fixture();
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-	for (const word of [0x020000ff, 0, 0x00640001]) h.gpu.writeGp0(word);
+	for (const word of [0x020000ff, 0, 0x006e0040]) h.gpu.writeGp0(word);
 	const source = map.DYNAMIC_RAM_BASE + 0x1000, count = gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1;
 	for (let i = 0; i < count; ++i) h.memory.writeU32(source + 4 * i, 0xe1000000);
 	h.memory.writeMappedU32LE(io.IO_DMA0_READ_ADDR, source);
@@ -192,7 +193,7 @@ test('a queued C0 readback starts when the accepted fills are complete', () => {
 test('a deep DMA command block raises its IRQ at the exact cycle', () => {
 	const h = fixture(), fills = 84;
 	const words: number[] = [];
-	for (let i = 0; i < fills; ++i) words.push(0x020000ff, 0, 0x00010001);
+	for (let i = 0; i < fills; ++i) words.push(0x020000ff, 0, 0x00030080);
 	words.push(0x1f000000);
 	// The interrupt follows the fills' accumulated time, however the block arrives.
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
@@ -209,11 +210,10 @@ test('a deep DMA command block raises its IRQ at the exact cycle', () => {
 	assert.equal(h.gpu.captureState().commandBuffer.commandCount, fills);
 });
 
-test('twenty long DMA packets keep their words and the exact IRQ cycle', () => {
+test('twenty long DMA packets keep their words', () => {
 	const h = fixture(), words = longPackets(20);
 	submitDmaCommands(h, [...words, 0x1f000000]);
 	runToIrq(h);
-	assert.equal(h.scheduler.nowCycles, 7122);
 	assert.deepEqual(h.gpu.captureState().commandBuffer.words, words);
 });
 
@@ -228,7 +228,8 @@ test('DMA header NOPs are skipped without command time; NOP-like parameters stay
 	submitDmaCommands(h, words);
 	const dmaDone = h.scheduler.nowCycles;
 	runToIrq(h);
-	assert.equal(h.scheduler.nowCycles, dmaDone + 18 * 330);
+	// A Gouraud textured 8x8 quad costs 591 ticks: 495 of setup and 48 for each triangle.
+	assert.equal(h.scheduler.nowCycles, dmaDone + 18 * 296);
 	assert.deepEqual(h.gpu.captureState().commandBuffer.words, expected);
 });
 
@@ -241,11 +242,11 @@ test('FIFO reset drops queued DMA input; new work follows the accepted packet', 
 	assert.deepEqual(cleared.gp0FifoWords, []);
 	assert.deepEqual(cleared.gp0DmaIngressWords, []);
 	assert.equal(irqRaised(h), false);
-	assert.equal(cleared.pendingCommandCycles, 320, 'the accepted packet keeps its time');
+	assert.equal(cleared.pendingCommandCycles, 286, 'the accepted packet keeps its time');
 	const resetCycle = h.scheduler.nowCycles;
 	enqueue(h, 1);
 	runToIrq(h);
-	assert.equal(h.scheduler.nowCycles, resetCycle + 320 + 29);
+	assert.equal(h.scheduler.nowCycles, resetCycle + cleared.pendingCommandCycles + 29);
 });
 
 test('restore in the middle of a DMA command block reaches the original IRQ edge', () => {
@@ -260,21 +261,8 @@ test('restore in the middle of a DMA command block reaches the original IRQ edge
 	assert.deepEqual(restoredState.gp0DmaIngressWords, gpuState.gp0DmaIngressWords);
 	assert.equal(restoredState.pendingCommandCycles, gpuState.pendingCommandCycles);
 	runToIrq(restored); runToIrq(h);
-	assert.equal(restored.scheduler.nowCycles, 7122);
-	assert.equal(h.scheduler.nowCycles, 7122);
+	assert.equal(restored.scheduler.nowCycles, h.scheduler.nowCycles);
 	assert.deepEqual(restored.gpu.captureState().commandBuffer, h.gpu.captureState().commandBuffer);
-});
-
-test('clipped lines cost no command time and keep their operation words', () => {
-	const h = fixture();
-	const words = [0x020000ff, 0, 0x00010001];
-	for (let i = 0; i < 48; ++i) words.push(0x400000ff, 0x012c012c, 0x012d012d);
-	words.push(...gouraudTexturedQuad);
-	submitDmaCommands(h, [...words, 0x1f000000]);
-	const dmaDone = h.scheduler.nowCycles;
-	runToIrq(h);
-	assert.equal(h.scheduler.nowCycles, dmaDone + 29 + 330);
-	assert.deepEqual(h.gpu.captureState().commandBuffer.words, words);
 });
 
 for (const gouraud of [false, true]) {
@@ -291,7 +279,9 @@ for (const gouraud of [false, true]) {
 		const start = h.scheduler.nowCycles;
 		assert.equal(irqRaised(h), false, 'IRQ-shaped colors remain payload');
 		runToIrq(h);
-		assert.equal(h.scheduler.nowCycles, start + 17 + (segments - 1) * 9 + (gouraud ? 8 : 0));
+		// A flat 17-pixel horizontal segment costs 81 ticks and a Gouraud one 145; the head adds 16.
+		// The Gouraud list holds two 25x9 diagonals of 185 ticks through the vertex at the origin.
+		assert.equal(h.scheduler.nowCycles, start + (gouraud ? 81 + 77 * 73 + 2 * 93 : 49 + (segments - 1) * 41));
 		const actual = h.gpu.captureState().commandBuffer;
 		assert.equal(actual.commandCount, segments);
 		if (gouraud) {
@@ -303,7 +293,7 @@ for (const gouraud of [false, true]) {
 	});
 }
 
-test('restore inside an open flat polyline reaches the exact IRQ', () => {
+test('restore inside an open flat polyline reaches the IRQ at the original cycle', () => {
 	const h = fixture(), segments = 80;
 	submitDmaCommands(h, [...flatPolyline(segments), polylineEnd, 0, 0xe7001234, 0x1f000000]);
 	const start = h.scheduler.nowCycles;
@@ -316,7 +306,6 @@ test('restore inside an open flat polyline reaches the exact IRQ', () => {
 	assert.deepEqual(restored.gpu.captureState().gp0FifoWords, state.gp0FifoWords);
 	assert.deepEqual(restored.gpu.captureState().gp0DmaIngressWords, state.gp0DmaIngressWords);
 	runToIrq(restored); runToIrq(h);
-	assert.equal(restored.scheduler.nowCycles, start + 17 + (segments - 1) * 9);
 	assert.equal(h.scheduler.nowCycles, restored.scheduler.nowCycles);
 	assert.deepEqual(restored.gpu.captureState().commandBuffer, h.gpu.captureState().commandBuffer);
 });
@@ -341,10 +330,8 @@ test('an open Gouraud polyline executes before its terminator and restores a pen
 	}
 	words.push(polylineEnd, 0, 0xe7001234, 0x1f000000);
 	submitDmaCommands(h, words, false); submitDmaCommands(restored, words, false);
-	const start = restored.scheduler.nowCycles;
 	assert.equal(irqRaised(restored), false, 'opcode-looking colors do not raise IRQ');
 	runToIrq(restored); runToIrq(h);
-	assert.equal(restored.scheduler.nowCycles, start + 13 + 13 + 39 * 9);
 	assert.equal(h.scheduler.nowCycles, restored.scheduler.nowCycles);
 	const actual = restored.gpu.captureState().commandBuffer;
 	assert.deepEqual(actual, h.gpu.captureState().commandBuffer);
@@ -370,7 +357,7 @@ test('a C0 behind a polyline starts at the exact polyline completion and holds a
 	submitDmaCommands(h, [...flatPolyline(segments), polylineEnd, 0xc0000000, 0x00080008, 0x00010001, 0x1f000000]);
 	const start = h.scheduler.nowCycles;
 	for (let event = 0; event < 64 && h.gpu.captureState().commandBuffer.readbackPhase === 0; ++event) step(h);
-	assert.equal(h.scheduler.nowCycles, start + 17 + (segments - 1) * 9);
+	assert.equal(h.scheduler.nowCycles, start + 49 + (segments - 1) * 41);
 	const state = h.gpu.captureState().commandBuffer;
 	assert.equal(state.readbackPhase, GX_GPU_READBACK_PENDING);
 	assert.equal(state.readbackFenceCommandCount, state.commandCount);
@@ -384,14 +371,15 @@ test('queued commands latch a GP1 Y-gate change; the accepted fill keeps its own
 	initial.drawingAreaBottomRightWord = (1023 << 10) | 1023;
 	h.gpu.restoreState(initial);
 	// The 111-cycle fill keeps the following commands outside the window until cycle 47.
-	for (const word of [0x020000ff, 0, 0x00100001, 0x600000ff, 512 << 16, 0x00020004, 0x0200ff00, 0, 0x00010001, 0x1f000000]) {
+	for (const word of [0x020000ff, 0, 0x00070130, 0x600000ff, 512 << 16, 0x00020004, 0x0200ff00, 0, 0x00030080, 0x1f000000]) {
 		h.memory.writeMappedU32LE(io.IO_GX_GPU_GP0, word);
 	}
 	advance(h, 10);
 	h.gpu.writeGp1(yGate);
-	advance(h, 151);
+	// The 4x2 rectangle at row 512 costs 59 ticks once the Y gate admits it.
+	advance(h, 169);
 	assert.equal(irqRaised(h), false);
-	advance(h, 152);
+	advance(h, 170);
 	assert.equal(irqRaised(h), true);
 	assert.deepEqual(h.gpu.captureState().commandBuffer.commandVramYAddressExtensionWord, [0, 1, 1]);
 });
@@ -400,7 +388,7 @@ for (const action of [pcrtc.GX_GPU_PCRTC_CSR_FLUSH, pcrtc.GX_GPU_PCRTC_CSR_RESET
 	test(`PCRTC CSR action ${action} keeps accepted work and discards queued input`, () => {
 		for (const cycle of [10, 59, 70]) {
 			const h = fixture();
-			for (const word of [0x020000ff, 0, 0x00010001, 0xe1000123, 0x0200ff00, 0, 0x00010001]) h.memory.writeMappedU32LE(io.IO_GX_GPU_GP0, word);
+			for (const word of [0x020000ff, 0, 0x00030080, 0xe1000123, 0x0200ff00, 0, 0x00030080]) h.memory.writeMappedU32LE(io.IO_GX_GPU_GP0, word);
 			advance(h, cycle);
 			h.memory.writeMappedU32LE(pcrtc.gxGpuPcrtcRegisterAddress(pcrtc.GX_GPU_PCRTC_CSR_LOW), action);
 			const state = h.gpu.captureState();

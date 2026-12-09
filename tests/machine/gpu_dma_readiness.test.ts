@@ -59,12 +59,14 @@ function drainIngress(h: Fixture) {
 function finishDma0(h: Fixture) {
 	for (let i = 0; i < 300 && h.memory.readIoU32(io.IO_DMA0_STATUS) === io.DMA_STATUS_BUSY; ++i) step(h);
 }
+// Fill sizes named by their cost: 128x3 and 64x110.
+const fill29Cycles = 0x00030080, fill573Cycles = 0x006e0040;
 function fill(h: Fixture, size: number) {
 	for (const word of [0x020000ff, 0, size]) h.gpu.writeGp0(word);
 }
 
 test('an admitted GP0 burst needs no earlier unobservable draw-completion event', () => {
-	const h = fixture(); fill(h, 0x00010001);
+	const h = fixture(); fill(h, fill29Cycles);
 	assert.equal(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER, 'unobserved draw is lazy before DMA');
 	for (let i = 0; i < 4; ++i) h.memory.writeU32(source + 4 * i, 0xe1000000);
 	h.scheduler.advanceTo(10); start(h, io.DMA_ROUTE_TO_GPU, 4);
@@ -77,7 +79,7 @@ test('an admitted GP0 burst needs no earlier unobservable draw-completion event'
 });
 
 test('a queued GPU IRQ keeps its own deadline during an admitted GP0 DMA block', () => {
-	const h = fixture(); fill(h, 0x00010001);
+	const h = fixture(); fill(h, fill29Cycles);
 	h.gpu.writeGp0(0x1f000000);
 	for (let i = 0; i < 4; ++i) h.memory.writeU32(source + 4 * i, 0xe1000000);
 	h.scheduler.advanceTo(10); start(h, io.DMA_ROUTE_TO_GPU, 4);
@@ -92,7 +94,7 @@ test('a queued GPU IRQ keeps its own deadline during an admitted GP0 DMA block',
 });
 
 test('DMA waiting for saturated GP0 ingress wakes when draw completion frees capacity', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	const count = gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1;
 	for (let i = 0; i < count; ++i) h.memory.writeU32(source + 4 * i, 0xe1000000);
 	start(h, io.DMA_ROUTE_TO_GPU, count);
@@ -105,7 +107,7 @@ test('DMA waiting for saturated GP0 ingress wakes when draw completion frees cap
 });
 
 test('IMGDEC source becoming ready after GPU capacity was freed does not strand its DMA tail', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	let reads = 0;
 	h.memory.mapIoRead(io.IO_IMGDEC_DATA, h, () => {
 		++reads;
@@ -131,7 +133,7 @@ test('IMGDEC source becoming ready after GPU capacity was freed does not strand 
 // The source edge occurs during that block, so its completion must re-check
 // the GPU endpoint without requiring a CPU GP0 read or write.
 test('source DREQ during a different admitted DMA block is observed when the engine is released', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	let reads = 0;
 	h.memory.mapIoRead(io.IO_IMGDEC_DATA, h, () => {
 		++reads;
@@ -162,7 +164,7 @@ test('source DREQ during a different admitted DMA block is observed when the eng
 
 test('new write demand catches GPU up even when a read channel was already waiting', () => {
 	for (const pairedRequest of [false, true]) {
-		const h = fixture(); fill(h, 0x00640001);
+		const h = fixture(); fill(h, fill573Cycles);
 		let reads = 0;
 		h.memory.mapIoRead(io.IO_IMGDEC_DATA, h, () => {
 			if (++reads === 1) h.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 0);
@@ -189,7 +191,7 @@ test('new write demand catches GPU up even when a read channel was already waiti
 });
 
 test('a disabled GP0 DMA job owns its port but does not observe draw completion', () => {
-	const h = fixture(); fill(h, 0x00010001);
+	const h = fixture(); fill(h, fill29Cycles);
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	h.memory.writeU32(source, 0xe1000000);
 	start(h, io.DMA_ROUTE_TO_GPU, 1);
@@ -203,7 +205,7 @@ test('a disabled GP0 DMA job owns its port but does not observe draw completion'
 });
 
 test('a GP0 job in GPUREAD mode does not request unrelated draw completion', () => {
-	const h = fixture(); fill(h, 0x00010001);
+	const h = fixture(); fill(h, fill29Cycles);
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU);
 	start(h, io.DMA_ROUTE_TO_GPU, 1);
 	assert.equal(h.scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
@@ -212,7 +214,7 @@ test('a GP0 job in GPUREAD mode does not request unrelated draw completion', () 
 
 test('a GPUREAD job cannot produce pixels by completing ordinary draws', () => {
 	for (const direction of [gp0.GX_GPU_DMA_DIRECTION_OFF, gp0.GX_GPU_DMA_DIRECTION_CPU_TO_GP0, gp0.GX_GPU_DMA_DIRECTION_GPUREAD_TO_CPU]) {
-		const h = fixture(); fill(h, 0x00010001);
+		const h = fixture(); fill(h, fill29Cycles);
 		h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | direction);
 		h.memory.writeMappedU32LE(io.IO_DMA0_WRITE_ADDR, source);
 		start(h, io.DMA_ROUTE_FROM_GPU, 1);
@@ -222,7 +224,7 @@ test('a GPUREAD job cannot produce pixels by completing ordinary draws', () => {
 });
 
 test('a GP1 mode edge rearms ingress demand even when its current capacity remains zero', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	const count = gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1;
 	for (let i = 0; i < count; ++i) h.memory.writeU32(source + i * 4, 0xe1000000);
 	start(h, io.DMA_ROUTE_TO_GPU, count); step(h);
@@ -240,14 +242,14 @@ test('a GP1 mode edge rearms ingress demand even when its current capacity remai
 });
 
 test('readback and supervisor dependencies remain observable with disabled DMA demand', () => {
-	const h = fixture(); fill(h, 0x00010001);
+	const h = fixture(); fill(h, fill29Cycles);
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	for (const word of [0xc0000000, 0, 0x00010001]) h.gpu.writeGp0(word);
 	start(h, io.DMA_ROUTE_TO_GPU, 1);
 	assert.equal(h.scheduler.nextDeadline(), 29, 'the readback start owns its dependency independently of DMA direction');
 	step(h);
 	assert.equal(h.gpu.captureState().commandBuffer.readbackPhase, GX_GPU_READBACK_PENDING, 'readback becomes pending when the accepted drawing is complete');
-	const q = fixture(); fill(q, 0x00010001);
+	const q = fixture(); fill(q, fill29Cycles);
 	q.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	start(q, io.DMA_ROUTE_TO_GPU, 1);
 	q.dma.beginSupervisorQuiesce(); q.gpu.beginSupervisorQuiesce();
@@ -256,7 +258,7 @@ test('readback and supervisor dependencies remain observable with disabled DMA d
 });
 
 test('restored mode-disabled DMA does not force a draw deadline and can later resume', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	h.gpu.writeGp1((gp1.GX_GPU_GP1_DMA_DIRECTION << 24) | gp0.GX_GPU_DMA_DIRECTION_OFF);
 	h.memory.writeU32(source, 0xe1000000); start(h, io.DMA_ROUTE_TO_GPU, 1);
 	const gpuState = h.gpu.captureState(), dmaState = h.dma.captureState();
@@ -275,7 +277,7 @@ test('restored mode-disabled DMA does not force a draw deadline and can later re
 
 test('STOP cancels GPU wakeup when a DMA tail waits for full ingress', () => {
 	const h = fixture();
-	fill(h, 0x00640001);
+	fill(h, fill573Cycles);
 	const count = gp0.GX_GPU_DMA_INGRESS_WORD_CAPACITY + 1;
 	for (let i = 0; i < count; ++i) h.memory.writeU32(source + 4 * i, 0xe1000000);
 	start(h, io.DMA_ROUTE_TO_GPU, count);
@@ -289,7 +291,7 @@ test('STOP cancels GPU wakeup when a DMA tail waits for full ingress', () => {
 });
 
 test('restored GP0 source-wait survives another active DMA block and wakes on later source edge', () => {
-	const h = fixture(); fill(h, 0x00640001);
+	const h = fixture(); fill(h, fill573Cycles);
 	let reads = 0;
 	const read = () => { ++reads; if (reads === 1) h.dma.setEndpointCapacity(DmaEndpoint.ImgDecRead, 0); return 0xe1000000; };
 	h.memory.mapIoRead(io.IO_IMGDEC_DATA, h, read);

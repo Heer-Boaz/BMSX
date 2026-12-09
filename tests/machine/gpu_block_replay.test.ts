@@ -41,7 +41,7 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 	memory.writeMappedU32LE(mode, memory.readMappedU32LE(mode) | GX_GPU_PCRTC_SMODE1_SINT);
 	gpu.onService(scheduler.currentNowCycles());
 	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
-	for (const word of [0x020000ff, 0, 0x00100001]) gpu.writeGp0(word);
+	for (const word of [0x020000ff, 0, 0x00070130]) gpu.writeGp0(word);
 	for (let index = 0; index < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++index) gpu.writeGp0(0xe1000000);
 	assert.equal(memory.mappedWriteReady(IO_GX_GPU_GP0), false);
 	assert.equal(scheduler.runCpuSlice(20), RunResult.Halted);

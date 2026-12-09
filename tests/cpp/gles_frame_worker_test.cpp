@@ -184,6 +184,9 @@ test::Blua32TestRom makeStream(bool supervisor = false, bool reset = false, bool
 	script.gp0({0xe1000118u, 0x65000000u, 0x00200000u, 0u, 0x00010004u});
 	script.gp0({0x80000000u, 0x00200000u, 0x00300000u, 0x00010004u});
 	script.gp0({0xc0000000u, 0x00300000u, 0x00010003u});
+	// GPUREAD holds pixels only once the queued drawing has finished; the
+	// guest spends that time on unrelated stores.
+	for (unsigned store = 0; store < 96; ++store) script.write(ReadbackTail, 0u);
 	script.constant(1, IO_GX_GPU_GP0);
 	script.code.push_back(instructionABC(u8(Bc::LDU32), 2, 1, 0));
 	script.constant(1, ReadbackResult);

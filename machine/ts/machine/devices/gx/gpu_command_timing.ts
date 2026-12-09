@@ -56,11 +56,15 @@ export const GX_GPU_COMMAND_TICKS_PER_CPU_CYCLE = 2;
 export const GX_GPU_COMMAND_RUN_AHEAD_TICKS = 128;
 export const GX_GPU_COMMAND_RUN_AHEAD_CYCLES = GX_GPU_COMMAND_RUN_AHEAD_TICKS / GX_GPU_COMMAND_TICKS_PER_CPU_CYCLE;
 
+// The tick formulas are DuckStation's costs measured on the v2 GPU, with
+// textures assumed cached.
 function lineTicks(
 	x0: number,
 	y0: number,
 	x1: number,
 	y1: number,
+	shaded: boolean,
+	semiTransparent: boolean,
 	drawingAreaTopLeftWord: number,
 	drawingAreaBottomRightWord: number,
 	vramYAddressExtensionWord: number,
@@ -79,15 +83,22 @@ function lineTicks(
 	const top = sourceTop > areaTop ? sourceTop : areaTop;
 	const right = sourceRight + 1 < areaRight ? sourceRight + 1 : areaRight;
 	const bottom = sourceBottom + 1 < areaBottom ? sourceBottom + 1 : areaBottom;
-	if (left >= right || top >= bottom) return 0;
+	const setupTicks = shaded ? 124 : 60;
+	if (left >= right || top >= bottom) return setupTicks;
 	const width = right - left;
 	let height = bottom - top;
+	let major = width > height ? width : height;
 	if (skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE) {
-		height >>= 1;
-		if (height === 0) height = 1;
+		const fieldHeight = height >> 1 === 0 ? 1 : height >> 1;
+		major = (major * fieldHeight / height) | 0;
+		height = fieldHeight;
 	}
-	return width > height ? width : height;
+	// One tick per pixel of the major axis, and 4 (6.5 semi-transparent) per row crossed.
+	return setupTicks + ((major * 4 + height * (semiTransparent ? 26 : 16) + 3) >> 2);
 }
+
+// Indexed by quad, Gouraud and textured.
+const POLYGON_SETUP_TICKS = [50, 130, 200, 295, 50, 215, 335, 495];
 
 function triangleTicks(
 	x0: number,
@@ -96,7 +107,7 @@ function triangleTicks(
 	y1: number,
 	x2: number,
 	y2: number,
-	textured: boolean,
+	flat: boolean,
 	semiTransparent: boolean,
 	drawingAreaTopLeftWord: number,
 	drawingAreaBottomRightWord: number,
@@ -129,10 +140,19 @@ function triangleTicks(
 	let doubleArea = x0 * y1 + x1 * y2 + x2 * y0 - x0 * y2 - x1 * y0 - x2 * y1;
 	if (doubleArea < 0) doubleArea = -doubleArea;
 	let pixels = (doubleArea - (doubleArea & 1)) / 2;
-	if (textured) pixels += pixels;
-	if (semiTransparent || (maskBitModeWord & 0x02) !== 0) pixels += (pixels + 1) >> 1;
-	if (skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE) pixels >>= 1;
-	return pixels;
+	const min12 = y1 < y2 ? y1 : y2;
+	const max12 = y1 > y2 ? y1 : y2;
+	let rows = (y0 > max12 ? y0 : max12) - (y0 < min12 ? y0 : min12);
+	if (skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE) {
+		pixels >>= 1;
+		rows >>= 1;
+	}
+	// Flat pixels are drawn two per tick, or in 0.75 ticks when semi-transparent;
+	// shaded and textured pixels take one tick. Every row adds its own cost.
+	const semi = semiTransparent || (maskBitModeWord & 0x02) !== 0;
+	const pixelQuarters = flat ? (semi ? 3 : 2) : 4;
+	const rowTicks = 2 + (semi ? (flat ? 3 : 1) : 0);
+	return ((pixels * pixelQuarters + 3) >> 2) + rows * rowTicks;
 }
 
 function polygonTicks(
@@ -151,7 +171,8 @@ function polygonTicks(
 	const textured = packetTextured;
 	const quad = (opcode & 0x08) !== 0;
 	const gouraud = (opcode & 0x10) !== 0;
-	let ticks = (quad ? 82 : 46) + (gouraud ? 288 : 0) + (textured ? (gouraud ? 162 : 180) : 0);
+	let ticks = POLYGON_SETUP_TICKS[(quad ? 4 : 0) | (gouraud ? 2 : 0) | (textured ? 1 : 0)]!;
+	const flat = !gouraud && !textured;
 	const offsetX = gxGpuSigned11(drawingOffsetWord);
 	const offsetY = gxGpuSigned11(drawingOffsetWord >>> 11);
 	const vertex0 = words[wordStart + 1]!;
@@ -164,12 +185,12 @@ function polygonTicks(
 	const x2 = gxGpuSigned11(vertex2) + offsetX;
 	const y2 = gxGpuSigned11(vertex2 >>> 16) + offsetY;
 	const semiTransparent = (opcode & 0x02) !== 0;
-	ticks += triangleTicks(x0, y0, x1, y1, x2, y2, textured, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
+	ticks += triangleTicks(x0, y0, x1, y1, x2, y2, flat, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
 	if (quad) {
 		const vertex3 = words[wordStart + 1 + stride * 3]!;
 		const x3 = gxGpuSigned11(vertex3) + offsetX;
 		const y3 = gxGpuSigned11(vertex3 >>> 16) + offsetY;
-		ticks += triangleTicks(x2, y2, x1, y1, x3, y3, textured, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
+		ticks += triangleTicks(x2, y2, x1, y1, x3, y3, flat, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, maskBitModeWord, skippedLineParity);
 	}
 	return ticks;
 }
@@ -220,45 +241,49 @@ function rectangleTicks(
 	const top = y > areaTop ? y : areaTop;
 	const right = x + width < areaRight ? x + width : areaRight;
 	const bottom = y + height < areaBottom ? y + height : areaBottom;
-	if (left >= right || top >= bottom) return 16;
+	const setupTicks = 50;
+	if (left >= right || top >= bottom) return setupTicks;
 	const drawnWidth = right - left;
 	let drawnHeight = bottom - top;
-	let ticksPerRow = drawnWidth;
-	const textured = (opcode & 0x04) !== 0;
-	if (textured) {
+	// Costs per row in eighths of a tick. Opaque rectangles are drawn in pixel
+	// pairs at two pixels per tick; semi-transparency adds a quarter tick per pixel.
+	const semi = (opcode & 0x02) !== 0 || (maskBitModeWord & 0x02) !== 0;
+	const pixelsPerRow = semi ? drawnWidth : drawnWidth & ~1;
+	let eighthsPerRow = (semi ? 64 : 16) + pixelsPerRow * (semi ? 6 : 4);
+	if ((opcode & 0x04) !== 0) {
+		// Texels that miss the texture cache; rows narrower than 128 pixels hit it between rows.
 		switch ((drawModeWord >>> 7) & 0x3) {
 			case GX_GPU_TEXTURE_MODE_PALETTE4:
-				ticksPerRow += drawnWidth;
+				eighthsPerRow += drawnWidth * 6;
 				break;
 			case GX_GPU_TEXTURE_MODE_PALETTE8:
 				if (drawnWidth > 128) {
-					ticksPerRow += (drawnWidth >> 2) * 8;
+					eighthsPerRow += drawnWidth * 11;
 				} else if (drawnWidth * drawnHeight > 2048) {
-					const rowsPerCache = (128 - (128 % drawnWidth)) / drawnWidth;
-					ticksPerRow += (drawnWidth >> 2) * (4 * rowsPerCache);
+					eighthsPerRow += ((drawnWidth >> 2) * (4 * ((128 / drawnWidth) | 0)) * 11) >> 1;
 				} else {
-					ticksPerRow += drawnWidth;
+					eighthsPerRow += (drawnWidth * 11) >> 1;
 				}
 				break;
 			case GX_GPU_TEXTURE_MODE_DIRECT16:
 			default:
 				if (drawnWidth > 128) {
-					ticksPerRow += (drawnWidth >> 1) * 8;
+					eighthsPerRow += drawnWidth * 20;
 				} else if (drawnWidth * drawnHeight > 1024) {
-					const rowsPerCache = (128 - (128 % drawnWidth)) / drawnWidth;
-					ticksPerRow += (drawnWidth >> 2) * (8 * rowsPerCache);
+					eighthsPerRow += (drawnWidth >> 2) * (8 * ((128 / drawnWidth) | 0)) * 5;
 				} else {
-					ticksPerRow += drawnWidth;
+					eighthsPerRow += drawnWidth * 5;
 				}
 				break;
 		}
 	}
-	if ((opcode & 0x02) !== 0 || (maskBitModeWord & 0x02) !== 0) ticksPerRow += (drawnWidth + 1) >> 1;
+	// A rectangle narrower than 8 pixels costs at least 4.5 ticks per row.
+	if (drawnWidth < 8 && eighthsPerRow < 36) eighthsPerRow = 36;
 	if (skippedLineParity !== GX_GPU_SKIPPED_LINE_NONE) {
 		drawnHeight >>= 1;
 		if (drawnHeight === 0) drawnHeight = 1;
 	}
-	return 16 + ticksPerRow * drawnHeight;
+	return setupTicks + ((eighthsPerRow * drawnHeight + 7) >> 3);
 }
 
 function polylineTicks(
@@ -266,6 +291,9 @@ function polylineTicks(
 	wordStart: number,
 	vertexCount: number,
 	stride: number,
+	setupTicks: number,
+	shaded: boolean,
+	semiTransparent: boolean,
 	drawingAreaTopLeftWord: number,
 	drawingAreaBottomRightWord: number,
 	vramYAddressExtensionWord: number,
@@ -278,13 +306,13 @@ function polylineTicks(
 	let positionWord = words[positionIndex]!;
 	let x0 = gxGpuSigned11(positionWord) + offsetX;
 	let y0 = gxGpuSigned11(positionWord >>> 16) + offsetY;
-	let ticks = 16;
+	let ticks = setupTicks;
 	positionIndex += stride;
 	for (let vertex = 1; vertex < vertexCount; ++vertex) {
 		positionWord = words[positionIndex]!;
 		const x1 = gxGpuSigned11(positionWord) + offsetX;
 		const y1 = gxGpuSigned11(positionWord >>> 16) + offsetY;
-		ticks += lineTicks(x0, y0, x1, y1, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
+		ticks += lineTicks(x0, y0, x1, y1, shaded, semiTransparent, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
 		x0 = x1;
 		y0 = y1;
 		positionIndex += stride;
@@ -308,28 +336,27 @@ export function gxGpuPacketTicks(
 	switch (kind) {
 		case GX_GPU_COMMAND_DRAW_POLYGON:
 			return polygonTicks(opcode, words, wordStart, positionStride, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
-		case GX_GPU_COMMAND_DRAW_LINE: {
-			const offsetX = gxGpuSigned11(drawingOffsetWord);
-			const offsetY = gxGpuSigned11(drawingOffsetWord >>> 11);
-			const first = words[wordStart + 1]!;
-			const second = words[wordStart + 1 + positionStride]!;
-			return lineTicks(gxGpuSigned11(first) + offsetX, gxGpuSigned11(first >>> 16) + offsetY, gxGpuSigned11(second) + offsetX, gxGpuSigned11(second >>> 16) + offsetY, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, skippedLineParity);
-		}
+		case GX_GPU_COMMAND_DRAW_LINE:
 		case GX_GPU_COMMAND_DRAW_POLYLINE:
-			return polylineTicks(words, wordStart, vertexCount, positionStride, drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
+			// A polyline pays its setup once, in the packet that carries its first segment.
+			return polylineTicks(words, wordStart, vertexCount, positionStride,
+				kind === GX_GPU_COMMAND_DRAW_LINE && (opcode & 0x08) !== 0 ? 0 : 16, (opcode & 0x10) !== 0,
+				(opcode & 0x02) !== 0 || (maskBitModeWord & 0x02) !== 0,
+				drawingAreaTopLeftWord, drawingAreaBottomRightWord, vramYAddressExtensionWord, drawingOffsetWord, skippedLineParity);
 		case GX_GPU_COMMAND_DRAW_RECTANGLE:
 			return rectangleTicks(opcode, words, wordStart, sizeOffset, drawModeWord, vramYAddressExtensionWord, drawingAreaTopLeftWord, drawingAreaBottomRightWord, drawingOffsetWord, maskBitModeWord, skippedLineParity);
 		case GX_GPU_COMMAND_FILL_RECTANGLE: {
 			const sizeWord = words[wordStart + 2]!;
 			const width = ((sizeWord & 0x3ff) + 0x0f) & ~0x0f;
 			const height = (sizeWord >>> 16) & 0x1ff;
-			return 46 + ((width >> 3) + 9) * height;
+			return 10 + 5 * height + ((width * height / 12) | 0);
 		}
 		case GX_GPU_COMMAND_COPY_VRAM_TO_VRAM: {
 			const sizeWord = words[wordStart + 3]!;
 			const width = (((sizeWord & 0xffff) - 1) & 0x3ff) + 1;
 			const height = ((((sizeWord >>> 16) & 0xffff) - 1) & 0x1ff) + 1;
-			return width * height * 2;
+			// 1.25 ticks per pixel, and 21 for each VRAM page a row opens.
+			return 50 + 21 * height * ((width + 127) >> 7) + ((width * height * 5) >> 2);
 		}
 		case GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM:
 		case GX_GPU_COMMAND_READ_VRAM_TO_CPU:

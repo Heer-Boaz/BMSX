@@ -268,3 +268,40 @@ before the previous work ends, so the FIFO and the DMA request line free up
 earlier; VRAM-to-CPU becomes active when it is accepted; GP1 reset and clear
 keep the busy time of work already accepted; a CPU store that raises a
 backend fence ends the slice at that store.
+
+## Follow-up: DuckStation's measured price table and an integer line walk
+
+Prices. The table BMSX carried was DuckStation's older estimate. All drawing
+commands now use the costs DuckStation measured on the v2 GPU (source c8f34ad):
+polygon setup by shape, flat pixels at two per tick, a cost per row for
+polygons, rectangles and lines, line setup of 60 ticks (124 shaded), fill
+`10 + 5 rows + pixels / 12`, VRAM copy `50 + 21 per page per row + 1.25 per
+pixel`. Not adopted: the palette reload cost (16 or 256 ticks), because BMSX
+keeps no palette cache state to decide it. No drawing command is free any
+more; a line outside the drawing area costs its setup.
+
+Lines. The rasteriser walked a 64-bit fixed-point DDA with a general pixel
+write per step. It now walks integers: the major axis advances one pixel per
+step, the minor axis on an error term, with exact ties advancing Y and
+holding X. That reproduces the DDA's pixels; a brute-force comparison over
+all 2,095,104 slopes of a legal segment found no difference. A segment that
+cannot wrap is cut to the drawing area before the walk, and a flat opaque
+line writes one constant word per pixel.
+
+SNES Mini, ms per saturated frame (two alternating runs, medians):
+
+| Workload | lines per frame | before | after |
+|---|---|---:|---:|
+| port lines, no worker | 941 → 932 batches | 57.3 | 43.3 |
+| port lines, render worker | 941 → 932 batches | 45.5 | 31.0 |
+| DMA lines, no worker | 471 → 123 batches | 137.1 | 16.2 |
+| DMA lines, render worker | 471 → 123 batches | 144.7 | 17.7 |
+
+Port-written lines are limited by the CPU, so their count barely moves and
+the gain is the rasteriser: 14 ms per frame. DMA lines were limited only by
+the line price; at the measured price a frame holds a quarter of the lines,
+and each batch costs 0.13 ms instead of 0.30 ms.
+
+A guest that reads GPUREAD in the instruction after a VRAM-to-CPU command
+now reads a stale word while earlier drawing is still in progress, as on the
+PSX. The manual carts already poll GPUSTAT bit 27 first.

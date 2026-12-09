@@ -807,9 +807,11 @@ test('GX-GPU observer reports delayed logical starts, normalized polyline segmen
 		events.push({ kind: buffer.commandKind[index], cycle, callbackCycle: scheduler.currentNowCycles(),
 			words: Array.from(words.subarray(start, start + buffer.commandWordCount[index])) });
 	} });
-	for (const word of [0x020000ff, 0, 0x00040020, 0x480000ff, 0x00010002, 0x00020003, 0x00030004, 0x50005000]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
+	for (const word of [0x020000ff, 0, 0x00040020]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
+	const fillCycles = gpu.captureState().pendingCommandCycles;
+	for (const word of [0x480000ff, 0x00010002, 0x00020003, 0x00030004, 0x50005000]) memory.writeMappedU32LE(IO_GX_GPU_GP0, word);
 	assert.deepEqual(events.map(event => event.kind), [GX_GPU_COMMAND_FILL_RECTANGLE, GX_GPU_COMMAND_DRAW_POLYLINE, GX_GPU_COMMAND_DRAW_LINE]);
-	assert.equal(events[1].cycle, 49);
+	assert.equal(events[1].cycle, fillCycles);
 	assert.equal(events[1].callbackCycle, 0, 'a command accepted within the run-ahead window starts after the accepted fill');
 	scheduler.advanceTo(1000);
 	gpu.onService(1000);
@@ -1709,7 +1711,7 @@ test('GX-GPU command timing gates GPUSTAT idle', () => {
 
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	gpu.writeGp0(0);
-	gpu.writeGp0((1 << 16) | 1);
+	gpu.writeGp0(0x00030080);
 
 	assert.equal(commands.commandCount, 1);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, 0);
@@ -1730,10 +1732,10 @@ test('GX-GPU ingress bypasses only NOPs and executes drawing state in FIFO order
 	// The first fill costs 111 cycles, more than the run-ahead window.
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	gpu.writeGp0(0);
-	gpu.writeGp0((16 << 16) | 1);
+	gpu.writeGp0(0x00070130);
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000aa);
 	gpu.writeGp0((GX_GPU_GP0_DRAWING_AREA_TOP_LEFT << 24) | 0x00012345);
-	gpu.writeGp0((1 << 16) | 1);
+	gpu.writeGp0(0x00030080);
 	assert.equal(gpu.readDrawingAreaTopLeftWord(), 0);
 	assert.equal(gpu.captureState().gp0FifoWords.length, 3);
 	for (let index = 0; index < GX_GPU_COMMAND_FIFO_WORD_CAPACITY * 2; index += 1) {
@@ -1826,7 +1828,7 @@ test('blocked CPU GP0 store resumes after completion across device restore', () 
 	original.cpu.reset();
 	stopPcrtc(original.memory, original.gpu, original.scheduler);
 	// A 111-cycle fill keeps the following words outside the run-ahead window until cycle 47.
-	for (const word of [0x020000ff, 0, 0x00100001]) original.gpu.writeGp0(word);
+	for (const word of [0x020000ff, 0, 0x00070130]) original.gpu.writeGp0(word);
 	for (let i = 0; i < GX_GPU_COMMAND_FIFO_WORD_CAPACITY; ++i) original.gpu.writeGp0(0xe1000000);
 	assert.equal(original.memory.mappedWriteReady(IO_GX_GPU_GP0), false);
 	assert.equal(original.scheduler.runCpuSlice(20), RunResult.Halted);
@@ -1919,6 +1921,13 @@ test('split DMA polyline payload survives restore before real IRQ and readback c
 		if (kind === DEVICE_SERVICE_GPU) restored.gpu.onService(deadline);
 		else if (kind === DEVICE_SERVICE_DMA) restored.dma.onService(deadline);
 		else assert.fail(`unexpected device ${kind}`);
+	}
+	for (let event = 0; event < 16 && (restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU) === 0; ++event) {
+		const deadline = restored.scheduler.nextDeadline();
+		assert.ok(deadline < firstDeadline + 1000);
+		restored.scheduler.advanceTo(deadline);
+		assert.equal(restored.scheduler.popDueTimer(), DEVICE_SERVICE_GPU);
+		restored.gpu.onService(deadline);
 	}
 	const secondDeadline = restored.scheduler.nowCycles;
 	assert.equal(restored.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_GPU, IRQ_GPU, 'IRQ fires at the true post-polyline marker');
@@ -2048,7 +2057,7 @@ test('unobserved GPU completions catch up at register access without per-command
 	for (let i = 0; i < 3; ++i) {
 		gpu.writeGp0(0x020000ff);
 		gpu.writeGp0(0);
-		gpu.writeGp0(0x00010001);
+		gpu.writeGp0(0x00030080);
 	}
 	assert.equal(scheduler.nextDeadline(), Number.MAX_SAFE_INTEGER);
 	scheduler.advanceTo(28);
@@ -2103,9 +2112,9 @@ test('DMA GP0 prefix cannot make queued commands begin before burst publication'
 	stopPcrtc(memory, gpu, scheduler);
 	dma.setTiming(1, 40, 1, 1, 0, 0);
 	gpu.writeGp1((GX_GPU_GP1_DMA_DIRECTION << 24) | GX_GPU_DMA_DIRECTION_CPU_TO_GP0);
-	for (const word of [0x020000ff, 0, 0x00010001]) gpu.writeGp0(word);
+	for (const word of [0x020000ff, 0, 0x00030080]) gpu.writeGp0(word);
 	const source = DYNAMIC_RAM_BASE + 0x1000;
-	for (const [index, word] of [0x020000aa, 0, 0x00010001, 0x1f000000].entries()) memory.writeU32(source + 4 * index, word);
+	for (const [index, word] of [0x020000aa, 0, 0x00030080, 0x1f000000].entries()) memory.writeU32(source + 4 * index, word);
 	scheduler.advanceTo(10);
 	memory.writeMappedWord(IO_DMA0_READ_ADDR, source);
 	memory.writeMappedWord(IO_DMA0_TRANSFER_COUNT, 4);
@@ -2137,7 +2146,7 @@ test('DMA GP0 prefix cannot make queued commands begin before burst publication'
 test('GX-GPU schedules an IRQ behind queued commands without treating payload as an opcode, including restore', () => {
 	const original = createGpu();
 	stopPcrtc(original.memory, original.gpu, original.scheduler);
-	for (const word of [0x020000ff, 0, 0x00010001, 0x020000aa, 0x1f000000, 0x00010001, 0x1f000000]) {
+	for (const word of [0x020000ff, 0, 0x00030080, 0x020000aa, 0x1f000000, 0x00030080, 0x1f000000]) {
 		original.gpu.writeGp0(word);
 	}
 	const restored = createGpu();
@@ -2618,13 +2627,18 @@ test('GX-GPU executes PSX polylines incrementally with retained endpoint state',
 	assert.equal(gpu.readDrawModeWord(), 0x000333);
 });
 
-test('GX-GPU completes zero-coverage lines without a zero-cycle deadline', () => {
-	const { gpu } = createGpu();
+test('GX-GPU zero-coverage line costs its setup', () => {
+	const { gpu, memory, scheduler } = createGpu();
+	stopPcrtc(memory, gpu, scheduler);
 	const commands = gpu.readDeviceOutput().commandBuffer;
 	gpu.writeGp0((GX_GPU_GP0_LINE_FIRST << 24) | 0x0000ff);
 	gpu.writeGp0(10);
 	gpu.writeGp0(11);
 	assert.equal(commands.commandCount, 1);
+	// A line outside the drawing area still pays 76 ticks of setup.
+	advanceGpuTo(gpu, scheduler, 37);
+	assert.equal(gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE, 0);
+	advanceGpuTo(gpu, scheduler, 38);
 	assert.equal((gpu.readStatus() & GX_GPU_STATUS_GPU_IDLE) >>> 0, GX_GPU_STATUS_GPU_IDLE);
 });
 
@@ -2712,7 +2726,7 @@ test('GX-GPU save-state restores command time and FIFO suffix relative to schedu
 	// The fill costs 111 cycles; the draw-mode word waits outside the run-ahead window until cycle 47.
 	gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	gpu.writeGp0(0);
-	gpu.writeGp0((16 << 16) | 1);
+	gpu.writeGp0(0x00070130);
 	gpu.writeGp0((GX_GPU_GP0_DRAW_MODE << 24) | 0x000123);
 	scheduler.advanceTo(10);
 	const state = gpu.captureState();
@@ -2741,7 +2755,7 @@ test('GX-GPU GP1 clear cuts an active and a queued C0', () => {
 	active.gpu.writeGp1((GX_GPU_GP1_GET_GPU_INFO << 24) | 0x07);
 	active.gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	active.gpu.writeGp0(0);
-	active.gpu.writeGp0((1 << 16) | 1);
+	active.gpu.writeGp0(0x00030080);
 	active.gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	active.gpu.writeGp0(0);
 	active.gpu.writeGp0((1 << 16) | 1);
@@ -2769,7 +2783,7 @@ test('GX-GPU GP1 clear cuts an active and a queued C0', () => {
 	stopPcrtc(queued.memory, queued.gpu, queued.scheduler);
 	queued.gpu.writeGp0((GX_GPU_GP0_FILL_RECTANGLE << 24) | 0x0000ff);
 	queued.gpu.writeGp0(0);
-	queued.gpu.writeGp0((1 << 16) | 1);
+	queued.gpu.writeGp0(0x00030080);
 	queued.gpu.writeGp0(GX_GPU_GP0_VRAM_TO_CPU_FIRST << 24);
 	queued.gpu.writeGp0(0);
 	queued.gpu.writeGp0((1 << 16) | 1);
