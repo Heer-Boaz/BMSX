@@ -90,13 +90,24 @@ inline void writeTexturedVectors(GxGpuSoftwareState& software, i32 x, i32 y, i32
 			g5 = modulatedChannel5<DitherEnabled>(g5, colors.next(1), dither);
 			b5 = modulatedChannel5<DitherEnabled>(b5, colors.next(2), dither);
 		}
+		auto color = sample;
+		if constexpr (!RawTextureEnabled || SemiTransparencyEnabled) color = packChannels(r5, g5, b5);
+		if constexpr (!SemiTransparencyEnabled && requires { sampler.fetch8(); }) {
+			// The common sprite vector. Loading a destination row the primitive
+			// has not touched before is a cache miss the result does not need.
+			// Only samplers with a vector fetch take it: the affine samplers
+			// measured slower without the load on the Cortex-A7 (raw textured
+			// quads 21 -> 34 ms per saturated frame).
+			if (!span.checkMaskBit && allTexelsOpaque(sample)) {
+				storeOpaqueTexturedLanes(target + done, sample, color, span.setMaskBit);
+				continue;
+			}
+		}
 #if defined(__ARM_NEON)
 		const auto destination = vld1q_u16(target + done);
 #else
 		const auto destination = _mm_loadu_si128(reinterpret_cast<const __m128i*>(target + done));
 #endif
-		auto color = sample;
-		if constexpr (!RawTextureEnabled || SemiTransparencyEnabled) color = packChannels(r5, g5, b5);
 		if constexpr (SemiTransparencyEnabled) {
 			const auto blended = packChannels(
 				blendChannel<BlendMode>(r5, channelOf(destination, 0)),
