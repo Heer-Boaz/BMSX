@@ -15,9 +15,10 @@ import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { cartridgeSlots } from '../helpers/cartridge';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 function createRuntime(mode: CpuExecutionBackend): Runtime {
 	const code = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeAD(code, 0, Bc.MOV, 0, 0);
+	writeAJ(code, 0, Bc.JMP, 0, 0); // a two-cycle instruction, so a one-cycle grant overruns
 	writeAJ(code, 1, Bc.JMP, 0, -2);
 	writeAD(code, 2, Bc.HALT, 0, 0);
 	writeAJ(code, 3, Bc.JMP, 0, -2);
@@ -69,7 +70,7 @@ for (const mode of [CpuExecutionBackend.Interpreter]) {
 			}
 			const before = runtime.machine.scheduler.nowCycles;
 			runtime.frameScheduler.runCyclesToNextLogicalTick(1);
-			assert.equal(runtime.machine.scheduler.nowCycles - before, 2, 'MOV completes despite a one-cycle grant');
+			assert.equal(runtime.machine.scheduler.nowCycles - before, BASE_CYCLES[OpCode.JMP], 'the instruction completes despite a one-cycle grant');
 			assert.equal(geo.captureState().pendingCycles, 25, 'the next 26-cycle header has already progressed one cycle');
 		});
 	}

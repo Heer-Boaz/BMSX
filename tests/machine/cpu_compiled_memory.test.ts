@@ -276,7 +276,7 @@ test('a watched RAM store retires its own generated source only after returning'
 		frame.top = 0; frame.registers.setInteger(0, readLE32(replacement, 0));
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		assert.equal(cpu.run(5), RunResult.Yielded);
+		assert.equal(cpu.run(BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.STORE_MEM_D]), RunResult.Yielded);
 		assert.equal(frame.pc, DYNAMIC_RAM_BASE + 2 * INSTRUCTION_BYTES);
 		assert.equal(frame.registers.getInteger(6), 7, 'the future MOV was not executed');
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
@@ -348,7 +348,10 @@ test('continuous RAM rewrites are visible on the next loop iteration', () => {
 	}
 });
 
-for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume a hot continuation (grant=${grant})`, () => {
+for (const wholeLoop of [false, true]) test(`an MMIO read can retire its source and resume a hot continuation (wholeLoop=${wholeLoop})`, () => {
+	// Either the grant ends with the read, or its last cycle issues the loop branch.
+	const read = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.LOAD_MEM_D];
+	const grant = wholeLoop ? read + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP] - 1 : read;
 	const image = memoryLoop(OpCode.LOAD_MEM_D, MemoryAccessKind.U32LE);
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 	for (const [index, { cpu, memory }] of machines.entries()) {
@@ -372,9 +375,9 @@ for (const grant of [5, 9]) test(`an MMIO read can retire its source and resume 
 		frame.top = 0; frame.registers.setInteger(1, port);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 		assert.equal(cpu.run(grant), RunResult.Yielded);
-		assert.equal(frame.pc, DYNAMIC_RAM_BASE + (grant === 5 ? 2 * INSTRUCTION_BYTES : 0));
+		assert.equal(frame.pc, DYNAMIC_RAM_BASE + (wholeLoop ? 0 : 2 * INSTRUCTION_BYTES));
 		assert.equal(frame.registers.getInteger(0), 11);
-		assert.equal(frame.registers.getInteger(6), grant === 5 ? 7 : 11);
+		assert.equal(frame.registers.getInteger(6), wholeLoop ? 11 : 7);
 		assert.equal(device.reads, 1);
 		if (index === 0) assert.ok(page.compiledBlocks!.entries[0] === null);
 		assert.equal(cpu.run(20), RunResult.Halted);
@@ -405,11 +408,12 @@ test('fatal helper errors unwind after the completed generated prefix, without r
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 		assert.throws(() => cpu.run(9), error => error === failure, 'the original host exception is preserved');
 		assert.equal(device.reads, 1); assert.equal(frame.pc, entry + 2 * INSTRUCTION_BYTES);
-		assert.equal(cpu.instructionBudgetRemaining, 4);
+		assert.equal(cpu.instructionBudgetRemaining, 9 - BASE_CYCLES[OpCode.KSMI] - BASE_CYCLES[OpCode.LOAD_MEM_D]);
 		assert.equal(frame.registers.getInteger(0), 7); assert.equal(frame.registers.getInteger(6), 7);
 		device.fail = false;
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-		assert.equal(cpu.run(18), RunResult.Yielded);
+		const loop = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
+		assert.equal(cpu.run(2 * loop - 1), RunResult.Yielded);
 		assert.equal(device.reads, 3);
 		assert.equal(frame.registers.getInteger(0), 11); assert.equal(frame.registers.getInteger(6), 11);
 	}

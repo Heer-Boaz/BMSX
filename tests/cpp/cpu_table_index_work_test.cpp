@@ -138,7 +138,7 @@ void callableIndexUsesARealDetachedActivation() {
 			frame->registers.set(8, valueInteger(57)); frame->registers.set(9, valueInteger(99));
 		}
 		const int baseCycles = BASE_CYCLES[static_cast<u8>(op)];
-		const int callCycles = 2 + baseCycles;
+		const int callCycles = BASE_CYCLES[static_cast<size_t>(OpCode::MOV)] + baseCycles;
 		const int grant = callCycles;
 		require(test::runFixedOffer(generated.cpu, scalar.cpu, grant) == RunResult::Yielded,
 			"a short grant suspends after entering the metamethod, before its first instruction");
@@ -162,7 +162,7 @@ void callableIndexUsesARealDetachedActivation() {
 		require(test::sameLanguageRam(generated.cpu, scalar.cpu), "pending method call has the same guest frame and arguments");
 		const std::array ram{generated.memory.captureSaveState(), scalar.memory.captureSaveState()};
 		const std::array cpu{generated.cpu.captureRuntimeState(), scalar.cpu.captureRuntimeState()};
-		const std::array successorGrants{0, 0, 2};
+		const std::array<int, 3> successorGrants{0, 0, BASE_CYCLES[static_cast<u8>(OpCode::MOV)]};
 		for (size_t pass = 0; pass < successorGrants.size(); ++pass) {
 			if (pass != 0) for (size_t i = 0; i < machines.size(); ++i) {
 				machines[i]->memory.restoreSaveState(ram[i]);

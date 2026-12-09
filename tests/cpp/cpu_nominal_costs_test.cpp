@@ -71,16 +71,16 @@ void countedStoreReadinessAndPartialFault() {
 		}
 		if (fault) {
 			test::runFixedOffer(generated.cpu, scalar.cpu, 1);
-			for (const auto* m : {&generated, &scalar}) require(m->cpu.instructionBudgetRemaining == -7
+			for (const auto* m : {&generated, &scalar}) require(m->cpu.instructionBudgetRemaining == 1 - (BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_WORDS)] + 5)
 				&& m->cpu.readCauseWord() == CPU_CAUSE_CODE_DATA_BUS_ERROR && m->cpu.readEpcWord() == m->rom.textAddress,
-				"a partial fault retains literal3+C=8 in full before the first word, not only the three completed writes");
+				"a partial fault retains the base and all five words in full before the first word, not only the three completed writes");
 			for (const auto& d : devices) require(d.words == std::vector<u32>{73, 74, 75}, "partial failure preserves only the ordered completed prefix");
 		} else {
 			require(test::runFixedOffer(generated.cpu, scalar.cpu, 1) == RunResult::Halted,
 				"a not-ready counted instruction physically stalls");
 			for (size_t n = 0; auto* m : {&generated, &scalar}) {
-				require(m->cpu.instructionBudgetRemaining == -2 && m->cpu.readFramePc(0) == m->rom.textAddress && devices[n].words.empty(),
-					"failed preflight pays only literal3 base and leaves every word uncommitted");
+				require(m->cpu.instructionBudgetRemaining == 1 - BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_WORDS)] && m->cpu.readFramePc(0) == m->rom.textAddress && devices[n].words.empty(),
+					"failed preflight pays only the base and leaves every word uncommitted");
 				devices[n++].ready = true; m->cpu.resumeMemoryWrite(port);
 			}
 			test::runFixedOffer(generated.cpu, scalar.cpu, 1);

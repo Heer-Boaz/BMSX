@@ -355,7 +355,7 @@ test('CONCAT reclaims space for its String without charging the guest', () => {
 	assert.equal(cpu.gc.tableRecordAddress(garbage), 0);
 	assert.equal(frame.registers.getTag(0), ValueTag.String);
 	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);
-	assert.equal(cpu.run(2), RunResult.Yielded);
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.KSMI]), RunResult.Yielded);
 	assert.equal(frame.registers.get(7), valueInteger(37));
 });
 
@@ -376,7 +376,7 @@ test('fixed admission distinguishes an impossible size from a recoverable shorta
 	assert.equal(cpu.gc.tableRecordAddress(doomed), 0);
 	assert.equal(cpu.luaHeap.usedBytes(), bootBytes);
 	assert.equal(cpu.instructionBudgetRemaining, 1, 'host admission is outside guest execution');
-	runGuestToHalt(cpu, 1); assert.equal(cpu.instructionBudgetRemaining, -1);
+	runGuestToHalt(cpu, 1); assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.HALT]);
 });
 
 

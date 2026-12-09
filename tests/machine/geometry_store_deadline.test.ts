@@ -74,7 +74,7 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		frame.registers.setInteger(1, geo.IO_CMD_GEO_OVERLAP2D_PASS);
 		const state = { updateExecuted: false, cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0 };
 		assert.equal(runtime.cpuExecution.runInstruction(state), InstructionStepResult.Executed);
-		assert.equal(scheduler.nowCycles, 3);
+		assert.equal(scheduler.nowCycles, BASE_CYCLES[OpCode.STORE_MEM_D]);
 		assert.equal(geoController.captureState().pendingCycles, 4, 'GEO charge begins at the doorbell, not the start of the CPU grant');
 		advanceRuntimeTime(runtime, 3);
 		assert.equal(memory.readU32(output), 0xdeadbeef);
@@ -126,6 +126,7 @@ test('a positive STORE offer across a GEO sampling deadline agrees on the device
 
 test('GEO summary charge starts at an actual CPU doorbell store', () => {
 	for (const mode of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		assert.deepEqual(observe(mode, false, true), { sampled: 0, spent: 3, elapsed: 7 });
+		const store = BASE_CYCLES[OpCode.STORE_MEM_D];
+		assert.deepEqual(observe(mode, false, true), { sampled: 0, spent: store, elapsed: store + 4 });
 	}
 });

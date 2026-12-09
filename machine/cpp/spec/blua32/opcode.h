@@ -30,65 +30,65 @@ constexpr bool opcodeHasBranchTarget(OpCode op) {
 // Kept constexpr in this header so BC_CYCLES (bytecode.h) can be computed at
 // compile time and charged as immediates by the interpreter.
 inline constexpr std::array<uint8_t, OPCODE_COUNT> BASE_CYCLES{
-	2u, // MOV
-	2u, // LOADK
-	2u, // LOADNIL
-	3u, // LOAD_MEM_D
-	2u, // TBC
-	3u, // KBOOL
+	1u, // MOV
+	1u, // LOADK
+	1u, // LOADNIL
+	2u, // LOAD_MEM_D
+	1u, // TBC
+	2u, // KBOOL
 	32u, // SETLIST
 	30u, // ITERN
-	2u, // KSMI
-	3u, // STORE_MEM_D
-	2u, // ISNEXT
-	10u, // GETT
+	1u, // KSMI
+	2u, // STORE_MEM_D
+	1u, // ISNEXT
+	8u, // GETT
 	64u, // SETT
 	160u, // NEWT
-	4u, // ADD
-	4u, // SUB
-	4u, // MUL
+	2u, // ADD
+	2u, // SUB
+	2u, // MUL
 	6u, // DIV
 	6u, // MOD
 	6u, // FLOORDIV
 	24u, // POW
-	4u, // BAND
-	4u, // BOR
-	4u, // BXOR
-	4u, // SHL
-	4u, // SHR
+	2u, // BAND
+	2u, // BOR
+	2u, // BXOR
+	2u, // SHL
+	2u, // SHR
 	120u, // CONCAT
 	160u, // CONCATN
-	4u, // UNM
-	4u, // NOT
-	23u, // LEN
-	4u, // BNOT
-	4u, // EQ
-	4u, // LT
-	4u, // LE
-	2u, // MFC0
-	2u, // MTC0
-	3u, // JMP
-	4u, // JMPIF
-	4u, // JMPIFNOT
+	2u, // UNM
+	2u, // NOT
+	8u, // LEN
+	2u, // BNOT
+	2u, // EQ
+	2u, // LT
+	2u, // LE
+	1u, // MFC0
+	1u, // MTC0
+	2u, // JMP
+	2u, // JMPIF
+	2u, // JMPIFNOT
 	120u, // CLOSURE
-	5u, // GETUP
-	9u, // SETUP
+	3u, // GETUP
+	8u, // SETUP
 	12u, // VARARG
-	16u, // CALL
-	18u, // RET
-	3u, // STORE_MEM_WORDS
-	2u, // RFE
-	2u, // LOADKR
-	10u, // FORPREP
-	5u, // FORLOOP
-	4u, // GETGL
-	5u, // SETGL
+	12u, // CALL
+	12u, // RET
+	2u, // STORE_MEM_WORDS
+	1u, // RFE
+	1u, // LOADKR
+	4u, // FORPREP
+	3u, // FORLOOP
+	2u, // GETGL
+	3u, // SETGL
 	8u, // GETI
 	64u, // SETI
 	8u, // GETFIELD
 	64u, // SETFIELD
-	9u, // SELF
-	2u, // HALT
+	8u, // SELF
+	1u, // HALT
 	187u, // TDUP
 };
 // Scalar register operands only; register/count ranges are interpreted by their operation.

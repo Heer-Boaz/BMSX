@@ -91,7 +91,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		frame.registers.set(1, valueInteger(IO_CMD_GEO_OVERLAP2D_PASS));
 		FrameState budget; budget.cycleBudgetRemaining = 100;
 		require(runtime.cpuExecution.runInstruction(runtime, budget) == InstructionStepResult::Executed, "CPU actually rings GEO's doorbell");
-		require(machine.scheduler.nowCycles() == 3, "STORE completes at its charged edge");
+		require(machine.scheduler.nowCycles() == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)], "STORE completes at its charged edge");
 		require(machine.geometryController.captureState().pendingCycles == 4, "GEO charge begins at the doorbell, not the start of the CPU grant");
 		advanceRuntimeTime(runtime, 3);
 		require(memory.readU32(output) == 0xdeadbeefu && memory.readIoU32(IO_GEO_STATUS) == GEO_STATUS_BUSY,
@@ -127,7 +127,7 @@ int main() {
 #else
 	std::puts("native-enabled=0 (both routes are scalar)");
 #endif
-	for (const bool native : {false, true}) require(runCase(native, false, true).now == 7, "MMIO launch ends after four paid cycles");
+	for (const bool native : {false, true}) require(runCase(native, false, true).now == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)] + 4, "MMIO launch ends after four paid cycles");
 	for (const bool crossing : {false, true}) {
 		const auto scalar = runCase(false, crossing), native = runCase(true, crossing);
 		std::printf("case=%s scalar=%08x native=%08x memory=%08x cycles=%lld/%lld remaining=%lld/%lld geo_phase=%u/%u processed=%u/%u pc=%08x/%08x now=%lld/%lld\n",
@@ -137,7 +137,7 @@ int main() {
 		require(scalar.sample == native.sample && scalar.memory == native.memory && scalar.processed == native.processed
 			&& scalar.phase == native.phase && scalar.now == native.now,
 			"scalar and native agree on device effects and shared memory at the fixed observation");
-		require(scalar.memory == 0x10000u && scalar.used == 3 && scalar.remaining == 97, "one-cycle scalar grant admits the STORE and consumes three cycles");
+		require(scalar.memory == 0x10000u && scalar.used == BASE_CYCLES[static_cast<size_t>(OpCode::STORE_MEM_D)] && scalar.remaining == 100 - scalar.used, "the scalar grant admits the STORE and consumes its price");
 		if (!crossing) require(scalar.sample == 0u, "GEO already sampled the old value");
 	}
 }
