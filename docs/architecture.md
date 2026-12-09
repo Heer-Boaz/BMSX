@@ -254,7 +254,8 @@ emulator does not replace those bodies with host service shortcuts.
 
 Cartridges may choose `cartlib`, another engine or direct programming. Studio's
 cartlib-specific inspectors consume the independent producer's private layout
-through the [inspection contract](cartlib_inspection_contract.md); that is an
+in place; each cartlib producer names its Studio readers in a header note, and
+a layout change updates those readers in the same change. That is an
 internal integration contract, not a console ABI. Generic machine inspection
 must not depend on cartlib membership or names.
 
