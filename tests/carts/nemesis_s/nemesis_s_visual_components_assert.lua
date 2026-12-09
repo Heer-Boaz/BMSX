@@ -40,12 +40,12 @@ return {
 				'flash activation did not restart and admit its animated sprite')
 				test.snowman = snowman
 				test.animation = animation
-				test.gameplay_time_ms = world.gameplay_time_ms
+				test.gameplay_time_ms = world.gameplay_time_ms()
 				t:wait_ticks(1)
 			end
 			do
-				t:wait_until('flash gameplay update', function() return world.gameplay_time_ms ~= test.gameplay_time_ms end, 120)
-				t:at_boundary(world:request_mutation_boundary(), 30)
+				t:wait_until('flash gameplay update', function() return world.gameplay_time_ms() ~= test.gameplay_time_ms end, 120)
+				t:at_boundary(world.request_mutation_boundary(), 30)
 				assert(test.animation.frame_index == 2,
 				'the retained sprite-animation lane did not advance one frame')
 				test.snowman.state_machines:transition_to('/firing')

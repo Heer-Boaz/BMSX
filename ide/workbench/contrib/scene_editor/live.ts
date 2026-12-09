@@ -11,7 +11,7 @@ import type { RuntimeSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { getTextFileRuntimeSourceInstallations } from '../../services/working_copy/runtime_source_status';
 import { resolveLuaTextFileModel } from '../../services/working_copy/text_file_model';
-import { findWorldActor, runtimeWorld } from '../actor_lab/runtime';
+import { findWorldActor, runtimeWorld, runtimeWorldObjects } from '../actor_lab/runtime';
 import type { SceneAuthoringContext } from './authoring_context';
 import type { SceneSourceDefinition, SceneSourceDocument } from './model';
 import type { SceneSourceDocuments } from './source_documents';
@@ -84,7 +84,8 @@ export class SceneLiveService {
 			const world = runtimeWorld(this.sources, guest, installation.domain);
 			if (world === undefined) continue;
 			const worldHashId = guest.identityScalar(world, ValueTag.Table);
-			const objects = valuePayload(guest.readStringMember(world, '_objects'));
+			const objects = runtimeWorldObjects(this.sources, guest, installation.domain, world);
+			if (objects === undefined) continue;
 			for (let index = 1, length = guest.cpu.gc.tables.length(objects); index <= length; index++) {
 				const actor = guest.cpu.gc.tables.getInteger(objects, index), scene = guest.readStringMember(actor, 'scene');
 				if (isNil(scene)) continue;
@@ -107,7 +108,7 @@ export class SceneLiveService {
 	 * Names and the current registry cannot identify a previously compiled plan. */
 	public source(domain: ResourceDomain, actorHashId: number, documents: SceneSourceDocuments): SceneLiveSource | undefined {
 		const guest = this.guest, world = runtimeWorld(this.sources, guest, domain);
-		const actor = findWorldActor(guest, world, actorHashId);
+		const actor = findWorldActor(this.sources, guest, domain, world, actorHashId);
 		if (actor === undefined) return;
 		const scene = guest.readStringMember(actor, 'scene');
 		const id = guest.readStringMember(actor, 'scene_member_id');
@@ -138,7 +139,8 @@ export class SceneLiveService {
 		if (member.generation !== this.generation) return false;
 		const world = runtimeWorld(this.sources, this.guest, member.domain);
 		if (world === undefined || this.guest.identityScalar(world, ValueTag.Table) !== member.worldHashId) return false;
-		const objects = valuePayload(this.guest.readStringMember(world, '_objects'));
+		const objects = runtimeWorldObjects(this.sources, this.guest, member.domain, world);
+		if (objects === undefined) return false;
 		for (let index = 1, length = this.cpu.gc.tables.length(objects); index <= length; index++) {
 			const actor = this.cpu.gc.tables.getInteger(objects, index);
 			if (this.guest.identityScalar(actor, ValueTag.Table) !== member.actorHashId) continue;

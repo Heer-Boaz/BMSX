@@ -22,7 +22,7 @@ import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } 
 // unrelated World population. These are guest machine cycles, not host timings.
 // https://github.com/bevyengine/bevy/blob/main/examples/stress_tests/transform_hierarchy.rs
 const worldFixture = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='measure.2d',
  class=object_2d})
@@ -33,10 +33,10 @@ local branches2<const>, branches3<const> = {}, {}
 local selected_width=1
 local leaf2, leaf3
 local build<const> = function(id, width)
- local root<const> = world:spawn(id, options)
+ local root<const> = world.spawn(id, options)
  local child
  for index=1,width do
-  child=world:spawn(id,options)
+  child=world.spawn(id,options)
   assert(hierarchy.reparent(child,root,false)==hierarchy.committed)
   hierarchy.resolve(child)
  end
@@ -49,8 +49,21 @@ end
 local retired<const> = setmetatable({}, {__mode='v'})
 local context<const> = {completed=0}
 local anchor2, anchor3
+local churn_a, churn_b
+local attach<const> = function()
+ world.reparent(churn_a,anchor2,false,complete,context)
+ world.reparent(churn_b,anchor3,false,complete,context)
+end
+local detach<const> = function()
+ world.reparent(churn_a,nil,true,complete,context)
+ world.reparent(churn_b,nil,true,complete,context)
+end
+local dispose<const> = function()
+ churn_a:mark_for_disposal()
+ churn_b:mark_for_disposal()
+end
 probe = {
- graph=world._spatial_hierarchy, retired=retired,
+ retired=retired,
  admit=function()
   branches2[1],leaf2=build('measure.2d',1)
   branches3[1],leaf3=build('measure.3d',1)
@@ -58,15 +71,15 @@ probe = {
   branches3[2]=build('measure.3d',8)
   branches2[3]=build('measure.2d',32)
   branches3[3]=build('measure.3d',32)
-  anchor2=world:spawn('measure.2d',options)
-  anchor3=world:spawn('measure.3d',options)
+  anchor2=world.spawn('measure.2d',options)
+  anchor3=world.spawn('measure.3d',options)
   hierarchy.resolve(anchor2)
   hierarchy.resolve(anchor3)
  end,
  unrelated=function(count)
   for index=1,count do
    local id<const> = index%2==0 and 'measure.2d' or 'measure.3d'
-   hierarchy.resolve(world:spawn(id,options))
+   hierarchy.resolve(world.spawn(id,options))
   end
  end,
  select_width=function(index) selected_width=index end,
@@ -94,25 +107,19 @@ probe = {
  end,
  churn=function(count)
   for index=1,count do
-   local a<const> = world:spawn('measure.2d',options)
-   local b<const> = world:spawn('measure.3d',options)
+   local a<const> = world.spawn('measure.2d',options)
+   local b<const> = world.spawn('measure.3d',options)
    retired[1],retired[2]=a,b
-   world:_open_mutation_barrier()
-   world:reparent(a,anchor2,false,complete,context)
-   world:reparent(b,anchor3,false,complete,context)
-   world:_commit_mutation_barrier()
+   churn_a,churn_b=a,b
+   in_barrier(attach)
    hierarchy.resolve(a)
    hierarchy.resolve(b)
-   world:_open_mutation_barrier()
-   world:reparent(a,nil,true,complete,context)
-   world:reparent(b,nil,true,complete,context)
-   world:_commit_mutation_barrier()
-   world:_open_mutation_barrier()
-   a:mark_for_disposal()
-   b:mark_for_disposal()
-   world:_commit_mutation_barrier()
-   assert(a.world==nil and b.world==nil and a._hierarchy==nil and b._hierarchy==nil)
+   in_barrier(detach)
+   in_barrier(dispose)
+   assert(a._world_object_index==nil and b._world_object_index==nil
+    and a._in_hierarchy==nil and b._in_hierarchy==nil)
   end
+  churn_a,churn_b=nil,nil
  end,
  steady=function(count)
   for index=1,count do
@@ -123,20 +130,7 @@ probe = {
   end
  end,
  check=function()
-  assert(not world._mutation_barrier_open and world._pending_mutation_mask==0)
-  assert(world._pending_admission_count==0 and world._pending_disposal_count==0
-   and world._pending_reparent_count==0 and world._pending_component_count==0
-   and world._pending_component_attach_count==0 and world._pending_component_detach_count==0
-   and world._pending_object_count==0)
-  assert(next(world._pending_admissions)==nil and next(world._pending_disposals)==nil
-   and next(world._pending_reparent_targets)==nil and next(world._pending_reparent_parents)==nil
-   and next(world._pending_reparent_modes)==nil and next(world._pending_reparent_callbacks)==nil
-   and next(world._pending_reparent_contexts)==nil and next(world._pending_components)==nil
-   and next(world._pending_component_attaches)==nil and next(world._pending_component_detaches)==nil
-   and next(world._pending_objects)==nil)
-  for index=1,world._spatial_hierarchy._scratch_capacity do
-   assert(world._spatial_hierarchy._scratch[index]==false)
-  end
+  assert(barrier_closed())
   return context.completed
  end,
 }
@@ -176,8 +170,6 @@ for (const optLevel of [3] as const) {
 		const admittedAllocated = cpu.luaHeap.usedBytes() - before;
 		const admittedRetained = cpu.collectTrackedHeapBytes() - before;
 		const admittedObjects = heapObjects(cpu);
-		const graph = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('graph')!));
-		const baseCount = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_count')!);
 		const rows = [];
 		for (const unrelated of [0, 256]) {
 			if (unrelated !== 0) runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('unrelated')!)), [valueInteger(unrelated)]);
@@ -211,12 +203,11 @@ for (const optLevel of [3] as const) {
 		assert.deepEqual(rows[1].leafCycles, rows[0].leafCycles);
 		assert.deepEqual(rows[1].branchCycles, rows[0].branchCycles);
 		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
-		t.diagnostic(JSON.stringify({ optLevel, iterations: 128, widths: [1, 8, 32], baseCount, rows,
+		t.diagnostic(JSON.stringify({ optLevel, iterations: 128, widths: [1, 8, 32], rows,
 			bootCycles, bootAllocatedBytes, bootRetainedBytes: before - initialHeap, admissionCycles, admittedAllocated, admittedRetained,
 			admittedObjects: admittedObjects.objects - beforeObjects.objects,
 			admittedTables: admittedObjects.tables - beforeObjects.tables,
-			linkedCodeBytes: images.cartImage.textBytes.byteLength, configuredBssBytes: images.cartImage.header.bssByteCount,
-			scratchSlots: cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!) }));
+			linkedCodeBytes: images.cartImage.textBytes.byteLength, configuredBssBytes: images.cartImage.header.bssByteCount }));
 	});
 
 	test(`spatial CPU: World churn retires identities and reuses bounded retained storage (O${optLevel})`, t => {
@@ -225,15 +216,12 @@ for (const optLevel of [3] as const) {
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!)), []);
 		const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!));
-		const graph = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('graph')!));
-		const scratch = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch')!);
 		// Warm the actual measurement shape, including managed queues and the
 		// event-port weak-key cache's rehash/collection cycle. A shorter warmup
 		// can leave that cache at a different capacity despite equal live keys.
 		profileWarmGuestKernel(cpu, churn, 16);
 		const retained = cpu.collectTrackedHeapBytes();
 		const objects = heapObjects(cpu);
-		const scratchSlots = cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!);
 		const measurements = [];
 		for (let batch = 0; batch < 3; batch += 1) {
 			const profile = profileWarmGuestKernel(cpu, churn, 16);
@@ -241,8 +229,6 @@ for (const optLevel of [3] as const) {
 			assert.ok(profile.reservedBytes > 0);
 			assert.equal(cpu.collectTrackedHeapBytes(), retained, 'retired instances must not accumulate in queues or scratch');
 			assert.deepEqual(heapObjects(cpu), objects);
-			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch')!), scratch);
-			assert.equal(cpu.gc.tables.getStringKey(graph, cpu.stringPool.find('_scratch_capacity')!), scratchSlots);
 			const retired = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retired')!));
 			for (let index = 1; index <= 2; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(retired, index)), ValueTag.Nil);
 			runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
@@ -253,7 +239,7 @@ for (const optLevel of [3] as const) {
 		assert.equal(steady.reservedBytes, 0);
 		assert.equal(steady.retainedAfter, steady.retainedBefore);
 		t.diagnostic(JSON.stringify({ optLevel, publicObjectsPerIteration: 2, spatialComponentsPerIteration: 0,
-			measurements, steady, retainedObjects: objects, scratchSlots,
+			measurements, steady, retainedObjects: objects,
 			linkedCodeBytes: images.cartImage.textBytes.byteLength, configuredBssBytes: images.cartImage.header.bssByteCount,
 			topologyCompilation: 'fixed linked functions; no topology-specific generated evaluator' }));
 	});

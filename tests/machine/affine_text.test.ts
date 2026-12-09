@@ -20,7 +20,7 @@ const modules = [
 ];
 
 const setup = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local commands<const> = require('cartlib/gx/command_list')
 local text_component<const> = require('cartlib/text/text_component')
@@ -39,7 +39,7 @@ prefab.define({def_id='text.plain',
  class=object_2d,
  components={text_component.factory({font=font,text='aa\\nb',color=0xffffffff})},
  transform={xx=0,xy=1,yx=-1,yy=0,ox=10,oy=20}})
-local actor<const> = world:spawn('text.plain',{})
+local actor<const> = world.spawn('text.plain',{})
 local text<const> = actor:get_component(text_component)
 local rows<const> = text.glyph_lines
 commands.begin(draw,0x100,0)
@@ -101,7 +101,7 @@ prefab.define({def_id='text.rich',
  defaults={font=font,text='aa b\\nb',
  layout_rect={left=0,top=2,right=20,bottom=30},wrap_chars=3,color=0xffffffff,background_color=0xff000000},
  transform={xx=0,xy=1,yx=-1,yy=0,ox=40,oy=50}})
-local actor<const> = world:spawn('text.rich',{})
+local actor<const> = world.spawn('text.rich',{})
 local text<const> = actor.text_component
 assert(actor.maximum_characters_per_line==3 and #actor.full_text_lines==3
  and text.layout_x==7 and text.layout_y==2,

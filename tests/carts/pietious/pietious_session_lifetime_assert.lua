@@ -11,7 +11,7 @@ return {
 	tests = {
 		session_survives_actor_reconstruction = function(t)
 			t:wait_until('game fixture', function() return registry:get('d') ~= nil end, 120)
-			t:at_boundary(world:request_mutation_boundary(), 120)
+			t:at_boundary(world.request_mutation_boundary(), 120)
 			local old_castle<const> = registry:get('c')
 			local old_player<const> = old_castle.player
 			local old_room<const> = old_castle.room
@@ -22,8 +22,8 @@ return {
 			old_player:equip_subweapon('pepernoot')
 			session.rooms['pietious.room_002'].destroyed_rocks.rock_002_02 = true
 			progression.set(old_castle, 'item_picked_drop.rock_002_02', true)
-			world:clear()
-			assert(old_castle.world == nil and old_player.world == nil and old_room.world == nil,
+			world.clear()
+			assert(old_castle._world_object_index == nil and old_player._world_object_index == nil and old_room._world_object_index == nil,
 			'World clear retained an actor from the old game composition')
 			assert(#old_player.scene.objects.items == 0 and #old_room.scene.objects.items == 0,
 			'parent teardown retained gameplay or room membership')
@@ -46,7 +46,7 @@ return {
 			'controller reconstruction lost progression or recreated collected terrain')
 			local rebuilt_room<const> = castle.room
 			scene:dispose()
-			assert(castle.world == nil and player.world == nil and rebuilt_room.world == nil
+			assert(castle._world_object_index == nil and player._world_object_index == nil and rebuilt_room._world_object_index == nil
 			and #rebuilt_room.scene.objects.items == 0,
 			'gameplay scene disposal failed to unload its owned room')
 			new_game()

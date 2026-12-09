@@ -1,4 +1,5 @@
 import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import { inspectActionEffectInstance } from '../behavior_lens/action_effect_runtime';
@@ -20,14 +21,14 @@ const TIMELINE_FIELDS = [
 ] as const;
 
 export function inspectActorNode(
-	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, node: ActorNode,
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, node: ActorNode,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
 	const value = node.value!;
 	switch (node.kind) {
 		case 'state': case 'machine': return inspectStateMachineState(sources, guest, { component: node.component!, machine: node.receiver! }, value, properties);
 		case 'tree': return inspectBehaviorTreeInstance(sources, guest, node.component!, properties);
-		case 'effect': return inspectActionEffectInstance(sources, guest, { component: node.component!, key: node.key, effect: value }, properties);
+		case 'effect': return inspectActionEffectInstance(sources, guest, domain, { component: node.component!, key: node.key, effect: value }, properties);
 	}
 	if (node.kind === 'actor') {
 		// Actor gameplay fields come from the stored object, not an inspector
@@ -36,7 +37,7 @@ export function inspectActorNode(
 		guest.visitTableEntries(value, (key, item) => {
 			if (valueTag(key) !== ValueTag.String) { properties.entry('member', key, item); return; }
 			const name = guest.stringText(key);
-			if (name.startsWith('_') || name === 'world' || name === 'scene') return;
+			if (name.startsWith('_') || name === 'scene') return;
 			properties.field('instance', name, ACTOR_LABELS[name] ?? name, item);
 		});
 	} else if (node.kind === 'timeline') {

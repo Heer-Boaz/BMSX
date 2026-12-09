@@ -28,7 +28,7 @@ return {
 				position = { x = 0, y = player.status.spawn_y },
 			})
 
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local probe<const> = registry:get('probe.damage')
 			assert(probe ~= nil, 'damage probe was not admitted')
 			probe.events:emit('overlap.begin', {

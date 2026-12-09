@@ -238,7 +238,7 @@ local register_definition<const> = function(def_id, idle_image, firing_image, ge
 end
 
 function schoorsteen_foe.register()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition(ids_schoorsteen_foe_def,
 		assets_schoorsteen_foe_1, assets_stadsburg_laser_firing, {

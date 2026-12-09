@@ -10,7 +10,7 @@ import { createLiveStudioFixture } from '../helpers/live_studio';
 const CONTENT = `
 	local models<const> = scene_library.instantiate('studio_test.textured')
 	models.members.panels:set_position(800, 0, 0)
-	studio_test_world_marker = world:spawn('studio_test.marker', { id = 'world-marker', position = { x = 700, y = 40 } })
+	studio_test_world_marker = world.spawn('studio_test.marker', { id = 'world-marker', position = { x = 700, y = 40 } })
 	local text<const> = scene_library.instantiate('studio_test.initialized_text', { caption = { id = 'world-caption', content = 'studio' } })
 	text.members.caption:set_position(700, 80)
 	studio_test_world_caption = text.members.caption

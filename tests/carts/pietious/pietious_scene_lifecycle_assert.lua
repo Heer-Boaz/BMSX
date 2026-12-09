@@ -33,7 +33,7 @@ return {
 				castle:switch_room('right')
 				room = castle.room
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
 				local members<const> = scene_library.definition('pietious.room_002').objects
 				assert(room.scene.definition == scene_library.definition('pietious.room_002')
@@ -46,7 +46,7 @@ return {
 				room.player.status.inventory_items.schoentjes = false
 				test.rock.events:emit('break')
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
 				local drop
 				local objects<const> = room.scene.objects.items
@@ -60,18 +60,18 @@ return {
 				castle:switch_room('right')
 				room = castle.room
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
 				assert(registry:get(test.enemy.id) == nil and test.enemy.marked_for_disposal,
 				'room departure must dispose its scene actors')
 				castle:switch_room('left')
 				room = castle.room
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
 				assert(room ~= test.room and room ~= test.room2 and room.player == test.player,
 				'room reentry must construct a new room while the travelling player stays alive')
-				assert(test.room.world == nil and test.room2.world == nil
+				assert(test.room._world_object_index == nil and test.room2._world_object_index == nil
 				and #test.room2.scene.objects.items == 0, 'departed room retained runtime state or actors')
 				assert(room.player.status == castle.session.player
 				and room.player.status.inventory_items.schoentjes and room.progress.destroyed_rocks[test.rock.scene_member_id],
@@ -87,13 +87,13 @@ return {
 				assert(authored.ox == 112 and authored.oy == 56 and authored.options.room == nil,
 				'instance motion or reentry mutated authored placement')
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 
 		end,
 		rock_break_timer_is_one_shot = function(t)
 			local _director<const>, castle<const>, player<const> = fixture.start_game(t)
 			castle:switch_room('right')
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local room<const> = castle.room
 			local rock<const> = room.scene.members.rock_002_02
 			player.status.inventory_items.schoentjes = false
@@ -103,14 +103,14 @@ return {
 				player.sword_strike_id = player.sword_strike_id + 1
 				rock.events:emit('overlap.begin', contact)
 			end
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			assert(rock.breaking and not rock.collider.enabled and rock.sprite_component.imgid == 'stone_broken'
 				and room.progress.destroyed_rocks.rock_002_02, 'terminal contact must publish the broken rock')
 			local transport<const> = rock.timelines
 			assert(transport ~= nil, 'broken scenery must enter its one-shot playback')
 			rock.events:emit('break')
 			rock.events:emit('overlap.stay', contact)
-			world:set_gameplay_clock_running(false)
+			world.set_gameplay_clock_running(false)
 			t:wait_ticks(45)
 			assert(rock.timelines == transport and registry:get(rock.id) == rock,
 				'duplicate break must not replace playback, and gameplay pause must preserve it')
@@ -119,7 +119,7 @@ return {
 				if room.scene.objects.items[index].item_id == 'drop.rock_002_02' then count = count + 1 end
 			end
 			assert(count == 1, 'duplicate destruction must not duplicate the pickup')
-			world:set_gameplay_clock_running(true)
+			world.set_gameplay_clock_running(true)
 			t:wait_until('rock break playback retires the actor', function()
 				return registry:get(rock.id) == nil
 			end, 45)

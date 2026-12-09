@@ -22,26 +22,24 @@ import { registerLuaSourceRecord, captureInstalledLuaSources } from '../../ide/r
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { RuntimeIdeState } from '../../ide/workbench/state';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { fakeWorldModules } from '../helpers/fake_world';
 import { eventHistoryRuntime } from '../helpers/event_history';
 import { createHostFrameFixture } from '../helpers/host_frame';
 import { afterTest } from '../helpers/test_cleanup';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const WORLD = `local actor<const> = { id = 'actor', definition_id = 'fixture', active = true, _components = {}, _components_by_class = {} }
+const WORLD_MODULES = fakeWorldModules(`local actor<const> = { id = 'actor', definition_id = 'fixture', active = true, _components = {}, _components_by_class = {} }
 function actor:mark_for_disposal() self.active = false end
 function actor:rename(name) self.id = name end
-actor.data = actor.rename
-return { _objects = { actor }, _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 },
-	request_mutation_boundary = function() return { reached = true } end }`;
+actor.data = actor.rename`, '{ actor }', 'request_mutation_boundary = function() return { reached = true } end');
 const ENTRY = "return require('cartlib/world/world')";
-const images = createCartlibProgramHarness(ENTRY, { optLevel: 0,
-	modules: [{ path: 'cartlib/world/world', source: WORLD }] }).images;
+const images = createCartlibProgramHarness(ENTRY, { optLevel: 0, modules: WORLD_MODULES }).images;
 
 function fixture(t: TestContext) {
 	configureFontVariant('tiny');
 	const { runtime, sources, cpu } = eventHistoryRuntime(images), host = createHostFrameFixture(runtime);
 	const image = sources.currentBlua32Media.cartridgeSlots[0]!, registry = sources.catalog.getContext(image.sourceContextId).luaSources;
-	for (const [module, text] of [['entry', ENTRY], ['cartlib/world/world', WORLD]]) registerLuaSourceRecord(registry, {
+	for (const [module, text] of [['entry', ENTRY], ...WORLD_MODULES.map(module => [module.path, module.source])]) registerLuaSourceRecord(registry, {
 		resid: module, type: 'lua', src: text, base_src: text, source_path: `${module}.lua`, normalized_source_path: `${module}.lua`,
 		module_path: module, update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols,
@@ -236,7 +234,7 @@ test('Actor Details source navigation belongs to the moved concrete pane', async
 	assert.ok(source.kind === 'code_editor');
 	assert.equal(source.resource.contextId, f.input.controller.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId);
 	assert.equal(source.resource.path, 'cartlib/world/world.lua');
-	assert.equal(source.workingCopy.buffer.getText(), WORLD);
+	assert.equal(source.workingCopy.buffer.getText(), WORLD_MODULES[0].source);
 	assert.equal(f.origin.activeGroup.model.tabs.length, 0); assert.equal(f.parts.main.activeGroup.model.findById(source.id), undefined);
 	assert.equal(f.parts.findGroup(f.input), f.destination.activeGroup);
 });

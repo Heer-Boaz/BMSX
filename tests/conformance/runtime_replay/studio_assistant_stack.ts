@@ -12,8 +12,8 @@ export async function runAssistantStack(kind: StudioRendererKind, canvas: HTMLCa
 	await test.waitForTestFrame();
 	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cartlib/world/world.lua' };
 	const lines = ide.sources.catalog.resolveLuaSource(resource)!.record.src.split('\n');
-	const declaration = lines.findIndex(line => line.includes('function world_class:active_definition_view('));
-	const line = lines.findIndex((text, index) => index > declaration && text.includes('views[definition_id] = created')) + 1;
+	const declaration = lines.findIndex(line => line.includes('function world.active_definition_view('));
+	const line = lines.findIndex((text, index) => index > declaration && text.includes('active_definition_views[definition_id] = created')) + 1;
 	harness.openLuaSource(resource.path); await frame();
 	const sourceInput = ide.editor.editorParts.activeGroup.model.activeTab;
 	if (sourceInput.kind !== 'code_editor') throw new Error('Source editor required');
@@ -24,7 +24,7 @@ export async function runAssistantStack(kind: StudioRendererKind, canvas: HTMLCa
 	await test.runMenuCommand('pause');
 	ide.debugger.breakpoints.toggle(resource, line);
 	check(ide.debugger.breakpoints.bindings.pcs[1].size !== 0, 'stack tools: breakpoint bound to installed code');
-	await submitAssistantText(test, 'Call active_definition_view in the real Lua Terminal, inspect its stopped stack, locals, upvalues, static addresses/types and self, then continue. Keep my source uninstalled.');
+	await submitAssistantText(test, 'Call active_definition_view in the real Lua Terminal, inspect its stopped stack, locals, upvalues, static addresses/types and arguments, then continue. Keep my source uninstalled.');
 	await until(() => ide.debugger.source.stop !== undefined && ide.luaEvaluation.active !== undefined, 'stack tools: actual cart method breakpoint');
 	const stoppedAt = cycles(), heap = runtime.machine.cpu.luaHeap.usedBytes();
 	const inspection = ide.inspection.open();
@@ -33,7 +33,7 @@ export async function runAssistantStack(kind: StudioRendererKind, canvas: HTMLCa
 	check(method.kind === 'source' && method.resource.path === resource.path && method.line === line, 'installed source owns stop location');
 	const scopes = inspection.frameScopes(method.reference).scopes;
 	const locals = inspection.read(scopes[0].reference!, 0, scopes[0].count!);
-	check(locals.entries.some(entry => entry.key.display === 'self' && entry.value.kind === 'table'), 'actual method receiver is inspectable');
+	check(locals.entries.some(entry => entry.key.display === 'definition_id' && entry.value.kind === 'string'), 'actual function argument is inspectable');
 	check(locals.entries.some(entry => entry.key.display === 'created' && entry.value.kind === 'table'), 'actual method local table is inspectable');
 	const statics = scopes.find(scope => scope.kind === 'statics')!;
 	const staticValues = inspection.read(statics.reference!, 0, statics.count!);

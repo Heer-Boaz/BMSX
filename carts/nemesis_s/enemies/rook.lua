@@ -120,7 +120,7 @@ local register_definition<const> = function()
 end
 
 function rook.register()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	define_fsm()
 	register_definition()
 end

@@ -20,12 +20,12 @@ test(`Studio ${backend}: Codex reads actual stopped cart frames and locals`, { t
 	const model = await createCodexModelFixture(t, [
 		call('runtime', 'studio_runtime_status', {}),
 		body => call('evaluate', 'studio_evaluate_lua', { target: target(body), context: 'session',
-			source: 'local world = getglobal("cartlib__world__world"); return world:active_definition_view("codex-stack-probe")' }),
+			source: 'local world = getglobal("cartlib__world__world"); return world.active_definition_view("codex-stack-probe")' }),
 		body => call('inspection', 'studio_inspect_runtime', { target: target(body) }),
 		body => call('stack', 'studio_read_runtime_stack', { inspection: value(body, 'inspection').inspection, start: 0, count: 100 }),
 		body => call('scopes', 'studio_read_frame_scopes', { frame: value(body, 'stack').frames[0].reference }),
 		body => call('locals', 'studio_read_runtime_values', { reference: value(body, 'scopes').scopes[0].reference, start: 0, count: 100 }),
-		body => call('receiver', 'studio_read_runtime_values', { reference: value(body, 'locals').entries.find(entry => entry.key.display === 'self').value.reference, start: 0, count: 1000 }),
+		body => call('created', 'studio_read_runtime_values', { reference: value(body, 'locals').entries.find(entry => entry.key.display === 'created').value.reference, start: 0, count: 1000 }),
 		body => call('upvalues', 'studio_read_runtime_values', { reference: value(body, 'scopes').scopes[1].reference, start: 0, count: 100 }),
 		body => call('statics', 'studio_read_runtime_values', { reference: value(body, 'scopes').scopes.find(scope => scope.kind === 'statics').reference, start: 0, count: 1000 }),
 		body => call('ram-frame', 'studio_read_frame_scopes', { frame: value(body, 'stack').frames.find(frame => frame.kind === 'instruction').reference }),
@@ -36,7 +36,7 @@ test(`Studio ${backend}: Codex reads actual stopped cart frames and locals`, { t
 		body => [{ type: 'message', id: 'stack-evidence', role: 'assistant', content: [{ type: 'output_text', text: [
 			`Observed ${value(body, 'stack').total} frames at ${value(body, 'stack').frames[0].resource.path}:${value(body, 'stack').frames[0].line}.`,
 			`definition_id = ${value(body, 'locals').entries.find(entry => entry.key.display === 'definition_id').value.display}`,
-			`self.active_space_id = ${value(body, 'receiver').entries.find(entry => entry.key.display === 'active_space_id').value.display}`,
+			`created.definition_id = ${value(body, 'created').entries.find(entry => entry.key.display === 'definition_id').value.display}`,
 			`empty_object_bucket: ${value(body, 'upvalues').entries.find(entry => entry.key.display === 'empty_object_bucket').value.kind} upvalue`,
 			`cartlib_render_commands: ${value(body, 'statics').entries.find(entry => entry.key.display === 'cartlib_render_commands').value.display}; studio_test_record: type, not a value`,
 			`Terminal: ${value(body, 'continue').status}; old frame: ${text(body, 'expired')}`,
@@ -67,16 +67,15 @@ test(`Studio ${backend}: Codex reads actual stopped cart frames and locals`, { t
 	assert.equal(locals.find(entry => entry.key.display === 'created').value.kind, 'table');
 	assert.equal(locals.find(entry => entry.key.display === 'created').isConst, true);
 	assert.equal(locals.find(entry => entry.key.display === 'definition_id').isConst, false);
-	assert.equal(locals.find(entry => entry.key.display === 'self').isConst, false);
 	assert.ok(!locals.some(entry => entry.key.display === 'space_order'), 'uninitialized binding has no scope yet');
-	assert.equal(value(final, 'receiver').entries.find(entry => entry.key.display === 'active_space_id').value.display, 'main');
+	assert.equal(value(final, 'created').entries.find(entry => entry.key.display === 'definition_id').value.display, 'codex-stack-probe');
 	assert.equal(value(final, 'upvalues').entries.find(entry => entry.key.display === 'empty_object_bucket').value.kind, 'table');
 	assert.equal(value(final, 'upvalues').entries.find(entry => entry.key.display === 'empty_object_bucket').isConst, true);
 	const unusedConstant = value(final, 'upvalues').entries.find(entry => entry.key.display === 'clear_color');
 	assert.equal(unusedConstant.isConst, true);
 	assert.deepEqual(unusedConstant.value, { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' },
 		'the conversation sees an uncaptured lexical constant, not a missing name or a fabricated guest value');
-	assert.ok(value(final, 'receiver').entries.every(entry => !Object.hasOwn(entry, 'isConst')), 'table fields do not inherit binding immutability');
+	assert.ok(value(final, 'created').entries.every(entry => !Object.hasOwn(entry, 'isConst')), 'table fields do not inherit binding immutability');
 	const statics = value(final, 'statics').entries;
 	const storage = statics.find(entry => entry.key.display === 'cartlib_render_commands');
 	assert.equal(storage.isConst, true); assert.equal(storage.value.kind, 'address');

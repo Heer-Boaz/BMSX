@@ -2,6 +2,7 @@
 import { isNil, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
+import { runtimeWorldObjects } from '../actor_lab/runtime';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 
@@ -16,7 +17,8 @@ export function visitRuntimeComponents(
 	if (world.kind === 'unavailable' || registry.kind === 'unavailable' || type.kind === 'unavailable' || isNil(world.value) || isNil(type.value)) return false;
 	const tables = guest.cpu.gc.tables;
 	const admitted = valuePayload(guest.readStringMember(registry.value, '_entries_by_id'));
-	const objects = valuePayload(guest.readStringMember(world.value, '_objects'));
+	const objects = runtimeWorldObjects(sources, guest, domain, world.value);
+	if (objects === undefined) return false;
 	for (let i = 1, count = tables.length(objects); i <= count; i++) {
 		const object = tables.getInteger(objects, i);
 		const classes = valuePayload(guest.readStringMember(object, '_components_by_class'));

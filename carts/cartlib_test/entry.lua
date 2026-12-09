@@ -6,7 +6,7 @@ local gx_gte_plus<const>: *word[10] = gx_gte.plus
 gx_display.reset_320x240()
 local world<const> = require('cartlib/world/world')
 local world_module<const> = require('world_module')
-world:configure(world_module)
+world.configure(world_module)
 
 gx_gte_plus[gx_gte.plus_add_xy] = gx_gte.pack_i16_pair(1, 2)
 gx_gte_plus[gx_gte.plus_add_z] = 3
@@ -49,13 +49,13 @@ assert(
 cartlib_test_gte_plus_ready = true
 
 cartlib_test_ready = false
-world:clear()
-world:start()
+world.clear()
+world.start()
 vblank.wait()
 cartlib_test_ready = true
 
 while true do
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 end

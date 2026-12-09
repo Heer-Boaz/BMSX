@@ -50,7 +50,7 @@
 --    let the other object respond, or use component activation for
 --    initialisation that must happen on activate.
 --
--- 4. DISPOSAL THROUGH THE OBJECT'S WORLD.
+-- 4. DISPOSAL THROUGH THE WORLD.
 --    self:mark_for_disposal() is the public terminal-lifecycle command. The
 --    world commits the removal at the current tick-group barrier, or directly
 --    when no group is active. `ondespawn()` remains the removal lifecycle hook;
@@ -64,6 +64,7 @@
 local component_class_chain<const> = require('cartlib/component/component_class').chain
 local event_emitter<const> = require('cartlib/event_emitter')
 local shallow_copy<const> = table.copy
+local world<const> = require('cartlib/world/world')
 
 local world_object<const> = {}
 world_object.__index = world_object
@@ -86,7 +87,7 @@ end
 --   appearing in retained views while another space is selected, then reappear
 --   when its own space becomes active again.
 function world_object:set_space(space_id)
-	return self.world:set_object_space(self, space_id)
+	return world.set_object_space(self, space_id)
 end
 
 -- add_component(comp): requests one component attachment. During a system
@@ -95,7 +96,7 @@ end
 function world_object:add_component(comp)
 	comp.owner = self
 	if self._world_object_index ~= nil then
-		return self.world:attach_component(comp)
+		return world.attach_component(comp)
 	end
 	self:_attach_component(comp)
 	if self.active then
@@ -163,7 +164,7 @@ end
 function world_object:remove_component(comp)
 	comp._attached = false
 	if self._world_object_index ~= nil then
-		self.world:detach_component(comp)
+		world.detach_component(comp)
 	else
 		self:_detach_component(comp)
 	end
@@ -337,7 +338,7 @@ function world_object:_activate()
 	local component_count<const> = #components
 	self.active = true
 	if self._world_object_index ~= nil then
-		self.world:reconcile_object(self)
+		world.reconcile_object(self)
 	end
 	for i = 1, component_count do
 		if self.marked_for_disposal or not self.active then
@@ -371,7 +372,7 @@ end
 function world_object:deactivate()
 	self.active = false
 	if self._world_object_index ~= nil then
-		self.world:reconcile_object(self)
+		world.reconcile_object(self)
 	end
 end
 
@@ -391,9 +392,7 @@ end
 -- mark_for_disposal(): requests terminal removal from the world and deactivates
 -- the object before the structural removal commit. The world owns that commit,
 -- so this remains safe from update and event code.
-function world_object:mark_for_disposal()
-	self.world:mark_for_disposal(self)
-end
+world_object.mark_for_disposal = world.mark_for_disposal
 
 -- _dispose(): object teardown invoked only after world has removed Registry,
 -- space, and active membership. Cart code requests that transition through

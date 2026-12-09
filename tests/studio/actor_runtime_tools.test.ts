@@ -29,7 +29,8 @@ import { linkTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { ActorStateGraph } from '../../ide/workbench/contrib/actor_lab/state_graph';
-import { ActorRuntimeTree, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { ActorRuntimeTree, runtimeWorld, runtimeWorldObjects } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { FAKE_SPATIAL_HIERARCHY_MODULE, fakeWorldModules } from '../helpers/fake_world';
 import { Font } from '../../machine/ts/render/shared/bmsx_font';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import { WorkbenchSurfaceService } from '../../ide/workbench/services/windows/service';
@@ -59,7 +60,7 @@ import { setFieldText } from '../../ide/editor/ui/inline/text_field';
 import { setWorkbenchTreeCollapsed } from '../../ide/workbench/ui/tree_view';
 
 /** Compiled guest representations, not JS table mocks. Actual cartlib construction is tested in the browser workflow. */
-const WORLD_SOURCE = `local fsm<const> = require('cartlib/fsm/fsm_component')
+const WORLD_SOURCE = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
 local state<const> = { definition = { on = {} }, states = {}, state_ids = {}, data = { answer = 42 } }
 local concurrent<const> = { definition = { on = {}, is_concurrent = true }, states = {}, state_ids = {} }
 local machine<const> = { localdef_id = 'same', definition = { on = {} }, states = { idle = state, concurrent = concurrent }, state_ids = { 'idle', 'concurrent' }, current_id = 'idle' }
@@ -68,10 +69,10 @@ local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_in
 local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor }, _components_by_class = { [fsm] = { component } } }
 local second<const> = { id = '1', definition_id = 'same', active = false, _components = {}, _components_by_class = {} }
 component.owner = actor
-actor.self = actor
-return { _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 }, _objects = { actor, second } }`;
+actor.self = actor`, '{ actor, second }')[0].source;
 const ENTRY = `local world<const> = require('cartlib/world/world')
-probe = world._objects[1]
+local objects<const> = world.visit_admitted_components()
+probe = objects[1]
 function rename() probe.id = 'renamed' end
 function remove() probe._components[2] = nil end
 return world`;
@@ -91,7 +92,7 @@ test.describe('Actor runtime tools', () => {
 	});
 
 	function fixture(t: TestContext, entry = ENTRY, run = true, worldSource = WORLD_SOURCE, extraModules: readonly { path: string; source: string }[] = []) {
-		const modules = [{ path: 'cartlib/world/world', source: worldSource }, { path: 'cartlib/fsm/fsm_component', source: 'return {}' },
+		const modules = [{ path: 'cartlib/world/world', source: worldSource }, FAKE_SPATIAL_HIERARCHY_MODULE, { path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 			{ path: 'cartlib/timeline/timeline_component', source: 'return {}' }, { path: 'cartlib/actioneffects/actioneffect_component', source: 'return {}' }, ...extraModules]
 			.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 		const chunk = parseLuaChunk(entry, 'entry.lua');
@@ -373,8 +374,8 @@ test.describe('Actor runtime tools', () => {
 		const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 		const contextMenu = new ContextMenuController(inputFocus, pointerCapture, menuArea), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
 		resources.add({ dispose: () => { quickInput.dispose(); contextMenu.hide(); } });
-		const f = fixture(t, ENTRY.replace('return world', `function remove_subject() world._objects = { world._objects[2] }; world._objects_revision = world._objects_revision + 1 end
-function replace_subject() world._objects[2] = { id = 1, definition_id = 'same', active = false, _components = {}, _components_by_class = {} }; world._objects_revision = world._objects_revision + 1 end
+		const f = fixture(t, ENTRY.replace('return world', `function remove_subject() objects[1] = objects[2]; objects[2] = nil; world.objects_changed() end
+function replace_subject() objects[2] = { id = 1, definition_id = 'same', active = false, _components = {}, _components_by_class = {} }; world.objects_changed() end
 return world`), true, WORLD_SOURCE, []);
 		resources.add(f.stop);
 		const controller = f.controller, input = controller.resolveInput();
@@ -591,7 +592,7 @@ return world`), true, WORLD_SOURCE, []);
 		assert.equal(pane.inspector.visible, false); assert.ok(details.subject === subject); assert.equal(details.available, false);
 		assert.match(details.title, /UNAVAILABLE$/);
 		f.guest.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('replace_subject')), []); pane.update();
-		const world = runtimeWorld(f.sources, f.guest, -1)!, replacement = f.guest.cpu.gc.tables.getInteger(valuePayload(f.guest.readStringMember(world, '_objects')), 2);
+		const world = runtimeWorld(f.sources, f.guest, -1)!, replacement = f.guest.cpu.gc.tables.getInteger(runtimeWorldObjects(f.sources, f.guest, -1, world)!, 2);
 		assert.equal(f.guest.readStringMember(replacement, 'id'), valueInteger(1));
 		assert.notEqual(f.guest.identityScalar(replacement, ValueTag.Table), subject.actorHashId, 'the replacement really is another instance with the original name');
 		pane.focus(); commands.execute('actorLab.details'); pane.update();
@@ -990,7 +991,7 @@ return world`)); resources.add(f.stop);
 
 	test('unloaded, uninitialized and actually empty World are distinct observations', t => {
 		for (const [entry, run, status] of [['return 0', true, 'not_loaded'], [ENTRY, false, 'uninitialized'],
-			[`${ENTRY.replace('return world', 'world._objects = {} return world')}`, true, 'available']] as const) {
+			[`${ENTRY.replace('return world', 'objects[1] = nil; objects[2] = nil return world')}`, true, 'available']] as const) {
 			const f = fixture(t, entry, run), result = f.actors.list(0, 10);
 			assert.equal(result.status, status);
 			if (status === 'available') { assert.equal(result.total, 0); assert.deepEqual(result.actors, []); }
@@ -1013,7 +1014,7 @@ return world`)); resources.add(f.stop);
 	});
 
 	test('Actor Lab separates compact semantic labels from actual component identities and owner-qualified names', t => {
-		const source = `local fsm<const> = require('cartlib/fsm/fsm_component')
+		const source = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
 local left<const> = { localdef_id = 'demo.actor.left.same', states = {}, state_ids = {}, current_id = nil }
 local right<const> = { localdef_id = 'demo.actor.right.same', states = {}, state_ids = {}, current_id = nil }
@@ -1023,11 +1024,11 @@ local first<const> = { id = 2, enabled = true, _owner_component_index = 2, _star
 local second<const> = { id = 3, enabled = true, _owner_component_index = 3, _started = true, _machines = { right } }
 local actor<const> = { id = 'demo.actor', definition_id = 'demo.actor', active = true,
  _components = { timeline, first, second }, _components_by_class = { [fsm] = { first, second }, [timelines] = { timeline } } }
-first.owner = actor; second.owner = actor; timeline.owner = actor
-return { _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 }, _objects = { actor } }`;
+first.owner = actor; second.owner = actor; timeline.owner = actor`, '{ actor }')[0].source;
 		const f = fixture(t, `local world<const> = require('cartlib/world/world')
 local fsm<const> = require('cartlib/fsm/fsm_component')
-function remove_component() world._objects[1]._components[3] = nil; world._objects[1]._components_by_class[fsm][2] = nil end
+local objects<const> = world.visit_admitted_components()
+function remove_component() objects[1]._components[3] = nil; objects[1]._components_by_class[fsm][2] = nil end
 return world`, true, source);
 		const choice = readActorChoices(f.sources, f.guest, -1)[0], input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true);
 		input.domain = -1; input.actorHashId = choice.hashId;
@@ -1488,7 +1489,7 @@ return world`));
 	for (const historical of [true, false]) test(`navigation restores the original compact Details name when actor A is ${historical ? 'historically unavailable' : 'retired'} after inspecting B`, t => {
 		const worldSource = WORLD_SOURCE.replace('id = 1, definition_id', "id = 'actor_a', definition_id")
 			.replace("id = '1', definition_id", "id = 'actor_b', definition_id");
-		const entry = ENTRY.replace('return world', 'function remove_a() world._objects = { world._objects[2] }; world._objects_revision = world._objects_revision + 1 end\nreturn world');
+		const entry = ENTRY.replace('return world', 'function remove_a() objects[1] = objects[2]; objects[2] = nil; world.objects_changed() end\nreturn world');
 		const f = fixture(t, entry, true, worldSource); resources.add(f.stop);
 		const controller = f.controller, input = controller.resolveInput(); resources.add(input);
 		const choices = readActorChoices(f.sources, f.guest, -1), font = new Font({ variant: 'tiny' });
@@ -1511,7 +1512,7 @@ return world`));
 
 	test('selecting an actor from an older displayed frame does not invent a live root after disposal', t => {
 		configureFontVariant('tiny');
-		const f = fixture(t, ENTRY.replace('return world', 'function retire() world._objects[1] = world._objects[2]; world._objects[2] = nil end\nreturn world'));
+		const f = fixture(t, ENTRY.replace('return world', 'function retire() objects[1] = objects[2]; objects[2] = nil end\nreturn world'));
 		resources.add(f.stop);
 		const actor = readActorChoices(f.sources, f.guest, -1)[0], input = f.controller.resolveInput();
 		f.guest.invalidate(); runCompletionClosure(f.runtime.machine.cpu, asClosure(f.guest.global('retire')), []);

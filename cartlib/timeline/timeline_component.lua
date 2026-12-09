@@ -9,6 +9,7 @@ local timeline_sequence_evaluator<const> = require('cartlib/timeline/sequence_ev
 local timeline_track_evaluator<const> = require('cartlib/timeline/track_evaluator')
 local timeline<const> = timeline_module.timeline
 local tick_group<const> = require('cartlib/world/tick_group')
+local world<const> = require('cartlib/world/world')
 
 local timeline_component<const> = {}
 timeline_component.__index = timeline_component
@@ -93,9 +94,8 @@ local reconcile_timeline_schedule<const> = function(self, entry, admit)
 		if self._clock_mode == 'manual' then
 			entry.eligible_revision = 0
 		else
-			local world<const> = self._world
-			local group<const> = world._executing_tick_group
-			entry.eligible_revision = world._update_revision + ((group == nil or group >= tick_group.prephysics) and 1 or 0)
+			local group<const> = world.executing_tick_group()
+			entry.eligible_revision = world.update_revision() + ((group == nil or group >= tick_group.prephysics) and 1 or 0)
 		end
 	end
 	local clock_source<const> = entry.program.clock_source
@@ -179,7 +179,6 @@ function timeline_component.new(owner, configuration)
 	setmetatable(self, timeline_component)
 	self._entries_by_id = {}
 	self._clock_mode = input.clock_mode or 'world'
-	if self._clock_mode == 'world' then self._world = owner.world end
 	return self
 end
 

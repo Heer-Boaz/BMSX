@@ -44,7 +44,7 @@ input.push_context(2, 'nemesis_s', {
 local world<const> = require('cartlib/world/world')
 local scene_library<const> = require('cartlib/world/scene_library')
 local world_module<const> = require('world_module')
-world:configure(world_module)
+world.configure(world_module)
 require('constants')
 local director_module<const> = require('director')
 local end_demo_module<const> = require('end_demo')
@@ -156,17 +156,17 @@ local function init<init>()
 end
 
 function new_game()
-	world:clear()
+	world.clear()
 	scene_library.instantiate(root_scene.id)
 end
 
 init()
 new_game()
-world:start()
+world.start()
 vblank.wait()
 
 while true do
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 end

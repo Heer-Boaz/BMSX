@@ -16,7 +16,7 @@ return {
 				id = 'probe.seal.second', space_id = 'main', visible = false,
 				player_index = player.player_index, command = 'b2',
 			})
-			t:at_boundary(world:request_mutation_boundary(), 120)
+			t:at_boundary(world.request_mutation_boundary(), 120)
 			local first_input<const> = first:get_component(input_component)
 			local second_input<const> = second:get_component(input_component)
 			assert(first.command == 'a1' and second.command == 'b2',
@@ -32,7 +32,7 @@ return {
 				'real seals shared mutable keyboard progress')
 			first:mark_for_disposal()
 			second:mark_for_disposal()
-			t:at_boundary(world:request_mutation_boundary(), 120)
+			t:at_boundary(world.request_mutation_boundary(), 120)
 
 			local hud<const> = registry:get('ui')
 			assert(hud.player == player, 'the real HUD did not bind the final player')

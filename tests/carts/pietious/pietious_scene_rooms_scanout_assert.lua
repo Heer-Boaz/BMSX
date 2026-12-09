@@ -13,7 +13,7 @@ return {
 				local room = registry:get('c').room
 				local from<const> = castle.current_room_number
 				local target<const> = rooms[index]
-				world:set_gameplay_clock_running(false)
+				world.set_gameplay_clock_running(false)
 				room = castle:load_room(target)
 				castle:commit_room_switch({ from_room_number = from, to_room_number = target, direction = 'right' }, room.world_number, 5, 12)
 				room.player:set_global_position(16, 96)
@@ -27,7 +27,7 @@ return {
 			castle:commit_room_switch({ from_room_number = from, to_room_number = 8, direction = 'right' }, wet.world_number, 5, 12)
 			wet.player:set_global_position(16, 96)
 			local surface<const> = wet.last_water_surface_frame
-			world:set_gameplay_clock_running(true)
+			world.set_gameplay_clock_running(true)
 			t:wait_until('wet room animation after resuming gameplay', function()
 				return wet.last_water_surface_frame ~= surface
 			end, 12)

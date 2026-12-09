@@ -9,13 +9,14 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
-import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { ActorRuntimeTree, findRuntimeActor, runtimeWorld, runtimeWorldObjects } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { FAKE_SPATIAL_HIERARCHY_MODULE, fakeWorldModules } from '../helpers/fake_world';
 import { ActorStateGraph } from '../../ide/workbench/contrib/actor_lab/state_graph';
 import { actorTargetsEqual, captureActorTarget } from '../../ide/workbench/contrib/actor_lab/target';
 import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
 import { linkTestSystemBlua32 } from '../helpers/blua32';
 
-const WORLD = `local fsm<const> = require('cartlib/fsm/fsm_component')
+const WORLD = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
 local leaf<const> = { definition = {}, states = {}, state_ids = {} }
 local idle<const> = { definition = {}, states = { leaf = leaf }, state_ids = { 'leaf' }, current_id = 'leaf' }
 local parallel<const> = { definition = { is_concurrent = true }, states = {}, state_ids = {} }
@@ -25,12 +26,11 @@ local actor<const> = { id = 1, active = true, _components = { component }, _comp
 component.owner = actor
 function remove_machine() component._machines = {} component._machines_by_id.main = nil end
 function remove_state() machine.state_ids = { 'parallel', 'alias' } end
-function change_activity() machine.current_id = 'alias' end
-return { _objects_revision = 0, _spatial_hierarchy = { _topology_revision = 0 }, _objects = { actor } }`;
+function change_activity() machine.current_id = 'alias' end`, '{ actor }')[0].source;
 
 function fixture(worldSource = WORLD) {
 	const entry = "return require('cartlib/world/world')";
-	const modules = [{ path: 'cartlib/world/world', source: worldSource }, { path: 'cartlib/fsm/fsm_component', source: 'return {}' }]
+	const modules = [{ path: 'cartlib/world/world', source: worldSource }, FAKE_SPATIAL_HIERARCHY_MODULE, { path: 'cartlib/fsm/fsm_component', source: 'return {}' }]
 		.map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 	const chunk = parseLuaChunk(entry, 'entry.lua');
 	const compiled = compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: entry, programDomain: 'system', optLevel: 0 });
@@ -41,7 +41,7 @@ function fixture(worldSource = WORLD) {
 	cpu.reset(); cpu.run(100_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), font = new Font({ variant: 'tiny' });
 	const world = runtimeWorld(sources, guest, -1)!;
-	const actors = valuePayload(guest.readStringMember(world, '_objects'));
+	const actors = runtimeWorldObjects(sources, guest, -1, world)!;
 	const actorHashId = valuePayload(guest.cpu.gc.tables.getInteger(actors, 1));
 	tree.update(sources, guest, -1, findRuntimeActor(sources, guest, -1, actorHashId));
 	const machine = tree.roots[0].children[0].children[0];

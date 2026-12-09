@@ -32,13 +32,13 @@ function presentation.install()
 end
 
 function presentation.reset()
-	world:spawn('bench.visual')
-	local label<const> = world:spawn('bench.caption', { position = { x = 8, y = 8 } })
+	world.spawn('bench.visual')
+	local label<const> = world.spawn('bench.caption', { position = { x = 8, y = 8 } })
 	caption = label:get_component(text_component)
 	presentation.refresh()
 	-- One selection card is intentionally presented in every mode. The no-draw
 	-- phases issue no further rendering until another selection or restart.
-	world:render()
+	world.render()
 end
 
 function presentation.refresh()

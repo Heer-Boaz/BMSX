@@ -19,7 +19,7 @@ function fixture.start_game(t, player_count)
 	t:wait_until('game-start composition', function() return game_start end, 120)
 	director.state_machines:transition_to('/gameplay')
 	t:wait_until('gameplay composition', function()
-		return world.active_space_id == 'main' and director.stage ~= nil and director.players[1] ~= nil
+		return world.active_space_id() == 'main' and director.stage ~= nil and director.players[1] ~= nil
 	end, 120)
 	local stage<const> = director.stage
 	local running<const> = stage.state_machines:bind_state_path('/running')

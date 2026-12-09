@@ -65,7 +65,7 @@ export class ActorRuntimeInspection {
 		if (row === undefined) throw new Error('Actor node reference does not belong to this inspection. Read the actor tree first.');
 		const { node } = row;
 		if (row.properties === undefined) {
-			row.properties = inspectActorNode(inspection.sources, inspection.guest, node).map(property => ({
+			row.properties = inspectActorNode(inspection.sources, inspection.guest, this.roots!.domain, node).map(property => ({
 				label: property.label, value: property.value, description: property.description, warning: property.warning,
 				source: property.source === undefined ? undefined : { resource: property.source.resource, range: property.source.range, origin: 'installed' as const },
 			}));

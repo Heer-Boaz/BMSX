@@ -21,7 +21,7 @@ local move_to_right_edge<const> = function(t, castle, player)
 	player:set_global_position(room.world_width - player.width - 2, floor_y - player.height)
 	t:down('ArrowRight')
 	t:wait_until('actual right edge enters room 2', function()
-		return castle.current_room_number == 2 and world.active_space_id == 'transition'
+		return castle.current_room_number == 2 and world.active_space_id() == 'transition'
 	end, 30)
 	t:up('ArrowRight')
 end
@@ -49,7 +49,7 @@ return {
 					assert(foe_count(castle.room) == 0, 'independent actors must not be constructed at the edge')
 					assert(castle.room.scene.members.rock_002_01 ~= nil and castle.room.scene.members.rock_002_02 ~= nil,
 						'rocks must retain their ordinary construction')
-					self.switch_revision = world._update_revision
+					self.switch_revision = world.update_revision()
 					self.switched = self.switched + 1
 				end,
 			})
@@ -57,7 +57,7 @@ return {
 				event = 'room', subscriber = trace,
 				handler = function(self)
 					assert(foe_count(castle.room) == 3, 'revealing a partially prepared room')
-					self.reveal_revision = world._update_revision
+					self.reveal_revision = world.update_revision()
 					self.revealed = self.revealed + 1
 				end,
 			})
@@ -68,7 +68,7 @@ return {
 			-- construction wave across the following black display frames.
 			local previous = 0
 			for _ = 1, 2 * flow_room_switch_wait_frames do
-				if world.active_space_id ~= 'transition' then break end
+				if world.active_space_id() ~= 'transition' then break end
 				local count<const> = foe_count(room)
 				if count ~= previous then
 					counts[#counts + 1] = count
@@ -87,7 +87,7 @@ return {
 				'a staged switch repeated or lost a room event')
 			assert(trace.reveal_revision - trace.switch_revision == flow_room_switch_wait_frames - 1,
 				'room readiness lengthened the existing black wait')
-			assert(outgoing.scene.closed and outgoing.world == nil, 'old room retained behind the transition')
+			assert(outgoing.scene.closed and outgoing._world_object_index == nil, 'old room retained behind the transition')
 			event_emitter:remove_subscriber(trace)
 
 			player.state_machines:transition_to('/quiet')
@@ -95,11 +95,11 @@ return {
 			player:set_global_position(room.tile_size + 2, floor_y - player.height)
 			t:down('ArrowLeft')
 			t:wait_until('left edge returns to empty room 1', function()
-				return castle.current_room_number == 1 and world.active_space_id == 'transition'
+				return castle.current_room_number == 1 and world.active_space_id() == 'transition'
 			end, 30)
 			t:up('ArrowLeft')
-			t:wait_until('room 1 revealed', function() return world.active_space_id == 'main' end, 16)
-			assert(room.world == nil and #room.scene.objects.items == 0 and castle.room.player == player,
+			t:wait_until('room 1 revealed', function() return world.active_space_id() == 'main' end, 16)
+			assert(room._world_object_index == nil and #room.scene.objects.items == 0 and castle.room.player == player,
 				'left return retained staged actors or replaced the traveller')
 		end,
 		new_game_retires_incomplete_room = function(t)
@@ -108,13 +108,13 @@ return {
 			local room<const> = castle.room
 			t:wait_until('first batch is admitted', function() return foe_count(room) == 1 end, 8)
 			local foe<const> = room.scene.members[room.enemies[1].member_id]
-			assert(world.active_space_id == 'transition')
+			assert(world.active_space_id() == 'transition')
 			director.request_new_game()
 			t:wait_until('fresh game revealed', function()
-				return registry:get('d') ~= director and registry:get('d') ~= nil and world.active_space_id == 'main'
+				return registry:get('d') ~= director and registry:get('d') ~= nil and world.active_space_id() == 'main'
 			end, 24)
 			t:wait_ticks(12)
-			assert(room.scene.closed and room.world == nil and #room.scene.objects.items == 0)
+			assert(room.scene.closed and room._world_object_index == nil and #room.scene.objects.items == 0)
 			assert(registry:get(foe.id) == nil and registry:get('c').current_room_number == 1,
 				'abandoned room batches escaped into the fresh world')
 		end,

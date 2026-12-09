@@ -29,7 +29,7 @@ return {
 			director.state_machines:transition_to('/boot')
 			assert(director.session == session and session.stats.planning == 7
 				and session.node_id == 'combat_wekker', 'controller reentry reset story progress')
-			world:clear()
+			world.clear()
 			assert(registry:get('p3.combat.monster') == nil, 'clear retains old scene members')
 
 			-- Authored placement belongs to spatial and explicit primary visual options.

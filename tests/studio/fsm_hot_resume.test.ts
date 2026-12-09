@@ -89,7 +89,7 @@ local target<const> = fixture_spawn('hot.actor', { id = 'hot_target', value = 0 
 })
 local timelines<const> = target.timelines
 local state_machines<const> = target.state_machines
-fixture_world:start()
+fixture_world.start()
 
 local machine<const> = state_machines:get_machine('hot_machine')
 local idle<const> = machine.states.idle
@@ -601,7 +601,7 @@ local component<const> = require('cartlib/fsm/fsm_component')
 do ${FSM_INITIAL_SOURCE} end
 local target<const> = fixture_spawn('initial-test', { id = 'initial-test' }, { component.factory({'fixture.initial'}) })
 local machines<const> = target.state_machines
-fixture_world:start()
+fixture_world.start()
 local machine<const> = machines:get_machine('fixture.initial')
 local left<const> = machine.states.left
 local idle<const> = left.current_state
@@ -719,7 +719,7 @@ local fsm<const> = require('cartlib/fsm/fsm')
 do ${FSM_RETARGET_EXECUTION_SOURCE} end
 local target<const> = fixture_spawn('retarget-test', { id = 'retarget-test', allowed = false, calls = 0, guards = 0, exits = 0, entries = 0 }, { component.factory({'fixture.execution'}) })
 local machines<const> = target.state_machines
-fixture_world:start()
+fixture_world.start()
 local machine<const> = machines:get_machine('fixture.execution')
 local idle<const> = machine.current_state
 local data<const> = machine.data

@@ -14,13 +14,23 @@ const source = readFileSync('tests/fixtures/compiler32/fixed-motion.lua', 'utf8'
 const modules = [
 	...['base', 'number/parse'].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') })),
 	...['clock', 'event_emitter', 'registry', 'util/dense_set', 'velocity', 'util/div_toward_zero', 'component/base_component',
-		'math/affine2', 'math/affine3', 'world/spatial_hierarchy', 'world/base_system', 'world/tick_group',
+		'math/affine2', 'math/affine3', 'world/spatial_hierarchy', 'world/tick_group',
 		'physics/ballistic_movement_component', 'physics/bouncing_movement_component',
 		'physics/fixed_point_velocity_component', 'physics/kinematic_movement_component',
 		'physics/velocity_component', 'physics/velocity_system'].map(path => ({
 		path: `cartlib/${path}`, source: readFileSync(`cartlib/${path}.lua`, 'utf8'),
 	})),
 	{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+	// Membership belongs to World; this kernel case places its members in the
+	// system's retained views directly.
+	{ path: 'cartlib/world/world', source: 'return {}' },
+	{ path: 'cartlib/world/component_work', source: `
+local views<const> = {}
+return { active_view = function(component_class)
+ local view = views[component_class]
+ if view == nil then view = { components = {} }; views[component_class] = view end
+ return view
+end }` },
 ].map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`).chunk }));
 
 for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) {

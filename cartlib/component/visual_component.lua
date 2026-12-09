@@ -1,4 +1,5 @@
 local base_component<const> = require('cartlib/component/base_component')
+local world<const> = require('cartlib/world/world')
 
 local visual_component<const> = {}
 visual_component.__index = visual_component
@@ -39,7 +40,7 @@ function visual_component:set_draw_function(draw_function)
 	end
 	self.draw = draw_function
 	if self._active_space ~= nil then
-		self.owner.world:reconcile_component(self)
+		world.reconcile_component(self)
 	end
 	return self
 end
@@ -48,8 +49,8 @@ function visual_component:set_order(order)
 	if self.order == order then return self end
 	self.order = order
 	if self._active_visual_index ~= nil
-	and self._active_space == self.owner.world._active_space then
-		self.owner.world:visual_order_changed()
+	and self._active_space == world.active_space() then
+		world.visual_order_changed()
 	end
 	return self
 end
@@ -58,8 +59,8 @@ function visual_component:set_presentation_order(order)
 	if self.presentation_order == order then return self end
 	self.presentation_order = order
 	if self._active_visual_index ~= nil
-	and self._active_space == self.owner.world._active_space then
-		self.owner.world:visual_order_changed()
+	and self._active_space == world.active_space() then
+		world.visual_order_changed()
 	end
 	return self
 end

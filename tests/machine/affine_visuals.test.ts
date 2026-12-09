@@ -44,7 +44,7 @@ const optLevel = 3;
 const rom = createCartlibCaseRom('', { optLevel, modules });
 
 const spriteDefaults = rom.add(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local sprite<const> = require('cartlib/component/sprite_component')
 local animation<const> = require('cartlib/component/sprite_animation_component')
@@ -55,8 +55,8 @@ profile.imgid='other'
 local static_class<const> = {primary_sprite_factory=factory}
 prefab.define({def_id='primary.static',
  class=setmetatable(static_class, {__index=sprite_object})})
-local first<const> = world:spawn('primary.static',{})
-local second<const> = world:spawn('primary.static',{})
+local first<const> = world.spawn('primary.static',{})
+local second<const> = world.spawn('primary.static',{})
 assert(first.sprite_component.owner==first and second.sprite_component.owner==second
  and first.sprite_component~=second.sprite_component and first.sprite_component.imgid=='tile'
  and first.sprite_component.order==0 and first.sprite_component.flip_h==false
@@ -66,7 +66,7 @@ prefab.define({def_id='primary.plain',
  class=sprite_object,
  defaults={imgid='tile',order=7,color=0xff123456,region={x=0,y=0,width=1,height=1},attachment_affine={1,0,0,1,9,12}},
  position={x=30,y=40}})
-local plain<const> = world:spawn('primary.plain',{visible=false,enabled=false,imgid='other',
+local plain<const> = world.spawn('primary.plain',{visible=false,enabled=false,imgid='other',
  order=false,color=false,presentation_order=4,region=false,attachment_affine=false})
 local visual<const> = plain.sprite_component
 visual:resolve_pose()
@@ -79,13 +79,13 @@ assert(visual.visible and visual.enabled,'showing an owner could not reveal its 
 local frames<const> = {'tile','other'}
 prefab.define({def_id='primary.sequence',
  class=setmetatable({primary_sprite_factory=animation.factory({frames=frames,frame_duration_ms=20})}, {__index=sprite_object})})
-local sequence<const> = world:spawn('primary.sequence',{imgid='other'}).sprite_component
+local sequence<const> = world.spawn('primary.sequence',{imgid='other'}).sprite_component
 assert(sequence.imgid=='tile' and sequence.frames==frames,
  'ordinary owner imgid replaced the admitted animation first frame or copied its shared frame source')
 prefab.define({def_id='primary.named',
  class=setmetatable({primary_sprite_factory=animation.factory({animation='idle',animations={
  idle={frames={'tile'},frame_duration_ms=20},active={frames={'other'},frame_duration_ms=20}}})}, {__index=sprite_object})})
-local named<const> = world:spawn('primary.named',{animation='active',imgid='tile'}).sprite_component
+local named<const> = world.spawn('primary.named',{animation='active',imgid='tile'}).sprite_component
 assert(named.animation=='active' and named.imgid=='other',
  'ordinary named-animation selection did not use the admitted animation owner')
 return true
@@ -96,7 +96,7 @@ test(`Primary Sprite keeps owner visibility, static profiles and animation selec
 });
 
 const sceneVisualDefaults = rom.add(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local sprite<const> = require('cartlib/component/sprite_component')
 local sprite_object<const> = require('cartlib/sprite')
@@ -137,7 +137,7 @@ test(`Scene members inherit prefab placement and visual defaults unless explicit
 });
 
 const compositeDraw = rom.add(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local sprite<const> = require('cartlib/component/sprite_component')
 local commands<const> = require('cartlib/gx/command_list')
@@ -157,7 +157,7 @@ prefab.define({def_id='visual.layered',
   return part
  end},
  position={x=10,y=20}})
-local actor<const> = world:spawn('visual.layered',{})
+local actor<const> = world.spawn('visual.layered',{})
 local part<const> = actor:get_component(sprite)
 part:set_imgid('other')
 assert(part.draw==layered.draw_visual and part.source_width==3 and part.source_height==2,
@@ -181,7 +181,7 @@ test(`Sprite source changes preserve the concrete composite draw producer (O${op
 });
 
 const rectangleAffine = rom.add(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local rectangle<const> = require('cartlib/component/rectangle_component')
 local commands<const> = require('cartlib/gx/command_list')
@@ -192,7 +192,7 @@ prefab.define({def_id='rectangle.actor',
  width=2,height=3,color=0xff204080,attachment_affine={2,0,0,1,1,2},
  presentation_affine={1,0,0,1,3,4}}) end},
  transform={xx=0,xy=2,yx=-3,yy=0,ox=10,oy=20}})
-local actor<const> = world:spawn('rectangle.actor',{})
+local actor<const> = world.spawn('rectangle.actor',{})
 local part<const> = actor:get_component(rectangle)
 bss words: word[32]
 local draw<const> = commands.new(words,32)
@@ -233,7 +233,7 @@ test(`Rectangle geometry owns its dimensions and composes the retained visual af
 });
 
 const visualPlacement = rom.add(checks + WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local sprite<const> = require('cartlib/component/sprite_component')
 local visual<const> = require('cartlib/component/visual_component')
@@ -246,8 +246,8 @@ prefab.define({def_id='visual.child',
  components={sprite.factory({imgid='tile',
  attachment_affine={2,0,0,1,1,2},presentation_affine={1,0,0,1,3,4}})},
  transform={xx=1,xy=0,yx=1,yy=1,ox=4,oy=5}})
-local parent<const> = world:spawn('visual.parent', {})
-local child<const> = world:spawn('visual.child',{parent=parent})
+local parent<const> = world.spawn('visual.parent', {})
+local child<const> = world.spawn('visual.child',{parent=parent})
 local part<const> = child:get_component(sprite)
 part:resolve_pose()
 assert(part.wxx==0 and part.wxy==4 and part.wyx==-3 and part.wyy==2
@@ -271,8 +271,8 @@ assert(part.order==9 and part.presentation_order==-2 and child._origin_revision=
 prefab.define({def_id='visual.nonspatial',
  class=world_object,
  components={custom.factory({draw=function() end})}})
-local nonspatial<const> = world:spawn('visual.nonspatial', {})
-assert(nonspatial._hierarchy==nil and nonspatial:get_component(visual)~=nil,
+local nonspatial<const> = world.spawn('visual.nonspatial', {})
+assert(nonspatial._in_hierarchy==nil and nonspatial:get_component(visual)~=nil,
  'generic custom geometry fabricated a spatial capability')
 return assertion_failed
 `);
@@ -372,9 +372,9 @@ for ordinal=1,#art do
  uvs[ordinal] = source._blit_uv_word
  modes[ordinal] = source._blit_draw_mode
 end
-world:start()
+world.start()
 prefab.define({def_id='terrain',class=object_2d})
-local owner<const> = world:spawn('terrain',{})
+local owner<const> = world.spawn('terrain',{})
 local layer<const> = layers.new(owner,{tile_size=8, attachment_affine={1,0,0,1,9,12}})
 layer:resize(12,4)
 layer:set_tile(1,'tile_a')

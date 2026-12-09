@@ -69,8 +69,8 @@ function turret:track()
     local mx<const> = x+muzzle_x[self.aim]
     local my<const> = y+(self.hanging and 15-muzzle_y[self.aim] or muzzle_y[self.aim])
     local vx<const>,vy<const> = enemy_bullet.aim_velocity(tx-mx,ty-my)
-    if not vx or self.stage.last_turret_shot==world.gameplay_time_ms then return end
-    self.stage.last_turret_shot=world.gameplay_time_ms
+    if not vx or self.stage.last_turret_shot==world.gameplay_time_ms() then return end
+    self.stage.last_turret_shot=world.gameplay_time_ms()
     self.scene:spawn(ids_enemy_bullet_def,{
         position={x=mx-2,y=my-2},stage=self.stage,
         velocity_x=vx,velocity_y=vy,
@@ -80,7 +80,7 @@ function turret:track()
 end
 
 function turret.register()
-    players=world:active_definition_view(ids_player_def)
+    players=world.active_definition_view(ids_player_def)
     fsm_library.register(turret_fsm_id,{initial='mounted',states={mounted={update=turret.track}}})
     prefab.define({def_id=ids_havengeschut_def,class=turret,components={
             function(owner) return tile_layer.new(owner,owner) end,

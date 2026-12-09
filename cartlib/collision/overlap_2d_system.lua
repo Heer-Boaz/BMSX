@@ -55,31 +55,41 @@
 --    Carts program these raw bitmasks when constructing each collider.
 
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-
-
+local world<const> = require('cartlib/world/world')
 local clear_map<const> = require('cartlib/util/clear_map')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
 local scratch_record_batch<const> = require('cartlib/util/scratch_record_batch')
 
 local overlap_2d_system<const> = {}
-overlap_2d_system.__index = overlap_2d_system
-setmetatable(overlap_2d_system, { __index = base_system })
-overlap_2d_system.tick = {
-	group = tick_group.physics,
-	priority = 42,
-	clock_source = clock.gameplay,
-	method = 'update',
+local component_view<const> = world.active_component_view(collider_2d_component)
+-- The previous and next pair histories swap roles after every update.
+local prev_pairs = {}
+local next_pairs = {}
+local prev_pair_colliders = {}
+local next_pair_colliders = {}
+local row_pool<const> = {}
+local row_pool_count = 0
+local overlap_payload<const> = {
+	other_id = false,
+	other_collider_id = false,
+	other_collider_local_id = false,
+	other_layer = 0,
+	other_mask = 0,
+	collider_id = false,
+	collider_local_id = false,
+	collider_layer = 0,
+	collider_mask = 0,
+	contact = false,
+	phase = false,
 }
+local overlap_pairs<const> = scratch_record_batch.new(64)
 
 -- Dense collider lists own history traversal; the maps only provide lookup.
 -- Retiring a row can therefore remove its hash entry without invalidating a
 -- hash iterator. Both histories and the row pool retain their high-water storage.
-local release_pair_rows<const> = function(overlap, set, colliders)
-	local row_pool<const> = overlap.pair_row_pool
-	local row_pool_count = overlap.pair_row_pool_count
+local release_pair_rows<const> = function(set, colliders)
 	for index = 1, #colliders do
 		local key<const> = colliders[index]
 		local row<const> = set[key]
@@ -89,18 +99,15 @@ local release_pair_rows<const> = function(overlap, set, colliders)
 		set[key] = nil
 		colliders[index] = nil
 	end
-	overlap.pair_row_pool_count = row_pool_count
 end
 
-local acquire_pair_row<const> = function(overlap)
-	local row_pool_count<const> = overlap.pair_row_pool_count
+local acquire_pair_row<const> = function()
 	if row_pool_count == 0 then
 		return {}
 	end
-	local row_pool<const> = overlap.pair_row_pool
 	local row<const> = row_pool[row_pool_count]
 	row_pool[row_pool_count] = nil
-	overlap.pair_row_pool_count = row_pool_count - 1
+	row_pool_count = row_pool_count - 1
 	return row
 end
 
@@ -119,13 +126,11 @@ local emit_overlap_event<const> = function(payload, event_type, phase, owner, se
 	owner.events:emit(event_type, payload)
 end
 
-local retire_previous_pairs<const> = function(overlap, payload, prev_pairs, new_pairs)
-	local row_pool<const> = overlap.pair_row_pool
-	local row_pool_count = overlap.pair_row_pool_count
-	local colliders<const> = overlap.prev_pair_colliders
+local retire_previous_pairs<const> = function(payload, retired_pairs, new_pairs)
+	local colliders<const> = prev_pair_colliders
 	for index = 1, #colliders do
 		local a<const> = colliders[index]
-		local row<const> = prev_pairs[a]
+		local row<const> = retired_pairs[a]
 		local new_row<const> = new_pairs[a]
 		for b in pairs(row) do
 			if not (new_row ~= nil and new_row[b]) then
@@ -140,51 +145,22 @@ local retire_previous_pairs<const> = function(overlap, payload, prev_pairs, new_
 		clear_map(row)
 		row_pool_count = row_pool_count + 1
 		row_pool[row_pool_count] = row
-		prev_pairs[a] = nil
+		retired_pairs[a] = nil
 		colliders[index] = nil
 	end
-	overlap.pair_row_pool_count = row_pool_count
 end
 
-function overlap_2d_system.new(world)
-	local self<const> = setmetatable(base_system.new(overlap_2d_system.tick), overlap_2d_system)
-	self._component_view = world:active_component_view(collider_2d_component)
-	self.prev_pairs = {}
-	self.next_pairs = {}
-	self.prev_pair_colliders = {}
-	self.next_pair_colliders = {}
-	self.pair_row_pool = {}
-	self.pair_row_pool_count = 0
-	self.overlap_payload = {
-		other_id = false,
-		other_collider_id = false,
-		other_collider_local_id = false,
-		other_layer = 0,
-		other_mask = 0,
-		collider_id = false,
-		collider_local_id = false,
-		collider_layer = 0,
-		collider_mask = 0,
-		contact = false,
-		phase = false,
-	}
-	self.overlap_pairs = scratch_record_batch.new(64)
-	return self
-end
+function overlap_2d_system.update()
+	local old_pairs<const> = prev_pairs
+	local new_pairs<const> = next_pairs
+	local old_pair_colliders<const> = prev_pair_colliders
+	local new_pair_colliders<const> = next_pair_colliders
 
-function overlap_2d_system:update()
-	local prev_pairs<const> = self.prev_pairs
-	local new_pairs<const> = self.next_pairs
-	local prev_pair_colliders<const> = self.prev_pair_colliders
-	local new_pair_colliders<const> = self.next_pair_colliders
-	local overlap_pairs<const> = self.overlap_pairs
-	local overlap_payload<const> = self.overlap_payload
-
-	local colliders<const> = self._component_view.components
+	local colliders<const> = component_view.components
 	local collider_count<const> = #colliders
 	if collider_count <= 1 then
-		if #prev_pair_colliders > 0 then
-			retire_previous_pairs(self, overlap_payload, prev_pairs, new_pairs)
+		if #old_pair_colliders > 0 then
+			retire_previous_pairs(overlap_payload, old_pairs, new_pairs)
 		end
 		return
 	end
@@ -208,14 +184,14 @@ function overlap_2d_system:update()
 		end
 		local row = new_pairs[key_a]
 		if row == nil then
-			row = acquire_pair_row(self)
+			row = acquire_pair_row()
 			new_pairs[key_a] = row
 			new_pair_colliders[#new_pair_colliders + 1] = key_a
 		end
 		local activation_revision<const> =
 			key_a._activation_revision + key_b._activation_revision
 		row[key_b] = activation_revision
-		local prev_row<const> = prev_pairs[key_a]
+		local prev_row<const> = old_pairs[key_a]
 		local previous_activation_revision
 		if prev_row ~= nil then
 			previous_activation_revision = prev_row[key_b]
@@ -242,25 +218,32 @@ function overlap_2d_system:update()
 		pair.b = nil
 	end
 
-	if #prev_pair_colliders > 0 then
-		retire_previous_pairs(self, overlap_payload, prev_pairs, new_pairs)
+	if #old_pair_colliders > 0 then
+		retire_previous_pairs(overlap_payload, old_pairs, new_pairs)
 	end
 
-	self.prev_pairs = new_pairs
-	self.next_pairs = prev_pairs
-	self.prev_pair_colliders = new_pair_colliders
-	self.next_pair_colliders = prev_pair_colliders
+	prev_pairs = new_pairs
+	next_pairs = old_pairs
+	prev_pair_colliders = new_pair_colliders
+	next_pair_colliders = old_pair_colliders
 end
 
-function overlap_2d_system:clear()
-	release_pair_rows(self, self.prev_pairs, self.prev_pair_colliders)
-	release_pair_rows(self, self.next_pairs, self.next_pair_colliders)
-	local overlap_items<const> = self.overlap_pairs.items
+function overlap_2d_system.clear()
+	release_pair_rows(prev_pairs, prev_pair_colliders)
+	release_pair_rows(next_pairs, next_pair_colliders)
+	local overlap_items<const> = overlap_pairs.items
 	for index = 1, #overlap_items do
 		local pair<const> = overlap_items[index]
 		pair.a = nil
 		pair.b = nil
 	end
 end
+
+overlap_2d_system.tick = {
+	group = tick_group.physics,
+	clock_source = clock.gameplay,
+	update = overlap_2d_system.update,
+	clear = overlap_2d_system.clear,
+}
 
 return overlap_2d_system

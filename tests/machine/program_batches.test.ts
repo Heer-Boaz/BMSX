@@ -11,8 +11,7 @@ import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 const modules = [
 	...['cartlib/input/actioneffect/actioneffect_component', 'cartlib/input/actioneffect/compiler',
 		'cartlib/input/actioneffect/evaluation_program', 'cartlib/input/actioneffect/evaluation_program_syntax',
-		'cartlib/input/actioneffect/system', 'cartlib/actioneffects/actioneffect_component',
-		'cartlib/world/base_system'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
+		'cartlib/input/actioneffect/system', 'cartlib/actioneffects/actioneffect_component'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
 	// Only the physical input source is controlled here. Binding, generated
 	// firmware code, component lifecycle, execution lanes and effect delivery are real.
 	{ path: 'cartlib/input/input', source: `
@@ -102,12 +101,14 @@ end
 
 const prelude = WORLD_CPU_SETUP + `
 local component<const> = require('cartlib/input/actioneffect/actioneffect_component')
-local system<const> = require('cartlib/input/actioneffect/system').new(world,world._system_manager.component_work)
+local system<const> = require('cartlib/input/actioneffect/system')
+-- The class's gameplay lane: the same active members, in admission order.
+local gameplay_lane<const> = require('cartlib/world/component_work').active_view(component, require('cartlib/clock').gameplay)
 local input<const> = require('cartlib/input/input')
 local clock<const> = require('cartlib/clock')
 local output<const> = {}
 local make_owner<const> = function(id,player,source,clock_source)
- local owner<const> = world:spawn('batch.owner',{id=id,player_index=player})
+ local owner<const> = world.spawn('batch.owner',{id=id,player_index=player})
  owner.state_machines={
   dispatch=function(_,command) output[#output+1]=id..':'..command end,
   bind_state_path=function(_,path) return id..':'..path end,
@@ -119,7 +120,7 @@ local make_owner<const> = function(id,player,source,clock_source)
  return owner,attached
 end
 prefab.define({def_id='batch.owner',class=world_object})
-world:start()
+world.start()
 `;
 const inputs = createCartlibCaseRom(prelude, { modules });
 
@@ -136,29 +137,29 @@ input.states[2]={press=false,release=true,custom=false}
 local a<const>, ca<const> = make_owner('a',1,source)
 local b<const>, cb<const> = make_owner('b',2,source)
 assert(ca.program.evaluate==cb.program.evaluate and ca.program.bindings~=cb.program.bindings)
-system:update()
+system.update()
 assert(#output==3 and output[1]=='a:command' and output[2]=='a:press' and output[3]=='a:custom')
 assert(ca.binding_latch[1] and not cb.binding_latch[1])
 input.states[1]={press=false,release=true,custom=false}
 input.states[2]={press=true,release=false,custom=false}
-system:update()
+system.update()
 assert(output[4]=='a:release' and output[5]=='b:command' and output[6]=='b:press')
 assert(not ca.binding_latch[1] and cb.binding_latch[1])
 assert(ca.queued_command_count==0 and cb.queued_event_count==0)
 ca:set_enabled(false)
-system:update()
+system.update()
 ca:set_enabled(true)
 input.states[1]={press=false,release=true,custom=false}
 local before<const> = #output
-system:update()
+system.update()
 assert(#output==before+2 and output[before+1]=='b:command' and output[before+2]=='b:press',
  'reactivation replayed an old release or changed the dense lane order')
 a:remove_component(ca)
 assert(ca.program==nil and ca._tick_clocks==0)
 a:add_component(ca)
 assert(ca.program~=nil and ca.program.evaluate==cb.program.evaluate)
-system:update()
-world:clear()
+system.update()
+world.clear()
 `, 30_000_000);
 
 inputs.test('input batches retain consume order, separate clocks and explicitly replaced definitions', `
@@ -171,9 +172,9 @@ local a<const>, ca<const> = make_owner('a',1,source)
 local b<const>, cb<const> = make_owner('b',1,source)
 local f<const>, cf<const> = make_owner('f',2,source,clock.frame)
 assert(ca.program.evaluate==cb.program.evaluate and ca.program.evaluate==cf.program.evaluate)
-system:update()
+system.update()
 assert(#output==1 and output[1]=='a:first' and input.consumptions[1]==113)
-system:update_frame()
+system.update_frame()
 assert(#output==2 and output[2]=='f:first' and input.consumptions[2]==223)
 local edited<const> = {bindings={{on={hold='hold'},go={hold={['dispatch.command']={event='edited'}}}}}}
 local c<const>, cc<const> = make_owner('c',1,edited)
@@ -185,15 +186,15 @@ a:mark_for_disposal()
 b:mark_for_disposal()
 input.consumed[1]=false
 input.consumed[2]=false
-system:update()
+system.update()
 assert(output[3]=='d:changed-value' and output[4]=='c:edited')
-world:set_space('other')
-system:update()
+world.set_space('other')
+system.update()
 assert(#output==4)
-world:set_space('main')
-system:update()
+world.set_space('main')
+system.update()
 assert(output[5]=='d:changed-value' and output[6]=='c:edited')
-world:clear()
+world.clear()
 `, 30_000_000);
 
 inputs.test('scheduled input batches keep their current group stable and commit membership before the next group', `
@@ -204,7 +205,7 @@ local b<const>, cb<const> = make_owner('b',1,source)
 local c<const>, cc<const> = make_owner('c',1,source)
 local d<const>, cd<const> = make_owner('d',1,source)
 d:set_space('other')
-local view<const> = system._gameplay_tick_view
+local view<const> = gameplay_lane
 local phase=1
 local changed=false
 local receipt
@@ -213,22 +214,15 @@ a.events:on({event='fire',handler=function()
  changed=true
  b:remove_component(cb)
  cc:set_enabled(false)
- world:set_space('other')
+ world.set_space('other')
  assert(#view.components==3 and view.components[1]==ca and view.components[2]==cb
   and view.components[3]==cc and cb.program~=nil and not receipt.reached,
   'an input effect changed the executing batch before the group committed')
 end})
-local witness<const> = {}
-function witness.new(owner,work)
- return setmetatable({tick_functions={
-  {group=10,priority=20,clock_source=clock.gameplay,method='same_group'},
-  {group=20,priority=0,clock_source=clock.gameplay,method='next_group'},
- }},{__index=witness})
-end
-function witness:same_group()
+local same_group<const> = function()
  if phase==1 then
   assert(table.concat(output,',')=='a:tick,b:tick,c:tick'
-   and #view.components==3 and cb.program~=nil and world._active_space.id=='main',
+   and #view.components==3 and cb.program~=nil and world.active_space().id=='main',
    'the current input group skipped a requested removal or switched partitions early')
  elseif phase==2 then
   assert(table.concat(output,',')=='a:tick,b:tick,c:tick,d:tick'
@@ -241,25 +235,26 @@ function witness:same_group()
  end
  assert(not receipt.reached, 'the update published before its remaining groups')
 end
-function witness:next_group()
+local next_group<const> = function()
  assert(cb.program==nil and not cc.enabled and #view.components==1,
   'the structural commit did not withdraw work before later systems')
  assert(view.components[1]==(phase==3 and ca or cd),
   'later systems observed a stale selected partition')
  assert(not receipt.reached, 'the update published inside a later group')
 end
-function witness:clear() end
-local update<const> = world._system_manager:configure({
- require('cartlib/input/actioneffect/system'),witness,
-},20,20)
+configure_world({
+ system.gameplay_tick,system.frame_tick,
+ {group=10,clock_source=clock.gameplay,update=same_group},
+ {group=20,clock_source=clock.gameplay,update=next_group},
+})
 for step=1,3 do
  phase=step
- if step==3 then world:set_space('main') end
- receipt=world:request_mutation_boundary()
- update()
- assert(receipt.reached and not world._mutation_barrier_open and world._executing_tick_group==nil)
+ if step==3 then world.set_space('main') end
+ receipt=world.request_mutation_boundary()
+ world.update()
+ assert(receipt.reached and barrier_closed() and world.executing_tick_group()==nil)
 end
-world:clear()
+world.clear()
 `, 30_000_000);
 
 inputs.test('helper replacement takes effect only at a new immutable definition admission', `
@@ -277,7 +272,7 @@ assert(ca.program.evaluate==cb.program.evaluate and ca.program.operands==cb.prog
 local replacement<const> = {bindings={{on={hold='hold'},go={hold={['input.consume']=3}}}}}
 local c<const>, cc<const> = make_owner('c',3,replacement)
 assert(ca.program.evaluate~=cc.program.evaluate)
-system:update()
+system.update()
 assert(#input.consumptions==3 and input.consumptions[1]==113
  and input.consumptions[2]==213 and input.consumptions[3]==1313)
 a:remove_component(ca)
@@ -285,7 +280,7 @@ ca.source_program=replacement
 a:add_component(ca)
 assert(ca.program.evaluate==cc.program.evaluate and cb.program.evaluate~=cc.program.evaluate,
  'retire/rebind/readmit must replace just the selected instance')
-world:clear()
+world.clear()
 `, 30_000_000);
 
 test('one generated input evaluator handles 64 instances without per-instance evaluator calls or steady allocation', t => {
@@ -293,13 +288,14 @@ test('one generated input evaluator handles 64 instances without per-instance ev
 input.states[1]={hold=false}
 local source<const> = {bindings={{on={hold='hold'},go={}}}}
 for i=1,64 do make_owner('actor'..i,1,source) end
-local view<const> = system._gameplay_tick_view
+local view<const> = gameplay_lane
 batch_evaluator=view.components[1].program.evaluate
-function run_batched(count) for i=1,count do system:update() end end
+function run_batched(count) for i=1,count do system.update() end end
+local individual_frame = 0
 function run_individual(count)
  for n=1,count do
-  local frame<const> = system.gameplay_frame+1
-  system.gameplay_frame=frame
+  local frame<const> = individual_frame+1
+  individual_frame=frame
   local components<const> = view.components
   for i=1,#components do components[i].program.evaluate(components,i,i,frame) end
  end

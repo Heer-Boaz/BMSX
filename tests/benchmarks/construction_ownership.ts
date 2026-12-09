@@ -24,7 +24,7 @@ const source = (path: string, previous: boolean) => previous
 
 const workloads = {
 	scene: WORLD_CPU_SETUP + `
-world:start()
+world.start()
 local actor<const> = {ctor=function(self) assert(self.value==20 and self.enabled==false) end}
 prefab.define({def_id='construction.actor',class=setmetatable(actor,{__index=world_object})})
 scenes.register('construction.scene',{objects={{member_id='actor',definition_id='construction.actor',

@@ -16,24 +16,26 @@ local spatial<const> = {
 	singular_parent = 3,
 }
 
-function spatial.new()
-	return { _scratch = {}, _scratch_capacity = 0, _count = 0, _topology_revision = 0 }
-end
+-- One World, one forest. Resolution scratch grows to the admitted node count.
+local scratch<const> = {}
+local scratch_capacity = 0
+local count = 0
+-- Changes on parent attachment/detachment; Studio's Outliner keys on it.
+bss cartlib_spatial_topology_revision: word
 
-local admit<const> = function(graph)
-	local count<const> = graph._count + 1
-	graph._count = count
-	if count > graph._scratch_capacity then
-		graph._scratch[count] = false
-		graph._scratch_capacity = count
+local admit<const> = function()
+	count = count + 1
+	if count > scratch_capacity then
+		scratch[count] = false
+		scratch_capacity = count
 	end
 end
 
-function spatial.initialize2(graph, node)
+function spatial.initialize2(node)
 	node._family = affine2
 	node.parent = nil
 	node._retiring = false
-	node._hierarchy = graph
+	node._in_hierarchy = true
 	node._flags = all_dirty
 	node._basis_revision = 0
 	node._origin_revision = 0
@@ -41,15 +43,15 @@ function spatial.initialize2(graph, node)
 	node._parent_origin_revision = 0
 	node.wxx, node.wxy, node.wyx, node.wyy = 0, 0, 0, 0
 	node.wox, node.woy = 0, 0
-	admit(graph)
+	admit()
 	return node
 end
 
-function spatial.initialize3(graph, node)
+function spatial.initialize3(node)
 	node._family = affine3
 	node.parent = nil
 	node._retiring = false
-	node._hierarchy = graph
+	node._in_hierarchy = true
 	node._flags = all_dirty
 	node._basis_revision = 0
 	node._origin_revision = 0
@@ -59,7 +61,7 @@ function spatial.initialize3(graph, node)
 	node.wyx, node.wyy, node.wyz = 0, 0, 0
 	node.wzx, node.wzy, node.wzz = 0, 0, 0
 	node.wox, node.woy, node.woz = 0, 0, 0
-	admit(graph)
+	admit()
 	return node
 end
 
@@ -158,19 +160,18 @@ function spatial.resolve(target)
 	if (target._flags & world_dirty) == 0 then
 		return target
 	end
-	local scratch<const> = target._hierarchy._scratch
 	local evaluate<const> = target._family.evaluate
-	local count = 0
+	local depth = 0
 	local node = target
 	while node ~= nil and (node._flags & world_dirty) ~= 0 do
-		count = count + 1
-		scratch[count] = node
+		depth = depth + 1
+		scratch[depth] = node
 		node = node.parent
 	end
-	while count > 0 do
-		node = scratch[count]
-		scratch[count] = false
-		count = count - 1
+	while depth > 0 do
+		node = scratch[depth]
+		scratch[depth] = false
+		depth = depth - 1
 		local flags<const> = node._flags
 		local parent<const> = node.parent
 		local basis_changed = (flags & (local_basis | parent_inputs)) ~= 0
@@ -307,7 +308,7 @@ local unlink<const> = function(node)
 	node.parent = nil
 	node._previous_sibling = nil
 	node._next_sibling = nil
-	node._hierarchy._topology_revision = node._hierarchy._topology_revision + 1
+	*cartlib_spatial_topology_revision = *cartlib_spatial_topology_revision + 1
 end
 
 -- The construction owner has already proved this relationship and supplies
@@ -324,23 +325,22 @@ function spatial.attach_local(node, parent)
 			parent._first_child = node
 		end
 		parent._last_child = node
-		node._hierarchy._topology_revision = node._hierarchy._topology_revision + 1
+		*cartlib_spatial_topology_revision = *cartlib_spatial_topology_revision + 1
 	end
 	node._flags = node._flags | parent_inputs
 	invalidate(node)
 end
 
 function spatial.reparent(node, parent, keep_world)
-	local graph<const> = node._hierarchy
-	if graph == nil or node._retiring
-	or (parent ~= nil and (parent._hierarchy == nil or parent._retiring)) then
+	if not node._in_hierarchy or node._retiring
+	or (parent ~= nil and (not parent._in_hierarchy or parent._retiring)) then
 		return spatial.retired_target
 	end
 	-- An unchanged relationship replaces neither geometry nor editing channels.
 	-- In particular, it needs no inverse of an already singular parent.
 	if parent == node.parent then return spatial.committed end
 	if parent ~= nil then
-		if parent._hierarchy ~= graph or parent._family ~= node._family then
+		if parent._family ~= node._family then
 			return spatial.invalid_relationship
 		end
 		local ancestor = parent
@@ -398,18 +398,17 @@ function spatial.detach_surviving_children(node)
 end
 
 function spatial.retire(node)
-	local graph<const> = node._hierarchy
 	if node.parent ~= nil then node._family.relative_world(node, nil) end
 	unlink(node)
 	-- The complete retirement set was materialized before topology changes.
 	-- Survivor detachment may have dirtied this node without changing its pose.
 	node._flags = 0
-	node._hierarchy = nil
-	graph._count = graph._count - 1
+	node._in_hierarchy = nil
+	count = count - 1
 end
 
 function spatial.remove(node)
-	if node._hierarchy == nil then
+	if not node._in_hierarchy then
 		return spatial.retired_target
 	end
 	node._retiring = true

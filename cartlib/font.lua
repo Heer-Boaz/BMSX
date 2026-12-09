@@ -12,7 +12,7 @@ function font.define(id, definition)
 	if resolved_font == nil then
 		return
 	end
-	world:visit_admitted_components(text_component, function(component)
+	world.visit_admitted_components(text_component, function(component)
 		if component.font.id == id then
 			component:set_font(resolved_font)
 		end

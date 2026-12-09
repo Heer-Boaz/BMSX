@@ -8,8 +8,10 @@ return {
 	gameplay_interval_vblanks = tick_interval_vblanks,
 	frame_interval_vblanks = tick_interval_vblanks,
 	spaces = { 'main' },
-	systems = {
-		input_system,
-		fsm_system,
+	ticks = {
+		input_system.frame_tick,
+		input_system.gameplay_tick,
+		fsm_system.gameplay_tick,
+		fsm_system.frame_tick,
 	},
 }

@@ -29,7 +29,7 @@ test(`Studio ${backend}: Codex binds installed breakpoints, source-steps and can
 			return call('breakpoints', 'studio_set_breakpoints', { source: source(body), lines: [line, lines.indexOf('') + 1] });
 		},
 		body => call('evaluate', 'studio_evaluate_lua', { target: target(body), context: 'session',
-			source: 'local world = getglobal("cartlib__world__world"); return world:active_definition_view("codex-debugger-probe")' }),
+			source: 'local world = getglobal("cartlib__world__world"); return world.active_definition_view("codex-debugger-probe")' }),
 		body => call('inspection', 'studio_inspect_runtime', { target: target(body) }),
 		body => call('stack', 'studio_read_runtime_stack', { inspection: value(body, 'inspection').inspection, start: 0, count: 20 }),
 		body => call('into', 'studio_resume_debugger', { target: target(body), mode: 'into' }),

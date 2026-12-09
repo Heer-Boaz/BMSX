@@ -23,7 +23,7 @@ local presentation<const> = require('presentation')
 local gameplay_scene<const> = require('scenes/gameplay')
 local session_model<const> = require('session')
 local world_module<const> = require('world_module')
-world:configure(world_module)
+world.configure(world_module)
 require('constants')
 local boekfoe_module<const> = require('enemies/boekfoe')
 local breakablewall_module<const> = require('enemies/breakablewall')
@@ -94,7 +94,7 @@ end
 
 local create_world<const> = function(director_boot_mode)
 	new_game_requested = false
-	world:clear()
+	world.clear()
 
 	local player_start<const> = gameplay_scene.player_start
 	local session<const> = session_model.new(castle_module.castle.level.program, player_start.x, player_start.y, castle_module.castle.level.map.rooms)
@@ -108,42 +108,42 @@ local create_world<const> = function(director_boot_mode)
 	grant_debug_starting_loadout(player, castle)
 	castle:start_at_room(castle_map.start_room_number, director_boot_mode == 'room')
 
-	world:spawn('intro', {
+	world.spawn('intro', {
 		id = 'intro',
 		space_id = 'intro',
 	})
-	world:spawn('narrative_screen', {
+	world.spawn('narrative_screen', {
 		id = 'narrative',
 		space_id = 'narrative',
 	})
-	world:spawn('end_demo', {
+	world.spawn('end_demo', {
 		id = 'end_demo',
 		space_id = 'end_demo',
 	})
-	world:spawn('transition', {
+	world.spawn('transition', {
 		id = 'transition',
 		space_id = 'transition',
 	})
-	world:spawn('shrine', {
+	world.spawn('shrine', {
 		id = 'shrine',
 		space_id = 'shrine',
 	})
-	world:spawn('lithograph_screen', {
+	world.spawn('lithograph_screen', {
 		id = 'lithograph',
 		space_id = 'lithograph',
 	})
-	world:spawn('item_screen', {
+	world.spawn('item_screen', {
 		id = 'item_screen',
 		space_id = 'item',
 		castle = castle,
 		player = player,
 	})
 	local ui<const> = gameplay:spawn_member('hud', { player = player })
-	world:spawn('title_screen', {
+	world.spawn('title_screen', {
 		id = 'title_screen',
 		space_id = 'title',
 	})
-	local director<const> = world:spawn('director', {
+	local director<const> = world.spawn('director', {
 		id = 'd',
 		boot_mode = director_boot_mode,
 		request_new_game = request_new_game,
@@ -238,17 +238,17 @@ atlas.load('world1_daemon')
 -- The cart entry owns cold boot. In-game restart requests are committed by
 -- the loop after World update and enter gameplay directly.
 create_world('intro')
-world:start()
+world.start()
 vblank.wait()
 
 -- Pietious intentionally advances one gameplay tick across two display frames.
 while true do
-	world:update()
+	world.update()
 	if new_game_requested then
 		new_game()
 	end
 
 	vblank.wait()
-	world:render()
+	world.render()
 	vblank.wait()
 end

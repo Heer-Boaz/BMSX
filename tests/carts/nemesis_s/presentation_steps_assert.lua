@@ -7,7 +7,7 @@ return {
 	tests = {
 		venom_portrait_and_curtain_boundaries = function(t)
 			t:wait_until('director admission', function() return registry:get('nemesis_s.director') ~= nil end, 120)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local director<const> = registry:get('nemesis_s.director')
 			director.state_machines:transition_to('/story')
 			local story<const> = registry:get('nemesis_s.story')
@@ -42,7 +42,7 @@ return {
 
 		title_lights_and_signed_lift = function(t)
 			t:wait_until('director admission', function() return registry:get('nemesis_s.director') ~= nil end, 120)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local director<const> = registry:get('nemesis_s.director')
 			director.state_machines:transition_to('/title')
 			local title<const> = registry:get('nemesis_s.title_screen')

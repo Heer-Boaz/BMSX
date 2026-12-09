@@ -17,6 +17,7 @@ local registry<const> = require('cartlib/registry')
 local timeline<const> = require('cartlib/timeline/timeline')
 local timeline_component<const> = require('cartlib/timeline/timeline_component')
 require('constants')
+local world<const> = require('cartlib/world/world')
 local player_actioneffects<const> = require('player/actioneffects')
 local player_state_module<const> = require('player/player_state')
 local collision_storage<const> = require('collision_storage')
@@ -540,7 +541,7 @@ function player:activate_force_field()
 	local visual<const> = self.force_field_visual
 	visual:set_animation(force_field_animation_strong)
 	visual:activate()
-	visual:set_playback_position(self.world.gameplay_time_ms - clock.gameplay_delta_milliseconds())
+	visual:set_playback_position(world.gameplay_time_ms() - clock.gameplay_delta_milliseconds())
 end
 
 function player:deactivate_force_field()
@@ -577,7 +578,7 @@ function player:apply_force_field_hit(hit)
 	if remaining == 1 then
 		local visual<const> = self.force_field_visual
 		visual:set_animation(force_field_animation_weak)
-		visual:set_playback_position(self.world.gameplay_time_ms - clock.gameplay_delta_milliseconds())
+		visual:set_playback_position(world.gameplay_time_ms() - clock.gameplay_delta_milliseconds())
 	elseif remaining == 0 then
 		self.player_state:remove_powerup(powerup_slot_shield)
 	end

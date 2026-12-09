@@ -17,7 +17,7 @@ local activated = 0
 local delivered = 0
 local peers_prepared = true
 local ids<const> = {'first','second','third'}
-local view<const> = world:active_definition_view('initial.actor')
+local view<const> = world.active_definition_view('initial.actor')
 local component<const> = setmetatable({}, {__index=base_component})
 component.__index = component
 function component:on_attach() self.owner.part = self end
@@ -47,13 +47,13 @@ scenes.register('initial.pair',{objects={
  {member_id='second',definition_id='initial.actor',options={id='second',peer_id='third'}},
 }})
 local pair<const> = scenes.instantiate('initial.pair')
-local third<const> = world:spawn('initial.actor',{id='third',peer_id='first'})
+local third<const> = world.spawn('initial.actor',{id='third',peer_id='first'})
 if not peers_prepared or pair.members.first.active or pair.members.second.active or third.active
  or activated ~= 0 or delivered ~= 0 or #view.objects ~= 0 then return false end
-world:start()
+world.start()
 assert(peers_prepared and activated == 3 and delivered == 3 and #view.objects == 3,
  'World start lost a prepared object or a subscription bound before activation')
-world:start()
+world.start()
 assert(activated == 3 and delivered == 3, 'repeated start duplicated component activation')
 return true
 `);
@@ -90,17 +90,17 @@ prefab.define({def_id='initial.machine-owner',class=world_object,components={
 }})
 prefab.define({def_id='initial.peer',class=setmetatable({onspawn=function(self) self.ready=true end},
  {__index=world_object})})
-local owner<const> = world:spawn('initial.machine-owner',{id='machine-owner'})
-local peer<const> = world:spawn('initial.peer',{id='late-peer'})
+local owner<const> = world.spawn('initial.machine-owner',{id='machine-owner'})
+local peer<const> = world.spawn('initial.peer',{id='late-peer'})
 owner.events:emit('wake')
 assert(entered == 0 and sampled == 0 and transitioned == 0 and owner.visual == nil
  and not owner.state_machines._started and not owner.timelines:get('idle').playing,
  'construction entered an FSM, sampled playback or dispatched a pre-start event')
-world:start()
+world.start()
 assert(entered == 1 and sampled == 1 and owner.visual.value == 1 and owner.state_machines._started
  and owner.timelines:get('idle').playing and transitioned == 0 and peer.active,
  'World start did not enter the initial state before its first timeline sample')
-world:start()
+world.start()
 assert(entered == 1 and sampled == 1, 'repeated World start restarted FSM entry or autoplay')
 owner.events:emit('wake')
 assert(transitioned == 1, 'a begun FSM failed to handle its live event')
@@ -117,8 +117,8 @@ prefab.define({def_id='begin.actor',class=setmetatable({
   activated=activated+1
   if self.role == 'first' then
    assert(victim ~= nil and victim._bound and not victim.active)
-   world:start()
-   child=world:spawn('begin.actor',{role='child'})
+   world.start()
+   child=world.spawn('begin.actor',{role='child'})
    assert(not child.active and registry:get(child.id)==nil,
     'activation recursively published a runtime spawn inside its initial pass')
    victim:mark_for_disposal()
@@ -130,23 +130,23 @@ prefab.define({def_id='begin.actor',class=setmetatable({
  end,
  ondespawn=function() retired=retired+1 end,
 }, {__index=world_object})})
-local canceled<const> = world:spawn('begin.actor',{role='canceled'})
-world:clear()
-assert(not canceled.active and canceled.world==nil and activated==0 and retired==1,
+local canceled<const> = world.spawn('begin.actor',{role='canceled'})
+world.clear()
+assert(not canceled.active and canceled._world_object_index==nil and activated==0 and retired==1,
  'pre-start clear began gameplay or retained a prepared object')
-local first<const> = world:spawn('begin.actor',{role='first'})
-victim=world:spawn('begin.actor',{role='victim'})
-local last<const> = world:spawn('begin.actor',{role='last'})
+local first<const> = world.spawn('begin.actor',{role='first'})
+victim=world.spawn('begin.actor',{role='victim'})
+local last<const> = world.spawn('begin.actor',{role='last'})
 assert(not first.active and not victim.active and not last.active, 'pre-start clear incorrectly began the World')
-world:start()
-assert(activated==3 and victim.world==nil and retired==2 and child.active
- and registry:get(child.id)==child and not world._mutation_barrier_open,
+world.start()
+assert(activated==3 and victim._world_object_index==nil and retired==2 and child.active
+ and registry:get(child.id)==child and barrier_closed(),
  'initial activation failed to cancel a later peer or drain its runtime child')
-world:clear()
-assert(first.world==nil and last.world==nil and child.world==nil and retired==5)
-local replacement<const> = world:spawn('begin.actor',{role='replacement'})
+world.clear()
+assert(first._world_object_index==nil and last._world_object_index==nil and child._world_object_index==nil and retired==5)
+local replacement<const> = world.spawn('begin.actor',{role='replacement'})
 assert(replacement.active and activated==4, 'new_game-style replacement reset an already begun World')
-world:start()
+world.start()
 assert(activated==4, 'new_game-style replacement acquired a duplicate start')
 replacement:mark_for_disposal()
 `);
@@ -170,14 +170,14 @@ prefab.define({def_id='activation.owner',class=setmetatable({
   begun=begun+1
  end,
 },{__index=world_object}),components={factory,factory}})
-local live<const> = world:spawn('activation.owner',{})
-local canceled<const> = world:spawn('activation.owner',{cancel=true})
-world:start()
-assert(begun==1 and live.completed==2 and canceled.completed==1 and canceled.world==nil and detached==2,
+local live<const> = world.spawn('activation.owner',{})
+local canceled<const> = world.spawn('activation.owner',{cancel=true})
+world.start()
+assert(begun==1 and live.completed==2 and canceled.completed==1 and canceled._world_object_index==nil and detached==2,
  'component cancellation ran another component or its object activation hook')
-local later<const> = world:spawn('activation.owner',{})
+local later<const> = world.spawn('activation.owner',{})
 assert(later.active and later.completed==2 and begun==2, 'runtime admission bypassed the common object activation order')
-world:start()
+world.start()
 assert(begun==2, 'repeated World start duplicated object gameplay startup')
 `);
 
@@ -191,39 +191,34 @@ require('cartlib/gx/display').reset_320x240()
 local gameplay=0
 local frames=0
 local resumed=0
-local system<const> = {}
-function system.new(owner)
- return setmetatable({owner=owner,tick_functions={
-  {group=20,priority=0,clock_source=clock.gameplay,method='gameplay',on_clock_resumed=function() resumed=resumed+1 end},
-  {group=40,priority=0,clock_source=clock.frame,method='frame'},
- }},{__index=system})
-end
-function system:gameplay() gameplay=gameplay+1 end
-function system:frame() frames=frames+1 end
-function system:clear() end
-world:configure({framebuffer_count=1,gameplay_interval_vblanks=1,frame_interval_vblanks=1,
- systems={system},spaces={'main'}})
-assert(world.update==nil, 'configuration published a gameplay runner before World start')
-world:set_gameplay_clock_running(false)
-assert(world.update==nil, 'a pre-start pause published the update runner')
+world.configure({framebuffer_count=1,gameplay_interval_vblanks=1,frame_interval_vblanks=1,
+ ticks={
+  {group=20,clock_source=clock.gameplay,update=function() gameplay=gameplay+1 end,
+   on_clock_resumed=function() resumed=resumed+1 end},
+  {group=40,clock_source=clock.frame,update=function() frames=frames+1 end},
+ },spaces={'main'}})
+-- Before start no update runner is published: an update call has nothing to run.
+assert(not pcall(world.update), 'configuration published a gameplay runner before World start')
+world.set_gameplay_clock_running(false)
+assert(not pcall(world.update), 'a pre-start pause published the update runner')
 prefab.define({def_id='paused.actor',class=setmetatable({on_activate=function()
- assert(world.update==nil, 'an activation callback observed a prematurely published runner')
- world:set_gameplay_clock_running(true)
- world:set_gameplay_clock_running(false)
- assert(world.update==nil, 'activation-time clock changes published the runner before the barrier completed')
+ assert(not pcall(world.update), 'an activation callback observed a prematurely published runner')
+ world.set_gameplay_clock_running(true)
+ world.set_gameplay_clock_running(false)
+ assert(not pcall(world.update), 'activation-time clock changes published the runner before the barrier completed')
 end},{__index=world_object})})
-world:spawn('paused.actor',{})
-world:start()
-assert(world.update~=nil and not world.gameplay_clock_running)
-world:update()
-assert(gameplay==0 and frames==1 and world.gameplay_time_ms==0, 'start ignored the final paused clock selection')
-world:set_gameplay_clock_running(true)
-world:update()
-assert(gameplay==1 and frames==2 and world.gameplay_time_ms==20 and resumed==1,
+world.spawn('paused.actor',{})
+world.start()
+assert(not world.gameplay_clock_running())
+world.update()
+assert(gameplay==0 and frames==1 and world.gameplay_time_ms()==0, 'start ignored the final paused clock selection')
+world.set_gameplay_clock_running(true)
+world.update()
+assert(gameplay==1 and frames==2 and world.gameplay_time_ms()==20 and resumed==1,
  'post-start resume selected the wrong schedule or replayed clock admission')
 probe={}
 function probe.repeat_start()
- for index=1,1000 do world:start() end
+ for index=1,1000 do world.start() end
  assert(gameplay==1 and frames==2, 'repeated start executed scheduled work')
 end
 `, { optLevel, modules });

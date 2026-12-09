@@ -24,7 +24,7 @@ end
 local assert_disposed<const> = function(members)
 	for name, member in pairs(members) do
 		-- Named runtime slots may already hold the replacement composition.
-		assert(member.world == nil and registry:get(member.id) ~= member and #member._components == 0,
+		assert(member._world_object_index == nil and registry:get(member.id) ~= member and #member._components == 0,
 		'composition teardown retained ' .. name .. ' in ' .. member.space_id)
 	end
 end
@@ -46,7 +46,7 @@ return {
 		end,
 		scene_compositions = function(t)
 			t:wait_until('director admission', function() return registry:get('nemesis_s.director') ~= nil end, 120)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local test<const> = {}
 			local director<const> = registry:get('nemesis_s.director')
 			local intro<const> = registry:get('nemesis_s.intro')
@@ -69,7 +69,7 @@ return {
 			director.state_machines:transition_to('/game_start')
 			director.state_machines:transition_to('/end_demo')
 			t:wait_until('ending composition', function() return registry:get('nemesis_s.end_demo') ~= nil end, 30)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local ending<const> = registry:get('nemesis_s.end_demo')
 			do
 				local members<const> = shallow_copy(ending.presentation.members)
@@ -83,7 +83,7 @@ return {
 
 			end
 			t:wait_until('gameplay composition', function() return director.gameplay ~= nil end, 30)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
 				assert_disposed(test.ending)
 				local members<const> = director.gameplay.members
@@ -98,7 +98,7 @@ return {
 				player:finish_dying()
 				assert(player.ox == 88 and player.oy == 68,
 				'respawn discarded the authored start point')
-				local formations<const> = world:active_definition_view(ids_sint_pop_def).objects
+				local formations<const> = world.active_definition_view(ids_sint_pop_def).objects
 				actor_cues.seek(stage, 33)
 				actor_cues.advance(stage, 33)
 				assert(#formations == 0, 'an encounter spawned before its admission column')
@@ -138,14 +138,14 @@ return {
 
 			end
 			t:wait_until('replacement gameplay composition', function() return director.gameplay ~= test.old_gameplay end, 30)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			assert_disposed(test.old_members)
-			assert(#test.old_gameplay.objects.items == 0 and test.old_player.world == nil,
+			assert(#test.old_gameplay.objects.items == 0 and test.old_player._world_object_index == nil,
 			'gameplay disposal retained dynamically admitted actors')
 			local stage<const> = director.gameplay.members.stage
 			assert(registry:get(stage.id) == stage,
 			'restart did not register the replacement stage')
-			local formations<const> = world:active_definition_view(ids_sint_pop_def).objects
+			local formations<const> = world.active_definition_view(ids_sint_pop_def).objects
 			actor_cues.seek(stage, 34)
 			actor_cues.advance(stage, 34)
 			assert(#formations == 0, 'checkpoint re-admitted an encounter at the starting boundary')

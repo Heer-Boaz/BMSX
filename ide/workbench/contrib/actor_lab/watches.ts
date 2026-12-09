@@ -134,7 +134,7 @@ export class ActorWatches {
 				for (const pin of group.pins) pin.observed = false;
 				if (node !== undefined) {
 					group.properties.begin();
-					for (const property of inspectActorNode(this.sources, this.guest, node, group.properties)) {
+					for (const property of inspectActorNode(this.sources, this.guest, actor.target.domain, node, group.properties)) {
 						const pin = property.watchIdentity === undefined ? undefined : group.index.get(property.watchIdentity);
 						if (pin !== undefined) pin.observed = true;
 					}
@@ -176,7 +176,7 @@ export class ActorWatches {
 					}
 					reuseSelected = reuseSelected && covered === wanted;
 					if (reuseSelected) properties = selectedProperties;
-					else { group.properties.begin(); properties = inspectActorNode(this.sources, this.guest, node, group.properties); }
+					else { group.properties.begin(); properties = inspectActorNode(this.sources, this.guest, actor.target.domain, node, group.properties); }
 				}
 				if (properties !== undefined) for (const property of properties) {
 					const pin = property.watchIdentity === undefined ? undefined : group.index.get(property.watchIdentity);
@@ -201,7 +201,7 @@ export class ActorWatches {
 		if (world === undefined || this.guest.identityScalar(world, ValueTag.Table) !== target.worldHashId) return;
 		if (domain === target.domain && current.roots[0]?.hashId === target.actorHashId) return current;
 		if (otherDomain === target.domain && otherTree?.roots[0]?.hashId === target.actorHashId) return otherTree;
-		actor.tree.update(this.sources, this.guest, target.domain, findWorldActor(this.guest, world, target.actorHashId));
+		actor.tree.update(this.sources, this.guest, target.domain, findWorldActor(this.sources, this.guest, target.domain, world, target.actorHashId));
 		return actor.tree;
 	}
 }

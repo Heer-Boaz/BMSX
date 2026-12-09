@@ -14,8 +14,8 @@ local trees<const> = require('cartlib/behaviour_tree/library')
 local tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 display.reset_256x192()
-world:configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1,
-	spaces = { 'main' }, systems = {} })
+world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1,
+	spaces = { 'main' }, ticks = {} })
 actor_tool_callbacks = 0
 local function callback() actor_tool_callbacks = actor_tool_callbacks + 1 end
 effects.register_effect('pulse', { period_ms = 20, initial_cooldown_ms = 7, handler = callback })
@@ -35,9 +35,9 @@ setmetatable(actor_class, { __index = object_2d })
 prefab.define({ def_id = 'tool_actor', class = actor_class, components = {
 	timelines.new, effect_component.factory({ 'pulse' }), fsm_component.factory({ 'walker' }), tree_component.factory('rover'),
 } })
-actor_tool_first = world:spawn('tool_actor', { id = 'first', health = 4, energy = 8, position = { x = 16, y = 24 } })
-actor_tool_second = world:spawn('tool_actor', { id = 'second', health = 40, energy = 80, position = { x = 80, y = 96 } })
-world:start()
+actor_tool_first = world.spawn('tool_actor', { id = 'first', health = 4, energy = 8, position = { x = 16, y = 24 } })
+actor_tool_second = world.spawn('tool_actor', { id = 'second', health = 40, energy = 80, position = { x = 80, y = 96 } })
+world.start()
 actor_tool_first.state_machines:get_machine('walker'):transition_to('/parked')
 actor_tool_first.state_machines:get_machine('walker').states.nest.data.revision = 111
 actor_tool_second.state_machines:get_machine('walker').states.nest.data.revision = 222
@@ -50,9 +50,9 @@ actor_tool_first.timelines:play('motion')
 actor_tool_first.timelines:scrub_time('motion', 1)
 actor_tool_ready = true
 while true do
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 	actor_tool_first.observed_frame = actor_tool_first.observed_frame + 1
 end
 `;
@@ -64,8 +64,6 @@ const ACTOR_EXECUTION_RACE = `	if actor_tool_race == 'remove' then
 	elseif actor_tool_race == 'program' then
 		actor_tool_first.timelines:define('motion', { phase = 'presentation', frames = { 8, 9 }, frame_duration = 2,
 			apply = function(target, value) target.timeline_value = value end })
-	elseif actor_tool_race == 'world' then
-		setglobal('cartlib__world__world', world.new())
 	end
 	actor_tool_race = nil
 `;
@@ -89,5 +87,5 @@ export const ACTOR_EXECUTION_SOURCE = ACTOR_TOOLS_SOURCE
 `)
 	.replace('} }, parked = {},', '} }, parked = {}, blocked = { transition_guards = { can_enter = function() return false end } },')
 	.replace('while true do', `local function apply_actor_race()\n${ACTOR_EXECUTION_RACE}end\nwhile true do`)
-	.replace('\tworld:update()', '\tapply_actor_race()\n\tworld:update()')
-	.replace('\tworld:render()', '\tapply_actor_race()\n\tworld:render()');
+	.replace('\tworld.update()', '\tapply_actor_race()\n\tworld.update()')
+	.replace('\tworld.render()', '\tapply_actor_race()\n\tworld.render()');

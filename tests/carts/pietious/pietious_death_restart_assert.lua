@@ -23,9 +23,9 @@ return {
 			player:emit_room_switched(switch.from_room_number, switch.to_room_number, 'world_enter')
 			castle:emit_room_enter()
 
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local room = castle.room
-			assert(world.active_space_id == 'main', 'world entry did not retain the gameplay space')
+			assert(world.active_space_id() == 'main', 'world entry did not retain the gameplay space')
 			assert(room.room_number == castle_map.definition.world_transitions.world_1.world_room_number,
 			'death scenario did not enter the world entrance room')
 			local item_def<const> = room.items[1]
@@ -48,7 +48,7 @@ return {
 			assert(player.state_machines:matches_state(test.dying_state), 'player did not enter dying state')
 
 			t:wait_until('dying poses reach curtain', function()
-				assert(world.active_space_id == 'main', 'death animation left gameplay before the curtain')
+				assert(world.active_space_id() == 'main', 'death animation left gameplay before the curtain')
 				assert(player.state_machines:matches_state(test.dying_state),
 				'player left dying before the death animation completed')
 				local imgid<const> = player.sprite_component.imgid
@@ -67,7 +67,7 @@ return {
 			assert(castle.room.scene.members[test.item_id] == test.item, 'curtain disposed room before closing')
 			test.last_curtain_width = director.effects.curtain.visual.width
 			t:wait_until('death curtain closes', function()
-				if world.active_space_id ~= 'main' then return true end
+				if world.active_space_id() ~= 'main' then return true end
 				assert(director.state_machines:matches_state(test.death_curtain_state),
 				'death curtain stopped before entering the game-over screen')
 				assert(director.effects.curtain.visual.width >= test.last_curtain_width,
@@ -77,9 +77,9 @@ return {
 				'death curtain disposed the room before it finished closing')
 				return false
 			end, 600)
-			assert(world.active_space_id == 'transition', 'death did not show game-over screen')
+			assert(world.active_space_id() == 'transition', 'death did not show game-over screen')
 			t:wait_until('game-over hold and restart', function()
-				if world.active_space_id ~= 'transition' then return true end
+				if world.active_space_id() ~= 'transition' then return true end
 				assert(director.state_machines:matches_state(test.death_screen_state),
 				'death restart entered transition space without the game-over screen')
 				assert(test.saw_curtain, 'death restart skipped the closing curtain')
@@ -97,9 +97,9 @@ return {
 
 				return false
 			end, 600)
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			room = castle.room
-			assert(world.active_space_id == 'main', 'death restart entered an unexpected space')
+			assert(world.active_space_id() == 'main', 'death restart entered an unexpected space')
 			local transition<const> = castle_map.definition.world_transitions.world_1
 			assert(test.saw_transition, 'death restart skipped the transition space')
 			assert(test.death_screen_frames >= flow_death_screen_frames,

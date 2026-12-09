@@ -13,7 +13,7 @@ const modules = [
 		'cartlib/collision/geometry_pool', 'cartlib/collision/shape_geometry',
 		'cartlib/collision/collision_shape', 'cartlib/collision/sprite_shape',
 		'cartlib/collision/collider_2d_component', 'cartlib/component/sprite_component',
-		'cartlib/world/base_system', 'cartlib/collision/overlap_2d_system',
+		'cartlib/collision/overlap_2d_system',
 		'cartlib/util/scratch_record_batch',
 	].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
 	// Real World, Collider2D, events and overlap history; only the GEO result
@@ -39,11 +39,11 @@ return source
 ];
 
 const setup = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local collider<const> = require('cartlib/collision/collider_2d_component')
 local geometry_pool<const> = require('cartlib/collision/geometry_pool')
-local overlap_system<const> = require('cartlib/collision/overlap_2d_system')
+local overlap<const> = require('cartlib/collision/overlap_2d_system')
 local collision<const> = require('cartlib/collision/collision_2d')
 bss geometry: word[512]
 local storage<const> = geometry_pool.new(geometry, 64, 32)
@@ -71,8 +71,7 @@ prefab.define({ def_id = 'overlap.actor', class = actor,
  components = { collider.factory({ geometry_pool = storage, local_area = { left=0, top=0, right=1, bottom=1 } }) },
  defaults = { begins = 0, stays = 0, ends = 0 } })
 prefab.define({ def_id = 'overlap.stage', class = world_object })
-local overlap<const> = overlap_system.new(world)
-probe = { overlap = overlap }
+probe = {}
 `;
 
 const optLevel = 3;
@@ -80,34 +79,28 @@ const rom = createCartlibCaseRom(setup, { optLevel, modules });
 
 rom.test(`Overlap retires every history row and preserves begin/stay/end across empty passes and clear (O${optLevel})`, `
 local actors<const> = {}
-for index = 1, 32 do actors[index] = world:spawn('overlap.actor') end
+for index = 1, 32 do actors[index] = world.spawn('overlap.actor') end
 collision.pair_count = 16
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].begins == 1 and actors[index].stays == 0) end
-local contact<const> = overlap.overlap_pairs.items[1].contact
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].begins == 1 and actors[index].stays == 1) end
 collision.pair_count = 8
-overlap:update()
+overlap.update()
 for index = 1, 16 do assert(actors[index].stays == 2 and actors[index].ends == 0) end
 for index = 17, 32 do assert(actors[index].stays == 1 and actors[index].ends == 1) end
 collision.pair_count = 0
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].ends == 1, 'separation skipped an earlier pair row') end
-assert(next(overlap.prev_pairs) == nil and next(overlap.next_pairs) == nil,
- 'empty overlap pass retained old collider keys')
 collision.pair_count = 16
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].begins == 2 and actors[index].ends == 1) end
-overlap:clear()
-assert(next(overlap.prev_pairs) == nil and next(overlap.next_pairs) == nil,
- 'clear retained old collider keys')
-assert(overlap.overlap_pairs.items[1].contact == contact, 'clear discarded reusable scalar contact scratch')
+overlap.clear()
 collision.pair_count = 0
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].ends == 1, 'clear replayed retired end events') end
 collision.pair_count = 16
-overlap:update()
+overlap.update()
 for index = 1, 32 do assert(actors[index].begins == 3, 'clear preserved a stale stay pair') end
 `);
 
@@ -115,24 +108,22 @@ for (const retire of ['empty', 'clear'] as const) {
 	const retirement = rom.add(`
 function probe.retire()
  local weak<const> = setmetatable({}, { __mode = 'v' })
- local stage<const> = world:spawn('overlap.stage')
+ local stage<const> = world.spawn('overlap.stage')
  local actors<const> = {}
  weak[65] = stage
  for index = 1, 32 do
-  local object<const> = world:spawn('overlap.actor', { stage = stage })
+  local object<const> = world.spawn('overlap.actor', { stage = stage })
   actors[index] = object
   weak[index] = object
   weak[index + 32] = object.body
  end
  collision.pair_count = 16
- overlap:update()
- overlap:update()
+ overlap.update()
+ overlap.update()
  for index = 1, 32 do actors[index]:mark_for_disposal() end
  stage:mark_for_disposal()
  collision.pair_count = 0
- ${retire === 'empty' ? 'overlap:update()' : 'overlap:clear()'}
- assert(#world._objects == 0 and next(overlap.prev_pairs) == nil and next(overlap.next_pairs) == nil,
-  'retirement did not release World and overlap membership')
+ ${retire === 'empty' ? 'overlap.update()' : 'overlap.clear()'}
  probe.weak = weak
 end
 `);
@@ -149,13 +140,13 @@ end
 }
 
 const warmHistory = rom.add(`
-for index = 1, 32 do world:spawn('overlap.actor') end
+for index = 1, 32 do world.spawn('overlap.actor') end
 kernel = function(count)
  for index = 1, count do
   collision.pair_count = 16
-  overlap:update()
+  overlap.update()
   collision.pair_count = 0
-  overlap:update()
+  overlap.update()
  end
 end
 `);

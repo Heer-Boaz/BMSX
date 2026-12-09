@@ -1,5 +1,9 @@
 require('base')
 local velocity_system<const> = require('cartlib/physics/velocity_system')
+local clock<const> = require('cartlib/clock')
+local work<const> = require('cartlib/world/component_work')
+local fixed_view<const> = work.active_view(require('cartlib/physics/fixed_point_velocity_component'), clock.gameplay)
+local ballistic_view<const> = work.active_view(require('cartlib/physics/ballistic_movement_component'), clock.gameplay)
 local cases<const> = {
  { -1, 0, -1, 255 },
  { -128, 127, -1, 255 },
@@ -27,11 +31,9 @@ for index = 1, #cases do
    return true
   end,
  }
- local system<const> = {
-  _fixed_point_component_view = { components = { component } },
-  _ballistic_component_view = { components = {} },
- }
- velocity_system.update_fixed_point(system)
+ fixed_view.components = { component }
+ ballistic_view.components = {}
+ velocity_system.update_fixed_point()
  assert(owner.wox == 11 + row[3] and owner.woy == -17 + other[3], 'signed Q8 displacement')
  assert(component.fraction_x == row[4] and component.fraction_y == other[4], 'retained Q8 fraction')
  assert(component.motion_committed)
@@ -43,10 +45,9 @@ local component<const> = {
  acceleration_x = -1, acceleration_y = 1,
  _write_world_origin = function() return false end,
 }
-velocity_system.update_fixed_point({
- _fixed_point_component_view = { components = { component } },
- _ballistic_component_view = { components = { component } },
-})
+fixed_view.components = { component }
+ballistic_view.components = { component }
+velocity_system.update_fixed_point()
 assert(not component.motion_committed and component.fraction_x == 0 and component.fraction_y == 255)
 assert(owner.wox == 11 and owner.woy == -17)
 assert(component.velocity_x == -129 and component.velocity_y == 129, 'acceleration follows movement')

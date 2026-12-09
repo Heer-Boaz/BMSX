@@ -8,7 +8,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('2D and 3D readers retain identities and poses across the same game publication', async t => {
 	const f = await createLiveStudioFixture(t, {
 		edits: { 'cart.lua': cart => {
-			const at = cart.buffer.getText().indexOf('\n\tworld:render()');
+			const at = cart.buffer.getText().indexOf('\n\tworld.render()');
 			assert.ok(at >= 0);
 			cart.pushEditOperations([{ offset: at, deleteLength: 0, text: `
 	-- Reordering replaces retained draw slots without changing these objects.
@@ -72,14 +72,14 @@ for (const pageCount of [1, 2]) test(`${pageCount}-page streamed models publish 
 	const f = await createLiveStudioFixture(t, {
 		edits: { 'cart.lua': cart => {
 			const text = cart.buffer.getText(), pages = text.indexOf('framebuffer_count = 1');
-			const construct = text.indexOf('\nend\n\nnew_game()'), render = text.indexOf('\n\tworld:render()');
+			const construct = text.indexOf('\nend\n\nnew_game()'), render = text.indexOf('\n\tworld.render()');
 			assert.ok(pages >= 0 && construct >= 0 && render >= 0);
 			cart.pushEditOperations([
 				{ offset: pages, deleteLength: 'framebuffer_count = 1'.length, text: `framebuffer_count = ${pageCount}` },
 				{ offset: construct, deleteLength: 0, text: `
 	local models<const> = scene_library.instantiate('studio_test.textured')
 	studio_test_model = models.members.panels
-	world:spawn('studio_test.textured', { id = 'replacement', position = { x = 600, y = 0, z = 0 } })
+	world.spawn('studio_test.textured', { id = 'replacement', position = { x = 600, y = 0, z = 0 } })
 ` },
 				{ offset: render, deleteLength: 0, text: `
 	if studio_test_rendered_frames == 8 then studio_test_model:mark_for_disposal() end

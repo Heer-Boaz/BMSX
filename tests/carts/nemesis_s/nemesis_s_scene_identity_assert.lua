@@ -6,8 +6,6 @@ local title_screen<const> = require('title_screen')
 
 local director<const> = require('director')
 
-local prefab<const> = require('cartlib/world/prefab')
-
 local registry<const> = require('cartlib/registry')
 
 local scene_library<const> = require('cartlib/world/scene_library')
@@ -53,7 +51,7 @@ return {
 				'repeated scene placement reused a Registry identity')
 				assert(first.members.left.get_position == nil and second.members.right.get_position == nil,
 				'placing a controller manufactured a spatial capability')
-				assert(prefab.definition(placement.definition_id).defaults.id == nil
+				assert(world.definition(placement.definition_id).defaults.id == nil
 				and definition.objects[1].options.id == nil and definition.objects[2].options.id == nil,
 				'instantiation manufactured identity inside the authored prototype or placement')
 				for _, object in ipairs({ first.members.left, first.members.right, second.members.left, second.members.right }) do
@@ -66,7 +64,7 @@ return {
 						'the repeated real prefab shared or failed to register a component')
 						component_ids[index] = component.id
 					end
-					world:mark_for_disposal(object)
+					world.mark_for_disposal(object)
 					assert(registry:get(object.id) == nil and registry:get(placement.named_id) == original,
 					'disposing an extra placement removed the named root instance')
 					for _, id in ipairs(component_ids) do

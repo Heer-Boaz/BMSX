@@ -36,7 +36,7 @@ const modules = [
 ];
 
 const source = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local model_component<const> = require('cartlib/component/static_model_component')
 local renderer<const> = require('cartlib/component/model_renderer_component')
@@ -55,10 +55,10 @@ prefab.define({def_id='model.fixture',
 prefab.define({def_id='camera.fixture',
  class=object_3d,
  components={renderer.factory({width=64,height=64,focal_length=32,near=0.25})}})
-local first<const> = world:spawn('model.fixture',{})
-local second<const> = world:spawn('model.fixture',{})
+local first<const> = world.spawn('model.fixture',{})
+local second<const> = world.spawn('model.fixture',{})
 second:set_position(2,0,1)
-local camera_object<const> = world:spawn('camera.fixture',{})
+local camera_object<const> = world.spawn('camera.fixture',{})
 camera_object:set_position(0,0,8)
 local camera<const> = camera_object:get_component(renderer)
 local a<const>,b<const> = first:get_component(model_component),second:get_component(model_component)
@@ -75,8 +75,6 @@ probe = {
   local admitted<const> = pcall(static_model.resolve,'fixture',1)
   assert(not admitted)
   assert(a._source==b._source and a.id~=b.id)
-  world:_rebuild_render_visuals()
-  assert(world._render_visual_count==1 and world._render_visuals[1]==camera)
   render()
   assert(draw.count==2 and queued==2)
   assert(draw.commands[1]==0x20ffffff and draw.commands[2]==0x20ffffff)

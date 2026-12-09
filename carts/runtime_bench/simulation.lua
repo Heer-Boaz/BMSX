@@ -1,7 +1,6 @@
 local world<const> = require('cartlib/world/world')
 local prefab<const> = require('cartlib/world/prefab')
 local registry<const> = require('cartlib/registry')
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
 local actor<const> = require('actor')
@@ -17,20 +16,8 @@ local state<const> = {
 }
 simulation.state = state
 simulation.sizes = sizes
-local actor_view
+local actor_view<const> = world.active_definition_view('bench.actor')
 local clock_object
-
-local system<const> = {}
-system.__index = system
-setmetatable(system, { __index = base_system })
-system.tick = {
-	group = tick_group.gameplay, priority = 0, clock_source = clock.gameplay, method = 'update',
-}
-
-function system.new()
-	actor_view = world:active_definition_view('bench.actor')
-	return setmetatable(base_system.new(system.tick), system)
-end
 
 function simulation.install()
 	prefab.define({ def_id = 'bench.actor', class = actor })
@@ -45,20 +32,20 @@ function simulation.reset(mode, size_index)
 	state.finished = false
 	state.payload.pulse = 0
 	state.rows, state.actor_ids = {}, {}
-	world:clear()
-	clock_object = world:spawn('bench.clock', { id = 'bench.clock' })
+	world.clear()
+	clock_object = world.spawn('bench.clock', { id = 'bench.clock' })
 	for index = 1, state.count do
 		if mode == 1 then
 			state.rows[index] = model.new(index, 0)
 		else
 			local id<const> = 'bench.actor.' .. index
 			state.actor_ids[index] = id
-			world:spawn('bench.actor', { id = id, index = index, generation = 0, counters = state })
+			world.spawn('bench.actor', { id = id, index = index, generation = 0, counters = state })
 		end
 	end
 end
 
-function system:update()
+local update<const> = function()
 	if state.finished then return end
 	local step<const> = state.steps + 1
 	local pulse<const> = step % 8 == 0
@@ -95,7 +82,7 @@ function system:update()
 			previous:mark_for_disposal()
 			local id<const> = 'bench.actor.' .. slot .. '.' .. state.replacements
 			state.actor_ids[slot] = id
-			world:spawn('bench.actor', { id = id, index = slot, generation = state.replacements, counters = state })
+			world.spawn('bench.actor', { id = id, index = slot, generation = state.replacements, counters = state })
 		end
 	end
 	state.steps = step
@@ -108,5 +95,7 @@ function simulation.rows()
 	return state.mode == 1 and state.rows or actor_view.objects
 end
 
-simulation.system = system
+simulation.tick = {
+	group = tick_group.gameplay, clock_source = clock.gameplay, update = update,
+}
 return simulation

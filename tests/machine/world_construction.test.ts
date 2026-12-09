@@ -6,7 +6,7 @@ import { WORLD_CPU_MODULES as modules, WORLD_CPU_SETUP as setup } from '../helpe
 const rom = createCartlibCaseRom(setup, { modules });
 
 rom.test(`World prepares batch identities and poses before constructors, then publishes, wires and activates (O3)`, `
-world:start()
+world.start()
 local order<const> = {}
 local base<const> = setmetatable({}, { __index = object_3d })
 local actor<const> = {}
@@ -19,12 +19,12 @@ local bound = 0
 local component_bound = 0
 local activated = 0
 local received = 0
-local view<const> = world:active_definition_view('batch.actor')
+local view<const> = world.active_definition_view('batch.actor')
 function base.initialize(self)
 	local peer<const> = self.scene.members[self.peer_id]
-	assert(self.world == world and self.events ~= nil and not self.active,
+	assert(self.events ~= nil and not self.active,
 		'custom initializer ran before World basic setup')
-	assert(peer ~= nil and peer.world == world and peer.events ~= nil and peer._components ~= nil,
+	assert(peer ~= nil and peer.events ~= nil and peer._components ~= nil,
 		'custom initializer ran before every batch shell was prepared')
 	assert(self.wox == self.expected_x and self.woy == self.expected_y and self.woz == self.expected_z,
 		'custom initializer did not see the requested construction pose')
@@ -110,7 +110,7 @@ assert(scene.members.left.part.owner == scene.members.left and scene.members.rig
 	'World replaced a constructed identity')
 scene:dispose()
 local single_base<const> = setmetatable({ initialize = function(self)
-	assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self.events ~= nil and self.world == world,
+	assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self.events ~= nil,
 		'procedural initializer ran before basic setup and the requested zero pose')
 	self.initial_events = self.events
 end }, { __index = object_3d })
@@ -128,13 +128,13 @@ prefab.define({def_id='single.actor',
 		return base_component.new(options)
 	end },
  position={x=11,y=12,z=13}})
-local single<const> = world:spawn('single.actor',{transform={xx=1,xy=0,xz=0,yx=0,yy=1,yz=0,zx=0,zy=0,zz=1,ox=0,oy=0,oz=0}})
+local single<const> = world.spawn('single.actor',{transform={xx=1,xy=0,xz=0,yx=0,yy=1,yz=0,zx=0,zy=0,zz=1,ox=0,oy=0,oz=0}})
 assert(single.active and single._bound, 'procedural spawn did not finish the common lifecycle')
 single:mark_for_disposal()
 `);
 
 rom.test(`World terminal requests stop later construction and lifecycle callbacks (O3)`, `
-world:start()
+world.start()
 local initialized = 0
 local constructed = 0
 local spawned = 0
@@ -184,24 +184,24 @@ local factory<const> = function(options) return setmetatable(base_component.new(
 prefab.define({def_id='cancel.actor',
  class=setmetatable(actor, {__index=base}),
  components={ factory, factory }})
-local during_initialize<const> = world:spawn('cancel.actor', { cancel_at = 'initialize' })
+local during_initialize<const> = world.spawn('cancel.actor', { cancel_at = 'initialize' })
 assert(initialized == 1 and constructed == 0 and spawned == 0 and bound == 0 and activated == 0
-	and despawned == 0 and unbound == 0 and detached == 0 and during_initialize.world == nil,
+	and despawned == 0 and unbound == 0 and detached == 0 and during_initialize.marked_for_disposal,
 	'initializer cancellation ran later construction or despawn callbacks')
-local during_component<const> = world:spawn('cancel.actor', { cancel_at = 'component' })
-assert(constructed == 0 and spawned == 0 and despawned == 0 and unbound == 0 and detached == 1 and during_component.world == nil,
+local during_component<const> = world.spawn('cancel.actor', { cancel_at = 'component' })
+assert(constructed == 0 and spawned == 0 and despawned == 0 and unbound == 0 and detached == 1 and during_component.marked_for_disposal,
 	'component cancellation continued construction or despawned an unconstructed shell')
-local during_ctor<const> = world:spawn('cancel.actor', { cancel_at = 'ctor' })
-assert(constructed == 1 and spawned == 0 and bound == 0 and unbound == 0 and despawned == 1 and during_ctor.world == nil,
+local during_ctor<const> = world.spawn('cancel.actor', { cancel_at = 'ctor' })
+assert(constructed == 1 and spawned == 0 and bound == 0 and unbound == 0 and despawned == 1 and during_ctor.marked_for_disposal,
 	'constructor cancellation did not run exactly the constructed teardown')
-local during_spawn<const> = world:spawn('cancel.actor', { cancel_at = 'spawn' })
-assert(spawned == 1 and bound == 0 and unbound == 0 and activated == 0 and despawned == 2 and during_spawn.world == nil,
+local during_spawn<const> = world.spawn('cancel.actor', { cancel_at = 'spawn' })
+assert(spawned == 1 and bound == 0 and unbound == 0 and activated == 0 and despawned == 2 and during_spawn._world_object_index == nil,
 	'onspawn cancellation continued binding or activation')
-local during_bind<const> = world:spawn('cancel.actor', { cancel_at = 'bind' })
-assert(spawned == 2 and bound == 1 and unbound == 1 and activated == 0 and despawned == 3 and during_bind.world == nil,
+local during_bind<const> = world.spawn('cancel.actor', { cancel_at = 'bind' })
+assert(spawned == 2 and bound == 1 and unbound == 1 and activated == 0 and despawned == 3 and during_bind._world_object_index == nil,
 	'bind cancellation continued component activation')
-local during_activate<const> = world:spawn('cancel.actor', { cancel_at = 'activate' })
-assert(activated == 1 and bound == 2 and unbound == 2 and despawned == 4 and during_activate.world == nil,
+local during_activate<const> = world.spawn('cancel.actor', { cancel_at = 'activate' })
+assert(activated == 1 and bound == 2 and unbound == 2 and despawned == 4 and during_activate._world_object_index == nil,
 	'component activation cancellation ran another component callback')
 local prior_spawns<const> = spawned
 local prior_binds<const> = bound
@@ -246,7 +246,7 @@ assert(factory_attached == 0 and factory_detached == 0,
 `);
 
 rom.test(`World drains reentrant spawns after the current ready batch and cancels pending Scenes (O3)`, `
-world:start()
+world.start()
 local order<const> = {}
 local actor<const> = {}
 local component<const> = setmetatable({}, { __index = base_component })
@@ -258,7 +258,7 @@ function actor:onspawn()
 	order[#order + 1] = 'spawn:' .. self.role
 	if self.role == 'left' then
 		self.child = self.scene:spawn('reentrant.actor', { role = 'child' })
-		assert(self.child.world == world and registry:get(self.child.id) == nil and not self.child.active,
+		assert(not self.child.marked_for_disposal and registry:get(self.child.id) == nil and not self.child.active,
 			'reentrant spawn published or activated in the middle of its parent ready batch')
 	end
 end
@@ -297,20 +297,24 @@ scenes.register('pending', { objects = {
 	{ member_id = 'first', definition_id = 'pending.actor', options = {} },
 	{ member_id = 'second', definition_id = 'pending.actor', options = {} },
 } })
-world:_open_mutation_barrier()
-local pending<const> = scenes.instantiate('pending')
-local first<const> = pending.members.first
-local second<const> = pending.members.second
-assert(callbacks == 0 and registry:get(first.id) == nil and registry:get(second.id) == nil,
-	'pending batch escaped its structural barrier')
+local pending
+local first
+local second
 local completion = false
-pending:dispose(function()
-	assert(first.world == nil and second.world == nil and registry:get(first.id) == nil and registry:get(second.id) == nil,
-		'Scene unload completion preceded pending cancellation')
-	completion = true
+in_barrier(function()
+	pending = scenes.instantiate('pending')
+	first = pending.members.first
+	second = pending.members.second
+	assert(callbacks == 0 and registry:get(first.id) == nil and registry:get(second.id) == nil,
+		'pending batch escaped its structural barrier')
+	pending:dispose(function()
+		assert(first.marked_for_disposal and second.marked_for_disposal
+			and registry:get(first.id) == nil and registry:get(second.id) == nil,
+			'Scene unload completion preceded pending cancellation')
+		completion = true
+	end)
+	assert(not completion, 'pending Scene unload completed inside the caller system group')
 end)
-assert(not completion, 'pending Scene unload completed inside the caller system group')
-world:_commit_mutation_barrier()
 assert(completion and callbacks == 0 and despawned == 2 and next(pending.members) == nil,
 	'pending Scene closure ran ready callbacks or failed constructed teardown')
 local retirement_callback_active = false
@@ -325,20 +329,20 @@ end }, {__index=world_object})})
 prefab.define({def_id='retirement.parent',
  class=setmetatable({ ondespawn = function()
 	retirement_callback_active = true
-	disposal_child = world:spawn('retirement.child', {})
+	disposal_child = world.spawn('retirement.child', {})
 	assert(registry:get(disposal_child.id) == nil and not disposal_child.active and retirement_ready == 0,
 		'ondespawn recursively admitted its requested spawn')
 	retirement_callback_active = false
 end }, {__index=world_object})})
-local retiring<const> = world:spawn('retirement.parent', {})
+local retiring<const> = world.spawn('retirement.parent', {})
 retiring:mark_for_disposal()
-assert(retiring.world == nil and disposal_child.active and registry:get(disposal_child.id) == disposal_child
+assert(retiring._world_object_index == nil and disposal_child.active and registry:get(disposal_child.id) == disposal_child
 	and retirement_ready == 1, 'disposal failed to drain a callback-requested admission')
 scenes.register('unloading', { objects = {} })
 local unloading<const> = scenes.create('unloading')
 unloading:dispose(function()
 	retirement_callback_active = true
-	unload_child = world:spawn('retirement.child', {})
+	unload_child = world.spawn('retirement.child', {})
 	assert(registry:get(unload_child.id) == nil and not unload_child.active and retirement_ready == 1,
 		'unload completion recursively admitted its requested spawn')
 	retirement_callback_active = false
@@ -350,7 +354,7 @@ unload_child:mark_for_disposal()
 `);
 
 rom.test(`Scenes retain exact prefab construction mappings and methods for staged member admission (O3)`, `
-world:start()
+world.start()
 local shared_state<const> = { lives = 3 }
 local defaults<const> = { revision = 'old', shared_state = shared_state }
 local base<const> = setmetatable({ initialize = function(self)
@@ -434,7 +438,7 @@ replacement:dispose()
 `);
 
 rom.test(`World admits a class used as its own base and owns each instance tag set (O3)`, `
-world:start()
+world.start()
 local declared_tags<const> = { ['fixture.shared'] = true }
 local class<const> = setmetatable({
 	initialize = function(self) self.initialized = self:helper() end,
@@ -444,8 +448,8 @@ local class<const> = setmetatable({
 prefab.define({def_id='same.base',
  class=class,
  defaults={ tags = declared_tags }})
-local first<const> = world:spawn('same.base', {})
-local second<const> = world:spawn('same.base', {})
+local first<const> = world.spawn('same.base', {})
+local second<const> = world.spawn('same.base', {})
 assert(first:helper() == 'same.base' and first.tags ~= second.tags and first.tags ~= declared_tags,
 	'class/base admission created cyclic lookup or shared instance tag storage')
 assert(first:has_tag('fixture.shared') and second:has_tag('fixture.shared'), 'declared tags did not reach both instances')
@@ -455,8 +459,8 @@ assert(not first:has_tag('fixture.shared') and second:has_tag('fixture.shared') 
 	and not second:has_tag('fixture.first') and declared_tags['fixture.first'] == nil,
 	'live tag changes mutated another instance or the prefab declaration')
 local authored_tags<const> = { ['fixture.authored'] = true }
-local third<const> = world:spawn('same.base', { tags = authored_tags })
-local fourth<const> = world:spawn('same.base', { tags = authored_tags })
+local third<const> = world.spawn('same.base', { tags = authored_tags })
+local fourth<const> = world.spawn('same.base', { tags = authored_tags })
 third:remove_tag('fixture.authored')
 assert(fourth:has_tag('fixture.authored') and authored_tags['fixture.authored']
 	and not third:has_tag('fixture.shared'), 'spawn-option tags leaked mutable ownership or merged prefab defaults')
@@ -469,7 +473,7 @@ assert(registry:get(first.id) == nil and registry:get(second.id) == nil
 `);
 
 rom.test(`Scene registration rejects unresolved prefabs and duplicate members before runtime construction (O3)`, `
-world:start()
+world.start()
 local constructed = 0
 prefab.define({def_id='cold.actor',
  class=setmetatable({ ctor = function() constructed = constructed + 1 end }, {__index=world_object})})
@@ -491,7 +495,7 @@ assert(not duplicate and scenes.definition('cold.duplicate') == nil and construc
 `);
 
 rom.test(`FSM subscriptions bind with the batch before peer activation but dispatch only after startup (O3)`, `
-world:start()
+world.start()
 local events<const> = require('cartlib/event_emitter')
 local library<const> = require('cartlib/fsm/library')
 local fsm_component<const> = require('cartlib/fsm/fsm_component')
@@ -548,7 +552,7 @@ assert(events._subscriptions_by_subscriber[machine] == nil, 'FSM teardown retain
 `);
 
 rom.test(`Terminal teardown consumes custom-unbind resources and dynamic self-removing attachments (O3)`, `
-world:start()
+world.start()
 local owner_unbound = 0
 local late_attached = 0
 local late_detached = 0
@@ -571,7 +575,7 @@ prefab.define({def_id='cleanup.owner',
 		self.late_component = self:add_component(setmetatable(base_component.new(self), late_component))
 	end,
 }, {__index=world_object})})
-local owner<const> = world:spawn('cleanup.owner', {})
+local owner<const> = world.spawn('cleanup.owner', {})
 owner:mark_for_disposal()
 owner.events:emit('cleanup.event')
 assert(owner_unbound == 1 and late_unbound == 1 and events_delivered == 0
@@ -595,8 +599,8 @@ local removing_component<const> = setmetatable({
 removing_component.__index = removing_component
 prefab.define({def_id='attachment.owner',
  class=world_object})
-local live_owner<const> = world:spawn('attachment.owner', {})
-local view<const> = world:active_component_view(removing_component)
+local live_owner<const> = world.spawn('attachment.owner', {})
+local view<const> = world.active_component_view(removing_component)
 local component<const> = live_owner:add_component(setmetatable(base_component.new(live_owner), removing_component))
 assert(attached == 1 and detached == 1 and bound == 0 and activated == 0,
 	'on_attach self-removal was lost or continued into binding/activation')
@@ -615,24 +619,24 @@ local checks = 0
 function class:on_attach()
 	-- Local attachment precedes identity publication. Querying from within
 	-- this real hook must find only previously admitted members.
-	world:visit_admitted_components(class, function(member)
+	world.visit_admitted_components(class, function(member)
 		assert(member ~= self)
 		checks = checks + 1
 	end)
 end
 prefab.define({ def_id = 'inspect.actor', class = world_object })
-local first<const> = world:spawn('inspect.actor')
+local first<const> = world.spawn('inspect.actor')
 first:add_component(setmetatable(base_component.new(first), class))
 assert(checks == 0)
-local second<const> = world:spawn('inspect.actor')
+local second<const> = world.spawn('inspect.actor')
 second:add_component(setmetatable(base_component.new(second), class))
 assert(checks == 1 and not first.active and not second.active)
 local visits = 0
-world:visit_admitted_components(class, function(member)
+world.visit_admitted_components(class, function(member)
 	assert(member.owner == first)
 	visits = visits + 1
 	second:mark_for_disposal()
-	local replacement<const> = world:spawn('inspect.actor')
+	local replacement<const> = world.spawn('inspect.actor')
 	replacement:add_component(setmetatable(base_component.new(replacement), class))
 end)
 assert(visits == 1, 'rebind traversed a retired or newly admitted component')
@@ -647,9 +651,9 @@ local child<const> = {}
 child.__index = child
 setmetatable(child, { __index = parent })
 prefab.define({ def_id = 'clock.actor', class = world_object })
-world:start()
-local first<const> = world:spawn('clock.actor')
-local second<const> = world:spawn('clock.actor')
+world.start()
+local first<const> = world.spawn('clock.actor')
+local second<const> = world.spawn('clock.actor')
 second:set_space('other')
 local frame_member<const> = first:add_component(setmetatable(base_component.new(first), child))
 local disabled<const> = first:add_component(setmetatable(base_component.new(first), parent))
@@ -659,19 +663,19 @@ disabled:set_tick_clock_enabled(clock.frame, true)
 disabled:set_enabled(false)
 gameplay_member:set_tick_clock_enabled(clock.gameplay, true)
 
-local work<const> = world._system_manager.component_work
-local frame_view<const> = work:active_view(parent, clock.frame)
-local class_view<const> = world:active_component_view(parent)
-local gameplay_view<const> = work:active_view(parent, clock.gameplay)
+local work<const> = require('cartlib/world/component_work')
+local frame_view<const> = work.active_view(parent, clock.frame)
+local class_view<const> = world.active_component_view(parent)
+local gameplay_view<const> = work.active_view(parent, clock.gameplay)
 assert(#frame_view.components == 1 and frame_view.components[1] == frame_member)
 assert(#gameplay_view.components == 0 and #class_view.components == 1)
 frame_member:set_tick_clock_enabled(clock.gameplay, true)
 assert(#gameplay_view.components == 1 and gameplay_view.components[1] == frame_member)
-world:set_space('other')
+world.set_space('other')
 assert(#frame_view.components == 0 and #gameplay_view.components == 1 and gameplay_view.components[1] == gameplay_member)
 assert(#class_view.components == 1 and class_view.components[1] == gameplay_member)
 frame_member:set_tick_clock_enabled(clock.frame, false)
-world:set_space('main')
+world.set_space('main')
 assert(#frame_view.components == 0 and #gameplay_view.components == 1 and class_view.components[1] == frame_member)
 `);
 
@@ -687,10 +691,10 @@ setmetatable(child, { __index = parent })
 local visits<const> = {}
 function parent:step() visits[#visits+1]=self.number end
 prefab.define({def_id='execution.actor',class=world_object})
-world:start()
-local class_view<const> = world:active_component_view(parent)
+world.start()
+local class_view<const> = world.active_component_view(parent)
 local make<const> = function(number,space_id)
- local owner<const> = world:spawn('execution.actor')
+ local owner<const> = world.spawn('execution.actor')
  if space_id~=nil then owner:set_space(space_id) end
  local member<const> = owner:add_component(setmetatable(base_component.new(owner),child))
  member.number=number
@@ -704,21 +708,13 @@ second:set_enabled(false)
 second:set_enabled(true)
 assert(class_view.components[1]==first and class_view.components[2]==third and class_view.components[3]==second)
 
-local retained
-local custom_system<const> = {}
-function custom_system.new(owner,work)
- assert(owner==world)
- retained=work:active_view(parent,custom_mask)
- return setmetatable({view=retained,tick_functions={
-  {group=20,priority=0,clock_source=clock.gameplay,method='update'},
- }},{__index=custom_system})
-end
-function custom_system:update()
- local components<const> = self.view.components
+local retained<const> = require('cartlib/world/component_work').active_view(parent,custom_mask)
+local ticks<const> = {{group=20,clock_source=clock.gameplay,update=function()
+ local components<const> = retained.components
  for index=1,#components do components[index]:step() end
-end
-function custom_system:clear() end
-local update<const> = world._system_manager:configure({custom_system},20,20)
+end}}
+configure_world(ticks)
+local update<const> = world.update
 update()
 assert(table.concat(visits,',')=='1,3,2', 'late hydration reconstructed object order instead of borrowing the admitted class order')
 third:set_tick_clock_enabled(custom_mask,false)
@@ -726,22 +722,22 @@ update()
 assert(table.concat(visits,',')=='1,3,2,1,2' and #class_view.components==3,
  'execution eligibility changed generic component membership')
 
-world:_add_space('late')
+configure_world(ticks, nil, nil, {'main','other','late'})
 local fourth<const> = make(4,'late')
-world:set_space('late')
+world.set_space('late')
 update()
 assert(table.concat(visits,',')=='1,3,2,1,2,4' and retained.components[1]==fourth)
 first:set_enabled(false)
-world:set_space('main')
+world.set_space('main')
 update()
 assert(table.concat(visits,',')=='1,3,2,1,2,4,2' and retained.components[1]==second,
  'inactive-partition mutation was lost on selection')
 
-world:clear()
+world.clear()
 assert(#retained.components==0 and #class_view.components==0)
 local fifth<const> = make(5)
 update()
 assert(table.concat(visits,',')=='1,3,2,1,2,4,2,5' and retained.components[1]==fifth,
  'clear replaced retained execution handles or lost later admissions')
-world:clear()
+world.clear()
 `);

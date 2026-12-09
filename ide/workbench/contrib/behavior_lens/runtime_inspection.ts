@@ -66,7 +66,7 @@ export class BehaviorRuntimeInspection {
 				this.retired === undefined ? 'SELECTION RETAINED WHILE REVIEWING HISTORY.'
 					: 'SELECT A RUNTIME INSTANCE AGAIN. NO OTHER INSTANCE WAS SUBSTITUTED.', true);
 		} else switch (resolved.kind) {
-			case 'action_effect': inspectActionEffectInstance(this.sources, this.guest, resolved.choice, properties); break;
+			case 'action_effect': inspectActionEffectInstance(this.sources, this.guest, this.domain, resolved.choice, properties); break;
 			case 'state_machine': inspectStateMachineState(this.sources, this.guest, resolved.machine, resolved.state, properties); break;
 			case 'behavior_tree': inspectBehaviorTreeInstance(this.sources, this.guest, resolved.component, properties); break;
 		}

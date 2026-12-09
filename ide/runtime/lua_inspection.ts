@@ -122,6 +122,16 @@ export function readRuntimeLuaModuleExport(
 	return { kind: 'value', value: registerFile === Blua32GlobalRegisterFile.System ? guest.systemGlobal(name) : guest.global(name) };
 }
 
+/** A module's storage word by its static declaration in the installed image; type declarations have no word. */
+export function readRuntimeLuaModuleStaticWord(
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string, name: string,
+): number | undefined {
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	if (image === null || image.symbols === null) return undefined;
+	const declaration = image.symbols.metadata.staticScopes.declarations.find(entry => entry.name === name && toLuaModulePath(entry.definition.path) === modulePath);
+	return declaration?.address === undefined ? undefined : guest.cpu.memory.readMappedU32LE(declaration.address);
+}
+
 export type RuntimeLuaFunctionSource = {
 	readonly executionDomain: ResourceDomain;
 	readonly resource: ResourceIdentity;

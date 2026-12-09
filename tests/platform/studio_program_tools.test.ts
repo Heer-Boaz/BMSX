@@ -42,7 +42,7 @@ test(`Studio ${backend}: reviewed source fix is saved, installed, executed and i
 		body => call('installed', 'studio_list_debug_sources', { target: target(body) }),
 		body => call('installed-source', 'studio_read_debug_source', { source: source(body, 'installed').source }),
 		body => call('breakpoint', 'studio_set_breakpoints', { source: source(body, 'installed').source,
-			lines: [value(body, 'installed-source').text.split('\n').findIndex(line => line === '\tworld:update()') + 1] }),
+			lines: [value(body, 'installed-source').text.split('\n').findIndex(line => line === '\tworld.update()') + 1] }),
 		body => call('execute', 'studio_resume_debugger', { target: target(body), mode: 'continue' }),
 		body => call('evaluate', 'studio_evaluate_lua', { target: target(body), context: 'cart', source: 'return codex_install_probe()' }),
 		body => call('image', 'studio_capture_game', { target: target(body) }),

@@ -7,13 +7,13 @@ local scenes<const> = require('cartlib/world/scene_library')
 require('scene')
 
 display.reset_320x240()
-world:configure({framebuffer_count=2,gameplay_interval_vblanks=1,frame_interval_vblanks=1,
-	spaces={'main'},systems={}})
+world.configure({framebuffer_count=2,gameplay_interval_vblanks=1,frame_interval_vblanks=1,
+	spaces={'main'},ticks={}})
 scenes.instantiate('model_pass.fixture')
-world:start()
+world.start()
 
 while true do
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 end

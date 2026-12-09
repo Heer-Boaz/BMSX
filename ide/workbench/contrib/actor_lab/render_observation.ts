@@ -44,7 +44,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 	private buildingPage: RenderPage | undefined;
 	public constructor(private readonly cpu: CPU, image: Blua32ToolingImage, private readonly domain: ResourceDomain,
 		private readonly guest: SuspendedGuestSession, private readonly order: { value: number }) {
-		this.calls = bindFunctionInstructions(image, 'cartlib/world/world', 'world_class._build_render_commands', CALLS) ?? new Map();
+		this.calls = bindFunctionInstructions(image, 'cartlib/world/world', 'build_render_commands', CALLS) ?? new Map();
 		if (this.calls.size === 0) return;
 		const symbols = image.symbols!, metadata = symbols.metadata;
 		for (const [pc, instruction] of this.calls) {
@@ -56,7 +56,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			const definition = metadata.functionDefinitions[i];
 			if (definition === null) continue;
 			const path = toLuaModulePath(definition.path), name = metadata.functionDisplayNames[i];
-			if (path === 'cartlib/world/world' && name === 'world_class._build_render_commands') buildId = metadata.functionIds[i];
+			if (path === 'cartlib/world/world' && name === 'build_render_commands') buildId = metadata.functionIds[i];
 			for (const [module, draw, kind] of VISUALS) if (path === module && name === draw) this.visualKinds.set(symbols.functionAddresses[i], kind);
 		}
 		const stores = bindFunctionInstructions(image, 'cartlib/gx/command_list', 'command_list.begin', STORES)!;
@@ -66,13 +66,10 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			this.stores.set(pc, { instruction, inBuild: chain.some(site => site.calleeFunctionId === buildId) });
 			this.points[domain + 1].add(pc);
 		}
-		// These are the concrete, dynamically dispatched World.render methods.
-		// Their physical RET follows every streamed submission, including an empty
-		// final buffer. A word_count store is not a render-completion boundary.
-		for (const name of ['world_class._render_single_page', 'world_class._render_double_page']) {
-			const returns = bindFunctionInstructions(image, 'cartlib/world/world', name, RETURNS)!;
-			for (const pc of returns.keys()) { this.completions.add(pc); this.points[domain + 1].add(pc); }
-		}
+		// World.render's physical RET follows every streamed submission, including
+		// an empty final buffer. A word_count store is not a render-completion boundary.
+		const returns = bindFunctionInstructions(image, 'cartlib/world/world', 'world.render', RETURNS)!;
+		for (const pc of returns.keys()) { this.completions.add(pc); this.points[domain + 1].add(pc); }
 	}
 	public reset(): void {
 		this.buildingPage = undefined;

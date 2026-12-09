@@ -34,7 +34,7 @@ local quiz<const> = require('quiz')
 local sint<const> = require('sint')
 local sint_font<const> = require('sint_font')
 
-world:configure(world_module)
+world.configure(world_module)
 
 local function init<init>()
 	sint_font.register()
@@ -45,11 +45,11 @@ local function init<init>()
 end
 
 function new_game()
-	world:clear()
-	world:spawn(sint.portrait_def_id, {
+	world.clear()
+	world.spawn(sint.portrait_def_id, {
 		id = sint.portrait_instance_id,
 	})
-	local text<const> = world:spawn(quiz.text_def_id, {
+	local text<const> = world.spawn(quiz.text_def_id, {
 		font = font.get(sint_font.font_id),
 		layout_rect = { left = 0, right = 256, top = 16, bottom = 192 },
 		blank_lines = 0,
@@ -58,7 +58,7 @@ function new_game()
 		background_color = 0xff000000,
 		id = quiz.text_instance_id,
 	})
-	world:spawn(quiz.controller_def_id, {
+	world.spawn(quiz.controller_def_id, {
 		id = quiz.controller_instance_id,
 		text = text,
 	})
@@ -69,11 +69,11 @@ atlas.load('quiz')
 atlas.load('font')
 atlas.load('ui')
 new_game()
-world:start()
+world.start()
 vblank.wait()
 
 while true do
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 end

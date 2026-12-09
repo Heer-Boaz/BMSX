@@ -34,10 +34,10 @@ return affine.trs(0,0,-0.0,2,-3,0)
 
 	test(`implicit Object2D placement is its complete semantic identity (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='default',class=object_2d})
-return world:spawn('default'):get_transform()
+return world.spawn('default'):get_transform()
 `, { optLevel, modules: WORLD_CPU_MODULES });
 		runGuestToHalt(cpu, 20_000_000);
 		const pose = affine2FromPose(0, 0, 0, 1, 1, 0);
@@ -46,7 +46,7 @@ return world:spawn('default'):get_transform()
 
 	test(`empty scale inputs do not reconstruct exact affine geometry (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='raw2',class=object_2d})
 prefab.define({def_id='raw3',class=object_3d})
@@ -54,8 +54,8 @@ local transform2<const> = {xx=0,xy=0,yx=2,yy=3,ox=4,oy=5}
 local transform3<const> = {xx=1,xy=0,xz=0,yx=2,yy=1,yz=0,zx=0,zy=3,zz=-1,ox=4,oy=5,oz=6}
 local valid = true
 for _, scale in ipairs({{}, {x=nil,y=nil,z=nil}}) do
- local two<const> = world:spawn('raw2',{transform=transform2,scale=scale})
- local three<const> = world:spawn('raw3',{transform=transform3,scale=scale})
+ local two<const> = world.spawn('raw2',{transform=transform2,scale=scale})
+ local three<const> = world.spawn('raw3',{transform=transform3,scale=scale})
  local xx,xy,yx,yy,ox,oy=two:get_transform()
  valid=valid and xx==0 and xy==0 and yx==2 and yy==3 and ox==4 and oy==5
  local a,b,c,d,e,f,g,h,i,x,y,z=three:get_transform()

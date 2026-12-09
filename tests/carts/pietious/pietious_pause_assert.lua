@@ -14,9 +14,9 @@ return {
 			test.pause_state = director.state_machines:bind_state_path('/pause')
 			test.quiet_state = player.state_machines:bind_state_path('/quiet')
 			local assert_paused<const> = function()
-				assert(world.active_space_id == 'main', 'pause changed the active room space')
-				assert(not world.gameplay_clock_running, 'gameplay clock advanced during pause')
-				assert(world.gameplay_time_ms == test.pause_gameplay_time_ms,
+				assert(world.active_space_id() == 'main', 'pause changed the active room space')
+				assert(not world.gameplay_clock_running(), 'gameplay clock advanced during pause')
+				assert(world.gameplay_time_ms() == test.pause_gameplay_time_ms,
 				'gameplay time advanced while its clock lane was suspended')
 				assert(player.state_machines:matches_state(test.quiet_state),
 				'pause replaced the retained player gameplay state')
@@ -66,7 +66,7 @@ return {
 				order = 113,
 			})
 
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			assert(player.state_machines:matches_state(test.quiet_state),
 			'pause setup did not retain the quiet player state')
 			test.normal_imgid = player.sprite_component.imgid
@@ -77,7 +77,7 @@ return {
 			test.normal_sword_enabled = player.sword_sprite.enabled
 
 			t:down('F2')
-			t:wait_until('pause admission', function() return director.state_machines:matches_state(test.pause_state) and not world.gameplay_clock_running end, 30)
+			t:wait_until('pause admission', function() return director.state_machines:matches_state(test.pause_state) and not world.gameplay_clock_running() end, 30)
 			local enemy<const> = registry:get('probe.pause.enemy')
 			local projectile<const> = registry:get('probe.pause.projectile')
 			test.player_x = player.ox
@@ -87,7 +87,7 @@ return {
 			test.projectile_x = projectile.ox
 			test.projectile_y = projectile.oy
 			test.pause_started = true
-			test.pause_gameplay_time_ms = world.gameplay_time_ms
+			test.pause_gameplay_time_ms = world.gameplay_time_ms()
 			local wait<const> = player.timelines:get('p.tl.pw')
 			assert(wait.playing and wait.head == 0,
 			'pause seated countdown did not start on its first frame')
@@ -160,7 +160,7 @@ return {
 
 			end
 			t:press('F2', 4)
-			t:wait_until('pause resume', function() return director.state_machines:matches_state(test.room_state) and world.gameplay_clock_running end, 30)
+			t:wait_until('pause resume', function() return director.state_machines:matches_state(test.room_state) and world.gameplay_clock_running() end, 30)
 			assert(player.state_machines:matches_state(test.quiet_state),
 			'resuming pause changed the retained player gameplay state')
 			assert(player.sprite_component.imgid == test.normal_imgid,
@@ -174,8 +174,8 @@ return {
 			'resume did not restore the retained gameplay offsets')
 			assert(player.sword_sprite.enabled == test.normal_sword_enabled,
 			'resume did not restore the retained sword presentation')
-			test.resume_gameplay_time_ms = world.gameplay_time_ms
-			t:wait_until('gameplay clock resumes', function() return world.gameplay_time_ms > test.resume_gameplay_time_ms end, 12)
+			test.resume_gameplay_time_ms = world.gameplay_time_ms()
+			t:wait_until('gameplay clock resumes', function() return world.gameplay_time_ms() > test.resume_gameplay_time_ms end, 12)
 
 			t:wait_until('retained objects resume movement', function()
 				local enemy<const> = registry:get('probe.pause.enemy')
@@ -183,7 +183,7 @@ return {
 				return (enemy ~= nil and (enemy.ox ~= test.enemy_x or enemy.oy ~= test.enemy_y))
 				or (projectile ~= nil and (projectile.ox ~= test.projectile_x or projectile.oy ~= test.projectile_y))
 			end, 12)
-			assert(world.gameplay_time_ms > test.resume_gameplay_time_ms, 'gameplay time did not resume')
+			assert(world.gameplay_time_ms() > test.resume_gameplay_time_ms, 'gameplay time did not resume')
 
 		end,
 	},

@@ -7,7 +7,7 @@ import { inputFocus } from '../../ide/input/focus';
 import { ActorWorldOutliner } from '../../ide/workbench/contrib/actor_lab/world_outliner';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
-import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { setWorkbenchTreeCollapsed } from '../../ide/workbench/ui/tree_view';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { eventHistoryRuntime } from '../helpers/event_history';
@@ -17,34 +17,29 @@ import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harnes
 
 test('World revisions reconcile admitted membership and parentage without rebuilding for motion', () => {
 	const { images } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='outliner.actor', class=object_2d})
-parent = world:spawn('outliner.actor', {id='parent'})
-child = world:spawn('outliner.actor', {id='child'})
-other = world:spawn('outliner.actor', {id='other'})
-world:reparent(child, parent, false)
-subject_world = world
+parent = world.spawn('outliner.actor', {id='parent'})
+child = world.spawn('outliner.actor', {id='child'})
+other = world.spawn('outliner.actor', {id='other'})
+world.reparent(child, parent, false)
 function move() child:set_position(24, 12) end
-function begin_spawn()
- world:_open_mutation_barrier()
- pending = world:spawn('outliner.actor', {id='pending'})
-end
-function commit_spawn() world:_commit_mutation_barrier() end
-function reparent() world:reparent(child, other, false) end
+function spawn() in_barrier(function() world.spawn('outliner.actor', {id='pending'}) end) end
+function reparent() world.reparent(child, other, false) end
 function remove_parent() parent:mark_for_disposal() end
 function rename() other.id = 'a renamed actor' end
-function clear_world() world:clear() end
+function clear_world() world.clear() end
 return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
-	const { runtime, cpu } = eventHistoryRuntime(images);
+	const { runtime, cpu, sources } = eventHistoryRuntime(images);
 	runGuestToHalt(cpu, 10_000_000);
 	const guest = new SuspendedGuestSession(runtime), outliner = new ActorWorldOutliner(), tree = outliner.tree;
-	const world = guest.global('subject_world');
+	const world = runtimeWorld(sources, guest, 0)!;
 	const parent = guest.identityScalar(guest.global('parent'), ValueTag.Table), child = guest.identityScalar(guest.global('child'), ValueTag.Table),
 		other = guest.identityScalar(guest.global('other'), ValueTag.Table);
 	const call = (name: string) => { runCompletionClosure(cpu, asClosure(guest.global(name)), []); };
 	const row = (id: number) => tree.rows.find(item => item.element.hashId === id)!;
-	assert.equal(outliner.update(guest, world, child), true);
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	tree.updateLayout(0, 0, 200, 200, 20, 12);
 	outliner.reveal(child);
 	assert.equal(tree.rows.length, 3);
@@ -52,43 +47,41 @@ return true`, { optLevel: 3, modules: WORLD_CPU_MODULES });
 	assert.equal(row(parent).element.containsSelection, true);
 	const revision = outliner.revision, childRow = row(child), otherRow = row(other);
 	call('move');
-	assert.equal(outliner.update(guest, world, child), false);
+	assert.equal(outliner.update(sources, guest, 0, world, child), false);
 	assert.equal(outliner.revision, revision);
 	assert.ok(row(child) === childRow && row(other) === otherRow, 'motion retains row bindings');
 
 	setWorkbenchTreeCollapsed(tree, tree.rows.indexOf(row(parent)), true);
-	assert.equal(outliner.update(guest, world, child), false);
+	assert.equal(outliner.update(sources, guest, 0, world, child), false);
 	assert.equal(row(parent).element.containsSelection, true, 'a collapsed ancestor still represents the selected descendant');
 	assert.ok(!tree.rows.includes(childRow));
 	outliner.reveal(child);
 	assert.ok(tree.rows[tree.selectionIndex] === childRow);
-	call('begin_spawn');
-	assert.equal(outliner.update(guest, world, child), false, 'queued construction is not admitted membership');
-	call('commit_spawn');
-	assert.equal(outliner.update(guest, world, child), true);
+	call('spawn');
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	assert.equal(tree.rows.length, 4);
 	assert.ok(tree.rows[tree.selectionIndex] === childRow, 'membership changes preserve identity-based focus');
 	call('reparent');
-	assert.equal(outliner.update(guest, world, child), true);
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	assert.equal(row(child).parent!.element.hashId, other);
 	assert.equal(row(other).element.containsSelection, true);
 	assert.equal(row(parent).element.containsSelection, false);
 	assert.equal(tree.rows[tree.selectionIndex].element.hashId, child);
 	call('remove_parent');
-	assert.equal(outliner.update(guest, world, child), true);
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	assert.equal(tree.rows.length, 3);
-	assert.ok(outliner.readActor(guest, world, parent) === undefined);
-	for (const item of tree.rows) assert.equal(guest.identityScalar(outliner.readActor(guest, world, item.element.hashId)!, ValueTag.Table), item.element.hashId,
+	assert.ok(outliner.readActor(sources, guest, 0, world, parent) === undefined);
+	for (const item of tree.rows) assert.equal(guest.identityScalar(outliner.readActor(sources, guest, 0, world, item.element.hashId)!, ValueTag.Table), item.element.hashId,
 		'dense-array removal rebinds swapped slots rather than following an old index');
 	call('rename');
-	assert.equal(outliner.update(guest, world, child), true);
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	assert.equal(row(other).element.label, 'a renamed actor', 'visible labels bind the actual runtime id');
 	assert.equal(tree.rows[tree.selectionIndex].element.hashId, child);
 	call('clear_world');
-	assert.equal(outliner.update(guest, world, child), true);
+	assert.equal(outliner.update(sources, guest, 0, world, child), true);
 	assert.equal(tree.rows.length, 0);
-	assert.ok(outliner.readActor(guest, world, child) === undefined);
-	assert.equal(outliner.update(guest, world, child), false);
+	assert.ok(outliner.readActor(sources, guest, 0, world, child) === undefined);
+	assert.equal(outliner.update(sources, guest, 0, world, child), false);
 });
 
 test('live Outliner selection, disclosure, Details and viewport navigation do not pause the game', async t => {
@@ -96,7 +89,7 @@ test('live Outliner selection, disclosure, Details and viewport navigation do no
 	// Test setup invokes ordinary cartlib through the BIOS evaluator, not a Studio
 	// fixture-recognition path or a host write into the guest object graph.
 	const setup = ide.luaEvaluation.evaluate(`local parent = studio_test_actor
-parent.world:reparent(parent.scene.members.second, parent, true)`, 'cart');
+studio_test_world.reparent(parent.scene.members.second, parent, true)`, 'cart');
 	await f.until(() => setup.result !== undefined);
 	assert.equal(setup.result!.status, 'completed', setup.result!.values.join('\n'));
 	const controller = editor.actorLab, view = controller.resolveInput();

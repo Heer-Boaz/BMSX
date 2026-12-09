@@ -159,11 +159,6 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	await settle('Actor execution: stale slider program is rejected');
 	check(scrub.result!.status === 'rejected' && !scrub.invoked, 'old slider samples cannot seek a replacement program');
 
-	service.start(invocation('first', 'method', 'arm', "'world'")); await settle('Actor execution: arm World binding replacement');
-	const world = service.start(invocation('first', 'action', 'add_tag', "'retired-world'"));
-	await settle('Actor execution: replaced World rejects admission');
-	check(world.result!.status === 'rejected' && !world.invoked && test.tasks.failure === undefined,
-		'World expiry is not a host failure or a fallback to the previous object');
 	await renderer.finish(); await ide.editor.shutdown();
 	return { actorExecution: 'pass', target: ide.inspection.target };
 }

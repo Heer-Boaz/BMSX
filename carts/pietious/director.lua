@@ -96,7 +96,7 @@ director.__index = director
 setmetatable(director, { __index = world_object })
 
 function director:set_active_space(space_id)
-	world:set_space(space_id)
+	world.set_space(space_id)
 	self:set_space(space_id)
 	self.ui:set_space(space_id)
 	for _, member in pairs(self.effects) do
@@ -179,7 +179,7 @@ function director:start_daemon_appearance()
 end
 
 function director:enter_pause()
-	world:set_gameplay_clock_running(false)
+	world.set_gameplay_clock_running(false)
 	self.player:begin_pause_presentation()
 	self.events:emit('pause_entered')
 end
@@ -196,7 +196,7 @@ function director:reload_room()
 end
 
 function director:leave_pause()
-	world:set_gameplay_clock_running(true)
+	world.set_gameplay_clock_running(true)
 	self.player:finish_pause_presentation()
 	self.events:emit('pause_exited')
 end
@@ -553,10 +553,10 @@ local define_director_fsm<const> = function()
 			-- phases; leaving this compound state releases the clock once.
 			world_transition = {
 				entering_state = function()
-					world:set_gameplay_clock_running(false)
+					world.set_gameplay_clock_running(false)
 				end,
 				exiting_state = function()
-					world:set_gameplay_clock_running(true)
+					world.set_gameplay_clock_running(true)
 				end,
 				states = {
 					enter = {
@@ -663,10 +663,10 @@ local define_director_fsm<const> = function()
 			-- 'main' for the exit animation before returning to room.
 			shrine = {
 				entering_state = function()
-					world:set_gameplay_clock_running(false)
+					world.set_gameplay_clock_running(false)
 				end,
 				exiting_state = function()
-					world:set_gameplay_clock_running(true)
+					world.set_gameplay_clock_running(true)
 				end,
 				initial = 'entering',
 				states = {
@@ -861,12 +861,12 @@ local define_director_fsm<const> = function()
 				},
 				entering_state = function(self)
 					self:set_active_space('main')
-					world:set_gameplay_clock_running(false)
+					world.set_gameplay_clock_running(false)
 					self.events:emit('seal_dissolution')
 				end,
 				exiting_state = function(self)
 					self.effects.seal_backdrop.visible = false
-					world:set_gameplay_clock_running(true)
+					world.set_gameplay_clock_running(true)
 				end,
 			},
 			daemon_appearance = {
@@ -1018,12 +1018,12 @@ local define_director_fsm<const> = function()
 					},
 					room_curtain = {
 						entering_state = function(self)
-							world:set_gameplay_clock_running(false)
+							world.set_gameplay_clock_running(false)
 							self:begin_curtain()
 						end,
 						exiting_state = function(self)
 							self:end_curtain()
-							world:set_gameplay_clock_running(true)
+							world.set_gameplay_clock_running(true)
 						end,
 						timelines = {
 							[curtain_timeline_id] = {

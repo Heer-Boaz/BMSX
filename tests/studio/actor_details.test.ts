@@ -11,7 +11,7 @@ import { captureInstalledLuaSources, registerLuaSourceRecord, type LuaSourceRegi
 import { SuspendedGuestSession, type GuestInvalidationReason } from '../../ide/runtime/suspended_guest';
 import { ActorDetails, actorDetailsPropertiesEqual, actorDetailsPropertyMatchesSelection, captureActorDetailsSelection } from '../../ide/workbench/contrib/actor_lab/details';
 import { inspectActorNode } from '../../ide/workbench/contrib/actor_lab/inspection';
-import { ActorRuntimeTree, findRuntimeActor, runtimeWorld, type ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { ActorRuntimeTree, findRuntimeActor, runtimeWorld, runtimeWorldObjects, type ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { captureActorTarget, resolveActorPath } from '../../ide/workbench/contrib/actor_lab/target';
 import { BehaviorRuntimeProperties, runtimePropertyIdentitiesEqual, type RuntimeInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/runtime_properties';
 import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
@@ -45,9 +45,12 @@ _components = { fsm_component, bt_component, timeline_component, effect_componen
 _components_by_class = { [fsm] = { fsm_component }, [bt] = { bt_component }, [timelines] = { timeline_component }, [effects] = { effect_component } } }
 local other<const> = { id = 2, definition_id = 'other', active = true, health = 20, energy = 30, shield = 40,
 data = {}, tags = {}, events = {}, _components = {}, _components_by_class = {} }
-local world<const> = { _objects = { actor, other }, gameplay_time_ms = 0 }
+local objects<const> = { actor, other }
+local gameplay_time<const> = 0
+local world<const> = {}
+function world.visit_admitted_components() return objects end
+function world.gameplay_time_ms() return gameplay_time end
 fsm_component.owner = actor; bt_component.owner = actor; timeline_component.owner = actor; effect_component.owner = actor
-actor.world = world
 function change_data() actor.data.answer = 43; actor.data.nested.value = 8 end
 function fill_data() for i = 1, 12 do actor.data[i] = i end end
 function change_data_tail() actor.data[12] = 120 end
@@ -57,7 +60,7 @@ function remove_numeric() machine.states[1] = nil; machine.state_ids = { '1' } e
 function advance_gameplay_state() actor.health = actor.health + 1; actor.energy = actor.energy + 2; other.health = other.health + 3 end
 function change_keys() ordinary[1] = 'numeric changed'; ordinary['1'] = 'string changed' end
 function remove_numeric_field() ordinary[1] = nil end
-function remove_actor() world._objects = { other } end
+function remove_actor() objects[1] = other; objects[2] = nil end
 function add_future_field() ordinary['future' .. actor.health] = 91 end
 function replace_callback() ordinary.callback = 99 end
 function change_input_pattern() state.definition.input_patterns[1] = 'second' end
@@ -104,7 +107,7 @@ function fixture(worldSource = WORLD) {
 	cpu.reset(); cpu.installBootPrimitives(); const beforeBirth = captureCpuCheckpoint(cpu); cpu.run(100_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree(), details = new ActorDetails(sources, guest);
 	const world = runtimeWorld(sources, guest, -1)!;
-	const objects = valuePayload(guest.readStringMember(world, '_objects'));
+	const objects = runtimeWorldObjects(sources, guest, -1, world)!;
 	const actorHashId = guest.identityScalar(cpu.gc.tables.getInteger(objects, 1), ValueTag.Table), otherHashId = guest.identityScalar(cpu.gc.tables.getInteger(objects, 2), ValueTag.Table);
 	const update = (hashId = actorHashId) => tree.update(sources, guest, -1, findRuntimeActor(sources, guest, -1, hashId));
 	update();
@@ -127,10 +130,10 @@ test('actor inspection shares one retained property sink across every runtime no
 			kinds.add(node.kind);
 			const properties = new BehaviorRuntimeProperties(f.sources, f.guest);
 			properties.begin();
-			const document = inspectActorNode(f.sources, f.guest, node, properties), rows = document.slice();
-			assert.deepEqual(document, inspectActorNode(f.sources, f.guest, node));
+			const document = inspectActorNode(f.sources, f.guest, -1, node, properties), rows = document.slice();
+			assert.deepEqual(document, inspectActorNode(f.sources, f.guest, -1, node));
 			properties.begin();
-			assert.strictEqual(inspectActorNode(f.sources, f.guest, node, properties), document);
+			assert.strictEqual(inspectActorNode(f.sources, f.guest, -1, node, properties), document);
 			assert.equal(properties.changed, false);
 			assert.ok(document.every((row, index) => row === rows[index]));
 			visit(node.children);
@@ -262,13 +265,13 @@ test('explicit selection changes refresh details without execution and mutable m
 	const component = f.tree.roots[0].children.find(node => node.name === 'ordinary')!;
 	const target = captureActorTarget(-1, f.target.worldHashId, f.tree.roots, component);
 	assert.strictEqual(f.details.refresh(component, target.path, f.tree, -1, f.target.worldHashId, false), document);
-	assert.deepEqual(capturePropertyDocument(document), capturePropertyDocument(inspectActorNode(f.sources, f.guest, component,
+	assert.deepEqual(capturePropertyDocument(document), capturePropertyDocument(inspectActorNode(f.sources, f.guest, -1, component,
 		new BehaviorRuntimeProperties(f.sources, f.guest, undefined, 'summary'))));
 	const length = document.length;
 	f.execute('grow_component');
 	assert.strictEqual(f.details.refresh(resolveActorPath(f.tree.roots, target.path), target.path, f.tree, -1, f.target.worldHashId, false), document);
 	assert.equal(document.length, length + 1);
-	assert.deepEqual(capturePropertyDocument(document), capturePropertyDocument(inspectActorNode(f.sources, f.guest, resolveActorPath(f.tree.roots, target.path)!,
+	assert.deepEqual(capturePropertyDocument(document), capturePropertyDocument(inspectActorNode(f.sources, f.guest, -1, resolveActorPath(f.tree.roots, target.path)!,
 		new BehaviorRuntimeProperties(f.sources, f.guest, undefined, 'summary'))));
 });
 
@@ -709,12 +712,11 @@ test('surviving callback rows retain loaded source caches when an earlier compon
 	f.details.refresh(component, target.path, f.tree, -1, f.target.worldHashId, false);
 	const callback = f.details.items.find(item => item.label === 'callback')!, source = callback.source;
 	assert.ok(source !== undefined);
-	const location = t.mock.method(f.guest, 'linkedFunctionLocation');
 	f.execute('remove_numeric_field');
 	f.details.refresh(resolveActorPath(f.tree.roots, target.path), target.path, f.tree, -1, f.target.worldHashId, false);
 	assert.strictEqual(f.details.items.find(item => item.label === 'callback'), callback);
-	assert.strictEqual(callback.source, source); assert.equal(callback.valueChanged, false);
-	assert.equal(location.mock.callCount(), 0, 'a shifted surviving callback does not rebuild its loaded source mapping');
+	assert.strictEqual(callback.source, source, 'a shifted surviving callback retains its loaded source mapping');
+	assert.equal(callback.valueChanged, false);
 });
 
 test('paused Details disclosures refresh without execution and hidden storage remains explicitly inspectable', t => {
@@ -794,7 +796,7 @@ test('internal component storage visibility cannot suppress an explicitly retain
 	const properties = new BehaviorRuntimeProperties(f.sources, f.guest,
 		(section, _field, entry) => section === 'member' && entry !== undefined && f.guest.matchesIdentity(entry, identity));
 	properties.begin();
-	const property = inspectActorNode(f.sources, f.guest, node, properties)[0];
+	const property = inspectActorNode(f.sources, f.guest, -1, node, properties)[0];
 	assert.equal(property.label, '_owner_component_index'); assert.equal(property.value, '5');
 	const pin = f.details.watches.add(target, 'ordinary', property);
 	f.details.refresh(node, target.path, f.tree, -1, f.target.worldHashId, false);

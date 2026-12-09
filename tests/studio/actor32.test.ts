@@ -25,11 +25,12 @@ import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/ti
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { fakeWorldModules } from '../helpers/fake_world';
 import { eventHistoryRuntime } from '../helpers/event_history';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
-const WORLD = `
+const WORLD_MODULES = fakeWorldModules(`
 local fsm<const> = require('cartlib/fsm/fsm_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
 local child<const> = {definition={is_concurrent=false},states={},state_ids={}}
@@ -54,15 +55,14 @@ text._layout_empty=false; text._layout_left=0; text._layout_top=0; text._layout_
 text._layout_revision=16777217; text.glyph_line_count=1; text.line_height=6; text.center_block_width=8
 text.layout_line_widths={4}; text.glyph_lines={{source,glyph_count=1,visible_count=1,x_offsets={0.25}}}
 local model<const> = {owner=actor,model_id='mesh',scene_index=0,wxx=1.0,wxy=0,wxz=0,wyx=0,wyy=1,wyz=0,wzx=0,wzy=0,wzz=1,wox=16777217,woy=0.25,woz=-0.0}
-local renderer<const> = {_models={components={model,model}},_visible={false,0}}
-local world<const> = {_objects={parent,actor},_objects_revision=16777217,_spatial_hierarchy={_topology_revision=0},
- rectangle=rectangle,surface=surface,text=text,renderer=renderer}
-function world:mutate() actor.id='changed'; entry.position_ms=2; entry.program.duration_ms=nil end
-return world`;
+local renderer<const> = {_models={components={model,model}},_visible={false,0}}`, '{parent,actor}',
+	"rectangle=rectangle,surface=surface,text=text,renderer=renderer,mutate=function() actor.id='changed'; entry.position_ms=2; entry.program.duration_ms=nil end");
+const WORLD = WORLD_MODULES[0].source;
+const COMPONENT_CLASS_MODULES = ['cartlib/fsm/fsm_component', 'cartlib/timeline/timeline_component'].map(path => ({ path, source: 'return {}' }));
 
 for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, copied geometry, timeline numbers and restored heap`, t => {
 	const { images } = createCartlibProgramHarness("return require('cartlib/world/world')", {
-		optLevel, modules: [{ path: 'cartlib/world/world', source: WORLD }],
+		optLevel, modules: [...WORLD_MODULES, ...COMPONENT_CLASS_MODULES],
 	});
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
 	const registry = createLuaSourceRegistry('', '');
@@ -177,7 +177,7 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	assert.ok(owned.quads.length >= 5);
 
 	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridgeSlots[0]!, 'cartlib/world/world',
-		'world_class._render_single_page', new Set([OpCode.RET]))!;
+		'world.render', new Set([OpCode.RET]))!;
 	let stopped = false;
 	cpu.setExecutionHook((_domain, pc) => stopped = returns.has(pc), executionDomainBit(0), 0);
 	for (let attempt = 0; attempt < 64 && !stopped; attempt++) {

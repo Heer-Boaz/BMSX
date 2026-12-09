@@ -4,7 +4,7 @@ local scene_library<const> = require('cartlib/world/scene_library')
 local world<const> = require('cartlib/world/world')
 local assert_disposed<const> = function(members)
 	for _, object in pairs(members) do
-		assert(object.world == nil and registry:get(object.id) == nil and #object._components == 0,
+		assert(object._world_object_index == nil and registry:get(object.id) == nil and #object._components == 0,
 		'scene exit retained a member or its components')
 	end
 end
@@ -33,7 +33,7 @@ return {kind = 'integration', tests = { title_takeoff_and_reentry = function(t)
 			local hangar<const> = shallow_copy(title.presentation.members)
 			assert(hangar.ship.space_id == 'title' and hangar.ship.oy == 129,
 			'takeoff discarded authored hangar placement')
-			t:wait_until('takeoff completes', function() return world.active_space_id == 'main' end, 650)
+			t:wait_until('takeoff completes', function() return world.active_space_id() == 'main' end, 650)
 			assert_disposed(hangar)
 			assert(title.presentation == nil, 'gameplay retained the hangar composition')
 			director.state_machines:transition_to('/title')
@@ -41,7 +41,7 @@ return {kind = 'integration', tests = { title_takeoff_and_reentry = function(t)
 			assert(reentered.selector ~= menu.selector and title.selected_player_count == 1, 'title reentry reused stale selection or objects')
 			new_game()
 			assert_disposed(reentered)
-			assert(title.world == nil and title.presentation == nil, 'New Game retained the old controller scene')
-			assert(world.active_space_id == 'intro' and registry:get('nemesis_s.title_screen') ~= title, 'New Game did not restore the root composition')
+			assert(title._world_object_index == nil and title.presentation == nil, 'New Game retained the old controller scene')
+			assert(world.active_space_id() == 'intro' and registry:get('nemesis_s.title_screen') ~= title, 'New Game did not restore the root composition')
 
 		end, }, }

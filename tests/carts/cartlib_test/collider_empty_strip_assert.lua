@@ -35,16 +35,13 @@ return {
 	kind = 'unit',
 	tests = {
 		compact_indices_and_empty_contact_lifetime = function()
-			local owner<const> = getmetatable(world).new()
-			owner:configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1,
-				spaces = { 'test' }, systems = {} })
 			-- Authored/source indices 0 and 2 stay empty. Hardware indices 0,1,2
 			-- must map back to these concrete colliders at source indices 1,3,4.
-			local empty_before<const> = owner:spawn(definition_id, {})
-			local a<const> = owner:spawn(definition_id, { contact_phases = {} })
-			local empty_between<const> = owner:spawn(definition_id, {})
-			local b<const> = owner:spawn(definition_id, {})
-			local c<const> = owner:spawn(definition_id, {})
+			local empty_before<const> = world.spawn(definition_id, {})
+			local a<const> = world.spawn(definition_id, { contact_phases = {} })
+			local empty_between<const> = world.spawn(definition_id, {})
+			local b<const> = world.spawn(definition_id, {})
+			local c<const> = world.spawn(definition_id, {})
 			local strip_a<const> = a:get_component(tile_strip_component)
 			local strip_b<const> = b:get_component(tile_strip_component)
 			local strip_c<const> = c:get_component(tile_strip_component)
@@ -89,20 +86,19 @@ return {
 			a.events:on({ event = 'overlap.begin', handler = record_phase })
 			a.events:on({ event = 'overlap.stay', handler = record_phase })
 			a.events:on({ event = 'overlap.end', handler = record_phase })
-			local overlap<const> = overlap_2d_system.new(owner)
-			overlap:update()
+			overlap_2d_system.update()
 			strip_b:set_range(0, 0)
-			overlap:update()
+			overlap_2d_system.update()
 			strip_b:set_range(0, -1)
-			overlap:update()
-			overlap:update()
+			overlap_2d_system.update()
+			overlap_2d_system.update()
 			strip_b:set_range(0, 2)
-			overlap:update()
+			overlap_2d_system.update()
 			local phases<const> = a.contact_phases
 			assert(#phases == 4 and phases[1] == 'begin' and phases[2] == 'stay'
 				and phases[3] == 'end' and phases[4] == 'begin',
 				'shrink/empty/re-expansion did not retire and replace the actual physical contact')
-			owner:clear()
+			world.clear()
 			assert(strip_a._collider == nil and strip_b._collider == nil and strip_c._collider == nil,
 				'teardown retained a concrete strip geometry binding')
 			for _ = 1, 5 do geometry_pool.acquire(pool) end

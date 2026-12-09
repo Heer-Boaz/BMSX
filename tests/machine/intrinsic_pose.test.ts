@@ -14,7 +14,7 @@ const cases = [
 		name: 'known zero and signed semantic channels survive origin writes and explicit complete edits',
 		source: `
 prefab.define({def_id='known2',class=object_2d,position={x=5,y=6},rotation=7,scale={x=0,y=-2},skew=0.2})
-local node<const> = world:spawn('known2')
+local node<const> = world.spawn('known2')
 assert(node:get_rotation()==7 and node:get_skew()==0.2)
 local sx,sy=node:get_scale(); assert(sx==0 and sy==-2)
 assert(node:set_scale(3,-2) and node:get_rotation()==7 and node:get_skew()==0.2)
@@ -27,7 +27,7 @@ local origin2<const> = node._origin_revision
 assert(node:set_rotation(8)); node:get_global_transform()
 assert(node:get_rotation()==8 and node._origin_revision==origin2)
 prefab.define({def_id='known3',class=object_3d,rotation={x=0.5,y=0.5,z=0.5,w=0.5},scale={x=0,y=-2,z=0}})
-local three<const> = world:spawn('known3')
+local three<const> = world.spawn('known3')
 local x,y,z,w=three:get_rotation(); assert(x==0.5 and y==0.5 and z==0.5 and w==0.5)
 local a,b,c=three:get_scale(); assert(a==0 and b==-2 and c==0)
 assert(three:set_position(1,2,3) and three:set_scale(2,-3,4))
@@ -39,7 +39,7 @@ assert(node.owner==nil and node.spatial==nil and #node._components==0 and three.
 		name: 'unavailable raw extraction is memoized without poisoning geometry or preventing a complete pose',
 		source: `
 prefab.define({def_id='raw2',class=object_2d,transform={xx=0,xy=0,yx=0,yy=0,ox=5,oy=6}})
-local two<const> = world:spawn('raw2')
+local two<const> = world.spawn('raw2')
 assert(two:get_rotation()==nil and two:get_skew()==nil)
 local unavailable<const> = two._semantic_flags
 for index=1,32 do assert(two:get_rotation()==nil and two:get_skew()==nil and two._semantic_flags==unavailable) end
@@ -49,7 +49,7 @@ assert(not two:set_rotation(1) and not two:set_scale(2,3) and not two:set_skew(0
 assert(two.xx==0 and two.xy==0 and two.yx==0 and two.yy==0 and two.ox==5 and two.oy==6 and two._semantic_flags==flags)
 assert(two:set_pose(5,6,1,0,-2,0.3) and two:get_rotation()==1 and two:get_skew()==0.3)
 prefab.define({def_id='raw3',class=object_3d,transform={xx=1,xy=2,xz=3,yx=2,yy=4,yz=6,zx=0,zy=0,zz=1,ox=1,oy=2,oz=3}})
-local three<const> = world:spawn('raw3')
+local three<const> = world.spawn('raw3')
 assert(three:get_rotation()==nil)
 local oldxx<const>,oldyy<const>,oldoz<const> = three.xx,three.yy,three.oz
 assert(not three:set_scale(2,3,4) and three.xx==oldxx and three.yy==oldyy and three.oz==oldoz)
@@ -66,7 +66,7 @@ assert(three:get_rotation()~=nil,'a zero third column does not make the ordered 
 		name: 'raw shear and reflection remain exact until an explicit semantic basis edit',
 		source: `
 prefab.define({def_id='shear2',class=object_2d,transform={xx=2,xy=0,yx=1,yy=-1,ox=4,oy=5}})
-local two<const> = world:spawn('shear2')
+local two<const> = world.spawn('shear2')
 local angle<const>,skew<const> = two:get_rotation(),two:get_skew()
 local sx,sy=two:get_scale()
 assert(sx==2 and sy<0 and angle==0 and skew~=nil and two.yx==1 and two.yy==-1)
@@ -76,7 +76,7 @@ assert(math.abs(two.yx-1)<0.000001 and math.abs(two.yy+1)<0.000001,'2D rotation 
 local affine3<const> = require('cartlib/math/affine3')
 local a,b,c,d,e,f,g,h,i,px,py,pz=affine3.trs(2,3,4,0.5,0.5,0.5,0.5,2,-3,4)
 prefab.define({def_id='reflection3',class=object_3d,transform={xx=a,xy=b,xz=c,yx=d,yy=e,yz=f,zx=g,zy=h,zz=i,ox=px,oy=py,oz=pz}})
-local three<const> = world:spawn('reflection3')
+local three<const> = world.spawn('reflection3')
 local x,y,z=three:get_scale();assert(x==2 and y==3 and z==-4)
 assert(three:get_rotation()~=nil and three.yx==d and three.yy==e and three.yz==f)
 assert(three:set_scale(x,y,z))
@@ -100,7 +100,7 @@ local class<const> = setmetatable({initialize=function(self,...)
 end,ctor=function(self,...) assert(select('#', ...)==0 and self==received) end},{__index=object_2d})
 prefab.define({def_id='overrides',class=class,transform={xx=1,xy=0,yx=0.5,yy=1,ox=4,oy=5},defaults={tag=3}})
 local options<const> = {position={y=7},tag=0}
-local owner<const> = world:spawn('overrides',options)
+local owner<const> = world.spawn('overrides',options)
 assert(received==owner and options.position.x==nil and owner.position==nil and owner.transform==nil)
 local plan<const> = {}
 assert(object_3d._compile_pose(plan,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},rotation={x=0,y=0,z=0,w=1}}))
@@ -112,7 +112,7 @@ assert(not object_3d._compile_pose(unavailable,nil,{transform={xx=0,xy=0,xz=0,yx
 
 const optLevel = 3;
 const rom = createCartlibCaseRom(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 `, { optLevel, modules: WORLD_CPU_MODULES });
 
 for (const behavior of cases) {
@@ -130,7 +130,7 @@ local assert<const> = function(value) assertion_index=assertion_index+1; if not 
 const warmQueries = rom.add(`
 prefab.define({def_id='warm2',class=object_2d})
 prefab.define({def_id='warm3',class=object_3d})
-local two<const>,three<const> = world:spawn('warm2'),world:spawn('warm3')
+local two<const>,three<const> = world.spawn('warm2'),world.spawn('warm3')
 probe={run=function(count)
  for index=1,count do
   two:set_pose(index,-index,0.25,2,-3,0.1)

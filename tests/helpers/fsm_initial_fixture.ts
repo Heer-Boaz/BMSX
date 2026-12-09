@@ -51,7 +51,7 @@ fsm_initial_target = fixture_spawn('fsm_initial_target', { id = 'initial-target'
 	end,
 })
 fsm_initial_component = fsm_initial_target.state_machines
-fixture_world:start()
+fixture_world.start()
 fsm_initial_machine = fsm_initial_component:get_machine('fixture.initial')
 while true do vblank.wait() end
 `;

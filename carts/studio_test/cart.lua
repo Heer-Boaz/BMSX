@@ -23,8 +23,18 @@ end
 rodata studio_test_data: studio_test_record = { value = 42 }
 
 display.reset_256x192()
-world:configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
-	frame_interval_vblanks = 1, spaces = { 'main' }, systems = { input_system, fsm_system, bt_system, timeline_system } })
+world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
+	frame_interval_vblanks = 1, spaces = { 'main' }, ticks = {
+		input_system.frame_tick,
+		input_system.gameplay_tick,
+		bt_system.tick,
+		fsm_system.gameplay_tick,
+		fsm_system.frame_tick,
+		timeline_system.physical_gameplay_tick,
+		timeline_system.physical_frame_tick,
+		timeline_system.gameplay_tick,
+		timeline_system.frame_tick,
+	} })
 
 prefab.define({ def_id = 'studio_test.actor', class = object_2d,
 	position = { x = 16, y = 24 },
@@ -52,24 +62,26 @@ local live_scene<const> = require('scenes/live')
 live_scene.register()
 
 function new_game()
-	world:clear()
+	world.clear()
 	local scene<const> = scene_library.instantiate(root_scene.id)
 	studio_test_actor = scene.members.first
 	scene_library.instantiate(live_scene.id)
 end
 
 new_game()
-world:start()
+world.start()
+-- The Studio evaluator compiles at runtime without link-time imports.
+studio_test_world = world
 studio_test_ready = true
 studio_test_rendered_frames = 0
 while true do
-	world:update()
+	world.update()
 	-- T selects the independent model/render fixture; ordinary test boot stays unchanged.
 	if input.is_action_just_pressed(1, clock.frame, 'textured') then
-		world:clear()
+		world.clear()
 		scene_library.instantiate('studio_test.textured')
 	end
 	vblank.wait()
-	world:render()
+	world.render()
 	studio_test_rendered_frames = studio_test_rendered_frames + 1
 end

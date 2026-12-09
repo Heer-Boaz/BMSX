@@ -6,14 +6,14 @@ import { runGuestToHalt } from '../helpers/cpu_test_harness';
 for (const optLevel of [3] as const) {
 	test(`World component lookup returns absence across attachment and dense removal (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(setup + `
-world:start()
+world.start()
 
 local component_class<const> = setmetatable({}, { __index = base_component })
 component_class.__index = component_class
 local derived_class<const> = setmetatable({}, { __index = component_class })
 derived_class.__index = derived_class
 prefab.define({ def_id = 'lookup.owner', class = world_object })
-local owner<const> = world:spawn('lookup.owner', {})
+local owner<const> = world.spawn('lookup.owner', {})
 assert(owner:get_component(component_class) == nil
 	and owner:get_component(component_class, 'missing') == nil
 	and owner:get_component(base_component, 'missing') == nil,

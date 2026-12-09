@@ -28,7 +28,7 @@ import { buildFixtureProgram } from '../../ide/testing/fixture_media';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
 import { readRuntimeLuaModuleExport, runtimeLuaFunctionSource, RuntimeLuaFunctionSourceCache } from '../../ide/runtime/lua_inspection';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { ActorRuntimeTree, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
+import { ActorRuntimeTree, runtimeWorld, runtimeWorldObjects } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { captureActorTarget } from '../../ide/workbench/contrib/actor_lab/target';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
@@ -110,10 +110,12 @@ function actor:change()
  game.marker=33
  return game.marker
 end
-local world<const> = {_objects={actor}}
-function world:request_mutation_boundary()
- self.receipt={reached=false}
- return self.receipt
+local objects<const> = {actor}
+local world<const> = {}
+function world.visit_admitted_components() return objects end
+function world.request_mutation_boundary()
+ world.receipt={reached=false}
+ return world.receipt
 end
 return world`;
 
@@ -122,7 +124,7 @@ for (const optLevel of [3] as const) for (const closeAtStop of [false, true]) te
 		.replace('game.updates=game.updates+1', 'game.updates=game.updates+1\n if world.receipt ~= nil then world.receipt.reached=true end');
 	const f = await fixture(t, optLevel, SCENE, gameSource, 0, [{ path: 'cartlib/world/world', source: ACTOR_WORLD }]);
 	const session = f.session, guest = session.guest, world = runtimeWorld(session, guest, 0)!;
-	const actor = f.target.runtime.machine.cpu.gc.tables.getInteger(valuePayload(guest.readStringMember(world, '_objects')), 1);
+	const actor = f.target.runtime.machine.cpu.gc.tables.getInteger(runtimeWorldObjects(session, guest, 0, world)!, 1);
 	assert.equal(readActorChoices(session, guest, 0)[0].hashId, guest.identityScalar(actor, ValueTag.Table));
 	const tree = new ActorRuntimeTree(); tree.update(session, guest, 0, actor);
 	const target = captureActorTarget(0, guest.identityScalar(world, ValueTag.Table), tree.roots, tree.roots[0]);

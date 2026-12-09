@@ -218,11 +218,11 @@ export class ActorLabEditorActions {
 	public spawn(input: ActorLabInput): void {
 		const controller = input.controller;
 		input.interaction.running = false;
-		const prefab = readRuntimeLuaModuleExport(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab');
+		const world = readRuntimeLuaModuleExport(controller.sources, controller.guest, input.domain, 'cartlib/world/world');
 		const choices: (QuickPickItem & { id: SuspendedValueIdentity; definition: SuspendedValueIdentity })[] = [];
-		if (prefab.kind === 'value' && !isNil(prefab.value)) {
-			const definitions = readRuntimeLuaModuleCapture(controller.sources, controller.guest, input.domain, 'cartlib/world/prefab',
-				controller.guest.readStringMember(prefab.value, 'define'), 'definitions');
+		if (world.kind === 'value' && !isNil(world.value)) {
+			const definitions = readRuntimeLuaModuleCapture(controller.sources, controller.guest, input.domain, 'cartlib/world/world',
+				controller.guest.readStringMember(world.value, 'definition'), 'definitions');
 			if (definitions.kind === 'value') controller.guest.visitTableEntries(definitions.value, (id, definition) => {
 				choices.push({ label: controller.guest.formatValue(id), description: '', detail: '', id: controller.guest.identity(id), definition: controller.guest.identity(definition) });
 			});

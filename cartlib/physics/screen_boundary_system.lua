@@ -1,27 +1,13 @@
 local screen_boundary_component<const> = require('cartlib/physics/screen_boundary_component')
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
-
+local world<const> = require('cartlib/world/world')
 
 local screen_boundary_system<const> = {}
-screen_boundary_system.__index = screen_boundary_system
-setmetatable(screen_boundary_system, { __index = base_system })
-screen_boundary_system.tick = {
-	group = tick_group.physics,
-	priority = 30,
-	clock_source = clock.gameplay,
-	method = 'update',
-}
-
-function screen_boundary_system.new(world)
-	local self<const> = setmetatable(base_system.new(screen_boundary_system.tick), screen_boundary_system)
-	self._component_view = world:active_component_view(screen_boundary_component)
-	-- Boundary payloads are synchronous system scratch, like overlap payloads.
-	-- Handlers consume their fields during dispatch rather than retaining them.
-	self._event_payload = { direction = false, previous_position = 0, correction_committed = true }
-	return self
-end
+local component_view<const> = world.active_component_view(screen_boundary_component)
+-- Boundary payloads are synchronous system scratch, like overlap payloads.
+-- Handlers consume their fields during dispatch rather than retaining them.
+local event_payload<const> = { direction = false, previous_position = 0, correction_committed = true }
 
 -- Correction and notification are one synchronous event boundary. A callback
 -- can move the body or change its basis; subsequent edge decisions consume
@@ -81,14 +67,19 @@ local emit_boundary_events<const> = function(payload, obj, component)
 	end
 end
 
-function screen_boundary_system:update()
-	local event_payload<const> = self._event_payload
-	local screen_boundary_components<const> = self._component_view.components
+function screen_boundary_system.update()
+	local screen_boundary_components<const> = component_view.components
 	for i = 1, #screen_boundary_components do
 		local component<const> = screen_boundary_components[i]
 		local obj<const> = component.owner
 		emit_boundary_events(event_payload, obj, component)
 	end
 end
+
+screen_boundary_system.tick = {
+	group = tick_group.physics,
+	clock_source = clock.gameplay,
+	update = screen_boundary_system.update,
+}
 
 return screen_boundary_system

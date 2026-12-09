@@ -8,6 +8,7 @@ local renderer<const> = require('scene_renderer')
 local meshes<const> = require('scene_meshes')
 local prefab<const> = require('cartlib/world/prefab')
 local object_3d<const> = require('cartlib/world/object_3d')
+local world<const> = require('cartlib/world/world')
 local gte<const> = require('cartlib/gx/gte')
 local gp0<const> = require('cartlib/gx/gp0')
 local gte_data<const>: *word = gte.data
@@ -82,7 +83,7 @@ return {
 		['real scenes, 3D arrival, movement and ActionEffect fire'] = function(t)
 			local title<const> = starcatch.scene
 			assert(title.definition.name == 'title')
-			assert(not starcatch.world.gameplay_clock_running)
+			assert(not world.gameplay_clock_running())
 			t:capture('title')
 			t:press('Space', 1)
 			t:wait_until('intro scene', function() return starcatch.phase == 'intro' end, 12)

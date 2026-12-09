@@ -22,11 +22,8 @@ prefab.define({ def_id = 'cartlib_test.query_target', class = object_2d,
 
 return { kind = 'unit', tests = {
 	candidate_displacement_preserves_exact_shape_and_live_pose = function()
-		local owner<const> = getmetatable(world).new()
-		owner:configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
-			frame_interval_vblanks = 1, spaces = { 'test' }, systems = {} })
-		local actor<const> = owner:spawn('cartlib_test.query_body', {})
-		local target<const> = owner:spawn('cartlib_test.query_target', {})
+		local actor<const> = world.spawn('cartlib_test.query_body', {})
+		local target<const> = world.spawn('cartlib_test.query_target', {})
 		local body<const> = actor:get_component(collider)
 		local probe<const> = target:get_component(collider)
 		local pose<const> = actor
@@ -58,6 +55,6 @@ return { kind = 'unit', tests = {
 		assert(committed ~= nil and committed.normal.x == normal_x and committed.normal.y == normal_y
 			and committed.depth == depth and committed.point.x == point_x and committed.point.y == point_y,
 			'candidate contact differs from the same actual committed world displacement')
-		owner:clear()
+		world.clear()
 	end,
 } }

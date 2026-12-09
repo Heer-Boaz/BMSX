@@ -6,7 +6,7 @@ local input<const> = require('cartlib/input/input')
 input.add_player(1)
 input.push_context(1, '2025', { confirm = { 'KeyX' } }, { confirm = { 'a' } })
 local world<const> = require('cartlib/world/world')
-world:configure(require('world_module'))
+world.configure(require('world_module'))
 require('pietsona_font').register_fonts()
 require('globals')
 local atlas<const> = require('cartlib/gx/atlas')
@@ -35,7 +35,7 @@ local function init<init>()
 end
 
 function new_game()
-	world:clear()
+	world.clear()
 	local dialogue<const> = scene_library.instantiate(dialogue_scene.id).members
 	local combat_instance<const> = scene_library.instantiate(combat_scene.id)
 	local combat<const> = combat_instance.members
@@ -83,7 +83,7 @@ function new_game()
 		transition_visual = transition_visual,
 		combat_results_visual = combat_results_visual,
 	})
-	world:spawn(director_module.definition_id, {
+	world.spawn(director_module.definition_id, {
 		id = director_module.definition_id,
 		session = session_model.new(),
 		combat_director = combat_director_instance,
@@ -104,12 +104,12 @@ init()
 atlas.load('font')
 atlas.load(image.atlas_id(story.title.bg))
 new_game()
-world:start()
+world.start()
 -- Pietsona intentionally advances one gameplay tick across two display frames.
 while true do
 	vblank.wait()
 
-	world:update()
+	world.update()
 	vblank.wait()
-	world:render()
+	world.render()
 end

@@ -21,7 +21,7 @@ end}`,
 for (const optLevel of [3] as const) {
 	test(`input components bind concrete configuration and retain the final owner (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local input<const> = require('cartlib/input/actioneffect/actioneffect_component')
 local clock<const> = require('cartlib/clock')
@@ -36,9 +36,9 @@ function dynamic:ctor()
  self:add_component(input.new(self,{program=override}))
 end
 prefab.define({def_id='input.dynamic',class=dynamic})
-local a<const> = world:spawn('input.default',{})
-local b<const> = world:spawn('input.override',{})
-local c<const> = world:spawn('input.dynamic',{})
+local a<const> = world.spawn('input.default',{})
+local b<const> = world.spawn('input.override',{})
+local c<const> = world.spawn('input.dynamic',{})
 assert(a.compiled_source==original and a.compiled_clock==clock.gameplay,
  'factory reread mutated configuration or lost its real owner')
 assert(b.compiled_source==override and b.compiled_clock==clock.frame,
@@ -48,7 +48,7 @@ assert(c.compiled_source==override and c.compiled_clock==clock.gameplay,
 assert(a:get_component(input,'controls').owner==a
  and b:get_component(input,'controls').owner==b and c:get_component(input,'input').owner==c,
  'input identity does not belong to the final World object')
-world:clear()
+world.clear()
 `, { optLevel, modules });
 		runGuestToHalt(cpu, 20_000_000);
 	});

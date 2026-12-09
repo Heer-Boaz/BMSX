@@ -19,16 +19,16 @@ return {
 			player:set_global_position(shrine.ox, shrine.oy)
 			player:begin_entering_shrine(shrine)
 
-			t:wait_until('shrine entered', function() return world.active_space_id == 'shrine' end, 120)
+			t:wait_until('shrine entered', function() return world.active_space_id() == 'shrine' end, 120)
 			assert(director.state_machines:matches_state(shrine_state), 'director did not enter shrine state')
 			t:press('ArrowDown', 2)
 			t:wait_until('room input resumed', function()
-				return world.gameplay_clock_running and director.state_machines:matches_state(room_state)
+				return world.gameplay_clock_running() and director.state_machines:matches_state(room_state)
 				and player.state_machines:matches_state(quiet_state)
 			end, 120)
 			for tick = 1, 5 do
 				t:wait_ticks(1)
-				assert(world.gameplay_clock_running, 'modal Down input suspended gameplay again')
+				assert(world.gameplay_clock_running(), 'modal Down input suspended gameplay again')
 				assert(director.state_machines:matches_state(room_state), 'modal Down input reopened shrine')
 				assert(player.state_machines:matches_state(quiet_state), 'player re-entered shrine')
 			end

@@ -1,12 +1,19 @@
 import { WORLD_ACTOR_FIXTURE } from './world_actor_fixture';
 
-/** Executed against real World membership and the ActionEffect component. */
+/**
+ * Executed against real World membership and the ActionEffect component.
+ * Gameplay time advances through World updates; the host sets 1 ms per vblank.
+ */
 export const ACTIONEFFECT_PHASE_ENTRY = `
 local effects<const> = require('cartlib/actioneffects')
 local component_type<const> = require('cartlib/actioneffects/actioneffect_component')
 ${WORLD_ACTOR_FIXTURE}
 local blueprint<const> = require('fixture/effects')
-fixture_world.gameplay_time_ms = 100
+local advance_to<const> = function(ms)
+	while fixture_world.gameplay_time_ms() < ms do
+		fixture_world.update()
+	end
+end
 local owner<const> = fixture_spawn('phase.actor', {
 	tags = { ready = true }, states = { ['/ready'] = true },
 	tag_checks = 0, state_checks = 0, bindings = 0,
@@ -15,6 +22,8 @@ local owner<const> = fixture_spawn('phase.actor', {
 	state_machines = {},
 }, { component_type.new })
 owner.events = { count = 0 }
+fixture_world.start()
+advance_to(100)
 function owner:has_tag(tag)
 	self.tag_checks = self.tag_checks + 1
 	return self.tags[tag] == true
@@ -44,7 +53,7 @@ assert(effect.active_count == 2 and component.periodic_effect_count == 1 and eff
 assert(not component:trigger('fixture.first'), 'initial cooldown rejects a trigger')
 assert(owner.tag_checks == 0 and owner.state_checks == 0 and owner.gate_calls == 0 and owner.calculations == 0, 'cooldown precedes all gates')
 
-owner.world.gameplay_time_ms = 110
+advance_to(110)
 assert(not component:trigger('fixture.first'), 'custom gate rejects after tag and state requirements')
 assert(owner.tag_checks == 2 and owner.state_checks == 2 and owner.gate_calls == 1 and owner.calculations == 0, 'rejection does not calculate a cooldown')
 owner.accept = true
@@ -52,10 +61,10 @@ assert(component:trigger('fixture.first', 'first'), 'trigger accepted')
 assert(owner.runs == 1 and owner.last_payload == 'first' and owner.events.count == 0, 'false handler event suppresses configured emit')
 assert(owner.calculations == 1 and effect.cooldown_pending and effect.pending_cooldown_ms == 7 and effect.cooldown_until_ms == 110, 'deferred duration overrides static cooldown without committing')
 owner.calculated_cooldown = 19
-owner.world.gameplay_time_ms = 113
+advance_to(113)
 component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == 120 and owner.calculations == 1 and effect.cooldown_pending == nil, 'deferred duration is consumed at commit time')
-owner.world.gameplay_time_ms = 114
+advance_to(114)
 component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == 133 and owner.calculations == 2, 'explicit commit without pending duration calculates again')
 
@@ -64,7 +73,7 @@ owner.tags.ready = false
 owner.tags.blocked = true
 owner.states['/ready'] = false
 owner.states['/blocked'] = true
-owner.world.gameplay_time_ms = 120
+advance_to(120)
 component:tick_periodic()
 assert(owner.runs == 2 and owner.last_payload == nil and effect.next_execution_ms == 140, 'periodic execution calls the handler directly')
 assert(owner.tag_checks == 4 and owner.state_checks == 4 and owner.gate_calls == 2 and owner.calculations == 2, 'periodic execution bypasses gates and cooldown calculation')
@@ -76,7 +85,7 @@ component:deactivate('fixture.first')
 component:tick_periodic()
 assert(component.periodic_effect_count == 0 and effect.periodic_index == nil, 'last release removes periodic presence at its tick')
 
-owner.world.gameplay_time_ms = 200
+advance_to(200)
 owner.accept = true
 owner.tags.ready = true
 owner.tags.blocked = false
@@ -97,7 +106,7 @@ component:commit_cooldown('fixture.first')
 
 owner.calculated_cooldown = 11
 component:commit_cooldown('fixture.first')
-owner.world.gameplay_time_ms = 212
+advance_to(212)
 component:trigger('fixture.first')
 component:activate('fixture.first')
 local rebound<const> = {
@@ -109,13 +118,13 @@ assert(component.effects['fixture.first'] == effect and effect.definition == reb
 assert(effect.active_count == 1 and component.periodic_effect_count == 1 and effect.next_execution_ms == 221, 'rebind replans an active period from current gameplay time')
 assert(effect.cooldown_until_ms == 211 and effect.cooldown_pending and effect.pending_cooldown_ms == 11, 'rebind retains cooldown and pending duration and does not reapply initial cooldown')
 assert(owner.bindings == 3 and effect.required_states[1] == '/new' and effect.blocked_states == nil, 'rebind replaces bound requirements')
-owner.world.gameplay_time_ms = 215
+advance_to(215)
 component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == 226, 'old pending duration survives rebind and commits from the new time')
-owner.world.gameplay_time_ms = 221
+advance_to(221)
 component:tick_periodic()
 assert(owner.events.last_event == 'rebound.event' and effect.next_execution_ms == 230, 'rebound periodic definition executes without its unmet state requirement')
-owner.world.gameplay_time_ms = 226
+advance_to(226)
 owner.states['/new'] = true
 assert(component:trigger('fixture.first'), 'rebound trigger passes its new requirements at the cooldown deadline')
 assert(effect.cooldown_until_ms == 325 and effect.cooldown_pending == nil, 'non-deferred trigger commits its authored static cooldown immediately')

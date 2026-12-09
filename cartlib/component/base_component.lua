@@ -1,4 +1,5 @@
 local event_emitter<const> = require('cartlib/event_emitter')
+local world<const> = require('cartlib/world/world')
 
 local base_component<const> = {}
 base_component.__index = base_component
@@ -24,7 +25,7 @@ function base_component:set_enabled(enabled)
 	self.enabled = enabled
 	local owner<const> = self.owner
 	if self._attached and owner._world_object_index ~= nil and owner.active then
-		owner.world:reconcile_component(self)
+		world.reconcile_component(self)
 	end
 	return self
 end
@@ -46,7 +47,7 @@ function base_component:set_tick_clock_enabled(clock_source, enabled)
 	self._tick_clocks = updated
 	local owner<const> = self.owner
 	if self._attached and owner._world_object_index ~= nil and owner.active then
-		owner.world:reconcile_component(self)
+		world.reconcile_component(self)
 	end
 	return self
 end

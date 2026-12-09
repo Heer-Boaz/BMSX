@@ -14,5 +14,5 @@ return {
 	gameplay_interval_vblanks = tick_interval_vblanks,
 	frame_interval_vblanks = tick_interval_vblanks,
 	spaces = { 'main' },
-	systems = { input_system, overlap_2d_system },
+	ticks = { input_system.frame_tick, input_system.gameplay_tick, overlap_2d_system.tick },
 }

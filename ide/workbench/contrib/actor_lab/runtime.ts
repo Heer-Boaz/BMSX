@@ -2,7 +2,7 @@
 import { isNil, numberToHost, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';
-import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
+import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 
@@ -29,22 +29,32 @@ export function runtimeWorld(sources: RuntimeInstalledSourceState, guest: Suspen
 	return world.kind === 'value' && !isNil(world.value) ? world.value : undefined;
 }
 
+/** Admitted World membership: the World module's `objects`, captured by its exported visitor. */
+export function runtimeWorldObjects(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, world: Value): number | undefined {
+	const objects = readRuntimeLuaModuleCapture(sources, guest, domain, 'cartlib/world/world',
+		guest.readStringMember(world, 'visit_admitted_components'), 'objects');
+	return objects.kind === 'value' ? valuePayload(objects.value) : undefined;
+}
+
 /** The ordinary global registerfile is shared: mounted ROMs are not separate worlds. */
 export function readRuntimeActors(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain) {
 	const world = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/world/world');
 	if (world.kind === 'unavailable') return { domain, status: world.reason } as const;
 	if (isNil(world.value)) return { domain, status: 'uninitialized' } as const;
-	return { domain, status: 'available', objects: valuePayload(guest.readStringMember(world.value, '_objects')) } as const;
+	const objects = runtimeWorldObjects(sources, guest, domain, world.value);
+	if (objects === undefined) return { domain, status: 'not_loaded' } as const;
+	return { domain, status: 'available', objects } as const;
 }
 
 export function findRuntimeActor(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, hashId: number): Value | undefined {
-	return findWorldActor(guest, runtimeWorld(sources, guest, domain), hashId);
+	return findWorldActor(sources, guest, domain, runtimeWorld(sources, guest, domain), hashId);
 }
 
 /** Lookup from an already resolved World; callers can retain its scalar identity separately. */
-export function findWorldActor(guest: SuspendedGuestSession, world: Value | undefined, hashId: number): Value | undefined {
+export function findWorldActor(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, world: Value | undefined, hashId: number): Value | undefined {
 	if (world === undefined) return;
-	const objects = valuePayload(guest.readStringMember(world, '_objects'));
+	const objects = runtimeWorldObjects(sources, guest, domain, world);
+	if (objects === undefined) return;
 	for (let i = 1, length = guest.cpu.gc.tables.length(objects); i <= length; i += 1) {
 		const actor = guest.cpu.gc.tables.getInteger(objects, i);
 		if (guest.identityScalar(actor, ValueTag.Table) === hashId) return actor;

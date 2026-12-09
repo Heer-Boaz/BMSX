@@ -10,7 +10,7 @@ import { runGuestToHalt } from '../helpers/cpu_test_harness';
 // registration may succeed before the outer compilation fails.
 for (const optLevel of [3] as const) test(`Scene registration reflects successful writes in execution order (O${optLevel})`, () => {
 	const { cpu } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='fixture.actor', class=object_2d})
 local first<const> = {objects={{member_id='first', definition_id='fixture.actor'}}}

@@ -75,7 +75,7 @@ local new_cheat_input<const> = input_actioneffect_component.factory({
 	program = cheat_input_program,
 })
 function director:set_active_space(space_id)
-	world:set_space(space_id)
+	world.set_space(space_id)
 	self:set_space(space_id)
 end
 
@@ -178,12 +178,12 @@ function director:enter_gameplay()
 end
 
 function director:enter_pause()
-	world:set_gameplay_clock_running(false)
+	world.set_gameplay_clock_running(false)
 	self.events:emit('pause_entered')
 end
 
 function director:leave_pause()
-	world:set_gameplay_clock_running(true)
+	world.set_gameplay_clock_running(true)
 	self.events:emit('pause_exited')
 end
 
@@ -257,7 +257,7 @@ function director:enter_game_over()
 end
 
 function director:enter_game_over_blackout()
-	world:set_gameplay_clock_running(false)
+	world.set_gameplay_clock_running(false)
 	self.game_over_curtain.visible = false
 	self:set_active_space('game_over')
 end
@@ -444,7 +444,7 @@ local define_director_fsm<const> = function()
 				entering_state = director.enter_game_over,
 				exiting_state = function(self)
 					self.game_over_curtain.visible = false
-					world:set_gameplay_clock_running(true)
+					world.set_gameplay_clock_running(true)
 				end,
 				states = {
 					curtain = {

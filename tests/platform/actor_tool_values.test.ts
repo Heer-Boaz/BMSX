@@ -11,7 +11,7 @@ import { afterTest } from '../helpers/test_cleanup';
 test('Actor tool calls preserve int32/f32 payloads and advertise their distinct return tags', async t => {
 	const f = await createLiveStudioFixture(t, {
 		edits: { 'cart.lua': cart => {
-			const source = cart.buffer.getText(), offset = source.indexOf('world:start()');
+			const source = cart.buffer.getText(), offset = source.indexOf('world.start()');
 			assert.ok(offset >= 0);
 			cart.pushEditOperations([{ offset, deleteLength: 0, text: `
 function studio_test_actor:typed_probe(big, rounded, word, minimum, integer, floating, negative_zero, positive_zero, fraction, flag, missing, text)

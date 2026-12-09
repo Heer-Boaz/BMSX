@@ -192,7 +192,7 @@ local define_fsm<const> = function()
 end
 
 local register_definition<const> = function()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	prefab.define({
 		def_id = ids_bel_def,
 		class = bel,

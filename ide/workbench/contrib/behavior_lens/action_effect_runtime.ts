@@ -1,5 +1,6 @@
 import { isNil, valueIsString, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
+import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue } from '../../../runtime/suspended_guest';
 import type { QuickPickItem } from '../../services/quick_input/provider';
@@ -50,15 +51,19 @@ const INSTANCE_FIELDS = [
 
 /** One selected instance is formatted once. Paint/scroll never read the guest or evaluate a callback. */
 export function inspectActionEffectInstance(
-	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, choice: ActionEffectInstance,
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, choice: ActionEffectInstance,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
 	const owner = guest.readStringMember(choice.component, 'owner');
-	const world = guest.readStringMember(owner, 'world');
+	const world = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/world/world');
+	// World's gameplay clock is module state, captured by its exported accessor.
+	const gameplayTime = world.kind === 'value' && !isNil(world.value)
+		? readRuntimeLuaModuleCapture(sources, guest, domain, 'cartlib/world/world', guest.readStringMember(world.value, 'gameplay_time_ms'), 'gameplay_time')
+		: world;
 	// Values remain independently refreshable; the definition follows in the same document.
 	properties.field('component', 'id', 'COMPONENT', guest.readStringMember(choice.component, 'id'));
 	properties.field('owner', 'id', 'OWNER', guest.readStringMember(owner, 'id'));
-	properties.field('world', 'gameplay_time_ms', 'GAMEPLAY TIME (MS)', guest.readStringMember(world, 'gameplay_time_ms'));
+	if (gameplayTime.kind === 'value') properties.field('world', 'gameplay_time', 'GAMEPLAY TIME (MS)', gameplayTime.value);
 	for (const [field, label] of INSTANCE_FIELDS) {
 		const value = guest.readStringMember(choice.effect, field);
 		if (!isNil(value)) properties.field('instance', field, label, value);

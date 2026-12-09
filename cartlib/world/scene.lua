@@ -34,7 +34,7 @@ function scene:_detach(object)
 end
 
 function scene:spawn(definition_id, options)
-	return world:spawn(definition_id, options, self)
+	return world.spawn(definition_id, options, self)
 end
 
 -- Admission policy belongs to the cart. It may instantiate an authored member
@@ -49,7 +49,7 @@ function scene:spawn_member(member_id, overrides)
 		end
 		parent = parent_object
 	end
-	return world:_spawn_definition(member.definition, member.options, member, overrides, parent, self, member_id, overrides)
+	return world.spawn_definition(member.definition, member.options, member, overrides, parent, self, member_id, overrides)
 end
 
 function scene:spawn_members(member_ids, overrides)
@@ -74,16 +74,16 @@ function scene:spawn_members(member_ids, overrides)
 			members[#members + 1] = member
 		end
 	end
-	world:spawn_members(self, members, selected, overrides)
+	world.spawn_members(self, members, selected, overrides)
 end
 
 function scene:spawn_all(overrides)
-	world:spawn_members(self, self.definition.construction_order, self.definition.objects, overrides)
+	world.spawn_members(self, self.definition.construction_order, self.definition.objects, overrides)
 end
 
 function scene:dispose(on_unloaded, context)
 	self.closed = true
-	world:unload_objects(self.objects.items, on_unloaded, context)
+	world.unload_objects(self.objects.items, on_unloaded, context)
 end
 
 return scene

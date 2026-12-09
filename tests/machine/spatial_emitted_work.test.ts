@@ -22,7 +22,7 @@ import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } 
 // firmware-generated functions, not a second implementation of their kernels.
 // https://github.com/bevyengine/bevy/blob/main/examples/stress_tests/transform_hierarchy.rs
 const fixture = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 local affine2<const> = require('cartlib/math/affine2')
 local affine3<const> = require('cartlib/math/affine3')
@@ -33,10 +33,10 @@ local manual<const> = function(owner)
 end
 prefab.define({def_id='emitted.2d',class=object_2d,components={manual}})
 prefab.define({def_id='emitted.3d',class=object_3d,components={manual}})
-local root2<const> = world:spawn('emitted.2d',{})
-local actor2<const> = world:spawn('emitted.2d',{})
-local root3<const> = world:spawn('emitted.3d',{})
-local actor3<const> = world:spawn('emitted.3d',{})
+local root2<const> = world.spawn('emitted.2d',{})
+local actor2<const> = world.spawn('emitted.2d',{})
+local root3<const> = world.spawn('emitted.3d',{})
+local actor3<const> = world.spawn('emitted.3d',{})
 local child2<const>,child3<const> = actor2,actor3
 hierarchy.reparent(child2,root2,false)
 hierarchy.reparent(child3,root3,false)

@@ -192,7 +192,7 @@ local register_definition<const> = function()
 end
 
 function zak_foe.register()
-	players_view = world:active_definition_view(ids_player_def)
+	players_view = world.active_definition_view(ids_player_def)
 	actioneffects.register_effect(fire_effect_id, {
 		initial_cooldown_ms = zak_foe_fire_initial_ms,
 		calculate_cooldown_ms = function()

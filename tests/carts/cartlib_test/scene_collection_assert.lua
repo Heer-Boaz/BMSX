@@ -1,3 +1,4 @@
+local clock<const> = require('cartlib/clock')
 local prefab<const> = require('cartlib/world/prefab')
 
 local registry<const> = require('cartlib/registry')
@@ -78,14 +79,18 @@ local replacement_definition<const> = {
 	},
 }
 
+local configure<const> = function(ticks)
+	world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1, spaces = { 'main' }, ticks = ticks })
+end
+
 return {
 	kind = 'unit',
 	setup = function()
-		world:configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1, spaces = { 'main' }, systems = {} })
+		configure({})
 	end,
 	tests = {
 		scene_membership_and_lifecycle = function(t)
-			world:clear()
+			world.clear()
 			scene_library.register(scene_id, first_definition)
 			local admitted_definition<const> = scene_library.definition(scene_id)
 			local first<const> = scene_library.instantiate(scene_id)
@@ -128,7 +133,7 @@ return {
 			projectile:set_space('main')
 			projectile:deactivate()
 			bound:dispose()
-			assert(projectile.world == nil and #bound.objects.items == 0 and next(bound.members) == nil,
+			assert(projectile._world_object_index == nil and #bound.objects.items == 0 and next(bound.members) == nil,
 			'scene teardown retained an inactive procedural object')
 
 			-- Destruction of a single member releases the live membership immediately;
@@ -146,20 +151,24 @@ return {
 				authored_value = 'encounter', other = cascading_left,
 			})
 			cascading:dispose()
-			assert(cascading_left.world == nil and cascading_right.world == nil and owner.world == nil,
+			assert(cascading_left._world_object_index == nil and cascading_right._world_object_index == nil and owner._world_object_index == nil,
 			'nested encounter teardown skipped a scene member')
 
-			world:_open_mutation_barrier()
-			local pending_scene<const> = scene_library.instantiate(scene_id)
-			local pending<const> = pending_scene.members.left
-			local completion<const> = { called = false, object = pending }
-			pending_scene:dispose(function(context)
-				assert(context.object.world == nil and registry:get(context.object.id) == nil,
-				'scene unload completed before pending admissions were cancelled')
-				context.called = true
-			end, completion)
-			assert(not completion.called, 'scene teardown escaped the current system group')
-			world:_commit_mutation_barrier()
+			local pending_scene
+			local completion<const> = { called = false }
+			-- Instantiate and unload inside one scheduled system group.
+			configure({ { group = 20, clock_source = clock.frame, update = function()
+				pending_scene = scene_library.instantiate(scene_id)
+				completion.object = pending_scene.members.left
+				pending_scene:dispose(function(context)
+					assert(context.object._world_object_index == nil and registry:get(context.object.id) == nil,
+					'scene unload completed before pending admissions were cancelled')
+					context.called = true
+				end, completion)
+				assert(not completion.called, 'scene teardown escaped the current system group')
+			end } })
+			world.update()
+			configure({})
 			assert(completion.called and #pending_scene.objects.items == 0,
 			'scene unload did not finish at the structural barrier')
 
@@ -179,10 +188,10 @@ return {
 			'disposing a scene affected another instance or retained its own members')
 			local second_left<const> = second.members.left
 			local replacement_left<const> = replacement.members.left
-			world:clear()
+			world.clear()
 			second:dispose()
 			replacement:dispose()
-			assert(second_left.world == nil and replacement_left.world == nil
+			assert(second_left._world_object_index == nil and replacement_left._world_object_index == nil
 			and next(second.members) == nil and next(replacement.members) == nil,
 			'group cleanup after World clear repeated object teardown')
 		end,

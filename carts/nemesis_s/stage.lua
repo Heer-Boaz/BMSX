@@ -375,7 +375,7 @@ local define_stage_fsm<const> = function()
 end
 
 local register_stage_definition<const> = function()
-	stage_scroll_follower_view = world:active_component_view(stage_scroll_follower_component)
+	stage_scroll_follower_view = world.active_component_view(stage_scroll_follower_component)
 	prefab.define({
 		def_id = ids_stage_def,
 		class = stage,

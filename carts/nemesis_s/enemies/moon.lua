@@ -478,8 +478,8 @@ local define_fsm<const> = function()
 end
 
 local register_definition<const> = function()
-	players_view = world:active_definition_view(ids_player_def)
-	roodjes_view = world:active_definition_view(ids_roodje_def)
+	players_view = world.active_definition_view(ids_player_def)
+	roodjes_view = world.active_definition_view(ids_roodje_def)
 	prefab.define({
 		def_id = ids_moon_def,
 		class = moon,

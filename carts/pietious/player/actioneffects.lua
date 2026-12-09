@@ -3,7 +3,7 @@ require('constants')
 local actioneffects<const> = require('cartlib/actioneffects')
 
 local player_actioneffects<const> = {}
-local _pepernoot_projectiles<const> = world:active_definition_view('pepernoot_projectile')
+local _pepernoot_projectiles<const> = world.active_definition_view('pepernoot_projectile')
 
 player_actioneffects.tags = {
 	sword_activation_allowed = 'g.sa',

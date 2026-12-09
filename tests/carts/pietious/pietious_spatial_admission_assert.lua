@@ -36,7 +36,7 @@ return {
 				speed_y_num = -4,
 				speed_den = 2,
 			})
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			assert(item.scene_member_id == nil and room.scene.members['probe.gameplay-item'] == nil,
 			'procedural gameplay identity must not enter the authored member namespace')
 			assert(item.scene == room.scene and registry:get(item.id) == item,
@@ -53,20 +53,20 @@ return {
 			'gameplay velocity inputs did not initialize the attached motion component')
 			item:mark_for_disposal()
 			paper:mark_for_disposal()
-			t:at_boundary(world:request_mutation_boundary(), 30)
-			assert(item.world == nil and paper.world == nil,
+			t:at_boundary(world.request_mutation_boundary(), 30)
+			assert(item._world_object_index == nil and paper._world_object_index == nil,
 			'procedural actors must retire through the same World barrier')
 		end,
 		image_center_selects_knockback_side = function(t)
 			local _director<const>, castle<const>, player<const> = fixture.start_game(t)
-			world:set_gameplay_clock_running(false)
+			world.set_gameplay_clock_running(false)
 			player.state_machines:transition_to('/quiet')
 			player:zero_motion()
 			local cloud<const> = castle.room.scene:spawn('enemy.cloud', {
 				castle = castle, room = castle.room, player = player,
 				position = { x = 100, y = 88 },
 			})
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local record<const> = {}
 			player.events:on({ event = 'enemy.contact_damage', subscriber = record, handler = record_damage_source })
 			local cloud_x<const> = cloud:get_global_position()

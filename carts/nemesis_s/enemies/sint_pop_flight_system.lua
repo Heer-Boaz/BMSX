@@ -1,26 +1,13 @@
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
 local tick_group<const> = require('cartlib/world/tick_group')
+local world<const> = require('cartlib/world/world')
 require('constants')
 
 local flight_system<const> = {}
-flight_system.__index = flight_system
-setmetatable(flight_system, { __index = base_system })
-flight_system.tick = {
-	group = tick_group.gameplay,
-	priority = 0,
-	clock_source = clock.gameplay,
-	method = 'update',
-}
+local formation_members<const> = world.active_definition_view(ids_sint_pop_def)
 
-function flight_system.new(world)
-	local self<const> = setmetatable(base_system.new(flight_system.tick), flight_system)
-	self._formation_members = world:active_definition_view(ids_sint_pop_def)
-	return self
-end
-
-function flight_system:update()
-	local members<const> = self._formation_members.objects
+function flight_system.update()
+	local members<const> = formation_members.objects
 	for index = 1, #members do
 		local foe<const> = members[index]
 		local x<const> = foe:get_global_position()
@@ -45,5 +32,11 @@ function flight_system:update()
 		end
 	end
 end
+
+flight_system.tick = {
+	group = tick_group.gameplay,
+	clock_source = clock.gameplay,
+	update = flight_system.update,
+}
 
 return flight_system

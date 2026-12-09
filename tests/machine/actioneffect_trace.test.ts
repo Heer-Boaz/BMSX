@@ -17,6 +17,7 @@ import {
 } from '../helpers/blua32';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { ACTIONEFFECT_SOURCE } from '../helpers/actioneffect_source_fixture';
+import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';
 import { ACTIONEFFECT_PHASE_ENTRY } from '../helpers/actioneffect_phase_fixture';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 
@@ -30,6 +31,13 @@ return {
 	write = function() end,
 	end_line = function() end,
 }
+`;
+
+// The unit fixtures pin gameplay time; World's clock is exercised by the phase fixture.
+const WORLD_STUB_SOURCE = `
+local world<const> = { time = 0 }
+function world.gameplay_time_ms() return world.time end
+return world
 `;
 
 const EVENT_EMITTER_STUB_SOURCE = `
@@ -50,6 +58,7 @@ const CART_MODULE_FILES = [
 const TRACE_ENTRY_SOURCE = `
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
 local actioneffect_recorder<const> = require('cartlib/testing/actioneffects/recorder')
+require('cartlib/world/world').time = 10
 
 local owner<const> = {
 	id = 'trace_owner.1',
@@ -59,7 +68,6 @@ local owner<const> = {
 	tag_checks = 0,
 	state_checks = 0,
 	inner_runs = 0,
-	world = { gameplay_time_ms = 10 },
 	events = { emit = function() end },
 }
 function owner:has_tag(tag)
@@ -174,11 +182,11 @@ return recorder,
 
 const ACTIVITY_COMMIT_ENTRY_SOURCE = `
 local actioneffect_component<const> = require('cartlib/actioneffects/actioneffect_component')
+require('cartlib/world/world').time = 100
 
 local owner<const> = {
 	id = 'commit_owner.1',
 	definition_id = 'commit_owner',
-	world = { gameplay_time_ms = 100 },
 	events = { emit = function() end },
 }
 owner.state_machines = {}
@@ -234,6 +242,7 @@ function compileActionEffectProgram(
 		sourceModule(path, readFileSync(file, 'utf8')),
 	);
 	cartModules.push(sourceModule('cartlib/event_emitter', EVENT_EMITTER_STUB_SOURCE));
+	cartModules.push(sourceModule('cartlib/world/world', WORLD_STUB_SOURCE));
 	const system = compileLuaChunkToProgram(
 		parseLuaChunk(SYSTEM_ENTRY_SOURCE, 'boot.lua'),
 		systemModules,
@@ -323,6 +332,7 @@ test('source-visible ActionEffect fields obey real cartlib trigger, periodic, co
 		.map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') }));
 	modules.push({ path: 'fixture/effects', source: ACTIONEFFECT_SOURCE });
 	const { cpu } = createCartlibProgramHarness(ACTIONEFFECT_PHASE_ENTRY, { modules });
+	cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, 0x10000);
 	runGuestToHalt(cpu, 10_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 });

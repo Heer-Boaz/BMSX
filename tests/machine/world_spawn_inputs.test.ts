@@ -9,13 +9,13 @@ import { WORLD_CPU_MODULES as modules, WORLD_CPU_SETUP as setup } from '../helpe
 for (const optLevel of [3] as const) {
 	const rom = createCartlibCaseRom(setup, { optLevel, modules });
 	rom.test(`World and Scene consume inputs before invoking owner-only construction hooks (O${optLevel})`, `
-world:start()
+world.start()
 
 local shared<const> = { score = 12 }
 local actor<const> = {}
 function actor:ctor(...)
  assert(select('#', ...) == 0, 'construction passed a second options representation')
- assert(self.world == world and self.definition_id == 'inputs.actor')
+ assert(self.definition_id == 'inputs.actor')
  self.initial_health = self.health
  assert(self.health ~= nil and self.team == 'player')
 end
@@ -23,18 +23,18 @@ prefab.define({def_id='inputs.actor',
  class=setmetatable(actor, {__index=world_object}),
  defaults={ health = 10, team = 'player', shared = shared }})
 
-local first<const> = world:spawn('inputs.actor')
-local second<const> = world:spawn('inputs.actor', nil)
+local first<const> = world.spawn('inputs.actor')
+local second<const> = world.spawn('inputs.actor', nil)
 assert(first.initial_health == 10 and second.initial_health == 10)
 assert(first.health == 10 and first.visible and first.shared == shared)
 assert(registry:get(first.id) == first and registry:get(second.id) == second)
 
 local input<const> = { health = 0, visible = false, shared = shared }
-local explicit<const> = world:spawn('inputs.actor', input)
+local explicit<const> = world.spawn('inputs.actor', input)
 assert(explicit.initial_health == 0 and explicit.health == 0 and not explicit.visible)
 assert(input.team == nil and explicit.shared == shared)
 input.health = 7
-local reused<const> = world:spawn('inputs.actor', input)
+local reused<const> = world.spawn('inputs.actor', input)
 assert(reused.initial_health == 7 and reused.health == 7 and explicit.health == 0)
 shared.score = 23
 assert(explicit.shared.score == 23 and reused.shared.score == 23)
@@ -46,19 +46,20 @@ assert(member.scene == scene and member.health == 10 and member.shared == shared
 assert(member.initial_health == first.initial_health and #scene.objects.items == 1)
 assert(registry:get(member.id) == member)
 scene:dispose()
-assert(member.world == nil and #scene.objects.items == 0)
+assert(member._world_object_index == nil and #scene.objects.items == 0)
 
-world:_open_mutation_barrier()
-local pending<const> = world:spawn('inputs.actor')
-assert(pending.health == 10 and pending.initial_health == first.initial_health)
-assert(registry:get(pending.id) == nil and not pending.active)
-world:_commit_mutation_barrier()
+local pending
+in_barrier(function()
+ pending = world.spawn('inputs.actor')
+ assert(pending.health == 10 and pending.initial_health == first.initial_health)
+ assert(registry:get(pending.id) == nil and not pending.active)
+end)
 assert(registry:get(pending.id) == pending and pending.active)
-world:clear()
+world.clear()
 `);
 
 	const omittedCase = rom.add(`
-world:start()
+world.start()
 
 prefab.define({def_id='inputs.group',
  class=world_object,
@@ -66,10 +67,10 @@ prefab.define({def_id='inputs.group',
 local input<const> = {}
 probe = {
  omitted = function(count)
-  for index = 1, count do world:spawn('inputs.group'):mark_for_disposal() end
+  for index = 1, count do world.spawn('inputs.group'):mark_for_disposal() end
  end,
  explicit = function(count)
-  for index = 1, count do world:spawn('inputs.group', input):mark_for_disposal() end
+  for index = 1, count do world.spawn('inputs.group', input):mark_for_disposal() end
  end,
 }
 `);
@@ -90,15 +91,15 @@ probe = {
 	});
 
 	const hooksCase = rom.add(`
-world:start()
+world.start()
 
 local input<const> = {}
 local actor<const> = {}
 function actor:initialize(...)
- assert(self.world == world and select('#', ...) == 0)
+ assert(select('#', ...) == 0)
 end
 function actor:ctor(...)
- assert(self.world == world and select('#', ...) == 0)
+ assert(select('#', ...) == 0)
 end
 prefab.define({def_id='inputs.plain',
  class=world_object,
@@ -108,10 +109,10 @@ prefab.define({def_id='inputs.hooks',
  defaults={ id = 'inputs.reused' }})
 probe = {
  plain = function(count)
-  for index = 1, count do world:spawn('inputs.plain', input):mark_for_disposal() end
+  for index = 1, count do world.spawn('inputs.plain', input):mark_for_disposal() end
  end,
  hooks = function(count)
-  for index = 1, count do world:spawn('inputs.hooks', input):mark_for_disposal() end
+  for index = 1, count do world.spawn('inputs.hooks', input):mark_for_disposal() end
  end,
 }
 `);
@@ -130,7 +131,7 @@ probe = {
 	});
 
 	const layeredCase = rom.add(`
-world:start()
+world.start()
 local observed = 0
 local actor<const> = { ctor = function(self)
  assert(self.value == 20 and self.enabled == false and self.shared.marker == 7)

@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
 import type { TraceStatementSelection } from '../../toolchain/ts/lua/compiler/trace_statement';
@@ -22,6 +23,8 @@ type CartlibProgramOptions = {
 	optLevel?: 0 | 3;
 	/** Additional or replacement cart modules, compiled normally by path. */
 	modules?: readonly { path: string; source: string }[];
+	/** The host's frame period, as a system controller reports it before boot. */
+	frameMillisecondsQ16?: number;
 };
 
 const SYSTEM_MODULE_FILES = [
@@ -248,6 +251,7 @@ ${cases}
 }
 return function(index) return test_cases[index]() end
 `, options);
+				if (options.frameMillisecondsQ16 !== undefined) cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, options.frameMillisecondsQ16);
 				runGuestToHalt(cpu, budget);
 				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0]), checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);

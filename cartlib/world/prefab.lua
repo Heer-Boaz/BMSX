@@ -1,6 +1,6 @@
+local world<const> = require('cartlib/world/world')
 local world_object<const> = require('cartlib/world/world_object')
 
-local definitions<const> = {}
 local placement_fields<const> = {
 	position = true, rotation = true, scale = true, skew = true,
 	transform = true, parent = true,
@@ -11,7 +11,7 @@ local empty_values<const> = {}
 local empty_components<const> = {}
 
 -- Prefab definitions retain concrete classes and ordered component
--- constructors. World owns identity, construction and publication.
+-- constructors. World owns their lookup, identity, construction and publication.
 
 function prefab.define(source)
 	local class = source.class
@@ -63,11 +63,7 @@ function prefab.define(source)
 	if compile_pose ~= nil and not compile_pose(definition, nil, source) then
 		error('prefab placement cannot preserve unspecified rotation or skew: ' .. source.def_id)
 	end
-	definitions[source.def_id] = definition
-end
-
-function prefab.definition(definition_id)
-	return definitions[definition_id]
+	world.define(definition)
 end
 
 return prefab

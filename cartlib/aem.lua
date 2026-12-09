@@ -3,7 +3,6 @@
 
 local apu<const> = require('cartlib/apu')
 local apu_event<const> = require('cartlib/apu/event')
-local base_system<const> = require('cartlib/world/base_system')
 local clock<const> = require('cartlib/clock')
 local event_emitter<const> = require('cartlib/event_emitter')
 local compile_matcher<const> = require('cartlib/event_matcher').compile
@@ -13,14 +12,6 @@ local rom_dir<const> = require('cartlib/rom_dir')
 local tick_group<const> = require('cartlib/world/tick_group')
 
 local aem<const> = {}
-aem.__index = aem
-setmetatable(aem, { __index = base_system })
-aem.tick = {
-	group = tick_group.input,
-	priority = -100,
-	clock_source = clock.frame,
-	method = 'update',
-}
 local slot_sfx<const> = 0
 local slot_music_a<const> = 1
 local slot_music_b<const> = 2
@@ -962,11 +953,7 @@ init_apu_irq()
 -- The IRQ path retires physical slot state only. Semantic callbacks cross onto
 -- the frame schedule before gameplay work, mirroring UE AudioComponent's
 -- audio-thread-to-game-thread completion handoff without allocating per event.
-function aem.new()
-	return setmetatable(base_system.new(aem.tick), aem)
-end
-
-function aem:update()
+function aem.update()
 	local tail<const> = finished_queue_tail
 	if finished_queue_head > tail then
 		return
@@ -981,7 +968,7 @@ function aem:update()
 	finished_queue_tail = 0
 end
 
-function aem:clear()
+function aem.clear()
 	for index = finished_queue_head, finished_queue_tail do
 		finished_event_queue[index] = nil
 		finished_emitter_queue[index] = nil
@@ -994,6 +981,13 @@ function aem:clear()
 	end
 	clear_all_pending_stops()
 end
+
+aem.tick = {
+	group = tick_group.input,
+	clock_source = clock.frame,
+	update = aem.update,
+	clear = aem.clear,
+}
 
 rebind()
 

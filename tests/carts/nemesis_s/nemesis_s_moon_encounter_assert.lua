@@ -7,13 +7,13 @@ local registry<const> = require('cartlib/registry')
 local world<const> = require('cartlib/world/world')
 local assets<const> = require('bmsx/assets')
 require('constants')
-local mini_moons<const> = world:active_definition_view(ids_mini_moon_def)
-local small_rays<const> = world:active_definition_view(ids_moon_small_ray_def)
-local death_rays<const> = world:active_definition_view(ids_moon_death_ray_def)
+local mini_moons<const> = world.active_definition_view(ids_mini_moon_def)
+local small_rays<const> = world.active_definition_view(ids_moon_small_ray_def)
+local death_rays<const> = world.active_definition_view(ids_moon_death_ray_def)
 local fixture<const> = require('tests/carts/nemesis_s/fixture')
 local on_small_ray_fired<const> = function(self)
 	self.volley_count = self.volley_count + 1
-	self.volley_time_ms = world.gameplay_time_ms
+	self.volley_time_ms = world.gameplay_time_ms()
 	if self.volley_count == 1 then
 		self.first_volley_time_ms = self.volley_time_ms
 	end
@@ -93,11 +93,11 @@ return {
 				assert(math.abs(motion.velocity_x) == mini_moon_velocity_q8
 				or math.abs(motion.velocity_y) == mini_moon_velocity_q8,
 				'Mini Moon did not retain the balanced dominant-axis launch speed')
-				test.first_mini_spawn_time_ms = world.gameplay_time_ms
+				test.first_mini_spawn_time_ms = world.gameplay_time_ms()
 			end
 			do
 				t:wait_until('Moon mini_moon_cadence', function() return not (#mini_moons.objects < 2) end, 1200)
-				local spawn_interval<const> = world.gameplay_time_ms - test.first_mini_spawn_time_ms
+				local spawn_interval<const> = world.gameplay_time_ms() - test.first_mini_spawn_time_ms
 				local expected_interval<const> = (
 				moon_mini_spawn_interval_ticks * clock.gameplay_delta_milliseconds()
 				)
@@ -121,10 +121,10 @@ return {
 				local ray<const> = test.small_ray
 				t:wait_until('Moon small_ray_moving', function() return not (not ray.state_machines:matches_state(test.small_ray_moving)) end, 1200)
 				test.small_ray_y = select(2, ray:get_global_position())
-				test.small_ray_time_ms = world.gameplay_time_ms
+				test.small_ray_time_ms = world.gameplay_time_ms()
 			end
 			do
-				t:wait_until('Moon small_ray_speed', function() return not (world.gameplay_time_ms == test.small_ray_time_ms) end, 1200)
+				t:wait_until('Moon small_ray_speed', function() return not (world.gameplay_time_ms() == test.small_ray_time_ms) end, 1200)
 				assert(math.abs(test.small_ray_y - select(2, test.small_ray:get_global_position())) == moon_small_ray_speed,
 				'Moon small ray did not retain its balanced movement step')
 				test.small_ray_pass_previous_x = boss.ox
@@ -135,14 +135,14 @@ return {
 				assert(boss.ox == test.small_ray_pass_previous_x + tile_size,
 				'Moon small-ray pass skipped a retained horizontal tile step')
 				test.small_ray_pass_start_x = boss.ox
-				test.small_ray_pass_start_time_ms = world.gameplay_time_ms
+				test.small_ray_pass_start_time_ms = world.gameplay_time_ms()
 			end
 			do
 				local expected_x<const> = test.small_ray_pass_start_x + boss.stage.tile_size * 5
 				t:wait_until('Moon small_ray_pass_speed', function() return not (boss.ox < expected_x) end, 1200)
 				assert(boss.ox == expected_x,
 				'Moon small-ray pass skipped a retained horizontal tile step')
-				local elapsed_ms<const> = world.gameplay_time_ms - test.small_ray_pass_start_time_ms
+				local elapsed_ms<const> = world.gameplay_time_ms() - test.small_ray_pass_start_time_ms
 				local expected_ms<const> = (
 				moon_small_ray_move_interval_ticks * clock.gameplay_delta_milliseconds() * 5
 				)
@@ -171,7 +171,7 @@ return {
 				test.death_ray_previous_y = boss.oy
 				test.death_ray_previous_tiles = ray.ray_strip.last_tile
 				test.death_ray_update_count = 0
-				test.gameplay_time_ms = world.gameplay_time_ms
+				test.gameplay_time_ms = world.gameplay_time_ms()
 				assert(boss.behaviour.enabled and boss.vertical_direction == moon_vertical_direction_down,
 				'Moon death-ray task did not select the primary player direction')
 				assert(ray:get_global_position() == boss.ox + moon_death_ray_offset_x and ray.originator == boss,
@@ -181,8 +181,8 @@ return {
 				'Moon death ray did not advance its one-tile admission by one source update')
 			end
 			t:wait_until('Moon death ray expands', function()
-				if world.gameplay_time_ms == test.gameplay_time_ms then return false end
-				test.gameplay_time_ms = world.gameplay_time_ms
+				if world.gameplay_time_ms() == test.gameplay_time_ms then return false end
+				test.gameplay_time_ms = world.gameplay_time_ms()
 				test.death_ray_update_count = test.death_ray_update_count + 1
 				local ray<const> = test.ray
 				local tile_count<const> = ray.ray_strip.last_tile
@@ -208,7 +208,7 @@ return {
 				end
 				assert(tile_count == moon_death_ray_tile_count and ray:get_global_position() > 0,
 				'Moon death ray did not reach the left edge at the source growth rate')
-				test.hold_start_time_ms = world.gameplay_time_ms
+				test.hold_start_time_ms = world.gameplay_time_ms()
 
 				return true
 			end, 1200)
@@ -225,7 +225,7 @@ return {
 				return false
 			end, 1200)
 			do
-				assert(world.gameplay_time_ms - test.hold_start_time_ms
+				assert(world.gameplay_time_ms() - test.hold_start_time_ms
 				>= (moon_death_ray_hold_updates - 1) * clock.gameplay_delta_milliseconds(),
 				'Moon death ray ended before its source hold boundary')
 				boss:begin_death_ray()

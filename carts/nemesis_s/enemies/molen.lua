@@ -149,7 +149,7 @@ end
 
 function molen:receive_player_projectile(projectile)
     if not self.vulnerable then return false end
-    if projectile.continuous_damage and self.blast_hits[projectile]==world.gameplay_time_ms then return true end
+    if projectile.continuous_damage and self.blast_hits[projectile]==world.gameplay_time_ms() then return true end
     local x<const>,y<const> = self:get_global_position()
     local left<const> = projectile.x-x
     local top<const> = projectile.y-y
@@ -170,7 +170,7 @@ function molen:receive_player_projectile(projectile)
         end
     end
     if not hit_x then return false end
-    if projectile.continuous_damage then self.blast_hits[projectile]=world.gameplay_time_ms end
+    if projectile.continuous_damage then self.blast_hits[projectile]=world.gameplay_time_ms() end
     if target==0 then return ground_foe.receive_player_projectile(self,projectile) end
     self.blade_hp[target]=math.max(0,self.blade_hp[target]-projectile.damage)
     if self.blade_hp[target]==0 then
@@ -204,7 +204,7 @@ function molen:on_destroyed()
 end
 
 function molen.register()
-    players=world:active_definition_view(ids_player_def)
+    players=world.active_definition_view(ids_player_def)
     tile_sheet=image.resolve('molen_tegels')
     fsm_library.register(mill_fsm_id,{
         initial='turning',on={[wreck_event]='/wreck'},

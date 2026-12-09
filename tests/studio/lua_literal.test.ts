@@ -19,7 +19,7 @@ test('literal submission parses without guest execution, then materializes real 
 	assert.equal(cpu.gc.tables.getInteger(nested, 2), valueFloat(-2.5));
 	assert.equal(cpu.gc.tables.getInteger(result, 4), valueString(cpu.stringPool.find('event')!));
 	assert.deepEqual(prepareLuaArguments('nil, false, 1, -2').map(literal => publishedValue(literal(cpu))), [valueNil(), valueBool(false), valueInteger(1), valueInteger(-2)]);
-	for (const text of ['', '1, 2', 'world:spawn("actor")', 'function() end', '1; print(2)', '{ value = actor }', '{ [nil] = 1 }']) {
+	for (const text of ['', '1, 2', 'world.spawn("actor")', 'function() end', '1; print(2)', '{ value = actor }', '{ [nil] = 1 }']) {
 		assert.throws(() => prepareLuaLiteral(text));
 	}
 });

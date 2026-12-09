@@ -119,12 +119,12 @@ return {
 		end,
 		room_reload = function(t)
 			t:wait_until('intro director', function() return registry:get('d') ~= nil end, 120)
-			t:at_boundary(world:request_mutation_boundary(), 120)
+			t:at_boundary(world.request_mutation_boundary(), 120)
 			assert(registry:get('d'):reload_room() == 'Return to room gameplay before reloading its scene.',
 			'intro reload replaced a room owned by another flow')
 			local _director<const>, castle<const> = fixture.start_game(t)
 			castle:switch_room('right')
-			t:at_boundary(world:request_mutation_boundary(), 30)
+			t:at_boundary(world.request_mutation_boundary(), 30)
 			local previous<const> = castle.room
 			local old_scene<const> = previous.scene
 			local old_scene_plan<const> = old_scene.definition
@@ -156,9 +156,9 @@ return {
 			assert(rock.ox == 104 and previous.rocks[1].position.x == 104, 'registration mutated an existing scene')
 			assert(registry:get('d'):reload_room() == 'Room reloaded; game progress and player position retained.', 'reload method refused settled gameplay')
 			local room<const> = castle.room
-			assert(room ~= previous and previous.world == nil and #old_scene.objects.items == 0 and old_scene.closed,
+			assert(room ~= previous and previous._world_object_index == nil and #old_scene.objects.items == 0 and old_scene.closed,
 			'outgoing room/scene was retained')
-			assert(enemy.world == nil and rock.world == nil and room.scene.members.enemy_002_01 ~= enemy,
+			assert(enemy._world_object_index == nil and rock._world_object_index == nil and room.scene.members.enemy_002_01 ~= enemy,
 			'reload did not reconstruct transient actors')
 			assert(room.scene.members.rock_002_01.ox == 120, 'reload ignored the latest authored placement')
 			assert(castle.level == castle_module.castle.level and room.template == castle.level.map.rooms[2], 'reload retained the old definition')

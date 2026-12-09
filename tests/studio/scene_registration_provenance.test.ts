@@ -12,7 +12,7 @@ import { runGuestToHalt } from '../helpers/cpu_test_harness';
 for (const optLevel of [3] as const) for (const traceStatements of ['emit', 'erase'] as const)
 test(`Scene plan provenance observes real publication, not function entry (O${optLevel}, ${traceStatements})`, () => {
 	const source = WORLD_CPU_SETUP + `
-world:start()
+world.start()
 
 prefab.define({def_id='actor', class=object_2d})
 local register_first<const> = function() scenes.register('same', {objects={{member_id='first', definition_id='actor'}}}) end

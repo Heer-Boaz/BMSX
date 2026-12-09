@@ -23,13 +23,13 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 			local recorder<const> = transition_recorder.new(director.state_machines:get_machine(ids_director_fsm), 32)
 			t:observe_fsm_transitions(recorder)
 			t:press('start', 4, 2)
-			t:wait_until('player two pauses', function() return director.state_machines:matches_state(pause_state) and not world.gameplay_clock_running end, 120)
+			t:wait_until('player two pauses', function() return director.state_machines:matches_state(pause_state) and not world.gameplay_clock_running() end, 120)
 			local test<const> = {}
-			assert(world.active_space_id == 'main', 'pause changed the retained gameplay space')
+			assert(world.active_space_id() == 'main', 'pause changed the retained gameplay space')
 			test.stage = stage
 			test.player = player
 			test.player_2 = player_2
-			test.gameplay_time_ms = world.gameplay_time_ms
+			test.gameplay_time_ms = world.gameplay_time_ms()
 			test.stage_tape_head = stage.tape_head
 			test.stage_scroll_px = stage.total_scroll_px
 			test.stage_scroll_gate = stage.scroll_gate
@@ -39,8 +39,8 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 			test.player_visual_visible = player.sprite_component.visible
 
 			for _ = 1, 12 do
-				assert(not world.gameplay_clock_running, 'pause resumed the gameplay schedule')
-				assert(world.gameplay_time_ms == test.gameplay_time_ms,
+				assert(not world.gameplay_clock_running(), 'pause resumed the gameplay schedule')
+				assert(world.gameplay_time_ms() == test.gameplay_time_ms,
 				'gameplay time advanced while the gameplay clock was suspended')
 				assert(director.stage == test.stage
 				and director.players[1] == test.player
@@ -67,8 +67,8 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 			end
 			assert(test.saw_pause_sound, 'pause did not play the XNA pause sound')
 			t:press('F1', 4)
-			t:wait_until('keyboard resumes', function() return director.state_machines:matches_state(running_state) and world.gameplay_clock_running end, 120)
-			assert(world.active_space_id == 'main'
+			t:wait_until('keyboard resumes', function() return director.state_machines:matches_state(running_state) and world.gameplay_clock_running() end, 120)
+			assert(world.active_space_id() == 'main'
 			and director.stage == test.stage
 			and director.players[1] == test.player
 			and director.players[2] == test.player_2,
@@ -78,12 +78,12 @@ return { kind = 'integration', tests = { input_pause_retains_simulation_and_musi
 			'resume restarted or discarded the retained music voice')
 
 			local resumed_player_frame<const> = player.frame
-			local previous_time = world.gameplay_time_ms
+			local previous_time = world.gameplay_time_ms()
 			local gameplay_updates = 0
 			for _ = 1, 120 do
 				t:wait_ticks(1)
-				if world.gameplay_time_ms ~= previous_time then
-					previous_time = world.gameplay_time_ms
+				if world.gameplay_time_ms() ~= previous_time then
+					previous_time = world.gameplay_time_ms()
 					gameplay_updates = gameplay_updates + 1
 				end
 			end

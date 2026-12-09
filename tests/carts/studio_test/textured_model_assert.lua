@@ -7,12 +7,12 @@ return {
 	kind = 'integration',
 	setup = function(t)
 		t:wait_until('ordinary cart initialization', function() return studio_test_ready end, 120)
-		t:at_boundary(world:request_mutation_boundary(), 120)
-		world:clear()
+		t:at_boundary(world.request_mutation_boundary(), 120)
+		world.clear()
 		t.scene = scenes.instantiate('studio_test.textured')
 	end,
 	teardown = function(t)
-		t:at_boundary(world:request_mutation_boundary(), 120)
+		t:at_boundary(world.request_mutation_boundary(), 120)
 		t.scene:dispose()
 	end,
 	tests = {
@@ -26,7 +26,7 @@ return {
 			assert(image._texture._allocation ~= nil and camera._batch.has_textures and camera._batch.count == 6)
 			t:capture('textured-model-flat-affine')
 			local uv<const> = camera._batch.uv0
-			t:at_boundary(world:request_mutation_boundary(), 120)
+			t:at_boundary(world.request_mutation_boundary(), 120)
 			visual:set_presentation_origin(0, 0, 2.5)
 			t:wait_ticks(4)
 			assert(camera._batch.count > 0 and camera._batch.uv0 == uv and visual._source == source)

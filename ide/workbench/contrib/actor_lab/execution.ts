@@ -106,7 +106,7 @@ export class ActorExecutionService {
 				if (world === undefined) {
 					this.finish(operation, { status: 'rejected', values: [], tags: [], reason: 'World changed before actor invocation.' }); return;
 				}
-				return { request: { domain, closure: asClosure(this.guest.readStringMember(world, 'request_mutation_boundary')), args: () => [world] },
+				return { request: { domain, closure: asClosure(this.guest.readStringMember(world, 'request_mutation_boundary')), args: () => [] },
 					condition: values => {
 						const receipt = values[0];
 						return () => this.guest.isTruthy(this.guest.readStringMember(receipt, 'reached'));
@@ -158,7 +158,7 @@ export class ActorExecutionService {
 			prepare: () => {
 				const world = this.world(domain, worldHashId);
 				if (world === undefined) return;
-				return { domain, closure: asClosure(this.guest.readStringMember(world, 'render')), args: () => [world] };
+				return { domain, closure: asClosure(this.guest.readStringMember(world, 'render')), args: () => [] };
 			},
 		}, () => {}, completed => {
 			if (!completed) { finished(false); return; }
@@ -186,9 +186,7 @@ export class ActorExecutionService {
 			return { domain: request.target.domain, closure: asClosure(setter), args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
 		}
 		if (request.kind === 'spawn') {
-			const module = readRuntimeLuaModuleExport(this.sources, guest, request.domain, 'cartlib/world/prefab');
-			if (module.kind !== 'value' || isNil(module.value)) return;
-			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/prefab', guest.readStringMember(module.value, 'define'), 'definitions');
+			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/world', guest.readStringMember(world, 'definition'), 'definitions');
 			if (definitions.kind !== 'value') return;
 			let id = valueNil();
 			guest.visitTableEntries(definitions.value, (key, definition) => {
@@ -197,7 +195,7 @@ export class ActorExecutionService {
 			if (isNil(id)) return;
 			return { domain: request.domain, closure: asClosure(guest.readStringMember(world, 'spawn')),
 				args: () => {
-					const args: Value[] = [world, id];
+					const args: Value[] = [id];
 					for (const literal of request.args) args.push(literal(cpu));
 					return args;
 				} };

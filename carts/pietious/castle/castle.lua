@@ -336,12 +336,12 @@ function castle:sync_current_room_seal_instance()
 
 	if seal_instance == nil then
 		seal_instance = room.scene:spawn_member(seal.member_id, {
-			space_id = world.active_space_id,
+			space_id = world.active_space_id(),
 			player_index = room.player.player_index,
 		})
 		room.seal_instance = seal_instance
 	else
-		seal_instance:set_space(world.active_space_id)
+		seal_instance:set_space(world.active_space_id())
 	end
 
 	seal_instance.sprite_component:set_imgid(sprite_id)

@@ -38,7 +38,7 @@ const optLevel = 3;
 const rom = createCartlibCaseRom('', { optLevel, modules: collisionModules });
 
 const reflectedSource = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local shapes<const> = require('cartlib/collision/collision_shape')
 local sprite_shapes<const> = require('cartlib/collision/sprite_shape')
@@ -55,7 +55,7 @@ assert(sprite_shapes.image('reflected')==source and sprite_shapes.image('reflect
  'image aliases and explicit assets duplicated immutable source bindings')
 prefab.define({def_id='collision.reflected',
  class=object_2d})
-local actor<const> = world:spawn('collision.reflected',{})
+local actor<const> = world.spawn('collision.reflected',{})
 local undersized<const> = pool.new(geometry,64,1)
 local admitted<const> = pcall(collider.new,actor,{geometry_pool=undersized,shape_asset=assets.reflected})
 assert(not admitted and undersized._next_slot==0,
@@ -91,7 +91,7 @@ test(`Packed source admission shares image bindings and reserves reflected varia
 });
 
 const areaPublication = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
@@ -100,7 +100,7 @@ local storage<const> = pool.new(cache,64,1)
 prefab.define({def_id='collision.moving_area',
  class=object_2d,
  components={collider.factory({geometry_pool=storage,local_area={left=0,top=0,right=8,bottom=2}})}})
-local actor<const> = world:spawn('collision.moving_area',{})
+local actor<const> = world.spawn('collision.moving_area',{})
 local body<const> = actor:get_component(collider)
 body:resolve_shape()
 local geometry_revision<const> = body._geometry_revision
@@ -172,7 +172,7 @@ test(`Collision basis encoding preserves exact F32 bounds, reflection and disjoi
 });
 
 const animationBounds = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
@@ -187,7 +187,7 @@ prefab.define({def_id='collision.actor',
  components={animation.factory({frames={'small','wide'},frame_duration_ms=20,loop=true}),
  collider.factory_for_sprite({geometry_pool=storage,sprite_id_local='sprite'})},
  position={x=10,y=20}})
-local actor<const> = world:spawn('collision.actor',{})
+local actor<const> = world.spawn('collision.actor',{})
 local body<const> = actor:get_component(collider)
 local visual<const> = actor:get_component(sprite)
 assert(body._geometry_address==caches,'sprite admission did not reserve its cart-owned geometry slot')
@@ -232,7 +232,7 @@ test(`Collider source admission reserves animation bounds and separates physical
 });
 
 const canceledCollider = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
@@ -261,7 +261,7 @@ test(`Canceled collider factory releases constructor-owned geometry without an a
 });
 
 const stripAdmission = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
@@ -274,7 +274,7 @@ prefab.define({def_id='collision.strip',
  components={strip_component.factory({imgid='small',first_tile=0,step_x=4,step_y=0,maximum_tiles=3}),
  strip_collider.factory({geometry_pool=storage,})},
  position={x=10,y=20}})
-local actor<const> = world:spawn('collision.strip',{})
+local actor<const> = world.spawn('collision.strip',{})
 local strip<const> = actor:get_component(strip_component)
 local body<const> = actor:get_component(collider)
 local channels<const> = require('cartlib/timeline/channel_binding')
@@ -324,7 +324,7 @@ test(`Tile-strip source admission precedes publication and empty geometry stays 
 });
 
 const stripCandidate = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local collider<const> = require('cartlib/collision/collider_2d_component')
@@ -336,7 +336,7 @@ prefab.define({def_id='collision.contiguous_strip',
  class=object_2d,
  components={strip_component.factory({imgid='small',first_tile=0,step_x=2,step_y=0,maximum_tiles=3}),
  strip_collider.factory({geometry_pool=storage,})}})
-local actor<const> = world:spawn('collision.contiguous_strip',{})
+local actor<const> = world.spawn('collision.contiguous_strip',{})
 local strip<const> = actor:get_component(strip_component)
 local body<const> = actor:get_component(collider)
 strip:set_range(0,2)
@@ -355,7 +355,7 @@ assert(not area_ok and body.local_right==2 and body._geometry_revision==geometry
 strip:set_step(0,1)
 assert(strip.step_x==0 and strip.step_y==1 and body:resolve_shape()==strip_geometry,
  'admitted contiguous candidate did not publish')
-world:clear()
+world.clear()
 assert(strip._collider==nil and pool.acquire(storage)==strip_geometry,
  'retired source binding did not release its cart-owned slot')
 return true
@@ -366,7 +366,7 @@ test(`Tile-strip candidate step and area overflow leave the admitted source unch
 });
 
 const canceledStrip = rom.add(WORLD_CPU_SETUP+`
-world:start()
+world.start()
 
 local pool<const> = require('cartlib/collision/geometry_pool')
 local strip_component<const> = require('cartlib/component/tile_strip_component')

@@ -15,10 +15,21 @@ local vblank_pending = 0
 
 display.reset_320x240()
 input.add_player(1)
-world:configure({
+world.configure({
 	framebuffer_count = 1, gameplay_interval_vblanks = 1, frame_interval_vblanks = 1,
 	spaces = { 'title', 'intro', 'play', 'won', 'over' },
-	systems = { input_system, input_effect_system, aem, bt_system, timeline_system },
+	ticks = {
+		input_system.frame_tick,
+		input_system.gameplay_tick,
+		aem.tick,
+		bt_system.tick,
+		input_effect_system.gameplay_tick,
+		input_effect_system.frame_tick,
+		timeline_system.physical_gameplay_tick,
+		timeline_system.physical_frame_tick,
+		timeline_system.gameplay_tick,
+		timeline_system.frame_tick,
+	},
 })
 local function init<init>()
 	irq.register(0x0004, function() vblank_pending = vblank_pending + 1 end)
@@ -27,12 +38,12 @@ local function init<init>()
 end
 init()
 starcatch = game.new()
-world:start()
+world.start()
 
 while true do
 	while vblank_pending == 0 do halt_until_irq end
 	vblank_pending = vblank_pending - 1
-	world:update()
+	world.update()
 	starcatch:step()
-	world:render()
+	world.render()
 end

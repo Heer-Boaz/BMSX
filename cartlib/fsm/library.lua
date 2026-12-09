@@ -31,7 +31,7 @@ function fsm_library.register(machine_name, blueprint)
 	end
 	fsm_component.set_definition(machine_name, replacement)
 	if previous == nil then return end
-	world:visit_admitted_components(fsm_component, function(state_machines)
+	world.visit_admitted_components(fsm_component, function(state_machines)
 		state_machines:rebind_state_machine(machine_name, replacement)
 	end)
 end

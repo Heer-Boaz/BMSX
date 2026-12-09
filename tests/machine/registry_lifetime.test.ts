@@ -9,14 +9,14 @@ import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harnes
 
 test('Retired World actors and their local tag graphs are collectable without disturbing admitted identities (O3)', () => {
 	const { cpu } = createCartlibProgramHarness(WORLD_CPU_SETUP + `
-world:start()
+world.start()
 prefab.define({ def_id = 'registered.actor', class = world_object })
-local retained<const> = world:spawn('registered.actor', { id = 'retained' })
+local retained<const> = world.spawn('registered.actor', { id = 'retained' })
 probe = { next_key = 1000 }
 function probe.churn(count)
  local weak<const> = setmetatable({}, { __mode = 'v' })
  for index = 1, count do
-  local actor<const> = world:spawn('registered.actor')
+  local actor<const> = world.spawn('registered.actor')
   local tag<const> = 'tag.' .. (probe.next_key + index)
   weak[index] = actor
   actor:add_tag(tag)
@@ -32,7 +32,7 @@ function probe.churn(count)
  end
  probe.next_key = probe.next_key + count
  probe.weak = weak
- assert(#world._objects == 1 and registry:get('retained') == retained)
+ assert(registry:get('retained') == retained and retained._world_object_index ~= nil)
 end
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 20_000_000);

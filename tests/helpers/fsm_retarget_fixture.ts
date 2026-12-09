@@ -143,7 +143,7 @@ fsm_drag_target = fixture_spawn('fsm_drag_target', { id = 'drag-target', allowed
 	end,
 })
 fsm_drag_component = fsm_drag_target.state_machines
-fixture_world:start()
+fixture_world.start()
 fsm_drag_machine = fsm_drag_component:get_machine('fixture.drag.one')
 fsm_drag_second = fsm_drag_component:get_machine('fixture.drag.two')
 local control<const>: *word = icu.control_address

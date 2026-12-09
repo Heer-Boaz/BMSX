@@ -1,5 +1,6 @@
 local base_component<const> = require('cartlib/component/base_component')
 local clock<const> = require('cartlib/clock')
+local world<const> = require('cartlib/world/world')
 
 local bind_state_paths<const> = function(owner, paths)
 	if not paths then
@@ -29,9 +30,9 @@ local calculate_effect_cooldown<const> = function(effect, owner, payload, ...)
 	return cooldown_ms
 end
 
-local commit_effect_cooldown<const> = function(effect, owner, cooldown_ms)
+local commit_effect_cooldown<const> = function(effect, cooldown_ms)
 	if cooldown_ms ~= nil then
-		effect.cooldown_until_ms = owner.world.gameplay_time_ms + cooldown_ms
+		effect.cooldown_until_ms = world.gameplay_time_ms() + cooldown_ms
 	else
 		effect.cooldown_until_ms = nil
 	end
@@ -139,7 +140,7 @@ function actioneffect_component:grant_effect(id)
 	end
 	local initial_cooldown_ms<const> = definition.initial_cooldown_ms
 	if initial_cooldown_ms ~= nil then
-		effect.cooldown_until_ms = owner.world.gameplay_time_ms + initial_cooldown_ms
+		effect.cooldown_until_ms = world.gameplay_time_ms() + initial_cooldown_ms
 	end
 	self.effects[id] = effect
 end
@@ -158,7 +159,7 @@ function actioneffect_component:rebind_effect(id, definition)
 	end
 	if effect.active_count ~= 0 and definition.period_ms ~= nil then
 		add_periodic_effect(self, effect)
-		effect.next_execution_ms = owner.world.gameplay_time_ms + definition.period_ms
+		effect.next_execution_ms = world.gameplay_time_ms() + definition.period_ms
 	end
 end
 
@@ -188,7 +189,7 @@ function actioneffect_component:activate(id)
 	if period_ms ~= nil then
 		if effect.periodic_index == nil then
 			add_periodic_effect(self, effect)
-			effect.next_execution_ms = self.owner.world.gameplay_time_ms + period_ms
+			effect.next_execution_ms = world.gameplay_time_ms() + period_ms
 		end
 	end
 	blua32.trace(self, 'actioneffect.fact', 'activate', id, new_active_count)
@@ -215,7 +216,7 @@ function actioneffect_component:commit_cooldown(id, payload, ...)
 	else
 		cooldown_ms = calculate_effect_cooldown(effect, self.owner, payload, ...)
 	end
-	commit_effect_cooldown(effect, self.owner, cooldown_ms)
+	commit_effect_cooldown(effect, cooldown_ms)
 end
 
 -- Admission stays separate from cooldown commitment and execution, matching
@@ -293,7 +294,7 @@ function actioneffect_component:trigger(id, payload, ...)
 	-- The world advances this clock once per admitted gameplay update. Cooldowns
 	-- therefore need no component tick, stop with gameplay suspension and retain
 	-- their meaning while their owner's space is inactive.
-	local current_time_ms<const> = owner.world.gameplay_time_ms
+	local current_time_ms<const> = world.gameplay_time_ms()
 	local cooldown_until_ms<const> = effect.cooldown_until_ms
 	if cooldown_until_ms ~= nil and current_time_ms < cooldown_until_ms then
 		blua32.trace(self, 'actioneffect.fact', 'trigger', id, 'cooldown')
@@ -308,7 +309,7 @@ function actioneffect_component:trigger(id, payload, ...)
 		effect.pending_cooldown_ms = cooldown_ms
 		effect.cooldown_pending = true
 	else
-		commit_effect_cooldown(effect, owner, cooldown_ms)
+		commit_effect_cooldown(effect, cooldown_ms)
 	end
 	blua32.trace(self, 'actioneffect.fact', 'trigger', id, 'accepted')
 	return execute_effect(effect, owner, payload, ...)
@@ -319,7 +320,7 @@ end
 -- never evaluates state paths, tags or cart-side timers.
 function actioneffect_component:tick_periodic()
 	local owner<const> = self.owner
-	local current_time_ms<const> = owner.world.gameplay_time_ms
+	local current_time_ms<const> = world.gameplay_time_ms()
 	local effects<const> = self.periodic_effects
 	local index = 1
 	while index <= self.periodic_effect_count do
@@ -349,7 +350,7 @@ function actioneffect_component:cooldown_remaining(id)
 	if cooldown_until_ms == nil then
 		return nil
 	end
-	local remaining<const> = cooldown_until_ms - self.owner.world.gameplay_time_ms
+	local remaining<const> = cooldown_until_ms - world.gameplay_time_ms()
 	if remaining > 0 then
 		return remaining
 	end

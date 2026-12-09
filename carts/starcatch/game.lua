@@ -72,7 +72,7 @@ function game:enter_scene()
 	self.pending_scene = nil
 	self.phase = phase
 	self.scene_changes = self.scene_changes + 1
-	world:set_space(phase)
+	world.set_space(phase)
 	self.scene = scene_library.instantiate(scenes[phase], {
 		backdrop = { game = self }, ship = { game = self }, enemy = { game = self },
 	})
@@ -92,12 +92,12 @@ function game:enter_scene()
 		end
 		self:next_enemy()
 	end
-	world:set_gameplay_clock_running(phase == 'play')
+	world.set_gameplay_clock_running(phase == 'play')
 	self:emit('starcatch.scene_entered')
 end
 
 function game:change_scene()
-	world:set_gameplay_clock_running(false)
+	world.set_gameplay_clock_running(false)
 	if self.scene == nil then
 		self:enter_scene()
 	else
@@ -241,7 +241,7 @@ function game_module.install()
 end
 
 function game_module.new()
-	local session<const> = world:spawn('starcatch.game', {})
+	local session<const> = world.spawn('starcatch.game', {})
 	session.pending_scene = 'title'
 	session:change_scene()
 	return session

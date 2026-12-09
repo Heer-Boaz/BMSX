@@ -13,7 +13,6 @@ const modules = [
 	'cartlib/math/affine3',
 	'cartlib/world/spatial_hierarchy',
 	'cartlib/world/object_2d',
-	'cartlib/world/base_system',
 	'cartlib/world/tick_group',
 	'cartlib/velocity',
 	'cartlib/util/div_toward_zero',
@@ -30,6 +29,29 @@ const modules = [
 ].map(path => ({
 	path, source: readFileSync(`${path}.lua`, 'utf8'),
 }));
+// Membership belongs to World. These kernel cases place synthetic members in
+// the systems' retained views directly; the motion and boundary kernels are real.
+modules.push({ path: 'cartlib/world/component_work', source: `
+local views<const> = {}
+local work<const> = {}
+function work.active_view(component_class, clock_source)
+ local by_clock = views[component_class]
+ if by_clock == nil then by_clock = {}; views[component_class] = by_clock end
+ local view = by_clock[clock_source]
+ if view == nil then view = { components = {} }; by_clock[clock_source] = view end
+ return view
+end
+return work
+` }, { path: 'cartlib/world/world', source: `
+local views<const> = {}
+local world<const> = {}
+function world.active_component_view(component_class)
+ local view = views[component_class]
+ if view == nil then view = { components = {} }; views[component_class] = view end
+ return view
+end
+return world
+` });
 
 const source = `
 local h<const> = require('cartlib/world/spatial_hierarchy')
@@ -45,11 +67,17 @@ local boundary_system<const> = require('cartlib/physics/screen_boundary_system')
 local prohibit<const> = require('cartlib/physics/prohibit_leaving_screen_component')
 local event_emitter<const> = require('cartlib/event_emitter')
 local hierarchy<const> = h
-local graph<const> = h.new()
+local clock<const> = require('cartlib/clock')
+local work<const> = require('cartlib/world/component_work')
+local fixed_view<const> = work.active_view(fixed, clock.gameplay)
+local ballistic_view<const> = work.active_view(ballistic, clock.gameplay)
+local bouncing_view<const> = work.active_view(bouncing, clock.gameplay)
+local boundary_view<const> = require('cartlib/world/world').active_component_view(
+ require('cartlib/physics/screen_boundary_component'))
 local admit<const> = function(node,transform)
  setmetatable(node,object2)
  assert(object2._compile_pose(node,nil,{transform=transform}))
- h.initialize2(graph,node)
+ h.initialize2(node)
  return node
 end
 local actor<const> = { id = 'rational', x = 991, y = 992 }
@@ -74,12 +102,13 @@ local b<const> = ballistic.new(bowner,{velocity_x=256,acceleration_x=256})
 b:on_attach()
 local q<const> = fixed.new(rejected_owner,{velocity_x=384,fraction_x=1})
 q:on_attach()
-local system<const> = {_fixed_point_component_view={components={f,b,q}},_ballistic_component_view={components={b}}}
-velocity_system.update_fixed_point(system)
+fixed_view.components = {f,b,q}
+ballistic_view.components = {b}
+velocity_system.update_fixed_point()
 assert(actor.wox == 13 and actor.woy == 18 and f.fraction_x == 128 and f.fraction_y == 128)
 assert(hierarchy.resolve(bowner).wox == 1 and b.velocity_x == 512)
 assert(not q.motion_committed and q.fraction_x == 1)
-velocity_system.update_fixed_point(system)
+velocity_system.update_fixed_point()
 assert(actor.wox == 14 and actor.woy == 20 and bowner.wox == 3 and b.velocity_x == 768)
 local mover<const> = {}
 admit(mover,{xx=1,xy=0,yx=0,yy=1,ox=0,oy=0})
@@ -115,9 +144,8 @@ edge_actor.events=event_emitter.events_of(edge_actor)
 local edge<const> = prohibit.new(edge_actor,{left=0,top=0,right=100,bottom=100,
  local_left=0,local_top=0,local_right=10,local_bottom=10})
 edge:on_attach()
-local view<const> = {components={edge}}
-local capture<const> = {_component_view=view}
-local edges<const> = {_component_view=view,_event_payload={}}
+local edge_members<const> = {edge}
+boundary_view.components = edge_members
 local events = 0
 edge_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
  events=events+1
@@ -128,17 +156,17 @@ edge_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
   assert(payload.direction == 'right' and hierarchy.resolve(edge_actor).wox == 40)
  end
 end})
-boundary_capture.update(capture)
+boundary_capture.update()
 edge_actor:set_global_position(-1,95)
-boundary_system.update(edges)
+boundary_system.update()
 assert(events == 1 and hierarchy.resolve(edge_actor).woy == 20)
 edge_actor:set_transform(1,0,0,1,50,50)
-boundary_capture.update(capture)
+boundary_capture.update()
 edge_actor:set_transform(6,0,0,1,50,50)
-boundary_system.update(edges)
+boundary_system.update()
 assert(events == 2 and hierarchy.resolve(edge_actor).wox == 40)
 edge_actor:set_transform(1,0,0,1,40,40)
-boundary_capture.update(capture)
+boundary_capture.update()
 
 local failed_actor<const> = {id='failed_boundary'}
 admit(failed_actor,{xx=1,xy=0,yx=0,yy=1,ox=5,oy=0})
@@ -147,7 +175,6 @@ failed_actor.events=event_emitter.events_of(failed_actor)
 local failed_edge<const> = prohibit.new(failed_actor,{
  left=0,top=0,right=100,bottom=100,local_left=0,local_top=0,local_right=10,local_bottom=10})
 failed_edge:on_attach()
-local failed_view<const> = {components={failed_edge}}
 local failed_events = 0
 failed_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
  failed_events=failed_events+1
@@ -155,9 +182,10 @@ failed_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
   and not failed_edge.correction_committed and hierarchy.resolve(failed_actor).wox == -1,
   'inverse rejection pretended to correct the boundary pose')
 end})
-boundary_capture.update({_component_view=failed_view})
+boundary_view.components = {failed_edge}
+boundary_capture.update()
 failed_actor:set_position(-1,0)
-boundary_system.update({_component_view=failed_view,_event_payload={}})
+boundary_system.update()
 assert(failed_events == 1 and failed_actor.ox == -1,
  'rejected screen correction changed local authority')
 local terminal_actor<const> = {id='terminal_boundary'}
@@ -166,17 +194,18 @@ terminal_actor.events=event_emitter.events_of(terminal_actor)
 local terminal_edge<const> = prohibit.new(terminal_actor,{
  left=0,top=0,right=100,bottom=100,local_left=0,local_top=0,local_right=10,local_bottom=10})
 terminal_edge:on_attach()
-local terminal_view<const> = {components={terminal_edge}}
 local terminal_events = 0
 terminal_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
  terminal_events=terminal_events+1
  assert(payload.direction == 'left', 'terminal owner received a later directional callback')
  terminal_actor.marked_for_disposal=true
 end})
-boundary_capture.update({_component_view=terminal_view})
+boundary_view.components = {terminal_edge}
+boundary_capture.update()
 terminal_actor:set_global_position(-1,95)
-boundary_system.update({_component_view=terminal_view,_event_payload={}})
+boundary_system.update()
 assert(terminal_events == 1, 'terminal boundary dispatch continued into another axis')
+boundary_view.components = edge_members
 
 -- The motor footprint is world-axis geometry, independent of the owner's basis.
 mover:set_transform(2,0,1,3,10,20)
@@ -197,12 +226,12 @@ local bounce<const> = bouncing.new(mover,{footprint_left=1,footprint_top=2,footp
  collision_flags_at_tile=function() return 0 end}})
 bounce:on_attach()
 bounce.contacts=motor.contact_left
-local bounce_system<const> = {_bouncing_component_view={components={bounce}},_rational_component_view={components={}}}
-velocity_system.update(bounce_system)
+bouncing_view.components = {bounce}
+velocity_system.update()
 assert(bounce.speed_x_num==-2000 and bounce.contacts==motor.contact_left,
  'bouncing velocity reflected contacts from a failed pose publication')
 assert(h.reparent(mover,nil,true)==h.committed)
-velocity_system.update(bounce_system)
+velocity_system.update()
 assert(bounce.speed_x_num==2000 and bounce.contacts==motor.contact_left and mover.wox==-1,
  'successful motor publication did not commit contacts before velocity reflection')
 
@@ -218,17 +247,17 @@ probe={run_candidates=function(count)
 end,run=function(count)
  for index=1,count do
   r:move()
-  velocity_system.update_fixed_point(system)
+  velocity_system.update_fixed_point()
   m:move((index & 1) == 0 and 1 or -1,0)
-  boundary_capture.update(capture)
-  boundary_system.update(edges)
+  boundary_capture.update()
+  boundary_system.update()
  end
 end,run_callbacks=function(count)
  for index=1,count do
   edge_actor:set_global_position(5,5)
-  boundary_capture.update(capture)
+  boundary_capture.update()
   edge_actor:set_global_position(-1,95)
-  boundary_system.update(edges)
+  boundary_system.update()
  end
 end}
 `;

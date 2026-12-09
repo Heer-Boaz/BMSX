@@ -129,7 +129,7 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	const effectChoice = granted.items[0], effectComponentId = guest.identityScalar(effectChoice.component, ValueTag.Table);
 	const effectId = guest.identityScalar(effectChoice.effect, ValueTag.Table);
 	assert.equal(findActionEffectInstance(sources, guest, 0, effectComponentId, effectId)!.effect, effectChoice.effect);
-	const properties = inspectActionEffectInstance(sources, guest, effectChoice);
+	const properties = inspectActionEffectInstance(sources, guest, 0, effectChoice);
 	assert.equal(properties.find(item => item.identity?.section === 'instance' && item.identity.field === 'active_count')!.value, '0');
 	assert.equal(properties.find(item => item.identity?.section === 'instance' && item.identity.field === 'cooldown_until_ms')!.value, '0');
 	assert.equal(properties.some(item => item.identity?.section === 'instance' && item.identity.field === 'next_execution_ms'), false);
