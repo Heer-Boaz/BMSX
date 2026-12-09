@@ -1,7 +1,17 @@
 #include "machine/cpu/jit/ir/region.h"
 #include "machine/cpu/jit/native_instruction.h"
 
+#include <algorithm>
+#include <limits>
+
 namespace bmsx {
+
+// A fold sums one source run of decoded instruction prices and the
+// string.sub price into the fused row and its slice strategy.
+constexpr unsigned STRING_RANGE_MAX_CYCLES = NATIVE_BLOCK_MAX_INSTRUCTIONS
+	* std::numeric_limits<decltype(NativeSourceInstruction::baseCycles)>::max() + std::ranges::max(BUILTIN_CYCLES);
+static_assert(STRING_RANGE_MAX_CYCLES <= std::numeric_limits<decltype(NativeInstruction::baseCycles)>::max()
+	&& STRING_RANGE_MAX_CYCLES <= std::numeric_limits<decltype(NativeStringSliceEquality::precedingCycles)>::max());
 
 // recff_string_range: the recorded one-byte arm is SNEW(STRREF(s, i-1), 1).
 // merge_eqne_snew_kgc: fold equality with a literal byte, not with a sampled
@@ -46,11 +56,11 @@ void NativeIrRegion::foldStringRange(size_t first, const NativeBlockSource& sour
 	auto& range = rows[call];
 	const auto backing = static_cast<StringBacking>(producer.observation.index);
 	compare->strategy = NativeStringSliceEquality{static_cast<u16>(callee), static_cast<u16>(required),
-		static_cast<u8>(k->byte), rows.back().width, static_cast<u8>(preceding), backing};
+		static_cast<u8>(k->byte), rows.back().width, static_cast<u16>(preceding), backing};
 	range.operation = *compare;
 	range.slots = compare->slots();
 	range.width = static_cast<u8>((rows.back().pc - range.pc) / INSTRUCTION_BYTES + rows.back().width);
-	range.baseCycles = static_cast<u8>(preceding + rows.back().baseCycles);
+	range.baseCycles = static_cast<u16>(preceding + rows.back().baseCycles);
 	m_instructions.erase(m_instructions.begin() + first + call + 1, m_instructions.end());
 }
 

@@ -972,7 +972,7 @@ export class CPU implements MappedPageInvalidator {
 		const constantCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
 		const globalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET);
 		const systemGlobalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
-		if (constantCount > MAIN_RAM_SIZE / 5 || globalNameCount + systemGlobalNameCount > MAIN_RAM_SIZE / 4) {
+		if (constantCount > MAIN_RAM_SIZE / VALUE_SLOT_BYTES || globalNameCount + systemGlobalNameCount > MAIN_RAM_SIZE / 4) {
 			throw new Error('BLua32 image bank extents exceed main RAM.');
 		}
 		return {

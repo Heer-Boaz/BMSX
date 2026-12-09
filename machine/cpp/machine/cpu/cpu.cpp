@@ -351,7 +351,7 @@ void CPU::releaseImageData(Blua32ExecutionImage& image) {
 		m_luaHeap.releaseRecord(base, image.globalMapBytes());
 	}
 	if (const u32 base = std::exchange(image.constantBase, 0u)) {
-		m_luaHeap.releaseRecord(base, static_cast<u32>(image.constPool.size()) * (sizeof(u32) + sizeof(u8)));
+		m_luaHeap.releaseRecord(base, static_cast<u32>(image.constPool.size() * sizeof(Value)));
 	}
 }
 

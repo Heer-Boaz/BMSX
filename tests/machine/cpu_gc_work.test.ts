@@ -1,5 +1,6 @@
 import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
 import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -471,7 +472,8 @@ test('image replacement rejects bank extents beyond main RAM before changing run
 		const rom = image.romBytes.slice();
 		const header = image.image.address - SYSTEM_ROM_BASE;
 		if (constants) {
-			writeLE32(rom, header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, ((MAIN_RAM_SIZE / 5) | 0) + 1);
+			// The first count whose 8-byte constant slots cannot fit main RAM.
+			writeLE32(rom, header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, MAIN_RAM_SIZE / VALUE_SLOT_BYTES + 1);
 		} else {
 			// Each namespace fits the map on its own; their combined extent does not.
 			writeLE32(rom, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, MAIN_RAM_SIZE / 4);
@@ -484,6 +486,20 @@ test('image replacement rejects bank extents beyond main RAM before changing run
 		assert.deepEqual(cpu.captureRuntimeState(), before);
 		assert.deepEqual(memory.captureSaveState(), ram);
 	}
+});
+
+test('image replacement releases each bank at the size it charged', () => {
+	const constants = Array.from({ length: 64 }, (_, index) => integerConstant(1000 + index));
+	const image = linkRawTestSystemBlua32({ ...source(), constants });
+	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image);
+	const bare = createTestSystemCpu(linkRawTestSystemBlua32({ ...source(), constants: [] })).cpu;
+	const booted = cpu.luaHeap.usedBytes();
+	assert.equal(booted - bare.luaHeap.usedBytes(), constants.length * VALUE_SLOT_BYTES, 'activation charges one slot per constant');
+	memory.installSystemRom(image.romBytes);
+	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
+	assert.equal(cpu.luaHeap.usedBytes(), booted, 'replacement releases what activation charged');
+	cpu.reset();
+	assert.equal(cpu.luaHeap.usedBytes(), booted, 'reset releases what activation charged');
 });
 
 test('ROM constants and the captured operand still execute after rewind', () => {

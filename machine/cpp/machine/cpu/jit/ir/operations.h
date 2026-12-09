@@ -421,7 +421,8 @@ struct NativeTaggedEquality {
 // The load is read-only. Source geometry and tariffs belong to NativeInstruction.
 struct NativeStringSliceEquality {
 	u16 callee, required;
-	u8 byte, compareWords, precedingCycles;
+	u8 byte, compareWords;
+	u16 precedingCycles;
 	StringBacking backing;
 };
 struct NativeComparison {
