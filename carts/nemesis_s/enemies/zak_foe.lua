@@ -31,7 +31,8 @@ local hit_area<const> = {
 local set_direction<const> = function(self, direction)
 	if self.direction ~= direction then
 		self.direction = direction
-		self.motion.velocity_x = -self.motion.velocity_x
+		local slot<const>: *ballistic_motion = self.motion.slot
+		slot->motion.velocity_x = -slot->motion.velocity_x
 	end
 	self.sprite_component.flip_h = direction == zak_foe_direction_left
 end
@@ -100,11 +101,12 @@ function zak_foe:enter_recovering()
 	local pose_x<const> = self:get_global_position()
 	local motion<const> = self.motion
 	motion:set_enabled(false)
-	motion.velocity_x = 0
-	motion.velocity_y = 0
-	motion.acceleration_x = 0
-	motion.acceleration_y = 0
-	motion.fraction_y = 0
+	local slot<const>: *ballistic_motion = motion.slot
+	slot->motion.velocity_x = 0
+	slot->motion.velocity_y = 0
+	slot->acceleration_x = 0
+	slot->acceleration_y = 0
+	slot->motion.fraction_y = 0
 	local next_y<const> = self.ground_y
 	self:set_global_position(pose_x, next_y)
 	self.sprite_component:set_imgid(assets_zak_foe_recover)

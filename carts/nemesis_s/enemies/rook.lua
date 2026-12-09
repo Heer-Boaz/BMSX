@@ -33,14 +33,16 @@ local hit_area<const> = {
 }
 
 function rook:ctor()
-	self.motion = self:get_component(fixed_point_velocity_component)
+	-- Only the motion words are used: keep the slot address, not the component.
+	self.motion = self:get_component(fixed_point_velocity_component).slot
 end
 
 function rook:onspawn()
 	local _<const>, pose_y<const> = self:get_global_position()
 	self.chimney_exit_y = pose_y - self.rise_distance
-	self.motion.velocity_x = 0
-	self.motion.velocity_y = rook_rise_velocity_y_q8
+	local motion<const>: *fixed_point_motion = self.motion
+	motion->velocity_x = 0
+	motion->velocity_y = rook_rise_velocity_y_q8
 end
 
 function rook:update_leaving_chimney()
@@ -56,24 +58,24 @@ function rook:update_leaving_chimney()
 		target = players[math.random(1, #players)]
 	end
 	self.target = target
-	local motion<const> = self.motion
+	local motion<const>: *fixed_point_motion = self.motion
 	local target_pose_x<const> = target:get_global_position()
-	motion.velocity_x = target_pose_x < pose_x
+	motion->velocity_x = target_pose_x < pose_x
 		and -rook_attack_velocity_x_q8
 		or rook_attack_velocity_x_q8
-	motion.velocity_y = 0
+	motion->velocity_y = 0
 	self.stage_scroll_follower:set_enabled(false)
 	return '/attacking_player'
 end
 
 function rook:update_attacking_player()
 	local pose_x<const>, pose_y<const> = self:get_global_position()
-	local motion<const> = self.motion
+	local motion<const>: *fixed_point_motion = self.motion
 	local _<const>, target_y<const> = self.target:get_global_position()
 	if target_y < pose_y then
-		motion.velocity_y = motion.velocity_y - rook_tracking_acceleration_y_q8
+		motion->velocity_y = motion->velocity_y - rook_tracking_acceleration_y_q8
 	else
-		motion.velocity_y = motion.velocity_y + rook_tracking_acceleration_y_q8
+		motion->velocity_y = motion->velocity_y + rook_tracking_acceleration_y_q8
 	end
 	if pose_x < -rook_width
 	or pose_x > playfield_width

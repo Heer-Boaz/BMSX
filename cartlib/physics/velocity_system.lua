@@ -17,6 +17,8 @@ local vertical_contacts<const> = kinematic_movement_component.contact_up
 	| kinematic_movement_component.contact_down
 local move_kinematic<const> = kinematic_movement_component.move
 local move_velocity<const> = velocity_component.move
+-- Object2D.set_global_position; the fixed-point component admits only Object2D owners.
+local write_world_origin<const> = spatial_hierarchy.write_world_origin2
 
 local bouncing_component_view<const> = component_work.active_view(bouncing_movement_component, clock.gameplay)
 local rational_component_view<const> = component_work.active_view(velocity_component, clock.gameplay)
@@ -54,8 +56,9 @@ function velocity_system.update_fixed_point()
 	local fixed_point_components<const> = fixed_point_component_view.components
 	for index = 1, #fixed_point_components do
 		local component<const> = fixed_point_components[index]
-		local x<const> = component.fraction_x + component.velocity_x
-		local y<const> = component.fraction_y + component.velocity_y
+		local motion<const>: *fixed_point_motion = component.slot
+		local x<const> = motion->fraction_x + motion->velocity_x
+		local y<const> = motion->fraction_y + motion->velocity_y
 		local delta_x<const> = x // 0x100
 		local delta_y<const> = y // 0x100
 		local committed = true
@@ -64,20 +67,22 @@ function velocity_system.update_fixed_point()
 			if spatial._flags ~= 0 then
 				spatial_hierarchy.resolve(spatial)
 			end
-			committed = component._write_world_origin(spatial, spatial.wox + delta_x, spatial.woy + delta_y)
+			committed = write_world_origin(spatial, spatial.wox + delta_x, spatial.woy + delta_y)
 		end
-		component.motion_committed = committed
 		if committed then
-			component.fraction_x = x & 0xff
-			component.fraction_y = y & 0xff
+			motion->fraction_x = x & 0xff
+			motion->fraction_y = y & 0xff
+			motion->committed = 1
+		else
+			motion->committed = 0
 		end
 	end
 
 	local ballistic_components<const> = ballistic_component_view.components
 	for index = 1, #ballistic_components do
-		local component<const> = ballistic_components[index]
-		component.velocity_x = component.velocity_x + component.acceleration_x
-		component.velocity_y = component.velocity_y + component.acceleration_y
+		local slot<const>: *ballistic_motion = ballistic_components[index].slot
+		slot->motion.velocity_x = slot->motion.velocity_x + slot->acceleration_x
+		slot->motion.velocity_y = slot->motion.velocity_y + slot->acceleration_y
 	end
 end
 

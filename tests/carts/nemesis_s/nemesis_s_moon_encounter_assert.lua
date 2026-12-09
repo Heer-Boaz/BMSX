@@ -89,9 +89,9 @@ return {
 				local minis<const> = mini_moons.objects
 				t:wait_until('Moon mini_moon', function() return not (#minis == 0) end, 1200)
 				local mini<const> = minis[1]
-				local motion<const> = mini:get_component(fixed_point_velocity_component)
-				assert(math.abs(motion.velocity_x) == mini_moon_velocity_q8
-				or math.abs(motion.velocity_y) == mini_moon_velocity_q8,
+				local motion<const>: *fixed_point_motion = mini:get_component(fixed_point_velocity_component).slot
+				assert(math.abs(motion->velocity_x) == mini_moon_velocity_q8
+				or math.abs(motion->velocity_y) == mini_moon_velocity_q8,
 				'Mini Moon did not retain the balanced dominant-axis launch speed')
 				test.first_mini_spawn_time_ms = world.gameplay_time_ms()
 			end

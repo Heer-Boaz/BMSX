@@ -10,7 +10,7 @@ import { runCompletionClosure } from '../helpers/cpu_test_harness';
 const modules = [
 	...WORLD_CPU_MODULES,
 	...[
-		'cartlib/collision/geometry_pool', 'cartlib/collision/shape_geometry',
+		'cartlib/util/slot_pool', 'cartlib/collision/shape_geometry',
 		'cartlib/collision/collision_shape', 'cartlib/collision/sprite_shape',
 		'cartlib/collision/collider_2d_component', 'cartlib/component/sprite_component',
 		'cartlib/collision/overlap_2d_system',
@@ -42,11 +42,11 @@ const setup = WORLD_CPU_SETUP + `
 world.start()
 
 local collider<const> = require('cartlib/collision/collider_2d_component')
-local geometry_pool<const> = require('cartlib/collision/geometry_pool')
+local slot_pool<const> = require('cartlib/util/slot_pool')
 local overlap<const> = require('cartlib/collision/overlap_2d_system')
 local collision<const> = require('cartlib/collision/collision_2d')
 bss geometry: word[512]
-local storage<const> = geometry_pool.new(geometry, 64, 32)
+local storage<const> = slot_pool.new(geometry, 64, 32)
 local actor<const> = setmetatable({}, { __index = object_2d })
 function actor:on_overlap(event, _emitter, payload)
  assert(payload.collider_id == self.body.id and payload.other_collider_id ~= self.body.id)

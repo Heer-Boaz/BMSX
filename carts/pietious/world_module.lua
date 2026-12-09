@@ -11,6 +11,11 @@ local sprite_animation_system<const> = require('cartlib/component/sprite_animati
 local velocity_system<const> = require('cartlib/physics/velocity_system')
 local tile_collision_system<const> = require('cartlib/collision/tile_collision_system')
 local timeline_system<const> = require('cartlib/timeline/timeline_system')
+local fixed_point_velocity_component<const> = require('cartlib/physics/fixed_point_velocity_component')
+
+-- Live fixed-point movers: the room's mijter foes.
+bss fixed_point_motions: fixed_point_motion[32]
+fixed_point_velocity_component.use_storage(fixed_point_motions, #fixed_point_motions)
 
 local tick_interval_vblanks<const> = 2
 

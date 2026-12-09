@@ -35,7 +35,8 @@ local hit_area<const> = {
 }
 
 function mijter_foe:ctor()
-	self.motion = self:get_component(fixed_point_velocity_component)
+	-- Only the motion words are used: keep the slot address, not the component.
+	self.motion = self:get_component(fixed_point_velocity_component).slot
 end
 
 function mijter_foe:onspawn()
@@ -50,21 +51,21 @@ function mijter_foe:onspawn()
 	else
 		self.target = players[math.random(1, #players)]
 	end
-	local motion<const> = self.motion
-	motion.velocity_x = mijter_foe_velocity_x_q8
-	motion.velocity_y = 0
+	local motion<const>: *fixed_point_motion = self.motion
+	motion->velocity_x = mijter_foe_velocity_x_q8
+	motion->velocity_y = 0
 end
 
 function mijter_foe:update_flying()
 	local pose_x<const>, pose_y<const> = self:get_global_position()
-	local motion<const> = self.motion
+	local motion<const>: *fixed_point_motion = self.motion
 	local _<const>, target_y<const> = self.target:get_global_position()
 	if target_y < pose_y then
-		motion.velocity_y = motion.velocity_y - mijter_foe_tracking_acceleration_y_q8
+		motion->velocity_y = motion->velocity_y - mijter_foe_tracking_acceleration_y_q8
 	else
-		motion.velocity_y = motion.velocity_y + mijter_foe_tracking_acceleration_y_q8
+		motion->velocity_y = motion->velocity_y + mijter_foe_tracking_acceleration_y_q8
 	end
-	local imgid<const> = motion.velocity_y > 0 and self.images.down or self.images.up
+	local imgid<const> = motion->velocity_y > 0 and self.images.down or self.images.up
 	if self.sprite_component.imgid ~= imgid then
 		self.sprite_component:set_imgid(imgid)
 	end

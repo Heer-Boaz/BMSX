@@ -1,7 +1,7 @@
 local object_2d<const> = require('cartlib/world/object_2d')
 local collider_2d_component<const> = require('cartlib/collision/collider_2d_component')
 local collision_2d<const> = require('cartlib/collision/collision_2d')
-local geometry_pool<const> = require('cartlib/collision/geometry_pool')
+local slot_pool<const> = require('cartlib/util/slot_pool')
 local overlap_2d_system<const> = require('cartlib/collision/overlap_2d_system')
 local tile_strip_component<const> = require('cartlib/component/tile_strip_component')
 local tile_strip_collider<const> = require('cartlib/collision/tile_strip_collider_2d_component')
@@ -12,7 +12,7 @@ local world<const> = require('cartlib/world/world')
 bss geometry: word[320]
 bss overlap_workspace: word[128]
 collision_2d.use_workspace(overlap_workspace, sizeof(word[128]))
-local pool<const> = geometry_pool.new(geometry, 256, 5)
+local pool<const> = slot_pool.new(geometry, 256, 5)
 local definition_id<const> = 'cartlib_test.empty_strip'
 prefab.define({
 	def_id = definition_id, class = object_2d,
@@ -101,8 +101,8 @@ return {
 			world.clear()
 			assert(strip_a._collider == nil and strip_b._collider == nil and strip_c._collider == nil,
 				'teardown retained a concrete strip geometry binding')
-			for _ = 1, 5 do geometry_pool.acquire(pool) end
-			assert(not pcall(geometry_pool.acquire, pool), 'real collider teardown lost or grew a fixed pool slot')
+			for _ = 1, 5 do slot_pool.acquire(pool) end
+			assert(not pcall(slot_pool.acquire, pool), 'real collider teardown lost or grew a fixed pool slot')
 		end,
 	},
 }
