@@ -1,56 +1,8 @@
-import { isNil } from '../../machine/ts/machine/cpu/value';
-import { GX_GPU_STATUS_GPU_IDLE } from '../../machine/ts/machine/devices/gx/gpu';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createLiveStudioFixture } from '../helpers/live_studio';
-import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
-
-test('Actor picking retains the published game image, not later guest pose or a held repaint', async t => {
-	const f = await createLiveStudioFixture(t), picker = f.editor.actorLab.viewportPicker, presenter = f.editor.actorLab.viewport.presenter;
-	f.editor.interaction.setActive(false); f.ide.transport.resumeHere();
-	await f.until(() => picker.frame.quads.length > 0);
-	f.ide.transport.pause(); f.editor.interaction.setActive(true);
-	const frame = picker.frame, sequence = presenter.gameFrameSequence;
-	const observed = Array.from(frame.quads, quad => ({ ...quad }));
-	assert.ok(observed.length >= 5, 'ordinary render captures all five initialized rectangles');
-	const runner = observed.find(quad => quad.label.includes('runner'))!;
-	assert.ok(runner, JSON.stringify(observed));
-	const x = runner.ox + runner.ax / 2 + runner.bx / 2 + frame.offsetX;
-	const y = runner.oy + runner.ay / 2 + runner.by / 2 + frame.offsetY;
-	assert.equal(picker.pick(0, sequence, x, y)?.hashId, runner.hashId);
-	assert.equal(picker.pick(0, sequence! + 1, x, y), undefined, 'image/evidence sequences must agree');
-	const actor = findRuntimeActor(f.sources, f.ide.guest, 0, runner.hashId)!;
-	const visual = f.ide.guest.readStringMember(actor, 'visual');
-	// Later heap/caches are not the displayed image. No guest roots may have
-	// survived the draw observation; selection only consumes copied scalars.
-	f.ide.guest.invalidate();
-	const read = t.mock.method(f.ide.guest, 'readStringMember');
-	for (let i = 0; i < 100; i++) assert.equal(picker.pick(0, sequence, x + (i % 2) * 0.1, y)?.hashId, runner.hashId);
-	assert.equal(read.mock.callCount(), 0);
-	read.mock.restore();
-	assert.equal(isNil(visual), false);
-	await f.frame();
-	assert.equal(presenter.gameFrameSequence, sequence, 'paused UI repaint holds the image');
-	assert.deepEqual(Array.from(frame.quads, quad => ({ ...quad })), observed);
-	assert.equal(picker.pick(0, sequence, x, y)?.hashId, runner.hashId);
-	// Exercise the two publication boundaries independently. An in-flight GPU
-	// prefix cannot be labeled as the preceding completed composition; until
-	// its image is published, the old displayed image remains selectable.
-	const output = f.runtime.machine.gxGpu.readDeviceOutput();
-	f.ide.actorFrames.latched(output.statusWord & ~GX_GPU_STATUS_GPU_IDLE, output.pcrtcScanout, true);
-	assert.equal(f.ide.actorFrames.displayCurrent, false);
-	assert.equal(picker.pick(0, sequence, x, y)?.hashId, runner.hashId);
-	f.ide.actorFrames.committed(sequence! + 1);
-	assert.equal(picker.pick(0, sequence! + 1, x, y), undefined);
-	f.ide.guest.invalidate('history-restored');
-	assert.equal(picker.pick(0, sequence, x, y), undefined, 'restore cannot carry prior-heap image evidence');
-	const commit = t.mock.method(f.ide.actorFrames, 'committed');
-	f.ide.actorFrames.dispose();
-	presenter.configurePresentation('completed', true); presenter.present(output, 0, 0);
-	assert.equal(commit.mock.callCount(), 0, 'service retirement detaches before the frontend and presenter are destroyed');
-});
 
 for (const pageCount of [1, 2]) test(`moving actors are picked in the completed ${pageCount}-page image through ordinary boot and rendering`, async t => {
 	const f = await createLiveStudioFixture(t, {

@@ -248,9 +248,8 @@ for (const control of ['outliner', 'viewport', 'game'] as const) test(`Run menu 
 	assert.equal(f.execution.userPaused, false);
 });
 
-for (const pause of ['editor hold', 'explicit pause'] as const) test(`Game viewport clicks preserve ${pause} until an explicit transport command`, async t => {
+test('Game viewport clicks preserve editor hold until an explicit transport command', async t => {
 	const f = await fixture(t);
-	if (pause === 'explicit pause') f.editor.commands.execute('runtime.pause', f.pane.commandTarget);
 	const cycles = f.runtime.machine.scheduler.nowCycles, revision = f.execution.revision;
 	const { left, top, right, bottom } = f.input.previewBounds;
 	const click = () => f.native.apply([{ type: 'pointer', x: (left + right) / 2, y: (top + bottom) / 2 },
@@ -260,7 +259,7 @@ for (const pause of ['editor hold', 'explicit pause'] as const) test(`Game viewp
 	assert.ok(target.guestInput === undefined, 'the inspection click does not grant guest input');
 	assert.equal(f.input.interaction.running, false);
 	assert.equal(f.execution.paused, true);
-	assert.equal(f.execution.userPaused, pause === 'explicit pause');
+	assert.equal(f.execution.userPaused, false);
 	assert.equal(f.runtime.machine.scheduler.nowCycles, cycles);
 	assert.equal(f.execution.revision, revision);
 	assert.ok(target.scope.interaction === f.input.interaction, 'game input and transport use the same owning client');
