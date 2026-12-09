@@ -1,22 +1,16 @@
 local table<const> = require('table')
-local search<const> = __bmsx_string_search
+local matcher<const> = require('string/pattern_match')
+local search<const> = matcher.search
+local capture<const> = matcher.capture
+local results<const> = matcher.results
 local byte<const> = __bmsx_string_byte
 local sub<const> = __bmsx_string_sub
-local select<const> = __bmsx_select
 local check_string<const> = __bmsx_checkstring
 local check_integer<const> = require('number/parse').checkinteger
 local replacement_args<const> = __bmsx_string_replacement
 local raise<const> = __bmsx_error
 local concat<const> = table.concat
--- find and match are primitives. gmatch and gsub call Lua for each match,
--- so they step a primitive search: (subject, pattern, init, anchored,
--- previous end) gives the match start, its exclusive end, whether every
--- capture closed, and the match's Lua results with false for an unfinished
--- capture.
-local pattern<const> = {
-	find = __bmsx_string_find,
-	match = __bmsx_string_match,
-}
+local pattern<const> = {}
 
 -- Like posrelatI: the gap just past the last byte can still match.
 local start_position<const> = function(arg, length)
@@ -27,36 +21,70 @@ local start_position<const> = function(arg, length)
 	return length + i + 1
 end
 
+local magic<const> = { [94]=true,[36]=true,[42]=true,[43]=true,[63]=true,
+	[46]=true,[40]=true,[91]=true,[37]=true,[45]=true } -- ^$*+?.([%-
+local has_pattern<const> = function(p)
+	for i = 1, #p do
+		if magic[byte(p, i)] then return true end
+	end
+	return false
+end
+
+local plain_find<const> = function(s, p, first)
+	local n<const> = #p
+	if n == 0 then return first, first - 1 end
+	local head<const> = byte(p, 1)
+	for at = first, #s - n + 1 do
+		if byte(s, at) == head then
+			local i = 2
+			while i <= n and byte(s, at + i - 1) == byte(p, i) do i = i + 1 end
+			if i > n then return at, at + n - 1 end
+		end
+	end
+	return nil
+end
+
+function pattern.find(subject, needle, init, plain)
+	local s<const>, p<const> = check_string(subject), check_string(needle)
+	local start<const> = start_position(init, #s)
+	if start > #s + 1 then return nil end
+	if plain or not has_pattern(p) then return plain_find(s, p, start) end
+	local cap<const> = {}
+	local first<const>, last<const>, count<const> = search(s, p, start, byte(p, 1) == 94 and 2 or 1, nil, cap)
+	if not first then return nil end
+	if count == 0 then return first, last - 1 end
+	return first, last - 1, results(s, first, last, cap, count, 1)
+end
+
+function pattern.match(subject, needle, init)
+	local s<const>, p<const> = check_string(subject), check_string(needle)
+	local start<const> = start_position(init, #s)
+	if start > #s + 1 then return nil end
+	local cap<const> = {}
+	local first<const>, last<const>, count<const> = search(s, p, start, byte(p, 1) == 94 and 2 or 1, nil, cap)
+	if not first then return nil end
+	return results(s, first, last, cap, count, 1)
+end
+
 function pattern.gmatch(subject, needle, init)
 	local s<const>, p<const> = check_string(subject), check_string(needle)
 	local start<const> = start_position(init, #s)
+	local cap<const> = {}
 	local last_end
-	local emit<const> = function(first, last, complete, ...)
-		if not first then return end
-		last_end = last
-		if not complete then raise('unfinished capture') end
-		return ...
-	end
 	return function()
 		-- A leading caret is literal here. Only accept a match ending at
 		-- a new byte boundary, even after a nonempty match.
-		return emit(search(s, p, last_end or start, false, last_end))
+		local first<const>, last<const>, count<const> = search(s, p, last_end or start, 1, last_end, cap)
+		if first then
+			last_end = last
+			return results(s, first, last, cap, count, 1)
+		end
 	end
-end
-
--- %k of one match: %0 is the whole match, and so is %1 of a pattern
--- without captures. A capture is a string, a position or false.
-local capture<const> = function(s, first, last, k, ...)
-	if k == 0 then return sub(s, first, last - 1) end
-	if k > select('#', ...) then raise('invalid capture index') end
-	local value<const> = (select(k, ...))
-	if not value then raise('unfinished capture') end
-	return value
 end
 
 -- Append literal spans and requested captures straight to the call's
 -- output; no intermediate replacement string or global tostring lookup.
-local append_template<const> = function(out, repl, s, first, last, ...)
+local append_template<const> = function(out, repl, s, first, last, cap, count)
 	local literal = 1
 	local i = 1
 	while i <= #repl do
@@ -66,7 +94,7 @@ local append_template<const> = function(out, repl, s, first, last, ...)
 			local token<const> = byte(repl, i)
 			if token == 37 then out[#out + 1] = '%'
 			elseif token and token >= 48 and token <= 57 then
-				out[#out + 1] = capture(s, first, last, token - 48, ...)
+				out[#out + 1] = capture(s, first, last, cap, count, token - 48)
 			else raise('invalid % in replacement string') end
 			literal = i + 1
 		end
@@ -76,27 +104,6 @@ local append_template<const> = function(out, repl, s, first, last, ...)
 	elseif literal <= #repl then out[#out + 1] = sub(repl, literal) end
 end
 
--- One gsub match: copy the bytes before it and append its replacement.
--- Returns the match end (nil without a match), the output and the copy position.
-local replace<const> = function(out, copy_from, s, template, lookup, replacement, first, last, complete, ...)
-	if not first then return nil, out, copy_from end
-	local mapped
-	if lookup then
-		mapped = lookup[capture(s, first, last, 1, ...)]
-	elseif not template then
-		if not complete then raise('unfinished capture') end
-		mapped = replacement(...)
-	end
-	if template or mapped then
-		if not out then out = {} end
-		if copy_from < first then out[#out + 1] = sub(s, copy_from, first - 1) end
-		if template then append_template(out, template, s, first, last, ...)
-		else out[#out + 1] = check_string(mapped) end
-		copy_from = last
-	end
-	return last, out, copy_from
-end
-
 function pattern.gsub(subject, needle, replacement, n)
 	local s<const>, p<const> = check_string(subject), check_string(needle)
 	local limit<const> = n == nil and #s + 1 or check_integer(n)
@@ -104,17 +111,29 @@ function pattern.gsub(subject, needle, replacement, n)
 	-- A function needs neither a text template nor a lookup table.
 	local template<const>, lookup<const> = replacement_args(replacement)
 	if limit <= 0 then return s, 0 end
-	local anchored<const> = byte(p, 1) == 94
+	local pattern_start<const> = byte(p, 1) == 94 and 2 or 1
+	local cap<const> = {}
 	local out, last_end
 	local copy_from, matches = 1, 0
 	while matches < limit do
-		local last
-		last, out, copy_from = replace(out, copy_from, s, template, lookup, replacement,
-			search(s, p, last_end or 1, anchored, last_end))
-		if not last then break end
+		local first<const>, last<const>, count<const> = search(s, p, last_end or 1, pattern_start, last_end, cap)
+		if not first then break end
 		last_end = last
 		matches = matches + 1
-		if anchored then break end
+		local mapped
+		if lookup then
+			mapped = lookup[capture(s, first, last, cap, count, 1)]
+		elseif not template then
+			mapped = replacement(results(s, first, last, cap, count, 1))
+		end
+		if template or mapped then
+			if not out then out = {} end
+			if copy_from < first then out[#out + 1] = sub(s, copy_from, first - 1) end
+			if template then append_template(out, template, s, first, last, cap, count)
+			else out[#out + 1] = check_string(mapped) end
+			copy_from = last
+		end
+		if pattern_start == 2 then break end
 	end
 	if not out then return s, matches end
 	if copy_from <= #s then out[#out + 1] = sub(s, copy_from) end

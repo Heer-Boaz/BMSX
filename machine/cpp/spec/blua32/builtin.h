@@ -56,22 +56,17 @@ enum class BuiltinFunctionId : uint8_t {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
-	StringFind = 46,
-	StringMatch = 47,
-	StringSearch = 48,
-	StringFormat = 49,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 50u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 46u;
 
-inline constexpr std::array<uint16_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
+inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	52, 39, 48, 66, 66, 67, 75, 118,
 	100, 48, 44, 44, 48, 160, 64, 64,
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160, 120, 290,
-	185, 330,
+	128, 128, 48, 255, 128, 160,
 }};
 
 struct LuaBootPrimitive {
@@ -126,10 +121,6 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
 	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },
 	{ "__bmsx_scalar_literal", BuiltinFunctionId::ScalarLiteral },
-	{ "__bmsx_string_find", BuiltinFunctionId::StringFind },
-	{ "__bmsx_string_match", BuiltinFunctionId::StringMatch },
-	{ "__bmsx_string_search", BuiltinFunctionId::StringSearch },
-	{ "__bmsx_string_format", BuiltinFunctionId::StringFormat },
 }};
 
 } // namespace bmsx
