@@ -79,7 +79,7 @@ for (const invocation of ['command', 'narrow window'] as const) test(`Scene ${in
 	assert.equal(field.focusTarget.focus(), true);
 	assert.equal(field.replaceText(0, field.readText().text.length, '789'), true);
 	assert.equal(field.focusTarget.edit!.pending, true);
-	const accepted = original.replace('position = { x = 11,', 'position = { x = 789,');
+	const accepted = original.replace(', x = 11,', ', x = 789,');
 
 	f.editor.commands.execute('sceneEditor.removeMember', field.focusTarget.commandContext);
 	assert.equal(field.focusTarget.edit!.pending, false);

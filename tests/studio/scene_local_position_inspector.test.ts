@@ -49,8 +49,8 @@ scenes.register('other',{objects={{member_id='other',definition_id='node2'}}})`;
 }
 
 for (const [definition, members] of [
-	['node2', "position={x=offset,y=2}"],
-	['node3', "position={x=offset,y=2,z=3}"],
+	['node2', "x=offset,y=2"],
+	['node3', "x=offset,y=2,z=3"],
 ] as const) test(`${definition} retains a proven aliased coordinate as source instead of allowing its replacement`, t => {
 	const f = fixture(t, `{member_id='node',definition_id='${definition}',${members}}`, 'local offset<const> = 8');
 	const x = f.control.controls[0], y = f.control.controls[1];
@@ -67,28 +67,28 @@ for (const [definition, members] of [
 	f.model.undo(); assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
 });
 
-test('an aliased complete position remains a source expression and never becomes a replacement table', t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position=shared}", 'local shared<const> = {x=8,y=2}');
+test('aliased position axes remain source expressions and are never replaced by numbers', t => {
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=shared_x,y=shared_y}", 'local shared_x<const>, shared_y<const> = 8, 2');
 	assert.equal(f.authoring.selectedLocalTransform!.ox, 8);
 	assert.equal(f.authoring.captureTranslation(), undefined);
 	assert.equal(f.control.controls[0].field.readOnly, true); assert.equal(f.control.controls[1].field.readOnly, true);
 	assert.equal(f.authoring.captureLocalPosition()?.apply('x', 10), false);
-	assert.ok(f.view.detailsText.some(line => line.text === 'shared'), 'the actual position expression remains visible');
+	assert.deepEqual(f.view.properties.map(property => property.text), ['shared_x', 'shared_y'], 'the actual axis expressions remain visible');
 	assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
 });
 
 test('an unproved position remains visible as authored source without inventing an editable pose', t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position={x=compute(),y=0}}");
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=compute(),y=0}");
 	assert.equal(f.authoring.selectedLocalTransform, undefined);
 	assert.equal(f.authoring.captureLocalPosition(), undefined); assert.equal(f.authoring.captureTranslation(), undefined);
 	assert.equal(f.control.controls[0].field.readOnly, true); assert.equal(f.control.controls[1].field.readOnly, true);
 	const content = f.view.detailsText.map(line => line.text).join('');
-	assert.ok(content.includes('{x=compute(),y=0}'), 'authored source, not a fabricated position, remains visible');
+	assert.ok(content.includes('x=compute(), y=0'), 'authored source, not a fabricated position, remains visible');
 	assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
 });
 
 test('an omitted coordinate stays editable beside a source expression and preserves inherited values', t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position={x=offset}}", 'local offset<const> = 8');
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=offset}", 'local offset<const> = 8');
 	assert.equal(f.control.controls[0].field.readOnly, true); assert.equal(f.control.controls[1].field.readOnly, false);
 	setFieldText(f.control.controls[1].field, '6', true); assert.equal(f.control.controls[1].commit(), true); f.control.update();
 	assert.ok(f.model.buffer.getText().includes('x=offset'));
@@ -97,7 +97,7 @@ test('an omitted coordinate stays editable beside a source expression and preser
 });
 
 test('an explicit nil coordinate can become a numeric instance override without editing its provider', t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position={x=nil,y=2}}");
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=nil,y=2}");
 	const x = f.control.controls[0]; assert.equal(x.field.readOnly, false);
 	setFieldText(x.field, '5', true); assert.equal(x.commit(), true); f.control.update();
 	assert.equal(f.model.buffer.getText(), f.source.replace('x=nil', 'x=5'));
@@ -105,7 +105,7 @@ test('an explicit nil coordinate can become a numeric instance override without 
 });
 
 test('a position draft is retired rather than overwriting a newer source expression', t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position={x=8,y=2}}", 'local offset<const> = 8');
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=8,y=2}", 'local offset<const> = 8');
 	const x = f.control.controls[0]; assert.equal(x.field.focusTarget.focus(), true); setFieldText(x.field, '9', true);
 	const offset = f.model.buffer.getText().indexOf('x=8') + 2;
 	f.model.pushEditOperations([{ offset, deleteLength: 1, text: 'offset' }]); f.control.update();
@@ -116,7 +116,7 @@ test('a position draft is retired rather than overwriting a newer source express
 });
 
 for (const value of [Infinity, -Infinity, NaN] as const) test(`generated Number source remains editable when the value is ${String(value)}`, t => {
-	const f = fixture(t, "{member_id='node',definition_id='node2',position={x=8,y=2}}");
+	const f = fixture(t, "{member_id='node',definition_id='node2',x=8,y=2}");
 	assert.equal(f.authoring.captureLocalPosition()!.apply('x', value), true); f.control.update();
 	assert.ok(Object.is(f.authoring.selectedLocalTransform!.ox, value));
 	const x = f.control.controls[0]; assert.equal(x.field.readOnly, false);
@@ -129,7 +129,7 @@ for (const value of [Infinity, -Infinity, NaN] as const) test(`generated Number 
 });
 
 for (const font of ['tiny', 'msx'] as const) test(`${font} vector layout groups independently editable axes and wraps when narrow`, t => {
-	const f = fixture(t, `{member_id='node',definition_id='node3',position={x=1.25,y=2.5,z=3.75}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node3',x=1.25,y=2.5,z=3.75}`);
 	configureFontVariant(font);
 	const bounds = { left: 0, top: 0, right: 320, bottom: 240 };
 	f.control.layout(bounds);
@@ -175,7 +175,7 @@ test('inherited 3D origin is editable without discarding the prefab shear, refle
 
 test('explicit local-axis acceptance changes only that numeric token and keeps parent, basis and comments byte-identical', t => {
 	const f = fixture(t, `{member_id='parent',definition_id='node2'},
- {member_id='child',definition_id='node2',parent='parent',transform = { xx = 2, xy = 0.5, yx = -1, yy = 3, ox = 0, oy = 0 },position={x=(12.25),y=-3.5},options={note='untouched'}}`);
+ {member_id='child',definition_id='node2',parent='parent',transform = { xx = 2, xy = 0.5, yx = -1, yy = 3, ox = 0, oy = 0 },x=(12.25),y=-3.5,options={note='untouched'}}`);
 	f.select(1); const field = f.control.controls[0];
 	setFieldText(field.field, '42.5', true); assert.equal(field.commit(), true); f.control.update();
 	assert.equal(f.model.buffer.getText(), f.source.replace('12.25', '42.5'));
@@ -184,7 +184,7 @@ test('explicit local-axis acceptance changes only that numeric token and keeps p
 
 test('a singular parent cannot veto a local-origin edit that needs no world inverse', t => {
 	const f = fixture(t, `{member_id='parent',definition_id='node2',transform = { xx = 0, xy = 0, yx = 0, yy = 0, ox = 100, oy = 200 }},
- {member_id='child',definition_id='node2',parent='parent',transform = { xx = 2, xy = 0, yx = 1, yy = 3, ox = 0, oy = 0 },position={x=7,y=8}}`);
+ {member_id='child',definition_id='node2',parent='parent',transform = { xx = 2, xy = 0, yx = 1, yy = 3, ox = 0, oy = 0 },x=7,y=8}`);
 	f.select(1); assert.equal(f.authoring.canTranslateSelectedMember(), false);
 	assert.deepEqual(f.view.properties.map(property => property.descriptor.value), [7, 8]); assert.equal(f.control.controls[0].field.readOnly, false);
 	setFieldText(f.control.controls[0].field, '19', true); assert.equal(f.control.controls[0].commit(), true); f.control.update();
@@ -201,7 +201,7 @@ test('Escape cancels a semantic position draft before any default override is ma
 });
 
 test('compact pixel readings keep exact fractional drafts and source through focus, cancel and unchanged acceptance', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=0.7761194029850,y=8.6567164179104}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=0.7761194029850,y=8.6567164179104}`);
 	const version = f.model.version, field = f.control.controls[0];
 	assert.deepEqual(f.view.properties.map(property => property.text), ['0.78', '8.66']);
 	assert.equal(field.field.text, String(Math.fround(0.776119402985)));
@@ -220,7 +220,7 @@ test('compact pixel readings keep exact fractional drafts and source through foc
 });
 
 test('editing a compact pixel reading accepts the entered value rather than restoring hidden precision', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=0.7761194029850,y=8.6567164179104}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=0.7761194029850,y=8.6567164179104}`);
 	const field = f.control.controls[0]; field.field.focusTarget.focus(); setFieldText(field.field, '0.78', true);
 	inputFocus.handleKeyboard(new KeyInputEvent('Enter', KeyModifier.none)); f.control.update();
 	assert.equal(f.model.buffer.getText(), f.source.replace('0.7761194029850', String(Math.fround(0.78))));
@@ -229,7 +229,7 @@ test('editing a compact pixel reading accepts the entered value rather than rest
 });
 
 test('compact 3D readings retain significant small values and expose exact drafts without rounding canonical source', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node3',position={x=0.7761194029850,y=8.6567164179104,z=0.0000123456789}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node3',x=0.7761194029850,y=8.6567164179104,z=0.0000123456789}`);
 	const position = [0.776119402985, 8.6567164179104, 0.0000123456789];
 	assert.equal(f.view.properties.length, position.length);
 	f.view.properties.forEach((property, i) => assert.ok(Math.abs(Number(property.text) / position[i] - 1) < 1e-6));
@@ -241,13 +241,13 @@ test('compact 3D readings retain significant small values and expose exact draft
 });
 
 test('two-decimal pixel readings preserve whole-pixel digits and omit insignificant trailing zeros', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=1234.56789,y=-8.5}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=1234.56789,y=-8.5}`);
 	assert.deepEqual(f.view.properties.map(property => property.text), ['1234.57', '-8.5']);
 	assert.equal(f.control.controls[0].field.text, String(Math.fround(1234.56789))); assert.equal(f.model.buffer.getText(), f.source);
 });
 
 for (const font of ['tiny', 'msx'] as const) test(`${font} Details paints compact idle pixels and exact focused drafts without the internal authored heading`, t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=0.7761194029850,y=8.6567164179104},options={order=7}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=0.7761194029850,y=8.6567164179104,options={order=7}}`);
 	configureFontVariant(font); f.control.update();
 	const labels: string[] = [];
 	for (const method of ['pushClipRect', 'popClipRect', 'fill_rect', 'fill_rect_color', 'blit_rect'] as const) t.mock.method(api, method, () => {});
@@ -282,14 +282,14 @@ test('stale local-position requests cannot cross source, provider, selection or 
 
 test('unknown/nonspatial prefabs never gain semantic position from an array shape', t => {
 	for (const definition of ['missing', 'logic']) {
-		const f = fixture(t, `{member_id='node',definition_id='${definition}',position = { x = 17, y = 19 }}`);
+		const f = fixture(t, `{member_id='node',definition_id='${definition}',x = 17, y = 19}`);
 		assert.equal(f.view.properties.length, 0); assert.equal(f.authoring.captureLocalPosition(), undefined);
 		assert.equal(f.control.controls[0].field.readOnly, true); assert.equal(f.model.buffer.getText(), f.source);
 	}
 });
 
 test('retained Details fields rebind their editing authority after scope retirement without a source change', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=16,y=24}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=16,y=24}`);
 	const version = f.model.version, field = f.control.controls[0];
 	f.control.inputScope.retireContext(); f.control.update();
 	assert.equal(f.model.version, version); assert.equal(f.model.buffer.getText(), f.source);
@@ -300,7 +300,7 @@ test('retained Details fields rebind their editing authority after scope retirem
 });
 
 test('retained Details fields renew their request after an unchanged scene gets a new provider generation', t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=16,y=24}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=16,y=24}`);
 	const document = f.authoring.document, version = f.model.version, field = f.control.controls[0];
 	f.provider.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- refreshed provider\n' }]);
 	f.control.update();
@@ -313,7 +313,7 @@ test('retained Details fields renew their request after an unchanged scene gets 
 });
 
 for (const valid of [true, false]) test(`provider renewal preserves an unchanged ${valid ? 'valid' : 'invalid'} position draft through acceptance`, t => {
-	const f = fixture(t, `{member_id='node',definition_id='node2',position={x=16,y=24}}`);
+	const f = fixture(t, `{member_id='node',definition_id='node2',x=16,y=24}`);
 	const field = f.control.controls[0]; field.field.focusTarget.focus();
 	setFieldText(field.field, valid ? '12.75' : '-', true);
 	f.provider.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- unrelated semantic generation\n' }]);

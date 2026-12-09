@@ -22,7 +22,7 @@ prefab.define({def_id='other',class=require('cartlib/world/object_2d')})
 prefab.define({def_id='mesh',class=require('cartlib/world/object_3d')})`;
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 require('prefabs')
-scenes.register('main',{objects={{member_id='old',definition_id='actor',position={x=0,y=0}}}})
+scenes.register('main',{objects={{member_id='old',definition_id='actor',x=0,y=0}}})
 scenes.register('replacement',{objects={{member_id='untouched',definition_id='actor'}}})`;
 
 async function fixture(t: TestContext, source = SOURCE) {

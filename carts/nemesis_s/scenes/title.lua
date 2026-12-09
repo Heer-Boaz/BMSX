@@ -16,7 +16,7 @@ function title_scene.register()
 			{
 				member_id = 'selector',
 				definition_id = presentation.sprite_definition_id,
-				position = { x = 80, y = 136 },
+				x = 80, y = 136,
 				options = {
 					imgid = 'title_selector',
 					order = 1,
@@ -32,7 +32,7 @@ function title_scene.register()
 					order = 2,
 					visible = false,
 				},
-				position = { x = 104, y = 136 },
+				x = 104, y = 136,
 			},
 		},
 	})

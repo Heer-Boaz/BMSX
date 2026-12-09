@@ -21,11 +21,11 @@ prefab.define({def_id='first',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='second',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='other',class=require('cartlib/world/object_3d')})
 scenes.register('same', { objects = {
- { member_id = 'same', definition_id = 'first', position = { x = 1, y = 2, z = 3 }, options = { strength = 5 } },
- { member_id = 'same', definition_id = 'second', position = { x = 4, y = 5, z = 6 }, options = { strength = 8 } },
+ { member_id = 'same', definition_id = 'first', x = 1, y = 2, z = 3, options = { strength = 5 } },
+ { member_id = 'same', definition_id = 'second', x = 4, y = 5, z = 6, options = { strength = 8 } },
 } })
 scenes.register('same', { objects = {
- { member_id = 'same', definition_id = 'other', position = { x = 7, y = 8, z = 9 } },
+ { member_id = 'same', definition_id = 'other', x = 7, y = 8, z = 9 },
 } })
 return {}
 `;

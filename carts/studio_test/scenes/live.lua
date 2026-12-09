@@ -55,8 +55,8 @@ function live.register()
 	prefab.define({ def_id = 'studio_test.bystander', class = actor,
 		defaults = { color = 0xffa66dcf }, components = { tree_component.factory('studio_test.roam') } })
 	scenes.register(live.id, { objects = {
-		{ member_id = 'runner', definition_id = 'studio_test.runner', options = { id = 'runner' }, position = { x = 200, y = 24 } },
-		{ member_id = 'bystander', definition_id = 'studio_test.bystander', options = { id = 'bystander' }, position = { x = 200, y = 168 } },
+		{ member_id = 'runner', definition_id = 'studio_test.runner', options = { id = 'runner' }, x = 200, y = 24 },
+		{ member_id = 'bystander', definition_id = 'studio_test.bystander', options = { id = 'bystander' }, x = 200, y = 168 },
 	} })
 end
 

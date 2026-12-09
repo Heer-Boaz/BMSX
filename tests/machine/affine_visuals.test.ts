@@ -65,7 +65,7 @@ assert(first.sprite_component.owner==first and second.sprite_component.owner==se
 prefab.define({def_id='primary.plain',
  class=sprite_object,
  defaults={imgid='tile',order=7,color=0xff123456,region={x=0,y=0,width=1,height=1},attachment_affine={1,0,0,1,9,12}},
- position={x=30,y=40}})
+ x=30,y=40})
 local plain<const> = world.spawn('primary.plain',{visible=false,enabled=false,imgid='other',
  order=false,color=false,presentation_order=4,region=false,attachment_affine=false})
 local visual<const> = plain.sprite_component
@@ -103,14 +103,14 @@ local sprite_object<const> = require('cartlib/sprite')
 prefab.define({def_id='visual.defaults',
  class=setmetatable(sprite_object, {__index=object_2d}),
  defaults={imgid='tile',order=7,attachment_affine={1,0,0,1,2,3}},
- position={x=9,y=12}})
+ x=9,y=12})
 prefab.define({def_id='visual.neutral',
  class=setmetatable(sprite_object, {__index=object_2d}),
  defaults={imgid='tile'}})
 scenes.register('visual.defaults',{objects={
  {member_id='inherited',definition_id='visual.defaults'},
  {member_id='neutral',definition_id='visual.neutral'},
- {member_id='explicit',definition_id='visual.defaults',position={x=0,y=0},
+ {member_id='explicit',definition_id='visual.defaults',x=0,y=0,
   options={order=0,attachment_affine={1,0,0,1,0,0}}},
 }})
 local instance<const> = scenes.instantiate('visual.defaults')
@@ -156,7 +156,7 @@ prefab.define({def_id='visual.layered',
   part:set_draw_function(layered.draw_visual)
   return part
  end},
- position={x=10,y=20}})
+ x=10,y=20})
 local actor<const> = world.spawn('visual.layered',{})
 local part<const> = actor:get_component(sprite)
 part:set_imgid('other')

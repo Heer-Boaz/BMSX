@@ -28,21 +28,14 @@ function object_3d._compile_pose(destination, defaults, source)
 		affine.write_trs(destination, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1)
 	end
 	if source == nil then return true end
-	local position<const> = source.position
-	if position ~= nil then
-		if position.x ~= nil then destination.ox = position.x end
-		if position.y ~= nil then destination.oy = position.y end
-		if position.z ~= nil then destination.oz = position.z end
-	end
-	local rotation<const> = source.rotation
-	local scale<const> = source.scale
-	local sx, sy, sz
-	if scale ~= nil then sx, sy, sz = scale.x, scale.y, scale.z end
-	if rotation == nil and sx == nil and sy == nil and sz == nil then return true end
-	local qx, qy, qz, qw
-	if rotation ~= nil then
-		qx, qy, qz, qw = rotation.x, rotation.y, rotation.z, rotation.w
-	else
+	local x<const>, y<const>, z<const> = source.x, source.y, source.z
+	if x ~= nil then destination.ox = x end
+	if y ~= nil then destination.oy = y end
+	if z ~= nil then destination.oz = z end
+	local qx, qy, qz, qw = source.rotation_x, source.rotation_y, source.rotation_z, source.rotation_w
+	local sx, sy, sz = source.scale_x, source.scale_y, source.scale_z
+	if qx == nil and sx == nil and sy == nil and sz == nil then return true end
+	if qx == nil then
 		qx, qy, qz, qw = affine.rotation(destination)
 		if qx == nil then return false end
 	end

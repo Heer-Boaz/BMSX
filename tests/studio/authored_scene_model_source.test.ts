@@ -31,7 +31,7 @@ prefab.define({def_id='parent',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='model',class=require('cartlib/world/object_3d'),defaults={visible=false},
  components={models.factory({id_local='body',model_id='scene',scene_index=0,enabled=0,visible='',
  attachment_affine={1,1,0,0,1,0,0,0,1,2,3,4},presentation_affine={-1,0,0,2,1,0,0,0,0.5,4,5,6}})}})`, `
- {member_id='child',definition_id='model',parent='parent',position = { x = 4, y = 5, z = 6 },
+ {member_id='child',definition_id='model',parent='parent',x = 4, y = 5, z = 6,
   options={visible=0,active=false,model_id='not-component-config'}},
  {member_id='parent',definition_id='parent',transform = { xx = 2, xy = 0, xz = 0, yx = 1, yy = 3, yz = 0, zx = 0, zy = 0, zz = -2, ox = 10, oy = 20, oz = 30 }}`);
 	const read = f.context.visualScene!, model = read.models[0];

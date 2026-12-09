@@ -41,9 +41,9 @@ function fixture(t: TestContext, objects: string, prefabs = PREFABS) {
 
 test('reparent publishes a full affine and parent as one source edit without prebuilding candidate edits', t => {
 	const f = fixture(t, `
- {member_id='child',definition_id='node2',parent='old',position = { x = 2, y = 3 },options={note='untouched'}},
- {member_id='old',definition_id='node2',position = { x = 100, y = 200 }},
- {member_id='target',definition_id='node2',position = { x = 10, y = 20 }},
+ {member_id='child',definition_id='node2',parent='old',x = 2, y = 3,options={note='untouched'}},
+ {member_id='old',definition_id='node2',x = 100, y = 200},
+ {member_id='target',definition_id='node2',x = 10, y = 20},
  {member_id='Scene Root',definition_id='node2'},
  {member_id='leaf',definition_id='node2',parent='child'},`);
 	f.select('child');
@@ -82,7 +82,7 @@ test('3D Keep World preserves singular child affines and detaches without any pa
 	const f = fixture(t, `
  {member_id='child',definition_id='node3',parent='old',transform = { xx = 1, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = -1, ox = 4, oy = 5, oz = 6 }},
  {member_id='old',definition_id='node3',transform = { xx = 2, xy = 0, xz = 0, yx = 1, yy = -1, yz = 0, zx = 0, zy = 1, zz = 3, ox = 10, oy = 20, oz = 30 }},
- {member_id='target',definition_id='node3',position = { x = 100, y = -20, z = 5 }},
+ {member_id='target',definition_id='node3',x = 100, y = -20, z = 5},
  {member_id='singular',definition_id='node3',transform = { xx = 0, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = 0, ox = 0, oy = 0, oz = 0 }},`);
 	f.select('child'); const request = f.context.captureReparent()!;
 	assert.ok(!request.choices.some(choice => choice.label === 'singular'));
@@ -139,7 +139,7 @@ test('known rejected incoming edges disable ordinary and subtree deletion instea
 });
 
 test('required prefab source proof rejects computed class or pose contributions rather than inventing defaults', t => {
-	for (const fields of ["class=choose_class()", "class=require('cartlib/world/object_2d'),[unknown_key()]='3d'", "class=require('cartlib/world/object_2d'),position=build_position()"]) {
+	for (const fields of ["class=choose_class()", "class=require('cartlib/world/object_2d'),[unknown_key()]='3d'", "class=require('cartlib/world/object_2d'),x=build_x()"]) {
 		const f = fixture(t, `{member_id='child',definition_id='node2'}, {member_id='target',definition_id='node2'},`,
 			`local prefab=require('cartlib/world/prefab')\nprefab.define({def_id='node2',${fields}})`);
 		f.select('child'); assert.equal(f.context.canReparentSelectedMember(), false);

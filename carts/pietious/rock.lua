@@ -66,7 +66,7 @@ function rock:begin_break()
 		}
 	end
 	room.scene:spawn('world_item', {
-		position = { x = pose_x, y = drop_y },
+		x = pose_x, y = drop_y,
 		imgid = world_item_sprite[self.item_type],
 		space_id = 'main',
 		room = room,

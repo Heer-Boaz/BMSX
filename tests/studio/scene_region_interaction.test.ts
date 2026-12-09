@@ -20,8 +20,8 @@ local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor.first',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='actor.second',class=require('cartlib/world/object_3d')})
 scenes.register('room', { objects = {
- { member_id = 'first', definition_id = 'actor.first', position = { x = 1, y = 2, z = 3 }, options = { strength = 5 } },
- { member_id = 'second', definition_id = 'actor.second', position = { x = 4, y = 5, z = 6 }, options = { strength = 8 } },
+ { member_id = 'first', definition_id = 'actor.first', x = 1, y = 2, z = 3, options = { strength = 5 } },
+ { member_id = 'second', definition_id = 'actor.second', x = 4, y = 5, z = 6, options = { strength = 8 } },
 } })
 return {}
 `;

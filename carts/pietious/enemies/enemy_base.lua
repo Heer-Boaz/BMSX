@@ -50,7 +50,7 @@ end
 function enemy_base.spawn_death_effect(self)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.room.scene:spawn('enemy_explosion', {
-		position = { x = pose_x, y = pose_y },
+		x = pose_x, y = pose_y,
 		room = self.room,
 		player = self.player,
 		loot_type = self:choose_drop_type(),

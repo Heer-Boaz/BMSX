@@ -16,7 +16,7 @@ local class={}; setmetatable(class,mt)`,
 		const source = `local scenes=require('cartlib/world/scene_library')
 scenes.register('fixture',{objects={
  {member_id='parent',definition_id='node'},
- {member_id='child',definition_id='node',parent='parent',position={x=4,y=5}},
+ {member_id='child',definition_id='node',parent='parent',x=4,y=5},
 }})`;
 		const prefabs = `local prefab=require('cartlib/world/prefab')
 local object2=require('cartlib/world/object_2d')

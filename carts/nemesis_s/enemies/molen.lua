@@ -122,7 +122,7 @@ function molen:turn()
         if self.blade_hp[blade]>0 and (dir==6 or dir==10) then
             local tip<const> = art.tips[dir+1]
             self.scene:spawn(ids_enemy_bullet_def,{
-                position={x=x+tip[1]-2,y=y+tip[2]-2},stage=self.stage,
+                x=x+tip[1]-2,y=y+tip[2]-2,stage=self.stage,
                 imgid='molen_ijs',order=enemy_bullet_draw_z,
                 velocity_x=-400,velocity_y=dir==6 and 400 or -400,
             })
@@ -179,7 +179,7 @@ function molen:receive_player_projectile(projectile)
         self:show_pose()
     end
     self.scene:spawn(ids_small_explosion_def,{
-        position={x=x+hit_x-3,y=y+top-3},stage=self.stage,
+        x=x+hit_x-3,y=y+top-3,stage=self.stage,
     })
     return true
 end
@@ -196,7 +196,7 @@ function molen:on_destroyed()
     for _,cell in ipairs(art.wreck) do self.tile_ids[cell[1]]=cell[2] end
     local x<const>,y<const> = self:get_global_position()
     self.scene:spawn(ids_large_explosion_def,{
-        position={x=x+art.hub_x-8,y=y+art.hub_y-8},stage=self.stage,
+        x=x+art.hub_x-8,y=y+art.hub_y-8,stage=self.stage,
     })
     self.events:emit(wreck_event)
     self.stage.starfield.mill_arena=false

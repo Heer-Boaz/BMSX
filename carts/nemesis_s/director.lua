@@ -137,7 +137,7 @@ function director:populate_game_start()
 		local start<const> = members['player_start_' .. tostring(player_index)]
 		local pose_x<const>, pose_y<const> = start:get_global_position()
 		players[player_index] = instance:spawn(player_module.player_def_id, {
-			position = { x = pose_x, y = pose_y },
+			x = pose_x, y = pose_y,
 			id = start.player_id,
 			start_point = start,
 			player_index = player_index,

@@ -55,7 +55,7 @@ function sentinel_module.install()
 		} },
 	})
 	prefab.define({ def_id = 'starcatch.sentinel', class = sentinel,
-		position = { x = 0, y = 0, z = 512 },
+		x = 0, y = 0, z = 512,
 		components = { timeline_component.new, bt_component.factory('starcatch.sentinel') } })
 end
 

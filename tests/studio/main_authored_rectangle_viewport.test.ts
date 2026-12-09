@@ -23,9 +23,9 @@ prefab.define({def_id='panel',class=object,
  components={function(owner) return rectangle.new(owner,owner) end}})
 prefab.define({def_id='picture',class=object,components={sprite.factory({imgid='sheet',order=1})}})
 scenes.register('room',{objects={
- {member_id='back',definition_id='panel',position={x=0,y=0}},
- {member_id='picture',definition_id='picture',position={x=10,y=6}},
- {member_id='front',definition_id='panel',position={x=30,y=2},options={width=4,height=6,color=0xffa03080,order=2}},
+ {member_id='back',definition_id='panel',x=0,y=0},
+ {member_id='picture',definition_id='picture',x=10,y=6},
+ {member_id='front',definition_id='panel',x=30,y=2,options={width=4,height=6,color=0xffa03080,order=2}},
 }})`;
 
 async function fixture(t: TestContext, font: 'tiny' | 'msx' = 'tiny') {
@@ -82,7 +82,7 @@ test('native viewport picking falls through a transparent image to the actual re
 });
 
 test('rectangle framing, projection and picking consume full reflected/sheared visual geometry', async t => {
-	const f = await fixture(t), old = 'position={x=0,y=0}';
+	const f = await fixture(t), old = 'x=0,y=0';
 	f.model.pushEditOperations([{ offset: SOURCE.indexOf(old), deleteLength: old.length,
 		text: 'transform={xx=-2,xy=1,yx=0.5,yy=3,ox=7,oy=9}' }]); f.update();
 	const item = f.view.canvas.items[0], entry = f.client.authoring.subject!.objects[0];

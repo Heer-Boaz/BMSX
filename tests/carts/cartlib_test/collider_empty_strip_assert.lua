@@ -16,7 +16,7 @@ local pool<const> = geometry_pool.new(geometry, 256, 5)
 local definition_id<const> = 'cartlib_test.empty_strip'
 prefab.define({
 	def_id = definition_id, class = object_2d,
-	position = { x = 32, y = 32 },
+	x = 32, y = 32,
 	components = {
 		tile_strip_component.factory({ imgid = 'collision_tile', first_tile = 0, step_x = 4, step_y = 0, maximum_tiles = 3 }),
 		tile_strip_collider.factory({ geometry_pool = pool, layer = 1, mask = 1 }),

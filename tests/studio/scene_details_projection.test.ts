@@ -1,4 +1,3 @@
-import type { LuaTableConstructorExpression } from '../../toolchain/ts/lua/syntax/ast';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { SceneAuthoringContext } from '../../ide/workbench/contrib/scene_editor/authoring_context';
@@ -12,7 +11,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local scenes = require('cartlib/world/scene_library')
 scenes.register('first', { objects = {
- { member_id = 'same', definition_id = 'actor.first', position = { x = 11, y = -2, z = 3 }, options = {
+ { member_id = 'same', definition_id = 'actor.first', x = 11, y = -2, z = 3, options = {
    enabled = true, title = 'Keep Exact Case',
    nested = { amount = evaluate_amount() }, message = [[line one
 line two]],
@@ -46,7 +45,7 @@ test('Details projects the exact semantic member with no hierarchy, view or cont
 	assert.equal(subject.label, 'same'); assert.equal(subject.detail, 'actor.first');
 	assert.equal(subject.preserveLabelCase, true); assert.equal(subject.preserveDetailCase, true);
 	assert.deepEqual(subject.properties.map(property => [property.axis, property.value]), [['x', 11], ['y', -2], ['z', 3]]);
-	const member = scene.objects[0]; assert.ok(member.kind === 'object' && member.position !== null);
+	const member = scene.objects[0]; assert.ok(member.kind === 'object' && member.x !== null);
 	assert.equal(f.authoring.selectedLocalTransform!.ox, subject.properties[0].value);
 	const title = subject.optionProperties.find(property => property.label === 'title')!;
 	assert.equal(title.sourceText, "'Keep Exact Case'"); assert.equal(title.editable, true);
@@ -100,8 +99,8 @@ test('same-occurrence source edits replace Details source descriptors while reta
 	const f = fixture(t), scene = f.document.scenes[0];
 	f.authoring.select(f.document, f.model.version, { kind: 'member', scene, entry: scene.objects[0], index: 0 }); f.projection.refresh();
 	const before = f.projection.subject!, selectionRevision = f.authoring.selectionRevision;
-	const entry = scene.objects[0]; assert.ok(entry.kind === 'object' && entry.position !== null);
-	f.model.pushEditOperations(createLuaTableFieldNumberEdits(f.model.buffer, before.document.analysis.chunk.locations, (entry.position!.value as LuaTableConstructorExpression).fields[0], 12345)!);
+	const entry = scene.objects[0]; assert.ok(entry.kind === 'object' && entry.x !== null);
+	f.model.pushEditOperations(createLuaTableFieldNumberEdits(f.model.buffer, before.document.analysis.chunk.locations, entry.x!, 12345)!);
 	assert.equal(f.projection.refresh(), true);
 	const after = f.projection.subject!;
 	assert.ok(after !== before && after.document === f.documents.get(f.model));
@@ -153,7 +152,7 @@ test('provider-only revocation clears Details until the exact declaration is rec
 });
 
 test('Details refreshes prefab-derived coordinates when only the provider generation changes', t => {
-	const source = SOURCE.replace("position = { x = 11, y = -2, z = 3 }, ", '');
+	const source = SOURCE.replace("x = 11, y = -2, z = 3, ", '');
 	const f = fixture(t, source), scene = f.document.scenes[0];
 	f.authoring.select(f.document, f.model.version, { kind: 'member', scene, entry: scene.objects[0], index: 0 });
 	f.projection.refresh();
@@ -161,7 +160,7 @@ test('Details refreshes prefab-derived coordinates when only the provider genera
 	const provider = resolveLuaTextFileModel(f.models, f.sources.catalog,
 		f.sources.catalog.resolveResource({ contextId: f.model.resource.contextId, path: 'prefabs.lua' })!);
 	const offset = provider.buffer.getText().indexOf("def_id='actor.first',") + "def_id='actor.first',".length;
-	provider.pushEditOperations([{ offset, deleteLength: 0, text: 'position={x=17,y=19,z=23},' }]);
+	provider.pushEditOperations([{ offset, deleteLength: 0, text: 'x=17,y=19,z=23,' }]);
 	assert.equal(f.projection.refresh(), true);
 	assert.equal(f.authoring.document, f.document); assert.equal(f.model.version, version);
 	assert.equal(f.authoring.selectionRevision, intent);

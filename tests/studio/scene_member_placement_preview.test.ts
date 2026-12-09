@@ -42,7 +42,7 @@ function fixture(t: TestContext) {
 	configureFontVariant('tiny');
 	const source = `local scenes=require('cartlib/world/scene_library')
 require('prefabs')
-scenes.register('main',{objects={{member_id='old',definition_id='shape',position={x=1,y=2}}}})`;
+scenes.register('main',{objects={{member_id='old',definition_id='shape',x=1,y=2}}})`;
 	const f = createSceneSourceFixture(t, source, 'scene.lua', undefined, [
 		['cartlib/world/prefab.lua', 'return {define=function() end}'], ['prefabs.lua', PREFABS],
 		['cartlib/component/sprite_component.lua', 'return {new=function() end,factory=function() end}'],

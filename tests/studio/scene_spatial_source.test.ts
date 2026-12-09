@@ -5,8 +5,7 @@ import { SceneDetailsProjection } from '../../ide/workbench/contrib/scene_editor
 import { SceneSpatialProjection } from '../../ide/workbench/contrib/scene_editor/spatial_projection';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { stringLiteralValue } from '../../toolchain/ts/lua/syntax/literals';
-import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField } from '../../toolchain/ts/lua/syntax/table_fields';
+import { readLuaEncodedNumber } from '../../toolchain/ts/lua/syntax/number_expression';
 import { createSceneSourceFixture } from '../helpers/scene_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -15,7 +14,7 @@ local object_2d=require('cartlib/world/object_2d')
 local object_3d=require('cartlib/world/object_3d')
 prefab.define({def_id='node2',class=object_2d})
 prefab.define({def_id='node3',class=object_3d})
-prefab.define({def_id='inherited',class=object_2d,position={x=7,y=9},rotation=0,scale={x=-2,y=3}})
+prefab.define({def_id='inherited',class=object_2d,x=7,y=9,rotation=0,scale_x=-2,scale_y=3})
 prefab.define({def_id='logic'})`;
 
 function fixture(t: TestContext, members: string, prefix = '', prefabs = PREFABS) {
@@ -37,9 +36,9 @@ scenes.register('fixture',{objects={${members}}})`;
 }
 
 test('reparent and parent removal never replace an aliased coordinate to preserve its world pose', t => {
-	const f = fixture(t, `{member_id='parent',definition_id='node2',position={x=10,y=0}},
- {member_id='sibling',definition_id='node2',parent='parent',position={x=1,y=2}},
- {member_id='child',definition_id='node2',parent='parent',position={x=offset,y=2}}`, 'local offset<const> = 8');
+	const f = fixture(t, `{member_id='parent',definition_id='node2',x=10,y=0},
+ {member_id='sibling',definition_id='node2',parent='parent',x=1,y=2},
+ {member_id='child',definition_id='node2',parent='parent',x=offset,y=2}`, 'local offset<const> = 8');
 	f.select('child');
 	const world = f.context.captureReparent('keep_world');
 	assert.ok(world === undefined || world.choices.every(choice => choice.parent !== undefined));
@@ -55,19 +54,18 @@ test('reparent and parent removal never replace an aliased coordinate to preserv
 	assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
 });
 
-test('reparent keeps an aliased complete position when no coordinate needs rewriting', t => {
+test('reparent keeps aliased position axes when no coordinate needs rewriting', t => {
 	const f = fixture(t, `{member_id='parent',definition_id='node2'},
- {member_id='child',definition_id='node2',parent='parent',position=shared}`, 'local shared<const> = {x=4,y=5}');
+ {member_id='child',definition_id='node2',parent='parent',x=shared_x,y=shared_y}`, 'local shared_x<const>, shared_y<const> = 4, 5');
 	f.select('child'); const request = f.context.captureReparent('keep_world')!;
 	assert.equal(request.apply(request.choices.find(choice => choice.parent === undefined)!), true);
-	assert.ok(f.model.buffer.getText().includes('position=shared'));
-	assert.ok(f.model.buffer.getText().includes('local shared<const> = {x=4,y=5}'));
+	assert.ok(f.model.buffer.getText().includes('x=shared_x,y=shared_y'));
 	f.model.undo(); assert.equal(f.model.buffer.getText(), f.source);
 });
 
 test('a basis rewrite cannot remove an earlier duplicate position containing an expression', t => {
 	const f = fixture(t, `{member_id='parent',definition_id='node2',transform={xx=2,xy=0,yx=0,yy=2,ox=0,oy=0}},
- {member_id='child',definition_id='node2',parent='parent',position={x=offset,y=5},position={x=4,y=5}}`, 'local offset<const> = 4');
+ {member_id='child',definition_id='node2',parent='parent',x=offset,y=5,x=4,y=5}`, 'local offset<const> = 4');
 	f.select('child'); const request = f.context.captureReparent('keep_world');
 	assert.ok(request === undefined || request.choices.every(choice => choice.parent !== undefined));
 	assert.ok(f.context.captureReparent('keep_local')!.choices.some(choice => choice.parent === undefined));
@@ -76,8 +74,8 @@ test('a basis rewrite cannot remove an earlier duplicate position containing an 
 });
 
 test('world-preserving reparent can change an independent literal axis without replacing an aliased axis', t => {
-	const f = fixture(t, `{member_id='parent',definition_id='node2',position={x=0,y=10}},
- {member_id='child',definition_id='node2',parent='parent',position={x=offset,y=2}}`, 'local offset<const> = 8');
+	const f = fixture(t, `{member_id='parent',definition_id='node2',x=0,y=10},
+ {member_id='child',definition_id='node2',parent='parent',x=offset,y=2}`, 'local offset<const> = 8');
 	f.select('child'); const request = f.context.captureReparent('keep_world')!;
 	const root = request.choices.find(choice => choice.parent === undefined)!;
 	assert.ok(root); assert.equal(request.apply(root), true);
@@ -99,9 +97,9 @@ test('world-preserving placement does not replace a shared transform expression 
 });
 
 test('3D world-preserving placement protects aliased coordinates and retains literal-only cases', t => {
-	const f = fixture(t, `{member_id='parent',definition_id='node3',position={x=0,y=0,z=10}},
- {member_id='protected',definition_id='node3',parent='parent',position={x=1,y=2,z=offset}},
- {member_id='editable',definition_id='node3',parent='parent',position={x=1,y=2,z=3}}`, 'local offset<const> = 8');
+	const f = fixture(t, `{member_id='parent',definition_id='node3',x=0,y=0,z=10},
+ {member_id='protected',definition_id='node3',parent='parent',x=1,y=2,z=offset},
+ {member_id='editable',definition_id='node3',parent='parent',x=1,y=2,z=3}`, 'local offset<const> = 8');
 	f.select('protected'); const protectedRequest = f.context.captureReparent('keep_world');
 	assert.ok(protectedRequest === undefined || protectedRequest.choices.every(choice => choice.parent !== undefined));
 	assert.ok(f.context.captureReparent('keep_local')!.choices.some(choice => choice.parent === undefined));
@@ -114,27 +112,15 @@ test('3D world-preserving placement protects aliased coordinates and retains lit
 	assert.equal(f.context.canRemoveSelectedSubtree(), true);
 });
 
-test('a basis rewrite cannot erase unknown authored members of a literal position table', t => {
-	const f = fixture(t, `{member_id='parent',definition_id='node2',transform={xx=2,xy=0,yx=0,yy=2,ox=0,oy=0}},
- {member_id='child',definition_id='node2',parent='parent',position={x=4,y=5,note='authored'}}`);
-	f.select('child'); const world = f.context.captureReparent('keep_world');
-	assert.ok(world === undefined || world.choices.every(choice => choice.parent !== undefined));
-	assert.ok(f.context.captureReparent('keep_local')!.choices.some(choice => choice.parent === undefined));
-	f.select('parent'); assert.equal(f.context.canRemoveSelectedMember(), false);
-	assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
-});
-
-for (const [definition, field] of [['inherited', ''], ['inherited', ',position=nil'], ['inherited3', ''], ['inherited3', ',position=nil']] as const)
+for (const [definition, field] of [['inherited', ''], ['inherited', ',x=nil'], ['inherited3', ''], ['inherited3', ',x=nil']] as const)
 	test(`${definition} ${field || 'implicit position'} changes only the selected inherited axis`, t => {
-		const prefabs = PREFABS + "\nprefab.define({def_id='inherited3',class=object_3d,position={x=7,y=9,z=11}})";
+		const prefabs = PREFABS + "\nprefab.define({def_id='inherited3',class=object_3d,x=7,y=9,z=11})";
 		const f = fixture(t, `{member_id='child',definition_id='${definition}'${field}}`, '', prefabs);
 		f.select('child'); const request = f.context.captureLocalPosition()!;
 		assert.equal(request.apply('x', 5), true);
 		const selected = f.select('child'); assert.equal(selected.kind, 'object');
-		assert.ok(selected.position?.value.kind === LuaSyntaxKind.TableConstructorExpression);
-		assert.ok(findNamedLuaTableField(selected.position.value, 'x'));
-		assert.equal(findNamedLuaTableField(selected.position.value, 'y'), null);
-		assert.equal(findNamedLuaTableField(selected.position.value, 'z'), null);
+		assert.ok(selected.x !== null && readLuaEncodedNumber(selected.x.value) === 5);
+		assert.equal(selected.y, null); assert.equal(selected.z, null);
 		const provider = resolveLuaTextFileModel(f.models, f.sources.catalog,
 			f.sources.catalog.resolveResource({ contextId: f.resource.contextId, path: 'prefabs.lua' })!);
 		const target = definition === 'inherited3' ? 'x=7,y=9,z=11' : 'x=7,y=9';
@@ -149,11 +135,11 @@ for (const [definition, field] of [['inherited', ''], ['inherited', ',position=n
 
 test('semantic placement derives dimension from actual class lineage and keeps ordinary fields separate', t => {
 	const f = fixture(t, `
- {member_id='child',definition_id='node2',parent='parent',position={x=12.25,y=-3.5},rotation=.25,scale={x=-2,y=3},skew=.5,options={health=7}},
+ {member_id='child',definition_id='node2',parent='parent',x=12.25,y=-3.5,rotation=.25,scale_x=-2,scale_y=3,skew=.5,options={health=7}},
  {member_id='parent',definition_id='node2'},
- {member_id='mesh',definition_id='node3',position={x=30,y=40,z=50}},
- {member_id='computed',definition_id='node2',position=build_position()},
- {member_id='logic',definition_id='logic',position={x=1,y=2}},`);
+ {member_id='mesh',definition_id='node3',x=30,y=40,z=50},
+ {member_id='computed',definition_id='node2',x=build_x()},
+ {member_id='logic',definition_id='logic',x=1,y=2},`);
 	const projection = new SceneDetailsProjection(f.context);
 	f.select('child'); projection.refresh();
 	assert.deepEqual(projection.subject!.properties.map(property => property.value), [12.25, -3.5]);
@@ -167,8 +153,8 @@ test('semantic placement derives dimension from actual class lineage and keeps o
 
 test('numeric position edits preserve exact parent, rotation, scale and comments in one shared document Undo', t => {
 	const f = fixture(t, `{member_id='child',definition_id='node2',parent='parent',
- position={x=(12.25),y=-3.5}, -- placement stays
- rotation=.25,scale={x=-2,y=3},skew=.5,options={health=7}},
+ x=(12.25),y=-3.5, -- placement stays
+ rotation=.25,scale_x=-2,scale_y=3,skew=.5,options={health=7}},
  {member_id='parent',definition_id='node2'}`);
 	f.select('child'); const request = f.context.captureLocalPosition()!;
 	assert.equal(request.apply('x', -125), true);
@@ -183,8 +169,8 @@ test('Delete Member materializes exact sheared survivor poses before editing the
  transform={xx=1,xy=0,yx=2,yy=-1,ox=6,oy=7},options={team='blue'}},
  {member_id='ancestor',definition_id='node2',transform={xx=2,xy=0,yx=1,yy=3,ox=10,oy=20}},
  {member_id='parent',definition_id='node2',parent='ancestor',transform={xx=0,xy=1,yx=-1,yy=0,ox=4,oy=5}},
- {member_id='sibling',definition_id='node2',parent='parent',position={x=1,y=2}},
- {member_id='leaf',definition_id='node2',parent='child',position={x=8,y=9}},`);
+ {member_id='sibling',definition_id='node2',parent='parent',x=1,y=2},
+ {member_id='leaf',definition_id='node2',parent='child',x=8,y=9},`);
 	const before = f.documents.get(f.model), beforeScene = before.scenes[0];
 	const read = f.documents.getSpatialProjection(f.model, before)!.readScene(before, beforeScene);
 	const expected = new Map(read.entries.map(entry => [stringLiteralValue(entry.memberId), read.worlds.get(entry)]));
@@ -243,7 +229,7 @@ test('shared named affine inputs are borrowed exactly and translation edits only
 });
 
 test('unavailable affected geometry or parent expressions veto removal without changing canonical bytes', t => {
-	for (const child of ["parent='parent',position=compute_position()", 'parent=choose_parent()']) {
+	for (const child of ["parent='parent',x=compute_x()", 'parent=choose_parent()']) {
 		const f = fixture(t, `{member_id='parent',definition_id='node2'}, {member_id='child',definition_id='node2',${child}}`);
 		f.select('parent'); assert.equal(f.context.canRemoveSelectedMember(), false);
 		assert.equal(f.context.removeSelectedMember(), false); assert.equal(f.model.buffer.getText(), f.source);

@@ -126,10 +126,9 @@ function buildSceneObject(field: LuaTableField, table: LuaTableConstructorExpres
 		definitionId: definitionId.value,
 		options,
 		parent: findNamedLuaTableField(table, 'parent'),
-		position: findNamedLuaTableField(table, 'position'),
-		rotation: findNamedLuaTableField(table, 'rotation'),
-		scale: findNamedLuaTableField(table, 'scale'),
-		skew: findNamedLuaTableField(table, 'skew'),
+		x: findNamedLuaTableField(table, 'x'),
+		y: findNamedLuaTableField(table, 'y'),
+		z: findNamedLuaTableField(table, 'z'),
 		transform: findNamedLuaTableField(table, 'transform'),
 	};
 }

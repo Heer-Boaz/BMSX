@@ -16,15 +16,15 @@ scenes.register('model_pass.fixture', {
 		{ member_id = 'assembly', definition_id = 'model_pass.group' },
 		{
 			member_id = 'left', definition_id = 'model_pass.mesh', parent = 'assembly',
-			position = { x = -1.4 },
-			rotation = { x = 0, y = 0.5, z = 0, w = 0.8660254037844386 },
+			x = -1.4,
+			rotation_x = 0, rotation_y = 0.5, rotation_z = 0, rotation_w = 0.8660254037844386,
 		},
 		{
 			member_id = 'right', definition_id = 'model_pass.mesh', parent = 'assembly',
-			position = { x = 1.4 },
-			rotation = { x = 0, y = -0.5, z = 0, w = 0.8660254037844386 },
-			scale = { x = -1 },
+			x = 1.4,
+			rotation_x = 0, rotation_y = -0.5, rotation_z = 0, rotation_w = 0.8660254037844386,
+			scale_x = -1,
 		},
-		{ member_id = 'camera', definition_id = 'model_pass.camera', position = { z = 5 } },
+		{ member_id = 'camera', definition_id = 'model_pass.camera', z = 5 },
 	},
 })

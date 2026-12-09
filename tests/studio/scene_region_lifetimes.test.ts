@@ -12,8 +12,8 @@ const SOURCE = `local scenes = require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
 scenes.register('room', { objects = {
- { member_id = 'ship', definition_id = 'actor', position = { x = 11, y = 2, z = 3 } },
- { member_id = 'ship', definition_id = 'actor', position = { x = 22, y = 5, z = 6 } },
+ { member_id = 'ship', definition_id = 'actor', x = 11, y = 2, z = 3 },
+ { member_id = 'ship', definition_id = 'actor', x = 22, y = 5, z = 6 },
 } })`;
 
 test('constructing and refreshing a Scene hierarchy never admits a semantic selection', t => {

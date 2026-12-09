@@ -82,7 +82,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 		'continuation completes the original bounded loop');
 	await test.clickTab(lab.id); await frame();
 	await runPaletteCommand('Actor Lab: Spawn Registered Prefab'); await press('Enter');
-	await press('ControlLeft', 'KeyA'); await test.clipboard.writeText("{ id = 'manual', health = 123, energy = 456, position = { x = 64, y = 96 } }");
+	await press('ControlLeft', 'KeyA'); await test.clipboard.writeText("{ id = 'manual', health = 123, energy = 456, x = 64, y = 96 }");
 	await press('ControlLeft', 'KeyV'); await press('Enter');
 	await until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary spawn finishes');
 	await frame();

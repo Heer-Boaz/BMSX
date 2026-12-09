@@ -52,7 +52,7 @@ return {
 				castle = castle,
 				room = room,
 				player = player,
-				position = { x = 160, y = 96 },
+				x = 160, y = 96,
 				order = 110,
 			}).cross_state = 'flying_right'
 			registry:get('c').room.scene:spawn('pepernoot_projectile', {
@@ -62,7 +62,7 @@ return {
 				room_number = castle.current_room_number,
 				owner_id = player.id,
 				direction = 1,
-				position = { x = 64, y = 64 },
+				x = 64, y = 64,
 				order = 113,
 			})
 

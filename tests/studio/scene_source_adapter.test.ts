@@ -1,4 +1,3 @@
-import type { LuaTableConstructorExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
@@ -28,8 +27,8 @@ function luaResource(path: string): RuntimeResource {
 
 const POSITION_SOURCE = `local scenes<const> = require('cartlib/world/scene_library')
 scenes.register(ids.room, { objects = {
-	{ member_id = 'first', definition_id = 'sprite', position = { x = 0, y = 0, z = 0 } },
-	{ member_id = 'second', definition_id = 'sprite', position = { x = 4, y = 5, z = 6 } },
+	{ member_id = 'first', definition_id = 'sprite', x = 0, y = 0, z = 0 },
+	{ member_id = 'second', definition_id = 'sprite', x = 4, y = 5, z = 6 },
 } })`;
 
 test('scene discovery and projection share unchanged member-alias admission', () => {
@@ -101,9 +100,9 @@ test('scene source adapter retains independently authored registration and order
 	assert.deepEqual(scene.objects.map(object => object.field), scene.objectsTable.fields,
 		'a complete projection retains the actual ordered parent fields');
 	assert.ok(scene.objects.every(object => object.kind === 'object'
-		&& (object.position!.value as LuaTableConstructorExpression).fields[0].value.kind === LuaSyntaxKind.NumericLiteralExpression
-		&& (object.position!.value as LuaTableConstructorExpression).fields[1].value.kind === LuaSyntaxKind.NumericLiteralExpression
-		&& (object.position!.value as LuaTableConstructorExpression).fields[2].value.kind === LuaSyntaxKind.NumericLiteralExpression));
+		&& object.x!.value.kind === LuaSyntaxKind.NumericLiteralExpression
+		&& object.y!.value.kind === LuaSyntaxKind.NumericLiteralExpression
+		&& object.z!.value.kind === LuaSyntaxKind.NumericLiteralExpression));
 });
 
 test('scene projection retains empty and keyed-only definitions as distinct source roots', () => {
@@ -152,12 +151,12 @@ test('scene position edit changes only its canonical written coordinate and shar
 	const object = document.scenes[0].objects[0];
 	assert.equal(object.kind, 'object');
 	if (object.kind === 'object') {
-		const edits = createLuaTableFieldNumberEdits(model.buffer, document.analysis.chunk.locations, (object.position!.value as LuaTableConstructorExpression).fields[0], 65536);
+		const edits = createLuaTableFieldNumberEdits(model.buffer, document.analysis.chunk.locations, object.x!, 65536);
 		assert.notEqual(edits, null);
 		model.pushEditOperations(edits!);
 	}
 
-	const changed = source.replace('position = { x = 0, y = 0, z = 0 }', 'position = { x = 65536, y = 0, z = 0 }');
+	const changed = source.replace('x = 0, y = 0, z = 0', 'x = 65536, y = 0, z = 0');
 	assert.equal(model.buffer.getText(), changed);
 	const reparsed = buildSceneSourceDocument(
 		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path },
@@ -166,8 +165,8 @@ test('scene position edit changes only its canonical written coordinate and shar
 	const reparsedObject = reparsed.scenes[0].objects[0];
 	assert.equal(reparsedObject.kind, 'object');
 	if (reparsedObject.kind === 'object') {
-		assert.equal((reparsedObject.position!.value as LuaTableConstructorExpression).fields[0].value.kind, LuaSyntaxKind.NumericLiteralExpression);
-		const x = (reparsedObject.position!.value as LuaTableConstructorExpression).fields[0].value;
+		assert.equal(reparsedObject.x!.value.kind, LuaSyntaxKind.NumericLiteralExpression);
+		const x = reparsedObject.x!.value;
 		if (x.kind === LuaSyntaxKind.NumericLiteralExpression) {
 			assert.deepEqual(x.value, { kind: 'integer', word: 65536 });
 		}
@@ -181,7 +180,7 @@ test('scene source adapter accepts direct definitions through unchanged local mo
 		"local scenes<const> = require('cartlib/world/scene_library')",
 		"local mutable = require('cartlib/world/scene_library')",
 		"scenes.register('direct', { objects = {",
-		"\t{ member_id = 'hero', definition_id = 'player', position = { x = 1, y = offset, z = -3 } },",
+		"\t{ member_id = 'hero', definition_id = 'player', x = 1, y = offset, z = -3 },",
 		'\tbuild_object(),',
 		"\t[4] = { member_id = 'hidden', definition_id = 'hidden' },",
 		'} })',
@@ -203,9 +202,9 @@ test('scene source adapter accepts direct definitions through unchanged local mo
 	const object = document.scenes[0].objects[0];
 	assert.equal(object.kind, 'object');
 	if (object.kind === 'object') {
-		assert.equal((object.position!.value as LuaTableConstructorExpression).fields[0].value.kind, LuaSyntaxKind.NumericLiteralExpression);
-		assert.equal((object.position!.value as LuaTableConstructorExpression).fields[1].value.kind, LuaSyntaxKind.IdentifierExpression);
-		assert.equal((object.position!.value as LuaTableConstructorExpression).fields[2].value.kind, LuaSyntaxKind.UnaryExpression);
+		assert.equal(object.x!.value.kind, LuaSyntaxKind.NumericLiteralExpression);
+		assert.equal(object.y!.value.kind, LuaSyntaxKind.IdentifierExpression);
+		assert.equal(object.z!.value.kind, LuaSyntaxKind.UnaryExpression);
 	}
 	assert.equal(document.scenes[0].objects[1].kind, 'dynamic');
 });

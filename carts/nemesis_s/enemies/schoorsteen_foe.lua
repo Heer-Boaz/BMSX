@@ -99,7 +99,7 @@ function schoorsteen_foe:fire_ray()
 	self.sprite_component:set_imgid(self.firing_image)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.scene:spawn(ids_schoorsteen_ray_def, {
-		position = { x = pose_x + self.ray_origin_x, y = pose_y + self.ray_origin_y },
+		x = pose_x + self.ray_origin_x, y = pose_y + self.ray_origin_y,
 		stage = self.stage,
 		direction = self.ray_direction,
 	})

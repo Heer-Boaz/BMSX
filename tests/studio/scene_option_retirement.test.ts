@@ -11,7 +11,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local scenes = require('cartlib/world/scene_library')
 scenes.register('root', { objects = {
- { member_id = 'first', definition_id = 'fixture.actor', position = { x = 11, y = 22 }, options = { color = 0xffabcdef } },
+ { member_id = 'first', definition_id = 'fixture.actor', x = 11, y = 22, options = { color = 0xffabcdef } },
  { member_id = 'second', definition_id = 'fixture.controller' },
 } })`;
 

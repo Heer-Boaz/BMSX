@@ -23,7 +23,7 @@ function stafffoe.spawn_burst(self)
 		local speed_x_num<const> = staff_shot_speed_x[vector_index]
 		local speed_y_num<const> = staff_shot_speed_y[vector_index]
 		self.room.scene:spawn('enemy.staffspawn', {
-			position = { x = pose_x, y = pose_y },
+			x = pose_x, y = pose_y,
 			speed_x_num = speed_x_num,
 			speed_y_num = speed_y_num,
 			speed_den = enemy_staff_bullet_speed_den,

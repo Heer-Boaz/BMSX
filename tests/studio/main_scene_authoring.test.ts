@@ -20,7 +20,7 @@ import { applyWorkspaceAutosavePayload } from '../../ide/workbench/workspace/res
 import type { SerializedSceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_serializer';
 import { afterTest } from '../helpers/test_cleanup';
 
-const SOURCE = `${SCENE_VIEWPORT_SOURCE}\nviewport_scenes.register('same', { objects = { { member_id = 'other', definition_id = 'proof.actor', position = { x = 7, y = 8, z = 9 } } } })\n`;
+const SOURCE = `${SCENE_VIEWPORT_SOURCE}\nviewport_scenes.register('same', { objects = { { member_id = 'other', definition_id = 'proof.actor', x = 7, y = 8, z = 9 } } })\n`;
 
 function fixture(t: TestContext) {
 	const f = createActualSourcePanes(t, false, [...SCENE_VIEWPORT_IMPORTS, ['scene.lua', SOURCE], ['cartlib/world/scene_library.lua', 'return {}']]);
@@ -180,7 +180,7 @@ for (const command of ['editor.source', 'editor.sourceToSide'] as const)
 		const navigation = t.mock.method(f.editor.navigation, 'openResource');
 		const groups = [...f.editor.editorParts.groups];
 		f.editor.commands.execute(command, client.commandTarget);
-		assert.ok(f.model.buffer.getText().includes('position = { x = 123,'));
+		assert.ok(f.model.buffer.getText().includes(', x = 123,'));
 		assert.equal(client.view.hierarchy.outline.selectionIndex, 2);
 		assert.equal(navigation.mock.callCount(), 0);
 		assert.deepEqual(f.editor.editorParts.groups, groups);
@@ -292,7 +292,7 @@ test('Main Ctrl+S accepts its concrete pending field and saves its own canonical
 	f.key('KeyS', KeyModifier.ctrl);
 	const operation = f.ide.textFileSaves.latestOperation(f.model);
 	assert.ok(operation !== undefined, 'Save addresses the actual Main working-copy consumer');
-	assert.ok(operation.snapshot.source.includes('position = { x = 123,'), 'the Save producer captures the accepted field, not its earlier canonical value');
+	assert.ok(operation.snapshot.source.includes(', x = 123,'), 'the Save producer captures the accepted field, not its earlier canonical value');
 	assert.equal((await operation.completion).status, 'saved');
 	assert.equal(f.model.dirty, false); assert.equal(field.pending, false);
 	assert.equal(f.ide.textFileSaves.latestOperation(f.firstInput.workingCopy), undefined);
@@ -331,7 +331,7 @@ for (const route of ['application', 'native'] as const) for (const valid of [fal
 			assert.equal(model.version, version + 2);
 			// Exact canonical source is the edit/history integrity contract, not UI wording.
 			assert.ok(model.history.undo(model) !== null);
-			assert.equal(model.buffer.getText(), SOURCE.replace('position = { x = 11,', 'position = { x = 123,'));
+			assert.equal(model.buffer.getText(), SOURCE.replace(', x = 11,', ', x = 123,'));
 			assert.ok(model.history.undo(model) !== null);
 			assert.equal(model.buffer.getText(), SOURCE); assert.equal(model.canUndo, false);
 			assert.equal(f.secondInput.workingCopy.buffer.getText(), f.otherSource);
@@ -347,7 +347,7 @@ for (const route of ['application', 'native'] as const)
 		afterTest(t, release);
 		if (route === 'application') f.editor.commands.execute('sceneEditor.removeMember', client.commandTarget);
 		else inputFocus.executeCommand('sceneEditor.removeMember', client.commandTarget);
-		assert.equal(f.model.buffer.getText(), SOURCE.replace('position = { x = 11,', 'position = { x = 123,'));
+		assert.equal(f.model.buffer.getText(), SOURCE.replace(', x = 11,', ', x = 123,'));
 		assert.equal(field.pending, false); assert.equal(client.authoring.subject!.objects.length, 2);
 		assert.equal(client.view.hierarchy.outline.selectionIndex, 2);
 	});

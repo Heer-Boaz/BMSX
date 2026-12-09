@@ -10,7 +10,7 @@ import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import { createSceneDocumentFixture } from '../helpers/scene_document_fixture';
 import { SCENE_VIEWPORT_IMPORTS } from '../fixtures/studio/scene_viewport';
 
-const OBJECTS = "{objects={{member_id='one',definition_id='actor',position={x=1,y=2}}}}";
+const OBJECTS = "{objects={{member_id='one',definition_id='actor',x=1,y=2}}}";
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_2d')})

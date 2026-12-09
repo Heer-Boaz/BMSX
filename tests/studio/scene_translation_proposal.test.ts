@@ -81,11 +81,11 @@ test('2D translation converts displacement through the complete parent basis wit
 	assert.equal(request.translate(8, 6, 1), false); assert.equal(request.preview.revision, 0);
 	assert.equal(request.translate(8, 6, 0), true); assert.equal(request.commit(), true);
 	assert.ok(f.model.buffer.getText().includes('transform = { xx = 0, xy = 0, yx = 0, yy = 0, ox = 2, oy = 3 }'));
-	assert.ok(f.model.buffer.getText().includes('position = { x = 6, y = 1 }'));
+	assert.ok(f.model.buffer.getText().includes('x = 6, y = 1'));
 });
 
 test('zero, rounded-away and returned-to-origin proposals consume no edit or Undo element', t => {
-	const f = fixture(t, `{member_id='huge',definition_id='node3',position={x=${2 ** 60},y=0,z=0}}`);
+	const f = fixture(t, `{member_id='huge',definition_id='node3',x=${2 ** 60},y=0,z=0}`);
 	f.select('huge'); let request = f.context.captureTranslation()!;
 	const writer = t.mock.method(f.model, 'pushEditOperations');
 	request.translate(1, 0, 0); assert.equal(request.preview.revision, 0);
@@ -112,9 +112,9 @@ local placement={parent=parent_alias,transform=pose}`);
 	assert.ok(text.includes("local pose={ xx = 1, xy = 0, xz = 0, yx = 0, yy = 1, yz = 0, zx = 0, zy = 0, zz = 1, ox = 1, oy = 2, oz = 3 }"));
 	assert.ok(text.includes('local placement={parent=parent_alias,transform=pose}'));
 	assert.ok(text.includes('parent=parent_alias,transform=pose'));
-	assert.ok(text.includes('position = { x = 3, y = 5, z = 7 }'));
+	assert.ok(text.includes('x = 3, y = 5, z = 7'));
 	assert.ok(text.includes('parent=placement.parent,transform=placement.transform'));
-	assert.ok(text.includes('position = { x = 10, y = 12, z = 14 }'));
+	assert.ok(text.includes('x = 10, y = 12, z = 14'));
 	assert.equal(f.scene().worlds.size, 5, 'all overrides remain admitted source poses');
 });
 
@@ -132,7 +132,7 @@ test('admission is local to a known topology, rejects singular parents without i
 		f.select(id); assert.equal(f.context.canTranslateSelectedMember(), false, id); assert.equal(f.context.captureTranslation(), undefined);
 	}
 	f.select('body'); const request = f.context.captureTranslation()!; request.translate(3, 4, 0); assert.equal(request.commit(), true);
-	assert.ok(f.model.buffer.getText().includes('position = { x = 3, y = 4 }'));
+	assert.ok(f.model.buffer.getText().includes('x = 3, y = 4'));
 });
 
 test('requests retire on source, dependency, selection, readonly, explicit cancellation and context lifetime', t => {

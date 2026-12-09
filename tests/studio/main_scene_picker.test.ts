@@ -34,7 +34,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const FIRST = `local scenes = require('cartlib/world/scene_library')
 local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
-scenes.register('same', { objects = { { member_id = 'first', definition_id = 'actor', position = { x = 1, y = 2, z = 3 } } } })
+scenes.register('same', { objects = { { member_id = 'first', definition_id = 'actor', x = 1, y = 2, z = 3 } } })
 scenes.register('same', { objects = { { member_id = 'second', definition_id = 'actor' } } })
 `;
 const SECOND = `local scenes = require('cartlib/world/scene_library')
@@ -190,7 +190,7 @@ test('a chooser invoked from a real pending Main Details field starts its source
 	assert.equal(field.pending, true);
 	const picker = openPicker(f);
 	assert.equal(field.pending, false); assert.equal(model.version, version + 1); assert.equal(model.dirty, true);
-	assert.ok(model.buffer.getText().includes('position = { x = 123,'));
+	assert.ok(model.buffer.getText().includes(', x = 123,'));
 	for (const item of picker.model.items as readonly ScenePick[]) assert.equal(f.editor.projectContent.isCurrent(item.entry), true);
 	f.press('Escape');
 	assert.ok(f.editor.mainWorkspace.primary === client && client.authoring.isCurrent);

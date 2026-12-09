@@ -178,8 +178,8 @@ assert(parent._in_hierarchy == nil and child._in_hierarchy == nil and body._in_h
 
 	rom.test(`Staged Scene construction requires selected/live parents and cancels unadmitted descendants (O${optLevel})`, definitions + `
 scenes.register('staged', { objects = {
- {member_id='child',definition_id='spatial.2d',parent='parent',position={x=3,y=4},options={}},
- {member_id='parent',definition_id='spatial.2d',position={x=10,y=20},options={}},
+ {member_id='child',definition_id='spatial.2d',parent='parent',x=3,y=4,options={}},
+ {member_id='parent',definition_id='spatial.2d',x=10,y=20,options={}},
 } })
 local scene<const> = scenes.create('staged')
 local missing<const> = pcall(function() scene:spawn_member('child') end)
@@ -457,18 +457,18 @@ local actor<const> = setmetatable({}, {__index=object_2d})
 function actor:ctor(...)
  assert(select('#', ...)==0 and self.owner==nil and self.spatial==nil)
  if self.make_child then
-  self.child=world.spawn('pending.actor',{parent=self,position={x=7,y=8}})
+  self.child=world.spawn('pending.actor',{parent=self,x=7,y=8})
   assert(self.child.parent==self and registry:get(self.id)==nil and registry:get(self.child.id)==nil)
   if self.cancel then self:mark_for_disposal() end
  end
 end
 function actor:onspawn() spawned=spawned+1 end
-prefab.define({def_id='pending.actor',class=actor,scale={x=2,y=2}})
-local options<const> = {position={x=10,y=20},make_child=true}
+prefab.define({def_id='pending.actor',class=actor,scale_x=2,scale_y=2})
+local options<const> = {x=10,y=20,make_child=true}
 local parent<const> = world.spawn('pending.actor',options)
 local child<const> = parent.child
 local x,y=child:get_global_position()
-assert(x==24 and y==36 and #parent._components==0 and parent.position==nil and child.owner==nil)
+assert(x==24 and y==36 and #parent._components==0 and parent.x==nil and child.owner==nil)
 assert(registry:get(parent.id)==parent and registry:get(child.id)==child and spawned==2)
 world.reparent(child,nil,true)
 x,y=child:get_global_position();assert(x==24 and y==36 and child.parent==nil)
@@ -487,7 +487,7 @@ local constructed=0
 local actor<const> = setmetatable({ctor=function() constructed=constructed+1 end},{__index=object_2d})
 prefab.define({def_id='admission.good',class=actor})
 prefab.define({def_id='admission.raw',class=actor,transform={xx=0,xy=0,yx=0,yy=1,ox=0,oy=0}})
-local accepted<const> = pcall(function() world.spawn('admission.raw',{scale={x=2,y=3}}) end)
+local accepted<const> = pcall(function() world.spawn('admission.raw',{scale_x=2,scale_y=3}) end)
 assert(not accepted and barrier_closed() and constructed==0)
 local live<const> = world.spawn('admission.good')
 assert(registry:get(live.id)==live and live.active and constructed==1)
@@ -496,7 +496,7 @@ scenes.register('admission.batch',{objects={
  {member_id='raw',definition_id='admission.raw'},
 }})
 local scene<const> = scenes.create('admission.batch')
-local batch<const> = pcall(function() scene:spawn_all({raw={scale={x=2,y=3}}}) end)
+local batch<const> = pcall(function() scene:spawn_all({raw={scale_x=2,scale_y=3}}) end)
 assert(not batch and barrier_closed() and #scene.objects.items==0 and next(scene.members)==nil
  and live._world_object_index~=nil and constructed==1)
 scene:spawn_member('good')
@@ -514,9 +514,9 @@ local actor<const> = setmetatable({ondespawn=function(self)
  assert(y==0 and self._in_hierarchy==nil and self.parent==nil)
 end},{__index=object_2d})
 prefab.define({def_id='retire.actual',class=actor})
-local a<const> = world.spawn('retire.actual',{id='retire.a',position={x=10}})
-local survivor<const> = world.spawn('retire.actual',{id='retire.s',parent=a,position={x=2}})
-local b<const> = world.spawn('retire.actual',{id='retire.b',parent=survivor,position={x=3}})
+local a<const> = world.spawn('retire.actual',{id='retire.a',x=10})
+local survivor<const> = world.spawn('retire.actual',{id='retire.s',parent=a,x=2})
+local b<const> = world.spawn('retire.actual',{id='retire.b',parent=survivor,x=3})
 in_barrier(function() a:mark_for_disposal(); b:mark_for_disposal() end)
 assert(reads['retire.a']==10 and reads['retire.b']==15 and b.ox==15 and b.oy==0)
 local x,y=survivor:get_global_position()
@@ -531,8 +531,8 @@ world.start()
 
 local completed=0
 local done<const> = function(_,result) assert(result==hierarchy.committed); completed=completed+1 end
-prefab.define({def_id='same2',class=object_2d,rotation=7,scale={x=0,y=-2},skew=0.25})
-prefab.define({def_id='same3',class=object_3d,rotation={x=0.5,y=0.5,z=0.5,w=0.5},scale={x=0,y=-2,z=0}})
+prefab.define({def_id='same2',class=object_2d,rotation=7,scale_x=0,scale_y=-2,skew=0.25})
+prefab.define({def_id='same3',class=object_3d,rotation_x=0.5,rotation_y=0.5,rotation_z=0.5,rotation_w=0.5,scale_x=0,scale_y=-2,scale_z=0})
 prefab.define({def_id='singular2',class=object_2d,transform={xx=0,xy=0,yx=0,yy=1,ox=0,oy=0}})
 prefab.define({def_id='singular3',class=object_3d,transform={xx=0,xy=0,xz=0,yx=0,yy=1,yz=0,zx=0,zy=0,zz=1,ox=0,oy=0,oz=0}})
 for dimension=2,3 do

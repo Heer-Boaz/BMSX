@@ -1264,7 +1264,7 @@ function player:enter_dying()
 			pickup_x = playfield_width
 		end
 		self.scene:spawn(ids_option_pickup_def, {
-			position = { x = pickup_x, y = option.y },
+			x = pickup_x, y = option.y,
 			frames = animation_frames,
 			animation_owner = self,
 			order = 70,

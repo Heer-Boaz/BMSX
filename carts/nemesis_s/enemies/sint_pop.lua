@@ -31,7 +31,7 @@ function sint_pop:on_destroyed(projectile)
 		drop_definition_id = ids_roodje_def
 	end
 	self.scene:spawn(ids_small_explosion_def, {
-		position = { x = pose_x, y = pose_y + 8 },
+		x = pose_x, y = pose_y + 8,
 		stage = self.stage,
 		drop_definition_id = drop_definition_id,
 	})

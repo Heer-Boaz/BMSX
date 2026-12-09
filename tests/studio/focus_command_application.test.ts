@@ -159,15 +159,15 @@ test('actual Scene keyboard Undo and Redo use application exports while a disabl
 	const f = sceneFixture(t), field = f.control.details.control.controls[0];
 	field.field.focusTarget.focus(); setFieldText(field.field, '31', true); assert.equal(field.commit(), true);
 	f.control.hierarchy.update(); f.control.details.update();
-	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace('position = { x = 11,', 'position = { x = 31,'));
+	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace(', x = 11,', ', x = 31,'));
 	f.control.hierarchy.control.focus();
 	assert.equal(f.control.hierarchy.control.focusTarget.getCommand('undo'), undefined);
 	f.key('KeyZ', KeyModifier.ctrl); assert.equal(f.model.buffer.getText(), SCENE_SOURCE);
-	f.key('KeyY', KeyModifier.ctrl); assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace('position = { x = 11,', 'position = { x = 31,'));
+	f.key('KeyY', KeyModifier.ctrl); assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace(', x = 11,', ', x = 31,'));
 	field.field.focusTarget.focus(); setFieldText(field.field, '32', true);
 	assert.equal(field.field.focusTarget.getCommand('undo')!.isEnabled(), false);
 	f.key('KeyZ', KeyModifier.ctrl);
-	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace('position = { x = 11,', 'position = { x = 31,'));
+	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace(', x = 11,', ', x = 31,'));
 	assert.equal(field.pending, true);
 });
 
@@ -184,7 +184,7 @@ test('Scene field draft settlement can detach its invoking Details without movin
 	f.editor.commands.execute('sceneEditor.moveMemberDown', field.field.focusTarget);
 	assert.equal(f.control.scope.contextGeneration, rootGeneration);
 	assert.equal(f.control.details.control.hasView, false);
-	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace('position = { x = 11,', 'position = { x = 31,'));
+	assert.equal(f.model.buffer.getText(), SCENE_SOURCE.replace(', x = 11,', ', x = 31,'));
 	assert.equal(f.context.selection?.kind === 'member' ? f.context.selection.index : -1, 0);
 });
 

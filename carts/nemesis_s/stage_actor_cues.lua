@@ -31,7 +31,7 @@ local admit<const> = function(stage, column, row, role)
 		local formation<const> = { remaining = sint_pop_group_size }
 		for group_index = 0, sint_pop_group_size - 1 do
 			scene:spawn(ids_sint_pop_def, {
-				position = { x = playfield_width + group_index * sint_pop_width, y = ground_y },
+				x = playfield_width + group_index * sint_pop_width, y = ground_y,
 				stage = stage, formation = formation, group_type = group_type,
 			})
 		end
@@ -44,7 +44,7 @@ local admit<const> = function(stage, column, row, role)
 	local mijter_type<const> = mijter_by_role[role]
 	if mijter_type ~= nil then
 		scene:spawn(ids_mijter_foe_def, {
-			position = { x = playfield_width, y = ground_y - size },
+			x = playfield_width, y = ground_y - size,
 			stage = stage, mijter_type = mijter_type,
 		})
 		return
@@ -52,14 +52,14 @@ local admit<const> = function(stage, column, row, role)
 	local turret<const> = turret_by_role[role]
 	if turret ~= nil then
 		scene:spawn(ids_havengeschut_def, {
-			position = { x = x, y = y },
+			x = x, y = y,
 			stage = stage, variant = turret, spawn_column = column,
 		})
 		return
 	end
 	if role == 90 then -- Z: sack
 		scene:spawn(ids_zak_foe_def, {
-			position = { x = x, y = ground_y - size },
+			x = x, y = ground_y - size,
 			stage = stage, direction = zak_foe_direction_left,
 		})
 		return
@@ -82,12 +82,12 @@ local admit<const> = function(stage, column, row, role)
 	elseif role == 75 then -- K: church and its bell
 		definition_id = ids_kerk_def
 		y = ground_y + size - kerk_height
-		scene:spawn(ids_bel_def, { position = { x = x + 7, y = y + 80 }, stage = stage })
+		scene:spawn(ids_bel_def, { x = x + 7, y = y + 80, stage = stage })
 	elseif role == 39 then -- ': moon
 		definition_id = ids_moon_def
 		x, y = moon_spawn_x, moon_spawn_y
 	end
-	scene:spawn(definition_id, { position = { x = x, y = y }, stage = stage })
+	scene:spawn(definition_id, { x = x, y = y, stage = stage })
 end
 
 function actors.seek(stage, column)

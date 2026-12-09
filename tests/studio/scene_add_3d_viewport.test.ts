@@ -100,7 +100,7 @@ test('a 3D pointer placement publishes once, retains preview geometry and is rem
 	const pose = f.context.selectedLocalTransform!; assert.ok(pose.family === '3d');
 	assert.equal(pose.ox, Math.fround(expected.x)); assert.equal(pose.oy, 0); assert.equal(pose.oz, Math.fround(expected.z));
 	assert.equal(readLuaSourceRange(f.model.buffer, f.context.document!.analysis.chunk.locations.range(selected.entry.field.span)),
-		`{ member_id = 'mesh', definition_id = 'mesh', position = { x = ${Math.fround(expected.x)}, y = 0, z = ${Math.fround(expected.z)} } }`);
+		`{ member_id = 'mesh', definition_id = 'mesh', x = ${Math.fround(expected.x)}, y = 0, z = ${Math.fround(expected.z)} }`);
 	const committed = f.model.buffer.getText(), draw = f.view.geometry.scene.instances[0];
 	assert.equal(draw.mesh, mesh); assert.equal(draw.ox, Math.fround(ghost.ox)); assert.equal(draw.oy, ghost.oy); assert.equal(draw.oz, Math.fround(ghost.oz));
 	assert.equal(f.view.placementPreview, undefined); assert.equal(f.view.placementGeometry.scene.instances.length, 0);

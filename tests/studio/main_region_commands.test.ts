@@ -15,7 +15,7 @@ import { createActualSourcePanes } from '../helpers/source_panes';
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
-scenes.register('room',{objects={{member_id='unit',definition_id='actor',position={x=1,y=2,z=3}}}})`;
+scenes.register('room',{objects={{member_id='unit',definition_id='actor',x=1,y=2,z=3}}})`;
 
 async function fixture(t: TestContext, unavailable = false) {
 	const f = createActualSourcePanes(t, false, [...SCENE_AUTHORING_IMPORTS, ['scene.lua', SOURCE], ['cartlib/world/scene_library.lua', 'return {}']]);

@@ -186,7 +186,7 @@ prefab.define({def_id='collision.actor',
  class=object_2d,
  components={animation.factory({frames={'small','wide'},frame_duration_ms=20,loop=true}),
  collider.factory_for_sprite({geometry_pool=storage,sprite_id_local='sprite'})},
- position={x=10,y=20}})
+ x=10,y=20})
 local actor<const> = world.spawn('collision.actor',{})
 local body<const> = actor:get_component(collider)
 local visual<const> = actor:get_component(sprite)
@@ -273,7 +273,7 @@ prefab.define({def_id='collision.strip',
  class=object_2d,
  components={strip_component.factory({imgid='small',first_tile=0,step_x=4,step_y=0,maximum_tiles=3}),
  strip_collider.factory({geometry_pool=storage,})},
- position={x=10,y=20}})
+ x=10,y=20})
 local actor<const> = world.spawn('collision.strip',{})
 local strip<const> = actor:get_component(strip_component)
 local body<const> = actor:get_component(collider)

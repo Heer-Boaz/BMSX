@@ -1,4 +1,3 @@
-import type { LuaTableConstructorExpression } from '../../toolchain/ts/lua/syntax/ast';
 import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -252,7 +251,7 @@ test('Scene and Source use real sibling groups while canonical edits, Save and S
 	assert.deepEqual(scene.view.authoring.selectionRange, selection);
 	const model = source.input.workingCopy, selected = scene.view.authoring.selection!;
 	assert.ok(selected.kind === 'member' && selected.entry.kind === 'object');
-	const range = luaSourceRangeToTextRange(model.buffer, scene.view.authoring.document!.analysis.chunk.locations.range((selected.entry.position!.value as LuaTableConstructorExpression).fields[0].value.span));
+	const range = luaSourceRangeToTextRange(model.buffer, scene.view.authoring.document!.analysis.chunk.locations.range(selected.entry.x!.value.span));
 	assert.equal(source.code.focusTarget.textInput!.replaceText(range.start, range.end, '17'), true);
 	f.update();
 	assert.equal(scene.view.details.properties[0].descriptor.value, 17, 'the sibling Scene inspector consumes the same edited working copy');

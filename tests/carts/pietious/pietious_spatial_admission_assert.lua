@@ -26,12 +26,12 @@ return {
 			'room tile geometry must keep its local attachment independently of physical pose')
 			local item<const> = room.scene:spawn('world_item', {
 				room = room, player = player, item_id = 'probe.gameplay-item', item_type = 'ammo',
-				position = { x = 80, y = 88 },
+				x = 80, y = 88,
 				imgid = world_item_sprite.ammo,
 			})
 			local paper<const> = room.scene:spawn('enemy.paperfoe', {
 				castle = castle, room = room, player = player,
-				position = { x = 96, y = 88 },
+				x = 96, y = 88,
 				speed_x_num = 3,
 				speed_y_num = -4,
 				speed_den = 2,
@@ -64,7 +64,7 @@ return {
 			player:zero_motion()
 			local cloud<const> = castle.room.scene:spawn('enemy.cloud', {
 				castle = castle, room = castle.room, player = player,
-				position = { x = 100, y = 88 },
+				x = 100, y = 88,
 			})
 			t:at_boundary(world.request_mutation_boundary(), 30)
 			local record<const> = {}

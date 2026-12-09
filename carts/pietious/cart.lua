@@ -96,8 +96,7 @@ local create_world<const> = function(director_boot_mode)
 	new_game_requested = false
 	world.clear()
 
-	local player_start<const> = gameplay_scene.player_start
-	local session<const> = session_model.new(castle_module.castle.level.program, player_start.x, player_start.y, castle_module.castle.level.map.rooms)
+	local session<const> = session_model.new(castle_module.castle.level.program, gameplay_scene.player_start_x, gameplay_scene.player_start_y, castle_module.castle.level.map.rooms)
 	local gameplay<const> = scene_library.create(gameplay_scene.id)
 	local castle<const> = gameplay:spawn('castle', {
 		id = 'c',

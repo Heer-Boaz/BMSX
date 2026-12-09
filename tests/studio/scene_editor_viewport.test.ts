@@ -126,7 +126,7 @@ test('Scene companion painting clips content and reuses overlay storage', async 
 local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='partial.actor',class=require('cartlib/world/object_3d')})
 scenes.register('partial', {objects={
- {member_id='authored',definition_id='partial.actor',position={x=11,y=-22,z=33},
+ {member_id='authored',definition_id='partial.actor',x=11,y=-22,z=33,
   options={color=0xffabcdef,visible=true,region={width=16,height=24}}},
  build_member(),
 }})`;

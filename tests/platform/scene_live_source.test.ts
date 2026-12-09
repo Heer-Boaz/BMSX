@@ -134,7 +134,7 @@ test('runtime source correspondence survives duplicate registry IDs but not proc
 			const marker = 'scene_library.instantiate(live_scene.id)';
 			cart.pushEditOperations([{ offset: cart.buffer.getText().indexOf(marker) + marker.length, deleteLength: 0, text: `
 	scene_library.register(live_scene.id, { objects = {
-		{ member_id = 'runner', definition_id = 'studio_test.actor', position = { x = 80, y = 100 }, options = { id = 'replacement' } },
+		{ member_id = 'runner', definition_id = 'studio_test.actor', x = 80, y = 100, options = { id = 'replacement' } },
 	} })
 	scene_library.instantiate(live_scene.id)
 	scene:spawn('studio_test.actor', { id = 'procedural' })` }]);

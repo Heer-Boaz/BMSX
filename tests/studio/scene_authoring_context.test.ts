@@ -9,8 +9,8 @@ const SOURCE = `local scenes = require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
 scenes.register('same', { objects = {
- { member_id = 'same', definition_id = 'actor', position = { x = 1, y = 2, z = 3 } },
- { member_id = 'same', definition_id = 'actor', position = { x = 4, y = 5, z = 6 } },
+ { member_id = 'same', definition_id = 'actor', x = 1, y = 2, z = 3 },
+ { member_id = 'same', definition_id = 'actor', x = 4, y = 5, z = 6 },
 } })
 scenes.register('same', { objects = {
  { member_id = 'same', definition_id = 'actor' },
@@ -155,7 +155,7 @@ test('member removal preserves a newer selection admitted during canonical conte
 	assert.equal(f.first.removeSelectedMember(), true);
 	assert.equal(f.first.selection?.kind, 'scene');
 	assert.equal(f.first.selection?.scene, f.first.document!.scenes[1]);
-	assert.equal(f.model.buffer.getText(), SOURCE.replace(" { member_id = 'same', definition_id = 'actor', position = { x = 1, y = 2, z = 3 } },", ' '));
+	assert.equal(f.model.buffer.getText(), SOURCE.replace(" { member_id = 'same', definition_id = 'actor', x = 1, y = 2, z = 3 },", ' '));
 });
 
 for (const change of ['selection', 'source', 'provider'] as const) test(`admission cannot retarget through a newer ${change} change published by selection retirement`, t => {

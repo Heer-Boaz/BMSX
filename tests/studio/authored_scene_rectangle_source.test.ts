@@ -35,7 +35,7 @@ prefab.define({def_id='rectangle',class=object,
  defaults={width=20,height=30,color=0x00123456,order=2,visible=false,
   attachment_affine={1,1,0,1,2,3},presentation_affine={-1,0,2,1,4,5}},
  components={function(owner) return rectangles.new(owner,owner) end}})`, `
- {member_id='child',definition_id='rectangle',parent='parent',position={x=4,y=5},
+ {member_id='child',definition_id='rectangle',parent='parent',x=4,y=5,
   options={width=-7,height=0,color=nil,visible=0,presentation_order=3,primary_sprite_factory=false}},
  {member_id='parent',definition_id='root',transform={xx=2,xy=0,yx=1,yy=3,ox=10,oy=20}}`);
 	const read = f.context.visualScene!, rectangle = read.canvas[0];
@@ -210,7 +210,7 @@ prefab.define({def_id='rectangle',class=actor,defaults={width=8,height=4,color=0
 
 test('rectangle Add preview and appended member share constructor inputs without changing source before admission', t => {
 	const f = fixture(t, `
-prefab.define({def_id='mixed',class=object,position={x=44,y=55},scale={x=-2,y=3},
+prefab.define({def_id='mixed',class=object,x=44,y=55,scale_x=-2,scale_y=3,
  defaults={width=4,height=5,color=0x123456},components={
  sprites.factory({imgid='sprite',order=2}),function(owner) return rectangles.new(owner,owner) end}})`, '');
 	const request = f.context.captureAddMember('2d')!, choice = request.choices[0], preview = request.getPreview(choice)!;

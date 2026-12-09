@@ -22,7 +22,7 @@ prefab.define({def_id='node2',class=require('cartlib/world/object_2d')})
 prefab.define({def_id='node3',class=require('cartlib/world/object_3d')})`;
 const MEMBERS = `{member_id='parent',definition_id='node2',transform = { xx = 2, xy = 1, yx = 1, yy = 3, ox = 10, oy = 20 }},
  {member_id='child',definition_id='node2',parent='parent',transform = { xx = 0, xy = 0, yx = 0, yy = 0, ox = 4, oy = 5 }},
- {member_id='descendant',definition_id='node2',parent='child',position = { x = 7, y = 8 }}`;
+ {member_id='descendant',definition_id='node2',parent='child',x = 7, y = 8}`;
 
 function pointer(x: number, y: number, pressed: number = PointerButton.Primary, justPressed = 0, justReleased = 0): PointerInputSnapshot {
 	return { viewportX: x, viewportY: y, pressedButtons: pressed, justPressedButtons: justPressed, justReleasedButtons: justReleased,
@@ -79,8 +79,8 @@ test('pixel-snapped 2D translation previews a singular child/subtree, then commi
 
 
 test('a real translation adopts its automatic reading before the source position changes', t => {
-	const f = fixture(t, `{member_id='first',definition_id='node2',position={x=0,y=0}},
- {member_id='second',definition_id='node2',position={x=0,y=8}}`);
+	const f = fixture(t, `{member_id='first',definition_id='node2',x=0,y=0},
+ {member_id='second',definition_id='node2',x=0,y=8}`);
 	f.select(0); assert.equal(f.view.camera.initial, true);
 	const initial = f.view.camera.capture(), { x, y } = f.start();
 	const reading = f.view.camera.capture();
@@ -92,8 +92,8 @@ test('a real translation adopts its automatic reading before the source position
 });
 
 for (const family of ['2d', '3d'] as const) test(`horizontal wheel preserves automatic ${family} framing; a real zoom at its limit adopts it`, t => {
-	const f = fixture(t, `{member_id='first',definition_id='node${family[0]}',position={x=0,y=0}},
- {member_id='second',definition_id='node${family[0]}',position={x=8,y=0}}`);
+	const f = fixture(t, `{member_id='first',definition_id='node${family[0]}',x=0,y=0},
+ {member_id='second',definition_id='node${family[0]}',x=8,y=0}`);
 	assert.equal(f.view.camera.mode, family);
 	const before = f.view.camera.capture();
 	assert.equal(f.control.handleWheel({ valid: true, insideViewport: true, viewportX: 100, viewportY: 100,

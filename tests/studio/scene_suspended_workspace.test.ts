@@ -16,7 +16,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_2d')})
-scenes.register('First',{objects={{member_id='one',definition_id='actor',position={x=1,y=2}}}})`;
+scenes.register('First',{objects={{member_id='one',definition_id='actor',x=1,y=2}}})`;
 
 async function fixture(t: test.TestContext) {
 	const f = await createSceneDocumentFixture(t, SOURCE, SCENE_VIEWPORT_IMPORTS);

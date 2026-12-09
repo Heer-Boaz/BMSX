@@ -35,15 +35,15 @@ require('prefabs')
 local carrier_pose = { xx = 1, xy = 0, yx = 0, yy = 1, ox = 100, oy = 200 }
 scenes.register('room', { objects = {
  { member_id = 'carrier', definition_id = 'node', transform = carrier_pose },
- { member_id = 'subject', definition_id = 'node', parent = 'carrier', position = { x = 2, y = 3 } },
- { member_id = 'leaf', definition_id = 'node', parent = 'subject', position = { x = 4, y = 5 } },
+ { member_id = 'subject', definition_id = 'node', parent = 'carrier', x = 2, y = 3 },
+ { member_id = 'leaf', definition_id = 'node', parent = 'subject', x = 4, y = 5 },
  { member_id = 'dock', definition_id = 'node', transform = poses.dock },
- { member_id = 'spare', definition_id = 'node', position = { x = 7, y = 8 } },
+ { member_id = 'spare', definition_id = 'node', x = 7, y = 8 },
 } })
 -- Equal member IDs in another Scene never confer edit authority.
 scenes.register('elsewhere', { objects = {
- { member_id = 'carrier', definition_id = 'node', position = { x = 30, y = 40 } },
- { member_id = 'leaf', definition_id = 'node', parent = 'carrier', position = { x = 6, y = 7 } },
+ { member_id = 'carrier', definition_id = 'node', x = 30, y = 40 },
+ { member_id = 'leaf', definition_id = 'node', parent = 'carrier', x = 6, y = 7 },
 } })
 return {}
 `;

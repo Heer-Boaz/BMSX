@@ -121,8 +121,8 @@ test.describe('Scene editor controller', () => {
 		const source = `local scenes = require('cartlib/world/scene_library')
 local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
-scenes.register('same', { objects = { { member_id = 'one', definition_id = 'actor', position = { x = 11, y = 12, z = 13 }, options = { visible = true } } } })
-scenes.register('same', { objects = { { member_id = 'two', definition_id = 'actor', position = { x = 22, y = 23, z = 24 } } } })
+scenes.register('same', { objects = { { member_id = 'one', definition_id = 'actor', x = 11, y = 12, z = 13, options = { visible = true } } } })
+scenes.register('same', { objects = { { member_id = 'two', definition_id = 'actor', x = 22, y = 23, z = 24 } } })
 scenes.register('incomplete', {})
 `;
 		const actual = createActualSourcePanes(t, false, [

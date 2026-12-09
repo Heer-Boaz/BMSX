@@ -13,7 +13,7 @@ const cases = [
 	{
 		name: 'known zero and signed semantic channels survive origin writes and explicit complete edits',
 		source: `
-prefab.define({def_id='known2',class=object_2d,position={x=5,y=6},rotation=7,scale={x=0,y=-2},skew=0.2})
+prefab.define({def_id='known2',class=object_2d,x=5,y=6,rotation=7,scale_x=0,scale_y=-2,skew=0.2})
 local node<const> = world.spawn('known2')
 assert(node:get_rotation()==7 and node:get_skew()==0.2)
 local sx,sy=node:get_scale(); assert(sx==0 and sy==-2)
@@ -26,7 +26,7 @@ assert(node:get_rotation()==7 and node:get_skew()==0.2 and node._basis_revision=
 local origin2<const> = node._origin_revision
 assert(node:set_rotation(8)); node:get_global_transform()
 assert(node:get_rotation()==8 and node._origin_revision==origin2)
-prefab.define({def_id='known3',class=object_3d,rotation={x=0.5,y=0.5,z=0.5,w=0.5},scale={x=0,y=-2,z=0}})
+prefab.define({def_id='known3',class=object_3d,rotation_x=0.5,rotation_y=0.5,rotation_z=0.5,rotation_w=0.5,scale_x=0,scale_y=-2,scale_z=0})
 local three<const> = world.spawn('known3')
 local x,y,z,w=three:get_rotation(); assert(x==0.5 and y==0.5 and z==0.5 and w==0.5)
 local a,b,c=three:get_scale(); assert(a==0 and b==-2 and c==0)
@@ -99,13 +99,13 @@ local class<const> = setmetatable({initialize=function(self,...)
  assert(self.ox==4 and self.oy==7 and self.yx==0.5 and self.tag==0)
 end,ctor=function(self,...) assert(select('#', ...)==0 and self==received) end},{__index=object_2d})
 prefab.define({def_id='overrides',class=class,transform={xx=1,xy=0,yx=0.5,yy=1,ox=4,oy=5},defaults={tag=3}})
-local options<const> = {position={y=7},tag=0}
+local options<const> = {y=7,tag=0}
 local owner<const> = world.spawn('overrides',options)
-assert(received==owner and options.position.x==nil and owner.position==nil and owner.transform==nil)
+assert(received==owner and options.x==nil and options.y==7 and owner.x==nil and owner.y==nil and owner.transform==nil)
 local plan<const> = {}
-assert(object_3d._compile_pose(plan,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},rotation={x=0,y=0,z=0,w=1}}))
+assert(object_3d._compile_pose(plan,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},rotation_x=0,rotation_y=0,rotation_z=0,rotation_w=1}))
 local unavailable<const> = {}
-assert(not object_3d._compile_pose(unavailable,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},scale={x=2}}))
+assert(not object_3d._compile_pose(unavailable,nil,{transform={xx=0,xy=0,xz=0,yx=0,yy=0,yz=0,zx=0,zy=0,zz=0,ox=1,oy=2,oz=3},scale_x=2}))
 `,
 	},
 ] as const;

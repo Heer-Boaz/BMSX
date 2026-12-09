@@ -13,7 +13,7 @@ local pool<const> = geometry_pool.new(geometry, 64, 2)
 local definition_id<const> = 'cartlib_test.overlap_actor'
 prefab.define({
 	def_id = definition_id, class = object_2d,
-	position = { x = 32, y = 32 },
+	x = 32, y = 32,
 	components = { collider_2d_component.factory({ geometry_pool = pool, local_area = { left = 0, top = 0, right = 8, bottom = 8 }, layer = 1, mask = 1 }) },
 })
 

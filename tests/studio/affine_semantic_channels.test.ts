@@ -53,14 +53,12 @@ prefab.define({def_id='raw3',class=object_3d})
 local transform2<const> = {xx=0,xy=0,yx=2,yy=3,ox=4,oy=5}
 local transform3<const> = {xx=1,xy=0,xz=0,yx=2,yy=1,yz=0,zx=0,zy=3,zz=-1,ox=4,oy=5,oz=6}
 local valid = true
-for _, scale in ipairs({{}, {x=nil,y=nil,z=nil}}) do
- local two<const> = world.spawn('raw2',{transform=transform2,scale=scale})
- local three<const> = world.spawn('raw3',{transform=transform3,scale=scale})
- local xx,xy,yx,yy,ox,oy=two:get_transform()
- valid=valid and xx==0 and xy==0 and yx==2 and yy==3 and ox==4 and oy==5
- local a,b,c,d,e,f,g,h,i,x,y,z=three:get_transform()
- valid=valid and a==1 and b==0 and c==0 and d==2 and e==1 and f==0 and g==0 and h==3 and i==-1 and x==4 and y==5 and z==6
-end
+local two<const> = world.spawn('raw2',{transform=transform2,scale_x=nil,scale_y=nil})
+local three<const> = world.spawn('raw3',{transform=transform3,scale_x=nil,scale_y=nil,scale_z=nil})
+local xx,xy,yx,yy,ox,oy=two:get_transform()
+valid=valid and xx==0 and xy==0 and yx==2 and yy==3 and ox==4 and oy==5
+local a,b,c,d,e,f,g,h,i,x,y,z=three:get_transform()
+valid=valid and a==1 and b==0 and c==0 and d==2 and e==1 and f==0 and g==0 and h==3 and i==-1 and x==4 and y==5 and z==6
 return valid
 `, { optLevel, modules: WORLD_CPU_MODULES });
 		runGuestToHalt(cpu, 20_000_000);

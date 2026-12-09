@@ -271,7 +271,7 @@ end
 -- are removed together instead of leaving an invisible obstruction.
 local cargo_hit_feedback<const> = function(self,health,screen_x,screen_y)
     self.scene:spawn(health>0 and ids_small_explosion_def or ids_large_explosion_def,{
-        position={x=screen_x-self.tile_size,y=screen_y-self.tile_size},stage=self,
+        x=screen_x-self.tile_size,y=screen_y-self.tile_size,stage=self,
     })
     self.events:emit(health>0 and 'enemy.structure.hit' or 'enemy.structure.destroyed')
 end

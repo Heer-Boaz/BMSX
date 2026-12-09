@@ -8,19 +8,19 @@ function root.register()
 				id = 'studio_test.first',
 				color = 0xff26a3bb,
 			},
-			position = { x = 16, y = 24 } },
+			x = 16, y = 24 },
 		{ member_id = 'second', definition_id = 'studio_test.actor',
 			options = {
 				id = 'studio_test.second',
 				color = 0xffbd7841,
 			},
-			position = { x = 112, y = 64 } },
+			x = 112, y = 64 },
 		{ member_id = 'third', definition_id = 'studio_test.actor',
 			options = {
 				id = 'studio_test.third',
 				color = 0xff4d894f,
 			},
-			position = { x = 32, y = 128 } },
+			x = 32, y = 128 },
 	} })
 end
 

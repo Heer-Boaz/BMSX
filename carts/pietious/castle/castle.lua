@@ -299,7 +299,7 @@ function castle:spawn_global_elevators()
 		local route<const> = routes[i]
 		local start<const> = route.path[1]
 		elevators[i] = self.scene:spawn('elevator_platform', {
-			position = { x = start.x, y = start.y },
+			x = start.x, y = start.y,
 			id = 'e.p' .. tostring(i),
 			space_id = 'main',
 			castle = self,

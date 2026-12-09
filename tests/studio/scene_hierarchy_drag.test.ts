@@ -23,11 +23,11 @@ prefab.define({def_id='actor2',class=require('cartlib/world/object_2d')})
 prefab.define({def_id='actor3',class=require('cartlib/world/object_3d')})
 scenes.register('room',{objects={
  -- parent and child are deliberately independent source fields.
- {member_id='a',definition_id='actor2',position={x=10,y=20}},
- {member_id='child',definition_id='actor2',parent='a',position={x=2,y=3}},
- {member_id='b',definition_id='actor2',position={x=50,y=60}},
- {member_id='c',definition_id='actor2',position={x=70,y=80}},
- {member_id='three',definition_id='actor3',position={x=7,y=8,z=9}},
+ {member_id='a',definition_id='actor2',x=10,y=20},
+ {member_id='child',definition_id='actor2',parent='a',x=2,y=3},
+ {member_id='b',definition_id='actor2',x=50,y=60},
+ {member_id='c',definition_id='actor2',x=70,y=80},
+ {member_id='three',definition_id='actor3',x=7,y=8,z=9},
 }})
 scenes.register('other',{objects={{member_id='other',definition_id='actor2'}}})`;
 
@@ -198,14 +198,14 @@ for (const retirement of ['source', 'provider', 'readOnly', 'context'] as const)
 
 
 for (const main of [true, false]) test(`${main ? 'Main' : 'document'} hierarchy uses the release modifier for a local-only parent`, async t => {
-	const source = SOURCE.replace("position={x=50,y=60}", "position={x=50,y=60},scale={x=0,y=0}");
+	const source = SOURCE.replace("x=50,y=60", "x=50,y=60,scale_x=0,scale_y=0");
 	const f = await fixture(t, main, 'tiny', source), version = f.model.version;
 	const start = f.point('child'), target = f.point('b');
 	f.send(start, true, true); f.send(target, true); f.send(target, false);
 	assert.equal(f.model.version, version); assert.equal(f.model.buffer.getText(), source);
 	f.send(start, true, true); f.send(target, true); f.send(target, false, false, KeyModifier.alt);
 	assert.equal(f.model.version, version + 1);
-	assert.ok(f.model.buffer.getText().includes('position={x=2,y=3}'));
+	assert.ok(f.model.buffer.getText().includes('x=2,y=3'));
 	const selected = f.context.selection; assert.ok(selected?.kind === 'member' && selected.entry.kind === 'object');
 	assert.equal(stringLiteralValue(f.context.getSpatialParents(selected.scene).get(selected.entry)!.memberId), 'b');
 	f.model.undo(); f.update(); assert.equal(f.model.buffer.getText(), source); assert.equal(f.model.canUndo, false);

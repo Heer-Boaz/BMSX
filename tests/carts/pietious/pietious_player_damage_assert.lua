@@ -25,7 +25,7 @@ return {
 				room = registry:get('c').room,
 				player = player,
 				damage = damage_enemy_contact_damage,
-				position = { x = 0, y = player.status.spawn_y },
+				x = 0, y = player.status.spawn_y,
 			})
 
 			t:at_boundary(world.request_mutation_boundary(), 30)

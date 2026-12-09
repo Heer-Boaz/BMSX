@@ -18,7 +18,7 @@ end
 function ground_foe:on_destroyed(projectile)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.scene:spawn(ids_large_explosion_def, {
-		position = { x = pose_x, y = pose_y },
+		x = pose_x, y = pose_y,
 		stage = self.stage,
 		drop_definition_id = self.drop_definition_id,
 	})

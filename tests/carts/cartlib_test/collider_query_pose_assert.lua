@@ -15,7 +15,7 @@ prefab.define({ def_id = 'cartlib_test.query_body', class = object_2d,
 		local_area = { left = 0, top = 0, right = 4, bottom = 4 } }) },
 })
 prefab.define({ def_id = 'cartlib_test.query_target', class = object_2d,
-	position = { x = 57.25, y = 33.25 },
+	x = 57.25, y = 33.25,
 	components = { collider.factory({ geometry_pool = pool,
 		local_area = { left = 0, top = 0, right = 0.5, bottom = 0.5 } }) },
 })

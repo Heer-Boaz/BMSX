@@ -50,7 +50,7 @@ actioneffects.register_effect('pepernoot', {
 		local spawn_y = pose_y + secondary_weapon_pepernoot_spawn_offset_y
 		spawn_x, spawn_y = room:snap_world_to_tile(spawn_x, spawn_y)
 		owner.room.scene:spawn('pepernoot_projectile', {
-			position = { x = spawn_x, y = spawn_y },
+			x = spawn_x, y = spawn_y,
 			id = projectile_id,
 			room = room,
 			room_number = owner.castle.current_room_number,

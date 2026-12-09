@@ -319,7 +319,7 @@ function world1_daemon:spawn_potato(x, y)
 		if existing == nil or not existing.active then
 			local speed_x<const> = self.direction == 'right' and 4 or -4
 			self.potatoes[index] = self.room.scene:spawn('enemy.marspeinenaardappel', {
-				position = { x = x, y = y },
+				x = x, y = y,
 				speed_x_num = speed_x,
 				speed_y_num = 4,
 				space_id = self.space_id,
@@ -361,7 +361,7 @@ function world1_daemon:spawn_attack_burst(burst_count)
 			speed_x = -speed_x
 		end
 		local projectile<const> = self.room.scene:spawn('enemy.daemon_spawn', {
-			position = { x = x, y = y },
+			x = x, y = y,
 			speed_x_num = speed_x,
 			speed_y_num = math.random(-12, 11) * 4,
 			order = 251,
@@ -394,7 +394,7 @@ function world1_daemon:spawn_zak()
 				x = 0
 			end
 			self.zaks[index] = self.room.scene:spawn('enemy.zakfoe', {
-				position = { x = x, y = boss_world1_zak_lane_y[math.random(1, 3)] },
+				x = x, y = boss_world1_zak_lane_y[math.random(1, 3)],
 				space_id = self.space_id,
 				castle = self.castle,
 				room = self.room,
@@ -487,7 +487,7 @@ end
 function world1_daemon:spawn_key()
 	self.death_visual:set_draw_function(nil)
 	self.key = self.room.scene:spawn('world1_daemon_key', {
-		position = { x = boss_world1_key_x, y = boss_world1_key_y },
+		x = boss_world1_key_x, y = boss_world1_key_y,
 		id = 'world1_daemon_key',
 		space_id = self.space_id,
 		room = self.room,

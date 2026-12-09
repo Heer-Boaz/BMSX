@@ -22,11 +22,11 @@ end
 prefab.define({def_id='timeline.pose2',
  class=object_2d,
  components={manual_factory},
- position={x=3,y=7}})
+ x=3,y=7})
 prefab.define({def_id='timeline.pose3',
  class=object_3d,
  components={manual_factory},
- position={x=3,y=7,z=11}})
+ x=3,y=7,z=11})
 `;
 
 const optLevel = 3;
@@ -98,7 +98,7 @@ prefab.define({def_id='timeline.constructor_alias',
  class=setmetatable(actor, {__index=object_2d}),
  components={manual_factory,function(owner) return visual2.new(owner,nil,'sample') end,
  fsm.factory({'timeline.component_binding'})},
- position={x=40,y=50}})
+ x=40,y=50})
 local owner<const> = world.spawn('timeline.constructor_alias',{})
 local visual<const> = owner.sample
 local entry<const> = owner.timelines:get('bound')

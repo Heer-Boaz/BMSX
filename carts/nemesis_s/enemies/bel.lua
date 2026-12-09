@@ -50,7 +50,7 @@ function bel:ring()
 		local velocity_y<const> = velocity.pixels_per_second_to_velocity_q8(
 			math.sin(angle - math.pi * 0.5) * noot_velocity_scale_px_per_second)
 		self.scene:spawn(ids_noot_def, {
-			position = { x = spawn_x, y = spawn_y },
+			x = spawn_x, y = spawn_y,
 			velocity_x = velocity_x,
 			velocity_y = velocity_y,
 			stage = self.stage,
@@ -118,7 +118,7 @@ function bel:receive_player_projectile(projectile, _collider_local_id, hit_point
 	if self.health > 0 then
 		self.events:emit('enemy.bel.hit')
 		self.scene:spawn(ids_small_explosion_def, {
-			position = { x = hit_point.x, y = hit_point.y },
+			x = hit_point.x, y = hit_point.y,
 			stage = self.stage,
 		})
 	end
@@ -129,7 +129,7 @@ function bel:on_destroyed(projectile)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self:center()
 	self.scene:spawn(ids_large_explosion_def, {
-		position = { x = pose_x, y = pose_y },
+		x = pose_x, y = pose_y,
 		stage = self.stage,
 	})
 	self.events:emit('enemy.bel.destroyed')

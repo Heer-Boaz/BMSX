@@ -1,5 +1,5 @@
 local scene_library<const> = require('cartlib/world/scene_library')
-local scene<const> = { id = 'pietious.gameplay', player_start = { x = 160, y = 104 } }
+local scene<const> = { id = 'pietious.gameplay', player_start_x = 160, player_start_y = 104 }
 
 function scene.register()
 	scene_library.register(scene.id, {
@@ -7,7 +7,8 @@ function scene.register()
 			{
 				member_id = 'player',
 				definition_id = 'player',
-				position = scene.player_start,
+				x = scene.player_start_x,
+				y = scene.player_start_y,
 				options = {
 					order = 250,
 					id = 'pietolon',

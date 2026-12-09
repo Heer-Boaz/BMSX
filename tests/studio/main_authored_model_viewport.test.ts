@@ -19,7 +19,7 @@ import { CARTLIB_OBJECT_SOURCE_MODULES } from '../fixtures/studio/cartlib_object
 import { afterTest } from '../helpers/test_cleanup';
 
 const MEMBERS = `{member_id='back',definition_id='paint'},
- {member_id='front',definition_id='paint',position={z=2}}`;
+ {member_id='front',definition_id='paint',z=2}`;
 
 function geometry(): GLTFModel {
 	const positions = new Float32Array([-1, -1, 0, 1, -1, 0, 0, 1, 0, 1e6, 1e6, 1e6]);
@@ -163,7 +163,7 @@ test(`${name} actual indexed vertices determine fit and a full affine remains pi
 });
 
 test('large-origin camera, fit and picking preserve small geometry before translation is narrowed or added', async t => {
-	const origin = 2 ** 60, f = await fixture(t, 'tiny', `{member_id='face',definition_id='paint',position={x=${origin},y=${origin},z=${origin}}}`);
+	const origin = 2 ** 60, f = await fixture(t, 'tiny', `{member_id='face',definition_id='paint',x=${origin},y=${origin},z=${origin}}`);
 	const scene = f.view.geometry.scene, camera = f.view.camera, matrix = new Float64Array(16);
 	assert.equal(scene.originX, origin); assert.ok(camera.capture().space.distance > 1 && camera.capture().space.distance < 10);
 	writeHostMeshClipMatrix(matrix, scene, scene.instances[0]);
@@ -175,7 +175,7 @@ test('large-origin camera, fit and picking preserve small geometry before transl
 test('framing preserves an off-origin mesh pivot beside a large world origin', async t => {
 	const asset = geometry(), positions = asset.meshes[0].primitives[0].positions;
 	for (let index = 0; index < 9; index += 3) { positions[index] += 100; positions[index + 1] += 200; positions[index + 2] += 300; }
-	const origin = 2 ** 60, f = await fixture(t, 'tiny', `{member_id='face',definition_id='paint',position={x=${origin},y=${origin},z=${origin}}}`, asset);
+	const origin = 2 ** 60, f = await fixture(t, 'tiny', `{member_id='face',definition_id='paint',x=${origin},y=${origin},z=${origin}}`, asset);
 	const camera = f.view.camera, reading = camera.capture().space;
 	assert.equal(reading.originX, origin); assert.equal(reading.centerX, 100); assert.equal(reading.centerY, 200); assert.equal(reading.centerZ, 300);
 	assert.ok(reading.distance > 1 && reading.distance < 10);

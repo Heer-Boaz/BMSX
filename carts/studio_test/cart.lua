@@ -37,7 +37,7 @@ world.configure({ framebuffer_count = 1, gameplay_interval_vblanks = 1,
 	} })
 
 prefab.define({ def_id = 'studio_test.actor', class = object_2d,
-	position = { x = 16, y = 24 },
+	x = 16, y = 24,
 	defaults = { width = 64, height = 48, color = 0xff26a3bb },
 	components = { function(owner) return rectangle_component.new(owner, owner) end } })
 prefab.define({ def_id = 'studio_test.marker', class = sprite_object,

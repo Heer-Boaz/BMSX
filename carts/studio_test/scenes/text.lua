@@ -44,13 +44,13 @@ function text_scene.register()
 	prefab.define({ def_id = 'studio_test.default_text', class = object_2d,
 		components = { text_component.factory({ text = 'Default', color = 0xffbd7841 }) } })
 	scenes.register('studio_test.text', { objects = {
-		{ member_id = 'caption', definition_id = 'studio_test.caption', position = { x = 32, y = 48 },
+		{ member_id = 'caption', definition_id = 'studio_test.caption', x = 32, y = 48,
 			options = { text = 'STUDIO' } },
-		{ member_id = 'default', definition_id = 'studio_test.default_text', position = { x = 32, y = 80 } },
+		{ member_id = 'default', definition_id = 'studio_test.default_text', x = 32, y = 80 },
 	} })
 	prefab.define({ def_id = 'studio_test.initialized_caption', class = initialized_caption })
 	scenes.register('studio_test.initialized_text', { objects = {
-		{ member_id = 'caption', definition_id = 'studio_test.initialized_caption', position = { x = 16, y = 120 } },
+		{ member_id = 'caption', definition_id = 'studio_test.initialized_caption', x = 16, y = 120 },
 	} })
 end
 

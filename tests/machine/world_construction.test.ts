@@ -89,13 +89,13 @@ end
 prefab.define({def_id='batch.actor',
  class=setmetatable(actor, {__index=base}),
  components={ function(options) return setmetatable(base_component.new(options), component) end },
- position={x=-1,y=-2,z=-3}})
+ x=-1,y=-2,z=-3})
 scenes.register('batch', { objects = {
 	{ member_id = 'left', definition_id = 'batch.actor',
-		position={x=11,y=12,z=13},
+		x=11,y=12,z=13,
 		options = { peer_id = 'right', expected_x = 11, expected_y = 12, expected_z = 13 } },
 	{ member_id = 'right', definition_id = 'batch.actor',
-		position={x=21,y=22,z=23},
+		x=21,y=22,z=23,
 		options = { peer_id = 'left', expected_x = 21, expected_y = 22, expected_z = 23 } },
 } })
 local scene<const> = scenes.instantiate('batch')
@@ -127,7 +127,7 @@ prefab.define({def_id='single.actor',
 			'procedural component factory ran before its requested position')
 		return base_component.new(options)
 	end },
- position={x=11,y=12,z=13}})
+ x=11,y=12,z=13})
 local single<const> = world.spawn('single.actor',{transform={xx=1,xy=0,xz=0,yx=0,yy=1,yz=0,zx=0,zy=0,zz=1,ox=0,oy=0,oz=0}})
 assert(single.active and single._bound, 'procedural spawn did not finish the common lifecycle')
 single:mark_for_disposal()

@@ -21,9 +21,9 @@ const PREFABS = `local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='node2',class=require('cartlib/world/object_2d')})
 prefab.define({def_id='node3',class=require('cartlib/world/object_3d')})`;
 const OBJECTS = `
- {member_id='first',definition_id='node2',position = { x = 0, y = 0 }},
+ {member_id='first',definition_id='node2',x = 0, y = 0},
  {member_id='second',definition_id='node2',parent='first',transform = { xx = 2, xy = 0, yx = 1, yy = 1, ox = 100, oy = 20 }},
- {member_id='mesh',definition_id='node3',position = { x = 7, y = 11, z = 13 }},
+ {member_id='mesh',definition_id='node3',x = 7, y = 11, z = 13},
  {member_id='dynamic',definition_id='node2',transform=runtime_pose()},`;
 const BOUNDS = { left: 10, top: 20, right: 410, bottom: 260 };
 
@@ -259,7 +259,7 @@ test('camera framing fits actual image or line extents without imposing the orig
 });
 
 test('camera persisted before first layout retains pending source-derived 3D admission', t => {
-	const objects = `{member_id='mesh',definition_id='node3',position = { x = 70, y = 110, z = 130 }}`;
+	const objects = `{member_id='mesh',definition_id='node3',x = 70, y = 110, z = 130}`;
 	const f = fixture(t, objects, false), restored = new SceneViewportViewState(f.context, f.sources.catalog); afterTest(t, () => restored.dispose());
 	const snapshot = f.view.camera.capture(); assert.equal(snapshot.canvas.reading, 'initial');
 	restored.camera.restore(snapshot); f.control.setView(restored, BOUNDS);
@@ -383,7 +383,7 @@ test('framing a planar selection retains the orbit view and preserves the indepe
 });
 
 test('explicitly framing a selection adopts its view, but initial framing remains automatic', t => {
-	const objects = `{member_id='object',definition_id='node2',position={x=7,y=11}}`;
+	const objects = `{member_id='object',definition_id='node2',x=7,y=11}`;
 	const initial = fixture(t, objects);
 	assert.equal(initial.view.camera.automaticMode, true);
 	let offset = initial.model.buffer.getText().indexOf("definition_id='node2'");

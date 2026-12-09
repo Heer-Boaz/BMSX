@@ -27,11 +27,11 @@ function animated_scene.register()
 		components = { animation.factory({ frames = { 'tiny_3b_font_code_0x45', 'tiny_3b_font_code_0x46' },
 			frame_duration_ms = 40, color = 0xffbd7841 }) } })
 	scenes.register('studio_test.animated', { objects = {
-		{ member_id = 'actor', definition_id = 'studio_test.animated', position = { x = 32, y = 48 },
+		{ member_id = 'actor', definition_id = 'studio_test.animated', x = 32, y = 48,
 			options = { animation = 'idle' } },
-		{ member_id = 'alternate', definition_id = 'studio_test.animated', position = { x = 96, y = 48 },
+		{ member_id = 'alternate', definition_id = 'studio_test.animated', x = 96, y = 48,
 			options = { animation = 'alternate' } },
-		{ member_id = 'sequence', definition_id = 'studio_test.sequence', position = { x = 64, y = 96 } },
+		{ member_id = 'sequence', definition_id = 'studio_test.sequence', x = 64, y = 96 },
 	} })
 end
 

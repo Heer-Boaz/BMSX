@@ -38,11 +38,11 @@ return {
 				{ member_id = 'monster', definition_id = presentation.sprite,
 					options = { id = 'p3.test.monster', imgid = 'monster_snoozer', order = 205,
 						attachment_affine = { 1, 0, 0, 1, 208, 60 } },
-					position = { x = 8, y = 8 } },
+					x = 8, y = 8 },
 				{ member_id = 'main', definition_id = presentation.text,
 					options = { id = 'p3.test.text', attachment_affine = { 1, 0, 0, 1, 32, 96 },
 						layout_rect = { left = 0, right = 256, top = 0, bottom = 64 } },
-					position = { x = 8, y = 8 } },
+					x = 8, y = 8 },
 			} })
 			local edited<const> = scene_library.instantiate('p3.test.placement')
 			local edited_monster<const> = edited.members.monster.sprite_component

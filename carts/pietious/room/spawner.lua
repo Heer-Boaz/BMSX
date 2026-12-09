@@ -146,7 +146,7 @@ local spawn_destroyed_rock_inventory_items<const> = function(room)
 			local already_owned<const> = player.status.inventory_items[item_type]
 			if not picked and not already_owned then
 				room.scene:spawn('world_item', {
-					position = { x = def.position.x, y = def.position.y + world_item_drop_offset_y[item_type] },
+					x = def.x, y = def.y + world_item_drop_offset_y[item_type],
 					imgid = world_item_sprite[item_type],
 					space_id = 'main',
 					room = room,
@@ -170,7 +170,7 @@ local spawn_rock_drops<const> = function(room)
 			local drop<const> = drops[id]
 			if drop ~= nil and drop.scene_id == room.scene_id then
 				room.scene:spawn('world_item', {
-					position = { x = drop.x, y = drop.y },
+					x = drop.x, y = drop.y,
 					imgid = world_item_sprite[drop.item_type],
 					space_id = 'main',
 					room = room,

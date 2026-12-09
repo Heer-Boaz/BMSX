@@ -7,7 +7,7 @@ function scene.register()
 			{
 				member_id = 'background',
 				definition_id = 'pietious.sprite',
-				position = { x = 0, y = 32 },
+				x = 0, y = 32,
 				options = {
 					imgid = 'shrine_inside',
 					id = 'shrine.background',
@@ -17,7 +17,7 @@ function scene.register()
 			{
 				member_id = 'caption',
 				definition_id = 'pietious.caption',
-				position = { x = 48, y = 72 },
+				x = 48, y = 72,
 				options = {
 					order = 1,
 					id = 'shrine.caption',

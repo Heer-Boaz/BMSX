@@ -12,10 +12,10 @@ return {
 			player:set_global_position(32, 96)
 
 			local roof<const> = stage.scene:spawn(ids_schoorsteen_foe_def, {
-				position = { x = 160, y = 48 }, stage = stage,
+				x = 160, y = 48, stage = stage,
 			})
 			local quay<const> = stage.scene:spawn(ids_kadekanon_def, {
-				position = { x = 216, y = 128 }, stage = stage,
+				x = 216, y = 128, stage = stage,
 			})
 			local both_in<const> = function(path)
 				return roof.state_machines:matches_state(roof.state_machines:bind_state_path(path))

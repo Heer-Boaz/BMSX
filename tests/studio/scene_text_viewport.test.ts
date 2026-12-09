@@ -66,7 +66,7 @@ test('glyph offsets compose after world, attachment and presentation placement f
 });
 
 test('glyph spacing, picking and the selected envelope retain small offsets around a large authored origin', t => {
-	const origin = 2 ** 60, source = SCENE_TEXT_SOURCE.replace("definition_id='caption'", `definition_id='caption',position={x=${origin},y=${origin}}`);
+	const origin = 2 ** 60, source = SCENE_TEXT_SOURCE.replace("definition_id='caption'", `definition_id='caption',x=${origin},y=${origin}`);
 	const f = fixture(t, "text='AA'", source), state = f.camera.capture();
 	f.camera.restore({ ...state, canvas: { ...state.canvas, centerX: origin, centerY: origin } });
 	f.canvas.project(f.camera, f.bounds, 1, f.visual.entry);

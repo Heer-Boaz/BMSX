@@ -27,7 +27,7 @@ scenes.register('second',{objects={{member_id='other',definition_id='node2'}}})`
 
 test('authored viewport reads exact 2D/3D world affines from the existing source forest without selecting or editing', t => {
 	const f = fixture(t, `
- {member_id='child2',definition_id='node2',parent='root2',position = { x = 4, y = 5 }},
+ {member_id='child2',definition_id='node2',parent='root2',x = 4, y = 5},
  {member_id='root2',definition_id='node2',transform = { xx = 2, xy = 0, yx = 1, yy = -3, ox = 10, oy = 20 }},
  {member_id='root3',definition_id='node3',transform = { xx = 1, xy = 0, xz = 0, yx = 2, yy = 1, yz = 0, zx = 0, zy = 1, zz = -1, ox = 10, oy = 20, oz = 30 }},
  {member_id='child3',definition_id='node3',parent='root3',transform = { xx = 1, xy = 0, xz = 0, yx = 0, yy = 0, yz = 0, zx = 0, zy = 0, zz = -1, ox = 4, oy = 5, oz = 6 }},
@@ -71,7 +71,7 @@ test('invalid, missing, cyclic and dynamic ancestry remains unavailable instead 
 });
 
 test('source dependency changes publish new poses while an older admitted read remains immutable', t => {
-	const prefabs = PREFABS.replace("def_id='node2'", "def_id='node2',position={x=7,y=9}");
+	const prefabs = PREFABS.replace("def_id='node2'", "def_id='node2',x=7,y=9");
 	const f = fixture(t, `{member_id='root',definition_id='node2'}, {member_id='child',definition_id='node2',parent='root'}`, 0, prefabs);
 	const old = f.context.spatialScene!, oldChild = f.member('child'), world = old.worlds.get(oldChild)!;
 	assert.deepEqual(world, { family: '2d', xx: 1, xy: 0, yx: -0, yy: 1, ox: 14, oy: 18 });
@@ -102,7 +102,7 @@ test('a primary scene read never infers its subject from selection, another decl
 
 test('a deep flat-authored chain projects iteratively, including forward parents, without a cloned scene tree', t => {
 	const count = 4096, objects: string[] = [];
-	for (let index = count - 1; index >= 0; index--) objects.push(`{member_id='n${index}',definition_id='node2',${index === 0 ? '' : `parent='n${index - 1}',`}position = { x = 1, y = 2 }}`);
+	for (let index = count - 1; index >= 0; index--) objects.push(`{member_id='n${index}',definition_id='node2',${index === 0 ? '' : `parent='n${index - 1}',`}x = 1, y = 2}`);
 	const f = fixture(t, objects.join(',')), read = f.context.spatialScene!;
 	assert.equal(read.entries.length, count);
 	const last = f.member(`n${count - 1}`), world = read.worlds.get(last)!;
@@ -112,16 +112,14 @@ test('a deep flat-authored chain projects iteratively, including forward parents
 });
 
 
-test('empty or nil-only scale overrides preserve exact singular and sheared construction without semantic reconstruction', t => {
+test('nil-only scale overrides preserve exact singular and sheared construction without semantic reconstruction', t => {
 	const f = fixture(t, `
- {member_id='empty2',definition_id='node2',transform={xx=0,xy=0,yx=2,yy=3,ox=4,oy=5},scale={}},
- {member_id='nil2',definition_id='node2',transform={xx=0,xy=0,yx=2,yy=3,ox=4,oy=5},scale={x=nil,y=nil}},
- {member_id='empty3',definition_id='node3',transform={xx=1,xy=0,xz=0,yx=2,yy=1,yz=0,zx=0,zy=3,zz=-1,ox=4,oy=5,oz=6},scale={}},
- {member_id='nil3',definition_id='node3',transform={xx=1,xy=0,xz=0,yx=2,yy=1,yz=0,zx=0,zy=3,zz=-1,ox=4,oy=5,oz=6},scale={x=nil,y=nil,z=nil}},`);
+ {member_id='nil2',definition_id='node2',transform={xx=0,xy=0,yx=2,yy=3,ox=4,oy=5},scale_x=nil,scale_y=nil},
+ {member_id='nil3',definition_id='node3',transform={xx=1,xy=0,xz=0,yx=2,yy=1,yz=0,zx=0,zy=3,zz=-1,ox=4,oy=5,oz=6},scale_x=nil,scale_y=nil,scale_z=nil},`);
 	const worlds = f.context.spatialScene!.worlds;
-	for (const id of ['empty2', 'nil2'])
+	for (const id of ['nil2'])
 		assert.deepEqual(worlds.get(f.member(id)), { family: '2d', xx: 0, xy: 0, yx: 2, yy: 3, ox: 4, oy: 5 });
-	for (const id of ['empty3', 'nil3'])
+	for (const id of ['nil3'])
 		assert.deepEqual(worlds.get(f.member(id)),
 			{ family: '3d', xx: 1, xy: 0, xz: 0, yx: 2, yy: 1, yz: 0, zx: 0, zy: 3, zz: -1, ox: 4, oy: 5, oz: 6 });
 	assert.equal(f.model.canUndo, false);

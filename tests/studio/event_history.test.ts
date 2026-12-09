@@ -22,7 +22,7 @@ for (const renamed of [false, true]) for (const optLevel of [3] as const) test(`
 	const { images } = createCartlibProgramHarness(`
 local events<const> = require('cartlib/event_emitter')
 local port<const> = events.events_of({ id = 'player' })
-local data<const> = { health = 9, position = { x = 4 }, label = 'before' }
+local data<const> = { health = 9, x = 4, label = 'before' }
 data.self = data
 events:on({ event = 'outer', subscriber = {}, handler = function(_, _, _, payload)
   port:emit('inner', false)

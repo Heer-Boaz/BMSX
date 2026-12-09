@@ -30,7 +30,7 @@ return {
 				stage.actor_cue_index = stage.actor_cue_count
 				local snowman<const> = registry:get('nemesis_s.director').gameplay:spawn(ids_sneeuwpop_def, {
 					stage = stage,
-					position = { x = 100, y = 48 },
+					x = 100, y = 48,
 				})
 				local animation<const> = snowman:get_component(sprite_animation_component)
 				assert(not animation.enabled,
@@ -70,7 +70,7 @@ return {
 				local rook<const> = registry:get('nemesis_s.director').gameplay:spawn(ids_rook_def, {
 					stage = stage,
 					rise_distance = 0,
-					position = { x = 240, y = 112 },
+					x = 240, y = 112,
 				})
 				local rook_animation<const> = rook:get_component(sprite_animation_component)
 				assert(rook.sprite_component == rook_animation

@@ -15,7 +15,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local scenes = require('cartlib/world/scene_library')
 scenes.register('room', { objects = {
-	{ member_id = 'actor', definition_id = 'sprite', position = { x = 1, y = 2, z = 3 }, options = {
+	{ member_id = 'actor', definition_id = 'sprite', x = 1, y = 2, z = 3, options = {
 		color = 0xff00aabb; -- keep the scene artist's comment
 		visible = true,
 		imgid = 'hero',

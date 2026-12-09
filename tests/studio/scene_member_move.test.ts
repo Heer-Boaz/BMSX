@@ -69,12 +69,12 @@ test('sibling slots preserve exact selected source, comments and one Undo withou
 
 test('combined reparent and sibling order keep world poses and descendants in one tracked canonical edit', t => {
 	const f = fixture(t, ` -- selected documentation
- {member_id='child',definition_id='node2',parent='old',position={x=2,y=3},options={note='unchanged'}},
- {member_id='descendant',definition_id='node2',parent='child',position={x=5,y=6}},
+ {member_id='child',definition_id='node2',parent='old',x=2,y=3,options={note='unchanged'}},
+ {member_id='descendant',definition_id='node2',parent='child',x=5,y=6},
  {member_id='first',definition_id='node2',parent='target'},
- {member_id='old',definition_id='node2',position={x=100,y=200}},
+ {member_id='old',definition_id='node2',x=100,y=200},
  {member_id='last',definition_id='node2',parent='target'},
- {member_id='target',definition_id='node2',position={x=10,y=20}}`);
+ {member_id='target',definition_id='node2',x=10,y=20}`);
 	const initialWorld = f.world('child'), descendantWorld = f.world('descendant');
 	f.select('child'); const request = f.context.captureMemberMove()!, version = f.model.version;
 	assert.equal(request.canPlace(f.member('target'), f.member('last'), 'keep_world'), true);
@@ -93,8 +93,8 @@ test('combined reparent and sibling order keep world poses and descendants in on
 });
 
 test('inside appends to actual siblings and an empty parent admits a parent-only edit at the same source rank', t => {
-	const f = fixture(t, `{member_id='target',definition_id='node2',position={x=10}},
- {member_id='child',definition_id='node2',position={x=20}},
+	const f = fixture(t, `{member_id='target',definition_id='node2',x=10},
+ {member_id='child',definition_id='node2',x=20},
  {member_id='otherRoot',definition_id='node2'}`);
 	f.select('child'); const initial = f.world('child'), request = f.context.captureMemberMove()!;
 	assert.equal(request.canPlace(f.member('target'), undefined, 'keep_world'), true);
@@ -167,7 +167,7 @@ test('keep-world drops reject descendants, singular or different-family parents 
  {member_id='descendant',definition_id='node2',parent='a'},
  {member_id='target',definition_id='node2'},
  {member_id='foreignSibling',definition_id='node2',parent='target'},
- {member_id='singular',definition_id='node2',scale={x=0,y=0}},
+ {member_id='singular',definition_id='node2',scale_x=0,scale_y=0},
  {member_id='mesh',definition_id='node3'}`);
 	f.select('a'); const request = f.context.captureMemberMove()!;
 	for (const id of ['a', 'descendant', 'singular', 'mesh']) {
@@ -213,7 +213,7 @@ for (const mode of ['keep_world', 'keep_local'] as const) test(`a canonical ${mo
 
 test('local-only reparent preserves authored expressions through one source edit and Undo', t => {
 	const f = fixture(t, `{member_id='child',definition_id='node2',transform=compute_pose()},
- {member_id='singular',definition_id='node2',scale={x=0,y=0}}`);
+ {member_id='singular',definition_id='node2',scale_x=0,scale_y=0}`);
 	f.select('child'); const request = f.context.captureMemberMove()!, parent = f.member('singular');
 	assert.ok(request); assert.equal(request.canPlace(parent, undefined, 'keep_world'), false);
 	assert.equal(request.canPlace(parent, undefined, 'keep_local'), true);
@@ -243,7 +243,7 @@ test('local mode respects cycles, family and same-parent ordering', t => {
 
 
 test('a drag with no world placements still admits a local-only detach', t => {
-	const f = fixture(t, `{member_id='singular',definition_id='node2',scale={x=0,y=0}},
+	const f = fixture(t, `{member_id='singular',definition_id='node2',scale_x=0,scale_y=0},
  {member_id='child',definition_id='node2',parent='singular',transform=compute_pose()}`);
 	f.select('child'); const request = f.context.captureMemberMove()!;
 	assert.ok(request); assert.equal(request.canPlace(undefined, undefined, 'keep_world'), false);
@@ -255,12 +255,12 @@ test('a drag with no world placements still admits a local-only detach', t => {
 
 
 test('3D local reparent retains the authored local position while changing world pose', t => {
-	const f = fixture(t, `{member_id='child',definition_id='node3',position={x=2,y=3,z=4}},
- {member_id='parent',definition_id='node3',position={x=50,y=60,z=70}}`);
+	const f = fixture(t, `{member_id='child',definition_id='node3',x=2,y=3,z=4},
+ {member_id='parent',definition_id='node3',x=50,y=60,z=70}`);
 	f.select('child'); const request = f.context.captureMemberMove()!, parent = f.member('parent');
 	assert.equal(request.canPlace(parent, undefined, 'keep_local'), true);
 	assert.equal(request.apply(parent, undefined, 'keep_local'), true);
-	assert.ok(f.model.buffer.getText().includes('position={x=2,y=3,z=4}'));
+	assert.ok(f.model.buffer.getText().includes('x=2,y=3,z=4'));
 	const document = f.documents.get(f.model), scene = document.scenes[0], child = f.member('child', document);
 	const spatial = f.documents.getSpatialProjection(f.model, document)!.readScene(document, scene);
 	const pose = spatial.worlds.get(child);

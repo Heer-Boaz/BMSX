@@ -35,8 +35,8 @@ setmetatable(actor_class, { __index = object_2d })
 prefab.define({ def_id = 'tool_actor', class = actor_class, components = {
 	timelines.new, effect_component.factory({ 'pulse' }), fsm_component.factory({ 'walker' }), tree_component.factory('rover'),
 } })
-actor_tool_first = world.spawn('tool_actor', { id = 'first', health = 4, energy = 8, position = { x = 16, y = 24 } })
-actor_tool_second = world.spawn('tool_actor', { id = 'second', health = 40, energy = 80, position = { x = 80, y = 96 } })
+actor_tool_first = world.spawn('tool_actor', { id = 'first', health = 4, energy = 8, x = 16, y = 24 })
+actor_tool_second = world.spawn('tool_actor', { id = 'second', health = 40, energy = 80, x = 80, y = 96 })
 world.start()
 actor_tool_first.state_machines:get_machine('walker'):transition_to('/parked')
 actor_tool_first.state_machines:get_machine('walker').states.nest.data.revision = 111

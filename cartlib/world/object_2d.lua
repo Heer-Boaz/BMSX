@@ -25,15 +25,11 @@ function object_2d._compile_pose(destination, defaults, source)
 		affine.write_trs(destination, 0, 0, 0, 1, 1, 0)
 	end
 	if source == nil then return true end
-	local position<const> = source.position
-	if position ~= nil then
-		if position.x ~= nil then destination.ox = position.x end
-		if position.y ~= nil then destination.oy = position.y end
-	end
+	local x<const>, y<const> = source.x, source.y
+	if x ~= nil then destination.ox = x end
+	if y ~= nil then destination.oy = y end
 	local rotation = source.rotation
-	local scale<const> = source.scale
-	local sx, sy
-	if scale ~= nil then sx, sy = scale.x, scale.y end
+	local sx, sy = source.scale_x, source.scale_y
 	local skew = source.skew
 	if rotation == nil and sx == nil and sy == nil and skew == nil then return true end
 	if rotation == nil then rotation = affine.rotation(destination) end

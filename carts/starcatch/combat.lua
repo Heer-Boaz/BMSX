@@ -52,11 +52,11 @@ end
 
 function combat.install()
 	actions.register()
-	prefab.define({ def_id = 'starcatch.ship', class = ship, position = { x = 0, y = 0, z = 512 },
+	prefab.define({ def_id = 'starcatch.ship', class = ship, x = 0, y = 0, z = 512,
 		components = { timeline_component.new,
 			actioneffect_component.factory(actions.effect_ids),
 			input_component.factory({ program = actions.input }) } })
-	prefab.define({ def_id = 'starcatch.preview', class = ship, position = { x = 0, y = 0, z = 512 }, components = { timeline_component.new } })
+	prefab.define({ def_id = 'starcatch.preview', class = ship, x = 0, y = 0, z = 512, components = { timeline_component.new } })
 	prefab.define({ def_id = 'starcatch.bolt', class = bolt })
 	prefab.define({ def_id = 'starcatch.burst', class = burst, components = { timeline_component.new } })
 	prefab.define({ def_id = 'starcatch.backdrop', class = backdrop,

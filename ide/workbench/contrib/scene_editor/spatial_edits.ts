@@ -1,5 +1,5 @@
 import { LuaSyntaxKind, type LuaExpression, type LuaTableConstructorExpression } from '../../../../toolchain/ts/lua/syntax/ast';
-import { findNamedLuaTableField, staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
+import { staticLuaTableFieldName } from '../../../../toolchain/ts/lua/syntax/table_fields';
 import { formatLuaNumberExpression, readLuaEncodedNumber } from '../../../../toolchain/ts/lua/syntax/number_expression';
 import { quoteLuaByteString, quoteLuaString } from '../../../../toolchain/ts/lua/syntax/string_literal';
 import type { EditorTextEdit } from '../../../editor/model/text_model';
@@ -11,17 +11,14 @@ import type { SceneSourceAffine, SceneSourceDocument, SceneSourceObject } from '
 
 /** A known value is not permission to replace the expression that produced it. */
 export function scenePositionAxisEditable(member: SceneSourceObject, axis: 'x' | 'y' | 'z'): boolean {
-	const position = member.position;
-	if (position === null || position.value.kind === LuaSyntaxKind.NilLiteralExpression) return true;
-	if (position.value.kind !== LuaSyntaxKind.TableConstructorExpression) return false;
-	const field = findNamedLuaTableField(position.value, axis);
+	const field = member[axis];
 	return field === null || field.value.kind === LuaSyntaxKind.NilLiteralExpression || readLuaEncodedNumber(field.value) !== null;
 }
 
-const PLACEMENT_TABLE_FIELDS: Readonly<Record<string, ReadonlySet<string>>> = {
-	position: new Set(['x', 'y', 'z']), scale: new Set(['x', 'y', 'z']), rotation: new Set(['x', 'y', 'z', 'w']),
-	transform: new Set(['xx', 'xy', 'xz', 'yx', 'yy', 'yz', 'zx', 'zy', 'zz', 'ox', 'oy', 'oz']),
-};
+/** Placement inputs are plain member fields; only the advanced transform is a table. */
+const SCENE_PLACEMENT_FIELDS: ReadonlySet<string> = new Set(['x', 'y', 'z', 'rotation', 'rotation_x', 'rotation_y', 'rotation_z', 'rotation_w',
+	'scale_x', 'scale_y', 'scale_z', 'skew']);
+const TRANSFORM_FIELDS: ReadonlySet<string> = new Set(['xx', 'xy', 'xz', 'yx', 'yy', 'yz', 'zx', 'zy', 'zz', 'ox', 'oy', 'oz']);
 
 function sameSceneBasis(pose: Readonly<SceneSourceAffine>, local: Readonly<SceneSourceAffine> | undefined): boolean {
 	return local !== undefined && pose.family === local.family && Object.is(pose.xx, local.xx) && Object.is(pose.xy, local.xy)
@@ -42,15 +39,13 @@ export function scenePlacementEditable(member: SceneSourceObject, pose: Readonly
 	const table = member.field.value as LuaTableConstructorExpression;
 	for (const field of table.fields) {
 		const name = staticLuaTableFieldName(field);
-		if (name !== 'position' && name !== 'rotation' && name !== 'scale' && name !== 'skew' && name !== 'transform') continue;
-		if (name === 'transform' && field !== member.transform) continue;
+		if (name === null || name === 'transform' && field !== member.transform || name !== 'transform' && !SCENE_PLACEMENT_FIELDS.has(name)) continue;
 		const value = field.value;
 		if (value.kind === LuaSyntaxKind.NilLiteralExpression || readLuaEncodedNumber(value) !== null) continue;
-		if (value.kind !== LuaSyntaxKind.TableConstructorExpression || name === 'skew') return false;
-		const names = PLACEMENT_TABLE_FIELDS[name];
+		if (value.kind !== LuaSyntaxKind.TableConstructorExpression || name !== 'transform') return false;
 		for (const component of value.fields) {
 			const key = staticLuaTableFieldName(component);
-			if (key === null || !names.has(key)
+			if (key === null || !TRANSFORM_FIELDS.has(key)
 				|| component.value.kind !== LuaSyntaxKind.NilLiteralExpression && readLuaEncodedNumber(component.value) === null) return false;
 		}
 	}
@@ -74,32 +69,22 @@ export function createSceneTranslationEdits(buffer: TextBuffer, document: SceneS
 	const previous = initial.family === '2d' ? [initial.ox, initial.oy] : [initial.ox, initial.oy, initial.oz];
 	const changed = axes.filter((_axis, index) => !Object.is(values[index], previous[index]));
 	if (changed.length === 0) return [];
-	const chunk = document.analysis.chunk, position = member.position;
-	if (position?.value.kind === LuaSyntaxKind.TableConstructorExpression) {
-		const edits: EditorTextEdit[] = [], inserted: string[] = [];
-		for (let index = 0; index < axes.length; index++) {
-			if (!changed.includes(axes[index])) continue;
-			const field = findNamedLuaTableField(position.value, axes[index]);
-			if (field === null) inserted.push(axes[index] + ' = ' + formatLuaNumberExpression(values[index]));
+	const chunk = document.analysis.chunk, edits: EditorTextEdit[] = [], inserted: string[] = [];
+	for (let index = 0; index < axes.length; index++) {
+		if (!changed.includes(axes[index])) continue;
+		const field = member[axes[index]];
+		if (field === null) inserted.push(axes[index] + ' = ' + formatLuaNumberExpression(values[index]));
+		else {
+			const numeric = createLuaTableFieldNumberEdits(buffer, chunk.locations, field, values[index]);
+			if (numeric !== null) edits.push(...numeric);
 			else {
-				const numeric = createLuaTableFieldNumberEdits(buffer, chunk.locations, field, values[index]);
-				if (numeric !== null) edits.push(...numeric);
-				else {
-					const range = luaSourceRangeToTextRange(buffer, chunk.locations.range(field.value.span));
-					edits.push({ offset: range.start, deleteLength: range.end - range.start, text: formatLuaNumberExpression(values[index]) });
-				}
+				const range = luaSourceRangeToTextRange(buffer, chunk.locations.range(field.value.span));
+				edits.push({ offset: range.start, deleteLength: range.end - range.start, text: formatLuaNumberExpression(values[index]) });
 			}
 		}
-		if (inserted.length > 0) edits.push(...createLuaTableFieldsInsertionEdits(buffer, chunk, position.value, 0, inserted));
-		return edits;
 	}
-	const fields: string[] = [];
-	for (let index = 0; index < axes.length; index++) if (changed.includes(axes[index]))
-		fields.push(axes[index] + ' = ' + formatLuaNumberExpression(values[index]));
-	const source = '{ ' + fields.join(', ') + ' }';
-	if (position === null) return createLuaTableFieldsInsertionEdits(buffer, chunk, member.field.value as LuaTableConstructorExpression, 0, ['position = ' + source]);
-	const range = luaSourceRangeToTextRange(buffer, chunk.locations.range(position.value.span));
-	return [{ offset: range.start, deleteLength: range.end - range.start, text: source }];
+	if (inserted.length > 0) edits.push(...createLuaTableFieldsInsertionEdits(buffer, chunk, member.field.value as LuaTableConstructorExpression, 0, inserted));
+	return edits;
 }
 
 /** Parent changes keep ordinary placement semantic. A changed complete basis
@@ -131,7 +116,7 @@ export function createScenePlacementEdits(buffer: TextBuffer, document: SceneSou
 			}
 			// These are construction channel edits on the new advanced base. They
 			// must not reapply the previous pose after the exact replacement.
-			for (const field of table.fields) if (['position', 'rotation', 'scale', 'skew'].includes(staticLuaTableFieldName(field)!))
+			for (const field of table.fields) if (SCENE_PLACEMENT_FIELDS.has(staticLuaTableFieldName(field)!))
 				edits.push(...createLuaTableFieldRemovalEdits(buffer, chunk.locations, chunk.tokens, field));
 		}
 	}

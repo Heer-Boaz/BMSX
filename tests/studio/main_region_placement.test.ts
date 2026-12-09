@@ -14,7 +14,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
-scenes.register('room',{objects={{member_id='unit',definition_id='actor',position={x=1,y=2,z=3}}}})
+scenes.register('room',{objects={{member_id='unit',definition_id='actor',x=1,y=2,z=3}}})
 return {}`;
 
 async function fixture(t: TestContext) {
@@ -69,7 +69,7 @@ for (const draft of ['31', '('])
 			assert.equal(f.model.buffer.getText(), SOURCE); assert.equal(f.model.canUndo, false);
 		}
 		if (draft === '31') {
-			f.key('Enter'); assert.equal(f.model.buffer.getText(), SOURCE.replace('position={x=1,', 'position={x=31,'));
+			f.key('Enter'); assert.equal(f.model.buffer.getText(), SOURCE.replace("',x=1,", "',x=31,"));
 			assert.equal(control.pending, false); f.model.undo(); assert.equal(f.model.buffer.getText(), SOURCE);
 		} else {
 			assert.equal(control.commit(), false); assert.equal(f.model.buffer.getText(), SOURCE);

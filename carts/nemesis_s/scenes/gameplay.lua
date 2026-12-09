@@ -34,7 +34,7 @@ function gameplay_scene.register()
 				options = {
 					id = status_bar.instance_id, space_id = 'game_start', order = 100,
 				},
-				position = { x = 0, y = 176 },
+				x = 0, y = 176,
 			},
 			{
 				member_id = 'player_start_1',
@@ -42,7 +42,7 @@ function gameplay_scene.register()
 				options = {
 					player_id = 'nemesis_s.player.1', space_id = 'main',
 				},
-				position = { x = 80, y = 60 },
+				x = 80, y = 60,
 			},
 			{
 				member_id = 'player_start_2',
@@ -50,7 +50,7 @@ function gameplay_scene.register()
 				options = {
 					player_id = 'nemesis_s.player.2', space_id = 'main',
 				},
-				position = { x = 120, y = 80 },
+				x = 120, y = 80,
 			},
 			{
 				member_id = 'game_over_curtain',

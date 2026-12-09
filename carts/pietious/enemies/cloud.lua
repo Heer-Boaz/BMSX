@@ -96,7 +96,7 @@ function cloud.spawn_vlok_burst(self)
 			random_y = math.random(-5, 4)
 		end
 		self.room.scene:spawn('enemy.vlokfoe', {
-			position = { x = pose_x + 16, y = pose_y + 12 },
+			x = pose_x + 16, y = pose_y + 12,
 			speed_x_num = random_x,
 			speed_y_num = random_y,
 			speed_den = 5,

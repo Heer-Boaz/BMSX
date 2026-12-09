@@ -16,7 +16,7 @@ local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_2d')})
 local ids = { intro = 'runtime-intro', other = 'runtime-other' }
 `;
-const OBJECTS = "{ objects = {{member_id='subject', definition_id='actor', position={x=11,y=22}}} }";
+const OBJECTS = "{ objects = {{member_id='subject', definition_id='actor', x=11,y=22}} }";
 
 // Scene identity is a presentation contract: source expressions are provenance,
 // not names. A column is necessary when separate occurrences share a line.
@@ -80,7 +80,7 @@ test('editing a literal Scene name in Source updates the retained Scene document
 	const selected = view.authoring.selection;
 	assert.ok(selected?.kind === 'member' && selected.index === 0 && selected.entry.kind === 'object');
 	assert.equal(stringLiteralValue(selected.entry.memberId), 'subject');
-	assert.ok(f.model.buffer.getText().includes('position={x=13,y=22}'));
+	assert.ok(f.model.buffer.getText().includes('x=13,y=22'));
 	assert.equal(selectSceneOutlineRow(view.hierarchy, 0), true); f.update();
 	assert.equal(view.details.projection.subject!.label, 'New Exact Scene');
 });

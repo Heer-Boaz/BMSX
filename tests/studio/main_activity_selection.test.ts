@@ -19,7 +19,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const SCENE = `local scenes = require('cartlib/world/scene_library')
 require('cartlib/world/prefab').define({def_id='actor',class=require('cartlib/world/object_3d')})
 scenes.register('activity-context', { objects = {
- { member_id = 'selected', definition_id = 'actor', position = { x = 1, y = 2, z = 3 } },
+ { member_id = 'selected', definition_id = 'actor', x = 1, y = 2, z = 3 },
 } })
 return {}
 `;

@@ -22,11 +22,11 @@ const SOURCE = `local scenes = require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
 scenes.register('room', { objects = {
-	{ member_id = 'same  member', definition_id = 'actor', position = { x = 1, y = 2, z = 3 } },
-	{ member_id = 'same  member', definition_id = 'actor', position = { x = 4, y = 5, z = 6 } },
+	{ member_id = 'same  member', definition_id = 'actor', x = 1, y = 2, z = 3 },
+	{ member_id = 'same  member', definition_id = 'actor', x = 4, y = 5, z = 6 },
 } })
 scenes.register('other room', { objects = {
-	{ member_id = 'same  member', definition_id = 'actor', position = { x = 7, y = 8, z = 9 } },
+	{ member_id = 'same  member', definition_id = 'actor', x = 7, y = 8, z = 9 },
 } })
 `;
 

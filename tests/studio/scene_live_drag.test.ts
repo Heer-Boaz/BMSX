@@ -15,7 +15,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='object',class=require('cartlib/world/object_2d')})
-scenes.register('scene',{objects={{member_id='child',definition_id='object',position={x=4,y=5}}}})`;
+scenes.register('scene',{objects={{member_id='child',definition_id='object',x=4,y=5}}})`;
 const BOUNDS = { left: 0, top: 0, right: 400, bottom: 240 };
 function pointer(x: number, y: number, release = false): PointerInputSnapshot {
 	return { viewportX: x, viewportY: y, pressedButtons: release ? 0 : PointerButton.Primary,

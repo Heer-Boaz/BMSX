@@ -22,11 +22,11 @@ prefab.define({def_id='first',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='second',class=require('cartlib/world/object_3d')})
 prefab.define({def_id='other',class=require('cartlib/world/object_3d')})
 scenes.register('same', { objects = {
- { member_id = 'same', definition_id = 'first', position = { x = 1, y = 2, z = 3 } },
- { member_id = 'same', definition_id = 'second', position = { x = 4, y = 5, z = 6 } },
+ { member_id = 'same', definition_id = 'first', x = 1, y = 2, z = 3 },
+ { member_id = 'same', definition_id = 'second', x = 4, y = 5, z = 6 },
 } })
 scenes.register('same', { objects = {
- { member_id = 'same', definition_id = 'other', position = { x = 7, y = 8, z = 9 } },
+ { member_id = 'same', definition_id = 'other', x = 7, y = 8, z = 9 },
 } })`;
 const INVENTORY = ["local scenes = require('cartlib/world/scene_library')",
 	...Array.from({ length: 32 }, (_, index) => `scenes.register('inventory_${index}_${'long_'.repeat(20)}', { objects = {} })`)].join('\n');

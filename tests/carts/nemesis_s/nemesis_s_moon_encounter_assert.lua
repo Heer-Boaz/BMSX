@@ -34,7 +34,7 @@ return {
 				stage.state_machines:transition_to('/running/stopped')
 				local boss<const> = registry:get('nemesis_s.director').gameplay:spawn(ids_moon_def, {
 					stage = stage,
-					position = { x = moon_spawn_x, y = moon_spawn_y },
+					x = moon_spawn_x, y = moon_spawn_y,
 				})
 				test.boss = boss
 				test.active = boss.state_machines:bind_state_path('/active')

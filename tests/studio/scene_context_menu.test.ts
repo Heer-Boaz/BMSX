@@ -1,4 +1,3 @@
-import type { LuaTableConstructorExpression } from '../../toolchain/ts/lua/syntax/ast';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { PointerButton } from '../../hosts/common/input/pointer_event';
@@ -77,8 +76,8 @@ local rectangle=require('cartlib/component/rectangle_component')
 prefab.define({def_id='tile',class=require('cartlib/world/object_2d'),
  components={function(owner) return rectangle.new(owner,{width=32,height=24,color=0xff00ff00}) end}})
 scenes.register('context',{objects={
- {member_id='left',definition_id='tile',position={x=0,y=0}},
- {member_id='right',definition_id='tile',position={x=80,y=0}},
+ {member_id='left',definition_id='tile',x=0,y=0},
+ {member_id='right',definition_id='tile',x=80,y=0},
 }})`;
 
 /** Locate the centre of the actual visual, not its origin helper or a fixed screen pixel. */
@@ -159,7 +158,7 @@ test('Scene viewport member removal and keyboard Undo share the canonical source
 	viewportPointer(f, x, y, 0, 0, PointerButton.Secondary);
 	accept(f, 'sceneEditor.removeMember'); f.update();
 	assert.equal(f.editor.contextMenu.visible, false);
-	assert.equal(f.model.buffer.getText(), VIEWPORT_MENU_SOURCE.replace("{member_id='left',definition_id='tile',position={x=0,y=0}},", ''),
+	assert.equal(f.model.buffer.getText(), VIEWPORT_MENU_SOURCE.replace("{member_id='left',definition_id='tile',x=0,y=0},", ''),
 		'only the clicked member is removed; the other member and surrounding source are preserved');
 	assert.equal(view.canvas.items.length, 1); assert.equal(f.model.canUndo, true);
 	f.pane.focus(); f.key('KeyZ', KeyModifier.ctrl);
@@ -605,7 +604,7 @@ test(`${font} Scene numeric fields retain companion commands and accept their ex
 	const source = f.model.buffer.getText();
 	const selected = f.input.view.authoring.selection!;
 	assert.ok(selected.kind === 'member' && selected.entry.kind === 'object');
-	const range = luaSourceRangeToTextRange(f.model.buffer, f.input.view.authoring.document.analysis.chunk.locations.range((selected.entry.position!.value as LuaTableConstructorExpression).fields[0].value.span));
+	const range = luaSourceRangeToTextRange(f.model.buffer, f.input.view.authoring.document.analysis.chunk.locations.range(selected.entry.x!.value.span));
 	setFieldText(field, '42', true); assert.equal(f.model.buffer.getText(), source);
 	f.editor.commands.execute('sceneEditor.outline');
 	assert.ok(inputFocus.admittedTarget !== null && f.primary.hierarchy.scope.contains(inputFocus.admittedTarget.scope));
@@ -643,7 +642,7 @@ test('Scene section navigation accepts its exact draft without overwriting forei
 	const source = f.model.buffer.getText();
 	const selected = f.input.view.authoring.selection!;
 	assert.ok(selected.kind === 'member' && selected.entry.kind === 'object');
-	const range = luaSourceRangeToTextRange(f.model.buffer, f.input.view.authoring.document.analysis.chunk.locations.range((selected.entry.position!.value as LuaTableConstructorExpression).fields[0].value.span));
+	const range = luaSourceRangeToTextRange(f.model.buffer, f.input.view.authoring.document.analysis.chunk.locations.range(selected.entry.x!.value.span));
 	setFieldText(field, '42', true);
 	let publications = 0;
 	const unbind = f.model.onDidChangeContent(() => { unbind(); publications++; f.second.focus(); }); afterTest(t, unbind);

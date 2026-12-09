@@ -39,9 +39,9 @@ prefab.define({def_id='caption',class=require('cartlib/world/object_2d'),
  components={text.factory({font=font.get('custom'),text='AA',color=0xff00ff00,background_color=0xffffff00})}})
 prefab.define({def_id='mesh',class=require('cartlib/world/object_3d'),components={model.factory({model_id='mesh'})}})
 scenes.register('mixed',{objects={
- {member_id='tile',definition_id='tile',position={x=0,y=0}},
- {member_id='caption',definition_id='caption',position={x=9,y=2}},
- {member_id='mesh',definition_id='mesh',position={x=3,y=-2,z=-1}},
+ {member_id='tile',definition_id='tile',x=0,y=0},
+ {member_id='caption',definition_id='caption',x=9,y=2},
+ {member_id='mesh',definition_id='mesh',x=3,y=-2,z=-1},
 }})`;
 
 function pointer(x: number, y: number, pressed: number = PointerButton.Primary, justPressed = 0, justReleased = 0): PointerInputSnapshot {
@@ -204,7 +204,7 @@ for (const [yaw, pitch] of [[0, 0], [0.6, 0.3]]) test(`planar drag in orbit ${ya
 	const selected = view.selected!, world = view.source!.worlds.get(selected)!;
 	assert.equal(world.family, '2d'); assert.ok(Math.abs(world.ox - 4) < 1e-10); assert.ok(Math.abs(world.oy - 3) < 1e-10);
 	const source = f.model.buffer.getText();
-	assert.equal(source.slice(0, source.indexOf("position={x=")), SOURCE.slice(0, SOURCE.indexOf("position={x=")));
+	assert.equal(source.slice(0, source.indexOf(",x=")), SOURCE.slice(0, SOURCE.indexOf(",x=")));
 	assert.equal(source.slice(source.indexOf("{member_id='caption'")), SOURCE.slice(SOURCE.indexOf("{member_id='caption'")));
 	assert.equal(f.model.canUndo, true); f.model.undo(); f.control.update();
 	assert.equal(f.model.buffer.getText(), SOURCE); assert.equal(f.model.canUndo, false);

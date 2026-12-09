@@ -19,9 +19,9 @@ import { afterTest } from '../helpers/test_cleanup';
 const SOURCE = `local scenes=require('cartlib/world/scene_library')
 require('prefabs')
 scenes.register('room',{objects={
- {member_id='root',definition_id='node2',position={x=20,y=30}},
- {member_id='child',definition_id='node2',parent='root',position={x=40,y=10}},
- {member_id='mesh_origin',definition_id='node3',position={x=4,y=8,z=12}},
+ {member_id='root',definition_id='node2',x=20,y=30},
+ {member_id='child',definition_id='node2',parent='root',x=40,y=10},
+ {member_id='mesh_origin',definition_id='node3',x=4,y=8,z=12},
 }})`;
 const PREFABS = `local prefab=require('cartlib/world/prefab')
 prefab.define({def_id='node2',class=require('cartlib/world/object_2d')})

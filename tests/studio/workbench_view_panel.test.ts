@@ -28,7 +28,7 @@ const SOURCE = `local scenes = require('cartlib/world/scene_library')
 local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='actor',class=require('cartlib/world/object_3d')})
 scenes.register('room', { objects = {
- { member_id = 'first', definition_id = 'actor', position = { x = 1, y = 2, z = 3 }, options = { strength = 5 } },
+ { member_id = 'first', definition_id = 'actor', x = 1, y = 2, z = 3, options = { strength = 5 } },
 } })`;
 function fixture(t: TestContext, font: 'tiny' | 'msx' = 'tiny', source = SOURCE) {
 	configureFontVariant(font);

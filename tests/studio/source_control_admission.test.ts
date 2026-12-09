@@ -34,7 +34,7 @@ const SCENE_SOURCE = `local scenes = require('cartlib/world/scene_library')
 local prefab = require('cartlib/world/prefab')
 prefab.define({def_id='sprite',class=require('cartlib/world/object_3d')})
 scenes.register('room', { objects = {
-    { member_id = 'actor', definition_id = 'sprite', position = { x = 1, y = 2, z = 3 }, options = {
+    { member_id = 'actor', definition_id = 'sprite', x = 1, y = 2, z = 3, options = {
         color = 0xff00aabb, visible = true,
     } },
 } })`;

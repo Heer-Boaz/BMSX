@@ -11,11 +11,11 @@ bss overlap_workspace: word[32]
 collision.use_workspace(overlap_workspace, sizeof(word[32]))
 local pool<const> = geometry_pool.new(geometry, 64, 2)
 prefab.define({ def_id = 'cartlib_test.flipped_sprite', class = object_2d,
-	position = { x = 10, y = 20 },
+	x = 10, y = 20,
 	components = { sprite.factory({ imgid = 'collision_asymmetric' }), collider.factory_for_sprite({ geometry_pool = pool, sprite_id_local = 'sprite' }) },
 })
 prefab.define({ def_id = 'cartlib_test.flip_probe', class = object_2d,
-	position = { x = 12.25, y = 20.25 },
+	x = 12.25, y = 20.25,
 	components = { collider.factory({ geometry_pool = pool, local_area = { left=0,top=0,right=0.5,bottom=0.5 } }) },
 })
 

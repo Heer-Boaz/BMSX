@@ -50,7 +50,7 @@ local first_definition<const> = {
 		{
 			member_id = 'left',
 			definition_id = actor_definition_id,
-			position = { x = 11, y = 12, z = 13 },
+			x = 11, y = 12, z = 13,
 			options = {
 				authored_value = 'left.1',
 			},
@@ -58,7 +58,7 @@ local first_definition<const> = {
 		{
 			member_id = 'right',
 			definition_id = actor_definition_id,
-			position = { x = 21, y = 22, z = 23 },
+			x = 21, y = 22, z = 23,
 			options = {
 				authored_value = 'right.1',
 			},
@@ -71,7 +71,7 @@ local replacement_definition<const> = {
 		{
 			member_id = 'left',
 			definition_id = actor_definition_id,
-			position = { x = 31, y = 32, z = 33 },
+			x = 31, y = 32, z = 33,
 			options = {
 				authored_value = 'left.2',
 			},

@@ -222,7 +222,7 @@ function zak_foe.register()
 				return
 			end
 			self.scene:spawn(ids_enemy_bullet_def, {
-				position = { x = bullet_x, y = bullet_y },
+				x = bullet_x, y = bullet_y,
 				velocity_x = velocity_x,
 				velocity_y = velocity_y,
 				stage = self.stage,

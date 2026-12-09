@@ -15,8 +15,8 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local scenes = require('cartlib/world/scene_library')
 scenes.register('room', { objects = {
- { member_id = 'first', definition_id = 'actor.first', position = { x = 1, y = 2, z = 3 }, options = { strength = 5 } },
- { member_id = 'second', definition_id = 'actor.second', position = { x = 4, y = 5, z = 6 }, options = { strength = 8 } },
+ { member_id = 'first', definition_id = 'actor.first', x = 1, y = 2, z = 3, options = { strength = 5 } },
+ { member_id = 'second', definition_id = 'actor.second', x = 4, y = 5, z = 6, options = { strength = 8 } },
 } })
 return {}
 `;

@@ -78,7 +78,7 @@ test('Add waits for a primary press, maps the current 2D canvas to integer scene
 	if (selected.kind !== 'member') throw new Error('expected inserted member');
 	assert.equal(selected.index, 1);
 	assert.equal(readLuaSourceRange(f.model.buffer, f.context.document!.analysis.chunk.locations.range(selected.entry.field.span)),
-		"{ member_id = 'actor', definition_id = 'actor', position = { x = -17, y = 44 } }");
+		"{ member_id = 'actor', definition_id = 'actor', x = -17, y = 44 }");
 	assert.equal(f.provider.buffer.getText(), PREFABS); assert.deepEqual(f.context.getWorkingCopies(), [f.model]);
 	const committed = f.model.buffer.getText();
 	f.control.handlePointer(pointer(x, y, 0, 0, PointerButton.Primary), false);

@@ -38,7 +38,7 @@ prefab.define({def_id='visual',class=require('cartlib/world/object_2d'),
  defaults={visible=false},
  components={sprites.factory({id_local='body',imgid='scene',region={x=-2,y=7,width=-3,height=0},flip_h=false,flip_v=true,presentation_order=4,enabled=0,visible='',
  attachment_affine={1,1,0,1,2,3},presentation_affine={-1,0,2,1,4,5},color=0x00123456,order=1})}})`, `
- {member_id='child',definition_id='visual',parent='parent',position = { x = 4, y = 5 },
+ {member_id='child',definition_id='visual',parent='parent',x = 4, y = 5,
  options={visible=0,active=false,imgid='not-component-config',order=99}},
  {member_id='parent',definition_id='root',transform = { xx = 2, xy = 0, yx = 1, yy = 3, ox = 10, oy = 20 }},`);
 	const read = f.context.visualScene!, sprite = read.canvas[0];
@@ -252,7 +252,7 @@ prefab.define({def_id='visual',class=require('cartlib/world/object_2d'),componen
 test('prefab placement borrows the same constructor inputs and linear pose as the member it will append', t => {
 	const f = fixture(t, `
 prefab.define({def_id='visual',class=sprite_object,
- transform={xx=2,xy=1,yx=-1,yy=3,ox=44,oy=55},position={x=90},
+ transform={xx=2,xy=1,yx=-1,yy=3,ox=44,oy=55},x=90,
  defaults={imgid='primary',color=0x00123456,flip_h=true,order=2,region={x=1,y=2,width=3,height=4},
   attachment_affine={1,1,0,1,2,3},presentation_affine={-1,0,2,1,4,5}},
  components={sprites.factory({imgid='explicit',order=-1,presentation_order=1,flip_v=true})}})`, '');

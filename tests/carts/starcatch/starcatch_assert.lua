@@ -28,7 +28,7 @@ return {
 				transform = { xx=1,xy=0.25,xz=0,yx=0.5,yy=1,yz=0.25,zx=0.25,zy=0,zz=1,ox=160,oy=120,oz=512 },
 			})
 			local ship<const> = starcatch.scene:spawn('test.starcatch.renderer', {
-				parent=parent, position={x=3,y=4,z=5}, spin=0,bank=0,bob=3,recoil=2,hit_flash=0,dash_shield=0,
+				parent=parent, x=3,y=4,z=5, spin=0,bank=0,bob=3,recoil=2,hit_flash=0,dash_shield=0,
 			})
 			local game<const> = { player=ship,phase='title',frame=0,scene={definition={}},player_bolts={},enemy_bolts={} }
 			local component<const> = { owner={game=game} }

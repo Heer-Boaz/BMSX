@@ -143,7 +143,7 @@ return {
 			-- Repeat the same definition registration performed by <init> at Hot Resume.
 			castle_map.initialize()
 			local template<const> = castle_map.definition.rooms[2]
-			template.rocks[1].position.x = 120
+			template.rocks[1].x = 120
 			scene_library.register(template.scene_id, template.scene_definition)
 			castle_module.register_castle_definition()
 			assert(castle.level == old_level and old_level ~= castle_module.castle.level,
@@ -153,7 +153,7 @@ return {
 			and old_scene_plan ~= scene_library.definition(template.scene_id),
 			'old scene mixes different definition revisions')
 			assert(progression.matches(castle, old_level.filters[previous.enemies[1]]), 'old conditions became unreadable after registration')
-			assert(rock.ox == 104 and previous.rocks[1].position.x == 104, 'registration mutated an existing scene')
+			assert(rock.ox == 104 and previous.rocks[1].x == 104, 'registration mutated an existing scene')
 			assert(registry:get('d'):reload_room() == 'Room reloaded; game progress and player position retained.', 'reload method refused settled gameplay')
 			local room<const> = castle.room
 			assert(room ~= previous and previous._world_object_index == nil and #old_scene.objects.items == 0 and old_scene.closed,

@@ -19,16 +19,16 @@ local prefab=require('cartlib/world/prefab')
 local sprites=require('cartlib/component/sprite_component')
 prefab.define({def_id='sprite',class=require('cartlib/world/object_2d'),components={sprites.factory({imgid='late'})}})
 scene.register('stage',{objects={
- {member_id='first',definition_id='sprite',position={x=0,y=0}},
- {member_id='second',definition_id='sprite',position={x=0,y=8}},
+ {member_id='first',definition_id='sprite',x=0,y=0},
+ {member_id='second',definition_id='sprite',x=0,y=8},
 }})`;
 const MODEL_SOURCE = `local scene=require('cartlib/world/scene_library')
 local prefab=require('cartlib/world/prefab')
 local models=require('cartlib/component/static_model_component')
 prefab.define({def_id='model',class=require('cartlib/world/object_3d'),components={models.factory({model_id='shape'})}})
 scene.register('stage',{objects={
- {member_id='first',definition_id='model',position={x=0,y=0,z=0}},
- {member_id='second',definition_id='model',position={x=1,y=0,z=0}},
+ {member_id='first',definition_id='model',x=0,y=0,z=0},
+ {member_id='second',definition_id='model',x=1,y=0,z=0},
 }})`;
 
 async function fixture(t: TestContext, source = SOURCE) {

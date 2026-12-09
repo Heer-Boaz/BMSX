@@ -17,12 +17,12 @@ function hangar_scene.register()
 			{
 				member_id = 'ship',
 				definition_id = hangar_ship.definition_id,
-				position = { x = 48, y = 129 },
+				x = 48, y = 129,
 			},
 			{
 				member_id = 'foreground',
 				definition_id = presentation.sprite_definition_id,
-				position = { x = 0, y = 128 },
+				x = 0, y = 128,
 				options = {
 					imgid = 'title_hangar_bottom_hider',
 					order = 4,

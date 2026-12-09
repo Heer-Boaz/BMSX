@@ -210,7 +210,7 @@ function moon:spawn_mini_moon()
 	local red<const> = math.random(1, 100) <= mini_moon_red_chance_percent
 		and #roodjes_view.objects < mini_moon_red_pickup_limit
 	self.scene:spawn(ids_mini_moon_def, {
-		position = { x = pose_x + moon_width // 2, y = pose_y + moon_height // 2 },
+		x = pose_x + moon_width // 2, y = pose_y + moon_height // 2,
 		stage = self.stage,
 		target = target,
 		red = red,
@@ -258,11 +258,11 @@ function moon:fire_small_ray_volley()
 	local direction<const> = points_down and moon_vertical_direction_down or moon_vertical_direction_up
 	local offset_y<const> = points_down and 56 or 8
 	self.scene:spawn(ids_moon_small_ray_def, {
-		position = { x = pose_x + 2, y = pose_y + offset_y },
+		x = pose_x + 2, y = pose_y + offset_y,
 		direction = direction,
 	})
 	self.scene:spawn(ids_moon_small_ray_def, {
-		position = { x = pose_x + 44, y = pose_y + offset_y },
+		x = pose_x + 44, y = pose_y + offset_y,
 		direction = direction,
 	})
 	self.events:emit('enemy.moon.small_ray_fired')
@@ -293,7 +293,7 @@ end
 function moon:begin_death_ray()
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	self.scene:spawn(ids_moon_death_ray_def, {
-		position = { x = pose_x + moon_death_ray_offset_x, y = pose_y + moon_death_ray_offset_y },
+		x = pose_x + moon_death_ray_offset_x, y = pose_y + moon_death_ray_offset_y,
 		originator = self,
 	})
 	self.events:emit('enemy.moon.death_ray_fired')
@@ -405,7 +405,7 @@ function moon:receive_player_projectile(projectile, collider_local_id, hit_point
 	if self.health > 0 then
 		self.events:emit('enemy.moon.hit')
 		self.scene:spawn(ids_small_explosion_def, {
-			position = { x = hit_point.x, y = hit_point.y },
+			x = hit_point.x, y = hit_point.y,
 			stage = self.stage,
 		})
 	end
@@ -429,7 +429,7 @@ function moon:explode()
 	self.armor_collider:set_enabled(false)
 	self.events:emit('enemy.moon.explosion')
 	self.scene:spawn(ids_large_explosion_def, {
-		position = { x = pose_x + moon_width // 3, y = pose_y + moon_height // 3 },
+		x = pose_x + moon_width // 3, y = pose_y + moon_height // 3,
 		stage = self.stage,
 	})
 	return '/dying/wait_for_end_demo'

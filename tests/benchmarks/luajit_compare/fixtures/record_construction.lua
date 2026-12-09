@@ -3,7 +3,7 @@ local retained
 local function make_actor(i, group)
     return {
         id = i, group = group,
-        position = { x = i * 3, y = i * 5 },
+        x = i * 3, y = i * 5,
         velocity = { x = i % 3 - 1, y = i % 5 - 2 },
         health = 80 + i, cooldown = i % 7,
         energy = i % 11, hits = 0,

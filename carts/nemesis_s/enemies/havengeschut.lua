@@ -72,7 +72,7 @@ function turret:track()
     if not vx or self.stage.last_turret_shot==world.gameplay_time_ms() then return end
     self.stage.last_turret_shot=world.gameplay_time_ms()
     self.scene:spawn(ids_enemy_bullet_def,{
-        position={x=mx-2,y=my-2},stage=self.stage,
+        x=mx-2,y=my-2,stage=self.stage,
         velocity_x=vx,velocity_y=vy,
     })
     self.shot_phase=(self.shot_phase+1)&3

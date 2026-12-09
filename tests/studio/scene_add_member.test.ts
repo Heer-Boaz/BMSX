@@ -4,7 +4,6 @@ import test, { type TestContext } from 'node:test';
 import { SceneAuthoringContext } from '../../ide/workbench/contrib/scene_editor/authoring_context';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { luaSourceRangeToTextRange, readLuaSourceRange } from '../../ide/language/lua/source_edits';
-import { LuaSyntaxKind } from '../../toolchain/ts/lua/syntax/ast';
 import { stringLiteralValue } from '../../toolchain/ts/lua/syntax/literals';
 import { createSceneSourceFixture } from '../helpers/scene_sources';
 import { afterTest } from '../helpers/test_cleanup';
@@ -48,7 +47,7 @@ test('Add appends to only its exact primary declaration as one canonical source 
 	let changes = 0; afterTest(t, f.model.onDidChangeContent(() => changes++));
 	assert.equal(request.apply(request.choices[0], -17, 43, 0), true);
 	assert.equal(changes, 1); assert.equal(request.isCurrent(), false);
-	const inserted = "{ member_id = 'actor', definition_id = 'actor', position = { x = -17, y = 43 } }";
+	const inserted = "{ member_id = 'actor', definition_id = 'actor', x = -17, y = 43 }";
 	const after = f.source.replace('\t-- footer\r\n}', '\t' + inserted + ';\r\n\t-- footer\r\n}');
 	assert.equal(f.model.buffer.getText(), after, 'comments, old field bytes, sibling separators and the second declaration remain exact');
 	assert.equal(f.provider.buffer.getText(), PREFABS);
@@ -72,7 +71,7 @@ test('Add handles empty inline and commented tables without reconstructing their
 		const selected = f.context.selection!; assert.ok(selected.kind === 'member' && selected.entry.kind === 'object');
 		assert.equal(stringLiteralValue(selected.entry.memberId), 'actor');
 		assert.equal(stringLiteralValue(selected.entry.definitionId), 'actor');
-		assert.ok(selected.entry.position?.value.kind === LuaSyntaxKind.TableConstructorExpression);
+		assert.ok(selected.entry.x !== null && selected.entry.y !== null);
 		assert.equal(f.context.selectedLocalTransform!.ox, 4); assert.equal(f.context.selectedLocalTransform!.oy, -8);
 		f.model.undo(); assert.equal(f.model.buffer.getText(), f.source); assert.equal(f.model.canUndo, false);
 	}
@@ -172,16 +171,15 @@ for (const change of ['source', 'dispose', 'subject-replacement'] as const)
 	});
 
 test('Add does not require a visual, resolved prefab pose or unrelated parent edges', t => {
-	const f = fixture(t, "{{member_id='old',definition_id='actor',parent=unknown_parent()}}", PREFABS.replace("def_id='actor',", "def_id='actor',position=unknown_pose(),"));
+	const f = fixture(t, "{{member_id='old',definition_id='actor',parent=unknown_parent()}}", PREFABS.replace("def_id='actor',", "def_id='actor',x=unknown_x(),"));
 	const request = f.context.captureAddMember('2d')!; assert.ok(request);
 	assert.equal(request.apply(request.choices[0], 32, 48, 0), true);
 	const selected = f.context.selection!; assert.ok(selected.kind === 'member' && selected.entry.kind === 'object');
 	assert.equal(selected.entry.parent, null); assert.equal(selected.entry.transform, null); assert.equal(selected.entry.options, null);
-	assert.equal(selected.entry.rotation, null);
 });
 
 test('3D Add writes an explicit world-unit position while retaining the prefab basis and one canonical Undo', t => {
-	const prefabs = PREFABS.replace("def_id='mesh',", "def_id='mesh',position={x=100,y=200,z=300},scale={x=2,y=3,z=4},");
+	const prefabs = PREFABS.replace("def_id='mesh',", "def_id='mesh',x=100,y=200,z=300,scale_x=2,scale_y=3,scale_z=4,");
 	const f = fixture(t, "{{member_id='mesh',definition_id='actor'}}", prefabs);
 	assert.equal(f.context.canAddMember('2d'), true); assert.equal(f.context.canAddMember('3d'), true);
 	const request = f.context.captureAddMember('3d')!;
@@ -190,7 +188,7 @@ test('3D Add writes an explicit world-unit position while retaining the prefab b
 	assert.equal(request.apply(request.choices[0], 1.25, 0, -3.5), true);
 	assert.equal(changes, 1); assert.equal(request.isCurrent(), false);
 	// These exact bytes are the writer's canonical-source integrity contract.
-	const inserted = "{ member_id = 'mesh_2', definition_id = 'mesh', position = { x = 1.25, y = 0, z = -3.5 } }";
+	const inserted = "{ member_id = 'mesh_2', definition_id = 'mesh', x = 1.25, y = 0, z = -3.5 }";
 	const written = f.model.buffer.getText(); assert.ok(written.includes(inserted));
 	const pose = f.context.selectedLocalTransform; assert.ok(pose?.family === '3d');
 	assert.deepEqual([pose.ox, pose.oy, pose.oz, pose.xx, pose.yy, pose.zz], [1.25, 0, -3.5, 2, 3, 4]);
