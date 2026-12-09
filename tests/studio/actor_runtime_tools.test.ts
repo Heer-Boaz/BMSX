@@ -61,9 +61,9 @@ import { setWorkbenchTreeCollapsed } from '../../ide/workbench/ui/tree_view';
 
 /** Compiled guest representations, not JS table mocks. Actual cartlib construction is tested in the browser workflow. */
 const WORLD_SOURCE = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
-local state<const> = { definition = { on = {} }, states = {}, state_ids = {}, data = { answer = 42 } }
-local concurrent<const> = { definition = { on = {}, is_concurrent = true }, states = {}, state_ids = {} }
-local machine<const> = { localdef_id = 'same', definition = { on = {} }, states = { idle = state, concurrent = concurrent }, state_ids = { 'idle', 'concurrent' }, current_id = 'idle' }
+local state<const> = { definition = { on = {}, state_ids = {} }, states = {}, data = { answer = 42 } }
+local concurrent<const> = { definition = { on = {}, is_concurrent = true, state_ids = {} }, states = {} }
+local machine<const> = { definition = { on = {}, id = 'same', state_ids = { 'idle', 'concurrent' } }, states = { idle = state, concurrent = concurrent }, current_id = 'idle' }
 local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { same = machine } }
 local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_index = 2, _machines_by_id = {} }
 local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor }, _components_by_class = { [fsm] = { component } } }
@@ -673,7 +673,7 @@ return world`), true, WORLD_SOURCE, []);
 
 	test('Actor Lab navigation retains an absent member without selecting a different receiver', t => {
 		for (const presentation of ['outline', 'graph'] as const) {
-			const f = fixture(t, ENTRY.replace('return world', "function remove_state() probe._components[1]._machines[1].state_ids = { 'concurrent' } end\nreturn world"));
+			const f = fixture(t, ENTRY.replace('return world', "function remove_state() probe._components[1]._machines[1].definition.state_ids = { 'concurrent' } end\nreturn world"));
 			resources.add(f.stop);
 			const controller = f.controller;
 			const input = controller.resolveInput(); resources.add(input);
@@ -700,7 +700,7 @@ function disable() probe._components[1].enabled = false end
 function rename_machine()
 	local machines = probe._components[1]._machines_by_id
 	machines.renamed = machines.same
-	machines.renamed.localdef_id = 'renamed'
+	machines.renamed.definition.id = 'renamed'
 	machines.same = nil
 end
 return world`));
@@ -753,7 +753,7 @@ return world`));
 	test('FSM graph selection distinguishes two memberships of the same physical state table', t => {
 		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines_by_id.same
 machine.states.alias = machine.states.idle
-machine.state_ids[3] = 'alias'
+machine.definition.state_ids[3] = 'alias'
 return world`));
 		resources.add(f.stop);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true), choice = readActorChoices(f.sources, f.guest, -1)[0];
@@ -778,9 +778,9 @@ return world`));
 	test('outline selection follows typed membership across graph return, topology changes and history gaps', t => {
 		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 machine.states.alias = machine.states.idle
-machine.state_ids[3] = 'alias'
-function add_alias() machine.states.earlier = machine.states.idle; machine.state_ids[4] = 'earlier' end
-function remove_idle() machine.states.idle = nil; machine.state_ids = { 'concurrent', 'alias' } end
+machine.definition.state_ids[3] = 'alias'
+function add_alias() machine.states.earlier = machine.states.idle; machine.definition.state_ids[4] = 'earlier' end
+function remove_idle() machine.states.idle = nil; machine.definition.state_ids = { 'concurrent', 'alias' } end
 return world`));
 		resources.add(f.stop);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
@@ -808,7 +808,7 @@ return world`));
 
 	test('Actor Lab topology anchoring retains fractional progress through small wheel occurrences', t => {
 		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
-function add_earlier() machine.states.earlier = machine.states.idle; machine.state_ids[3] = 'earlier' end
+function add_earlier() machine.states.earlier = machine.states.idle; machine.definition.state_ids[3] = 'earlier' end
 return world`));
 		resources.add(f.stop);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
@@ -880,7 +880,7 @@ return world`));
 	local machine = probe._components[1]._machines[1]
 	machine.states[1] = machine.states.concurrent
 	machine.states.concurrent = nil
-	machine.state_ids = { 'idle', 1 }
+	machine.definition.state_ids = { 'idle', 1 }
 end
 return world`)); resources.add(f.stop);
 		const cpu = f.runtime.machine.cpu, guest = f.guest;
@@ -1016,9 +1016,9 @@ return world`)); resources.add(f.stop);
 	test('Actor Lab separates compact semantic labels from actual component identities and owner-qualified names', t => {
 		const source = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
-local left<const> = { localdef_id = 'demo.actor.left.same', states = {}, state_ids = {}, current_id = nil }
-local right<const> = { localdef_id = 'demo.actor.right.same', states = {}, state_ids = {}, current_id = nil }
-local alias<const> = { localdef_id = 'left.same', states = {}, state_ids = {}, current_id = nil }
+local left<const> = { definition = { id = 'demo.actor.left.same', state_ids = {} }, states = {}, current_id = nil }
+local right<const> = { definition = { id = 'demo.actor.right.same', state_ids = {} }, states = {}, current_id = nil }
+local alias<const> = { definition = { id = 'left.same', state_ids = {} }, states = {}, current_id = nil }
 local timeline<const> = { id = 1, enabled = true, _owner_component_index = 1, _entries_by_id = { ['demo.actor.blank'] = { playing = true } } }
 local first<const> = { id = 2, enabled = true, _owner_component_index = 2, _started = true, _machines = { left, right, alias } }
 local second<const> = { id = 3, enabled = true, _owner_component_index = 3, _started = true, _machines = { right } }
@@ -1152,8 +1152,8 @@ return world`));
 
 	test('a hidden typed membership is retired on removal, not replaced by a surviving alias or its ancestor', t => {
 		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
-machine.states.alias = machine.states.idle; machine.state_ids[3] = 'alias'
-function remove_idle() machine.states.idle = nil; machine.state_ids = { 'concurrent', 'alias' } end
+machine.states.alias = machine.states.idle; machine.definition.state_ids[3] = 'alias'
+function remove_idle() machine.states.idle = nil; machine.definition.state_ids = { 'concurrent', 'alias' } end
 return world`));
 		resources.add(f.stop);
 		const input = new ActorLabInput(f.controller, 'actor-lab', 'ACTOR LAB', true); resources.add(input);
@@ -1299,8 +1299,8 @@ actor._components_by_class[effects] = { component }`);
 		const source = WORLD_SOURCE.replace('local fsm<const>', `local timelines<const> = require('cartlib/timeline/timeline_component')
 local effects<const> = require('cartlib/actioneffects/actioneffect_component')
 local fsm<const>`).replace('actor.self = actor', `actor.self = actor
-local other<const> = { localdef_id = 'alpha', definition = { on = {} }, states = {}, state_ids = {} }
-machine.localdef_id = 'zulu'
+local other<const> = { definition = { on = {}, id = 'alpha', state_ids = {} }, states = {} }
+machine.definition.id = 'zulu'
 component._machines = { machine, other }
 component._machines_by_id = { zulu = machine, alpha = other }
 local timeline<const> = { id = 'times', enabled = true, _owner_component_index = 3, _entries_by_id = {
@@ -1321,7 +1321,7 @@ function reorder()
 	local component = probe._components[1]
 	component._machines[1], component._machines[2] = component._machines[2], component._machines[1]
 	local machine = component._machines[2]
-	machine.state_ids[1], machine.state_ids[2] = machine.state_ids[2], machine.state_ids[1]
+	machine.definition.state_ids[1], machine.definition.state_ids[2] = machine.definition.state_ids[2], machine.definition.state_ids[1]
 end
 function insert()
 	probe._components[3]._entries_by_id.earlier = { playing = false }
@@ -1346,7 +1346,7 @@ return world`);
 		const root = tree.roots[0], component = root.children[0], machine = component.children[0], timeline = root.children[2], effects = root.children[3];
 		assert.deepEqual(component.children.map(node => node.name), ['zulu', 'alpha'], 'machine contributions own machine order');
 		assert.deepEqual(machine.children.map(node => node.name), ['concurrent', 'idle']);
-		const ids = valuePayload(f.guest.readStringMember(machine.value!, 'state_ids'));
+		const ids = valuePayload(f.guest.readStringMember(f.guest.readStringMember(machine.value!, 'definition'), 'state_ids'));
 		assert.deepEqual([f.guest.cpu.gc.tables.getInteger(ids, 1), f.guest.cpu.gc.tables.getInteger(ids, 2)].map(value => f.guest.formatValue(value)), ['idle', 'concurrent'], 'display order does not rewrite runtime traversal');
 		assert.deepEqual(timeline.children.map(node => node.name), ['1', '1', 'alpha', 'zulu']);
 		assert.notDeepEqual(timeline.children[0].keyIdentity, timeline.children[1].keyIdentity, 'equal labels retain distinct guest keys');
@@ -1421,11 +1421,11 @@ return world`));
 		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 local first = machine.states.concurrent
 local last = machine.states.idle
-machine.states = { aaa = first, zzz = last }; machine.state_ids = { 'aaa', 'zzz' }; machine.current_id = 'zzz'
+machine.states = { aaa = first, zzz = last }; machine.definition.state_ids = { 'aaa', 'zzz' }; machine.current_id = 'zzz'
 for i = 1, 20 do
 	local key = 'middle_' .. i
-	machine.states[key] = { definition = {}, states = {}, state_ids = {} }
-	machine.state_ids[i + 2] = key
+	machine.states[key] = { definition = { state_ids = {} }, states = {} }
+	machine.definition.state_ids[i + 2] = key
 end
 return world`));
 		resources.add(f.stop);

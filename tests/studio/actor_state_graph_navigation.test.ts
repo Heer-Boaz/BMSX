@@ -17,15 +17,15 @@ import { parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness
 import { linkTestSystemBlua32 } from '../helpers/blua32';
 
 const WORLD = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
-local leaf<const> = { definition = {}, states = {}, state_ids = {} }
-local idle<const> = { definition = {}, states = { leaf = leaf }, state_ids = { 'leaf' }, current_id = 'leaf' }
-local parallel<const> = { definition = { is_concurrent = true }, states = {}, state_ids = {} }
-local machine<const> = { localdef_id = 'main', definition = {}, states = { idle = idle, parallel = parallel, alias = idle }, state_ids = { 'idle', 'parallel', 'alias' }, current_id = 'idle' }
+local leaf<const> = { definition = { state_ids = {} }, states = {} }
+local idle<const> = { definition = { state_ids = { 'leaf' } }, states = { leaf = leaf }, current_id = 'leaf' }
+local parallel<const> = { definition = { is_concurrent = true, state_ids = {} }, states = {} }
+local machine<const> = { definition = { id = 'main', state_ids = { 'idle', 'parallel', 'alias' } }, states = { idle = idle, parallel = parallel, alias = idle }, current_id = 'idle' }
 local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { main = machine } }
 local actor<const> = { id = 1, active = true, _components = { component }, _components_by_class = { [fsm] = { component } } }
 component.owner = actor
 function remove_machine() component._machines = {} component._machines_by_id.main = nil end
-function remove_state() machine.state_ids = { 'parallel', 'alias' } end
+function remove_state() machine.definition.state_ids = { 'parallel', 'alias' } end
 function change_activity() machine.current_id = 'alias' end`, '{ actor }')[0].source;
 
 function fixture(worldSource = WORLD) {
@@ -88,7 +88,7 @@ test('graph membership, selection and active reveal remain separate across concu
 });
 
 test('a wide root does not hide an offscreen active endpoint when following with an inactive selection', () => {
-	const f = fixture(WORLD.replace("localdef_id = 'main'", `localdef_id = '${'wide machine '.repeat(20)}'`)
+	const f = fixture(WORLD.replace("id = 'main'", `id = '${'wide machine '.repeat(20)}'`)
 		.replace('is_concurrent = true', 'is_concurrent = false'));
 	const graph = f.graph, view = graph.viewport, nodes = view.model.nodes;
 	view.setZoom(1);

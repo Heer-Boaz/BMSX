@@ -29,8 +29,8 @@ local fsm<const> = require('cartlib/fsm/fsm_component')
 local bt<const> = require('cartlib/behaviour_tree/bt_component')
 local timelines<const> = require('cartlib/timeline/timeline_component')
 local effects<const> = require('cartlib/actioneffects/actioneffect_component')
-local state<const> = { id = 'shared', definition = { on = {}, input_patterns = { 'first' }, input_transitions = { 'transition' } }, states = {}, state_ids = {}, data = { answer = 42 } }
-local machine<const> = { localdef_id = 'main', definition = { on = {} }, states = { [1] = state, ['1'] = state }, state_ids = { 1, '1' }, current_id = 1 }
+local state<const> = { id = 'shared', definition = { on = {}, input_patterns = { 'first' }, input_transitions = { 'transition' }, state_ids = {} }, states = {}, data = { answer = 42 } }
+local machine<const> = { definition = { on = {}, id = 'main', state_ids = { 1, '1' } }, states = { [1] = state, ['1'] = state }, current_id = 1 }
 local fsm_component<const> = { id = 'fsm', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
 local bt_component<const> = { id = 'bt', tree_id = 'tree', enabled = true, _owner_component_index = 2,
 blackboard = board }
@@ -56,7 +56,7 @@ function fill_data() for i = 1, 12 do actor.data[i] = i end end
 function change_data_tail() actor.data[12] = 120 end
 function set_data_tail_text() actor.data[12] = 'tail' .. (actor.health + 100) end
 function grow_component() ordinary.extra = { value = 9 } end
-function remove_numeric() machine.states[1] = nil; machine.state_ids = { '1' } end
+function remove_numeric() machine.states[1] = nil; machine.definition.state_ids = { '1' } end
 function advance_gameplay_state() actor.health = actor.health + 1; actor.energy = actor.energy + 2; other.health = other.health + 3 end
 function change_keys() ordinary[1] = 'numeric changed'; ordinary['1'] = 'string changed' end
 function remove_numeric_field() ordinary[1] = nil end

@@ -23,7 +23,7 @@ export function findStateMachineState(
 	for (let index = 1, length = guest.cpu.gc.tables.length(machines); index <= length; index++) {
 		const machine = guest.cpu.gc.tables.getInteger(machines, index);
 		if (guest.identityScalar(machine, ValueTag.Table) !== machineHashId) continue;
-		visitStateMachineHierarchy(guest, machine, state => {
+		visitStateMachineInstances(guest, machine, state => {
 			if (guest.identityScalar(state, ValueTag.Table) === stateHashId) result = { machine: { component, machine }, state };
 		});
 		break;
@@ -38,7 +38,7 @@ function stateMachineInstanceChoice(guest: SuspendedGuestSession, component: Val
 
 function stateMachineStateChoice(guest: SuspendedGuestSession, state: Value): StateMachineStateChoice {
 	const current = guest.readStringMember(state, 'current_id');
-	return { label: guest.formatValue(guest.readStringMember(state, 'id')),
+	return { label: guest.formatValue(guest.readStringMember(guest.readStringMember(state, 'definition'), 'def_id')),
 		description: isNil(current) ? '' : `CURRENT CHILD: ${guest.formatValue(current)}`, detail: '', state };
 }
 
@@ -48,7 +48,7 @@ export function readStateMachineInstances(sources: RuntimeInstalledSourceState, 
 		const machines = valuePayload(guest.readStringMember(component, '_machines'));
 		for (let index = 1, length = guest.cpu.gc.tables.length(machines); index <= length; index++) {
 			const machine = guest.cpu.gc.tables.getInteger(machines, index);
-			items.push(stateMachineInstanceChoice(guest, component, guest.readStringMember(machine, 'localdef_id'), machine));
+			items.push(stateMachineInstanceChoice(guest, component, guest.readStringMember(guest.readStringMember(machine, 'definition'), 'id'), machine));
 		}
 	});
 	return { available, items };
@@ -57,24 +57,32 @@ export function readStateMachineInstances(sources: RuntimeInstalledSourceState, 
 /** Only the chosen machine's retained hierarchy. No traversal of other actors' states or parent/root links. */
 export function readStateMachineStates(guest: SuspendedGuestSession, machine: Value): StateMachineStateChoice[] {
 	const items: StateMachineStateChoice[] = [];
-	visitStateMachineHierarchy(guest, machine, state => items.push(stateMachineStateChoice(guest, state)));
+	visitStateMachineInstances(guest, machine, state => items.push(stateMachineStateChoice(guest, state)));
 	return items;
 }
 
 export function readStateMachineDefinitionStates(guest: SuspendedGuestSession, root: Value): BehaviorDefinitionChoice[] {
 	const items: BehaviorDefinitionChoice[] = [];
-	visitStateMachineHierarchy(guest, root, definition => {
+	visitStateMachineDefinitions(guest, root, definition => {
 		items.push({ label: guest.formatValue(guest.readStringMember(definition, 'def_id')), description: '', detail: '', definition });
 	});
 	return items;
 }
 
-/** Both retained cartlib hierarchies use explicit child ids; never follow their parent/root backlinks. */
-function visitStateMachineHierarchy(guest: SuspendedGuestSession, state: Value, visit: (state: Value) => void): void {
+/** Both retained cartlib hierarchies follow explicit child ids; never their parent/root backlinks. */
+function visitStateMachineDefinitions(guest: SuspendedGuestSession, definition: Value, visit: (definition: Value) => void): void {
+	visit(definition);
+	const states = valuePayload(guest.readStringMember(definition, 'states'));
+	const ids = valuePayload(guest.readStringMember(definition, 'state_ids'));
+	for (let i = 1, length = guest.cpu.gc.tables.length(ids); i <= length; i += 1) visitStateMachineDefinitions(guest, guest.cpu.gc.tables.get(states, guest.cpu.gc.tables.getInteger(ids, i)), visit);
+}
+
+/** An instance node holds its child nodes; their ids and order are its definition's. */
+function visitStateMachineInstances(guest: SuspendedGuestSession, state: Value, visit: (state: Value) => void): void {
 	visit(state);
 	const states = valuePayload(guest.readStringMember(state, 'states'));
-	const ids = valuePayload(guest.readStringMember(state, 'state_ids'));
-	for (let i = 1, length = guest.cpu.gc.tables.length(ids); i <= length; i += 1) visitStateMachineHierarchy(guest, guest.cpu.gc.tables.get(states, guest.cpu.gc.tables.getInteger(ids, i)), visit);
+	const ids = valuePayload(guest.readStringMember(guest.readStringMember(state, 'definition'), 'state_ids'));
+	for (let i = 1, length = guest.cpu.gc.tables.length(ids); i <= length; i += 1) visitStateMachineInstances(guest, guest.cpu.gc.tables.get(states, guest.cpu.gc.tables.getInteger(ids, i)), visit);
 }
 
 const EVENT_PRESENTATION = { prefix: 'EVENT ', suffix: ' / EXECUTION TARGET' };
@@ -93,7 +101,6 @@ export function inspectStateMachineState(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, machine: StateMachineInstance, state: Value,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
-	properties.field('instance', 'id', 'STATE INSTANCE', guest.readStringMember(state, 'id'));
 	properties.field('component', 'id', 'COMPONENT', guest.readStringMember(machine.component, 'id'));
 	properties.field('owner', 'id', 'OWNER', guest.readStringMember(guest.readStringMember(machine.component, 'owner'), 'id'));
 	properties.field('component', '_started', 'COMPONENT STARTED', guest.readStringMember(machine.component, '_started'));
@@ -101,7 +108,6 @@ export function inspectStateMachineState(
 	properties.field('instance', 'current_id', 'CURRENT CHILD', guest.readStringMember(state, 'current_id'),
 		'THE STORED SELECTION, NOT A CLAIM THAT ITS ANCESTORS OR OWNER ARE RUNNING.');
 	properties.field('instance', 'data', 'INSTANCE DATA', guest.readStringMember(state, 'data'));
-	properties.field('instance', 'state_ids', 'CHILD INSTANCES', guest.readStringMember(state, 'state_ids'));
 	// Rebind can be stopped between two nodes. Read this node's definition, not the root's replacement tree.
 	return inspectStateMachineDefinition(sources, guest, guest.readStringMember(state, 'definition'), properties);
 }
