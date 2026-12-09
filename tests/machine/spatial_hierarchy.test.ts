@@ -121,15 +121,21 @@ local reflected_left<const>, reflected_top<const>, reflected_right<const>, refle
 assert(reflected_left == -15 and reflected_top == 0 and reflected_right == 0 and reflected_bottom == 13)
 local zero_left<const>, zero_top<const>, zero_right<const>, zero_bottom<const> = a2.basis_bounds(0,0,0,0, -1,-2,4,5)
 assert(zero_left == 0 and zero_top == 0 and zero_right == 0 and zero_bottom == 0)
-local matrix<const> = { xx=2,xy=0,xz=0,yx=1,yy=2,yz=0,zx=0,zy=0,zz=4,ox=10,oy=20,oz=30 }
+local node3<const> = admit3({xx=2,xy=0,xz=0,yx=1,yy=2,yz=0,zx=0,zy=0,zz=4,ox=10,oy=20,oz=30})
+h.resolve(node3)
 local inverse<const> = {}
-assert(a3.inverse(inverse, matrix))
-a3.compose(matrix, inverse, matrix)
+assert(a3.inverse_world(inverse, node3))
+assert(inverse.xx == 0.5 and inverse.xy == 0 and inverse.xz == 0 and inverse.yx == -0.25 and inverse.yy == 0.5
+ and inverse.yz == 0 and inverse.zx == 0 and inverse.zy == 0 and inverse.zz == 0.25
+ and inverse.ox == 0 and inverse.oy == -10 and inverse.oz == -7.5)
+local matrix<const> = {}
+a3.compose_world(matrix, inverse, node3)
 assert(matrix.xx == 1 and matrix.xy == 0 and matrix.xz == 0 and matrix.yx == 0 and matrix.yy == 1
  and matrix.yz == 0 and matrix.zx == 0 and matrix.zy == 0 and matrix.zz == 1
  and matrix.ox == 0 and matrix.oy == 0 and matrix.oz == 0)
-local node3<const> = admit3({xx=2,xy=0,xz=0,yx=1,yy=2,yz=0,zx=0,zy=0,zz=4,ox=10,oy=20,oz=30})
-h.resolve(node3)
+a3.compose(matrix, inverse, matrix)
+assert(matrix.xx == 0.5 and matrix.yx == -0.25 and matrix.yy == 0.5 and matrix.zz == 0.25
+ and matrix.ox == 0 and matrix.oy == -10 and matrix.oz == -7.5)
 local x3<const>, y3<const>, z3<const> = a3.transform_point(node3, 3,4,5)
 local vx3<const>, vy3<const>, vz3<const> = a3.transform_vector(node3, 3,4,5)
 assert(x3 == 20 and y3 == 28 and z3 == 50 and vx3 == 10 and vy3 == 8 and vz3 == 20)

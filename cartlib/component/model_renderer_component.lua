@@ -19,7 +19,7 @@ function renderer.new(owner, configuration, id_local, defaults)
 	setmetatable(self, renderer)
 	self._models = world.active_component_view(model_component)
 	self._batch = model_batch.new()
-	self._view, self._world, self._instance_view, self._part_view = {}, {}, {}, {}
+	self._view, self._instance_view, self._part_view = {}, {}, {}
 	self._seen, self._revisions, self._visible = {}, {}, {}
 	self._seen_count = 0
 	self._basis_revision, self._origin_revision = -1, -1
@@ -56,20 +56,8 @@ function renderer:draw_models(draw)
 	local changed = basis_revision ~= self._basis_revision or origin_revision ~= self._origin_revision
 		or self._projection_revision ~= self._observed_projection_revision
 	if changed then
-		self.xx = spatial.wxx
-		self.xy = spatial.wxy
-		self.xz = spatial.wxz
-		self.yx = spatial.wyx
-		self.yy = spatial.wyy
-		self.yz = spatial.wyz
-		self.zx = spatial.wzx
-		self.zy = spatial.wzy
-		self.zz = spatial.wzz
-		self.ox = spatial.wox
-		self.oy = spatial.woy
-		self.oz = spatial.woz
 		local view<const> = self._view
-		if not affine3.inverse(view, self) then error('model camera world affine is singular') end
+		if not affine3.inverse_world(view, spatial) then error('model camera world affine is singular') end
 		-- Publish camera coordinates directly in the projection's right/down/
 		-- forward frame; retain full Number coefficients until GP0 encoding.
 		view.xy,view.yy,view.zy,view.oy = -view.xy,-view.yy,-view.zy,-view.oy
@@ -96,23 +84,11 @@ function renderer:draw_models(draw)
 	local batch<const> = self._batch
 	if changed then
 		batch:begin(self)
-		local model_world<const>, instance_view<const>, part_view<const> = self._world,self._instance_view,self._part_view
+		local view<const>, instance_view<const>, part_view<const> = self._view,self._instance_view,self._part_view
 		for index = 1, count do
 			if visibility[index] then
 				local model<const> = models[index]
-				model_world.xx = model.wxx
-				model_world.xy = model.wxy
-				model_world.xz = model.wxz
-				model_world.yx = model.wyx
-				model_world.yy = model.wyy
-				model_world.yz = model.wyz
-				model_world.zx = model.wzx
-				model_world.zy = model.wzy
-				model_world.zz = model.wzz
-				model_world.ox = model.wox
-				model_world.oy = model.woy
-				model_world.oz = model.woz
-				affine3.compose(instance_view, self._view, model_world)
+				affine3.compose_world(instance_view, view, model)
 				local parts<const> = model._source.parts
 				for part_index = 1, #parts do
 					local part<const> = parts[part_index]
