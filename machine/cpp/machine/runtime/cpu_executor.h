@@ -23,10 +23,8 @@ class CpuExecutionState {
 public:
 	bool runStoppedCpu(Runtime& runtime, FrameState& frameState);
 	// Runs until the budget, a halt, an execution stop or the return of a
-	// completion frame. A host that began a completion call passes
-	// CpuRunKind::Direct: its allocations are settled inside the run instead
-	// of parking for the frame owner.
-	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState, CpuRunKind kind = CpuRunKind::Scheduled);
+	// completion frame.
+	CpuExecutionResult runWithBudget(Runtime& runtime, FrameState& frameState);
 	InstructionStepResult runInstruction(Runtime& runtime, FrameState& frameState);
 
 private:
@@ -35,7 +33,6 @@ private:
 		Advanced,
 		InstructionYielded,
 		InstructionHalted,
-		ParkedAllocation,
 		ExecutionStopped,
 		Halted,
 		Returned,
@@ -44,8 +41,7 @@ private:
 	CpuSliceResult runSlice(
 		Runtime& runtime,
 		FrameState& frameState,
-		int maximumCpuCycles,
-		CpuRunKind kind = CpuRunKind::Scheduled
+		int maximumCpuCycles
 	);
 };
 

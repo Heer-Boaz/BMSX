@@ -872,7 +872,7 @@ void GcHeap::assistPhysicalPressureAtTick() {
 	const u32 occupied = arena.occupiedBytes();
 	const u32 previousOccupied = memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK);
 	if (occupied != previousOccupied) memory.writeRamRecordWord(m_controlOffset + GC_PHYSICAL_OCCUPIED_AT_TICK, occupied);
-	// The existing maintenance boundary owns atomic work.
+	// Grant admission finishes the final mark: it owns atomic work.
 	const auto current = phase();
 	if (current == GcPhase::Atomic) return;
 	if (memory.readRamRecordWord(m_controlOffset + GC_PHYSICAL_ASSIST) == 0u) {

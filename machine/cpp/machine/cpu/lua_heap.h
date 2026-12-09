@@ -13,7 +13,9 @@ class CPU;
 struct Thread;
 enum class ThreadField : u32;
 enum class LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted };
-enum class LuaAllocationMode { Direct, Scheduled, Retry, Unassisted };
+// Direct collects as the allocation needs, finishing with an out-of-memory
+// signal. Unassisted is native code's: it refuses instead of collecting.
+enum class LuaAllocationMode { Direct, Unassisted };
 
 class LuaHeap {
 public:

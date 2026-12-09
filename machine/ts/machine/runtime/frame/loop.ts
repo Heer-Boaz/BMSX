@@ -17,7 +17,6 @@ export class FrameLoopState {
 		cycleBudgetGranted: 0,
 		cycleCarryGranted: 0,
 		activeCpuUsedCycles: 0,
-		deferredAllocationCycles: 0,
 	};
 	public frameActive = false;
 
@@ -37,7 +36,6 @@ export class FrameLoopState {
 		state.cycleBudgetGranted = 0;
 		state.cycleCarryGranted = 0;
 		state.activeCpuUsedCycles = 0;
-		state.deferredAllocationCycles = 0;
 	}
 
 	public captureState(): FrameLoopStateSnapshot {
@@ -55,7 +53,6 @@ export class FrameLoopState {
 		state.cycleBudgetGranted = snapshot.frameState.cycleBudgetGranted;
 		state.cycleCarryGranted = snapshot.frameState.cycleCarryGranted;
 		state.activeCpuUsedCycles = snapshot.frameState.activeCpuUsedCycles;
-		state.deferredAllocationCycles = snapshot.frameState.deferredAllocationCycles;
 		this.frameActive = snapshot.frameActive;
 	}
 
@@ -76,7 +73,6 @@ export class FrameLoopState {
 		state.cycleBudgetGranted = budget;
 		state.cycleCarryGranted = carry;
 		state.activeCpuUsedCycles = 0;
-		state.deferredAllocationCycles = 0;
 		runtime.vblank.beginTick();
 		this.frameActive = true;
 		return state;
@@ -166,7 +162,7 @@ export class FrameLoopState {
 		if (!this.frameActive) {
 			return this.runtime.frameScheduler.startScheduledFrame();
 		}
-		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0 || this.runtime.machine.cpu.allocationReady()) return true;
+		if (this.runtime.machine.scheduler.acceptedCpuCycles !== 0) return true;
 		if (this.frameState.cycleBudgetRemaining <= 0) {
 			return this.runtime.frameScheduler.refillFrameBudget(this.frameState);
 		}

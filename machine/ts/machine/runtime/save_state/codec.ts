@@ -2,7 +2,7 @@ import type { PendingMemoryKind } from '../../cpu/memory_operation';
 import type { MemoryAccessKind } from '../../../spec/blua32/memory_access_kind';
 import { BinaryReader, BinarySize, BinaryWriter, type BinarySink } from '../../../common/serializer/binary_stream';
 import type { MachineSaveState } from '../../save_state';
-import { AllocationRecovery, PendingAllocationKind, type CpuRuntimeState, type PendingAllocation } from '../../cpu/cpu';
+import type { CpuRuntimeState } from '../../cpu/cpu';
 import type { Value } from '../../cpu/value';
 import type { IrqControllerState } from '../../devices/irq/save_state';
 import type { CartridgeCardState, CartridgeControllerState, CartridgeMailboxState } from '../../devices/cartridge/contracts';
@@ -87,7 +87,6 @@ function writeFrameState(writer: BinarySink, state: FrameState): void {
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
 	writer.i64(state.activeCpuUsedCycles);
-	writer.i32(state.deferredAllocationCycles);
 }
 
 function readFrameState(reader: BinaryReader): FrameState {
@@ -97,7 +96,6 @@ function readFrameState(reader: BinaryReader): FrameState {
 		cycleBudgetGranted: reader.i64(),
 		cycleCarryGranted: reader.i64(),
 		activeCpuUsedCycles: reader.i64(),
-		deferredAllocationCycles: reader.i32(),
 	};
 }
 
@@ -1148,26 +1146,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.pendingMemory.accessKind);
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const pending = state.pendingAllocation;
-	writer.u32(pending === null ? AllocationRecovery.None : pending.recovery);
-	if (pending !== null) {
-		writer.u32(pending.instructionPc);
-		writer.u32(pending.lastPc);
-		writer.u32(pending.nextPc);
-		writer.u32(pending.kind);
-		if (pending.kind === PendingAllocationKind.TableAssignment) {
-			writer.u32(pending.receiver);
-			writer.u64(pending.key);
-			writer.u64(pending.value);
-		} else if (pending.kind === PendingAllocationKind.TableCreation) {
-			writer.i32(pending.destination);
-			writer.i32(pending.arraySize);
-			writer.i32(pending.hashSize);
-		} else {
-			writer.i32(pending.destination);
-			writer.u32(pending.ordinal);
-		}
-	}
 	writer.u32(state.statusWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
@@ -1181,24 +1159,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.nmiReturnExceptionDomainWord);
 	writer.bool(state.nonMaskableInterruptPending);
 	writer.bool(state.yieldRequested);
-}
-
-function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
-	const recovery = reader.u32() as AllocationRecovery;
-	if (recovery === AllocationRecovery.None) return null;
-	const instructionPc = reader.u32(), lastPc = reader.u32(), nextPc = reader.u32();
-	const kind = reader.u32() as PendingAllocationKind;
-	switch (kind) {
-		case PendingAllocationKind.TableAssignment:
-			return { recovery, instructionPc, lastPc, nextPc, kind, receiver: reader.u32(),
-				key: reader.u64() as Value, value: reader.u64() as Value };
-		case PendingAllocationKind.TableCreation:
-			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), arraySize: reader.i32(), hashSize: reader.i32() };
-		case PendingAllocationKind.TemplateCopy:
-			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), ordinal: reader.u32() };
-		default:
-			throw new Error('Unsupported pending allocation kind.');
-	}
 }
 
 function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
@@ -1228,7 +1188,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 			accessKind: reader.u32() as MemoryAccessKind,
 			registerIndex: reader.i32(), wordCount: reader.i32(),
 		},
-		pendingAllocation: readPendingAllocation(reader),
 		statusWord: reader.u32(),
 		causeWord: reader.u32(),
 		epcWord: reader.u32(),

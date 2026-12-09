@@ -132,10 +132,6 @@ u32 CPU::allocateTemplateTable(const TableTemplate& source, LuaAllocationMode mo
 	return address;
 }
 
-void CPU::retireNewTable(CallFrame& frame, int destination, u32 address) {
-	frame.registers.set(destination, valueTable(address));
-}
-
 void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	const Value table = frame.registers.get(a);
 	if (!valueIsTable(table)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -147,96 +143,6 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	}
 }
 
-u32 CPU::reserveNewTable(CallFrame& frame, int destination, int arraySize, int hashSize) {
-	const auto mode = m_runKind == CpuRunKind::Scheduled ? LuaAllocationMode::Scheduled : LuaAllocationMode::Direct;
-	const u32 address = allocateTable(arraySize, hashSize, mode);
-	if (!address) parkAllocation(frame, PendingTableCreation{destination, arraySize, hashSize});
-	return address;
-}
-
-u32 CPU::reserveTemplateTable(CallFrame& frame, int destination, u32 ordinal) {
-	const auto mode = m_runKind == CpuRunKind::Scheduled ? LuaAllocationMode::Scheduled : LuaAllocationMode::Direct;
-	const u32 address = allocateTemplateTable(frame.executionImage->tableTemplates[ordinal], mode);
-	if (!address) parkAllocation(frame, PendingTemplateCopy{destination, ordinal});
-	return address;
-}
-
-void CPU::markPendingAllocationRoots(GcHeap& heap) {
-	const auto* assignment = std::get_if<PendingTableAssignment>(&m_pendingAllocation.operands);
-	if (!assignment) return;
-	heap.markValue(valueTable(assignment->receiver));
-	heap.markValue(assignment->key);
-	heap.markValue(assignment->value);
-}
-
-bool CPU::parkTableWrite(CallFrame& frame, u32 receiver, Value key, Value value) {
-	parkAllocation(frame, PendingTableAssignment{receiver, canonicalTableKey(key), value});
-	return true;
-}
-
-void CPU::parkAllocation(CallFrame& frame, PendingAllocation::Operands operands) {
-#if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
-	++m_diagnosticGcProfile.fullCollections;
-#endif
-	m_pendingAllocation = {
-		m_heap.active() ? AllocationRecovery::Current : AllocationRecovery::Fresh,
-		m_currentInstructionPc, lastPc, frame.pc(), operands
-	};
-	frame.setPc(m_pendingAllocation.instructionPc);
-	// The final root head visits parked operands after detaching the
-	// changed queue and before clearing weak references.
-}
-
-bool CPU::advanceAllocationRecovery() {
-	auto& write = m_pendingAllocation;
-	switch (write.recovery) {
-		case AllocationRecovery::RetryCurrent:
-		case AllocationRecovery::RetryFresh: return false;
-		case AllocationRecovery::Current:
-		case AllocationRecovery::Fresh:
-			m_heap.step(valueNil(), valueNil(), valueNil());
-			if (!m_heap.active()) write.recovery = write.recovery == AllocationRecovery::Current
-				? AllocationRecovery::RetryCurrent : AllocationRecovery::RetryFresh;
-			return true;
-		case AllocationRecovery::None: BMSX_UNREACHABLE();
-	}
-	BMSX_UNREACHABLE();
-}
-
-void CPU::resumeAllocation() {
-	const auto& pending = m_pendingAllocation;
-	auto& frame = *m_activeThread->currentFrame;
-	m_currentInstructionPc = pending.instructionPc;
-	lastPc = pending.lastPc;
-	bool retired;
-	if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
-		retired = TableRecord(m_heap, assignment->receiver).resumeAssignment(
-			assignment->key, assignment->value);
-	} else if (const auto* create = std::get_if<PendingTableCreation>(&pending.operands)) {
-		const u32 address = allocateTable(create->arraySize, create->hashSize, LuaAllocationMode::Retry);
-		retired = address != 0u;
-		if (retired) retireNewTable(frame, create->destination, address);
-	} else {
-		const auto& copy = std::get<PendingTemplateCopy>(pending.operands);
-		const u32 address = allocateTemplateTable(frame.executionImage->tableTemplates[copy.ordinal], LuaAllocationMode::Retry);
-		retired = address != 0u;
-		if (retired) retireNewTable(frame, copy.destination, address);
-	}
-	if (retired) {
-		frame.setPc(pending.nextPc);
-		m_pendingAllocation = {};
-		return;
-	}
-	if (pending.recovery == AllocationRecovery::RetryCurrent) {
-		m_pendingAllocation.recovery = AllocationRecovery::Fresh;
-		return;
-	}
-
-	m_pendingAllocation = {};
-	const Value error = m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY];
-	deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, error);
-}
-
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
 	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 	i32 integerKey;
@@ -245,10 +151,7 @@ bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) 
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(key, result);
 	if (finishTableAssignment(frame, key, value, result)) return true;
-	TableRecord table(m_heap, result.receiver);
-	if (m_runKind != CpuRunKind::Scheduled) table.set(key, value);
-	else if (table.assignScheduled(key, value) == TableRecord::HASH_STORE_DECLINED)
-		return parkTableWrite(frame, result.receiver, key, value);
+	TableRecord(m_heap, result.receiver).set(key, value);
 	return false;
 }
 
@@ -257,10 +160,7 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(valueInteger(index), result);
 	if (finishTableAssignment(frame, valueInteger(index), value, result)) return true;
-	TableRecord table(m_heap, result.receiver);
-	if (m_runKind != CpuRunKind::Scheduled) table.set(valueInteger(index), value);
-	else if (table.assignScheduled(valueInteger(index), value) == TableRecord::HASH_STORE_DECLINED)
-		return parkTableWrite(frame, result.receiver, valueInteger(index), value);
+	TableRecord(m_heap, result.receiver).set(valueInteger(index), value);
 	return false;
 }
 
@@ -269,12 +169,7 @@ bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;
-	TableRecord table(m_heap, result.receiver);
-	const int slot = m_runKind == CpuRunKind::Scheduled
-		? table.assignScheduled(valueString(key), value, result.slot)
-		: table.setStringKey(key, value, result.slot);
-	if (slot == TableRecord::HASH_STORE_DECLINED)
-		return parkTableWrite(frame, result.receiver, valueString(key), value);
+	TableRecord(m_heap, result.receiver).setStringKey(key, value, result.slot);
 	return false;
 }
 

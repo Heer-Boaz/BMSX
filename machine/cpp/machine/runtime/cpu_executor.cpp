@@ -1,7 +1,6 @@
 #include "machine/runtime/cpu_executor.h"
 
 #include "common/compiler.h"
-#include "common/scope_exit.h"
 
 #include "machine/runtime/runtime.h"
 #include "machine/scheduler/device.h"
@@ -20,7 +19,6 @@ bool settleTime(Runtime& runtime, i64 targetCycle);
 
 bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) {
 	auto& cpu = runtime.machine.cpu;
-	if (cpu.allocationParked()) return false;
 	auto& gxGpu = runtime.machine.gxGpu;
 	auto& system = runtime.machine.systemController;
 	bool tickCompleted = runDueRuntimeTimers(runtime);
@@ -72,12 +70,12 @@ bool CpuExecutionState::runStoppedCpu(Runtime& runtime, FrameState& frameState) 
 	}
 }
 
-CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState& frameState, CpuRunKind kind) {
+CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState& frameState) {
 	CpuExecutionResult result = CpuExecutionResult::Yielded;
 	auto& cpu = runtime.machine.cpu;
 	bool running = true;
 	while (running) {
-		switch (runSlice(runtime, frameState, MAX_CPU_SLICE_CYCLES, kind)) {
+		switch (runSlice(runtime, frameState, MAX_CPU_SLICE_CYCLES)) {
 			case CpuSliceResult::Advanced:
 				continue;
 			case CpuSliceResult::InstructionYielded:
@@ -102,7 +100,6 @@ CpuExecutionResult CpuExecutionState::runWithBudget(Runtime& runtime, FrameState
 				result = CpuExecutionResult::Halted;
 				running = false;
 				continue;
-			case CpuSliceResult::ParkedAllocation:
 			case CpuSliceResult::Blocked:
 				running = false;
 				continue;
@@ -122,7 +119,6 @@ InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameS
 			return InstructionStepResult::Executed;
 		case CpuSliceResult::ExecutionStopped:
 			return InstructionStepResult::ExecutionStopped;
-		case CpuSliceResult::ParkedAllocation:
 		case CpuSliceResult::Blocked:
 		case CpuSliceResult::Halted:
 			return InstructionStepResult::Blocked;
@@ -133,34 +129,11 @@ InstructionStepResult CpuExecutionState::runInstruction(Runtime& runtime, FrameS
 CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 	Runtime& runtime,
 	FrameState& frameState,
-	int maximumCpuCycles,
-	CpuRunKind kind
+	int maximumCpuCycles
 ) {
 	auto& machine = runtime.machine;
 	auto& scheduler = machine.scheduler;
 	auto& cpu = machine.cpu;
-	if (cpu.allocationParked()) {
-		if (!cpu.allocationReady()) return CpuSliceResult::ParkedAllocation;
-		// Late fault handling observes the same effective clock as the original slice.
-		const int deferred = frameState.deferredAllocationCycles;
-		cpu.instructionBudgetRemaining = 0;
-		{
-			scheduler.beginCpuSlice(deferred);
-			ScopeExit activeSlice([&scheduler]() { scheduler.endCpuSlice(); });
-			cpu.resumeAllocation();
-		}
-		const int consumed = deferred - cpu.instructionBudgetRemaining;
-		if (cpu.allocationParked()) {
-			frameState.deferredAllocationCycles = consumed;
-			return CpuSliceResult::ParkedAllocation;
-		}
-		frameState.deferredAllocationCycles = 0;
-		frameState.cycleBudgetRemaining -= consumed;
-		frameState.activeCpuUsedCycles += consumed;
-		scheduler.setAcceptedCpuCycles(consumed);
-		settleTime<ClockRun::RetiredCpu>(runtime, scheduler.nowCycles() + consumed);
-		return cpu.hasFrame() ? CpuSliceResult::InstructionYielded : CpuSliceResult::InstructionHalted;
-	}
 	bool advanced = scheduler.hasDueTimer();
 	bool tickCompleted = runDueRuntimeTimers(runtime);
 	while (frameState.cycleBudgetRemaining > 0
@@ -201,12 +174,8 @@ CpuExecutionState::CpuSliceResult CpuExecutionState::runSlice(
 				sliceBudget = static_cast<int>(deadlineBudget);
 			}
 		}
-		const RunResult result = scheduler.runCpuSlice(sliceBudget, kind);
+		const RunResult result = scheduler.runCpuSlice(sliceBudget);
 		const int consumed = sliceBudget - cpu.instructionBudgetRemaining;
-		if (result == RunResult::ParkedAllocation) {
-			frameState.deferredAllocationCycles = consumed;
-			return CpuSliceResult::ParkedAllocation;
-		}
 		if (consumed > 0) {
 			// Device timers publish this frame's remainder at the VBlank edge.
 			frameState.cycleBudgetRemaining -= consumed;

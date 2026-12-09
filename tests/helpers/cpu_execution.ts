@@ -2,7 +2,7 @@ import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance'
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import assert from 'node:assert/strict';
-import { AllocationRecovery, CPU, PendingAllocationKind, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
+import { CPU, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
 import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
@@ -46,7 +46,6 @@ export function publishedValue(value: Value): Value {
  * recovery work storage are private; pending effects and control latches are observable. */
 export function publishedCpuState(state: CpuRuntimeState) {
 	const memory = state.pendingMemory;
-	const allocation = state.pendingAllocation;
 	return {
 		executionCartridgeSlot: state.executionCartridgeSlot,
 		programExecutionDomainId: state.programExecutionDomainId,
@@ -60,14 +59,6 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		interruptEventPending: state.interruptEventPending, memoryWriteBlocked: state.memoryWriteBlocked,
 		memoryWriteBlockedAddress: state.memoryWriteBlocked ? state.memoryWriteBlockedAddress : null,
 		pendingMemory: memory.kind === PendingMemoryKind.None ? null : { ...memory },
-		pendingAllocation: allocation === null || allocation.recovery === AllocationRecovery.None ? null : {
-			instructionPc: allocation.instructionPc, lastPc: allocation.lastPc, nextPc: allocation.nextPc,
-			...(allocation.kind === PendingAllocationKind.TableAssignment ? {
-				kind: allocation.kind, receiver: allocation.receiver, key: publishedValue(allocation.key), value: publishedValue(allocation.value),
-			} : {
-				kind: allocation.kind, destination: allocation.destination, arraySize: allocation.arraySize, hashSize: allocation.hashSize,
-			}),
-		},
 		statusWord: state.statusWord, causeWord: state.causeWord, epcWord: state.epcWord,
 		badAddressWord: state.badAddressWord, luaFaultReasonWord: state.luaFaultReasonWord,
 		exceptionDomainWord: state.exceptionDomainWord,

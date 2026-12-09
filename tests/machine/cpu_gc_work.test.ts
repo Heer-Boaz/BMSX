@@ -5,7 +5,7 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
-import { RunResult, CPU, CpuRunKind } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult, CPU } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { GC_STEP_WORDS } from '../../machine/ts/machine/cpu/lua_heap';
 import { GcDiagnostics } from '../../machine/ts/machine/cpu/gc_diagnostics';
@@ -319,17 +319,13 @@ test('a physically refused table store faults at its issue PC without inserting'
 	frame.registers.setTable(0, table); frame.registers.setInteger(1, 1025); frame.top = 2;
 	cpu.gc.step(); assert.ok(cpu.gc.active());
 	while (cpu.heapAllocator.allocate(4088, true)) {}
-	const grant = (n: number) => cpu.run(n, CpuRunKind.Scheduled);
-	assert.equal(grant(1), RunResult.ParkedAllocation);
-	for (let pulses = 0; cpu.allocationParked(); ++pulses) {
-		assert.ok(pulses < 1024, 'allocation recovery must finish');
-		if (cpu.allocationReady()) cpu.resumeAllocation(); else cpu.advanceAllocationRecovery();
-	}
+	// The store finishes the current collection and a fresh one before it faults.
+	cpu.run(1);
 	assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_OUT_OF_MEMORY); assert.equal(cpu.readEpcWord(), issuePc);
 	assert.equal(valueTag(cpu.gc.tables.getInteger(table, 1025)), ValueTag.Nil);
 });
 
-test('scheduled SETT yields on a logical refusal before collecting the dead backing', () => {
+test('SETT collects the dead backing inside the store on a logical refusal', () => {
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source(Bc.SETT)));
 	const { luaHeap: budget, gc, rootThread } = cpu, frame = rootThread.currentFrame!;
 	budget.setCollectionTarget(budget.capacity());
@@ -338,14 +334,8 @@ test('scheduled SETT yields on a logical refusal before collecting the dead back
 	frame.registers.setTable(0, owner); frame.registers.setInteger(1, slots + 1); frame.top = 2;
 	const garbage = cpu.createTable(Math.trunc((budget.capacity() - budget.usedBytes() - 32768) / VALUE_BYTES), 0);
 	assert.ok(!gc.active() && budget.usedBytes() + VALUE_BYTES * slots > budget.capacity());
-	assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.ParkedAllocation);
-	assert.ok(!gc.active() && gc.tableRecordAddress(garbage) !== 0, 'issue performs no recovery');
-	assert.equal(valueTag(gc.tables.getInteger(owner, slots + 1)), ValueTag.Nil);
-	for (let pulses = 0; !cpu.allocationReady(); ++pulses) {
-		assert.ok(pulses < 64); cpu.advanceAllocationRecovery();
-	}
-	cpu.resumeAllocation();
-	assert.ok(!cpu.allocationParked());
+	assert.equal(cpu.run(1), RunResult.Yielded);
+	assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SETT], 'recovery does not charge the guest');
 	assert.equal(gc.tableRecordAddress(garbage), 0);
 	assert.equal(gc.tables.getInteger(owner, slots + 1), valueInteger(slots + 1));
 	assert.equal(valueTag(frame.registers.get(7)), ValueTag.Nil);

@@ -32,8 +32,8 @@ type BudgetFrameState = {
 	cycleBudgetGranted: number;
 };
 
-export const enum LogicalTickResult { Incomplete, Completed, Maintenance, DeferredCpu }
-const enum Pulse { Ready, Blocked, Maintenance }
+export const enum LogicalTickResult { Incomplete, Completed }
+const enum Pulse { Ready, Blocked }
 
 const MAX_CATCH_UP_MS = 1000 / 12;
 export class FrameSchedulerState {
@@ -75,7 +75,6 @@ export class FrameSchedulerState {
 		if (runtime.history.executionPaused || runtime.machine.gxGpu.backendServiceBlocksMachine()) return false;
 		if (runtime.videoBoundaryPending && runtime.admitVideoBoundaryMutation()) return false;
 		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return true;
-		if (runtime.machine.cpu.allocationParked()) return runtime.machine.cpu.allocationReady();
 		return (runtime.frameLoop.frameActive && runtime.frameLoop.frameState.cycleBudgetRemaining > 0)
 			|| this.carriedCycleBudget > 0
 			|| this.accumulatedHostTimeMs > 0;
@@ -97,12 +96,6 @@ export class FrameSchedulerState {
 		const backendBlocked = runtime.machine.gxGpu.backendServiceBlocksMachine();
 		if (!backendBlocked && !this.backendServiceSuspended) this.accumulateHostTime(hostDeltaMs);
 		this.backendServiceSuspended = backendBlocked;
-		const cpu = runtime.machine.cpu;
-		if (runtime.machine.scheduler.acceptedCpuCycles !== 0) return backendBlocked ? Pulse.Blocked : Pulse.Ready;
-		if (cpu.allocationParked() && cpu.advanceAllocationRecovery()) {
-			// Keep the host grant queued while the guest clock is stopped.
-			return Pulse.Maintenance;
-		}
 		return backendBlocked ? Pulse.Blocked : Pulse.Ready;
 	}
 
@@ -210,16 +203,9 @@ export class FrameSchedulerState {
 	public advanceLogicalTick(tickBudget: number): LogicalTickResult {
 		const runtime = this.runtime;
 		const admission = this.beginScheduledExecution(0);
-		if (admission === Pulse.Maintenance) return LogicalTickResult.Maintenance;
-		const parked = runtime.machine.cpu.allocationParked();
-		if ((tickBudget === 0 && !parked && runtime.machine.scheduler.acceptedCpuCycles === 0)
+		if ((tickBudget === 0 && runtime.machine.scheduler.acceptedCpuCycles === 0)
 			|| admission === Pulse.Blocked) return LogicalTickResult.Incomplete;
-		if (parked) {
-			if (!this.logicalTickRunPending) {
-				this.logicalTickRunPending = true;
-				this.logicalTickRunTargetSequence = this.lastTickSequence + 1;
-			}
-		} else if (!this.logicalTickRunPending) {
+		if (!this.logicalTickRunPending) {
 			this.logicalTickRunPending = true;
 			this.logicalTickRunTargetSequence = this.lastTickSequence + 1;
 			if (runtime.frameLoop.frameActive) {
@@ -248,9 +234,7 @@ export class FrameSchedulerState {
 			}
 		}
 		this.synchronizeBackendService();
-		if (this.lastTickSequence !== targetSequence) {
-			return runtime.machine.cpu.allocationParked() ? LogicalTickResult.DeferredCpu : LogicalTickResult.Incomplete;
-		}
+		if (this.lastTickSequence !== targetSequence) return LogicalTickResult.Incomplete;
 		this.logicalTickRunPending = false;
 		this.logicalTickRunTargetSequence = 0;
 		return LogicalTickResult.Completed;
@@ -287,7 +271,7 @@ export class FrameSchedulerState {
 			if (carry === 0 && cycleGrant === 0 && runtime.machine.scheduler.acceptedCpuCycles === 0) return false;
 			this.beginScheduledFrame(carry + cycleGrant, carry);
 		}
-		if (this.beginScheduledExecution(0) !== Pulse.Ready || runtime.machine.cpu.allocationParked()) return false;
+		if (this.beginScheduledExecution(0) !== Pulse.Ready) return false;
 		const previous = this.lastTickSequence, state = runtime.frameLoop.frameState, scheduler = runtime.machine.scheduler;
 		if (scheduler.acceptedCpuCycles !== 0) settleAcceptedCpuTime(runtime);
 		else runDueRuntimeTimers(runtime);

@@ -56,7 +56,7 @@ bool FrameLoopState::prepareScheduledFrame(Runtime& runtime) {
 	if (!frameActive) {
 		return runtime.frameScheduler.startScheduledFrame(runtime);
 	}
-	if (runtime.machine.scheduler.acceptedCpuCycles() != 0 || runtime.machine.cpu.allocationReady()) return true;
+	if (runtime.machine.scheduler.acceptedCpuCycles() != 0) return true;
 	if (frameState.cycleBudgetRemaining <= 0) {
 		return runtime.frameScheduler.refillFrameBudget(runtime, frameState);
 	}

@@ -1,4 +1,4 @@
-import { CpuRunKind, RunResult } from '../cpu/cpu';
+import { RunResult } from '../cpu/cpu';
 import { GX_GPU_SERVICE_RUNTIME_EDGE_MASK, GX_GPU_SERVICE_TIMING_PUBLISHED } from '../devices/gx/gpu';
 import { DEVICE_SERVICE_GPU } from '../scheduler/device';
 import {
@@ -24,7 +24,6 @@ const enum CpuSliceResult {
 	Advanced,
 	InstructionYielded,
 	InstructionHalted,
-	ParkedAllocation,
 	ExecutionStopped,
 	Halted,
 	Returned,
@@ -38,7 +37,6 @@ export class CpuExecutionState {
 		const runtime = this.runtime;
 		const machine = runtime.machine;
 		const cpu = machine.cpu;
-		if (cpu.allocationParked()) return false;
 		const gxGpu = machine.gxGpu;
 		let tickCompleted = runDueRuntimeTimers(runtime);
 		if (gxGpu.backendServiceBlocksMachine()) {
@@ -88,15 +86,13 @@ export class CpuExecutionState {
 		}
 	}
 
-	/** Runs until the budget, a halt, an execution stop or the return of a completion frame. A
-	 * host that began a completion call passes CpuRunKind.Direct: its allocations are settled
-	 * inside the run instead of parking for the frame owner. */
-	public runWithBudget(state: FrameState, kind = CpuRunKind.Scheduled): CpuExecutionResult {
+	/** Runs until the budget, a halt, an execution stop or the return of a completion frame. */
+	public runWithBudget(state: FrameState): CpuExecutionResult {
 		let result = CpuExecutionResult.Yielded;
 		const cpu = this.runtime.machine.cpu;
 		let running = true;
 		while (running) {
-			switch (this.runSlice(state, MAX_CPU_SLICE_CYCLES, kind)) {
+			switch (this.runSlice(state, MAX_CPU_SLICE_CYCLES)) {
 				case CpuSliceResult.Advanced:
 					continue;
 				case CpuSliceResult.InstructionYielded:
@@ -121,7 +117,6 @@ export class CpuExecutionState {
 					result = CpuExecutionResult.Halted;
 					running = false;
 					continue;
-				case CpuSliceResult.ParkedAllocation:
 				case CpuSliceResult.Blocked:
 					running = false;
 					continue;
@@ -141,43 +136,16 @@ export class CpuExecutionState {
 				return InstructionStepResult.Executed;
 			case CpuSliceResult.ExecutionStopped:
 				return InstructionStepResult.ExecutionStopped;
-			case CpuSliceResult.ParkedAllocation:
 			case CpuSliceResult.Blocked:
 			case CpuSliceResult.Halted:
 				return InstructionStepResult.Blocked;
 		}
 	}
 
-	private runSlice(
-		state: FrameState,
-		maximumCpuCycles: number,
-		kind = CpuRunKind.Scheduled,
-	): CpuSliceResult {
+	private runSlice(state: FrameState, maximumCpuCycles: number): CpuSliceResult {
 		const runtime = this.runtime;
 		const scheduler = runtime.machine.scheduler;
 		const cpu = runtime.machine.cpu;
-		if (cpu.allocationParked()) {
-			if (!cpu.allocationReady()) return CpuSliceResult.ParkedAllocation;
-			const deferred = state.deferredAllocationCycles;
-			cpu.instructionBudgetRemaining = 0;
-			scheduler.beginCpuSlice(deferred);
-			try {
-				cpu.resumeAllocation();
-			} finally {
-				scheduler.endCpuSlice();
-			}
-			const consumed = deferred - cpu.instructionBudgetRemaining;
-			if (cpu.allocationParked()) {
-				state.deferredAllocationCycles = consumed;
-				return CpuSliceResult.ParkedAllocation;
-			}
-			state.deferredAllocationCycles = 0;
-			state.cycleBudgetRemaining -= consumed;
-			state.activeCpuUsedCycles += consumed;
-			scheduler.acceptedCpuCycles = consumed;
-			settleTime(runtime, scheduler.nowCycles + consumed, ClockRun.RetiredCpu);
-			return cpu.hasFrame() ? CpuSliceResult.InstructionYielded : CpuSliceResult.InstructionHalted;
-		}
 		let advanced = scheduler.hasDueTimer();
 		let tickCompleted = runDueRuntimeTimers(runtime);
 		while (state.cycleBudgetRemaining > 0
@@ -215,12 +183,8 @@ export class CpuExecutionState {
 					sliceBudget = deadlineBudget | 0;
 				}
 			}
-			const result = scheduler.runCpuSlice(sliceBudget, kind);
+			const result = scheduler.runCpuSlice(sliceBudget);
 			const consumed = sliceBudget - cpu.instructionBudgetRemaining;
-			if (result === RunResult.ParkedAllocation) {
-				state.deferredAllocationCycles = consumed;
-				return CpuSliceResult.ParkedAllocation;
-			}
 			if (consumed > 0) {
 				// Device timers publish this frame's remainder at the VBlank edge.
 				state.cycleBudgetRemaining -= consumed;

@@ -52,9 +52,6 @@ public:
 	static Value* newKey(GcHeap* heap, u32 address, const Value* key);
 	int findNodeIndex(const Value& key) const;
 	u32 newIndexMetatable() const;
-	// A resolved opcode write may suspend only if the logical quota or physical allocator refuses growth.
-	int assignScheduled(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
-	bool resumeAssignment(Value key, Value value);
 	static constexpr i32 HASH_STORE_DECLINED = -2;
 	// Return whether the raw array read completed without looking up __index.
 	bool getIntegerArrayKey(int key, Value& value) const {
@@ -183,8 +180,6 @@ private:
 	struct ResizePlan { u32 array, hashEntries; bool pureArrayGrowth; };
 	ResizePlan planRehash(Value key) const;
 	int growForNewKey(Value key);
-	template <LuaAllocationMode Mode>
-	int setOwn(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
 	int resize(u32 newArraySize, u32 newHashSize, bool keepHash, Value key, u32 previous, u32 requested);
 	void bindHash(size_t hashSize, u32 address);
 	void initializeArray(u32 address, u32 capacity, u32 retained);
@@ -230,9 +225,7 @@ private:
 	static int reinsertMapping(std::span<Value> array, const RebuildBody& body, int& nextFree, Value key, Value value) noexcept;
 	int insertHashWithoutGrowth(const HashBody& body, u32 home, const Value& key) noexcept;
 	int setHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
-	template <LuaAllocationMode Mode>
 	int assignHash(Value key, Value value, int slot = TABLE_HASH_UNPROBED);
-	template <LuaAllocationMode Mode>
 	int assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value);
 	Value* newKey(const HashBody& body, u32 home, Value key);
 	void removeFromHash(const Value& key, int slot);

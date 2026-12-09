@@ -5,7 +5,7 @@
 namespace bmsx {
 enum class NativeStopReason : u8 {
 	Semantic, NoPage, NoEntry, Credit, Collector, GuardReplay, HotSide, Device,
-	Parked, Signal, Boundary, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
+	Signal, Boundary, NoFrame, NoImage, Unaligned, NoDirectory, Fault,
 	EntryWindow, EntryResultWindow, ThreadStack, PendingFrames, EntryCaptures, EntryTag, EntryAlignment,
 };
 }

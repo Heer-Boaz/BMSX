@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -37,24 +37,11 @@ for (const pressure of ['fragmented', 'exhausted']) test(`SETFIELD under ${press
 	while (arena.allocate(grown, true) !== 0) {}
 	if (pressure === 'fragmented') arena.free(hole);
 	const pc = cpu.readFramePc(0);
-	const result = cpu.run(1, CpuRunKind.Scheduled);
-	if (pressure !== 'exhausted') {
-		assert.equal(result, RunResult.Yielded);
-		assert.equal(cpu.readFramePc(0), pc + INSTRUCTION_BYTES);
-		assert.equal(tables.getStringKey(table, beforeKey), valueInteger(9));
-		assert.equal(tables.getStringKey(table, field), valueInteger(73));
-		return;
-	}
-	assert.equal(result, RunResult.ParkedAllocation);
-	assert.equal(valueTag(tables.getStringKey(table, field)), ValueTag.Nil);
 	const checkpoint = captureCpuCheckpoint(cpu);
 	for (let replay = 0; replay < 2; ++replay) {
-		for (let work = 0; work < 512 && !cpu.allocationReady(); ++work) cpu.advanceAllocationRecovery();
-		assert.ok(cpu.allocationReady(), 'the recovery completes with reclaimable backing');
-		const debt = cpu.instructionBudgetRemaining;
-		cpu.resumeAllocation();
-		assert.equal(cpu.instructionBudgetRemaining, debt, 'no second charge or execution on resume');
-		assert.ok(!cpu.allocationParked());
+		// An exhausted arena reclaims the unreachable backing inside the store itself.
+		assert.equal(cpu.run(1), RunResult.Yielded);
+		assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SETFIELD], 'the store is charged once, at its fixed price');
 		assert.equal(cpu.readFramePc(0), pc + INSTRUCTION_BYTES);
 		assert.equal(tables.getStringKey(table, beforeKey), valueInteger(9));
 		assert.equal(tables.getStringKey(table, field), valueInteger(73));

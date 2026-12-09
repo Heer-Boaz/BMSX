@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { type CPU, CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { GC_COLOR_OFFSET, GC_RECORD_LINK, GC_RECORD_SHIFT } from '../../machine/ts/machine/cpu/gc_object';
 import { ValueTag, isNil, valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
@@ -150,9 +150,9 @@ test('a repeated generated string write credits each MarkAgain edge before the h
 	assert.equal(f.read(), valueString(last));
 });
 
-const allocatingCases: readonly (readonly [string, GcPhase, boolean?, boolean?])[] = [...markPasses, ['Atomic', GcPhase.Atomic],
-	['scheduled Atomic', GcPhase.Atomic, true], ['scalar scheduled Atomic', GcPhase.Atomic, true, true]];
-for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) {
+const allocatingCases: readonly (readonly [string, GcPhase, boolean?])[] = [...markPasses, ['Atomic', GcPhase.Atomic],
+	['scalar Atomic', GcPhase.Atomic, true]];
+for (const [phaseName, afterHelper, interpreted] of allocatingCases) {
 	test(`an allocating compiled helper admits its generated continuation according to ${phaseName}`, () => {
 		const text = new Uint8Array(11 * INSTRUCTION_BYTES);
 		writeAD(text, 0, Bc.MOV, 1, 9);
@@ -199,7 +199,7 @@ for (const [phaseName, afterHelper, scheduled, interpreted] of allocatingCases) 
 		frame.registers.set(5, valueBool(true));
 		frame.registers.setNil(4);
 		cpu.luaHeap.setCollectionTarget(cpu.luaHeap.usedBytes());
-		assert.equal(cpu.run(10_000, scheduled ? CpuRunKind.Scheduled : CpuRunKind.Direct), RunResult.Halted);
+		assert.equal(cpu.run(10_000), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const publishedPhase = afterHelper === GcPhase.Atomic ? GcPhase.Sweep : afterHelper;
 		assert.equal(gc.phase(), publishedPhase, 'every grant finishes pending remark at its published frontier and continues');

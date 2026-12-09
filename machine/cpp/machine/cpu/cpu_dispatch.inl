@@ -280,7 +280,6 @@ DISPATCH_LABEL(GETI) {
 		} \
 		PUBLISH_SCALAR_FRONTIER(); \
 		if (storeTableIntegerIndex(FRAME, tableValue, b, value)) { \
-			if (allocationParked()) return RunResult::ParkedAllocation; \
 			DISPATCH_CONTINUE(); \
 		} \
 		RESUME_SCALAR_FRONTIER(); \
@@ -339,7 +338,6 @@ DISPATCH_FIELD_LOAD(SELF, true)
 		if (valueIsTable(base) && TableRecord(m_heap, valuePayload(base)).tryOverwriteString(key, value, slot)) { DISPATCH_NEXT(); } \
 		PUBLISH_SCALAR_FRONTIER(); \
 		if (storeTableFieldIndex(FRAME, base, key, value, slot)) { \
-			if (allocationParked()) return RunResult::ParkedAllocation; \
 			DISPATCH_CONTINUE(); \
 		} \
 		RESUME_SCALAR_FRONTIER(); \
@@ -418,7 +416,6 @@ DISPATCH_LABEL(GETT) {
 			? storeTableFieldIndex(FRAME, tableValue, asStringId(key), value, slot) \
 			: storeTableIndex(FRAME, tableValue, key, value); \
 		if (changedFrame) { \
-			if (allocationParked()) return RunResult::ParkedAllocation; \
 			DISPATCH_CONTINUE(); \
 		} \
 		RESUME_SCALAR_FRONTIER(); \
@@ -443,8 +440,7 @@ DISPATCH_LABEL(NEWT) {
 #endif
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = reserveNewTable(FRAME, a, OP_B, OP_C);
-	if (!table) return RunResult::ParkedAllocation;
+	const u32 table = allocateTable(OP_B, OP_C, LuaAllocationMode::Direct);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();
@@ -454,8 +450,7 @@ DISPATCH_LABEL(NEWT) {
 DISPATCH_LABEL(TDUP) {
 	const int a = OP_A;
 	PUBLISH_SCALAR_FRONTIER();
-	const u32 table = reserveTemplateTable(FRAME, a, valuePayload(KVALUE(OP_D)));
-	if (!table) return RunResult::ParkedAllocation;
+	const u32 table = allocateTemplateTable(IMAGE.tableTemplates[valuePayload(KVALUE(OP_D))], LuaAllocationMode::Direct);
 	RESUME_SCALAR_FRONTIER();
 	SET_REGISTER_FAST(a, valueTable(table));
 	DISPATCH_NEXT();

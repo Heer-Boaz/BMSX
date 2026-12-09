@@ -89,13 +89,6 @@ public:
 			|| a.completionValues.size() != b.completionValues.size()) return false;
 		for (size_t i = 0; i < a.completionValues.size(); ++i)
 			if (!value(a.completionValues[i], b.completionValues[i])) return false;
-		if (a.pendingAllocation.recovery != AllocationRecovery::None || b.pendingAllocation.recovery != AllocationRecovery::None) {
-			const auto* x = std::get_if<PendingTableAssignment>(&a.pendingAllocation.operands);
-			const auto* y = std::get_if<PendingTableAssignment>(&b.pendingAllocation.operands);
-			if ((x == nullptr) != (y == nullptr)) return false;
-			if (x && (!reference(ValueTag::Table, x->receiver, y->receiver)
-				|| !value(x->key, y->key) || !value(x->value, y->value))) return false;
-		}
 
 		for (size_t i = 0; i < pending.size(); ++i) if (!record(pending[i])) return false;
 		return true;
@@ -300,21 +293,6 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 	if (am.kind != PendingMemoryKind::None
 		&& std::tie(am.instructionPc, am.nextPc, am.address, am.accessKind, am.registerIndex, am.wordCount)
 			!= std::tie(bm.instructionPc, bm.nextPc, bm.address, bm.accessKind, bm.registerIndex, bm.wordCount)) return false;
-	const auto& aa = a.pendingAllocation; const auto& ba = b.pendingAllocation;
-	if ((aa.recovery != AllocationRecovery::None) != (ba.recovery != AllocationRecovery::None)) return false;
-	if (aa.recovery != AllocationRecovery::None) {
-		if (std::tie(aa.instructionPc, aa.lastPc, aa.nextPc) != std::tie(ba.instructionPc, ba.lastPc, ba.nextPc)
-			|| aa.operands.index() != ba.operands.index()) return false;
-		if (const auto* x = std::get_if<PendingTableAssignment>(&aa.operands)) {
-			const auto& y = std::get<PendingTableAssignment>(ba.operands);
-			if (x->receiver != y.receiver || !samePublishedValue(x->key, y.key) || !samePublishedValue(x->value, y.value)) return false;
-		} else {
-			const auto& createA = std::get<PendingTableCreation>(aa.operands);
-			const auto& createB = std::get<PendingTableCreation>(ba.operands);
-			if (std::tie(createA.destination, createA.arraySize, createA.hashSize)
-				!= std::tie(createB.destination, createB.arraySize, createB.hashSize)) return false;
-		}
-	}
 	return true;
 }
 
@@ -340,9 +318,9 @@ inline u32 allocatedObjectRecords(CPU& cpu) {
 // For fixtures with an explicitly chosen common endpoint. Each CPU receives
 // exactly the stated offer. Tests own their expected charges and observations;
 // this helper neither advances either CPU again nor changes published state.
-inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant, CpuRunKind kind = CpuRunKind::Direct) {
-	const auto result = generated.run(grant, kind);
-	const auto referenceResult = reference.run(grant, kind);
+inline RunResult runFixedOffer(CPU& generated, CPU& reference, int grant) {
+	const auto result = generated.run(grant);
+	const auto referenceResult = reference.run(grant);
 	if (referenceResult != result)
 		throw std::runtime_error("the fixed fixture offer reaches different outcomes");
 	return result;
@@ -356,24 +334,22 @@ struct FixtureExecution {
 // The fixture declares funding before either backend runs. Carry this CPU's
 // actual credit/debt between offers, just as its caller must; never derive an
 // offer or a stopping point from another CPU's reported work.
-inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding,
-	CpuRunKind kind = CpuRunKind::Direct) {
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::span<const int> funding) {
 	int supplied = 0, remaining = 0;
 	RunResult result = RunResult::Yielded;
 	for (const int offer : funding) {
 		supplied += offer;
 		remaining += offer;
 		if (remaining <= 0) continue;
-		result = cpu.run(remaining, kind);
+		result = cpu.run(remaining);
 		remaining = cpu.instructionBudgetRemaining;
 		if (result != RunResult::Yielded) break;
 	}
 	return {result, supplied - remaining};
 }
 
-inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding,
-	CpuRunKind kind = CpuRunKind::Direct) {
-	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()}, kind);
+inline FixtureExecution runFixtureSchedule(CPU& cpu, std::initializer_list<int> funding) {
+	return runFixtureSchedule(cpu, std::span<const int>{funding.begin(), funding.size()});
 }
 
 } // namespace bmsx::test

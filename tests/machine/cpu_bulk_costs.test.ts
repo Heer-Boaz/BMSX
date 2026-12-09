@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { CpuRunKind, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 
 import { valueTag, ValueTag, canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
@@ -80,7 +80,7 @@ return true`, 3);
   for (const replay of [false, true]) {
    if (replay) { cpu.memory.restoreSaveState(ram); cpu.restoreRuntimeState(before); }
    assert.ok(isNil(tables.getInteger(t, old + 1)));
-   assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.Yielded);
+   assert.equal(cpu.run(1), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 1 - BASE_CYCLES[OpCode.SETT]);
    cpu.collectTrackedHeapBytes();
    assert.equal(cpu.gc.tableRecordAddress(child), child);
@@ -107,7 +107,7 @@ return true`, 3);
   r.setBuiltinFunction(a, BuiltinFunctionId.RawSet);
   r.setTable(a+1, t); r.set(a+2, key); r.setInteger(a+3, 9);
   frame.top = a + 4;
-  assert.equal(cpu.run(1, CpuRunKind.Scheduled), RunResult.Yielded);
+  assert.equal(cpu.run(1), RunResult.Yielded);
   assert.equal(tables.get(t, key), valueInteger(9));
   assert.equal(frame.registers.get(a), valueTable(t));
   if (protect) assert.ok(valuesEqual(frame.registers.get(0), valueBool(true)));

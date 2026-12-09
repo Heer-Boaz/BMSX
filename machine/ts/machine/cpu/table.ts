@@ -540,16 +540,7 @@ export class TableRecords {
 		}
 		result.slot = -1; result.status = TableLookupStatus.ChainExhausted;
 	}
-	public set(record: number, key: Value, value: Value): void {
-		this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Direct);
-	}
-	public assignScheduled(record: number, key: Value, value: Value, slot = TABLE_HASH_UNPROBED): number {
-		return this.setOwn(record, key, value, slot, LuaAllocationMode.Scheduled);
-	}
-	public resumeAssignment(record: number, key: Value, value: Value): boolean {
-		return this.setOwn(record, key, value, TABLE_HASH_UNPROBED, LuaAllocationMode.Retry) !== HASH_STORE_DECLINED;
-	}
-	private setOwn(record: number, rawKey: Value, value: Value, resolved: number, policy: LuaAllocationMode): number {
+	public set(record: number, rawKey: Value, value: Value): void {
 		if (isNil(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 		if (valueIsNaN(rawKey)) throw new LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 		const key = canonicalTableKey(rawKey);
@@ -559,12 +550,12 @@ export class TableRecords {
 			const word = valuePayload(value);
 			this.heap.writeTableAssignment(record, tag, word);
 			const words = this.arrayAddress(record);
-			this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag); return -1;
+			this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag);
+			return;
 		}
-		return this.setHash(record, key, value, resolved, policy);
+		this.setHash(record, key, value);
 	}
-	private setHash(record: number, key: Value, value: Value, resolved = TABLE_HASH_UNPROBED,
-		policy = LuaAllocationMode.Direct): number {
+	private setHash(record: number, key: Value, value: Value, resolved = TABLE_HASH_UNPROBED): number {
 		const tag = valueTag(value), word = valuePayload(value);
 		if (tag === ValueTag.Nil) { this.removeFromHash(record, key, resolved); return -1; }
 		const hash = this.hashSize(record), words = this.hashAddress(record);
@@ -585,7 +576,6 @@ export class TableRecords {
 		}
 		let slot = this.newKey(record, key, hash, words, home);
 		if (!slot) {
-			if (policy !== LuaAllocationMode.Direct) return HASH_STORE_DECLINED;
 			let recovery = LuaAllocationRecovery.CurrentOrFresh;
 			do {
 				recovery = this.heap.recoverAllocation(recovery, valueTable(record), key, value);
@@ -618,7 +608,7 @@ export class TableRecords {
 	public setStringKey(record: number, key: StringId, value: Value): void { this.setHash(record, valueString(key), value); }
 	public storeStringKey(record: number, key: StringId, tag: ValueTag, word: number,
 		resolved = TABLE_HASH_UNPROBED): number {
-		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved, LuaAllocationMode.Direct);
+		return this.setHash(record, valueString(key), valueFromTag(tag, word), resolved);
 	}
 	private findFreeIndex(record: number, words: number): number {
 		const memory = this.heap.memory;

@@ -262,7 +262,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 			if (const auto* copy = std::get_if<NativeTemplateCopy>(&instruction.operation); copy && copy->record) {
 				const auto& plan = *copy->record;
 				// The cold copy issues only TDUP. Its ordinary successor
-				// owns the field stores, whether the copy succeeds or parks.
+				// owns the field stores.
 				exit.cycles -= plan.count * BASE_CYCLES[u8(OpCode::SETFIELD)];
 				exit.nextPc = pc + INSTRUCTION_BYTES;
 				exit.lastPc = pc;

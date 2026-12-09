@@ -1,4 +1,4 @@
-import { CpuRunKind, type CPU, type RunResult } from '../cpu/cpu';
+import type { CPU, RunResult } from '../cpu/cpu';
 
 export const DEVICE_SERVICE_GEO = 1;
 export const DEVICE_SERVICE_DMA = 2;
@@ -77,10 +77,10 @@ export class DeviceScheduler {
 		this.schedulerSliceActive = false;
 	}
 
-	public runCpuSlice(sliceBudget: number, kind = CpuRunKind.Direct): RunResult {
+	public runCpuSlice(sliceBudget: number): RunResult {
 		this.beginCpuSlice(sliceBudget);
 		try {
-			return this.cpu.run(sliceBudget, kind);
+			return this.cpu.run(sliceBudget);
 		} finally {
 			this.endCpuSlice();
 		}

@@ -96,31 +96,6 @@ private:
 	BuiltinResults* m_out = nullptr;
 };
 
-enum class AllocationRecovery : u32 { None, Current, RetryCurrent, Fresh, RetryFresh };
-enum class PendingAllocationKind : u32 { TableAssignment, TableCreation, TemplateCopy };
-struct PendingTableAssignment {
-	u32 receiver;
-	Value key, value;
-	bool operator==(const PendingTableAssignment&) const = default;
-};
-struct PendingTableCreation {
-	int destination, arraySize, hashSize;
-	bool operator==(const PendingTableCreation&) const = default;
-};
-// TDUP of the frame's image template with this ordinal.
-struct PendingTemplateCopy {
-	int destination;
-	u32 ordinal;
-	bool operator==(const PendingTemplateCopy&) const = default;
-};
-struct PendingAllocation {
-	using Operands = std::variant<PendingTableAssignment, PendingTableCreation, PendingTemplateCopy>;
-	AllocationRecovery recovery = AllocationRecovery::None;
-	u32 instructionPc = 0, lastPc = 0, nextPc = 0;
-	Operands operands{};
-	bool operator==(const PendingAllocation&) const = default;
-};
-
 // Host-only configuration. Registers are borrowed; never retain them or execute guest code.
 struct InstructionObserverBinding {
 	std::array<std::unordered_set<u32>, EXECUTION_DOMAIN_COUNT> points;
@@ -159,7 +134,6 @@ struct CpuRuntimeState {
 	bool memoryWriteBlocked = false;
 	uint32_t memoryWriteBlockedAddress = 0;
 	PendingMemoryOperation pendingMemory;
-	PendingAllocation pendingAllocation;
 	u32 statusWord = CPU_STATUS_CART_ENTRY;
 	u32 causeWord = 0;
 	u32 epcWord = 0;
@@ -273,14 +247,7 @@ public:
 	// the VM at a FRAME_C link (vm_arm.dasc ->vm_return). Halted: the thread has
 	// no frame, or the CPU halted. Returned: a completion frame returned to a
 	// live caller.
-	RunResult run(int instructionBudget, CpuRunKind kind = CpuRunKind::Direct);
-	bool allocationParked() const { return m_pendingAllocation.recovery != AllocationRecovery::None; }
-	bool allocationReady() const {
-		return m_pendingAllocation.recovery == AllocationRecovery::RetryCurrent
-			|| m_pendingAllocation.recovery == AllocationRecovery::RetryFresh;
-	}
-	bool advanceAllocationRecovery();
-	void resumeAllocation();
+	RunResult run(int instructionBudget);
 	void collectHeap(Value root0 = valueNil(), Value root1 = valueNil(), Value root2 = valueNil(), u32 growingThread = 0u);
 	size_t stepHeap(Value root0, Value root1, Value root2, u32 growingThread = 0u);
 	bool collecting() const { return m_heap.active(); }
@@ -511,16 +478,10 @@ private:
 	bool finishTableRead(CallFrame& frame, int destination, Value key, const TableLookupResult& result);
 	bool loadTableIndex(CallFrame& frame, int destination, Value base, Value key);
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
-	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value);
-	void parkAllocation(CallFrame&, PendingAllocation::Operands);
 	u32 reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode);
 	u32 allocateTable(int arraySize, int hashSize, LuaAllocationMode);
 	u32 allocateTemplateTable(const TableTemplate&, LuaAllocationMode);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
-	u32 reserveNewTable(CallFrame&, int destination, int arraySize, int hashSize);
-	u32 reserveTemplateTable(CallFrame&, int destination, u32 ordinal);
-	void retireNewTable(CallFrame&, int destination, u32 address);
-	void markPendingAllocationRoots(GcHeap& heap);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
 	bool storeTableIntegerIndex(CallFrame&, Value base, int index, Value value);
 	bool storeTableFieldIndex(CallFrame&, Value base, StringId key, Value value, i32 ownSlot = TABLE_HASH_UNPROBED);
@@ -634,8 +595,7 @@ private:
 	// Return scratch between placing a method result and leaving its call frame.
 	CallResultPlacement m_returnedConcat{};
 	std::string m_concatBuffer;
-	PendingAllocation m_pendingAllocation;
-	CpuRunKind m_runKind = CpuRunKind::Idle;
+	bool m_grantActive = false;
 	u32 m_currentInstructionPc = 0;
 	ExecutionDomainId m_lastExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	std::array<u32, COP0_EXEC + 1u> m_cop0Words{};

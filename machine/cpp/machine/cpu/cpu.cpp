@@ -192,7 +192,6 @@ void CPU::reset() {
 	m_runSignals = 0u;
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	m_pendingAllocation = {};
 	m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
 	m_cop0Words[COP0_CAUSE] = 0u;
@@ -941,13 +940,11 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield | RunWaitingInterrupt);
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	m_pendingAllocation = {};
 	u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
 	pushFrame(closure, {}, {});
 }
 
 void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
-	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
@@ -970,7 +967,6 @@ void CPU::beginCompletionCallInExecutionDomain(
 	ExecutionDomainId executionDomainId,
 	u32 functionAddress
 ) {
-	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	m_heap.finishFinalMark();
 	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress, executionBusSignalsForDomain(executionDomainId))) {
 		hardHalt();
@@ -980,7 +976,7 @@ void CPU::beginCompletionCallInExecutionDomain(
 }
 
 void CPU::requirePublishedState() const {
-	if (m_runKind != CpuRunKind::Idle)
+	if (m_grantActive)
 		throw BMSX_RUNTIME_ERROR("CPU state is not published during an active execution grant.");
 }
 
@@ -1014,7 +1010,6 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.memoryWriteBlocked = (m_runSignals & RunMemoryBlocked) != 0u;
 	state.memoryWriteBlockedAddress = m_memoryWriteBlockedAddress;
 	state.pendingMemory = m_pendingMemory;
-	state.pendingAllocation = m_pendingAllocation;
 	state.statusWord = m_cop0Words[COP0_STATUS];
 	state.causeWord = m_cop0Words[COP0_CAUSE];
 	state.epcWord = m_cop0Words[COP0_EPC];
@@ -1114,7 +1109,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_interruptEventPending = state.interruptEventPending;
 	m_memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 	m_pendingMemory = state.pendingMemory;
-	m_pendingAllocation = state.pendingAllocation;
 	m_cop0Words[COP0_STATUS] = state.statusWord;
 	m_cop0Words[COP0_CAUSE] = state.causeWord;
 	m_cop0Words[COP0_EPC] = state.epcWord;
@@ -1806,7 +1800,7 @@ AcceptedInterruptKind CPU::peekPendingInterrupt() const {
 }
 
 bool CPU::enterPendingInterrupt() {
-	if (m_pendingMemory.kind != PendingMemoryKind::None || allocationParked()) return false;
+	if (m_pendingMemory.kind != PendingMemoryKind::None) return false;
 	if ((m_runSignals & RunNonMaskableInterrupt) != 0u) {
 		m_runSignals &= ~RunNonMaskableInterrupt;
 		const bool hadHaltLatch = isHaltedUntilIrq();
@@ -2574,7 +2568,6 @@ dispatch_native_block: {
 				BMSX_TRACE_ONLY(traceGrant.at(NativeTraceTier::Frontier, 0, 0, instructionBudgetRemaining);
 					if (m_traceObserver) m_traceObserver->stopped(nativeState.witness);)
 				if (nativeState.error) std::rethrow_exception(std::exchange(nativeState.error, {}));
-				if (allocationParked()) return RunResult::ParkedAllocation;
 				DISPATCH_CONTINUE();
 			}
 #endif
@@ -2681,13 +2674,9 @@ dispatch_continue:
 #undef CHARGE_BUDGET
 #undef BUDGET
 
-RunResult CPU::run(int instructionBudget, CpuRunKind kind) {
-	if (allocationParked()) {
-		instructionBudgetRemaining = instructionBudget;
-		return RunResult::ParkedAllocation;
-	}
-	m_runKind = kind;
-	ScopeExit endGrant([this] { m_runKind = CpuRunKind::Idle; });
+RunResult CPU::run(int instructionBudget) {
+	m_grantActive = true;
+	ScopeExit endGrant([this] { m_grantActive = false; });
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	for (;;) {
@@ -3001,7 +2990,6 @@ void CPU::writeFrameExecution(
 	u32 functionAddress,
 	u32 pc
 ) {
-	if (allocationParked()) throw BMSX_RUNTIME_ERROR("Pending CPU work must retire before replacing code execution.");
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
 	if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId))
 		|| (pc & (INSTRUCTION_BYTES - 1u)) != 0u || pc - m_functionRecordLatch.entry.codeAddress >= m_functionRecordLatch.entry.codeByteCount)
@@ -3307,7 +3295,6 @@ void CPU::markRootHead(GcHeap& heap) {
 	heap.markValue(m_errorInErrorHandlingValue);
 	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_heap.stringIndexTable);
-	if (allocationParked()) markPendingAllocationRoots(heap);
 }
 
 void CPU::markScopedRoots(GcHeap& heap) {

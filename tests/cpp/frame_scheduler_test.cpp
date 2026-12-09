@@ -217,7 +217,7 @@ void testAcceptedTimeAcrossVblanks(bool withReadback) {
 	require(run() == restored, "two restored runs reproduce exact CPU, device and clock state");
 }
 
-void testParkedTableWriteRetiresBeforeVblank(bool native) {
+void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	using namespace bmsx;
 	TickRuntimeFixture reference;
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
@@ -262,7 +262,7 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	}
 #endif
 	owner.setInteger(1, valueInteger(1));
-	// Only the pending semantic operation makes the final receiver strong.
+	// Only the store's own recovery roots keep the forwarded receiver alive.
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto weakMode = cpu.createTable(0, 1);
@@ -293,106 +293,33 @@ void testParkedTableWriteRetiresBeforeVblank(bool native) {
 	runtime.frameLoop.beginFrameState(runtime, 1, 0);
 
 	const auto beforeWrite = captureRuntimeSaveState(runtime);
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"the physically refused SETT parks before the scheduled edge");
-
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
-	i64 accepted = 1;
-	const auto unchanged = [&] {
-		require(machine.scheduler.nowCycles() == edge - 1 && machine.scheduler.nextDeadline() == edge
-			&& scheduler.lastTickSequence == 0 && input.sampleCount == 0 && cpu.readFramePc(0) == entry
-			&& runtime.frameLoop.frameState.cycleBudgetRemaining == accepted && runtime.frameLoop.frameState.cycleBudgetGranted == accepted
-			&& runtime.frameLoop.frameState.activeCpuUsedCycles == 0
-			&& isNil(owner.getInteger(513)), "pending write, accepted grant and device frontier are unchanged");
-	};
-	unchanged();
-	require(!scheduler.runDevicesToNextLogicalTick(runtime, 0), "device-only offer cannot outrun the write");
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, 7), "raw offer advances maintenance, not guest time");
-	accepted += 7;
-	unchanged();
-
-	for (int n = 0; n < 120 && !cpu.gcHeap().finalMarkPending(); ++n)
-		require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance, "only a real collector quantum advances");
-	require(cpu.gcHeap().finalMarkPending(), "snapshot is inside parked final remark");
-	unchanged();
-	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		for (int n = 0; n < 120 && !cpu.allocationReady(); ++n) {
-			require(scheduler.advanceLogicalTick(runtime, 31) == LogicalTickResult::Maintenance, "recovery keeps the offered grant unspent");
-			unchanged();
-		}
-		require(cpu.allocationReady(), "collector drained before retry");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed, "a ready retry retires the original instruction");
-		require(!cpu.allocationParked()
-			&& owner.getInteger(512) == valueInteger(512) && payload.getInteger(1) == valueInteger(73)
+	const auto write = [&] {
+		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed,
+			"the physically refused SETT recovers inside its own instruction");
+		require(owner.getInteger(512) == valueInteger(512) && owner.getInteger(513) == valueTable(payload.address())
+			&& payload.getInteger(1) == valueInteger(73)
 			&& cpu.readFramePc(0) == entry + INSTRUCTION_BYTES && cpu.lastPc == entry,
-			"only the saved instruction and its one growth retired");
+			"the weakly forwarded receiver survives recovery and the store retires once");
 		require(machine.scheduler.nowCycles() == edge - 1 + charge && scheduler.lastTickSequence == 1
-			&& scheduler.lastTickBudgetGranted == accepted && scheduler.lastTickCpuUsedCycles == charge
-			&& scheduler.lastTickBudgetRemaining == accepted - charge && input.sampleCount == 1
+			&& scheduler.lastTickBudgetGranted == 1 && scheduler.lastTickCpuUsedCycles == charge
+			&& scheduler.lastTickBudgetRemaining == 1 - charge && input.sampleCount == 1
 			&& (machine.memory.readIoU32(IO_IRQ_FLAGS) & IRQ_VBLANK) != 0u,
 			"one debit advances the clock, VBlank samples once, and the IRQ remains queued");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish(); // Compare observable ordering first without performing an external load.
-	const auto decoded = decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
+	write(); // Compare observable ordering first without performing an external load.
 	// External loads republish the VRAM snapshot. Compare two equally restored
 	// states for byte equality, separate from the guest timing assertions above.
 	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	const auto expected = finish();
-	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	require(finish() == expected, "serialized checkpoint restores the write, roots, collector cursor and exact grant");
-	// A history capture may legitimately be requested while a store is parked.
-	auto& history = runtime.history;
-	const HistoryOptions options{.checkpointCapacity = 3, .inputCapacity = 4, .checkpointIntervalCycles = 10'000'000};
-	input.sampleCount = 0;
-	applyRuntimeSaveState(runtime, decoded);
-	history.start(options);
-	history.captureCheckpoint();
-	finish();
-	require(history.latestCycles() == edge, "the real parked checkpoint precedes a recorded input boundary");
-	history.beginSeek(edge - 1);
-	require(history.mode == HistoryMode::Reviewing && cpu.allocationParked(), "seek restores the pending store with its accepted frame");
-	history.beginPlayback();
-	const int liveSamples = input.sampleCount;
-	for (int n = 0; n < 120 && history.mode == HistoryMode::Replaying; ++n) history.advancePlayback(0.0);
-	require(history.mode == HistoryMode::Reviewing && !cpu.allocationParked() && scheduler.lastTickSequence == 1
-		&& owner.getInteger(513) == valueTable(payload.address()) && input.sampleCount == liveSamples,
-		"playback retires the retained grant before the recorded edge without polling live input again");
-
-	history.beginSeek(edge - 1);
-	history.beginPlayback();
-	history.cancelSeek();
-	history.resumeRecording();
-	require(runtime.frameLoop.frameActive && history.mode == HistoryMode::Recording && history.checkpointPending,
-		"cancel and branch preserve the parked machine and its accepted grant");
-	history.captureCheckpoint();
-	input.sampleCount = 0;
-	finish();
-
-	// Start an actual seek before the opcode: the first failed allocation
-	// must signal progress even though neither the clock nor budget moves.
+	applyRuntimeSaveState(runtime, beforeWrite);
+	const auto expected = write();
 	input.sampleCount = 0;
 	applyRuntimeSaveState(runtime, beforeWrite);
-	history.start(options);
-	history.captureCheckpoint();
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"pre-instruction checkpoint goes through actual physical refusal");
-	require(!scheduler.runCyclesToNextLogicalTick(runtime, accepted - 1), "explicit extra raw cycles are retained");
-	finish();
-	history.beginSeek(history.latestCycles());
-	require(history.mode == HistoryMode::Replaying && !cpu.allocationParked(), "seek begins before the failed table allocation");
-	require(history.advanceSeek(accepted) == HistorySeekResult::Progressed && cpu.allocationParked()
-		&& machine.scheduler.nowCycles() == edge - 1, "the first deferred CPU result keeps the rewind seek alive");
-	for (int n = 0; n < 120 && history.mode == HistoryMode::Replaying; ++n)
-		require(history.advanceSeek(accepted) != HistorySeekResult::Stopped, "the recovery seek continues to the recorded edge");
-	require(history.mode == HistoryMode::Reviewing && scheduler.lastTickSequence == 1 && !cpu.allocationParked()
-		&& owner.getInteger(513) == valueTable(payload.address()), "seek retires the one pending operation exactly once");
+	require(write() == expected, "restoring before the store repeats its recovery, roots and exact debit");
 }
 
-void testParkedTableWriteExhaustsInProtectedCall() {
+void testRefusedTableWriteFaultsInProtectedCall() {
 	using namespace bmsx;
 	test::Blua32TestImage image;
 	image.text.resize(6u * INSTRUCTION_BYTES);
@@ -435,55 +362,33 @@ void testParkedTableWriteExhaustsInProtectedCall() {
 	require(!arena.allocate(5120u, true), "the replacement cannot fit before entering its real recovery path");
 	cpu.gcHeap().step(valueNil(), valueNil(), valueNil(), 0u, false, 1u);
 	const auto before = captureRuntimeSaveState(runtime);
-	cpu.run(1); // The direct CPU owner deliberately retains synchronous recovery.
-	const int inlineCharge = 1 - cpu.instructionBudgetRemaining;
 	const int charge = BASE_CYCLES[static_cast<u8>(OpCode::SETT)];
-
-	require(cpu.getFrameDepth() == 1 && inlineCharge == charge,
-		"protected OOM returns at the same fixed store tariff");
-	applyRuntimeSaveState(runtime, before);
-	runtime.frameLoop.beginFrameState(runtime, 1, 0);
-	const i64 clock = runtime.machine.scheduler.nowCycles();
-	require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked && cpu.allocationParked(),
-		"physical failure parks rather than exiting the protected frame");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge,
-		"only the issued store and its actual assist are deferred, not result placement");
-	const auto drain = [&] {
-		for (int n = 0; n < 80 && !cpu.allocationReady(); ++n)
-			require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Blocked,
-				"each maintenance pulse is not an executed guest instruction");
-		require(cpu.allocationReady() && cpu.readFramePc(1) == writePc
-			&& runtime.machine.scheduler.nowCycles() == clock && runtime.frameLoop.frameState.cycleBudgetRemaining == 1
-			&& isNil(owner.getInteger(513)), "recovery does not mutate or charge the pending operation");
-	};
-	drain();
-	require(cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::RetryCurrent,
-		"try the current epoch before starting a fresh one");
-	require(scheduler.advanceLogicalTick(runtime, 0) == LogicalTickResult::DeferredCpu
-		&& cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::Fresh,
-		"a failed retry admits one fresh epoch, not a completed instruction");
-	require(runtime.frameLoop.frameState.deferredAllocationCycles == charge, "the retry does not charge the store again");
-	const auto checkpoint = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
-	const auto finish = [&] {
-		drain();
-		require(cpu.captureRuntimeState().pendingAllocation.recovery == AllocationRecovery::RetryFresh,
-			"the fresh epoch gets its own final reservation");
-		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed && !cpu.allocationParked(),
-			"one failed guest instruction is finally retired to pcall");
+	const auto protectedFault = [&] {
 		require(cpu.getFrameDepth() == 1 && cpu.rootThread()->protectedDepth() == 0 && cpu.readFramePc(0) == callerPc
 			&& cpu.lastPc == writePc && isNil(owner.getInteger(513)),
 			"pcall restores the original caller at the original fault frontier, without a store");
 		const auto regs = cpu.rootThread()->currentFrame->registers;
 		require(valueTag(regs.get(0)) == ValueTag::False && valueIsString(regs.get(1)),
 			"the real protected call observes a single ordinary Lua memory fault");
+	};
+	cpu.run(1);
+	require(1 - cpu.instructionBudgetRemaining == charge, "protected OOM returns at the same fixed store tariff");
+	protectedFault();
+	const auto scheduled = [&] {
+		applyRuntimeSaveState(runtime, before);
+		runtime.frameLoop.beginFrameState(runtime, 1, 0);
+		const i64 clock = runtime.machine.scheduler.nowCycles();
+		require(scheduler.stepInstruction(runtime, 0.0) == InstructionStepResult::Executed,
+			"the current and fresh recovery attempts fail inside the one guest instruction");
+		protectedFault();
 		require(runtime.machine.scheduler.nowCycles() == clock + charge
 			&& runtime.frameLoop.frameState.cycleBudgetRemaining == 1 - charge
 			&& runtime.frameLoop.frameState.activeCpuUsedCycles == charge,
-			"failed current and fresh attempts charged the guest once");
+			"the failed store charges the guest once");
+		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	};
-	finish();
-	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(checkpoint, PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes));
-	finish();
+	const auto expected = scheduled();
+	require(scheduled() == expected, "restoring before the store repeats the same recovery and fault");
 }
 
 void testUnissuedWriteResolvesAfterFinalRemark() {
@@ -538,7 +443,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	const auto before = captureRuntimeSaveState(runtime);
 	const auto run = [&] {
 		require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
-			&& !heap.finalMarkPending() && !cpu.allocationParked() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
+			&& !heap.finalMarkPending() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
 			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
 			"NEWT enters Atomic; the same grant finishes final remark before SETT resolves its receiver");
 		require(receiver.getInteger(513) == valueInteger(23), "the store resolves the receiver after final remark");
@@ -573,10 +478,9 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	const i64 clock = runtime.machine.scheduler.nowCycles();
 	const auto checkpoint = captureRuntimeSaveState(runtime);
 	const auto finish = [&] {
-		const auto pulse = scheduler.maintenancePulseSequence();
 		scheduler.run(runtime, 1.0);
-		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)) && scheduler.maintenancePulseSequence() == pulse,
-			"the next scheduled admission completes final remark in one pass, without a maintenance pulse");
+		require(!heap.finalMarkPending() && isNil(weak.getInteger(slots)),
+			"the next scheduled admission completes final remark in one pass");
 		require(runtime.machine.scheduler.nowCycles() == clock + 127 + static_cast<i64>(runtime.timing.cpuCyclesPerMillisecond),
 			"the same host offer funds guest execution after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -1970,10 +1874,10 @@ int main() {
 	testAcceptedTimeAcrossVblanks(false);
 	testAcceptedTimeAcrossVblanks(true);
 	testOneDeadlinePerDevice();
-	testParkedTableWriteExhaustsInProtectedCall();
-	testParkedTableWriteRetiresBeforeVblank(false);
+	testRefusedTableWriteFaultsInProtectedCall();
+	testRefusedTableWriteRecoversBeforeVblank(false);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	testParkedTableWriteRetiresBeforeVblank(true);
+	testRefusedTableWriteRecoversBeforeVblank(true);
 #endif
 	testUnissuedWriteResolvesAfterFinalRemark();
 	testScheduledAdmissionFinishesFinalRemark();

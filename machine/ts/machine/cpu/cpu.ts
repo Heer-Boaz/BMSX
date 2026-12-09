@@ -140,7 +140,7 @@ import {
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import {
-	TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, HASH_STORE_DECLINED, TableLookupStatus, type TableLookupResult, type TableTemplate,
+	TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate,
 } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
@@ -213,7 +213,6 @@ export type CpuRuntimeState = {
 	memoryWriteBlocked: boolean;
 	memoryWriteBlockedAddress: number;
 	pendingMemory: PendingMemoryOperation;
-	pendingAllocation: PendingAllocation | null;
 	statusWord: number;
 	causeWord: number;
 	epcWord: number;
@@ -239,30 +238,12 @@ export const enum RunResult {
 	Halted,
 	Yielded,
 	ExecutionStopped,
-	ParkedAllocation,
 	/** A completion frame returned to a live caller. */
 	Returned,
 }
 
-export const enum CpuRunKind { Idle, Direct, Scheduled }
-
-export const enum AllocationRecovery { None, Current, RetryCurrent, Fresh, RetryFresh }
-export const enum PendingAllocationKind { TableAssignment, TableCreation, TemplateCopy }
-type PendingAllocationOperands =
-	| { kind: PendingAllocationKind.TableAssignment; receiver: number; key: Value; value: Value }
-	| { kind: PendingAllocationKind.TableCreation; destination: number; arraySize: number; hashSize: number }
-	// TDUP of the frame's image template with this ordinal.
-	| { kind: PendingAllocationKind.TemplateCopy; destination: number; ordinal: number };
-
-export type PendingAllocation = PendingAllocationOperands & {
-	recovery: AllocationRecovery;
-	instructionPc: number;
-	lastPc: number;
-	nextPc: number;
-};
 // Destination register of an unread concat prefix in a placement base word.
 const CONCAT_DEST_MASK = 0x3fff;
-const ALLOCATION_PARKED = Symbol('AllocationParked');
 const SCALAR_DISPATCH = Symbol('ScalarDispatch');
 const NO_COMPILED_REGIONS: ReadonlySet<CompiledRegion> = new Set();
 
@@ -321,8 +302,7 @@ export class CPU implements MappedPageInvalidator {
 	private interruptEventPending = false;
 	private memoryWriteBlocked = false;
 	private memoryWriteBlockedAddress = 0;
-	private pendingAllocation: PendingAllocation | null = null;
-	private runKind = CpuRunKind.Idle;
+	private grantActive = false;
 	private readonly concatBuffer = new ConcatBuffer();
 	// Transient handoff while unwinding a method; never guest execution state.
 	private returnedConcatBase = 0; private returnedConcatWord = 0;
@@ -673,17 +653,9 @@ export class CPU implements MappedPageInvalidator {
 		tables.resolveAssignment(base, key, assignment);
 		if (this.finishTableAssignment(frame, key, value, assignment)) return true;
 		const receiver = assignment.receiver;
-		if (this.runKind === CpuRunKind.Scheduled) {
-			if (tables.assignScheduled(receiver, key, value, valueTag(key) === ValueTag.String ? assignment.slot : TABLE_HASH_UNPROBED) === HASH_STORE_DECLINED)
-				return this.parkTableWrite(frame, receiver, key, value);
-		} else if (valueTag(key) === ValueTag.String) tables.storeStringKey(receiver, valuePayload(key), valueTag(value), valuePayload(value), assignment.slot);
+		if (valueTag(key) === ValueTag.String) tables.storeStringKey(receiver, valuePayload(key), valueTag(value), valuePayload(value), assignment.slot);
 		else tables.set(receiver, key, value);
 		return false;
-	}
-	public allocationParked(): boolean { return this.pendingAllocation !== null; }
-
-	private retireNewTable(frame: CallFrame, destination: number, address: number): void {
-		frame.registers.setTable(destination, address);
 	}
 
 	private executeSetList(frame: CallFrame, a: number, offset: number): void {
@@ -695,92 +667,14 @@ export class CPU implements MappedPageInvalidator {
 		if (count > 0) this.gc.tables.writeArrayRange(registers.getPayload(a), offset, registers, a + 1, count);
 	}
 
-	private executeNewTable(frame: CallFrame, destination: number, arraySize: number, hashSize: number): boolean {
-		const mode = this.runKind === CpuRunKind.Scheduled ? LuaAllocationMode.Scheduled : LuaAllocationMode.Direct;
-		const address = this.allocateTable(arraySize, hashSize, mode);
-		if (address !== 0) {
-			this.retireNewTable(frame, destination, address);
-			return true;
-		}
-		this.parkAllocation(frame, { kind: PendingAllocationKind.TableCreation, destination, arraySize, hashSize });
-		return false;
+	private executeNewTable(frame: CallFrame, destination: number, arraySize: number, hashSize: number): void {
+		frame.registers.setTable(destination, this.allocateTable(arraySize, hashSize, LuaAllocationMode.Direct));
 	}
 
-	private executeTemplateCopy(frame: CallFrame, destination: number, ordinal: number): boolean {
-		const mode = this.runKind === CpuRunKind.Scheduled ? LuaAllocationMode.Scheduled : LuaAllocationMode.Direct;
-		const address = this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal], mode);
-		if (address !== 0) {
-			this.retireNewTable(frame, destination, address);
-			return true;
-		}
-		this.parkAllocation(frame, { kind: PendingAllocationKind.TemplateCopy, destination, ordinal });
-		return false;
+	private executeTemplateCopy(frame: CallFrame, destination: number, ordinal: number): void {
+		frame.registers.setTable(destination, this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal], LuaAllocationMode.Direct));
 	}
 
-	private markPendingAllocationRoots(heap: GcHeap, pending: PendingAllocation): void {
-		if (pending.kind !== PendingAllocationKind.TableAssignment) return;
-		heap.markValue(valueTable(pending.receiver));
-		heap.markValue(pending.key);
-		heap.markValue(pending.value);
-	}
-
-	private parkTableWrite(frame: CallFrame, receiver: number, key: Value, value: Value): boolean {
-		this.parkAllocation(frame, { kind: PendingAllocationKind.TableAssignment, receiver, key: canonicalTableKey(key), value });
-		return true;
-	}
-
-	private parkAllocation(frame: CallFrame, operands: PendingAllocationOperands): void {
-		this.pendingAllocation = {
-			recovery: this.gc.active() ? AllocationRecovery.Current : AllocationRecovery.Fresh,
-			instructionPc: this.currentInstructionPc, lastPc: this.lastPc, nextPc: frame.pc,
-			...operands,
-		};
-		frame.pc = this.currentInstructionPc;
-		// The final root head visits parked operands after detaching the
-		// changed queue and before clearing weak references.
-	}
-
-	public allocationReady(): boolean {
-		const recovery = this.pendingAllocation?.recovery;
-		return recovery === AllocationRecovery.RetryCurrent || recovery === AllocationRecovery.RetryFresh;
-	}
-
-	public advanceAllocationRecovery(): boolean {
-		const write = this.pendingAllocation!;
-		if (write.recovery === AllocationRecovery.RetryCurrent || write.recovery === AllocationRecovery.RetryFresh) return false;
-		this.gc.step(valueNil(), valueNil(), valueNil());
-		if (!this.gc.active()) write.recovery = write.recovery === AllocationRecovery.Current
-			? AllocationRecovery.RetryCurrent : AllocationRecovery.RetryFresh;
-		return true;
-	}
-
-	public resumeAllocation(): void {
-		const pending = this.pendingAllocation!;
-		const frame = this.activeThread.currentFrame!;
-		this.currentInstructionPc = pending.instructionPc;
-		this.lastPc = pending.lastPc;
-		let retired: boolean;
-		if (pending.kind === PendingAllocationKind.TableAssignment) {
-			retired = this.gc.tables.resumeAssignment(pending.receiver, pending.key, pending.value);
-		} else {
-			const address = pending.kind === PendingAllocationKind.TableCreation
-				? this.allocateTable(pending.arraySize, pending.hashSize, LuaAllocationMode.Retry)
-				: this.allocateTemplateTable(frame.executionImage.tableTemplates[pending.ordinal], LuaAllocationMode.Retry);
-			retired = address !== 0;
-			if (retired) this.retireNewTable(frame, pending.destination, address);
-		}
-		if (retired) {
-			frame.pc = pending.nextPc;
-			this.pendingAllocation = null;
-			return;
-		}
-		if (pending.recovery === AllocationRecovery.RetryCurrent) {
-			pending.recovery = AllocationRecovery.Fresh;
-			return;
-		}
-		this.pendingAllocation = null;
-		this.handleRunLoopError(LUA_OUT_OF_MEMORY_SIGNAL);
-	}
 
 	private finishTableAssignment(frame: CallFrame, key: Value, value: Value, assignment: TableLookupResult): boolean {
 		if (assignment.status === TableLookupStatus.Store) return false;
@@ -796,10 +690,7 @@ export class CPU implements MappedPageInvalidator {
 		const assignment = this.gc.tables.lookup, field = valueString(key);
 		tables.resolveAssignment(base, field, assignment, true, ownSlot);
 		if (this.finishTableAssignment(frame, field, value, assignment)) return true;
-		const slot = this.runKind === CpuRunKind.Scheduled
-			? tables.assignScheduled(assignment.receiver, field, value, assignment.slot)
-			: tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
-		if (slot === HASH_STORE_DECLINED) return this.parkTableWrite(frame, assignment.receiver, field, value);
+		tables.storeStringKey(assignment.receiver, key, tag, word, assignment.slot);
 		return false;
 	}
 	private finishOperatorResult(frame: CallFrame, dest: number, word: number, first: Value): void {
@@ -885,7 +776,6 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
 		this.pendingMemory.kind = PendingMemoryKind.None;
-		this.pendingAllocation = null;
 		this.hardHalted = false;
 		this.programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 		this.cop0Words[COP0_STATUS] = CPU_STATUS_SYSTEM_ENTRY;
@@ -1752,7 +1642,6 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlocked = false;
 		this.memoryWriteBlockedAddress = 0;
 		this.pendingMemory.kind = PendingMemoryKind.None;
-		this.pendingAllocation = null;
 		this.hardHalted = false;
 		this.yieldRequested = false;
 		const closure = this.staticClosureFromLatch();
@@ -1768,7 +1657,6 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public beginCompletionCall(closure: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
-		if (this.pendingAllocation !== null) throw new Error('Pending CPU work must retire before replacing code execution.');
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
 		const roots = this.acquireLocalRoots();
 		this.localRoots.push(valueClosure(closure));
@@ -1793,7 +1681,6 @@ export class CPU implements MappedPageInvalidator {
 		executionDomainId: ExecutionDomainId,
 		functionAddress: number,
 	): void {
-		if (this.pendingAllocation !== null) throw new Error('Pending CPU work must retire before replacing code execution.');
 		this.gc.finishFinalMark();
 		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))) {
 			this.hardHalt();
@@ -1915,7 +1802,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public enterPendingInterrupt(): boolean {
-		if (this.pendingMemory.kind !== PendingMemoryKind.None || this.pendingAllocation !== null) return false;
+		if (this.pendingMemory.kind !== PendingMemoryKind.None) return false;
 		if (this.nonMaskableInterruptPending) {
 			this.nonMaskableInterruptPending = false;
 			const hadHaltLatch = this.waitingForInterrupt;
@@ -2059,13 +1946,9 @@ export class CPU implements MappedPageInvalidator {
 	 * ends where a boundary frame returns, as LuaJIT leaves the VM at a FRAME_C link (vm_arm.dasc
 	 * ->vm_return). Halted: the thread has no frame, or the CPU halted. Returned: a completion
 	 * frame returned to a live caller (C++ CPU::run). */
-	public run(instructionBudget: number, kind = CpuRunKind.Direct): RunResult {
-		if (this.pendingAllocation !== null) {
-			this.instructionBudgetRemaining = instructionBudget;
-			return RunResult.ParkedAllocation;
-		}
+	public run(instructionBudget: number): RunResult {
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
-		this.runKind = kind;
+		this.grantActive = true;
 		try {
 			for (;;) {
 				const result = this.runEntry(instructionBudget);
@@ -2076,7 +1959,7 @@ export class CPU implements MappedPageInvalidator {
 				if (instructionBudget <= 0) return RunResult.Yielded;
 			}
 		} finally {
-			this.runKind = CpuRunKind.Idle;
+			this.grantActive = false;
 		}
 	}
 
@@ -2117,8 +2000,7 @@ export class CPU implements MappedPageInvalidator {
 						? CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD : CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 					continue;
 				}
-				if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, false) === ALLOCATION_PARKED)
-					return RunResult.ParkedAllocation;
+				this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, false);
 			} catch (error) {
 				this.handleRunLoopError(error);
 			}
@@ -2194,8 +2076,7 @@ export class CPU implements MappedPageInvalidator {
 						this.enterInstructionFetchException(frame, CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR, pc);
 						continue;
 					}
-					if (this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, true) === ALLOCATION_PARKED)
-						return RunResult.ParkedAllocation;
+					this.executeCode(frame, frame.code ?? this.codeForFrame(frame), pc, true);
 				}
 			} catch (error) {
 				this.handleRunLoopError(error);
@@ -2408,7 +2289,6 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: number,
 		pc: number,
 	): void {
-		if (this.pendingAllocation !== null) throw new Error('Pending CPU work must retire before replacing code execution.');
 		const image = this.executionImageForDomain(executionDomainId)!;
 		if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))
 			|| (pc & (INSTRUCTION_BYTES - 1)) !== 0 || ((pc - this.functionRecordLatch.codeAddress) >>> 0) >= this.functionRecordLatch.codeByteCount)
@@ -2907,7 +2787,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	private executeCompiledBlock(frame: CallFrame, code: PreparedCode, word: number): typeof SCALAR_DISPATCH | typeof ALLOCATION_PARKED | undefined {
+	private executeCompiledBlock(frame: CallFrame, code: PreparedCode, word: number): typeof SCALAR_DISPATCH | undefined {
 		const thread = this.activeThread;
 		let block = code.compiledBlocks!.entries[word];
 		if (block === null || !this.gc.nativeGrantAllowed()) return SCALAR_DISPATCH;
@@ -2996,10 +2876,10 @@ export class CPU implements MappedPageInvalidator {
 					redispatch = this.executeLength(frame, exit.exitA, exit.exitB);
 					break;
 				case CompiledBlockExit.AllocateTable:
-					if (!this.executeNewTable(frame, exit.exitA, exit.exitB, exit.exitC)) return ALLOCATION_PARKED;
+					this.executeNewTable(frame, exit.exitA, exit.exitB, exit.exitC);
 					break;
 				case CompiledBlockExit.CopyTemplate:
-					if (!this.executeTemplateCopy(frame, exit.exitA, image.constSlots[2 * exit.exitBx])) return ALLOCATION_PARKED;
+					this.executeTemplateCopy(frame, exit.exitA, image.constSlots[2 * exit.exitBx]);
 					break;
 				case CompiledBlockExit.ReadMemory:
 				case CompiledBlockExit.WriteMemory:
@@ -3026,11 +2906,9 @@ export class CPU implements MappedPageInvalidator {
 					const base = registers.get(exit.exitA), value = this.readRKValue(frame, exit.exitC);
 					const key = exit.exit === CompiledBlockExit.WriteField ? valueString(image.constSlots[2 * exit.exitB])
 						: exit.exit === CompiledBlockExit.WriteInteger ? valueInteger(exit.exitB) : this.readRKValue(frame, exit.exitB);
-					const invoked = valueTag(key) === ValueTag.String
+					redispatch = valueTag(key) === ValueTag.String
 						? this.storeTableFieldIndex(frame, base, valuePayload(key), value)
 						: this.storeTableIndex(frame, base, key, value);
-					if (this.pendingAllocation !== null) return ALLOCATION_PARKED;
-					redispatch = invoked;
 					break;
 				}
 			}
@@ -3114,7 +2992,7 @@ export class CPU implements MappedPageInvalidator {
 		return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
 	}
 
-	private executeCode(frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean): typeof ALLOCATION_PARKED | undefined {
+	private executeCode(frame: CallFrame, code: PreparedCode, firstPc: number, singleStep: boolean): void {
 		const registers = frame.registers, image = frame.executionImage, words = code.words, base = code.firstPc, k = code.constantBase;
 		const previousDomain = this.lastExecutionDomainId;
 		let nextPc = firstPc, pc = firstPc, previousPc = firstPc, issuedEnd = firstPc;
@@ -3252,10 +3130,8 @@ export class CPU implements MappedPageInvalidator {
 						const tables = this.gc.tables;
 						if (valueTag(key) === ValueTag.String && valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), valuePayload(key), value, tables.lookup)) break;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						const changed = valueTag(key) === ValueTag.String
-							? this.storeTableFieldIndex(frame, base, valuePayload(key), value, tables.lookup.slot)
-							: this.storeTableIndex(frame, base, key, value);
-						if (changed && this.pendingAllocation !== null) return ALLOCATION_PARKED;
+						if (valueTag(key) === ValueTag.String) this.storeTableFieldIndex(frame, base, valuePayload(key), value, tables.lookup.slot);
+						else this.storeTableIndex(frame, base, key, value);
 						return;
 					}
 					case Bc.ITERN: {
@@ -3320,7 +3196,7 @@ export class CPU implements MappedPageInvalidator {
 						const tables = this.gc.tables;
 						if (valueTag(base) === ValueTag.Table && tables.tryOverwriteString(valuePayload(base), key, value, tables.lookup)) break;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						if (this.storeTableFieldIndex(frame, base, key, value, tables.lookup.slot) && this.pendingAllocation !== null) return ALLOCATION_PARKED;
+						this.storeTableFieldIndex(frame, base, key, value, tables.lookup.slot);
 						return;
 					}
 
@@ -3368,8 +3244,7 @@ export class CPU implements MappedPageInvalidator {
 					case DispatchOp.Compiled: {
 						frame.hotCallEntry = false;
 						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
-						const result = this.executeCompiledBlock(frame, code, index);
-						if (result !== SCALAR_DISPATCH) return result;
+						if (this.executeCompiledBlock(frame, code, index) !== SCALAR_DISPATCH) return;
 						op = code.base[index] & 0xff;
 						this.instructionBudgetRemaining -= BC_CYCLES[op];
 						continue;
@@ -3405,7 +3280,7 @@ export class CPU implements MappedPageInvalidator {
 		this.publishScalarFrontier(frame, pc, issuedEnd, nextPc);
 	}
 
-	private executeBoundary(frame: CallFrame, code: PreparedCode, word: number, op: number): typeof ALLOCATION_PARKED | undefined {
+	private executeBoundary(frame: CallFrame, code: PreparedCode, word: number, op: number): void {
 		const registers = frame.registers, a = instructionA(word);
 		switch (op) {
 			case DispatchOp.ReservedInstruction:
@@ -3418,14 +3293,10 @@ export class CPU implements MappedPageInvalidator {
 			case Bc.SETLIST:
 				this.executeSetList(frame, a, instructionD(word)); return;
 			case Bc.NEWT:
-				if (!this.executeNewTable(frame, a, instructionB(word), instructionC(word))) return ALLOCATION_PARKED;
-				return;
+				this.executeNewTable(frame, a, instructionB(word), instructionC(word)); return;
 			// vm_arm.dasc BC_TDUP: copy the template that the constant names.
-			case Bc.TDUP: {
-				const ordinal = frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))];
-				if (!this.executeTemplateCopy(frame, a, ordinal)) return ALLOCATION_PARKED;
-				return;
-			}
+			case Bc.TDUP:
+				this.executeTemplateCopy(frame, a, frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))]); return;
 			case Bc.CONCAT:
 				this.executeConcat(frame, a, instructionB(word), instructionC(word)); return;
 			case Bc.CONCATN:
@@ -4423,7 +4294,7 @@ export class CPU implements MappedPageInvalidator {
 
 	/** Reusing storage relinquishes the previous state backed by that snapshot. */
 	public requirePublishedState(): void {
-		if (this.runKind !== CpuRunKind.Idle)
+		if (this.grantActive)
 			throw new Error('CPU state is not published during an active execution grant.');
 	}
 
@@ -4463,7 +4334,6 @@ export class CPU implements MappedPageInvalidator {
 			memoryWriteBlocked: this.memoryWriteBlocked,
 			memoryWriteBlockedAddress: this.memoryWriteBlockedAddress,
 			pendingMemory: { ...this.pendingMemory },
-			pendingAllocation: this.pendingAllocation === null ? null : { ...this.pendingAllocation },
 			statusWord: this.cop0Words[COP0_STATUS],
 			causeWord: this.cop0Words[COP0_CAUSE],
 			epcWord: this.cop0Words[COP0_EPC],
@@ -4525,7 +4395,6 @@ export class CPU implements MappedPageInvalidator {
 		this.memoryWriteBlocked = state.memoryWriteBlocked;
 		this.memoryWriteBlockedAddress = state.memoryWriteBlockedAddress;
 		Object.assign(this.pendingMemory, state.pendingMemory);
-		this.pendingAllocation = state.pendingAllocation === null ? null : { ...state.pendingAllocation };
 		this.cop0Words[COP0_STATUS] = state.statusWord;
 		this.cop0Words[COP0_CAUSE] = state.causeWord;
 		this.cop0Words[COP0_EPC] = state.epcWord;
@@ -4636,7 +4505,6 @@ export class CPU implements MappedPageInvalidator {
 		heap.markString(this.errorInErrorHandlingStringId);
 		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i) heap.markString(this.luaFaultErrorStringIds[i]);
 		heap.markValue(this.gc.stringIndexTable);
-		if (this.pendingAllocation !== null) this.markPendingAllocationRoots(heap, this.pendingAllocation);
 	}
 
 	public markScopedRoots(heap: GcHeap): void {

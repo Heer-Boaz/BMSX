@@ -139,15 +139,6 @@ u32 LuaHeap::allocateRecord(u32 bytes, bool object, u32 backingBytes, u32 backin
 		if (!canAdmitWithoutAssist(charged) || m_cpu.gcHeap().reservationAssistDue(physical)) return 0u;
 		return reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
 	}
-	if (mode != LuaAllocationMode::Direct) {
-		const bool admitted = mode == LuaAllocationMode::Scheduled
-			? prepareFixedAllocation(charged, root0, root1, root2)
-			: usedBytes() + charged <= capacity();
-		if (!admitted) return 0u;
-		if (mode == LuaAllocationMode::Scheduled)
-			assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
-		return reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
-	}
 	auto recovery = admit(charged, root0, root1, root2, 0u);
 	assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0u) + backingBytes + secondBytes, root0, root1, root2);
 	for (;;) {

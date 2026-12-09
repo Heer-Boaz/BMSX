@@ -31,7 +31,7 @@ i64 DeviceScheduler::currentNowCycles() const {
 	return m_activeSliceBaseCycle + (m_activeSliceBudgetCycles - m_cpu.instructionBudgetRemaining);
 }
 
-RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
+RunResult DeviceScheduler::runCpuSlice(int sliceBudget) {
 	beginCpuSlice(sliceBudget);
 	ScopeExit activeSlice([this]() { endCpuSlice(); });
 #if defined(BMSX_DIAGNOSTIC_CPU_TIMING)
@@ -41,7 +41,7 @@ RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
 	// Same admission/consumption boundary as CpuTopologyDiagnostic::scheduler;
 	// this bounded probe needs the cumulative count/sum, not its histograms.
 	const DiagnosticExecutionProfile before = m_cpu.diagnosticExecutionProfile();
-	const auto result = m_cpu.run(sliceBudget, kind);
+	const auto result = m_cpu.run(sliceBudget);
 	const auto& after = m_cpu.diagnosticExecutionProfile();
 	const i64 consumed = static_cast<i64>(sliceBudget) - m_cpu.instructionBudgetRemaining;
 	const i64 native = after.nativeOriginCycles - before.nativeOriginCycles;
@@ -61,7 +61,7 @@ RunResult DeviceScheduler::runCpuSlice(int sliceBudget, CpuRunKind kind) {
 	diagnosticInterpreterOpcodes.concatn += after.interpreterOpcodes.concatn - before.interpreterOpcodes.concatn;
 	return result;
 #else
-	return m_cpu.run(sliceBudget, kind);
+	return m_cpu.run(sliceBudget);
 #endif
 }
 

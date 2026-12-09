@@ -13,7 +13,9 @@ const GC_ASSIST_MIN_WORDS = 512;
 export const GC_STEP_WORDS = 4096;
 export const GC_ASSIST_BYTES = 256;
 export const enum LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted }
-export const enum LuaAllocationMode { Direct, Scheduled, Retry, Unassisted }
+// Direct collects as the allocation needs, finishing with an out-of-memory
+// signal. Unassisted is compiled code's: it refuses instead of collecting.
+export const enum LuaAllocationMode { Direct, Unassisted }
 
 export class LuaHeap {
 	private readonly targetAddress: number;
@@ -118,13 +120,6 @@ export class LuaHeap {
 			if (next > this.capacity() || (next > this.collectionTarget()
 				&& this.cpu.memory.readRamRecordByte(this.gcControlAddress) < GcPhase.Atomic)
 				|| this.cpu.gc.reservationAssistDue(bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes)) return 0;
-			return this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
-		}
-		if (mode !== LuaAllocationMode.Direct) {
-			const admitted = mode === LuaAllocationMode.Scheduled ? this.prepareFixedAllocation(charged, root0, root1, root2)
-				: this.usedBytes() + charged <= this.capacity();
-			if (!admitted) return 0;
-			if (mode === LuaAllocationMode.Scheduled) this.assistBeforeReservation(bytes + (object ? GC_OBJECT_PREFIX : 0) + backingBytes + secondBytes, root0, root1, root2);
 			return this.reserveRecord(bytes, object, backingBytes, backingField, charged, secondBytes, secondField);
 		}
 		let recovery = this.admit(charged, root0, root1, root2);

@@ -461,38 +461,16 @@ bool TableRecord::tryAssignIdentity(Value key, Value value) {
 	return true;
 }
 
-void TableRecord::set(const Value& key, const Value& value) {
-	setOwn<LuaAllocationMode::Direct>(key, value, TABLE_HASH_UNPROBED);
-}
-
-int TableRecord::assignScheduled(Value key, Value value, int slot) {
-	return setOwn<LuaAllocationMode::Scheduled>(key, value, slot);
-}
-
-bool TableRecord::resumeAssignment(Value key, Value value) {
-	return setOwn<LuaAllocationMode::Retry>(key, value, TABLE_HASH_UNPROBED) != HASH_STORE_DECLINED;
-}
-
-template <LuaAllocationMode Mode>
-int TableRecord::setOwn(Value rawKey, Value value, int slot) {
+void TableRecord::set(const Value& rawKey, const Value& value) {
 	if (isNil(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NIL);
 	if (valueIsNaN(rawKey)) throw LuaExecutionError(LUA_FAULT_REASON_INDEX_NAN);
 	const Value key = canonicalTableKey(rawKey);
 	const u32 index = arraySlot(key);
-	const u32 array = arrayCapacity();
-	if (index < array) {
+	if (index < arrayCapacity()) {
 		setArraySlot(index, value);
-		return -1;
+		return;
 	}
-	const bool present = !isNil(value);
-	if (!present) {
-		removeFromHash(key, slot);
-		slot = -1;
-	} else {
-		slot = assignHash<Mode>(key, value, slot);
-		if (slot == HASH_STORE_DECLINED) return slot;
-	}
-	return slot;
+	setHash(key, value);
 }
 
 int TableRecord::setHash(Value key, Value value, int slot) {
@@ -500,7 +478,7 @@ int TableRecord::setHash(Value key, Value value, int slot) {
 		removeFromHash(key, slot);
 		return -1;
 	}
-	return assignHash<LuaAllocationMode::Direct>(key, value, slot);
+	return assignHash(key, value, slot);
 }
 
 Value* TableRecord::newKey(GcHeap* heap, u32 address, const Value* key) {
@@ -522,7 +500,6 @@ Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
 		: &hashBody(hashSlots()).nodes[node].value;
 }
 
-template <LuaAllocationMode Mode>
 int TableRecord::assignHash(Value key, Value value, int nodeIndex) {
 	const u32 count = hashSlots();
 	const auto body = hashBody(count);
@@ -533,10 +510,9 @@ int TableRecord::assignHash(Value key, Value value, int nodeIndex) {
 			nodeIndex = body.findNode(key, home);
 		}
 	}
-	return assignProbedHash<Mode>(body, home, nodeIndex, key, value);
+	return assignProbedHash(body, home, nodeIndex, key, value);
 }
 
-template <LuaAllocationMode Mode>
 int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex, Value key, Value value) {
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
@@ -549,7 +525,6 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	}
 	Value* slot = newKey(body, home, key);
 	if (!slot) {
-		if constexpr (Mode != LuaAllocationMode::Direct) return HASH_STORE_DECLINED;
 		auto recovery = LuaAllocationRecovery::CurrentOrFresh;
 		do {
 			recovery = m_heap->recoverAllocation(recovery, valueTable(m_address), key, value);

@@ -485,24 +485,16 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			return nullptr;
 		}
 		case NativeBlockExit::AllocateTable: {
+			// The exit published the frames: the allocation may collect.
 			const auto& allocation = exit->operands.allocation;
-			const int a = allocation.result, array = allocation.arraySize;
-			const u32 address = cpu.reserveNewTable(*frame, a, array, allocation.hashSize);
-			if (!address) {
-				transition = NativeBlockTransition::Redispatch;
-				break;
-			}
-			cpu.retireNewTable(*frame, a, address);
+			const u32 address = cpu.allocateTable(allocation.arraySize, allocation.hashSize, LuaAllocationMode::Direct);
+			frame->registers.set(allocation.result, valueTable(address));
 			break;
 		}
 		case NativeBlockExit::CopyTemplate: {
 			const auto& copy = exit->operands.templateCopy;
-			const u32 address = cpu.reserveTemplateTable(*frame, copy.result, copy.ordinal);
-			if (!address) {
-				transition = NativeBlockTransition::Redispatch;
-				break;
-			}
-			cpu.retireNewTable(*frame, copy.result, address);
+			const u32 address = cpu.allocateTemplateTable(frame->executionImage->tableTemplates[copy.ordinal], LuaAllocationMode::Direct);
+			frame->registers.set(copy.result, valueTable(address));
 			break;
 		}
 		case NativeBlockExit::Continue:
@@ -511,8 +503,8 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			BMSX_UNREACHABLE();
 		}
 		if (transition == NativeBlockTransition::Redispatch
-			&& (cpu.allocationParked() || cpu.m_runSignals || cpu.canAcceptMaskableInterruptLine())) {
-			BMSX_TRACE_ONLY(run->witness.reason = cpu.allocationParked() ? NativeStopReason::Parked : NativeStopReason::Signal;)
+			&& (cpu.m_runSignals || cpu.canAcceptMaskableInterruptLine())) {
+			BMSX_TRACE_ONLY(run->witness.reason = NativeStopReason::Signal;)
 #if defined(BMSX_NATIVE_GATE_PROFILE)
 			++gateProfile.returns;
 #endif

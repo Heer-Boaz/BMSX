@@ -1,4 +1,3 @@
-import { CpuRunKind } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionResult } from '../../machine/ts/machine/runtime/cpu_executor';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -15,7 +14,7 @@ export const enum GuestAdvance {
 export function createGuestGrant(): FrameState {
 	return {
 		updateExecuted: false, cycleBudgetRemaining: 0, cycleBudgetGranted: 0,
-		cycleCarryGranted: 0, activeCpuUsedCycles: 0, deferredAllocationCycles: 0,
+		cycleCarryGranted: 0, activeCpuUsedCycles: 0,
 	};
 }
 
@@ -36,7 +35,7 @@ export function advanceGuest(runtime: Runtime, grant: FrameState, cycles: number
 			if (cpu.isHaltedUntilIrq() && scheduler.nowCycles === before) return GuestAdvance.Pending;
 			continue;
 		}
-		switch (execution.runWithBudget(grant, CpuRunKind.Direct)) {
+		switch (execution.runWithBudget(grant)) {
 			case CpuExecutionResult.Returned: return GuestAdvance.Returned;
 			case CpuExecutionResult.ExecutionStopped: return GuestAdvance.Stopped;
 			default: break;

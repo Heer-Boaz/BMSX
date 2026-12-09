@@ -317,17 +317,17 @@ test('dense array growth reuses a fitting backing and preserves the tagged prefi
 	assert.equal(valueTag(tables.get(table, valueInteger(4))), ValueTag.Nil);
 });
 
-test('record admission charges both storage blocks together and frees unissued allocations on OOM', () => {
+test('record admission charges both storage blocks together and frees unissued allocations on refusal', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const budget = cpu.gc.budget, arena = cpu.heapAllocator;
 	const used = budget.usedBytes(), occupied = arena.occupiedBytes();
 	const nil = valueNil();
-	assert.equal(budget.allocateRecord(16, true, 64, 4, nil, nil, nil, 64, LuaAllocationMode.Retry,
+	assert.equal(budget.allocateRecord(16, true, 64, 4, nil, nil, nil, 64, LuaAllocationMode.Unassisted,
 		arena.capacityBytes() + 1, 8), 0);
 	assert.equal(budget.usedBytes(), used);
 	assert.equal(arena.occupiedBytes(), occupied);
-	const record = budget.allocateRecord(16, true, 64, 4, nil, nil, nil, undefined, LuaAllocationMode.Retry, 128, 8);
+	const record = budget.allocateRecord(16, true, 64, 4, nil, nil, nil, undefined, LuaAllocationMode.Direct, 128, 8);
 	assert.notEqual(record, 0);
 	const first = memory.readRamRecordWord(record + 4), second = memory.readRamRecordWord(record + 8);
 	assert.notEqual(first, 0);

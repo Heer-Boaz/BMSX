@@ -50,7 +50,6 @@ template<class Writer> void writeFrameState(Writer& writer, const FrameState& st
 	writer.i64(state.cycleBudgetGranted);
 	writer.i64(state.cycleCarryGranted);
 	writer.i64(state.activeCpuUsedCycles);
-	writer.i32(state.deferredAllocationCycles);
 }
 
 FrameState readFrameState(BinaryReader& reader) {
@@ -60,7 +59,6 @@ FrameState readFrameState(BinaryReader& reader) {
 	state.cycleBudgetGranted = reader.i64();
 	state.cycleCarryGranted = reader.i64();
 	state.activeCpuUsedCycles = reader.i64();
-	state.deferredAllocationCycles = reader.i32();
 	return state;
 }
 
@@ -1178,29 +1176,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u32(static_cast<u32>(state.pendingMemory.accessKind));
 	writer.i32(state.pendingMemory.registerIndex);
 	writer.i32(state.pendingMemory.wordCount);
-	const auto& pending = state.pendingAllocation;
-	writer.u32(static_cast<u32>(pending.recovery));
-	if (pending.recovery != AllocationRecovery::None) {
-		writer.u32(pending.instructionPc);
-		writer.u32(pending.lastPc);
-		writer.u32(pending.nextPc);
-		if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
-			writer.u32(static_cast<u32>(PendingAllocationKind::TableAssignment));
-			writer.u32(assignment->receiver);
-			writer.u64(assignment->key);
-			writer.u64(assignment->value);
-		} else if (const auto* create = std::get_if<PendingTableCreation>(&pending.operands)) {
-			writer.u32(static_cast<u32>(PendingAllocationKind::TableCreation));
-			writer.i32(create->destination);
-			writer.i32(create->arraySize);
-			writer.i32(create->hashSize);
-		} else {
-			const auto& copy = std::get<PendingTemplateCopy>(pending.operands);
-			writer.u32(static_cast<u32>(PendingAllocationKind::TemplateCopy));
-			writer.i32(copy.destination);
-			writer.u32(copy.ordinal);
-		}
-	}
 	writer.u32(state.statusWord);
 	writer.u32(state.causeWord);
 	writer.u32(state.epcWord);
@@ -1244,29 +1219,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.pendingMemory.accessKind = static_cast<MemoryAccessKind>(reader.u32());
 	state.pendingMemory.registerIndex = reader.i32();
 	state.pendingMemory.wordCount = reader.i32();
-	auto& pending = state.pendingAllocation;
-	pending.recovery = static_cast<AllocationRecovery>(reader.u32());
-	if (pending.recovery != AllocationRecovery::None) {
-		pending.instructionPc = reader.u32();
-		pending.lastPc = reader.u32();
-		pending.nextPc = reader.u32();
-		switch (static_cast<PendingAllocationKind>(reader.u32())) {
-		case PendingAllocationKind::TableAssignment: {
-			const u32 receiver = reader.u32();
-			const Value key = reader.u64(), value = reader.u64();
-			pending.operands = PendingTableAssignment{receiver, key, value};
-			break;
-		}
-		case PendingAllocationKind::TableCreation:
-			pending.operands = PendingTableCreation{reader.i32(), reader.i32(), reader.i32()};
-			break;
-		case PendingAllocationKind::TemplateCopy:
-			pending.operands = PendingTemplateCopy{reader.i32(), reader.u32()};
-			break;
-		default:
-			throw BMSX_RUNTIME_ERROR("Unsupported pending allocation kind.");
-		}
-	}
 	state.statusWord = reader.u32();
 	state.causeWord = reader.u32();
 	state.epcWord = reader.u32();

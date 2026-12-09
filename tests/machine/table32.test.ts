@@ -341,7 +341,8 @@ test('failed array growth releases the provisional hash without changing the liv
 	for (const size of [4096, 256, 8]) while (arena.allocate(size, true) !== 0) {}
 	arena.free(hole);
 	const used = cpu.luaHeap.usedBytes(), occupied = arena.occupiedBytes();
-	assert.equal(tables.resumeAssignment(table, v.valueInteger(7), v.valueBool(true)), false);
+	// Compiled code's refusal point: the declined growth leaves no partial reservation.
+	assert.equal(tables.newKey(table, v.valueInteger(7)), 0);
 	assert.equal(tables.arrayAddress(table), array);
 	assert.equal(tables.hashAddress(table), hash);
 	assert.equal(arena.occupiedBytes(), occupied);

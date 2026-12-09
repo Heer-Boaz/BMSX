@@ -26,7 +26,7 @@ inline ConstValueSpan callGuestClosure(Runtime& runtime, u32 closure, BuiltinArg
 			if (cpu.isHaltedUntilIrq() && scheduler.nowCycles() == before) break;
 			continue;
 		}
-		const auto result = runtime.cpuExecution.runWithBudget(runtime, grant, CpuRunKind::Direct);
+		const auto result = runtime.cpuExecution.runWithBudget(runtime, grant);
 		if (result == CpuExecutionResult::Returned || result == CpuExecutionResult::ExecutionStopped || !cpu.isHaltedUntilIrq()) break;
 	}
 	return runtime.readCompletionValues();
