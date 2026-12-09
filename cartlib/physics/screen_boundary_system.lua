@@ -25,7 +25,7 @@ local dispatch_boundary_event<const> = function(payload, component, correcting, 
 	payload.direction = direction
 	payload.previous_position = old_position
 	payload.correction_committed = component.correction_committed
-	obj.events:emit(correcting and 'screen.leaving' or 'screen.leave', payload)
+	obj:emit(correcting and 'screen.leaving' or 'screen.leave', payload)
 	return not obj.marked_for_disposal
 end
 

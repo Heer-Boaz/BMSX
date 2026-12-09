@@ -273,7 +273,7 @@ function world1_daemon:tick_pounce()
 	if not done then return bt_running end
 	self:set_pose(poses.walk_1)
 	self.sprite_component:set_presentation_origin(0, 0)
-	self.events:emit('daemon.landed')
+	self:emit('daemon.landed')
 	return bt_success
 end
 
@@ -377,7 +377,7 @@ function world1_daemon:spawn_attack_burst(burst_count)
 	if (burst_count % 3) == 0 then
 		self:spawn_potato(x, y)
 	end
-	self.events:emit('daemon.spawn_burst')
+	self:emit('daemon.spawn_burst')
 end
 
 function world1_daemon:spawn_zak()
@@ -456,9 +456,9 @@ function world1_daemon:apply_damage(request)
 	local health<const> = previous_health - 1
 	self.health = health
 	if previous_health > 30 and health <= 30 then
-		self.events:emit('daemon.health_half')
+		self:emit('daemon.health_half')
 	elseif previous_health > 15 and health <= 15 then
-		self.events:emit('daemon.health_quarter')
+		self:emit('daemon.health_quarter')
 	end
 	if health <= 0 then
 		self.health = 0
@@ -470,7 +470,7 @@ end
 
 function world1_daemon:process_damage_result(result)
 	if result.destroyed then
-		self.events:emit('daemon.defeated')
+		self:emit('daemon.defeated')
 	end
 end
 
@@ -495,7 +495,7 @@ function world1_daemon:spawn_key()
 		item_id = 'world1_daemon_key',
 		item_type = 'keyworld1',
 	})
-	self.events:emit('daemon.death_complete')
+	self:emit('daemon.death_complete')
 end
 
 function world1_daemon:ondespawn()

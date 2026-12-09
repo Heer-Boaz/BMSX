@@ -103,7 +103,7 @@ function schoorsteen_foe:fire_ray()
 		stage = self.stage,
 		direction = self.ray_direction,
 	})
-	self.events:emit('enemy.ray_fired')
+	self:emit('enemy.ray_fired')
 	return '/firing'
 end
 

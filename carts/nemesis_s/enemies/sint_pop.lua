@@ -35,7 +35,7 @@ function sint_pop:on_destroyed(projectile)
 		stage = self.stage,
 		drop_definition_id = drop_definition_id,
 	})
-	self.events:emit('enemy.small.destroyed')
+	self:emit('enemy.small.destroyed')
 	enemy.on_destroyed(self, projectile)
 end
 

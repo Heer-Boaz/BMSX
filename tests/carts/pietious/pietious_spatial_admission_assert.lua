@@ -68,21 +68,21 @@ return {
 			})
 			t:at_boundary(world.request_mutation_boundary(), 30)
 			local record<const> = {}
-			player.events:on({ event = 'enemy.contact_damage', subscriber = record, handler = record_damage_source })
+			player:on({ event = 'enemy.contact_damage', subscriber = record, handler = record_damage_source })
 			local cloud_x<const> = cloud:get_global_position()
 			-- A source selected by the animation factory historically left owner
 			-- sx/sy stale at zero. The damaging image center is explicit gameplay
 			-- geometry; side classification must consume its current source metadata.
 			local center<const> = cloud_x + (cloud.sprite_component.source_width // 2)
 			player:set_global_position(center - (player.width // 2) - 1, 88)
-			cloud.events:emit('overlap.begin', {
+			cloud:emit('overlap.begin', {
 				other_id = player.id, other_layer = collision_player_layer,
 				other_collider_local_id = 'body', phase = 'begin',
 			})
 			assert(player:get_hit_direction_from_source(record.source_x) == -1,
 			'contact from the damaging image center on the right must knock the player left')
 			player:set_global_position(center - (player.width // 2) + 1, 88)
-			cloud.events:emit('overlap.begin', {
+			cloud:emit('overlap.begin', {
 				other_id = player.id, other_layer = collision_player_layer,
 				other_collider_local_id = 'body', phase = 'begin',
 			})

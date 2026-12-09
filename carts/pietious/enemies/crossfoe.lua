@@ -101,7 +101,7 @@ function crossfoe.execute_flight(self, node_memory)
 	node_memory.turn_ticks = enemy_cross_turn_steps
 	self.cross_spin_direction = 'left'
 	apply_spin_state(self)
-	self.castle.events:emit('cross')
+	self.castle:emit('cross')
 	return bt_running
 end
 
@@ -127,7 +127,7 @@ function crossfoe.tick_flight(self, node_memory)
 			end
 			self.cross_spin_direction = 'down'
 			apply_spin_state(self)
-			self.castle.events:emit('crossland')
+			self.castle:emit('crossland')
 			return bt_success
 		end
 	end
@@ -139,7 +139,7 @@ function crossfoe.tick_flight(self, node_memory)
 	if contacts ~= 0 then
 		self.cross_spin_direction = 'down'
 		apply_spin_state(self)
-		self.castle.events:emit('crossland')
+		self.castle:emit('crossland')
 		return bt_success
 	end
 

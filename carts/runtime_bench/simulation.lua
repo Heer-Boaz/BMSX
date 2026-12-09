@@ -63,7 +63,7 @@ local update<const> = function()
 	else
 		if pulse then
 			state.payload.pulse = step
-			clock_object.events:emit('bench.pulse', state.payload)
+			clock_object:emit('bench.pulse', state.payload)
 		end
 		local actors<const> = actor_view.objects
 		for index = 1, #actors do

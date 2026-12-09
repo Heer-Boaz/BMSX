@@ -34,7 +34,7 @@ function stafffoe.spawn_burst(self)
 			dangerous = bullets_dangerous,
 		})
 	end
-	self.castle.events:emit('staffspawn')
+	self.castle:emit('staffspawn')
 	return bt_success
 end
 

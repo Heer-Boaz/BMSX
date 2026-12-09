@@ -39,7 +39,7 @@ function stage:advance_music_cues(column)
 	local cue = music_cues[cue_index]
 	while cue ~= nil and cue.column <= column do
 		print('nemesis_s.music.cue', os.clock(), cue.event, cue.column)
-		self.events:emit(cue.event)
+		self:emit(cue.event)
 		cue_index = cue_index + 1
 		cue = music_cues[cue_index]
 	end
@@ -124,7 +124,7 @@ function stage:begin_play()
 		event = cue.event
 	end
 	print('nemesis_s.music.cue', os.clock(), event, cue.column)
-	self.events:emit(event)
+	self:emit(event)
 	self:update_runtime()
 	return '/running/scrolling'
 end
@@ -169,7 +169,7 @@ function stage:advance_tape()
 	self.total_scroll_px = self.tile_steps * self.tile_size
 
 	if telemetry_enabled then
-		self.events:emit('stage_scroll_tile', {
+		self:emit('stage_scroll_tile', {
 			left = self.left_tile,
 			head = self.tape_head,
 		})
@@ -184,7 +184,7 @@ function stage:advance_tape()
 		self.scrolling = false
 	end
 	if not self.scrolling and telemetry_enabled then
-		self.events:emit('stage_scroll_stop', {
+		self:emit('stage_scroll_stop', {
 			left = self.left_tile,
 			head = self.tape_head,
 		})
@@ -227,7 +227,7 @@ end
 
 function stage:resume_scrolling()
 	self.scrolling = true
-	self.events:emit(resume_scrolling_event)
+	self:emit(resume_scrolling_event)
 end
 
 function stage:is_solid_pixel(screen_x, screen_y)
@@ -273,7 +273,7 @@ local cargo_hit_feedback<const> = function(self,health,screen_x,screen_y)
     self.scene:spawn(health>0 and ids_small_explosion_def or ids_large_explosion_def,{
         x=screen_x-self.tile_size,y=screen_y-self.tile_size,stage=self,
     })
-    self.events:emit(health>0 and 'enemy.structure.hit' or 'enemy.structure.destroyed')
+    self:emit(health>0 and 'enemy.structure.hit' or 'enemy.structure.destroyed')
 end
 
 function stage:receive_projectile_impact(projectile, screen_x, screen_y, tile_offset)

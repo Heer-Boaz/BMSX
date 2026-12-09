@@ -107,7 +107,7 @@ function title_screen:toggle_player_count()
 end
 
 function title_screen:begin_selection_flash()
-	self.events:emit('title_start')
+	self:emit('title_start')
 	self.presentation.members.selector.visible = true
 	self.presentation.members.selection_cover.visible = true
 end
@@ -131,7 +131,7 @@ function title_screen:begin_full_burst()
 end
 
 local finish_title<const> = function(self)
-	self.events:emit('title_screen_done', {
+	self:emit('title_screen_done', {
 		player_count = self.selected_player_count,
 	})
 	return '/hidden'

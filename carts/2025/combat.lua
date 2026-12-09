@@ -99,7 +99,7 @@ function combat_director:start_combat(node_id, skip_fade_in)
 	self.combat_rewards = {}
 	self.skip_transition_fade = false
 	self.skip_combat_fade_in = skip_fade_in
-	self.events:emit('combat.start')
+	self:emit('combat.start')
 end
 
 function combat_director:apply_combat_round(node)
@@ -176,7 +176,7 @@ function combat.define_fsm()
 	states.combat_done = {
 		entering_state = function(self)
 
-			self.events:emit('combat.end', {
+			self:emit('combat.end', {
 				combat_node_id = self.combat_node_id,
 				next_node_id = self.node_id,
 				monster_imgid = self.combat_monster_imgid,
@@ -1033,7 +1033,7 @@ function combat.define_fsm()
 			local node<const> = story[self.node_id]
 			local rewards<const> = node.rewards[self.combat_points + 1]
 			self.combat_rewards = rewards
-			self.events:emit('combat.results', {
+			self:emit('combat.results', {
 				combat_node_id = self.combat_node_id,
 				monster_imgid = self.combat_monster_imgid,
 			})

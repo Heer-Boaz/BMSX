@@ -1,53 +1,34 @@
-import { valueTag, ValueTag, asClosure, valueInteger, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION } from '../../machine/ts/spec/blua32/cop0';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { logicalThreadBytes, profileWarmGuestKernel } from '../helpers/guest_kernel';
-import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const setup = `
 local events<const> = require('cartlib/event_emitter')
-local source<const> = { id = 'event.fixture' }
-local port<const> = events.events_of(source)
+local emitter_class<const> = { on = events.on_as, emit = events.emit_as }
+emitter_class.__index = emitter_class
+local source<const> = setmetatable({ id = 'event.fixture' }, emitter_class)
 `;
-
-test('the event port is retained by its owning emitter, not by dispatch', () => {
-	const { cpu } = createCartlibProgramHarness(`
-local events<const> = require('cartlib/event_emitter')
-probe = setmetatable({}, { __mode = 'v' })
-owner = { id = 'port-owner' }
-owner.events = events.events_of(owner)
-probe[1], probe[2] = owner, owner.events
-`, { optLevel: 3 });
-	runGuestToHalt(cpu, 10_000_000);
-	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	cpu.collectTrackedHeapBytes();
-	assert.notEqual(valueTag(cpu.gc.tables.getInteger(probe, 2)), ValueTag.Nil);
-	cpu.setGlobalByKey(cpu.stringPool.find('owner')!, valueNil());
-	cpu.collectTrackedHeapBytes();
-	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 1)), ValueTag.Nil);
-	assert.equal(valueTag(cpu.gc.tables.getInteger(probe, 2)), ValueTag.Nil);
-});
 
 const recoveryVectors = {
 	scoped_identity_namespace: `
 local ids<const> = { '_scope_count', 'count', 'listeners', 'by_emitter', 'first', 'last',
  '_event_name', '_emitter_id', false, 0, '' }
-local sources<const>, ports<const>, calls<const> = {}, {}, {}
+local sources<const>, calls<const> = {}, {}
 local receive<const> = function(self, event, emitter, payload, emitter_id)
  assert(event == 'identity' and emitter == self and emitter_id == self.id and payload == self.slot,
   'scoped dispatch confused emitter identity with index metadata')
  calls[self.slot] = calls[self.slot] + 1
 end
 for index = 1, #ids do
- local source<const> = { id = ids[index], slot = index }
- local port<const> = events.events_of(source)
- sources[index], ports[index], calls[index] = source, port, 0
- port:on({ event = 'identity', handler = receive })
+ local source<const> = setmetatable({ id = ids[index], slot = index }, emitter_class)
+ sources[index], calls[index] = source, 0
+ source:on({ event = 'identity', handler = receive })
 end
-for index = 1, #ports do ports[index]:emit('identity', index) end
+for index = 1, #sources do sources[index]:emit('identity', index) end
 for index = 1, #calls do assert(calls[index] == 1, 'a scoped identity admitted another emitter') end
 for index = 1, #sources do
  local source<const> = sources[index]
@@ -56,8 +37,8 @@ for index = 1, #sources do
 end
 assert(next(events._scoped_listeners) == nil and next(events._subscriptions_by_subscriber) == nil,
  'removing the final emitter did not retire its event scope')
-ports[1]:on({ event = 'identity', handler = receive, once = true })
-ports[1]:emit('identity', 1)
+sources[1]:on({ event = 'identity', handler = receive, once = true })
+sources[1]:emit('identity', 1)
 assert(calls[1] == 2 and next(events._scoped_listeners) == nil,
  'a retired event scope could not be recreated and retired independently')
 return true`,
@@ -77,15 +58,15 @@ events:on({ event = 'inner', subscriber = tail,
 events:on({ event = 'outer', emitter = source.id, subscriber = source, once = true,
  handler = function()
   outer_calls = outer_calls + 1
-  local ok<const>, value<const> = pcall(port.emit, port, 'inner')
+  local ok<const>, value<const> = pcall(source.emit, source, 'inner')
   assert(not ok and value == failure, 'inner error identity changed')
  end })
 events:on({ event = 'outer', subscriber = tail,
  handler = function() outer_calls = outer_calls + 1 end })
-port:emit('outer')
+source:emit('outer')
 assert(outer_calls == 2 and inner_calls == 1 and global_calls == 0,
  'inner failure failed to abort its remaining handlers or aborted the recovered outer event')
-port:emit('inner')
+source:emit('inner')
 assert(inner_calls == 1 and global_calls == 1, 'once or peer removal was lost during error unwinding')
 events:remove_subscriber(tail)
 assert(next(events._subscriptions_by_subscriber) == nil)
@@ -99,17 +80,17 @@ events:on({ event = 'inner', emitter = source.id, subscriber = source, once = tr
 events:on({ event = 'outer', emitter = source.id, subscriber = source, once = true,
  handler = function()
   events:remove_subscriber(peer)
-  port:emit('inner')
+  source:emit('inner')
   error('failing inner emission returned normally')
  end })
 events:on({ event = 'outer', emitter = source.id, subscriber = peer,
  handler = function() error('removed outer peer ran') end })
 events:on({ event = 'outer', subscriber = tail,
  handler = function() reached_tail = true end })
-local ok<const>, value<const> = pcall(port.emit, port, 'outer')
+local ok<const>, value<const> = pcall(source.emit, source, 'outer')
 assert(not ok and value == failure, 'nested propagation replaced the original error object')
 assert(not reached_tail, 'failed emission continued dispatching')
-port:emit('outer')
+source:emit('outer')
 assert(reached_tail, 'emitter did not recover after nested propagation')
 events:remove_subscriber(tail)
 assert(next(events._subscriptions_by_subscriber) == nil)
@@ -130,9 +111,9 @@ events:on({ event = 'replace', subscriber = head, handler = function()
 end })
 events:on({ event = 'replace', subscriber = middle, handler = function() calls = calls .. 'B' end })
 events:on({ event = 'replace', subscriber = tail, handler = function() error('removed tail ran') end })
-port:emit('replace')
+source:emit('replace')
 assert(calls == 'AB', 'tail replacement ran a newly appended listener in the current emission')
-port:emit('replace')
+source:emit('replace')
 assert(calls == 'ABABD', 'tail replacement failed to admit the listener on the next emission')
 events:remove_subscriber(head)
 events:remove_subscriber(middle)
@@ -153,9 +134,9 @@ events:on({ event = 'phases', emitter = source.id, subscriber = scoped, handler 
 end })
 events:on({ event = 'phases', subscriber = old, handler = function() error('removed global head ran') end })
 events:on({ event = 'phases', subscriber = keep, handler = function() calls = calls .. 'G' end })
-port:emit('phases')
+source:emit('phases')
 assert(calls == 'SG', 'global admission changed after scoped callbacks began')
-port:emit('phases')
+source:emit('phases')
 assert(calls == 'SGSGN')
 events:remove_subscriber(scoped)
 events:remove_subscriber(keep)
@@ -174,9 +155,9 @@ events:on({ event = 'replace', emitter = source.id, subscriber = scoped, once = 
  events:on({ event = 'replace', emitter = source.id, subscriber = added, handler = new_handler })
 end })
 events:on({ event = 'replace', subscriber = global, handler = function() error('removed old global list ran') end })
-port:emit('replace')
+source:emit('replace')
 assert(calls == 'S', 'a recreated scoped/global list leaked into the active emission')
-port:emit('replace')
+source:emit('replace')
 assert(calls == 'SNN', 'replacement list was retired by its old empty predecessor')
 events:remove_subscriber(added)
 assert(next(events._subscriptions_by_subscriber) == nil)
@@ -184,10 +165,10 @@ assert(next(events._global_listeners) == nil and next(events._scoped_listeners) 
 return true`,
 	nil_and_false_errors: `
 for index = 1, 2 do
- port:on({ event = 'failure', once = true, handler = function()
+ source:on({ event = 'failure', once = true, handler = function()
   if index == 1 then error(nil) else error(false) end
  end })
- local ok<const>, value<const> = pcall(port.emit, port, 'failure')
+ local ok<const>, value<const> = pcall(source.emit, source, 'failure')
  assert(not ok and (index == 1 and type(value) == 'string' or index == 2 and value == false),
   'nil or false error was confused with successful dispatch')
 end
@@ -205,7 +186,7 @@ for (const optLevel of [3] as const) {
 	test(`event dispatch can suspend and resume before its handled failure (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(setup + `
 local failure<const>, peer<const> = {}, {}
-port:on({ event = 'suspend', once = true, handler = function()
+source:on({ event = 'suspend', once = true, handler = function()
  events:remove_subscriber(peer)
  coroutine.yield(failure)
  error(failure)
@@ -213,7 +194,7 @@ end })
 events:on({ event = 'suspend', subscriber = peer,
  handler = function() error('removed listener ran after resuming') end })
 local thread<const> = coroutine.create(function()
- local ok<const>, value<const> = pcall(port.emit, port, 'suspend')
+ local ok<const>, value<const> = pcall(source.emit, source, 'suspend')
  assert(not ok and value == failure)
 end)
 local ok<const>, value<const> = coroutine.resume(thread)
@@ -249,7 +230,7 @@ function failure_kernel(count)
   local subscriber<const> = { failure = {} }
   weak[index * 2 - 1], weak[index * 2] = subscriber, subscriber.failure
   events:on({ event = 'failure', subscriber = subscriber, handler = fail, once = true })
-  local ok<const>, value<const> = pcall(port.emit, port, 'failure')
+  local ok<const>, value<const> = pcall(source.emit, source, 'failure')
   assert(not ok and value == subscriber.failure)
   assert(next(events._subscriptions_by_subscriber) == nil and next(events._global_listeners) == nil)
  end
@@ -289,7 +270,7 @@ local function prepare()
  events:on({ event = 'suspend', subscriber = source, once = true, handler = function() coroutine.yield('paused') end })
  events:on({ event = 'suspend', subscriber = removed, handler = callback })
  events:on({ event = 'suspend', subscriber = tail, handler = function() reached_tail = true end })
- thread = coroutine.create(function() port:emit('suspend') end)
+ thread = coroutine.create(function() source:emit('suspend') end)
  local ok<const>, value<const> = coroutine.resume(thread)
  assert(ok and value == 'paused')
  events:remove_subscriber(removed)
@@ -322,7 +303,7 @@ events:on({ event = 'suspend', subscriber = old, once = true, handler = function
  error('closed emission resumed')
 end })
 events:on({ event = 'suspend', subscriber = peer, handler = function() error('removed peer ran') end })
-local thread<const> = coroutine.create(function() port:emit('suspend') end)
+local thread<const> = coroutine.create(function() source:emit('suspend') end)
 local ok<const>, value<const> = coroutine.resume(thread)
 assert(ok and value == 'paused')
 assert(coroutine.close(thread) and coroutine.status(thread) == 'dead')
@@ -332,7 +313,7 @@ local received = 0
 local receive<const> = function() received = received + 1 end
 for index = 1, 64 do
  events:on({ event = 'later', subscriber = later, handler = receive })
- port:emit('later')
+ source:emit('later')
  events:remove_subscriber(later)
 end
 assert(received == 64 and next(events._subscriptions_by_subscriber) == nil)
@@ -345,8 +326,8 @@ return true`, { optLevel });
 	test(`an unhandled listener fault preserves its native reason and handler frame (O${optLevel})`, () => {
 		const { cpu } = createCartlibProgramHarness(setup + `
 function faulty_handler(self) self.missing_callback() end
-port:on({ event = 'fault', handler = faulty_handler })
-function emit_fault() port:emit('fault'); error('faulty handler returned normally') end
+source:on({ event = 'fault', handler = faulty_handler })
+function emit_fault() source:emit('fault'); error('faulty handler returned normally') end
 return true`, { optLevel });
 		assert.equal(cpu.run(10_000_000), RunResult.Halted);
 		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_fault')!)));
@@ -364,11 +345,11 @@ return true`, { optLevel });
 		const { cpu } = createCartlibProgramHarness(setup + `
 local count = 0
 local receive<const> = function() count = count + 1 end
-for index = 1, 3 do port:on({ event = 'pulse', handler = receive }) end
+for index = 1, 3 do source:on({ event = 'pulse', handler = receive }) end
 for index = 1, 2 do events:on({ event = 'pulse', subscriber = source, handler = receive }) end
 function success_kernel(rounds)
  local before<const> = count
- for round = 1, rounds do port:emit('pulse', false) end
+ for round = 1, rounds do source:emit('pulse', false) end
  assert(count == before + rounds * 5)
 end
 return true`, { optLevel });

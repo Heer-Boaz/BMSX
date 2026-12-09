@@ -10,7 +10,7 @@ function ground_foe:receive_player_projectile(projectile)
 	local previous_health<const> = self.health
 	local consumed<const> = enemy.receive_player_projectile(self, projectile)
 	if self.health > 0 and self.health < previous_health then
-		self.events:emit('enemy.structure.hit')
+		self:emit('enemy.structure.hit')
 	end
 	return consumed
 end
@@ -22,7 +22,7 @@ function ground_foe:on_destroyed(projectile)
 		stage = self.stage,
 		drop_definition_id = self.drop_definition_id,
 	})
-	self.events:emit('enemy.structure.destroyed')
+	self:emit('enemy.structure.destroyed')
 	enemy.on_destroyed(self, projectile)
 end
 

@@ -56,7 +56,7 @@ function bel:ring()
 			stage = self.stage,
 		})
 	end
-	self.events:emit('enemy.bel.ring')
+	self:emit('enemy.bel.ring')
 end
 
 function bel:enter_waiting()
@@ -111,12 +111,12 @@ end
 
 function bel:receive_player_projectile(projectile, _collider_local_id, hit_point)
 	if not self.vulnerable then
-		self.events:emit('enemy.bel.armored_hit')
+		self:emit('enemy.bel.armored_hit')
 		return true
 	end
 	enemy.receive_player_projectile(self, projectile)
 	if self.health > 0 then
-		self.events:emit('enemy.bel.hit')
+		self:emit('enemy.bel.hit')
 		self.scene:spawn(ids_small_explosion_def, {
 			x = hit_point.x, y = hit_point.y,
 			stage = self.stage,
@@ -132,7 +132,7 @@ function bel:on_destroyed(projectile)
 		x = pose_x, y = pose_y,
 		stage = self.stage,
 	})
-	self.events:emit('enemy.bel.destroyed')
+	self:emit('enemy.bel.destroyed')
 	self.stage:resume_scrolling()
 	enemy.on_destroyed(self, projectile)
 end

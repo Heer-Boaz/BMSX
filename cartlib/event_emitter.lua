@@ -1,5 +1,5 @@
 -- event_emitter.lua
--- lightweight event emitter + per-emitter event port
+-- lightweight event emitter + owner on/emit methods
 --
 -- DESIGN PRINCIPLES — event usage contracts
 --
@@ -12,12 +12,12 @@
 --    to a meaningful broadcast instead of being commanded.
 --
 --    WRONG — command event (only widget_a listens; thinly-veiled widget_a:reset()):
---      self.events:emit('widget_a.reset')
+--      self:emit('widget_a.reset')
 --    RIGHT — broadcast + self-managing subscriber:
 --      -- coordinator announces a state change once:
---      self.events:emit('level_entered')
+--      self:emit('level_entered')
 --      -- each subsystem that needs to reset subscribes in its own bind():
---      self.events:on({ event = 'level_entered', emitter = 'coordinator',
+--      self:on({ event = 'level_entered', emitter = 'coordinator',
 --          handler = self.on_level_entered })
 --
 -- 2. BROADCAST WITH PAYLOAD — DATA IN THE EVENT, NOT SEPARATE EVENTS.
@@ -27,10 +27,10 @@
 --    and disguised method calls.
 --
 --    WRONG — two events (data + mode):
---      self.events:emit('shrine.open', { lines = lines })
---      self.events:emit('shrine')
+--      self:emit('shrine.open', { lines = lines })
+--      self:emit('shrine')
 --    RIGHT — single broadcast with payload:
---      self.events:emit('shrine', { lines = lines })
+--      self:emit('shrine', { lines = lines })
 --    The subscriber reads payload.lines in its handler.
 --
 --    Subsystems that need to reset when a new mode starts subscribe to the
@@ -43,12 +43,12 @@
 --    reply event; A (or A's FSM on-handler) reacts to the reply.
 --
 --      -- A emits the request (e.g. from an FSM entering_state):
---      self.events:emit('subsystem.query_result')
+--      self:emit('subsystem.query_result')
 --      -- B subscribes in its bind():
---      self.events:on({ event = 'subsystem.query_result', emitter = 'a',
+--      self:on({ event = 'subsystem.query_result', emitter = 'a',
 --          handler = self.on_result_requested })
 --      -- B emits the answer with a payload:
---      self.events:emit('subsystem.result', { value = computed_value })
+--      self:emit('subsystem.result', { value = computed_value })
 --      -- A reacts in its FSM on-handler:
 --      on = { ['subsystem.result'] = function(self, _s, payload)
 --          return payload.value and '/state_yes' or '/state_no'
@@ -67,10 +67,12 @@
 --    closure per subscription. remove_subscriber() uses the same receiver for
 --    lifecycle cleanup. It plays no role in dispatch filtering.
 --
--- 6. EVENTPORT VS EVENTEMITTER.
---    Cart code should use event_port (self.events) not event_emitter directly.
---    event_port:on() auto-fills the emitter filter from the port owner.
---    event_port:emit() auto-fills the emitter identity.
+-- 6. OWNER METHODS VS EVENTEMITTER.
+--    Cart code subscribes and emits through its owner (self:on, self:emit),
+--    not through event_emitter directly. World objects have these methods;
+--    another emitter with an id takes on_as/emit_as as its own methods.
+--    on() auto-fills the emitter filter and subscriber from the owner.
+--    emit() auto-fills the emitter identity.
 --    This prevents accidentally omitting the emitter and creating
 --    subscriptions that fire for unrelated sources.
 
@@ -81,9 +83,6 @@ local event_emitter<const> = {
 	_subscriptions_by_subscriber = {},
 	_listener_admission = 0,
 }
-
-local event_port<const> = {}
-event_port.__index = event_port
 
 local retire_listener_list<const> = function(self, list)
 	local event_name<const> = list._event_name
@@ -168,10 +167,6 @@ local remove_listener<const> = function(self, entry)
 	end
 end
 
-function event_emitter.events_of(emitter)
-	return setmetatable({ emitter = emitter, emitter_id = emitter.id }, event_port)
-end
-
 -- event_emitter:on(spec): register a listener.
 -- spec fields:
 --   event               (string)  — required; event type to listen for.
@@ -253,7 +248,7 @@ function event_emitter:off(event_name, subscriber, handler, emitter)
 end
 
 -- event_emitter:emit(): synchronously dispatch direct event values. emitter_id
--- is retained by the owning event port for filtering and downstream FSMs.
+-- is the emitting owner's id, used for filtering and by downstream FSMs.
 -- Removal during dispatch takes effect before the listener's next call;
 -- listeners added during dispatch start with the next emission.
 -- Studio observes formal arguments, not their spellings: self=0, event=1,
@@ -314,18 +309,19 @@ function event_emitter:remove_subscriber(subscriber)
 	end
 end
 
--- event_port:on(spec): preferred cart API for subscribing to events.
--- Identical to event_emitter:on() but defaults the retained emitter filter and
--- subscriber to the port owner. The caller's declarative spec is not retained
--- or modified.
-function event_port:on(spec)
-	event_emitter:on(spec, self.emitter, self.emitter_id)
+-- on_as(owner, spec): the owner's on() method, the preferred cart API for
+-- subscribing. Identical to event_emitter:on() but defaults the emitter filter
+-- and subscriber to the owner. The caller's declarative spec is not retained or
+-- modified.
+function event_emitter.on_as(owner, spec)
+	event_emitter:on(spec, owner, owner.id)
 end
 
--- event_port:emit(event_name, payload): preferred cart API for emitting events.
--- Payload identity is preserved exactly, including nil and false.
-function event_port:emit(event_name, payload)
-	event_emitter:emit(event_name, self.emitter, payload, self.emitter_id)
+-- emit_as(owner, event_name, payload): the owner's emit() method, the preferred
+-- cart API for emitting. Payload identity is preserved exactly, including nil
+-- and false.
+function event_emitter.emit_as(owner, event_name, payload)
+	event_emitter:emit(event_name, owner, payload, owner.id)
 end
 
 require('cartlib/registry'):register(event_emitter)

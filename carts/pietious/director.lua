@@ -121,11 +121,11 @@ function director:banner_lines(mode, world_number)
 end
 
 function director:queue_world_banner_transition(world_number)
-	self.events:emit('world_banner_requested', { world_number = world_number })
+	self:emit('world_banner_requested', { world_number = world_number })
 end
 
 function director:open_shrine(text_lines)
-	self.events:emit('shrine_overlay_requested', { lines = text_lines })
+	self:emit('shrine_overlay_requested', { lines = text_lines })
 end
 
 function director:stop_daemon_clouds()
@@ -137,13 +137,13 @@ end
 
 function director:finish_world_banner_transition()
 	self.banner_world_number = 0
-	self.events:emit('world_banner_done')
+	self:emit('world_banner_done')
 	return '/room'
 end
 
 function director:finish_castle_halo_banner_transition()
 	self.banner_world_number = 0
-	self.events:emit('halo_banner_done')
+	self:emit('halo_banner_done')
 	return '/room'
 end
 
@@ -156,12 +156,12 @@ end
 
 function director:begin_world_transition()
 	self:set_active_space('main')
-	self.events:emit('world_transition')
+	self:emit('world_transition')
 end
 
 function director:finish_castle_emerge_banner_transition()
 	self.banner_world_number = 0
-	self.events:emit('player.world_emerge')
+	self:emit('player.world_emerge')
 	return '/world_transition/emerge'
 end
 
@@ -170,18 +170,18 @@ end
 -- same event and plays its mask.
 function director:enter_transition(event_name, payload)
 	self:set_active_space('transition')
-	self.events:emit(event_name, payload)
+	self:emit(event_name, payload)
 end
 
 function director:start_daemon_appearance()
 	self:set_active_space('main')
-	self.events:emit('daemon_appearance')
+	self:emit('daemon_appearance')
 end
 
 function director:enter_pause()
 	world.set_gameplay_clock_running(false)
 	self.player:begin_pause_presentation()
-	self.events:emit('pause_entered')
+	self:emit('pause_entered')
 end
 
 -- Available as a normal Lua method in Studio's Actor Lab. Transition/modal
@@ -198,7 +198,7 @@ end
 function director:leave_pause()
 	world.set_gameplay_clock_running(true)
 	self.player:finish_pause_presentation()
-	self.events:emit('pause_exited')
+	self:emit('pause_exited')
 end
 
 function director:begin_curtain()
@@ -214,7 +214,7 @@ function director:begin_victory_dance()
 	self:set_active_space('main')
 	self.effects.victory_caption.visible = true
 	self.effects.victory_cover.visible = true
-	self.events:emit('victory_dance')
+	self:emit('victory_dance')
 end
 
 function director:end_victory_dance()
@@ -224,22 +224,22 @@ end
 
 function director:enter_intro()
 	self:set_active_space('intro')
-	self.events:emit('intro')
+	self:emit('intro')
 end
 
 function director:enter_story()
 	self:set_active_space('narrative')
-	self.events:emit('story')
+	self:emit('story')
 end
 
 function director:enter_end_demo()
 	self:set_active_space('end_demo')
-	self.events:emit('end_demo')
+	self:emit('end_demo')
 end
 
 function director:enter_epilogue()
 	self:set_active_space('narrative')
-	self.events:emit('epilogue')
+	self:emit('epilogue')
 end
 
 function director:ondespawn()
@@ -327,7 +327,7 @@ local define_director_fsm<const> = function()
 		end
 	end
 	local on_daemon_finished<const> = function(self)
-		self.events:emit('daemon_appearance_done')
+		self:emit('daemon_appearance_done')
 		return '/room'
 	end
 
@@ -476,7 +476,7 @@ local define_director_fsm<const> = function()
 				entering_state = function(self)
 					print('pietious.director.room', os.clock())
 					self:set_active_space('main')
-					self.events:emit('room')
+					self:emit('room')
 				end,
 				on = {
 					-- LITHOGRAPH — room-local. Handled here (not on root) because
@@ -487,7 +487,7 @@ local define_director_fsm<const> = function()
 						go = function(self, _state, event)
 							self:set_active_space('lithograph')
 							-- Single broadcast with payload (lines). No separate 'lithograph.open'.
-							self.events:emit('lithograph', { lines = { event.text_line } })
+							self:emit('lithograph', { lines = { event.text_line } })
 							return '/lithograph'
 						end,
 					},
@@ -500,7 +500,7 @@ local define_director_fsm<const> = function()
 					{
 						pattern = 'inventory[jp]',
 						go = function(self)
-							self.events:emit('f1')
+							self:emit('f1')
 							return '/item_screen'
 						end,
 					},
@@ -688,7 +688,7 @@ local define_director_fsm<const> = function()
 							local lines<const> = self.shrine_text_lines
 							self.shrine_text_lines = {}
 							self:set_active_space('shrine')
-							self.events:emit('shrine', { lines = lines })
+							self:emit('shrine', { lines = lines })
 						end,
 						input_event_handlers = {
 							{ pattern = 'down[jp]', go = '/shrine/exiting' },
@@ -697,7 +697,7 @@ local define_director_fsm<const> = function()
 					exiting = {
 						entering_state = function(self)
 							self:set_active_space('main')
-							self.events:emit('player.shrine_overlay_exit')
+							self:emit('player.shrine_overlay_exit')
 						end,
 						on = {
 							['shrine_exit_done'] = '/room',
@@ -730,7 +730,7 @@ local define_director_fsm<const> = function()
 					active = {
 						entering_state = function(self)
 							self:set_active_space('item')
-							self.events:emit('item')
+							self:emit('item')
 						end,
 						input_event_handlers = {
 							{ pattern = 'start[jp]', go = '/item_screen/halo' },
@@ -763,7 +763,7 @@ local define_director_fsm<const> = function()
 							},
 							on = {
 								[item_screen_halo_request_event] = function(self)
-									self.events:emit('player.halo_trigger')
+									self:emit('player.halo_trigger')
 								end,
 								['halo_resolved_in_castle'] = {
 									emitter = 'pietolon',
@@ -854,7 +854,7 @@ local define_director_fsm<const> = function()
 						stop_on_exit = true,
 						play_options = sequence_play_options,
 						on_finished = function(self)
-							self.events:emit('seal_dissolution_done')
+							self:emit('seal_dissolution_done')
 							return '/daemon_appearance'
 						end,
 					},
@@ -862,7 +862,7 @@ local define_director_fsm<const> = function()
 				entering_state = function(self)
 					self:set_active_space('main')
 					world.set_gameplay_clock_running(false)
-					self.events:emit('seal_dissolution')
+					self:emit('seal_dissolution')
 				end,
 				exiting_state = function(self)
 					self.effects.seal_backdrop.visible = false
@@ -916,7 +916,7 @@ local define_director_fsm<const> = function()
 								autoplay = true,
 								stop_on_exit = true,
 								on_finished = function(self)
-									self.events:emit(
+									self:emit(
 										'lithograph_exit_done',
 										self.castle:create_room_enter_payload(false)
 									)
@@ -948,7 +948,7 @@ local define_director_fsm<const> = function()
 			title_screen = {
 				entering_state = function(self)
 					self:set_active_space('title')
-					self.events:emit('title')
+					self:emit('title')
 				end,
 				on = {
 					['title_screen_done'] = {

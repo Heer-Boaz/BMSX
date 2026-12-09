@@ -28,8 +28,8 @@ return {
 			assert(not roof.vulnerable and not quay.vulnerable)
 
 			local roof_fires, quay_fires = 0, 0
-			roof.events:on({ event = 'enemy.ray_fired', handler = function() roof_fires = roof_fires + 1 end })
-			quay.events:on({ event = 'enemy.ray_fired', handler = function() quay_fires = quay_fires + 1 end })
+			roof:on({ event = 'enemy.ray_fired', handler = function() roof_fires = roof_fires + 1 end })
+			quay:on({ event = 'enemy.ray_fired', handler = function() quay_fires = quay_fires + 1 end })
 			roof.state_machines:transition_to('/opening')
 			quay.state_machines:transition_to('/opening')
 			assert(roof.vulnerable and quay.vulnerable)

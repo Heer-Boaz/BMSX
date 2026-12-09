@@ -22,9 +22,9 @@ local received = 0
 local view<const> = world.active_definition_view('batch.actor')
 function base.initialize(self)
 	local peer<const> = self.scene.members[self.peer_id]
-	assert(self.events ~= nil and not self.active,
+	assert(self._components ~= nil and not self.active,
 		'custom initializer ran before World basic setup')
-	assert(peer ~= nil and peer.events ~= nil and peer._components ~= nil,
+	assert(peer ~= nil and peer._components ~= nil,
 		'custom initializer ran before every batch shell was prepared')
 	assert(self.wox == self.expected_x and self.woy == self.expected_y and self.woz == self.expected_z,
 		'custom initializer did not see the requested construction pose')
@@ -68,7 +68,7 @@ end
 function actor:bind()
 	assert(spawned == 2 and activated == 0, 'binding ran before every onspawn or after activation')
 	local peer<const> = self.scene.members[self.peer_id]
-	self.events:on({ event = 'activated', emitter = peer.id, handler = self.on_peer_activated })
+	self:on({ event = 'activated', emitter = peer.id, handler = self.on_peer_activated })
 	bound = bound + 1
 	order[#order + 1] = 'bind:' .. self.scene_member_id
 end
@@ -83,7 +83,7 @@ end
 function component:on_activate()
 	assert(bound == 2 and component_bound == 2, 'component activated before every peer bound its subscriptions')
 	activated = activated + 1
-	self.owner.events:emit('activated')
+	self.owner:emit('activated')
 	order[#order + 1] = 'activate:' .. self.owner.scene_member_id
 end
 prefab.define({def_id='batch.actor',
@@ -110,13 +110,13 @@ assert(scene.members.left.part.owner == scene.members.left and scene.members.rig
 	'World replaced a constructed identity')
 scene:dispose()
 local single_base<const> = setmetatable({ initialize = function(self)
-	assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self.events ~= nil,
+	assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self._components ~= nil,
 		'procedural initializer ran before basic setup and the requested zero pose')
-	self.initial_events = self.events
+	self.initial_components = self._components
 end }, { __index = object_3d })
 prefab.define({def_id='single.actor',
  class=setmetatable({ ctor = function(self)
-		assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self.events == self.initial_events,
+		assert(self.wox == 0 and self.woy == 0 and self.woz == 0 and self._components == self.initial_components,
 			'procedural constructor used a different initialization or position path')
 	end, onspawn = function(self)
 		assert(registry:get(self.id) == self and not self.active,
@@ -510,7 +510,7 @@ local emitter_component<const> = setmetatable({ on_activate = function(self)
 	assert(machine._bound and events._subscriptions_by_subscriber[machine] ~= nil,
 		'earlier peer activated before FSM event routes were bound')
 	assert(not receiver.active and not machine._started, 'later receiver activated ahead of authored order')
-	self.owner.events:emit('wake')
+	self.owner:emit('wake')
 	assert(entered == 0 and machine:get_machine('binding.machine').current_id == 'idle',
 		'inactive receiver dispatched a pre-start event')
 end }, { __index = base_component })
@@ -525,7 +525,7 @@ local prestart_component<const> = setmetatable({ on_activate = function(self)
 	local machine<const> = owner.state_machines
 	assert(owner.active and machine._bound and not machine._started,
 		'component startup did not retain the bound-but-unstarted FSM boundary')
-	owner.events:emit('wake')
+	owner:emit('wake')
 	assert(entered == 0 and machine:get_machine('binding.machine').current_id == 'idle',
 		'active owner dispatched into an FSM before that component started')
 end }, { __index = base_component })
@@ -544,7 +544,7 @@ local scene<const> = scenes.instantiate('binding')
 local machine<const> = scene.members.receiver.state_machines
 assert(machine._started and machine:get_machine('binding.machine').current_id == 'idle' and entered == 0,
 	'FSM startup replayed a pre-start event')
-scene.members.emitter.events:emit('wake')
+scene.members.emitter:emit('wake')
 assert(machine:get_machine('binding.machine').current_id == 'active' and entered == 1,
 	'bound FSM did not dispatch a post-start event')
 scene:dispose()
@@ -571,13 +571,13 @@ prefab.define({def_id='cleanup.owner',
  class=setmetatable({
 	unbind = function(self)
 		owner_unbound = owner_unbound + 1
-		self.events:on({ event = 'cleanup.event', handler = function() events_delivered = events_delivered + 1 end })
+		self:on({ event = 'cleanup.event', handler = function() events_delivered = events_delivered + 1 end })
 		self.late_component = self:add_component(setmetatable(base_component.new(self), late_component))
 	end,
 }, {__index=world_object})})
 local owner<const> = world.spawn('cleanup.owner', {})
 owner:mark_for_disposal()
-owner.events:emit('cleanup.event')
+owner:emit('cleanup.event')
 assert(owner_unbound == 1 and late_unbound == 1 and events_delivered == 0
 	and #owner._components == 0 and owner:get_component(late_component) == nil,
 	'terminal cleanup retained resources created by its custom unbind hook')

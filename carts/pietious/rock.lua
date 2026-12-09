@@ -83,7 +83,7 @@ local apply_weapon_contact<const> = function(self, _event_type, _emitter, event)
 	if weapon_kind == nil then return end
 	local result<const> = combat_damage.resolve(self, combat_damage.build_weapon_request(self, 'rock', event, weapon_kind))
 	if result.destroyed then
-		self.events:emit('break')
+		self:emit('break')
 	end
 end
 
@@ -92,9 +92,9 @@ local contact_stay<const> = { event = 'overlap.stay', handler = apply_weapon_con
 local break_event<const> = { event = 'break', handler = rock.begin_break }
 
 function rock:bind()
-	self.events:on(contact_begin)
-	self.events:on(contact_stay)
-	self.events:on(break_event)
+	self:on(contact_begin)
+	self:on(contact_stay)
+	self:on(break_event)
 end
 
 local register_rock_definition<const> = function()

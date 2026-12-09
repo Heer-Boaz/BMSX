@@ -9,12 +9,12 @@ import { cartridgeSlots } from './cartridge';
 export function compileEventHistoryFixture(optLevel: 0 | 3 = 3) {
 	return createCartlibProgramHarness(`
 local events<const> = require('cartlib/event_emitter')
-local port<const> = events.events_of({ id = 'fixture' })
+local source<const> = { id = 'fixture', emit = events.emit_as }
 function emit_for_viewer(count)
   local payload<const> = { value = 0, child = { x = 4 } }
   for index = 1, count do
     payload.value = index
-    port:emit('probe', payload)
+    source:emit('probe', payload)
     for work = 1, 32 do payload.value = payload.value + work end
   end
 end

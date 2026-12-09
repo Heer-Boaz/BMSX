@@ -62,7 +62,7 @@ end
 function controller:present_question(index)
 	self.current_question_index = index
 	local question<const> = questions[index]
-	self.events:emit(question_presented_event, question)
+	self:emit(question_presented_event, question)
 	self.text:set_text(question_texts[index])
 end
 
@@ -127,7 +127,7 @@ local define_fsm<const> = function()
 		states = {
 			intro = {
 				entering_state = function(self)
-					self.events:emit(intro_presented_event)
+					self:emit(intro_presented_event)
 					self.text:set_text(controller.intro_text)
 				end,
 				update = type_next_character,
@@ -152,7 +152,7 @@ local define_fsm<const> = function()
 			[answer_state] = {
 				entering_state = function(self)
 					local index<const> = self.current_question_index
-					self.events:emit(answer_presented_event)
+					self:emit(answer_presented_event)
 					if self.current_answer == 'a' then
 						self.text:set_text(reaction_a_texts[index])
 					else
@@ -166,7 +166,7 @@ local define_fsm<const> = function()
 			},
 			[complete_state] = {
 				entering_state = function(self)
-					self.events:emit(completed_event)
+					self:emit(completed_event)
 					self.text:set_text(controller.complete_text)
 				end,
 				update = type_next_character,

@@ -15,18 +15,18 @@ local advance_to<const> = function(ms)
 	end
 end
 local owner<const> = fixture_spawn('phase.actor', {
-	tags = { ready = true }, states = { ['/ready'] = true },
+	gate_tags = { ready = true }, states = { ['/ready'] = true },
 	tag_checks = 0, state_checks = 0, bindings = 0,
 	calculations = 0, gate_calls = 0, runs = 0,
 	calculated_cooldown = 7, accept = false, result_event = false,
 	state_machines = {},
 }, { component_type.new })
-owner.events = { count = 0 }
+owner.emitted_count = 0
 fixture_world.start()
 advance_to(100)
 function owner:has_tag(tag)
 	self.tag_checks = self.tag_checks + 1
-	return self.tags[tag] == true
+	return self.gate_tags[tag] == true
 end
 function owner.state_machines:bind_state_path(path)
 	owner.bindings = owner.bindings + 1
@@ -36,10 +36,10 @@ function owner.state_machines:matches_state(path)
 	owner.state_checks = owner.state_checks + 1
 	return owner.states[path] == true
 end
-function owner.events:emit(event, payload)
-	self.count = self.count + 1
-	self.last_event = event
-	self.last_payload = payload
+function owner:emit(event, payload)
+	self.emitted_count = self.emitted_count + 1
+	self.emitted_event = event
+	self.emitted_payload = payload
 end
 local component<const> = owner.actioneffects
 component:grant_effect('fixture.first')
@@ -58,7 +58,7 @@ assert(not component:trigger('fixture.first'), 'custom gate rejects after tag an
 assert(owner.tag_checks == 2 and owner.state_checks == 2 and owner.gate_calls == 1 and owner.calculations == 0, 'rejection does not calculate a cooldown')
 owner.accept = true
 assert(component:trigger('fixture.first', 'first'), 'trigger accepted')
-assert(owner.runs == 1 and owner.last_payload == 'first' and owner.events.count == 0, 'false handler event suppresses configured emit')
+assert(owner.runs == 1 and owner.last_payload == 'first' and owner.emitted_count == 0, 'false handler event suppresses configured emit')
 assert(owner.calculations == 1 and effect.cooldown_pending and effect.pending_cooldown_ms == 7 and effect.cooldown_until_ms == 110, 'deferred duration overrides static cooldown without committing')
 owner.calculated_cooldown = 19
 advance_to(113)
@@ -69,8 +69,8 @@ component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == 133 and owner.calculations == 2, 'explicit commit without pending duration calculates again')
 
 owner.accept = false
-owner.tags.ready = false
-owner.tags.blocked = true
+owner.gate_tags.ready = false
+owner.gate_tags.blocked = true
 owner.states['/ready'] = false
 owner.states['/blocked'] = true
 advance_to(120)
@@ -87,21 +87,21 @@ assert(component.periodic_effect_count == 0 and effect.periodic_index == nil, 'l
 
 advance_to(200)
 owner.accept = true
-owner.tags.ready = true
-owner.tags.blocked = false
+owner.gate_tags.ready = true
+owner.gate_tags.blocked = false
 owner.states['/ready'] = true
 owner.states['/blocked'] = false
 owner.result_event = nil
 owner.result_payload = nil
 owner.calculated_cooldown = nil
 assert(component:trigger('fixture.first', 'input'), 'nil calculated duration does not fall back to the static cooldown')
-assert(owner.events.last_event == 'default.event' and owner.events.last_payload == 'input', 'nil handler results retain configured event and input payload')
+assert(owner.emitted_event == 'default.event' and owner.emitted_payload == 'input', 'nil handler results retain configured event and input payload')
 component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == nil, 'nil pending duration clears cooldown instead of using static 50')
 owner.result_event = 'changed.event'
 owner.result_payload = false
 assert(component:trigger('fixture.first', 'discarded'), 'custom handler result accepted')
-assert(owner.events.count == 2 and owner.events.last_event == 'changed.event' and owner.events.last_payload == false, 'non-nil results replace event and payload independently')
+assert(owner.emitted_count == 2 and owner.emitted_event == 'changed.event' and owner.emitted_payload == false, 'non-nil results replace event and payload independently')
 component:commit_cooldown('fixture.first')
 
 owner.calculated_cooldown = 11
@@ -123,7 +123,7 @@ component:commit_cooldown('fixture.first')
 assert(effect.cooldown_until_ms == 226, 'old pending duration survives rebind and commits from the new time')
 advance_to(221)
 component:tick_periodic()
-assert(owner.events.last_event == 'rebound.event' and effect.next_execution_ms == 230, 'rebound periodic definition executes without its unmet state requirement')
+assert(owner.emitted_event == 'rebound.event' and effect.next_execution_ms == 230, 'rebound periodic definition executes without its unmet state requirement')
 advance_to(226)
 owner.states['/new'] = true
 assert(component:trigger('fixture.first'), 'rebound trigger passes its new requirements at the cooldown deadline')

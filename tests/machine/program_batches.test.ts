@@ -114,7 +114,7 @@ local make_owner<const> = function(id,player,source,clock_source)
   bind_state_path=function(_,path) return id..':'..path end,
   matches_state=function(_,path) return path==id..':ready' end,
  }
- owner.events:on({event='fire',handler=function(_,_,_,payload) output[#output+1]=id..':'..payload end})
+ owner:on({event='fire',handler=function(_,_,_,payload) output[#output+1]=id..':'..payload end})
  local attached<const> = component.new(owner,{program=source,clock_source=clock_source})
  owner:add_component(attached)
  return owner,attached
@@ -209,7 +209,7 @@ local view<const> = gameplay_lane
 local phase=1
 local changed=false
 local receipt
-a.events:on({event='fire',handler=function()
+a:on({event='fire',handler=function()
  if changed then return end
  changed=true
  b:remove_component(cb)

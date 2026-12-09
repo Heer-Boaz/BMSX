@@ -78,7 +78,7 @@ function story:begin_slide(state)
 end
 
 local finish_story<const> = function(self)
-	self.events:emit('story_done')
+	self:emit('story_done')
 	return '/hidden'
 end
 

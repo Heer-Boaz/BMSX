@@ -184,7 +184,7 @@ local define_title_screen_fsm<const> = function()
 						pattern = 'confirm[jp]',
 						go = function(self)
 							self.sparkle_sprite:set_enabled(false)
-							self.events:emit('title_start')
+							self:emit('title_start')
 							return '/starting'
 						end,
 					},
@@ -207,7 +207,7 @@ local define_title_screen_fsm<const> = function()
 							snap_to_start = true,
 						},
 						on_finished = function(self)
-							self.events:emit('title_screen_done')
+							self:emit('title_screen_done')
 							return '/hidden'
 						end,
 					},

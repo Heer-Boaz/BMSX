@@ -147,7 +147,7 @@ local bind_machines<const> = function(self)
 				if emitter_filter == default_emitter then
 					emitter_filter = nil
 				end
-				self.owner.events:on({
+				self.owner:on({
 					event = event_name,
 					emitter = emitter_filter,
 					handler = auto_dispatch,

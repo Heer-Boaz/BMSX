@@ -123,7 +123,7 @@ local timeline<const> = require('cartlib/timeline/timeline_component')
 local target<const> = { id = 'entry_order', active = true }
 function target:_retain_tag() end
 function target:_release_tag() end
-target.events = events.events_of(target)
+target.on, target.emit = events.on_as, events.emit_as
 local transport<const> = timeline.new(target,{clock_mode='manual'})
 transport:on_attach()
 local order<const> = {}

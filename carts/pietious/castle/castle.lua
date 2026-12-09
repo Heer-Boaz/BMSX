@@ -273,7 +273,7 @@ local build_progression_program<const> = function(map)
 				room_spawner.reconcile_condition(ctx.room, command.condition, event.target_key)
 			end,
 			emit_event = function(ctx, command)
-				ctx.events:emit(command.event)
+				ctx:emit(command.event)
 			end,
 		},
 	})
@@ -581,7 +581,7 @@ function castle:emit_room_enter()
 	self.room_enter_pending = false
 	local payload<const> = self:create_room_enter_payload()
 	print('pietious.room.enter', os.clock(), self.current_room_number)
-	self.events:emit('room.enter', payload)
+	self:emit('room.enter', payload)
 end
 
 function castle:commit_room_switch(switch, map_id, map_x, map_y, emit_room_enter_now, use_black_wait)
@@ -594,7 +594,7 @@ function castle:commit_room_switch(switch, map_id, map_x, map_y, emit_room_enter
 	room.last_room_switch = switch
 	self:reset_room_encounter_tags()
 	if previous_world_number ~= room.world_number then
-		self.events:emit('room.region_enter', {
+		self:emit('room.region_enter', {
 			world_number = room.world_number,
 		})
 	end
@@ -647,7 +647,7 @@ function castle:reload_current_room()
 		room_spawner.populate(room)
 		-- Reapply room-entry rules (e.g. opened stairs), without a region reset or
 		-- moving the travelling player. Music already belongs to this room.
-		self.events:emit('room.enter', self:create_room_enter_payload(true))
+		self:emit('room.enter', self:create_room_enter_payload(true))
 	end, self)
 end
 
@@ -676,7 +676,7 @@ function castle:begin_open_world_entrance(target)
 		return false
 	end
 	self.session.world_entrances[target].state = 'opening_1'
-	self.events:emit('world_entrance.open.request', {
+	self:emit('world_entrance.open.request', {
 		target = target,
 	})
 	return true

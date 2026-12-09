@@ -31,9 +31,9 @@ return {
 			local a<const> = world.spawn(definition_id, { contact_phases = phases })
 			local b<const> = world.spawn(definition_id, {})
 			local collider<const> = a:get_component(collider_2d_component)
-			a.events:on({ event = 'overlap.begin', handler = record_phase })
-			a.events:on({ event = 'overlap.stay', handler = record_phase })
-			a.events:on({ event = 'overlap.end', handler = record_phase })
+			a:on({ event = 'overlap.begin', handler = record_phase })
+			a:on({ event = 'overlap.stay', handler = record_phase })
+			a:on({ event = 'overlap.end', handler = record_phase })
 			overlap_2d_system.update()
 			assert(phases[1] == 'begin' and #phases == 1 and a.contact_depth == 8,
 				'the real GEO pass did not begin the admitted physical contact')

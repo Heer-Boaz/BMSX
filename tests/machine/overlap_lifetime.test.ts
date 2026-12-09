@@ -63,9 +63,9 @@ function actor:on_overlap(event, _emitter, payload)
 end
 function actor:bind()
  self.body = self:get_component(collider)
- self.events:on({ event = 'overlap.begin', handler = self.on_overlap })
- self.events:on({ event = 'overlap.stay', handler = self.on_overlap })
- self.events:on({ event = 'overlap.end', handler = self.on_overlap })
+ self:on({ event = 'overlap.begin', handler = self.on_overlap })
+ self:on({ event = 'overlap.stay', handler = self.on_overlap })
+ self:on({ event = 'overlap.end', handler = self.on_overlap })
 end
 prefab.define({ def_id = 'overlap.actor', class = actor,
  components = { collider.factory({ geometry_pool = storage, local_area = { left=0, top=0, right=1, bottom=1 } }) },

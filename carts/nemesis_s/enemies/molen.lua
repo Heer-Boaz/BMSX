@@ -198,7 +198,7 @@ function molen:on_destroyed()
     self.scene:spawn(ids_large_explosion_def,{
         x=x+art.hub_x-8,y=y+art.hub_y-8,stage=self.stage,
     })
-    self.events:emit(wreck_event)
+    self:emit(wreck_event)
     self.stage.starfield.mill_arena=false
     self.stage:release_scroll_stop(self.stage.scroll_stop_columns[1])
 end

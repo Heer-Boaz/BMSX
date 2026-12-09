@@ -10,7 +10,7 @@ function fixture.start_game(t, player_count)
 	local director<const> = registry:get('nemesis_s.director')
 	if player_count ~= nil then director.player_count = player_count end
 	local game_start = false
-	director.events:on({
+	director:on({
 		event = 'game_start',
 		once = true,
 		handler = function() game_start = true end,

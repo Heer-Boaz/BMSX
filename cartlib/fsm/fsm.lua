@@ -32,7 +32,7 @@
 --
 --      waiting_for_answer = {
 --        entering_state = function(self)
---            self.events:emit('query.requested')
+--            self:emit('query.requested')
 --        end,
 --        on = { ['query.answered'] = function(self, _s, e)
 --            return e.success and '/state_success' or '/state_failure'

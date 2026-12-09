@@ -65,7 +65,6 @@ local velocity_system<const> = require('cartlib/physics/velocity_system')
 local boundary_capture<const> = require('cartlib/physics/screen_boundary_capture_system')
 local boundary_system<const> = require('cartlib/physics/screen_boundary_system')
 local prohibit<const> = require('cartlib/physics/prohibit_leaving_screen_component')
-local event_emitter<const> = require('cartlib/event_emitter')
 local hierarchy<const> = h
 local clock<const> = require('cartlib/clock')
 local work<const> = require('cartlib/world/component_work')
@@ -140,14 +139,13 @@ m:move(1000,1000)
 assert(mover.wox == 95 and mover.woy == 92)
 local edge_actor<const> = {id='boundary'}
 admit(edge_actor,{xx=1,xy=0,yx=0,yy=1,ox=5,oy=5})
-edge_actor.events=event_emitter.events_of(edge_actor)
 local edge<const> = prohibit.new(edge_actor,{left=0,top=0,right=100,bottom=100,
  local_left=0,local_top=0,local_right=10,local_bottom=10})
 edge:on_attach()
 local edge_members<const> = {edge}
 boundary_view.components = edge_members
 local events = 0
-edge_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
+edge_actor:on({event='screen.leaving',handler=function(_,_,_,payload)
  events=events+1
  if payload.direction == 'left' then
   assert(hierarchy.resolve(edge_actor).wox == 0 and edge_actor.woy == 95 and payload.correction_committed)
@@ -171,12 +169,11 @@ boundary_capture.update()
 local failed_actor<const> = {id='failed_boundary'}
 admit(failed_actor,{xx=1,xy=0,yx=0,yy=1,ox=5,oy=0})
 h.reparent(failed_actor,singular,false)
-failed_actor.events=event_emitter.events_of(failed_actor)
 local failed_edge<const> = prohibit.new(failed_actor,{
  left=0,top=0,right=100,bottom=100,local_left=0,local_top=0,local_right=10,local_bottom=10})
 failed_edge:on_attach()
 local failed_events = 0
-failed_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
+failed_actor:on({event='screen.leaving',handler=function(_,_,_,payload)
  failed_events=failed_events+1
  assert(payload.direction == 'left' and not payload.correction_committed
   and not failed_edge.correction_committed and hierarchy.resolve(failed_actor).wox == -1,
@@ -190,12 +187,11 @@ assert(failed_events == 1 and failed_actor.ox == -1,
  'rejected screen correction changed local authority')
 local terminal_actor<const> = {id='terminal_boundary'}
 admit(terminal_actor,{xx=1,xy=0,yx=0,yy=1,ox=5,oy=5})
-terminal_actor.events=event_emitter.events_of(terminal_actor)
 local terminal_edge<const> = prohibit.new(terminal_actor,{
  left=0,top=0,right=100,bottom=100,local_left=0,local_top=0,local_right=10,local_bottom=10})
 terminal_edge:on_attach()
 local terminal_events = 0
-terminal_actor.events:on({event='screen.leaving',handler=function(_,_,_,payload)
+terminal_actor:on({event='screen.leaving',handler=function(_,_,_,payload)
  terminal_events=terminal_events+1
  assert(payload.direction == 'left', 'terminal owner received a later directional callback')
  terminal_actor.marked_for_disposal=true

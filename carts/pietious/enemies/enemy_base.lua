@@ -28,7 +28,7 @@ enemy_base.projectile_boundary = screen_boundary_component.factory({
 
 function enemy_base.bind_lifecycle(self)
 	if self:get_component(screen_boundary_component) ~= nil then
-		self.events:on({
+		self:on({
 			event = 'screen.leave',
 			handler = self.mark_for_disposal,
 		})
@@ -36,11 +36,11 @@ function enemy_base.bind_lifecycle(self)
 end
 
 function enemy_base.bind(self)
-	self.events:on({
+	self:on({
 		event = 'overlap.begin',
 		handler = enemy_base.on_overlap,
 	})
-	self.events:on({
+	self:on({
 		event = 'overlap.stay',
 		handler = enemy_base.on_overlap,
 	})
@@ -91,7 +91,7 @@ function enemy_base.on_overlap(self, event_type, _emitter, event)
 	and self.dangerous then
 		local pose_x<const>, pose_y<const> = self:get_global_position()
 		local sprite<const> = self.sprite_component
-		player.events:emit('enemy.contact_damage', {
+		player:emit('enemy.contact_damage', {
 			amount = self.damage,
 			source_x = pose_x + (sprite.source_width // 2),
 			source_y = pose_y + (sprite.source_height // 2),

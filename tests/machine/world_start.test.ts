@@ -29,14 +29,14 @@ function component:on_activate()
    and registry:get(peer.part.id) == peer.part
  end
  activated = activated + 1
- self.owner.events:emit('begun')
+ self.owner:emit('begun')
 end
 local actor<const> = setmetatable({
  ctor = function() constructed = constructed + 1 end,
  onspawn = function(self) self.ready = true end,
  bind = function(self)
   bound = bound + 1
-  self.events:on({event='begun',emitter=self.peer_id,handler=function() delivered=delivered+1 end})
+  self:on({event='begun',emitter=self.peer_id,handler=function() delivered=delivered+1 end})
  end,
 }, {__index=world_object})
 prefab.define({def_id='initial.actor',class=actor,components={function(owner)
@@ -92,7 +92,7 @@ prefab.define({def_id='initial.peer',class=setmetatable({onspawn=function(self) 
  {__index=world_object})})
 local owner<const> = world.spawn('initial.machine-owner',{id='machine-owner'})
 local peer<const> = world.spawn('initial.peer',{id='late-peer'})
-owner.events:emit('wake')
+owner:emit('wake')
 assert(entered == 0 and sampled == 0 and transitioned == 0 and owner.visual == nil
  and not owner.state_machines._started and not owner.timelines:get('idle').playing,
  'construction entered an FSM, sampled playback or dispatched a pre-start event')
@@ -102,7 +102,7 @@ assert(entered == 1 and sampled == 1 and owner.visual.value == 1 and owner.state
  'World start did not enter the initial state before its first timeline sample')
 world.start()
 assert(entered == 1 and sampled == 1, 'repeated World start restarted FSM entry or autoplay')
-owner.events:emit('wake')
+owner:emit('wake')
 assert(transitioned == 1, 'a begun FSM failed to handle its live event')
 `);
 

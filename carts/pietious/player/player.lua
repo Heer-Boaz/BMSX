@@ -180,7 +180,7 @@ function player:activate_sword()
 	end
 	self.sword_strike_id = self.sword_strike_id + 1
 	self.timelines:get('p.seq.s'):set_frame(0)
-	self.events:emit('sword_start')
+	self:emit('sword_start')
 	return true
 end
 
@@ -208,6 +208,7 @@ local player_tags<const> = {
 	hit_invulnerable = 'p.hi',
 }
 local player_in_water_by_state<const> = {
+	[water_none] = false,
 	[water_surface] = true,
 	[water_body] = true,
 }
@@ -442,7 +443,7 @@ end
 
 function player:emit_room_switched(from_room, to_room, direction)
 	local pose_x<const>, pose_y<const> = self:get_global_position()
-	self.events:emit('room.switched', {
+	self:emit('room.switched', {
 		from = from_room,
 		to = to_room,
 		dir = direction,
@@ -453,11 +454,11 @@ end
 
 function player:land_from_hit()
 	self:snap_feet_y_to_floor_grid()
-	self.events:emit('fall')
+	self:emit('fall')
 	self.hit_substate = 0
 	self.last_dx = 0
 	self.last_dy = 0
-	self.events:emit('hit_ground')
+	self:emit('hit_ground')
 end
 
 function player:update_collision_state()
@@ -625,7 +626,7 @@ function player:finish_victory_dance()
 	self.sprite_component:set_presentation_origin(self.sprite_component.presentation_ox, 0)
 	self.sprite_component.flip_h = self.facing < 0
 	self.sprite_component:set_imgid('pietolon_stand_r')
-	self.events:emit('victory_dance_visual_done')
+	self:emit('victory_dance_visual_done')
 	return '/quiet'
 end
 
@@ -782,7 +783,7 @@ end
 function player:restart_after_death()
 	self.status.health = self.status.max_health
 	self:emit_health_changed()
-	self.events:emit('respawn')
+	self:emit('respawn')
 	self:apply_presentation_state()
 end
 
@@ -798,14 +799,14 @@ end
 
 function player:cancel_sword()
 	self.timelines:get('p.seq.s'):set_frame(0)
-	self.events:emit('sword_cancel')
+	self:emit('sword_cancel')
 end
 
 function player:advance_sword_sequence()
 	local sword_sequence<const> = self.timelines:get('p.seq.s')
 	if sword_sequence:value() >= sword_duration_frames then
 		self.sword_cooldown = 1
-		self.events:emit(player_sword_end_event)
+		self:emit(player_sword_end_event)
 		return
 	end
 	self.timelines:advance('p.seq.s')
@@ -843,18 +844,18 @@ function player:start_dying()
 	self.hit_stairs_lock = false
 	self.timelines:stop(player_hit_invulnerability_timeline_id)
 	self:zero_motion()
-	self.events:emit('dying')
+	self:emit('dying')
 end
 
 function player:emit_health_changed()
-	self.events:emit('player.health_changed', {
+	self:emit('player.health_changed', {
 		value = self.status.health,
 		max_value = self.status.max_health,
 	})
 end
 
 function player:emit_weapon_changed()
-	self.events:emit('player.weapon_changed', {
+	self:emit('player.weapon_changed', {
 		value = self.status.weapon_level,
 		max_value = hud_weapon_level,
 	})
@@ -871,9 +872,9 @@ function player:take_hit(amount, source_x, source_y, reason)
 	end
 	self:emit_health_changed()
 	if self.status.health <= 8 then
-		self.events:emit('approachingdeath')
+		self:emit('approachingdeath')
 	else
-		self.events:emit('hit')
+		self:emit('hit')
 	end
 
 	local hit_on_stairs<const> = self:has_tag(state_tags.group.stairs)
@@ -897,7 +898,7 @@ function player:take_hit(amount, source_x, source_y, reason)
 		self.facing = -hit_direction
 	end
 
-	self.events:emit(damage_event, { reason = reason })
+	self:emit(damage_event, { reason = reason })
 	return true
 end
 
@@ -924,7 +925,7 @@ function player:collect_loot(loot_type, loot_value, item_type, item_id)
 	else
 		error('pietious player invalid loot_type=' .. tostring(loot_type))
 	end
-	self.events:emit('item.picked', { item_type = item_type, item_id = item_id, loot_type = loot_type, loot_value = loot_value })
+	self:emit('item.picked', { item_type = item_type, item_id = item_id, loot_type = loot_type, loot_value = loot_value })
 	return true
 end
 
@@ -945,7 +946,7 @@ function player:collect_item(item_type, item_id)
 	else
 		error('pietious player invalid item_type=' .. tostring(item_type))
 	end
-	self.events:emit('item.picked', { item_type = item_type, item_id = item_id })
+	self:emit('item.picked', { item_type = item_type, item_id = item_id })
 	return true
 end
 
@@ -1035,7 +1036,7 @@ function player:begin_entering_world(world_entrance)
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, 0, player_width, player_height)
 	self.sword_sprite:set_enabled(false)
-	self.events:emit('enter_world_start')
+	self:emit('enter_world_start')
 end
 
 function player:begin_entering_shrine(shrine)
@@ -1053,7 +1054,7 @@ function player:begin_entering_shrine(shrine)
 	sprite.flip_h = self.facing < 0
 	sprite:set_region(0, 0, player_width, player_height)
 	self.sword_sprite:set_enabled(false)
-	self.events:emit('enter_shrine_start')
+	self:emit('enter_shrine_start')
 end
 
 function player:begin_world_emerge()
@@ -1068,7 +1069,7 @@ function player:begin_world_emerge()
 	self.sword_sprite:set_enabled(false)
 	self.enter_leave_world_target = nil
 	self.enter_leave_shrine_text_lines = {}
-	self.events:emit('world_emerge_start')
+	self:emit('world_emerge_start')
 end
 
 function player:complete_enter_world_after_banner()
@@ -1084,7 +1085,7 @@ end
 
 function player:start_slow_doorpass()
 	self:cancel_sword()
-	self.events:emit('slowdoorpass_start')
+	self:emit('slowdoorpass_start')
 end
 
 function player:apply_halo_teleport_arrival(switch)
@@ -1096,7 +1097,7 @@ function player:apply_halo_teleport_arrival(switch)
 	self.enter_leave_shrine_text_lines = {}
 	self:cancel_sword()
 	self:reset_fall_substate_sequence()
-	self.events:emit('stairs_lock_lost_after_room_switch')
+	self:emit('stairs_lock_lost_after_room_switch')
 	self:emit_room_switched(switch.from_room_number, switch.to_room_number, switch.direction)
 end
 
@@ -1109,7 +1110,7 @@ function player:begin_waiting_halo_banner()
 	self.enter_leave_world_target = nil
 	self.enter_leave_shrine_text_lines = {}
 	self:reset_fall_substate_sequence()
-	self.events:emit('halo_wait_start')
+	self:emit('halo_wait_start')
 end
 
 function player:complete_halo_return_after_banner()
@@ -1127,7 +1128,7 @@ function player:leave_shrine_overlay()
 	sprite.visible = false
 	self.sword_sprite:set_enabled(false)
 	self.enter_leave_shrine_text_lines = {}
-	self.events:emit('leave_shrine_overlay')
+	self:emit('leave_shrine_overlay')
 end
 
 function player:open_world_entrance_with_key()
@@ -1145,7 +1146,7 @@ function player:open_world_entrance_with_key()
 		return false
 	end
 	self.status.inventory_items.keyworld1 = false
-	self.events:emit('worlddooropen')
+	self:emit('worlddooropen')
 	return true
 end
 
@@ -1171,7 +1172,7 @@ function player:start_world_or_shrine_interaction_from_down()
 		if castle:has_tag('c.seal.sequence') then
 			return false
 		end
-		self.director.events:emit('seal_dissolution_start')
+		self.director:emit('seal_dissolution_start')
 		return true
 	end
 
@@ -1203,7 +1204,7 @@ end
 function player:update_water_state()
 	self:sync_water_state()
 	if player_in_water_by_state[self.previous_water_state] ~= self:has_tag(player_tags.in_water) then
-		self.events:emit('water_transition', {
+		self:emit('water_transition', {
 			previous_state = self.previous_water_state,
 			water_state = self.water_state,
 		})
@@ -1281,7 +1282,7 @@ function player:switch_room(direction, keep_stairs_lock)
 	local switch<const> = self.castle:switch_room(direction, horizontal_exit_directions[direction])
 	if switch.outside then
 		local director<const> = self.director
-		director.events:emit('world_leave_transition_start')
+		director:emit('world_leave_transition_start')
 		local leave_switch<const> = self.castle:leave_world_to_castle(false)
 		self:apply_spawn_position(leave_switch)
 		self:zero_motion()
@@ -1290,7 +1291,7 @@ function player:switch_room(direction, keep_stairs_lock)
 		self:clear_input_state()
 		self.enter_leave_world_target = nil
 		self.enter_leave_shrine_text_lines = {}
-		self.events:emit('leave_world_start')
+		self:emit('leave_world_start')
 		self:emit_room_switched(leave_switch.from_room_number, leave_switch.to_room_number, leave_switch.direction)
 		return true
 	end
@@ -1405,7 +1406,7 @@ function player:switch_vertical_room_from_position()
 		if keep_stairs_lock and (not self:sync_stairs_after_vertical_room_switch(direction)) then
 			self:reset_stairs_lock()
 			if self:has_tag(state_tags.group.stairs) then
-				self.events:emit('stairs_lock_lost_after_room_switch')
+				self:emit('stairs_lock_lost_after_room_switch')
 			end
 		end
 		return true
@@ -1535,7 +1536,7 @@ function player:leave_stairs(event_name)
 	else
 		self.stairs_landing_sound_pending = false
 	end
-	self.events:emit(event_name)
+	self:emit(event_name)
 end
 
 function player:collides_at_right_wall_stairs_step_off_profile(x, y)
@@ -1638,7 +1639,7 @@ function player:start_stairs(direction, stair, event_name)
 	self.stairs_anim_frame = 0
 	self.last_dx = 0
 	self.last_dy = y - old_y
-	self.events:emit(event_name)
+	self:emit(event_name)
 end
 
 function player:collides_with_elevator_probe(x, y)
@@ -1922,7 +1923,7 @@ function player:start_jump(inertia)
 	self.water_jump_dx_accum = 0
 	self.jump_inertia = inertia
 	self.jumping_from_elevator = self.on_vertical_elevator
-	self.events:emit('jump')
+	self:emit('jump')
 	if inertia < 0 then
 		self.facing = -1
 	elseif inertia > 0 then
@@ -2018,14 +2019,14 @@ function player:runcheck_quiet_controls()
 			inertia = 0
 		end
 		self:start_jump(inertia)
-		self.events:emit('jump_input')
+		self:emit('jump_input')
 		return
 	end
 
 	if self.left_held and not self.right_held then
 		if self.facing < 0 then
 			self.walk_state = 0
-			self.events:emit('left_down')
+			self:emit('left_down')
 		else
 			self.facing = -1
 		end
@@ -2034,7 +2035,7 @@ function player:runcheck_quiet_controls()
 	if self.right_held and not self.left_held then
 		if self.facing > 0 then
 			self.walk_state = 1
-			self.events:emit('right_down')
+			self:emit('right_down')
 		else
 			self.facing = 1
 		end
@@ -2053,7 +2054,7 @@ function player:runcheck_walking_right_controls()
 			return
 		end
 		self:start_jump(1)
-		self.events:emit('jump_input')
+		self:emit('jump_input')
 		return
 	end
 	if self:start_world_or_shrine_interaction_from_down() then
@@ -2068,15 +2069,15 @@ function player:runcheck_walking_right_controls()
 	end
 
 	if self.left_held and self.walk_state == 0 then
-		self.events:emit('left_override')
+		self:emit('left_override')
 		return
 	end
 	if not self.right_held then
 		if self.left_held then
-			self.events:emit('right_released_to_left')
+			self:emit('right_released_to_left')
 			return
 		end
-		self.events:emit('right_released_to_quiet')
+		self:emit('right_released_to_quiet')
 		return
 	end
 
@@ -2094,7 +2095,7 @@ function player:runcheck_walking_left_controls()
 			return
 		end
 		self:start_jump(-1)
-		self.events:emit('jump_input')
+		self:emit('jump_input')
 		return
 	end
 	if self:start_world_or_shrine_interaction_from_down() then
@@ -2109,15 +2110,15 @@ function player:runcheck_walking_left_controls()
 	end
 
 	if self.right_held and self.walk_state == 1 then
-		self.events:emit('right_override')
+		self:emit('right_override')
 		return
 	end
 	if not self.left_held then
 		if self.right_held then
-			self.events:emit('left_released_to_right')
+			self:emit('left_released_to_right')
 			return
 		end
-		self.events:emit('left_released_to_quiet')
+		self:emit('left_released_to_quiet')
 		return
 	end
 
@@ -2128,7 +2129,7 @@ function player:runcheck_quiet_stairs_controls()
 		local pose_x<const>, pose_y<const> = self:get_global_position()
 		local was_at_or_below_bottom<const> = pose_y >= self.stairs_bottom_y
 		self.stairs_direction = 1
-		self.events:emit('stairs_down_hold')
+		self:emit('stairs_down_hold')
 		self.last_dy = stairs_down_start_push_px
 		self:set_global_position(pose_x, pose_y + self.last_dy)
 		if self.last_dy ~= 0 then
@@ -2141,7 +2142,7 @@ function player:runcheck_quiet_stairs_controls()
 	end
 
 	if self.up_held then
-		self.events:emit('stairs_up_hold')
+		self:emit('stairs_up_hold')
 		local pose_x<const>, pose_y<const> = self:get_global_position()
 		if pose_y > self.stairs_top_y then
 			local next_y<const> = pose_y - stairs_speed_px
@@ -2174,7 +2175,7 @@ function player:update_quiet()
 	if not self:is_support_below_at(pose_x, pose_y, true) then
 		self:reset_fall_substate_sequence()
 		self:reset_vertical_motion_for_fall()
-		self.events:emit('falling')
+		self:emit('falling')
 		return
 	end
 	self.stairs_landing_sound_pending = false
@@ -2191,7 +2192,7 @@ function player:update_walking_right()
 		self:zero_motion()
 		self:reset_fall_substate_sequence()
 		self:reset_vertical_motion_for_fall()
-		self.events:emit('falling')
+		self:emit('falling')
 		return
 	end
 
@@ -2223,7 +2224,7 @@ function player:update_walking_left()
 		self:zero_motion()
 		self:reset_fall_substate_sequence()
 		self:reset_vertical_motion_for_fall()
-		self.events:emit('falling')
+		self:emit('falling')
 		return
 	end
 
@@ -2269,7 +2270,7 @@ function player:update_slowdoorpass(state)
 
 	if slow_doorpass_step >= draaideur_pass_steps then
 		self.walk_frame = 0
-		self.events:emit('slowdoorpass_done')
+		self:emit('slowdoorpass_done')
 	end
 end
 
@@ -2329,10 +2330,10 @@ function player:update_jump_motion()
 		self:reset_fall_substate_sequence()
 	end
 	if hit_ceiling then
-		self.events:emit('ceiling_to_stopped_jumping')
+		self:emit('ceiling_to_stopped_jumping')
 	end
 	if reached_fall then
-		self.events:emit('jump_apex_to_controlled_fall')
+		self:emit('jump_apex_to_controlled_fall')
 	end
 end
 
@@ -2357,12 +2358,12 @@ function player:update_stopped_jump_motion()
 	end
 	if self.jump_substate >= physics_jump_to_fall_substate then
 		self:reset_fall_substate_sequence()
-		self.events:emit('landed_to_quiet')
+		self:emit('landed_to_quiet')
 		return
 	end
 
 	self:advance_fall_substate_sequence()
-	self.events:emit('stopped_to_fall_to_controlled_fall')
+	self:emit('stopped_to_fall_to_controlled_fall')
 end
 
 function player:update_controlled_fall_motion()
@@ -2378,7 +2379,7 @@ function player:update_controlled_fall_motion()
 		end
 		self.stairs_landing_sound_pending = false
 		self:reset_fall_substate_sequence()
-		self.events:emit('landed_to_quiet')
+		self:emit('landed_to_quiet')
 		return
 	end
 	local dx = self:get_controlled_fall_dx()
@@ -2412,11 +2413,11 @@ function player:update_uncontrolled_fall_motion()
 			self:snap_feet_y_to_floor_grid()
 		end
 		if self:has_tag(state_tags.group.sword) or self.fall_substate >= 2 or self.stairs_landing_sound_pending then
-			self.events:emit('fall')
+			self:emit('fall')
 		end
 		self.stairs_landing_sound_pending = false
 		self:reset_fall_substate_sequence()
-		self.events:emit('landed_to_quiet')
+		self:emit('landed_to_quiet')
 		return
 	end
 
@@ -2464,7 +2465,7 @@ function player:update_up_stairs()
 		end
 	elseif self.down_held then
 		self.stairs_direction = 1
-		self.events:emit('stairs_reverse_down')
+		self:emit('stairs_reverse_down')
 		if pose_y < self.stairs_bottom_y then
 			next_y = pose_y + stairs_speed_px
 			moved = true
@@ -2475,12 +2476,12 @@ function player:update_up_stairs()
 	elseif self.left_held and not self.right_held then
 		self.facing = -1
 		self.stairs_direction = 0
-		self.events:emit('stairs_quiet_left')
+		self:emit('stairs_quiet_left')
 		return
 	elseif self.right_held and not self.left_held then
 		self.facing = 1
 		self.stairs_direction = 0
-		self.events:emit('stairs_quiet_right')
+		self:emit('stairs_quiet_right')
 		return
 	else
 		self.stairs_direction = 0
@@ -2520,7 +2521,7 @@ function player:update_down_stairs()
 		end
 	elseif self.up_held then
 		self.stairs_direction = -1
-		self.events:emit('stairs_reverse_up')
+		self:emit('stairs_reverse_up')
 		if pose_y > self.stairs_top_y then
 			next_y = pose_y - stairs_speed_px
 			moved = true
@@ -2531,12 +2532,12 @@ function player:update_down_stairs()
 	elseif self.left_held and not self.right_held then
 		self.facing = -1
 		self.stairs_direction = 0
-		self.events:emit('stairs_quiet_left')
+		self:emit('stairs_quiet_left')
 		return
 	elseif self.right_held and not self.left_held then
 		self.facing = 1
 		self.stairs_direction = 0
-		self.events:emit('stairs_quiet_right')
+		self:emit('stairs_quiet_right')
 		return
 	else
 		self.stairs_direction = 0
@@ -2633,7 +2634,7 @@ function player:update_hit_fall()
 
 	self.hit_substate = self.hit_substate + 1
 	if hit_wall then
-		self.events:emit('hit_wall')
+		self:emit('hit_wall')
 	end
 end
 
@@ -3022,7 +3023,7 @@ local define_player_fsm<const> = function()
 					},
 					on_finished = function(self)
 						self:reset_enter_leave_animation()
-						self.events:emit('world_emerge_done')
+						self:emit('world_emerge_done')
 						return '/quiet'
 					end,
 				},
@@ -3078,7 +3079,7 @@ local define_player_fsm<const> = function()
 					on_finished = function(self)
 						local castle<const> = self.castle
 						self:reset_enter_leave_animation()
-						self.director.events:emit('shrine_exit_done', castle:create_room_enter_payload(false))
+						self.director:emit('shrine_exit_done', castle:create_room_enter_payload(false))
 						return '/quiet'
 					end,
 				},
@@ -3136,7 +3137,7 @@ local define_player_fsm<const> = function()
 						playback_mode = 'once',
 					},
 					on_finished = function(self)
-						self.director.events:emit('death_done')
+						self.director:emit('death_done')
 					end,
 				},
 			},
@@ -3364,7 +3365,7 @@ local define_player_fsm<const> = function()
 				emitter = 'd',
 				go = function(self)
 					if not self.actioneffects:trigger('halo') then
-						self.events:emit('halo_trigger_cancelled')
+						self:emit('halo_trigger_cancelled')
 					end
 				end,
 			},

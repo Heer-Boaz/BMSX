@@ -40,12 +40,12 @@ local effect_component<const> = { id = 'effects', enabled = true, _owner_compone
 effects = { pulse = { active_count = 1, definition = { cooldown_ms = 20 } } } }
 local ordinary<const> = { id = 'ordinary', enabled = true, _owner_component_index = 5, value = 7, [1] = 'numeric', ['1'] = 'string', callback = function() return 1 end }
 local actor<const> = { id = 1, definition_id = 'actor', active = true, health = 0, energy = 0, shield = 0,
-data = { answer = 42, nested = { value = 7 } }, tags = {}, events = {},
+data = { answer = 42, nested = { value = 7 } }, tags = {},
 _components = { fsm_component, bt_component, timeline_component, effect_component, ordinary } }
 setmetatable(fsm_component, fsm); setmetatable(bt_component, bt)
 setmetatable(timeline_component, timelines); setmetatable(effect_component, effects)
 local other<const> = { id = 2, definition_id = 'other', active = true, health = 20, energy = 30, shield = 40,
-data = {}, tags = {}, events = {}, _components = {} }
+data = {}, tags = {}, _components = {} }
 local objects<const> = { actor, other }
 local gameplay_time<const> = 0
 local world<const> = {}

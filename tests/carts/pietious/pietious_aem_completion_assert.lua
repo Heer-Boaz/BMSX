@@ -15,21 +15,21 @@ return {
 		aem_completion = function(t)
 			local director<const> = fixture.start_game(t)
 			local test<const> = { finished_count = 0, saw_terminal_playback = false }
-			director.events:on({
+			director:on({
 				event = 'victory_dance_done',
 				subscriber = test,
 				handler = record_finished,
 			})
-			director.events:emit('victory_dance')
+			director:emit('victory_dance')
 
 			t:wait_ticks(1)
-			director.events:emit('daemon.defeated')
+			director:emit('daemon.defeated')
 			assert(*selected_apu_source == replacement_source_address, 'replacement sound was not admitted')
 			t:wait_until('replacement playback completes', function()
 				assert(test.finished_count == 0, 'replaced playback emitted natural completion')
 				return *selected_apu_source == 0
 			end, 1200)
-			director.events:emit('victory_dance')
+			director:emit('victory_dance')
 			t:wait_until('natural victory playback completes', function()
 				if *selected_apu_source == dance_source_address then test.saw_terminal_playback = true end
 				return test.finished_count ~= 0

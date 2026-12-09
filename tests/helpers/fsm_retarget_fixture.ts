@@ -154,7 +154,7 @@ while true do
 	vblank.wait()
 	local held<const> = (*keyboard & 0x08000000) ~= 0
 	if (*keyboard & 0x20000000) ~= 0 then fsm_drag_target.allowed = true end
-	if held and not previous then fsm_drag_target.events:emit('choose') end
+	if held and not previous then fsm_drag_target:emit('choose') end
 	previous = held
 end
 `;

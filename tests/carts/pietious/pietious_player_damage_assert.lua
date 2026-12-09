@@ -31,7 +31,7 @@ return {
 			t:at_boundary(world.request_mutation_boundary(), 30)
 			local probe<const> = registry:get('probe.damage')
 			assert(probe ~= nil, 'damage probe was not admitted')
-			probe.events:emit('overlap.begin', {
+			probe:emit('overlap.begin', {
 				other_id = player.id,
 				other_kind = 'player',
 				other_layer = collision_player_layer,
@@ -44,7 +44,7 @@ return {
 			'enemy contact did not start hit invulnerability')
 			assert(player.state_machines:matches_state(test.hit_fall_state), 'enemy contact did not enter hit-fall')
 
-			probe.events:emit('overlap.begin', {
+			probe:emit('overlap.begin', {
 				other_id = player.id,
 				other_kind = 'player',
 				other_layer = collision_player_layer,
@@ -60,7 +60,7 @@ return {
 				return player:is_hittable() and player.state_machines:matches_state(test.quiet_state)
 			end, 300)
 			assert(test.saw_hit_recovery, 'hit-fall skipped hit recovery')
-			probe.events:emit('overlap.begin', {
+			probe:emit('overlap.begin', {
 				other_id = player.id,
 				other_kind = 'player',
 				other_layer = collision_player_layer,

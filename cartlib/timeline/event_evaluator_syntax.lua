@@ -53,7 +53,6 @@ local symbols<const> = {
 	last_frame = generated_symbol('event_last_frame'),
 	duration_ms = generated_symbol('event_duration_ms'),
 	bucket = generated_symbol('event_bucket'),
-	port = generated_symbol('event_port'),
 	emit = generated_symbol('emit_event'),
 	index = generated_symbol('event_index'),
 	key = generated_symbol('event_key'),
@@ -216,7 +215,7 @@ local time_event_range_statement<const> = function(
 			condition,
 			block({
 				call_statement(call_expression(
-					member_expression(reference(evaluation_symbols.owner), 'events'),
+					reference(evaluation_symbols.owner),
 					{
 						member_expression(reference(lane_symbols.time_key), 'event'),
 						member_expression(reference(lane_symbols.time_key), 'payload'),
@@ -257,13 +256,8 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 				),
 				block({
 					local_statement(
-						reference(symbols.port),
-						member_expression(reference(evaluation_symbols.owner), 'events'),
-						true
-					),
-					local_statement(
 						reference(symbols.emit),
-						member_expression(reference(symbols.port), 'emit'),
+						member_expression(reference(evaluation_symbols.owner), 'emit'),
 						true
 					),
 					numeric_for_statement(
@@ -281,7 +275,7 @@ local event_dispatch_loop<const> = function(lane_symbols, evaluation_symbols, re
 								true
 							),
 							call_statement(call_expression(reference(symbols.emit), {
-								reference(symbols.port),
+								reference(evaluation_symbols.owner),
 								member_expression(reference(symbols.key), 'event'),
 								member_expression(reference(symbols.key), 'payload'),
 							})),

@@ -49,7 +49,7 @@ function intro:reveal_row(frame)
 end
 
 function intro:finish()
-	self.events:emit('intro_done')
+	self:emit('intro_done')
 	return '/hidden'
 end
 

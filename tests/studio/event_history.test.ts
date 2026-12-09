@@ -21,15 +21,15 @@ const BUDGET = 10_000_000;
 for (const renamed of [false, true]) for (const optLevel of [3] as const) test(`source-bound observer captures real nested/unhandled events before mutation without source-debug stepping (O${optLevel}, renamed ${renamed})`, () => {
 	const { images } = createCartlibProgramHarness(`
 local events<const> = require('cartlib/event_emitter')
-local port<const> = events.events_of({ id = 'player' })
+local source<const> = { id = 'player', emit = events.emit_as }
 local data<const> = { health = 9, x = 4, label = 'before' }
 data.self = data
 events:on({ event = 'outer', subscriber = {}, handler = function(_, _, _, payload)
-  port:emit('inner', false)
+  source:emit('inner', false)
   payload.health = 1
 end })
-port:emit('outer', data)
-port:emit('unhandled', nil)
+source:emit('outer', data)
+source:emit('unhandled', nil)
 return data.health`, { optLevel, modules: renamed ? [{
 		path: 'cartlib/event_emitter',
 		source: readFileSync('cartlib/event_emitter.lua', 'utf8')

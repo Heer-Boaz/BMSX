@@ -10,7 +10,7 @@
 --    overlap events add it to their pipeline; carts that do not can stick to
 --    targeted collision queries. When enabled, it detects all overlapping
 --    active collider pairs in the active world space and emits
---    three events on BOTH owner objects' event ports:
+--    three events from BOTH owner objects (owner:emit):
 --
 --      overlap.begin  — first frame two colliders touch (phase = 'begin')
 --      overlap.stay   — every subsequent frame they remain touching (phase = 'stay')
@@ -25,7 +25,7 @@
 --
 --      RIGHT — reactive subscription:
 --        function hero:bind()
---          self.events:on({
+--          self:on({
 --            event = 'overlap.begin',
 --            handler = self.on_overlap,
 --          })
@@ -123,7 +123,7 @@ local emit_overlap_event<const> = function(payload, event_type, phase, owner, se
 	payload.collider_mask = self_col.mask
 	payload.contact = contact
 	payload.phase = phase
-	owner.events:emit(event_type, payload)
+	owner:emit(event_type, payload)
 end
 
 local retire_previous_pairs<const> = function(payload, retired_pairs, new_pairs)

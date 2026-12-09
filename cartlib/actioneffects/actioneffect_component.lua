@@ -285,7 +285,7 @@ local execute_effect<const> = function(effect, owner, payload, ...)
 		end
 	end
 	if event_type then
-		owner.events:emit(event_type, event_payload)
+		owner:emit(event_type, event_payload)
 	end
 	return true
 end

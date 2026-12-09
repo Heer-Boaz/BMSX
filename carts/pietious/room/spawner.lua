@@ -126,7 +126,7 @@ function room_spawner.reconcile_condition(room, condition, source_id)
 	for i = 1, #items do
 		local def<const> = items[i]
 		if sync_item(room, def) and def.reveal_event ~= nil then
-			castle.events:emit(def.reveal_event)
+			castle:emit(def.reveal_event)
 		end
 	end
 	if dependency.affects_walls then

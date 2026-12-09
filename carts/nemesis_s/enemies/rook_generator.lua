@@ -55,7 +55,7 @@ function rook_generator:spawn_rook(_state, rise_distance)
 		stage = self.stage,
 		rise_distance = rise_distance,
 	})
-	self.events:emit('enemy.spawned')
+	self:emit('enemy.spawned')
 end
 
 function rook_generator:on_destroyed(projectile)

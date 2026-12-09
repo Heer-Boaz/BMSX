@@ -13,7 +13,7 @@ function foe:on_destroyed(projectile)
 		stage = self.stage,
 		drop_definition_id = self.drop_definition_id,
 	})
-	self.events:emit(self.destroyed_event)
+	self:emit(self.destroyed_event)
 	enemy.on_destroyed(self, projectile)
 end
 

@@ -19,11 +19,11 @@ return progression.compile_program({
 	handlers = {
 		unlock_dash = function(game)
 			game.dash_unlocked = true
-			game:emit('starcatch.upgrade_unlocked')
+			game:announce('starcatch.upgrade_unlocked')
 		end,
 		unlock_twin = function(game)
 			game.twin_cannon = true
-			game:emit('starcatch.upgrade_unlocked')
+			game:announce('starcatch.upgrade_unlocked')
 		end,
 		complete = function(game) game.pending_scene = 'won' end,
 	},

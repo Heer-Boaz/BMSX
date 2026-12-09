@@ -265,7 +265,7 @@ function moon:fire_small_ray_volley()
 		x = pose_x + 44, y = pose_y + offset_y,
 		direction = direction,
 	})
-	self.events:emit('enemy.moon.small_ray_fired')
+	self:emit('enemy.moon.small_ray_fired')
 	return bt_success
 end
 
@@ -296,7 +296,7 @@ function moon:begin_death_ray()
 		x = pose_x + moon_death_ray_offset_x, y = pose_y + moon_death_ray_offset_y,
 		originator = self,
 	})
-	self.events:emit('enemy.moon.death_ray_fired')
+	self:emit('enemy.moon.death_ray_fired')
 	return bt_success
 end
 
@@ -398,12 +398,12 @@ moon.services = {
 
 function moon:receive_player_projectile(projectile, collider_local_id, hit_point)
 	if collider_local_id ~= moon_core_collider_id or not self.vulnerable then
-		self.events:emit('enemy.moon.armored_hit')
+		self:emit('enemy.moon.armored_hit')
 		return true
 	end
 	enemy.receive_player_projectile(self, projectile)
 	if self.health > 0 then
-		self.events:emit('enemy.moon.hit')
+		self:emit('enemy.moon.hit')
 		self.scene:spawn(ids_small_explosion_def, {
 			x = hit_point.x, y = hit_point.y,
 			stage = self.stage,
@@ -414,7 +414,7 @@ end
 
 function moon:on_destroyed()
 	self.vulnerable = false
-	self.events:emit(defeated_event)
+	self:emit(defeated_event)
 end
 
 function moon:begin_dying()
@@ -427,7 +427,7 @@ function moon:explode()
 	self.sprite_component.visible = false
 	self.core_collider:set_enabled(false)
 	self.armor_collider:set_enabled(false)
-	self.events:emit('enemy.moon.explosion')
+	self:emit('enemy.moon.explosion')
 	self.scene:spawn(ids_large_explosion_def, {
 		x = pose_x + moon_width // 3, y = pose_y + moon_height // 3,
 		stage = self.stage,
@@ -466,7 +466,7 @@ local define_fsm<const> = function()
 									duration_frames = moon_wait_for_end_demo_ticks,
 								},
 								on_finished = function(self)
-									self.stage.events:emit('stage.completed')
+									self.stage:emit('stage.completed')
 								end,
 							},
 						},

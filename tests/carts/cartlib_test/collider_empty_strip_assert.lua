@@ -83,9 +83,9 @@ return {
 			strip_a:set_range(0, 0)
 			strip_b:set_range(0, 2)
 			a.expected_other = b
-			a.events:on({ event = 'overlap.begin', handler = record_phase })
-			a.events:on({ event = 'overlap.stay', handler = record_phase })
-			a.events:on({ event = 'overlap.end', handler = record_phase })
+			a:on({ event = 'overlap.begin', handler = record_phase })
+			a:on({ event = 'overlap.stay', handler = record_phase })
+			a:on({ event = 'overlap.end', handler = record_phase })
 			overlap_2d_system.update()
 			strip_b:set_range(0, 0)
 			overlap_2d_system.update()

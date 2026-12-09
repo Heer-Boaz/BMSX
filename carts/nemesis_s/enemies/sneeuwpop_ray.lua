@@ -34,7 +34,7 @@ local new_ray_collider<const> = tile_strip_collider_2d_component.factory({
 })
 
 function sneeuwpop_ray:finish()
-	self.events:emit('enemy.ray.finished')
+	self:emit('enemy.ray.finished')
 	self:mark_for_disposal()
 end
 

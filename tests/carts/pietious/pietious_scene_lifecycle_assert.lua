@@ -44,7 +44,7 @@ return {
 				test.rock = registry:get('c').room.scene.members['rock_002_02']
 				test.room2 = room
 				room.player.status.inventory_items.schoentjes = false
-				test.rock.events:emit('break')
+				test.rock:emit('break')
 			end
 			t:at_boundary(world.request_mutation_boundary(), 30)
 			do
@@ -101,15 +101,15 @@ return {
 			local contact<const> = { other_id = player.id, other_collider_local_id = 'sword', phase = 'begin' }
 			for _ = 1, rock.health do
 				player.sword_strike_id = player.sword_strike_id + 1
-				rock.events:emit('overlap.begin', contact)
+				rock:emit('overlap.begin', contact)
 			end
 			t:at_boundary(world.request_mutation_boundary(), 30)
 			assert(rock.breaking and not rock.collider.enabled and rock.sprite_component.imgid == 'stone_broken'
 				and room.progress.destroyed_rocks.rock_002_02, 'terminal contact must publish the broken rock')
 			local transport<const> = rock.timelines
 			assert(transport ~= nil, 'broken scenery must enter its one-shot playback')
-			rock.events:emit('break')
-			rock.events:emit('overlap.stay', contact)
+			rock:emit('break')
+			rock:emit('overlap.stay', contact)
 			world.set_gameplay_clock_running(false)
 			t:wait_ticks(45)
 			assert(rock.timelines == transport and registry:get(rock.id) == rock,

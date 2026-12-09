@@ -4,7 +4,7 @@ import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { valueTag, ValueTag, asClosure, asStringId, valueBool, valueInteger, valueNil, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, asStringId, valueBool, valueInteger, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { FSM_PATH_CASES, FSM_SCOPE_SOURCE } from '../helpers/fsm_source_fixture';
@@ -96,9 +96,9 @@ local idle<const> = machine.states.idle
 local active<const> = machine.states.active
 state_machines.update_gameplay()
 assert(target.value == 1)
-target.events:emit('activate')
+target:emit('activate')
 assert(machine.current_id == 'active')
-assert(target.tags.old_active == true)
+assert(target:has_tag('old_active'))
 timelines:tick_gameplay(1)
 assert(target.timeline_value == 101)
 local timeline_before<const> = timelines:get('hot_timeline')
@@ -165,7 +165,7 @@ assert(active.data == active_data and active_data.retained == 73)
 assert(machine.current_id == 'active')
 local history_after<const> = machine:get_history_snapshot()
 assert(#history_after == 1 and history_after[1] == 'idle')
-assert(target.tags.old_active == nil and target.tags.new_active == true)
+assert(not target:has_tag('old_active') and target:has_tag('new_active'))
 assert(timelines:get('hot_timeline') == timeline_before)
 assert(timelines._gameplay_tick_lane[1] == timeline_entry_before)
 assert(timeline_before.head == timeline_head_before and timeline_before.position_ms == timeline_position_before)
@@ -179,17 +179,17 @@ assert(bound_after ~= bound_before)
 
 state_machines.update_gameplay()
 assert(target.value == 11)
-target.events:emit('deactivate')
-assert(machine.current_id == 'idle' and target.tags.new_idle == true)
+target:emit('deactivate')
+assert(machine.current_id == 'idle' and target:has_tag('new_idle'))
 machine:pop_and_transition()
 assert(machine.current_id == 'active')
 state_machines.update_gameplay()
 assert(target.value == 21)
-target.events:emit('bonus')
+target:emit('bonus')
 assert(machine.current_id == 'bonus')
 state_machines.update_gameplay()
 assert(target.value == 1021)
-target.events:emit('restore')
+target:emit('restore')
 assert(machine.current_id == 'active')
 
 local published_definition<const> = machine.definition
@@ -273,7 +273,7 @@ local future_tree<const> = make_old_tree(target)
 assert(future_tree.evaluate == new_action)
 
 return target.value, active_data.retained, blackboard_instance:get(ticks_key), blackboard_instance:get(retained_key),
-	machine.current_id == 'active', target.tags.new_active, target.tags.old_active
+	machine.current_id == 'active', target:has_tag('new_active'), target:has_tag('old_active')
 `;
 
 // Workload ceilings for 10,000 real transitions. Field lookup has a fixed
@@ -585,7 +585,7 @@ test('cartlib FSM and behaviour-tree instances retain semantic state across prog
 		valueInteger(91),
 		valueBool(true),
 		valueBool(true),
-		valueNil(),
+		valueBool(false),
 	]);
 });
 
@@ -725,10 +725,10 @@ local idle<const> = machine.current_state
 local data<const> = machine.data
 do ${model.buffer.getText()} end
 assert(machines:get_machine('fixture.execution')==machine and machine.current_state==idle and machine.data==data and data.retained==73)
-target.events:emit('choose')
+target:emit('choose')
 assert(machine.current_state==idle and target.calls==1 and target.guards==1 and target.exits==0 and target.entries==0)
 target.allowed=true
-target.events:emit('choose')
+target:emit('choose')
 assert(machine.current_id=='other' and target.calls==2 and target.guards==2 and target.exits==1 and target.entries==1)
 local other<const> = machine.current_state
 fsm.transition_state_path(other, fsm.bind_state_path(other.definition, '../'))

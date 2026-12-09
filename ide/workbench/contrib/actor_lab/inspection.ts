@@ -13,7 +13,7 @@ const ACTOR_REFERENCE = { label: 'Owner', referenceType: 'Actor' };
 const INTERNAL_MEMBER = { internal: true };
 const ACTOR_LABELS: Readonly<Record<string, string>> = {
 	id: 'ID', definition_id: 'Definition', active: 'Active', parent: 'Parent',
-	tags: 'Tags', data: 'Data', events: 'Events',
+	tags: 'Tags', data: 'Data',
 };
 const TIMELINE_FIELDS = [
 	['position_ms', 'Time (ms)'], ['head', 'Frame'], ['playing', 'Playing'],

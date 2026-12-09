@@ -26,7 +26,7 @@ local noot_colors<const> = {
 function nootfoe:ctor()
 	self:add_component(velocity_component.new(self, self))
 	self.sprite_component.color = noot_colors[math.random(1, #noot_colors)]
-	self.castle.events:emit('muzieknootspawn')
+	self.castle:emit('muzieknootspawn')
 end
 
 function nootfoe.choose_drop_type(_self)

@@ -68,7 +68,7 @@ local owner<const> = {
 	tag_checks = 0,
 	state_checks = 0,
 	inner_runs = 0,
-	events = { emit = function() end },
+	emit = function() end,
 }
 function owner:has_tag(tag)
 	self.tag_checks = self.tag_checks + 1
@@ -187,7 +187,7 @@ require('cartlib/world/world').time = 100
 local owner<const> = {
 	id = 'commit_owner.1',
 	definition_id = 'commit_owner',
-	events = { emit = function() end },
+	emit = function() end,
 }
 owner.state_machines = {}
 function owner.state_machines:bind_state_path(path)

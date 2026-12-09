@@ -24,16 +24,16 @@
 --
 -- 2. bind() / unbind() — event subscription lifecycle.
 --    All external event subscriptions must be registered inside bind(), not
---    in ctor / new(). The object's event port retains self as the subscriber,
+--    in ctor / new(). self:on() retains self as the subscriber,
 --    so WorldObject teardown can remove them through remove_subscriber(self).
 --
 --    WRONG — subscribing in ctor (fires before object is active/ready):
 --      function myobj:ctor()
---          self.events:on({ event = 'something', handler = self.on_something })
+--          self:on({ event = 'something', handler = self.on_something })
 --      end
 --    RIGHT — subscribing in bind():
 --      function myobj:bind()
---          self.events:on({ event = 'something', emitter = 'src',
+--          self:on({ event = 'something', emitter = 'src',
 --              handler = self.on_something })
 --      end
 --    A one-shot connection to an emitter created after bind() belongs at that
@@ -66,7 +66,8 @@
 local component_class_chain<const> = require('cartlib/component/component_class').chain
 local is_instance<const> = require('cartlib/component/component_class').is_instance
 local event_emitter<const> = require('cartlib/event_emitter')
-local shallow_copy<const> = table.copy
+local explicit_tag<const> = 1
+local retained_tag<const> = 2
 local world<const> = require('cartlib/world/world')
 
 local world_object<const> = {}
@@ -75,14 +76,23 @@ world_object.__index = world_object
 function world_object._initialize(self)
 	self.visible = self.visible == nil or self.visible
 	self.active = false
-	self.tags = self.tags and shallow_copy(self.tags) or {}
-	self._explicit_tags = nil
-	self._retained_tag_counts = nil
+	local declared_tags<const> = self.tags
+	if declared_tags ~= nil then
+		local tags<const> = {}
+		for tag in pairs(declared_tags) do
+			tags[tag] = explicit_tag
+		end
+		self.tags = tags
+	end
 	self._components = {}
 	self._bound = false
 	self._constructed = false
-	self.events = event_emitter.events_of(self)
 end
+
+-- on(spec) subscribes with self as subscriber and default emitter filter;
+-- emit(event_name, payload) announces an event from self (cartlib/event_emitter).
+world_object.on = event_emitter.on_as
+world_object.emit = event_emitter.emit_as
 
 -- set_space(space_id): moves this object into the named world space.
 --   The object stays alive and subscribed. Its components and definition stop
@@ -170,88 +180,65 @@ function world_object:_detach_component(comp)
 	comp:unbind()
 end
 
--- Explicit tags and retained tags share one aggregate lookup. FSM states,
--- timeline intervals and other scoped producers retain their contributions;
--- the tag remains present until every producer releases it and cart code has
--- removed its explicit contribution.
+-- Tags live in one table, created by the first tag. Each entry counts its
+-- contributions: bit 0 is the cart's explicit add/remove, every scoped producer
+-- (FSM states, timeline intervals) retains two. The tag stays present until the
+-- cart has removed its explicit contribution and every producer has released.
 function world_object:has_tag(tag)
-	return (self.tags[tag])
+	local tags<const> = self.tags
+	return tags ~= nil and tags[tag] ~= nil
 end
 
 function world_object:add_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if explicit_tags[tag] then
-			return
-		end
-		explicit_tags[tag] = true
-	end
 	local tags<const> = self.tags
-	if not tags[tag] then tags[tag] = true end
+	if tags == nil then
+		self.tags = { [tag] = explicit_tag }
+		return
+	end
+	local count<const> = tags[tag]
+	if count == nil then
+		tags[tag] = explicit_tag
+	elseif count & explicit_tag == 0 then
+		tags[tag] = count + explicit_tag
+	end
 end
 
 function world_object:remove_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if not explicit_tags[tag] then
-			return
-		end
-		explicit_tags[tag] = nil
-		local retained<const> = self._retained_tag_counts[tag]
-		if retained ~= nil then
-			return
-		end
-	end
 	local tags<const> = self.tags
-	if tags[tag] then tags[tag] = nil end
-end
-
--- Scoped cartlib producers use retain/release instead of explicit add/remove.
--- The first retained tag snapshots the existing explicit set once.
-function world_object:_retain_tag(tag)
-	local counts = self._retained_tag_counts
-	if counts == nil then
-		local explicit_tags<const> = {}
-		for explicit_tag in pairs(self.tags) do
-			explicit_tags[explicit_tag] = true
-		end
-		self._explicit_tags = explicit_tags
-		counts = {}
-		self._retained_tag_counts = counts
-	end
-	local count<const> = counts[tag]
-	if count ~= nil then
-		counts[tag] = count + 1
+	local count<const> = tags and tags[tag]
+	if count == nil or count & explicit_tag == 0 then
 		return
 	end
-	counts[tag] = 1
+	if count == explicit_tag then
+		tags[tag] = nil
+	else
+		tags[tag] = count - explicit_tag
+	end
+end
+
+function world_object:_retain_tag(tag)
 	local tags<const> = self.tags
-	if not tags[tag] then tags[tag] = true end
+	if tags == nil then
+		self.tags = { [tag] = retained_tag }
+		return
+	end
+	tags[tag] = (tags[tag] or 0) + retained_tag
 end
 
 function world_object:_release_tag(tag)
-	local counts<const> = self._retained_tag_counts
-	local count<const> = counts[tag]
-	if count > 1 then
-		counts[tag] = count - 1
-		return
+	local tags<const> = self.tags
+	local count<const> = tags[tag] - retained_tag
+	if count == 0 then
+		tags[tag] = nil
+	else
+		tags[tag] = count
 	end
-	counts[tag] = nil
-	if self._explicit_tags[tag] then
-		return
-	end
-	self.tags[tag] = nil
 end
 
 function world_object:toggle_tag(tag)
-	local explicit_tags<const> = self._explicit_tags
-	if explicit_tags ~= nil then
-		if explicit_tags[tag] then
-			self:remove_tag(tag)
-		else
-			self:add_tag(tag)
-		end
-	elseif self.tags[tag] then
+	local tags<const> = self.tags
+	local count<const> = tags and tags[tag]
+	if count ~= nil and count & explicit_tag ~= 0 then
 		self:remove_tag(tag)
 	else
 		self:add_tag(tag)
@@ -309,8 +296,8 @@ function world_object:on_activate()
 end
 
 -- bind(): override in subclasses to register event subscriptions.
--- Called once by World before any batch object's components activate. The object
--- event port retains self so common teardown owns subscription cleanup.
+-- Called once by World before any batch object's components activate. self:on()
+-- retains self so common teardown owns subscription cleanup.
 function world_object:bind()
 end
 
@@ -335,7 +322,7 @@ end
 -- been removed, while components and event state are still intact. Override
 -- for despawn-specific cleanup; call the supermethod to emit 'despawn'.
 function world_object:ondespawn()
-	self.events:emit('despawn')
+	self:emit('despawn')
 end
 
 -- mark_for_disposal(): requests terminal removal from the world and deactivates

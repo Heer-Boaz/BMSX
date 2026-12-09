@@ -40,14 +40,14 @@ function sneeuwpop:fire_ray()
 	local pose_x<const>, pose_y<const> = self:get_global_position()
 	local ray<const> = self.scene:spawn(ids_sneeuwpop_ray_def, { x = pose_x + sneeuwpop_ray_offset_x, y = pose_y + sneeuwpop_ray_offset_y
 	})
-	ray.events:on({
+	ray:on({
 		event = 'enemy.ray.finished',
 		subscriber = self,
 		handler = sneeuwpop.ray_finished,
 		once = true,
 	})
 	self.ray = ray
-	self.events:emit('enemy.ray_fired')
+	self:emit('enemy.ray_fired')
 	return '/firing'
 end
 

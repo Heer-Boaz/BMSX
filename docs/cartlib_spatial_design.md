@@ -543,17 +543,17 @@ WorldObject, not advertised as cheap by counting only its transform scalars.
 It does not justify allocating unused tick/visual work or manufacturing such
 nodes to compensate for an unsupported transform operation.
 Intrinsic pose storage removes a separate identity; it does not make the whole
-object a single allocation. Eager tags, event ports and component containers
-need justification for empty grouping objects rather than automatic inheritance
-from the existing base initializer. Shared methods already exist and are not a
-new allocation saving to claim again.
+object a single allocation. Tags and event subscriptions allocate on first use;
+the component container needs justification for empty grouping objects rather
+than automatic inheritance from the existing base initializer. Shared methods
+already exist and are not a new allocation saving to claim again.
 
 Separate registration, instance admission, steady evaluation and retirement:
 
 | Boundary | Account for |
 | --- | --- |
 | Prefab/Scene registration | Shared compiled methods, factory bindings, retained defaults and construction plans. |
-| Object admission | The final object, tags, component indexes, event port, Registry/Space/Scene membership and queue growth. |
+| Object admission | The final object, its component list, declared tags, Registry/Space/Scene membership and queue growth. |
 | Spatial admission | Intrinsic scalar/link fields and shared scratch capacity, without a Transform component or its class-index buckets. |
 | Component admission | Actual component identities, geometry bindings and subscriptions, separately from an empty spatial object. |
 | Steady evaluation | Allocations, emitted calls, cycles and repeated work at actual pose, animation, render and collision consumers. |

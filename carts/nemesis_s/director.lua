@@ -81,7 +81,7 @@ end
 
 function director:enter_intro()
 	self:set_active_space('intro')
-	self.events:emit('intro')
+	self:emit('intro')
 end
 
 function director:ondespawn()
@@ -92,12 +92,12 @@ end
 
 function director:enter_story()
 	self:set_active_space('story')
-	self.events:emit('story')
+	self:emit('story')
 end
 
 function director:enter_title()
 	self:set_active_space('title')
-	self.events:emit('title')
+	self:emit('title')
 end
 
 function director:release_gameplay_references()
@@ -154,7 +154,7 @@ function director:populate_game_start()
 	atlas.load('gameplay')
 	atlas.load('status')
 	atlas.load('font')
-	self.events:emit('game_start')
+	self:emit('game_start')
 end
 
 function director:enter_game_start()
@@ -179,12 +179,12 @@ end
 
 function director:enter_pause()
 	world.set_gameplay_clock_running(false)
-	self.events:emit('pause_entered')
+	self:emit('pause_entered')
 end
 
 function director:leave_pause()
 	world.set_gameplay_clock_running(true)
-	self.events:emit('pause_exited')
+	self:emit('pause_exited')
 end
 
 function director:can_pause()
@@ -217,7 +217,7 @@ function director:populate_end_demo()
 		id = end_demo_module.instance_id,
 		space_id = 'end_demo',
 	})
-	self.events:emit('end_demo')
+	self:emit('end_demo')
 end
 
 function director:enter_end_demo()
@@ -253,7 +253,7 @@ function director:enter_game_over()
 	self.metalion_cheat_active = false
 	self.game_over_curtain.visual.width = 0
 	self.game_over_curtain.visible = false
-	self.events:emit('game_over')
+	self:emit('game_over')
 end
 
 function director:enter_game_over_blackout()

@@ -39,7 +39,7 @@ return {
 				test.boss = boss
 				test.active = boss.state_machines:bind_state_path('/active')
 				test.dying = boss.state_machines:bind_state_path('/dying')
-				boss.events:on({
+				boss:on({
 					event = 'enemy.moon.small_ray_fired',
 					subscriber = test,
 					handler = test.on_small_ray_fired,

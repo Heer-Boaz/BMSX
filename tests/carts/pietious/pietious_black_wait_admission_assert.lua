@@ -33,14 +33,14 @@ return {
 			local director<const>, castle<const>, player<const> = fixture.start_game(t)
 			local outgoing<const> = castle.room
 			local trace<const> = { enter = 0, switched = 0, revealed = 0 }
-			castle.events:on({
+			castle:on({
 				event = 'room.enter', subscriber = trace,
 				handler = function(self, _event_type, _emitter, payload)
 					assert(payload.room_number == 2 and not payload.suppress_room_music)
 					self.enter = self.enter + 1
 				end,
 			})
-			player.events:on({
+			player:on({
 				event = 'room.switched', subscriber = trace,
 				handler = function(self, _event_type, _emitter, payload)
 					assert(self.enter == 1 and payload.from == 1 and payload.to == 2 and payload.dir == 'right')
@@ -53,7 +53,7 @@ return {
 					self.switched = self.switched + 1
 				end,
 			})
-			director.events:on({
+			director:on({
 				event = 'room', subscriber = trace,
 				handler = function(self)
 					assert(foe_count(castle.room) == 3, 'revealing a partially prepared room')

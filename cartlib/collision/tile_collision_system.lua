@@ -15,7 +15,7 @@ local emit_tilecollision_event<const> = function(owner, component, event_type, p
 	payload.component_id = component.id
 	payload.component_local_id = component.id_local
 	payload.collision_key = collision_key
-	owner.events:emit(event_type, payload)
+	owner:emit(event_type, payload)
 end
 
 function tile_collision_system.update()

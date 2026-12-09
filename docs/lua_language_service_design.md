@@ -138,7 +138,7 @@ bounded; the frame never runs a whole-program fixpoint.
 
 | idetest (nemesis_s) | Under this model |
 |---|---|
-| `semantic_inherited_factory` | kept: `prefab.define` prototype summary, static `self.events` field, factory return |
+| `semantic_inherited_factory` | kept: `prefab.define` prototype summary, inherited `self:emit` method, factory return |
 | `semantic_dynamic_receiver` (`enemy`, `primary.collider`) | receivers are callback parameters / collision results: unknown without annotations |
 | `semantic_heap_effect_receiver` (`owner.state_machines`) | field attached by another component at run time: unknown without a `---@field` |
 

@@ -6,7 +6,7 @@ test('playback prefixes share compact frames and evaluators while transport/seek
 	const { cpu } = createCartlibProgramHarness(`
 local component<const> = require('cartlib/timeline/timeline_component')
 local timeline<const> = require('cartlib/timeline/timeline')
-local owner<const> = {value=-1,other=-1,events={emit=function() end}}
+local owner<const> = {value=-1,other=-1,emit=function() end}
 local timelines<const> = component.new(owner,{clock_mode='manual'})
 local definition<const> = {
  phase='presentation',frames=timeline.range(12),frame_duration=10,
@@ -59,9 +59,9 @@ test('prefix wraps clip frame/time events, tag lifetimes and child traversal at 
 local component<const> = require('cartlib/timeline/timeline_component')
 local timeline<const> = require('cartlib/timeline/timeline')
 local events<const> = {}
-local owner<const> = {tags={},child_max=0,events={emit=function(_,event)
+local owner<const> = {tags={},child_max=0,emit=function(_,event)
  events[event]=(events[event] or 0)+1
-end}}
+end}
 function owner:_retain_tag(tag) self.tags[tag]=(self.tags[tag] or 0)+1 end
 function owner:_release_tag(tag)
  assert(self.tags[tag]~=nil and self.tags[tag]>0,'unbalanced tag lifetime at a playback wrap')

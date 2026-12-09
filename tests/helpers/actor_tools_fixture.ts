@@ -72,7 +72,7 @@ const ACTOR_EXECUTION_RACE = `	if actor_tool_race == 'remove' then
 export const ACTOR_EXECUTION_SOURCE = ACTOR_TOOLS_SOURCE
 	.replace('local actor_class<const> = {', `local actor_class<const> = {
 	probe_count = 0,
-	bind = function(self) self.events:on({ event = 'probe_event', handler = self.on_probe }) end,
+	bind = function(self) self:on({ event = 'probe_event', handler = self.on_probe }) end,
 	on_probe = function(self, event_type, emitter, payload) self.event_value = payload.value end,
 	probe = function(self, count)
 		self.probe_count = self.probe_count + count

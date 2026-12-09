@@ -58,13 +58,13 @@ function game:reset_match()
 	self.twin_cannon = false
 end
 
-function game:emit(event)
+function game:announce(event)
 	local payload<const> = self.event_payload
 	payload.score = self.score
 	payload.lives = self.lives
 	payload.wave = self.wave
 	payload.phase = self.phase
-	self.events:emit(event, payload)
+	self:emit(event, payload)
 end
 
 function game:enter_scene()
@@ -93,7 +93,7 @@ function game:enter_scene()
 		self:next_enemy()
 	end
 	world.set_gameplay_clock_running(phase == 'play')
-	self:emit('starcatch.scene_entered')
+	self:announce('starcatch.scene_entered')
 end
 
 function game:change_scene()
@@ -153,7 +153,7 @@ function game:fire_enemy(enemy)
 			bolt.vy = dy * 2.5 / length
 			bolt.visible = true
 			self.enemy_shots = self.enemy_shots + 1
-			self:emit('starcatch.enemy_fired')
+			self:announce('starcatch.enemy_fired')
 			break
 		end
 	end
@@ -162,7 +162,7 @@ end
 function game:damage_player(ship)
 	self.lives = self.lives - 1
 	ship.timelines:play('hurt')
-	self:emit('starcatch.ship_hit')
+	self:announce('starcatch.ship_hit')
 	if self.lives == 0 then self.pending_scene = 'over' end
 end
 
@@ -171,7 +171,7 @@ function game:destroy_enemy()
 	self.burst:set_global_position(pose_x, pose_y)
 	self.burst.timelines:play('burst')
 	self.score = self.score + 1
-	self:emit('starcatch.enemy_destroyed')
+	self:announce('starcatch.enemy_destroyed')
 	if self.pending_scene == nil then self:next_enemy() end
 end
 
