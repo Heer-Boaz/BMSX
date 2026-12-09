@@ -1,3 +1,5 @@
+-- Studio reads effects[id] and each instance's activity and definition in place
+-- (ide/workbench/contrib/behavior_lens/action_effect_runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
 local clock<const> = require('cartlib/clock')
 local world<const> = require('cartlib/world/world')

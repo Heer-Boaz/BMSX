@@ -1,4 +1,6 @@
--- Studio read-only layout contract: docs/cartlib_inspection_contract.md.
+-- Studio reads id, active, parent, _components, _components_by_class and each
+-- component's _owner_component_index in place (ide/workbench/contrib/actor_lab/
+-- runtime.ts, behavior_lens/runtime_components.ts).
 -- world_object.lua
 -- base class for all world objects (game entities)
 --

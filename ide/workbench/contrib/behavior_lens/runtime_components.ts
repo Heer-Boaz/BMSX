@@ -1,4 +1,4 @@
-// Consumes the same-build cartlib layout in docs/cartlib_inspection_contract.md.
+// Reads same-build cartlib component layout in place; each producer names its Studio readers.
 import { isNil, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';

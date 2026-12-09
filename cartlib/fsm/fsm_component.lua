@@ -1,4 +1,6 @@
--- Studio read-only layout contract: docs/cartlib_inspection_contract.md.
+-- Studio reads _machines, _machines_by_id and _started, and each machine's
+-- definition, states, state_ids, current_id and data, in place
+-- (ide/workbench/contrib/behavior_lens/state_machine_runtime.ts, actor_lab/runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
 local clock<const> = require('cartlib/clock')
 local event_emitter<const> = require('cartlib/event_emitter')

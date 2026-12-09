@@ -1,3 +1,5 @@
+-- Studio reads the local affine xx..oz and the world w* coefficients in place
+-- (ide/workbench/contrib/actor_lab/render_geometry.ts, world_geometry.ts).
 -- The actual object owns local geometry, semantic editing channels, retained
 -- world geometry and hierarchy links. There is no separately allocated pose.
 local world_object<const> = require('cartlib/world/world_object')

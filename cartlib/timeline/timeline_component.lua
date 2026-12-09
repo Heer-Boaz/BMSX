@@ -1,3 +1,5 @@
+-- Studio reads _entries_by_id and each entry's playback state in place
+-- (ide/workbench/contrib/actor_lab/runtime.ts, behavior_lens/runtime_components.ts).
 local shallow_copy<const> = table.copy
 local channel_binding<const> = require('cartlib/timeline/channel_binding')
 local base_component<const> = require('cartlib/component/base_component')

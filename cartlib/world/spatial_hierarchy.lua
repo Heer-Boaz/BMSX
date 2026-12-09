@@ -1,3 +1,5 @@
+-- Studio's Outliner reads cartlib_spatial_topology_revision to notice parent
+-- changes (ide/workbench/contrib/actor_lab/world_outliner.ts).
 -- Spatial topology and read-through evaluation. Structural primitives commit
 -- synchronously; the integrating World owns admission and mutation barriers.
 local affine2<const> = require('cartlib/math/affine2')

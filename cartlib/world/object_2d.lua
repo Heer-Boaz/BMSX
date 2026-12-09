@@ -1,3 +1,5 @@
+-- Studio reads the local affine xx..oy and the world w* coefficients in place
+-- (ide/workbench/contrib/actor_lab/render_geometry.ts, world_geometry.ts).
 -- One intrinsic spatial object. Its local affine is the geometric pose;
 -- semantic editing channels and the full world affine belong to this same owner.
 local world_object<const> = require('cartlib/world/world_object')

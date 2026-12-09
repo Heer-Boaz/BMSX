@@ -1,6 +1,6 @@
 /**
- * Compiled fake World modules that keep cartlib World's Studio read contract
- * (docs/cartlib_inspection_contract.md): admitted membership is the World
+ * Compiled fake World modules that keep cartlib World's Studio read layout
+ * (see the header of cartlib/world/world.lua): admitted membership is the World
  * module's `objects` local, captured by its exported `visit_admitted_components`;
  * the Outliner revisions are the World and spatial-hierarchy storage words.
  * `prelude` declares the guest values that `objects` lists.

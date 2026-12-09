@@ -1,4 +1,4 @@
-// Consumes the same-build cartlib layout in docs/cartlib_inspection_contract.md.
+// Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
 import { isNil, numberToHost, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';
