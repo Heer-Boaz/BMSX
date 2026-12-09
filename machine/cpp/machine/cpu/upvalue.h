@@ -29,7 +29,6 @@ namespace Upvalue {
 void unlinkOpen(Memory&, u32 cell);
 u32 capture(GcHeap& heap, u32 thread, u32 slot, bool immutable, u32 closure);
 bool isOpen(const Memory& memory, u32 address);
-void forgetImmutable(Memory& memory, u32 address);
 void close(GcHeap& heap, u32 address);
 // The reference is a RAM offset: a stack slot when open, the cell's own
 // Value when closed.

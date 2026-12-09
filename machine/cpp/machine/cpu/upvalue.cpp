@@ -51,12 +51,6 @@ bool Upvalue::isOpen(const Memory& memory, u32 address) {
 	return (memory.readRamRecordByte((address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS) & UPVALUE_OPEN) != 0;
 }
 
-void Upvalue::forgetImmutable(Memory& memory, u32 address) {
-	const u32 field = (address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS;
-	const u8 flags = memory.readRamRecordByte(field);
-	if (flags & UPVALUE_IMMUTABLE) memory.writeRamRecordByte(field, flags & ~UPVALUE_IMMUTABLE);
-}
-
 void Upvalue::close(GcHeap& heap, u32 address) {
 	auto& memory = heap.memory;
 	const Value captured = load(memory, address);

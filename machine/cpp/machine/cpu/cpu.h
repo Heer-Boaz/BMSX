@@ -178,7 +178,6 @@ public:
 
 	void reset();
 	void installBootPrimitives();
-	void replaceExecutionImage(Blua32ExecutionBoot executionBoot);
 	FunctionPrototype readClosureBinding(u32 closure);
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
 	void clearExecutionEnvironment();
@@ -380,11 +379,8 @@ private:
 	void installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 count, bool restoring);
 	void releaseImageData(Blua32ExecutionImage& image);
 	void registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination);
-	enum class ExecutionImageUpdate { Install, Replace };
 	std::unique_ptr<Blua32ExecutionImage> activateExecutionImage(Blua32ExecutionBoot boot,
-		std::optional<std::array<u32, 2>> restoredBases = std::nullopt,
-		ExecutionImageUpdate update = ExecutionImageUpdate::Install);
-	void admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures);
+		std::optional<std::array<u32, 2>> restoredBases = std::nullopt);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
 	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);

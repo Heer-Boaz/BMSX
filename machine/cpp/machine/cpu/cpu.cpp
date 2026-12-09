@@ -367,7 +367,7 @@ void CPU::registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 na
 }
 
 std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
-	Blua32ExecutionBoot executionBoot, std::optional<std::array<u32, 2>> restoredBases, ExecutionImageUpdate update
+	Blua32ExecutionBoot executionBoot, std::optional<std::array<u32, 2>> restoredBases
 ) {
 	const bool restoring = restoredBases.has_value();
 	const ExecutionDomainId executionDomainId = executionBoot.executionDomainId;
@@ -411,22 +411,6 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 		throw BMSX_RUNTIME_ERROR("BLua32 image bank extents exceed main RAM.");
 	}
 	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header, constantCount);
-	if (update == ExecutionImageUpdate::Replace) {
-		std::vector<u32> retainedCaptures;
-		admitImageReplacement(*image, retainedCaptures);
-		if (executionDomainId == m_programExecutionDomainId && !m_heapAllocator.setFloor(executionBoot.staticEnd)) {
-			throw BMSX_RUNTIME_ERROR("Replacement program static storage overlaps live language-heap pages.");
-		}
-		// The new source did not create these cells. A former reader may now
-		// be paired with an ordinary Lua writer of the same captured local.
-		for (u32 cell : retainedCaptures) Upvalue::forgetImmutable(m_memory, cell);
-#if defined(BMSX_NATIVE_COMPILER_WORKER)
-		discardNativeCompilation();
-#endif
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		clearNativeContinuationBindings();
-#endif
-	}
 	if (!restoring) m_stringPool.activateRomTable(executionDomainId,
 		readLE32(header + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET),
 		readLE32(header + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET));
@@ -454,82 +438,6 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	}
 	installTableTemplates(*image, templateAddress, templateCount, restoring);
 	return image;
-}
-
-void CPU::admitImageReplacement(const Blua32ExecutionImage& image, std::vector<u32>& retainedCaptures) {
-	const auto* previous = m_executionImagesByDomain[static_cast<size_t>(image.executionDomainId + 1)].get();
-	struct Admission {
-		const CPU& cpu;
-		const Memory& memory;
-		const GcHeap& heap;
-		const Blua32ExecutionImage* previous;
-		const Blua32ExecutionImage& image;
-		std::vector<u32>& captures;
-	} admission{*this, m_memory, m_heap, previous, image, retainedCaptures};
-	// A dormant coroutine may not have a host Thread view. Walk the allocated
-	// records before changing banks or rebinding any retained frame view.
-	m_heap.visitObjectRecords(&admission, [](void* context, u32 address) {
-		const auto& [cpu, memory, heap, previous, image, captures] = *static_cast<const Admission*>(context);
-		const u8 kind = memory.readRamRecordByte(address);
-		if (kind == static_cast<u8>(ValueTag::Closure)) {
-			const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
-			if (binding.latched() || binding.domain() != image.executionDomainId || heap.sweepGarbage(address)) return;
-			const u32 function = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-			const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
-			const auto* next = image.romFunctions.find(function);
-			if (!prior || !next || prior->upvalueCount != next->upvalueCount) {
-				throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained ROM closure.");
-			}
-			for (u32 i = 0, count = ClosureRecord::captureCount(memory, address); i < count; ++i) {
-				const u32 cell = ClosureRecord::captureAddress(memory, address, i);
-				if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
-			}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			next->countNativeClosure();
-#endif
-		} else if (kind == THREAD_RECORD_KIND && !heap.sweepGarbage(address)) {
-			const u32 head = ThreadRecord::read(memory, address, ThreadField::OpenHead);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			OpenCaptureWindows open{head, ThreadRecord::read(memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK};
-#endif
-			bool replaced = false;
-			// The running frame's position is the thread's; each frame below
-			// resumes at the link of the one above it (CPU::readThreadFramePc).
-			bool running = true;
-			u32 resume = 0u;
-			ThreadRecord::forEachFrame(memory, address, [&](const FrameCursor& frame) {
-				const bool top = running;
-				const u32 aboveResume = resume;
-				running = false;
-				resume = frame.callerResumeIndex();
-				const u32 closure = frame.closure();
-				if (ClosureRecord::domain(memory, closure) != image.executionDomainId) return;
-				replaced = true;
-				const u32 function = ClosureRecord::prototype(memory, closure);
-				const u32 pc = top ? ThreadRecord::read(memory, address, ThreadField::Pc)
-					: cpu.closureCodeAddress(closure) + aboveResume * INSTRUCTION_BYTES;
-				const auto* prior = previous ? previous->romFunctions.find(function) : nullptr;
-				const auto* next = image.romFunctions.find(function);
-				if ((prior && !next) || (next && ((pc & (INSTRUCTION_BYTES - 1u)) != 0u || !next->contains(pc)))) {
-					throw BMSX_RUNTIME_ERROR("Replacement image does not admit a retained frame continuation.");
-				}
-				if (prior) {
-					if (prior->entry.numParams != next->entry.numParams || prior->entry.maxStack != next->entry.maxStack
-						|| prior->entry.flags != next->entry.flags || prior->upvalueCount != next->upvalueCount) {
-						throw BMSX_RUNTIME_ERROR("Replacement image does not preserve a retained frame layout.");
-					}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					if (head) next->retainedOpenSlots = std::max(next->retainedOpenSlots, open.prefix(memory, frame.base, frame.end));
-#endif
-				}
-			});
-			// A replacement can introduce a writer to a borrowed slot, not
-			// just to slots whose original frame belongs to the new image.
-			if (replaced) for (u32 cell = head; cell; cell = memory.readRamRecordWord(cell + UPVALUE_NEXT)) {
-				if (memory.readRamRecordByte(cell + UPVALUE_FLAGS) & UPVALUE_IMMUTABLE) captures.push_back(cell);
-			}
-		}
-	});
 }
 
 Blua32ExecutionImage* CPU::executionImageForDomain(
@@ -571,38 +479,6 @@ void CPU::switchFrameBank(CallFrame& frame) {
 		frame.code = nullptr;
 	}
 	latchActiveExecutionImage(domain, image);
-}
-
-void CPU::replaceExecutionImage(Blua32ExecutionBoot executionBoot) {
-	std::unique_ptr<Blua32ExecutionImage>& imageEntry = m_executionImagesByDomain[
-		static_cast<size_t>(executionBoot.executionDomainId + 1)
-	];
-	std::unique_ptr<Blua32ExecutionImage> image =
-		activateExecutionImage(executionBoot, std::nullopt, ExecutionImageUpdate::Replace);
-	auto previousImage = std::move(imageEntry);
-	Blua32ExecutionImage* activatedImage = image.get();
-	imageEntry = std::move(image);
-	m_unpublishedRomMask &= ~executionDomainBit(activatedImage->executionDomainId);
-	if (activatedImage->executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) {
-		m_systemImage = activatedImage;
-		m_systemExceptionFunctionAddress = executionBoot.exceptionFunctionAddress;
-	}
-	if (previousImage) {
-		visitThreadViews([&](Thread& thread) {
-			// Only the running view caches translation state; a frame below
-			// it gets its image and code from its closure when a return resumes it.
-			if (auto* frame = thread.currentFrame; frame && frame->executionImage == previousImage.get()) {
-				frame->executionImage = activatedImage;
-				frame->code = nullptr;
-			}
-		});
-	}
-	if (previousImage) releaseImageData(*previousImage);
-	if (m_activeExecutionDomainId == activatedImage->executionDomainId) {
-		latchActiveExecutionImage(m_activeExecutionDomainId, activatedImage);
-		auto* frame = m_activeThread->currentFrame;
-		if (frame && !frame->executionImage) frame->executionImage = activatedImage;
-	}
 }
 
 bool CPU::isExecutionDomainResident(ExecutionDomainId executionDomainId) const {
