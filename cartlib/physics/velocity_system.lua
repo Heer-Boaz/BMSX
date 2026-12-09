@@ -17,6 +17,8 @@ local vertical_contacts<const> = kinematic_movement_component.contact_up
 	| kinematic_movement_component.contact_down
 local move_kinematic<const> = kinematic_movement_component.move
 local move_velocity<const> = velocity_component.move
+-- Object2D.set_global_position; the fixed-point component admits only Object2D owners.
+local write_world_origin<const> = spatial_hierarchy.write_world_origin2
 
 local bouncing_component_view<const> = component_work.active_view(bouncing_movement_component, clock.gameplay)
 local rational_component_view<const> = component_work.active_view(velocity_component, clock.gameplay)
@@ -64,7 +66,7 @@ function velocity_system.update_fixed_point()
 			if spatial._flags ~= 0 then
 				spatial_hierarchy.resolve(spatial)
 			end
-			committed = component._write_world_origin(spatial, spatial.wox + delta_x, spatial.woy + delta_y)
+			committed = write_world_origin(spatial, spatial.wox + delta_x, spatial.woy + delta_y)
 		end
 		component.motion_committed = committed
 		if committed then

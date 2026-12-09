@@ -38,16 +38,11 @@ function fixed_point_velocity_component.factory(configuration)
 end
 
 function fixed_point_velocity_component:on_attach()
-	local spatial<const> = self.owner
-	if spatial._family ~= affine2 then
+	if self.owner._family ~= affine2 then
 		error('fixed-point velocity component requires Object2D')
 	end
-	self._write_world_origin = spatial.set_global_position
 end
 
-function fixed_point_velocity_component:on_detach()
-	self._write_world_origin = nil
-end
 
 -- Converts authored wall-clock velocity once at the fixed-point owner. Runtime
 -- integration continues to consume only signed Q8.8 words at the cart's fixed

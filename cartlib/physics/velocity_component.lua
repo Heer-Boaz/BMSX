@@ -4,6 +4,9 @@ local affine2<const> = require('cartlib/math/affine2')
 local velocity<const> = require('cartlib/velocity')
 local spatial_hierarchy<const> = require('cartlib/world/spatial_hierarchy')
 
+-- Object2D.set_global_position; on_attach admits only Object2D owners.
+local write_world_origin<const> = spatial_hierarchy.write_world_origin2
+
 local velocity_component<const> = {}
 velocity_component.__index = velocity_component
 velocity_component.unique = true
@@ -37,16 +40,11 @@ function velocity_component.factory(configuration)
 end
 
 function velocity_component:on_attach()
-	local spatial<const> = self.owner
-	if spatial._family ~= affine2 then
+	if self.owner._family ~= affine2 then
 		error('velocity component requires Object2D')
 	end
-	self._write_world_origin = spatial.set_global_position
 end
 
-function velocity_component:on_detach()
-	self._write_world_origin = nil
-end
 
 -- A singular committed parent can reject the world-space request. That is
 -- not a collision and does not consume the candidate integration remainder.
@@ -67,7 +65,7 @@ function velocity_component:move()
 		if spatial._flags ~= 0 then
 			spatial_hierarchy.resolve(spatial)
 		end
-		local committed<const> = self._write_world_origin(spatial, spatial.wox + dx, spatial.woy + dy)
+		local committed<const> = write_world_origin(spatial, spatial.wox + dx, spatial.woy + dy)
 		self.motion_committed = committed
 		if not committed then
 			return false

@@ -35,16 +35,11 @@ function screen_boundary_component.factory(definition)
 end
 
 function screen_boundary_component:on_attach()
-	local spatial<const> = self.owner
-	if spatial._family ~= affine2 then
+	if self.owner._family ~= affine2 then
 		error('screen boundary component requires Object2D')
 	end
-	self._write_world_origin = spatial.set_global_position
 end
 
-function screen_boundary_component:on_detach()
-	self._write_world_origin = nil
-end
 
 function screen_boundary_component:set_local_bounds(left, top, right, bottom)
 	self.local_left = left

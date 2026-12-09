@@ -1,9 +1,13 @@
 require('base')
 local velocity_system<const> = require('cartlib/physics/velocity_system')
 local clock<const> = require('cartlib/clock')
+local h<const> = require('cartlib/world/spatial_hierarchy')
 local work<const> = require('cartlib/world/component_work')
 local fixed_view<const> = work.active_view(require('cartlib/physics/fixed_point_velocity_component'), clock.gameplay)
 local ballistic_view<const> = work.active_view(require('cartlib/physics/ballistic_movement_component'), clock.gameplay)
+local root<const> = function(ox, oy)
+ return h.initialize2({ xx = 1, xy = 0, yx = 0, yy = 1, ox = ox, oy = oy })
+end
 local cases<const> = {
  { -1, 0, -1, 255 },
  { -128, 127, -1, 255 },
@@ -21,34 +25,34 @@ local cases<const> = {
 for index = 1, #cases do
  local row<const> = cases[index]
  local other<const> = cases[#cases + 1 - index]
- local owner<const> = { _flags = 0, wox = 11, woy = -17 }
+ local owner<const> = root(11, -17)
  local component<const> = {
   owner = owner, velocity_x = row[1], fraction_x = row[2],
   velocity_y = other[1], fraction_y = other[2],
-  _write_world_origin = function(spatial, x, y)
-   spatial.wox = x
-   spatial.woy = y
-   return true
-  end,
  }
  fixed_view.components = { component }
  ballistic_view.components = {}
  velocity_system.update_fixed_point()
+ h.resolve(owner)
  assert(owner.wox == 11 + row[3] and owner.woy == -17 + other[3], 'signed Q8 displacement')
  assert(component.fraction_x == row[4] and component.fraction_y == other[4], 'retained Q8 fraction')
  assert(component.motion_committed)
 end
-local owner<const> = { _flags = 0, wox = 11, woy = -17 }
+-- A singular parent rejects the world origin the step would publish.
+local singular<const> = h.initialize2({ xx = 1, xy = 0, yx = 0, yy = 0, ox = 0, oy = 0 })
+local owner<const> = root(11, -17)
+h.reparent(owner, singular, false)
 local component<const> = {
  owner = owner, velocity_x = -128, fraction_x = 0,
  velocity_y = 128, fraction_y = 255,
  acceleration_x = -1, acceleration_y = 1,
- _write_world_origin = function() return false end,
 }
+h.resolve(owner)
+local wox<const>, woy<const> = owner.wox, owner.woy
 fixed_view.components = { component }
 ballistic_view.components = { component }
 velocity_system.update_fixed_point()
 assert(not component.motion_committed and component.fraction_x == 0 and component.fraction_y == 255)
-assert(owner.wox == 11 and owner.woy == -17)
+assert(h.resolve(owner).wox == wox and owner.woy == woy)
 assert(component.velocity_x == -129 and component.velocity_y == 129, 'acceleration follows movement')
 return true

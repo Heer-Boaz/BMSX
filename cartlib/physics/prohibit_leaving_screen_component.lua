@@ -1,4 +1,8 @@
 local screen_boundary_component<const> = require('cartlib/physics/screen_boundary_component')
+local spatial_hierarchy<const> = require('cartlib/world/spatial_hierarchy')
+
+-- Object2D.set_global_position; ScreenBoundaryComponent admits only Object2D owners.
+local write_world_origin<const> = spatial_hierarchy.write_world_origin2
 
 local prohibit_leaving_screen_component<const> = {}
 prohibit_leaving_screen_component.__index = prohibit_leaving_screen_component
@@ -29,7 +33,7 @@ function prohibit_leaving_screen_component:resolve_leaving(direction, previous_p
 	else
 		y = self.stick_to_edge and (self.bottom - self._footprint_bottom) or previous_position
 	end
-	return self._write_world_origin(self.owner, x, y)
+	return write_world_origin(self.owner, x, y)
 end
 
 return prohibit_leaving_screen_component

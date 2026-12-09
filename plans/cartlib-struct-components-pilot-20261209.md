@@ -47,12 +47,26 @@ TS and C++ parity in the interpreter and the generated code. That is a
 language and runtime change of its own. It must be designed against
 `lj_cdata.c`, `lj_gc.c` and the guest-heap layout before any component moves.
 
-## Useful by-products, not kept
+## Parked (2026-12-09)
 
-- `velocity_system` can call Object2D's shared `write_world_origin2`
-  instead of each component caching `_write_world_origin`. The same applies
-  to `screen_boundary_component` and `prohibit_leaving_screen_component`.
-  This change is independent of structs.
+Struct components are parked until the de-scaffolding is finished. At that
+point the heap shows which component classes actually fill it, whether that is
+ten classes or two. A struct only pays off for number-heavy components
+(transform, velocity, movement). A component remains a table for identity and
+references, so each struct-backed component becomes two objects. For small
+components that costs memory.
+
+Open design question: does the representation belong in source? With
+`struct` and `->` the cart author chooses the representation. AGENTS.md
+gives that choice to the compiler wherever it can infer it. The design
+must at least weigh the alternative: store fixed-shape tables more compactly,
+without new syntax. It has not been checked whether that was tried before.
+
+## By-products
+
+- Done separately: the physics components no longer cache
+  `_write_world_origin` per instance. They call Object2D's shared
+  `spatial_hierarchy.write_world_origin2` through a module upvalue.
 - The cart lint rule `self_property_local_alias_pattern` flags any
   self-derived name containing `state`. A struct handle field must not be
   called `state`.
