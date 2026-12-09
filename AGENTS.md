@@ -19,9 +19,9 @@
   and low-end mobile hardware. A development host's limits are not target budgets.
 - Split responsibilities across files and modules the way mature codebases do.
 - Keep the TypeScript and C++ implementations in clear parity where possible:
-  the same structure, names and behavior. For LuaJIT-derived changes, inspect
-  both interpreter and generated-code paths in both languages. Apply the same
-  mechanism where possible; explain concrete backend differences.
+  the same structure, names and behavior. Inspect both interpreter and generated-code
+  paths in both languages. Apply the same mechanism where possible;
+  explain concrete backend differences.
 - Reuse existing helpers (start with `machine/ts/common/`) before adding one.
 - No defensive checks, fallbacks, wrapper layers or `?? null` normalization
   without a proven need.
@@ -35,21 +35,14 @@
 
 ## LuaJIT as an implementation reference
 
-- Before designing or changing tables, allocation, GC, the interpreter or the
-  JIT, read the relevant implementation in `third_party/luajit/`, including its
-  data structures and the helpers it calls. For a field lookup, follow the
-  table layout, trace recording, optimization and lowering: the ARM emitter
-  alone cannot explain why a lookup disappeared from a loop.
-- In the design rationale, cite the files and functions you read. Explain what
-  they prove, where they check it, which state they retain and when they call
-  the runtime. Recollection or a prior summary is not a substitute.
-- Start from that mechanism wherever the semantics match. For each material
-  departure, name the specific BMSX requirement that necessitates it; existing
-  BMSX code or a plan is not a justification.
-- Run a focused comparison with the same relevant Lua input on both engines.
-  Inspect the actual generated code and explain extra work, including helper
-  bodies, call overhead and memory traffic. For ARM32 captures, use the
-  [comparison harness](tests/benchmarks/luajit_compare/README.md).
+Before designing or changing tables, allocation, GC, the interpreter or the
+JIT, read the relevant implementation in `third_party/luajit/`, including its
+data structures and the helpers it calls. For a field lookup, follow the
+table layout, trace recording, optimization and lowering: the ARM emitter
+alone cannot explain why a lookup disappeared from a loop.
+For ARM32 captures, use the
+[comparison harness](tests/benchmarks/luajit_compare/README.md) to validate
+performance and correctness against LuaJIT.
 
 ## General design requirements
 
@@ -59,9 +52,7 @@ sound. A violation must be corrected at its owner before integration.
 
 ### Target machines, data ownership and cost
 
-- Design for the supported target machines and supported data sizes. State the
-  data owner, lifetime, availability and required access pattern, together with
-  the memory, work and storage-access costs of the operation.
+- Design for the supported target machines and supported data sizes.
 - Do not assume whole-input availability, duplicate data, materialize a whole
   structure, scan unrelated data or repeat derivable work unless that cost is
   necessary for the operation and demonstrably fits the target contract.
@@ -115,111 +106,6 @@ sound. A violation must be corrected at its owner before integration.
   tags, identities or structured data to public text or a general container and
   then recognize or parse them again. Public formatting APIs keep their meaning;
   compiler recognition requires proven callee identity, not a familiar name.
-
-### Execution owners and generated code
-
-- The chosen target is the Lua-aware host-runtime architecture based on
-  `c6ce4c19cade0466a6879e2d218d0e53e15b7e83`: heap state in guest RAM, Table,
-  allocator and GC algorithms in TS/C++, and the matching Lua-aware CPU services,
-  compiler, JIT, IDE and hosts.
-- Keep elementary operations on appropriate compiler/executor/JIT paths. Do not
-  expand them into guest algorithms merely to remove Lua-aware CPU services.
-  Lua builtins may use BIOS code where that is their legitimate owner. Select
-  direct operations, short sequences or shared helpers by semantic need and
-  complete cost, not by an architectural purity requirement.
-- Assess generated instructions, branches, calls, temporaries/spills, code size
-  and cycles together. Count call setup and all callees. Inlining a long algorithm
-  does not make it a short operation. Preserve numeric/error semantics and
-  deterministic guest work accounting.
-- Genuine multiword and variable-size algorithms may use typed shared software
-  procedures. Compare specialization, bounded inlining and shared calls using
-  both execution cost and code size. Do not duplicate whole algorithms at each
-  use or rediscover facts already established by an earlier stage.
-- JIT native helpers and caches are implementation choices, not new semantics.
-  They preserve guest work tariffs, memory effects, faults, interrupts and
-  continuations. A positive grant may admit a statically bounded execution
-  group; its complete charge may overdraw the offer. The compiler's current
-  source bound is an implementation limit, not a guest-visible stop promise.
-  Publish and yield before starting another group without credit.
-  Identical progress after each tiny grant is not a backend parity contract.
-  Ordinary string primitives and table field accesses pay their fixed tariffs;
-  do not meter bytes, operands, or field misses or suspend inside a primitive
-  for credit. Table rehash is part of the issuing store, not a separately
-  metered operation. Only a refused allocation can park a resolved table write.
-  CALL, RET, VARARG and ITERN pay their fixed issue tariffs. Moving or
-  nil-padding arguments/results and closing live captures have no slot tariff.
-  `LOADNIL` likewise pays only its issue price. A nil has no Lua-observable
-  payload; the hidden generic-for iteration position is not a nil.
-  Bare RET only transfers results. Both compilers emit the existing closing
-  JMP on lexical exits that can leave locals captured; unwind closes the
-  discarded stack range. Do not attach this work to every call or return.
-  CLOSURE pays its fixed issue tariff, not a fee per capture descriptor.
-  Function records and their capture descriptors come from contiguous mapped
-  ROM or ordinary RAM (including BIOS-loaded code), never from device reads.
-  An invoked builtin still pays its own tariff.
-  Internal collection, including allocation assists and emergency reclamation,
-  costs no guest cycles. Pace host work independently; collecting must not
-  spend an instruction grant or advance a device clock. Actual guest calls,
-  device waits and allocation failure still have observable semantics.
-  Guest tariffs are one fixed table, calibrated on the host work of each
-  operation: its executed host instructions relative to `MOV` at 2 cycles,
-  rounded. An operation whose work varies (a store that adds a key, an
-  allocation, a builtin over a string or table) pays one larger fixed price
-  for its typical work; it is still not metered. The table is the same in
-  every backend and on every host. At run time, host throughput or wall-clock
-  measurements must not change a tariff or select a different guest execution
-  budget; recalibrating the table is a deliberate contract change with its
-  measurement recorded in `plans/`. Account for native storage;
-  admission precedes proportional allocation, and eviction preserves behavior.
-- The runtime heap is private storage above the ordinary RAM bus boundary.
-  Guest code has no interface for inspecting or editing raw heap or collector
-  state. No addresses, layout, byte contents, GC phase or collection schedule
-  are promised by such an access. This does not open the RAM bus aperture or
-  weaken Lua reachability, weak references, or the machine's memory limits.
-  A surviving closure keeps its captured variable, not the defining coroutine
-  or unrelated locals. Private capture-cell identity and lifetime are not promises.
-  Compare published values, identity/aliasing, reachable state and guest-visible
-  effects instead of whole-heap bytes.
-  Public RAM, device effects and numeric bits stay exact. `next`/ordinary
-  `pairs` do not promise an iteration order; order-sensitive code owns an
-  explicit sequence. Rewind and save/load restore the captured implementation state;
-  this does not require two backends to have identical allocation storage.
-
-### Active design status
-
-- Follow `plans/blua32-recovery-plan.md`, the selected fixes in
-  `plans/blua32-host-baseline-audit.md`, and `plans/blua32-recovery-status.md`
-  for the chosen recovery and actual progress. The reusable execution prompt is
-  `plans/blua32-recovery-prompt.md`.
-- Use C as a coherent product baseline and filter later changes by applicability.
-  Later IDE/host/test adaptations are not a mandatory port list. Use the baseline
-  feature set plus the explicitly selected independent improvements; new language
-  or runtime features are outside this recovery. Keep consumers consistent with
-  the selected production model.
-- The architecture decision is effective now. Production remains on its current
-  implementation until the complete recovery is validated and integrated; do
-  not confuse adoption of the plan with a completed code change.
-- Keep one current format with coordinated producers and consumers. No runtime
-  ABI versioning, backwards compatibility paths, dual-runtime switches or
-  transitional wrappers. Rebuild derived artifacts after a contract change.
-
-## Git and handoff
-
-- Preserve other people's working changes. Develop the complete recovery in an
-  isolated C-based worktree; prepare its reviewed target tree as a forward commit
-  on an integration branch based on the then-current master, preserving history
-  and unrelated new work. Do not force-reset master or blindly merge a C-based
-  branch into later master.
-- Commit coherent checkpoints regularly, including before long test runs or
-  handoffs. Push checkpoints when authorized write access is available.
-  Record basis, owner, incomplete work and checks actually run.
-  A checkpoint is not a completed recovery delivery. Do not publish partial
-  owner/consumer transitions as completed recovery.
-- Publishing to `origin/master` is not required to complete the recovery. Do not
-  assume remote write access or block implementation, validation or local delivery
-  on it. Report the local branch/commit and actual publication status separately.
-- For any publication, use expected-head/non-force updates and verify with a fresh
-  fetch and comparison of the complete remote tree to the reviewed local result.
 
 ## Tests
 
