@@ -284,24 +284,21 @@ more for a RAM load, nothing extra for a store.
 | CALL | 16 | 12 |
 | RET | 18 | 12 |
 
-Unchanged: SETT/SETI/SETFIELD 64, NEWT 160, TDUP 187, CLOSURE 120, CONCAT 120,
-CONCATN 160, DIV/MOD/FLOORDIV 6, POW 24, GETI/GETFIELD 8, ITERN 30, SETLIST 32,
-VARARG 12.
+Unchanged: NEWT 160, TDUP 187, CLOSURE 120, CONCAT 120, CONCATN 160,
+DIV/MOD/FLOORDIV 6, POW 24, GETI/GETFIELD 8, ITERN 30, SETLIST 32, VARARG 12.
+
+Stores (user decision, 2026-12-09): SETT, SETI and SETFIELD cost a flat 16,
+down from 64. There is no surcharge for a store that adds a key: charging one
+needs the writer to report the insertion to the interpreter's slow store, the
+JIT's inline NEWREF and the JIT's slow exits (which existing keys also reach),
+and that is the outcome accounting the "no table field miss tariff" decision
+removed. Host work for comparison (2026-12-08, not re-measured): overwrite
+about 12 cycles, added key about 60, growing store about 100. Stores that add
+a key are 2-5% of the stores in play and about 40% at startup.
 
 Estimated BMSX/PSX cycle ratio for the measured opcode mix (Pietious / Nemesis S;
 derived from the mix, not re-measured): gameplay 1.56 / 1.80 before, about
-1.2 / 1.45 after. Startup stays above 2 because the store price is unchanged;
-with stores at 16 the same estimate gives 0.96 / 1.06 in play and 1.50 / 1.62
-at startup.
-
-Not done in this pass:
-
-- The store price. A lower base with a surcharge for a store that adds a key
-  cannot be charged at one branch: the interpreter's slow store, the JIT's
-  inline NEWREF and the JIT's slow exits (which existing keys also reach) each
-  need the writer to report the insertion. That reverses the "no table field
-  miss tariff" decision for stores and is a separate change.
-- The store host-instruction counts of 2026-12-08 were not re-measured.
+0.96 / 1.06 now; startup 2.48 / 2.65 before, about 1.50 / 1.62 now.
 
 Tests: assertions that held a literal price or a literal remaining budget now
 derive both from `BASE_CYCLES`, or were dropped where the remaining budget was
