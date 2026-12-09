@@ -83,6 +83,7 @@ NativeOperation translateNativeOperation(const NativeSourceInstruction& instruct
 	case OpCode::HALT: return NativeHalt{};
 	case OpCode::SETLIST: return NativeSetList{{instruction.operand, a}};
 	case OpCode::NEWT: return NativeTableAllocation{{a, static_cast<u16>(b), static_cast<u16>(c)}};
+	case OpCode::TDUP: return NativeTemplateCopy{{a, instruction.operand}};
 	case OpCode::CONCAT: return NativeConcat{{a, b, c}};
 	case OpCode::CONCATN: return NativeConcatRange{{a, static_cast<u16>(b), static_cast<u16>(c)}};
 	case OpCode::CLOSURE: return NativeClosure{{instruction.operand, a, c != 0}};

@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 92u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 100u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
 constexpr uint32_t BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4u;
@@ -30,6 +30,8 @@ constexpr uint32_t BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
 constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
+constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92u;
+constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;
@@ -52,6 +54,23 @@ constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
 // compact record keeps the word offset in the high half, the count below.
 constexpr uint32_t blua32SlotLimitRecordBytes(uint32_t codeBytes, uint32_t maxStack) {
 	return codeBytes <= 0x10000u * INSTRUCTION_BYTES && maxStack <= 0xffffu ? 4u : 8u;
+}
+
+// Constructor templates (lj_bcread.c bcread_ktab), consecutive records: the
+// array part's slot count, the number of hash entries and the number of keyed
+// fields (the hash size hint), then the array values and the hash key/value
+// pairs, each a (constant tag, payload) entry. A string key whose value entry
+// is Nil keeps its node with a nil value (LuaJIT's nil marker).
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 12u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET = 0u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET = 4u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET = 8u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_SIZE = 8u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET = 0u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET = 4u;
+
+constexpr uint64_t blua32TableTemplateBytes(uint64_t arrayCount, uint64_t entryCount) {
+	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * (arrayCount + 2u * entryCount);
 }
 
 constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;

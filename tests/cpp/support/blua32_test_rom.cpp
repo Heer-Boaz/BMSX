@@ -95,6 +95,10 @@ auto encodeImage(
 	const u32 constantTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = constantTableOffset
 		+ static_cast<u32>(constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
+	const u32 tableTemplateOffset = alignOffset(offset, imageAddress, 4u);
+	offset = tableTemplateOffset;
+	for (const auto& tableTemplate : source.tableTemplates)
+		offset += static_cast<u32>(blua32TableTemplateBytes(tableTemplate.array.size(), tableTemplate.entries.size()));
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = globalNameTableOffset
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
@@ -111,10 +115,13 @@ auto encodeImage(
 		stringRecordBytes = alignOffset(stringRecordBytes + BLUA32_STRING_RECORD_HEADER_SIZE
 			+ static_cast<u32>(value.size()), 0u, BLUA32_STRING_RECORD_ALIGNMENT);
 	};
-	for (const Blua32EncodedConstant& constant : constants) {
-		if (const auto* value = std::get_if<std::string>(&constant)) {
-			internString(*value);
-		}
+	const auto internConstant = [&](const Blua32EncodedConstant& constant) {
+		if (const auto* value = std::get_if<std::string>(&constant)) internString(*value);
+	};
+	for (const Blua32EncodedConstant& constant : constants) internConstant(constant);
+	for (const auto& tableTemplate : source.tableTemplates) {
+		for (const auto& value : tableTemplate.array) internConstant(value);
+		for (const auto& [key, value] : tableTemplate.entries) { internConstant(key); internConstant(value); }
 	}
 	for (const std::string& name : source.globalNames) {
 		internString(name);
@@ -174,6 +181,8 @@ auto encodeImage(
 		bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 		static_cast<u32>(source.systemGlobalNames.size())
 	);
+	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, imageAddress + tableTemplateOffset);
+	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, static_cast<u32>(source.tableTemplates.size()));
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, imageAddress + stringBucketOffset);
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, stringBucketCount);
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_ADDRESS_OFFSET, textAddress);
@@ -234,36 +243,40 @@ auto encodeImage(
 		}
 	}
 
-	for (u32 index = 0; index < constants.size(); ++index) {
-		const Blua32EncodedConstant& constant = constants[index];
-		u8* record = bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
+	// Constant records and template values share the tag/payload encoding.
+	const auto writeConstant = [&](u8* tag, u8* payload, const Blua32EncodedConstant& constant) {
 		if (std::holds_alternative<std::monostate>(constant)) {
-			writeLE32(
-				record + BLUA32_CONSTANT_TAG_OFFSET,
-				static_cast<u32>(Blua32ConstantTag::Nil)
-			);
+			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Nil));
 		} else if (const auto* boolean = std::get_if<bool>(&constant)) {
-			writeLE32(
-				record + BLUA32_CONSTANT_TAG_OFFSET,
-				static_cast<u32>(*boolean ? Blua32ConstantTag::True : Blua32ConstantTag::False)
-			);
+			writeLE32(tag, static_cast<u32>(*boolean ? Blua32ConstantTag::True : Blua32ConstantTag::False));
 		} else if (const auto* integer = std::get_if<i32>(&constant)) {
-			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::Integer));
-			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, static_cast<u32>(*integer));
+			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Integer));
+			writeLE32(payload, static_cast<u32>(*integer));
 		} else if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) {
-			writeLE32(record + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(Blua32ConstantTag::Float));
-			writeLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET, number->bits);
+			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Float));
+			writeLE32(payload, number->bits);
 		} else {
-			const u32 stringOffset = stringOffsetByValue.at(std::get<std::string>(constant));
-			writeLE32(
-				record + BLUA32_CONSTANT_TAG_OFFSET,
-				static_cast<u32>(Blua32ConstantTag::String)
-			);
-			writeLE32(
-				record + BLUA32_CONSTANT_PAYLOAD_OFFSET,
-				stringAddress + stringOffset
-			);
+			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::String));
+			writeLE32(payload, stringAddress + stringOffsetByValue.at(std::get<std::string>(constant)));
 		}
+	};
+	for (u32 index = 0; index < constants.size(); ++index) {
+		u8* record = bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
+		writeConstant(record + BLUA32_CONSTANT_TAG_OFFSET, record + BLUA32_CONSTANT_PAYLOAD_OFFSET, constants[index]);
+	}
+	u8* templateRecord = bytes.data() + tableTemplateOffset;
+	for (const auto& tableTemplate : source.tableTemplates) {
+		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET, static_cast<u32>(tableTemplate.array.size()));
+		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET, static_cast<u32>(tableTemplate.entries.size()));
+		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET, tableTemplate.keyedFields);
+		u8* value = templateRecord + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+		const auto writeValue = [&](const Blua32EncodedConstant& constant) {
+			writeConstant(value + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET, value + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET, constant);
+			value += BLUA32_TABLE_TEMPLATE_VALUE_SIZE;
+		};
+		for (const auto& constant : tableTemplate.array) writeValue(constant);
+		for (const auto& [key, constant] : tableTemplate.entries) { writeValue(key); writeValue(constant); }
+		templateRecord = value;
 	}
 
 	auto writeNameTable = [&](u32 tableOffset, const std::vector<std::string>& names) {

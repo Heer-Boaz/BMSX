@@ -22,7 +22,7 @@ function generatedRegisterReads(op: OpCode, b: number): number {
 
 export function fixedRegisterWrites(op: OpCode, b: number): number {
 	switch (op) {
-		case OpCode.NEWT: case OpCode.FORLOOP: return 1;
+		case OpCode.NEWT: case OpCode.TDUP: case OpCode.FORLOOP: return 1;
 		case OpCode.LOADNIL: return b;
 		case OpCode.VARARG: return b === 0 ? 0 : b - 1;
 		case OpCode.SELF: return 2;
@@ -77,7 +77,7 @@ export function planRegionRegisters(plans: readonly CompiledBlockSource[]) {
 			if (op === OpCode.STORE_MEM_WORDS && c !== 0)
 				for (const register of candidates) if (register >= a && register < a + c) read(register);
 			if (op === OpCode.ISNEXT) define(a + 2);
-			if (op === OpCode.NEWT && plan.record) for (const r of plan.record.operands) read(r);
+			if (op === OpCode.TDUP && plan.record) for (const r of plan.record.operands) read(r);
 			const writes = fixedRegisterWrites(op, b);
 			if (writes === 1) define(a);
 			else if (writes !== 0) for (const register of candidates)

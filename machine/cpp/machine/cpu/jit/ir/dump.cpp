@@ -28,7 +28,8 @@ struct OperationName {
 	const char* operator()(const NativeInvalidOperand&) const { return "invalid-operand"; }
 	const char* operator()(const NativeExceptionReturn&) const { return "exception-return"; }
 	const char* operator()(const NativeReturnSite&) const { return "return"; }
-	const char* operator()(const NativeTableAllocation& op) const { return op.record ? "allocate-record" : "allocate-table"; }
+	const char* operator()(const NativeTableAllocation&) const { return "allocate-table"; }
+	const char* operator()(const NativeTemplateCopy& op) const { return op.record ? "copy-record" : "copy-template"; }
 	const char* operator()(const NativeConcat&) const { return "concat"; }
 	const char* operator()(const NativeSetList&) const { return "set-list"; }
 	const char* operator()(const NativeConcatRange&) const { return "concat-range"; }
@@ -85,11 +86,10 @@ void writeRecord(std::ostream& out, const NativeRecordPlan& record) {
 	out << " {";
 	for (u32 field = 0; field < record.count; ++field) {
 		if (field != 0) out << ", ";
-		out << 'S' << record.keys[field] << '=';
+		out << 'N' << record.nodes[field] << '=';
 		writeValue(out, record.operands[field]);
 	}
-	out << "} required-slots=" << record.requiredSlots << " last-pc=" << record.lastInstructionPc
-		<< " last-word=" << record.lastWordPc << " -> pc=" << record.nextPc;
+	out << "} required-slots=" << record.requiredSlots << " last-pc=" << record.lastInstructionPc << " -> pc=" << record.nextPc;
 }
 
 void writeNumericPlan(std::ostream& out, const NativeArithmetic& arithmetic) {
@@ -138,6 +138,7 @@ struct OperationPlan {
 	void operator()(const NativeTableAllocation& op) const {
 		out << " array=" << op.arraySize << " hash=" << op.hashSize;
 	}
+	void operator()(const NativeTemplateCopy& op) const { out << " template=" << op.ordinal; }
 	void operator()(const NativeClosure& op) const {
 		out << (op.addressRegister ? " R" : " K") << op.operand;
 	}
@@ -350,8 +351,8 @@ void dumpNativeIr(std::ostream& out, const NativeIrRegion& region) {
 				out << " reads=";
 				writeSlotRange(out, readsRange);
 			}
-			if (const auto* allocation = std::get_if<NativeTableAllocation>(&inst.operation); allocation && allocation->record)
-				writeRecord(out, *allocation->record);
+			if (const auto* copy = std::get_if<NativeTemplateCopy>(&inst.operation); copy && copy->record)
+				writeRecord(out, *copy->record);
 			std::visit(OperationPlan{out}, inst.operation);
 			if (row + 1 == block.instructions.size()) {
 				if (block.taken) out << " taken=e" << unsigned(*block.taken);

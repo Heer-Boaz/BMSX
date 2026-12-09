@@ -43,7 +43,6 @@ struct NativeRegionSource;
 struct PreparedCode;
 struct NativeCpuRunState;
 struct NativeBlockExitSite;
-struct NativeRecordTemplate;
 
 struct NativeBlockLink {
 	void disconnect();
@@ -98,7 +97,7 @@ inline constexpr bool nativeBlockExitResumesFrame(NativeBlockExit exit) {
 	case NativeBlockExit::Length:
 	case NativeBlockExit::ReadUpvalue: case NativeBlockExit::WriteUpvalue: case NativeBlockExit::Vararg:
 	case NativeBlockExit::RegisterClosingSlot: case NativeBlockExit::CloseJump:
-	case NativeBlockExit::AllocateTable: case NativeBlockExit::SetList: case NativeBlockExit::Concat: case NativeBlockExit::ConcatRange:
+	case NativeBlockExit::AllocateTable: case NativeBlockExit::CopyTemplate: case NativeBlockExit::SetList: case NativeBlockExit::Concat: case NativeBlockExit::ConcatRange:
 		return true;
 	default:
 		return false;
@@ -209,7 +208,6 @@ private:
 	std::vector<NativeTraceExit> m_guards;
 	std::vector<std::unique_ptr<NativeBlock>> m_sideTraces; // LuaJIT root's nextside chain, in attachment order.
 	NativeCodeRegion* m_root = this;
-	std::vector<NativeRecordTemplate> m_constructors;
 	std::unique_ptr<NativeTraceConstants> m_constants;
 	std::vector<NativeInlineActivation> m_inlineFrames;
 	std::vector<std::unique_ptr<NativeBlock>> m_privateBlocks;

@@ -7,6 +7,7 @@ import type {
 	LocalSlotDebug,
 	ProgramConstant,
 	ProgramFunctionSymbol,
+	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
 } from '../program';
@@ -72,6 +73,7 @@ type OptimizationProtoMeta = Pick<Proto, 'numParams' | 'isVararg' | 'maxStack' |
 export type OptimizationContext = {
 	currentFunctionId: string;
 	constPool: ReadonlyArray<ProgramConstant>;
+	tableTemplates: ReadonlyArray<ProgramTableTemplate>;
 	constIndex: (value: ProgramConstant) => number;
 	getClosureUpvalues: (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
 	getProtoMeta: (protoIndex: number) => OptimizationProtoMeta;
@@ -508,6 +510,7 @@ const computeBlockConstantIn = (
 				case OpCode.GETI:
 				case OpCode.GETFIELD:
 				case OpCode.NEWT:
+				case OpCode.TDUP:
 				case OpCode.CONCAT:
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
@@ -686,6 +689,7 @@ const foldConstants = (set: InstructionSet, context: OptimizationContext): Instr
 				case OpCode.GETI:
 				case OpCode.GETFIELD:
 				case OpCode.NEWT:
+				case OpCode.TDUP:
 				case OpCode.CONCAT:
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
@@ -1040,6 +1044,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 				case OpCode.GETI:
 				case OpCode.GETFIELD:
 				case OpCode.NEWT:
+				case OpCode.TDUP:
 				case OpCode.CONCAT:
 				case OpCode.CONCATN:
 				case OpCode.CLOSURE:
@@ -1404,6 +1409,7 @@ const applyClosureTransferForInlining = (
 		case OpCode.GETFIELD:
 		case OpCode.GETT:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:
@@ -1704,6 +1710,7 @@ const buildInlineExpansion = (
 			case OpCode.GETI:
 			case OpCode.GETFIELD:
 			case OpCode.NEWT:
+			case OpCode.TDUP:
 			case OpCode.MFC0:
 				mapped.a = mapRegister(mapped.a);
 				if (mapped.op === OpCode.GETI || mapped.op === OpCode.GETFIELD) {

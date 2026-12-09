@@ -1,4 +1,4 @@
-import { EMPTY_CALL_ARGS, type Value } from '../cpu/value';
+import type { Value } from '../cpu/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';

@@ -23,6 +23,9 @@ import {
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 
+// A runtime table is built by NEWT, or by TDUP when its constructor has a template.
+const TABLE_CONSTRUCTION = /\b(?:NEWT|TDUP)\b/;
+
 function parseSource(source: string, path: string) {
 	const lexer = new LuaLexer(source, path);
 	const parser = new LuaParser(lexer.scanTokens(), path, source);
@@ -199,7 +202,7 @@ test('explicit const-module functions call sibling exports through link symbols'
 			&& reloc.path === 'foo'
 			&& reloc.exportPathKey === 'twice',
 	), true);
-	assert.doesNotMatch(compiled.disasm, /\bNEWT\b/, 'const-module exports do not materialize a runtime table');
+	assert.doesNotMatch(compiled.disasm, TABLE_CONSTRUCTION, 'const-module exports do not materialize a runtime table');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(6)]);
 });
@@ -272,7 +275,7 @@ test('cartlib easing calls through its live runtime table', () => {
 			&& reloc.exportPathKey === 'arc01',
 	), false);
 	assert.match(compiled.disasm, /\bGETFIELD\b/, 'runtime module calls load the current table field');
-	assert.match(compiled.disasm, /\bNEWT\b/, 'public easing table remains available for Lua API consumers');
+	assert.match(compiled.disasm, TABLE_CONSTRUCTION, 'public easing table remains available for Lua API consumers');
 	const cpu = runCompiledTestSystem(compiled.compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueFloat(0.5)]);
 });
@@ -354,7 +357,7 @@ test('nested module export namespace uses the table path', () => {
 		'return { sub = { a = a } }',
 	].join('\n');
 	const { disasm } = compileWithModule('local m<const> = require("bar")\nm.sub.a()', 'bar', moduleSource);
-	assert.match(disasm, /\bNEWT\b/, 'nested export namespace still builds a table');
+	assert.match(disasm, TABLE_CONSTRUCTION, 'nested export namespace still builds a table');
 });
 
 // A computed key `[k] = v` must not be misread as the literal key "k"; computed
@@ -366,7 +369,7 @@ test('computed (non-literal) export key uses the table path', () => {
 		'return { [k] = update }',
 	].join('\n');
 	const { disasm } = compileWithModule('local m<const> = require("baz")\nm.update()', 'baz', moduleSource);
-	assert.match(disasm, /\bNEWT\b/, 'computed export key stays on the table path');
+	assert.match(disasm, TABLE_CONSTRUCTION, 'computed export key stays on the table path');
 });
 
 test('dynamic root-function modules remain runtime values', () => {
@@ -397,7 +400,7 @@ test('const modules inline export constants without runtime module state', () =>
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
 	assert.equal(compiled.staticModulePaths.includes('assets'), false, 'const module must not be scheduled for static initialization');
 	assert.doesNotMatch(disasm, /\bCALL\b/, 'const module import must not emit a runtime import call');
-	assert.doesNotMatch(disasm, /\bNEWT\b/, 'const module must not build a runtime export table');
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'const module must not build a runtime export table');
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/, 'const module reads must not use module export slots');
 });
 
@@ -431,7 +434,7 @@ test('generated GX register contracts remain compile-time words without runtime 
 		assert.equal(compiled.program.moduleExports.some(entry => entry.path === GX_DISPLAY_PRESET_MODULE_PATH), false);
 		assert.equal(compiled.program.moduleExports.some(entry => entry.path === GX_REGISTER_MODULE_PATH), false);
 		assert.doesNotMatch(disasm, /\bCALL\b/, 'generated preset imports do not execute a module initializer');
-		assert.doesNotMatch(disasm, /\bNEWT\b/, 'generated preset exports do not materialize a table');
+		assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'generated preset exports do not materialize a table');
 		assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*gx_(?:display_presets|registers)/, 'generated GX contract reads do not use module export slots');
 		const cpu = runCompiledTestSystem(compiled, 100000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [
@@ -461,7 +464,7 @@ test('const modules inline direct require member reads', () => {
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false, 'const module must not produce a runtime module proto');
 	assert.doesNotMatch(disasm, /\bCALL\b/, 'direct const module member read must not emit a runtime import call');
-	assert.doesNotMatch(disasm, /\bNEWT\b/, 'direct const module member read must not build a runtime export table');
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION, 'direct const module member read must not build a runtime export table');
 });
 
 test('const module namespace aliases retain their compile-time export path', () => {
@@ -477,7 +480,7 @@ test('const module namespace aliases retain their compile-time export path', () 
 	);
 	assert.equal(compiled.moduleProtoMap.has('assets'), false);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION);
 	assert.doesNotMatch(disasm, /\bGET(S?GL)\b.*assets/);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(20)]);

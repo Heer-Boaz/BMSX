@@ -16,7 +16,7 @@ export const enum Bc {
 	GETUP, SETUP,
 	GETT, GETFIELD, GETI, SELF,
 	SETT, SETTK, SETFIELD, SETFIELDK, SETI, SETIK,
-	NEWT, SETLIST,
+	NEWT, TDUP, SETLIST,
 	ADDVK, SUBVK, MULVK, DIVVK, MODVK, IDIVVK, POWVK, BANDVK, BORVK, BXORVK, SHLVK, SHRVK,
 	ADDKV, SUBKV, MULKV, DIVKV, MODKV, IDIVKV, POWKV, BANDKV, BORKV, BXORKV, SHLKV, SHRKV,
 	ADDVV, SUBVV, MULVV, DIVVV, MODVV, IDIVVV, POWVV, BANDVV, BORVV, BXORVV, SHLVV, SHRVV,
@@ -90,6 +90,7 @@ row(Bc.SETFIELDK, OpCode.SETFIELD, BcFormat.ABC);
 row(Bc.SETI, OpCode.SETI, BcFormat.ABC);
 row(Bc.SETIK, OpCode.SETI, BcFormat.ABC);
 row(Bc.NEWT, OpCode.NEWT, BcFormat.ABC);
+row(Bc.TDUP, OpCode.TDUP, BcFormat.AD);
 row(Bc.SETLIST, OpCode.SETLIST, BcFormat.AD);
 for (let i = 0; i < BC_ARITH_COUNT; i += 1) {
 	row(BC_ARITH_FIRST_VK + i, BC_ARITH_OPERATIONS[i], BcFormat.ABC);
@@ -207,6 +208,8 @@ export function decodeOperation(word: number, pc: number, constantBase: number, 
 		case Bc.SETLIST: out.bx = d; break;
 		// bx: image constant holding the function record address.
 		case Bc.CLOSURE: out.bx = constantBase + d; break;
+		// bx: image constant holding the template ordinal.
+		case Bc.TDUP: out.bx = constantBase + d; break;
 		// c = 1: bx is the register holding a function record address.
 		case Bc.CLOSUREREG: out.bx = d; out.c = 1; break;
 		case Bc.JMP: case Bc.JMPIF: case Bc.JMPIFNOT: case Bc.FORPREP: case Bc.FORLOOP: case Bc.ISNEXT:

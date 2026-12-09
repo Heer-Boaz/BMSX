@@ -37,7 +37,10 @@ public:
 
 	void clearRomTables();
 	void activateRomTable(ExecutionDomainId domain, u32 address, u32 count);
-	StringId resolveImageRecord(ExecutionDomainId domain, u32 address);
+	// A ROM string record's identity. Resolving retains it while the image is
+	// installed; a restore finds the identity that the saved state already holds.
+	StringId resolveImageRecord(ExecutionDomainId domain, u32 address) { return retain(findImageRecord(domain, address)); }
+	StringId findImageRecord(ExecutionDomainId domain, u32 address) const;
 
 	void beginLocalRoots();
 	void endLocalRoots();

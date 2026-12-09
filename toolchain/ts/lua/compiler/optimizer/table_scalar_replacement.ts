@@ -1,8 +1,8 @@
 import { MAX_FUNCTION_SLOTS } from '../../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
-import { integerConstant } from '../../number';
+import { integerConstant, numberConstantInteger } from '../../number';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, type Block, type BlockGraph } from '../control_flow';
-import type { ProgramConstant } from '../program';
+import type { ProgramConstant, ProgramTableTemplate } from '../program';
 import type { Instruction, InstructionSet, OptimizationContext } from './index';
 import { cloneInstruction, computeMaxRegister } from './instructions';
 import { computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters, visitInstructionUses } from './liveness';
@@ -15,6 +15,9 @@ type VirtualTable = {
 	fields: Map<number, Field>;
 	elements: Map<number, Field>;
 	length: number;
+	// TDUP copies its template: the fields start with its values.
+	template: ProgramTableTemplate | undefined;
+	initialLength: number;
 };
 type Operation =
 	| { kind: 'new' | 'copy'; table: VirtualTable }
@@ -192,7 +195,7 @@ function analyzeLengths(operations: Array<Operation | undefined>, tables: Virtua
 			const operation = operations[index];
 			if (operation === undefined || operation.table.escaped || operation.table.length < 0) continue;
 			const slot = operation.table.length;
-			if (operation.kind === 'new') lengths[slot] = 0;
+			if (operation.kind === 'new') lengths[slot] = operation.table.initialLength;
 			else if (operation.kind === 'write' && operation.field.array)
 				lengths[slot] = nextLength(lengths[slot], operation.field.key, operation.constant);
 			else if (operation.kind === 'length') operation.value = lengths[slot];
@@ -231,6 +234,7 @@ function canObserveRoots(instruction: Instruction, operation: Operation | undefi
 		case OpCode.SETI:
 		case OpCode.SETFIELD:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.CLOSURE:
 		case OpCode.CONCAT:
 		case OpCode.CONCATN:
@@ -316,6 +320,30 @@ function excludeCallCrossings(instructions: Instruction[], operations: Array<Ope
 	}
 }
 
+// lj_tab_len: a template with a full array part and no positive Integer key in
+// its hash part has the array size as its border; otherwise it is not proved.
+function templateLength(template: ProgramTableTemplate, constPool: ReadonlyArray<ProgramConstant>): number {
+	for (const index of template.array) if (constPool[index] === null) return -1;
+	for (let index = 0; index < template.entries.length; index += 2) {
+		const key = constPool[template.entries[index]];
+		if (typeof key === 'object' && key !== null && (numberConstantInteger(key) ?? 0) > 0) return -1;
+	}
+	return template.array.length;
+}
+
+function templateValue(template: ProgramTableTemplate, field: Field, constPool: ReadonlyArray<ProgramConstant>): ProgramConstant {
+	if (field.array && field.key >= 1 && field.key <= template.array.length) return constPool[template.array[field.key - 1]];
+	for (let index = 0; index < template.entries.length; index += 2) {
+		const key = template.entries[index];
+		if (field.array ? numberKeyIs(constPool[key], field.key) : key === field.key) return constPool[template.entries[index + 1]];
+	}
+	return null;
+}
+
+function numberKeyIs(key: ProgramConstant, integer: number): boolean {
+	return typeof key === 'object' && key !== null && numberConstantInteger(key) === integer;
+}
+
 /**
  * Promote the fixed fields of a nonescaping allocation into ordinary compiler
  * registers. Stores snapshot their RHS at the original point; control-flow joins
@@ -324,7 +352,8 @@ function excludeCallCrossings(instructions: Instruction[], operations: Array<Ope
  */
 export function scalarReplacePrivateTables(set: InstructionSet, context: OptimizationContext): InstructionSet {
 	const { instructions, ranges } = set;
-	if (!instructions.some(instruction => instruction.op === OpCode.NEWT)) return set;
+	const isAllocation = (instruction: Instruction): boolean => instruction.op === OpCode.NEWT || instruction.op === OpCode.TDUP;
+	if (!instructions.some(isAllocation)) return set;
 	const maxRegister = computeMaxRegister(instructions), captured = new Uint8Array(maxRegister + 1);
 	if (context.retainedCaptureSlots) for (const slot of context.retainedCaptureSlots) captured[slot] = 1;
 	for (const instruction of instructions) {
@@ -332,9 +361,12 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 		visitInstructionOpenUpvalueRegisters(instruction, maxRegister, context.getClosureUpvalues, captured, markCapture);
 	}
 	const allocations = new Map<number, VirtualTable>(), tables: VirtualTable[] = [];
-	for (let index = 0; index < instructions.length; ++index) if (instructions[index].op === OpCode.NEWT) {
-		const table: VirtualTable = { references: false, escaped: captured[instructions[index].a] !== 0
-			|| (index > 0 && isSkipInstruction(instructions[index - 1])), fields: new Map(), elements: new Map(), length: -1 };
+	for (let index = 0; index < instructions.length; ++index) if (isAllocation(instructions[index])) {
+		const instruction = instructions[index];
+		const template = instruction.op === OpCode.TDUP ? context.tableTemplates[instruction.b] : undefined;
+		const table: VirtualTable = { references: false, escaped: captured[instruction.a] !== 0
+			|| (index > 0 && isSkipInstruction(instructions[index - 1])), fields: new Map(), elements: new Map(), length: -1,
+			template, initialLength: template === undefined ? 0 : templateLength(template, context.constPool) };
 		allocations.set(index, table);
 		tables.push(table);
 	}
@@ -371,8 +403,8 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 		let replacement: Instruction | undefined;
 		if (operation.kind === 'new') {
 			for (const field of [...operation.table.elements.values(), ...operation.table.fields.values()]) if (field.register >= 0) {
-				const initial = cloneInstruction(instruction);
-				replaceWithConst(initial, field.register, null, context);
+				const initial = cloneInstruction(instruction), template = operation.table.template;
+				replaceWithConst(initial, field.register, template === undefined ? null : templateValue(template, field, context.constPool), context);
 				nextInstructions.push(initial); nextRanges.push(ranges[index]);
 			}
 		} else if (operation.kind === 'read') {

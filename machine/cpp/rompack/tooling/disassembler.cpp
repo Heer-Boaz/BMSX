@@ -13,6 +13,7 @@
 #include <span>
 #include <sstream>
 #include <string_view>
+#include <utility>
 #include <variant>
 
 namespace bmsx {
@@ -48,10 +49,7 @@ std::string formatValueCountLiteral(int value) {
 	return value == 0 ? "*" : std::to_string(decodeValueCount(value, 0));
 }
 
-std::string formatConstValue(const Blua32ImageLayout& image, int index) {
-	const Blua32EncodedConstant& value = image.constants[static_cast<size_t>(index)];
-	std::ostringstream text;
-	text << 'k' << index << '(';
+void appendConstant(std::ostringstream& text, const Blua32EncodedConstant& value) {
 	if (std::holds_alternative<std::monostate>(value)) {
 		text << "nil";
 	} else if (const bool* boolean = std::get_if<bool>(&value)) {
@@ -63,7 +61,34 @@ std::string formatConstValue(const Blua32ImageLayout& image, int index) {
 	} else {
 		text << std::quoted(std::get<std::string>(value));
 	}
+}
+
+std::string formatConstValue(const Blua32ImageLayout& image, int index) {
+	std::ostringstream text;
+	text << 'k' << index << '(';
+	appendConstant(text, image.constants[static_cast<size_t>(index)]);
 	text << ')';
+	return text.str();
+}
+
+// TDUP's constant is its template's ordinal (LuaJIT's KGC table).
+std::string formatTemplateOperand(const Blua32ImageLayout& image, u32 constantIndex) {
+	const u32 ordinal = static_cast<u32>(std::get<i32>(image.constants[constantIndex]));
+	const Blua32TableTemplate& tableTemplate = image.tableTemplates[ordinal];
+	std::ostringstream text;
+	text << "template" << ordinal << '{';
+	const char* separator = "";
+	for (const Blua32EncodedConstant& value : tableTemplate.array) {
+		text << std::exchange(separator, ", ");
+		appendConstant(text, value);
+	}
+	for (size_t index = 0; index < tableTemplate.entries.size(); index += 2) {
+		text << std::exchange(separator, ", ") << '[';
+		appendConstant(text, tableTemplate.entries[index]);
+		text << "]=";
+		appendConstant(text, tableTemplate.entries[index + 1]);
+	}
+	text << '}';
 	return text.str();
 }
 
@@ -171,6 +196,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("table", decoded.a), registerOperand("key", decoded.b), rkOperand("value", image, decoded.c)};
 		case OpCode::NEWT:
 			return {registerOperand("dst", decoded.a), plainOperand("array", std::to_string(decoded.b)), plainOperand("hash", std::to_string(decoded.c))};
+		case OpCode::TDUP:
+			return {registerOperand("dst", decoded.a), plainOperand("template", formatTemplateOperand(image, decoded.bx))};
 		case OpCode::ADD:
 		case OpCode::SUB:
 		case OpCode::MUL:

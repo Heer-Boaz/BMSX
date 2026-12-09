@@ -495,6 +495,16 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 			cpu.retireNewTable(*frame, a, address);
 			break;
 		}
+		case NativeBlockExit::CopyTemplate: {
+			const auto& copy = exit->operands.templateCopy;
+			const u32 address = cpu.reserveTemplateTable(*frame, copy.result, copy.ordinal);
+			if (!address) {
+				transition = NativeBlockTransition::Redispatch;
+				break;
+			}
+			cpu.retireNewTable(*frame, copy.result, address);
+			break;
+		}
 		case NativeBlockExit::Continue:
 		case NativeBlockExit::ScalarBoundary:
 		case NativeBlockExit::Count:

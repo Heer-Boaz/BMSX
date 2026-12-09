@@ -11,11 +11,6 @@
 
 namespace bmsx {
 
-namespace {
-constexpr int32_t kTableHashNextEnd = -1;
-// A reserved hash slot charges two language Values, not its collision link.
-} // namespace
-
 void TableRecord::initialize(size_t array, size_t hash) {
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
 		| (1u << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
@@ -33,14 +28,9 @@ TableRecord TableRecord::copyOwn() const {
 		static_cast<u32>(TableHeader::ArrayStorage), valueTable(m_address), valueNil(), valueNil(), HEADER_BYTES + storageBytes(array, hash),
 		LuaAllocationMode::Direct, hashStorageBytes(hash), static_cast<u32>(TableHeader::HashStorage));
 	TableRecord copy(*m_heap, target);
-	const auto copyStorage = [&](u32 target, u32 source, u32 bytes) {
-		if (!bytes) return;
-		const u32 dst = target & RAM_RECORD_WORD_MASK, src = source & RAM_RECORD_WORD_MASK;
-		std::memcpy(m_memory->ramData() + dst, m_memory->ramData() + src, bytes);
-		m_memory->invalidateRamWrite(dst, bytes);
-	};
-	copyStorage(copy.arrayAddress(), arrayAddress(), sizeof(Value) * array);
-	copyStorage(copy.hashAddress(), hashAddress(), hashStorageBytes(hash));
+	const u8* ram = m_memory->ramData();
+	copy.copyIntoStorage(copy.arrayAddress(), ram + (arrayAddress() & RAM_RECORD_WORD_MASK), sizeof(Value) * array);
+	copy.copyIntoStorage(copy.hashAddress(), ram + (hashAddress() & RAM_RECORD_WORD_MASK), hashStorageBytes(hash));
 	const u32 absent = m_memory->readRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE);
 	const u32 kind = static_cast<u32>(ValueTag::Table) | (u32{m_heap->white()} << 8u)
 		| (absent << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
@@ -50,6 +40,64 @@ TableRecord TableRecord::copyOwn() const {
 	copy.writeHeader(TableHeader::Free, readHeader(TableHeader::Free));
 	m_heap->publishObject(target);
 	return copy;
+}
+
+void TableRecord::copyIntoStorage(u32 address, const void* source, u32 bytes) {
+	if (!bytes) return;
+	const u32 target = address & RAM_RECORD_WORD_MASK;
+	std::memcpy(m_memory->ramData() + target, source, bytes);
+	m_memory->invalidateRamWrite(target, bytes);
+}
+
+// The parts are image constants and the table is white: no barrier.
+void TableRecord::initializeFromTemplate(const TableTemplate& source) {
+	const u32 kind = static_cast<u32>(ValueTag::Table) | (static_cast<u32>(m_heap->white()) << 8u)
+		| (static_cast<u32>(source.newIndexAbsent) << (8u * TABLE_NEW_INDEX_ABSENT_BYTE));
+	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Kind), kind, 0u);
+	writeHeader(TableHeader::Metatable, 0u);
+	m_memory->writeRamRecordPair(m_address + static_cast<u32>(TableHeader::Array), source.arraySize, source.hashSize);
+	writeHeader(TableHeader::Free, static_cast<u32>(source.free));
+	copyIntoStorage(arrayAddress(), source.array, sizeof(Value) * source.arraySize);
+	copyIntoStorage(hashAddress(), source.nodes, hashStorageBytes(source.hashSize));
+}
+
+namespace {
+// No constant is a table: the marker cannot be a template value.
+constexpr Value TEMPLATE_NIL_MARKER = valueFromTag(ValueTag::Table, 0u);
+} // namespace
+
+// A string key with a nil value keeps its node (lj_parse.c expr_table marks
+// it with the template itself): the marker holds the main slot that a nil
+// value would free for the next insertion (insertAbsentHashKey) until
+// finishTemplate. Other keys with a nil value are dead nodes, as in LuaJIT.
+void TableRecord::setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept {
+	const u32 slot = arraySlot(key);
+	if (slot < array.size()) {
+		array[slot] = value;
+		return;
+	}
+	if (isNil(value) && valueIsString(key)) value = TEMPLATE_NIL_MARKER;
+	const RebuildBody body{nullptr, nodes.data(), static_cast<u32>(nodes.size()), 0u};
+	const int found = body.findNode(key, hashCanonicalTableKey(key) & (body.count - 1u));
+	if (found >= 0) nodes[static_cast<size_t>(found)].value = value;
+	else reinsertMapping(array, body, free, key, value);
+}
+
+// BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
+// is stored once here instead of replacing a marker on every copy (lj_tab_dup).
+u8 TableRecord::finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept {
+	u8 absent = 1u;
+	for (TableNode& node : nodes) {
+		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
+		else if (!isNil(node.value) && node.key == valueString(newIndexKey)) absent = 0u;
+	}
+	return absent;
+}
+
+i32 TableRecord::templateStringNode(const TableTemplate& source, StringId key) noexcept {
+	if (!source.hashSize) return -1;
+	const RebuildBody body{nullptr, const_cast<TableNode*>(source.nodes), source.hashSize, 0u};
+	return body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (source.hashSize - 1u));
 }
 
 void TableRecord::setMetatableAddress(u32 address) {
@@ -251,7 +299,7 @@ void TableRecord::initializeArray(u32 address, u32 capacity, u32 retained) {
 void TableRecord::initializeHash(u32 address, u32 count) {
 	if (!count) return;
 	auto* nodes = hashBodyAt<true>(address, count).nodes;
-	for (u32 i = 0; i < count; ++i) nodes[i] = {valueNil(), valueNil(), kTableHashNextEnd};
+	for (u32 i = 0; i < count; ++i) nodes[i] = {valueNil(), valueNil(), TABLE_NODE_CHAIN_END};
 	m_memory->invalidateRamWrite(address & RAM_RECORD_WORD_MASK, hashStorageBytes(count));
 }
 
@@ -293,7 +341,7 @@ int insertAbsentHashKey(const Body& body, u32 mainSlot, const Value& key,
 		int prev = mainIndexOfOccupied;
 		while (body.next(static_cast<u32>(prev)) != mainIndex) prev = body.next(static_cast<u32>(prev));
 		body.setNext(static_cast<u32>(prev), freeIndex);
-		body.setNext(mainSlot, kTableHashNextEnd);
+		body.setNext(mainSlot, TABLE_NODE_CHAIN_END);
 		body.write(head.value, valueNil());
 		// lj_tab_newkey: a reused dead main slot can be the anchor for
 		// other live keys. Moving its occupant must retain their chains.
@@ -358,59 +406,6 @@ int TableRecord::insertHashWithoutGrowth(const HashBody& body, u32 home, const V
 		return available;
 	},
 		[this] { m_heap->tableEntriesMoved(m_address); });
-}
-
-TableConstructorLayout TableRecord::planStringRecord(std::span<const StringId> keys) noexcept {
-	const u32 count = static_cast<u32>(hashCapacity(static_cast<int>(keys.size())));
-	TableConstructorLayout layout;
-	std::array<u8, TABLE_RECORD_FIELDS_MAX> homes;
-	for (u32 field = 0; field < keys.size(); ++field) {
-		homes[field] = static_cast<u8>(hashCanonicalTableKey(valueString(keys[field])) & (count - 1u));
-		layout.homes |= static_cast<u8>(1u << homes[field]);
-	}
-	u32 available = ((1u << count) - 1u) & ~static_cast<u32>(layout.homes);
-	for (u32 field = 0; field < keys.size(); ++field) {
-		auto& head = layout.nodes[homes[field]];
-		if (head.field < 0) {
-			head.field = static_cast<i8>(field);
-		} else {
-			const u32 slot = std::countr_zero(available);
-			available &= available - 1u;
-			layout.nodes[slot] = {.field = static_cast<i8>(field), .next = head.next};
-			head.next = static_cast<i8>(slot);
-		}
-	}
-	return layout;
-}
-
-void TableRecord::fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-	std::span<const Value> values) noexcept {
-	const auto body = hashBody<true>(hashSlots());
-	bool present = false;
-	for (u32 homes = layout.homes; homes; homes &= homes - 1u) {
-		const u32 home = std::countr_zero(homes);
-		i32 previous = -1;
-		for (i32 source = static_cast<i32>(home); source >= 0; source = layout.nodes[source].next) {
-			const auto field = static_cast<u32>(layout.nodes[source].field);
-			if (isNil(values[field])) continue;
-			// The first live member owns its hash home. Later members keep
-			// their fixed collision slots; skipped nodes remain truly free.
-			const u32 slot = previous < 0 ? home : static_cast<u32>(source);
-			if (previous >= 0) body.setNext(static_cast<u32>(previous), static_cast<i32>(slot));
-			const StringId key = keys[field];
-			body.nodes[slot].key = valueString(key);
-			body.nodes[slot].value = values[field];
-			if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
-			previous = static_cast<i32>(slot);
-			present = true;
-		}
-	}
-	// Keep the initial free cursor: it can discover every omitted node, also
-	// above the collision slots used by this particular value combination.
-	if (present) {
-		m_memory->invalidateRamWrite(body.storage & RAM_RECORD_WORD_MASK, hashStorageBytes(body.count));
-		m_heap->writeBarrier(m_address, GC_RECORD_LINK);
-	}
 }
 
 void TableRecord::removeFromHash(const Value& key, int slot) {

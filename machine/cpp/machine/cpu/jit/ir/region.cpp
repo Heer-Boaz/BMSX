@@ -33,6 +33,7 @@ struct OperationFlow {
 	Flow operator()(const NativeTableAccess&) const { return Flow::Linear; }
 	Flow operator()(const NativeVararg& op) const { return op.requested == 0 ? Flow::Linear : Flow::Checkpoint; }
 	Flow operator()(const NativeTableAllocation&) const { return Flow::Checkpoint; }
+	Flow operator()(const NativeTemplateCopy&) const { return Flow::Checkpoint; }
 	Flow operator()(const NativeLength&) const { return Flow::Checkpoint; }
 	// Direct backing access stays in the source group. Its existing guards
 	// send MMIO, faults and watched code writes to an exact semantic exit.
@@ -57,8 +58,8 @@ struct NativeWindowExtent {
 
 	u32 operator()(const auto&) const { return slots.fixedExtent(); }
 	u32 operator()(const auto& op) const requires requires { op.terminalExit; } { return cpuOwned ? slots.fixedExtent() : 0; }
-	u32 operator()(const NativeTableAllocation& table) const {
-		return table.record ? table.record->requiredSlots : slots.fixedExtent();
+	u32 operator()(const NativeTemplateCopy& copy) const {
+		return copy.record ? copy.record->requiredSlots : slots.fixedExtent();
 	}
 	u32 operator()(const NativeInlineEnter& op) const {
 		// Copied argument slots belong to the caller; missing formals are
@@ -205,18 +206,15 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 			row.width = 1;
 			row.baseCycles = inst.decoded->baseCycles;
 			if (recordIndex < m_recordSources.size() && m_recordSources[recordIndex] == i && &inst == &source.instructions.back()) {
-				const auto& record = m_records[recordIndex];
-				auto& allocation = std::get<NativeTableAllocation>(row.operation);
-				allocation.record = &record;
-				++recordIndex;
-				allocation.issueWords = row.width;
+				const auto& record = m_records[recordIndex++];
+				std::get<NativeTemplateCopy>(row.operation).record = &record;
 				row.width = static_cast<u8>((record.nextPc - row.pc) / INSTRUCTION_BYTES);
 				row.baseCycles += record.count * BASE_CYCLES[u8(OpCode::SETFIELD)];
 				if (recorded) skipFields = record.count;
 			}
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 			switch (static_cast<OpCode>(inst.decoded->op)) {
-			case OpCode::NEWT: row.attempt = NativeAttempt::NewTable; break;
+			case OpCode::NEWT: case OpCode::TDUP: row.attempt = NativeAttempt::NewTable; break;
 			case OpCode::CALL: row.attempt = NativeAttempt::Call; break;
 			case OpCode::SETFIELD: row.attempt = NativeAttempt::AssignField; break;
 			case OpCode::CONCAT: row.attempt = NativeAttempt::Concat; break;

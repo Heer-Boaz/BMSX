@@ -27,7 +27,7 @@ inline constexpr auto NATIVE_GATE_EXIT_NAMES = std::to_array<const char*>({
 	"Continue", "ScalarBoundary", "Halt", "Call", "CompletedCall", "Return",
 	"ReadField", "WriteField", "ReadMemory", "WriteMemory", "SkipInstruction",
 	"WriteUpvalue", "Vararg", "InvalidConstant", "InvalidOperand", "ReadIndex", "WriteIndex",
-	"ReadInteger", "WriteInteger", "Length", "AllocateTable", "SetList", "ControlFault",
+	"ReadInteger", "WriteInteger", "Length", "AllocateTable", "CopyTemplate", "SetList", "ControlFault",
 	"ControlBoundary", "ExceptionReturn", "Concat", "ConcatRange",
 	"CreateClosure", "WriteWords", "WriteControl", "ReadUpvalue", "IterateTable",
 	"RegisterClosingSlot", "CloseJump", "PrepareFor", "ReservedInstruction", "HardHalt",

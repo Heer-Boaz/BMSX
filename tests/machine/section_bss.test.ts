@@ -179,7 +179,7 @@ return *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'bss_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
@@ -208,7 +208,7 @@ return state.read()
 	assert.equal(compiled.staticModulePaths.includes('state'), false);
 	assert.match(compiled.metadata.exportProtoIdBySlot.state__read, /\/static:/);
 	const disasm = disassembleEntryFunction(compiled);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 	assert.doesNotMatch(disasm, /\bGET(GL|SYS)\b.*state__read/);
 	assert.equal(image.sections.text.protos.flatMap(proto => proto.constants).some(
 		reloc => reloc.kind === 'export_proto'
@@ -604,7 +604,7 @@ return before, *counter, state.counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [12, 88, DYNAMIC_RAM_BASE].map(valueInteger));
 });
 
@@ -794,7 +794,7 @@ return #commands, commands[0].name == 'CLS', #commands[1].usage, commands[1].kin
 	]);
 	const disassembly = disassembleEntryFunction(compiled);
 	assert.match(disassembly, /LOADKR/);
-	assert.doesNotMatch(disassembly, /\bNEWT\b/);
+	assert.doesNotMatch(disassembly, /\b(?:NEWT|TDUP)\b/);
 	assert.deepEqual(runColdCompiled(compiled).values, [valueInteger(2), valueBool(true), valueInteger(25), valueInteger(2), valueInteger(12)]);
 });
 
@@ -850,7 +850,7 @@ return values[0], values[1], data.values
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'rodata_addr' && reloc.symbolIndex === 0), true);
 	const disasm = disassembleEntryFunction(compiled);
 	assert.doesNotMatch(disasm, /\bCALL\b/);
-	assert.doesNotMatch(disasm, /\bNEWT\b/);
+	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 	const result = runColdCompiled(compiled);
 	assert.deepEqual(result.values, [5, 6, result.image.header.rodataAddress].map(valueInteger));
 });

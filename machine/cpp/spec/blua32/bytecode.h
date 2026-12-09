@@ -90,6 +90,7 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::SETI, OpCode::SETI, BcFormat::ABC);
 	row(Bc::SETIK, OpCode::SETI, BcFormat::ABC);
 	row(Bc::NEWT, OpCode::NEWT, BcFormat::ABC);
+	row(Bc::TDUP, OpCode::TDUP, BcFormat::AD);
 	row(Bc::SETLIST, OpCode::SETLIST, BcFormat::AD);
 	for (uint8_t i = 0; i < BC_ARITH_COUNT; ++i) {
 		row(static_cast<Bc>(BC_ARITH_FIRST_VK + i), BC_ARITH_OPERATIONS[i], BcFormat::ABC);

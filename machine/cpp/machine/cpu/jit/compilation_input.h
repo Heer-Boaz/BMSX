@@ -8,6 +8,7 @@
 #include "machine/cpu/jit/limits.h"
 #include "machine/cpu/jit/exit_contract.h"
 #include "machine/cpu/value.h"
+#include "machine/cpu/table_layout.h"
 
 namespace bmsx {
 
@@ -122,6 +123,7 @@ struct NativeCompileSpecializations {
 	std::span<const NativePrototypeProbe> prototypeProbes{};
 	StringId indexKey{}, newIndexKey{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
+	std::span<const TableTemplate> tableTemplates{}; // The executing image's, indexed by TDUP's ordinal.
 };
 
 // Mutable capture storage stays with the active compiler lane. In the worker
@@ -133,6 +135,7 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativePrototypeProbe> prototypeProbes;
 	StringId indexKey{}, newIndexKey{};
+	std::span<const TableTemplate> tableTemplates; // Image-owned; the image outlives a pending compilation.
 	std::vector<NativeRecordedArray> arrays;
 	std::vector<NativeRecordedFor> numericFors;
 	std::vector<u32> closedCells;
@@ -148,12 +151,12 @@ struct NativeCompileSpecializationBuffer {
 		imageConstants.clear();
 		inlineFrames.clear();
 		hashSlots.clear(); prototypeProbes.clear(); arrays.clear(); numericFors.clear();
-		closedCells.clear(); literals.clear(); rootClosure = {};
+		closedCells.clear(); literals.clear(); rootClosure = {}; tableTemplates = {};
 		link = NativeTraceLink::NotRecorded;
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, newIndexKey, rootClosure};
+		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, newIndexKey, rootClosure, tableTemplates};
 	}
 };
 

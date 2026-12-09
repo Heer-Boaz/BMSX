@@ -153,6 +153,8 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 	header.textAddress = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	header.textByteCount = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
 	header.initFunctionAddress = readLE32(bytes.data() + BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET);
+	header.tableTemplateAddress = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
+	header.tableTemplateCount = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
 
 	if (header.imageByteCount != bytes.size()) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image byte count does not match its ROM record.");
@@ -241,39 +243,40 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32Ima
 			return a < b || (a == b && left < right);
 		});
 
+	const auto decodeConstant = [&](const u8* tag, const u8* payload) -> Blua32EncodedConstant {
+		switch (static_cast<Blua32ConstantTag>(readLE32(tag))) {
+			case Blua32ConstantTag::Nil: return std::monostate{};
+			case Blua32ConstantTag::False: return false;
+			case Blua32ConstantTag::True: return true;
+			case Blua32ConstantTag::Integer: return static_cast<i32>(readLE32(payload));
+			case Blua32ConstantTag::Float: return Blua32FloatConstant{readLE32(payload)};
+			case Blua32ConstantTag::String: return decodeString(bytes, header, imageAddress, readLE32(payload));
+		}
+		throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
+	};
+
 	const u32 constantTableOffset = header.constantTableAddress - imageAddress;
 	image.constants.reserve(header.constantCount);
 	for (u32 index = 0; index < header.constantCount; ++index) {
 		const u8* record = bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
-		switch (static_cast<Blua32ConstantTag>(
-			readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)
-		)) {
-			case Blua32ConstantTag::Nil:
-				image.constants.emplace_back(std::monostate{});
-				break;
-			case Blua32ConstantTag::False:
-				image.constants.emplace_back(false);
-				break;
-			case Blua32ConstantTag::True:
-				image.constants.emplace_back(true);
-				break;
-			case Blua32ConstantTag::Integer:
-				image.constants.emplace_back(static_cast<i32>(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)));
-				break;
-			case Blua32ConstantTag::Float:
-				image.constants.emplace_back(Blua32FloatConstant{readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)});
-				break;
-			case Blua32ConstantTag::String:
-				image.constants.emplace_back(decodeString(
-					bytes,
-					header,
-					imageAddress,
-					readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)
-				));
-				break;
-			default:
-				throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
+		image.constants.push_back(decodeConstant(record + BLUA32_CONSTANT_TAG_OFFSET, record + BLUA32_CONSTANT_PAYLOAD_OFFSET));
+	}
+
+	image.tableTemplates.resize(header.tableTemplateCount);
+	u32 templateAddress = header.tableTemplateAddress;
+	for (Blua32TableTemplate& tableTemplate : image.tableTemplates) {
+		const u8* record = bytes.data() + imageOffset(templateAddress, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, imageAddress, header.imageByteCount);
+		const u32 arrayCount = readLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
+		const u32 entryCount = readLE32(record + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
+		const u64 byteCount = blua32TableTemplateBytes(arrayCount, entryCount);
+		imageOffset(templateAddress, byteCount, imageAddress, header.imageByteCount);
+		tableTemplate.keyedFields = readLE32(record + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET);
+		const u8* value = record + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+		for (u64 index = 0; index < arrayCount + 2ull * entryCount; ++index, value += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
+			(index < arrayCount ? tableTemplate.array : tableTemplate.entries).push_back(
+				decodeConstant(value + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET, value + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET));
 		}
+		templateAddress += static_cast<u32>(byteCount);
 	}
 
 	image.globalNames = decodeNames(

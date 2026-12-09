@@ -1,5 +1,5 @@
 import { OpCode } from '../../spec/blua32/opcode';
-import { TableRecords, TABLE_RECORD_FIELDS_MAX } from './table';
+import { TableRecords } from './table';
 import { ValueTag } from './value';
 import type { CompiledRecord } from './compiled_block';
 import type { Blua32ExecutionImage, DecodedCode } from './execution_image';
@@ -8,6 +8,7 @@ import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, compiledBlockEndsBlock, compiledBlockHasContinuation, type CompiledBlockSource } from './compiled_block';
 
 export const enum SourceWord { Queued = 1, Root = 2, Available = 4 }
+type CompiledSourceImage = Pick<Blua32ExecutionImage, 'constSlots' | 'tableTemplates'>;
 
 // CPU-local numeric workspace over one function's words. No prepared code or
 // retired region is retained between compilations. The worklist contains
@@ -47,29 +48,32 @@ export class CompiledSourceGraph {
 		}
 	}
 
-	private record(decoded: DecodedCode, word: number, instructions: number, image: Pick<Blua32ExecutionImage, 'constSlots'>): CompiledRecord | undefined {
-		const count = decoded.c[word], destination = decoded.a[word];
-		if (decoded.b[word] !== 0 || count < 2 || count > TABLE_RECORD_FIELDS_MAX
-			|| instructions + count > COMPILED_BLOCK_MAX_INSTRUCTIONS) return;
-		const keys = new Uint32Array(count), operands = new Int16Array(count);
-		let end = word + 1, last = word;
-		for (let i = 0; i < count; ++i) {
-			if (end >= this.end || !(this.flags[end] & SourceWord.Available)
-				|| decoded.ops[end] !== OpCode.SETFIELD || decoded.a[end] !== destination || decoded.c[end] === destination) return;
+	// TDUP and the stores into its own String keys that follow it: lj_opt_mem.c
+	// fwd_hrefk drops the key guard on a TDUP table and lj_opt_fold.c
+	// barrier_tnew_tdup the barrier on a new table. Each key's node is the
+	// template's, so a fused store writes its node directly. A __newindex store
+	// changes the absence byte and remains an ordinary store.
+	private record(decoded: DecodedCode, word: number, instructions: number, image: CompiledSourceImage, newIndexKey: number): CompiledRecord | undefined {
+		const destination = decoded.a[word], template = image.tableTemplates[image.constSlots[2 * decoded.bx[word]]];
+		const nodes: number[] = [], operands: number[] = [];
+		let end = word + 1;
+		for (; end < this.end && instructions + nodes.length < COMPILED_BLOCK_MAX_INSTRUCTIONS; ++end) {
+			if (!(this.flags[end] & SourceWord.Available) || decoded.ops[end] !== OpCode.SETFIELD
+				|| decoded.a[end] !== destination || decoded.c[end] === destination) break;
 			const k = decoded.b[end], key = image.constSlots[2 * k];
-			if (image.constSlots[2 * k + 1] !== ValueTag.String) return;
-			for (let j = 0; j < i; ++j) if (keys[j] === key) return;
-			keys[i] = key; operands[i] = decoded.c[end];
-			last = end; ++end;
+			if (image.constSlots[2 * k + 1] !== ValueTag.String || key === newIndexKey) break;
+			const node = TableRecords.templateStringNode(template, key);
+			if (node < 0) break;
+			nodes.push(node); operands.push(decoded.c[end]);
 		}
-		if (end > this.end) return;
+		if (nodes.length === 0) return;
 		// The unfused stores keep their own entries. Split their straight
 		// sequence at the actual consumer of the allocated table (often RET).
 		if (end < this.end) this.leaders[end >>> 5] |= 1 << (end & 31);
-		return { template: TableRecords.planStringRecord(keys), operands, end, last };
+		return { nodes: Int16Array.from(nodes), operands: Int16Array.from(operands), end, last: end - 1 };
 	}
 
-	public plan(decoded: DecodedCode, image: Pick<Blua32ExecutionImage, 'constSlots'>): CompiledBlockSource[] {
+	public plan(decoded: DecodedCode, image: CompiledSourceImage, newIndexKey: number): CompiledBlockSource[] {
 		const plans: CompiledBlockSource[] = [];
 		for (let head = nextSetBit(this.leaders, 0, this.end); head < this.end;
 			head = nextSetBit(this.leaders, head + 1, this.end)) {
@@ -92,7 +96,7 @@ export class CompiledSourceGraph {
 					&& !compiledBlockHasContinuation(decoded.ops[word], decoded.b[word])) continue;
 				plans.push({ decoded, firstWord: segment, endWord: next, pc: (this.basePc + segment * INSTRUCTION_BYTES) >>> 0,
 					skippedInstructionWidth: final ? this.skipWidths[cursor] : 0, fallthrough: !final,
-					record: decoded.ops[word] === OpCode.NEWT ? this.record(decoded, word, instructions, image) : undefined });
+					record: decoded.ops[word] === OpCode.TDUP ? this.record(decoded, word, instructions, image, newIndexKey) : undefined });
 				segment = next;
 				instructions = 0;
 			}

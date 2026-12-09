@@ -66,6 +66,7 @@ function functionConstantKey(constant: ProgramFunctionConstant): string {
 	switch (constant.kind) {
 		case 'value': return `v${constant.constIndex}`;
 		case 'proto': return `p${constant.protoIndex}`;
+		case 'template': return `t${constant.templateIndex}`;
 		case 'module_init': return `m${constant.symbol}`;
 		case 'export_proto': return `e${constant.path}\0${constant.exportPathKey}`;
 		case 'bios_function': return `b${constant.importIndex}`;
@@ -294,6 +295,7 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				case OpCode.NEWT: emit(index, instructionABC(Bc.NEWT, register(a), b, c)); break;
+				case OpCode.TDUP: emit(index, instructionAD(Bc.TDUP, register(a), local({ kind: 'template', templateIndex: b }))); break;
 				case OpCode.SETLIST: emit(index, instructionAD(Bc.SETLIST, register(a), b)); break;
 				case OpCode.UNM: emit(index, instructionAD(Bc.UNM, register(a), register(b))); break;
 				case OpCode.NOT: emit(index, instructionAD(Bc.NOT, register(a), register(b))); break;

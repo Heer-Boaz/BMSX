@@ -48,13 +48,14 @@ struct NativeInstruction {
 	NativeReferenceId newRef = 0; // Definition scheduled before this guest effect at its snapshot.
 	u32 pc = 0;
 	NativeIrSideExit slow{}, replay{};
-	u8 width = 0, baseCycles = 0;
+	u8 width = 0;
+	u16 baseCycles = 0; // A record adds its stores' charges.
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
 	NativeAttempt attempt = NativeAttempt::None;
 #endif
 
 	std::span<const i32> recordOperands() const {
-		if (const auto* t = std::get_if<NativeTableAllocation>(&operation); t && t->record)
+		if (const auto* t = std::get_if<NativeTemplateCopy>(&operation); t && t->record)
 			return std::span(t->record->operands).first(t->record->count);
 		return {};
 	}

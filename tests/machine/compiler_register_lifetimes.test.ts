@@ -80,11 +80,11 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 			for (const name of ['dense', 'forward']) {
 				const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(`:${name}`));
 				const disassembly = disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]);
-				assert.doesNotMatch(disassembly, /\b(?:NEWT|SETFIELD|SETI|GETFIELD|GETI|LEN)\b/);
+				assert.doesNotMatch(disassembly, /\b(?:NEWT|TDUP|SETFIELD|SETI|GETFIELD|GETI|LEN)\b/);
 				assert.match(disassembly, /\bCALL\b/);
 			}
 			const index = image.symbols.metadata.functionIds.findIndex(id => id.endsWith(':escaped'));
-			assert.match(disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]), /\bNEWT\b/);
+			assert.match(disassembleTestBlua32Functions(image, [image.symbols.functionAddresses[index]]), /\b(?:NEWT|TDUP)\b/);
 		}
 		const expected = [...[3, 7, 4, 3, 8, 9, 13, 2].map(valueInteger), valueBool(false), valueInteger(24)];
 		const budget = 20_000;

@@ -1159,10 +1159,13 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 			writer.u32(pending.receiver);
 			writer.u64(pending.key);
 			writer.u64(pending.value);
-		} else {
+		} else if (pending.kind === PendingAllocationKind.TableCreation) {
 			writer.i32(pending.destination);
 			writer.i32(pending.arraySize);
 			writer.i32(pending.hashSize);
+		} else {
+			writer.i32(pending.destination);
+			writer.u32(pending.ordinal);
 		}
 	}
 	writer.u32(state.statusWord);
@@ -1191,6 +1194,8 @@ function readPendingAllocation(reader: BinaryReader): PendingAllocation | null {
 				key: reader.u64() as Value, value: reader.u64() as Value };
 		case PendingAllocationKind.TableCreation:
 			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), arraySize: reader.i32(), hashSize: reader.i32() };
+		case PendingAllocationKind.TemplateCopy:
+			return { recovery, instructionPc, lastPc, nextPc, kind, destination: reader.i32(), ordinal: reader.u32() };
 		default:
 			throw new Error('Unsupported pending allocation kind.');
 	}

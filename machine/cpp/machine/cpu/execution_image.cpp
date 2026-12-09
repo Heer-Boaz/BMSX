@@ -240,6 +240,11 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 		case Bc::CLOSURE:
 			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer) return invalid;
 			break;
+		// lj_parse.c gives TDUP a template constant: here the template's ordinal.
+		case Bc::TDUP:
+			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer
+				|| image.constPool.payload(code.constantBase + d) >= image.tableTemplates.size()) return invalid;
+			break;
 		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalNameCount) return invalid; break;
 		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemNameCount) return invalid; break;
 		case Bc::ITERN: if (c == 0u) return invalid; break;

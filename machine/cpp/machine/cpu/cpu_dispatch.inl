@@ -450,6 +450,17 @@ DISPATCH_LABEL(NEWT) {
 	DISPATCH_NEXT();
 }
 
+// vm_arm.dasc BC_TDUP: copy the template that the constant names.
+DISPATCH_LABEL(TDUP) {
+	const int a = OP_A;
+	PUBLISH_SCALAR_FRONTIER();
+	const u32 table = reserveTemplateTable(FRAME, a, valuePayload(KVALUE(OP_D)));
+	if (!table) return RunResult::ParkedAllocation;
+	RESUME_SCALAR_FRONTIER();
+	SET_REGISTER_FAST(a, valueTable(table));
+	DISPATCH_NEXT();
+}
+
 // Arithmetic in its three operand kinds (lj_bc.h ADDVN/ADDNV/ADDVV).
 #define DISPATCH_ARITHMETIC(name, expression) \
 	DISPATCH_LABEL(name##VK) { const Value left = REG(OP_B), right = KVALUE(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); } \

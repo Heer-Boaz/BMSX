@@ -210,6 +210,55 @@ void exactGrantSweep(bool scalarControl) {
 	}
 }
 
+// TDUP with the string-key stores after it (lj_opt_mem.c: HREFK of TDUP).
+// The native group copies the template and stores into its nodes; a key the
+// template lacks ends the record. Without allocation credit the native copy
+// takes the TDUP exit and the interpreter issues the stores. Each backend
+// completes the same laps, charges and mappings.
+void templateRecordGrant(bool assist) {
+	test::Blua32TestImage image;
+	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
+	image.constants = {i32{0}, std::string("x"), std::string("y"), std::string("w"), std::string("v")};
+	image.tableTemplates = {{.entries = {{std::string("x"), std::monostate{}}, {std::string("y"), std::monostate{}},
+		{std::string("z"), i32{5}}, {std::string("w"), std::monostate{}}}, .keyedFields = 5}};
+	writeAD(image.text, 0, Bc::KSMI, 1, 7);
+	writeAD(image.text, 1, Bc::KSMI, 4, 9);
+	writeAD(image.text, 2, Bc::TDUP, 0, 0);
+	writeABC(image.text, 3, Bc::SETFIELD, 0, 1, 1); // x = 7
+	writeABC(image.text, 4, Bc::SETFIELD, 0, 2, 2); // y = nil
+	writeABC(image.text, 5, Bc::SETFIELD, 0, 3, 1); // w = 7
+	writeABC(image.text, 6, Bc::SETFIELD, 0, 1, 4); // x = 9: the later store wins
+	writeABC(image.text, 7, Bc::SETFIELD, 0, 4, 1); // v = 7: a new key
+	writeAJ(image.text, 8, Bc::JMP, 0, -9);
+	writeAD(image.text, 9, Bc::RFE, 0, 0);
+	image.functions = {{.firstWord = 0, .wordCount = 9, .maxStack = 5},
+		{.firstWord = 9, .wordCount = 1, .maxStack = 1}};
+	image.irqFunctionIndex = 1;
+	const int lap = 2 * BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::TDUP)] + 5 * BC_CYCLES[u8(Bc::SETFIELD)]
+		+ BC_CYCLES[u8(Bc::JMP)];
+	Machine native(image, false), scalar(image, true);
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	native.cpu.prepareSystemNativeCode();
+	require(romCode(native, 0).compiledEntry(native.rom.textAddress), "the constructor loop is compiled before it runs");
+#endif
+	for (auto* machine : {&native, &scalar}) {
+		auto& cpu = machine->cpu;
+		auto& frame = *cpu.rootThread()->currentFrame;
+		frame.setTop(5);
+		cpu.luaHeap().setCollectionTarget(assist ? 0u : cpu.luaHeap().capacity());
+		require(cpu.run(3 * lap) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0,
+			"every backend charges TDUP and each of its stores");
+		require(cpu.readFramePc(0) == machine->rom.textAddress, "each lap ends at the loop head");
+		const auto table = asTable(frame.registers.get(0), cpu.gcHeap());
+		const auto field = [&](const char* name) { return table.get(valueString(cpu.stringPool().intern(name))); };
+		require(field("x") == valueInteger(9) && isNil(field("y")) && field("z") == valueInteger(5)
+			&& field("w") == valueInteger(7) && field("v") == valueInteger(7), "the copy holds the template and every store");
+		size_t mappings = 0;
+		table.forEachEntry([&](Value, Value) { ++mappings; });
+		require(mappings == 4, "a nil store leaves no mapping");
+	}
+}
+
 void irqAfterNativeMmioBeforeShortSuccessor() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
@@ -419,6 +468,8 @@ int main(int argc, char** argv) {
 		else if (scenario == "sweep") exactGrantSweep(false);
 		else if (scenario == "sweep-scalar-control") exactGrantSweep(true);
 		else if (scenario == "call-vararg-sweep") exactCallVarargSweep();
+		else if (scenario == "template-record") templateRecordGrant(false);
+		else if (scenario == "template-record-assist") templateRecordGrant(true);
 		else if (scenario == "irq-short") irqAfterNativeMmioBeforeShortSuccessor();
 		else if (scenario == "nmi-short") nmiAfterShortGrant();
 		else if (scenario == "rewrite-short") rewriteAndObserveAfterShortGrant();

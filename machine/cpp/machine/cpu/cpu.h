@@ -68,7 +68,6 @@ class NativeCompilerWorker;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 enum class NativeBuiltinCallOutcome : u32;
 struct NativeArithmeticFeedback;
-struct NativeRecordTemplate;
 struct NativeBlockExitSite;
 struct NativeBlockRunState;
 struct NativeCpuRunState;
@@ -98,7 +97,7 @@ private:
 };
 
 enum class AllocationRecovery : u32 { None, Current, RetryCurrent, Fresh, RetryFresh };
-enum class PendingAllocationKind : u32 { TableAssignment, TableCreation };
+enum class PendingAllocationKind : u32 { TableAssignment, TableCreation, TemplateCopy };
 struct PendingTableAssignment {
 	u32 receiver;
 	Value key, value;
@@ -108,8 +107,14 @@ struct PendingTableCreation {
 	int destination, arraySize, hashSize;
 	bool operator==(const PendingTableCreation&) const = default;
 };
+// TDUP of the frame's image template with this ordinal.
+struct PendingTemplateCopy {
+	int destination;
+	u32 ordinal;
+	bool operator==(const PendingTemplateCopy&) const = default;
+};
 struct PendingAllocation {
-	using Operands = std::variant<PendingTableAssignment, PendingTableCreation>;
+	using Operands = std::variant<PendingTableAssignment, PendingTableCreation, PendingTemplateCopy>;
 	AllocationRecovery recovery = AllocationRecovery::None;
 	u32 instructionPc = 0, lastPc = 0, nextPc = 0;
 	Operands operands{};
@@ -405,6 +410,7 @@ private:
 	void unwindToDepth(int targetDepth);
 	void unwindToBase(u32 base);
 	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
+	void installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 count, bool restoring);
 	void releaseImageData(Blua32ExecutionImage& image);
 	void registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination);
 	enum class ExecutionImageUpdate { Install, Replace };
@@ -507,9 +513,12 @@ private:
 	bool finishTableAssignment(CallFrame& frame, Value key, Value value, const TableLookupResult& result);
 	bool parkTableWrite(CallFrame&, u32 receiver, Value key, Value value);
 	void parkAllocation(CallFrame&, PendingAllocation::Operands);
+	u32 reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode);
 	u32 allocateTable(int arraySize, int hashSize, LuaAllocationMode);
+	u32 allocateTemplateTable(const TableTemplate&, LuaAllocationMode);
 	void executeSetList(CallFrame& frame, int table, u32 offset);
 	u32 reserveNewTable(CallFrame&, int destination, int arraySize, int hashSize);
+	u32 reserveTemplateTable(CallFrame&, int destination, u32 ordinal);
 	void retireNewTable(CallFrame&, int destination, u32 address);
 	void markPendingAllocationRoots(GcHeap& heap);
 	bool storeTableIndex(CallFrame&, Value base, Value key, Value value);
@@ -537,7 +546,7 @@ private:
 	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, u32 prototype, int supplied) const;
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static u32 allocateNativeTable(CPU*, u32 array, u32 hash);
-	static u32 allocateNativeRecord(CPU*, const NativeRecordTemplate*, const Value* fields);
+	static u32 allocateNativeTemplate(CPU*, const TableTemplate*);
 	static u32 readNativeLength(GcHeap*, const StringPool*, Value* operand) noexcept;
 	static int placeNativeVarargs(NativeBlockRunState*, int first, int requested) noexcept;
 	friend class NativeLowering;

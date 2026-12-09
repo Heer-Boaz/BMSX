@@ -4,7 +4,7 @@ import { OpCode, decodeValueCount } from '../../../machine/ts/spec/blua32/opcode
 import { Bc, decodeOperation, type DecodedOperation } from '../../../machine/ts/spec/blua32/bytecode';
 import { BC_NAMES, OPCODE_NAMES } from '../lua/opcode_metadata';
 import { formatInteger } from '../../../machine/ts/common/number_format';
-import { numberConstantText } from '../lua/number';
+import { numberConstantText, type NumberConstant } from '../lua/number';
 import {
 	type Blua32EncodedConstant,
 	type Blua32ImageLayout,
@@ -238,6 +238,18 @@ const formatSourceFunctionOperand = (source: Blua32DisassemblySource, constantIn
 	return text;
 };
 
+// TDUP's constant is its template's ordinal (LuaJIT's KGC table).
+const formatSourceTemplateOperand = (source: Blua32DisassemblySource, constantIndex: number, options: DisassemblyOptions): string => {
+	const ordinal = (source.image.constants[constantIndex] as NumberConstant).word;
+	if (!options.showConsts) return `template${ordinal}`;
+	const template = source.image.tableTemplates[ordinal];
+	const fields = template.array.map(formatBlua32Value);
+	for (let index = 0; index < template.entries.length; index += 2) {
+		fields.push(`[${formatBlua32Value(template.entries[index])}]=${formatBlua32Value(template.entries[index + 1])}`);
+	}
+	return `template${ordinal}{${fields.join(', ')}}`;
+};
+
 const sourceRangeAtPc = (source: Blua32DisassemblySource, pc: number): SourceRange | null => {
 	return source.symbols === null
 		? null
@@ -290,6 +302,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'table', a), registerOperand('b', 'key', b), sourceRkOperand('c', 'value', source, c, options)];
 		case OpCode.NEWT:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'array', b.toString()), plainOperand('c', 'hash', c.toString())];
+		case OpCode.TDUP:
+			return [registerOperand('a', 'dst', a), plainOperand('bx', 'template', formatSourceTemplateOperand(source, bx, options))];
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:

@@ -284,6 +284,69 @@ void CPU::decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddre
 	}
 }
 
+// lj_bcread.c bcread_ktab: each template is built with the string identities
+// of this activation; its parts are presized for every keyed field. A restore
+// finds the identities its saved RAM holds instead of retaining them again.
+void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 count, bool restoring) {
+	const ExecutionDomainId domain = image.executionDomainId;
+	auto& arrays = image.tableTemplateArrays;
+	auto& nodes = image.tableTemplateNodes;
+	image.tableTemplates.resize(count);
+	std::vector<std::array<size_t, 2>> parts(count);
+	const auto entryValue = [&](const u8* entry) {
+		const u32 payload = readLE32(entry + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
+		switch (static_cast<Blua32ConstantTag>(readLE32(entry + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET))) {
+			case Blua32ConstantTag::Nil: return valueNil();
+			case Blua32ConstantTag::False: return valueBool(false);
+			case Blua32ConstantTag::True: return valueBool(true);
+			case Blua32ConstantTag::Integer: return valueInteger(static_cast<i32>(payload));
+			case Blua32ConstantTag::Float: return valueFloatBits(payload);
+			case Blua32ConstantTag::String: {
+				const StringId id = restoring ? m_stringPool.findImageRecord(domain, payload) : m_stringPool.resolveImageRecord(domain, payload);
+				if (isRamStringId(id)) image.constantStringRoots.push_back(id);
+				return valueString(id);
+			}
+		}
+		throw BMSX_RUNTIME_ERROR("BLua32 table template value tag is invalid.");
+	};
+	for (u32 index = 0; index < count; ++index) {
+		m_executionAddressSpace.bindReadOnlyView(domain, address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, m_executionTableView);
+		const u8* record = m_executionTableView.data();
+		const u32 arraySize = readLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
+		const u32 entryCount = readLE32(record + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
+		const u32 keyedFields = readLE32(record + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET);
+		if (arraySize > MAIN_RAM_SIZE / sizeof(Value) || keyedFields > MAIN_RAM_SIZE / HASH_NODE_BYTES || entryCount > keyedFields) {
+			throw BMSX_RUNTIME_ERROR("BLua32 table template exceeds main RAM.");
+		}
+		const u32 bytes = static_cast<u32>(blua32TableTemplateBytes(arraySize, entryCount));
+		m_executionAddressSpace.bindReadOnlyView(domain, address, bytes, m_executionTableView);
+		const u8* entry = m_executionTableView.data() + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+		const u32 hashSize = static_cast<u32>(TableRecord::hashCapacity(static_cast<int>(keyedFields)));
+		parts[index] = {arrays.size(), nodes.size()};
+		arrays.resize(arrays.size() + arraySize);
+		nodes.resize(nodes.size() + hashSize);
+		const std::span<Value> array(arrays.data() + parts[index][0], arraySize);
+		const std::span<TableNode> hash(nodes.data() + parts[index][1], hashSize);
+		for (TableNode& node : hash) node.next = TABLE_NODE_CHAIN_END;
+		for (Value& slot : array) {
+			slot = entryValue(entry);
+			entry += BLUA32_TABLE_TEMPLATE_VALUE_SIZE;
+		}
+		i32 free = static_cast<i32>(hashSize) - 1;
+		for (u32 pair = 0; pair < entryCount; ++pair, entry += 2u * BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
+			const Value key = canonicalTableKey(entryValue(entry));
+			if (isNil(key) || valueIsNaN(key)) throw BMSX_RUNTIME_ERROR("BLua32 table template key is invalid.");
+			TableRecord::setTemplateEntry(array, hash, free, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
+		}
+		image.tableTemplates[index] = {nullptr, nullptr, arraySize, hashSize, free, TableRecord::finishTemplate(hash, m_heap.newIndexKey)};
+		address += bytes;
+	}
+	for (u32 index = 0; index < count; ++index) {
+		image.tableTemplates[index].array = arrays.data() + parts[index][0];
+		image.tableTemplates[index].nodes = nodes.data() + parts[index][1];
+	}
+}
+
 void CPU::releaseImageData(Blua32ExecutionImage& image) {
 	if (const u32 base = std::exchange(image.globalMapBase, 0u)) {
 		m_luaHeap.releaseRecord(base, image.globalMapBytes());
@@ -341,6 +404,8 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	const u32 systemGlobalNameCount = readLE32(
 		header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET
 	);
+	const u32 templateAddress = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
+	const u32 templateCount = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
 	constexpr u32 constantSlotBytes = sizeof(Value);
 	if (constantCount > MAIN_RAM_SIZE / constantSlotBytes
 		|| static_cast<u64>(globalNameCount) + systemGlobalNameCount > MAIN_RAM_SIZE / sizeof(u32)) {
@@ -388,6 +453,7 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 			if (isRamStringId(id)) image->constantStringRoots.push_back(id);
 		}
 	}
+	installTableTemplates(*image, templateAddress, templateCount, restoring);
 	return image;
 }
 

@@ -11,6 +11,7 @@
 
 #include "common/primitives.h"
 #include "machine/cpu/closure.h"
+#include "machine/cpu/table_layout.h"
 #include "spec/blua32/bytecode.h"
 #include "spec/blua32/instruction_format.h"
 #include "machine/cpu/value_slots.h"
@@ -170,6 +171,11 @@ struct Blua32ExecutionImage {
 	// Derived from the immutable pool, including during restore. Only a
 	// String resolved to a RAM record is an edge to the language heap.
 	std::vector<StringId> constantStringRoots;
+	// Constructor templates by ordinal, the Integer constant of TDUP, and
+	// their parts. Rebuilt from ROM at every activation, also on restore.
+	std::vector<TableTemplate> tableTemplates;
+	std::vector<Value> tableTemplateArrays;
+	std::vector<TableNode> tableTemplateNodes;
 	u32 globalMapBase = 0;
 	u32 globalNameCount = 0, systemNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};

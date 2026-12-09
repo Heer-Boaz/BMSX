@@ -62,6 +62,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_SCALAR_REGISTER_READS{
 	5u, // SETFIELD
 	2u, // SELF
 	0u, // HALT
+	0u, // TDUP
 };
 
 const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
@@ -124,6 +125,7 @@ const std::array<uint8_t, OPCODE_COUNT> OPCODE_WRITES_REGISTER_A{
 	0u, // SETFIELD
 	1u, // SELF
 	0u, // HALT
+	1u, // TDUP
 };
 
 } // namespace bmsx

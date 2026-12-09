@@ -28,6 +28,14 @@ struct Blua32TestFunction {
 	std::optional<std::vector<Blua32EncodedConstant>> constants{};
 };
 
+// A TDUP template record: positional constants, then keyed (key, value)
+// pairs in insertion order; keyedFields sizes the hash part.
+struct Blua32TestTableTemplate {
+	std::vector<Blua32EncodedConstant> array{};
+	std::vector<std::pair<Blua32EncodedConstant, Blua32EncodedConstant>> entries{};
+	u32 keyedFields = 0;
+};
+
 struct Blua32TestClosureRelocation {
 	u32 wordIndex = 0;
 	u32 functionAddress = 0;
@@ -41,6 +49,7 @@ struct Blua32TestImage {
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
 	std::vector<Blua32TestClosureRelocation> closureRelocations;
+	std::vector<Blua32TestTableTemplate> tableTemplates;
 	u32 startupFunctionIndex = 0;
 	u32 irqFunctionIndex = 0;
 	u32 exceptionFunctionIndex = 0;

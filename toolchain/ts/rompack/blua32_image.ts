@@ -50,8 +50,18 @@ import {
 	BLUA32_STRING_LENGTH_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
+	BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET,
+	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
+	BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET,
+	blua32TableTemplateBytes,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_IMMUTABLE_MASK,
@@ -132,6 +142,8 @@ export type Blua32ImageHeader = {
 	textAddress: number;
 	textByteCount: number;
 	initFunctionAddress: number;
+	tableTemplateAddress: number;
+	tableTemplateCount: number;
 };
 
 export type Blua32FunctionRecord = {
@@ -152,12 +164,20 @@ export type Blua32FunctionRecord = {
 
 export type Blua32EncodedConstant = ProgramConstant;
 
+/** A TDUP template record: positions 1..n, then the hash part's key/value pairs. */
+export type Blua32TableTemplate = {
+	array: Blua32EncodedConstant[];
+	entries: Blua32EncodedConstant[];
+	keyedFields: number;
+};
+
 export type Blua32ImageLayout = {
 	address: number;
 	bytes: Uint8Array;
 	header: Blua32ImageHeader;
 	functions: Blua32FunctionRecord[];
 	constants: Blua32EncodedConstant[];
+	tableTemplates: Blua32TableTemplate[];
 	globalNames: string[];
 	systemGlobalNames: string[];
 	rodataBytes: Uint8Array;
@@ -220,6 +240,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		textAddress: readLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET),
 		textByteCount: readLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET),
 		initFunctionAddress: readLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET),
+		tableTemplateAddress: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET),
+		tableTemplateCount: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET),
 	};
 	if (header.imageByteCount !== bytes.byteLength) {
 		throw new Error('BLua32 image byte count does not match its ROM record.');
@@ -310,33 +332,43 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		return byteStringFromBytes(bytes, offset + BLUA32_STRING_RECORD_HEADER_SIZE, count);
 	};
 
+	const decodeConstant = (tagOffset: number, payloadOffset: number): Blua32EncodedConstant => {
+		switch (view.getUint32(tagOffset, true)) {
+			case Blua32ConstantTag.Nil: return null;
+			case Blua32ConstantTag.False: return false;
+			case Blua32ConstantTag.True: return true;
+			case Blua32ConstantTag.Integer: return integerConstant(view.getInt32(payloadOffset, true));
+			case Blua32ConstantTag.Float: return { kind: 'float', word: view.getUint32(payloadOffset, true) };
+			case Blua32ConstantTag.String: return decodeString(view.getUint32(payloadOffset, true));
+		}
+		throw new Error('BLua32 constant tag is invalid.');
+	};
+
 	const constantTableOffset = header.constantTableAddress - imageAddress;
 	const constants = new Array<Blua32EncodedConstant>(header.constantCount);
 	for (let index = 0; index < constants.length; index += 1) {
 		const offset = constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
-		const tag = view.getUint32(offset + BLUA32_CONSTANT_TAG_OFFSET, true);
-		switch (tag) {
-			case Blua32ConstantTag.Nil:
-				constants[index] = null;
-				break;
-			case Blua32ConstantTag.False:
-				constants[index] = false;
-				break;
-			case Blua32ConstantTag.True:
-				constants[index] = true;
-				break;
-			case Blua32ConstantTag.Integer:
-				constants[index] = integerConstant(view.getInt32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
-				break;
-			case Blua32ConstantTag.Float:
-				constants[index] = { kind: 'float', word: view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true) };
-				break;
-			case Blua32ConstantTag.String:
-				constants[index] = decodeString(view.getUint32(offset + BLUA32_CONSTANT_PAYLOAD_OFFSET, true));
-				break;
-			default:
-				throw new Error('BLua32 constant tag is invalid.');
+		constants[index] = decodeConstant(offset + BLUA32_CONSTANT_TAG_OFFSET, offset + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+	}
+
+	const tableTemplates = new Array<Blua32TableTemplate>(header.tableTemplateCount);
+	let templateAddress = header.tableTemplateAddress;
+	for (let index = 0; index < tableTemplates.length; index += 1) {
+		const headerOffset = imageOffset(templateAddress, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, imageAddress, header.imageByteCount);
+		const arrayCount = readLE32(bytes, headerOffset + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
+		const entryCount = readLE32(bytes, headerOffset + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
+		const byteCount = blua32TableTemplateBytes(arrayCount, entryCount);
+		let offset = imageOffset(templateAddress, byteCount, imageAddress, header.imageByteCount) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+		const values = new Array<Blua32EncodedConstant>(arrayCount + 2 * entryCount);
+		for (let value = 0; value < values.length; value += 1, offset += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
+			values[value] = decodeConstant(offset + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET, offset + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
 		}
+		tableTemplates[index] = {
+			array: values.slice(0, arrayCount),
+			entries: values.slice(arrayCount),
+			keyedFields: readLE32(bytes, headerOffset + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET),
+		};
+		templateAddress += byteCount;
 	}
 
 	const decodeNames = (tableAddress: number, count: number): string[] => {
@@ -355,6 +387,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number): Blua
 		header,
 		functions,
 		constants,
+		tableTemplates,
 		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount),
 		systemGlobalNames: decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount),
 		rodataBytes: bytes.subarray(rodataOffset, rodataOffset + header.rodataByteCount),

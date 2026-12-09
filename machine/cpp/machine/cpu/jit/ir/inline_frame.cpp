@@ -55,7 +55,8 @@ NativeOperation translateInlineOperation(const NativeBlockInstruction& row, u16 
 		else if constexpr (std::is_same_v<T, NativeClosure>) {
 			o.result += base;
 			if (o.addressRegister) o.operand += base;
-		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad> || std::is_same_v<T, NativeTableAllocation>) o.result += base;
+		} else if constexpr (std::is_same_v<T, NativeLiteral> || std::is_same_v<T, NativeConstantLoad> || std::is_same_v<T, NativeTableAllocation>
+			|| std::is_same_v<T, NativeTemplateCopy>) o.result += base;
 		else if constexpr (std::is_same_v<T, NativeMove> || std::is_same_v<T, NativeNot>) { o.result += base; ref(o.source); }
 		else if constexpr (std::is_same_v<T, NativeArithmetic>) { o.result += base; ref(o.left); ref(o.right); }
 		else if constexpr (std::is_same_v<T, NativeComparison>) { ref(o.left); ref(o.right); }

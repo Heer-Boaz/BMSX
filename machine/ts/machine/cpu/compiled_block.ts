@@ -1,9 +1,10 @@
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { BASE_CYCLES, OPCODE_COUNT, OpCode, ValueMoveKind } from '../../spec/blua32/opcode';
 import { DispatchOp, preparedWordCycles, type Blua32ExecutionImage, type DecodedCode, type PreparedCode } from './execution_image';
-import { ValueTag } from './value';
+import { VALUE_TAG_OFFSET, ValueTag } from './value';
 import { LuaAllocationMode } from './lua_heap';
-import type { TableRecordTemplate } from './table';
+import { HASH_NODE_BYTES, TableHeader } from './table';
+import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import type { Memory } from '../memory/memory';
 import { compiledArithmeticSupports, emitArithmetic } from './compiled_block_arithmetic';
@@ -46,6 +47,7 @@ export const enum CompiledBlockExit {
 	WriteInteger,
 	Length,
 	AllocateTable,
+	CopyTemplate,
 	SetList,
 	ControlFault,
 	ControlBoundary,
@@ -74,6 +76,7 @@ for (const [op, exit] of [
 	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.FORPREP, CompiledBlockExit.PrepareFor],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant], [OpCode.NEWT, CompiledBlockExit.AllocateTable],
+	[OpCode.TDUP, CompiledBlockExit.CopyTemplate],
 ] as const) sideExitKinds[op] = exit;
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
@@ -82,7 +85,8 @@ function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
 		case CompiledBlockExit.ReadInteger: case CompiledBlockExit.Length:
 		case CompiledBlockExit.WriteUpvalue: case CompiledBlockExit.Vararg:
 		case CompiledBlockExit.RegisterClosingSlot: case CompiledBlockExit.CloseJump:
-		case CompiledBlockExit.AllocateTable: case CompiledBlockExit.SetList: case CompiledBlockExit.Concat: case CompiledBlockExit.ConcatRange:
+		case CompiledBlockExit.AllocateTable: case CompiledBlockExit.CopyTemplate:
+		case CompiledBlockExit.SetList: case CompiledBlockExit.Concat: case CompiledBlockExit.ConcatRange:
 			return true;
 		default:
 			return false;
@@ -176,7 +180,7 @@ emitters[OpCode.RFE] = emitters[OpCode.JMP];
 
 const blockBoundaryOps = new Uint8Array(256);
 for (const op of [DispatchOp.InvalidImageOperand, DispatchOp.ReservedInstruction, OpCode.FORPREP, OpCode.JMP, OpCode.JMPIF, OpCode.JMPIFNOT, OpCode.ISNEXT, OpCode.FORLOOP, OpCode.HALT,
-	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.SETLIST, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
+	OpCode.CALL, OpCode.RET, OpCode.NEWT, OpCode.TDUP, OpCode.SETLIST, OpCode.CLOSURE, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.RFE, OpCode.EQ, OpCode.LT, OpCode.LE, OpCode.ITERN]) {
 	blockBoundaryOps[op] = 1;
 }
@@ -189,7 +193,7 @@ export function compiledBlockEndsBlock(op: number, field: number): boolean {
 const continuationOps = new Uint8Array(256);
 // Inline RAM/ROM access continues in the current group. Its existing aperture,
 // alignment and write-watch guards publish through the bus exit when needed.
-for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.SETLIST, OpCode.CONCAT, OpCode.CONCATN,
+for (const op of [OpCode.SETUP, OpCode.NEWT, OpCode.TDUP, OpCode.SETLIST, OpCode.CONCAT, OpCode.CONCATN,
 	OpCode.CLOSURE, OpCode.CALL]) continuationOps[op] = 1;
 
 /** Returning semantic operations have a statically known continuation PC. */
@@ -201,7 +205,8 @@ export function compiledBlockComparison(op: number): boolean {
 	return op === OpCode.EQ || op === OpCode.LT || op === OpCode.LE;
 }
 
-export type CompiledRecord = { readonly template: TableRecordTemplate; readonly operands: Int16Array; readonly end: number; readonly last: number };
+/** A TDUP's fused stores: template node and value operand of each. */
+export type CompiledRecord = { readonly nodes: Int16Array; readonly operands: Int16Array; readonly end: number; readonly last: number };
 export type CompiledBlockSource = {
 	readonly record?: CompiledRecord;
 	readonly decoded: DecodedCode;
@@ -229,7 +234,7 @@ export type EmittedJavaScriptBlock = {
 export function emitJavaScriptBlock(
 	plan: CompiledBlockSource,
 	memory: Memory, exits: CompiledBlockExitSite[], residents: ReadonlyMap<number, boolean>, outputs: ReadonlySet<number>,
-	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage, templates: TableRecordTemplate[],
+	writeBacks: CompiledExitWriteBacks, image: Blua32ExecutionImage,
 	loopImports?: ReadonlyMap<number, number>, privateLap = false,
 ): EmittedJavaScriptBlock {
 	const { decoded, firstWord, endWord, skippedInstructionWidth } = plan;
@@ -323,16 +328,19 @@ export function emitJavaScriptBlock(
 			if (words) source.push(emitWordStores(decoded, word, address, memoryExit, numericFault, registers));
 			else source.push(emitMemoryAccess(decoded, word, address, memoryExit, numericFault, memory, registers));
 		} else if (op === OpCode.NEWT) {
-			const record = plan.record;
 			source.push(`{const A=cpu.allocateTable(${decoded.b[word]},${decoded.c[word]},${LuaAllocationMode.Unassisted});if(!A) ${registers.exit(exitIndex)}`);
+			source.push(registers.writeEncoded(decoded.a[word], `${ValueTag.Table}`, 'A', ValueTag.Table), '}');
+		} else if (op === OpCode.TDUP) {
+			// The copy is white and no collector step precedes its stores: no barrier.
+			const record = plan.record;
+			source.push(`{const A=cpu.allocateTemplateTable(rec[${image.constSlots[2 * decoded.bx[word]]}],${LuaAllocationMode.Unassisted});if(!A) ${registers.exit(exitIndex)}`);
 			if (record) {
-				const id = templates.push(record.template) - 1;
-				for (let i = 0; i < record.operands.length; ++i) {
-					const operand = record.operands[i];
-					source.push(`tb.constructorFields[${i}]=tv(${registers.tagOperand(operand)},${registers.wordOperand(operand)});`);
+				source.push(`const N=m.getUint32((A&${RAM_RECORD_WORD_MASK})+${TableHeader.HashStorage},true)&${RAM_RECORD_WORD_MASK};`);
+				for (let i = 0; i < record.nodes.length; ++i) {
+					const operand = record.operands[i], node = `N+${record.nodes[i] * HASH_NODE_BYTES}`;
+					source.push(`m.setUint32(${node},${registers.wordOperand(operand)},true);m.setUint32(${node}+${VALUE_TAG_OFFSET},${registers.tagOperand(operand)},true);`);
+					cycles += preparedWordCycles(decoded.code, word + 1 + i);
 				}
-				source.push(`tb.fillStringRecord(A,rec[${id}]);`);
-				cycles += record.operands.length * BASE_CYCLES[OpCode.SETFIELD];
 				sourceWords += record.end - endWord;
 				currentPc += (record.last - word) * INSTRUCTION_BYTES;
 				nextPc += (record.end - endWord) * INSTRUCTION_BYTES;

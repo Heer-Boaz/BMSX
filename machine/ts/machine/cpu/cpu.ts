@@ -93,6 +93,16 @@ import {
 	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
+	BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET,
+	BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET,
+	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
+	BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET,
+	blua32TableTemplateBytes,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_IMMUTABLE_MASK,
@@ -124,12 +134,14 @@ import {
 	VALUE_BYTES, ValueTag,
 	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, isConcatOperand,
 	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, tableKeyIsGcIdentity, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
-	isNil, isTruthy, valueTag, valueToInteger,
+	isNil, isTruthy, valueTag, valueToInteger, valueFloatBits, valueIsNaN,
 	valueTypeNameForLuaTag,
 	type Value,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import { TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, HASH_STORE_DECLINED, TableLookupStatus, type TableLookupResult } from './table';
+import {
+	TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, HASH_STORE_DECLINED, TableLookupStatus, type TableLookupResult, type TableTemplate,
+} from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
@@ -235,10 +247,12 @@ export const enum RunResult {
 export const enum CpuRunKind { Idle, Direct, Scheduled }
 
 export const enum AllocationRecovery { None, Current, RetryCurrent, Fresh, RetryFresh }
-export const enum PendingAllocationKind { TableAssignment, TableCreation }
+export const enum PendingAllocationKind { TableAssignment, TableCreation, TemplateCopy }
 type PendingAllocationOperands =
 	| { kind: PendingAllocationKind.TableAssignment; receiver: number; key: Value; value: Value }
-	| { kind: PendingAllocationKind.TableCreation; destination: number; arraySize: number; hashSize: number };
+	| { kind: PendingAllocationKind.TableCreation; destination: number; arraySize: number; hashSize: number }
+	// TDUP of the frame's image template with this ordinal.
+	| { kind: PendingAllocationKind.TemplateCopy; destination: number; ordinal: number };
 
 export type PendingAllocation = PendingAllocationOperands & {
 	recovery: AllocationRecovery;
@@ -459,12 +473,27 @@ export class CPU implements MappedPageInvalidator {
 		return this.allocateTable(arraySize, hashSize, LuaAllocationMode.Direct);
 	}
 
+	// The record and both parts in one admission (lj_tab.c newtab).
+	private reserveTableRecord(arraySize: number, hashNodes: number, mode: LuaAllocationMode): number {
+		return this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
+			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashNodes), mode, TableRecords.hashStorageBytes(hashNodes), TableHeader.HashStorage);
+	}
+
 	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
 		const hashCapacity = TableRecords.hashCapacity(hashSize);
-		const address = this.luaHeap.allocateRecord(TableRecords.HEADER_BYTES, true, VALUE_BYTES * arraySize,
-			TableHeader.ArrayStorage, valueNil(), valueNil(), valueNil(), TableRecords.HEADER_BYTES + TableRecords.storageBytes(arraySize, hashCapacity), mode, TableRecords.hashStorageBytes(hashCapacity), TableHeader.HashStorage);
+		const address = this.reserveTableRecord(arraySize, hashCapacity, mode);
 		if (address === 0) return 0;
 		this.gc.tables.initialize(address, arraySize, hashCapacity);
+		this.gc.publishObject(address);
+		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
+		return address;
+	}
+
+	// lj_tab.c lj_tab_dup.
+	public allocateTemplateTable(source: TableTemplate, mode: LuaAllocationMode): number {
+		const address = this.reserveTableRecord(source.arraySize, source.hashSize, mode);
+		if (address === 0) return 0;
+		this.gc.tables.initializeFromTemplate(address, source);
 		this.gc.publishObject(address);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueTable(address));
 		return address;
@@ -677,6 +706,17 @@ export class CPU implements MappedPageInvalidator {
 		return false;
 	}
 
+	private executeTemplateCopy(frame: CallFrame, destination: number, ordinal: number): boolean {
+		const mode = this.runKind === CpuRunKind.Scheduled ? LuaAllocationMode.Scheduled : LuaAllocationMode.Direct;
+		const address = this.allocateTemplateTable(frame.executionImage.tableTemplates[ordinal], mode);
+		if (address !== 0) {
+			this.retireNewTable(frame, destination, address);
+			return true;
+		}
+		this.parkAllocation(frame, { kind: PendingAllocationKind.TemplateCopy, destination, ordinal });
+		return false;
+	}
+
 	private markPendingAllocationRoots(heap: GcHeap, pending: PendingAllocation): void {
 		if (pending.kind !== PendingAllocationKind.TableAssignment) return;
 		heap.markValue(valueTable(pending.receiver));
@@ -723,7 +763,9 @@ export class CPU implements MappedPageInvalidator {
 		if (pending.kind === PendingAllocationKind.TableAssignment) {
 			retired = this.gc.tables.resumeAssignment(pending.receiver, pending.key, pending.value);
 		} else {
-			const address = this.allocateTable(pending.arraySize, pending.hashSize, LuaAllocationMode.Retry);
+			const address = pending.kind === PendingAllocationKind.TableCreation
+				? this.allocateTable(pending.arraySize, pending.hashSize, LuaAllocationMode.Retry)
+				: this.allocateTemplateTable(frame.executionImage.tableTemplates[pending.ordinal], LuaAllocationMode.Retry);
 			retired = address !== 0;
 			if (retired) this.retireNewTable(frame, pending.destination, address);
 		}
@@ -951,6 +993,57 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
+	// lj_bcread.c bcread_ktab: each template is built with the string identities
+	// of this activation; its parts are presized for every keyed field. A restore
+	// finds the identities its saved RAM holds instead of retaining them again.
+	private installTableTemplates(domain: ExecutionDomainId, address: number, count: number, restoring: boolean,
+		roots: StringId[]): TableTemplate[] {
+		const templates: TableTemplate[] = [];
+		for (let index = 0; index < count; ++index) {
+			this.executionAddressSpace.bindReadOnlyView(domain, address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, this.executionTableView);
+			let { bytes, byteOffset } = this.executionTableView;
+			const arraySize = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
+			const entryCount = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
+			const keyedFields = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET);
+			if (arraySize > MAIN_RAM_SIZE / VALUE_BYTES || keyedFields > MAIN_RAM_SIZE / HASH_NODE_BYTES || entryCount > keyedFields) {
+				throw new Error('BLua32 table template exceeds main RAM.');
+			}
+			const recordBytes = blua32TableTemplateBytes(arraySize, entryCount);
+			this.executionAddressSpace.bindReadOnlyView(domain, address, recordBytes, this.executionTableView);
+			({ bytes, byteOffset } = this.executionTableView);
+			const entryValue = (entry: number): Value => {
+				const payload = readLE32(bytes, entry + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
+				switch (readLE32(bytes, entry + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET)) {
+					case Blua32ConstantTag.Nil: return valueNil();
+					case Blua32ConstantTag.False: return valueBool(false);
+					case Blua32ConstantTag.True: return valueBool(true);
+					case Blua32ConstantTag.Integer: return valueInteger(payload);
+					case Blua32ConstantTag.Float: return valueFloatBits(payload);
+					case Blua32ConstantTag.String: {
+						const id = restoring ? this.stringPool.findImageRecord(domain, payload) : this.stringPool.resolveImageRecord(domain, payload);
+						if (isRamStringId(id)) roots.push(id);
+						return valueString(id);
+					}
+					default: throw new Error('BLua32 table template value tag is invalid.');
+				}
+			};
+			const template = TableRecords.createTemplate(arraySize, TableRecords.hashCapacity(keyedFields));
+			let entry = byteOffset + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+			for (let slot = 1; slot <= arraySize; ++slot, entry += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
+				TableRecords.setTemplateEntry(template, valueInteger(slot), entryValue(entry));
+			}
+			for (let pair = 0; pair < entryCount; ++pair, entry += 2 * BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
+				const key = canonicalTableKey(entryValue(entry));
+				if (isNil(key) || valueIsNaN(key)) throw new Error('BLua32 table template key is invalid.');
+				TableRecords.setTemplateEntry(template, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
+			}
+			TableRecords.finishTemplate(template, this.gc.tables.newIndexKey);
+			templates.push(template);
+			address += recordBytes;
+		}
+		return templates;
+	}
+
 	private releaseImageData(image: Blua32ExecutionImage): void {
 		const names = image.globalMapBase, constants = image.constantBase;
 		if (names !== 0) {
@@ -1001,6 +1094,8 @@ export class CPU implements MappedPageInvalidator {
 			systemGlobalNameCount,
 			stringBucketAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET),
 			stringBucketCount: readLE32(bytes, byteOffset + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET),
+			templateAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET),
+			templateCount: readLE32(bytes, byteOffset + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET),
 			romFunctions: readRomFunctionDirectory(this.memory, executionBoot.executionDomainId, this.executionReadView, constantCount),
 		};
 	}
@@ -1046,6 +1141,8 @@ export class CPU implements MappedPageInvalidator {
 				constantStringRoots.push(constSlots[2 * slot]);
 			}
 		}
+		const tableTemplates = this.installTableTemplates(executionDomainId, header.templateAddress, header.templateCount,
+			restoring, constantStringRoots);
 		const image: Blua32ExecutionImage = {
 			executionDomainId,
 			irqFunctionAddress: executionBoot.irqFunctionAddress,
@@ -1053,6 +1150,7 @@ export class CPU implements MappedPageInvalidator {
 			constantBase,
 			constSlots,
 			constantStringRoots,
+			tableTemplates,
 			globalMapBase, globalNameCount, systemNameCount: systemGlobalNameCount,
 			globalSlots: new Uint32Array(buffer, mapOffset, globalNameCount),
 			systemSlots: new Uint32Array(buffer, mapOffset + 4 * globalNameCount, systemGlobalNameCount),
@@ -2800,7 +2898,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const entryIndex = (pc - code.firstPc) / INSTRUCTION_BYTES;
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { setDispatchOp(code, word, instructionOp(code.base[word])); return; }
-		const plans = graph.plan(decoded, image);
+		const plans = graph.plan(decoded, image, valuePayload(this.gc.tables.newIndexKey));
 		const region = compileJavaScriptRegion(plans, image, this,
 			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, code.lane);
 		if (!this.compiledCodeCache.install(region, NO_COMPILED_REGIONS)) {
@@ -2899,6 +2997,9 @@ export class CPU implements MappedPageInvalidator {
 					break;
 				case CompiledBlockExit.AllocateTable:
 					if (!this.executeNewTable(frame, exit.exitA, exit.exitB, exit.exitC)) return ALLOCATION_PARKED;
+					break;
+				case CompiledBlockExit.CopyTemplate:
+					if (!this.executeTemplateCopy(frame, exit.exitA, image.constSlots[2 * exit.exitBx])) return ALLOCATION_PARKED;
 					break;
 				case CompiledBlockExit.ReadMemory:
 				case CompiledBlockExit.WriteMemory:
@@ -3319,6 +3420,12 @@ export class CPU implements MappedPageInvalidator {
 			case Bc.NEWT:
 				if (!this.executeNewTable(frame, a, instructionB(word), instructionC(word))) return ALLOCATION_PARKED;
 				return;
+			// vm_arm.dasc BC_TDUP: copy the template that the constant names.
+			case Bc.TDUP: {
+				const ordinal = frame.executionImage.constSlots[2 * (code.constantBase + instructionD(word))];
+				if (!this.executeTemplateCopy(frame, a, ordinal)) return ALLOCATION_PARKED;
+				return;
+			}
 			case Bc.CONCAT:
 				this.executeConcat(frame, a, instructionB(word), instructionC(word)); return;
 			case Bc.CONCATN:

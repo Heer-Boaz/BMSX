@@ -60,13 +60,14 @@ export const OPCODE_NAMES: ReadonlyArray<string> = [
 	'SETFIELD',
 	'SELF',
 	'HALT',
+	'TDUP',
 ];
 
 export const BC_NAMES: ReadonlyArray<string> = [
 	'MOV', 'MOVFI', 'MOVIF', 'LOADK', 'KSMI', 'KBOOL', 'LOADNIL', 'LOADKR',
 	'GETGL', 'SETGL', 'GETSGL', 'SETSGL', 'GETUP', 'SETUP', 'GETT', 'GETFIELD',
 	'GETI', 'SELF', 'SETT', 'SETTK', 'SETFIELD', 'SETFIELDK', 'SETI', 'SETIK',
-	'NEWT', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
+	'NEWT', 'TDUP', 'SETLIST', 'ADDVK', 'SUBVK', 'MULVK', 'DIVVK', 'MODVK', 'IDIVVK',
 	'POWVK', 'BANDVK', 'BORVK', 'BXORVK', 'SHLVK', 'SHRVK', 'ADDKV', 'SUBKV',
 	'MULKV', 'DIVKV', 'MODKV', 'IDIVKV', 'POWKV', 'BANDKV', 'BORKV', 'BXORKV',
 	'SHLKV', 'SHRKV', 'ADDVV', 'SUBVV', 'MULVV', 'DIVVV', 'MODVV', 'IDIVVV',
@@ -88,5 +89,5 @@ export const OPCODE_CATEGORY: ReadonlyArray<string> = [
 	'comparison', 'comparison', 'comparison', 'system control', 'system control', 'branch/jump', 'branch/jump', 'branch/jump',
 	'closure creation', 'upvalue', 'upvalue', 'vararg', 'call/return', 'call/return', 'memory I/O', 'system control',
 	'load/move', 'global/sys access', 'global/sys access', 'global/sys access', 'global/sys access', 'table get/set', 'table get/set', 'table get/set',
-	'table get/set', 'table get/set', 'sleep/halt',
+	'table get/set', 'table get/set', 'sleep/halt', 'table creation',
 ];

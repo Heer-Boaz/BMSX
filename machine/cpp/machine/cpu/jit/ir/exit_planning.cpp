@@ -53,6 +53,7 @@ struct NativeCheckedExit {
 	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
 	NativeExitPlan operator()(const NativeTableAllocation& table) const { return {NativeBlockExit::AllocateTable, {.allocation = table}}; }
+	NativeExitPlan operator()(const NativeTemplateCopy& copy) const { return {NativeBlockExit::CopyTemplate, {.templateCopy = copy}}; }
 	NativeExitPlan operator()(const NativeLength& length) const { return {NativeBlockExit::Length, {.length = {length.result, length.source}}}; }
 
 	NativeExitPlan operator()(const NativeVararg& placement) const {
@@ -258,13 +259,13 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 			exit.exit = slow;
 			exit.operands = operands;
 			if (const auto* jump = std::get_if<NativeJump>(&instruction.operation)) exit.nextPc = jump->target;
-			if (const auto* allocation = std::get_if<NativeTableAllocation>(&instruction.operation); allocation && allocation->record) {
-				const auto& plan = *allocation->record;
-				// The cold allocator issues only NEWT. Its ordinary successor
-				// owns the field stores, whether allocation succeeds or parks.
+			if (const auto* copy = std::get_if<NativeTemplateCopy>(&instruction.operation); copy && copy->record) {
+				const auto& plan = *copy->record;
+				// The cold copy issues only TDUP. Its ordinary successor
+				// owns the field stores, whether the copy succeeds or parks.
 				exit.cycles -= plan.count * BASE_CYCLES[u8(OpCode::SETFIELD)];
-				exit.nextPc = pc + allocation->issueWords * INSTRUCTION_BYTES;
-				exit.lastPc = exit.nextPc - INSTRUCTION_BYTES;
+				exit.nextPc = pc + INSTRUCTION_BYTES;
+				exit.lastPc = pc;
 				state.currentPc = plan.lastInstructionPc;
 			}
 		}

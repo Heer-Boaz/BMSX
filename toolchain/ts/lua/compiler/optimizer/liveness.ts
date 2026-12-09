@@ -193,6 +193,7 @@ export function visitInstructionDefs<T>(
 		case OpCode.GETFIELD:
 		case OpCode.GETT:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.ADD:
 		case OpCode.SUB:
 		case OpCode.MUL:

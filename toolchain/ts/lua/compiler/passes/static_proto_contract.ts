@@ -15,6 +15,7 @@ export const staticLaneForbiddenOpcodeReason = (op: OpCode): string | null => {
 		case OpCode.SETGL:
 			return 'runtime global slot';
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 			return 'table allocation';
 		case OpCode.GETT:
 		case OpCode.SETT:

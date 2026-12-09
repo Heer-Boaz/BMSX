@@ -3,7 +3,6 @@
 #include "machine/cpu/execution_image.h"
 #include "machine/cpu/jit/sljit/gate.h"
 #include "machine/cpu/jit/runtime/execution.h"
-#include "machine/cpu/jit/record_recipe.h"
 #include "machine/cpu/thread.h"
 
 #if defined(BMSX_NATIVE_PERF_MAP)
@@ -49,7 +48,6 @@ size_t NativeCodeRegion::metadataBytes() const {
 	return sourceBytes + snapshotBytes() + (m_constants ? m_constants->bytes() : 0)
 		+ m_exitSites.capacity() * sizeof(NativeBlockExitSite)
 		+ m_inlineFrames.capacity() * sizeof(NativeInlineActivation)
-		+ m_constructors.capacity() * sizeof(NativeRecordTemplate)
 		+ m_privateBlocks.capacity() * sizeof(std::unique_ptr<NativeBlock>)
 		+ m_privateBlocks.size() * sizeof(NativeBlock);
 }

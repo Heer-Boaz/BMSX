@@ -68,6 +68,7 @@ import type {
 	ProgramModuleProto,
 	ProgramResumePoint,
 	ProgramStatementPoint,
+	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
@@ -436,6 +437,8 @@ const isSmallSignedImmediate = (value: number): boolean =>
 
 class ProgramBuilder {
 	public readonly constPool: ProgramConstant[];
+	public readonly tableTemplates: ProgramTableTemplate[] = [];
+	private readonly tableTemplateByKey = new Map<string, number>();
 	public readonly optLevel: OptimizationLevel;
 	private readonly constSlotByValue: Map<null | boolean | string | number, number>;
 	private readonly systemGlobalNameSet: Set<string>;
@@ -533,6 +536,18 @@ class ProgramBuilder {
 			this.duplicateProtoOrdinals.set(baseId, ordinal);
 		}
 		return id;
+	}
+
+	// One template per distinct content; a template is immutable and copied.
+	public tableTemplateIndex(template: ProgramTableTemplate): number {
+		const key = `${template.keyedFields}|${template.array.join(',')}|${template.entries.join(',')}`;
+		let index = this.tableTemplateByKey.get(key);
+		if (index === undefined) {
+			index = this.tableTemplates.length;
+			this.tableTemplates.push(template);
+			this.tableTemplateByKey.set(key, index);
+		}
+		return index;
 	}
 
 	public constIndex(value: ProgramConstant): number {
@@ -1059,6 +1074,7 @@ class ProgramBuilder {
 			program: {
 				code: fullCode,
 				constPool: this.constPool,
+				tableTemplates: this.tableTemplates,
 				protos,
 				moduleProtos: this.moduleProtoEntries,
 				moduleExports: this.moduleExportEntries,
@@ -1665,6 +1681,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, {
 				currentFunctionId: this.protoId,
 				constPool: this.program.constPool,
+				tableTemplates: this.program.tableTemplates,
 				relocatedConstIndices: this.program.relocatedConstIndexSet(),
 				constIndex: (value: ProgramConstant) => this.program.constIndex(value),
 				getClosureUpvalues: (protoIndex: number) => {
@@ -4532,21 +4549,96 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return keys;
 	}
 
+	// lj_parse.c expr_table: a field with a constant non-nil key whose key is a
+	// string or whose value is constant goes into the constructor's template,
+	// and the TNEW word becomes TDUP. A string key whose value is not constant
+	// keeps its node in the template; its value is stored after TDUP. The fields
+	// enter the template in source order, as lj_tab_set enters them there, and
+	// the record holds the final content, as bcwrite_ktab writes it: positions
+	// 1..n in the array part, every other key once. Unlike the single-pass
+	// parser, the whole field list sizes the hash part.
+	private planTableTemplate(expression: LuaTableConstructorExpression): { index: number; constant: boolean[] } | undefined {
+		const fields = expression.fields, nil = this.program.constIndex(null);
+		const constant = new Array<boolean>(fields.length).fill(false);
+		let arraySize = 0, keyedFields = 0;
+		for (const field of fields) {
+			if (field.kind === LuaTableFieldKind.Array) arraySize += 1;
+			else keyedFields += 1;
+		}
+		const array = new Array<number>(arraySize).fill(nil);
+		const hash = new Map<string | number | boolean, [number, number]>();
+		const last = fields[fields.length - 1];
+		const openTail = last.kind === LuaTableFieldKind.Array && this.isMultiReturnExpression(last.value);
+		let position = 0, templated = false;
+		for (let i = 0; i < fields.length; i += 1) {
+			const field = fields[i];
+			if (field.kind === LuaTableFieldKind.Array) {
+				position += 1;
+				const value = field === last && openTail ? undefined : this.templateConstant(field.value);
+				if (value === undefined) continue;
+				array[position - 1] = value;
+				constant[i] = templated = true;
+				continue;
+			}
+			const key = field.kind === LuaTableFieldKind.IdentifierKey ? this.program.constIndex(field.name) : this.templateKey(field.key);
+			if (key === undefined) continue;
+			const keyValue = this.program.constPool[key];
+			const value = this.templateConstant(field.value);
+			if (value === undefined && typeof keyValue !== 'string') continue;
+			constant[i] = value !== undefined;
+			templated = true;
+			// canonicalTableKey: an integral Float key is its Integer.
+			const integer = typeof keyValue === 'object' ? numberConstantInteger(keyValue!) : null;
+			if (integer !== null && integer >= 1 && integer <= arraySize) {
+				array[integer - 1] = value!;
+				continue;
+			}
+			const identity = integer !== null ? integer : typeof keyValue === 'object' ? numberConstantKey(keyValue!) : keyValue!;
+			const entry = hash.get(identity);
+			if (entry !== undefined) entry[1] = value ?? nil;
+			else hash.set(identity, [key, value ?? nil]);
+		}
+		if (!templated) return undefined;
+		const entries: number[] = [];
+		for (const [key, value] of hash.values()) entries.push(key, value);
+		return { index: this.program.tableTemplateIndex({ array, entries, keyedFields }), constant };
+	}
+
+	// expr_isk_nojump: a plain compile-time value; link-time relocated values stay stores.
+	private templateConstant(expression: LuaExpression): number | undefined {
+		if (!this.evaluateCompileTimeExpression(expression) || this.compileTimeRelocValue !== null) return undefined;
+		return this.program.constIndex(this.compileTimeValue);
+	}
+
+	// A nil or NaN key is not a template key: its store raises the Lua error at run time.
+	private templateKey(expression: LuaExpression): number | undefined {
+		const key = this.templateConstant(expression);
+		if (key === undefined) return undefined;
+		const value = this.program.constPool[key];
+		if (value === null || (typeof value === 'object' && value.kind === 'float' && (value.word & 0x7fffffff) > 0x7f800000)) return undefined;
+		return key;
+	}
+
 	private compileTableConstructor(expression: LuaTableConstructorExpression, target: number): void {
 		if (expression.fields.length === 0) {
 			this.emitABC(OpCode.NEWT, target, 0, 0);
 			return;
 		}
+		const template = this.planTableTemplate(expression);
 		const keys = this.preparedRecordKeys(expression);
 		if (keys !== undefined) {
-			const base = this.allocTempBlock(keys.length);
+			// Every key is a string: the template holds them all. The stored values
+			// come first, so that the copy and its stores are consecutive.
+			const stored: number[] = [];
+			for (let i = 0; i < keys.length; i += 1) if (!template!.constant[i]) stored.push(i);
+			const base = this.allocTempBlock(stored.length);
 			const afterValues = this.tempTop;
-			for (let i = 0; i < keys.length; i += 1) {
-				this.compileExpressionInto(expression.fields[i].value, base + i, 1);
+			for (let j = 0; j < stored.length; j += 1) {
+				this.compileExpressionInto(expression.fields[stored[j]].value, base + j, 1);
 				this.tempTop = afterValues;
 			}
-			this.emitABC(OpCode.NEWT, target, 0, keys.length);
-			for (let i = 0; i < keys.length; i += 1) this.emitTableSetConst(target, this.program.constIndex(keys[i]), base + i);
+			this.emitABx(OpCode.TDUP, target, template!.index);
+			for (let j = 0; j < stored.length; j += 1) this.emitTableSetConst(target, this.program.constIndex(keys[stored[j]]), base + j);
 			this.tempTop = base;
 			return;
 		}
@@ -4565,13 +4657,18 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		// SETLIST consumes the table and the adjacent open result stack, as TSETM does.
 		const destination = target, savedTop = this.tempTop;
 		if (openTail && (target < this.localCount || target + 1 !== savedTop)) target = this.allocTemp();
-		this.emitABC(OpCode.NEWT, target, Math.min(MAX_SPECIALIZED_TABLE_OPERAND, openTail ? Math.max(2, arrayCount) : arrayCount),
+		if (template !== undefined) this.emitABx(OpCode.TDUP, target, template.index);
+		else this.emitABC(OpCode.NEWT, target, Math.min(MAX_SPECIALIZED_TABLE_OPERAND, openTail ? Math.max(2, arrayCount) : arrayCount),
 			Math.min(MAX_SPECIALIZED_TABLE_OPERAND, hashCount));
 		const tempBase = this.tempTop;
 		let arrayIndex = 1;
 		for (let i = 0; i < expression.fields.length; i += 1) {
 			const field = expression.fields[i];
 			if (field.kind === LuaTableFieldKind.Array) {
+				if (template?.constant[i]) {
+					arrayIndex += 1;
+					continue;
+				}
 				const valueReg = this.allocTemp();
 				if (openTail && field === last) {
 					this.compileExpressionInto(field.value, valueReg, 0);
@@ -4591,6 +4688,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.tempTop = tempBase;
 				continue;
 			}
+			if (template?.constant[i]) continue;
 			const valueIsFunction = field.value.kind === LuaSyntaxKind.FunctionExpression;
 			if (field.kind === LuaTableFieldKind.IdentifierKey) {
 				const valueReg = this.allocTemp();

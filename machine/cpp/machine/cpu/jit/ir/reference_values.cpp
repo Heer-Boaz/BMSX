@@ -6,7 +6,9 @@ void NativeReferenceValues::forward(std::span<NativeIrBlock> blocks, std::span<c
 	std::span<NativeNewReference> refs, std::span<const NativeImageConstant> constants) {
 	m_live.clear(); m_uses.clear(); m_ranges.resize(refs.size());
 	const auto fresh = [&](NativeValueId v) {
-		return v.defined() && v.lane >= 0 && std::holds_alternative<NativeTableAllocation>(rows[v.instruction()].operation);
+		if (!v.defined() || v.lane < 0) return false;
+		const auto& op = rows[v.instruction()].operation;
+		return std::holds_alternative<NativeTableAllocation>(op) || std::holds_alternative<NativeTemplateCopy>(op);
 	};
 	// aa_table: two separately allocated tables cannot alias. Distinct slot
 	// names alone prove nothing. A clear/call discards both address and value.
@@ -59,8 +61,8 @@ void NativeReferenceValues::forward(std::span<NativeIrBlock> blocks, std::span<c
 			}
 			if (nativeHeapEffect(row) == NativeHeapEffect::Boundary) {
 				m_live.clear(); m_stores.clear();
-				const auto* tnew = std::get_if<NativeTableAllocation>(&row.operation);
-				allocation = tnew && !tnew->record ? block.values.firstRow + r : rows.size();
+				// Only an empty TNEW proves a miss (fwd_href_tnew); TDUP keys are its template's.
+				allocation = std::holds_alternative<NativeTableAllocation>(row.operation) ? block.values.firstRow + r : rows.size();
 				continue;
 			}
 			if (auto* miss = std::get_if<NativeMissingIndex>(&row.operation)) {

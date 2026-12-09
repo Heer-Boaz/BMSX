@@ -139,6 +139,9 @@ void CPU::compileNativeSources(Blua32ExecutionImage& image, PreparedCode& root, 
 	std::ranges::sort(workspace.specializations.rejectedFieldProofs, {}, &NativeRejectedFieldProof::pc);
 	captureImageConstants(workspace.sources, workspace.instructions.size(), image.constPool, m_stringPool,
 		workspace.specializations.imageConstants);
+	workspace.specializations.indexKey = m_heap.indexKey;
+	workspace.specializations.newIndexKey = m_heap.newIndexKey;
+	workspace.specializations.tableTemplates = image.tableTemplates;
 	const NativeCompilationOptions options{.immutableSource = immutable, .entryOnly = !recording};
 	const NativeCodeBindings bindings(m_memory, m_stringPool, this, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)

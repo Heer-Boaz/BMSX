@@ -19,7 +19,7 @@ inline constexpr bool nativeSourceOpcode(u8 op) {
 // successor if the ordinary CPU can return there.
 inline constexpr bool nativeBlockHasTerminalContinuation(u8 op, int field) {
 	switch (static_cast<OpCode>(op)) {
-		case OpCode::NEWT: case OpCode::SETLIST: case OpCode::CONCAT: case OpCode::CONCATN:
+		case OpCode::NEWT: case OpCode::TDUP: case OpCode::SETLIST: case OpCode::CONCAT: case OpCode::CONCATN:
 		case OpCode::CLOSURE: case OpCode::CALL:
 			return true;
 		case OpCode::MTC0: return field == COP0_STATUS;
@@ -40,7 +40,7 @@ inline constexpr auto NATIVE_BLOCK_BOUNDARY_OPS = [] {
 	// The semantic opcode and the two prepared fault selectors.
 	std::array<bool, 256> boundaries{};
 	for (const auto op : {OpCode::FORPREP, OpCode::JMP, OpCode::JMPIF, OpCode::JMPIFNOT, OpCode::ISNEXT, OpCode::FORLOOP, OpCode::HALT,
-		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
+		OpCode::CALL, OpCode::RET, OpCode::NEWT, OpCode::TDUP, OpCode::SETLIST, OpCode::CLOSURE, OpCode::CONCAT, OpCode::CONCATN,
 		OpCode::RFE, OpCode::EQ, OpCode::LT, OpCode::LE, OpCode::ITERN}) {
 		boundaries[static_cast<u8>(op)] = true;
 	}

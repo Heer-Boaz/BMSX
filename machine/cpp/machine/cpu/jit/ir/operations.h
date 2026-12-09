@@ -103,8 +103,11 @@ struct NativeReturnSite : NativeExitOperands::Return {
 	}
 };
 struct NativeTableAllocation : NativeExitOperands::Allocation {
+	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
+};
+// TDUP (asm_tdup). A record also owns the stores that follow it.
+struct NativeTemplateCopy : NativeExitOperands::TemplateCopy {
 	const NativeRecordPlan* record = nullptr;
-	u8 issueWords = 1;
 	constexpr NativeSlotAccess slots() const { return {.writes = {result, 1}}; }
 };
 struct NativeSetList : NativeExitOperands::SetList {
@@ -477,7 +480,7 @@ struct NativeVararg : NativeExitOperands::Vararg {
 };
 
 using NativeOperation = std::variant<
-	NativeReplay, NativeJump, NativeClosingSlot, NativeMachineTrap, NativeForControl, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation, NativeSetList,
+	NativeReplay, NativeJump, NativeClosingSlot, NativeMachineTrap, NativeForControl, NativeHalt, NativeInvalidOperand, NativeExceptionReturn, NativeReturnSite, NativeTableAllocation, NativeTemplateCopy, NativeSetList,
 	NativeConcat, NativeConcatRange, NativeClosure, NativeLiteral, NativeConstantLoad, NativeMove, NativeForwardedLoad, NativeNot, NativeClearSlots, NativePoolRead,
 	NativeLength, NativeIsNext, NativeTableIterator, NativeGlobalAccess, NativeUpvalueAccess, NativeControlAccess, NativeMemoryAccess,
 	NativeTableAccess, NativeMissingIndex, NativeReferencedSlot, NativeArithmetic, NativeForLoop, NativeTruthBranch, NativeComparison, NativeCallSite, NativeInlineEnter, NativeInlineReturn, NativeVararg>;

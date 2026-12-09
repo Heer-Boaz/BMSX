@@ -563,7 +563,7 @@ export function formatCpuProfilerReport(snapshot: CpuProfilerSnapshot, options: 
 	const tableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
 		(opcode >= Bc.GETGL && opcode <= Bc.SETSGL) || (opcode >= Bc.GETT && opcode <= Bc.SETLIST)
 	);
-	const newTableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.NEWT, 24);
+	const newTableGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.NEWT || opcode === Bc.TDUP, 24);
 	const callGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode => opcode === Bc.CALL || opcode === Bc.RET);
 	const memoryGroupRows = collectCpuProfilerOpcodeGroupFunctions(snapshot, opcode =>
 		opcode >= Bc.LDW && opcode <= Bc.STWORDS

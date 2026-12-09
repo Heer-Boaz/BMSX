@@ -1,7 +1,7 @@
 import { INSTRUCTION_BYTES } from './instruction_format';
 
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 92;
+export const BLUA32_IMAGE_HEADER_SIZE = 100;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -26,6 +26,8 @@ export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76;
 export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 40;
 export const BLUA32_FUNCTION_ALIGNMENT = 8;
@@ -48,6 +50,23 @@ export const BLUA32_FUNCTION_STATIC = 1 << 1;
 // compact record keeps the word offset in the high half, the count below.
 export function blua32SlotLimitRecordBytes(codeBytes: number, maxStack: number): number {
 	return codeBytes <= 0x10000 * INSTRUCTION_BYTES && maxStack <= 0xffff ? 4 : 8;
+}
+
+// Constructor templates (lj_bcread.c bcread_ktab), consecutive records: the
+// array part's slot count, the number of hash entries and the number of keyed
+// fields (the hash size hint), then the array values and the hash key/value
+// pairs, each a (constant tag, payload) entry. A string key whose value entry
+// is Nil keeps its node with a nil value (LuaJIT's nil marker).
+export const BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 12;
+export const BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET = 0;
+export const BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET = 4;
+export const BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET = 8;
+export const BLUA32_TABLE_TEMPLATE_VALUE_SIZE = 8;
+export const BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET = 0;
+export const BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET = 4;
+
+export function blua32TableTemplateBytes(arrayCount: number, entryCount: number): number {
+	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * (arrayCount + 2 * entryCount);
 }
 
 export const BLUA32_UPVALUE_RECORD_SIZE = 4;

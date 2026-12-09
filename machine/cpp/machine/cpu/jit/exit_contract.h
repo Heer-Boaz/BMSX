@@ -103,6 +103,7 @@ enum class NativeBlockExit : u8 {
 	WriteInteger,
 	Length,
 	AllocateTable,
+	CopyTemplate,
 	SetList,
 	ControlFault,
 	ControlBoundary,
@@ -160,6 +161,8 @@ union NativeExitOperands {
 	struct Control { u16 slot, field; } control;
 	struct Upvalue { u16 slot, capture; } upvalue;
 	struct Allocation { u16 result, arraySize, hashSize; } allocation;
+	// TDUP: the template ordinal in the executing image.
+	struct TemplateCopy { u16 result; u32 ordinal; } templateCopy;
 	struct Concat { u16 result; i32 left, right; } concat;
 	struct SetList { u32 offset; u16 table; } setList;
 	struct ConcatRange { u16 result, first, count; } concatRange;

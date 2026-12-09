@@ -1189,12 +1189,16 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 			writer.u32(assignment->receiver);
 			writer.u64(assignment->key);
 			writer.u64(assignment->value);
-		} else {
-			const auto& create = std::get<PendingTableCreation>(pending.operands);
+		} else if (const auto* create = std::get_if<PendingTableCreation>(&pending.operands)) {
 			writer.u32(static_cast<u32>(PendingAllocationKind::TableCreation));
-			writer.i32(create.destination);
-			writer.i32(create.arraySize);
-			writer.i32(create.hashSize);
+			writer.i32(create->destination);
+			writer.i32(create->arraySize);
+			writer.i32(create->hashSize);
+		} else {
+			const auto& copy = std::get<PendingTemplateCopy>(pending.operands);
+			writer.u32(static_cast<u32>(PendingAllocationKind::TemplateCopy));
+			writer.i32(copy.destination);
+			writer.u32(copy.ordinal);
 		}
 	}
 	writer.u32(state.statusWord);
@@ -1255,6 +1259,9 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 		}
 		case PendingAllocationKind::TableCreation:
 			pending.operands = PendingTableCreation{reader.i32(), reader.i32(), reader.i32()};
+			break;
+		case PendingAllocationKind::TemplateCopy:
+			pending.operands = PendingTemplateCopy{reader.i32(), reader.u32()};
 			break;
 		default:
 			throw BMSX_RUNTIME_ERROR("Unsupported pending allocation kind.");

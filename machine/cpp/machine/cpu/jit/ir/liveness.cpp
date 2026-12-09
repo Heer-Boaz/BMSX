@@ -135,7 +135,7 @@ void NativeRegisterUses::beginBlock(const NativeIrBlock& block, size_t count) {
 		}
 		// Normalize this instruction's reads and writes to disjoint intervals
 		// before the sweep: an aliased input/output must not cancel its bit.
-		std::array<NativeSlotRange, TABLE_RECORD_FIELDS_MAX + 1> ranges;
+		std::array<NativeSlotRange, NATIVE_RECORD_FIELDS_MAX + 1> ranges;
 		size_t count = 0;
 		const auto insert = [&](NativeSlotRange range) {
 			size_t index = count++;

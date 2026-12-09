@@ -104,13 +104,29 @@ bool CPU::finishTableAssignment(CallFrame& frame, Value key, Value value, const 
 	BMSX_UNREACHABLE();
 }
 
+// The record and both parts in one admission (lj_tab.c newtab).
+u32 CPU::reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode mode) {
+	return m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, sizeof(Value) * arraySize,
+		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(),
+		TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashNodes), mode,
+		TableRecord::hashStorageBytes(hashNodes), static_cast<u32>(TableHeader::HashStorage));
+}
+
 u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
 	const size_t hashCapacity = TableRecord::hashCapacity(hashSize);
-	const u32 address = m_luaHeap.allocateRecord(TableRecord::HEADER_BYTES, true, sizeof(Value) * arraySize,
-		static_cast<u32>(TableHeader::ArrayStorage), valueNil(), valueNil(), valueNil(), TableRecord::HEADER_BYTES + TableRecord::storageBytes(arraySize, hashCapacity), mode,
-		TableRecord::hashStorageBytes(hashCapacity), static_cast<u32>(TableHeader::HashStorage));
+	const u32 address = reserveTableRecord(static_cast<u32>(arraySize), static_cast<u32>(hashCapacity), mode);
 	if (!address) return 0u;
 	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
+	m_heap.publishObject(address);
+	trackLocalRoot(valueTable(address));
+	return address;
+}
+
+// lj_tab.c lj_tab_dup.
+u32 CPU::allocateTemplateTable(const TableTemplate& source, LuaAllocationMode mode) {
+	const u32 address = reserveTableRecord(source.arraySize, source.hashSize, mode);
+	if (!address) return 0u;
+	TableRecord(m_heap, address).initializeFromTemplate(source);
 	m_heap.publishObject(address);
 	trackLocalRoot(valueTable(address));
 	return address;
@@ -135,6 +151,13 @@ u32 CPU::reserveNewTable(CallFrame& frame, int destination, int arraySize, int h
 	const auto mode = m_runKind == CpuRunKind::Scheduled ? LuaAllocationMode::Scheduled : LuaAllocationMode::Direct;
 	const u32 address = allocateTable(arraySize, hashSize, mode);
 	if (!address) parkAllocation(frame, PendingTableCreation{destination, arraySize, hashSize});
+	return address;
+}
+
+u32 CPU::reserveTemplateTable(CallFrame& frame, int destination, u32 ordinal) {
+	const auto mode = m_runKind == CpuRunKind::Scheduled ? LuaAllocationMode::Scheduled : LuaAllocationMode::Direct;
+	const u32 address = allocateTemplateTable(frame.executionImage->tableTemplates[ordinal], mode);
+	if (!address) parkAllocation(frame, PendingTemplateCopy{destination, ordinal});
 	return address;
 }
 
@@ -189,11 +212,15 @@ void CPU::resumeAllocation() {
 	if (const auto* assignment = std::get_if<PendingTableAssignment>(&pending.operands)) {
 		retired = TableRecord(m_heap, assignment->receiver).resumeAssignment(
 			assignment->key, assignment->value);
-	} else {
-		const auto& create = std::get<PendingTableCreation>(pending.operands);
-		const u32 address = allocateTable(create.arraySize, create.hashSize, LuaAllocationMode::Retry);
+	} else if (const auto* create = std::get_if<PendingTableCreation>(&pending.operands)) {
+		const u32 address = allocateTable(create->arraySize, create->hashSize, LuaAllocationMode::Retry);
 		retired = address != 0u;
-		if (retired) retireNewTable(frame, create.destination, address);
+		if (retired) retireNewTable(frame, create->destination, address);
+	} else {
+		const auto& copy = std::get<PendingTemplateCopy>(pending.operands);
+		const u32 address = allocateTemplateTable(frame.executionImage->tableTemplates[copy.ordinal], LuaAllocationMode::Retry);
+		retired = address != 0u;
+		if (retired) retireNewTable(frame, copy.destination, address);
 	}
 	if (retired) {
 		frame.setPc(pending.nextPc);

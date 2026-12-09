@@ -46,6 +46,8 @@ struct Blua32ImageHeader {
 	u32 textAddress = 0;
 	u32 textByteCount = 0;
 	u32 initFunctionAddress = 0;
+	u32 tableTemplateAddress = 0;
+	u32 tableTemplateCount = 0;
 };
 
 struct Blua32UpvalueRecord {
@@ -70,6 +72,13 @@ struct Blua32FunctionRecord {
 struct Blua32FloatConstant { u32 bits; };
 using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string>;
 
+// A TDUP template record: positions 1..n, then the hash part's key/value pairs.
+struct Blua32TableTemplate {
+	std::vector<Blua32EncodedConstant> array;
+	std::vector<Blua32EncodedConstant> entries;
+	u32 keyedFields = 0;
+};
+
 struct Blua32ImageLayout {
 	u32 address = 0;
 	std::span<const u8> bytes;
@@ -77,6 +86,7 @@ struct Blua32ImageLayout {
 	std::vector<Blua32FunctionRecord> functions;
 	std::vector<u32> functionsByCodeAddress;
 	std::vector<Blua32EncodedConstant> constants;
+	std::vector<Blua32TableTemplate> tableTemplates;
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
 	std::span<const u8> rodataBytes;

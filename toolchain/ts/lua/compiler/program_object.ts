@@ -5,6 +5,7 @@ import type {
 	ProgramModuleExport,
 	ProgramModuleProto,
 	ProgramRuntimeSymbols,
+	ProgramTableTemplate,
 	Proto,
 } from './program';
 import type { LuaBinaryOperator, LuaUnaryOperator } from '../syntax/ast';
@@ -45,6 +46,7 @@ export type ProgramObjectSections = {
 	};
 	rodata: {
 		constPool: ProgramConstant[];
+		tableTemplates: ProgramTableTemplate[];
 		moduleProtos: ProgramModuleProto[];
 		moduleExports: ProgramModuleExport[];
 		staticModulePaths: string[];
@@ -156,6 +158,7 @@ export function encodeProgramObjectSections(
 		text: { code: program.code, protos: program.protos },
 		rodata: {
 			constPool: program.constPool,
+			tableTemplates: program.tableTemplates,
 			moduleProtos: program.moduleProtos,
 			moduleExports: program.moduleExports,
 			staticModulePaths,

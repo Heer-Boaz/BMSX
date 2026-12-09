@@ -105,9 +105,25 @@ export type ProgramMetadata = ProgramRuntimeSymbols & {
 	upvalueBindingsByProto: ReadonlyArray<ReadonlyArray<number>>;
 };
 
+/**
+ * The constant parts of one table constructor (LuaJIT `lj_parse.c expr_table`
+ * builds the same KGC table). Values are program constant-pool indices.
+ * `array` holds positional slots 1..n, nil where the field is stored after
+ * TDUP; `entries` holds keyed (key, value) pairs in source order, a later pair
+ * for the same key replacing the earlier one. A string key with a nil value
+ * keeps its node, also when its field is stored after TDUP. `keyedFields`
+ * counts every keyed field of the constructor and sizes the hash part.
+ */
+export type ProgramTableTemplate = {
+	array: number[];
+	entries: number[];
+	keyedFields: number;
+};
+
 export type Program = {
 	code: Uint8Array<ArrayBuffer>;
 	constPool: ProgramConstant[];
+	tableTemplates: ProgramTableTemplate[];
 	protos: Proto[];
 	moduleProtos: ProgramModuleProto[];
 	moduleExports: ProgramModuleExport[];
@@ -145,6 +161,8 @@ export type SlotLimit = { wordOffset: number; liveSlots: number };
 export type ProgramFunctionConstant =
 	| { kind: 'value'; constIndex: number }
 	| { kind: 'proto'; protoIndex: number }
+	// TDUP's template (LuaJIT KGC table): resolves to the template's ordinal.
+	| { kind: 'template'; templateIndex: number }
 	| { kind: 'module_init'; symbol: string }
 	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
 	| { kind: 'bios_function'; importIndex: number };

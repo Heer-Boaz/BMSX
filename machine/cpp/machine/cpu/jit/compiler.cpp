@@ -9,7 +9,6 @@
 #include "machine/cpu/jit/ir/liveness.h"
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/jit/sljit/parent_snapshot.h"
-#include "machine/cpu/jit/record_recipe.h"
 
 namespace bmsx {
 
@@ -37,6 +36,7 @@ NativeBlockExitSite materializeExit(const NativeIrExit& exit, std::span<const Na
 		case NativeBlockExit::RegisterClosingSlot: case NativeBlockExit::CloseJump: op.scope.slot -= base; break;
 		case NativeBlockExit::PrepareFor: op.numericFor.base -= base; break;
 		case NativeBlockExit::AllocateTable: op.allocation.result -= base; break;
+		case NativeBlockExit::CopyTemplate: op.templateCopy.result -= base; break;
 		case NativeBlockExit::Call: op.call.callee -= base; break;
 		case NativeBlockExit::Concat: op.concat.result -= base; local(op.concat.left); local(op.concat.right); break;
 		case NativeBlockExit::ConcatRange: op.concatRange.result -= base; op.concatRange.first -= base; break;
@@ -135,8 +135,6 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 			(last.replay && std::holds_alternative<NativeInlineEnter>(last.operation)));
 	}
 	region->m_guards.reserve(guardCount);
-	region->m_constructors.reserve(ir.recordPlans().size());
-	for (const auto& record : ir.recordPlans()) region->m_constructors.push_back(record);
 	const auto& gate = nativeBlockGate();
 	std::vector<std::unique_ptr<NativeBlock>> entries;
 	entries.reserve(plans.size());
@@ -179,7 +177,7 @@ std::vector<std::unique_ptr<NativeBlock>> NativeCompiler::compile(
 		entries.push_back(std::move(block));
 	}
 	lowering.prepare(entries);
-	NativeLowering compiler(lowering, entries, bindings, ir, region->m_constructors, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
+	NativeLowering compiler(lowering, entries, bindings, ir, published.subspan(sideExits.size()), uses, specializations, side ? &parent.state : nullptr);
 	region->m_code = compiler.generate(region->codeBytes, region->m_snapshotMaps);
 	const size_t firstPrivate = recorded || options.entryOnly ? 1 : plans.size();
 	region->m_privateBlocks.reserve(entries.size() - firstPrivate);

@@ -347,6 +347,7 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);
 					assert.notEqual(instruction.op, OpCode.NEWT);
+					assert.notEqual(instruction.op, OpCode.TDUP);
 					assert.notEqual(instruction.op, OpCode.CLOSURE);
 					assert.notEqual(instruction.op, OpCode.CALL, 'synthetic kernels contain no per-coefficient accessor calls');
 					const bc = instructionOp(readInstructionWord(linked.image.textBytes, (pc - linked.image.header.textAddress) / INSTRUCTION_BYTES));

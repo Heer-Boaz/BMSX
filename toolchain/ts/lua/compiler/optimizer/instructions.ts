@@ -75,6 +75,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 
 			case OpCode.GETGL:
 			case OpCode.NEWT:
+			case OpCode.TDUP:
 			case OpCode.CLOSURE:
 			case OpCode.GETUP:
 			case OpCode.MFC0:
@@ -204,6 +205,7 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
 		case OpCode.NEWT:
+		case OpCode.TDUP:
 		case OpCode.NOT:
 		case OpCode.CLOSURE:
 		case OpCode.GETUP:

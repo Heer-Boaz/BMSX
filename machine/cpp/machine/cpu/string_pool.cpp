@@ -192,7 +192,7 @@ u32 StringPool::lookup(u32 hash, std::string_view bytes) const {
 	return lookupRom(3u - first, hash, bytes);
 }
 
-StringId StringPool::resolveImageRecord(ExecutionDomainId domain, u32 address) {
+StringId StringPool::findImageRecord(ExecutionDomainId domain, u32 address) const {
 	const u32 cartridgeSlot = domain == 1 ? 1u : 0u;
 	const auto header = bindRomStringHeader(address, cartridgeSlot);
 	const u32 hash = readLE32(header.data() + BLUA32_STRING_HASH_OFFSET);
@@ -202,10 +202,10 @@ StringId StringPool::resolveImageRecord(ExecutionDomainId domain, u32 address) {
 	// there: later pools are never consulted, and the own chain stops at the
 	// record instead of comparing its bytes with themselves (lj_bcread interns
 	// each constant with one lj_str_new probe; this is the same single pass).
-	if (const u32 match = lookupRam(hash, bytes)) return retain(match);
+	if (const u32 match = lookupRam(hash, bytes)) return match;
 	const u32 own = static_cast<u32>(domain + 1), first = metadata(FIRST_CART);
 	for (const u32 directory : {0u, first, 3u - first}) {
-		if (const u32 match = lookupRom(directory, hash, bytes, directory == own ? address : 0u)) return retain(match);
+		if (const u32 match = lookupRom(directory, hash, bytes, directory == own ? address : 0u)) return match;
 		if (directory == own) break;
 	}
 	throw BMSX_RUNTIME_ERROR("BLua32 ROM String is missing from its bucket.");

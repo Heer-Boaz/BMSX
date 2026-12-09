@@ -232,7 +232,13 @@ export class StringPool {
 		return this.lookupRom(3 - first, hash, source, offset, length);
 	}
 
+	// A ROM string record's identity. Resolving retains it while the image is
+	// installed; a restore finds the identity that the saved state already holds.
 	public resolveImageRecord(domain: ExecutionDomainId, address: number): StringId {
+		return this.retain(this.findImageRecord(domain, address));
+	}
+
+	public findImageRecord(domain: ExecutionDomainId, address: number): StringId {
 		const cartridgeSlot = domain === 1 ? 1 : 0;
 		this.bindRomStringHeader(address, cartridgeSlot);
 		const { bytes, byteOffset } = this.romView;
@@ -245,12 +251,12 @@ export class StringPool {
 		// there: later pools are never consulted, and the own chain stops at the
 		// record instead of comparing its bytes with themselves.
 		let match = this.lookupRam(hash, source, offset, length);
-		if (match !== 0) return this.retain(match);
+		if (match !== 0) return match;
 		const own = domain + 1, first = this.metadata(FIRST_CART);
 		for (let step = 0; step < 3; step += 1) {
 			const directory = step === 0 ? 0 : step === 1 ? first : 3 - first;
 			match = this.lookupRom(directory, hash, source, offset, length, directory === own ? address : 0);
-			if (match !== 0) return this.retain(match);
+			if (match !== 0) return match;
 			if (directory === own) break;
 		}
 		throw new Error('BLua32 ROM String is missing from its bucket.');

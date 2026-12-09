@@ -27,6 +27,7 @@ import type { Memory, MemoryByteView } from '../memory/memory';
 import type { MappedBusSignals } from '../memory/bus_signals';
 import type { CompiledBlockCode } from './compiled_code_cache';
 import type { StringId } from './string_pool';
+import type { TableTemplate } from './table';
 import { ValueTag } from './value';
 
 export const enum RomFunctionLane {
@@ -352,6 +353,7 @@ export type PreparationImage = {
 	readonly constSlots: Uint32Array;
 	readonly globalSlots: Uint32Array;
 	readonly systemSlots: Uint32Array;
+	readonly tableTemplates: readonly TableTemplate[];
 };
 
 function constantIsString(image: PreparationImage, code: PreparedCode, k: number): boolean {
@@ -392,6 +394,11 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 		case Bc.SETTK: case Bc.SETIK: if (c >= count) return invalid; break;
 		case Bc.CLOSURE:
 			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer) return invalid;
+			break;
+		// lj_parse.c gives TDUP a template constant: here the template's ordinal.
+		case Bc.TDUP:
+			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer
+				|| image.constSlots[2 * (code.constantBase + d)] >= image.tableTemplates.length) return invalid;
 			break;
 		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlots.length) return invalid; break;
 		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemSlots.length) return invalid; break;
@@ -457,8 +464,11 @@ export type Blua32ExecutionImage = {
 	staticEnd: number;
 	constantBase: number;
 	constSlots: Uint32Array;
-	// Derived from the immutable pool, including during restore.
+	// Derived from the immutable pool and the templates, including during restore.
 	readonly constantStringRoots: readonly StringId[];
+	// Constructor templates by ordinal, the Integer constant of TDUP. Rebuilt
+	// from ROM at every activation, also on restore.
+	readonly tableTemplates: readonly TableTemplate[];
 	globalMapBase: number;
 	globalNameCount: number;
 	systemNameCount: number;

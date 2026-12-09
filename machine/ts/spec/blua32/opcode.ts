@@ -67,9 +67,10 @@ export const enum OpCode {
 	SETFIELD,
 	SELF,
 	HALT,
+	TDUP,
 }
 
-export const OPCODE_COUNT = 59;
+export const OPCODE_COUNT = 60;
 
 // These AsBx operands name an instruction relative to the successor PC.
 export function opcodeHasBranchTarget(op: OpCode): boolean {
@@ -92,7 +93,7 @@ export const BASE_CYCLES = new Uint8Array([
 	4, 4, 4, 2, 2, 3, 4, 4,
 	120, 5, 9, 12, 16, 18, 3, 2,
 	2, 10, 5, 4, 5, 8, 64, 8,
-	64, 9, 2,
+	64, 9, 2, 187,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.
@@ -107,7 +108,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	6, 6, 6, 0, 1, 0, 1, 1,
 	0, 0, 1, 0, 1, 0, 2, 0,
 	2, 0, 0, 0, 1, 2, 5, 2,
-	5, 2, 0,
+	5, 2, 0, 0,
 ]);
 
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -118,5 +119,5 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	0, 0, 0, 1, 0, 0, 0, 0,
 	1, 1, 0, 0, 0, 0, 0, 0,
 	1, 0, 0, 1, 0, 1, 0, 1,
-	0, 1, 0,
+	0, 1, 0, 1,
 ]);

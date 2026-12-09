@@ -14,29 +14,12 @@
 #include "common/primitives.h"
 #include "machine/cpu/value_slots.h"
 #include "machine/cpu/gc_heap.h"
+#include "machine/cpu/table_layout.h"
 #include "machine/cpu/table_lookup.h"
-#include "machine/cpu/table_constructor_layout.h"
 #include "machine/memory/memory.h"
 
 namespace bmsx {
 
-
-enum class TableHeader : u32 {
-	Kind = 0, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, ArrayStorage = 24, Free = 28,
-};
-// lj_obj.h:Node. Both an array element and the first field of a node
-// are complete Values. newKey returns either address to the same caller.
-struct TableNode { Value value, key; i32 next; };
-enum class HashNodeField : u32 {
-	ValueWord = offsetof(TableNode, value) + VALUE_LOW_WORD_BYTE_OFFSET, ValueTag = offsetof(TableNode, value) + VALUE_HEADER_BYTE_OFFSET,
-	KeyWord = offsetof(TableNode, key) + VALUE_LOW_WORD_BYTE_OFFSET, KeyTag = offsetof(TableNode, key) + VALUE_HEADER_BYTE_OFFSET,
-	Link = offsetof(TableNode, next),
-};
-inline constexpr u32 HASH_NODE_BYTES = sizeof(TableNode);
-static_assert(HASH_NODE_BYTES == 24);
-// Method absence belongs to the table holding the own mapping. Byte +1
-// is the GC color, and byte +3 belongs to the collector visit list.
-inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
 
 struct TableStringProbe {
 	i32 node;
@@ -59,11 +42,6 @@ public:
 	u32 hashSlots() const { return readHeader(TableHeader::Hash); }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
 	static size_t hashCapacity(int hashSize);
-	// Fixed distinct string keys. The constructor owns the new empty table
-	// and its complete field set; nil values do not occupy hash nodes.
-	static TableConstructorLayout planStringRecord(std::span<const StringId> keys) noexcept;
-	void fillStringRecord(const TableConstructorLayout& layout, std::span<const StringId> keys,
-		std::span<const Value> values) noexcept;
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value);
@@ -101,6 +79,16 @@ public:
 		setArraySlot(slot, value);
 		return true;
 	}
+	// lj_tab_dup: the new table takes a template's parts and absence byte.
+	void initializeFromTemplate(const TableTemplate& source);
+	// lj_bcread.c bcread_ktab: lj_tab_set into a template's presized parts. The
+	// keyed fields sized the hash part, so no mapping grows it.
+	static void setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept;
+	// Turn the nil markers into nil values; returns the __newindex absence byte.
+	static u8 finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept;
+	// The node of a string key in the template, which a copy keeps until a
+	// new key is inserted; -1 if the template lacks the key.
+	static i32 templateStringNode(const TableTemplate& source, StringId key) noexcept;
 	Value getInteger(int index) const;
 	std::span<Value> values(u32 capacity) const {
 		return {reinterpret_cast<Value*>(m_memory->ramData() + (arrayAddress() & RAM_RECORD_WORD_MASK)), capacity};
@@ -118,8 +106,11 @@ public:
 		const int i = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
 		return i < 0 ? nullptr : reinterpret_cast<const u8*>(&body.nodes[i]);
 	}
-	// The scalar store owns a synchronous probe. On a miss its exact current
-	// slot (including a tombstone) goes to this assignment, not to the bytecode.
+	// The scalar store owns a synchronous probe (vm_arm.dasc BC_TSETS). A found
+	// key takes the value; one whose value is nil (a removed or template key)
+	// does so unless a metatable can supply __newindex (BC_TSETS label 4). On a
+	// miss its exact current slot goes to this assignment, not to the bytecode.
+	// Removing a key (a nil value) stays on the full path.
 	bool tryOverwriteString(StringId key, Value value, i32& slot) {
 		const u32 count = hashSlots();
 		if (!count) { slot = -1; return false; }
@@ -127,8 +118,9 @@ public:
 		slot = body.findNode(valueString(key), hashCanonicalTableKey(valueString(key)) & (count - 1));
 		if (slot < 0 || isNil(value)) return false;
 		u8* node = reinterpret_cast<u8*>(&body.nodes[slot]);
-		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) return false;
-		overwriteNode(node, value);
+		if (node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) overwriteNode(node, value);
+		else if (newIndexMetatable()) return false;
+		else reviveNode(node, key, value);
 		return true;
 	}
 	static Value nodeValue(const u8* node) {
@@ -253,6 +245,14 @@ private:
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
 	}
+	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
+	void reviveNode(u8* node, StringId key, Value value) {
+		m_heap->writeTableEntry(m_address, valueString(key), value);
+		*reinterpret_cast<Value*>(node) = value;
+		m_memory->recordPrivateValueWrite(node);
+		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+	}
+	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 
 	std::span<Value> values() const { return values(arrayCapacity()); }
 

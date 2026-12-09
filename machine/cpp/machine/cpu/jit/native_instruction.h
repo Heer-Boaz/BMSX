@@ -27,6 +27,8 @@ struct NativeSourceInstruction {
 		switch (static_cast<Bc>(bc)) {
 			case Bc::GETGL: case Bc::SETGL: operand = image.globalSlot(memory, row.bx); break;
 			case Bc::GETSGL: case Bc::SETSGL: operand = image.systemSlot(memory, row.bx); break;
+			// The verified Integer constant names the template (as CLOSURE's names its record).
+			case Bc::TDUP: operand = image.constPool.payload(row.bx); break;
 			default: break;
 		}
 		return {operand, static_cast<u16>(row.a), row.b, row.c, static_cast<u8>(row.op), BC_CYCLES[bc],
