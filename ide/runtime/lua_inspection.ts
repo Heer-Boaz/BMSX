@@ -122,14 +122,43 @@ export function readRuntimeLuaModuleExport(
 	return { kind: 'value', value: registerFile === Blua32GlobalRegisterFile.System ? guest.systemGlobal(name) : guest.global(name) };
 }
 
+// Module statics and module-local capture slots are fixed for an installed
+// image. Studio reads them on every visible frame, so each image resolves a
+// binding once instead of scanning its symbol tables per read.
+const CAPTURE_NOT_IN_SCOPE = -1, CAPTURE_NOT_LOADED = -2;
+type ModuleBindings = {
+	statics: ReadonlyMap<string, ReadonlyMap<string, number>> | undefined;
+	readonly captures: Map<string, Map<number, Map<string, number>>>;
+};
+const moduleBindings = new WeakMap<Blua32SourceImage, ModuleBindings>();
+const captureLocation: RuntimeFunctionLocationBuffer = { domain: null, address: 0 };
+
+function moduleBindingsOf(image: Blua32SourceImage): ModuleBindings {
+	let bindings = moduleBindings.get(image);
+	if (bindings === undefined) moduleBindings.set(image, bindings = { statics: undefined, captures: new Map() });
+	return bindings;
+}
+
 /** A module's storage word by its static declaration in the installed image; type declarations have no word. */
 export function readRuntimeLuaModuleStaticWord(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string, name: string,
 ): number | undefined {
 	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
 	if (image === null || image.symbols === null) return undefined;
-	const declaration = image.symbols.metadata.staticScopes.declarations.find(entry => entry.name === name && toLuaModulePath(entry.definition.path) === modulePath);
-	return declaration?.address === undefined ? undefined : guest.cpu.memory.readMappedU32LE(declaration.address);
+	const bindings = moduleBindingsOf(image);
+	if (bindings.statics === undefined) {
+		const statics = new Map<string, Map<string, number>>();
+		for (const declaration of image.symbols.metadata.staticScopes.declarations) {
+			if (declaration.address === undefined) continue;
+			const path = toLuaModulePath(declaration.definition.path);
+			let names = statics.get(path);
+			if (names === undefined) statics.set(path, names = new Map());
+			names.set(declaration.name, declaration.address);
+		}
+		bindings.statics = statics;
+	}
+	const address = bindings.statics.get(modulePath)?.get(name);
+	return address === undefined ? undefined : guest.cpu.memory.readMappedU32LE(address);
 }
 
 export type RuntimeLuaFunctionSource = {
@@ -156,33 +185,44 @@ export function capturedLuaSourceAtPc(image: Blua32SourceImage, pc: number): Cap
 		range: { path: source.displayPath, start: range.start, end: range.end }, installedSource: readBlua32CompiledSource(source) };
 }
 
-/** Read a module-scoped local retained by this closure, not a same-name local in a factory. */
-export function readRuntimeLuaModuleCapture(
-	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain,
-	modulePath: string, closure: SuspendedGuestValue, name: string,
-): RuntimeLuaInspectionValue {
-	const location = guest.linkedFunctionLocation(closure);
-	if (location === undefined || location.domain !== domain) return NOT_IN_SCOPE;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
-	if (image === null || image.symbols === null) return NOT_LOADED;
-	const symbols = image.symbols;
+function resolveModuleCaptureSlot(image: Blua32SourceImage, modulePath: string, functionAddress: number, name: string): number {
+	const symbols = image.symbols!;
 	const module = symbols.moduleFunctions.find(entry => entry.path === modulePath);
-	if (module === undefined) return NOT_LOADED;
-	const functionIndex = blua32FunctionIndexAtAddress(image.layout, location.address);
-	if (functionIndex < 0) return NOT_IN_SCOPE;
-	const moduleIndex = blua32FunctionIndexAtAddress(image.layout, module.address);
-	const moduleId = symbols.metadata.functionIds[moduleIndex];
+	if (module === undefined) return CAPTURE_NOT_LOADED;
+	const functionIndex = blua32FunctionIndexAtAddress(image.layout, functionAddress);
+	if (functionIndex < 0) return CAPTURE_NOT_IN_SCOPE;
+	const moduleId = symbols.metadata.functionIds[blua32FunctionIndexAtAddress(image.layout, module.address)];
 	const bindings = symbols.metadata.upvalueBindingsByFunction[functionIndex];
-	let upvalueIndex = -1;
+	let upvalueIndex = CAPTURE_NOT_IN_SCOPE;
 	for (let index = 0; index < bindings.length; index += 1) {
 		const local = symbols.metadata.lexicalDeclarations[bindings[index]];
 		if (local.functionId !== moduleId || local.name !== name || local.definition === null) continue;
 		// Preserved capture slots can outlive their use after Hot Resume. A name
 		// query cannot choose between distinct bindings in the defining function.
-		if (upvalueIndex !== -1) return NOT_IN_SCOPE;
+		if (upvalueIndex !== CAPTURE_NOT_IN_SCOPE) return CAPTURE_NOT_IN_SCOPE;
 		upvalueIndex = index;
 	}
-	return upvalueIndex === -1 ? NOT_IN_SCOPE : {
+	return upvalueIndex;
+}
+
+/** Read a module-scoped local retained by this closure, not a same-name local in a factory. */
+export function readRuntimeLuaModuleCapture(
+	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain,
+	modulePath: string, closure: SuspendedGuestValue, name: string,
+): RuntimeLuaInspectionValue {
+	const location = guest.functionLocation(closure, captureLocation);
+	if (location === undefined || location.domain === null || location.domain !== domain) return NOT_IN_SCOPE;
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	if (image === null || image.symbols === null) return NOT_LOADED;
+	const captures = moduleBindingsOf(image).captures;
+	let functions = captures.get(modulePath);
+	if (functions === undefined) captures.set(modulePath, functions = new Map());
+	let names = functions.get(location.address);
+	if (names === undefined) functions.set(location.address, names = new Map());
+	let upvalueIndex = names.get(name);
+	if (upvalueIndex === undefined) names.set(name, upvalueIndex = resolveModuleCaptureSlot(image, modulePath, location.address, name));
+	if (upvalueIndex === CAPTURE_NOT_LOADED) return NOT_LOADED;
+	return upvalueIndex === CAPTURE_NOT_IN_SCOPE ? NOT_IN_SCOPE : {
 		kind: 'value', value: guest.cpu.readClosureUpvalue(asClosure(closure), upvalueIndex),
 	};
 }
