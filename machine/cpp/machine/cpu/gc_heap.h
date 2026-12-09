@@ -163,6 +163,7 @@ private:
 	size_t traceThread(u32 thread, bool atomic, size_t limit, u32 cursor, bool resumed);
 	size_t resumeTrace(u32 record, bool atomic, size_t limit);
 	size_t traceQuantum(bool atomic, size_t limit, size_t work);
+	void prefetchGrayAhead(u32 index);
 	size_t remarkVisits(size_t allowance);
 	size_t remarkRoots(Value root0, Value root1, Value root2, size_t limit, size_t work, bool final);
 	size_t accountEpochWork(size_t work);

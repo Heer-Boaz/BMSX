@@ -412,6 +412,43 @@ size_t GcHeap::resumeTrace(u32 record, bool atomic, size_t limit) {
 	}
 }
 
+// The gray list threads through the records it queues, and a table's nodes and
+// the records they name are further loads behind each pop. On a live set
+// larger than the host cache that serial memory latency is the cost of a mark
+// pass, not the marking. While one record is traced, start the loads of the
+// next pops: the edge targets of the next record, and the nodes and successor
+// of the one after it. This reads no state the trace would not read and
+// writes none, so the mark order and every observation stay the same. The
+// TypeScript collector has no counterpart: its host exposes no prefetch.
+void GcHeap::prefetchGrayAhead(u32 index) {
+#if defined(__GNUC__) || defined(__clang__)
+	constexpr u32 EDGE_NODES = 8;
+	const u8* ram = memory.ramData();
+	const u32 next = readLE32(ram + (index << GC_RECORD_SHIFT) + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
+	const u8* nextRecord = ram + (next << GC_RECORD_SHIFT);
+	// Only a Table carries its gray link at GC_RECORD_LINK with nodes behind it.
+	if (next == 0u || nextRecord[0] != tableRecordKind) return;
+	const TableRecord nextTable(*this, RAM_BASE + (next << GC_RECORD_SHIFT));
+	const u8* nodes = ram + (nextTable.hashAddress() & RAM_RECORD_WORD_MASK);
+	const u32 slots = std::min(nextTable.hashSlots(), EDGE_NODES);
+	for (u32 slot = 0; slot < slots; ++slot) {
+		const u8* node = nodes + slot * HASH_NODE_BYTES;
+		const auto tag = static_cast<ValueTag>(node[static_cast<u32>(HashNodeField::ValueTag)]);
+		if (valueTagHasGcEdge(tag) && tag != ValueTag::String)
+			__builtin_prefetch(ram + (readLE32(node + static_cast<u32>(HashNodeField::ValueWord)) & GC_RECORD_MASK));
+	}
+	const u32 second = readLE32(nextRecord + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK;
+	const u8* secondRecord = ram + (second << GC_RECORD_SHIFT);
+	if (second == 0u || secondRecord[0] != tableRecordKind) return;
+	const u8* secondNodes = ram + (TableRecord(*this, RAM_BASE + (second << GC_RECORD_SHIFT)).hashAddress() & RAM_RECORD_WORD_MASK);
+	__builtin_prefetch(secondNodes);
+	__builtin_prefetch(secondNodes + 4u * HASH_NODE_BYTES - 1u);
+	__builtin_prefetch(ram + ((readLE32(secondRecord + GC_RECORD_LINK) & GC_GRAY_INDEX_MASK) << GC_RECORD_SHIFT));
+#else
+	(void)index;
+#endif
+}
+
 size_t GcHeap::traceQuantum(bool atomic, size_t limit, size_t work) {
 	if (const u32 record = memory.readRamRecordWord(m_controlOffset + GC_TRACE_RECORD)) {
 		work += resumeTrace(record, atomic, limit - work);
@@ -420,6 +457,7 @@ size_t GcHeap::traceQuantum(bool atomic, size_t limit, size_t work) {
 	while (work < limit) {
 		const u32 index = indexWord(GC_TRACE_HEAD);
 		if (!index) break;
+		prefetchGrayAhead(index);
 		work += trace(RAM_BASE + (index << GC_RECORD_SHIFT), atomic, limit - work);
 		work += m_stringPool.takeMarkWork();
 	}
@@ -470,7 +508,13 @@ void GcHeap::traceTableEdges(const TableRecord& table, u8 mode, u32 first, u32 e
 	const bool values = mode != kTableWeakValues;
 	const u32 array = table.arrayCapacity(), hash = table.hashSlots();
 	const auto elements = table.values(array);
+	// A wide array names records in slot order: start each header load ahead.
+	constexpr u32 ARRAY_PREFETCH_SLOTS = 8;
 	if (values) for (u32 slot = first; slot < std::min(array, end); ++slot) {
+#if defined(__GNUC__) || defined(__clang__)
+		if (slot + ARRAY_PREFETCH_SLOTS < array)
+			__builtin_prefetch(memory.ramData() + (valuePayload(elements[slot + ARRAY_PREFETCH_SLOTS]) & GC_RECORD_MASK));
+#endif
 		if (valueTagHasGcEdge(valueTag(elements[slot]))) markValue(elements[slot]);
 	}
 	const u8* nodes = memory.ramData() + (table.hashAddress() & RAM_RECORD_WORD_MASK);

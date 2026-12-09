@@ -355,5 +355,60 @@ sampler. Guest work per frame is the same as on the small heap (375 against
 Inside the collector: `markRecord` 22%, `traceTableEdges` 17%,
 `traceQuantum` 10%, `step` up to 14%. The mark path itself is short; each
 object costs a few cache misses (record header, hash nodes, the referenced
-record). The heap is nearly full, so the garbage of about one frame uses the
-free room and every cycle marks all 16,000 live tables again.
+record). Every cycle marks all 16,000 live tables again.
+
+Correction: the frame times above were taken with the sampler running, and
+the cycle frequency was an estimate. Both are measured below.
+
+## Follow-up: collector cycles on the large heap, and mark prefetching
+
+Counted with a temporary print at the end of each cycle (not committed).
+Heap capacity 3,629,056 bytes, live 2.27-2.43 MiB, about 17,000 objects,
+300,000-440,000 work units per cycle. The collection target is 7/8 of the
+capacity, so a cycle has about 0.85 MiB of room.
+
+| Phase (32 frames) | cycles |
+|---|---:|
+| large heap: random reads | 0 |
+| large heap: random links | 0 |
+| large heap: grown tables | 9 |
+| large heap: table literals | 13 |
+| large heap: new strings | 7 |
+
+So one cycle per 2.5-4.5 frames, not one per frame. A sampler histogram per
+instruction address (frames 280-344, worker off) puts more than half of the
+collector's time on four loads:
+
+| Load | share of frame |
+|---|---:|
+| first read of a record header (`markRecord`) | 13.6% |
+| header read in the sweep (`step`) | 7.5% |
+| hash node read (`traceTableEdges`) | 5.6% |
+| header read at the gray-list pop (`traceQuantum`) | 5.3% |
+
+The cost is serial memory latency: the gray list and the object list thread
+through the records, and the live set is over four times the 512 KiB L2.
+
+Change: while one gray record is traced, the C++ collector prefetches the
+edge targets of the next record and the nodes and successor of the one after
+it; a wide array prefetches the header eight slots ahead. No state, no change
+of mark order, no TypeScript counterpart (no prefetch there). Mean frame ms,
+unsampled, two alternating runs each, worker off:
+
+| Phase | before | after |
+|---|---:|---:|
+| small heap: grown tables | 9.9 | 10.0 |
+| small heap: table literals | 7.2 | 6.9 |
+| small heap: new strings | 18.0 | 17.3 |
+| large heap: grown tables | 18.6 | 17.0 |
+| large heap: table literals | 17.8 | 14.5 |
+| large heap: new strings | 23.9 | 22.3 |
+
+Against the small-heap frame the collector's extra cost drops from 10.7 to
+7.4 ms for table literals. Still serial after this: the sweep's walk of the
+object list (one header per live object, every cycle) and one gray-list hop
+per marked record.
+
+Rejected by the user, both tried before: a generational collector
+(bookkeeping reached the save states) and length-proportional prices for the
+string builtins (bookkeeping, complicates the JIT).
