@@ -252,10 +252,14 @@ SNES Mini, ms per saturated frame, same carts and core options as above:
 | port 16x16 raw sprites | 37.7 | 35.2 |
 | build and submit | 18.8 | 17.0 |
 | DMA lines | 139.9 | 133.4 |
-| port lines, render worker | 37.9 | 47.6 |
+| port lines, render worker | 38.5 | 45.0 |
+| port lines, no worker | 61.6 | 59.6 |
 
-The last row is one measurement each and is not explained; it must be
-repeated before it is read as a regression. Work per phase is unchanged, so
+Port lines with the worker are slower, and the result repeats: three
+alternating runs gave 39.2, 38.2, 38.0 before and 44.8, 45.1, 45.0 after.
+Without the worker the two cores are equal (61.6, 61.6 against 61.6, 57.5),
+so the rasteriser and the device do the same work; the main thread and the
+worker overlap less. The cause is not yet found. Work per phase is unchanged, so
 the gain is the removed events and queue handling. Admitting a whole DMA
 block at once was tried and gave no further gain per unit of work.
 
