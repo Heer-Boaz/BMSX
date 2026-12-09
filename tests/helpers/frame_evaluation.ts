@@ -714,11 +714,14 @@ local exercise = function(tuple, spread, receiver, wide, ...)
  assert(tuple() == 7 and spread(true) == true and receiver.value == 40 and wide() == 0)
  return true
 end
+-- More results than a function has register slots (LJ_MAX_SLOTS).
+local wide_values<const> = {}
+for i = 0, 259 do wide_values[i + 1] = i end
 return exercise(
  function(...) return 7, nil, false, 9, nil end,
  function(...) return ... end,
  { value = 40, spread = function(self, ...) return self.value, ... end },
- function(...) return ${Array.from({ length: 260 }, (_, index) => index).join(',')} end)`,
+ function(...) return table.unpack(wide_values, 1, 260) end)`,
 	lexical_names: `
 setglobal('folded', 999)
 setglobal('unreferenced', 999)
@@ -913,7 +916,10 @@ local create = function(...)
  weak[1] = co
  assert(coroutine.resume(co, 17))
 end
-create()
+-- A live frame's dead registers stay marked up to its framesize, as in
+-- LuaJIT (lj_gc.c gc_traverse_frames). Run create on a thread that ends, so
+-- only the escaped accessor could still reach the completed coroutine.
+assert(coroutine.resume(coroutine.create(create)))
 halt_until_irq
 assert(weak[1] == nil, 'an escaped accessor must not retain the completed thread')
 local ok, message = pcall(escaped)

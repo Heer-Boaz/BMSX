@@ -96,6 +96,10 @@ void CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspace&
 				for (u16 f = resumeFrame; f;) {
 					f = specs.inlineFrames[f - 1].parent;
 					const auto* parent = trace.image->romFunctions.find(f ? specs.inlineFrames[f - 1].target.prototype : trace.prototype);
+					// A function compiled into RAM (load) has no ROM liveness
+					// record, so its open locals are unbounded: as for a RAM
+					// resume, no slot is proved dead.
+					if (!parent) { dead = {}; break; }
 					if (parent->retainedOpenSlots)
 						dead.first = std::max(dead.first, (f ? specs.inlineFrames[f - 1].base : 0u) + parent->retainedOpenSlots);
 				}

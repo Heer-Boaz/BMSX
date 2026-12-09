@@ -10,7 +10,7 @@ import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileFrameEvaluationCaseRom, frameEvaluationCases, suspendedScopeCases } from '../../helpers/frame_evaluation';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
-import { runGuestToHalt } from '../../helpers/cpu_test_harness';
+import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/system_case_rom';
 
 const args = process.argv.slice(2);
@@ -42,11 +42,14 @@ try {
 			assert.equal(cpu.readFramePc(depth - 1), pc);
 			if (valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_inject_completion')!)) === ValueTag.True) {
 				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!)), [valueInteger(depth - 1)]);
-				runGuestToHalt(cpu, 1_000_000);
+				// The completion frame returns to the parked activation below it.
+				assert.equal(cpu.run(1_000_000), RunResult.Returned);
+				assert.equal(cpu.readLuaFaultReasonWord(), 0);
 				assert.deepEqual(runtime.readCompletionValues().map(publishedValue), [valueBool(true), valueInteger(43), valueNil(), valueBool(false)]);
 				assert.equal(cpu.getFrameDepth(), depth);
 				assert.equal(cpu.readFramePc(depth - 1), pc);
-				assert.ok(cpu.isHaltedUntilIrq(), 'completion evaluates a parked scope without resuming it');
+				// Injection takes over the HALT wait; the activation itself stays put.
+				assert.equal(cpu.isHaltedUntilIrq(), false);
 			}
 		}, undefined, maxGrants);
 		assert.equal(restores, expectedRestores);
