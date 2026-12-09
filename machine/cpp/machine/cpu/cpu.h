@@ -29,8 +29,6 @@
 #include "machine/cpu/thread.h"
 #include "machine/cpu/closure.h"
 #include "machine/cpu/static_closure_index.h"
-#include "machine/cpu/string_format.h"
-#include "machine/cpu/string_pattern.h"
 #include "machine/execution_address_space.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/global_bank.h"
@@ -638,8 +636,6 @@ private:
 	LuaHeap m_luaHeap;
 	StringPool m_stringPool;
 	GcHeap m_heap;
-	PatternMatcher m_patternMatcher;
-	StringFormatter m_stringFormatter;
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
 	std::array<Value, LUA_FAULT_REASON_INDEX_NAN + 1u> m_luaFaultErrorValues;

@@ -85,13 +85,6 @@ export class StringPool {
 		return this.storage(id)[storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE + index];
 	}
 
-	/** The record's bytes, valid while no string is released. */
-	public bindView(id: StringId, out: MemoryByteView): void {
-		out.bytes = this.storage(id);
-		out.byteOffset = storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE;
-		out.byteLength = this.byteLength(id);
-	}
-
 	public bytes(id: StringId, length = this.byteLength(id)): string {
 		return byteStringFromBytes(this.storage(id), storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length);
 	}

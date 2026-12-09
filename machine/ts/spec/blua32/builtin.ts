@@ -45,22 +45,17 @@ export const enum BuiltinFunctionId {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
-	StringFind = 46,
-	StringMatch = 47,
-	StringSearch = 48,
-	StringFormat = 49,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 50;
+export const BUILTIN_FUNCTION_COUNT = 46;
 
-export const BUILTIN_CYCLES = new Uint16Array([
+export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
 	100, 48, 44, 44, 48, 160, 64, 64,
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160, 120, 290,
-	185, 330,
+	128, 128, 48, 255, 128, 160,
 ]);
 
 export interface LuaBootPrimitive {
@@ -115,8 +110,4 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },
 	{ name: '__bmsx_scalar_literal', id: BuiltinFunctionId.ScalarLiteral },
-	{ name: '__bmsx_string_find', id: BuiltinFunctionId.StringFind },
-	{ name: '__bmsx_string_match', id: BuiltinFunctionId.StringMatch },
-	{ name: '__bmsx_string_search', id: BuiltinFunctionId.StringSearch },
-	{ name: '__bmsx_string_format', id: BuiltinFunctionId.StringFormat },
 ];

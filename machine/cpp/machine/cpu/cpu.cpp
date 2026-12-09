@@ -112,8 +112,6 @@ CPU::CPU(
 	, m_luaHeap(*this)
 	, m_stringPool(m_luaHeap, memory, m_heapAllocator)
 	, m_heap(*this, m_luaHeap, m_memory, m_heapAllocator, m_stringPool)
-	, m_patternMatcher(m_stringPool)
-	, m_stringFormatter(m_heap, m_stringPool, m_concatBuffer)
 	, m_rootView(m_heap)
 	, m_transferViews{Thread{m_heap}, Thread{m_heap}}
 	, m_errorInErrorHandlingValue(valueString(m_stringPool.intern("error in error handling")))
@@ -1058,14 +1056,6 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			break;
 		case BuiltinFunctionId::TableJoin:
 			runBuiltinTableJoin(args, out); break;
-		case BuiltinFunctionId::StringFind:
-			m_patternMatcher.findOrMatch(args, out, true); break;
-		case BuiltinFunctionId::StringMatch:
-			m_patternMatcher.findOrMatch(args, out, false); break;
-		case BuiltinFunctionId::StringSearch:
-			m_patternMatcher.searchStep(args, out); break;
-		case BuiltinFunctionId::StringFormat:
-			m_stringFormatter.run(args, out); break;
 		case BuiltinFunctionId::TablePack: {
 			const auto n = static_cast<u32>(args.size());
 			auto table = createTable(n, 1);

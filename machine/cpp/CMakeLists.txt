@@ -370,8 +370,6 @@ add_library(bmsx_core STATIC
 	machine/devices/gx/vram_power_on.cpp
 	machine/devices/gx/gte.cpp
 	common/hash.cpp
-	machine/cpu/string_format.cpp
-	machine/cpu/string_pattern.cpp
 	machine/cpu/string_pool.cpp
 )
 

@@ -110,3 +110,22 @@ one two-capture match 73,320 instructions per pair (now 3,696), one
   C++ at O0/O3, including suspended scope restore).
 - `npm test -- machine`: pass. `ctest --test-dir build-cpp-tests`: 107 of 107.
 - `npm run build:bios`: pass.
+
+## Reverted: back in BIOS Lua (2026-12-09)
+
+The builtins were removed again: a fixed price does not follow the length of
+the subject or output. SNES Mini, master 6f2a3e61a against the same code with
+find, match and format in BIOS Lua, the same cart ROMs, three alternating
+rounds (worker on):
+
+| Measure | builtins | BIOS Lua |
+|---|---:|---:|
+| Pietious startup, frames 48-96, sum ms | 553 / 555 / 555 | 555 / 551 / 551 |
+| Nemesis S startup, frames 48-80, sum ms | 310 / 315 / 316 | 316 / 315 / 314 |
+| Pietious gameplay, avg ms | 6.40 / 6.38 / 6.40 | 6.39 / 6.39 / 6.37 |
+| Nemesis S gameplay, avg ms | 5.75 / 5.49 / 5.50 | 5.75 / 5.74 / 5.78 |
+
+Host time per frame is the same: the frame's cycle budget bounds the work on
+both routes. A sampler profile of the Pietious startup frames (worker off)
+shows the same split on both, strings 4.7% against 4.6%. Not measured: how
+many frames the guest's startup takes on each route.

@@ -264,3 +264,29 @@ Findings.
 - The price table follows interpreter work, so work the native compiler
   handles well is priced 10 to 20 times above its host cost on the production
   core, and call-heavy work is priced below it.
+
+## Opcode mix and store outcomes in the games (2026-12-09)
+
+Temporary counters (not committed) at the handler labels and in
+`TableRecord::newKey` / `resize`, on the SNES Mini interpreter core of
+`feature/string-library-bios-20261209` (find, match and format in BIOS Lua),
+master's cart ROMs. Builtin prices are not in these figures. `newKey` and
+`resize` also count calls that do not come from a store opcode, so the
+key-adding share is an upper bound.
+
+| Window | opcodes/frame | opcode cycles/frame | stores, share of cycles | stores adding a key | stores resizing |
+|---|---:|---:|---:|---:|---:|
+| Pietious frames 0-96 | 21,401 | 249,695 | 32.7% | 39.8% | 13.7% |
+| Pietious frames 96-1300 | 4,296 | 32,867 | 22.3% | 1.9% | 0.65% |
+| Nemesis S frames 0-80 | 9,433 | 107,667 | 32.9% | 42.9% | 13.5% |
+| Nemesis S frames 80-1150 | 4,475 | 36,990 | 29.2% | 4.9% | 1.3% |
+
+With the three stores at 16 instead of 64 the opcode cycles would be 76%
+(Pietious startup), 83% (play), 75% (Nemesis S startup) and 78% (play) of
+the present totals.
+
+Against a PlayStation, costing each opcode as the MIPS code a C compiler
+would emit for the same statement (DuckStation: instruction 1, RAM load +6,
+multiply 6-13, divide 36; the mapping is an estimate), the measured mix costs
+1.6-1.8 times the PlayStation in play and 2.5-2.7 times at startup; with
+stores at 16 that is 1.3-1.4 and 1.9-2.0.
