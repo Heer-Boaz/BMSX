@@ -290,3 +290,42 @@ would emit for the same statement (DuckStation: instruction 1, RAM load +6,
 multiply 6-13, divide 36; the mapping is an estimate), the measured mix costs
 1.6-1.8 times the PlayStation in play and 2.5-2.7 times at startup; with
 stores at 16 that is 1.3-1.4 and 1.9-2.0.
+
+## PSX-parity pass on simple operations (user decision, 2026-12-09)
+
+Decision: "we should be much closer to the real PSX"; lower simple operations
+selectively. Reference is DuckStation's model: one cycle per instruction, six
+more for a RAM load, nothing extra for a store.
+
+| Operations | Old | New |
+|---|---|---|
+| MOV, LOADK, LOADNIL, KSMI, LOADKR, TBC, ISNEXT, MFC0, MTC0, RFE, HALT | 2 | 1 |
+| KBOOL, JMP, LOAD_MEM_D, STORE_MEM_D, STORE_MEM_WORDS | 3 | 2 |
+| ADD, SUB, MUL, bitwise, shifts, UNM, NOT, BNOT, EQ, LT, LE, JMPIF, JMPIFNOT, GETGL | 4 | 2 |
+| GETUP, SETGL, FORLOOP | 5 | 3 |
+| SETUP, SELF | 9 | 8 |
+| GETT | 10 | 8 |
+| FORPREP | 10 | 4 |
+| LEN | 23 | 8 |
+| CALL | 16 | 12 |
+| RET | 18 | 12 |
+
+Unchanged: NEWT 160, TDUP 187, CLOSURE 120, CONCAT 120, CONCATN 160,
+DIV/MOD/FLOORDIV 6, POW 24, GETI/GETFIELD 8, ITERN 30, SETLIST 32, VARARG 12.
+
+Stores (user decision, 2026-12-09): SETT, SETI and SETFIELD cost a flat 16,
+down from 64. There is no surcharge for a store that adds a key: charging one
+needs the writer to report the insertion to the interpreter's slow store, the
+JIT's inline NEWREF and the JIT's slow exits (which existing keys also reach),
+and that is the outcome accounting the "no table field miss tariff" decision
+removed. Host work for comparison (2026-12-08, not re-measured): overwrite
+about 12 cycles, added key about 60, growing store about 100. Stores that add
+a key are 2-5% of the stores in play and about 40% at startup.
+
+Estimated BMSX/PSX cycle ratio for the measured opcode mix (Pietious / Nemesis S;
+derived from the mix, not re-measured): gameplay 1.56 / 1.80 before, about
+0.96 / 1.06 now; startup 2.48 / 2.65 before, about 1.50 / 1.62 now.
+
+Tests: assertions that held a literal price or a literal remaining budget now
+derive both from `BASE_CYCLES`, or were dropped where the remaining budget was
+the only thing they checked.

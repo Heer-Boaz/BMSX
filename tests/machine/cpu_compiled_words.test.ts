@@ -143,7 +143,7 @@ test('counted preflight blocks on a later IO word before an earlier bus fault or
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.rootThread.currentFrame!.registers.setInteger(0, IO_BASE - 4);
 		assert.equal(cpu.run(20), RunResult.Halted);
-		assert.equal(cpu.instructionBudgetRemaining, 11); assert.equal(memory.readBusFaultSequence(), 0);
+		assert.equal(cpu.instructionBudgetRemaining, 20 - (2 * BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.STORE_MEM_WORDS]), 'no sequence charge'); assert.equal(memory.readBusFaultSequence(), 0);
 		assert.equal(cpu.readFramePc(0), pc + 3 * INSTRUCTION_BYTES); assert.equal(cpu.stalledMemoryWriteAddress(), IO_BASE + 4);
 		assert.deepEqual(device.probes, [IO_BASE, IO_BASE + 4]); assert.equal(device.writes, 0);
 		cpu.resumeMemoryWrite(IO_BASE); assert.equal(cpu.captureRuntimeState().memoryWriteBlocked, true);
@@ -221,7 +221,7 @@ for (const blocked of [false, true]) test(`later counted blocks retain earlier c
 		frame.registers.setInteger(7, 99); frame.registers.setInteger(20, 73);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc); cpu.run(20);
 		assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.getInteger(7), 99);
-		if (blocked) assert.equal(cpu.instructionBudgetRemaining, 7);
+		if (blocked) assert.equal(cpu.instructionBudgetRemaining, 20 - (BASE_CYCLES[OpCode.KSMI] + 2 * BASE_CYCLES[OpCode.STORE_MEM_WORDS] + 5));
 		else { assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_DATA_BUS_ERROR); assert.equal(memory.readMappedWord(memory.ramBusEnd() - 4), 73); }
 	}
 	assertParity(js.cpu, ref.cpu);

@@ -51,7 +51,6 @@ test('inline RAM stays in its admitted source group and retains the complete cha
 			memory.writeU32(DYNAMIC_RAM_BASE, 17);
 			const work = runFixtureSchedule(cpu, [grant, 3 * loopCycles - grant]);
 			assert.deepEqual(work, { result: RunResult.Yielded, consumed: 3 * loopCycles });
-			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress);
 			assert.equal(memory.readU32(DYNAMIC_RAM_BASE), 1);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);

@@ -221,7 +221,7 @@ test('a hot LOADKR fault publishes its prefix before trapping without writing th
 			cpu.rootThread.currentFrame!.registers.set(11, bad);
 			cpu.rootThread.currentFrame!.top = 0;
 		}
-		runFixedOffer(js, ref, 3);
+		runFixedOffer(js, ref, BASE_CYCLES[OpCode.KSMI] + 1); // LOADKR is issued on the last cycle
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 		assert.equal(js.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
 		assert.equal(js.readEpcWord(), image.image.functions[0].codeAddress + INSTRUCTION_BYTES);

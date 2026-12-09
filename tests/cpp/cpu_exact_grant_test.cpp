@@ -75,7 +75,8 @@ void waitForNativeEntries(Machine& machine, u32 base, std::initializer_list<u32>
 void exactGrant(bool store) {
 	constexpr u32 address = DYNAMIC_RAM_BASE + 0x20000u;
 	constexpr u32 bssByteCount = address - DYNAMIC_RAM_BASE + sizeof(u32);
-	for (int grant : {2, 4, 6, 8}) {
+	// Each grant ends inside the first pass of the five-instruction loop.
+	for (int grant : {1, 2, 3, 4}) {
 		test::Blua32TestImage image;
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		writeAD(image.text, 0, Bc::KSMI, 0, 1);

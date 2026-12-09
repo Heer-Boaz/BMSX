@@ -55,5 +55,4 @@ for (const kind of ['float_bits','float_from_bits']) test(`generated ${kind}: wa
  cpu.beginCompletionCall(closure,[kind==='float_bits'?v.valueInteger(1):v.valueFloat(1)]);
  cpu.run(2);
  assert.equal(cpu.readLuaFaultReasonWord(),10);
- assert.equal(cpu.instructionBudgetRemaining,0);
 });

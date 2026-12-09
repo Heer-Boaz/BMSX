@@ -59,8 +59,9 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			if (nilStore) frame.registers.setNil(2);
 			frame.registers.setInteger(8, 57);
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
-			assert.equal(cpu.run(3), RunResult.Yielded);
-			assert.equal(3 - cpu.instructionBudgetRemaining, 2 + BASE_CYCLES[op]);
+			const grant = BASE_CYCLES[OpCode.MOV] + 1;
+			assert.equal(cpu.run(grant), RunResult.Yielded);
+			assert.equal(grant - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op]);
 			assert.equal(cpu.rootThread.frameDepth, 2);
 			const callback = cpu.rootThread.currentFrame!;
 			assert.equal(cpu.readFrameCallSitePc(1), opcodePc);

@@ -721,7 +721,10 @@ void testExternalClosureAdvancesToGteInterlockDeadline() {
 	});
 	const bmsx::ConstValueSpan out = bmsx::test::callGuestClosure(fixture.runtime, fixture.closures[0]);
 	fixture.runtime.machine.gxGte.setPlusObserver({});
-	require(accepted == std::vector<std::array<bmsx::i64, 2>>{{cycleBefore + 7, cycleBefore + 12}, {cycleBefore + 12, cycleBefore + 17}},
+	const bmsx::i64 firstStore = cycleBefore + 2 * bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::LOADK)]
+		+ bmsx::BASE_CYCLES[static_cast<size_t>(bmsx::OpCode::STORE_MEM_D)];
+	const bmsx::i64 busy = static_cast<bmsx::i64>(bmsx::GX_GTE_PLUS_CYCLES_VMAD3);
+	require(accepted == std::vector<std::array<bmsx::i64, 2>>{{firstStore, firstStore + busy}, {firstStore + busy, firstStore + 2 * busy}},
 		"both commands are admitted exactly once, with the retained retry accepted at the first completion edge without another store base");
 
 	require(fixture.runtime.machine.scheduler.nowCycles() == cycleBefore + expectedCycles, "external closure advances through the scheduled GTE completion deadline");
