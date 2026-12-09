@@ -89,3 +89,48 @@ every cycle. Neither has been confirmed per commit.
    table 16%, GC 15%, allocator 6%, and the loop 28%.
 
 Tools (sampler, compare and A/B scripts): `~/.cache/bmsx/mini-tools-20261209/`.
+
+## Follow-up: merged master (GPU timing, BIOS string library, PSX-parity prices)
+
+Old: `base/` as above (master `6f2a3e61a`). New: master `1dc25af15`, its own
+BIOS; the cart ROMs are byte-identical. Three alternating rounds, same host
+binary and timelines.
+
+| | old | new |
+|---|---|---|
+| Pietious play average | 6.37 / 6.37 / 6.94 ms | 5.66 / 5.66 / 5.67 ms |
+| Pietious play slowest frame | 8.6–9.6 ms | 7.3–7.5 ms |
+| Nemesis S play average | 5.68 / 5.72 / 5.72 ms | 5.52 / 5.51 / 5.53 ms |
+| Nemesis S play slowest frame | 14.2–14.3 ms | 18.7–20.8 ms (one frame over 20 ms in two rounds) |
+| Pietious startup, frames over 10 ms | 51 to past 88 (more than 32) | 51–75 (25) |
+| Pietious startup, slowest frame | 37.3–38.1 ms | 43.4–47.2 ms |
+| Pietious startup, frames over 20 ms | 6–8 | 15–17 |
+| Nemesis S startup, frames over 10 ms | 51–62 (12) | 51–58 (8) |
+| Nemesis S startup, slowest frame | 35.1–37.1 ms | 40.9–41.4 ms |
+| Nemesis S startup, frames over 20 ms | 2 | 8 |
+
+Startup needs fewer guest frames because the same work costs fewer cycles;
+each of those frames holds more host work. With every frame taking at least
+20 ms of wall time, Nemesis S startup goes from about 258 to 206 ms and
+Pietious from more than 663 to about 618 ms. Which of the three merged
+changes made play cheaper was not separated.
+
+### Collections (answers "Next" item 1)
+
+Counted with a temporary print in `LuaHeap::finishCollection` (not committed),
+with the live-estimate target and with the target taken from used bytes
+instead:
+
+| | live-estimate target | used-bytes target |
+|---|---:|---:|
+| Pietious, frames 0–96 | 6 | 6 |
+| Pietious, frames 0–1300 | 9 | 9 |
+| Nemesis S, frames 0–80 | 3 | 3 |
+| Nemesis S, frames 0–1150 | 7 | 7 |
+
+The live estimate and the used bytes differ by 1–2% at the end of a cycle,
+so the live-estimate target of `1d0b3509f` does not explain the extra marking
+measured above; its cause is not found. Pietious ends startup with 2.37 MB
+live in a 3.63 MB heap; its startup cycles finish at 0.95, 1.80, 1.83, 2.07
+and 2.37 MB live. After startup there is one collection per roughly 400
+frames in Pietious and per roughly 270 in Nemesis S.
