@@ -1,5 +1,4 @@
 import type { FunctionPrototype } from './closure';
-import type { FrameExecutionTarget } from './call_state';
 import { readLE32 } from '../../common/endian';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
@@ -124,11 +123,6 @@ export type Blua32RomFunctionDirectory = {
 	readonly textByteCount: number;
 	readonly codeOrder: Uint32Array;
 	readonly prepared: (PreparedCode | null)[];
-};
-
-export type ExecutionImageRelocation = {
-	readonly frames: readonly (FrameExecutionTarget | null)[];
-	readonly closures: ReadonlyMap<number, number>;
 };
 
 // Return the first lane of the owning function version.
@@ -271,12 +265,6 @@ export function romFunctionVersionLane(directory: Blua32RomFunctionDirectory, re
 	if (offset < 0 || offset % BLUA32_FUNCTION_RECORD_SIZE !== 0) return -1;
 	const lane = (offset / BLUA32_FUNCTION_RECORD_SIZE) * RomFunctionLane.Count;
 	return lane < directory.versions.length ? lane : -1;
-}
-
-/** A control transfer into a published function lands on one of its instructions. */
-export function publishedFunctionAdmitsPc(directory: Blua32RomFunctionDirectory, lane: number, pc: number): boolean {
-	const first = directory.versions[lane + RomFunctionLane.FirstPc];
-	return (pc & (INSTRUCTION_BYTES - 1)) === 0 && ((pc - first) >>> 0) < directory.versions[lane + RomFunctionLane.EndPc] - first;
 }
 
 export function readPublishedPrototype(versions: Uint32Array, lane: number, target: FunctionPrototype): void {

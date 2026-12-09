@@ -44,7 +44,7 @@ import {
 import { RuntimeGuestCallPlan } from './guest_call';
 import type { RuntimeFaultState } from './fault_state';
 import {
-	applyHotResumeObservations,
+	applyHotResumeRelocation,
 	type HotResumeRelocation,
 	buildHotResumeRelocation,
 	type HotResumeRevision,
@@ -277,8 +277,8 @@ export function installBlua32Revision(
 			replacements.push(image);
 		}
 	}
-	cpu.replaceExecutionImages(replacements, relocation);
-	applyHotResumeObservations(cpu, relocation);
+	cpu.replaceExecutionImages(replacements);
+	applyHotResumeRelocation(cpu, relocation);
 }
 
 /** Admit installation or a supervisor-return plan; init completion is reported by its physical roots. */

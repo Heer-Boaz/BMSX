@@ -36,7 +36,6 @@ export const enum ProtectedCallKind {
 // C++ call_state.h, LuaJIT frame_pc).
 // How an activation was entered, where its results go and which MULTRES it interrupted are in
 // its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
-export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
 // A live frame slot is its function's closure with a link in the tag word above the tag byte: two
 // type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
 // for a frame that no CALL word entered) and the caller's resume position as a word index in the

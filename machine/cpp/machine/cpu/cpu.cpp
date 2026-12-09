@@ -938,13 +938,9 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 			if (!head) return;
 			OpenCaptureWindows open{head, ThreadRecord::read(cpu.m_memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK};
 			ThreadRecord::forEachFrame(cpu.m_memory, address, [&](const FrameCursor& frame) {
-				const u32 prefix = open.prefix(cpu.m_memory, frame.base, frame.end);
-				if (!prefix) return;
-				const auto domain = ClosureRecord::domain(cpu.m_memory, frame.closure());
-				const auto& image = cpu.m_executionImagesByDomain[domain + 1];
-				const u32 function = ClosureRecord::prototype(cpu.m_memory, frame.closure());
-				if (const auto* v = image ? image->romFunctions.find(function) : nullptr)
-					v->retainedOpenSlots = std::max(v->retainedOpenSlots, prefix);
+				const u32 closure = frame.closure();
+				cpu.retainOpenCaptures(ClosureRecord::domain(cpu.m_memory, closure), ClosureRecord::prototype(cpu.m_memory, closure),
+					open.prefix(cpu.m_memory, frame.base, frame.end));
 			});
 			return;
 		}
@@ -2880,7 +2876,14 @@ void CPU::writeFrameExecution(
 	if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
 	Thread& thread = *m_activeThread;
 	const bool running = static_cast<size_t>(frameIndex) + 1u == thread.frameDepth();
-	const u32 base = activeFrame(frameIndex).base;
+	const FrameCursor cursor = activeFrame(frameIndex);
+	const u32 base = cursor.base;
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// The frame's open captures stay live in the function it now runs.
+	if (const u32 head = ThreadRecord::read(m_memory, thread.address, ThreadField::OpenHead))
+		retainOpenCaptures(executionDomainId, functionAddress, OpenCaptureWindows{head,
+			ThreadRecord::read(m_memory, thread.address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK}.prefix(m_memory, base, cursor.end));
+#endif
 	// A suspended frame gets its function's registers when a return resumes
 	// it (publishCaller); only their backing is reserved here.
 	if (running) {
@@ -2920,6 +2923,16 @@ void CPU::writeFrameExecution(
 	const size_t slot = activeFrame(frameIndex + 1).linkIndex();
 	thread.stack.set(slot, frameSlotWithResume(thread.stack.get(slot), (pc - prototype.entry.codeAddress) / INSTRUCTION_BYTES));
 }
+
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+// A retained frame's open captures stay live in its function's liveness (liveSlotsAfter).
+void CPU::retainOpenCaptures(ExecutionDomainId domain, u32 functionAddress, u32 prefix) {
+	const auto& image = m_executionImagesByDomain[domain + 1];
+	if (prefix == 0u || !image) return;
+	if (const auto* version = image->romFunctions.find(functionAddress))
+		version->retainedOpenSlots = std::max(version->retainedOpenSlots, prefix);
+}
+#endif
 
 u32 CPU::createClosure(CallFrame& frame) {
 	const auto& record = m_functionRecordLatch;

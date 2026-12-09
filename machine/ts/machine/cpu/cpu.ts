@@ -161,11 +161,9 @@ import {
 	romFunctionVersionLane, closureVersionLane,
 	RomFunctionLane,
 	readRomFunctionDirectory,
-	publishedFunctionAdmitsPc,
 	FusionFirst, fusionFirst, arithmeticOperation,
 	verifyInstructionWord, functionRegisterCapacity,
 	type Blua32ExecutionImage,
-	type ExecutionImageRelocation,
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
@@ -1131,13 +1129,9 @@ export class CPU implements MappedPageInvalidator {
 				if (!next) return;
 				const windows = new Upvalue.OpenCaptureWindows(next, cpu.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
 				cpu.forEachThreadFrame(address, (_index, frame) => {
-					const prefix = windows.prefix(cpu.memory, frame.base, frame.end);
-					if (!prefix) return;
 					const closure = frame.closure;
-					const directory = cpu.executionImagesByDomain[Closure.domain(cpu.memory, closure) + 1]?.romFunctions;
-					if (!directory) return;
-					const lane = romFunctionVersionLane(directory, Closure.prototypeAddress(cpu.memory, closure));
-					if (lane >= 0) directory.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(directory.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
+					cpu.retainOpenCaptures(Closure.domain(cpu.memory, closure), Closure.prototypeAddress(cpu.memory, closure),
+						windows.prefix(cpu.memory, frame.base, frame.end));
 				});
 			} else if ((header & 0xff) === ValueTag.Closure
 				&& (header & (CLOSURE_CANONICAL << (8 * CLOSURE_BINDING_FLAGS))) !== 0
@@ -1148,70 +1142,17 @@ export class CPU implements MappedPageInvalidator {
 		});
 	}
 
-	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[], relocation?: ExecutionImageRelocation): void {
+	/**
+	 * Debugger control: publish the images of remounted media. Live closures and
+	 * frames keep their function addresses; a debugger that moved a function
+	 * rebinds them (writeClosureFunction, writeFrameExecution) before the guest
+	 * runs again.
+	 */
+	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[]): void {
 		if (executionBoots.length === 0) return;
 		const headers = executionBoots.map(boot => this.readExecutionImageHeader(boot));
-		const replacements = new Array<Blua32ExecutionImage['romFunctions'] | null>(EXECUTION_DOMAIN_COUNT).fill(null);
-		for (let i = 0; i < executionBoots.length; ++i)
-			replacements[executionBoots[i].executionDomainId + 1] = headers[i].romFunctions;
-		const retainedCaptures: number[] = [];
-		// The guest can retain a closure or activation without any host
-		// frame view. Admit these against the new catalogs before bank writes.
-		this.visitReachableExecutionRecords(address => {
-			const flags = this.memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
-			if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) return;
-			const bank = Closure.executionDomain(flags) + 1;
-			const next = replacements[bank];
-			const previous = this.executionImagesByDomain[bank]?.romFunctions;
-			if (next === null) return;
-			const record = this.memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-			const lane = romFunctionVersionLane(next, relocation?.closures.get(address) ?? record);
-			const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
-			if (lane < 0 || (previous !== undefined && old >= 0
-				&& previous.versions[old + RomFunctionLane.UpvalueCount] !== next.versions[lane + RomFunctionLane.UpvalueCount]))
-				throw new Error('Replacement image does not preserve a retained closure binding.');
-			const count = Closure.captureCount(this.memory, address);
-			for (let i = 0; i < count; ++i) {
-				const cell = Closure.captureAddress(this.memory, address, i);
-				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
-			}
-		}, address => {
-			let replaced = false;
-			const head = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
-			const windows = head ? new Upvalue.OpenCaptureWindows(head, this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK) : null;
-			this.forEachThreadFrame(address, (i, frame, pc) => {
-				const closure = frame.closure, domain = Closure.domain(this.memory, closure);
-				const next = replacements[domain + 1];
-				const previous = this.executionImagesByDomain[domain + 1]?.romFunctions;
-				if (next === null) return;
-				replaced = true;
-				const target = address === this.activeThread.address ? relocation?.frames[i] : undefined;
-				const record = Closure.prototypeAddress(this.memory, closure);
-				const old = previous === undefined ? -1 : romFunctionVersionLane(previous, record);
-				const nextRecord = target?.functionAddress ?? record, nextPc = target?.pc ?? pc;
-				const lane = romFunctionVersionLane(next, nextRecord);
-				if ((old >= 0 && lane < 0) || (lane >= 0 && !publishedFunctionAdmitsPc(next, lane, nextPc)))
-					throw new Error('Replacement image does not admit a retained frame continuation.');
-				if (windows && lane >= 0) {
-					const prefix = windows.prefix(this.memory, frame.base, frame.end);
-					next.versions[lane + RomFunctionLane.RetainedOpenSlots] = Math.max(next.versions[lane + RomFunctionLane.RetainedOpenSlots], prefix);
-				}
-				if (target == null && previous !== undefined && old >= 0) {
-					for (const field of [RomFunctionLane.NumParams, RomFunctionLane.MaxStack, RomFunctionLane.Flags, RomFunctionLane.UpvalueCount]) {
-						if (previous.versions[old + field] !== next.versions[lane + field])
-							throw new Error('Replacement image does not preserve a retained frame layout.');
-					}
-				}
-			});
-			// A fixed frame can lend the new code an already-captured slot.
-			if (replaced) for (let cell = head;
-				cell; cell = this.memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT)) {
-				if (this.memory.readRamRecordByte(cell + Upvalue.UPVALUE_FLAGS) & Upvalue.UPVALUE_IMMUTABLE) retainedCaptures.push(cell);
-			}
-		});
+		let replaced = 0;
 		const roots = this.acquireLocalRoots();
-		if (relocation !== undefined)
-			for (const closure of relocation.closures.keys()) this.localRoots.push(valueClosure(closure));
 		try {
 			// All media is already mounted. Rebind every index before looking up
 			// any constants: a lookup can touch the table of another changed image.
@@ -1222,9 +1163,8 @@ export class CPU implements MappedPageInvalidator {
 				}
 				const { stringBucketAddress, stringBucketCount } = headers[i];
 				this.stringPool.activateRomTable(executionDomainId, stringBucketAddress, stringBucketCount);
+				replaced |= executionDomainBit(executionDomainId);
 			}
-			// A replacement can introduce a writer to a previously immutable binding.
-			for (const cell of retainedCaptures) Upvalue.forgetImmutable(this.memory, cell);
 			for (let i = 0; i < executionBoots.length; ++i) {
 				const boot = executionBoots[i], domain = boot.executionDomainId, imageIndex = domain + 1;
 				const previous = this.executionImagesByDomain[imageIndex];
@@ -1253,17 +1193,68 @@ export class CPU implements MappedPageInvalidator {
 					if (frame !== null && frame.executionImage === null) frame.executionImage = image;
 				}
 			}
-			if (relocation !== undefined) {
-				for (const [closure, record] of relocation.closures)
-					this.memory.writeRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS, record);
-				if (relocation.closures.size !== 0) this.reindexExecutionRecords(false);
-				for (let i = 0; i < relocation.frames.length; ++i) {
-					const target = relocation.frames[i];
-					if (target !== null) this.writeFrameExecution(i, target.domain, target.functionAddress, target.pc);
-				}
-			}
 		} finally {
 			this.releaseLocalRoots(roots);
+		}
+		this.retireReplacedImageFacts(replaced);
+	}
+
+	// Facts proven against a replaced image do not hold for the records it built.
+	// The new code can write a local that a closure, or an open capture of a
+	// retained frame, captured as immutable. A retained frame keeps its open
+	// captures live in the liveness of its function's new version.
+	private retireReplacedImageFacts(replaced: number): void {
+		this.gc.visitObjectRecords(this, (cpu, address) => {
+			if (cpu.gc.sweepGarbage(address)) return;
+			const memory = cpu.memory, kind = memory.readRamRecordByte(address);
+			if (kind === ValueTag.Closure) {
+				const flags = memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
+				if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0 || (replaced & executionDomainBit(Closure.executionDomain(flags))) === 0) return;
+				for (let i = 0, count = Closure.captureCount(memory, address); i < count; ++i)
+					Upvalue.forgetImmutable(memory, Closure.captureAddress(memory, address, i));
+			} else if (kind === THREAD_RECORD_KIND) {
+				const head = memory.readRamRecordWord(address + ThreadField.OpenHead);
+				if (head === 0) return;
+				const windows = new Upvalue.OpenCaptureWindows(head, memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
+				let lends = false;
+				cpu.forEachThreadFrame(address, (_index, frame) => {
+					const closure = frame.closure, domain = Closure.domain(memory, closure);
+					if ((replaced & executionDomainBit(domain)) === 0) return;
+					lends = true;
+					cpu.retainOpenCaptures(domain, Closure.prototypeAddress(memory, closure), windows.prefix(memory, frame.base, frame.end));
+				});
+				// A fixed frame can lend the new code an already-captured slot.
+				if (lends) for (let cell = head; cell !== 0; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT))
+					Upvalue.forgetImmutable(memory, cell);
+			}
+		});
+	}
+
+	// A retained frame's open captures stay live in its function's liveness (liveSlotsAfter).
+	private retainOpenCaptures(domain: ExecutionDomainId, functionAddress: number, prefix: number): void {
+		const directory = this.executionImagesByDomain[domain + 1]?.romFunctions;
+		if (prefix === 0 || directory === undefined) return;
+		const lane = romFunctionVersionLane(directory, functionAddress);
+		if (lane < 0) return;
+		const field = lane + RomFunctionLane.RetainedOpenSlots;
+		directory.versions[field] = Math.max(directory.versions[field], prefix);
+	}
+
+	/**
+	 * Debugger control: bind a ROM closure to another published function of its
+	 * domain. The closure keeps its identity and captures.
+	 */
+	public writeClosureFunction(closure: number, functionAddress: number): void {
+		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), domain = Closure.executionDomain(flags);
+		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0
+			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress, CPU.executionBusSignalsForDomain(domain))
+			|| !this.functionRecordLatch.romBacked)
+			throw new Error('A ROM closure must bind a published ROM function of its domain.');
+		const previous = Closure.prototypeAddress(this.memory, closure);
+		this.memory.writeRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS, functionAddress);
+		if ((flags & CLOSURE_CANONICAL) !== 0) {
+			this.staticClosures.retire(previous, closure);
+			this.staticClosures.insert(functionAddress, closure);
 		}
 	}
 
@@ -2295,7 +2286,11 @@ export class CPU implements MappedPageInvalidator {
 			throw new Error('Frame execution must enter an instruction of its published function.');
 		const thread = this.activeThread, address = thread.address;
 		const running = frameIndex + 1 === thread.frameDepth;
-		const base = this.threadFrame(address, frameIndex).base;
+		const cursor = this.threadFrame(address, frameIndex), base = cursor.base;
+		// The frame's open captures stay live in the function it now runs.
+		const openHead = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
+		if (openHead !== 0) this.retainOpenCaptures(executionDomainId, functionAddress, new Upvalue.OpenCaptureWindows(openHead,
+			this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK).prefix(this.memory, base, cursor.end));
 		const registerCount = functionRegisterCapacity(this.functionRecordLatch.numParams, this.functionRecordLatch.maxStack);
 		if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		const slots = thread.stackRegisters;

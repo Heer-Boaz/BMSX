@@ -514,6 +514,7 @@ private:
 	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
 	void abortNativeRecording(NativeTraceHotCounts::Abort);
 	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
+	void retainOpenCaptures(ExecutionDomainId domain, u32 functionAddress, u32 prefix);
 	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
 	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
 	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,

@@ -63,7 +63,8 @@ test('Hot Resume preserves a direct-entry record count independently of captured
 	assert.equal(ClosureRecord.captureCount(cpu.memory, closure), 0);
 	const revisions = [identityHotResumeRevision(image.image), null, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
-	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()], relocation);
+	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
+	applyHotResumeRelocation(cpu, relocation);
 	assert.equal(cpu.activeThread.currentFrame!.closure, closure);
 	assert.equal(cpu.captureClosureBinding(closure).recordUpvalueCount, 1);
 	assert.equal(ClosureRecord.captureCount(cpu.memory, closure), 0);

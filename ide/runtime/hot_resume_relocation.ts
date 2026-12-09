@@ -1,6 +1,5 @@
 import { domain as closureDomain, prototypeAddress, type FunctionPrototype } from '../../machine/ts/machine/cpu/closure';
-import type { FrameExecutionTarget } from '../../machine/ts/machine/cpu/call_state';
-import type { ExecutionImageRelocation } from '../../machine/ts/machine/cpu/execution_image';
+import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import {
 	blua32FunctionIndexAtAddress,
 	type Blua32ImageLayout,
@@ -23,7 +22,15 @@ export type HotResumeRevisions = readonly [
 	HotResumeRevision | null,
 ];
 
-export type HotResumeRelocation = ExecutionImageRelocation & {
+export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };
+
+// Built against the retained machine before any write, applied after the
+// replacement images are published. Closures are named by their function: an
+// image replacement allocates, and can collect a closure found while building.
+export type HotResumeRelocation = {
+	/** Old to new ROM function address of the bound closures, by execution domain + 1. */
+	readonly functions: readonly (ReadonlyMap<number, number> | null)[];
+	readonly frames: readonly (FrameExecutionTarget | null)[];
 	readonly observations: Uint32Array;
 };
 
@@ -40,7 +47,7 @@ export function buildHotResumeRelocation(
 ): HotResumeRelocation {
 	const observations = new Uint32Array(LATCH_WORDS);
 	const frames = new Array<FrameExecutionTarget | null>(frameCount).fill(null);
-	const closures = new Map<number, number>();
+	const functions = revisions.map(target => target === null ? null : new Map<number, number>());
 	const unmappedWords: string[] = [];
 	let binding: FunctionPrototype | undefined;
 	cpu.visitReachableExecutionRecords(closure => {
@@ -58,7 +65,7 @@ export function buildHotResumeRelocation(
 		if (target.nextImage.functions[newIndex].upvalues.length !== binding.recordUpvalueCount) {
 			unmappedWords.push(`closure 0x${binding.functionAddress.toString(16)} captures`);
 		}
-		if (address !== binding.functionAddress) closures.set(closure, address);
+		if (address !== binding.functionAddress) functions[binding.executionDomainId + 1]!.set(binding.functionAddress, address);
 	}, thread => {
 		if (thread === cpu.activeThread.address) return;
 		cpu.forEachThreadFrame(thread, (index, frame) => {
@@ -149,10 +156,10 @@ export function buildHotResumeRelocation(
 			`Hot Resume could not map: ${unmappedWords.join('; ')}.`,
 		);
 	}
-	return { closures, frames, observations };
+	return { functions, frames, observations };
 }
 
-export function applyHotResumeObservations(cpu: CPU, relocation: HotResumeRelocation): void {
+function applyHotResumeObservations(cpu: CPU, relocation: HotResumeRelocation): void {
 	const { observations } = relocation;
 	if (observations[EPC_WRITE] !== 0) {
 		cpu.writeEpcWord(observations[EPC_WORD]);
@@ -162,9 +169,18 @@ export function applyHotResumeObservations(cpu: CPU, relocation: HotResumeReloca
 	}
 }
 
+/** Rebind the retained machine to the published replacement images. */
 export function applyHotResumeRelocation(cpu: CPU, relocation: HotResumeRelocation): void {
-	for (let i = 0; i < relocation.frames.length; ++i) {
-		const frame = relocation.frames[i];
+	const { functions, frames } = relocation;
+	if (functions.some(moved => moved !== null && moved.size !== 0)) {
+		cpu.visitReachableExecutionRecords(closure => {
+			const address = functions[closureDomain(cpu.memory, closure) + 1]?.get(prototypeAddress(cpu.memory, closure));
+			if (address !== undefined) cpu.writeClosureFunction(closure, address);
+		});
+	}
+	// A frame's closure is already rebound; only a retargeted continuation changes.
+	for (let i = 0; i < frames.length; ++i) {
+		const frame = frames[i];
 		if (frame !== null) cpu.writeFrameExecution(i, frame.domain, frame.functionAddress, frame.pc);
 	}
 	applyHotResumeObservations(cpu, relocation);

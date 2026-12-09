@@ -333,8 +333,11 @@ TypeScript runtime now in the working tree:
   or a RAM record version in the owning image. ROM and RAM use the same
   generated-code path. Watched RAM writes retire affected regions and mark
   the relevant words for preparation; ROM install unpublishes the affected
-  image until `replaceExecutionImages`. Replacement rejects a changed
-  retained layout and retires the old image's generated code.
+  image until `replaceExecutionImages`. Replacement retires the old image's
+  generated code and the facts derived from it (immutable-capture proofs,
+  retained open slots); admission and relocation of live closures and frames
+  belong to the debugger (Studio Hot Resume), through `writeClosureFunction`
+  and `writeFrameExecution`.
 - Each prepared version holds both verified words and the patched dispatch
   words, allocated on first use; the load-time ROM control-flow check is a
   separate scan. JIT consumers decode semantic operands lazily. New root

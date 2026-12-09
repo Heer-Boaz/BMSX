@@ -61,7 +61,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		writeLE32(incompatible, address + BLUA32_FUNCTION_MAX_STACK_OFFSET, 3);
 		memory.installSystemRom(incompatible);
 		assert.throws(() => cpu.run(200));
-		assert.throws(() => cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]));
 		assert.equal(cpu.readFramePc(0), oldPc);
 		assert.equal(compiledEntryInImage(oldImage, entry), null);
 
