@@ -305,3 +305,55 @@ and each batch costs 0.13 ms instead of 0.30 ms.
 A guest that reads GPUREAD in the instruction after a VRAM-to-CPU command
 now reads a stale word while earlier drawing is still in progress, as on the
 PSX. The manual carts already poll GPUSTAT bit 27 first.
+
+## Follow-up: saturated GPU frames at the measured prices
+
+Core 5b5ca1850, render worker on, SNES Mini, ms per saturated frame. A
+saturated frame holds as much as the guest GPU accepts in one 16.7 ms frame.
+
+| Workload | per frame | median ms |
+|---|---|---:|
+| rect_flat 320x240 | 9 | 6.5 |
+| rect_tex 128x128, raw | 12 | 7.6 |
+| triangle, large flat | 18 | 8.2 |
+| rect_blend 320x240 | 6 | 11.1 |
+| rect_tex 128x128, tinted | 12 | 11.1 |
+| DMA: sprites built in Lua and submitted | 3,010 | 13.4 |
+| DMA flat 128x128, blended | 107 | 14.5 |
+| clear 320x240 | 45 | 17.2 |
+| DMA 16x16 sprites, raw | 3,690 | 17.4 |
+| DMA lines | 2,620 | 17.6 |
+| Gouraud triangle, large | 9 | 19.8 |
+| DMA 16x16 flat, blended | 3,690 | 21.6 |
+| DMA 16x16 sprites, tinted | 3,690 | 22.3 |
+| DMA 16x16 sprites, blended | 2,580 | 22.8–25.7 |
+| port 16x16 sprites, tinted | 1,450 | 23.9 |
+| port small Gouraud triangles | 1,690 | 27.6 |
+| port 16x16 sprites, raw | 1,780 | 27.9 |
+| DMA small Gouraud triangles | 4,620 | 29.8 |
+| port lines | 2,490 | 30.2 |
+| DMA small Gouraud triangles, blended | 4,450 | 37.8 |
+| textured quad, large, raw | 30 | 37.8 |
+| textured quad, large, tinted | 30 | 47.2 |
+
+Only the first four rows fit the 16.7 ms host frame. A small Gouraud
+triangle costs about 6.5 µs, a large textured quad about 28 ns per pixel.
+Small textured Gouraud triangles are not in the cart.
+
+## Follow-up: where a large-heap frame goes
+
+`hostbudget_heap` with 16,000 live four-field tables, worker off, timer
+sampler. Guest work per frame is the same as on the small heap (375 against
+376 units); the frame takes 31-41 ms instead of 7-12 ms.
+
+| Phase | collector | tables | allocator | strings | interpreter |
+|---|---:|---:|---:|---:|---:|
+| grown tables | 45% | 34% | 3% | 2% | 6% |
+| table literals | 56% | 21% | 6% | 2% | 4% |
+| new strings | 30% | 12% | 6% | 16% | 24% |
+
+Inside the collector: `markRecord` 22%, `traceTableEdges` 17%,
+`traceQuantum` 10%, `step` up to 14%. The mark path itself is short; each
+object costs a few cache misses (record header, hash nodes, the referenced
+record). The heap is nearly full, so the garbage of about one frame uses the
+free room and every cycle marks all 16,000 live tables again.
