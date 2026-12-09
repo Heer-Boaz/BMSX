@@ -12,6 +12,9 @@ const COLLECTION_RESERVE_SHIFT = 3;
 const GC_ASSIST_MIN_WORDS = 512;
 export const GC_STEP_WORDS = 4096;
 export const GC_ASSIST_BYTES = 256;
+// Allocation bytes one unit of collector work pays for: a unit covers four
+// bytes at a two-times pace (lj_gc_step's stepmul).
+export const GC_WORK_CREDIT_BYTES = 2;
 export const enum LuaAllocationRecovery { CurrentOrFresh, Fresh, Exhausted }
 // Direct collects as the allocation needs, finishing with an out-of-memory
 // signal. Unassisted is compiled code's: it refuses instead of collecting.
@@ -56,9 +59,8 @@ export class LuaHeap {
 		if (pressure) {
 			this.setCollectionTarget(this.usedBytes() + Math.trunc(GC_ASSIST_BYTES * Math.min(work, GC_STEP_WORDS) / GC_STEP_WORDS));
 		} else {
-			// A work unit covers four bytes at a two-times pace. Preserve
-			// unpaid debt and count the pending request in the new frontier.
-			this.setCollectionTarget(Math.min(reserve, Math.max(0, this.usedBytes() + byteCount + 2 * work - debt)));
+			// Preserve unpaid debt and count the pending request in the new frontier.
+			this.setCollectionTarget(Math.min(reserve, Math.max(0, this.usedBytes() + byteCount + GC_WORK_CREDIT_BYTES * work - debt)));
 		}
 		return true;
 	}
@@ -219,8 +221,8 @@ export class LuaHeap {
 		if (oldBytes !== newBytes) this.accountAllocation(newBytes - oldBytes);
 	}
 
-	public finishCollection(): void {
-		const liveBytes = this.usedBytes();
+	/** lj_gc_step: the next threshold follows the live estimate, not the floating garbage allocated during the sweep. */
+	public finishCollection(liveBytes: number): void {
 		const capacity = this.capacity();
 		this.setCollectionTarget(Math.max(liveBytes + GC_ASSIST_BYTES,
 			Math.min(capacity - (capacity >>> COLLECTION_RESERVE_SHIFT), Math.max(MIN_COLLECTION_BYTES, liveBytes * 2))));

@@ -704,8 +704,12 @@ size_t GcHeap::finalMarkWork(Value root0, Value root1, Value root2, bool scopedR
 	memory.writeRamRecordByte(m_controlOffset + 1u, white() ^ 1u);
 	memory.writeRamRecordWord(m_controlOffset + GC_SWEEP_LINK, m_controlOffset + GC_OBJECTS);
 	setRemarkStage(RemarkStage::None);
-	// Reprice the remaining runway against the post-mark reclamation work.
-	beginPaceCredit(memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) + m_stringPool.estimateSweepWork(), 0u);
+	memory.writeRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE, static_cast<u32>(budget.usedBytes()));
+	// Reclamation makes the room it would be priced against: charge it per
+	// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
+	// within a small growth instead of across the remaining room.
+	const u32 estimate = memory.readRamRecordWord(m_controlOffset + GC_OBJECT_COUNT) + m_stringPool.estimateSweepWork();
+	beginPaceCredit(estimate, std::max(std::min(arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1u));
 	setPhase(GcPhase::Sweep);
 	return work;
 }
@@ -892,12 +896,10 @@ void GcHeap::assistPhysicalPressureAtTick() {
 	step(valueNil(), valueNil(), valueNil(), 0u, false, idleMark ? 4u * GC_STEP_WORDS : GC_STEP_WORDS);
 }
 
-void GcHeap::beginPaceCredit(u32 estimate, u32 runwayShift) {
-	// Proportional assists: price real allocation growth against the
-	// estimated work and a share of the physical room at this frontier.
-	// This is not a contiguous-space guarantee.
+void GcHeap::beginPaceCredit(u32 estimate, u32 runway) {
+	// Proportional assists: price real allocation growth from this frontier.
+	// The estimated work is due by the time occupancy has grown by the runway.
 	const u32 occupied = arena.occupiedBytes();
-	const u32 runway = std::max((arena.capacityBytes() - occupied) >> runwayShift, 1u);
 	memory.writeRamRecordWord(m_controlOffset + GC_PACE_ESTIMATE, estimate);
 	memory.writeRamRecordWord(m_controlOffset + GC_PACE_RUNWAY, runway);
 	updatePaceCredit(occupied, 0u, estimate, runway);
@@ -985,7 +987,8 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 			// occupied word before a cycle has completed. Half of the room
 			// stays for growth across the final mark and for reclamation.
 			const u32 previous = memory.readRamRecordWord(m_controlOffset + GC_LAST_EPOCH_WORK);
-			beginPaceCredit(previous != 0u ? previous : std::max(arena.occupiedBytes() >> 2u, 1u), 1u);
+			beginPaceCredit(previous != 0u ? previous : std::max(arena.occupiedBytes() >> 2u, 1u),
+				std::max(arena.unoccupiedBytes() >> 1u, 1u));
 		}
 		if (memory.readRamRecordWord(m_controlOffset + GC_ROOT_CURSOR) != 0u) {
 			work += m_stringPool.takeMarkWork();
@@ -1023,7 +1026,9 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 				GcPhaseMeasurement sweepTime(profile.sweepNanoseconds);
 #endif
+				const size_t used = budget.usedBytes();
 				work += sweepObjects(limit - work, growingThread, compactThreads);
+				deductSwept(used);
 				if (work < limit && memory.readRamRecordWord(m_controlOffset + GC_SWEEP_LINK) == 0u) {
 					memory.writeRamRecordWord(m_controlOffset + GC_CHANGED_HEAD, 0u);
 					setPhase(GcPhase::Strings);
@@ -1035,10 +1040,12 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
 				GcPhaseMeasurement strings(profile.stringReclaimNanoseconds);
 #endif
+				const size_t used = budget.usedBytes();
 				work += m_stringPool.sweepStep(limit - work);
+				deductSwept(used);
 				if (!m_stringPool.sweeping()) {
 					setPhase(GcPhase::Pause);
-					budget.finishCollection();
+					budget.finishCollection(memory.readRamRecordWord(m_controlOffset + GC_LIVE_ESTIMATE));
 				}
 				return work;
 			}
@@ -1046,6 +1053,13 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 		}
 	}
 	return work;
+}
+
+// lj_gc.c gc_onestep: a sweep quantum takes what it reclaimed off the
+// estimate. The mutator's allocations between quanta never enter it.
+void GcHeap::deductSwept(size_t usedBefore) {
+	const u32 estimate = m_controlOffset + GC_LIVE_ESTIMATE;
+	memory.writeRamRecordWord(estimate, static_cast<u32>(memory.readRamRecordWord(estimate) + budget.usedBytes() - usedBefore));
 }
 
 LuaAllocationRecovery GcHeap::recoverAllocation(LuaAllocationRecovery next, Value root0, Value root1, Value root2, u32 growingThread) {

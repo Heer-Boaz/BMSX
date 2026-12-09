@@ -20,7 +20,7 @@ WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
  * SHA-256 be7be56b40b4b31417e74e77687f9b96127ea6cae534cf236aee40a4c739508d).
  * Single externally supplied mspace, 32-bit size semantics, 8-byte alignment.
  * Intrusive links are little-endian offsets rather than host pointers. The
- * BMSX supply grows downward and coalesces its range like prepend_alloc.
+ * BMSX supply grows downward from an unclaimed range below the first chunk.
  * No operating-system backing, segment list, locks, or host allocations.
  */
 #include "dlmalloc.h"
@@ -443,9 +443,15 @@ static void dispose_chunk(bmsx_dlmalloc_arena a, u32 p, u32 psize)
 }
 
 /*
- * BMSX RAM supply. LuaJIT's dlmalloc "prepend_alloc" is used because the
- * machine grants adjacent pages downward from the fixed management area.
- * This keeps the ordinary dlmalloc chunk and split orientation unchanged.
+ * BMSX RAM supply. The machine floor rises from below, so the arena claims
+ * RAM downward from the fixed management area. The unclaimed range
+ * [FLOOR, SEGMENT) is the arena's wilderness: dlmalloc's top chunk at the
+ * low end. Like top, it serves only a request that the bins, dv and top
+ * refuse, and the request is carved from its edge against the first chunk,
+ * so a supply never leaves a remainder between two chunks. (prepend_alloc
+ * places a request at the base of a new granule and bins the rest; at page
+ * granularity that strands most of a page behind any request above half a
+ * page.) TOP stays the sentinel chunk before the end fencepost.
  * The additional words are private system state, not dlmalloc bin state.
  */
 #define FLOOR WORD(TREELINK(32))
@@ -472,69 +478,41 @@ void bmsx_dlmalloc_reset(bmsx_dlmalloc_arena a, u32 floor, u32 limit)
   SET_OCCUPIED(0u);
 }
 
-static u32 prepend_alloc(bmsx_dlmalloc_arena a, u32 p, u32 oldfirst, u32 nb)
-{
-  const u32 q = p + nb;
-  u32 qsize = oldfirst - q;
-  if (nb) inuse_head(a, p, nb);
-  if (oldfirst == TOP) {
-    const u32 size = TOPSIZE + qsize;
-    SET_TOPSIZE(size);
-    SET_TOP(q);
-    SET_HEAD(q, size | PINUSE);
-  } else if (oldfirst == DV) {
-    const u32 size = DVSIZE + qsize;
-    SET_DVSIZE(size);
-    SET_DV(q);
-    free_head(a, q, size);
-  } else {
-    if (!(HEAD(oldfirst) & CINUSE)) {
-      const u32 nsize = chunksize(a, oldfirst);
-      unlink_chunk(a, oldfirst, nsize);
-      oldfirst += nsize;
-      qsize += nsize;
-    }
-    set_free_with_pinuse(a, q, qsize, oldfirst);
-    insert_chunk(a, q, qsize);
-  }
-  return p + 8;
-}
-
 static u32 allocate_from_ram(bmsx_dlmalloc_arena a, u32 bytes)
 {
   const u32 allocated = mspace_malloc(a, bytes);
   if (allocated) return allocated;
-  const u32 top = TOP, first = SEGMENT;
-  const u32 floor = FLOOR, available = first - floor;
-  if (!available || bytes > LIMIT - floor) return 0;
+  const u32 floor = FLOOR, first = SEGMENT, top = TOP;
+  if (first == floor || bytes > LIMIT - floor) return 0;
   const u32 size = request2size(bytes);
-  const u32 reserve = size + (top ? MIN_CHUNK : ARENA_TOP_FOOT + MIN_CHUNK);
-  if (!top) {
-    if (available <= size + ARENA_TOP_FOOT) return 0;
-    const u32 begin = reserve <= available ? (first - reserve) & ~(BMSX_DLMALLOC_PAGE_BYTES - 1u) : floor;
+  if (!top || first == top) {
+    /* Top is absent or leads: it shrinks to a minimum chunk and keeps its
+     * place before the fencepost, as a split of top does. */
     const u32 end = LIMIT - ARENA_TOP_FOOT;
-    SET_SEGMENT(begin);
-    SET_TOP(begin);
-    SET_TOPSIZE(end - begin);
-    SET_HEAD(begin, (end - begin) | PINUSE);
-    SET_HEAD(end, ARENA_TOP_FOOT);
-    return mspace_malloc(a, bytes);
+    if (end - floor < size + MIN_CHUNK) return 0;
+    const u32 p = end - MIN_CHUNK - size;
+    if (!top) SET_HEAD(end, ARENA_TOP_FOOT);
+    inuse_head(a, p, size);
+    SET_TOP(p + size);
+    SET_TOPSIZE(MIN_CHUNK);
+    SET_HEAD(p + size, MIN_CHUNK | PINUSE);
+    SET_SEGMENT(p);
+    return p + 8;
   }
-  if (reserve <= available) {
-    const u32 begin = (first - reserve) & ~(BMSX_DLMALLOC_PAGE_BYTES - 1u);
-    SET_SEGMENT(begin);
-    return prepend_alloc(a, begin, first, size);
-  }
-
-  /* Unlike an OS-backed arena the machine cannot grow another segment.
-   * Supply the final pages and consolidate the leading free chunk before
-   * selecting the request from the ordinary mspace bins / dv / top. */
+  /* No free chunk fits, so a free first chunk is smaller than the request:
+   * the request absorbs it and claims only the difference. */
   const u32 head = HEAD(first);
-  const u32 span = available + ((head & CINUSE) ? 0u : (head & ~FLAGS));
-  if (size > span || (first == top && size == span)) return 0;
-  SET_SEGMENT(floor);
-  prepend_alloc(a, floor, first, 0u);
-  return mspace_malloc(a, bytes);
+  const u32 end = (head & CINUSE) ? first : first + (head & ~FLAGS);
+  if (end - floor < size) return 0;
+  if (end != first) {
+    if (first == DV) { SET_DVSIZE(0); SET_DV(DVSIZE); }
+    else unlink_chunk(a, first, end - first);
+    SET_HEAD(end, HEAD(end) | PINUSE);
+  }
+  const u32 p = end - size;
+  inuse_head(a, p, size);
+  SET_SEGMENT(p);
+  return p + 8;
 }
 
 /* Raising the machine floor can consume only the contiguous free leading

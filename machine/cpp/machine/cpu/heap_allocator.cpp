@@ -9,7 +9,6 @@
 namespace bmsx {
 namespace {
 constexpr u32 PAGE_MASK = HEAP_PAGE_SIZE - 1u;
-static_assert(HEAP_PAGE_SIZE == BMSX_DLMALLOC_PAGE_BYTES);
 static_assert(MAPPED_PAGE_BYTE_SHIFT == BMSX_DLMALLOC_WATCH_SHIFT);
 static_assert(MAPPED_WATCH_HISTORY_CLEAN == BMSX_DLMALLOC_HISTORY_CLEAN);
 }

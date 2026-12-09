@@ -70,12 +70,11 @@ bool LuaHeap::prepareAllocation(size_t byteCount, Value root0, Value root1, Valu
 				setCollectionTarget(usedBytes() + GC_ASSIST_BYTES * std::min(work, GC_STEP_WORDS) / GC_STEP_WORDS);
 		} else {
 			// Lua's allocation debt, credited in actual collector work.
-			// Two work bytes per allocation byte, four work bytes per word.
 			const size_t debt = nextBytes - collectionTarget();
 			const size_t words = std::min(GC_STEP_WORDS, std::max(GC_ASSIST_MIN_WORDS, (debt + 1u) >> 1u));
 			const size_t work = m_cpu.gcHeap().step(root0, root1, root2, growingThread, false, words);
 			if (work && m_cpu.collecting()) {
-				const size_t credited = usedBytes() + byteCount + 2u * work;
+				const size_t credited = usedBytes() + byteCount + GC_WORK_CREDIT_BYTES * work;
 				setCollectionTarget(static_cast<u32>(std::min(reserveEdge, credited > debt ? credited - debt : 0u)));
 			}
 		}
@@ -237,8 +236,7 @@ size_t LuaHeap::capacity() const {
 	return m_cpu.heapAllocator().capacityBytes();
 }
 
-void LuaHeap::finishCollection() {
-	const size_t liveBytes = usedBytes();
+void LuaHeap::finishCollection(size_t liveBytes) {
 	const size_t limit = capacity();
 	setCollectionTarget(static_cast<u32>(std::max(liveBytes + GC_ASSIST_BYTES,
 		std::min(limit - (limit >> COLLECTION_RESERVE_SHIFT), std::max(MIN_COLLECTION_BYTES, liveBytes * 2)))));

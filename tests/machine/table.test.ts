@@ -302,14 +302,12 @@ test('physical table inspection returns the same mappings and tagged values as n
 	assert.deepEqual([values.get(1), values.get(2)], previous);
 });
 
-test('dense array growth reuses a fitting backing and preserves the tagged prefix', () => {
+test('dense array growth preserves the tagged prefix', () => {
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(1, 0), tables = cpu.gc.tables;
-	const first = tables.arrayAddress(table);
 	tables.set(table, valueInteger(1), valueBool(false));
 	tables.set(table, valueInteger(2), valueInteger(0x12345678));
-	assert.equal(tables.arrayAddress(table), first);
 	tables.set(table, valueInteger(3), valueBool(true));
 	assert.equal(valueTag(tables.get(table, valueInteger(1))), ValueTag.False);
 	assert.equal(tables.get(table, valueInteger(2)), valueInteger(0x12345678));

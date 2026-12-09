@@ -15,7 +15,7 @@ import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadF
 import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
 import type { ValueSlots } from './value_slots';
-import { GC_STEP_WORDS, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
+import { GC_STEP_WORDS, GC_WORK_CREDIT_BYTES, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import { ceilDiv4, toSignedWord } from '../common/numeric';
 import type { GcDiagnostics } from './gc_diagnostics';
@@ -49,6 +49,8 @@ const GC_PACE_PAY_AT = GC_PACE_PAID + 4;
 const GC_OPEN_THREADS = GC_PACE_PAY_AT + 4;
 const GC_EPHEMERON_HEAD = GC_OPEN_THREADS + 4;
 const GC_EPHEMERON_PASS = GC_EPHEMERON_HEAD + 4;
+// lj_gc.c gc.estimate: logical bytes at the final mark, less what the sweep reclaimed.
+const GC_LIVE_ESTIMATE = GC_EPHEMERON_PASS + 4;
 // Capture lanes use four bytes each and Table entries require a separate tag.
 const TRACE_CURSOR_BITS = GC_GRAY_INDEX_BITS + 1;
 const TRACE_CURSOR_MASK = (1 << TRACE_CURSOR_BITS) - 1;
@@ -692,8 +694,12 @@ export class GcHeap {
 		this.memory.writeRamRecordByte(this.controlOffset + 1, this.white() ^ 1);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_SWEEP_LINK, this.controlOffset + GC_OBJECT_HEAD);
 		this.setRemarkStage(RemarkStage.None);
-		// Reprice the remaining runway against the post-mark reclamation work.
-		this.beginPaceCredit(this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) + this.cpu.stringPool.estimateSweepWork(), 0);
+		this.memory.writeRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE, this.budget.usedBytes());
+		// Reclamation makes the room it would be priced against: charge it per
+		// allocated byte at the assist rate (lj_gc_step), so the sweep finishes
+		// within a small growth instead of across the remaining room.
+		const estimate = this.memory.readRamRecordWord(this.controlOffset + GC_OBJECT_COUNT) + this.cpu.stringPool.estimateSweepWork();
+		this.beginPaceCredit(estimate, Math.max(Math.min(this.arena.unoccupiedBytes(), estimate * GC_WORK_CREDIT_BYTES), 1));
 		this.setPhase(GcPhase.Sweep);
 		return work;
 	}
@@ -867,11 +873,10 @@ export class GcHeap {
 		this.step(valueNil(), valueNil(), valueNil(), 0, false, idleMark ? 4 * GC_STEP_WORDS : GC_STEP_WORDS);
 	}
 
-	private beginPaceCredit(estimate: number, runwayShift: number): void {
-		// Price real allocation growth against the estimated work and a share
-		// of the physical room at this frontier. This is not a contiguous-space guarantee.
+	private beginPaceCredit(estimate: number, runway: number): void {
+		// Price real allocation growth from this frontier: the estimated work
+		// is due by the time the occupied bytes have grown by the runway.
 		const occupied = this.arena.occupiedBytes();
-		const runway = Math.max((this.arena.capacityBytes() - occupied) >>> runwayShift, 1);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_ESTIMATE, estimate);
 		this.memory.writeRamRecordWord(this.controlOffset + GC_PACE_RUNWAY, runway);
 		this.updatePaceCredit(occupied, 0, estimate, runway);
@@ -949,7 +954,8 @@ export class GcHeap {
 				// occupied word before a cycle has completed. Half of the room
 				// stays for growth across the final mark and for reclamation.
 				const previous = this.memory.readRamRecordWord(this.controlOffset + GC_LAST_EPOCH_WORK);
-				this.beginPaceCredit(previous !== 0 ? previous : Math.max(this.arena.occupiedBytes() >>> 2, 1), 1);
+				this.beginPaceCredit(previous !== 0 ? previous : Math.max(this.arena.occupiedBytes() >>> 2, 1),
+					Math.max(this.arena.unoccupiedBytes() >>> 1, 1));
 			}
 			if (this.memory.readRamRecordWord(this.controlOffset + GC_ROOT_CURSOR) !== 0) {
 				work += this.cpu.stringPool.takeMarkWork();
@@ -978,25 +984,38 @@ export class GcHeap {
 					}
 					break;
 				case GcPhase.Atomic: return work;
-				case GcPhase.Sweep:
+				case GcPhase.Sweep: {
 					this.diagnostics?.phase('sweepNanoseconds');
+					const used = this.budget.usedBytes();
 					work += this.sweepObjects(limit - work, growingThread, compactThreads);
+					this.deductSwept(used);
 					if (work < limit && this.memory.readRamRecordWord(this.controlOffset + GC_SWEEP_LINK) === 0) {
 						this.memory.writeRamRecordWord(this.changedHeadOffset(), 0);
 						this.setPhase(GcPhase.Strings);
 						this.cpu.stringPool.beginSweep();
 					}
 					break;
-				case GcPhase.Strings:
+				}
+				case GcPhase.Strings: {
 					this.diagnostics?.phase('stringReclaimNanoseconds');
+					const used = this.budget.usedBytes();
 					work += this.cpu.stringPool.sweepStep(limit - work);
+					this.deductSwept(used);
 					if (!this.cpu.stringPool.sweeping()) {
-						this.setPhase(GcPhase.Pause); this.budget.finishCollection();
+						this.setPhase(GcPhase.Pause);
+						this.budget.finishCollection(this.memory.readRamRecordWord(this.controlOffset + GC_LIVE_ESTIMATE));
 					}
 					return work;
+				}
 			}
 		}
 		return work;
+	}
+	// lj_gc.c gc_onestep: a sweep quantum takes what it reclaimed off the
+	// estimate. The mutator's allocations between quanta never enter it.
+	private deductSwept(usedBefore: number): void {
+		const estimate = this.controlOffset + GC_LIVE_ESTIMATE;
+		this.memory.writeRamRecordWord(estimate, this.memory.readRamRecordWord(estimate) + this.budget.usedBytes() - usedBefore);
 	}
 	/** The owner retries its actual request after each recovered epoch. */
 	public recoverAllocation(next: LuaAllocationRecovery, t0 = valueNil(), t1 = valueNil(),

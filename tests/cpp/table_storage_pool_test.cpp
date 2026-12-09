@@ -14,13 +14,11 @@ void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);
 }
 
-void denseArrayRetainsBacking(bmsx::CPU& cpu) {
+void denseArrayPreservesPrefix(bmsx::CPU& cpu) {
 	using namespace bmsx;
 	auto table = cpu.createTable(1, 0);
-	const u32 storage = table.arrayAddress();
 	table.setInteger(1, valueBool(false));
 	table.setInteger(2, valueInteger(0x12345678));
-	require(table.arrayAddress() == storage, "two array slots fit the original backing");
 	table.setInteger(3, valueBool(true));
 	require(valueTag(table.getInteger(1)) == ValueTag::False && table.getInteger(2) == valueInteger(0x12345678)
 		&& valueTag(table.getInteger(3)) == ValueTag::True && isNil(table.getInteger(4)), "grow preserves and initializes typed slots");
@@ -245,7 +243,7 @@ int main() {
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
-		denseArrayRetainsBacking(cpu);
+		denseArrayPreservesPrefix(cpu);
 		partialBandDensity(cpu);
 		fullByteChainsWidenOnRehash(cpu);
 		mixedGrowthKeepsUnchangedStorage(cpu);

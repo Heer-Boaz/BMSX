@@ -52,7 +52,9 @@ public:
 	void releaseObject(u32 address, u32 bytes);
 	void resizeRecordCharge(u32 oldBytes, u32 newBytes);
 	void replaceRecord(u32 oldAddress, u32 oldBytes, u32 newBytes);
-	void finishCollection();
+	// lj_gc_step: the next threshold follows the live estimate, not the
+	// floating garbage allocated during the sweep.
+	void finishCollection(size_t liveBytes);
 	size_t usedBytes() const;
 	u32 collectionTarget() const;
 	void setCollectionTarget(u32 bytes);

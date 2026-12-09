@@ -13,6 +13,9 @@ class TableRecord;
 // Collector work is measured in 32-bit pool words, not host time.
 inline constexpr size_t GC_STEP_WORDS = 4096;
 inline constexpr size_t GC_ASSIST_BYTES = 256;
+// Allocation bytes one unit of collector work pays for: a unit covers four
+// bytes at a two-times pace (lj_gc_step's stepmul).
+inline constexpr u32 GC_WORK_CREDIT_BYTES = 2;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
 enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, End };
 
@@ -47,7 +50,9 @@ inline constexpr u32 GC_PACE_PAY_AT = GC_PACE_PAID + sizeof(u32);
 inline constexpr u32 GC_OPEN_THREADS = GC_PACE_PAY_AT + sizeof(u32);
 inline constexpr u32 GC_EPHEMERON_HEAD = GC_OPEN_THREADS + sizeof(u32);
 inline constexpr u32 GC_EPHEMERON_PASS = GC_EPHEMERON_HEAD + sizeof(u32);
-static_assert(HEAP_GC_CONTROL_OFFSET + GC_EPHEMERON_PASS + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
+// lj_gc.c gc.estimate: logical bytes at the final mark, less what the sweep reclaimed.
+inline constexpr u32 GC_LIVE_ESTIMATE = GC_EPHEMERON_PASS + sizeof(u32);
+static_assert(HEAP_GC_CONTROL_OFFSET + GC_LIVE_ESTIMATE + sizeof(u32) <= HEAP_LOGICAL_OCCUPIED_OFFSET);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_TRACE_RECORD) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_OPEN_REMARK_LINK) % (2 * sizeof(u32)) == 0u);
 static_assert((HEAP_GC_CONTROL_OFFSET + GC_REMARK_VISIT_INDEX) % (2 * sizeof(u32)) == 0u);
@@ -174,7 +179,8 @@ private:
 	u32 objectRecordAddress(u32 address, u8 kind) const;
 	bool markRecord(u32 address, u8 kind, u32 queue);
 	size_t sweepObjects(size_t allowance, u32 growingThread, bool compactThreads);
-	void beginPaceCredit(u32 estimate, u32 runwayShift);
+	void beginPaceCredit(u32 estimate, u32 runway);
+	void deductSwept(size_t usedBefore);
 	void updatePaceCredit(u32 basis, u32 paid, u32 estimate, u32 runway);
 	size_t sweepRecord(u32 address, u32 header, bool garbage, u8 white, u32 growingThread, bool compactThreads);
 	CPU& m_cpu;
