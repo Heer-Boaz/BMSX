@@ -120,7 +120,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 		const node = actors.tree(selected.reference, 0, 1).nodes[0];
 		const request = actors.invocation(node.reference, kind, method, args); stop.dispose(); return request;
 	};
-	const settle = (label: string) => until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive, label);
+	const settle = (label: string) => until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive && ide.inspection.canInspect, label);
 	const before = asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count'));
 	const queuedLifetime = new AbortController(), queued = service.start(invocation('first', 'method', 'probe', '99'), { signal: queuedLifetime.signal });
 	const queuedWait = service.waitForStop(queued, queuedLifetime.signal); queuedLifetime.abort();
@@ -140,16 +140,19 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	check(!boundary.invoked && boundary.result!.status === 'interrupted' && asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count')) === before,
 		'continuing a revoked admission call cannot revive the mutation');
 
+	// Each operation ends on a published video boundary, so the frame that follows an arm call
+	// performs its guest-owned race. Requests are captured before arming and admitted after it.
+	const removal = invocation('second', 'method', 'probe', '99');
 	service.start(invocation('first', 'method', 'arm', "'remove'")); await settle('Actor execution: arm guest-owned removal');
-	const removed = service.start(invocation('second', 'method', 'probe', '99')); await settle('Actor execution: World removes target before admission');
+	const removed = service.start(removal); await settle('Actor execution: World removes target before admission');
 	check(removed.result!.status === 'rejected' && !removed.invoked && test.tasks.failure === undefined,
 		'World membership expiry rejects an operation, not the runtime task queue');
+	const replacement = invocation('first', 'method', 'probe', '99');
 	service.start(invocation('first', 'method', 'arm', "'method'")); await settle('Actor execution: arm guest-owned method replacement');
-	const replaced = service.start(invocation('first', 'method', 'probe', '99')); await settle('Actor execution: stored method replaced before admission');
+	const replaced = service.start(replacement); await settle('Actor execution: stored method replaced before admission');
 	check(replaced.result!.status === 'rejected' && !replaced.invoked && asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count')) === before,
 		'same-named replacement method is not silently called');
 
-	service.start(invocation('first', 'method', 'arm', "'program'")); await settle('Actor execution: arm timeline program replacement');
 	const stop = ide.inspection.open(), actors = stop.lifetime.add(new ActorRuntimeInspection(stop));
 	const actor = actors.list(0, 1).actors![0], timeline = actors.tree(actor.reference, 0, 100).nodes.find(node => node.kind === 'timeline')!;
 	const request = actors.invocation(timeline.reference, 'action', 'scrub_time', '0');
@@ -157,6 +160,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	const tree = new ActorRuntimeTree(); tree.update(ide.sources, guest, 0, findRuntimeActor(ide.sources, guest, 0, request.target.actorHashId));
 	const program = guest.identityScalar(guest.readStringMember(resolveActorPath(tree.roots, request.target.path)!.value, 'program'), ValueTag.Table);
 	stop.dispose(); tree.dispose();
+	service.start(invocation('first', 'method', 'arm', "'program'")); await settle('Actor execution: arm timeline program replacement');
 	const scrub = service.start({ kind: 'scrub', target: request.target, programHashId: program, time: 0 });
 	await settle('Actor execution: stale slider program is rejected');
 	check(scrub.result!.status === 'rejected' && !scrub.invoked, 'old slider samples cannot seek a replacement program');
