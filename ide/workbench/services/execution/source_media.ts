@@ -80,7 +80,8 @@ export async function buildFixtureMedia(
 	const sources = snapshot.sources, context = sources.catalog.getContext(contextId);
 	try {
 		const primaryRom = context.previewRom!.bytes;
-		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE)!;
+		const primaryImage = loadBlua32ToolingImage(context.previewRom!, CART_ROM_BASE, undefined,
+			sources.currentBlua32Media.system!.biosImports.base)!;
 		let systemRom = sources.systemRom.bytes;
 		if (blua32MediaRequiresRebuild(sources)) {
 			const media = layoutBlua32MediaInstallation(sources, buildBlua32Media(sources,

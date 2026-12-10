@@ -12,12 +12,15 @@ import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/executi
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { hashAssetId } from '../../machine/ts/rompack/tokens';
-import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
+import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
+import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
+import { liveLinkBases } from '../../ide/runtime/hot_resume';
+import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
-import { createTestBlua32PairCpu, linkTestSystemBlua32 } from '../helpers/blua32';
+import { createTestBlua32PairCpu, linkTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
 import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
 
@@ -98,11 +101,14 @@ end`;
 		{ type: 'image', resid: 'late', start: 0x130, end: 0x13c },
 		{ type: 'texture', resid: 'late', start: 0x140, end: 0x150 },
 	]));
-	memory.installSystemRom(directory(linked.romBytes, systemOffset + 512, [
+	// The BIOS program is unchanged; the cartridge in this fixture is only a
+	// resource source. Relink the BIOS against the running machine, as Studio
+	// does, and publish it before re-running init.
+	const relinked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [],
+		{ image: linked.image, symbols: linked.symbols }, liveLinkBases(cpu).system);
+	memory.installSystemRom(directory(writeTestBlua32Rom(relinked), systemOffset + 512, [
 		{ type: 'image', resid: 'system', start: 0x90, end: 0x98 },
 	]));
-	// The BIOS stayed resident; the cartridge in this fixture is only a
-	// resource source. Publish the replacement BIOS before re-running init.
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.vectors.initFunctionAddress);
 	assert.equal(cpu.run(10_000_000), RunResult.Halted);

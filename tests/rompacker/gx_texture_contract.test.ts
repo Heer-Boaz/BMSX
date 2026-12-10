@@ -392,6 +392,7 @@ return imgdec
 		const decodedTexture = new Map<string, Uint8Array>();
 		const modalContext = {
 			rombin: rom,
+			imageBase: biosImports.base,
 			assetList: loaded.entries,
 			tocEntries: loaded.entries,
 			decodedTexture,

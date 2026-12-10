@@ -26,6 +26,7 @@
 #include "machine/devices/irq/controller.h"
 #include "spec/blua32/builtin.h"
 #include "spec/blua32/image_format.h"
+#include "spec/bmsx/cartridge.h"
 #include "machine/memory/memory.h"
 #include <algorithm>
 #include <cctype>
@@ -112,6 +113,7 @@ CPU::CPU(
 	, m_heapAllocator(memory)
 	, m_luaHeap(*this)
 	, m_stringPool(m_luaHeap, memory, m_heapAllocator)
+	, m_imageValidator(memory, m_stringPool)
 	, m_heap(*this, m_luaHeap, m_memory, m_heapAllocator, m_stringPool)
 	, m_rootView(m_heap)
 	, m_transferViews{Thread{m_heap}, Thread{m_heap}}
@@ -170,6 +172,8 @@ void CPU::reset() {
 	const u32 systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 	clearCallStack();
+	m_systemGlobalBank.clear();
+	m_globalBank.clear();
 	for (auto& view : m_transferViews) view.select(0u);
 	m_heap.stringIndexTable = valueNil();
 	m_interruptEventPending = false;
@@ -194,18 +198,24 @@ void CPU::reset() {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	clearNativeContinuationBindings();
 #endif
-	for (auto& image : m_executionImagesByDomain) {
-		if (image) releaseImageData(*image);
-		image.reset();
-	}
+	for (auto& image : m_executionImagesByDomain) image.reset();
 	m_unpublishedRomMask = 0u;
 	m_stringPool.clearRomTables();
-	std::unique_ptr<Blua32ExecutionImage> activatedSystemImage =
-		activateExecutionImage(systemBoot);
-	m_systemImage = activatedSystemImage.get();
-	m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)] =
-		std::move(activatedSystemImage);
+	// The previous session's Strings are garbage now: none can repeat a
+	// String of the directories registered below.
+	m_heap.collect();
+	if (m_imageValidator.validate(systemBoot, m_globalBank, m_systemGlobalBank, false) != CARTRIDGE_FAULT_NONE)
+		throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
+	m_systemImage = &installImage(systemBoot);
 	m_systemExceptionFunctionAddress = systemExceptionFunctionAddress;
+	// A cart that fails validation stays unpublished; the BIOS reads why.
+	u32 cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0u;
+	if (const auto cartBoot = m_executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID)) {
+		cartFault = m_imageValidator.validate(*cartBoot, m_globalBank, m_systemGlobalBank, false);
+		if (cartFault == CARTRIDGE_FAULT_NONE) installImage(*cartBoot);
+		else cartFaultAddress = m_imageValidator.fault.address;
+	}
+	m_memory.cartridgeController().latchImageFault(cartFault, cartFaultAddress);
 	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
 	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress)) {
 		hardHalt();
@@ -213,7 +223,6 @@ void CPU::reset() {
 	}
 	u32 systemResetClosure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
 	pushFrame(systemResetClosure, {}, {});
-	collectHeap();
 }
 
 void CPU::installBootPrimitives() {
@@ -225,220 +234,49 @@ void CPU::installBootPrimitives() {
 	}
 }
 
-void CPU::decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constPool) {
-	const u32 constantCount = static_cast<u32>(constPool.size());
-	if (constantCount == 0u) return;
-	m_executionAddressSpace.bindReadOnlyView(
-		tableAddress,
-		static_cast<size_t>(constantCount) * BLUA32_CONSTANT_RECORD_SIZE,
-		m_executionTableView
-	);
-	for (u32 index = 0; index < constantCount; ++index) {
-		const u8* record = m_executionTableView.data()
-			+ static_cast<size_t>(index) * BLUA32_CONSTANT_RECORD_SIZE;
-		switch (static_cast<Blua32ConstantTag>(
-			readLE32(record + BLUA32_CONSTANT_TAG_OFFSET)
-		)) {
-			case Blua32ConstantTag::Nil:
-				constPool.setPrimitive(index, ValueTag::Nil);
-				break;
-			case Blua32ConstantTag::False:
-				constPool.setPrimitive(index, ValueTag::False);
-				break;
-			case Blua32ConstantTag::True:
-				constPool.setPrimitive(index, ValueTag::True);
-				break;
-			case Blua32ConstantTag::Integer:
-				constPool.set(index, valueInteger(static_cast<i32>(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET))));
-				break;
-			case Blua32ConstantTag::Float:
-				constPool.set(index, valueFloatBits(readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)));
-				break;
-			case Blua32ConstantTag::String:
-				constPool.set(index, valueString(m_stringPool.resolveImageRecord(
-					executionDomainId,
-					readLE32(record + BLUA32_CONSTANT_PAYLOAD_OFFSET)
-				)));
-				break;
-			default:
-				throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
-		}
-	}
-}
-
-// lj_bcread.c bcread_ktab: each template is built with the string identities
-// of this activation; its parts are presized for every keyed field. A restore
-// finds the identities its saved RAM holds instead of retaining them again.
-void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 count, bool restoring) {
-	const ExecutionDomainId domain = image.executionDomainId;
-	auto& arrays = image.tableTemplateArrays;
-	auto& nodes = image.tableTemplateNodes;
-	image.tableTemplates.resize(count);
-	std::vector<std::array<size_t, 2>> parts(count);
-	const auto entryValue = [&](const u8* entry) {
-		const u32 payload = readLE32(entry + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
-		switch (static_cast<Blua32ConstantTag>(readLE32(entry + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET))) {
-			case Blua32ConstantTag::Nil: return valueNil();
-			case Blua32ConstantTag::False: return valueBool(false);
-			case Blua32ConstantTag::True: return valueBool(true);
-			case Blua32ConstantTag::Integer: return valueInteger(static_cast<i32>(payload));
-			case Blua32ConstantTag::Float: return valueFloatBits(payload);
-			case Blua32ConstantTag::String: {
-				const StringId id = restoring ? m_stringPool.findImageRecord(domain, payload) : m_stringPool.resolveImageRecord(domain, payload);
-				if (isRamStringId(id)) image.constantStringRoots.push_back(id);
-				return valueString(id);
-			}
-		}
-		throw BMSX_RUNTIME_ERROR("BLua32 table template value tag is invalid.");
-	};
-	for (u32 index = 0; index < count; ++index) {
-		m_executionAddressSpace.bindReadOnlyView(address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, m_executionTableView);
-		const u8* record = m_executionTableView.data();
-		const u32 arraySize = readLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
-		const u32 entryCount = readLE32(record + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
-		const u32 keyedFields = readLE32(record + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET);
-		if (arraySize > MAIN_RAM_SIZE / sizeof(Value) || keyedFields > MAIN_RAM_SIZE / HASH_NODE_BYTES || entryCount > keyedFields) {
-			throw BMSX_RUNTIME_ERROR("BLua32 table template exceeds main RAM.");
-		}
-		const u32 bytes = static_cast<u32>(blua32TableTemplateBytes(arraySize, entryCount));
-		m_executionAddressSpace.bindReadOnlyView(address, bytes, m_executionTableView);
-		const u8* entry = m_executionTableView.data() + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
-		const u32 hashSize = tableHashCapacity(keyedFields);
-		parts[index] = {arrays.size(), nodes.size()};
-		arrays.resize(arrays.size() + arraySize);
-		nodes.resize(nodes.size() + hashSize);
-		const std::span<Value> array(arrays.data() + parts[index][0], arraySize);
-		const std::span<TableNode> hash(nodes.data() + parts[index][1], hashSize);
-		for (TableNode& node : hash) node.next = TABLE_NODE_CHAIN_END;
-		for (Value& slot : array) {
-			slot = entryValue(entry);
-			entry += BLUA32_TABLE_TEMPLATE_VALUE_SIZE;
-		}
-		i32 free = static_cast<i32>(hashSize) - 1;
-		for (u32 pair = 0; pair < entryCount; ++pair, entry += 2u * BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
-			const Value key = canonicalTableKey(entryValue(entry));
-			if (isNil(key) || valueIsNaN(key)) throw BMSX_RUNTIME_ERROR("BLua32 table template key is invalid.");
-			TableRecord::setTemplateEntry(array, hash, free, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
-		}
-		image.tableTemplates[index] = {nullptr, nullptr, arraySize, hashSize, free, TableRecord::finishTemplate(hash)};
-		address += bytes;
-	}
-	for (u32 index = 0; index < count; ++index) {
-		image.tableTemplates[index].array = arrays.data() + parts[index][0];
-		image.tableTemplates[index].nodes = nodes.data() + parts[index][1];
-	}
-}
-
-void CPU::releaseImageData(Blua32ExecutionImage& image) {
-	if (const u32 base = std::exchange(image.globalMapBase, 0u)) {
-		m_luaHeap.releaseRecord(base, image.globalMapBytes());
-	}
-	if (const u32 base = std::exchange(image.constantBase, 0u)) {
-		m_luaHeap.releaseRecord(base, static_cast<u32>(image.constPool.size() * sizeof(Value)));
-	}
-}
-
-void CPU::registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination) {
-	if (nameCount == 0u) return;
-	m_executionAddressSpace.bindReadOnlyView(tableAddress,
-		static_cast<size_t>(nameCount) * BLUA32_GLOBAL_NAME_RECORD_SIZE, m_executionTableView);
-	for (u32 index = 0; index < nameCount; ++index) {
-		const u8* record = m_executionTableView.data() + static_cast<size_t>(index) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-		const StringId key = m_stringPool.resolveImageRecord(domain, readLE32(record + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET));
-		m_memory.writeRamRecordWord(destination + index * 4u, bank.registerName(key));
-	}
-}
-
-std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
-	Blua32ExecutionBoot executionBoot, std::optional<std::array<u32, 2>> restoredBases
-) {
-	const bool restoring = restoredBases.has_value();
-	const ExecutionDomainId executionDomainId = executionBoot.executionDomainId;
-	auto image = std::make_unique<Blua32ExecutionImage>();
-	image->executionDomainId = executionDomainId;
-	image->irqFunctionAddress = executionBoot.irqFunctionAddress;
-	image->staticEnd = executionBoot.staticEnd;
-	m_executionAddressSpace.bindReadOnlyView(
-		executionBoot.imageAddress,
-		BLUA32_IMAGE_HEADER_SIZE,
-		m_executionReadView
-	);
-	const u8* header = m_executionReadView.data();
-	if (readLE32(header + BLUA32_IMAGE_MAGIC_OFFSET) != BLUA32_IMAGE_MAGIC) {
-		throw BMSX_RUNTIME_ERROR("BLua32 image magic is invalid.");
-	}
-	const u32 constantTableAddress = readLE32(
-		header + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET
-	);
-	const u32 constantCount = readLE32(
-		header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET
-	);
-	const u32 globalNameTableAddress = readLE32(
-		header + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET
-	);
-	const u32 globalNameCount = readLE32(
-		header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET
-	);
-	const u32 systemGlobalNameTableAddress = readLE32(
-		header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET
-	);
-	const u32 systemGlobalNameCount = readLE32(
-		header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET
-	);
-	const u32 templateAddress = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
-	const u32 templateCount = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
-	constexpr u32 constantSlotBytes = sizeof(Value);
-	if (constantCount > MAIN_RAM_SIZE / constantSlotBytes
-		|| static_cast<u64>(globalNameCount) + systemGlobalNameCount > MAIN_RAM_SIZE / sizeof(u32)) {
-		throw BMSX_RUNTIME_ERROR("BLua32 image bank extents exceed main RAM.");
-	}
-	image->romFunctions = Blua32RomFunctionDirectory::read(m_memory, executionDomainId, header, constantCount);
-	if (!restoring) m_stringPool.activateRomTable(executionDomainId,
-		readLE32(header + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET),
-		readLE32(header + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET));
-	image->globalNameCount = globalNameCount;
-	image->systemNameCount = systemGlobalNameCount;
-	if (const u32 bytes = image->globalMapBytes()) {
-		image->globalMapBase = restoring ? (*restoredBases)[1] : m_luaHeap.allocateRecord(bytes, false, 0, 0);
-		const u32 base = image->globalMapBase;
-		if (!restoring) {
-			registerGlobalNames(executionDomainId, globalNameTableAddress, globalNameCount, m_globalBank, base);
-			registerGlobalNames(executionDomainId, systemGlobalNameTableAddress, systemGlobalNameCount,
-				m_systemGlobalBank, base + 4u * globalNameCount);
-		}
-	}
-	if (constantCount != 0u) {
-		image->constantBase = restoring ? (*restoredBases)[0] : m_luaHeap.allocateRecord(constantCount * constantSlotBytes, false, 0, 0);
-		const ValueSpan constants(m_memory, image->constantBase, constantCount);
-		if (!restoring) decodeConstantPool(executionDomainId, constantTableAddress, constants);
-		image->constPool = constants;
-		for (u32 slot = 0; slot < constantCount; ++slot) {
-			if (constants.tag(slot) != ValueTag::String) continue;
-			const StringId id = constants.payload(slot);
-			if (isRamStringId(id)) image->constantStringRoots.push_back(id);
-		}
-	}
-	installTableTemplates(*image, templateAddress, templateCount, restoring);
+/**
+ * Publish the image the validator accepted, then register its String
+ * directory and append its names to the banks. Its RAM Strings are a root
+ * bank from publication on; marking them keeps them through a sweep in
+ * progress.
+ */
+Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
+	auto& validator = m_imageValidator;
+	auto& image = publishImage(boot, m_globalBank.count() + validator.globalNameCount,
+		m_systemGlobalBank.count() + validator.systemGlobalNameCount);
+	for (const StringId id : image.ramStrings) m_stringPool.markReachable(id);
+	m_stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
+	registerNames(validator.globalNameTableAddress, validator.globalNameCount, m_globalBank);
+	registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, m_systemGlobalBank);
 	return image;
 }
 
-Blua32ExecutionImage* CPU::executionImageForDomain(
-	ExecutionDomainId executionDomainId
-) {
-	const size_t imageIndex = static_cast<size_t>(executionDomainId + 1);
-	if (Blua32ExecutionImage* image = m_executionImagesByDomain[imageIndex].get()) {
-		return image;
-	}
-	std::optional<Blua32ExecutionBoot> executionBoot =
-		m_executionAddressSpace.resolveDomain(executionDomainId);
-	if (!executionBoot) {
-		return nullptr;
-	}
-	std::unique_ptr<Blua32ExecutionImage> image =
-		activateExecutionImage(*executionBoot);
-	Blua32ExecutionImage* activatedImage = image.get();
-	m_executionImagesByDomain[imageIndex] = std::move(image);
-	return activatedImage;
+// Validation proved the names new and distinct: each appends one slot.
+void CPU::registerNames(u32 address, u32 count, GlobalBank& bank) {
+	const u32* names = m_imageValidator.romWords(address);
+	for (u32 index = 0; index < count; ++index) bank.registerName(names[index]);
+}
+
+// Views of the validated ROM tables: publishing copies and resolves nothing.
+Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalSlotCount, u32 systemGlobalSlotCount) {
+	auto& validator = m_imageValidator;
+	auto image = std::make_unique<Blua32ExecutionImage>();
+	image->executionDomainId = boot.executionDomainId;
+	image->irqFunctionAddress = boot.irqFunctionAddress;
+	image->staticEnd = boot.staticEnd;
+	image->constPool = ConstValueSpan(reinterpret_cast<const Value*>(validator.romWords(validator.constantTableAddress)), validator.constantCount);
+	image->tableTemplates = std::move(validator.templates);
+	image->globalSlotCount = globalSlotCount;
+	image->systemGlobalSlotCount = systemGlobalSlotCount;
+	image->ramStrings = Span<const u32>(validator.romWords(validator.ramStringTableAddress), validator.ramStringCount);
+	image->romFunctions = std::move(*validator.romFunctions);
+	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
+	slot = std::move(image);
+	return *slot;
+}
+
+Blua32ExecutionImage* CPU::executionImageForDomain(ExecutionDomainId executionDomainId) {
+	return m_executionImagesByDomain[static_cast<size_t>(executionDomainId + 1)].get();
 }
 
 void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image) {
@@ -493,13 +331,6 @@ u32 CPU::staticClosureForRecord(const FunctionPrototype& record) {
 void CPU::retireStaticClosure(u32 address) {
 	const u32 prototype = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 	m_staticClosuresByAddress.retire(prototype, address);
-}
-
-void CPU::clearExecutionEnvironment() {
-	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
-	clearCallStack();
-	m_systemGlobalBank.clear();
-	m_globalBank.clear();
 }
 
 void CPU::setGlobalByKey(StringId key, const Value& value) {
@@ -833,11 +664,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.completionValues = std::move(completionStorage);
 	state.stringIndexTable = m_heap.stringIndexTable;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
-		if (m_executionImagesByDomain[index]) {
-			state.executionResidencyMask |= 1u << index;
-			state.constantPoolBases[index] = m_executionImagesByDomain[index]->constantBase;
-			state.globalMapBases[index] = m_executionImagesByDomain[index]->globalMapBase;
-		}
+		if (m_executionImagesByDomain[index]) state.executionResidencyMask |= 1u << index;
 	}
 	state.hardHalted = (m_runSignals & RunHardHalted) != 0u;
 	state.lastExecutionDomainId = m_lastExecutionDomainId;
@@ -882,10 +709,13 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	}
 	m_systemGlobalBank.bind(state.systemGlobals);
 	m_globalBank.bind(state.globals);
+	// The saved RAM holds the registered directories and bank names.
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if ((state.executionResidencyMask & (1u << index)) != 0u) {
 			const auto boot = m_executionAddressSpace.resolveDomain(static_cast<ExecutionDomainId>(index) - 1);
-			m_executionImagesByDomain[index] = activateExecutionImage(*boot, std::array{state.constantPoolBases[index], state.globalMapBases[index]});
+			if (m_imageValidator.validate(*boot, m_globalBank, m_systemGlobalBank, true) != CARTRIDGE_FAULT_NONE)
+				throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
+			publishImage(*boot, m_globalBank.count(), m_systemGlobalBank.count());
 		}
 	}
 	// Rebuild the weak index and seed the new image's closure profile in
@@ -3154,8 +2984,8 @@ size_t CPU::rootBankSlots(GcRootBank bank) const {
 #endif
 	}
 	if (bank == GcRootBank::Completion) return m_completionValueCount;
-	const auto& image = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemConstants)];
-	return image ? image->constantStringRoots.size() : 0u;
+	const auto& image = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemImageStrings)];
+	return image ? image->ramStrings.size() : 0u;
 }
 
 void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) {
@@ -3179,7 +3009,7 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 		return;
 	}
 
-	const auto& roots = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemConstants)]->constantStringRoots;
+	const auto& roots = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemImageStrings)]->ramStrings;
 	for (size_t slot = first; slot < end; ++slot) heap.markString(roots[slot]);
 }
 

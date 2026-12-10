@@ -46,7 +46,7 @@ test('retirement clears exactly its code-word range across watch groups and page
 	assert.equal(watches.historyPageDirty(0, 3), false);
 });
 
-test('ordinary writes cannot mutate private image maps or embedded constants', () => {
+test('ordinary writes cannot mutate ROM constants', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeAD(text, 0, Bc.GETGL, 0, 0);
 	writeAD(text, 1, Bc.LOADK, 1, 0);
@@ -55,19 +55,16 @@ test('ordinary writes cannot mutate private image maps or embedded constants', (
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: [integerConstant(7)], globalNames: ['first', 'second'] });
 	const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.JavaScript);
-	const frame = cpu.rootThread.currentFrame!, execution = frame.executionImage;
+	const frame = cpu.rootThread.currentFrame!;
 	cpu.setGlobalByKey(cpu.stringPool.find('first')!, valueInteger(10));
 	cpu.setGlobalByKey(cpu.stringPool.find('second')!, valueInteger(20));
 	assert.equal(cpu.run(4096), RunResult.Yielded);
 	assert.equal(frame.registers.getInteger(2), 17);
 	assert.ok(compiledEntryAt(frame, image.image.functions[0].codeAddress), 'the fixture exercises a real compiled region');
-	for (const [address, replacement] of [[execution.globalMapBase, memory.readRamRecordWord(execution.globalMapBase + 4)], [execution.constantBase, 13]]) {
-		assert.ok(address >= memory.ramBusEnd()); const before = memory.readRamRecordWord(address);
-		memory.clearBusFault(); memory.writeMappedU32LE(address, replacement);
-		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
-		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), address);
-		assert.equal(memory.readRamRecordWord(address), before, 'private image words are not a public mutation interface');
-	}
+	const constant = image.image.header.constantTableAddress;
+	memory.clearBusFault(); memory.writeMappedU32LE(constant, 13);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
+	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), constant);
 	cpu.run(128);
-	assert.equal(frame.registers.getInteger(2), 17, 'compiled guest lookup and constants retain their original semantics');
+	assert.equal(frame.registers.getInteger(2), 17, 'compiled guest lookup and constants keep their meaning');
 });

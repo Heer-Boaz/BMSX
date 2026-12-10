@@ -15,7 +15,7 @@ import { CART_LIBRARY_ROOT } from '../../toolchain/ts/lua/source_paths';
 import {
 	loadBlua32ToolingImage, type Blua32ToolingImage,
 } from '../../toolchain/ts/rompack/blua32_media';
-import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
+import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import { readBlua32BiosImports, type Blua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import { readBlua32CompiledSource, type Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
@@ -67,6 +67,9 @@ export type RuntimeSourceState = {
 	activeDomain: ResourceDomain;
 	systemBlua32MediaDirty: boolean;
 	cartridgeBlua32MediaDirty: boolean;
+	// The installed image links against the running machine (Hot Resume).
+	systemBlua32MediaLiveLinked: boolean;
+	cartridgeBlua32MediaLiveLinked: boolean;
 	systemInstalledBlua32Sources: ReadonlyMap<string, string>;
 	systemSourceRevision: number;
 	aemSourceApplications: Map<string, AemSourceApplication>;
@@ -109,7 +112,9 @@ export function createLoadedProjectSourceCatalog(
 	const seeds = [system, ...cartridges];
 	for (const { admission, layer } of seeds) {
 		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
-		const image = loadBlua32ToolingImage(layer, layer.id === 'system' ? SYSTEM_ROM_BASE : CART_ROM_BASE);
+		// A cart decodes against the BIOS it was built with.
+		const image = layer.id === 'system' ? loadBlua32ToolingImage(layer, SYSTEM_ROM_BASE)
+			: loadBlua32ToolingImage(layer, CART_ROM_BASE, undefined, readBlua32BiosImports(system.layer.bytes).base);
 		const sourceRoots: LuaSourceRoot[] = [{ path: admission.projectRoot, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
 		if (layer.id === 'cart') sourceRoots.push({ path: CART_LIBRARY_ROOT, resourcePathPrefix: CART_LIBRARY_ROOT,
 			modulePathPrefix: CART_LIBRARY_ROOT, structured: false, sourceKind: 'library' });
@@ -132,6 +137,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	const { catalog, systemContextId } = bindings;
 	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
 	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE);
+	const biosImports = systemImage === null ? null : readBlua32BiosImports(systemLayer.bytes);
 	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
 		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
 	let cartridge: RuntimeCartridgeSourceState | null = null;
@@ -139,7 +145,9 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 	if (cartridgeLayer !== null) {
 		const contextId = bindings.cartridgeContextId!;
 		const source = new RomSourceStack([{ id: cartridgeLayer.id, index: cartridgeLayer.index, bytes: cartridgeLayer.bytes }]);
-		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE);
+		// A BIOS without an image gives its cart nothing to link against.
+		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE, undefined,
+			biosImports === null ? BLUA32_SYSTEM_IMAGE_BASE : biosImports.base);
 		const registry = buildLuaSources(source, source, cartridgeLayer.index, 'cart',
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);
 		const compiledSources = image === null || image.symbols === null ? NO_INSTALLED_SOURCE_TEXT
@@ -158,10 +166,11 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		systemRomSource: systemSource, activeRomSource: systemSource,
 		activeContextId: systemContextId, activeDomain: SYSTEM_RESOURCE_DOMAIN,
 		systemBlua32MediaDirty: false, cartridgeBlua32MediaDirty: false,
+		systemBlua32MediaLiveLinked: false, cartridgeBlua32MediaLiveLinked: false,
 		systemInstalledBlua32Sources, systemSourceRevision: sourceRevisionForInstallation(catalog, systemContextId, systemImage, systemInstalledBlua32Sources),
 		aemSourceApplications: new Map(),
 		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemSourceImage(
-			systemImage.layout, systemImage.symbols, readBlua32BiosImports(systemLayer.bytes),
+			systemImage.layout, systemImage.symbols, biosImports!,
 			compiledSystemSources, systemContextId), cartridge: cartridgeImage },
 	};
 }

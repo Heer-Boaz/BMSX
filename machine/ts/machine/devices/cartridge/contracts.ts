@@ -17,6 +17,8 @@ export type CartridgeCardState = {
 
 export type CartridgeControllerState = {
 	card: CartridgeCardState | null;
+	imageFault: number;
+	imageFaultAddress: number;
 };
 
 export type CartridgeByteView = {

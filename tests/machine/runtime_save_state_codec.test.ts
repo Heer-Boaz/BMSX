@@ -87,6 +87,8 @@ function createRuntimeSaveState(): RuntimeSaveState {
 							irqPending: true,
 						},
 					},
+					imageFault: 7,
+					imageFaultAddress: 0x00012340,
 				},
 				dma: {
 					channels: [
@@ -518,9 +520,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			},
 			cpuState: {
 				executionResidencyMask: 3,
-				constantPoolBases: [0x08080000, 0x08090000],
-				globalMapBases: [0x08080010, 0x08090010],
-
 				hardHalted: true,
 
 				activeExecutionDomainId: 0,

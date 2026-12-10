@@ -6,10 +6,11 @@ import { luaFloatToInteger } from './numeric';
 // word followed by the tag word. The linker and both runtimes use this
 // encoding; a JS Number holds every supported tag/payload pair exactly.
 export const VALUE_BYTES = 8, VALUE_TAG_OFFSET = 4;
+// The numbers are ROM wire values: constants and templates hold tagged Values.
 export const enum ValueTag {
-	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
-	Buffer, // Library-owned bytes live across a real Lua call.
-	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
+	Nil = 0, False = 1, True = 2, Integer = 3, Float = 4, String = 5, Table = 6, Closure = 7, BuiltinFunction = 8, Thread = 9,
+	Buffer = 10, // Library-owned bytes live across a real Lua call.
+	KeyIndex = 11, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
 }
 declare const valueBrand: unique symbol;
 // Guest Numbers themselves remain int32 or binary32, not binary64.

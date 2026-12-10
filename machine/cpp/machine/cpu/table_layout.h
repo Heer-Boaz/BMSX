@@ -13,10 +13,9 @@ enum class TableHeader : u32 {
 // is the GC color, and byte +3 belongs to the collector visit list.
 inline constexpr u32 TABLE_NEW_INDEX_ABSENT_BYTE = 2u;
 
-// A constructor template (lj_bcread.c bcread_ktab), rebuilt when its image is
-// activated: node positions follow the string identities resolved then. TDUP
-// copies both parts into a new table (lj_tab_dup). Image-owned and immutable,
-// like the prepared code; the parts live in the image's template storage.
+// A constructor template (lj_bcread.c bcread_ktab): views of a linked ROM
+// record in table storage layout, node positions following the final String
+// ids. TDUP copies both parts into a new table (lj_tab_dup).
 struct TableTemplate {
 	const Value* array = nullptr;
 	const TableNode* nodes = nullptr;

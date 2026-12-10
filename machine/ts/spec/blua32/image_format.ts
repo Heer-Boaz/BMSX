@@ -1,7 +1,7 @@
 import { INSTRUCTION_BYTES } from './instruction_format';
 
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 100;
+export const BLUA32_IMAGE_HEADER_SIZE = 108;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -28,6 +28,10 @@ export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96;
+// Sorted RAM String ids that the image's constants, templates and name tables
+// use. Only a Hot Resume link, made against the running machine, lists any.
+export const BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET = 100;
+export const BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET = 104;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 40;
 export const BLUA32_FUNCTION_ALIGNMENT = 8;
@@ -52,21 +56,23 @@ export function blua32SlotLimitRecordBytes(codeBytes: number, maxStack: number):
 	return codeBytes <= 0x10000 * INSTRUCTION_BYTES && maxStack <= 0xffff ? 4 : 8;
 }
 
-// Constructor templates (lj_bcread.c bcread_ktab), consecutive records: the
-// array part's slot count, the number of hash entries and the number of keyed
-// fields (the hash size hint), then the array values and the hash key/value
-// pairs, each a (constant tag, payload) entry. A string key whose value entry
-// is Nil keeps its node with a nil value (LuaJIT's nil marker).
-export const BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 12;
-export const BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET = 0;
-export const BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET = 4;
-export const BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET = 8;
+// Constructor templates (lj_bcread.c bcread_ktab, linked): consecutive
+// 8-aligned records in the storage layout of a table, so TDUP copies them as
+// they are (lj_tab_dup). A record holds the array size, the hash node count,
+// the free-node cursor and the __newindex absence byte, then the array Values
+// and the hash nodes (table_format). Node positions follow the final String
+// ids. A string key whose value is nil keeps its node.
+export const BLUA32_TABLE_TEMPLATE_ALIGNMENT = 8;
+export const BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 16;
+export const BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET = 0;
+export const BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET = 4;
+export const BLUA32_TABLE_TEMPLATE_FREE_OFFSET = 8;
+export const BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET = 12;
 export const BLUA32_TABLE_TEMPLATE_VALUE_SIZE = 8;
-export const BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET = 0;
-export const BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET = 4;
+export const BLUA32_TABLE_TEMPLATE_NODE_SIZE = 24;
 
-export function blua32TableTemplateBytes(arrayCount: number, entryCount: number): number {
-	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * (arrayCount + 2 * entryCount);
+export function blua32TableTemplateBytes(arraySize: number, hashSize: number): number {
+	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * arraySize + BLUA32_TABLE_TEMPLATE_NODE_SIZE * hashSize;
 }
 
 export const BLUA32_UPVALUE_RECORD_SIZE = 4;
@@ -77,13 +83,22 @@ export const BLUA32_UPVALUE_INDEX_MASK = 0x3fffffff;
 export type UpvalueLocation = { inStack: boolean; index: number };
 export type UpvalueDesc = UpvalueLocation & { immutable: boolean };
 
-export const BLUA32_CONSTANT_RECORD_SIZE = 12;
-export const BLUA32_CONSTANT_TAG_OFFSET = 0;
-export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 4;
+// One Value per constant, in its machine encoding (value.ts): the payload word,
+// then the tag word. A String payload is the final String id.
+export const BLUA32_CONSTANT_RECORD_SIZE = 8;
+export const BLUA32_CONSTANT_ALIGNMENT = 8;
+export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 0;
+export const BLUA32_CONSTANT_TAG_OFFSET = 4;
 
+// A name table lists the String ids of the names the image appends to its
+// bank, in slot order. GETGL/SETGL/GETSGL/SETSGL name the bank slot.
 export const BLUA32_GLOBAL_NAME_RECORD_SIZE = 4;
 export const BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0;
 
+export const BLUA32_RAM_STRING_RECORD_SIZE = 4;
+
+// A directory holds the image's own String records. Each bucket chain runs
+// toward lower record addresses and ends with 0.
 export const BLUA32_STRING_RECORD_ALIGNMENT_SHIFT = 3;
 export const BLUA32_STRING_RECORD_ALIGNMENT = 1 << BLUA32_STRING_RECORD_ALIGNMENT_SHIFT;
 export const BLUA32_STRING_RECORD_HEADER_SIZE = 16;
@@ -92,12 +107,3 @@ export const BLUA32_STRING_RECORD_ROM_FLAG = 0x00010000;
 export const BLUA32_STRING_HASH_OFFSET = 4;
 export const BLUA32_STRING_LENGTH_OFFSET = 8;
 export const BLUA32_STRING_NEXT_OFFSET = 12;
-
-export const enum Blua32ConstantTag {
-	Nil = 0,
-	False = 1,
-	True = 2,
-	Integer = 3,
-	String = 4,
-	Float = 5,
-}

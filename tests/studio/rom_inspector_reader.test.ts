@@ -32,7 +32,7 @@ import { linkRawTestSystemBlua32, linkTestSystemBlua32, writeAD } from '../helpe
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createActualSourcePanes } from '../helpers/source_panes';
-import { createRomInspectorImageSnapshot } from '../fixtures/studio/rom_inspector';
+import { createRomInspectorImageSnapshot, systemRomCode } from '../fixtures/studio/rom_inspector';
 import { createHostOverlayFixture } from '../helpers/host_overlay';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
@@ -59,7 +59,7 @@ for (const client of ['catalog', 'held reader'] as const) test(`ROM ${client} So
 	assert.ok(f.sources.catalog.resolveModule(contextId, 'game') === resource);
 	assert.equal(f.sources.catalog.resolveResource({ contextId, path: 'game' }), undefined);
 	const input = new RomInspectorInput({ domain: -1, sourceContextId: contextId, label: 'Compiled game',
-		rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: directory.entries });
+		rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: directory.entries, code: systemRomCode(linked.romBytes, directory.entries) });
 	f.firstGroup.openEditor(input); input.model.setMode('code'); f.update();
 	const fn = input.model.functions.find(row => row.kind === 'function'
 		&& row.image.symbols!.metadata.functionDefinitions[row.functionIndex]?.path === 'game');
@@ -338,7 +338,7 @@ test('a held function paints its captured disassembly after the catalog changes 
 	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.MOV, 1, 2); writeAD(text, 1, Bc.RET, 0, 0);
 	const linked = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2 }] });
-	const f = fixture(t, 'msx', 'dark', { domain: -1, sourceContextId: TEST_SYSTEM_CONTEXT_ID, label: 'System capture', rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: [] });
+	const f = fixture(t, 'msx', 'dark', { domain: -1, sourceContextId: TEST_SYSTEM_CONTEXT_ID, label: 'System capture', rom: linked.romBytes, header: parseCartHeader(linked.romBytes), assets: [], code: systemRomCode(linked.romBytes, []) });
 	f.input.model.setMode('code'); f.reader.show(); f.reader.execute('romInspector.hold');
 	const subject = f.input.reader.subject, lines = f.reader.presentation.lines.slice();
 	assert.equal(subject!.kind, 'function'); assert.equal(lines.length, 2); assert.ok(lines.some(line => /MOV/.test(line)));

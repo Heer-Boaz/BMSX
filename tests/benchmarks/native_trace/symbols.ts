@@ -7,6 +7,7 @@ import { prepareMediaBuild } from '../../../scripts/rompacker/build';
 import { RomArtifactStore } from '../../../scripts/rompacker/artifacts';
 import { parseCartridgePackage, parseSystemRomImage } from '../../../machine/ts/rompack/image';
 import { loadBlua32ToolingImage, type Blua32ToolingImage } from '../../../toolchain/ts/rompack/blua32_media';
+import { blua32ImageBase } from '../../../toolchain/ts/rompack/blua32_image';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
@@ -29,8 +30,8 @@ async function main() {
 	const [game, biosPath, cartPath, output, opt] = process.argv.slice(2);
 	const bytes = await Promise.all([readFile(biosPath), readFile(cartPath)]);
 	const roms = [parseSystemRomImage(bytes[0]), parseCartridgePackage(bytes[1])];
-	const bases = [SYSTEM_ROM_BASE, CART_ROM_BASE];
-	const images = roms.map((rom,i) => loadBlua32ToolingImage(rom, bases[i])!);
+	const system = loadBlua32ToolingImage(roms[0], SYSTEM_ROM_BASE)!;
+	const images = [system, loadBlua32ToolingImage(roms[1], CART_ROM_BASE, undefined, blua32ImageBase(system.layout))!];
 	const maps = images.map(image => image.symbols ? sourceMap(image) : null);
 	const sha = (data: Uint8Array) => createHash('sha256').update(data).digest('hex');
 	if (maps.includes(null)) {
@@ -42,7 +43,7 @@ async function main() {
 				const i = linked.domain === 'system' ? 0 : 1;
 				if (maps[i] !== null) return;
 				// Verify the full linked image, not just function counts/addresses.
-				const offset = linked.symbols.imageAddress - bases[i];
+				const offset = linked.symbols.imageAddress - (i === 0 ? SYSTEM_ROM_BASE : CART_ROM_BASE);
 				const original = roms[i].bytes.subarray(offset, offset + linked.bytes.byteLength);
 				if (sha(original) !== sha(linked.bytes)) throw new Error(`${linked.domain} program differs from measured ROM: refusing to attach source locations`);
 				maps[i] = sourceMap(linked);

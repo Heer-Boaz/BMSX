@@ -31,7 +31,7 @@ import type { FrameLoopStateSnapshot } from '../frame/loop';
 import type { FrameState } from '../frame/state';
 import type { RuntimeSaveMachineState } from '../save_machine_state';
 import type { RuntimeSaveState } from '../save_state';
-import { EXECUTION_DOMAIN_COUNT, type ExecutionDomainId } from '../../../spec/blua32/execution_domain';
+import type { ExecutionDomainId } from '../../../spec/blua32/execution_domain';
 import { APU_COMMAND_FIFO_CAPACITY, APU_COMMAND_FIFO_REGISTER_WORD_COUNT, APU_PARAMETER_REGISTER_COUNT, APU_SAMPLE_RAM_BYTES, APU_SLOT_COUNT, APU_SLOT_REGISTER_WORD_COUNT, APU_TRANSFER_FIFO_WORD_CAPACITY } from '../../../spec/audio/apu';
 import { GEOMETRY_CONTROLLER_REGISTER_COUNT, GEO_OVERLAP2D_INSTANCE_WORDS, GEO_SAT2_MAX_POLY_VERTICES,
 	GEO_SAT2_RESULT_BYTES, GEO_XFORM2_AABB_BYTES, GEO_XFORM2_MAX_VERTICES, GEO_VERTEX2_BYTES } from '../../devices/geometry/contracts';
@@ -147,10 +147,13 @@ function readCartridgeCardState(reader: BinaryReader): CartridgeCardState {
 function writeCartridgeControllerState(writer: BinarySink, state: CartridgeControllerState): void {
 	writer.bool(state.card !== null);
 	if (state.card !== null) writeCartridgeCardState(writer, state.card);
+	writer.u32(state.imageFault);
+	writer.u32(state.imageFaultAddress);
 }
 
 function readCartridgeControllerState(reader: BinaryReader): CartridgeControllerState {
-	return { card: reader.bool() ? readCartridgeCardState(reader) : null };
+	const card = reader.bool() ? readCartridgeCardState(reader) : null;
+	return { card, imageFault: reader.u32(), imageFaultAddress: reader.u32() };
 }
 
 function writeMemoryBusState(writer: BinarySink, state: MemoryBusState): void {
@@ -1114,8 +1117,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	for (const value of state.completionValues) writer.u64(value);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
-	writer.u32s(state.constantPoolBases);
-	writer.u32s(state.globalMapBases);
 	writer.bool(state.hardHalted);
 	writer.u32(state.lastPc);
 	writer.bool(state.waitingForInterrupt);
@@ -1157,8 +1158,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		completionValues: reader.u64s(reader.u32()) as Value[],
 		lastExecutionDomainId: reader.i32() as ExecutionDomainId,
 		executionResidencyMask: reader.u32(),
-		constantPoolBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
-		globalMapBases: reader.u32s(EXECUTION_DOMAIN_COUNT),
 		hardHalted: reader.bool(),
 		lastPc: reader.u32(),
 		waitingForInterrupt: reader.bool(),

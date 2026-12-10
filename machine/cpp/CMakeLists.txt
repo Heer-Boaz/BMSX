@@ -300,6 +300,7 @@ add_library(bmsx_core STATIC
 
 	machine/cpu/cpu.cpp
 	machine/cpu/execution_image.cpp
+	machine/cpu/image_validation.cpp
 	machine/cpu/cpu_concat.cpp
 	machine/cpu/cpu_table_join.cpp
 	machine/cpu/cpu_close.cpp
@@ -1472,8 +1473,9 @@ if(BMSX_BUILD_TESTS)
 	target_link_libraries(bmsx_table_lookup_benchmark PRIVATE bmsx_core)
 	add_executable(bmsx_table_string_key_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_string_key_test.cpp
+		${BMSX_TEST_ROM_OBJECTS}
 	)
-	target_link_libraries(bmsx_table_string_key_tests PRIVATE bmsx_core)
+	target_link_libraries(bmsx_table_string_key_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_table_string_key_tests COMMAND bmsx_table_string_key_tests)
 
 	add_executable(bmsx_string_pool_tests

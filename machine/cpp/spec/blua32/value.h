@@ -13,10 +13,11 @@ namespace bmsx {
 // hash nodes, constant tables, stacks) it is the payload word followed by the
 // tag word. The linker and both runtimes use this encoding.
 using Value = uint64_t;
+// The numbers are ROM wire values: constants and templates hold tagged Values.
 enum class ValueTag : uint8_t {
-	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
-	Buffer, // Library-owned bytes live across a real Lua call.
-	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
+	Nil = 0, False = 1, True = 2, Integer = 3, Float = 4, String = 5, Table = 6, Closure = 7, BuiltinFunction = 8, Thread = 9,
+	Buffer = 10, // Library-owned bytes live across a real Lua call.
+	KeyIndex = 11, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
 };
 inline constexpr uint32_t VALUE_BYTES = sizeof(Value);
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;

@@ -726,8 +726,8 @@ void constantsGlobalsAndRestore() {
 	m.cpu.run(100);
 	require(m.cpu.readCompletionValues().get(0) == valueFloatBits(0xffa12345), "restored function returns exact words");
 }
-// A halting system image whose language-heap banks are its Integer
-// constants and one name in each global namespace.
+// A halting system image with Integer constants and one name in each global
+// namespace.
 test::Blua32TestImage bankImage(u32 constantCount) {
 	test::Blua32TestImage image;
 	image.text.resize(2 * INSTRUCTION_BYTES);
@@ -739,15 +739,15 @@ test::Blua32TestImage bankImage(u32 constantCount) {
 	image.systemGlobalNames = {"system"};
 	return image;
 }
-// Reset releases every resident image and activates the system image again.
-void resetReleasesImageBanks() {
+// Constants are ROM Values: publishing an image charges the language heap nothing.
+void constantsChargeNoHeap() {
 	Number32Machine m(bankImage(64)), bare(bankImage(0));
 	const size_t booted = m.cpu.luaHeap().usedBytes();
-	require(booted - bare.cpu.luaHeap().usedBytes() == 64 * sizeof(Value), "activation charges one slot per constant");
+	require(booted == bare.cpu.luaHeap().usedBytes(), "constants charge no language heap");
 	m.cpu.reset();
-	require(m.cpu.luaHeap().usedBytes() == booted, "reset releases what activation charged");
+	require(m.cpu.luaHeap().usedBytes() == booted, "reset publishes the image again at the same cost");
 }
-void imageBankExtentsFitMainRam() {
+void imageTablesLieInTheirRom() {
 	for (const bool constants : {false, true}) {
 		auto rom = test::encodeBlua32TestRom(RomImageDomain::System, bankImage(1));
 		Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
@@ -755,17 +755,11 @@ void imageBankExtentsFitMainRam() {
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
 		u8* header = rom.bytes.data() + (addresses.resolveSystemDomain().imageAddress - SYSTEM_ROM_BASE);
-		if (constants) {
-			// The first count whose 8-byte constant slots cannot fit main RAM.
-			writeLE32(header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, MAIN_RAM_SIZE / sizeof(Value) + 1u);
-		} else {
-			// Each namespace fits the map on its own; their combined extent does not.
-			writeLE32(header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, MAIN_RAM_SIZE / 4u);
-			writeLE32(header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET, 1u);
-		}
+		writeLE32(header + (constants ? BLUA32_IMAGE_CONSTANT_COUNT_OFFSET : BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET),
+			SYSTEM_ROM_SIZE / 4u);
 		std::string error;
 		try { cpu.reset(); } catch (const std::runtime_error& e) { error = e.what(); }
-		require(error == "BLua32 image bank extents exceed main RAM.", "the header bounds each bank by main RAM");
+		require(error == "BLua32 image tables are not backed by its ROM.", "reset bounds each image table by its ROM");
 	}
 }
 void tableHeap() {
@@ -857,8 +851,8 @@ int main(int argc, char** argv) {
 #endif
 		typedLoopBoundaries();
 		constantsGlobalsAndRestore();
-		resetReleasesImageBanks();
-		imageBankExtentsFitMainRam();
+		constantsChargeNoHeap();
+		imageTablesLieInTheirRom();
 		tableHeap();
 		std::cout << "CPU32 typed execution, compact roots, snapshots and Table tests passed\n";
 		return 0;

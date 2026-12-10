@@ -116,11 +116,15 @@ CartridgeCardState readCartridgeCardState(BinaryReader& reader) {
 template<class Writer> void writeCartridgeControllerState(Writer& writer, const CartridgeControllerState& state) {
 	writer.boolean(state.card.has_value());
 	if (state.card) writeCartridgeCardState(writer, *state.card);
+	writer.u32(state.imageFault);
+	writer.u32(state.imageFaultAddress);
 }
 
 CartridgeControllerState readCartridgeControllerState(BinaryReader& reader) {
 	CartridgeControllerState state;
 	if (reader.boolean()) state.card = readCartridgeCardState(reader);
+	state.imageFault = reader.u32();
+	state.imageFaultAddress = reader.u32();
 	return state;
 }
 
@@ -1144,8 +1148,6 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 	writer.u64s(state.completionValues);
 	writer.i32(state.lastExecutionDomainId);
 	writer.u32(state.executionResidencyMask);
-	writer.u32s(state.constantPoolBases);
-	writer.u32s(state.globalMapBases);
 	writer.boolean(state.hardHalted);
 	writer.u32(state.lastPc);
 	writer.boolean(state.waitingForInterrupt);
@@ -1187,8 +1189,6 @@ CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	state.completionValues = reader.u64s(reader.u32());
 	state.lastExecutionDomainId = reader.i32();
 	state.executionResidencyMask = reader.u32();
-	reader.u32s(state.constantPoolBases);
-	reader.u32s(state.globalMapBases);
 	state.hardHalted = reader.boolean();
 	state.lastPc = reader.u32();
 	state.waitingForInterrupt = reader.boolean();

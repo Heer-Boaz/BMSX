@@ -29,7 +29,7 @@ NativeCodeSource CPU::discoverNativeSource(Blua32ExecutionImage& image, Prepared
 	for (u32 at = 0; at != count; ++at) {
 		const u32 index = pending[at], pc = code.firstPc + index * INSTRUCTION_BYTES;
 		if (!prepare(index)) continue;
-		const auto row = NativeSourceInstruction::decode(m_memory, image, code, index);
+		const auto row = NativeSourceInstruction::decode(image, code, index);
 		workspace.capture(row);
 		rowOf[index] = static_cast<u16>(workspace.rows.size());
 		const u32 next = pc + INSTRUCTION_BYTES;

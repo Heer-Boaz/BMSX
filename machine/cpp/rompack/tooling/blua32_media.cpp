@@ -10,10 +10,11 @@ namespace bmsx {
 auto loadBlua32ToolingImage(
 	const RomImage& rom,
 	u32 romBaseAddress,
-	std::optional<std::span<const RomTocEntry>> tocEntries
+	std::optional<std::span<const RomTocEntry>> tocEntries,
+	const Blua32ImageLayout* base
 ) -> std::optional<Blua32ToolingImage> {
 	std::optional<Blua32ImageLayout> layout =
-		decodeBlua32RomImage(rom.bytes, romBaseAddress);
+		decodeBlua32RomImage(rom.bytes, romBaseAddress, base);
 	if (!layout) {
 		return std::nullopt;
 	}

@@ -118,7 +118,7 @@ export async function buildTestCartridge(
 			displayPath: asset.source_path!, content: { kind: 'utf8', bytes: options.cartridge.subarray(asset.start, asset.end) },
 		});
 		availableSources = packaged;
-		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE)!;
+		const image = loadBlua32ToolingImage(parseCartridgePackage(options.cartridge), CART_ROM_BASE, undefined, biosImports.base)!;
 		entryModulePath = image.symbols!.metadata.compiledModulePaths[0];
 	}
 	const testModulePath = toLuaModulePath(options.test.sourcePath);

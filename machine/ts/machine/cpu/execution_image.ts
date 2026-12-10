@@ -25,7 +25,6 @@ import {
 } from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import type { CompiledBlockCode } from './compiled_code_cache';
-import type { StringId } from './string_pool';
 import type { TableTemplate } from './table';
 
 export const enum RomFunctionLane {
@@ -161,10 +160,21 @@ export function blua32ControlFlowError(bytes: Uint8Array, byteOffset: number, fi
 	return null;
 }
 
-export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomainId, view: MemoryByteView, constantCount: number): Blua32RomFunctionDirectory {
+/** The first failed check of an image: the ROM address of the failing record and a host message. */
+export type ExecutionImageFault = { address: number; reason: string };
+
+function imageFault(fault: ExecutionImageFault, address: number, reason: string): null {
+	fault.address = address;
+	fault.reason = reason;
+	return null;
+}
+
+/** Reads and checks the function directory named by the image header in `view`; null after a fault. */
+export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomainId, view: MemoryByteView, constantCount: number,
+	imageAddress: number, fault: ExecutionImageFault): Blua32RomFunctionDirectory | null {
 	const { bytes, byteOffset } = view;
 	const count = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
-	if (count === 0) throw new Error('A BLua32 function image has no function directory.');
+	if (count === 0) return imageFault(fault, imageAddress, 'A BLua32 function image has no function directory.');
 	const tableAddress = readLE32(bytes, byteOffset + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
 	const textAddress = readLE32(bytes, byteOffset + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	const textByteCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
@@ -173,25 +183,26 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 	const extent = system ? SYSTEM_ROM_SIZE : CART_ROM_SIZE;
 	if (((textAddress | textByteCount) & (INSTRUCTION_BYTES - 1)) !== 0 || textByteCount === 0
 		|| textAddress < base || textByteCount > extent - (textAddress - base) || !memory.bindRomByteView(textAddress, textByteCount, view))
-		throw new Error("BLua32 published TEXT is not backed by the image's ROM.");
+		return imageFault(fault, imageAddress, "BLua32 published TEXT is not backed by the image's ROM.");
 	const textBytes = view.bytes, textByteOffset = view.byteOffset;
 	const recordBytes = count * BLUA32_FUNCTION_RECORD_SIZE;
 	if ((tableAddress & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0
 		|| tableAddress < base || recordBytes > extent - (tableAddress - base)
 		|| !memory.bindRomByteView(tableAddress, recordBytes, view))
-		throw new Error("BLua32 function directory is not backed by the image's ROM.");
+		return imageFault(fault, imageAddress, "BLua32 function directory is not backed by the image's ROM.");
 	const versions = new Uint32Array(count * RomFunctionLane.Count);
 	const records = view.bytes;
 	for (let index = 0, record = view.byteOffset; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
+		const recordAddress = tableAddress + index * BLUA32_FUNCTION_RECORD_SIZE;
 		const firstPc = readLE32(records, record + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 		const size = readLE32(records, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 		if (firstPc < textAddress || size === 0 || size > textByteCount - (firstPc - textAddress)
 			|| ((firstPc | size) & (INSTRUCTION_BYTES - 1)) !== 0)
-			throw new Error('BLua32 published function has an invalid TEXT extent.');
+			return imageFault(fault, recordAddress, 'BLua32 published function has an invalid TEXT extent.');
 		const constants = readLE32(records, record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 		const constantTotal = readLE32(records, record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 		if (constants > constantCount || constantTotal > constantCount - constants)
-			throw new Error('BLua32 function constant range is invalid.');
+			return imageFault(fault, recordAddress, 'BLua32 function constant range is invalid.');
 		const lane = index * RomFunctionLane.Count;
 		versions[lane + RomFunctionLane.FirstPc] = firstPc;
 		versions[lane + RomFunctionLane.EndPc] = firstPc + size;
@@ -207,7 +218,7 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 			const address = versions[lane + RomFunctionLane.UpvalueTable] + versions[lane + RomFunctionLane.UpvalueCount] * BLUA32_UPVALUE_RECORD_SIZE;
 			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
 			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, view))
-				throw new Error('BLua32 slot limits are not backed by the function image.');
+				return imageFault(fault, recordAddress, 'BLua32 slot limits are not backed by the function image.');
 			versions[lane + RomFunctionLane.SlotLimits] = view.byteOffset;
 			versions[lane + RomFunctionLane.LimitCount] = limits;
 		}
@@ -222,9 +233,10 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 	for (let i = 0; i < count; ++i) {
 		const index = order[i], first = versions[index + RomFunctionLane.FirstPc], end = versions[index + RomFunctionLane.EndPc];
 		if (first === previousStart && end === previousEnd) continue;
-		if (first < previousEnd) throw new Error('BLua32 function TEXT extents overlap.');
+		const recordAddress = tableAddress + index / RomFunctionLane.Count * BLUA32_FUNCTION_RECORD_SIZE;
+		if (first < previousEnd) return imageFault(fault, recordAddress, 'BLua32 function TEXT extents overlap.');
 		const error = blua32ControlFlowError(textBytes, textByteOffset + first - textAddress, first, end);
-		if (error !== null) throw new Error(error);
+		if (error !== null) return imageFault(fault, recordAddress, error);
 		order[length++] = index;
 		previousStart = first;
 		previousEnd = end;
@@ -337,8 +349,9 @@ export function fixedRegisterExtent(op: number, a: number, b: number, c: number)
 export type PreparationImage = {
 	// Constant k: payload at constSlots[2k], tag at constSlots[2k + 1].
 	readonly constSlots: Uint32Array;
-	readonly globalSlots: Uint32Array;
-	readonly systemSlots: Uint32Array;
+	// Global operands name a bank slot below these counts.
+	readonly globalSlotCount: number;
+	readonly systemGlobalSlotCount: number;
 	readonly tableTemplates: readonly TableTemplate[];
 };
 
@@ -386,8 +399,8 @@ export function verifyInstructionWord(image: PreparationImage, code: PreparedCod
 			if (d >= count || image.constSlots[2 * (code.constantBase + d) + 1] !== ValueTag.Integer
 				|| image.constSlots[2 * (code.constantBase + d)] >= image.tableTemplates.length) return invalid;
 			break;
-		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlots.length) return invalid; break;
-		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemSlots.length) return invalid; break;
+		case Bc.GETGL: case Bc.SETGL: if (d >= image.globalSlotCount) return invalid; break;
+		case Bc.GETSGL: case Bc.SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
 		case Bc.ITERN: if (c === 0) return invalid; break;
 	}
 	const operation = decodeOperation(word, pc, code.constantBase, verifyOperation);
@@ -408,7 +421,7 @@ export function preparedWordCycles(code: PreparedCode, index: number): number {
 }
 
 /** Decode a prepared function's semantic operands once, for native compilation. */
-export function decodePreparedCode(code: PreparedCode, image: PreparationImage): DecodedCode {
+export function decodePreparedCode(code: PreparedCode): DecodedCode {
 	const length = code.base.length;
 	const bx = new Uint32Array(length);
 	const decoded: DecodedCode = {
@@ -416,12 +429,12 @@ export function decodePreparedCode(code: PreparedCode, image: PreparationImage):
 		bx, sbx: new Int32Array(bx.buffer), requiredSlots: new Uint16Array(length),
 	};
 	const operation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
-	for (let index = 0; index < length; ++index) decodePreparedWord(decoded, image, index, operation);
+	for (let index = 0; index < length; ++index) decodePreparedWord(decoded, index, operation);
 	return decoded;
 }
 
 /** Refresh one decoded word after its prepared word changed. */
-export function decodePreparedWord(decoded: DecodedCode, image: PreparationImage, index: number, operation: DecodedOperation): void {
+export function decodePreparedWord(decoded: DecodedCode, index: number, operation: DecodedOperation): void {
 	const word = decoded.code.base[index], op = instructionOp(word);
 	if (op >= BC_COUNT) {
 		decoded.ops[index] = op;
@@ -433,35 +446,28 @@ export function decodePreparedWord(decoded: DecodedCode, image: PreparationImage
 	decoded.a[index] = operation.a;
 	decoded.b[index] = operation.b;
 	decoded.c[index] = operation.c;
-	switch (op) {
-		case Bc.KSMI: decoded.sbx[index] = operation.bx; break;
-		// Global operands name the bank slot the image's name resolved to.
-		case Bc.GETGL: case Bc.SETGL: decoded.bx[index] = image.globalSlots[operation.bx]; break;
-		case Bc.GETSGL: case Bc.SETSGL: decoded.bx[index] = image.systemSlots[operation.bx]; break;
-		default: decoded.bx[index] = operation.bx; break;
-	}
+	if (op === Bc.KSMI) decoded.sbx[index] = operation.bx;
+	else decoded.bx[index] = operation.bx;
 	decoded.requiredSlots[index] = op === Bc.CLOSUREREG ? Math.max(operation.a, operation.bx) + 1
 		: fixedRegisterExtent(operation.op, operation.a, operation.b, operation.c);
 }
 
+/**
+ * A published image: views of its validated ROM tables. Constants and
+ * templates hold their final String ids, so publishing copies nothing.
+ */
 export type Blua32ExecutionImage = {
-	executionDomainId: ExecutionDomainId;
-	irqFunctionAddress: number;
-	staticEnd: number;
-	constantBase: number;
-	constSlots: Uint32Array;
-	// Derived from the immutable pool and the templates, including during restore.
-	readonly constantStringRoots: readonly StringId[];
-	// Constructor templates by ordinal, the Integer constant of TDUP. Rebuilt
-	// from ROM at every activation, also on restore.
+	readonly executionDomainId: ExecutionDomainId;
+	readonly irqFunctionAddress: number;
+	readonly staticEnd: number;
+	readonly constSlots: Uint32Array;
+	// Constructor templates by ordinal, the Integer constant of TDUP.
 	readonly tableTemplates: readonly TableTemplate[];
-	globalMapBase: number;
-	globalNameCount: number;
-	systemNameCount: number;
-	// Views of the RAM global map: bank slot of each image name.
-	globalSlots: Uint32Array;
-	systemSlots: Uint32Array;
-	romFunctions: Blua32RomFunctionDirectory;
+	readonly globalSlotCount: number;
+	readonly systemGlobalSlotCount: number;
+	// The RAM Strings the constants, templates and names use: a root bank.
+	readonly ramStrings: Uint32Array;
+	readonly romFunctions: Blua32RomFunctionDirectory;
 	// Latched RAM code versions by function record address. Their words stay writable.
 	readonly ramCode: Map<number, PreparedCode[]>;
 };

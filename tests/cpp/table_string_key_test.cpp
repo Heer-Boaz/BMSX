@@ -1,3 +1,4 @@
+#include "support/blua32_test_rom.h"
 #include "support/value_bank.h"
 #include "machine/cpu/cpu.h"
 #include "machine/devices/irq/controller.h"
@@ -205,20 +206,19 @@ void collisionAndMutationParity(CPU& cpu) {
 // A TDUP template of string keys (lj_parse.c expr_table). A nil value keeps
 // the key's node, as for a field the constructor stores after the copy.
 struct StringTemplate {
-	std::vector<TableNode> nodes;
+	test::LinkedTableTemplate linked;
 	TableTemplate source;
 	StringTemplate(std::span<const StringId> keys, std::span<const Value> values)
-		: nodes(tableHashCapacity(static_cast<u32>(keys.size()))) {
-		for (TableNode& node : nodes) node.next = TABLE_NODE_CHAIN_END;
-		i32 free = static_cast<i32>(nodes.size()) - 1;
-		for (size_t i = 0; i < keys.size(); ++i) TableRecord::setTemplateEntry({}, nodes, free, valueString(keys[i]), values[i]);
-		source = {nullptr, nodes.data(), 0u, static_cast<u32>(nodes.size()), free, TableRecord::finishTemplate(nodes)};
+		: linked(0u, static_cast<u32>(keys.size())) {
+		for (size_t i = 0; i < keys.size(); ++i) linked.set(valueString(keys[i]), values[i]);
+		linked.finish();
+		source = linked.view();
 	}
 };
 
 // TDUP into storage of the template's size (lj_tab_dup).
 TableRecord copyTemplate(CPU& cpu, const StringTemplate& copied) {
-	auto table = cpu.createTable(0, static_cast<int>(copied.nodes.size()));
+	auto table = cpu.createTable(0, static_cast<int>(copied.source.hashSize));
 	table.initializeFromTemplate(copied.source);
 	return table;
 }

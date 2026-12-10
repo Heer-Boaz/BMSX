@@ -20,7 +20,7 @@ import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history
 import { linkRawTestBlua32Pair, writeAD, writeAJ } from '../helpers/blua32';
 import { cartridgeCard } from '../helpers/cartridge';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { CART_ROM_BASE, HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, HEAP_PAGE_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -48,26 +48,20 @@ test('all byte values survive intern, indexing and snapshot restore', () => {
 	}
 });
 
-test('a ROM String requires a complete payload before publication and preserves installed NUL bytes', () => {
-	const directory = 8, address = 32, start = address + BLUA32_STRING_RECORD_HEADER_SIZE;
+test('a ROM String preserves installed NUL bytes and slices into RAM', () => {
+	const directory = SYSTEM_ROM_BASE + 8, address = SYSTEM_ROM_BASE + 32, start = address + BLUA32_STRING_RECORD_HEADER_SIZE;
 	const payload = 'A\xf7\0\x81Z\0';
-	const rom = new Uint8Array(start + payload.length);
-	writeLE32(rom, directory, address);
-	writeLE32(rom, address, BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG);
-	writeLE32(rom, address + BLUA32_STRING_HASH_OFFSET, hashText(payload));
-	writeLE32(rom, address + BLUA32_STRING_LENGTH_OFFSET, payload.length);
-	rom.set([0x41, 0xf7, 0x00, 0x81, 0x5a, 0x00], start);
-
-	const truncatedMemory = new Memory({ systemRom: rom.subarray(0, -1), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
-	const truncated = new CPU(truncatedMemory, new IrqController(truncatedMemory), new ExecutionAddressSpace(truncatedMemory)).stringPool;
-	truncated.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
-	assert.throws(() => truncated.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address), /ROM String is truncated/);
-	assert.throws(() => truncated.find(payload), /ROM String is truncated/);
+	const rom = new Uint8Array(start - SYSTEM_ROM_BASE + payload.length);
+	writeLE32(rom, directory - SYSTEM_ROM_BASE, address);
+	writeLE32(rom, address - SYSTEM_ROM_BASE, BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG);
+	writeLE32(rom, address - SYSTEM_ROM_BASE + BLUA32_STRING_HASH_OFFSET, hashText(payload));
+	writeLE32(rom, address - SYSTEM_ROM_BASE + BLUA32_STRING_LENGTH_OFFSET, payload.length);
+	rom.set([0x41, 0xf7, 0x00, 0x81, 0x5a, 0x00], start - SYSTEM_ROM_BASE);
 
 	const memory = new Memory({ systemRom: rom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const pool = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)).stringPool;
-	pool.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
-	const id = pool.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address);
+	pool.registerRomDirectory(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
+	const id = pool.find(payload)!;
 	assert.equal(id, address);
 	assert.equal(pool.bytes(id), payload);
 	for (const [first, length] of [[1, 4], [4, 2]]) {

@@ -27,6 +27,8 @@ void CartridgeController::connect(Memory& memory, IrqController& irq, DmaControl
 	memory.mapIoRead(IO_CART_STATUS, this, &CartridgeController::readStatusThunk);
 	memory.mapIoRead(IO_CART_ROM_BYTE_COUNT, this, &CartridgeController::readRomByteCountThunk);
 	memory.mapIoRead(IO_CART_RAM_BYTE_COUNT, this, &CartridgeController::readRamByteCountThunk);
+	memory.mapIoRead(IO_CART_FAULT, this, &CartridgeController::readImageFaultThunk);
+	memory.mapIoRead(IO_CART_FAULT_ADDRESS, this, &CartridgeController::readImageFaultAddressThunk);
 }
 
 void CartridgeController::installRom(std::span<const u8> rom) {
@@ -59,10 +61,14 @@ void CartridgeController::bindMappedPage(u32 address, MappedPageBinding& out) {
 
 void CartridgeController::reset() {
 	if (m_card) m_card->reset();
+	m_imageFault = CARTRIDGE_FAULT_NONE;
+	m_imageFaultAddress = 0u;
 	publishDreqLines();
 }
 
 CartridgeControllerState CartridgeController::captureState(CartridgeControllerState storage) const {
+	storage.imageFault = m_imageFault;
+	storage.imageFaultAddress = m_imageFaultAddress;
 	if (!m_card) return storage;
 	if (!storage.card) storage.card.emplace();
 	storage.card = m_card->captureState(std::move(*storage.card));
@@ -74,6 +80,8 @@ void CartridgeController::restoreState(const CartridgeControllerState& state) {
 		throw BMSX_RUNTIME_ERROR("Cartridge state does not match the occupied physical socket.");
 	}
 	if (m_card) m_card->restoreState(*state.card);
+	m_imageFault = state.imageFault;
+	m_imageFaultAddress = state.imageFaultAddress;
 	publishDreqLines();
 }
 
@@ -113,6 +121,14 @@ u32 CartridgeController::readRamByteCountThunk(void* context, u32, MappedBusSign
 
 u32 CartridgeController::readStatusThunk(void* context, u32, MappedBusSignals) {
 	return static_cast<const CartridgeController*>(context)->m_card ? CARTRIDGE_STATUS_PRESENT : 0u;
+}
+
+u32 CartridgeController::readImageFaultThunk(void* context, u32, MappedBusSignals) {
+	return static_cast<const CartridgeController*>(context)->m_imageFault;
+}
+
+u32 CartridgeController::readImageFaultAddressThunk(void* context, u32, MappedBusSignals) {
+	return static_cast<const CartridgeController*>(context)->m_imageFaultAddress;
 }
 
 } // namespace bmsx

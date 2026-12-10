@@ -173,7 +173,7 @@ test('Events move retains actual selected evidence and reading position in a fre
 test('ROM move retains its exact snapshot and held reader document with destination-owned windows', t => {
 	const f = createActualSourcePanes(t), rom = f.sources.systemRom;
 	const input = new RomInspectorInput({ domain: -1, sourceContextId: f.sources.systemContextId,
-		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries });
+		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries, code: f.sources.currentBlua32Media.system });
 	f.firstGroup.openEditor(input); input.model.setMode('structure'); input.model.select(0); f.update();
 	f.editor.commands.execute('romInspector.inspect', f.firstGroup.panes.activePane!.commandTarget); f.update();
 	input.readerHeld = true; input.reader.view = 'bytes'; f.update();

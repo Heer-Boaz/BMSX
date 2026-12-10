@@ -36,6 +36,7 @@
 #include "machine/cpu/lua_heap.h"
 #include "spec/blua32/instruction_format.h"
 #include "machine/cpu/execution_image.h"
+#include "machine/cpu/image_validation.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/opcode.h"
 #include "machine/cpu/table.h"
@@ -117,7 +118,6 @@ struct CpuRuntimeState {
 	GlobalBankState systemGlobals;
 	GlobalBankState globals;
 	ExecutionDomainMask executionResidencyMask = 0;
-	std::array<u32, EXECUTION_DOMAIN_COUNT> constantPoolBases{}, globalMapBases{};
 	bool hardHalted = false;
 	Value stringIndexTable = valueNil();
 	u32 rootThreadAddress = 0;
@@ -178,7 +178,6 @@ public:
 	void installBootPrimitives();
 	FunctionPrototype readClosureBinding(u32 closure);
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
-	void clearExecutionEnvironment();
 	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
 	ExecutionDomainId activeExecutionDomain() const { return m_activeExecutionDomainId; }
 	StringPool& stringPool() { return m_stringPool; }
@@ -372,12 +371,9 @@ private:
 	Value propagatedError(Value error) const;
 	void unwindToDepth(int targetDepth);
 	void unwindToBase(u32 base);
-	void decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddress, ValueSpan constants);
-	void installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 count, bool restoring);
-	void releaseImageData(Blua32ExecutionImage& image);
-	void registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination);
-	std::unique_ptr<Blua32ExecutionImage> activateExecutionImage(Blua32ExecutionBoot boot,
-		std::optional<std::array<u32, 2>> restoredBases = std::nullopt);
+	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
+	void registerNames(u32 address, u32 count, GlobalBank& bank);
+	Blua32ExecutionImage& publishImage(const Blua32ExecutionBoot& boot, u32 globalSlotCount, u32 systemGlobalSlotCount);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void resumeFrameBank() {
@@ -618,12 +614,11 @@ private:
 	Memory& m_memory;
 	IrqController& m_irqController;
 	ExecutionAddressSpace& m_executionAddressSpace;
-	Span<const u8> m_executionReadView;
-	Span<const u8> m_executionTableView;
 	Blua32FunctionRecordLatch m_functionRecordLatch;
 	HeapAllocator m_heapAllocator;
 	LuaHeap m_luaHeap;
 	StringPool m_stringPool;
+	ExecutionImageValidator m_imageValidator;
 	GcHeap m_heap;
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;

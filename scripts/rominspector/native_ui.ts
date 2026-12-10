@@ -1,6 +1,6 @@
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { RomTocEntry } from '../../machine/ts/rompack/toc';
-import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
+import { BLUA32_IMAGE_ID, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
 import { BLUA32_SYMBOLS_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_symbols';
 import { romAssetByteLength, romAssetIntersectsRange, type RomInspection } from '../../toolchain/ts/rompack/inspection';
 import { clamp } from '../../machine/ts/common/clamp';
@@ -48,6 +48,7 @@ const MODAL_TAB_LABELS = ['Preview', 'Details', 'Hex'] as const;
 type NativeUiContext = {
 	romfile: string;
 	rombin: Uint8Array;
+	imageBase: Blua32ImageBase;
 	assets: RomAsset[];
 	tocEntries: readonly RomTocEntry[];
 	inspection: RomInspection;
@@ -1493,6 +1494,7 @@ export async function runNativeInspectorUI(ctx: NativeUiContext): Promise<void> 
 	const rebuildModalView = async () => {
 		modalView = await buildAssetModalView(filteredAssets[selectedIndex], {
 			rombin: ctx.rombin,
+			imageBase: ctx.imageBase,
 			assetList: ctx.assets,
 			tocEntries: ctx.tocEntries,
 			decodedTexture,

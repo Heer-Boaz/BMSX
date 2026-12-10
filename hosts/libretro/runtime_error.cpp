@@ -69,7 +69,7 @@ void reportLibretroRuntimeError(
 	if (cartridgePackage) {
 		toolingMedia.cartridge = loadBlua32ToolingImage(
 			RomImage{cartridgePackage->bytes, cartridgePackage->header},
-			CART_ROM_BASE);
+			CART_ROM_BASE, std::nullopt, &toolingMedia.system->layout);
 	}
 	const int frameDepth = cpu.getFrameDepth();
 	const int topFrameIndex = frameDepth - 1;

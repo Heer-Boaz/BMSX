@@ -34,24 +34,19 @@ export const enum TableHeader {
 	Kind = 0, NewIndexAbsent = 2, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, ArrayStorage = 24, Free = 28,
 }
 
-// A constructor template (lj_bcread.c bcread_ktab), rebuilt when its image is
-// activated: node positions follow the string identities resolved then. TDUP
-// copies both parts into a new table (lj_tab_dup). Image-owned and immutable
-// once finished, like the prepared code. Both parts are words in the RAM
-// layout of a table's storage.
+// A constructor template (lj_bcread.c bcread_ktab), linked with its final
+// String ids. Both parts are views of the validated ROM record, in the RAM
+// layout of a table's storage, so TDUP copies them as they are (lj_tab_dup).
 export type TableTemplate = {
 	readonly array: Uint32Array;
 	readonly nodes: Uint32Array;
 	readonly arraySize: number;
 	readonly hashSize: number;
-	free: number;
-	newIndexAbsent: number;
+	readonly free: number;
+	readonly newIndexAbsent: number;
 };
-const VALUE_WORDS = VALUE_BYTES >>> 2, NODE_WORDS = HASH_NODE_BYTES >>> 2;
-const NODE_VALUE_TAG = HASH_NODE_VALUE_TAG >>> 2, NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2;
-const NODE_KEY_TAG = HASH_NODE_KEY_TAG >>> 2, NODE_LINK = HASH_NODE_LINK >>> 2;
-// No constant is a table: the marker cannot be a template value.
-const TEMPLATE_NIL_MARKER = valueTable(0);
+const NODE_WORDS = HASH_NODE_BYTES >>> 2;
+const NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2, NODE_KEY_TAG = HASH_NODE_KEY_TAG >>> 2, NODE_LINK = HASH_NODE_LINK >>> 2;
 
 export class TableRecords {
 	public readonly lookup: TableLookupResult = {
@@ -90,89 +85,6 @@ export class TableRecords {
 		memory.ramWords.set(source, target >>> 2);
 		memory.invalidateRamWrite(target, source.length << 2);
 	}
-	// Presized for every keyed field: no mapping grows it.
-	public static createTemplate(arraySize: number, hashSize: number): TableTemplate {
-		const nodes = new Uint32Array(hashSize * NODE_WORDS);
-		for (let link = NODE_LINK; link < nodes.length; link += NODE_WORDS) nodes[link] = TABLE_HASH_NEXT_END >>> 0;
-		return { array: new Uint32Array(arraySize * VALUE_WORDS), nodes, arraySize, hashSize, free: hashSize - 1, newIndexAbsent: 1 };
-	}
-	// lj_bcread.c bcread_ktab: lj_tab_set into a template's presized parts. A
-	// string key with a nil value keeps its node (lj_parse.c expr_table marks it
-	// with the template itself): the marker holds the main slot that a nil value
-	// would free for the next insertion until finishTemplate. Other keys with a
-	// nil value are dead nodes, as in LuaJIT.
-	public static setTemplateEntry(template: TableTemplate, key: Value, value: Value): void {
-		if (valueTag(key) === ValueTag.Integer && (asInteger(key) - 1 >>> 0) < template.arraySize) {
-			const slot = (asInteger(key) - 1) * VALUE_WORDS;
-			template.array[slot] = valuePayload(value);
-			template.array[slot + 1] = valueTag(value);
-			return;
-		}
-		if (isNil(value) && valueTag(key) === ValueTag.String) value = TEMPLATE_NIL_MARKER;
-		const nodes = template.nodes, home = hashCanonicalTableKey(key) & (template.hashSize - 1);
-		let slot = home;
-		do {
-			const n = slot * NODE_WORDS;
-			if (nodes[n + NODE_KEY_TAG] === valueTag(key) && nodes[n + NODE_KEY_WORD] === valuePayload(key)) break;
-			slot = nodes[n + NODE_LINK] | 0;
-		} while (slot >= 0);
-		if (slot < 0) slot = TableRecords.insertTemplateKey(template, home, key);
-		nodes[slot * NODE_WORDS] = valuePayload(value);
-		nodes[slot * NODE_WORDS + NODE_VALUE_TAG] = valueTag(value);
-	}
-	// insertHashWithoutGrowth while rebuilding (table.cpp insertAbsentHashKey),
-	// on the template's own words.
-	private static insertTemplateKey(template: TableTemplate, main: number, key: Value): number {
-		const nodes = template.nodes, mask = template.hashSize - 1, head = main * NODE_WORDS;
-		const next = (slot: number) => nodes[slot * NODE_WORDS + NODE_LINK] | 0;
-		const setNext = (slot: number, link: number) => { nodes[slot * NODE_WORDS + NODE_LINK] = link >>> 0; };
-		const live = (slot: number) => nodes[slot * NODE_WORDS + NODE_VALUE_TAG] !== ValueTag.Nil;
-		const home = (slot: number) => hashCanonicalTableKey(valueFromTag(nodes[slot * NODE_WORDS + NODE_KEY_TAG], nodes[slot * NODE_WORDS + NODE_KEY_WORD])) & mask;
-		const writeKey = (slot: number) => {
-			nodes[slot * NODE_WORDS + NODE_KEY_WORD] = valuePayload(key);
-			nodes[slot * NODE_WORDS + NODE_KEY_TAG] = valueTag(key);
-		};
-		if (!live(main)) { writeKey(main); return main; }
-		let free = template.free;
-		while (free >= 0 && nodes[free * NODE_WORDS + NODE_KEY_TAG] !== ValueTag.Nil) --free;
-		template.free = free - (free >= 0 ? 1 : 0);
-		const occupied = home(main);
-		if (occupied === main) {
-			writeKey(free);
-			setNext(free, next(main));
-			setNext(main, free);
-			return free;
-		}
-		nodes.copyWithin(free * NODE_WORDS, head, head + NODE_LINK);
-		setNext(free, next(main));
-		let prev = occupied;
-		while (next(prev) !== main) prev = next(prev);
-		setNext(prev, free);
-		setNext(main, TABLE_HASH_NEXT_END);
-		nodes[head] = 0; nodes[head + NODE_VALUE_TAG] = ValueTag.Nil;
-		let anchor = free;
-		for (let n; (n = next(anchor)) >= 0; anchor = n) {
-			if (!live(n) || home(n) !== main) continue;
-			setNext(anchor, next(n));
-			setNext(n, next(main));
-			setNext(main, n);
-			while ((n = next(anchor)) >= 0) {
-				if (live(n)) {
-					const h = home(n);
-					if (h !== anchor && h !== n) {
-						setNext(anchor, next(n));
-						setNext(n, next(h));
-						setNext(h, n);
-						continue;
-					}
-				}
-				anchor = n;
-			}
-			break;
-		}
-		writeKey(main);
-		return main;
-	}
 	// The node of a template's String key, or -1: a copy keeps the same node.
 	public static templateStringNode(template: TableTemplate, key: StringId): number {
 		if (!template.hashSize) return -1;
@@ -184,16 +96,6 @@ export class TableRecords {
 			slot = nodes[n + NODE_LINK] | 0;
 		} while (slot >= 0);
 		return -1;
-	}
-	// BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
-	// is stored once here instead of replacing a marker on every copy (lj_tab_dup).
-	public static finishTemplate(template: TableTemplate): void {
-		const nodes = template.nodes;
-		for (let n = 0; n < nodes.length; n += NODE_WORDS) {
-			const tag = nodes[n + NODE_VALUE_TAG];
-			if (tag === ValueTag.Table) { nodes[n] = 0; nodes[n + NODE_VALUE_TAG] = ValueTag.Nil; }
-			else if (tag !== ValueTag.Nil && valueFromTag(nodes[n + NODE_KEY_TAG], nodes[n + NODE_KEY_WORD]) === NEW_INDEX_KEY_VALUE) template.newIndexAbsent = 0;
-		}
 	}
 	public copyOwn(source: number): number {
 		const array = this.arrayCapacity(source), hash = this.hashSize(source);

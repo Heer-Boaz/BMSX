@@ -62,7 +62,7 @@ function fixture(t: TestContext) {
 		{ resid: 'metadata-only', type: 'image', metabuffer_start: 4096, metabuffer_end: 4128 },
 		{ resid: 'deleted', type: 'image', op: 'delete' });
 	finalizePackedRomAssets(assets);
-	const input = new RomInspectorInput({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, label: 'Cart 0', rom: new Uint8Array(8192), header, assets });
+	const input = new RomInspectorInput({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, label: 'Cart 0', rom: new Uint8Array(8192), header, assets, code: null });
 	const presentation = new RomInspectorPresentation();
 	const filter = new TextField(), filterViewport = new SingleLineFieldViewport(), overlay = createHostOverlayFixture(640, 288);
 	const layout = (variant: 'tiny' | 'msx' = 'tiny', width = 384, left = 0) => {

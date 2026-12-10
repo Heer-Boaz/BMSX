@@ -364,6 +364,7 @@ function createRawTestBlua32Object(
 			},
 			rodata: {
 				constPool,
+				tableTemplates: [],
 				moduleProtos: [],
 				moduleExports: [],
 				staticModulePaths: [],

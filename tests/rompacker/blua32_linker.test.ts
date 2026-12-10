@@ -41,7 +41,6 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';
-import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -140,6 +139,7 @@ function makeSystemObject(
 				text: { code, protos: [proto] },
 				rodata: {
 					constPool: Array.from(constPool),
+					tableTemplates: [],
 					moduleProtos: [],
 					moduleExports: [],
 					staticModulePaths: [],
@@ -507,7 +507,7 @@ test('system init vector pin follows public BIOS export pins without shifting th
 	assert.equal(linked.symbols.metadata.functionIds[1], 'system/init');
 });
 
-test('cartridge global operands keep cartridge-owned and baseline-stable slot tables', () => {
+test('cartridge global operands follow the BIOS slots and a revision appends after its previous names', () => {
 	const system = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
 	system.object.link.symbols = runtimeSymbols(['system'], ['system_private'], ['system_boot']);
 	system.metadata = makeMetadata(['system'], 1, ['system_private'], ['system_boot']);
@@ -519,17 +519,15 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 	);
 
 	const cart = makeCartObject([
-
 		instructionAD(Bc.GETGL, 0, 0),
-
 		instructionAD(Bc.GETGL, 1, 1),
 		instructionAD(Bc.RET, 0, 1),
 	], [], [
 		{ wordIndex: 0, kind: 'gl', objectSlot: 0 },
 		{ wordIndex: 1, kind: 'gl', objectSlot: 1 },
 	]);
-	cart.object.link.symbols = runtimeSymbols(['cart'], ['cart_only', 'shared'], ['cart_boot']);
-	cart.metadata = makeMetadata(['cart'], 3, ['cart_only', 'shared'], ['cart_boot']);
+	cart.object.link.symbols = runtimeSymbols(['cart'], ['cart_only', 'system_private'], ['cart_boot']);
+	cart.metadata = makeMetadata(['cart'], 3, ['cart_only', 'system_private'], ['cart_boot']);
 	const linkedCart = linkCartBlua32Image(
 		linkedSystem.biosImports,
 		cart.object,
@@ -538,19 +536,16 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 		LINK_TARGET_RAM_BYTES,
 	);
 
-	assert.deepEqual(linkedCart.layout.globalNames, ['cart_only', 'shared']);
-	assert.deepEqual(linkedCart.layout.systemGlobalNames, ['cart_boot']);
-	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 0)), 0);
-	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 1)), 1);
+	assert.deepEqual(linkedCart.layout.globalNames, ['system_private', 'cart_only']);
+	assert.equal(linkedCart.layout.header.globalNameCount, 1, 'the cart lists only the name it appends');
+	assert.deepEqual(linkedCart.layout.systemGlobalNames, ['system_boot', 'cart_boot']);
+	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 0)), 1);
+	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 1)), 0, 'a BIOS name keeps its slot');
 
 	const revisedCart = makeCartObject([
-
 		instructionAD(Bc.GETGL, 0, 0),
-
 		instructionAD(Bc.SETGL, 1, 1),
-
 		instructionAD(Bc.GETSGL, 2, 0),
-
 		instructionAD(Bc.SETSGL, 3, 1),
 		instructionAD(Bc.RET, 0, 1),
 	], [], [
@@ -561,13 +556,13 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 	]);
 	revisedCart.object.link.symbols = runtimeSymbols(
 		['cart'],
-		['inserted', 'shared'],
+		['inserted', 'cart_only'],
 		['new_cart_boot', 'cart_boot'],
 	);
 	revisedCart.metadata = makeMetadata(
 		['cart'],
 		5,
-		['inserted', 'shared'],
+		['inserted', 'cart_only'],
 		['new_cart_boot', 'cart_boot'],
 	);
 	const linkedRevision = linkCartBlua32Image(
@@ -579,15 +574,15 @@ test('cartridge global operands keep cartridge-owned and baseline-stable slot ta
 		{ image: linkedCart.layout, symbols: linkedCart.symbols },
 	);
 
-	assert.deepEqual(linkedRevision.layout.globalNames, ['cart_only', 'shared', 'inserted']);
-	assert.deepEqual(linkedRevision.layout.systemGlobalNames, ['cart_boot', 'new_cart_boot']);
+	assert.deepEqual(linkedRevision.layout.globalNames, ['system_private', 'cart_only', 'inserted']);
+	assert.deepEqual(linkedRevision.layout.systemGlobalNames, ['system_boot', 'cart_boot', 'new_cart_boot']);
 	assert.deepEqual(linkedRevision.symbols.metadata.globalNames, linkedRevision.layout.globalNames);
 	assert.deepEqual(linkedRevision.symbols.metadata.systemGlobalNames, linkedRevision.layout.systemGlobalNames);
 	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 0)), 2);
 	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 1)), 1);
 	assert.equal(instructionOp(readInstructionWord(linkedRevision.layout.textBytes, 1)), Bc.SETGL);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 2)), 1);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 3)), 0);
+	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 2)), 2);
+	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 3)), 1);
 	assert.equal(instructionOp(readInstructionWord(linkedRevision.layout.textBytes, 3)), Bc.SETSGL);
 });
 
@@ -1465,7 +1460,7 @@ test('the system link writes the machine strings at their spec places, and equal
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source), [], { entrySource: source, programDomain: 'system' });
 	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, LINK_TARGET_RAM_BYTES, []);
 	const records = new Map<string, number>();
-	for (const { value, address } of blua32RomStrings(linked.layout)) records.set(value, address);
+	for (const [address, value] of linked.layout.strings) records.set(value, address);
 	for (let name = 0; name < MachineString.Count; ++name) assert.equal(records.get(MACHINE_STRING_TEXTS[name]), machineString(name));
 	assert.equal(linked.layout.header.functionTableAddress, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });

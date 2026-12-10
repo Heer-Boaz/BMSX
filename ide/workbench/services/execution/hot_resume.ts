@@ -148,7 +148,7 @@ export class HotResumeService {
 				applyLuaTextModelSources(this.sources.catalog, operation.sourceSnapshots);
 				baseMedia = this.sources.currentBlua32Media;
 				built = blua32MediaRequiresRebuild(this.sources)
-					? buildBlua32Revision(this.sources, this.runtime, prepareBlua32SourceBuildRequest(this.sources))
+					? buildBlua32Revision(this.sources, prepareBlua32SourceBuildRequest(this.sources))
 					: null;
 			} catch (error) {
 				operation.finish({ status: 'rejected', phase: 'build', applied: false, error });

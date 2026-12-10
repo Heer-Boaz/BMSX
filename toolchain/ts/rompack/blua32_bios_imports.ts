@@ -1,12 +1,7 @@
-import { readLE32 } from '../../../machine/ts/common/endian';
 import { BIOS_FUNCTION_MODULE_PATHS } from '../../../machine/ts/spec/bmsx/bios';
-import { BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET } from '../../../machine/ts/spec/bmsx/rom_header';
-import {
-	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
-	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
-	BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
-} from '../../../machine/ts/spec/blua32/image_format';
+import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { BLUA32_FUNCTION_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
+import { blua32ImageBase, decodeBlua32RomImage, type Blua32ImageBase } from './blua32_image';
 
 export type Blua32BiosFunctionExport = {
 	readonly path: string;
@@ -22,20 +17,20 @@ export type Blua32BiosFunctionImport = {
 export type Blua32BiosImports = {
 	readonly cartridgeStaticRamBase: number;
 	readonly functions: ReadonlyArray<Blua32BiosFunctionImport>;
+	/** The BIOS Strings and bank names a cart links against. */
+	readonly base: Blua32ImageBase;
 };
 
-/** Resolve the public BIOS slots and RAM footprint from the mapped ROM bytes. */
+/** Resolve the public BIOS slots, Strings, names and RAM footprint from the mapped ROM bytes. */
 export function readBlua32BiosImports(rom: Uint8Array): Blua32BiosImports {
-	const imageOffset = readLE32(rom, BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET);
-	const functionTableAddress = readLE32(rom, imageOffset + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
-	const bssAddress = readLE32(rom, imageOffset + BLUA32_IMAGE_BSS_ADDRESS_OFFSET);
-	const bssByteCount = readLE32(rom, imageOffset + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET);
+	const image = decodeBlua32RomImage(rom, SYSTEM_ROM_BASE)!;
 	return {
-		cartridgeStaticRamBase: bssAddress + bssByteCount,
+		cartridgeStaticRamBase: image.header.bssAddress + image.header.bssByteCount,
 		functions: BIOS_FUNCTION_MODULE_PATHS.map((path, slot) => ({
 			path,
 			exportPathKey: '',
-			functionAddress: functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE,
+			functionAddress: image.header.functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE,
 		})),
+		base: blua32ImageBase(image),
 	};
 }

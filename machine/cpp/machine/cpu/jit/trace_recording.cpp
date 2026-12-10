@@ -14,14 +14,14 @@
 namespace bmsx {
 
 // find_kinit: search only prepared predecessors inside this prototype.
-static u8 forInitializers(const Memory& memory, const NativeTraceRecording& trace, const PreparedCode& code,
+static u8 forInitializers(const NativeTraceRecording& trace, const PreparedCode& code,
 	const NativeSourceInstruction& latch, u32 after, i32 limit, i32 step) {
 	u32 index = code.index(latch.operand);
 	const auto previous = [&]() -> std::optional<NativeSourceInstruction> {
 		if (index == 0) return std::nullopt;
 		--index;
 		if (instructionOp(code.words[index]) == dispatchByte(DispatchOp::Refresh)) return std::nullopt;
-		return NativeSourceInstruction::decode(memory, *trace.image, code, index);
+		return NativeSourceInstruction::decode(*trace.image, code, index);
 	};
 	const auto prep = previous();
 	if (!prep || prep->op != u8(OpCode::FORPREP) || prep->a != latch.a || prep->operand != after) return 0;
@@ -249,7 +249,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 	}
 	const u32 prototype = code.functionAddress;
 	const u32 word = code.index(pc);
-	const auto row = NativeSourceInstruction::decode(m_memory, *frame.executionImage, code, word);
+	const auto row = NativeSourceInstruction::decode(*frame.executionImage, code, word);
 	const u8 scalar = instructionOp(code.base[word]);
 	const bool loopBranch = nativeLoopBranch(scalar, code.base[word]);
 	const bool callEntry = std::exchange(frame.hotCallEntry, false);
@@ -469,7 +469,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 			loop.limit = asInteger(frame.registers.get(row.a + 1));
 			loop.step = asInteger(stride);
 			if ((trace.anchor.loop() && trace.anchor.code == &code && trace.anchor.pc == pc) || (trace.extraLoop && !id && row.operand == trace.rootPc))
-				loop.initializers = forInitializers(m_memory, trace, code, row, pc + INSTRUCTION_BYTES, loop.limit, loop.step);
+				loop.initializers = forInitializers(trace, code, row, pc + INSTRUCTION_BYTES, loop.limit, loop.step);
 		}
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}

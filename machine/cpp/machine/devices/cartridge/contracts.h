@@ -28,6 +28,8 @@ struct CartridgeCardState {
 
 struct CartridgeControllerState {
 	std::optional<CartridgeCardState> card;
+	u32 imageFault = 0;
+	u32 imageFaultAddress = 0;
 };
 
 } // namespace bmsx

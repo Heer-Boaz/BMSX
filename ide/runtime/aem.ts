@@ -21,7 +21,8 @@ import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 import {
 	buildBlua32Revision,
 	installBlua32Revision,
-	type BuiltBlua32Revision,
+	linkBlua32Revision,
+	type LinkedBlua32Revision,
 } from './hot_resume';
 import { buildHotResumeRelocation, type HotResumeRelocation } from './hot_resume_relocation';
 
@@ -30,7 +31,7 @@ export type BuiltAemSourceRevision = {
 	domain: ResourceDomain;
 	source: string;
 	eventMap: Record<string, unknown>;
-	revision: BuiltBlua32Revision;
+	revision: LinkedBlua32Revision;
 	relocation: HotResumeRelocation;
 };
 
@@ -129,15 +130,15 @@ export function buildAemSourceRevision(
 	const eventMap = buildAemEventMap(doc, lookup);
 	const assetEdits: [RomAssetEdit[], RomAssetEdit[]] = [[], []];
 	assetEdits[domain + 1].push(['aem', assetId, encodeBinary(eventMap)]);
-	const revision = buildBlua32Revision(
+	// Built and installed in one runtime task: the link sees the machine the install changes.
+	const revision = linkBlua32Revision(sources, runtime, buildBlua32Revision(
 		sources,
-		runtime,
 		{
 			system: domain === SYSTEM_RESOURCE_DOMAIN ? 'installed' : null,
 			cartridge: domain === 0 ? 'installed' : null,
 		},
 		assetEdits,
-	);
+	));
 	const relocation = buildHotResumeRelocation(
 		runtime.machine.cpu,
 		revision.revisions,

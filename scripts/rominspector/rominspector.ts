@@ -1,9 +1,13 @@
 #!/usr/bin/env node
 // ROM Pack Inspector CLI
-// Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--ui] [--list-assets] [--manifest] [--blua32-asm] [--blua32-symbols]
+// Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--list-assets] [--manifest] [--blua32-asm] [--blua32-symbols]
 
 import * as fs from 'fs/promises';
 import { parseArgs } from 'node:util';
+import * as path from 'node:path';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { BLUA32_SYSTEM_IMAGE_BASE, type Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
+import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { parseCartHeader, type CartRomHeader } from '../../machine/ts/rompack/format';
 import type { PackedRomAsset, RomAsset } from '../../toolchain/ts/rompack/assets';
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
@@ -182,6 +186,13 @@ function printManifest(manifest: CartManifest | null, projectRootPath: string | 
 	console.log(JSON.stringify(payload, null, 2));
 }
 
+// A cart's image names its BIOS Strings: decoding it needs the BIOS it was built against.
+async function loadImageBase(romfile: string, header: CartRomHeader, biosPath: string | undefined): Promise<Blua32ImageBase> {
+	if (header.blua32ImageByteCount === 0 || header.blua32StartupFunctionAddress < CART_ROM_BASE) return BLUA32_SYSTEM_IMAGE_BASE;
+	const bios = biosPath ?? path.join(path.dirname(romfile), 'system', romfile.endsWith('.debug.rom') ? 'bmsx-bios.debug.rom' : 'bmsx-bios.rom');
+	return readBlua32BiosImports(new Uint8Array(await fs.readFile(bios))).base;
+}
+
 async function main() {
 	const { values, positionals } = parseArgs({
 		allowPositionals: true,
@@ -194,6 +205,7 @@ async function main() {
 			'blua32-asm': { type: 'boolean' },
 			'blua32-symbols': { type: 'boolean' },
 			'cycle-cost': { type: 'boolean' },
+			bios: { type: 'string' },
 		},
 	});
 	const uiFlag = values.ui === true;
@@ -207,8 +219,9 @@ async function main() {
 	const romfile = positionals[0];
 
 	if (!romfile) {
-		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
+		console.error('Usage: npx tsx scripts/rominspector/rominspector.ts <romfile> [--bios <path>] [--ui] [--ui-native] [--list-assets] [--asset-symbols] [--blua32-asm] [--blua32-symbols] [--cycle-cost]');
 		console.error('Options:');
+		console.error('  --bios <path>   BIOS ROM a cart links against (default: system/bmsx-bios[.debug].rom beside the cart)');
 		console.error('  --ui            Open the native interactive UI');
 		console.error('  --ui-native     Alias for the native interactive UI');
 		console.error('  --list-assets   Print asset list to stdout (default)');
@@ -231,6 +244,7 @@ async function main() {
 	}
 
 	const header = parseCartHeader(rombin);
+	const imageBase = await loadImageBase(romfile, header, values.bios);
 	console.log(
 		`ROM header: header=${header.headerSize} ` +
 		`manifest=${header.manifestOffset}+${header.manifestLength} ` +
@@ -252,7 +266,7 @@ async function main() {
 		assetList = [buildManifestAsset(header), ...tocEntries];
 	}
 	if (blua32AsmFlag) {
-		const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(rombin, tocEntries);
+		const { image, symbols, sourceTextByPath, missingSourcePaths } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
 		if (missingSourcePaths.length > 0) {
 			console.warn(`Source comments unavailable for ${missingSourcePaths.length} Lua path(s); ROM is stripped or partial.`);
 		}
@@ -261,7 +275,7 @@ async function main() {
 	}
 
 	if (blua32SymbolsFlag) {
-		const { symbols } = loadBlua32ImageFromAssets(rombin, tocEntries);
+		const { symbols } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
 		if (symbols === null) {
 			console.error('ROM has no BLua32 symbols; it is stripped.');
 			process.exit(1);
@@ -275,7 +289,7 @@ async function main() {
 	}
 
 	if (cycleCostFlag) {
-		const { image, symbols } = loadBlua32ImageFromAssets(rombin, tocEntries);
+		const { image, symbols } = loadBlua32ImageFromAssets(rombin, tocEntries, imageBase);
 		console.log(generateCycleCostReport(image, symbols));
 		process.exit(0);
 	}
@@ -304,6 +318,7 @@ async function main() {
 		await runNativeInspectorUI({
 			romfile,
 			rombin,
+			imageBase,
 			assets: assetList,
 			tocEntries,
 			inspection,

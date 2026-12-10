@@ -19,7 +19,8 @@ enum class HashNodeField : uint32_t {
 };
 inline constexpr int32_t TABLE_NODE_CHAIN_END = -1;
 inline constexpr uint32_t HASH_NODE_BYTES = sizeof(TableNode);
-static_assert(HASH_NODE_BYTES == 24);
+static_assert(HASH_NODE_BYTES == BLUA32_TABLE_TEMPLATE_NODE_SIZE && VALUE_BYTES == BLUA32_TABLE_TEMPLATE_VALUE_SIZE);
+static_assert(VALUE_BYTES == BLUA32_CONSTANT_RECORD_SIZE);
 
 // Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
 // LuaJIT never creates a one-node hash part (hsize2hbits(1) is one bit, two

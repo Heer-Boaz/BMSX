@@ -133,7 +133,6 @@ for (const domain of [-1, 0] as const) test(`AEM domain ${domain} relinks instal
 	const built = buildAemSourceRevision(sources, runtime, resource, domain,
 		'events:\n  stop:\n    channel: music\n    rules:\n      - go:\n          stop: { fade_ms: 7 }\n');
 	assert.equal(sources.currentBlua32Media, before, 'preparation has no installation side effect');
-	assert.equal(built.revision.sourceEditDomains, 0, 'asset-only relinking does not request Lua initializers');
 	const rebuilt = built.revision.mediaInstallation.rebuilt;
 	for (const image of [rebuilt.system, rebuilt.cartridge]) {
 		if (image === null) continue;

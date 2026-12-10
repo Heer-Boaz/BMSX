@@ -33,19 +33,24 @@ local cart_rom_header_size_index<const> = 1
 local cart_blua32_image_index<const> = 8
 local cart_blua32_startup_index<const> = 10
 local cart_status<const>: *word = 0x08010420
-local cart_rom_byte_count<const>: *word = 0x0801043c
+local cart_fault<const>: *word = 0x08010424
+local cart_fault_address<const>: *word = 0x08010428
+local cart_rom_byte_count<const>: *word = 0x08010444
 local cart_rom<const>: *word = 0x10000000
 local irq_vblank<const> = 0x0004
 local irq_dma_done<const> = 0x0001
 local input_arm<const> = 0x00000001
-local cart_state_missing<const> = 1
-local cart_state_invalid<const> = 2
-local cart_state_ready<const> = 3
 local boot_delay_frames<const> = 50
 local boot_countdown_frames_per_tenth<const> = 5
 local ascii_zero<const> = 0x30
 
-bss boot_cart_state: word
+-- The checks of reset's cart validation, by IO_CART_FAULT code.
+local cart_fault_names<const> = {
+	'IMAGE HEADER', 'STRING DIRECTORY', 'RAM STRING REFERENCE', 'GLOBAL NAME',
+	'FUNCTION DIRECTORY', 'CONSTANT', 'TEMPLATE',
+}
+
+bss boot_startup: word
 bss boot_frame: word
 
 function irq(flags)
@@ -56,20 +61,37 @@ function exception(error_value)
 	monitor.enter(error_value)
 end
 
+local cart_not_bootable<const> = function(reason)
+	print('CARTRIDGE NOT BOOTABLE')
+	if reason ~= nil then
+		print(reason)
+	end
+	terminal.show_status('CARTRIDGE NOT BOOTABLE', terminal.palette_error)
+	return 0
+end
+
+-- Reset inserted the cart and checked its image: report the verdict once.
+-- Returns the cart's startup function, or 0 when nothing boots.
 local scan_cartridge<const> = function()
 	if (*cart_status & 1) == 0 then
-		return cart_state_missing, 0
+		print('NO CARTRIDGE')
+		terminal.show_status('NO CARTRIDGE', terminal.palette_accent)
+		return 0
 	end
-	if *cart_rom_byte_count >= cart_rom_boot_header_size
-		and cart_rom[cart_rom_magic_index] == cart_rom_magic
-		and cart_rom[cart_rom_header_size_index] >= cart_rom_boot_header_size
-		and cart_rom[cart_blua32_image_index] ~= 0 then
-		local startup<const> = cart_rom[cart_blua32_startup_index]
-		if startup ~= 0 then
-			return cart_state_ready, startup
-		end
+	local fault<const> = *cart_fault
+	if fault ~= 0 then
+		return cart_not_bootable(string.format('%s FAULT AT %08X', cart_fault_names[fault], *cart_fault_address))
 	end
-	return cart_state_invalid, 0
+	if *cart_rom_byte_count < cart_rom_boot_header_size
+		or cart_rom[cart_rom_magic_index] ~= cart_rom_magic
+		or cart_rom[cart_rom_header_size_index] < cart_rom_boot_header_size
+		or cart_rom[cart_blua32_image_index] == 0
+		or cart_rom[cart_blua32_startup_index] == 0 then
+		return cart_not_bootable()
+	end
+	print('CARTRIDGE READY')
+	terminal.show_status('BOOTING IN 1.0S', terminal.palette_accent)
+	return cart_rom[cart_blua32_startup_index]
 end
 
 local initialize_boot_output<const> = function()
@@ -77,41 +99,21 @@ local initialize_boot_output<const> = function()
 	print('BMSX SYSTEM ROM')
 	print('CPU       BLUA32')
 	print('VIDEO     320X240 50HZ')
-	console.flush()
-	*boot_cart_state = 0
+	*boot_startup = scan_cartridge()
 	*boot_frame = 0
-end
-
-local update_boot_output<const> = function(cart_state)
-	if cart_state == *boot_cart_state then
-		return
-	end
-	*boot_cart_state = cart_state
-	*boot_frame = 0
-	if cart_state == cart_state_missing then
-		print('CARTRIDGE MISSING')
-		terminal.show_status('WAITING FOR CARTRIDGE', terminal.palette_accent)
-	elseif cart_state == cart_state_invalid then
-		print('CARTRIDGE NOT BOOTABLE')
-		terminal.show_status('CARTRIDGE NOT BOOTABLE', terminal.palette_error)
-	else
-		print('CARTRIDGE READY')
-		terminal.show_status('BOOTING IN 1.0S', terminal.palette_accent)
-	end
 	console.flush()
 end
 
 local update_boot_screen<const> = function()
-	local cart_state<const>, startup<const> = scan_cartridge()
-	update_boot_output(cart_state)
-	if cart_state == cart_state_ready and *boot_frame >= boot_delay_frames then
-		terminal.clear_status()
-		terminal.flush()
-		*irq_mask = 0
-		cop0.exec = startup
-		return
-	end
-	if cart_state == cart_state_ready then
+	local startup<const> = *boot_startup
+	if startup ~= 0 then
+		if *boot_frame >= boot_delay_frames then
+			terminal.clear_status()
+			terminal.flush()
+			*irq_mask = 0
+			cop0.exec = startup
+			return
+		end
 		if (*boot_frame % boot_countdown_frames_per_tenth) == 0 then
 			local remaining_tenths<const> = (boot_delay_frames - *boot_frame) // boot_countdown_frames_per_tenth
 			terminal.put_status(11, ascii_zero + remaining_tenths // 10, terminal.palette_accent)

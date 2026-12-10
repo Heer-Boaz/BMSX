@@ -61,39 +61,6 @@ void TableRecord::initializeFromTemplate(const TableTemplate& source) {
 	copyIntoStorage(hashAddress(), source.nodes, hashStorageBytes(source.hashSize));
 }
 
-namespace {
-// No constant is a table: the marker cannot be a template value.
-constexpr Value TEMPLATE_NIL_MARKER = valueFromTag(ValueTag::Table, 0u);
-} // namespace
-
-// A string key with a nil value keeps its node (lj_parse.c expr_table marks
-// it with the template itself): the marker holds the main slot that a nil
-// value would free for the next insertion (insertAbsentHashKey) until
-// finishTemplate. Other keys with a nil value are dead nodes, as in LuaJIT.
-void TableRecord::setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept {
-	const u32 slot = arraySlot(key);
-	if (slot < array.size()) {
-		array[slot] = value;
-		return;
-	}
-	if (isNil(value) && valueIsString(key)) value = TEMPLATE_NIL_MARKER;
-	const RebuildBody body{nullptr, nodes.data(), static_cast<u32>(nodes.size()), 0u};
-	const int found = body.findNode(key, hashCanonicalTableKey(key) & (body.count - 1u));
-	if (found >= 0) nodes[static_cast<size_t>(found)].value = value;
-	else reinsertMapping(array, body, free, key, value);
-}
-
-// BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
-// is stored once here instead of replacing a marker on every copy (lj_tab_dup).
-u8 TableRecord::finishTemplate(std::span<TableNode> nodes) noexcept {
-	u8 absent = 1u;
-	for (TableNode& node : nodes) {
-		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
-		else if (!isNil(node.value) && node.key == valueString(NEW_INDEX_KEY)) absent = 0u;
-	}
-	return absent;
-}
-
 i32 TableRecord::templateStringNode(const TableTemplate& source, StringId key) noexcept {
 	if (!source.hashSize) return -1;
 	const RebuildBody body{nullptr, const_cast<TableNode*>(source.nodes), source.hashSize, 0u};

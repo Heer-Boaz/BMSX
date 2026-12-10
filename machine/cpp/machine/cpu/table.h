@@ -78,11 +78,6 @@ public:
 	}
 	// lj_tab_dup: the new table takes a template's parts and absence byte.
 	void initializeFromTemplate(const TableTemplate& source);
-	// lj_bcread.c bcread_ktab: lj_tab_set into a template's presized parts. The
-	// keyed fields sized the hash part, so no mapping grows it.
-	static void setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept;
-	// Turn the nil markers into nil values; returns the __newindex absence byte.
-	static u8 finishTemplate(std::span<TableNode> nodes) noexcept;
 	// The node of a string key in the template, which a copy keeps until a
 	// new key is inserted; -1 if the template lacks the key.
 	static i32 templateStringNode(const TableTemplate& source, StringId key) noexcept;

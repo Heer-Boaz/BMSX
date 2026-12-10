@@ -2,6 +2,7 @@
 #include "common/hash_fnv.h"
 #include "machine/cpu/heap_allocator.h"
 #include "spec/blua32/image_format.h"
+#include "spec/blua32/machine_strings.h"
 #include "machine/cpu/lua_heap.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
@@ -477,38 +478,42 @@ void reuseDeletedStringKeyId() {
 	require(keys == std::vector<std::string>{"replacement key", "retained key"}, "iteration exposes exactly the new and retained mappings");
 }
 
-void activatedImageRetainsItsRamConstantAcrossRestore() {
+test::Blua32TestImage haltingImage() {
 	test::Blua32TestImage image;
 	image.text.resize(2 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::HALT, 0, 0);
 	writeAJ(image.text, 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0, .wordCount = 2}};
-	image.constants = {std::string("system only")};
+	return image;
+}
+
+struct CartMachine {
+	Memory memory;
+	IrqController irq;
+	ExecutionAddressSpace space;
+	CPU cpu;
+	CartMachine(const test::Blua32TestRom& bios, std::span<const u8> cart)
+		: memory(MemoryInit{bios.bytes, test::cartridge(cart)}, PSX_MACHINE_SPEC.ramBytes), irq(memory), space(memory),
+		  cpu(memory, irq, space) {
+		cpu.reset();
+	}
+};
+
+// The linker decides String identity: a cart literal the BIOS holds is the
+// BIOS record, and a String built at run time is the literal's record.
+void cartLiteralsShareOneIdentity() {
+	auto image = haltingImage();
+	image.constants = {std::string("shared")};
 	const auto bios = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	constexpr std::string_view text = "RAM spelling of a cart constant";
-	image.constants = {std::string(text), std::string("cart only"), i32{42}};
-	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image);
-	Memory memory(MemoryInit{bios.bytes, test::cartridge(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes);
-	IrqController irq(memory);
-	ExecutionAddressSpace space(memory);
-	CPU cpu(memory, irq, space);
-	cpu.reset();
-
-	auto& pool = cpu.stringPool();
-	const StringId original = pool.intern(text);
-	cpu.writeFrameExecution(0, 0, cart.functionAddresses[0], cart.textAddress);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, bios.functionAddresses[0], bios.textAddress);
-	cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	const auto savedCpu = cpu.captureRuntimeState();
-	const auto savedMemory = memory.captureSaveState();
-	cpu.collectHeap();
-	require(pool.find(text) == original, "an inactive resident image retains its original RAM String");
-
-	memory.restoreSaveState(savedMemory);
-	cpu.restoreRuntimeState(savedCpu);
-	require(memory.captureSaveState().ram == savedMemory.ram, "restoring the image does not mark or intern its RAM String");
-	cpu.collectHeap();
-	require(pool.find(text) == original, "restored image retains the same RAM String through a fresh epoch");
+	image.constants = {std::string("shared"), std::string("cart only"), std::string("__index")};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, 0u, &bios);
+	CartMachine machine(bios, cart.bytes);
+	auto& pool = machine.cpu.stringPool();
+	require(machine.cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID), "a linked cart publishes at reset");
+	require(!cart.strings.contains("shared") && !cart.strings.contains("__index"), "the cart directory omits the BIOS texts");
+	require(pool.intern("shared") == bios.strings.at("shared"), "a run-time String equal to a BIOS literal is the BIOS record");
+	require(pool.intern("cart only") == cart.strings.at("cart only"), "a run-time String equal to a cart literal is the cart record");
+	require(pool.intern("__index") == INDEX_KEY, "a machine string keeps its spec address");
 }
 
 test::Blua32TestImage externalCallImage() {
@@ -573,7 +578,7 @@ int main() {
 		retainNestedMaterializationRoots();
 		replaySparseAllocationOrder();
 		reuseDeletedStringKeyId();
-		activatedImageRetainsItsRamConstantAcrossRestore();
+		cartLiteralsShareOneIdentity();
 		admitExternalArgumentsAcrossStackGrowth(false);
 		admitExternalArgumentsAcrossStackGrowth(true);
 		std::cout << "String pool lifetime tests passed\n";

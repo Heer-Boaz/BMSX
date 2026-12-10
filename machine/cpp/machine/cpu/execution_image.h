@@ -119,6 +119,12 @@ struct PreparedCode {
 		u32 constantBase, u32 constantCount, i32 version, const u8* source);
 };
 
+/** The first failed check of an image: the ROM address of the failing record and a host message. */
+struct ExecutionImageFault {
+	u32 address = 0;
+	const char* reason = "";
+};
+
 struct Blua32RomFunctionDirectory {
 	u32 tableAddress = 0;
 	u32 textAddress = 0;
@@ -127,7 +133,9 @@ struct Blua32RomFunctionDirectory {
 	std::vector<u32> codeOrder;
 	// Prepared on first use, one per version.
 	std::vector<std::unique_ptr<PreparedCode>> prepared;
-	static Blua32RomFunctionDirectory read(const Memory&, ExecutionDomainId, const u8* imageHeader, u32 constantCount);
+	// Reads and checks the directory named by the image header; nothing after a fault.
+	static std::optional<Blua32RomFunctionDirectory> read(const Memory&, ExecutionDomainId, const u8* imageHeader,
+		u32 constantCount, u32 imageAddress, ExecutionImageFault& fault);
 	static constexpr bool ownsAddress(ExecutionDomainId domain, u32 address) {
 		return domain == SYSTEM_EXECUTION_DOMAIN_ID
 			? address - SYSTEM_ROM_BASE < SYSTEM_ROM_SIZE : address - CART_ROM_BASE < CART_ROM_SIZE;
@@ -161,29 +169,24 @@ struct Blua32FunctionRecordLatch {
 	u32 upvalueCount = 0;
 };
 
+/**
+ * A published image: views of its validated ROM tables. Constants and
+ * templates hold their final String ids, so publishing copies nothing.
+ */
 struct Blua32ExecutionImage {
 	ExecutionDomainId executionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	u32 irqFunctionAddress = 0;
 	u32 staticEnd = 0;
-	u32 constantBase = 0;
 	ConstValueSpan constPool;
-	// Derived from the immutable pool, including during restore. Only a
-	// String resolved to a RAM record is an edge to the language heap.
-	std::vector<StringId> constantStringRoots;
-	// Constructor templates by ordinal, the Integer constant of TDUP, and
-	// their parts. Rebuilt from ROM at every activation, also on restore.
+	// Constructor templates by ordinal, the Integer constant of TDUP.
 	std::vector<TableTemplate> tableTemplates;
-	std::vector<Value> tableTemplateArrays;
-	std::vector<TableNode> tableTemplateNodes;
-	u32 globalMapBase = 0;
-	u32 globalNameCount = 0, systemNameCount = 0;
+	// Global operands name a bank slot below these counts.
+	u32 globalSlotCount = 0, systemGlobalSlotCount = 0;
+	// The RAM Strings the constants, templates and names use: a root bank.
+	Span<const u32> ramStrings;
 	Blua32RomFunctionDirectory romFunctions{};
 	// Latched RAM code versions by function record address. Their words stay writable.
 	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;
-	u32 globalMapBytes() const { return 4u * (globalNameCount + systemNameCount); }
-	// Bank slot of each image global name, read through the RAM global map.
-	u32 globalSlot(const Memory&, u32 index) const;
-	u32 systemSlot(const Memory&, u32 index) const;
 };
 
 /** End of the fixed register footprint of one semantic operation. */

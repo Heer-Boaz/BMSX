@@ -1,6 +1,9 @@
 import type { ResourceDomain } from '../../../ide/common/resource';
 import type { RomInspectorSnapshot } from '../../../ide/workbench/contrib/rom_inspector/model';
-import { finalizePackedRomAssets, type RomAsset } from '../../../toolchain/ts/rompack/assets';
+import { parseCartHeader } from '../../../machine/ts/rompack/format';
+import { SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { finalizePackedRomAssets, type PackedRomAsset, type RomAsset } from '../../../toolchain/ts/rompack/assets';
+import { loadBlua32ToolingImage, type Blua32ToolingImage } from '../../../toolchain/ts/rompack/blua32_media';
 import { encodeCollisionShapeVariants, type CollisionShapeVariant } from '../../../toolchain/ts/rompack/collision_shape_codec';
 import { encodeDirect16GxUpload } from '../../../toolchain/ts/rompack/gp0_encode';
 import { encodeDirect16GxTexture } from '../../../toolchain/ts/rompack/gx_texture_codec';
@@ -29,5 +32,10 @@ export function createRomInspectorImageSnapshot(domain: ResourceDomain, sourceCo
 		metadataOffset: metadata, metadataLength: 32, tocOffset: metadata + 32, tocLength: 32,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
 		blua32ExceptionFunctionAddress: 0, blua32StaticLayoutTokenLo: 0, blua32StaticLayoutTokenHi: 0, blua32DiagnosticDirectoryOffset: 0,
-	} };
+	}, code: null };
+}
+
+/** The decoded code of a linked system ROM, as Studio installs it. */
+export function systemRomCode(rom: Uint8Array, assets: readonly PackedRomAsset[]): Blua32ToolingImage | null {
+	return loadBlua32ToolingImage({ bytes: rom, header: parseCartHeader(rom) }, SYSTEM_ROM_BASE, assets);
 }

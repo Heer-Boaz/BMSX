@@ -313,7 +313,7 @@ test('Events scrollbar press scrolls without accepting Source focus or changing 
 function romFixture(t: TestContext) {
 	const f = createActualSourcePanes(t), rom = f.sources.systemRom;
 	const input = new RomInspectorInput({ domain: -1, sourceContextId: f.sources.systemContextId,
-		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries });
+		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries, code: f.sources.currentBlua32Media.system });
 	f.firstGroup.openEditor(input); input.model.setMode('structure'); f.update();
 	assert.ok(input.model.rows.length > 1);
 	const pane = f.firstGroup.panes.activePane!;

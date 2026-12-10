@@ -1,5 +1,7 @@
 import { DmaEndpoint } from '../dma/endpoints';
 import {
+	IO_CART_FAULT,
+	IO_CART_FAULT_ADDRESS,
 	IO_CART_STATUS,
 	IO_CART_ROM_BYTE_COUNT,
 	IO_CART_RAM_BYTE_COUNT,
@@ -14,6 +16,7 @@ import type { DmaController } from '../dma/controller';
 import type { IrqController } from '../irq/controller';
 import {
 	CARTRIDGE_DMA_BURST_WORD_CAPACITY,
+	CARTRIDGE_FAULT_NONE,
 	CARTRIDGE_STATUS_PRESENT,
 } from '../../../spec/bmsx/cartridge';
 import {
@@ -37,6 +40,9 @@ export class CartridgeController {
 	private readonly card: CartridgeCard | null;
 	private irq!: IrqController;
 	private dma!: DmaController;
+	// Latched by reset's image validation (CARTRIDGE_FAULT_*).
+	private imageFault = CARTRIDGE_FAULT_NONE;
+	private imageFaultAddress = 0;
 
 	public constructor(media: CartridgeCardMedia | null) {
 		this.card = media === null ? null : new CartridgeCard(media, CARTRIDGE_MAPPED_KEY_OFFSET);
@@ -48,6 +54,14 @@ export class CartridgeController {
 		memory.mapIoRead(IO_CART_STATUS, this, CartridgeController.readStatusThunk);
 		memory.mapIoRead(IO_CART_ROM_BYTE_COUNT, this, CartridgeController.readRomByteCountThunk);
 		memory.mapIoRead(IO_CART_RAM_BYTE_COUNT, this, CartridgeController.readRamByteCountThunk);
+		memory.mapIoRead(IO_CART_FAULT, this, CartridgeController.readImageFaultThunk);
+		memory.mapIoRead(IO_CART_FAULT_ADDRESS, this, CartridgeController.readImageFaultAddressThunk);
+	}
+
+	/** Reset's verdict on the inserted cart's execution image. */
+	public latchImageFault(fault: number, address: number): void {
+		this.imageFault = fault;
+		this.imageFaultAddress = address;
 	}
 
 	public installRom(rom: Uint8Array): void {
@@ -85,12 +99,16 @@ export class CartridgeController {
 
 	public reset(): void {
 		if (this.card !== null) this.card.reset();
+		this.imageFault = CARTRIDGE_FAULT_NONE;
+		this.imageFaultAddress = 0;
 		this.publishDreqLines();
 	}
 
 	public captureState(storage?: CartridgeControllerState): CartridgeControllerState {
 		return {
 			card: this.card === null ? null : this.card.captureState(storage === undefined ? undefined : storage.card!),
+			imageFault: this.imageFault,
+			imageFaultAddress: this.imageFaultAddress,
 		};
 	}
 
@@ -99,6 +117,8 @@ export class CartridgeController {
 			throw new Error('Cartridge state does not match the occupied physical socket.');
 		}
 		if (this.card !== null) this.card.restoreState(state.card!);
+		this.imageFault = state.imageFault;
+		this.imageFaultAddress = state.imageFaultAddress;
 		this.publishDreqLines();
 	}
 
@@ -162,5 +182,13 @@ export class CartridgeController {
 
 	private static readStatusThunk(context: CartridgeController): number {
 		return context.card === null ? 0 : CARTRIDGE_STATUS_PRESENT;
+	}
+
+	private static readImageFaultThunk(context: CartridgeController): number {
+		return context.imageFault;
+	}
+
+	private static readImageFaultAddressThunk(context: CartridgeController): number {
+		return context.imageFaultAddress;
 	}
 }

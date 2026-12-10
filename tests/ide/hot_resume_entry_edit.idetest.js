@@ -337,7 +337,7 @@ t.replaceActiveCodeSource(revisionSource(entryRecord, 2).replace(
 const faultLogStart = t.logMessageCount();
 await t.performHotResume().admission;
 
-const faultSequenceAddress = 0x08010424;
+const faultSequenceAddress = 0x0801042c;
 let faultSequence = 0;
 for (let frame = 0; frame < 1200 && faultSequence === 0; frame += 1) {
 	await t.frames(1);

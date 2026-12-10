@@ -112,30 +112,9 @@ private:
 		for (size_t i = 0; i < count; ++i) if (!value(a.get(i), b.get(i))) return false;
 		return true;
 	}
+	// Published images are ROM views: residency is the whole image state.
 	bool installedImageBanks(const CpuRuntimeState& a, const CpuRuntimeState& b) {
-		if (a.executionResidencyMask != b.executionResidencyMask) return false;
-		ExecutionAddressSpace x(left.memory()), y(right.memory());
-		for (u32 index = 0; index < EXECUTION_DOMAIN_COUNT; ++index) {
-			if ((a.executionResidencyMask & (1u << index)) == 0u) continue;
-			// Use the same resident-image metadata as restoreRuntimeState. A
-			// retained image owns these live banks even without an active frame.
-			const auto domain = static_cast<ExecutionDomainId>(index) - 1;
-			const auto ab = x.resolveDomain(domain), bb = y.resolveDomain(domain);
-			if (!ab || !bb) return false;
-			Span<const u8> ah, bh;
-			x.bindReadOnlyView(ab->imageAddress, BLUA32_IMAGE_HEADER_SIZE, ah);
-			y.bindReadOnlyView(bb->imageAddress, BLUA32_IMAGE_HEADER_SIZE, bh);
-			for (u32 offset : {BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
-				BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET})
-				if (readLE32(ah.data() + offset) != readLE32(bh.data() + offset)) return false;
-			const u32 count = readLE32(ah.data() + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
-			const u32 names = readLE32(ah.data() + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET)
-				+ readLE32(ah.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
-			if (!slots(ConstValueSpan(left.memory(), a.constantPoolBases[index], count),
-				ConstValueSpan(right.memory(), b.constantPoolBases[index], count), count)
-				|| !words(a.globalMapBases[index], b.globalMapBases[index], 4u * names)) return false;
-		}
-		return true;
+		return a.executionResidencyMask == b.executionResidencyMask;
 	}
 	bool globals(GlobalBankState a, GlobalBankState b) {
 		if (a.count != b.count) return false;

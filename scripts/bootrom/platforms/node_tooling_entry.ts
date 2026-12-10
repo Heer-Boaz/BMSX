@@ -57,6 +57,7 @@ import {
 	loadBlua32ToolingImage,
 } from '../../../toolchain/ts/rompack/blua32_media';
 import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { runCpuProfileHostFrame } from './cpu_profile_frame';
@@ -188,7 +189,8 @@ async function main(): Promise<void> {
 		const media = sourceMedia!;
 		profile = new CpuProfilerSession({
 			system: loadBlua32ToolingImage(media.system, SYSTEM_ROM_BASE),
-			cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE),
+			cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE, undefined,
+				readBlua32BiosImports(media.system.bytes).base),
 		});
 		console.log('[bootrom:headless] Fantasy CPU profiler enabled.');
 	}

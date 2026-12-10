@@ -7,6 +7,9 @@
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
+#include "spec/blua32/table_format.h"
+#include "spec/blua32/value.h"
+#include "machine/cpu/value.h"
 #include "spec/bmsx/memory_map.h"
 #include "rompack/toc.h"
 #include "rompack/tokens.h"
@@ -58,8 +61,9 @@ auto encodeManifest(const CartManifest& source) -> std::vector<u8> {
 auto encodeImage(
 	RomImageDomain domain,
 	const Blua32TestImage& source,
-	std::vector<u32>& functionAddresses, u32 bssByteCount
+	Blua32TestRom& rom, u32 bssByteCount, const Blua32TestRom* bios
 ) -> std::vector<u8> {
+	std::vector<u32>& functionAddresses = rom.functionAddresses;
 	const u32 imageAddress = (domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE) + BLUA32_TEST_IMAGE_OFFSET;
 
 	const u32 functionTableOffset = blua32TestFunctionAddress(domain, 0) - imageAddress;
@@ -91,33 +95,34 @@ auto encodeImage(
 		}
 		constantRanges.emplace_back(base, static_cast<u32>(constants.size()) - base);
 	}
-	const u32 constantTableOffset = alignOffset(offset, imageAddress, 4u);
+	const u32 constantTableOffset = alignOffset(offset, imageAddress, BLUA32_CONSTANT_ALIGNMENT);
 	offset = constantTableOffset
 		+ static_cast<u32>(constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
-	const u32 tableTemplateOffset = alignOffset(offset, imageAddress, 4u);
-	offset = tableTemplateOffset;
-	for (const auto& tableTemplate : source.tableTemplates)
-		offset += static_cast<u32>(blua32TableTemplateBytes(tableTemplate.array.size(), tableTemplate.entries.size()));
 	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = globalNameTableOffset
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 	const u32 systemGlobalNameTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = systemGlobalNameTableOffset
 		+ static_cast<u32>(source.systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+	// A test image links against no running machine: no RAM String references.
+	const u32 ramStringTableOffset = offset;
 
-	// A record's place: an address for a machine string, else an offset in the string area.
+	// A record's place: an address for a String the image's base holds (the
+	// machine strings at their spec places, else the BIOS's), else an offset
+	// in the own string area.
 	std::unordered_map<std::string_view, u32> stringOffsetByValue;
-	std::unordered_map<std::string_view, u32> machineStringAddressByValue;
+	std::unordered_map<std::string_view, u32> baseStringAddressByValue;
 	std::vector<std::string_view> strings;
 	u32 stringRecordBytes = 0;
-	if (domain == RomImageDomain::System) {
-		for (size_t name = 0; name < MACHINE_STRING_COUNT; ++name) {
-			machineStringAddressByValue.emplace(MACHINE_STRING_TEXTS[name], MACHINE_STRING_ADDRESSES[name]);
-			strings.push_back(MACHINE_STRING_TEXTS[name]);
-		}
+	for (size_t name = 0; name < MACHINE_STRING_COUNT; ++name) {
+		baseStringAddressByValue.emplace(MACHINE_STRING_TEXTS[name], MACHINE_STRING_ADDRESSES[name]);
+		if (domain == RomImageDomain::System) strings.push_back(MACHINE_STRING_TEXTS[name]);
+	}
+	if (bios != nullptr) {
+		for (const auto& [value, address] : bios->strings) baseStringAddressByValue.emplace(value, address);
 	}
 	const auto internString = [&](std::string_view value) {
-		if (machineStringAddressByValue.contains(value) || !stringOffsetByValue.try_emplace(value, stringRecordBytes).second) return;
+		if (baseStringAddressByValue.contains(value) || !stringOffsetByValue.try_emplace(value, stringRecordBytes).second) return;
 		strings.push_back(value);
 		stringRecordBytes = alignOffset(stringRecordBytes + BLUA32_STRING_RECORD_HEADER_SIZE
 			+ static_cast<u32>(value.size()), 0u, BLUA32_STRING_RECORD_ALIGNMENT);
@@ -138,17 +143,25 @@ auto encodeImage(
 	}
 
 	const u32 stringBucketOffset = alignOffset(offset, imageAddress, 4u);
-	const u32 stringBucketCount = std::bit_ceil(static_cast<u32>(strings.size()));
+	const u32 stringBucketCount = std::bit_ceil(std::max<u32>(1u, static_cast<u32>(strings.size())));
 	const u32 stringRecordOffset = alignOffset(stringBucketOffset + 4u * stringBucketCount,
 		imageAddress, BLUA32_STRING_RECORD_ALIGNMENT);
 	offset = stringRecordOffset + stringRecordBytes;
+	const u32 tableTemplateOffset = alignOffset(offset, imageAddress, BLUA32_TABLE_TEMPLATE_ALIGNMENT);
+	offset = tableTemplateOffset;
+	std::vector<LinkedTableTemplate> linkedTemplates;
+	linkedTemplates.reserve(source.tableTemplates.size());
+	for (const auto& tableTemplate : source.tableTemplates) {
+		linkedTemplates.emplace_back(static_cast<u32>(tableTemplate.array.size()), tableTemplate.keyedFields);
+		offset += linkedTemplates.back().byteCount();
+	}
 	const u32 textOffset = alignOffset(offset, imageAddress, source.textAlignment);
 	const u32 imageByteCount = textOffset + static_cast<u32>(source.text.size());
 	const u32 functionTableAddress = imageAddress + functionTableOffset;
 	const u32 stringAddress = imageAddress + stringRecordOffset;
 	const auto stringRecordAddress = [&](std::string_view value) -> u32 {
-		const auto machine = machineStringAddressByValue.find(value);
-		return machine != machineStringAddressByValue.end() ? machine->second : stringAddress + stringOffsetByValue.at(value);
+		const auto linked = baseStringAddressByValue.find(value);
+		return linked != baseStringAddressByValue.end() ? linked->second : stringAddress + stringOffsetByValue.at(value);
 	};
 	const u32 textAddress = imageAddress + textOffset;
 
@@ -196,6 +209,8 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, static_cast<u32>(source.tableTemplates.size()));
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, imageAddress + stringBucketOffset);
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, stringBucketCount);
+	writeLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET, imageAddress + ramStringTableOffset);
+	writeLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET, 0u);
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_ADDRESS_OFFSET, textAddress);
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, 0u);
 	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET, textAddress);
@@ -254,40 +269,28 @@ auto encodeImage(
 		}
 	}
 
-	// Constant records and template values share the tag/payload encoding.
-	const auto writeConstant = [&](u8* tag, u8* payload, const Blua32EncodedConstant& constant) {
-		if (std::holds_alternative<std::monostate>(constant)) {
-			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Nil));
-		} else if (const auto* boolean = std::get_if<bool>(&constant)) {
-			writeLE32(tag, static_cast<u32>(*boolean ? Blua32ConstantTag::True : Blua32ConstantTag::False));
-		} else if (const auto* integer = std::get_if<i32>(&constant)) {
-			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Integer));
-			writeLE32(payload, static_cast<u32>(*integer));
-		} else if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) {
-			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::Float));
-			writeLE32(payload, number->bits);
-		} else {
-			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::String));
-			writeLE32(payload, stringRecordAddress(std::get<std::string>(constant)));
-		}
+	// Constant records and template values are Values with final String ids.
+	const auto constantValue = [&](const Blua32EncodedConstant& constant) -> Value {
+		if (std::holds_alternative<std::monostate>(constant)) return valueNil();
+		if (const auto* boolean = std::get_if<bool>(&constant)) return valueFromTag(*boolean ? ValueTag::True : ValueTag::False);
+		if (const auto* integer = std::get_if<i32>(&constant)) return valueFromTag(ValueTag::Integer, static_cast<u32>(*integer));
+		if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) return valueFromTag(ValueTag::Float, number->bits);
+		return valueString(stringRecordAddress(std::get<std::string>(constant)));
 	};
 	for (u32 index = 0; index < constants.size(); ++index) {
-		u8* record = bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE;
-		writeConstant(record + BLUA32_CONSTANT_TAG_OFFSET, record + BLUA32_CONSTANT_PAYLOAD_OFFSET, constants[index]);
+		LinkedTableTemplate::writeValue(bytes.data() + constantTableOffset + index * BLUA32_CONSTANT_RECORD_SIZE, constantValue(constants[index]));
 	}
-	u8* templateRecord = bytes.data() + tableTemplateOffset;
-	for (const auto& tableTemplate : source.tableTemplates) {
-		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET, static_cast<u32>(tableTemplate.array.size()));
-		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET, static_cast<u32>(tableTemplate.entries.size()));
-		writeLE32(templateRecord + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET, tableTemplate.keyedFields);
-		u8* value = templateRecord + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
-		const auto writeValue = [&](const Blua32EncodedConstant& constant) {
-			writeConstant(value + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET, value + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET, constant);
-			value += BLUA32_TABLE_TEMPLATE_VALUE_SIZE;
-		};
-		for (const auto& constant : tableTemplate.array) writeValue(constant);
-		for (const auto& [key, constant] : tableTemplate.entries) { writeValue(key); writeValue(constant); }
-		templateRecord = value;
+	u32 templateOffset = tableTemplateOffset;
+	for (size_t index = 0; index < source.tableTemplates.size(); ++index) {
+		const auto& tableTemplate = source.tableTemplates[index];
+		LinkedTableTemplate& linked = linkedTemplates[index];
+		for (u32 slot = 0; slot < tableTemplate.array.size(); ++slot) {
+			linked.set(valueFromTag(ValueTag::Integer, slot + 1u), constantValue(tableTemplate.array[slot]));
+		}
+		for (const auto& [key, value] : tableTemplate.entries) linked.set(constantValue(key), constantValue(value));
+		linked.finish();
+		linked.write(bytes.data() + templateOffset);
+		templateOffset += linked.byteCount();
 	}
 
 	auto writeNameTable = [&](u32 tableOffset, const std::vector<std::string>& names) {
@@ -299,6 +302,7 @@ auto encodeImage(
 	writeNameTable(globalNameTableOffset, source.globalNames);
 	writeNameTable(systemGlobalNameTableOffset, source.systemGlobalNames);
 	for (std::string_view value : strings) {
+		rom.strings.emplace(std::string(value), stringRecordAddress(value));
 		const u32 record = stringRecordAddress(value) - imageAddress;
 		const u32 hash = fnv1a32(value);
 		u8* bucket = bytes.data() + stringBucketOffset + 4u * (hash & (stringBucketCount - 1u));
@@ -391,24 +395,144 @@ auto encodeRom(
 
 } // namespace
 
+// No constant is a table: the marker cannot be a template value.
+constexpr Value TEMPLATE_NIL_MARKER = valueFromTag(ValueTag::Table);
+
+LinkedTableTemplate::LinkedTableTemplate(u32 arraySize, u32 keyedFields)
+	: m_array(arraySize, valueNil()),
+	  m_nodes(tableHashCapacity(keyedFields), TableNode{valueNil(), valueNil(), TABLE_NODE_CHAIN_END}),
+	  m_free(static_cast<i32>(m_nodes.size()) - 1) {}
+
+void LinkedTableTemplate::set(Value rawKey, Value value) {
+	const Value key = canonicalTableKey(rawKey);
+	if (valueTag(key) == ValueTag::Integer && valuePayload(key) - 1u < m_array.size()) {
+		m_array[valuePayload(key) - 1u] = value;
+		return;
+	}
+	if (isNil(value) && valueTag(key) == ValueTag::String) value = TEMPLATE_NIL_MARKER;
+	const i32 main = static_cast<i32>(hashCanonicalTableKey(key) & (m_nodes.size() - 1u));
+	i32 slot = main;
+	do {
+		if (m_nodes[static_cast<size_t>(slot)].key == key) break;
+		slot = m_nodes[static_cast<size_t>(slot)].next;
+	} while (slot >= 0);
+	if (slot < 0) slot = insertKey(main, key);
+	m_nodes[static_cast<size_t>(slot)].value = value;
+}
+
+void LinkedTableTemplate::finish() {
+	for (TableNode& node : m_nodes) {
+		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
+		else if (!isNil(node.value) && node.key == valueString(NEW_INDEX_KEY)) m_newIndexAbsent = 0u;
+	}
+}
+
+TableTemplate LinkedTableTemplate::view() const {
+	return {m_array.data(), m_nodes.data(), static_cast<u32>(m_array.size()), static_cast<u32>(m_nodes.size()),
+		m_free, static_cast<u8>(m_newIndexAbsent)};
+}
+
+u32 LinkedTableTemplate::byteCount() const {
+	return static_cast<u32>(blua32TableTemplateBytes(m_array.size(), m_nodes.size()));
+}
+
+void LinkedTableTemplate::write(u8* record) const {
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, static_cast<u32>(m_array.size()));
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, static_cast<u32>(m_nodes.size()));
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_FREE_OFFSET, static_cast<u32>(m_free));
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET, m_newIndexAbsent);
+	u8* at = record + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
+	for (const Value value : m_array) {
+		writeValue(at, value);
+		at += BLUA32_TABLE_TEMPLATE_VALUE_SIZE;
+	}
+	for (const TableNode& node : m_nodes) {
+		writeValue(at, node.value);
+		writeValue(at + offsetof(TableNode, key), node.key);
+		writeLE32(at + static_cast<u32>(HashNodeField::Link), static_cast<u32>(node.next));
+		at += BLUA32_TABLE_TEMPLATE_NODE_SIZE;
+	}
+}
+
+void LinkedTableTemplate::writeValue(u8* at, Value value) {
+	writeLE32(at + BLUA32_CONSTANT_PAYLOAD_OFFSET, valuePayload(value));
+	writeLE32(at + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(valueTag(value)));
+}
+
+i32 LinkedTableTemplate::home(i32 slot) const {
+	return static_cast<i32>(hashCanonicalTableKey(m_nodes[static_cast<size_t>(slot)].key) & (m_nodes.size() - 1u));
+}
+
+bool LinkedTableTemplate::live(i32 slot) const { return !isNil(m_nodes[static_cast<size_t>(slot)].value); }
+
+i32& LinkedTableTemplate::next(i32 slot) { return m_nodes[static_cast<size_t>(slot)].next; }
+
+// table.cpp insertAbsentHashKey, lj_tab.c lj_tab_newkey.
+i32 LinkedTableTemplate::insertKey(i32 main, Value key) {
+	if (!live(main)) {
+		m_nodes[static_cast<size_t>(main)].key = key;
+		return main;
+	}
+	i32 slot = m_free;
+	while (slot >= 0 && !isNil(m_nodes[static_cast<size_t>(slot)].key)) --slot;
+	m_free = slot - (slot >= 0 ? 1 : 0);
+	const i32 occupied = home(main);
+	if (occupied == main) {
+		m_nodes[static_cast<size_t>(slot)].key = key;
+		next(slot) = next(main);
+		next(main) = slot;
+		return slot;
+	}
+	m_nodes[static_cast<size_t>(slot)].value = m_nodes[static_cast<size_t>(main)].value;
+	m_nodes[static_cast<size_t>(slot)].key = m_nodes[static_cast<size_t>(main)].key;
+	next(slot) = next(main);
+	i32 previous = occupied;
+	while (next(previous) != main) previous = next(previous);
+	next(previous) = slot;
+	next(main) = TABLE_NODE_CHAIN_END;
+	m_nodes[static_cast<size_t>(main)].value = valueNil();
+	i32 anchor = slot;
+	for (i32 n; (n = next(anchor)) >= 0; anchor = n) {
+		if (!live(n) || home(n) != main) continue;
+		next(anchor) = next(n);
+		next(n) = next(main);
+		next(main) = n;
+		while ((n = next(anchor)) >= 0) {
+			if (live(n)) {
+				const i32 h = home(n);
+				if (h != anchor && h != n) {
+					next(anchor) = next(n);
+					next(n) = next(h);
+					next(h) = n;
+					continue;
+				}
+			}
+			anchor = n;
+		}
+		break;
+	}
+	m_nodes[static_cast<size_t>(main)].key = key;
+	return main;
+}
+
 auto encodeBlua32TestRom(
 	RomImageDomain domain,
-	const Blua32TestImage& image, u32 bssByteCount
+	const Blua32TestImage& image, u32 bssByteCount, const Blua32TestRom* bios
 ) -> Blua32TestRom {
 	CartManifest manifest;
 	if (domain == RomImageDomain::Cartridge) {
 		manifest.hardware.emplace_back(CartridgeRomDeviceConfig{});
 	}
-	return encodeBlua32TestRom(domain, image, manifest, bssByteCount);
+	return encodeBlua32TestRom(domain, image, manifest, bssByteCount, bios);
 }
 
 auto encodeBlua32TestRom(
 	RomImageDomain domain,
 	const Blua32TestImage& image,
-	const CartManifest& manifest, u32 bssByteCount
+	const CartManifest& manifest, u32 bssByteCount, const Blua32TestRom* bios
 ) -> Blua32TestRom {
 	Blua32TestRom rom;
-	const std::vector<u8> executable = encodeImage(domain, image, rom.functionAddresses, bssByteCount);
+	const std::vector<u8> executable = encodeImage(domain, image, rom, bssByteCount, bios);
 	rom.textAddress = readLE32(executable.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	rom.boot.imageOffset = BLUA32_TEST_IMAGE_OFFSET;
 	rom.boot.imageByteCount = static_cast<u32>(executable.size());

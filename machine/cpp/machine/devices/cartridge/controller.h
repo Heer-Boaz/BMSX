@@ -34,6 +34,11 @@ public:
 		return m_card ? m_card->ramByteCount() : 0u;
 	}
 	void reset();
+	// Reset's verdict on the inserted cart's execution image.
+	void latchImageFault(u32 fault, u32 address) {
+		m_imageFault = fault;
+		m_imageFaultAddress = address;
+	}
 
 	CartridgeControllerState captureState(CartridgeControllerState storage = {}) const;
 	void restoreState(const CartridgeControllerState& state);
@@ -72,6 +77,8 @@ private:
 	static u32 readStatusThunk(void* context, u32 address, MappedBusSignals busSignals);
 	static u32 readRomByteCountThunk(void* context, u32 address, MappedBusSignals busSignals);
 	static u32 readRamByteCountThunk(void* context, u32 address, MappedBusSignals busSignals);
+	static u32 readImageFaultThunk(void* context, u32 address, MappedBusSignals busSignals);
+	static u32 readImageFaultAddressThunk(void* context, u32 address, MappedBusSignals busSignals);
 
 	void bindCpuRom();
 	void routeCardEffects(u32 effects);
@@ -81,6 +88,9 @@ private:
 	Span<const u8> m_cpuRom;
 	IrqController* m_irq;
 	DmaController* m_dma;
+	// Latched by reset's image validation (CARTRIDGE_FAULT_*).
+	u32 m_imageFault = CARTRIDGE_FAULT_NONE;
+	u32 m_imageFaultAddress = 0;
 };
 
 } // namespace bmsx
