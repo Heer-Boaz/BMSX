@@ -134,20 +134,20 @@ try {
 	assert.match(verdict, new RegExp(`\\nCARTRIDGE NOT BOOTABLE\\nCONSTANT FAULT AT ${constants.toString(16).toUpperCase().padStart(8, '0')}\\n`));
 	assert.doesNotMatch(verdict, /CARTRIDGE READY/);
 	const result = ts.slice(ts.indexOf('TERMINAL-BEGIN\n'));
-	// A chunk that falls through without return has no results and prints nothing.
-	assert.match(result, /^TERMINAL-BEGIN\nnil\n3\n40\tnil\tfalse\n42\n12\n/);
+	// A chunk that falls through without return, and print, have no results and print nothing.
+	assert.match(result, /^TERMINAL-BEGIN\n3\n40\tnil\tfalse\n42\n12\n/);
 	assert.match(result, /upper-case identifiers are not allowed/, 'Shift reaches the case-sensitive firmware compiler');
 	assert.match(result, /\nMiXeD\t42\n9\nnil\nbefore error\nterminal error\n43\n44\n/);
 	assert.match(result, /\[load:/, 'syntax errors are protected by the shared firmware loader');
 	// setglobal has no results; expression evaluation must not manufacture nil.
-	assert.match(result, /GLOBALS-BEGIN\nnil\n1\n41\nnil\n23\nfalse\nnil\nglobal error\n42\nInvalid argument\.\nInvalid argument\.\n/);
-	assert.match(result, /CART-BEGIN\nnil\nnil\n41\n50\n51\n80\n43\n81\n7\n80\n85\n95\ncart error\n91\n/);
-	assert.match(result, /TUPLES-BEGIN\nnil\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
+	assert.match(result, /GLOBALS-BEGIN\n1\n41\nnil\n23\nfalse\nnil\nglobal error\n42\nInvalid argument\.\nInvalid argument\.\n/);
+	assert.match(result, /CART-BEGIN\nnil\n41\n50\n51\n80\n43\n81\n7\n80\n85\n95\ncart error\n91\n/);
+	assert.match(result, /TUPLES-BEGIN\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
 	assert.match(result, /INDEX    FUNCTION PC \(HEX\)/);
 	assert.match(result, /  DEPTH [0-9A-F]{8} .+/, 'FRAMES exposes selectable active source scopes');
 	assert.match(result, /\nframe\n37\tnil\tfalse/, 'computed String-ID evaluates through the physical BIOS compiler');
 	assert.match(result, /37\tnil\tfalse\nframe error\n38\nFrame source scope is unavailable/, 'selected native frame writes and pre-error side effects are real');
-	assert.ok(result.endsWith('TERMINAL-END\nnil\n'), 'syntax error does not kill the physical monitor');
+	assert.ok(result.endsWith('TERMINAL-END\n'), 'syntax error does not kill the physical monitor');
 	console.log('TERMINAL-PARITY:PASS (real BIOS monitor, HID input, TypeScript and native C++)');
 	rmSync(directory, { recursive: true });
 } catch (error) { console.error(`Evidence retained: ${directory}`); throw error; }
