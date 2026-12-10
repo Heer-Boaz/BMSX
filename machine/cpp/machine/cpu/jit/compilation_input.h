@@ -121,7 +121,6 @@ struct NativeCompileSpecializations {
 	std::span<const u32> closedCells{};
 	std::span<const Value> literals{};
 	std::span<const NativePrototypeProbe> prototypeProbes{};
-	StringId indexKey{}, newIndexKey{};
 	NativeClosureIdentity rootClosure{}; // Late specialization of the physical frame (rec_upvalue).
 	std::span<const TableTemplate> tableTemplates{}; // The executing image's, indexed by TDUP's ordinal.
 };
@@ -134,7 +133,6 @@ struct NativeCompileSpecializationBuffer {
 	std::vector<NativeInlineFramePlan> inlineFrames;
 	std::vector<NativeRecordedHashSlot> hashSlots;
 	std::vector<NativePrototypeProbe> prototypeProbes;
-	StringId indexKey{}, newIndexKey{};
 	std::span<const TableTemplate> tableTemplates; // Image-owned; the image outlives a pending compilation.
 	std::vector<NativeRecordedArray> arrays;
 	std::vector<NativeRecordedFor> numericFors;
@@ -156,7 +154,7 @@ struct NativeCompileSpecializationBuffer {
 		parentSnapshot = nullptr; inheritedFrames = 0; stopPc.reset();
 	}
 	NativeCompileSpecializations view() const {
-		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, indexKey, newIndexKey, rootClosure, tableTemplates};
+		return {rejectedFieldProofs, imageConstants, inlineFrames, link, parentSnapshot, inheritedFrames, stopPc, hashSlots, arrays, numericFors, closedCells, literals, prototypeProbes, rootClosure, tableTemplates};
 	}
 };
 

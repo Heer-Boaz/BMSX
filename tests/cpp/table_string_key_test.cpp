@@ -12,6 +12,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -152,7 +153,7 @@ void collisionAndMutationParity(CPU& cpu) {
 		&& chain.getStringKey(keys[1]) == valueInteger(33) && isNil(chain.getStringKey(keys[0])),
 		"a real miss can reuse the home without breaking its live link");
 
-	const auto newIndex = cpu.stringPool().intern("__newindex");
+	const auto newIndex = NEW_INDEX_KEY;
 	auto source = cpu.createTable(0, 2), holder = cpu.createTable(1, 2);
 	auto sourceMeta = cpu.createTable(0, 1), holderMeta = cpu.createTable(0, 2);
 	const int sourceSlot = source.setStringKey(keys[0], valueInteger(11));
@@ -206,12 +207,12 @@ void collisionAndMutationParity(CPU& cpu) {
 struct StringTemplate {
 	std::vector<TableNode> nodes;
 	TableTemplate source;
-	StringTemplate(std::span<const StringId> keys, std::span<const Value> values, StringId newIndexKey)
+	StringTemplate(std::span<const StringId> keys, std::span<const Value> values)
 		: nodes(tableHashCapacity(static_cast<u32>(keys.size()))) {
 		for (TableNode& node : nodes) node.next = TABLE_NODE_CHAIN_END;
 		i32 free = static_cast<i32>(nodes.size()) - 1;
 		for (size_t i = 0; i < keys.size(); ++i) TableRecord::setTemplateEntry({}, nodes, free, valueString(keys[i]), values[i]);
-		source = {nullptr, nodes.data(), 0u, static_cast<u32>(nodes.size()), free, TableRecord::finishTemplate(nodes, newIndexKey)};
+		source = {nullptr, nodes.data(), 0u, static_cast<u32>(nodes.size()), free, TableRecord::finishTemplate(nodes)};
 	}
 };
 
@@ -228,9 +229,8 @@ void templateCopiesPreserveMappingsAcrossNilPatterns(CPU& cpu) {
 	constexpr auto step = BLUA32_STRING_RECORD_ALIGNMENT;
 	constexpr std::array<StringId, 6> keys{CART_ROM_BASE, CART_ROM_BASE + 8 * step, CART_ROM_BASE + 16 * step,
 		CART_ROM_BASE + 24 * step, CART_ROM_BASE + 32 * step, CART_ROM_BASE + 4 * step};
-	const auto newIndex = cpu.stringPool().intern("__newindex");
 	// Every field stored after the copy: the template holds six nil nodes.
-	const StringTemplate stored(keys, std::array<Value, keys.size()>{}, newIndex);
+	const StringTemplate stored(keys, std::array<Value, keys.size()>{});
 	for (u32 mask = 0; mask < (1u << keys.size()); ++mask) {
 		auto scalar = cpu.createTable(0, keys.size());
 		std::array<Value, keys.size()> values{};
@@ -239,7 +239,7 @@ void templateCopiesPreserveMappingsAcrossNilPatterns(CPU& cpu) {
 			scalar.setStringKey(keys[i], values[i]);
 		}
 		// The same constructor with constant fields, and with every field stored after TDUP.
-		auto constant = copyTemplate(cpu, StringTemplate(keys, values, newIndex));
+		auto constant = copyTemplate(cpu, StringTemplate(keys, values));
 		auto copied = copyTemplate(cpu, stored);
 		const auto copiedBytes = copied.trackedHeapBytes();
 		for (u32 i = 0; i < keys.size(); ++i) copied.setStringKey(keys[i], values[i]);
@@ -283,7 +283,7 @@ void templateCopiesRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 	child.setInteger(1, valueInteger(73));
 	// {head = false, nil = nil, reference = child, zero = -0.0}: the reference is stored after TDUP.
 	const std::array constants{valueBool(false), valueNil(), valueNil(), valueFloatBits(0x80000000u)};
-	const StringTemplate copied(keys, constants, cpu.stringPool().intern("__newindex"));
+	const StringTemplate copied(keys, constants);
 	auto table = cpu.createTable(0, keys.size());
 	RamHistory archive;
 	RamHistory::PageMap before, filled, changed;
@@ -312,7 +312,7 @@ void templateCopiesRestoreTheirOwnStorage(CPU& cpu, Memory& memory) {
 }
 
 void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
-	const auto newIndex = cpu.stringPool().intern("__newindex");
+	const auto newIndex = NEW_INDEX_KEY;
 	const auto field = cpu.stringPool().intern("unwritten");
 	auto target = cpu.createTable(1, 0);
 	auto meta = cpu.createTable(0, 1);
@@ -326,7 +326,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"an empty metatable leaves the write on the receiver");
 	const std::array keys{newIndex};
 	const std::array values{valueBool(false)};
-	meta.initializeFromTemplate(StringTemplate(keys, values, newIndex).source);
+	meta.initializeFromTemplate(StringTemplate(keys, values).source);
 	require(!target.tryAssignIntegerArrayKey(1, valueInteger(38)) && isNil(target.getInteger(1)),
 		"a live non-nil __newindex declines an empty array slot before mutation");
 	target.resolveStringAssignment(field, assignment);
@@ -349,7 +349,7 @@ void newIndexAbsenceFollowsTheOwnMapping(CPU& cpu) {
 		"raw nil deletion removes the method for integer assignments as well");
 
 	auto weakMode = cpu.createTable(0, 1);
-	weakMode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	weakMode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	copy.setMetatableAddress(weakMode.address());
 	auto forwarding = cpu.createTable();
 	copy.set(valueString(newIndex), valueTable(forwarding.address()));
@@ -386,7 +386,7 @@ void rebuildFullCollisionChain(CPU& cpu) {
 
 void collectWeakValues(CPU& cpu, TableRecord& table) {
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	meta.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	table.setMetatableAddress(meta.address());
 	cpu.collectHeap(valueTable(table.address()));
 }
@@ -451,7 +451,7 @@ void fullHashGrowsAndRetainsMappings(CPU& cpu) {
 
 void inheritedAndDistinctKeys(CPU& cpu) {
 	const auto key = cpu.stringPool().intern("field");
-	const auto indexKey = cpu.stringPool().intern("__index");
+	const auto indexKey = INDEX_KEY;
 	auto parent = cpu.createTable(0, 2);
 	parent.setStringKey(key, valueBool(false));
 	auto metatable = cpu.createTable(0, 1);

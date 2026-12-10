@@ -1,3 +1,4 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { VALUE_BYTES, valueTag, ValueTag, canonicalTableKey, type Value } from '../../machine/ts/spec/blua32/value';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -156,7 +157,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
     r.set(1, valueString(cpu.stringPool.intern('third')));
    } else if (scenario === 'weak-collection') {
     const mode = cpu.createTable(0, 1);
-    cpu.gc.tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(table, mode);
+    cpu.gc.tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(table, mode);
     cpu.gc.tables.set(table, field, valueTable(cpu.createTable())); cpu.gc.tables.set(table, other, valueTable(cpu.createTable()));
     r.set(1, valueString(cpu.stringPool.intern('third')));
     while (cpu.gc.phase() !== GcPhase.Atomic) cpu.gc.step();

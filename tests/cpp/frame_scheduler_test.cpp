@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 
@@ -266,9 +267,9 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto weakMode = cpu.createTable(0, 1);
-	weakMode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	weakMode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(weakMode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
@@ -418,9 +419,9 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto mode = cpu.createTable(0, 1);
-	mode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	mode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(mode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(receiver.address()));
@@ -444,7 +445,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	const auto run = [&] {
 		require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
 			&& !heap.finalMarkPending() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
-			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
+			&& isNil(forwarding.getStringKey(NEW_INDEX_KEY)),
 			"NEWT enters Atomic; the same grant finishes final remark before SETT resolves its receiver");
 		require(receiver.getInteger(513) == valueInteger(23), "the store resolves the receiver after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -465,7 +466,7 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	constexpr int slots = 8192;
 	auto weak = cpu.createTable(slots, 0);
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	meta.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	weak.setMetatableAddress(meta.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(weak.address()));

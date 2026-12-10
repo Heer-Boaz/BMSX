@@ -1,3 +1,7 @@
+import {
+	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, EQUAL_KEY, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, LESS_EQUAL_KEY, LESS_KEY, METATABLE_KEY,
+	MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, luaFaultMessageString, luaTypeName, machineString,
+} from '../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
 import {
 	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, canonicalTableKey, tableKeyIsGcIdentity, valueTag, type Value,
@@ -54,11 +58,8 @@ import {
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
-	LUA_FAULT_REASON_INDEX_NAN,
-	LUA_FAULT_REASON_INDEX_NIL,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
-	LUA_FAULT_REASON_INVALID_NEXT_KEY,
 	LUA_FAULT_REASON_ITERATE_NON_TABLE,
 	LUA_FAULT_REASON_METATABLE_LOOP,
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
@@ -270,17 +271,6 @@ export class CPU implements MappedPageInvalidator {
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
 	private readonly stringRange: StringRange;
-	private concatKey!: StringId;
-	private closeKey!: StringId;
-	private callKey!: StringId;
-	private equalKey!: StringId;
-	private lessKey!: StringId;
-	private lessEqualKey!: StringId;
-	private metatableKey!: StringId;
-	private toStringKey!: StringId;
-	private nameKey!: StringId;
-	private packCountKey!: StringId;
-	private modeKey!: StringId;
 	/** HALT is a state of the CPU, as WFI is on a conventional one: it ends when an exception is
 	 * entered or a host call begins, whichever frame executed it. Guest code re-tests its condition. */
 	private waitingForInterrupt = false;
@@ -371,8 +361,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly globalBank: GlobalBank;
 	private completionValueSlots = new ValueSlots(8);
 	private completionValueCount = 0;
-	private readonly luaFaultErrorStringIds: StringId[] = [];
-	private readonly errorInErrorHandlingStringId: StringId;
 
 	constructor(
 		memory: Memory,
@@ -391,37 +379,9 @@ export class CPU implements MappedPageInvalidator {
 		this.luaHeap = new LuaHeap(this);
 		this.stringPool = new StringPool(this.luaHeap, this.memory, this.heapAllocator);
 		this.stringRange = new StringRange(this.stringPool);
-		const indexKey = this.stringPool.intern('__index');
-		const newIndexKey = this.stringPool.intern('__newindex');
-		const lengthKey = this.stringPool.intern('__len');
-		this.concatKey = this.stringPool.intern('__concat');
-		this.closeKey = this.stringPool.intern('__close');
-		this.callKey = this.stringPool.intern('__call');
-		this.equalKey = this.stringPool.intern('__eq');
-		this.lessKey = this.stringPool.intern('__lt');
-		this.lessEqualKey = this.stringPool.intern('__le');
-		this.metatableKey = this.stringPool.intern('__metatable');
-		this.toStringKey = this.stringPool.intern('__tostring');
-		this.nameKey = this.stringPool.intern('__name');
-		this.packCountKey = this.stringPool.intern('n');
-		this.modeKey = this.stringPool.intern('__mode');
-		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey, lengthKey);
+		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
 		this.globalBank = new GlobalBank(memory, this.gc);
-		this.errorInErrorHandlingStringId = this.stringPool.intern('error in error handling');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_UNKNOWN] = this.stringPool.intern('Attempted to get length of an unsupported value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_CALL_NON_FUNCTION] = this.stringPool.intern('Attempted to call a non-function value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NON_TABLE] = this.stringPool.intern('Attempted to index field on a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_ASSIGN_NON_TABLE] = this.stringPool.intern('Attempted to assign to a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NIL] = this.stringPool.intern('Table index is nil.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_METATABLE_LOOP] = this.stringPool.intern('Metatable index chain too long.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_ITERATE_NON_TABLE] = this.stringPool.intern('Attempted to iterate a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = this.stringPool.intern('xpcall error handler must be a function.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR] = this.stringPool.intern('<no error object>');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_OUT_OF_MEMORY] = this.stringPool.intern('Out of memory.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_ARGUMENT] = this.stringPool.intern('Invalid argument.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_NEXT_KEY] = this.stringPool.intern("invalid key to 'next'");
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NAN] = this.stringPool.intern('Table index is NaN.');
 		this.rootThread = new Thread(this.gc);
 		this.threadBanks = [this.rootThread, new Thread(this.gc), new Thread(this.gc)];
 		this.rootThread.bindAddress(this.createThread(0));
@@ -541,7 +501,7 @@ export class CPU implements MappedPageInvalidator {
 		if (tag <= ValueTag.False) return;
 		if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const address = frame.registers.getPayload(a);
-		if (isNil(this.gc.tables.metafield(address, this.closeKey)))
+		if (isNil(this.gc.tables.metafield(address, CLOSE_KEY)))
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		frame.thread.pushProtectedCall(ProtectedCallKind.ClosingSlot, false, a, 0, valueTable(address));
 	}
@@ -554,7 +514,7 @@ export class CPU implements MappedPageInvalidator {
 			do {
 				if (this.localRoots.length - first === 15) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 				this.localRoots.push(target);
-				target = this.gc.tables.metafield(valuePayload(target), this.callKey);
+				target = this.gc.tables.metafield(valuePayload(target), CALL_KEY);
 			} while (valueTag(target) === ValueTag.Table);
 			const tag = valueTag(target);
 			if (tag !== ValueTag.Closure && tag !== ValueTag.BuiltinFunction) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -690,7 +650,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeDeferredComparison(frame: CallFrame, op: OpCode, expected: boolean, left: Value, right: Value): void {
-		const key = op === OpCode.EQ ? this.equalKey : op === OpCode.LT ? this.lessKey : this.lessEqualKey;
+		const key = op === OpCode.EQ ? EQUAL_KEY : op === OpCode.LT ? LESS_KEY : LESS_EQUAL_KEY;
 		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
 		if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
 			method = this.gc.tables.metafield(valuePayload(right), key);
@@ -710,7 +670,7 @@ export class CPU implements MappedPageInvalidator {
 				return false;
 			case ValueTag.Table: {
 				const record = registers.getPayload(source);
-				const method = this.gc.tables.metafield(record, this.gc.lengthKey);
+				const method = this.gc.tables.metafield(record, LENGTH_KEY);
 				if (!isNil(method)) {
 					const operand = valueTable(record);
 					if (this.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) this.finishConcatReturns();
@@ -909,7 +869,7 @@ export class CPU implements MappedPageInvalidator {
 				if (isNil(key) || valueIsNaN(key)) throw new Error('BLua32 table template key is invalid.');
 				TableRecords.setTemplateEntry(template, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
 			}
-			TableRecords.finishTemplate(template, this.gc.tables.newIndexKey);
+			TableRecords.finishTemplate(template);
 			templates.push(template);
 			address += recordBytes;
 		}
@@ -2037,11 +1997,11 @@ export class CPU implements MappedPageInvalidator {
 		for (;;) {
 			let reason: number, value: Value;
 			if (error === LUA_OUT_OF_MEMORY_SIGNAL) {
-				reason = LUA_FAULT_REASON_OUT_OF_MEMORY; value = valueString(this.luaFaultErrorStringIds[reason]);
+				reason = LUA_FAULT_REASON_OUT_OF_MEMORY; value = valueString(luaFaultMessageString(reason));
 			} else if (error instanceof LuaThrownValueError) {
 				reason = LUA_FAULT_REASON_EXPLICIT_ERROR; value = error.value;
 			} else if (error instanceof LuaExecutionError) {
-				reason = error.reason; value = valueString(this.luaFaultErrorStringIds[reason]);
+				reason = error.reason; value = valueString(luaFaultMessageString(reason));
 			} else throw error;
 			try {
 				if (!this.handleProtectedCallError(reason, value)) {
@@ -2349,9 +2309,9 @@ export class CPU implements MappedPageInvalidator {
 			}
 			left = slots.get(--end);
 		}
-		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), this.concatKey) : valueNil();
+		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), CONCAT_KEY) : valueNil();
 		if (isNil(method) && right !== left && valueTag(right) === ValueTag.Table)
-			method = this.gc.tables.metafield(valuePayload(right), this.concatKey);
+			method = this.gc.tables.metafield(valuePayload(right), CONCAT_KEY);
 		if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (end === base) this.invokeImplicit(frame, method, dest, SINGLE_CALL_RESULT, left, right);
 		// The implicit callee is placed at the thread stack top with detached
@@ -2382,7 +2342,7 @@ export class CPU implements MappedPageInvalidator {
 	private executeConcatRange(frame: CallFrame, dest: number, base: number, count: number): boolean {
 		const slots = frame.registers;
 		if (count < 2) {
-			slots.set(dest, count ? slots.get(base) : valueString(this.stringPool.intern('')));
+			slots.set(dest, count ? slots.get(base) : valueString(EMPTY_STRING));
 			return false;
 		}
 		const end = base + count - 2;
@@ -2726,7 +2686,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const entryIndex = (pc - code.firstPc) / INSTRUCTION_BYTES;
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { setDispatchOp(code, word, instructionOp(code.base[word])); return; }
-		const plans = graph.plan(decoded, image, valuePayload(this.gc.tables.newIndexKey));
+		const plans = graph.plan(decoded, image);
 		const region = compileJavaScriptRegion(plans, image, this,
 			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, code.lane);
 		if (!this.compiledCodeCache.install(region, NO_COMPILED_REGIONS)) {
@@ -3471,7 +3431,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.NumberType: {
 				const tag = args.length > 0 ? args.registers.getTag(args.base) : ValueTag.Nil;
 				out.push(tag === ValueTag.Integer || tag === ValueTag.Float
-					? valueString(this.stringPool.intern(tag === ValueTag.Integer ? 'integer' : 'float')) : valueNil());
+					? valueString(machineString(tag === ValueTag.Integer ? MachineString.TypeInteger : MachineString.TypeFloat)) : valueNil());
 				break;
 			}
 			case BuiltinFunctionId.ToInteger: {
@@ -3487,7 +3447,7 @@ export class CPU implements MappedPageInvalidator {
 				const tag = registers.getTag(base + 1);
 				if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const address = registers.getPayload(base), tables = this.gc.tables;
-				if (!isNil(tables.metafield(address, this.metatableKey))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				if (!isNil(tables.metafield(address, METATABLE_KEY))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				tables.setMetatableAddress(address, tag === ValueTag.Table ? registers.getPayload(base + 1) : 0);
 				out.push(valueTable(address));
 				break;
@@ -3498,7 +3458,7 @@ export class CPU implements MappedPageInvalidator {
 				const tables = this.gc.tables;
 				const mt = registers.getTag(base) === ValueTag.Table ? tables.metatableAddress(registers.getPayload(base)) : 0;
 				if (!mt) { out.push(valueNil()); break; }
-				const protectedValue = tables.getStringKey(mt, this.metatableKey);
+				const protectedValue = tables.getStringKey(mt, METATABLE_KEY);
 				out.push(isNil(protectedValue) ? valueTable(mt) : protectedValue);
 				break;
 			}
@@ -3521,7 +3481,7 @@ export class CPU implements MappedPageInvalidator {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.
 				if (n) tables.writeArrayRange(record, 0, args.registers, args.base, n);
-				tables.setStringKey(record, this.packCountKey, valueInteger(n));
+				tables.setStringKey(record, PACK_COUNT_KEY, valueInteger(n));
 				out.push(valueTable(record));
 				break;
 			}
@@ -3599,9 +3559,9 @@ export class CPU implements MappedPageInvalidator {
 				if (tag === ValueTag.Table) {
 					const tables = this.gc.tables, meta = tables.metatableAddress(valuePayload(v));
 					if (meta) {
-						const method = tables.getStringKey(meta, this.toStringKey);
+						const method = tables.getStringKey(meta, TO_STRING_KEY);
 						if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
-						name = tables.getStringKey(meta, this.nameKey);
+						name = tables.getStringKey(meta, NAME_KEY);
 					}
 				}
 				const named = valueTag(name) === ValueTag.String;
@@ -3658,7 +3618,7 @@ export class CPU implements MappedPageInvalidator {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
 				if (count === 0) {
-					out.push(valueString(this.stringPool.intern('')));
+					out.push(valueString(EMPTY_STRING));
 					break;
 				}
 				const span = this.executionReadView;
@@ -3800,7 +3760,7 @@ export class CPU implements MappedPageInvalidator {
 			const results = this.acquireBuiltinResults();
 			try {
 				results.push(valueBool(false));
-				results.push(valueString(this.stringPool.intern(exceptionActive ? 'cannot resume coroutine across a hardware exception' : 'cannot resume non-suspended coroutine')));
+				results.push(valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended)));
 				this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
@@ -4058,7 +4018,7 @@ export class CPU implements MappedPageInvalidator {
 		for (;; --index) {
 			const value = thread.protectedValue(index);
 			thread.protectedDepth = index;
-			const method = this.gc.tables.metafield(valuePayload(value), this.closeKey);
+			const method = this.gc.tables.metafield(valuePayload(value), CLOSE_KEY);
 			if (!index || thread.closingIndex(level) < 0) {
 				this.invokeImplicit(frame, method, 0, DISCARD_CALL_RESULT, value);
 				return;
@@ -4081,7 +4041,7 @@ export class CPU implements MappedPageInvalidator {
 
 	// Only the propagated object is non-nil. The message handler takes the original argument.
 	private propagatedError(error: Value): Value {
-		return isNil(error) ? valueString(this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR]) : error;
+		return isNil(error) ? valueString(luaFaultMessageString(LUA_FAULT_REASON_EXPLICIT_ERROR)) : error;
 	}
 
 	private finishUnwindMethod(index: number, kind: ProtectedCallKind, result: Value): void {
@@ -4113,7 +4073,7 @@ export class CPU implements MappedPageInvalidator {
 			thread.protectedDepth = index;
 			if (thread.base > owner) this.unwindToBase(owner);
 			const kind = target >= 0 ? ProtectedCallKind.CloseUnwind : ProtectedCallKind.CloseThread;
-			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), this.closeKey), value)) return;
+			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), CLOSE_KEY), value)) return;
 		}
 		thread.protectedDepth = target + 1;
 		this.unwindToBase(keep);
@@ -4151,7 +4111,7 @@ export class CPU implements MappedPageInvalidator {
 					} finally { this.releaseRegisterBuiltinArgs(args); this.localRoots.length = roots; }
 					return true;
 				}
-				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(this.errorInErrorHandlingStringId);
+				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(ERROR_IN_ERROR_HANDLING_STRING);
 				if (kind === ProtectedCallKind.XPCallHandler) thread.setMessageHandlerDepth(index, 0);
 			}
 			this.unwindLuaScopes(kind === ProtectedCallKind.CloseThread ? -1 : index, this.propagatedError(error));
@@ -4179,7 +4139,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private runBuiltinType(tag: ValueTag, out: BuiltinResults): void {
-		out.push(valueString(this.stringPool.intern(valueTypeNameForLuaTag(tag))));
+		out.push(valueString(machineString(luaTypeName(tag))));
 	}
 
 	private runBuiltinRawGet(args: BuiltinArgsView, out: BuiltinResults): void {
@@ -4436,14 +4396,6 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public markRootHead(heap: GcHeap): void {
-		heap.markString(this.modeKey);
-		heap.markString(heap.indexKey);
-		heap.markValue(this.gc.tables.newIndexKey);
-		heap.markString(this.gc.lengthKey);
-		heap.markString(this.callKey); heap.markString(this.closeKey); heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
-		heap.markString(this.metatableKey); heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
-		heap.markString(this.errorInErrorHandlingStringId);
-		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i) heap.markString(this.luaFaultErrorStringIds[i]);
 		heap.markValue(this.gc.stringIndexTable);
 	}
 

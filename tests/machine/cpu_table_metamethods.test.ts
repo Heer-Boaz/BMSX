@@ -1,3 +1,4 @@
+import { NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
@@ -135,7 +136,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		], exceptionFunctionIndex: 1 });
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!;
 		const tables = cpu.gc.tables, source = cpu.createTable(2), forwarded = cpu.createTable(2), meta = cpu.createTable();
-		const newIndex = cpu.stringPool.intern('__newindex'), pc = frame.pc;
+		const newIndex = NEW_INDEX_KEY, pc = frame.pc;
 		frame.registers.setTable(0, source);
 		frame.registers.setInteger(1, 19);
 		cpu.run((BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.JMP]) * 68);

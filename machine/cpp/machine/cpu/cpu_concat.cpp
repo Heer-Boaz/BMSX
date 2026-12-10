@@ -1,5 +1,6 @@
 #include "machine/cpu/cpu.h"
 #include "common/number_format.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -45,9 +46,9 @@ bool CPU::concatOperands(CallFrame& frame, int dest, int base, int end, Value le
 		left = frame.registers.get(--end); // The next operand was not a string or number.
 	}
 
-	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(m_heap.concatKey) : valueNil();
+	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(CONCAT_KEY) : valueNil();
 	if (isNil(method) && right != left && valueIsTable(right))
-		method = TableRecord(m_heap, valuePayload(right)).metatableField(m_heap.concatKey);
+		method = TableRecord(m_heap, valuePayload(right)).metatableField(CONCAT_KEY);
 	if (isNil(method)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = end == base ? CallResultPlacement::single(dest) : CallResultPlacement::concat(dest, base, end - base);
 	const Value args[] = {left, right};
@@ -73,7 +74,7 @@ bool CPU::executeConcat(CallFrame& frame, int dest, int b, int c) {
 
 bool CPU::executeConcatRange(CallFrame& frame, int dest, int base, int count) {
 	if (count < 2) {
-		frame.registers.set(dest, count ? frame.registers.get(base) : valueString(m_stringPool.intern("")));
+		frame.registers.set(dest, count ? frame.registers.get(base) : valueString(EMPTY_STRING));
 		return false;
 	}
 	const int end = base + count - 2;

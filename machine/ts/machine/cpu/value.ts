@@ -1,3 +1,4 @@
+import { MACHINE_STRING_TEXTS, luaTypeName } from '../../spec/blua32/machine_strings';
 import { formatInteger, formatFloatBits } from '../../common/number_format';
 import { f32BitsToNumber } from '../../common/float32';
 import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../spec/blua32/numeric';
@@ -71,19 +72,7 @@ export function valuesEqual(left: Value, right: Value): boolean {
 	return tag <= ValueTag.True ? tag === valueTag(right) : left === right;
 }
 export function tableKeysEqual(left: Value, right: Value): boolean { return canonicalTableKey(left) === canonicalTableKey(right); }
-export function valueTypeNameForLuaTag(tag: ValueTag): string {
-	switch (tag) {
-		case ValueTag.Nil: return 'nil';
-		case ValueTag.False: case ValueTag.True: return 'boolean';
-		case ValueTag.Integer: case ValueTag.Float: return 'number';
-		case ValueTag.String: return 'string';
-		case ValueTag.Table: return 'table';
-		case ValueTag.Thread: return 'thread';
-		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
-		case ValueTag.Closure: case ValueTag.BuiltinFunction: return 'function';
-		default: throw new Error('Internal table metadata is not a language value.');
-	}
-}
+export function valueTypeNameForLuaTag(tag: ValueTag): string { return MACHINE_STRING_TEXTS[luaTypeName(tag)]; }
 export function valueToString(value: Value, strings: StringPool): string {
 	return valueIsString(value) ? strings.toString(asStringId(value)) : valueToByteString(value, strings);
 }

@@ -63,7 +63,6 @@ struct NativeBlockRunState {
 	const ValueSpan* globalValues = nullptr;
 	const ValueSpan* systemGlobalValues = nullptr;
 	u32* cop0Words = nullptr;
-	StringId tableIndexKey = 0;
 	int remainingCycles = 0;
 	// The running frame's MULTRES (ThreadField::Multres), held here while native
 	// code owns the frame and published to the Top word on exit. Written only

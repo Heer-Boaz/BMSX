@@ -1,6 +1,7 @@
 #include "machine/cpu/jit/sljit/lowering.h"
 #include "machine/cpu/cpu.h"
 #include "machine/cpu/table.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -38,7 +39,7 @@ void NativeLowering::emitPrototypeReceiver(u16 terminal, StringId key, NativeBlo
 		fault(sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, 0), exit, m_cache.state());
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);
-		const auto method = emitFieldImport({m_indexKey, link.hit}, SLJIT_R0, false, ValueTag::Table, exit, {});
+		const auto method = emitFieldImport({INDEX_KEY, link.hit}, SLJIT_R0, false, ValueTag::Table, exit, {});
 		sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R0, 0, SLJIT_MEM1(method.base), method.offset + u32(HashNodeField::ValueWord));
 		NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, RAM_RECORD_WORD_MASK);
 		NativeBlockAbi::emitRamAddress(c, SLJIT_R0, SLJIT_R0);

@@ -119,7 +119,7 @@ for (const opt of [3] as const) test(`O${opt}: late ROM-address relocations upda
 	const source = "local assets<const> = require('assets')\nreturn assets.start+4,assets.start/2";
 	const moduleSource = 'module<const>\nreturn {start=0}';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 0x7ffffffc]]) }], { entrySource: source, programDomain: 'system', optLevel: opt });
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, []);
 	for (const address of [0x7ffffffc, 0x1000000, 0xffffffff]) {
 		applyBlua32LinkValues(linked, 'assets', new Map([['start', address]]));
 		const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) }); cpu.run(100000);
@@ -154,7 +154,7 @@ test('a faulting closed link expression is rejected, never encoded as a replacem
 	const source = "local assets<const> = require('assets')\nreturn 1//assets.start";
 	const moduleSource = 'module<const>\nreturn {start=1}';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'assets', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'assets.lua').chunk, linkValues: new Map([['start', 1]]) }], { entrySource: source, programDomain: 'system', optLevel: 0 });
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, 0x100, PSX_MACHINE_SPEC.ramBytes, []);
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, []);
 	assert.throws(() => applyBlua32LinkValues(linked, 'assets', new Map([['start', 0]])), /Invalid numeric operation/);
 });
 

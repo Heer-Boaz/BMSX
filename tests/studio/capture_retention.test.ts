@@ -10,7 +10,6 @@ import { LuaCaptureLayout } from '../../toolchain/ts/lua/compiler/capture_layout
 import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
 import { linkSystemBlua32Image, type LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32ExecutionRevision } from '../../toolchain/ts/rompack/blua32_revision';
-import { SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -19,7 +18,6 @@ import { createTestSystemCpu, linkTestSystemBlua32, writeTestBlua32Rom } from '.
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const PATH = 'retention.lua';
-const ADDRESS = SYSTEM_ROM_BASE + 0x100;
 
 function compile(source: string, baseline?: { sources: ReadonlyMap<string, string>; linked: LinkedSystemBlua32Image }, optLevel: 0 | 3 = 3,
 	modules: readonly { path: string; source: string }[] = []) {
@@ -30,7 +28,7 @@ function compile(source: string, baseline?: { sources: ReadonlyMap<string, strin
 		captureLayout: baseline ? new LuaCaptureLayout(baseline.linked.symbols.metadata, correspondence) : undefined,
 	});
 	const linked = linkSystemBlua32Image(
-		encodeCompiledProgramObject(compiled), compiled.metadata, ADDRESS, PSX_MACHINE_SPEC.ramBytes, [],
+		encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [],
 		baseline ? { image: baseline.linked.layout, symbols: baseline.linked.symbols, captureSources: correspondence } : undefined,
 	);
 	return { source, sources, compiled, linked, correspondence };

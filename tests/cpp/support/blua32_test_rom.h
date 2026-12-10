@@ -2,6 +2,7 @@
 
 #include "rompack/tooling/blua32_image.h"
 #include "spec/blua32/image_format.h"
+#include "spec/blua32/machine_strings.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/bmsx/memory_map.h"
 #include "rompack/format.h"
@@ -12,7 +13,8 @@
 
 namespace bmsx::test {
 
-constexpr u32 BLUA32_TEST_IMAGE_OFFSET = 0x100u;
+// The system image sits at its spec place; cart fixtures use the same offset.
+constexpr u32 BLUA32_TEST_IMAGE_OFFSET = SYSTEM_BLUA32_IMAGE_OFFSET;
 // Suites that generate instructions in main RAM place their code workspace
 // in the image's BSS, rather than borrowing the runtime's heap.
 constexpr u32 RAM_CODE_FIXTURE_BYTES = 0x10000u;
@@ -64,8 +66,8 @@ struct Blua32TestRom {
 };
 
 constexpr auto blua32TestFunctionAddress(RomImageDomain domain, u32 functionIndex) -> u32 {
-	const u32 romBase = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-	const u32 headerEnd = romBase + BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_HEADER_SIZE;
+	if (domain == RomImageDomain::System) return SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS + functionIndex * BLUA32_FUNCTION_RECORD_SIZE;
+	const u32 headerEnd = CART_ROM_BASE + BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_HEADER_SIZE;
 	const u32 table = (headerEnd + BLUA32_FUNCTION_ALIGNMENT - 1u) & ~(BLUA32_FUNCTION_ALIGNMENT - 1u);
 	return table + functionIndex * BLUA32_FUNCTION_RECORD_SIZE;
 }

@@ -219,6 +219,8 @@ void sweepResumesAfterPublishingAndRestoring() {
 	Machine machine;
 	auto& cpu = machine.cpu;
 	auto& gc = cpu.gcHeap();
+	// Older garbage keeps the sweep in progress past one allocation's assist.
+	for (int i = 0; i < 64; ++i) cpu.createTable();
 	const u32 dead = cpu.createTable().address();
 	auto keep = cpu.createTable();
 	cpu.rootThread()->currentFrame->registers.set(0, valueTable(keep.address()));

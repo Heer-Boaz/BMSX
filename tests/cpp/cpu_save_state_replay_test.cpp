@@ -13,6 +13,7 @@
 #include <limits>
 #include <iostream>
 #include <stdexcept>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 
@@ -156,7 +157,7 @@ void preserveCallerPrefixAcrossOpenResultCall() {
 		if (op == bmsx::OpCode::NEWT) {
 			auto weak = cpu.createTable(1, 0);
 			auto mode = cpu.createTable(0, 1);
-			mode.setStringKey(cpu.stringPool().intern("__mode"), bmsx::valueString(cpu.stringPool().intern("v")));
+			mode.setStringKey(bmsx::MODE_KEY, bmsx::valueString(cpu.stringPool().intern("v")));
 			weak.setMetatableAddress(mode.address());
 			weak.setInteger(1, cpu.readFrameRegister(0, 0));
 			cpu.setGlobalByKey(cpu.stringPool().intern("weak"), bmsx::valueTable(weak.address()));
@@ -214,7 +215,7 @@ void replayWeakCollectionSchedule() {
 	const auto weakKey = cpu.stringPool().intern("weak");
 	auto weak = cpu.createTable(1, 0);
 	auto metatable = cpu.createTable(0, 1);
-	metatable.setStringKey(cpu.stringPool().intern("__mode"), bmsx::valueString(cpu.stringPool().intern("v")));
+	metatable.setStringKey(bmsx::MODE_KEY, bmsx::valueString(cpu.stringPool().intern("v")));
 	weak.setMetatableAddress(metatable.address());
 	weak.setInteger(1, bmsx::valueTable(cpu.createTable().address()));
 	cpu.setGlobalByKey(weakKey, bmsx::valueTable(weak.address()));
@@ -288,6 +289,8 @@ void restoreUnrootedCanonicalClosure() {
 
 	cpu.memory().restoreSaveState(warmRam);
 	cpu.restoreRuntimeState(warm);
+	// Newer garbage keeps the retired closure pending past one allocation's assist.
+	for (int i = 0; i < 64; ++i) cpu.createTable();
 	while (cpu.gcHeap().phase() != bmsx::GcPhase::Sweep) cpu.stepHeap(bmsx::valueNil(), bmsx::valueNil(), bmsx::valueNil());
 	require(cpu.gcHeap().sweepGarbage(probe.record),
 		"fixture has a physically allocated but retired canonical closure");
@@ -483,7 +486,7 @@ void diagnosticGcPhasesDoNotBecomeMachineState() {
 	const auto weakKey = strings.intern("weak");
 	auto weak = cpu.createTable(1, 0);
 	auto mode = cpu.createTable(0, 1);
-	mode.setStringKey(strings.intern("__mode"), bmsx::valueString(strings.intern("v")));
+	mode.setStringKey(bmsx::MODE_KEY, bmsx::valueString(strings.intern("v")));
 	weak.setMetatableAddress(mode.address());
 	weak.setInteger(1, bmsx::valueTable(cpu.createTable(64, 0).address()));
 	cpu.setGlobalByKey(weakKey, bmsx::valueTable(weak.address()));

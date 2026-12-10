@@ -1,3 +1,4 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { hashCanonicalTableKey, ValueTag, valueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -125,7 +126,7 @@ for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] 
 
 function collectWeakValues(cpu: CPU, table: number): void {
 	const meta = cpu.createTable(0, 1);
-	cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	cpu.gc.tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	cpu.gc.tables.setMetatableAddress(table, meta);
 	cpu.gc.collect(valueTable(table));
 }

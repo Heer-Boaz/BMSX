@@ -219,14 +219,12 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 	};
 	const std::array names{collision(0u), collision(half), collision(half), collision(half), collision(0u), collision(half + 1u)};
 	const std::array kept{pool.intern(names[0]), pool.intern(names[1]), pool.intern(names[2])};
-	const auto mode = pool.intern("__mode");
 	const u32 used = read(8u);
 	pool.beginReachabilityEpoch();
 	for (const auto id : kept) pool.markReachable(id);
-	pool.markReachable(mode);
 	pool.takeMarkWork();
 	pool.beginSweep();
-	require(pool.sweepStep(capacity + used) == capacity + used && read(8u) == kept.size() + 1u
+	require(pool.sweepStep(capacity + used) == capacity + used && read(8u) == kept.size()
 		&& pool.sweeping() && read(0u) == base && read(4u) != capacity && read(0x30u) == 0u && read(0x34u) == 0u,
 		"sparse sweep schedules in-place shrink without a new directory or an unbudgeted move");
 	require(pool.sweepStep(1) == 1u && read(0x34u) == 0u
@@ -255,7 +253,7 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 			require(pool.find(names[i]) == kept[i] && pool.find(names[i + kept.size()]) == fresh[i],
 				"all Strings share their original IDs after halving");
 		pool.beginSweep();
-		require(pool.sweepStep(capacity) == half + kept.size() + fresh.size() + 1u && !pool.sweeping(),
+		require(pool.sweepStep(capacity) == half + kept.size() + fresh.size() && !pool.sweeping(),
 			"the next sweep touches half as many bucket heads");
 		return memory.captureSaveState().ram;
 	};
@@ -382,7 +380,9 @@ void rehashCollisionAcrossSweepAndRewind() {
 void reclaimLongByteStrings() {
 	PoolMachine machine;
 	auto& cpu = machine.cpu; auto& pool = cpu.stringPool();
-	cpu.collectHeap();
+	// A live String keeps the RAM directory published across the measurements.
+	const Value owner = valueString(pool.intern("directory owner"));
+	cpu.collectHeap(owner);
 	const auto baseline = cpu.luaHeap().usedBytes();
 	const u32 physical = cpu.heapAllocator().occupiedBytes();
 	std::string text;
@@ -392,7 +392,7 @@ void reclaimLongByteStrings() {
 	require(cpu.luaHeap().usedBytes() == baseline + bytes, "logical charge includes the record header and payload, not chunk overhead");
 	require(cpu.heapAllocator().occupiedBytes() == physical + cpu.heapAllocator().allocationBytes(old), "physical diagnostics include the actual chunk");
 	require(pool.byteAt(old, 128) == static_cast<u8>(text[128]), "long indexes address the exact byte");
-	cpu.collectHeap();
+	cpu.collectHeap(owner);
 	require(cpu.luaHeap().usedBytes() == baseline && cpu.heapAllocator().occupiedBytes() == physical,
 		"GC releases both the logical charge and the physical record");
 	text.clear(); for (int i = 0; i < 65; ++i) text += "😀";

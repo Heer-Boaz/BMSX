@@ -3,7 +3,6 @@ import { BIOS_FUNCTION_MODULE_PATHS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
 
-export const SYSTEM_BLUA32_IMAGE_OFFSET = 0x00000100;
 /** Build-time program budget, not a file offset at which assets must begin. */
 export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
 /** Bounded growth headroom keeps system RODATA stable during Hot Resume. */

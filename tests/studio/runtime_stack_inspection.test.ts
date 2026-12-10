@@ -16,7 +16,6 @@ import { buildLuaStackFrames, readRuntimeStackFrames } from '../../ide/runtime/s
 import { collectInstalledProgramSources } from '../../ide/runtime/program_sources';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
-import { SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { asClosure } from '../../machine/ts/machine/cpu/value';
@@ -525,7 +524,7 @@ test('mapped source proof survives capture without becoming a separate compiler 
 		domain: 'system',
 		luaModules: [{ path: originPath, displayPath: `${originPath}.lua`, source, chunk: parseLuaChunk(source, originPath) }],
 		entryComposition: composition, generatedLuaModules: [], biosExports: [],
-		loadAddress: SYSTEM_ROM_BASE + 0x100, ramByteCount: PSX_MACHINE_SPEC.ramBytes,
+		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		optLevel: 0, traceStatements: 'emit',
 	});
 	const image = createBlua32SystemSourceImage(built.linked.layout, built.linked.symbols, built.linked.biosImports,

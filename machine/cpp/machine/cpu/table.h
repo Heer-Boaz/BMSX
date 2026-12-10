@@ -17,6 +17,7 @@
 #include "machine/cpu/table_layout.h"
 #include "machine/cpu/table_lookup.h"
 #include "machine/memory/memory.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -81,7 +82,7 @@ public:
 	// keyed fields sized the hash part, so no mapping grows it.
 	static void setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept;
 	// Turn the nil markers into nil values; returns the __newindex absence byte.
-	static u8 finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept;
+	static u8 finishTemplate(std::span<TableNode> nodes) noexcept;
 	// The node of a string key in the template, which a copy keeps until a
 	// new key is inserted; -1 if the template lacks the key.
 	static i32 templateStringNode(const TableTemplate& source, StringId key) noexcept;
@@ -242,7 +243,7 @@ private:
 		m_heap->writeTableEntry(m_address, valueString(key), value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
-		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+		if (key == NEW_INDEX_KEY) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 

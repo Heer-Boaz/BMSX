@@ -1,6 +1,7 @@
 import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD, tableHashCapacity,
 } from '../../spec/blua32/table_format';
+import { INDEX_KEY, NEW_INDEX_KEY } from '../../spec/blua32/machine_strings';
 import {
 	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag,
 	type Value,
@@ -17,6 +18,7 @@ import { asInteger, isNil, valueInteger, valueIsNaN, valueNil, valueString, valu
 import type { ValueSlots, ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
+const NEW_INDEX_KEY_VALUE = valueString(NEW_INDEX_KEY);
 const TABLE_MAX_ARRAY_INDEX = 0x7fffffff;
 // A fixed-string Store carries an unprobed, absent (-1), or matched hash node,
 // including a matched tombstone.
@@ -58,9 +60,7 @@ export class TableRecords {
 	private readonly resizePlan = { array: 0, hashEntries: 0, pureArrayGrowth: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
 	static readonly HEADER_BYTES = 32;
-	public readonly newIndexKey: Value;
-	public constructor(private readonly heap: GcHeap, newIndexKey: StringId) {
-		this.newIndexKey = valueString(newIndexKey);
+	public constructor(private readonly heap: GcHeap) {
 	}
 	public initialize(record: number, array: number, hash: number): void {
 		const memory = this.heap.memory;
@@ -187,12 +187,12 @@ export class TableRecords {
 	}
 	// BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
 	// is stored once here instead of replacing a marker on every copy (lj_tab_dup).
-	public static finishTemplate(template: TableTemplate, newIndexKey: Value): void {
+	public static finishTemplate(template: TableTemplate): void {
 		const nodes = template.nodes;
 		for (let n = 0; n < nodes.length; n += NODE_WORDS) {
 			const tag = nodes[n + NODE_VALUE_TAG];
 			if (tag === ValueTag.Table) { nodes[n] = 0; nodes[n + NODE_VALUE_TAG] = ValueTag.Nil; }
-			else if (tag !== ValueTag.Nil && valueFromTag(nodes[n + NODE_KEY_TAG], nodes[n + NODE_KEY_WORD]) === newIndexKey) template.newIndexAbsent = 0;
+			else if (tag !== ValueTag.Nil && valueFromTag(nodes[n + NODE_KEY_TAG], nodes[n + NODE_KEY_WORD]) === NEW_INDEX_KEY_VALUE) template.newIndexAbsent = 0;
 		}
 	}
 	public copyOwn(source: number): number {
@@ -383,7 +383,7 @@ export class TableRecords {
 		const words = this.arrayAddress(record), tags = words + VALUE_TAG_OFFSET;
 		if (this.heap.memory.readRamRecordByte(tags + slot * VALUE_BYTES) === ValueTag.Nil) {
 			const meta = this.newIndexMetatable(record);
-			if (meta !== 0 && !isNil(this.getStringKey(meta, valuePayload(this.newIndexKey)))) return false;
+			if (meta !== 0 && !isNil(this.getStringKey(meta, NEW_INDEX_KEY))) return false;
 		}
 		this.heap.writeTableAssignment(record, tag, word);
 		this.heap.memory.writeRamRecordPair(words + slot * VALUE_BYTES, word, tag);
@@ -418,7 +418,7 @@ export class TableRecords {
 	// The key becomes a live edge again: barrier both, as tryAssignIdentity does.
 	private reviveNode(record: number, node: number, key: Value, value: Value): void {
 		this.overwriteNode(record, node, value, key);
-		if (key === this.newIndexKey) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+		if (key === NEW_INDEX_KEY_VALUE) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
 	}
 	private overwriteNode(record: number, node: number, value: Value, insertedKey?: Value): void {
 		const memory = this.heap.memory, tag = valueTag(value), word = valuePayload(value);
@@ -474,7 +474,7 @@ export class TableRecords {
 			const record = valuePayload(receiver);
 			let method: Value;
 			if (valueTag(receiver) === ValueTag.Table) {
-				method = this.metafield(record, this.heap.indexKey);
+				method = this.metafield(record, INDEX_KEY);
 				if (isNil(method)) {
 					result.value = valueNil(); result.receiver = record; result.status = TableLookupStatus.Resolved; return;
 				}
@@ -519,7 +519,7 @@ export class TableRecords {
 				}
 			} else if (validKey) present = !isNil(this.getCanonical(record, key, arrayIndex));
 			if (!present && depth === TABLE_INDEX_CHAIN_LIMIT) break;
-			const method = present ? valueNil() : this.getStringKey(meta, valuePayload(this.newIndexKey));
+			const method = present ? valueNil() : this.getStringKey(meta, NEW_INDEX_KEY);
 			const tag = valueTag(method);
 			if (tag === ValueTag.Nil || tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
 				result.receiver = record; result.value = method;
@@ -559,7 +559,7 @@ export class TableRecords {
 		if (index >= 0) {
 			const slot = words + index * HASH_NODE_BYTES;
 			if (memory.readRamRecordByte(slot + HASH_NODE_VALUE_TAG) === ValueTag.Nil) {
-				if (key === this.newIndexKey) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+				if (key === NEW_INDEX_KEY_VALUE) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
 				this.heap.writeBarrier(record, GC_RECORD_LINK);
 			}
 			this.overwriteNode(record, slot & RAM_RECORD_WORD_MASK, value);
@@ -587,7 +587,7 @@ export class TableRecords {
 			node = this.growForNewKey(record, key);
 			if (node === HASH_STORE_DECLINED) return 0;
 		}
-		if (key === this.newIndexKey) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
+		if (key === NEW_INDEX_KEY_VALUE) this.heap.memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 0);
 		this.heap.writeBarrier(record, GC_RECORD_LINK);
 		return node < 0 ? (this.arrayAddress(record) & RAM_RECORD_WORD_MASK) + (asInteger(key) - 1) * VALUE_BYTES
 			: (this.hashAddress(record) & RAM_RECORD_WORD_MASK) + node * HASH_NODE_BYTES;
@@ -671,7 +671,7 @@ export class TableRecords {
 		// Only the value tag retires the mapping. next can still use the key.
 		const memory = this.heap.memory;
 		memory.writeRamRecordByte(node + HASH_NODE_VALUE_TAG, ValueTag.Nil);
-		if (key === this.newIndexKey) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
+		if (key === NEW_INDEX_KEY_VALUE) memory.writeRamRecordByte(record + TableHeader.NewIndexAbsent, 1);
 	}
 	private removeFromHash(record: number, key: Value, resolved: number): void {
 		const index = resolved === TABLE_HASH_UNPROBED ? this.findNodeIndex(record, key) : resolved;

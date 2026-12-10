@@ -106,7 +106,7 @@ import type {
 	ProgramTableTemplate,
 } from '../lua/compiler/program';
 import { programModuleExportKey } from '../lua/compiler/program';
-import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
+import { DYNAMIC_RAM_BASE, RAM_BASE, SYSTEM_BLUA32_IMAGE_ADDRESS } from '../../../machine/ts/spec/bmsx/memory_map';
 import { writeLE32 } from '../../../machine/ts/common/endian';
 import { fmix32, hashText } from '../../../machine/ts/common/hash';
 import { Blua32RomStringLayout } from './blua32_rom_strings';
@@ -117,6 +117,7 @@ import type {
 	Blua32BiosImports,
 } from './blua32_bios_imports';
 import { SYSTEM_BLUA32_FUNCTION_TABLE_ALIGNMENT } from './system';
+import { SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 
 const RETIRED_FUNCTION_BYTES = 2 * INSTRUCTION_BYTES;
@@ -693,7 +694,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 		offset = dataLoadOffset + data.bytes.byteLength;
 	}
-	let functionTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
+	let functionTableOffset = input.domain === 'system'
+		? SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS - input.loadAddress
+		: alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_FUNCTION_ALIGNMENT);
 	if (input.domain === 'system') {
 		const tableByteCount = functionCount * BLUA32_FUNCTION_RECORD_SIZE;
 		const tableCapacity = input.previous === undefined
@@ -711,7 +714,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		dataLoadOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 		offset = dataLoadOffset + data.bytes.byteLength;
 	}
-	const strings = new Blua32RomStringLayout(input.loadAddress + offset, input.previous?.image);
+	const strings = new Blua32RomStringLayout(input.loadAddress + offset, input.previous?.image, input.domain === 'system');
 	const cartTableRelocated = input.domain === 'cart'
 		&& !strings.reservePrefix(input.loadAddress + functionTableOffset + functionCount * BLUA32_FUNCTION_RECORD_SIZE);
 	for (const entry of poolEntries) {
@@ -1114,7 +1117,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 export function linkSystemBlua32Image(
 	object: ProgramSystemObjectImage,
 	metadata: ProgramMetadata,
-	loadAddress: number,
 	ramByteCount: number,
 	biosExports: ReadonlyArray<Blua32BiosFunctionExport>,
 	previous?: Blua32LinkBaseline,
@@ -1130,7 +1132,7 @@ export function linkSystemBlua32Image(
 		domain: 'system',
 		object,
 		metadata,
-		loadAddress,
+		loadAddress: SYSTEM_BLUA32_IMAGE_ADDRESS,
 		dataAddress,
 		bssAddress,
 		globalNames: object.link.symbols.globalNames,

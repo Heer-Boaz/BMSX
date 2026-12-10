@@ -1,3 +1,4 @@
+import { INDEX_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { valueTag, hashCanonicalTableKey, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
@@ -119,7 +120,7 @@ test('known string lookup follows changing inherited fields and preserves false 
 	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const key = cpu.stringPool.intern('field');
-	const indexKey = cpu.stringPool.intern('__index');
+	const indexKey = INDEX_KEY;
 	const parent = cpu.createTable(0, 2);
 	cpu.gc.tables.setStringKey(parent, key, valueBool(false));
 	const metatable = cpu.createTable(0, 1);
@@ -171,7 +172,7 @@ test('fixed string assignment respects false, deletion and forwarding at the ter
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, source = cpu.createTable(), forwarded = cpu.createTable(0, 2);
 	const meta = cpu.createTable(0, 1), terminalMeta = cpu.createTable();
-	const newIndex = cpu.stringPool.intern('__newindex'), field = cpu.stringPool.intern('field'), absent = cpu.stringPool.intern('absent');
+	const newIndex = NEW_INDEX_KEY, field = cpu.stringPool.intern('field'), absent = cpu.stringPool.intern('absent');
 	tables.setStringKey(meta, newIndex, valueTable(forwarded));
 	tables.setMetatableAddress(source, meta);
 	const result: TableLookupResult = { value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };

@@ -60,8 +60,7 @@ auto encodeImage(
 	const Blua32TestImage& source,
 	std::vector<u32>& functionAddresses, u32 bssByteCount
 ) -> std::vector<u8> {
-	const u32 romBase = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
-	const u32 imageAddress = romBase + BLUA32_TEST_IMAGE_OFFSET;
+	const u32 imageAddress = (domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE) + BLUA32_TEST_IMAGE_OFFSET;
 
 	const u32 functionTableOffset = blua32TestFunctionAddress(domain, 0) - imageAddress;
 	u32 offset = functionTableOffset
@@ -106,11 +105,19 @@ auto encodeImage(
 	offset = systemGlobalNameTableOffset
 		+ static_cast<u32>(source.systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 
+	// A record's place: an address for a machine string, else an offset in the string area.
 	std::unordered_map<std::string_view, u32> stringOffsetByValue;
+	std::unordered_map<std::string_view, u32> machineStringAddressByValue;
 	std::vector<std::string_view> strings;
 	u32 stringRecordBytes = 0;
+	if (domain == RomImageDomain::System) {
+		for (size_t name = 0; name < MACHINE_STRING_COUNT; ++name) {
+			machineStringAddressByValue.emplace(MACHINE_STRING_TEXTS[name], MACHINE_STRING_ADDRESSES[name]);
+			strings.push_back(MACHINE_STRING_TEXTS[name]);
+		}
+	}
 	const auto internString = [&](std::string_view value) {
-		if (!stringOffsetByValue.try_emplace(value, stringRecordBytes).second) return;
+		if (machineStringAddressByValue.contains(value) || !stringOffsetByValue.try_emplace(value, stringRecordBytes).second) return;
 		strings.push_back(value);
 		stringRecordBytes = alignOffset(stringRecordBytes + BLUA32_STRING_RECORD_HEADER_SIZE
 			+ static_cast<u32>(value.size()), 0u, BLUA32_STRING_RECORD_ALIGNMENT);
@@ -139,6 +146,10 @@ auto encodeImage(
 	const u32 imageByteCount = textOffset + static_cast<u32>(source.text.size());
 	const u32 functionTableAddress = imageAddress + functionTableOffset;
 	const u32 stringAddress = imageAddress + stringRecordOffset;
+	const auto stringRecordAddress = [&](std::string_view value) -> u32 {
+		const auto machine = machineStringAddressByValue.find(value);
+		return machine != machineStringAddressByValue.end() ? machine->second : stringAddress + stringOffsetByValue.at(value);
+	};
 	const u32 textAddress = imageAddress + textOffset;
 
 	functionAddresses.resize(source.functions.size());
@@ -257,7 +268,7 @@ auto encodeImage(
 			writeLE32(payload, number->bits);
 		} else {
 			writeLE32(tag, static_cast<u32>(Blua32ConstantTag::String));
-			writeLE32(payload, stringAddress + stringOffsetByValue.at(std::get<std::string>(constant)));
+			writeLE32(payload, stringRecordAddress(std::get<std::string>(constant)));
 		}
 	};
 	for (u32 index = 0; index < constants.size(); ++index) {
@@ -281,18 +292,14 @@ auto encodeImage(
 
 	auto writeNameTable = [&](u32 tableOffset, const std::vector<std::string>& names) {
 		for (u32 index = 0; index < names.size(); ++index) {
-			const u32 stringOffset = stringOffsetByValue.at(names[index]);
 			u8* record = bytes.data() + tableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-			writeLE32(
-				record + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
-				stringAddress + stringOffset
-			);
+			writeLE32(record + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, stringRecordAddress(names[index]));
 		}
 	};
 	writeNameTable(globalNameTableOffset, source.globalNames);
 	writeNameTable(systemGlobalNameTableOffset, source.systemGlobalNames);
 	for (std::string_view value : strings) {
-		const u32 record = stringRecordOffset + stringOffsetByValue.at(value);
+		const u32 record = stringRecordAddress(value) - imageAddress;
 		const u32 hash = fnv1a32(value);
 		u8* bucket = bytes.data() + stringBucketOffset + 4u * (hash & (stringBucketCount - 1u));
 		writeLE32(bytes.data() + record, BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG);

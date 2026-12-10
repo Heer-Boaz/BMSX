@@ -1,3 +1,4 @@
+import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { type Value, valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain } from '../../machine/ts/machine/cpu/closure';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
@@ -284,7 +285,7 @@ export class SuspendedGuestSession {
 				const record = valuePayload(current);
 				this.cpu.gc.tables.forEachStoredEntry(record, visitEntry);
 				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
-				current = this.cpu.gc.tables.metafield(record, this.cpu.gc.indexKey);
+				current = this.cpu.gc.tables.metafield(record, INDEX_KEY);
 			} else if (valueTag(current) === ValueTag.String) {
 				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
 				current = this.cpu.gc.stringIndexTable;

@@ -12,6 +12,7 @@
 #include <array>
 #include <iostream>
 #include <stdexcept>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -80,14 +81,14 @@ TableRecord makeChain(CPU& cpu, TableRecord root, int depth, Value key, Value va
 	auto current = root;
 	for (int i = 1; i < depth; ++i) {
 		auto next = cpu.createTable(2, 2); auto meta = cpu.createTable(0, 1);
-		meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(next.address())); current.setMetatableAddress(meta.address()); current = next;
+		meta.setStringKey(INDEX_KEY, valueTable(next.address())); current.setMetatableAddress(meta.address()); current = next;
 	}
 	current.set(key, value);
 	return current;
 }
 void cycle(CPU& cpu, TableRecord root) {
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(root.address())); root.setMetatableAddress(meta.address());
+	meta.setStringKey(INDEX_KEY, valueTable(root.address())); root.setMetatableAddress(meta.address());
 }
 
 void integerStoreTariff() {
@@ -133,7 +134,7 @@ void callableIndexUsesARealDetachedActivation() {
 			auto receiver = makeChain(cpu, root, 2, key, valueNil());
 			frame->registers.set(2, valueTable(receiver.address()));
 			auto meta = cpu.createTable(0, 1);
-			meta.setStringKey(cpu.stringPool().intern("__index"), frame->registers.get(3));
+			meta.setStringKey(INDEX_KEY, frame->registers.get(3));
 			receiver.setMetatableAddress(meta.address());
 			frame->registers.set(8, valueInteger(57)); frame->registers.set(9, valueInteger(99));
 		}
@@ -194,7 +195,7 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
 		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
-		meta.setStringKey(cpu.stringPool().intern("__index"), cpu.createBuiltinFunction(BuiltinFunctionId::XPCall));
+		meta.setStringKey(INDEX_KEY, cpu.createBuiltinFunction(BuiltinFunctionId::XPCall));
 		root.setMetatableAddress(meta.address());
 		auto* frame = cpu.activeThread()->currentFrame;
 		frame->registers.set(0, valueTable(root.address()));
@@ -239,7 +240,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 		frame->registers.set(1, valueClosure(frame->closureAddress()));
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
-		meta.setStringKey(cpu.stringPool().intern("__index"), cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineYield));
+		meta.setStringKey(INDEX_KEY, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineYield));
 		root.setMetatableAddress(meta.address());
 		frame->registers.set(0, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineCreate));
 		frame->registers.set(12, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineResume));

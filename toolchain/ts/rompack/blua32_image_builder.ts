@@ -52,7 +52,6 @@ type Blua32ImageBuildOptionsBase = {
 	luaModules: ReadonlyArray<Blua32SourceModule>;
 	generatedLuaModules: ReadonlyArray<GeneratedLuaModule>;
 	entryComposition?: ComposedLuaSource;
-	loadAddress: number;
 	ramByteCount: number;
 	optLevel: 0 | 1 | 2 | 3;
 	traceStatements: TraceStatementSelection;
@@ -66,6 +65,7 @@ type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 
 type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'cart';
+	loadAddress: number;
 	biosImports: Blua32BiosImports;
 };
 
@@ -248,7 +248,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	const linked = linkSystemBlua32Image(
 			object,
 			compiled.metadata,
-			options.loadAddress,
 			options.ramByteCount,
 			options.biosExports,
 	);

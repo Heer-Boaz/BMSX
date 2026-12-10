@@ -1,3 +1,4 @@
+import { INDEX_KEY, MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { HASH_NODE_BYTES, HASH_NODE_LINK } from '../../machine/ts/spec/blua32/table_format';
 import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
@@ -221,7 +222,7 @@ test('raw nil and NaN keys miss and cannot mutate a Table even with a nil value'
 
 test('compact hash growth, string field updates and inherited reads use real heap references', () => {
 	const cpu = machine(), table = cpu.createTable(), parent = cpu.createTable(), meta = cpu.createTable();
-	const key = cpu.stringPool.intern('method'), index = cpu.stringPool.intern('__index');
+	const key = cpu.stringPool.intern('method'), index = INDEX_KEY;
 	const inherited = v.valueTable(parent);
 	cpu.gc.tables.setStringKey(meta, index, inherited); cpu.gc.tables.setMetatableAddress(table, meta);
 	cpu.gc.tables.setStringKey(parent, key, v.valueBool(false));
@@ -247,7 +248,7 @@ test('compact Tables participate in incremental tracing, weak clearing and refer
 	assert.equal(cpu.gc.tableRecordAddress(valuePayload(childValue)), child);
 	const weak = cpu.createTable(), meta = cpu.createTable(), dead = cpu.createTable();
 	const deadReference = dead;
-	cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), v.valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(weak, meta);
+	cpu.gc.tables.setStringKey(meta, MODE_KEY, v.valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(weak, meta);
 	cpu.gc.tables.setInteger(weak, 1, v.valueTable(deadReference));
 	cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('weak'), v.valueTable(weak));
 	cpu.gc.collect(root);

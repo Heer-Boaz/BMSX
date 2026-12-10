@@ -180,6 +180,8 @@ test('discarding the last closure does not lose a still-live local', () => {
 
 test('restoring a suspended sweep keeps its cursor when a new object is added', () => {
 	const cpu = machine(), { gc } = cpu;
+	// Older garbage keeps the sweep in progress past one allocation's assist.
+	for (let i = 0; i < 64; ++i) cpu.createTable();
 	const dead = cpu.createTable();
 	const keep = cpu.createTable();
 	cpu.rootThread.currentFrame!.registers.set(0, valueTable(keep));

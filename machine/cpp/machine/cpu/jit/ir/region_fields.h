@@ -24,7 +24,7 @@ struct NativeRegionField {
 
 class NativeRegionFields {
 public:
-	void plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled, StringId indexKey);
+	void plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled);
 private:
 	struct Site { StringId key; u16 block, row; NativeFieldReceiver receiver; bool inherited; };
 	struct Candidate { size_t first, end, blocks; };
@@ -49,7 +49,7 @@ private:
 
 	void buildPredecessors(std::span<const NativeIrBlock> blocks);
 	size_t selectFields(std::span<const NativeIrBlock> blocks);
-	void solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count, StringId indexKey);
+	void solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count);
 	void placeParameters(std::span<NativeIrBlock> blocks, size_t count);
 	bool sameReceiver(std::span<const NativeIrBlock> blocks, u16 block, NativeValueId a, NativeValueId b);
 };

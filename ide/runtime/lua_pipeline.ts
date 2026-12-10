@@ -5,7 +5,7 @@ import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
 import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -209,7 +209,6 @@ export function buildBlua32Media(
 	let rebuiltSystem: RebuiltBlua32Image<LinkedSystemBlua32Image> | null = null;
 	if (request.system !== null) {
 		const imageOffset = sources.systemRom.header.blua32ImageOffset;
-		const imageAddress = SYSTEM_ROM_BASE + imageOffset;
 		const metadata = installedSystem.symbols!.metadata;
 		const selected = request.system === 'workspace'
 			? collectProgramSources(systemRegistry, metadata.compiledModulePaths[0],
@@ -250,7 +249,6 @@ export function buildBlua32Media(
 		const linked = linkSystemBlua32Image(
 			systemObject,
 			compiledSystem.metadata,
-			imageAddress,
 			ramByteCount,
 			BIOS_FUNCTION_EXPORTS,
 			mode === 'live'

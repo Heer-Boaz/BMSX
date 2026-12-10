@@ -11,7 +11,6 @@ NativeCpuRunState::NativeCpuRunState(CPU& owner)
 	state.globalValues = &owner.m_globalBank.values();
 	state.systemGlobalValues = &owner.m_systemGlobalBank.values();
 	state.cop0Words = owner.m_cop0Words.data();
-	state.tableIndexKey = owner.m_heap.indexKey;
 	state.ram = owner.m_memory.ramData();
 }
 

@@ -256,7 +256,6 @@ test('sparse String buckets shrink in place and rewind an upper chain mid-merge'
 	assert.equal(read(4), capacity, 'real inserts published a settled bucket directory');
 	const base = read(0), upper = base + 4 * half, used = read(8);
 	pool.beginReachabilityEpoch();
-	pool.markReachable(pool.intern('__mode'));
 	for (const id of savedIds) pool.markReachable(id);
 	pool.takeMarkWork();
 	pool.beginSweep();
@@ -404,7 +403,9 @@ test('reusing an unreachable deleted string-key ID cannot resurrect its old mapp
 
 test('long byte strings are reclaimed before an ID is reused', () => {
 	const cpu = createCpu(), pool = cpu.stringPool;
-	cpu.collectTrackedHeapBytes();
+	// A live String keeps the RAM directory published across the measurements.
+	const owner = valueString(pool.intern('directory owner'));
+	cpu.collectTrackedHeapBytes(owner);
 	const baseline = cpu.luaHeap.usedBytes(), physical = cpu.heapAllocator.occupiedBytes();
 	const text = textToByteString('β😀A🚀\0é'.repeat(23));
 	const old = pool.intern(text);
@@ -412,7 +413,7 @@ test('long byte strings are reclaimed before an ID is reused', () => {
 	assert.equal(cpu.luaHeap.usedBytes(), baseline + bytes);
 	assert.equal(cpu.heapAllocator.occupiedBytes(), physical + cpu.heapAllocator.allocationBytes(old));
 	assert.equal(pool.byteAt(old, 128), text.charCodeAt(128));
-	cpu.collectTrackedHeapBytes();
+	cpu.collectTrackedHeapBytes(owner);
 	assert.equal(cpu.luaHeap.usedBytes(), baseline);
 	assert.equal(cpu.heapAllocator.occupiedBytes(), physical);
 	assert.equal(pool.find(text), undefined);

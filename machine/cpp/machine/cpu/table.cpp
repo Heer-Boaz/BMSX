@@ -7,6 +7,7 @@
 
 #include "machine/cpu/errors.h"
 #include "machine/cpu/gc_heap.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -84,11 +85,11 @@ void TableRecord::setTemplateEntry(std::span<Value> array, std::span<TableNode> 
 
 // BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
 // is stored once here instead of replacing a marker on every copy (lj_tab_dup).
-u8 TableRecord::finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept {
+u8 TableRecord::finishTemplate(std::span<TableNode> nodes) noexcept {
 	u8 absent = 1u;
 	for (TableNode& node : nodes) {
 		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
-		else if (!isNil(node.value) && node.key == valueString(newIndexKey)) absent = 0u;
+		else if (!isNil(node.value) && node.key == valueString(NEW_INDEX_KEY)) absent = 0u;
 	}
 	return absent;
 }
@@ -402,7 +403,7 @@ void TableRecord::markHashNodeDead(u32 storage, u32 index, Value key) {
 	// Only the value tag retires the mapping. next can still use the key.
 	m_memory->writeRamRecordByte(storage + (index * HASH_NODE_BYTES) + static_cast<u32>(HashNodeField::ValueTag),
 		static_cast<u8>(ValueTag::Nil));
-	if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
+	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
 }
 
 Value TableRecord::get(const Value& rawKey) const {
@@ -475,7 +476,7 @@ Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
 		node = growForNewKey(key);
 		if (node == HASH_STORE_DECLINED) return nullptr;
 	}
-	if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 	// lj_gc_anybarriert. No collection occurs between NEWREF and HSTORE.
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 	return node < 0 ? values(arrayCapacity()).data() + arraySlot(asInteger(key))
@@ -499,7 +500,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
 		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
-			if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+			if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 			m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 		}
 		overwriteNode(node, value);
@@ -592,7 +593,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 		const u32 address = valuePayload(receiver);
 		Value method;
 		if (valueIsTable(receiver)) {
-			method = TableRecord(heap, address).metatableField(heap.indexKey);
+			method = TableRecord(heap, address).metatableField(INDEX_KEY);
 			if (isNil(method)) {
 				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
 				return;
@@ -627,7 +628,7 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 			result = {valueNil(), slot, TableLookupStatus::Store, address}; return;
 		}
 		if (depth == maxTagLoop) break;
-		const Value method = TableRecord(heap, meta).getStringKey(heap.newIndexKey);
+		const Value method = TableRecord(heap, meta).getStringKey(NEW_INDEX_KEY);
 		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
 		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
 			result = {method, -1, TableLookupStatus::Invoke, address}; return;

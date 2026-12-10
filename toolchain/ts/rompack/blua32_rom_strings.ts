@@ -11,6 +11,7 @@ import {
 	BLUA32_STRING_RECORD_KIND,
 	BLUA32_STRING_RECORD_ROM_FLAG,
 } from '../../../machine/ts/spec/blua32/image_format';
+import { MACHINE_STRING_TEXTS, MachineString, machineString } from '../../../machine/ts/spec/blua32/machine_strings';
 import { alignBlua32ImageOffset, type Blua32ImageLayout } from './blua32_image';
 
 /** Enumerates the records, not just the strings referenced by the current code. */
@@ -29,16 +30,22 @@ export function* blua32RomStrings(image: Blua32ImageLayout): IterableIterator<{ 
 }
 
 /** Live values carry the installed addresses. A revision keeps the old region
- * and appends new records, even if the edit removed all uses of an old literal. */
+ * and appends new records, even if the edit removed all uses of an old literal.
+ * A system image holds the machine strings at their spec places; a BIOS
+ * literal with the same bytes is that record. */
 export class Blua32RomStringLayout {
 	private readonly addresses = new Map<string, number>();
 	private firstInstalledAddress = Infinity;
 	public endAddress: number;
 
-	public constructor(firstFreeAddress: number, previous: Blua32ImageLayout | undefined) {
+	public constructor(firstFreeAddress: number, previous: Blua32ImageLayout | undefined, machineStrings: boolean) {
 		this.endAddress = alignBlua32ImageOffset(firstFreeAddress, 0, BLUA32_STRING_RECORD_ALIGNMENT);
+		if (machineStrings) {
+			for (let name = 0; name < MachineString.Count; ++name) this.addresses.set(MACHINE_STRING_TEXTS[name], machineString(name));
+		}
 		if (previous !== undefined) {
 			for (const { address, value } of blua32RomStrings(previous)) {
+				if (this.addresses.get(value) === address) continue;
 				if (address < firstFreeAddress) {
 					throw new Error('Hot Resume cannot move installed String records. Rebuild and boot the ROM.');
 				}

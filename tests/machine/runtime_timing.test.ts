@@ -1,3 +1,4 @@
+import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { tableHashCapacity } from '../../machine/ts/spec/blua32/table_format';
 import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compiledEntryAt } from '../helpers/cpu_execution';
@@ -503,9 +504,9 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		const receiver = cpu.createTable();
 		const forwarding = cpu.createTable(0, 1);
 		const weakMode = cpu.createTable(0, 1);
-		tables.setStringKey(weakMode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		tables.setStringKey(weakMode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		tables.setMetatableAddress(forwarding, weakMode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
+		tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
 		tables.setMetatableAddress(receiver, forwarding);
 		frame.registers.set(0, valueTable(receiver));
 		frame.registers.set(1, valueInteger(513));
@@ -576,9 +577,9 @@ test('a table write refused during marking keeps its weak receiver and descendan
 		for (let i = 1; i <= 512; ++i) tables.setInteger(owner, i, valueInteger(i));
 		tables.setInteger(owner, 1, valueTable(child));
 		const receiver = cpu.createTable(), forwarding = cpu.createTable(0, 1), mode = cpu.createTable(0, 1);
-		tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		tables.setMetatableAddress(forwarding, mode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
+		tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
 		tables.setMetatableAddress(receiver, forwarding);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(0, receiver);

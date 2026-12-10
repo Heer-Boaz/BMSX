@@ -182,7 +182,6 @@ private:
 	NativeRegisterUses& m_uses;
 	std::span<const NativeImageConstant> m_constants;
 	std::span<const NativePrototypeProbe> m_prototypes;
-	StringId m_indexKey, m_newIndexKey;
 	std::span<const TableTemplate> m_tableTemplates;
 	NativeClosureIdentity m_rootClosure;
 	const NativeTraceSnapshot* m_parentSnapshot;

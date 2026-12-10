@@ -1,4 +1,5 @@
 // Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
+import { INDEX_KEY } from '../../../../machine/ts/spec/blua32/machine_strings';
 import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
 import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/value';
 import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/table';
@@ -70,7 +71,7 @@ export function runtimeComponentIsInstance(guest: SuspendedGuestSession, compone
 	let address = tables.metatableAddress(valuePayload(component));
 	for (let depth = 0; address !== 0 && depth < TABLE_INDEX_CHAIN_LIMIT; depth += 1) {
 		if (address === target) return true;
-		const parent = tables.metafield(address, guest.cpu.gc.indexKey);
+		const parent = tables.metafield(address, INDEX_KEY);
 		if (!valueIsTable(parent)) return false;
 		address = valuePayload(parent);
 	}

@@ -12,7 +12,7 @@ import * as Closure from './closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
 import { TableRecords, type TableStringProbe } from './table';
-import type { StringId } from './string_pool';
+import { MODE_KEY } from '../../spec/blua32/machine_strings';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
 import { valueTagHasGcEdge, valueNil } from './value';
@@ -97,10 +97,10 @@ export class GcHeap {
 		}
 	}
 	public constructor(private readonly cpu: CPU, public readonly budget: LuaHeap, public readonly memory: Memory,
-		public readonly arena: HeapAllocator, private readonly modeKey: StringId, public readonly indexKey: StringId, newIndexKey: StringId, public readonly lengthKey: StringId) {
+		public readonly arena: HeapAllocator) {
 		this.controlOffset = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		this.threads = new ThreadRecords(memory, arena, budget);
-		this.tables = new TableRecords(this, newIndexKey);
+		this.tables = new TableRecords(this);
 	}
 	public stringIndexTable: Value = valueNil();
 	public readonly tables: TableRecords;
@@ -446,9 +446,9 @@ export class GcHeap {
 				probe.value = valueNil();
 			} else {
 				this.markTable(meta);
-				this.tables.beginStringProbe(meta, this.modeKey, probe);
+				this.tables.beginStringProbe(meta, MODE_KEY, probe);
 			}
-			work += this.tables.advanceStringProbe(meta, this.modeKey, probe, Math.max(0, limit - work));
+			work += this.tables.advanceStringProbe(meta, MODE_KEY, probe, Math.max(0, limit - work));
 			if (probe.node >= 0) {
 				this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, meta);
 				this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | probe.node);

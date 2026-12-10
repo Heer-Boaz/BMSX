@@ -1,3 +1,4 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -49,7 +50,7 @@ function tableWriter(array: boolean, dynamic: boolean, weak = false) {
 	else tables.setStringKey(receiver, key, valueInteger(17));
 	if (weak) {
 		const meta = cpu.createTable(0, 1);
-		tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		tables.setMetatableAddress(receiver, meta);
 	}
 	frame.registers.setTable(0, receiver);

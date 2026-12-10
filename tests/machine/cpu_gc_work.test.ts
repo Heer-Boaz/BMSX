@@ -1,3 +1,4 @@
+import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../machine/ts/spec/blua32/table_format';
 import { VALUE_BYTES, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
@@ -80,10 +81,10 @@ test('table copy observes weak clearing of __newindex during physical allocation
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
 	const { tables } = cpu.gc;
 	const input = cpu.createTable(1024, 3), metatable = cpu.createTable(), unrooted = cpu.createTable();
-	const key = cpu.stringPool.intern('__newindex');
+	const key = NEW_INDEX_KEY;
 	tables.setStringKey(input, key, valueTable(unrooted));
 	tables.setInteger(input, 1024, valueInteger(64));
-	tables.setStringKey(metatable, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	tables.setStringKey(metatable, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(input, metatable);
 	cpu.createTable(1536, 0);
 	while (cpu.heapAllocator.allocate(TableRecords.storageBytes(1024, 4), true) !== 0) {}

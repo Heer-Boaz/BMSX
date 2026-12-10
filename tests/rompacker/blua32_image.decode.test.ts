@@ -10,7 +10,7 @@ import {
 } from '../../machine/ts/spec/blua32/image_format';
 import { decodeBlua32Image } from '../../toolchain/ts/rompack/blua32_image';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
+import { linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeAD } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('BLua32 image byte count immediately follows the signature', () => {
@@ -47,7 +47,8 @@ test('BLua32 decoder rejects function text above the image text span', () => {
 test('ROM String records share constants with names and link collisions by address', () => {
 	const text = new Uint8Array(INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.RET, 0, 0);
-	const { image } = linkRawTestSystemBlua32({
+	// A cart directory holds only its own records; a system one also holds the machine strings.
+	const { cartImage: image } = linkRawTestBlua32Pair({ text, functions: [{ firstWord: 0, wordCount: 1 }] }, {
 		text,
 		functions: [{ firstWord: 0, wordCount: 1 }],
 		constants: ['a', 'i', '\0\xff', ''],

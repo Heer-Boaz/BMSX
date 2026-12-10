@@ -8,6 +8,7 @@
 #include "machine/memory/memory.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
+#include "spec/blua32/machine_strings.h"
 #endif
 
 namespace bmsx {
@@ -223,7 +224,7 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 		}
 		if (probes.size() + 1 == end) break;
 		const TableRecord methods(heap, meta);
-		const auto* method = methods.stringNode(heap.indexKey);
+		const auto* method = methods.stringNode(INDEX_KEY);
 		if (!method || method[u32(HashNodeField::ValueTag)] != u8(ValueTag::Table)) break;
 		probes.push_back({.hit = recordedHashSlot(heap, methods, method), .emptyReceiver = !table.hashSlots()});
 		table = TableRecord(heap, readLE32(method + u32(HashNodeField::ValueWord)));

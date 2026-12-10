@@ -24,6 +24,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -269,7 +270,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 				auto meta = cpu.createTable(0, 1);
 				table.setMetatableAddress(meta.address());
 				auto parent = cpu.createTable(0, 1);
-				meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(parent.address()));
+				meta.setStringKey(INDEX_KEY, valueTable(parent.address()));
 				parent.setStringKey(field, valueInteger(i + 1));
 				continue;
 			}

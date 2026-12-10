@@ -627,8 +627,6 @@ private:
 	GcHeap m_heap;
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
-	std::array<Value, LUA_FAULT_REASON_INDEX_NAN + 1u> m_luaFaultErrorValues;
-	Value m_errorInErrorHandlingValue;
 	StaticClosureIndex m_staticClosuresByAddress;
 
 	ScratchBuffer<BuiltinResults> m_builtinResultScratch;

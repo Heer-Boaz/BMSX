@@ -1,3 +1,4 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { isDeepStrictEqual } from 'node:util';
@@ -361,7 +362,7 @@ test('a scheduled admission finishes pending final remark and continues the same
 	const { gc, stringPool } = cpu;
 	const scheduler = runtime.frameScheduler;
 	const slots = 8192, weak = cpu.createTable(slots, 0), meta = cpu.createTable(0, 1);
-	gc.tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('v')));
+	gc.tables.setStringKey(meta, MODE_KEY, valueString(stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak);

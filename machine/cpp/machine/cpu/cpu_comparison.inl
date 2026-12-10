@@ -15,7 +15,7 @@ void CPU::finishOperatorResult(CallFrame& caller, CallResultPlacement result, Va
 
 void CPU::executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]) {
 	const auto [left, right] = operands;
-	const StringId key = op == OpCode::EQ ? m_heap.equalKey : op == OpCode::LT ? m_heap.lessKey : m_heap.lessEqualKey;
+	const StringId key = op == OpCode::EQ ? EQUAL_KEY : op == OpCode::LT ? LESS_KEY : LESS_EQUAL_KEY;
 	Value method = valueIsTable(left) ? TableRecord(m_heap, valuePayload(left)).metatableField(key) : valueNil();
 	if (isNil(method) && left != right && valueIsTable(right))
 		method = TableRecord(m_heap, valuePayload(right)).metatableField(key);

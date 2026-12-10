@@ -32,6 +32,7 @@
 #include <charconv>
 #include <stdexcept>
 #include <unordered_set>
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -114,24 +115,9 @@ CPU::CPU(
 	, m_heap(*this, m_luaHeap, m_memory, m_heapAllocator, m_stringPool)
 	, m_rootView(m_heap)
 	, m_transferViews{Thread{m_heap}, Thread{m_heap}}
-	, m_errorInErrorHandlingValue(valueString(m_stringPool.intern("error in error handling")))
 	, m_systemGlobalBank(memory, m_heap)
 	, m_globalBank(memory, m_heap) {
 	m_cop0Words[COP0_STATUS] = CPU_STATUS_CART_ENTRY;
-	m_luaFaultErrorValues.fill(valueNil());
-	m_luaFaultErrorValues[LUA_FAULT_REASON_UNKNOWN] = valueString(m_stringPool.intern("Attempted to get length of an unsupported value."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_CALL_NON_FUNCTION] = valueString(m_stringPool.intern("Attempted to call a non-function value."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_INDEX_NON_TABLE] = valueString(m_stringPool.intern("Attempted to index field on a non-table value."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_ASSIGN_NON_TABLE] = valueString(m_stringPool.intern("Attempted to assign to a non-table value."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_INDEX_NIL] = valueString(m_stringPool.intern("Table index is nil."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_METATABLE_LOOP] = valueString(m_stringPool.intern("Metatable index chain too long."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_ITERATE_NON_TABLE] = valueString(m_stringPool.intern("Attempted to iterate a non-table value."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = valueString(m_stringPool.intern("xpcall error handler must be a function."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_EXPLICIT_ERROR] = valueString(m_stringPool.intern("<no error object>"));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY] = valueString(m_stringPool.intern("Out of memory."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_INVALID_ARGUMENT] = valueString(m_stringPool.intern("Invalid argument."));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_INVALID_NEXT_KEY] = valueString(m_stringPool.intern("invalid key to 'next'"));
-	m_luaFaultErrorValues[LUA_FAULT_REASON_INDEX_NAN] = valueString(m_stringPool.intern("Table index is NaN."));
 	m_builtinResultScratch.reserve(1);
 	m_builtinResultScratch.get(0).ensureCapacity(8);
 	m_builtinResultScratch.clear();
@@ -334,7 +320,7 @@ void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 co
 			if (isNil(key) || valueIsNaN(key)) throw BMSX_RUNTIME_ERROR("BLua32 table template key is invalid.");
 			TableRecord::setTemplateEntry(array, hash, free, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
 		}
-		image.tableTemplates[index] = {nullptr, nullptr, arraySize, hashSize, free, TableRecord::finishTemplate(hash, m_heap.newIndexKey)};
+		image.tableTemplates[index] = {nullptr, nullptr, arraySize, hashSize, free, TableRecord::finishTemplate(hash)};
 		address += bytes;
 	}
 	for (u32 index = 0; index < count; ++index) {
@@ -997,11 +983,11 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			runBuiltinNextValue(args[0], args[1], out);
 			break;
 		case BuiltinFunctionId::Type:
-			out.push_back(valueString(m_stringPool.intern(valueTypeNameForLua(args[0]))));
+			out.push_back(valueString(machineString(luaTypeName(valueTag(args[0])))));
 			break;
 		case BuiltinFunctionId::NumberType:
 			out.push_back(valueIsNumber(args[0])
-				? valueString(m_stringPool.intern(valueIsInteger(args[0]) ? "integer" : "float"))
+				? valueString(machineString(valueIsInteger(args[0]) ? MachineString::TypeInteger : MachineString::TypeFloat))
 				: valueNil());
 			break;
 		case BuiltinFunctionId::Metafield: {
@@ -1015,7 +1001,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (args.size() < 2 || !valueIsTable(target) || (!valueIsTable(metatable) && !isNil(metatable)))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			TableRecord table(m_heap, valuePayload(target));
-			if (!isNil(table.metatableField(m_heap.metatableKey))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			if (!isNil(table.metatableField(METATABLE_KEY))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			table.setMetatableAddress(valueIsTable(metatable) ? valuePayload(metatable) : 0u);
 			out.push_back(target);
 			break;
@@ -1041,7 +1027,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 				auto array = table.values(n);
 				for (u32 i = 0; i < n; ++i) array[i] = args[i];
 			}
-			table.setStringKey(m_heap.packCountKey, valueInteger(n));
+			table.setStringKey(PACK_COUNT_KEY, valueInteger(n));
 			out.push_back(valueTable(table.address()));
 			break;
 		}
@@ -1112,9 +1098,9 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 				const auto meta = TableRecord(m_heap, valuePayload(v)).metatableAddress();
 				if (meta) {
 					const TableRecord mt(m_heap, meta);
-					const Value method = mt.getStringKey(m_heap.toStringKey);
+					const Value method = mt.getStringKey(TO_STRING_KEY);
 					if (!isNil(method)) { out.push_back(valueNil()); out.push_back(method); break; }
-					name = mt.getStringKey(m_heap.nameKey);
+					name = mt.getStringKey(NAME_KEY);
 				}
 			}
 			// A user-supplied __name is unbounded. Firmware joins it with the
@@ -1310,7 +1296,7 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 		auto scratch = acquireBuiltinResultScratch();
 		BuiltinResults& out = scratch.get();
 		out.push_back(valueBool(false));
-		out.push_back(valueString(m_stringPool.intern(exceptionActive ? "cannot resume coroutine across a hardware exception" : "cannot resume non-suspended coroutine")));
+		out.push_back(valueString(machineString(exceptionActive ? MachineString::ResumeAcrossException : MachineString::ResumeNonSuspended)));
 		writeReturnValues(caller, result, BuiltinArgsView(out.data(), out.size()));
 		return;
 	}
@@ -1349,9 +1335,9 @@ void CPU::deliverLuaFault(u32 reason, Value error) {
 			if (m_returnedConcat.base) finishConcatReturns();
 			return;
 		}
-		catch (const LuaExecutionError& e) { reason = e.reason; error = m_luaFaultErrorValues[reason]; }
+		catch (const LuaExecutionError& e) { reason = e.reason; error = valueString(luaFaultMessageString(reason)); }
 		catch (const LuaThrownValueError& e) { reason = LUA_FAULT_REASON_EXPLICIT_ERROR; error = e.value; }
-		catch (const LuaOutOfMemorySignal&) { reason = LUA_FAULT_REASON_OUT_OF_MEMORY; error = m_luaFaultErrorValues[reason]; }
+		catch (const LuaOutOfMemorySignal&) { reason = LUA_FAULT_REASON_OUT_OF_MEMORY; error = valueString(luaFaultMessageString(reason)); }
 	}
 }
 
@@ -2487,13 +2473,13 @@ dispatch_continue:
 			continue;
 		} catch (const LuaOutOfMemorySignal&) {
 			PUBLISH_SCALAR_FRONTIER();
-			deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, m_luaFaultErrorValues[LUA_FAULT_REASON_OUT_OF_MEMORY]);
+			deliverLuaFault(LUA_FAULT_REASON_OUT_OF_MEMORY, valueString(luaFaultMessageString(LUA_FAULT_REASON_OUT_OF_MEMORY)));
 		} catch (const LuaThrownValueError& error) {
 			PUBLISH_SCALAR_FRONTIER();
 			deliverLuaFault(LUA_FAULT_REASON_EXPLICIT_ERROR, error.value);
 		} catch (const LuaExecutionError& error) {
 			PUBLISH_SCALAR_FRONTIER();
-			deliverLuaFault(error.reason, m_luaFaultErrorValues[error.reason]);
+			deliverLuaFault(error.reason, valueString(luaFaultMessageString(error.reason)));
 		} catch (...) {
 			PUBLISH_SCALAR_FRONTIER();
 			throw;
@@ -3142,14 +3128,6 @@ void CPU::trackLocalRoot(Value value) {
 }
 
 void CPU::markRootHead(GcHeap& heap) {
-	// Opcode metamethod selectors stay interned independently of guest tables.
-	heap.markString(heap.indexKey);
-	heap.markString(heap.newIndexKey);
-	heap.markString(heap.lengthKey);
-	heap.markString(heap.callKey); heap.markString(heap.closeKey); heap.markString(heap.concatKey); heap.markString(heap.equalKey); heap.markString(heap.lessKey); heap.markString(heap.lessEqualKey);
-	heap.markString(heap.metatableKey); heap.markString(heap.toStringKey); heap.markString(heap.nameKey); heap.markString(heap.packCountKey);
-	heap.markValue(m_errorInErrorHandlingValue);
-	for (const Value value : m_luaFaultErrorValues) heap.markValue(value);
 	heap.markValue(m_heap.stringIndexTable);
 }
 

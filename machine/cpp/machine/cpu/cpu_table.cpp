@@ -1,6 +1,7 @@
 #include "machine/cpu/cpu.h"
 
 #include "machine/cpu/value_length.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -17,7 +18,7 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	do {
 		if (m_localRoots.size() - first == 15) throw LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 		trackLocalRoot(target);
-		target = TableRecord(m_heap, valuePayload(target)).metatableField(m_heap.callKey);
+		target = TableRecord(m_heap, valuePayload(target)).metatableField(CALL_KEY);
 	} while (valueIsTable(target));
 	if (!valueIsClosure(target) && !valueIsBuiltinFunction(target)) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 	const size_t depth = m_localRoots.size() - first;
@@ -175,7 +176,7 @@ bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value
 
 bool CPU::executeLength(CallFrame& frame, int destination, Value operand) {
 	if (valueIsTable(operand)) {
-		const Value method = TableRecord(m_heap, valuePayload(operand)).metatableField(m_heap.lengthKey);
+		const Value method = TableRecord(m_heap, valuePayload(operand)).metatableField(LENGTH_KEY);
 		if (!isNil(method)) {
 			const std::array args{operand, operand};
 			if (invokeImplicit(frame, CallResultPlacement::single(destination), method, args)) finishConcatReturns();

@@ -8,6 +8,10 @@ constexpr uint32_t ADDRESS_BITS = 32;
 
 constexpr uint32_t SYSTEM_ROM_BASE = 0x00000000u;
 constexpr uint32_t SYSTEM_ROM_SIZE = 0x01000000u; // 16 MB
+// The BIOS BLua32 image follows the system ROM header at a fixed place: the
+// machine strings and the system function table sit at spec addresses in it.
+constexpr uint32_t SYSTEM_BLUA32_IMAGE_OFFSET = 0x00000100u;
+constexpr uint32_t SYSTEM_BLUA32_IMAGE_ADDRESS = SYSTEM_ROM_BASE + SYSTEM_BLUA32_IMAGE_OFFSET;
 
 constexpr uint32_t RAM_BASE = 0x08000000u;
 constexpr uint32_t MAIN_RAM_SIZE = 0x00400000u;
