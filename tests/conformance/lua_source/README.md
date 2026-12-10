@@ -22,7 +22,7 @@ all-return-lane modeling and source-edit completeness are separate contracts.
 The profiler uses the same pre-existing public owners on baseline and current
 code: retained-parse binding, fresh identities/summaries, fresh workspace plus
 first member query, and retained lookups. Run it without other tests. It does not
-measure parsing, rendering, guest execution, Hot Resume or heap allocations.
+measure parsing, rendering, guest execution or heap allocations.
 Evidence and remaining boundaries: `docs/lua_function_source_ownership.md`.
 The profiler now reports both explicit-parameter functions and implicit-receiver
 methods; group results by `declarationStyle` as well as body count.
@@ -55,14 +55,13 @@ answers are may-provenance, not authoring completeness certificates; see
 
 `semantic_receiver_binding.test.ts` extends the binding contract to implicit
 parameters, including O0/O3 compiled execution and receiver-dependent forwarding
-chains. `capture_retention.test.ts` exercises rebinding a real captured receiver
-cell before and after Hot Resume. See `docs/lua_receiver_binding.md`.
+chains. See `docs/lua_receiver_binding.md`.
 
 ## Structural transfer
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/lua_table_transfer.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/lua_table_transfer.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/lua_source/transfers.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
@@ -112,8 +111,8 @@ independent compiled BLua tests of ordinary captures, implicit `self` and `...`.
 The profiler separates binder production from dependency collection and retained
 destination queries. `--binder-only` skips relocation queries for comparison
 with a bundle using the previous binder owner. Use identical bundling/settings
-and run without other tests. No result is a guest, renderer, Hot Resume or
-complete-frame performance claim; see `docs/lua_relocation_bindings_design.md`.
+and run without other tests. No result is a guest, renderer or complete-frame
+performance claim; see `docs/lua_relocation_bindings_design.md`.
 
 ## Recursive value propagation
 

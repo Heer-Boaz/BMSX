@@ -149,15 +149,6 @@ export class SourceDebugger {
 		this.stop = undefined; this.suppression.length = 0;
 		this.changed();
 	}
-	public discardFrames(thread: number, firstFrame: number): void {
-		for (let index = this.suppression.length - 1; index >= 0; index--) {
-			const entry = this.suppression[index];
-			if (entry.thread === thread && entry.depth > firstFrame) {
-				this.suppression.copyWithin(index, index + 1); this.suppression.length--;
-			}
-		}
-		this.changed();
-	}
 	/** Closed/unwound activations cannot keep the instrumentation port enabled indefinitely. */
 	public didExecute(): void {
 		let changed = false;

@@ -1053,7 +1053,6 @@
 				"ide/runtime/lua_pipeline.ts",
 				"ide/runtime/sources.ts",
 				"toolchain/ts/rompack/blua32_linker.ts",
-				"toolchain/ts/rompack/blua32_revision.ts",
 				"toolchain/ts/rompack/blua32_tail.ts",
 				"toolchain/ts/rompack/rom_prefix_layout.ts"
 			],

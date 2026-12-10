@@ -59,18 +59,14 @@ geometry, then the current generation is laid out normally. Selected state
 syntax is not replaced, so existing source correspondence owns selection through
 edits, hidden views and Undo/Redo. No second history or graph-id matching.
 
-## Hot Resume means definition installation, not forced entry
+## Changing `initial` is a definition change, not forced entry
 
-Save/Hot Resume uses the existing compiler, installed-media and `<init>` route.
-Changing `initial` must preserve the living FSM and its current state during
-rebind. The new default applies when that scope is normally reset/entered or a
-new instance is created. No host reset, runtime-table patch or private restart
-is smuggled into the edit command.
-
-This requires the cart's initializer to publish the newly constructed blueprint.
-A module-local table retained in the heap is not re-evaluated merely because its
-constructor source changed. Such source still edits normally and is consumed on
-its next construction; the editor does not secretly patch the retained table.
+The edit changes source; Save and Reboot install it through the existing compiler
+and installed-media route. When a cart re-registers a definition while running,
+cartlib rebinds living instances: changing `initial` preserves the living FSM and
+its current state. The new default applies when that scope is normally
+reset/entered or a new instance is created. No host reset, runtime-table patch or
+private restart is smuggled into the edit command.
 
 ## Subsequent architecture gates
 
@@ -190,7 +186,7 @@ It uses real physical graph traversal, Source, code Undo, graph palette Redo and
 worker publication to test the integration. That is intentionally not a fake
 reconnect command. Shared connection-preview and pointer cancellation now have
 their own domain-free control proof. Current-source/read-only FSM admission,
-shared-consumer presentation/acceptance and a complete retarget Save/Hot Resume
+shared-consumer presentation/acceptance and a complete retarget Save & Reboot
 workflow still belong to the endpoint-authoring gate.
 
 ### Imported write-owner follow-through

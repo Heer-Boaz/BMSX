@@ -52,13 +52,13 @@ const suites = {
 		steps: files => files.length === 0 ? [[node, 'scripts/test_platform.mjs']] : [
 			['npx', 'playwright', 'install', 'chromium'],
 			product('node-host-tools'), product('browser-studio', '--debug'), bios,
-			debugCart('studio_test'), debugCart('hot_resume_test'),
+			debugCart('studio_test'), debugCart('edit_restart_test'),
 			selected(files),
 		],
 	},
 	'ide-authoring': {
 		about: 'headless Studio authoring',
-		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'),
+		steps: [product('node-headless-tooling', '--debug'), debugCart('edit_restart_test'),
 			[node, '--test', '--test-concurrency=1', 'tests/ide/user_io_authoring.mjs']],
 	},
 

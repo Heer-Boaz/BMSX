@@ -82,7 +82,7 @@ for (const phase of ['queued', 'boundary', 'invoked'] as const) test(`Stop durin
 		assert.equal(f.service.active, undefined); assert.equal(f.operation.result!.status, 'interrupted');
 	} else {
 		assert.equal(f.service.paused, true); assert.equal(f.operation.result, undefined);
-		assert.equal(f.debuggerState.plans.mutationActive, true);
+		assert.equal(f.debuggerState.plans.controlActive, true);
 		f.service.setPaused(f.operation, false);
 		assert.equal(f.operation.revoked, phase === 'boundary', 'Continue cannot revive a revoked invocation');
 	}

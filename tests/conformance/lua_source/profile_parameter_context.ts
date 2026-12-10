@@ -46,5 +46,5 @@ for (const [callSites, writtenParameter] of [[32, false], [256, false], [32, tru
 	assert.ok(retainedCount > 0);
 	console.log(JSON.stringify({ callSites, writtenParameter, sourceUtf16: source.length, queryMilliseconds, retainedQueryMicroseconds,
 		metrics: snapshot.symbolResolver.getSemanticQueryMetrics(),
-		boundary: 'retained file facts; fresh workspace plus every returned-member query; three forwarding bodies; retained lookups separately; no parsing, rendering, guest execution, Hot Resume or heap-allocation measurement' }));
+		boundary: 'retained file facts; fresh workspace plus every returned-member query; three forwarding bodies; retained lookups separately; no parsing, rendering, guest execution or heap-allocation measurement' }));
 }

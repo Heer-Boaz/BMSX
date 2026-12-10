@@ -56,7 +56,7 @@ The 10,000-alias probe checks both stack independence and shared result identity
 
 This deliberately does not infer reaching definitions across assignments. Even
 a const snapshot taken before a later reassignment is source-only in this
-classifier. Source editing, compilation and Hot Resume are not rejected. A
+classifier. Source editing and compilation are not rejected. A
 flow-sensitive improvement belongs at the language owner, not in the Lens.
 
 Module **contents** are different from a local binding: `api.run = replacement`
@@ -186,5 +186,5 @@ normalized modules, bypasses, source-only cases, snapshot replacement and
 provider-only Undo. A 10,000-module chain and member-growing cycles exercise
 stack independence without query caps. The existing physical Studio workflows
 are extended for scene draft revocation and an actually compiled FSM API bridge,
-including normal Save/Reboot and Hot Resume; no new browser driver or fake ROM
+including normal Save/Reboot; no new browser driver or fake ROM
 is introduced.

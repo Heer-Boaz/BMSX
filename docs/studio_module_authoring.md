@@ -53,8 +53,8 @@
   heaps reacquire values; absent contexts retire selection rather than retargeting
   a later allocation. Heap replacement requires choosing a new instance.
 - Editing Lua does not replace living contexts/components automatically.
-  Save/Hot Resume publishes source through existing owners; runtime rebinding or
-  reconstruction remains an explicit cart policy.
+  Save publishes source through existing owners and Reboot installs it; runtime
+  rebinding or reconstruction remains an explicit cart policy.
 
 ### Audio Event Maps
 
@@ -66,16 +66,10 @@
 - The official `yaml` parser retains CST tokens. Targeted edits preserve untouched
   comments, quoting, collection style and newlines; only new fragments are emitted.
   JSON fragments remain JSON. Source errors are shown instead of normalized.
-- Save uses the existing AEM validation, asset installation and `reload_from_rom`
-  path. **Audition** requires the saved source to be applied and uses an actual
-  actor event/payload through the World rendezvous. It is not a browser audio player
+- Save persists the source; the edit reaches the machine when the cartridge ROM
+  is rebuilt. **Audition** requires the installed ROM to hold the saved source and
+  uses an actual actor event/payload through the World rendezvous. It is not a browser audio player
   or a second audio simulation.
-- Persistence and runtime application are separate outcomes. In the live audit,
-  applying from an O0 artifact to the existing O3 live compiler could not relocate
-  its suspended continuation. The saved source remained pending; no automatic
-  reboot, rollback or hidden retry was added. A normal O3 build and subsequent
-  AEM edits applied successfully. General cross-optimization Hot Resume remains
-  outside this editor change.
 
 ## Ownership and retained work
 

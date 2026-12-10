@@ -92,7 +92,7 @@ Studio workbench from an exact completed build. `requestId` is a fresh UUID;
 `sourceAccess` must explicitly be `review` or `edit`. Reuse the same UUID and
 payload to reconcile an interrupted start, not to request a second runtime.
 Select the returned session explicitly and read its runtime status. Published
-media boots unchanged; source application remains an explicit Hot Resume/reboot.
+media boots unchanged; source application remains an explicit reboot.
 
 The server hosts one isolated worker realm per Studio. It has the shared source
 models, compound Undo/Redo, Save, debugger, frame navigation, rewind, event/GTE/GPU

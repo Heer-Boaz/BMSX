@@ -69,7 +69,7 @@ registratiecycli, allocatie en de ongewijzigde evaluatorbatch.
 De bestaande proeven voor gedeelde declaraties, collapse, mutation-aliases,
 rebind, GC en restore blijven gelden. Voeg bewijs toe voor sparse nil-kolommen
 en de lengte/topologie van brede en diepe bomen. De gedeelde preloadfixture
-moet dezelfde kolommen via werkelijke Studio Save/Hot Resume/Reboot/rewind
+moet dezelfde kolommen via werkelijke Studio Save/Reboot/rewind
 en de bestaande TS/native replayroute dragen.
 
 Deze opslagstap sluit niet automatisch de gates voor producttoelating,

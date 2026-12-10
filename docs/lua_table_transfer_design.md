@@ -9,8 +9,7 @@ Neither problem is solved by a renderer changing an edge.
 
 The following [lexical-binding slice](lua_relocation_bindings_design.md) now
 compares free declaration, receiver and vararg identities at a destination.
-Graph-parent correspondence, target ownership and actual transfer Hot Resume
-remain separate gates; this syntax operation still has no reconnect UI.
+Graph-parent correspondence and target ownership remain separate gates; this syntax operation still has no reconnect UI.
 
 The [edit-bookmark owner](editor_edit_bookmarks_design.md) now supplies explicit
 before/after source selection through the same text history, including a chosen
@@ -83,8 +82,4 @@ trivia, per-frame cache or speculative semantic repair is added.
   implicit `self` and varargs), source-list roles and shared-constructor effects;
   then define selection across a parent change. No same-scope shortcut, guessed
   destination index, namesake recovery or graph-history facade.
-- Save/Hot Resume of transferred callbacks also needs its own live proof.
-  The compiler's `LuaSourceCorrespondence` matches enclosing lexical scopes;
-  `LuaCaptureLayout` retains actual corresponding capture origins, not a field's
-  new screen position. This syntax operation does not extend that matcher or
-  bypass its gates. See [capture ownership](lua_capture_identity_design.md).
+- Save & Reboot of transferred callbacks also needs its own proof.

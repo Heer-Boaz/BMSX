@@ -180,7 +180,7 @@ During room gameplay:
    Studio off to return to the full game view.
 
 This uses the currently loaded map. Saving `castle_map.yaml` does not rebuild
-its asset; Lua Hot Resume and `reload_room` do not install those saved YAML
+its asset; `reload_room` does not install those saved YAML
 bytes. The removed `scenes/rooms/room_*.lua` sources are not an alternate authoring
 route. The current browser scenario edits real Lua presentation compositions
 and separately calls `reload_room` twice with unchanged loaded placements; it

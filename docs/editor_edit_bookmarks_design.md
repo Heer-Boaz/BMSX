@@ -88,8 +88,8 @@ but selects Lua proof occurrences rather than endpoint pairs. See the
   chosen target occurrence. The ordinary transfer primitive produces the text
   edits and final range. This tests the live document/Lens route, **not** a mock
   reconnect command or a claim that mouse reconnect already exists.
-- Source-list role/weight/shared-constructor/cycle admission and a live Save &
-  Hot Resume proof for transferred callbacks remain required before reconnect.
+- Source-list role/weight/shared-constructor/cycle admission and a Save & Reboot
+  proof for transferred callbacks remain required before reconnect.
 - No machine, C++, cartlib, guest heap, installed-media or autosave format change.
   The history state is session-owned data, not persisted workspace metadata.
 
@@ -140,6 +140,6 @@ History still retains two state references per record. Explicit bookmark
 capture allocates its path; accepting an edit/Undo/Redo copies that path once
 for pending mapping, leaving the recorded value immutable. Source projection
 consumes the pending bookmark. No stable draw/hit/enablement, parsing, layout,
-autosave, Hot Resume, guest or complete-frame cost is represented by these
+autosave, guest or complete-frame cost is represented by these
 microbenchmarks. Logs, baseline bundler and captures are in
 `/tmp/bmsx-edit-bookmarks/`.

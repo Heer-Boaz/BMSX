@@ -25,15 +25,15 @@ omzeild. De syntax-/Undo-/CPU-proeven en resterende gates staan in dat ontwerp.
 [`IDE-LUA-RELOCATION-BINDINGS-01`](lua_relocation_bindings_design.md) levert nu
 de lexicale analyse op echte bindings, inclusief impliciete `self` en `...`.
 Gelijke namen/waarden zijn geen bewijs; een andere scope op zichzelf evenmin
-een afwijzingsgrond. Dit activeert nog geen graphcommand: target-ownership,
-parentwissel-selectie en de live-Hot-Resume-proef blijven afzonderlijke gates.
+een afwijzingsgrond. Dit activeert nog geen graphcommand: target-ownership en
+parentwissel-selectie blijven afzonderlijke gates.
 
 [`IDE-EDIT-SELECTION-BOOKMARKS-01`](editor_edit_bookmarks_design.md) levert die
 expliciete parentwissel-selectie nu via de bestaande documentgeschiedenis.
 Voor/na-bookmarks bevatten echte bronvoorkomenpaden, ook bij gedeelde
 initializers, en worden in een verborgen Lens pas bij bronprojectie opgelost.
-Geen tweede history of losser overeenkomstenalgoritme. Reconnect-admission,
-subtree-foldbeleid en live Hot Resume zijn hiermee niet als gebouwd afgevinkt.
+Geen tweede history of losser overeenkomstenalgoritme. Reconnect-admission en
+subtree-foldbeleid zijn hiermee niet als gebouwd afgevinkt.
 
 [`STUDIO-BT-TRANSFER-ADMISSION-01`](behavior_tree_transfer_admission_design.md)
 levert nu de query op daadwerkelijke bronlijsten: compatibele gedeelde consumers,
@@ -68,7 +68,7 @@ de daadwerkelijke callback-installatie blijven vereist vóór reconnect-UI.
 | Expliciete edit | Vertaal de twee echte arrayentries naar hun lexical fieldindices; laat de gedeelde Lua-owner de minimale editbatch maken. |
 | Text/history | Twee of drie edits, één Undo-element/content-event. Geselecteerde syntax wordt niet vervangen; bestaande source-correspondence volgt haar. |
 | Focus/UI | Source/Details/Children in de action-bar; herordenen via expliciete Command Palette-commands. Graph-control en overige Lens-control binden elk expliciet document-Undo/Redo. Geen parent-commandfallback of globale gameplaytoets. |
-| Compiler/cartlib/machine | Ongewijzigd. Cartlib compileert de gewijzigde Lua-order; normal Save/Hot Resume blijft de bestaande install/rebind-route. Geen nieuwe gueststate of C++-representatie. |
+| Compiler/cartlib/machine | Ongewijzigd. Cartlib compileert de gewijzigde Lua-order; normal Save/Reboot blijft de bestaande installatieroute. Geen nieuwe gueststate of C++-representatie. |
 
 Een opaque builder **binnen** een bewezen lijst verhindert de bronbewerking
 niet: de actie verplaatst zijn complete callsyntax, zonder het resultaat te

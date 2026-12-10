@@ -66,7 +66,7 @@ export class RuntimeLuaEvaluation {
 
 	public get canEvaluate(): boolean {
 		return !this.closed && this.active === undefined && this.debuggerState.executionContext === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& !this.debuggerState.plans.mutationActive && !this.rewind.active && !this.execution.frameStepPending
+			&& !this.debuggerState.plans.controlActive && !this.rewind.active && !this.execution.frameStepPending
 			&& this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
 			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;

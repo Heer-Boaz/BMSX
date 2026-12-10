@@ -217,4 +217,4 @@ samples. Leaving the inspection scope revokes its gesture and owned operation.
 Native uses its existing gamepad/pointer owner. Play preserves recorded future;
 resume-from-here is an explicit branch, and returning to the present is separate.
 The paused/read-only views do not imply permission to execute. History remains
-usable without Studio or a server. Hot Resume relocation is out of scope.
+usable without Studio or a server.

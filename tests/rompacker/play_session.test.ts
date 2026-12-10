@@ -153,7 +153,7 @@ for (const optLevel of [3] as const) for (const closeAtStop of [false, true]) te
 		session.debuggerExecution.resume('continue', 'workbench');
 		await f.settle(() => operation.result !== undefined);
 		assert.equal(operation.result!.status, 'completed'); assert.deepEqual(operation.result!.values, ['33']);
-		assert.equal(f.field('marker'), valueInteger(33)); assert.equal(session.debugger.plans.mutationActive, false);
+		assert.equal(f.field('marker'), valueInteger(33)); assert.equal(session.debugger.plans.controlActive, false);
 		assert.equal(f.target.runtime.history.mode, HistoryMode.Recording, 'recording restarts only after the admitted call settles');
 		assert.equal(session.execution.userPaused, true);
 		assert.equal(session.execution.executionBlocked(), true);

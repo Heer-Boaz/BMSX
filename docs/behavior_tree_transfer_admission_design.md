@@ -1,7 +1,7 @@
 # BT source-transfer admission
 
 `STUDIO-BT-TRANSFER-ADMISSION-01` builds the source-ownership query before a
-reconnect command. It does not enable a new gesture or bypass Save/Hot Resume.
+reconnect command. It does not enable a new gesture or bypass Save.
 The current same-list drag remains on its existing owner.
 
 ## References, and the difference that matters
@@ -79,7 +79,7 @@ topology untouched.
 
 The eventual command must use the existing lossless field transfer and explicit
 before/after source bookmarks, define subtree-fold behaviour, obey the source
-generation/read-only gate, and pass actual transferred-callback Save/Hot Resume.
+generation/read-only gate, and pass actual transferred-callback Save/Reboot.
 Only then does a physical reconnect gesture expose the operation. No new
 command, picker, keybinding, graph database or cartlib hook in this slice.
 

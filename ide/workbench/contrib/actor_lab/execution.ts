@@ -66,7 +66,7 @@ export class ActorExecutionService {
 
 	public get canExecute(): boolean {
 		return !this.closing && this.active === undefined && this.tasks.mutationReady && !this.execution.launchPending
-			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.mutationActive
+			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.controlActive
 			&& !this.rewind.active && !this.execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
 			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;

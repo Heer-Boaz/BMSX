@@ -43,7 +43,7 @@ loses this in-memory history.
 
 A rewind seek keeps existing event evidence without emitting duplicates during
 replay. A new labelled timeline starts on a physical reset, external save-state
-load, admitted Hot Resume installation, or continuing live from an earlier point.
+load, or continuing live from an earlier point.
 Seeking, playback and returning to the recorded end do not create timelines.
 Subsequent live emissions remain distinguishable from the old evidence. Clear
 is the only in-session action which deletes all retained events. Rewind does
@@ -83,7 +83,7 @@ Identities are evidence inside the emission, never live inspection handles.
 ## Ownership and executable equivalence
 
 Debug metadata describes execution; it must not change the emulated machine.
-Ordinary debug, release and Hot Resume builds erase **all** trace statements.
+Ordinary debug and release builds erase **all** trace statements.
 Explicit Scenario sink selection remains available only in derived test images.
 
 The current observation path is entirely host-side:
@@ -107,8 +107,8 @@ The current observation path is entirely host-side:
    completion; a blocked MMIO operation can be retried. Event-emitter entry is
    not such a retrying MMIO operation.
 4. `RuntimeIdeState` owns `RuntimeEventHistory`, independently of debugger/pane/
-   conversation lifetime. Reset, admitted Hot Resume and actual live history
-   branches notify it at their owning lifecycle boundaries. Rebinding happens
+   conversation lifetime. Reset and actual live history branches notify
+   it at their owning lifecycle boundaries. Rebinding happens
    before resumed guest execution. Shutdown detaches observation.
 5. History snapshots remain bounded, immutable host data. Capturing never calls
    Lua/metatables, interns guest strings, formats values or retains guest objects.

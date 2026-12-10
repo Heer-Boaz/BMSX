@@ -789,8 +789,6 @@ test('host machine-cycle grants remain exact while PCRTC is stopped', () => {
 	const runtime = {
 		history: { mode: HistoryMode.Disabled, executionPaused: false },
 		timing: { cpuHz: 5_000_000, cpuCyclesPerMillisecond: 5_000, pcrtcRunning: false },
-		videoBoundaryPending: false,
-		publishCpuBoundary() {},
 		machine: createTimingRuntime().machine,
 		frameLoop,
 	} as unknown as Runtime;

@@ -342,19 +342,4 @@ root_value = 1`, optLevel, THREAD_PRIMITIVES);
 		f.state.breakpoints.set(RESOURCE, []);
 		assert.equal(f.state.source.domainMask, 0, 'the last suppression releases the instrumented path');
 	});
-	test(`O${optLevel}: discarding an aborted activation releases only its instrumentation borrow`, t => {
-		const f = fixture(t, `require('thread_primitives'); child = create_co(function()
- child_value = 1
-end)
-close = function() close_co(child) end
-resume_co(child)`, optLevel, THREAD_PRIMITIVES);
-		f.cpu.installBootPrimitives(); f.state.breakpoints.set(RESOURCE, [2]);
-		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped);
-		const child = f.cpu.activeThread.address;
-		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
-		// This models the owning completion batch aborting before its resumed instruction.
-		f.state.source.discardFrames(child, 0);
-		f.state.breakpoints.set(RESOURCE, []);
-		assert.equal(f.state.source.domainMask, 0);
-	});
 }

@@ -23,6 +23,7 @@ cpu_soak
 cpu_values_manual
 display_manual
 dma_manual
+edit_restart_test
 emptycart
 fade_probe
 geo_manual
@@ -34,7 +35,6 @@ gpu_manual
 gte_clip_manual
 gte_cue_manual
 gte_manual
-hot_resume_test
 imgdec_manual
 input_manual
 irq_manual

@@ -33,18 +33,15 @@ again. Corrupt JSON or a missing referenced generation is an error: recovery
 records are not deleted, pruned or silently replaced with an older generation.
 
 Lua, YAML and AEM Save persist authored text without building, executing or
-installing it. AEM's explicit Apply operation selects a physical installation
-and retains its exact image through queued build/runtime work. It relinks from
-that installation's captured Lua sources, not pending authoring documents.
-Build/runtime failures belong to that operation; they cannot turn an acknowledged
-source write into a failed Save. Packaged source metadata supplies the initial
+installing it. A later ROM build owns its own failures; they cannot turn an
+acknowledged source write into a failed Save. Packaged source metadata supplies the initial
 asset baseline. Authored bytes are never reconstructed from cooked assets.
 
 Source-status observations retain one result per corresponding installation.
 Aggregate `applied` means every corresponding installation matches the authored
 text; matching the context identity alone does not prove source equality.
 A missing asset is pending, while an installed asset without source metadata is
-untracked. An asset-only installation does not require a compiled code image.
+untracked.
 
 The [standalone composition](studio_standalone.md) selects browser files before
 starting the workbench, not after a network error. Browser quota failure follows

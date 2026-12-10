@@ -18,8 +18,7 @@ test('a failed thread retains its physical error word, tag and authored frames',
 	assert.equal(valuePayload(value), failed);
 	assert.equal(cpu.memory.readRamRecordByte(failed + ThreadField.Header), THREAD_RECORD_KIND);
 	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.Status), ThreadStatus.Failed);
-	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.ErrorWord), valuePayload(cpu.readThreadError(failed)));
-	assert.equal(cpu.memory.readRamRecordWord(failed + ThreadField.ErrorKind), valueTag(cpu.readThreadError(failed)));
+	assert.equal(cpu.memory.readRamRecordByte(failed + ThreadField.ErrorKind), ValueTag.Table);
 	assert.equal(cpu.readThreadStatus(failed), ThreadStatus.Failed);
 	assert.ok(cpu.readThreadFrameDepth(failed) > 0);
 });

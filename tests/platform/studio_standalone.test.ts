@@ -177,7 +177,7 @@ test('standalone product: source creation, Save, reload and offline editing with
 		return active instanceof HTMLTextAreaElement && active.value === text;
 	}, text);
 	const boot = async () => { await page.waitForFunction(() => document.body.classList.contains('game-started')); await waitForBrowserFrame(page); };
-	await page.goto(`${address}/studio.debug.html?rom=hot_resume_test.debug.rom`); await boot();
+	await page.goto(`${address}/studio.debug.html?rom=edit_restart_test.debug.rom`); await boot();
 	await press('ControlRight+ShiftRight');
 	await command('New Lua File'); await press('Enter');
 	await page.keyboard.type('standalone_probe.lua'); await press('Enter');
@@ -193,7 +193,7 @@ test('standalone product: source creation, Save, reload and offline editing with
 			transaction.oncomplete = () => { resolve(record.result?.contents === contents); database.close(); };
 		};
 	}), { path, contents });
-	const probePath = 'carts/hot_resume_test/standalone_probe.lua';
+	const probePath = 'carts/edit_restart_test/standalone_probe.lua';
 	await waitForSource(probePath, source);
 	// Browser-local recovery must not become server-file writes when the same origin hosts services later.
 	assert.equal(await page.evaluate(() => Object.keys(localStorage).some(key => key.startsWith('bmsx.workspace.records:'))), false);

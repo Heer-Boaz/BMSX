@@ -21,7 +21,7 @@ if (mode === undefined || mode === 'suite') {
 		execute('npm', ['run', 'build:product', '--', '--target', 'node-host-tools']),
 		execute('npm', ['run', 'build:product', '--', '--target', 'browser-studio', '--debug']),
 		(async () => {
-			for (const cart of ['studio_test', 'hot_resume_test']) {
+			for (const cart of ['studio_test', 'edit_restart_test']) {
 				if (!await execute('npm', ['run', 'build:cart', '--', cart, '--debug'])) return false;
 			}
 			return true;

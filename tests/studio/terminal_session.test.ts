@@ -42,7 +42,7 @@ test('Stop suspends admitted execution and releases its waiter without discardin
 	const waiting = f.luaEvaluation.waitForStop(f.operation, controller.signal);
 	controller.abort(); await assert.rejects(waiting, { name: 'AbortError' });
 	assert.equal(f.luaEvaluation.paused, true); assert.equal(f.operation.result, undefined);
-	assert.equal(f.debuggerState.plans.mutationActive, true); assert.equal(f.operation.listeners.size, 0);
+	assert.equal(f.debuggerState.plans.controlActive, true); assert.equal(f.operation.listeners.size, 0);
 });
 
 test('Stop before admission retires the call instead of leaving queued work', async t => {

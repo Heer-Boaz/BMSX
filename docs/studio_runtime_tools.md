@@ -31,7 +31,7 @@ unimplemented rows below are not advertised capabilities.
 | Historical event emissions and payloads | RuntimeEventHistory + sparse host instruction observation | actual cartlib O0/O3 emission, bounded automatic UI/tool history, unchanged guest cycles and expiration-aware sequence paging | implemented for authoring target; [Event Viewer](studio_event_viewer.md) |
 | Reviewed source Save/status | working-copy review + TextFileSaveService | exact revision, project/local acknowledgement, installed-source distinction | implemented; [source lifecycle](studio_source_lifecycle.md) |
 | Lua program build/Reboot/execute/retest | BootService, debugger/Terminal and isolated test owners | distinct captured-source/installation outcomes, actual installed execution and unchanged test rerun | implemented via Reboot; [program tools](studio_program_tools.md) |
-| Hot Resume and non-Lua asset rebuild integration | HotResumeService, debugger init batches and asset build owners | relocation, deferred installation, stopped initialization and independent asset outcomes | open |
+| Non-Lua asset rebuild integration | asset build owners | independent asset outcomes | open |
 
 ## Reference implementations
 
@@ -108,8 +108,8 @@ added. Values and pages are constructed only on explicit inspection requests.
    and authoring Actor actions/stored methods are implemented. Reviewed Apply,
    explicit Save and source status also share the ordinary working-copy owners.
    Lua Reboot installation, installed execution and unchanged-test rerun now have
-   end-to-end coverage. Hot Resume execution/control, non-Lua asset rebuild
-   orchestration and builder transfer/retarget impact review remain open.
+   end-to-end coverage. Non-Lua asset rebuild orchestration and builder
+   transfer/retarget impact review remain open.
 
 Long operations wait on owner completion/events, not repeated provider polls.
 User Stop cancels owned work without undoing already performed guest writes.

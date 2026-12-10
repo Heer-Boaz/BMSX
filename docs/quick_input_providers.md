@@ -26,8 +26,8 @@ Godot op `4cefd60f5a3d733506cb557d6cd26263b3fbd17f` geeft in
 voorrang aan aaneengesloten en volledige matches boven losse vervolgletters.
 BMSX heeft geen command-MRU of TF-IDF; de commandprovider gebruikt daarom
 expliciete matchklassen (exact label/id, substring, woordgrenzen) en behoudt
-catalogusvolgorde binnen een klasse. Een exacte `Run: Resume` blijft vóór het
-langere, eveneens passende `Run: Hot Resume` staan. Geen command-specifieke
+catalogusvolgorde binnen een klasse. Een exacte `Run: Pause` blijft vóór het
+langere, eveneens passende `Run: Pause Runtime` staan. Geen command-specifieke
 uitzondering of verdwenen fuzzy-resultaat om die ambiguïteit te verbergen.
 
 De woordmatcher neemt VS Code's adjacent/next-word-recurrence over, maar berekent

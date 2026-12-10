@@ -42,5 +42,5 @@ ${Array.from({ length: registrations }, (_, i) => `trees.register('target.${i}',
 	assert.ok(observed > 0);
 	console.log(JSON.stringify({ registrations, sourceUtf16: source.length, listUses: analysis.listUses.length,
 		constructionAndFirstCheckMicroseconds, retainedCheckMicroseconds, projectionMilliseconds,
-		boundary: 'retained semantic source; 10 warmups, median of 25. 100 construction+check, 10000 cached-check, 10 projection operations/sample. No parse, UI, guest, Hot Resume, full frame or heap/GC profiling.' }));
+		boundary: 'retained semantic source; 10 warmups, median of 25. 100 construction+check, 10000 cached-check, 10 projection operations/sample. No parse, UI, guest, full frame or heap/GC profiling.' }));
 }

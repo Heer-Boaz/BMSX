@@ -39,8 +39,8 @@ published a local's whole block as its scope, including its initializer. The
 CALL input can temporarily occupy that future local's register. Register
 liveness alone could therefore expose the callee as the unfinished result.
 The compiler now emits the binder's actual visibility boundary as the existing
-scope range's start. This also corrects ordinary hover and named-register
-Hot Resume proofs; hover no longer repeats a binder visibility check. The
+scope range's start. This also corrects ordinary hover, which no longer
+repeats a binder visibility check. The
 symbol shape is unchanged in TS/C++, and native symbol readers consume the
 same corrected ranges. Rebuild debug ROMs to obtain corrected metadata.
 Lua's [localstat/localfunc](https://github.com/lua/lua/blob/master/lparser.c)

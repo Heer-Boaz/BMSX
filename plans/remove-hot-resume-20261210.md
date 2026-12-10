@@ -18,11 +18,13 @@ root banks for image strings).
 - `<init>`, the init-participants pass, the header's init function address and the
   symbols' init participants.
 - cartlib rebind walks (cart code, not compiler/CPU support);
-  `tests/studio/fsm_hot_resume.test.ts` covers them and keeps its name.
+  `tests/studio/behavior_definition_rebind.test.ts` (was `fsm_hot_resume.test.ts`)
+  covers them.
 - JIT `NativeResumePoint` (side-exit replay; unrelated).
 - `GcRootBank::TraceConstants`: JIT trace constants as GC roots, the counterpart of
   LuaJIT marking `IR_KGC` constants in `gc_traverse_trace`.
-- The `hot_resume_test` cart: other tests use it as a plain test cart.
+- The test cart, renamed `edit_restart_test` (user decision); other tests use it as a
+  plain test cart.
 
 ## Removed
 
@@ -44,16 +46,44 @@ root banks for image strings).
   cartridge fault `RAM_STRING_REFERENCE` (later fault codes renumbered).
 - Tests of the removed contract; the `hot-resume` test suite and packaged-host stage.
 
+Second commit (remaining Hot Resume-only code and text):
+
+- Debugger: completion batches (`pushCompletionBatch`, prune/fault/discard), the
+  CPU-bound plan manager constructor, `discardRuntimeDebuggerFramesFrom`,
+  `SourceDebugger.discardFrames`, IDE `frame_scopes.ts`; `plans.mutationActive`
+  became `plans.controlActive` at every caller.
+- Runtime: video-boundary waiters (`waitForVideoBoundary`, `videoBoundaryPending`,
+  `publishCpuBoundary`). Pause still completes the video tick in progress through
+  `admitVideoBoundaryMutation()`.
+- Toolchain: `TokenSequence.seekSignificant`, `sourcePositionKey`.
+- CPU: `readThreadError` (Hot Resume's execution-record walk was its only user;
+  `Thread.error` is the reader).
+- Text: README, `cartlib/PROGRAMMING.md` header layout, conformance READMEs and
+  profile boundary strings, `tests/CONTRACTS.md`, the parity manifest.
+- Docs (user permission): manuals `program-images.md`, `bios-monitor.md`,
+  `getting-started.md` follow the new header; design docs lose Hot Resume and AEM
+  Apply; `lua_capture_identity_design.md` and `studio_execution_operations.md`
+  deleted (wholly about the removed model). `docs/pdf` was not regenerated.
+
 ## Follow-ups
 
-- `writeFrameExecution` and `writeEpcWord` (TS CPU) now have only test callers.
-- `text_file_save`'s `application: { status: 'not-requested' }` is constant.
-- `tests/CONTRACTS.md` still lists "Save state and Hot Resume, while they are frozen";
-  another session owns that file on the test-rebuild branch.
-- Root `README.md` and conformance READMEs/profile boundary strings still mention
-  Hot Resume.
+- Test-only CPU APIs left from Hot Resume: `writeFrameExecution` (~45 test files,
+  TS and C++), `captureClosureBinding` (13 TS test files), `abortCompletionCall`
+  (7 tests, TS and C++), `writeEpcWord` (1 TS test, C++). Removing them needs the
+  tests to enter through a real path (startup function / `beginCompletionCall`);
+  overlaps the test rebuild. Needs a user decision.
+- The image header's init function address (offset 88) has only test readers now;
+  `<init>` stays by user decision.
+- `text_file_save`'s `application: { status: 'not-requested' }` is constant (already
+  on master).
+- `CPU.readThreadBase`/`readThreadFrameBase` were dead on master already.
+- `scripts/core_parity_manifest.json` lists ~100 files that no longer exist (all
+  pre-existing except `blua32_revision.ts`, removed here).
+- Manual program-header table (`docs/book1/program-images.md`) says 92 bytes and
+  32-byte records; the image header is 100 bytes with 40-byte records (pre-existing).
+- `plans/` keeps its Hot Resume history.
 
-## Not edited
+## Manuals
 
-The manuals in `docs/` still describe Hot Resume and the removed formats; they are
-not edited without an explicit request.
+The first commit left the manuals alone; the user then allowed removing Hot Resume
+from the docs (second commit).

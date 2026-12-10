@@ -88,13 +88,13 @@ boot program. None of those section writes is an effect of reset itself.
 ### Cartridge selection {#sec-memory-bios-cartridge-selection}
 
 The BIOS examines slot 0, then slot 1, if a cartridge is present. Its ROM must
-contain at least 60 bytes. It is accepted if:
+contain at least 52 bytes. It is accepted if:
 
 | Field | Required |
 |---|---|
 | Magic (`00H`) | `58534D42H` |
-| Header size (`04H`) | At least 60 |
-| Program offset (`20H`) | At least 60, word-aligned, and all 92 bytes of the program header fit in ROM |
+| Header size (`04H`) | At least 52 |
+| Program offset (`20H`) | At least 52, word-aligned, and all 92 bytes of the program header fit in ROM |
 | Startup function (`28H`) | Not 0 |
 
 The boot screen is updated at each VBlank. The BIOS starts the cartridge when
@@ -173,20 +173,19 @@ with RFE does not reinitialize devices.
 
 ## ROM header {#sec-memory-rom-header-fields}
 
-At the ROM base, at least 60 bytes; 32-bit little-endian words:
+At the ROM base, at least 52 bytes; 32-bit little-endian words:
 
 | Offset | Field | Contents |
 |---|---|---|
 | `00H` | Magic | `58534D42H` (bytes `42 4D 53 58`, "BMSX") |
-| `04H` | Header size | At least 60 |
+| `04H` | Header size | At least 52 |
 | `08H`–`1FH` | — | Not used |
 | `20H` | Program offset | Program-header address − ROM base; 0: no program |
 | `24H` | Program size | Bytes |
 | `28H` | Startup function | Function-record address |
 | `2CH` | Interrupt function | Function-record address |
 | `30H` | Exception function | Function-record address |
-| `34H`, `38H` | — | Not used |
-| `3CH` | Diagnostic records | Offset from ROM base; 0: none. See [BIOS diagnostics](bios-monitor.md#sec-memory-optional-bios-diagnostic-directory) |
+| `34H` | Diagnostic records | Offset from ROM base; 0: none. See [BIOS diagnostics](bios-monitor.md#sec-memory-optional-bios-diagnostic-directory) |
 
 | ROM | Base |
 |---|---|

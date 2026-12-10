@@ -1003,9 +1003,6 @@ export class CPU implements MappedPageInvalidator {
 		const resumer = this.memory.readRamRecordWord(address + ThreadField.Resumer);
 		return resumer === 0 ? 0 : this.gc.threadRecordAddress(resumer);
 	}
-	public readThreadError(address: number): Value {
-		return valueFromTag(this.memory.readRamRecordByte(address + ThreadField.ErrorKind), this.memory.readRamRecordWord(address + ThreadField.ErrorWord));
-	}
 	/** How many frames a thread has: a walk of its links (LuaJIT's lj_debug_frame), for the debugger
 	 * readers. The run loop keeps no count. */
 	public readThreadFrameDepth(address: number): number { return this.countedFrame.count(address); }

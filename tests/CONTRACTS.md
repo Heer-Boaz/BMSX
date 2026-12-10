@@ -67,7 +67,7 @@ Form: a small number of flows in the Node host.
 - Internal caches, internal ordering and placement in memory.
 - Cycle prices. Timing is protected only as the order a cart can observe.
 - The protocol of an agent CLI.
-- Save state and Hot Resume, while they are frozen.
+- Save state, while it is frozen.
 
 ## Budget
 

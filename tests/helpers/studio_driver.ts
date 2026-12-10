@@ -136,7 +136,7 @@ export async function createStudioDriver(host: StudioHost) {
 	};
 	const until = async (predicate: () => boolean, message: string) => {
 		for (let index = 0; index < 8000 && !predicate(); index += 1) await frame();
-		check(predicate(), `${message}: cycles=${cycles()} ready=${tasks.ready} pause=${execution.userPaused} editor=${ide.editor.isActive} control=${ide.debugger.plans.controlActive} mutation=${ide.debugger.plans.mutationActive} history=${history.mode}`);
+		check(predicate(), `${message}: cycles=${cycles()} ready=${tasks.ready} pause=${execution.userPaused} editor=${ide.editor.isActive} control=${ide.debugger.plans.controlActive} mutation=${ide.debugger.plans.controlActive} history=${history.mode}`);
 	};
 	const setKey = (key: string, down: boolean) => {
 		remote.apply([{ type: 'key', code: key, down }]);

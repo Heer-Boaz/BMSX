@@ -43,7 +43,6 @@ export class Runtime {
 	public onStateRestored: ((origin: RuntimeRestoreOrigin) => void) | null = null;
 	public onStateReset: (() => void) | null = null;
 	private readonly completionValues: Value[] = [];
-	private videoBoundaryWaiters: Set<() => void> | undefined;
 
 	public resetHardwareState(): void {
 		this.history.stop();
@@ -94,42 +93,9 @@ export class Runtime {
 		return scheduler.acceptedCpuCycles === 0 && !scheduler.isCpuSliceActive() && !gxGpu.backendServiceBlocksMachine();
 	}
 
-	/** UI mutation waits for a completed video tick; explicit published debugger/fault stops are quiescent. */
-	public admitVideoBoundaryMutation(stoppedFrame = false): boolean {
-		return (!this.frameLoop.frameActive || stoppedFrame) && this.admitExternalCpuMutation();
-	}
-
-	public get videoBoundaryPending(): boolean { return this.videoBoundaryWaiters !== undefined && this.videoBoundaryWaiters.size !== 0; }
-
-	/** Wait outside the mutation queue; a published stop cannot finish an unsettled frontier. */
-	public async waitForVideoBoundary(signal: AbortSignal, stoppedFrame: () => boolean): Promise<'ready' | 'stopped'> {
-		signal.throwIfAborted();
-		const stopped = stoppedFrame();
-		if (this.admitVideoBoundaryMutation(stopped)) return 'ready';
-		if (stopped) return 'stopped';
-		const waiters = this.videoBoundaryWaiters ??= new Set();
-		let publish!: () => void;
-		let abort!: () => void;
-		try {
-			return await new Promise<'ready' | 'stopped'>((resolve, reject) => {
-				publish = () => {
-					const stopped = stoppedFrame();
-					if (this.admitVideoBoundaryMutation(stopped)) resolve('ready');
-					else if (stopped) resolve('stopped');
-				};
-				abort = () => reject(signal.reason);
-				waiters.add(publish);
-				signal.addEventListener('abort', abort, { once: true });
-			});
-		} finally {
-			waiters.delete(publish);
-			signal.removeEventListener('abort', abort);
-		}
-	}
-
-	/** Called after scheduled execution and device settlement, never from a guest instruction. */
-	public publishCpuBoundary(): void {
-		if (this.videoBoundaryWaiters !== undefined) for (const publish of this.videoBoundaryWaiters) publish();
+	/** A pause holds only once the video tick in progress has completed. */
+	public admitVideoBoundaryMutation(): boolean {
+		return !this.frameLoop.frameActive && this.admitExternalCpuMutation();
 	}
 
 	/** The borrowed result view is invalidated by subsequent result reads. */

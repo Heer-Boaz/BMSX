@@ -1,8 +1,8 @@
 # Studio program installation tools
 
-This extends the source lifecycle with ordinary Lua program Reboot. Hot Resume
-and non-Lua asset rebuild orchestration remain separate, open integration gates;
-Reboot must not impersonate either of them.
+This extends the source lifecycle with ordinary Lua program Reboot. Non-Lua
+asset rebuild orchestration remains a separate, open integration gate; Reboot
+must not impersonate it.
 
 Complete cartridge production and publication use the
 [build-job owners](studio_build_jobs.md). Reboot installs an admitted artifact;
@@ -10,16 +10,12 @@ it is not another build route.
 
 ## Owner audit and production references
 
-Before implementation, the live BootService, HotResumeService, runtime pipeline,
+Before implementation, the live BootService, runtime pipeline,
 debugger execution, source snapshots, host-frame admission and isolated Scenario
 Lab media build were inspected. Their boundaries are different:
 
 - BootService captures retained program documents, reads workspace overrides,
   builds, installs and physically resets. It does not Save or run guest code.
-- Hot Resume additionally owns relocation, supervisor return and physical init
-  completion batches. Its deferred plans and suspended init roots require
-  explicit workbench execution/control; routing it through Reboot or pretending
-  admission is completion would be wrong.
 - RuntimeDebuggerExecution and frame navigation already execute the authoring
   target behind an open IDE. Reboot need not close the chat or invent a runner.
 - ScenarioRunService builds separate physical test targets. A test pass cannot

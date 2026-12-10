@@ -15,7 +15,7 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 	const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'bmsx-authoring-'));
 	const host = spawn(process.execPath, [
 		'dist/host_headless_tooling.debug.js', '--system-rom', 'dist/system/bmsx-bios.debug.rom',
-		'--control', '0', '--stepped-control', '--studio-workspace', workspace, 'hot_resume_test',
+		'--control', '0', '--stepped-control', '--studio-workspace', workspace, 'edit_restart_test',
 	], { stdio: ['ignore', 'pipe', 'pipe'] });
 	const logs = [];
 	const hostClosed = once(host, 'close');
@@ -77,7 +77,7 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 	const saveFile = async (file, text) => {
 		await press('ControlLeft+KeyS');
 		// Advancing guest frames does not complete the host workspace write.
-		const target = path.join(workspace, 'carts/hot_resume_test', file);
+		const target = path.join(workspace, 'carts/edit_restart_test', file);
 		const deadline = performance.now() + 5000;
 		let saved = await fs.readFile(target, 'utf8');
 		while (saved !== text && performance.now() < deadline) {
@@ -107,7 +107,7 @@ test('author, run and reboot-edit a cart through headless Studio user I/O', { ti
 		await wait(160);
 		await press('ControlRight+ShiftRight');
 		await openFile('entry.lua');
-		assert.equal(await editorText(), await fs.readFile('carts/hot_resume_test/entry.lua', 'utf8'));
+		assert.equal(await editorText(), await fs.readFile('carts/edit_restart_test/entry.lua', 'utf8'));
 		const paint = 'local color<const> = function()\n\treturn 0xff00ff00\nend\nreturn { color = color }\n';
 		await newFile('authoring/paint.lua', paint);
 		const program = `module<entry>

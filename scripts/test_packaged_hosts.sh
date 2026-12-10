@@ -8,7 +8,7 @@ fi
 readonly -a renderer=(--debug --core "$1/libretro_bmsx.so" --host "$2/bmsx_libretro_host")
 
 # The headless suite already produced the Debug BIOS, Node tooling and renderhwtest.
-# The platform phase has prepared hot_resume_test for the standalone browser.
+# The platform phase has prepared edit_restart_test for the standalone browser.
 npm run build:cart -- bare_metal_cart --debug
 
 status=0

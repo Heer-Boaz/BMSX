@@ -52,7 +52,7 @@ async function prepare(test: StudioFixture): Promise<SessionExpectation> {
 	await test.press('ControlRight', 'ShiftRight');
 	await test.runPaletteCommand('Run: Pause');
 	ide.editor.preferences.fontVariant = 'tiny';
-	// This cold-reload workflow runs against the dedicated hot_resume_test cartridge.
+	// This cold-reload workflow runs against the dedicated edit_restart_test cartridge.
 	test.harness.openLuaSource('entry.lua');
 	const model = sourcePane(test).code.model!;
 	// Persist a baseline distinct from both the ROM and the later recovery draft.

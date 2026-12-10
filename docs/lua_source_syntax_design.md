@@ -9,11 +9,8 @@ scanning source text for commas or comments.
 
 The lexical slice removes the formatter's second comment recognizer. The field-
 range slice adds one conservative language-owned deletion primitive. Neither
-claims a full-fidelity syntax tree. The initial Remove trial exposed a separate
-closure-layout dependency, recorded below as historical failed evidence.
-The [capture owner](lua_capture_identity_design.md) now supplies correspondence
-and live slot retention, and the subsequent Scene Editor Remove slice passes
-the actual three-backend source-application workflow. Its current evidence is
+claims a full-fidelity syntax tree. The Scene Editor Remove slice passes the
+actual three-backend source-application workflow. Its current evidence is
 in [scene authoring](scene_lifetimes.md).
 
 ## Production references and decisions
@@ -149,7 +146,7 @@ the enclosing Lua brace and each field/separator have explicit token ownership.
 Required gate: exact trivia/punctuation and CPU evaluation-order tests, shared
 document history, real Up/Down hit targets, pending valid/invalid properties,
 same-definition endpoints, partial/recovered/readonly admission, repeated names,
-and Save & Hot Resume with the same living actors on all three browser backends.
+and Save & Reboot on all three browser backends.
 This does not supply insertion, reparenting, live-instance moves or error-tree
 editing.
 
@@ -238,7 +235,7 @@ Gate: exact source/trivia tests, every insertion boundary in the real Lua corpus
 unchanged AST except the new fields, real BLua evaluation/array order, single
 document history and a real Nemesis remove/reinsert/source-application trial.
 The latter invokes the language primitive on the actual working copy, then
-uses ordinary Studio input/Save/Hot Resume; it is **not proof of an Add UI**.
+uses ordinary Studio input/Save; it is **not proof of an Add UI**.
 No scene construction defaults, runtime heap reader or new capture bypass.
 
 ## Complete-field deletion primitive
@@ -282,10 +279,9 @@ first operation takes that explicit, conservative policy:
   text before selecting syntax, return focus to document history after
   deletion and clear a deleted selection. Dynamic entries, recovered source
   and read-only documents do not admit that action.
-- Source removal is not actor disposal. Registration/Hot Resume still affects
-  future instantiations only; there is no heap walk, cartlib hook or automatic
-  reboot. The initial product integration hit the closure gate below and
-  was withdrawn; the subsequent capture-owner and Remove slices closed it.
+- Source removal is not actor disposal. Registration still affects future
+  instantiations only; there is no heap walk, cartlib hook or automatic
+  reboot.
 
 There are no new AST properties, serialized syntax records or default trivia
 arrays. Corrected field source ranges can change encoded AST resource bytes;
@@ -334,68 +330,3 @@ Before adding field-construction UI, reparenting or edits on recovered syntax:
   delimiters or discarded error suffix.
 
 The deletion primitive proves syntax edits, not an end-to-end scene product.
-
-## Historical Hot Resume dependency discovered by the first product trial
-
-This records the failed trial at the complete-field slice, not the current
-capture implementation. Capture provenance, cross-revision correspondence and
-pre-lowering slot retention subsequently closed this gate. The original failed
-evidence remains here; current proof is in `lua_capture_identity_design.md`
-and `studio_scene_authoring_design.md`.
-
-On the actual debug Nemesis ROM, delete only the third `objects` field in
-`scenes/root.lua` (the `title_screen` entry) and use ordinary Save & Hot Resume.
-No grouping/comment fixture was needed. That revision builder rejected:
-
-```text
-Hot resume cannot change closure identity for
-'module:scenes/root/module/decl:root_scene.register'.
-```
-
-Recompiling the 179 actual program/generated modules confirms the exact change
-at O3; the original rebuild reproduces the installed layout:
-
-| Capture slot | Installed / unchanged rebuild | After deleting the title member |
-| ---: | --- | --- |
-| 0 | `scene_library`, parent register 0 | unchanged |
-| 1 | `root_scene`, parent register 5 | unchanged |
-| 2 | `intro`, parent register 2 | unchanged |
-| 3 | `story`, parent register 3 | unchanged |
-| 4 | `title_screen`, parent register 4 | `director`, parent register 1 |
-| 5 | `director`, parent register 1 | absent |
-
-All descriptors are `inStack=true`; `staticClosure=false` before and after.
-The compiler allocated captures by use and compacted unused slots. The linker
-kept function-record identity across revisions but did not preserve capture
-layout. An old live closure still has six cells: installing the new code
-without mapping them would read the title cell as `director`. The guard in
-`blua32_revision.ts` is therefore necessary, not a UI inconvenience.
-
-The reference is Roslyn's actual
-[`EncVariableSlotAllocator.TryGetPreviousClosure` / `TryGetPreviousLambda`](https://github.com/dotnet/roslyn/blob/ca7d6c1a040cda9fecd1ffe3720fb971251ace67/src/Compilers/Core/Portable/Emit/EditAndContinue/EncVariableSlotAllocator.cs#L302-L354):
-it maps prior syntax and checks closure compatibility rather than equating
-a method's name with its captured environment. Its
-[closure lowering](https://github.com/dotnet/roslyn/blob/ca7d6c1a040cda9fecd1ffe3720fb971251ace67/src/Compilers/CSharp/Portable/Lowering/ClosureConversion/ClosureConversion.cs#L350-L418)
-separates environment identity from captured fields. This is an ownership
-reference, not a request to copy CLR display classes into BLua32 or defer an
-unsupported edit to a runtime exception.
-
-The required compiler/linker prerequisite was lexical capture correspondence
-across revisions before stable capture slots or explicit cell
-relocation. Debug names and numeric parent descriptors alone are not a
-sufficient general identity for shadowed/reordered declarations. Required
-proof includes capture contraction/permutation, parent-register movement,
-nested captures, shared open/closed cells, repeated remove/undo/reapply and
-static/dynamic closure transitions. New captures whose original value no
-longer exists require an explicit supported/unsupported contract, not invented
-values. No blanket de-optimization, scene-specific dummy capture, guessed
-name match, skipped guard or rebuild/restart fallback. Any runtime changes
-require the TS/C++ representation/callsite table first.
-
-The attempted software-browser trial passed actual pointer Remove, pending
-valid/invalid property acceptance, grouped field/comment preservation and
-separate field/document Undo/Redo. It then failed the installed-source check
-after the error above. That is **failed product evidence**, not a pass or a
-skipped acceptance requirement. No Remove command, menu entry or half-enabled
-contribution was included in that slice. The later Remove implementation,
-not a reclassification of this failure, supplies its product proof.
