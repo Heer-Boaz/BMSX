@@ -4,8 +4,8 @@ await t.waitForCart();
 const state = t.sourceState();
 const files = new Map();
 for (const registry of [
-	state.cartridgeSlots[state.activeCartridgeSlot].luaSources,
-	state.systemLuaSources,
+	state.catalog.getContext(state.cartridge.contextId).luaSources,
+	state.catalog.getContext(state.systemContextId).luaSources,
 ]) {
 	for (const record of registry.records) {
 		if (!files.has(record.source_path)) {

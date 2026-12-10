@@ -16,7 +16,7 @@ import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
 import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
-import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestBlua32PairCpu, writeTestBlua32Rom } from '../helpers/blua32';
@@ -38,7 +38,6 @@ return function(value) return value + delta.amount end`],
 				path, displayPath: `${path}.lua`, source, chunk: parseLuaChunk(source, path),
 			})),
 			generatedLuaModules: [],
-			loadAddress: SYSTEM_ROM_BASE + 0x100,
 			ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 			optLevel,
 			traceStatements: 'erase',
@@ -86,7 +85,6 @@ test('selected source-map origins remain available without admitting unrelated c
 				chunk: parseLuaChunk(composed.source, composed.sourceMap.generatedPath), sourceMap: composed.sourceMap })),
 		],
 		generatedLuaModules: [],
-		loadAddress: SYSTEM_ROM_BASE + 0x100,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		optLevel: 3,
 		traceStatements: 'erase',

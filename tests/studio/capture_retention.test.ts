@@ -1,4 +1,4 @@
-import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { applyHotResumeRelocation, buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
 import { executionDomainBit, SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { LexicalDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
@@ -9,19 +9,19 @@ import { LuaCaptureLayout } from '../../toolchain/ts/lua/compiler/capture_layout
 import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
 import { linkSystemBlua32Image, type LinkedSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32ExecutionRevision } from '../../toolchain/ts/rompack/blua32_revision';
-import { SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { liveLinkBases } from '../../ide/runtime/hot_resume';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const PATH = 'retention.lua';
-const ADDRESS = SYSTEM_ROM_BASE + 0x100;
 
+// A revision installed on `live` links against that machine, as Studio links it.
 function compile(source: string, baseline?: { sources: ReadonlyMap<string, string>; linked: LinkedSystemBlua32Image }, optLevel: 0 | 3 = 3,
-	modules: readonly { path: string; source: string }[] = []) {
+	modules: readonly { path: string; source: string }[] = [], live?: CPU) {
 	const sources = new Map([[PATH, source], ...modules.map(module => [module.path, module.source] as const)]);
 	const correspondence = new LuaSourceCorrespondence(baseline ? baseline.sources : new Map(), sources);
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, PATH), modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path) })), {
@@ -29,8 +29,9 @@ function compile(source: string, baseline?: { sources: ReadonlyMap<string, strin
 		captureLayout: baseline ? new LuaCaptureLayout(baseline.linked.symbols.metadata, correspondence) : undefined,
 	});
 	const linked = linkSystemBlua32Image(
-		encodeCompiledProgramObject(compiled), compiled.metadata, ADDRESS, PSX_MACHINE_SPEC.ramBytes, [],
+		encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [],
 		baseline ? { image: baseline.linked.layout, symbols: baseline.linked.symbols, captureSources: correspondence } : undefined,
+		live === undefined ? undefined : liveLinkBases(live).system,
 	);
 	return { source, sources, compiled, linked, correspondence };
 }
@@ -51,10 +52,10 @@ return 42`;
 	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('evaluate'))), [valueInteger(1)]);
 	assert.equal(cpu.run(100000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(8)]);
-	const fresh = compile(before.replace('value + 7', 'value * 2 + 9'), initial, optLevel);
+	const fresh = compile(before.replace('value + 7', 'value * 2 + 9'), initial, optLevel, [], cpu);
 	const revision = prove(initial, fresh);
 	const lastPc = cpu.lastPc;
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, depth);
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -86,8 +87,8 @@ load_trace = load_trace * 10 + 4
 return { world = world }` },
 		{ path: 'nil_export', source: 'load_trace = load_trace * 10 + 2\nreturn nil' },
 		{ path: 'false_export', source: 'load_trace = load_trace * 10 + 3\nreturn false' },
-	]);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null, null] as const;
+	], cpu);
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -116,10 +117,10 @@ return read, library`;
 	cpu.setGlobalByKey(cpu.stringPool.intern('__test_read'), read);
 	let previous = initial;
 	for (const body of ['alias', 'library', '7', 'alias']) {
-		const fresh = compile(before.replace('return 7 end', `return ${body} end`), previous, optLevel, modules);
+		const fresh = compile(before.replace('return 7 end', `return ${body} end`), previous, optLevel, modules, cpu);
 		prove(previous, fresh);
 		assert.deepEqual(names(fresh, '/local:read'), []);
-		const revisions = [{ previousImage: previous.linked.layout, nextImage: fresh.linked.layout, revision: prove(previous, fresh) }, null, null] as const;
+		const revisions = [{ previousImage: previous.linked.layout, nextImage: fresh.linked.layout, revision: prove(previous, fresh) }, null] as const;
 		const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 		memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -167,9 +168,9 @@ return factory`;
 	cpu.beginCompletionCall(factory, [valueInteger(40)]);
 	runGuestToHalt(cpu, 100000);
 	assert.ok(cpu.isHaltedUntilIrq());
-	const changed = compile(before.replace(` function saved() return ${result} end\n`, ''), initial);
+	const changed = compile(before.replace(` function saved() return ${result} end\n`, ''), initial, 3, [], cpu);
 	const replace = (old: typeof initial, fresh: typeof initial) => {
-		const revisions = [{ previousImage: old.linked.layout, nextImage: fresh.linked.layout, revision: prove(old, fresh) }, null, null] as const;
+		const revisions = [{ previousImage: old.linked.layout, nextImage: fresh.linked.layout, revision: prove(old, fresh) }, null] as const;
 		const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 		memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -185,7 +186,7 @@ return factory`;
 	runGuestToHalt(cpu, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(7)]);
 	const reader = cpu.getGlobalByKey(cpu.stringPool.intern('saved'));
-	const restored = compile(before, changed);
+	const restored = compile(before, changed, 3, [], cpu);
 	replace(changed, restored);
 	cpu.beginCompletionCall(asClosure(reader));
 	runGuestToHalt(cpu, 100000);
@@ -208,11 +209,11 @@ return read, make, make(40)`;
 	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
 	runGuestToHalt(cpu, 100000);
 	const [read, make, held] = materializeCpuCompletionValues(cpu);
-	const fresh = compile(after, initial);
+	const fresh = compile(after, initial, 3, [], cpu);
 	prove(initial, fresh);
 	const index = initial.linked.symbols.metadata.functionIds.findIndex(id => id.endsWith('/local:read'));
 	assert.notDeepEqual(initial.linked.layout.functions[index].upvalues, fresh.linked.layout.functions[index].upvalues);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -243,12 +244,12 @@ return outer()`;
 	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
 	runGuestToHalt(cpu, 100000);
 	const [read, write] = materializeCpuCompletionValues(cpu);
-	const fresh = compile(before.replace('return extra, state', 'return state'), initial);
+	const fresh = compile(before.replace('return extra, state', 'return state'), initial, 3, [], cpu);
 	prove(initial, fresh);
 	assert.deepEqual(names(fresh, '/local:outer'), ['extra', 'state']);
 	assert.deepEqual(names(fresh, '/local:read'), ['extra', 'state']);
 	assert.deepEqual(names(fresh, '/local:write'), ['state']);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -285,7 +286,10 @@ for (const level of [3] as const) test(`O${level}: an old retained cell cannot s
 local read = function() return value end
 return read`;
 	const initial = compile(before, undefined, level);
-	const fresh = compile(before.replace('local read', 'local value = 20\nlocal read').replace('return value end', 'return 42 end'), initial, level);
+	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
+	runGuestToHalt(cpu, 100000);
+	const read = materializeCpuCompletionValues(cpu)[0];
+	const fresh = compile(before.replace('local read', 'local value = 20\nlocal read').replace('return value end', 'return 42 end'), initial, level, [], cpu);
 	assert.doesNotThrow(() => prove(initial, fresh));
 	const { metadata, program } = fresh.compiled;
 	const index = metadata.protoDisplayNames.indexOf('read');
@@ -298,10 +302,7 @@ return read`;
 	assert.equal(outer[0].location, null);
 	assert.deepEqual(outer[0].liveWordRanges, []);
 	assert.equal(program.protos[index].upvalueDescs.length, 1);
-	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(linkTestSystemBlua32(initial.compiled));
-	runGuestToHalt(cpu, 100000);
-	const read = materializeCpuCompletionValues(cpu)[0];
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -331,9 +332,9 @@ return object:make()`;
 	assert.equal(receiver.kind, LexicalDeclarationKind.Receiver);
 	cpu.beginCompletionCall(asClosure(write), [valueInteger(40)]);
 	runGuestToHalt(cpu, 100000);
-	const fresh = compile(before.replace('value = value }', 'value = value + 1 }'), initial);
+	const fresh = compile(before.replace('value = value }', 'value = value + 1 }'), initial, 3, [], cpu);
 	prove(initial, fresh);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision: prove(initial, fresh) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -374,9 +375,9 @@ test('unused retained capture initializers survive O3 for newly created closures
 	cpu.beginCompletionCall(asClosure(closure));
 	runGuestToHalt(cpu, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(22)]);
-	const restored = compile(before, fresh);
+	const restored = compile(before, fresh, 3, [], cpu);
 	prove(fresh, restored);
-	const revisions = [{ previousImage: fresh.linked.layout, nextImage: restored.linked.layout, revision: prove(fresh, restored) }, null, null] as const;
+	const revisions = [{ previousImage: fresh.linked.layout, nextImage: restored.linked.layout, revision: prove(fresh, restored) }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(restored.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -425,10 +426,10 @@ test('anonymous identities use installed definitions through repeated shifts, no
 	cpu.setGlobalByKey(cpu.stringPool.intern('__test_held'), held);
 	for (let index = 1; index <= 4; index += 1) {
 		const source = '\n'.repeat(index) + before.replace('return state', `return state + ${index}`);
-		const fresh = compile(source, previous);
+		const fresh = compile(source, previous, 3, [], cpu);
 		assert.deepEqual(fresh.compiled.metadata.protoIds, initialIds);
 		prove(previous, fresh);
-		const revisions = [{ previousImage: previous.linked.layout, nextImage: fresh.linked.layout, revision: prove(previous, fresh) }, null, null] as const;
+		const revisions = [{ previousImage: previous.linked.layout, nextImage: fresh.linked.layout, revision: prove(previous, fresh) }, null] as const;
 		const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 		memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -455,9 +456,9 @@ return read()`;
 	const checkpointPc = initial.linked.layout.functions[checkpointIndex].codeAddress;
 	cpu.setExecutionHook((_domain, pc) => pc === checkpointPc, executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID), 0);
 	assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
-	const fresh = compile(before.replace('return extra, state', 'return state'), initial, 0);
+	const fresh = compile(before.replace('return extra, state', 'return state'), initial, 0, [], cpu);
 	const revision = prove(initial, fresh);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -484,9 +485,9 @@ return update()`;
 	assert.equal(cpu.run(100000), RunResult.ExecutionStopped);
 	const after = before.replace('local function checkpoint', "local second<const> = require('second')\nlocal function checkpoint")
 		.replace('return first.value', 'return second.value');
-	const fresh = compile(after, initial, optLevel, modules);
+	const fresh = compile(after, initial, optLevel, modules, cpu);
 	const revision = prove(initial, fresh);
-	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null] as const;
+	const revisions = [{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
@@ -561,8 +562,8 @@ test('Hot Resume keeps a live ROM String key even after removing its last litera
 	runGuestToHalt(cpu, 100000);
 	const [table] = materializeCpuCompletionValues(cpu);
 	const oldKey = cpu.stringPool.find('prior-key')!;
-	const second = compile("return 'new-literal', 'other-literal'", first);
-	assert.equal([...blua32RomStrings(second.linked.layout)].find(record => record.value === 'prior-key')!.address, oldKey);
+	const second = compile("return 'new-literal', 'other-literal'", first, 3, [], cpu);
+	assert.equal([...second.linked.layout.strings].find(([, value]) => value === 'prior-key')![0], oldKey);
 	memory.installSystemRom(writeTestBlua32Rom(second.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	assert.equal(cpu.stringPool.intern('prior-key'), oldKey);
@@ -587,10 +588,10 @@ return 0`;
 	cpu.beginCompletionCall(read);
 	assert.equal(cpu.run(100000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(3)]);
-	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial);
+	const fresh = compile(before.replace('change() return x', 'change() x = x + 4; return x'), initial, 3, [], cpu);
 	const revision = prove(initial, fresh);
 	const relocation = buildHotResumeRelocation(cpu,
-		[{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null, null], depth);
+		[{ previousImage: initial.linked.layout, nextImage: fresh.linked.layout, revision }, null], depth);
 	memory.installSystemRom(writeTestBlua32Rom(fresh.linked));
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	applyHotResumeRelocation(cpu, relocation);

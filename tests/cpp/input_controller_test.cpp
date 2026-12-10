@@ -63,7 +63,7 @@ struct InputControllerHarness {
 
 	InputControllerHarness()
 		: memory(
-			bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+			bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, machine(memory, input, bmsx::PSX_MACHINE_SPEC) {
 		machine.resetDevices();

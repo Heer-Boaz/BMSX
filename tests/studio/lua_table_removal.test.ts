@@ -1,5 +1,5 @@
 import { valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { RuntimeResource } from '../../ide/common/resource';
@@ -11,7 +11,7 @@ import { findLuaTableFieldSeparator } from '../../toolchain/ts/lua/syntax/table_
 import { runCompiledLua } from '../helpers/cpu_test_harness';
 
 const resource: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'table.lua', location: { kind: 'workspace' as const, path: 'table.lua' },
-	contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'table.lua',
+	contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'table.lua',
 	source: { resid: 'table.lua', type: 'lua', source_path: 'table.lua', generated: false },
 };
 

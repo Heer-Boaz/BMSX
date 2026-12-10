@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestCodeDocuments } from '../helpers/code_documents';
 import { createTestCodeControl } from '../helpers/code_control';
 import { createActualSourcePanes } from '../helpers/source_panes';
@@ -19,7 +19,7 @@ function fixture(t: TestContext, variant: 'tiny' | 'msx') {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const source = '-- ' + 'x'.repeat(200), path = 'presented.lua';
 	const resource = { contextLabel: 'Fixture', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { type: 'lua' as const, resid: path } };
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'lua' as const, resid: path } };
 	const model = models.retain(resource, 'lua', source), input = new CodeEditorInput(model);
 	const code = createTestCodeControl(t, model, documents, clock, input.context.view, new EditorFont(variant));
 	afterTest(t, () => { input.dispose(); inputFocus.setTarget(null); clearBackgroundTasks(); });

@@ -1,3 +1,4 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { frameOnStack } from '../helpers/frame_view';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -39,7 +40,7 @@ function makeTable(cpu: CPU, kind: typeof cases[number][0]): number {
 	}
 	if (kind === 'stale') {
 		const meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		cpu.gc.tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		cpu.gc.tables.setMetatableAddress(table, meta);
 		cpu.gc.collect(valueTable(table));
 	}

@@ -11,13 +11,11 @@
 #include "machine/devices/audio/source.h"
 #include "machine/devices/audio/slot_bank.h"
 #include "machine/devices/device_status.h"
-#include "machine/memory/memory.h"
 #include "machine/scheduler/device.h"
 
 namespace bmsx {
 
-ApuCommandExecutor::ApuCommandExecutor(Memory& memory,
-	ApuOutputMixer& audioOutput,
+ApuCommandExecutor::ApuCommandExecutor(ApuOutputMixer& audioOutput,
 	DeviceScheduler& scheduler,
 	ApuCommandFifo& commandFifo,
 	ApuSampleMemory& sampleMemory,
@@ -27,8 +25,7 @@ ApuCommandExecutor::ApuCommandExecutor(Memory& memory,
 	DeviceStatusLatch& fault,
 	ApuServiceClock& serviceClock,
 	const ApuParameterRegisterWords& commandRegisterWords)
-	: m_memory(memory)
-	, m_audioOutput(audioOutput)
+	: m_audioOutput(audioOutput)
 	, m_scheduler(scheduler)
 	, m_commandFifo(commandFifo)
 	, m_sampleMemory(sampleMemory)
@@ -50,7 +47,7 @@ void ApuCommandExecutor::restoreOutputVoice(const ApuOutputVoiceState& state) {
 	const ApuAudioSlot slot = state.slot;
 	m_slots.loadRegisterWords(slot, m_slotRegisterDispatchWords);
 	loadApuAudioSource(m_source, m_slotRegisterDispatchWords);
-	bindSource(m_source, state.sourceCartridgeSlot);
+	bindSource(m_source);
 	m_audioOutput.restoreVoice(
 		slot,
 		m_source,
@@ -111,7 +108,7 @@ void ApuCommandExecutor::play(const ApuParameterRegisterWords& registerWords) {
 }
 
 void ApuCommandExecutor::startPlay(const ApuAudioSource& source, ApuAudioSlot slot, const ApuParameterRegisterWords& registerWords) {
-	if (!bindSource(source, m_memory.cartridgeController().selectedSlot())) {
+	if (!bindSource(source)) {
 		m_fault.raise(APU_FAULT_SOURCE_RANGE, source.sourceAddr);
 		return;
 	}
@@ -165,7 +162,7 @@ void ApuCommandExecutor::writeSlotRegisterWord(ApuAudioSlot slot, u32 parameterI
 		m_slots.loadRegisterWords(slot, m_slotRegisterDispatchWords);
 		loadApuAudioSource(m_source, m_slotRegisterDispatchWords);
 		if (apuParameterProgramsSourceBuffer(parameterIndex)) {
-			if (!bindSource(m_source, m_memory.cartridgeController().selectedSlot())) {
+			if (!bindSource(m_source)) {
 				m_audioOutput.stopSlot(slot);
 				m_activeSlots.deactivate(slot);
 				m_fault.raise(APU_FAULT_SOURCE_RANGE, m_source.sourceAddr);
@@ -184,13 +181,12 @@ void ApuCommandExecutor::writeSlotRegisterWord(ApuAudioSlot slot, u32 parameterI
 	m_selectedSlotLatch.refresh(m_commandRegisterWords[APU_PARAMETER_SLOT_INDEX] & APU_SLOT_INDEX_MASK);
 }
 
-bool ApuCommandExecutor::bindSource(const ApuAudioSource& source, u32 cartridgeSlot) {
+bool ApuCommandExecutor::bindSource(const ApuAudioSource& source) {
 	if (apuAudioSourceUsesGenerator(source)) {
 		m_sourceView.bytes = {};
-		m_sourceView.cartridgeSlot = cartridgeSlot;
 		return true;
 	}
-	return m_sampleMemory.bindSource(source.sourceAddr, source.sourceBytes, cartridgeSlot, m_sourceView);
+	return m_sampleMemory.bindSource(source.sourceAddr, source.sourceBytes, m_sourceView);
 }
 
 } // namespace bmsx

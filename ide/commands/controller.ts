@@ -377,7 +377,7 @@ export class IdeCommandController {
 		saveBeforeAction: boolean,
 	): Promise<boolean> {
 		if (this.editor.isClosing) return false;
-		if (request.action === 'run' && this.sources.currentBlua32Media.cartridgeSlots[request.entry.domain] !== request.expectedImage) return false;
+		if (request.action === 'run' && this.sources.currentBlua32Media.cartridge !== request.expectedImage) return false;
 		if (saveBeforeAction) {
 			for (;;) {
 				const workingCopies = editorTextModelService.dirtyWorkingCopies;
@@ -388,7 +388,7 @@ export class IdeCommandController {
 				}
 			}
 		}
-		if (request.action === 'run' && this.sources.currentBlua32Media.cartridgeSlots[request.entry.domain] !== request.expectedImage) return false;
+		if (request.action === 'run' && this.sources.currentBlua32Media.cartridge !== request.expectedImage) return false;
 		return performEditorAction(
 			this.editor,
 			this.hotResumes,

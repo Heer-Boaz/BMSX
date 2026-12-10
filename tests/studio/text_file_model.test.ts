@@ -1,7 +1,7 @@
 import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import { installRuntimeRomLayers } from '../../ide/runtime/sources';
 import { createLuaSourceRegistry } from '../../ide/runtime/source_registry';
-import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { RuntimeResource } from '../../ide/common/resource';
@@ -22,10 +22,10 @@ for (const type of ['data', 'aem'] as const) {
 		const sources = createScenarioTestSourceState([]);
 		const original = '# Keep this formatting\r\nvalue: "01"\r\n';
 		const resource: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/res/stage.yaml',
-			location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/stage.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/stage.yaml',
+			location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/stage.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/stage.yaml',
 			source: { type, resid: 'stage', sourcemeta: { text: original } } };
 		const installed = [{ ...resource.source }]; finalizePackedRomAssets(installed);
-		sources.cartridgeSlots[0]!.rom.index.entries.push(...installed);
+		sources.cartridge!.rom.index.entries.push(...installed);
 		const [first, second] = await Promise.all([
 			resolveTextFileModel(models, sources.catalog, resource), resolveTextFileModel(models, sources.catalog, resource),
 		]);
@@ -58,10 +58,10 @@ test('YAML installed-source equality is independent of saved identity and cached
 	const sources = createScenarioTestSourceState([]), models = new EditorTextModelService();
 	afterTest(t, () => models.clear());
 	const source = '# exact authored bytes\r\nvalue: "01"\r\n';
-	const resource: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'res/stage.yaml', location: { kind: 'workspace' as const, path: 'res/stage.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/stage.yaml',
+	const resource: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'res/stage.yaml', location: { kind: 'workspace' as const, path: 'res/stage.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/stage.yaml',
 		source: { type: 'data', resid: 'stage', sourcemeta: { text: source } } };
 	const installed = [{ ...resource.source }]; finalizePackedRomAssets(installed);
-	sources.cartridgeSlots[0]!.rom.index.entries.push(...installed);
+	sources.cartridge!.rom.index.entries.push(...installed);
 	const model = models.retain(resource, 'yaml', source);
 	const reads = t.mock.method(model.buffer, 'getText');
 	assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied');
@@ -81,25 +81,23 @@ test('YAML installed-source equality is independent of saved identity and cached
 	resource.source = { ...resource.source, sourcemeta: { text: model.buffer.getText() } };
 	assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'pending', 'authored metadata cannot replace installed evidence');
 	const rebuilt = [{ ...resource.source }]; finalizePackedRomAssets(rebuilt);
-	const layer = sources.cartridgeSlots[0]!.rom;
-	installRuntimeRomLayers(sources, null, [{ id: 'cart', bytes: new Uint8Array(layer.bytes),
-		index: { ...layer.index, entries: rebuilt } }, null]);
+	const layer = sources.cartridge!.rom;
+	installRuntimeRomLayers(sources, null, { id: 'cart', bytes: new Uint8Array(layer.bytes),
+		index: { ...layer.index, entries: rebuilt } });
 	assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied', 'an installed asset generation invalidates status without a document edit or code image');
 	const unknown = [{ type: 'data' as const, resid: 'stage' }]; finalizePackedRomAssets(unknown);
-	installRuntimeRomLayers(sources, null, [{ id: 'cart', bytes: new Uint8Array(layer.bytes),
-		index: { ...layer.index, entries: unknown } }, null]);
+	installRuntimeRomLayers(sources, null, { id: 'cart', bytes: new Uint8Array(layer.bytes),
+		index: { ...layer.index, entries: unknown } });
 	assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'untracked', 'media without authored input proves no source equality');
 });
 
 test('YAML source provenance stays context-specific and an empty installed source is known', t => {
-	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('system', ''),
-		[createLuaSourceRegistry('first', ''), createLuaSourceRegistry('second', '')], 0);
+	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('system', ''), createLuaSourceRegistry('first', ''), 0);
 	const models = new EditorTextModelService();
 	afterTest(t, () => { models.clear(); sources.catalog.dispose(); });
 	const installations = [
 		{ contextId: TEST_SYSTEM_CONTEXT_ID, layer: sources.systemRom, source: '' },
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], layer: sources.cartridgeSlots[0]!.rom, source: 'value: first\n' },
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], layer: sources.cartridgeSlots[1]!.rom, source: 'value: second\n' },
+		{ contextId: TEST_CARTRIDGE_CONTEXT_ID, layer: sources.cartridge!.rom, source: 'value: first\n' },
 	];
 	for (const { contextId, layer, source } of installations) {
 		const asset = { type: 'data' as const, resid: 'stage', sourcemeta: { text: source } };
@@ -108,10 +106,10 @@ test('YAML source provenance stays context-specific and an empty installed sourc
 			location: { kind: 'workspace', path: 'res/stage.yaml' }, contextId, path: 'res/stage.yaml', source: { ...asset } }, 'yaml', source);
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'applied');
 	}
-	const cart = models.get({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/stage.yaml' })!;
-	cart.pushEditOperations([{ offset: 0, deleteLength: cart.buffer.length, text: 'value: second\n' }]);
+	const cart = models.get({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/stage.yaml' })!;
+	cart.pushEditOperations([{ offset: 0, deleteLength: cart.buffer.length, text: '' }]);
 	assert.equal(getTextFileRuntimeSourceStatus(sources, cart), 'pending', 'matching another context is not installed equality');
-	assert.equal(getTextFileRuntimeSourceStatus(sources, models.get({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'res/stage.yaml' })!), 'applied');
+	assert.equal(getTextFileRuntimeSourceStatus(sources, models.get({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'res/stage.yaml' })!), 'applied');
 });
 
 for (const type of ['data', 'aem'] as const) test(`${type} model resolution reads its admitted file address, not its execution domain's root`, async t => {
@@ -120,7 +118,7 @@ for (const type of ['data', 'aem'] as const) test(`${type} model resolution read
 	afterTest(t, async () => { models.clear(); clearWorkspaceSourceCaches(); await closeWorkspaceRecords(); });
 	const sources = createScenarioTestSourceState([]);
 	const sourceFilePath = 'shared/authoring/stage.yaml';
-	const resource: RuntimeResource = { contextLabel: 'Fixture project', contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/stage.yaml', sourceFilePath,
+	const resource: RuntimeResource = { contextLabel: 'Fixture project', contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/stage.yaml', sourceFilePath,
 		location: { kind: 'workspace', path: sourceFilePath },
 		source: { type, resid: 'stage', sourcemeta: { text: 'value: packaged\n' } } };
 	files.records.set(sourceFilePath, { contents: 'value: admitted\n', updatedAt: 1 });

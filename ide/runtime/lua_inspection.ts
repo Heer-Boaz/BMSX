@@ -114,7 +114,7 @@ const NOT_RUNTIME_VALUE: RuntimeLuaInspectionValue = { kind: 'unavailable', reas
 export function readRuntimeLuaModuleExport(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string,
 ): RuntimeLuaInspectionValue {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null) return NOT_LOADED;
 	const name = buildModuleExportSlotName(modulePath, []);
 	const registerFile = image.globalRegisterFileByName.get(name);
@@ -143,7 +143,7 @@ function moduleBindingsOf(image: Blua32SourceImage): ModuleBindings {
 export function readRuntimeLuaModuleStaticWord(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, domain: ResourceDomain, modulePath: string, name: string,
 ): number | undefined {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return undefined;
 	const bindings = moduleBindingsOf(image);
 	if (bindings.statics === undefined) {
@@ -212,7 +212,7 @@ export function readRuntimeLuaModuleCapture(
 ): RuntimeLuaInspectionValue {
 	const location = guest.functionLocation(closure, captureLocation);
 	if (location === undefined || location.domain === null || location.domain !== domain) return NOT_IN_SCOPE;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return NOT_LOADED;
 	const captures = moduleBindingsOf(image).captures;
 	let functions = captures.get(modulePath);
@@ -232,7 +232,7 @@ export function runtimeLuaFunctionSource(sources: RuntimeInstalledSourceState, g
 	const location = guest.linkedFunctionLocation(value);
 	if (location === undefined) return undefined;
 	const { domain, address } = location;
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.symbols === null) return undefined;
 	const index = blua32FunctionIndexAtAddress(image.layout, address);
 	if (index < 0) return undefined;
@@ -290,11 +290,11 @@ export function readRuntimeLuaValue(
 	line: number,
 	column: number,
 ): RuntimeLuaInspectionValue | CapturedRead {
-	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null || image.sourceContextId !== identity.contextId) return NOT_LOADED;
 	const record = sources.catalog.resolveLuaSource(identity)!.record;
 	const installed = domain === SYSTEM_RESOURCE_DOMAIN
-		? sources.systemInstalledBlua32Sources : sources.cartridgeSlots[domain]!.installedBlua32Sources;
+		? sources.systemInstalledBlua32Sources : sources.cartridge!.installedBlua32Sources;
 	const installedSource = installed.get(record.module_path);
 	if (installedSource === undefined) return NOT_LOADED;
 	if (analysis.source !== installedSource) return SOURCE_CHANGED;
@@ -305,7 +305,7 @@ export function readRuntimeLuaValue(
 		&& occurrence.declaration.name === name
 		? { kind: 'declaration' as const, declaration: occurrence.declaration }
 		: findLuaLexicalBindingAt(analysis, name, line, column);
-	const installedImage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+	const installedImage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (binding.kind === 'declaration' && isLuaStaticDeclaration(binding.declaration)) {
 		if (binding.declaration.kind === 'type') return NOT_RUNTIME_VALUE;
 		if (installedImage === null || installedImage.symbols === null) return NOT_LOADED;

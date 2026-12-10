@@ -1,5 +1,5 @@
+import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
 import { advanceGuest, createGuestGrant } from '../../../runtime/guest_advance';
@@ -22,7 +22,7 @@ export class OffscreenExecution {
 	private readonly callGrant = createGuestGrant();
 	private closeOperation: Promise<void> | undefined;
 	public constructor(public readonly media: ExecutionMedia) {
-		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeSlots, media.machineModel, new TestInput());
+		this.machine = new OffscreenMachine(media.systemRom, media.cartridgeRom, media.machineModel, new TestInput());
 		this.guest = new SuspendedGuestSession(this.runtime);
 		if (media.fixture !== undefined) {
 			this.evidence = new PlayEvidence(this.runtime, () => this.fixture!.readContext());

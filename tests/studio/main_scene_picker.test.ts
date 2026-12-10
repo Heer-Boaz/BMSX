@@ -26,7 +26,7 @@ import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_co
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { closeWorkspaceRecords, openWorkspaceRecords, workspaceRecords } from '../../ide/workspace/records';
 import { createHostFrameFixture } from '../helpers/host_frame';
-import { createTestRuntimeSourceState, createTestSourceOnlyLuaRecord, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, createTestSourceOnlyLuaRecord, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { CARTLIB_OBJECT_SOURCE_MODULES } from '../fixtures/studio/cartlib_objects';
 import { afterTest } from '../helpers/test_cleanup';
@@ -52,7 +52,7 @@ async function fixture(t: TestContext) {
 		registerLuaSourceRecord(project, createTestSourceOnlyLuaRecord(path, text, `fixture/project/${path}`));
 	}
 	system.can_boot_from_source = true; project.can_boot_from_source = true;
-	const sources = createTestRuntimeSourceState(system, [project, null], 0), host = createHostFrameFixture();
+	const sources = createTestRuntimeSourceState(system, project, 0), host = createHostFrameFixture();
 	const files = new MemoryWorkspaceFiles('workspace'); await openWorkspaceRecords(files);
 	const unused = (): never => { throw new Error('Choosing authored Main work does not request external execution.'); };
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,
@@ -65,13 +65,13 @@ async function fixture(t: TestContext) {
 		editor.dispatchKey(new KeyInputEvent(code, modifiers)); editor.dispatchKey(new KeyInputEvent(code, modifiers, false, false)); update();
 	};
 	const model = (path: string) => resolveLuaTextFileModel(editorTextModelService, sources.catalog,
-		sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!);
+		sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!);
 	editorRuntimeState.active = true; editor.interaction.setActive(true); update(); editor.editorParts.main.activeGroup.focus();
 	afterTest(t, async () => {
 		inputFocus.setTarget(null); await editor.shutdown(); await closeWorkspaceRecords(); clearWorkspaceSourceCaches();
 		host.audio.dispose(); host.input.dispose(); editorTextModelService.clear(); sources.catalog.dispose();
 	});
-	return { ide, editor, host, sources, files, project, update, press, model, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0] };
+	return { ide, editor, host, sources, files, project, update, press, model, contextId: TEST_CARTRIDGE_CONTEXT_ID };
 }
 
 type Fixture = Awaited<ReturnType<typeof fixture>>;

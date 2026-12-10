@@ -8,19 +8,20 @@
 #include "machine/memory/memory.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
+#include "spec/blua32/machine_strings.h"
 #endif
 
 namespace bmsx {
 
 // find_kinit: search only prepared predecessors inside this prototype.
-static u8 forInitializers(const Memory& memory, const NativeTraceRecording& trace, const PreparedCode& code,
+static u8 forInitializers(const NativeTraceRecording& trace, const PreparedCode& code,
 	const NativeSourceInstruction& latch, u32 after, i32 limit, i32 step) {
 	u32 index = code.index(latch.operand);
 	const auto previous = [&]() -> std::optional<NativeSourceInstruction> {
 		if (index == 0) return std::nullopt;
 		--index;
 		if (instructionOp(code.words[index]) == dispatchByte(DispatchOp::Refresh)) return std::nullopt;
-		return NativeSourceInstruction::decode(memory, *trace.image, code, index);
+		return NativeSourceInstruction::decode(*trace.image, code, index);
 	};
 	const auto prep = previous();
 	if (!prep || prep->op != u8(OpCode::FORPREP) || prep->a != latch.a || prep->operand != after) return 0;
@@ -85,7 +86,7 @@ void NativeTraceRecording::recordFunctionSlots(const NativeSourceInstruction& ro
 	setFunctionRange(base + writes.first, base + writes.end(), kfunc || copy);
 }
 
-void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
+void CPU::startNativeRecording(CallFrame& frame, u32 pc, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
 	trace.hashSlots.clear(); trace.prototypeProbes.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.functions.clear();
@@ -134,7 +135,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		trace.rootCode = &codeForClosure(*frame.executionImage, root.closure());
 		trace.rootBase = root.base;
 	}
-	trace.thread = m_activeThread->address; trace.slot = slot;
+	trace.thread = m_activeThread->address;
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = false;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -159,7 +160,7 @@ void CPU::submitNativeRecording() {
 		std::vector<NativeCodeSource> sources;
 		sources.reserve(trace.functions.size());
 		captureNativeTrace(trace, workspace, sources);
-		compileNativeSources(*trace.image, *trace.rootCode, workspace, std::move(sources), trace.rootPc, trace.slot, &trace);
+		compileNativeSources(*trace.image, *trace.rootCode, workspace, std::move(sources), trace.rootPc, &trace);
 	}
 	trace.cancel();
 }
@@ -223,7 +224,7 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 		}
 		if (probes.size() + 1 == end) break;
 		const TableRecord methods(heap, meta);
-		const auto* method = methods.stringNode(heap.indexKey);
+		const auto* method = methods.stringNode(INDEX_KEY);
 		if (!method || method[u32(HashNodeField::ValueTag)] != u8(ValueTag::Table)) break;
 		probes.push_back({.hit = recordedHashSlot(heap, methods, method), .emptyReceiver = !table.hashSlots()});
 		table = TableRecord(heap, readLE32(method + u32(HashNodeField::ValueWord)));
@@ -248,7 +249,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 	}
 	const u32 prototype = code.functionAddress;
 	const u32 word = code.index(pc);
-	const auto row = NativeSourceInstruction::decode(m_memory, *frame.executionImage, code, word);
+	const auto row = NativeSourceInstruction::decode(*frame.executionImage, code, word);
 	const u8 scalar = instructionOp(code.base[word]);
 	const bool loopBranch = nativeLoopBranch(scalar, code.base[word]);
 	const bool callEntry = std::exchange(frame.hotCallEntry, false);
@@ -468,7 +469,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 			loop.limit = asInteger(frame.registers.get(row.a + 1));
 			loop.step = asInteger(stride);
 			if ((trace.anchor.loop() && trace.anchor.code == &code && trace.anchor.pc == pc) || (trace.extraLoop && !id && row.operand == trace.rootPc))
-				loop.initializers = forInitializers(m_memory, trace, code, row, pc + INSTRUCTION_BYTES, loop.limit, loop.step);
+				loop.initializers = forInitializers(trace, code, row, pc + INSTRUCTION_BYTES, loop.limit, loop.step);
 		}
 		step.observation.index = static_cast<u16>(trace.numericFors.size());
 	}

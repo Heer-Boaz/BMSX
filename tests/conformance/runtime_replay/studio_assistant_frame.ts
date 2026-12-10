@@ -12,7 +12,7 @@ export async function runAssistantFrame(kind: StudioRendererKind, canvas: HTMLCa
 	await test.waitForTestFrame();
 	test.harness.openLuaSource('cart.lua'); await frame();
 	await test.runPaletteCommand('View: Codex Assistant'); await test.runMenuCommand('pause');
-	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cartlib/irq.lua' };
+	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cartlib/irq.lua' };
 	const line = ide.sources.catalog.resolveLuaSource(resource)!.record.src.split('\n').findIndex(text => text.includes('local pending = flags')) + 1;
 	ide.debugger.breakpoints.toggle(resource, line);
 	const continued = ide.debuggerExecution.resume('continue', 'workbench');

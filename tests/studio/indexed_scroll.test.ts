@@ -1,5 +1,5 @@
 import * as constants from '../../ide/common/constants';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestCodeControl } from '../helpers/code_control';
 import { createTestCodeDocuments } from '../helpers/code_documents';
 import { EMPTY_DIAGNOSTICS_BY_ROW } from '../../ide/editor/contrib/diagnostics/model';
@@ -91,7 +91,7 @@ test('property and resource rendering preserves the actual retained fractional r
 test('source scrolling retains fractional pixels while hit tests resolve source columns', t => {
 	configureFontVariant('tiny');
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'wheel.lua', location: { kind: 'workspace' as const, path: 'wheel.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'wheel.lua', source: { type: 'lua', resid: 'wheel' } }, 'lua', ('abcdefghijklmnop'.repeat(20) + '\n').repeat(80));
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'wheel.lua', location: { kind: 'workspace' as const, path: 'wheel.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'wheel.lua', source: { type: 'lua', resid: 'wheel' } }, 'lua', ('abcdefghijklmnop'.repeat(20) + '\n').repeat(80));
 	const view = createCodeEditorViewState();
 	const code = createTestCodeControl(t, model, documents, clock, view);
 	code.view.wordWrapEnabled = false;
@@ -121,7 +121,7 @@ test('source scrolling retains fractional pixels while hit tests resolve source 
 
 test('Problems wheel integrates sub-row distances without changing selection or being undone by focused drawing', t => {
 	configureFontVariant('tiny');
-	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'problems.lua', location: { kind: 'workspace' as const, path: 'problems.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'problems.lua', source: { type: 'lua', resid: 'problems' } }, 'lua', 'x');
+	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'problems.lua', location: { kind: 'workspace' as const, path: 'problems.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'problems.lua', source: { type: 'lua', resid: 'problems' } }, 'lua', 'x');
 	const diagnostics: EditorDiagnostic[] = Array.from({ length: 10 }, (_, row) => ({ model, version: 1, row,
 		startColumn: 0, endColumn: 1, message: 'A diagnostic message that wraps across several narrow panel lines.', severity: 'error' }));
 	const { controller, wheel, arrange } = createProblemsPanelFixture(t, 'tiny');
@@ -148,7 +148,7 @@ test('Problems wheel integrates sub-row distances without changing selection or 
 
 test('Problems wheel prepares current variable-height layout after show, resize and diagnostic refresh without painting', t => {
 	configureFontVariant('tiny');
-	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'problems-layout.lua', location: { kind: 'workspace' as const, path: 'problems-layout.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'problems-layout.lua', source: { type: 'lua', resid: 'problems-layout' } }, 'lua', 'x');
+	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'problems-layout.lua', location: { kind: 'workspace' as const, path: 'problems-layout.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'problems-layout.lua', source: { type: 'lua', resid: 'problems-layout' } }, 'lua', 'x');
 	const diagnostic = (message: string, row: number): EditorDiagnostic => ({ model, version: 1, row, startColumn: 0, endColumn: 1, message, severity: 'error' });
 	const diagnostics = [diagnostic('Short', 0), diagnostic('A diagnostic message that wraps across several narrow panel lines.', 1), diagnostic('Last', 2)];
 	const coverage = { ready: 1, pending: 0, unsupported: 0, failed: 0 };

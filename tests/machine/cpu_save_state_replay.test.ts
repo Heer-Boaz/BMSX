@@ -1,14 +1,19 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { valuePayload, type Value, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueTable, valueIsTable, valueFloat, valueFloatBits, valueInteger, valueBool, valueNil, valueBuiltinFunction, type Value, ValueTag, valueString } from '../../machine/ts/machine/cpu/value';
+import {
+	asClosure, valueTable, valueIsTable, valueFloat, valueFloatBits, valueInteger, valueBool, valueNil, valueBuiltinFunction,
+	valueString,
+} from '../../machine/ts/machine/cpu/value';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
@@ -66,7 +71,7 @@ for (const [op, name] of [[OpCode.KSMI, 'constant'], [OpCode.NEWT, 'table']] as 
 	if (op === OpCode.NEWT) {
 		const weak = cpu.createTable(1, 0);
 		const mode = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		cpu.gc.tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		cpu.gc.tables.setMetatableAddress(weak, mode);
 		cpu.gc.tables.setInteger(weak, 1, cpu.readFrameRegister(0, 0));
 		cpu.setGlobalByKey(cpu.stringPool.intern('weak'), valueTable(weak));
@@ -154,7 +159,7 @@ test('restore retains weak referents until the original allocation-triggered col
 	const weakKey = cpu.stringPool.intern('weak');
 	const weak = cpu.createTable(1, 0);
 	const metatable = cpu.createTable(0, 1);
-	cpu.gc.tables.setStringKey(metatable, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	cpu.gc.tables.setStringKey(metatable, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	cpu.gc.tables.setMetatableAddress(weak, metatable);
 	cpu.gc.tables.setInteger(weak, 1, valueTable(cpu.createTable()));
 	cpu.setGlobalByKey(weakKey, valueTable(weak));
@@ -223,6 +228,8 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 
 	cpu.memory.restoreSaveState(warmRam);
 	cpu.restoreRuntimeState(warm);
+	// Newer garbage keeps the retired closure pending past one allocation's assist.
+	for (let i = 0; i < 64; ++i) cpu.createTable();
 	while (cpu.gc.phase() !== GcPhase.Sweep) cpu.gc.step();
 	assert.equal(cpu.memory.readRamRecordByte(closureAddress + GC_COLOR_OFFSET), cpu.gc.white() ^ 1);
 	const sweep = cpu.captureRuntimeState(), sweepRam = cpu.memory.captureSaveState();

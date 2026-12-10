@@ -1,3 +1,5 @@
+import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { valueTag, ValueTag, hashCanonicalTableKey, type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -5,7 +7,9 @@ import { isDeepStrictEqual } from 'node:util';
 import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 
-import { isNil, valueTag, ValueTag, hashCanonicalTableKey, valueBuiltinFunction, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, valueBuiltinFunction, valueBool, valueFloat, valueInteger, valueNil, valueTable, valueString,
+} from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
@@ -42,7 +46,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			const { cpu } = createTestSystemCpu(image, backend);
 			let frame = cpu.rootThread.currentFrame!;
 			const base = frame.pc, loop = base + INSTRUCTION_BYTES, read = base + 2 * INSTRUCTION_BYTES;
-			const indexKey = cpu.stringPool.intern('__index');
+			const indexKey = INDEX_KEY;
 			const key = op === OpCode.GETT ? valueFloat(1) : op === OpCode.GETI ? valueInteger(1) : valueString(cpu.stringPool.intern('field'));
 			const table = cpu.createTable(), forwarded = cpu.createTable();
 			const meta = cpu.createTable(0, 1), forwardedMeta = cpu.createTable(0, 1);
@@ -118,7 +122,7 @@ return true`, 0);
 		}
 		const target = cpu.getGlobalByKey(targetKey);
 		assert.notEqual(valueTag(target), ValueTag.Nil);
-		cpu.gc.tables.setStringKey(cpu.gc.tables.metatableAddress(valuePayload(target)), cpu.stringPool.intern('__index'),
+		cpu.gc.tables.setStringKey(cpu.gc.tables.metatableAddress(valuePayload(target)), INDEX_KEY,
 			valueBuiltinFunction(BuiltinFunctionId.CoroutineYield));
 		const waitKey = cpu.stringPool.intern('waiting_to_resume');
 		for (let attempts = 0; attempts < 2048 && valueTag(cpu.getGlobalByKey(waitKey)) !== ValueTag.True; ++attempts) {
@@ -164,7 +168,7 @@ function chain(cpu: CPU, root: number, depth: number, key: Value, value: Value):
 	let current = root;
 	for (let i = 1; i < depth; ++i) {
 		const next = cpu.createTable(2, 2), meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(next)); cpu.gc.tables.setMetatableAddress(current, meta); current = next;
+		cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(next)); cpu.gc.tables.setMetatableAddress(current, meta); current = next;
 	}
 	cpu.gc.tables.set(current, key, value);
 	return current;

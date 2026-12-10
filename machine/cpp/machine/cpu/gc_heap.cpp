@@ -6,6 +6,7 @@
 #include "machine/cpu/upvalue.h"
 #include "machine/common/numeric.h"
 #include "spec/blua32/image_format.h"
+#include "spec/blua32/machine_strings.h"
 #include <algorithm>
 #include <limits>
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES) || defined(BMSX_NATIVE_GATE_PROFILE) || defined(BMSX_DIAGNOSTIC_CPU_TIMING)
@@ -16,10 +17,7 @@ namespace bmsx {
 
 GcHeap::GcHeap(CPU& cpu, LuaHeap& budget, Memory& memory, HeapAllocator& arena, StringPool& strings)
 	: budget(budget), memory(memory), arena(arena)
-	, indexKey(strings.intern("__index")), newIndexKey(strings.intern("__newindex")), lengthKey(strings.intern("__len"))
-	, callKey(strings.intern("__call")), closeKey(strings.intern("__close")), concatKey(strings.intern("__concat")), equalKey(strings.intern("__eq")), lessKey(strings.intern("__lt")), lessEqualKey(strings.intern("__le"))
-	, metatableKey(strings.intern("__metatable")), toStringKey(strings.intern("__tostring")), nameKey(strings.intern("__name")), packCountKey(strings.intern("n"))
-	, m_cpu(cpu), m_modeKey(strings.intern("__mode")), m_stringPool(strings)
+	, m_cpu(cpu), m_stringPool(strings)
 	, m_controlOffset(arena.managementOffset() + HEAP_GC_CONTROL_OFFSET) {}
 
 namespace {
@@ -474,8 +472,8 @@ size_t GcHeap::traceTable(u32 address, size_t limit, i32 modeNode) {
 		const TableRecord metatable(*this, meta);
 		const bool sameProbe = resumingMode && memory.readRamRecordWord(m_controlOffset + GC_MODE_META) == meta;
 		if (!sameProbe) markTable(meta);
-		auto probe = sameProbe ? TableStringProbe{modeNode} : metatable.beginStringProbe(m_modeKey);
-		work += metatable.advanceStringProbe(m_modeKey, probe, work < limit ? limit - work : 0u);
+		auto probe = sameProbe ? TableStringProbe{modeNode} : metatable.beginStringProbe(MODE_KEY);
+		work += metatable.advanceStringProbe(MODE_KEY, probe, work < limit ? limit - work : 0u);
 		if (probe.node >= 0) {
 			memory.writeRamRecordWord(m_controlOffset + GC_MODE_META, meta);
 			memory.writeRamRecordPair(m_controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | static_cast<u32>(probe.node));
@@ -661,7 +659,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 		setRemarkStage(RemarkStage::Roots);
 		m_cpu.markRootHead(*this);
 		// Global banks were scanned once. Their mutation path retains new edges.
-		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemConstants) << ROOT_CURSOR_BITS);
+		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemImageStrings) << ROOT_CURSOR_BITS);
 	}
 	return visits;
 }
@@ -1024,7 +1022,6 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 #endif
 			setPhase(GcPhase::Mark);
 			m_stringPool.beginReachabilityEpoch();
-			m_stringPool.markReachable(m_modeKey);
 			m_cpu.markRootHead(*this);
 			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
 			// Pace the whole cycle by the previous one's work, or one unit per

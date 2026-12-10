@@ -1,6 +1,6 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signals';
 import { MAPPED_PAGE_BYTE_SHIFT, MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -8,10 +8,9 @@ import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { DYNAMIC_RAM_BASE, MAIN_RAM_SIZE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 test('rewind shares clean pages, tracks DMA and mirrors, and branches from the installed version', () => {
-	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7, 8), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	let codeWrites = 0;
 	memory.attachMappedPageInvalidator({
 		invalidateMappedWords: () => { ++codeWrites; },
@@ -62,7 +61,7 @@ test('rewind shares clean pages, tracks DMA and mirrors, and branches from the i
 });
 
 test('a private slot preserves numeric bits through copy and rewind', () => {
-	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: Uint8Array.of(1, 2, 3, 4), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const page = MAPPED_PAGE_BYTE_SIZE, boundary = MAIN_RAM_SIZE - 8 * page, slots = page / 8;
 	memory.setRamBusEnd(RAM_BASE + boundary);
 	const watches = memory.ramWriteWatches();

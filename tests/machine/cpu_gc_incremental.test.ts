@@ -1,4 +1,5 @@
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { VALUE_BYTES, ValueTag, valueTag, hashCanonicalTableKey, valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -20,7 +21,9 @@ import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
-import { ValueTag, valueTag, isNil, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, valueBuiltinFunction, valueClosure, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread,
+} from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -91,7 +94,7 @@ test('the second mark traces newly inserted edges and does not retain weak value
 	const predicted = tables.storeStringKey(strong, field, ValueTag.True, 0);
 	assert.ok(predicted >= 0);
 	const meta = cpu.createTable(0, 1);
-	tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(weak, meta);
 	const prototype = cpu.captureClosureBinding(frame.closureAddress);
 	const holder = frame.registers.getClosure(2), cell = Closure.captureAddress(memory, holder, 0);
@@ -215,7 +218,7 @@ test('initial root marking resumes a large global bank from a RAM snapshot', () 
 	const weakTarget = cpu.createTable(1, 0), descendant = cpu.createTable(1, 0);
 	gc.tables.setInteger(weakTarget, 1, valueTable(descendant));
 	gc.tables.setInteger(descendant, 1, valueInteger(73));
-	gc.tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	gc.tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, mode);
 	gc.tables.setInteger(weak, 1, valueTable(weakTarget));
 	cpu.setGlobalByKey(weakRoot, valueTable(weak));
@@ -459,7 +462,7 @@ test('a weak-key chain and an unreachable cycle survive rewind with the same rea
 	const entries = cpu.createTable(0, 128), view = cpu.createTable(1, 0), head = cpu.createTable();
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, entries); frame.registers.setTable(1, view); frame.registers.setTable(2, head); frame.top = 3;
-	const mode = stringPool.intern('__mode');
+	const mode = MODE_KEY;
 	for (const [table, kind] of [[entries, 'k'], [view, 'v']] as const) {
 		const meta = cpu.createTable(0, 1);
 		tables.setStringKey(meta, mode, valueString(stringPool.intern(kind)));
@@ -501,7 +504,7 @@ test('weak values skip marking storage that has no strong edges', () => {
 		const cpu = machine(), { gc, stringPool } = cpu, tables = gc.tables;
 		const slots = 2 * GC_STEP_WORDS;
 		const weak = cpu.createTable(slots, bothWeak ? slots : 1), meta = cpu.createTable(0, 1);
-		tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern(bothWeak ? 'kv' : 'v')));
+		tables.setStringKey(meta, MODE_KEY, valueString(stringPool.intern(bothWeak ? 'kv' : 'v')));
 		tables.setMetatableAddress(weak, meta);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(0, weak); frame.top = 1;
@@ -531,7 +534,7 @@ test('weak values skip marking storage that has no strong edges', () => {
 
 test('a colliding weak-mode lookup survives rewind and a changed metatable', () => {
 	const cpu = machine(), { gc, memory } = cpu;
-	const capacity = 2 * GC_STEP_WORDS, mode = cpu.stringPool.intern('__mode');
+	const capacity = 2 * GC_STEP_WORDS, mode = MODE_KEY;
 	const home = hashCanonicalTableKey(valueString(mode)) & (capacity - 1);
 	const target = cpu.createTable(1, 0), meta = cpu.createTable(0, capacity);
 	const frame = cpu.rootThread.currentFrame!;
@@ -572,7 +575,7 @@ test('a colliding weak-mode lookup survives rewind and a changed metatable', () 
 for (const reuseHome of [false, true]) test(`weak Table admission uses the surviving mappings at the quota ceiling (reuse home=${reuseHome})`, () => {
 	const cpu = machine(), { gc, luaHeap: heap, stringPool } = cpu;
 	const hash = 8, weak = cpu.createTable(0, hash), meta = cpu.createTable(0, 1);
-	gc.tables.setStringKey(meta, stringPool.intern('__mode'), valueString(stringPool.intern('v')));
+	gc.tables.setStringKey(meta, MODE_KEY, valueString(stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak);
@@ -619,7 +622,7 @@ test('weak-table remark resumes without consuming list order or losing writes to
 	const roots = cpu.createTable(count, 0), changed = cpu.createTable();
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, roots); frame.registers.setTable(1, changed); frame.top = 2;
-	const modeKey = cpu.stringPool.intern('__mode'), meta = cpu.createTable(0, 1);
+	const modeKey = MODE_KEY, meta = cpu.createTable(0, 1);
 	gc.tables.setStringKey(meta, modeKey, valueString(cpu.stringPool.intern('v')));
 	const watcher = cpu.createTable(1, 0);
 	gc.tables.setMetatableAddress(watcher, meta);
@@ -887,7 +890,7 @@ test('an ordinary assist keeps debt beyond its bounded quantum and stops credit 
 test('a captured pending final mark repeats the same atomic pass', () => {
 	const cpu = machine(), { gc, memory } = cpu;
 	const weak = cpu.createTable(2 * GC_STEP_WORDS, 0), meta = cpu.createTable(0, 1);
-	gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	gc.tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	gc.tables.setMetatableAddress(weak, meta);
 	const frame = cpu.rootThread.currentFrame!;
 	frame.registers.setTable(0, weak); frame.top = 1;

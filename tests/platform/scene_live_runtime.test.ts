@@ -1,3 +1,4 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
@@ -7,7 +8,7 @@ import { findRuntimeActor, runtimeWorld, runtimeWorldObjects } from '../../ide/w
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
-import { valueTag, asInteger, isNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/value';
 import { createLiveStudioFixture } from '../helpers/live_studio';
 
 async function fixture(t: TestContext, path = 'scenes/live.lua') {
@@ -96,7 +97,7 @@ test('repeated live instances are chosen by runtime identity; edits dismiss the 
 	f.editor.interaction.setActive(false); f.ide.transport.resumeHere();
 	// Ready can be visible during a BIOS interrupt. Capture the actor command
 	// from the cartridge execution bank, not from a suspended system frame.
-	await f.until(() => f.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
+	await f.until(() => f.runtime.machine.cpu.activeExecutionDomain() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
 	f.ide.transport.pause(); f.editor.interaction.setActive(true);
 	assert.equal(f.ide.sceneLive.isCurrent(old), false, 'a new heap cannot resurrect the old instance receipt');
 	const instances = f.ide.sceneLive.select(f.authoring);

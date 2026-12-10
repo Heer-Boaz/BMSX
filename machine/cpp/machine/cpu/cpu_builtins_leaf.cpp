@@ -2,6 +2,7 @@
 
 #include "machine/common/numeric.h"
 #include "machine/cpu/string_library.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -28,7 +29,7 @@ bool CPU::executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& 
 		const Value target = args[0];
 		const u32 metatable = valueIsTable(target) ? TableRecord(m_heap, valuePayload(target)).metatableAddress() : 0;
 		if (!metatable) { result = valueNil(); return true; }
-		result = TableRecord(m_heap, metatable).getStringKey(m_heap.metatableKey);
+		result = TableRecord(m_heap, metatable).getStringKey(METATABLE_KEY);
 		if (isNil(result)) result = valueTable(metatable);
 		return true;
 	}

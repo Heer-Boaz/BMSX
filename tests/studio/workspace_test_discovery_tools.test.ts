@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -52,10 +52,10 @@ test('foreign scopes reject while installed replacement preserves authored disco
 	const scope = before.data.roots[0].scope;
 	assert.throws(() => peer.execute('studio_start_test_run', { scope }), /must be discovered/);
 	const replacement = createScenarioTestSourceState([createScenarioTestSourceRecord('suite_assert.lua', 7)]);
-	f.sources.cartridgeSlots[0] = replacement.cartridgeSlots[0];
+	f.sources.cartridge = replacement.cartridge;
 	const detached = await f.tools.execute('studio_list_tests', {}); assert.ok(detached.kind === 'tests');
 	assert.equal(detached.data.roots[0].scope, scope, 'physical media does not own source discovery');
-	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, createScenarioTestSourceRecord('suite_assert.lua', 8));
+	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, createScenarioTestSourceRecord('suite_assert.lua', 8));
 	const after = await f.tools.execute('studio_list_tests', {}); assert.ok(after.kind === 'tests');
 	assert.equal(after.data.roots[0].scope, scope, 'editing a source does not replace its project selection');
 	assert.equal(after.data.roots[0].modules[0].sourceRevision, 8);
@@ -64,7 +64,7 @@ test('foreign scopes reject while installed replacement preserves authored disco
 
 test('retiring one source root revokes only its scopes and cannot revive them through the same project name', async t => {
 	const f = fixture(t), catalog = f.sources.catalog;
-	const primary = catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const primary = catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID);
 	const peer = createLuaSourceRegistry('carts/peer', '');
 	registerLuaSourceRecord(peer, createScenarioTestSourceRecord('peer_assert.lua', 3, undefined, 'carts/peer/peer_assert.lua'));
 	catalog.admitContext({ ...primary, admission: { id: 'peer-source', projectRoot: 'carts/peer' }, luaSources: peer,
@@ -99,7 +99,7 @@ test('empty history is not a passing workspace; explicit discovery sees newly ad
 	assert.deepEqual(empty.data.roots, []);
 	assert.deepEqual(await f.tools.execute('studio_list_test_runs', {}), { kind: 'test-runs', data: { coverage: 'retained-studio-runs', revision: 0, runs: [] } });
 	const added = createScenarioTestSourceRecord('added_assert.lua', 10);
-	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, added);
+	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, added);
 	const discovery = await f.tools.execute('studio_list_tests', {}); assert.ok(discovery.kind === 'tests');
 	assert.equal(discovery.data.roots[0].modules[0].resource.path, added.source_path);
 	assert.equal(discovery.data.roots[0].testCount, 1);

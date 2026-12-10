@@ -34,6 +34,7 @@
 #include <stdexcept>
 #include <string_view>
 #include <vector>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 
@@ -80,11 +81,11 @@ struct TickRuntimeFixture {
 	TickInputSource input;
 	bmsx::Runtime runtime;
 
-	TickRuntimeFixture(const bmsx::CartridgeSocketMediaPair& slots = bmsx::test::cartridgeSlots())
+	TickRuntimeFixture(const std::optional<bmsx::CartridgeCardMedia>& cartridge = std::nullopt)
 		: runtime(
 			bmsx::RuntimeOptions{
 				systemRom,
-				slots,
+				cartridge,
 				bmsx::PSX_MACHINE_SPEC,
 			},
 			input
@@ -232,7 +233,7 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
@@ -266,9 +267,9 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto weakMode = cpu.createTable(0, 1);
-	weakMode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	weakMode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(weakMode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
@@ -336,7 +337,7 @@ void testRefusedTableWriteFaultsInProtectedCall() {
 		if (primitive.name != std::string_view("pcall")) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& cpu = runtime.machine.cpu;
 	auto& scheduler = runtime.frameScheduler;
@@ -402,7 +403,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& cpu = runtime.machine.cpu;
 	auto& heap = cpu.gcHeap();
@@ -418,9 +419,9 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	auto receiver = cpu.createTable();
 	auto forwarding = cpu.createTable(0, 1);
 	auto mode = cpu.createTable(0, 1);
-	mode.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	mode.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	forwarding.setMetatableAddress(mode.address());
-	forwarding.setStringKey(cpu.stringPool().intern("__newindex"), valueTable(owner.address()));
+	forwarding.setStringKey(NEW_INDEX_KEY, valueTable(owner.address()));
 	receiver.setMetatableAddress(forwarding.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(receiver.address()));
@@ -444,7 +445,7 @@ void testUnissuedWriteResolvesAfterFinalRemark() {
 	const auto run = [&] {
 		require(!scheduler.runCyclesToNextLogicalTick(runtime, BASE_CYCLES[u8(OpCode::NEWT)] + BASE_CYCLES[u8(OpCode::SETT)])
 			&& !heap.finalMarkPending() && cpu.readFramePc(0) == writePc + INSTRUCTION_BYTES
-			&& isNil(forwarding.getStringKey(cpu.stringPool().intern("__newindex"))),
+			&& isNil(forwarding.getStringKey(NEW_INDEX_KEY)),
 			"NEWT enters Atomic; the same grant finishes final remark before SETT resolves its receiver");
 		require(receiver.getInteger(513) == valueInteger(23), "the store resolves the receiver after final remark");
 		return encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
@@ -465,7 +466,7 @@ void testScheduledAdmissionFinishesFinalRemark() {
 	constexpr int slots = 8192;
 	auto weak = cpu.createTable(slots, 0);
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__mode"), valueString(cpu.stringPool().intern("v")));
+	meta.setStringKey(MODE_KEY, valueString(cpu.stringPool().intern("v")));
 	weak.setMetatableAddress(meta.address());
 	auto& frame = *cpu.rootThread()->currentFrame;
 	frame.registers.set(0, valueTable(weak.address()));
@@ -548,7 +549,7 @@ void testRuntimeRestoreRearmsCpuGp0Wait() {
 	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime(RuntimeOptions{rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime(RuntimeOptions{rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& memory = runtime.machine.memory;
 	auto& scheduler = runtime.machine.scheduler;
@@ -696,7 +697,7 @@ void testBusyCpuBudgetAtVblank() {
 	for (const auto& primitive : bmsx::LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = bmsx::test::encodeBlua32TestRom(bmsx::RomImageDomain::System, image);
 	TickInputSource input;
-	bmsx::Runtime runtime({system.bytes, bmsx::test::cartridgeSlots(), bmsx::PSX_MACHINE_SPEC}, input);
+	bmsx::Runtime runtime({system.bytes, std::nullopt, bmsx::PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& scheduler = runtime.frameScheduler;
 	require(scheduler.runToNextLogicalTick(runtime), "busy execution reaches VBlank");
@@ -743,7 +744,7 @@ void testDmaSharedBusStopsCpu() {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource input;
-	Runtime runtime({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& memory = runtime.machine.memory;
 	auto& cpu = runtime.machine.cpu;
@@ -805,8 +806,8 @@ void testWarmedGeneratedDmaSharedBus() {
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto system = test::encodeBlua32TestRom(RomImageDomain::System, image);
 	TickInputSource generatedInput, referenceInput;
-	Runtime generated({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, generatedInput);
-	Runtime reference({system.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, referenceInput);
+	Runtime generated({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, generatedInput);
+	Runtime reference({system.bytes, std::nullopt, PSX_MACHINE_SPEC}, referenceInput);
 	generated.boot(); reference.boot();
 	// The existing observation route is the scalar C++ reference, not another native cache.
 	reference.machine.cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; },
@@ -1383,10 +1384,7 @@ void testGpuRawExtensionWordCodec() {
 }
 
 void testRuntimeCheckpointStorage() {
-	TickRuntimeFixture fixture(bmsx::CartridgeSocketMediaPair{{
-		bmsx::CartridgeCardMedia{std::nullopt, 12u, true},
-		bmsx::CartridgeCardMedia{std::nullopt, 20u, true},
-	}});
+	TickRuntimeFixture fixture(bmsx::CartridgeCardMedia{std::nullopt, 12u, true});
 	auto& runtime = fixture.runtime;
 	auto& memory = runtime.machine.memory;
 	auto& gpu = runtime.machine.gxGpu;
@@ -1394,18 +1392,15 @@ void testRuntimeCheckpointStorage() {
 	const auto anchorBytes = bmsx::encodeRuntimeSaveState(anchor);
 	auto storage = bmsx::captureRuntimeSaveState(runtime);
 	const auto& machine = storage.machineState.machine;
-	const std::array<const bmsx::u8*, 5> regions{
+	const std::array<const bmsx::u8*, 4> regions{
 		storage.ram.data(), machine.gxGpu.vramBytes.data(), machine.audio.sampleRam.data(),
-		machine.cartridge.slots[0]->ram->data(), machine.cartridge.slots[1]->ram->data(),
+		machine.cartridge.card->ram->data(),
 	};
 	std::vector<bmsx::u8> vram(bmsx::PSX_MACHINE_SPEC.gxGpuVramBytes);
 	for (bmsx::u32 pass = 1; pass <= 4; ++pass) {
 		const bmsx::u32 word = 0xfedcba00u | pass;
 		memory.writeRamRecordWord(bmsx::PSX_MACHINE_SPEC.ramBytes - 4, word);
-		for (bmsx::u32 slot = 0; slot < 2; ++slot) {
-			memory.writeMappedU32LE(bmsx::IO_CART_SELECT, 0x80000000u | slot);
-			memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.slots[slot]->ram->size() - 4, word ^ slot);
-		}
+		memory.writeMappedU32LE(bmsx::CART_RAM_BASE + machine.cartridge.card->ram->size() - 4, word);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_ADDRESS, bmsx::APU_SAMPLE_RAM_BYTES - 4);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_CONTROL, bmsx::APU_TRANSFER_MODE_MANUAL_WRITE);
 		memory.writeMappedU32LE(bmsx::IO_APU_TRANSFER_DATA, word);
@@ -1418,11 +1413,9 @@ void testRuntimeCheckpointStorage() {
 		require(machine.gxGpu.vramBytes.data() == regions[1], "VRAM buffer is reused");
 		require(machine.audio.sampleRam.data() == regions[2], "sample RAM buffer is reused");
 		require(bmsx::readLE32(machine.audio.sampleRam.data() + bmsx::APU_SAMPLE_RAM_BYTES - 4) == word, "APU transfer captured");
-		for (size_t slot = 0; slot < 2; ++slot) {
-			const auto& ram = *machine.cartridge.slots[slot]->ram;
-			require(ram.data() == regions[3 + slot], "both cartridge RAM buffers are reused");
-			require(bmsx::readLE32(ram.data() + ram.size() - 4) == (word ^ slot), "mapped cartridge bytes captured");
-		}
+		const auto& cartridgeRam = *machine.cartridge.card->ram;
+		require(cartridgeRam.data() == regions[3], "the cartridge RAM buffer is reused");
+		require(bmsx::readLE32(cartridgeRam.data() + cartridgeRam.size() - 4) == word, "mapped cartridge bytes captured");
 		require(bmsx::encodeRuntimeSaveState(storage) == expected, "reused state equals independent capture");
 		require(bmsx::encodeRuntimeSaveState(anchor) == anchorBytes, "independent snapshot remains intact");
 	}
@@ -1439,9 +1432,7 @@ void testRuntimeCheckpointStorage() {
 	require(restored.ram == anchor.ram, "original main RAM restores intact");
 	require(restoredMachine.audio.sampleRam == anchorMachine.audio.sampleRam, "original sample RAM restores intact");
 	require(restoredMachine.gxGpu.vramBytes == anchorMachine.gxGpu.vramBytes, "original VRAM restores intact");
-	for (size_t slot = 0; slot < 2; ++slot) {
-		require(restoredMachine.cartridge.slots[slot]->ram == anchorMachine.cartridge.slots[slot]->ram, "original cartridge RAM restores intact");
-	}
+	require(restoredMachine.cartridge.card->ram == anchorMachine.cartridge.card->ram, "original cartridge RAM restores intact");
 	require(restoredMachine.gxGpu.vramPresentationPending, "restore requests host redraw");
 }
 

@@ -1,12 +1,12 @@
 import { saveLuaResourceSource } from '../../ide/workspace/workspace';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { IO_CART_SELECT, IO_CART_STATUS } from '../../machine/ts/spec/bmsx/io';
+import { IO_CART_STATUS } from '../../machine/ts/spec/bmsx/io';
 import { createScenarioTestSourceRecord } from '../helpers/scenario_sources';
 import { registerLuaSourceRecord } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
@@ -51,9 +51,9 @@ return { kind = 'unit', tests = {
 			],
 			cartSource: `module<entry>\nerror('do not run the game for unit cases')`,
 		});
-		const media = await loadRomToolingMedia(fixture.systemRom, [fixture.cartRom, null]);
-		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
-		const authoring = new OffscreenMachine(fixture.systemRom, [fixture.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+		const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
+		const authoring = new OffscreenMachine(fixture.systemRom, fixture.cartRom, PSX_MACHINE_SPEC, new TestInput());
 
 		const targets: OffscreenMachine<TestInput>[] = [];
 		const disposed = new Set<OffscreenMachine<TestInput>>();
@@ -70,12 +70,12 @@ return { kind = 'unit', tests = {
 				return target;
 			});
 		const collection = runs.collection;
-		const module = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], SCENARIO_FIXTURE_TEST_SOURCE_PATH);
+		const module = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
 		// A saved source-only helper does not dirty the gameplay image. Test compilation
 		// still consumes it, independently of unsaved editor models.
-		const helper = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'];
+		const helper = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.module2lua['cartlib/testing/fixture'];
 		helper.src = helper.base_src = `return 'edited helper'`;
-		workspaceDirtyRecords.set(buildWorkspaceDirtyEntryPath(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).projectRootPath, TEST_CARTRIDGE_CONTEXT_IDS[0], helper.source_path),
+		workspaceDirtyRecords.set(buildWorkspaceDirtyEntryPath(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).projectRootPath, TEST_CARTRIDGE_CONTEXT_ID, helper.source_path),
 			{ contents: 'return "foreign helper"', updatedAt: helper.update_timestamp + 1 });
 		const suite = models.retain(sources.catalog.luaResources.find(resource => resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!, 'lua', source);
 		suite.pushEditOperations([{ offset: source.indexOf('first ='), deleteLength: 5, text: 'captured' }]);
@@ -85,7 +85,7 @@ return { kind = 'unit', tests = {
 		const helperModel = models.retain(sources.catalog.luaResources.find(resource => resource.path === helper.source_path)!, 'lua', helper.src);
 		const originalState = captureRuntimeMachineState(authoring.runtime);
 		const originalMedia = sources.currentBlua32Media;
-		const originalSource = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'].src;
+		const originalSource = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.module2lua['cartlib/testing/fixture'].src;
 		const accepted = runs.start(module.parentId);
 		let completed = false;
 		const completion = runs.wait(accepted).then(run => { completed = true; return run; });
@@ -116,14 +116,14 @@ return { kind = 'unit', tests = {
 		assert.notEqual(runs.session!.failedExecution!.target.runtime, authoring.runtime);
 		assert.deepEqual(captureRuntimeMachineState(authoring.runtime), originalState);
 		assert.equal(sources.currentBlua32Media, originalMedia);
-		assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.module2lua['cartlib/testing/fixture'].src, originalSource);
-		assert.equal(sources.cartridgeBlua32MediaDirty[0], false);
+		assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.module2lua['cartlib/testing/fixture'].src, originalSource);
+		assert.equal(sources.cartridgeBlua32MediaDirty, false);
 		const addedSource = "local helper = require('cartlib/testing/fixture')\nreturn { kind = 'unit', tests = { added = function() assert(helper == 'edited helper') end } }";
 		const added = createScenarioTestSourceRecord('tests/carts/example/new_assert.lua', 99, addedSource);
-		registerLuaSourceRecord(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, added);
-		sources.cartridgeBlua32MediaDirty[0] = true; // The workspace admission owner marks this build input.
+		registerLuaSourceRecord(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, added);
+		sources.cartridgeBlua32MediaDirty = true; // The workspace admission owner marks this build input.
 		collection.refresh();
-		const addedModule = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], added.source_path);
+		const addedModule = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, added.source_path);
 		runs.start(addedModule.id);
 		assert.equal(disposed.has(targets[0]), true, 'a new run releases the previous failed machine');
 		for (let grant = 0; runs.active && grant < 10000; grant++) { runs.advance(); await setImmediate(); }
@@ -179,9 +179,9 @@ return { kind = 'unit', tests = { saved = function() assert(helper == 37) end } 
 		cartAssets: [{ resid: 'cartlib/scenario_helper', type: 'lua', program_module: false,
 			source_path: 'cartlib/scenario_helper.lua', normalized_source_path: 'cartlib/scenario_helper.lua', buffer: Buffer.from('return 1') }],
 	});
-	const media = await loadRomToolingMedia(fixture.systemRom, [fixture.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
-	const cartridge = sources.cartridgeSlots[0]!;
+	const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
+	const cartridge = sources.cartridge!;
 	const helper = sources.catalog.getContext(cartridge.contextId).luaSources.module2lua['cartlib/scenario_helper'];
 	assert.equal(helper.sourceKind, 'library');
 	assert.equal(cartridge.installedBlua32Sources.has(helper.module_path), false);
@@ -193,26 +193,24 @@ return { kind = 'unit', tests = { saved = function() assert(helper == 37) end } 
 	const entry = sources.catalog.resolveResource({ contextId: cartridge.contextId, path: 'entry.lua' })!;
 	models.retain(entry, 'lua', 'end end -- an unrelated gameplay draft must not enter a unit fixture');
 	const installed = sources.currentBlua32Media;
-	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], SCENARIO_FIXTURE_TEST_SOURCE_PATH);
+	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
 	const run = runs.start(module.id);
 	for (let grant = 0; runs.active && grant < 10000; grant++) { runs.advance(); await setImmediate(); }
 	await runs.wait(run);
 	assert.equal(run.state, 'passed', JSON.stringify(run.items[0].failures));
 	assert.equal(cartridge.rom.bytes, fixture.cartRom);
 	assert.equal(sources.currentBlua32Media, installed);
-	assert.equal(sources.cartridgeBlua32MediaDirty[0], false);
+	assert.equal(sources.cartridgeBlua32MediaDirty, false);
 });
 
-test('both authoring domains retain companion ROM data and source identity; runner errors stop the run', async () => {
-	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-slots-'));
+test('cartridge test runs keep their ROM data and source identity; runner errors stop the run', async () => {
+	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-cartridge-'));
 	try {
 		const source = `return { kind = 'integration', tests = {
- companion = function(t)
+ cartridge = function(t)
   t:wait_ticks(1)
-  assert(mem[${IO_CART_STATUS}] & 3 == 3)
-  mem[${IO_CART_SELECT}] = 1
+  assert(mem[${IO_CART_STATUS}] & 1 == 1)
   assert(mem[0x10000000] ~= 0)
-  mem[${IO_CART_SELECT}] = 0
  end,
  location = function() error('source identity') end,
  after = function() end,
@@ -224,34 +222,32 @@ test('both authoring domains retain companion ROM data and source identity; runn
 				...COROUTINE_FIRMWARE_MODULES,
 			], cartSource: `module<entry>\nwhile true do halt_until_irq end`,
 		});
-		const media = await loadRomToolingMedia(fixture.systemRom, [fixture.cartRom, fixture.cartRom]);
-		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
-		const authoring = new OffscreenMachine(fixture.systemRom, [fixture.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+		const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);
+		const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
+		const authoring = new OffscreenMachine(fixture.systemRom, fixture.cartRom, PSX_MACHINE_SPEC, new TestInput());
 
 		const models = new EditorTextModelService();
 		const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC,
-			(systemRom, cartridges, model, input) => new OffscreenMachine(systemRom, cartridges, model, input));
+			(systemRom, cartridge, model, input) => new OffscreenMachine(systemRom, cartridge, model, input));
 		const collection = runs.collection;
-		for (const slot of [0, 1] as const) {
-			enterCartridgeSources(sources, slot);
-			assert.equal(collection.refresh(), false, 'execution-domain changes do not change authored discovery');
-			assert.equal(collection.roots.some(root => root.contextId === TEST_CARTRIDGE_CONTEXT_IDS[slot]), true);
-			assert.equal(collection.refresh(), false);
-			const module = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[slot], SCENARIO_FIXTURE_TEST_SOURCE_PATH);
-			runs.start(module.id, 'run', TEST_CARTRIDGE_CONTEXT_IDS[slot === 0 ? 1 : 0]);
-			for (let grant = 0; runs.active && grant < 10000; grant++) { runs.advance(); await setImmediate(); }
-			assert.equal(runs.active, false);
-			assert.deepEqual(runs.results.runs[0].items.map(item => item.state), ['passed', 'failed', 'passed']);
-			assert.equal(runs.results.runs[0].items[1].failures[0].location!.resource.contextId, TEST_CARTRIDGE_CONTEXT_IDS[slot]);
-			assert.equal(runs.results.runs[0].items[1].failures[0].location!.resource.path, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
-			runs.start(module.id, 'run', TEST_CARTRIDGE_CONTEXT_IDS[slot === 0 ? 1 : 0]);
-			for (let preparation = 0; runs.active && runs.session?.execution == null && preparation < 10000; preparation++) await setImmediate();
-			runs.session!.execution!.advance = () => { throw new Error('infrastructure failure'); };
-			runs.advance();
-			assert.equal(runs.active, false);
-			assert.deepEqual(runs.results.runs[0].items.map(item => item.state), ['failed', 'skipped', 'skipped']);
-			assert.equal(runs.results.runs[0].items[0].failures[0].phase, 'runner');
-		}
+		enterCartridgeSources(sources);
+		assert.equal(collection.refresh(), false, 'execution-domain changes do not change authored discovery');
+		assert.equal(collection.roots.some(root => root.contextId === TEST_CARTRIDGE_CONTEXT_ID), true);
+		assert.equal(collection.refresh(), false);
+		const module = collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
+		runs.start(module.id, 'run');
+		for (let grant = 0; runs.active && grant < 10000; grant++) { runs.advance(); await setImmediate(); }
+		assert.equal(runs.active, false);
+		assert.deepEqual(runs.results.runs[0].items.map(item => item.state), ['passed', 'failed', 'passed']);
+		assert.equal(runs.results.runs[0].items[1].failures[0].location!.resource.contextId, TEST_CARTRIDGE_CONTEXT_ID);
+		assert.equal(runs.results.runs[0].items[1].failures[0].location!.resource.path, SCENARIO_FIXTURE_TEST_SOURCE_PATH);
+		runs.start(module.id, 'run');
+		for (let preparation = 0; runs.active && runs.session?.execution == null && preparation < 10000; preparation++) await setImmediate();
+		runs.session!.execution!.advance = () => { throw new Error('infrastructure failure'); };
+		runs.advance();
+		assert.equal(runs.active, false);
+		assert.deepEqual(runs.results.runs[0].items.map(item => item.state), ['failed', 'skipped', 'skipped']);
+		assert.equal(runs.results.runs[0].items[0].failures[0].phase, 'runner');
 		runs.dispose(); models.clear(); editorTextModelService.clear(); authoring.dispose();
 	} finally { await rm(directory, { recursive: true, force: true }); }
 });

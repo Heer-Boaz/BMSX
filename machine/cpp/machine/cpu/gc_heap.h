@@ -17,7 +17,7 @@ inline constexpr size_t GC_ASSIST_BYTES = 256;
 // bytes at a two-times pace (lj_gc_step's stepmul).
 inline constexpr u32 GC_WORK_CREDIT_BYTES = 2;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
-enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, End };
+enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, SystemImageStrings, CartImageStrings, Completion, End };
 
 static_assert(GC_GRAY_INDEX_MASK == GC_RECORD_MASK >> GC_RECORD_SHIFT);
 inline constexpr u32 GC_TRACE_HEAD = 4u;
@@ -67,9 +67,6 @@ public:
 	Memory& memory;
 	HeapAllocator& arena;
 	Value stringIndexTable = valueNil();
-	const StringId indexKey;
-	const StringId newIndexKey;
-	const StringId lengthKey, callKey, closeKey, concatKey, equalKey, lessKey, lessEqualKey, metatableKey, toStringKey, nameKey, packCountKey;
 	void trackOpenThread(u32 address);
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);
@@ -186,7 +183,6 @@ private:
 	size_t sweepRecord(u32 address, u32 header, bool garbage, u8 white, u32 growingThread, bool compactThreads);
 	CPU& m_cpu;
 	void setPhase(GcPhase phase) { memory.writeRamRecordByte(m_controlOffset, static_cast<u8>(phase)); }
-	StringId m_modeKey;
 	StringPool& m_stringPool;
 	const u32 m_controlOffset;
 };

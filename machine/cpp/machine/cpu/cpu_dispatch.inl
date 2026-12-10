@@ -232,22 +232,22 @@ DISPATCH_LABEL(ITERN) {
 }
 
 DISPATCH_LABEL(GETGL) {
-	SET_REGISTER_FAST(OP_A, m_globalBank.readSlot(IMAGE.globalSlot(m_memory, OP_D)));
+	SET_REGISTER_FAST(OP_A, m_globalBank.readSlot(OP_D));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(GETSGL) {
-	SET_REGISTER_FAST(OP_A, m_systemGlobalBank.readSlot(IMAGE.systemSlot(m_memory, OP_D)));
+	SET_REGISTER_FAST(OP_A, m_systemGlobalBank.readSlot(OP_D));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SETGL) {
-	m_globalBank.writeSlot(IMAGE.globalSlot(m_memory, OP_D), REG(OP_A));
+	m_globalBank.writeSlot(OP_D, REG(OP_A));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SETSGL) {
-	m_systemGlobalBank.writeSlot(IMAGE.systemSlot(m_memory, OP_D), REG(OP_A));
+	m_systemGlobalBank.writeSlot(OP_D, REG(OP_A));
 	DISPATCH_NEXT();
 }
 

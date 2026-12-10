@@ -1,26 +1,28 @@
+import { type Value } from '../../spec/blua32/value';
 import { byteStringFromBytes, byteStringToText, writeByteString } from '../../common/byte_string';
 import { readLE32 } from '../../common/endian';
 import { hashBytes, hashText } from '../../common/hash';
 import type { ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import {
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
-	BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
-	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG,
+	BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
 } from '../../spec/blua32/image_format';
-import { CART_ROM_BASE, CART_ROM_SIZE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { Memory, MemoryByteView } from '../memory/memory';
 import { HEAP_STRING_METADATA_OFFSET, type HeapAllocator } from './heap_allocator';
 import type { ValueSlots } from './value_slots';
 import type { LuaHeap } from './lua_heap';
 import { scanNumeral } from './numeral';
-import { type Value, valueNil, valueString } from './value';
+import { valueNil, valueString } from './value';
 
 export type StringId = number;
 export const STRING_GC_EPOCH_MASK = 1;
 
 const BUCKETS = 0x00, CAPACITY = 0x04, USED = 0x08, EPOCH = 0x0c, SWEEP = 0x10;
-const FIRST_CART = 0x14, ROM_TABLES = 0x18;
-const SWEEP_LINK = 0x30, SWEEP_LEFT = 0x34, REHASH_BASE = 0x38, REHASH_READY = 0x3c;
+// ROM_TABLES holds the system and cart directories, one (address, count) pair
+// each. Reset registers them after validating every record and chain.
+const ROM_TABLES = 0x18;
+const SWEEP_LINK = 0x28, SWEEP_LEFT = 0x2c, REHASH_BASE = 0x30, REHASH_READY = 0x34;
 const SWEEP_REHASH = 0x80000000;
 const SWEEP_SHRINK = 0xc0000000;
 const INITIAL_BUCKETS = 16;
@@ -30,16 +32,12 @@ const MAX_RAM_RECORDS = MAIN_RAM_SIZE / BLUA32_STRING_RECORD_HEADER_SIZE;
 const RAM_BUCKET_EXTENT_MASK = 2 * MAX_RAM_RECORDS - 1;
 const RAM_BUCKET_REHASH = 0x80000000;
 const RAM_BUCKET_SHRINK = 0x40000000;
-const SLOT_BIT = 0x80000000;
 
 export function isRamStringId(address: StringId): boolean { return address >= RAM_BASE && address < CART_ROM_BASE; }
 function storageOffset(address: number): number {
 	if (address < RAM_BASE) return address;
 	if (address < CART_ROM_BASE) return address - RAM_BASE;
-	return (address & (SLOT_BIT - 1)) - CART_ROM_BASE;
-}
-function romStringId(address: number, cartridgeSlot: number): number {
-	return address >= CART_ROM_BASE ? (address | (cartridgeSlot << 31)) >>> 0 : address;
+	return address - CART_ROM_BASE;
 }
 
 type InternSource = string | Uint8Array;
@@ -58,12 +56,10 @@ export class StringPool {
 	private readonly localRoots: StringId[] = [];
 	private readonly localRootBases: number[] = [];
 	private readonly metadataOffset: number;
-	private readonly romView: MemoryByteView;
 	private markWork = 0;
 
 	public constructor(private readonly heap: LuaHeap, private readonly memory: Memory, private readonly arena: HeapAllocator) {
 		this.metadataOffset = arena.managementOffset() + HEAP_STRING_METADATA_OFFSET;
-		this.romView = { bytes: memory.systemRomStorage().bytes, byteOffset: 0, byteLength: 0 };
 	}
 
 	private metadata(field: number): number { return this.memory.readRamRecordWord(this.metadataOffset + field); }
@@ -71,7 +67,7 @@ export class StringPool {
 	private storage(address: number): Uint8Array {
 		if (address < RAM_BASE) return this.memory.systemRomStorage().bytes;
 		if (address < CART_ROM_BASE) return this.memory.ramData();
-		return this.memory.cartridgeController.romStorage(address >>> 31)!.bytes;
+		return this.memory.cartridgeController.romStorage()!.bytes;
 	}
 	private readWord(base: number, displacement = 0): number {
 		if (isRamStringId(base)) return this.memory.readRamRecordWord(base + displacement);
@@ -108,39 +104,15 @@ export class StringPool {
 	}
 
 	public clearRomTables(): void {
-		this.writeMetadata(FIRST_CART, 0);
-		for (let field = ROM_TABLES; field < ROM_TABLES + 24; field += 4) this.writeMetadata(field, 0);
+		for (let field = ROM_TABLES; field < ROM_TABLES + 16; field += 4) this.writeMetadata(field, 0);
 	}
-	public activateRomTable(domain: ExecutionDomainId, address: number, count: number): void {
-		const cartridgeSlot = domain === 1 ? 1 : 0;
-		if ((address & 3) !== 0 || count === 0 || (count & (count - 1)) !== 0
-			|| count > CART_ROM_SIZE / 4 || !this.memory.bindRomByteView(address, 4 * count, cartridgeSlot, this.romView)) {
-			throw new Error('BLua32 String bucket table is invalid.');
-		}
+	public registerRomDirectory(domain: ExecutionDomainId, address: number, count: number): void {
 		const index = domain + 1;
-		this.writeMetadata(ROM_TABLES + 8 * index, romStringId(address, cartridgeSlot));
+		this.writeMetadata(ROM_TABLES + 8 * index, address);
 		this.writeMetadata(ROM_TABLES + 8 * index + 4, count);
-		if (index !== 0 && this.metadata(FIRST_CART) === 0) this.writeMetadata(FIRST_CART, index);
 	}
-
-	private bindRomStringHeader(address: number, cartridgeSlot: number): void {
-		const view = this.romView;
-		if ((address & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
-			|| !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE, cartridgeSlot, view)
-			|| readLE32(view.bytes, view.byteOffset) !== (BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG)) {
-			throw new Error('BLua32 ROM String header is invalid.');
-		}
-	}
-
-	private bindRomStringBytes(address: number, cartridgeSlot: number, length: number): void {
-		const view = this.romView;
-		if (length > CART_ROM_SIZE - BLUA32_STRING_RECORD_HEADER_SIZE
-			|| (length !== 0 && !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE + length, cartridgeSlot, view))) {
-			throw new Error('BLua32 ROM String is truncated.');
-		}
-		view.byteOffset += BLUA32_STRING_RECORD_HEADER_SIZE;
-		view.byteLength = length;
-	}
+	public romDirectoryAddress(directory: number): number { return this.metadata(ROM_TABLES + 8 * directory); }
+	public romDirectoryCount(directory: number): number { return this.metadata(ROM_TABLES + 8 * directory + 4); }
 
 	private lookupRamChain(bucket: number, hash: number, source: InternSource, offset: number, length: number): number {
 		const memory = this.memory;
@@ -183,32 +155,19 @@ export class StringPool {
 		return this.lookupRamChain(this.metadata(BUCKETS) + 4 * index, hash, source, offset, length);
 	}
 
-	// `self` is a record of this directory known to hold the bytes: reaching it
-	// ends the walk without reading it. An earlier record with the same bytes still wins.
-	private lookupRom(directory: number, hash: number, source: InternSource, offset: number, length: number, self = 0): number {
+	// A registered directory was validated at reset: every record and chain is sound.
+	public lookupRom(directory: number, hash: number, source: InternSource, offset: number, length: number): number {
 		const table = ROM_TABLES + 8 * directory;
 		const count = this.metadata(table + 4);
 		if (count === 0) return 0;
-		let record = this.readWord(this.metadata(table), (hash & (count - 1)) * 4);
-		if (record === 0) return 0;
-		// Every absolute cartridge reference uses the directory owner's socket.
-		const cartridgeSlot = directory === 2 ? 1 : 0;
-		const cart = this.memory.cartridgeController.romStorage(cartridgeSlot);
-		const available = this.memory.systemRomStorage().bytes.length + (cart === null ? 0 : cart.bytes.length);
-		let remaining = (available / BLUA32_STRING_RECORD_HEADER_SIZE) >>> 0;
+		const bucket = this.metadata(table) + 4 * (hash & (count - 1));
+		const rom = this.storage(bucket);
+		let record = readLE32(rom, storageOffset(bucket));
 		while (record !== 0) {
-			if (remaining-- === 0) throw new Error('BLua32 ROM String chain is invalid.');
-			if (record === self) return romStringId(record, cartridgeSlot);
-			this.bindRomStringHeader(record, cartridgeSlot);
-			const { bytes, byteOffset } = this.romView;
-			if (readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET) === hash
-				&& readLE32(bytes, byteOffset + BLUA32_STRING_LENGTH_OFFSET) === length) {
-				this.bindRomStringBytes(record, cartridgeSlot, length);
-				if (matchesBytes(this.romView.bytes, this.romView.byteOffset, source, offset, length)) {
-					return romStringId(record, cartridgeSlot);
-				}
-			}
-			record = readLE32(bytes, byteOffset + BLUA32_STRING_NEXT_OFFSET);
+			const at = storageOffset(record);
+			if (readLE32(rom, at + BLUA32_STRING_HASH_OFFSET) === hash && readLE32(rom, at + BLUA32_STRING_LENGTH_OFFSET) === length
+				&& matchesBytes(rom, at + BLUA32_STRING_RECORD_HEADER_SIZE, source, offset, length)) return record;
+			record = readLE32(rom, at + BLUA32_STRING_NEXT_OFFSET);
 		}
 		return 0;
 	}
@@ -218,41 +177,7 @@ export class StringPool {
 		if (match !== 0) return match;
 		match = this.lookupRom(0, hash, source, offset, length);
 		if (match !== 0) return match;
-		const first = this.metadata(FIRST_CART);
-		if (first === 0) return 0;
-		match = this.lookupRom(first, hash, source, offset, length);
-		if (match !== 0) return match;
-		return this.lookupRom(3 - first, hash, source, offset, length);
-	}
-
-	// A ROM string record's identity. Resolving retains it while the image is
-	// installed; a restore finds the identity that the saved state already holds.
-	public resolveImageRecord(domain: ExecutionDomainId, address: number): StringId {
-		return this.retain(this.findImageRecord(domain, address));
-	}
-
-	public findImageRecord(domain: ExecutionDomainId, address: number): StringId {
-		const cartridgeSlot = domain === 1 ? 1 : 0;
-		this.bindRomStringHeader(address, cartridgeSlot);
-		const { bytes, byteOffset } = this.romView;
-		const hash = readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET);
-		const length = readLE32(bytes, byteOffset + BLUA32_STRING_LENGTH_OFFSET);
-		this.bindRomStringBytes(address, cartridgeSlot, length);
-		const { bytes: source, byteOffset: offset } = this.romView;
-		// The identity is lookup()'s first match (RAM, system ROM, first cart,
-		// other cart). The record lies in its own directory, so the search ends
-		// there: later pools are never consulted, and the own chain stops at the
-		// record instead of comparing its bytes with themselves.
-		let match = this.lookupRam(hash, source, offset, length);
-		if (match !== 0) return match;
-		const own = domain + 1, first = this.metadata(FIRST_CART);
-		for (let step = 0; step < 3; step += 1) {
-			const directory = step === 0 ? 0 : step === 1 ? first : 3 - first;
-			match = this.lookupRom(directory, hash, source, offset, length, directory === own ? address : 0);
-			if (match !== 0) return match;
-			if (directory === own) break;
-		}
-		throw new Error('BLua32 ROM String is missing from its bucket.');
+		return this.lookupRom(1, hash, source, offset, length);
 	}
 
 	public find(value: string): StringId | undefined {
@@ -260,11 +185,20 @@ export class StringPool {
 		return id === 0 ? undefined : id;
 	}
 
-	// Managed image replacement cannot change a previously exposed ROM identity.
-	public shadowsResidentRomString(domain: ExecutionDomainId, value: string): boolean {
-		const id = this.find(value);
-		if (id === undefined || id < CART_ROM_BASE) return false;
-		return domain === -1 || (domain + 1 === this.metadata(FIRST_CART) && (id >>> 31) !== domain);
+	/**
+	 * A String record of the RAM intern table, as an image's RAM String
+	 * reference names one. The language heap lies in RAM past the bus range:
+	 * the record only has to lie in physical RAM.
+	 */
+	public isInternedRamString(id: StringId): boolean {
+		const memory = this.memory, ramEnd = RAM_BASE + memory.ramByteCount();
+		if (!isRamStringId(id) || (id & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
+			|| id + BLUA32_STRING_RECORD_HEADER_SIZE > ramEnd
+			|| memory.readRamRecordByte(id) !== BLUA32_STRING_RECORD_KIND) return false;
+		const length = memory.readRamRecordWord(id + BLUA32_STRING_LENGTH_OFFSET);
+		if (length > ramEnd - id - BLUA32_STRING_RECORD_HEADER_SIZE) return false;
+		const ram = memory.ramData();
+		return this.lookupRam(memory.readRamRecordWord(id + BLUA32_STRING_HASH_OFFSET), ram, storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length) === id;
 	}
 
 	private rehashStep(oldCount: number, nextBase: number, allowance: number): number {

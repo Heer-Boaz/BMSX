@@ -212,7 +212,7 @@ export class StudioWorkbench {
 		clearFaultSnapshot(this.fault);
 		this.fault.hostFrameFailure = undefined;
 		this.fault.supervisorFaultSequence = this.runtime.machine.memory.readIoU32(IO_SYS_SUPERVISOR_FAULT_SEQUENCE);
-		syncRuntimeSourceActivity(this.sources, this.runtime.machine.cpu.activeCartridgeSlot());
+		syncRuntimeSourceActivity(this.sources, this.runtime.machine.cpu.activeExecutionDomain());
 		for (const listener of this.replacedListeners) listener(reason);
 	}
 

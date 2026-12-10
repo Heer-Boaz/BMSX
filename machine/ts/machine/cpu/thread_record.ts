@@ -1,3 +1,4 @@
+import { ValueTag, valueFromTag } from '../../spec/blua32/value';
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
 import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
@@ -14,7 +15,7 @@ import type { LuaHeap } from './lua_heap';
 import * as Closure from './closure';
 import * as Upvalue from './upvalue';
 import { LuaExecutionError } from './errors';
-import { ValueTag, valueBool, valueFromTag, valueInteger } from './value';
+import { valueBool, valueInteger } from './value';
 import { integerOperand } from './value_arithmetic';
 
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';

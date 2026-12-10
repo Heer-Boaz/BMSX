@@ -8,18 +8,18 @@ import { Font } from '../../machine/ts/render/shared/bmsx_font';
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import type { VideoOutput } from '../../machine/ts/render/video_output';
 import type { GPUBackend } from '../../machine/ts/render/backend/backend';
-import { cartridgeMediaFromImages } from './cartridge_media';
+import { cartridgeMediaFromImage } from './cartridge_media';
 
 export function initializeMachineRuntime(
 	systemRom: Uint8Array,
-	cartridgeSlots: readonly [Uint8Array | null, Uint8Array | null],
+	cartridgeRom: Uint8Array | null,
 	machineModel: MachineModelSpec,
 	input: Input,
 ): Runtime {
 	const systemImage = parseSystemRomImage(systemRom);
 	const runtime = new Runtime({
 		systemRomBytes: systemImage.bytes,
-		cartridgeSlots: cartridgeMediaFromImages(cartridgeSlots),
+		cartridge: cartridgeMediaFromImage(cartridgeRom),
 		machineModel,
 	}, input);
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);

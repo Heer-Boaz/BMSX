@@ -10,12 +10,12 @@ static retro_environment_t environment;
 static uint64_t frames;
 static bool run_timestamps;
 static const char* guest_timing;
-static BmsxGuestProgressV1 guest_progress;
+static BmsxGuestProgress guest_progress;
 static bool content_loaded;
 static unsigned execution_reads;
 static unsigned native_reads;
 
-static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgressV1* output) { *output = guest_progress; }
+static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgress* output) { *output = guest_progress; }
 static int32_t RETRO_CALLCONV read_execution_domain(void) { return frames >= 2u ? 0 : -1; }
 static void RETRO_CALLCONV guest_key_event(bool down, unsigned key, uint32_t character, uint16_t modifiers) {
 	(void)character;
@@ -24,12 +24,7 @@ static void RETRO_CALLCONV guest_key_event(bool down, unsigned key, uint32_t cha
 		(unsigned long long)(frames + 1u), key, (unsigned)down);
 }
 
-static void RETRO_CALLCONV read_stale_profile(void* output) {
-	(void)output;
-	_exit(99); // The current frontend must reject this obsolete command before any read.
-}
-
-static void RETRO_CALLCONV read_current_profile(BmsxExecutionProfile* output) {
+static void RETRO_CALLCONV read_execution_profile(BmsxExecutionProfile* output) {
 	if (!content_loaded) _exit(99);
 	++execution_reads;
 	*output = (BmsxExecutionProfile){
@@ -52,20 +47,16 @@ static void RETRO_CALLCONV read_current_profile(BmsxExecutionProfile* output) {
 	};
 }
 
-static void RETRO_CALLCONV read_native_v1(BmsxNativeCompilationProfileV1* output) {
+static void RETRO_CALLCONV read_native_profile(BmsxNativeCompilationProfile* output) {
 	if (!content_loaded) _exit(99);
 	++native_reads;
-	*output = (BmsxNativeCompilationProfileV1){
+	*output = (BmsxNativeCompilationProfile){
 		.prepare_requests = 30u + frames * 4u,
-		.capacity_events = 20u + frames * 2u,
+		.capacity_evicted_regions = 20u + frames * 2u,
+		.background_completed = 10u + frames * 3u,
+		.background_cancelled = 2u + frames,
+		.background_nanoseconds = 5000u + frames * 1234u,
 	};
-}
-
-static void RETRO_CALLCONV read_native_v2(BmsxNativeCompilationProfileV2* output) {
-	read_native_v1(&output->counters);
-	output->background_completed = 10u + frames * 3u;
-	output->background_cancelled = 2u + frames;
-	output->background_nanoseconds = 5000u + frames * 1234u;
 }
 
 void retro_set_environment(retro_environment_t callback) { environment = callback; }
@@ -78,34 +69,24 @@ void retro_init(void) {
 	run_timestamps = getenv("BMSX_TEST_RUN_TIMESTAMPS") != NULL;
 	guest_timing = getenv("BMSX_TEST_GUEST_TIMING");
 	if (guest_timing != NULL) {
-		BmsxExecutionDomainInterfaceV1 domain = {read_execution_domain};
-		BmsxGuestProgressInterfaceV1 progress = {read_guest_progress};
+		BmsxExecutionDomainInterface domain = {read_execution_domain};
+		BmsxGuestProgressInterface progress = {read_guest_progress};
 		struct retro_keyboard_callback keyboard = {guest_key_event};
-		environment(BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE_V1, &domain);
-		environment(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1, &progress);
+		environment(BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE, &domain);
+		environment(BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE, &progress);
 		environment(RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK, &keyboard);
 		if (strcmp(guest_timing, "unbound") != 0) {
 			bool single_guest_tick = false;
-			if (!environment(BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1, &single_guest_tick) || !single_guest_tick) _exit(98);
+			if (!environment(BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK, &single_guest_tick) || !single_guest_tick) _exit(98);
 		}
 	}
-	const char* profile = getenv("BMSX_TEST_EXECUTION_PROFILE");
-	if (profile && strcmp(profile, "stale") == 0) {
-		const unsigned stale_command = RETRO_ENVIRONMENT_PRIVATE | 0x42c1u;
-		struct { void (RETRO_CALLCONV *read_profile)(void*); } interface = {read_stale_profile};
-		environment(stale_command, &interface);
-	} else if (profile && strcmp(profile, "current") == 0) {
-		BmsxExecutionProfileInterface interface = {read_current_profile};
+	if (getenv("BMSX_TEST_EXECUTION_PROFILE") != NULL) {
+		BmsxExecutionProfileInterface interface = {read_execution_profile};
 		environment(BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE, &interface);
 	}
-	const char* native_profile = getenv("BMSX_TEST_NATIVE_COMPILATION_PROFILE");
-	if (native_profile && strcmp(native_profile, "v2") != 0) {
-		BmsxNativeCompilationProfileInterfaceV1 interface = {read_native_v1};
-		environment(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V1, &interface);
-	}
-	if (native_profile && strcmp(native_profile, "v1") != 0) {
-		BmsxNativeCompilationProfileInterfaceV2 interface = {read_native_v2};
-		environment(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V2, &interface);
+	if (getenv("BMSX_TEST_NATIVE_COMPILATION_PROFILE") != NULL) {
+		BmsxNativeCompilationProfileInterface interface = {read_native_profile};
+		environment(BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE, &interface);
 	}
 }
 void retro_deinit(void) { if (write(STDOUT_FILENO, "D", 1) != 1) _exit(1); }

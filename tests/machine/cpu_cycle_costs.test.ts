@@ -1,3 +1,4 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -8,7 +9,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { valueTag, valueBool, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueBuiltinFunction } from '../../machine/ts/machine/cpu/value';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 

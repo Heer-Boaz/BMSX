@@ -24,7 +24,7 @@ export interface TestTarget extends FixtureTarget {
 /** Construction is outside testing; input injection and case policy remain here. */
 export type TestTargetFactory = (
 	systemRom: Uint8Array,
-	cartridgeSlots: readonly [Uint8Array | null, Uint8Array | null],
+	cartridgeRom: Uint8Array,
 	machineModel: MachineModelSpec,
 	input: TestInput,
 ) => TestTarget;

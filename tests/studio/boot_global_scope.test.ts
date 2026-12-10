@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createPathModuleBindingsFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';

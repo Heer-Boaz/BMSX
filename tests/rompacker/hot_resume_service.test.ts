@@ -1,5 +1,6 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { TEST_CARTRIDGE_CONTEXT_IDS, createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
@@ -30,7 +31,7 @@ import { RuntimeDebuggerPlanResult } from '../../ide/runtime/debugger_plans';
 import { HotResumeService } from '../../ide/workbench/services/execution/hot_resume';
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { EditorTextModelService, editorTextModelService } from '../../ide/editor/model/model_service';
-import { asClosure, valueInteger, valueNil, valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { identityHotResumeRevision } from '../helpers/hot_resume';
@@ -44,11 +45,11 @@ async function fixture(t: TestContext, init = '', cartModules: readonly { path: 
 	const media = await buildScenarioMediaFixture(directory, [], {
 		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [], cartSource: source, cartModules,
 	});
-	const decoded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridgeSlots);
+	const decoded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	// Hot Resume must also replace generated bodies, so this fixture runs the JavaScript backend.
-	const target = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, input, CpuExecutionBackend.JavaScript);
+	const target = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, input, CpuExecutionBackend.JavaScript);
 	const runtime = target.runtime, cpu = runtime.machine.cpu;
 	for (let tick = 0; tick < 100 && !cpu.isCartridgeExecutionActive(); tick++) target.advanceGame(10000);
 	assert.equal(cpu.isCartridgeExecutionActive(), true);
@@ -62,7 +63,7 @@ async function fixture(t: TestContext, init = '', cartModules: readonly { path: 
 	const models = new EditorTextModelService();
 	const service = new HotResumeService(models, sources, guest, createRuntimeFaultState(), debuggerState,
 		input, runtime, tasks, execution, new Map());
-	const model = models.retain({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua', source: { resid: 'entry', type: 'lua' } }, 'lua', source);
+	const model = models.retain({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua', source: { resid: 'entry', type: 'lua' } }, 'lua', source);
 	// Same resource/version in a different document owner must not enter this build.
 	editorTextModelService.retain(model.resource, 'lua', 'end end -- foreign workspace');
 	afterTest(t, async () => {
@@ -93,7 +94,7 @@ test('Hot Resume captures admitted documents, not later typing; no-init installa
 	assert.deepEqual(await operation.admission, { status: 'accepted', mode: 'applied' });
 	assert.deepEqual(await operation.completion, { status: 'completed', applied: true });
 	assert.equal(operation.applied, true);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), captured.source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), captured.source);
 	assert.notEqual(f.model.buffer.getText(), captured.source);
 	assert.equal(f.model.dirty, true, 'application is not a source save');
 });
@@ -186,7 +187,7 @@ retained_function = function(x) return api.calculate(x) end`, [{ path: 'static-a
 	assert.equal(f.cpu.run(10_000), RunResult.Returned);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
 	const model = f.models.retain({ contextLabel: 'fixture-static-source', sourceFilePath: 'static-api.lua',
-		location: { kind: 'workspace' as const, path: 'static-api.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		location: { kind: 'workspace' as const, path: 'static-api.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'static-api.lua', source: { resid: 'static-api', type: 'lua' } }, 'lua', source);
 	model.pushEditOperations([
 		{ offset: source.indexOf('local calculate'), deleteLength: 0, text: 'local unrelated<const> = 19\n' },
@@ -206,13 +207,13 @@ retained_function = make_retained()`);
 	const key = f.cpu.stringPool.intern('retained_function');
 	const reference = f.cpu.getGlobalByKey(key);
 	const retained = asClosure(reference);
-	const image = f.sources.currentBlua32Media.cartridgeSlots[0]!.layout;
+	const image = f.sources.currentBlua32Media.cartridge!.layout;
 	const revision = identityHotResumeRevision(image);
 	const index = blua32FunctionIndexAtAddress(image, f.cpu.captureClosureBinding(retained).functionAddress);
 	assert.notEqual(index, -1);
 	revision.revision.functionAddresses[index] = 0;
 	const oldCodeAddress = f.cpu.captureClosureBinding(retained).codeAddress;
-	assert.throws(() => buildHotResumeRelocation(f.cpu, [null, revision, null], f.cpu.getFrameDepth()), /closure/);
+	assert.throws(() => buildHotResumeRelocation(f.cpu, [null, revision], f.cpu.getFrameDepth()), /closure/);
 	assert.equal(f.cpu.getGlobalByKey(key), reference);
 	assert.equal(f.cpu.captureClosureBinding(retained).codeAddress, oldCodeAddress);
 });

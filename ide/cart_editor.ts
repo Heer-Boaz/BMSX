@@ -831,7 +831,7 @@ export class RuntimeCartEditor implements CartEditor {
 		this.menubar.cancelAlt();
 		const wasActive = this.isActive;
 		const runtime = this.runtime;
-		const activeSlot = runtime.machine.cpu.activeCartridgeSlot();
+		const activeSlot = runtime.machine.cpu.activeExecutionDomain();
 		if (!this.isAvailable || !blua32ToolingImageForDomain(this.sources.currentBlua32Media, activeSlot)?.symbols) {
 			return;
 		}

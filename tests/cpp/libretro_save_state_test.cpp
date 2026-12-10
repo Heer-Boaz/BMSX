@@ -74,12 +74,6 @@ void testLibretroStateEnvelopeRoundTrip() {
 	const std::vector<bmsx::u8> cartridge = bmsx::test::makeMinimalBootRom(
 		bmsx::RomImageDomain::Cartridge,
 		cartridgeManifest);
-	const std::vector<bmsx::u8> romOnlyCartridge = bmsx::test::makeMinimalBootRom(
-		bmsx::RomImageDomain::Cartridge,
-		bmsx::CartManifest{
-			.title = std::nullopt,
-			.hardware = {bmsx::CartridgeRomDeviceConfig{}},
-		});
 	const auto directory = std::filesystem::temp_directory_path() / "bmsx_libretro_save_state_test";
 	std::filesystem::create_directories(directory);
 	bmsx::ScopeExit clean([&] { std::filesystem::remove_all(directory); });
@@ -88,13 +82,11 @@ void testLibretroStateEnvelopeRoundTrip() {
 		stream.exceptions(std::ios::badbit | std::ios::failbit);
 		stream.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
 	};
-	const auto slot0 = directory / "cart.rom";
-	const auto slot1 = directory / "rom-only.rom";
+	const auto cartridgePath = directory / "cart.rom";
 	writeMedia(directory / "bmsx-bios.rom", system);
-	writeMedia(slot0, cartridge);
-	writeMedia(slot1, romOnlyCartridge);
-	auto content = bmsx::loadLibretroContent(directory.string(), {slot0.string(), slot1.string()}, input, {discardLog});
-	require(content != nullptr, "serializer test mounts both cartridge packages and the BIOS");
+	writeMedia(cartridgePath, cartridge);
+	auto content = bmsx::loadLibretroContent(directory.string(), cartridgePath.string(), input, {discardLog});
+	require(content != nullptr, "serializer test mounts the cartridge package and the BIOS");
 	auto& runtime = content->runtime;
 
 	bmsx::Memory& memory = runtime.machine.memory;

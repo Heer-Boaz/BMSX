@@ -1,5 +1,6 @@
-import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { HASH_NODE_BYTES } from '../../machine/ts/spec/blua32/table_format';
+import { VALUE_BYTES, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
@@ -16,7 +17,7 @@ import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../mac
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { valueTag, ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -34,7 +35,7 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -80,10 +81,10 @@ test('table copy observes weak clearing of __newindex during physical allocation
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32(source()));
 	const { tables } = cpu.gc;
 	const input = cpu.createTable(1024, 3), metatable = cpu.createTable(), unrooted = cpu.createTable();
-	const key = cpu.stringPool.intern('__newindex');
+	const key = NEW_INDEX_KEY;
 	tables.setStringKey(input, key, valueTable(unrooted));
 	tables.setInteger(input, 1024, valueInteger(64));
-	tables.setStringKey(metatable, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	tables.setStringKey(metatable, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(input, metatable);
 	cpu.createTable(1536, 0);
 	while (cpu.heapAllocator.allocate(TableRecords.storageBytes(1024, 4), true) !== 0) {}
@@ -380,17 +381,15 @@ test('fixed admission distinguishes an impossible size from a recoverable shorta
 });
 
 
-test('globals from multiple resident images survive collection and own restore', () => {
+test('globals from the system and cartridge images survive collection and own restore', () => {
 	const system = source();
-	const first = linkRawTestBlua32Pair(system, { ...source(), constants: [null, integerConstant(1), integerConstant(2), 'card0'], globalNames: ['global', 'card0', 'card0'] });
-	const second = linkRawTestBlua32Pair(system, { ...source(), constants: ['card1'], globalNames: ['global', 'card1'] });
-	const memory = new Memory({ systemRom: first.systemRomBytes, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const pair = linkRawTestBlua32Pair(system, { ...source(), constants: [null, integerConstant(1), integerConstant(2), 'card'], globalNames: ['global', 'card', 'card'] });
+	const memory = new Memory({ systemRom: pair.systemRomBytes, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory)); cpu.reset();
 	cpu.gc.collect();
-	cpu.writeFrameExecution(0, 0, first.cartSymbols.functionAddresses[0], first.cartImage.functions[0].codeAddress);
-	cpu.writeFrameExecution(0, 1, second.cartSymbols.functionAddresses[0], second.cartImage.functions[0].codeAddress);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, first.systemSymbols.functionAddresses[0], first.systemImage.functions[0].codeAddress);
-	const key = cpu.stringPool.find('card1')!, child = cpu.createTable();
+	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemSymbols.functionAddresses[0], pair.systemImage.functions[0].codeAddress);
+	const key = cpu.stringPool.find('card')!, child = cpu.createTable();
 	cpu.gc.tables.setInteger(child, 1, valueInteger(73));
 	cpu.setGlobalByKey(key, valueTable(child)); cpu.instructionBudgetRemaining = 5;
 	cpu.gc.collect();
@@ -401,105 +400,68 @@ test('globals from multiple resident images survive collection and own restore',
 	assert.equal(cpu.instructionBudgetRemaining, 5);
 });
 
-test('absolute ROM String references resolve even when backing and directory owner differ', () => {
-	const bios = { ...source(), constants: ['system-shared', 'directory-link'], globalNames: [], systemGlobalNames: [] };
-	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
+test('a cart shares the BIOS Strings and global slots and appends its own', () => {
+	const bios = { ...source(), constants: ['system-shared'], globalNames: ['system-shared'], systemGlobalNames: [] };
+	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.GETGL, 0, 0);
-	writeAD(text, 1, Bc.LOADK, 1, 0);
-	writeAD(text, 2, Bc.LOADK, 2, 1);
-	writeAD(text, 3, Bc.HALT, 0, 0);
-	writeAJ(text, 4, Bc.JMP, 0, -2);
-	const media = { text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 3 }],
-		constants: ['unused', 'slot-zero'], globalNames: ['unused'] };
-	const first = linkRawTestBlua32Pair(bios, media);
-	const second = linkRawTestBlua32Pair(bios, { ...media, constants: ['unused', 'slot-one!'] });
-	const biosHeader = first.systemImage.address;
-	const biosConstants = readLE32(first.systemRomBytes, biosHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
-	const shared = readLE32(first.systemRomBytes, biosConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	const bridge = readLE32(first.systemRomBytes, biosConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	const bridgeBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(first.systemRomBytes, bridge + BLUA32_STRING_LENGTH_OFFSET);
-	const cartHeader = second.cartImage.address - CART_ROM_BASE;
-	const cartConstants = readLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
-	const cartNames = readLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
-	const local = readLE32(second.cartRomBytes, cartConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	assert.equal(readLE32(first.cartRomBytes, cartConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET), local);
-	writeLE32(second.cartRomBytes, cartConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET, shared);
-	writeLE32(second.cartRomBytes, cartNames + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, shared);
+	writeAD(text, 1, Bc.GETGL, 3, 1);
+	writeAD(text, 2, Bc.LOADK, 1, 0);
+	writeAD(text, 3, Bc.LOADK, 2, 1);
+	writeAD(text, 4, Bc.HALT, 0, 0);
+	writeAJ(text, 5, Bc.JMP, 0, -2);
+	const media = { text, functions: [{ firstWord: 0, wordCount: 6, maxStack: 4 }],
+		constants: ['system-shared', 'cart-local'], globalNames: ['system-shared', 'cart-local'] };
+	const pair = linkRawTestBlua32Pair(bios, media);
+	const cartTexts = Array.from(pair.cartImage.strings.values());
+	assert.equal(cartTexts.includes('system-shared'), false, 'the cart ROM holds no record of a BIOS text');
+	assert.equal(cartTexts.includes('cart-local'), true);
+	assert.deepEqual(pair.cartImage.globalNames, ['system-shared', 'cart-local']);
+	assert.equal(pair.cartImage.header.globalNameCount, 1, 'the cart lists only the name it appends');
 
-	const directory = (first.systemRomBytes.length + 7) & ~7, link = directory + 8;
-	const shortDirectory = (link + bridgeBytes + 7) & ~7, shortRecord = shortDirectory + 8;
-	const localOffset = local - CART_ROM_BASE;
-	const localBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(second.cartRomBytes, localOffset + BLUA32_STRING_LENGTH_OFFSET);
-	const systemRom = new Uint8Array(shortRecord + localBytes - 1);
-	systemRom.set(first.systemRomBytes);
-	systemRom.copyWithin(link, bridge, bridge + bridgeBytes);
-	systemRom.set(second.cartRomBytes.subarray(localOffset, localOffset + localBytes - 1), shortRecord);
-	writeLE32(systemRom, shortDirectory, shortRecord);
-	writeLE32(systemRom, directory, link);
-	writeLE32(systemRom, link + BLUA32_STRING_NEXT_OFFSET, local);
-	writeLE32(second.cartRomBytes, local - CART_ROM_BASE + BLUA32_STRING_NEXT_OFFSET, 0);
-	writeLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, directory);
-	writeLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, 1);
-
-	const memory = new Memory({ systemRom, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: pair.systemRomBytes, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	cpu.reset();
+	const shared = cpu.stringPool.find('system-shared')!, local = cpu.stringPool.find('cart-local')!;
+	assert.ok(shared >= SYSTEM_ROM_BASE && shared < CART_ROM_BASE, 'the BIOS owns the shared text');
+	assert.ok(local >= CART_ROM_BASE, 'the cart owns its own text');
 	cpu.setGlobalByKey(shared, valueInteger(19));
-	cpu.writeFrameExecution(0, 0, first.cartSymbols.functionAddresses[0], first.cartImage.functions[0].codeAddress);
-	const bank0 = cpu.rootThread.currentFrame!.executionImage!;
-	cpu.writeFrameExecution(0, 1, second.cartSymbols.functionAddresses[0], second.cartImage.functions[0].codeAddress);
+	cpu.setGlobalByKey(local, valueInteger(23));
+	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
 	runGuestToHalt(cpu, 100);
-	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(19), 'the system-ROM name reuses the existing slot');
-	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'socket one does not retag a system-ROM String ID');
-	assert.equal(bank0.constSlots[2], local);
-	assert.equal(cpu.readFrameRegister(0, 2), valueString((local | 0x80000000) >>> 0));
-	assert.equal(cpu.stringPool.toString(local), 'slot-zero');
-	assert.equal(cpu.stringPool.toString((local | 0x80000000) >>> 0), 'slot-one!');
-
-	const strings = cpu.stringPool;
-	assert.throws(() => strings.activateRomTable(1, RAM_BASE, 1), { message: 'BLua32 String bucket table is invalid.' });
-	assert.equal(strings.find('slot-one!'), (local | 0x80000000) >>> 0, 'failed directory admission leaves the index installed');
-	assert.throws(() => strings.resolveImageRecord(1, RAM_BASE), { message: 'BLua32 ROM String header is invalid.' });
-	assert.throws(() => strings.resolveImageRecord(1, shortRecord), { message: 'BLua32 ROM String is truncated.' });
-	strings.activateRomTable(1, shortDirectory, 1);
-	assert.throws(() => strings.find('slot-one!'), { message: 'BLua32 ROM String is truncated.' });
+	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(19), 'the BIOS name keeps its slot');
+	assert.equal(cpu.readFrameRegister(0, 3), valueInteger(23), 'the cart name follows the BIOS names');
+	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'the cart constant is the BIOS String');
+	assert.equal(cpu.readFrameRegister(0, 2), valueString(local));
 });
 
-test('image replacement rejects bank extents beyond main RAM before changing runtime records', () => {
+test('image replacement rejects an image whose tables leave its ROM before changing runtime records', () => {
 	const image = linkRawTestSystemBlua32(source());
 	for (const constants of [false, true]) {
 		const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image);
 		const rom = image.romBytes.slice();
 		const header = image.image.address - SYSTEM_ROM_BASE;
 		if (constants) {
-			// The first count whose 8-byte constant slots cannot fit main RAM.
 			writeLE32(rom, header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, MAIN_RAM_SIZE / VALUE_SLOT_BYTES + 1);
 		} else {
-			// Each namespace fits the map on its own; their combined extent does not.
 			writeLE32(rom, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, MAIN_RAM_SIZE / 4);
-			writeLE32(rom, header + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET, 1);
 		}
 		memory.installSystemRom(rom);
 		const boot = executionAddressSpace.resolveSystemDomain();
 		const before = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		assert.throws(() => cpu.replaceExecutionImages([boot]), { message: 'BLua32 image bank extents exceed main RAM.' });
+		assert.throws(() => cpu.replaceExecutionImages([boot]), { message: 'BLua32 image tables are not backed by its ROM.' });
 		assert.deepEqual(cpu.captureRuntimeState(), before);
 		assert.deepEqual(memory.captureSaveState(), ram);
 	}
 });
 
-test('image replacement releases each bank at the size it charged', () => {
+test('ROM constants take no heap', () => {
 	const constants = Array.from({ length: 64 }, (_, index) => integerConstant(1000 + index));
 	const image = linkRawTestSystemBlua32({ ...source(), constants });
-	const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image);
-	const bare = createTestSystemCpu(linkRawTestSystemBlua32({ ...source(), constants: [] })).cpu;
-	const booted = cpu.luaHeap.usedBytes();
-	assert.equal(booted - bare.luaHeap.usedBytes(), constants.length * VALUE_SLOT_BYTES, 'activation charges one slot per constant');
-	memory.installSystemRom(image.romBytes);
-	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
-	assert.equal(cpu.luaHeap.usedBytes(), booted, 'replacement releases what activation charged');
+	const { cpu } = createTestSystemCpu(image);
+	const bare = createTestSystemCpu(linkRawTestSystemBlua32({ ...source(), constants: [] })).cpu.luaHeap.usedBytes();
+	assert.equal(cpu.luaHeap.usedBytes(), bare);
 	cpu.reset();
-	assert.equal(cpu.luaHeap.usedBytes(), booted, 'reset releases what activation charged');
+	assert.equal(cpu.luaHeap.usedBytes(), bare);
 });
 
 test('ROM constants and the captured operand still execute after rewind', () => {

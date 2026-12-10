@@ -6,7 +6,7 @@ import { captureTextFileSource, resolveTextFileModel, textFileMode } from '../..
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { closeWorkspaceRecords, openWorkspaceRecords } from '../../ide/workspace/records';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -30,7 +30,7 @@ for (const type of ['data', 'aem'] as const) test(`${type} capture shares author
 	const files = new MemoryWorkspaceFiles(), models = new EditorTextModelService(), sources = createScenarioTestSourceState([]);
 	await openWorkspaceRecords(files);
 	afterTest(t, async () => { models.clear(); sources.catalog.dispose(); clearWorkspaceSourceCaches(); await closeWorkspaceRecords(); });
-	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: `res/source.${type === 'data' ? 'yaml' : 'aem'}`,
+	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_ID, path: `res/source.${type === 'data' ? 'yaml' : 'aem'}`,
 		sourceFilePath: 'fixtures/authored-source', location: { kind: 'workspace', path: 'fixtures/authored-source' },
 		source: { type, resid: 'source', sourcemeta: { text: '# retained formatting\r\nvalue: "01"\r\n' } } };
 	const packaged = await captureTextFileSource(models, sources.catalog, resource);
@@ -51,7 +51,7 @@ test('canonical admission and edits during asynchronous file reading win at the 
 	const files = new MemoryWorkspaceFiles(), models = new EditorTextModelService(), sources = createScenarioTestSourceState([]);
 	await openWorkspaceRecords(files);
 	afterTest(t, async () => { models.clear(); sources.catalog.dispose(); clearWorkspaceSourceCaches(); await closeWorkspaceRecords(); });
-	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source.yaml',
+	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'source.yaml',
 		sourceFilePath: 'fixtures/source.yaml', location: { kind: 'workspace', path: 'fixtures/source.yaml' }, source: { type: 'data', resid: 'source' } };
 	const read = Promise.withResolvers<{ contents: string; updatedAt: number } | null>();
 	t.mock.method(files, 'read', () => read.promise);
@@ -69,7 +69,7 @@ test('source read failures propagate without admitting models or substituting pa
 	const files = new MemoryWorkspaceFiles(), models = new EditorTextModelService(), sources = createScenarioTestSourceState([]);
 	await openWorkspaceRecords(files);
 	afterTest(t, async () => { models.clear(); sources.catalog.dispose(); clearWorkspaceSourceCaches(); await closeWorkspaceRecords(); });
-	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source.yaml',
+	const resource: RuntimeResource = { contextLabel: 'Fixture', contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'source.yaml',
 		sourceFilePath: 'fixtures/failure.yaml', location: { kind: 'workspace', path: 'fixtures/failure.yaml' },
 		source: { type: 'data', resid: 'source', sourcemeta: { text: 'packaged' } } };
 	const failure = new Error('authored source read failed');
@@ -80,7 +80,7 @@ test('source read failures propagate without admitting models or substituting pa
 
 test('authored text admission remains the central format capability instead of a search-local Lua whitelist', () => {
 	const resource = (type: RuntimeResource['source']['type'], path: string): RuntimeResource => ({ contextLabel: 'Fixture',
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, sourceFilePath: path, location: { kind: 'workspace', path }, source: { type, resid: path } });
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, sourceFilePath: path, location: { kind: 'workspace', path }, source: { type, resid: path } });
 	assert.equal(textFileMode(resource('lua', 'source.lua')), 'lua');
 	assert.equal(textFileMode(resource('data', 'source.yml')), 'yaml');
 	assert.equal(textFileMode(resource('aem', 'source.aem')), 'aem');

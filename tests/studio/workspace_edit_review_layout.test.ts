@@ -1,7 +1,7 @@
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
@@ -34,7 +34,7 @@ function fixture(t: TestContext, variant: 'tiny' | 'msx') {
 		host.execution, host.rewind, host.clock, new HeadlessClipboard(), new IdeMicrotaskQueue(), { log() {} }, { width: 384, height: 288 }, sources, new Map(), unused, unused, unused);
 	editorRuntimeState.active = true;
 	ide.editor.preferences.fontVariant = variant;
-	const resource = sources.catalog.resourceByIdentity.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'review.lua' }))!;
+	const resource = sources.catalog.resourceByIdentity.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'review.lua' }))!;
 	const model = editorTextModelService.retain(resource, 'lua', SOURCE);
 	const proposal = new WorkspaceEditProposal('Review canonical source and retain the complete prospective change', new WorkspaceSourceContext(editorTextModelService, sources.catalog), {
 		kind: 'edit', edits: new Map([[model, { version: model.version, edits: [{ offset: 0, deleteLength: SOURCE.length, text: SOURCE.replaceAll('before', 'after') }] }]]),

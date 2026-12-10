@@ -17,7 +17,7 @@ import { afterTest } from '../helpers/test_cleanup';
 function fixture(t: TestContext) {
 	const host = createHostFrameFixture();
 	const sources = createTestRuntimeSourceState({ projectRootPath: '', records: [], path2lua: {}, module2lua: {}, entrySourcePath: '',
-		can_boot_from_source: false, revision: 0 }, [null, null], SYSTEM_RESOURCE_DOMAIN);
+		can_boot_from_source: false, revision: 0 }, null, SYSTEM_RESOURCE_DOMAIN);
 	const unused = (): never => { throw new Error('Guest frame arrangement does not request domain execution.'); };
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,
 		Object.assign(new OffscreenVideoOutput(384, 288), { measureDisplay: () => ({ left: 0, top: 0, width: 640, height: 480 }) }), new WorkbenchPreferences(new MemoryStorage()), host.input, host.audio, host.tasks,

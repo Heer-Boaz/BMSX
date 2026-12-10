@@ -1,9 +1,10 @@
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 
 export const SYSTEM_RESOURCE_DOMAIN = -1;
-export const CARTRIDGE_RESOURCE_DOMAINS = [0, 1] as const;
+export const CARTRIDGE_RESOURCE_DOMAIN = 0;
+export const RESOURCE_DOMAINS = [SYSTEM_RESOURCE_DOMAIN, CARTRIDGE_RESOURCE_DOMAIN] as const;
 
-export type ResourceDomain = -1 | 0 | 1;
+export type ResourceDomain = -1 | 0;
 
 export type ResourceIdentity = {
 	contextId: string;

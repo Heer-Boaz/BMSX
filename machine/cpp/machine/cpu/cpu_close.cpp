@@ -1,9 +1,10 @@
 #include "machine/cpu/cpu.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
 void CPU::registerClosingSlot(CallFrame& frame, int a, Value value) {
-	if (!valueIsTable(value) || isNil(TableRecord(m_heap, valuePayload(value)).metatableField(m_heap.closeKey)))
+	if (!valueIsTable(value) || isNil(TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY)))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	frame.thread->pushProtectedCall(ProtectedCallKind::ClosingSlot, false, {a, 0}, value);
 }
@@ -13,7 +14,7 @@ void CPU::closeJump(CallFrame& frame, u32 index, u32 level) {
 	for (;;) {
 		const Value value = thread.protectedValue(index);
 		thread.setProtectedDepth(index);
-		const Value method = TableRecord(m_heap, valuePayload(value)).metatableField(m_heap.closeKey);
+		const Value method = TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY);
 		if (!index || thread.closingIndex(level) < 0) {
 			invokeImplicit(frame, CallResultPlacement::discard(), method, {&value, 1});
 			return;
@@ -39,7 +40,7 @@ bool CPU::invokeUnwindMethod(ProtectedCallKind kind, i32 target, Value error, Va
 
 // Only the propagated object is non-nil. The message handler takes the original argument.
 Value CPU::propagatedError(Value error) const {
-	return isNil(error) ? m_luaFaultErrorValues[LUA_FAULT_REASON_EXPLICIT_ERROR] : error;
+	return isNil(error) ? valueString(luaFaultMessageString(LUA_FAULT_REASON_EXPLICIT_ERROR)) : error;
 }
 
 void CPU::finishUnwindMethod(u32 index, ProtectedCallKind kind, Value result) {
@@ -71,7 +72,7 @@ void CPU::unwindLuaScopes(i32 target, Value error) {
 		thread.setProtectedDepth(index);
 		if (thread.base() > owner) unwindToBase(owner);
 		const auto kind = target >= 0 ? ProtectedCallKind::CloseUnwind : ProtectedCallKind::CloseThread;
-		if (!invokeUnwindMethod(kind, target, error, TableRecord(m_heap, valuePayload(value)).metatableField(m_heap.closeKey), value)) return;
+		if (!invokeUnwindMethod(kind, target, error, TableRecord(m_heap, valuePayload(value)).metatableField(CLOSE_KEY), value)) return;
 	}
 	thread.setProtectedDepth(target + 1);
 	unwindToBase(keep);
@@ -106,7 +107,7 @@ bool CPU::handleProtectedCallError(u32 reason, Value error) {
 				invokeProtectedTarget(index, thread.protectedValue(index), {nullptr, &error, 0, 1});
 				return true;
 			}
-			if (reason != LUA_FAULT_REASON_OUT_OF_MEMORY) error = m_errorInErrorHandlingValue;
+			if (reason != LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(ERROR_IN_ERROR_HANDLING_STRING);
 			if (kind == ProtectedCallKind::XPCallHandler) thread.setMessageHandlerDepth(index, 0);
 		}
 		unwindLuaScopes(kind == ProtectedCallKind::CloseThread ? -1 : static_cast<i32>(index), propagatedError(error));

@@ -1,3 +1,4 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { SceneSourceDocuments } from '../../ide/workbench/contrib/scene_editor/source_documents';
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach } from 'node:test';
@@ -9,7 +10,6 @@ import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
 import { inputFocus } from '../../ide/input/focus';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { RuntimeTransport } from '../../ide/runtime/transport';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { HostRewind } from '../../hosts/common/rewind';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { SceneEditorController } from '../../ide/workbench/contrib/scene_editor/controller';
@@ -29,7 +29,7 @@ import { BehaviorRuntimeInspection } from '../../ide/workbench/contrib/behavior_
 import { captureWorkbenchTreeView } from '../../ide/workbench/ui/tree_view';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { SCENE_VIEWPORT_IMPORTS, SCENE_VIEWPORT_SOURCE } from '../fixtures/studio/scene_viewport';
 import { createActualSourcePanes } from '../helpers/source_panes';
 import { afterTest } from '../helpers/test_cleanup';
@@ -49,7 +49,7 @@ test.describe('Source editor views', () => {
 		]);
 		const controller = new SceneEditorController(sources.catalog, new SceneSourceDocuments(editorTextModelService, sources.catalog));
 		const group = createTestEditorGroup(); afterTest(t, () => group.dispose());
-		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'scene.lua' })!;
+		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'scene.lua' })!;
 		controller.openResource(group, resource);
 		const source = group.model.activeTab;
 		assert.ok(source instanceof SceneEditorInput);
@@ -78,7 +78,7 @@ test.describe('Source editor views', () => {
 		]);
 		const controller = new AnimationEditorController(sources.catalog), group = createTestEditorGroup();
 		afterTest(t, () => group.dispose());
-		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'animation.lua' })!;
+		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'animation.lua' })!;
 		const source = controller.openResource(group, resource);
 		assert.ok(source !== undefined);
 		controller.selectTrack(source, 1); controller.selectKey(source, 1); controller.selectProperty(source, 0);
@@ -112,7 +112,7 @@ test.describe('Source editor views', () => {
 			createScenarioTestSourceRecord('cartlib/component/sprite_animation_component.lua', 1, ''),
 		]);
 		const controller = new AnimationEditorController(sources.catalog), group = createTestEditorGroup(); afterTest(t, () => group.dispose());
-		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'consumer.lua' })!;
+		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'consumer.lua' })!;
 		const project = getOrCreateSemanticProject(editorTextModelService, resource.contextId); project.synchronizeSources(sources.catalog);
 		const definition = collectAnimationDefinitions(resource, project.getSnapshot()).find(candidate => candidate.file.file === resourceIdentityKey({ contextId: resource.contextId, path: 'second.lua' }))!;
 		const source = controller.openDefinition(group, resource.contextId, definition);
@@ -139,7 +139,7 @@ test.describe('Source editor views', () => {
 		const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false);
 		const controller = new LuaProgramController(sources, guest, null!, transport), group = createTestEditorGroup();
 		afterTest(t, () => group.dispose());
-		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'program.lua' })!;
+		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'program.lua' })!;
 		const project = getOrCreateSemanticProject(editorTextModelService, resource.contextId); project.synchronizeSources(sources.catalog);
 		const occurrence = collectLuaPrograms(resource, project.getSnapshot())[0];
 		const source = controller.openOccurrence(group, occurrence);
@@ -170,7 +170,7 @@ test.describe('Source editor views', () => {
 		]);
 		const controller = new BehaviorLensController(sources, null!, new BehaviorSourceDocuments(editorTextModelService, sources.catalog),
 			() => assert.fail('copying source does not run an FSM layout'), null!, null!, null!, null!);
-		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'tree.lua' })!;
+		const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'tree.lua' })!;
 		const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource), source = controller.createInput(model, 'graph');
 		const group = createTestEditorGroup(); group.openEditor(source); afterTest(t, () => group.dispose());
 		selectBehaviorLensDefinition(source.view, source.view.document.definitions[0].rowKey); source.updateDefinition();
@@ -179,7 +179,7 @@ test.describe('Source editor views', () => {
 		source.view.presentation.viewport.restoreViewState({ centerX: 23, centerY: 41, scale: 1.5 });
 		const runtime = createTestRuntime(createTestRuntimeRomPayload()), guest = new SuspendedGuestSession(runtime);
 		const rewind = new HostRewind(runtime, null!, null!, null!, null!, null!);
-		const inspection = new BehaviorRuntimeInspection(sources, guest, rewind, 0, sources.currentBlua32Media.cartridgeSlots[0]!, undefined,
+		const inspection = new BehaviorRuntimeInspection(sources, guest, rewind, 0, sources.currentBlua32Media.cartridge!, undefined,
 			new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false));
 		source.runtimeInspection = inspection; afterTest(t, () => inspection.dispose());
 		const before = captureBehaviorLensView(source), input = source.createView!(); afterTest(t, () => input.dispose());

@@ -1,4 +1,5 @@
-import { ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
@@ -47,7 +48,7 @@ function fixture(source = "numeric = 1; string = '1'; object = { nested = 2 }; c
 	const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes), cpu = runtime.machine.cpu;
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	cpu.reset(); cpu.run(100_000);
 	return { sources, guest: new SuspendedGuestSession(runtime) };
 }

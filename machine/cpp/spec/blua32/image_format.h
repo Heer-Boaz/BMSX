@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 100u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 108u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
 constexpr uint32_t BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4u;
@@ -32,6 +32,10 @@ constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
 constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
 constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92u;
 constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96u;
+// Sorted RAM String ids that the image's constants, templates and name tables
+// use. Only a Hot Resume link, made against the running machine, lists any.
+constexpr uint32_t BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET = 100u;
+constexpr uint32_t BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET = 104u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;
@@ -56,21 +60,23 @@ constexpr uint32_t blua32SlotLimitRecordBytes(uint32_t codeBytes, uint32_t maxSt
 	return codeBytes <= 0x10000u * INSTRUCTION_BYTES && maxStack <= 0xffffu ? 4u : 8u;
 }
 
-// Constructor templates (lj_bcread.c bcread_ktab), consecutive records: the
-// array part's slot count, the number of hash entries and the number of keyed
-// fields (the hash size hint), then the array values and the hash key/value
-// pairs, each a (constant tag, payload) entry. A string key whose value entry
-// is Nil keeps its node with a nil value (LuaJIT's nil marker).
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 12u;
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET = 0u;
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET = 4u;
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET = 8u;
+// Constructor templates (lj_bcread.c bcread_ktab, linked): consecutive
+// 8-aligned records in the storage layout of a table, so TDUP copies them as
+// they are (lj_tab_dup). A record holds the array size, the hash node count,
+// the free-node cursor and the __newindex absence byte, then the array Values
+// and the hash nodes (table_format.h). Node positions follow the final String
+// ids. A string key whose value is nil keeps its node.
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_ALIGNMENT = 8u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 16u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET = 0u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET = 4u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_FREE_OFFSET = 8u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET = 12u;
 constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_SIZE = 8u;
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET = 0u;
-constexpr uint32_t BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET = 4u;
+constexpr uint32_t BLUA32_TABLE_TEMPLATE_NODE_SIZE = 24u;
 
-constexpr uint64_t blua32TableTemplateBytes(uint64_t arrayCount, uint64_t entryCount) {
-	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * (arrayCount + 2u * entryCount);
+constexpr uint64_t blua32TableTemplateBytes(uint64_t arraySize, uint64_t hashSize) {
+	return BLUA32_TABLE_TEMPLATE_HEADER_SIZE + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * arraySize + BLUA32_TABLE_TEMPLATE_NODE_SIZE * hashSize;
 }
 
 constexpr uint32_t BLUA32_UPVALUE_RECORD_SIZE = 4u;
@@ -78,13 +84,22 @@ constexpr uint32_t BLUA32_UPVALUE_IN_STACK_MASK = 0x80000000u;
 constexpr uint32_t BLUA32_UPVALUE_IMMUTABLE_MASK = 0x40000000u;
 constexpr uint32_t BLUA32_UPVALUE_INDEX_MASK = 0x3fffffffu;
 
-constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 12u;
-constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 0u;
-constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 4u;
+// One Value per constant, in its machine encoding (value.h): the payload word,
+// then the tag word. A String payload is the final String id.
+constexpr uint32_t BLUA32_CONSTANT_RECORD_SIZE = 8u;
+constexpr uint32_t BLUA32_CONSTANT_ALIGNMENT = 8u;
+constexpr uint32_t BLUA32_CONSTANT_PAYLOAD_OFFSET = 0u;
+constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 4u;
 
+// A name table lists the String ids of the names the image appends to its
+// bank, in slot order. GETGL/SETGL/GETSGL/SETSGL name the bank slot.
 constexpr uint32_t BLUA32_GLOBAL_NAME_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0u;
 
+constexpr uint32_t BLUA32_RAM_STRING_RECORD_SIZE = 4u;
+
+// A directory holds the image's own String records. Each bucket chain runs
+// toward lower record addresses and ends with 0.
 constexpr uint32_t BLUA32_STRING_RECORD_ALIGNMENT_SHIFT = 3u;
 constexpr uint32_t BLUA32_STRING_RECORD_ALIGNMENT = 1u << BLUA32_STRING_RECORD_ALIGNMENT_SHIFT;
 constexpr uint32_t BLUA32_STRING_RECORD_HEADER_SIZE = 16u;
@@ -93,14 +108,5 @@ constexpr uint32_t BLUA32_STRING_RECORD_ROM_FLAG = 0x00010000u;
 constexpr uint32_t BLUA32_STRING_HASH_OFFSET = 4u;
 constexpr uint32_t BLUA32_STRING_LENGTH_OFFSET = 8u;
 constexpr uint32_t BLUA32_STRING_NEXT_OFFSET = 12u;
-
-enum class Blua32ConstantTag : uint32_t {
-	Nil = 0u,
-	False = 1u,
-	True = 2u,
-	Integer = 3u,
-	String = 4u,
-	Float = 5u,
-};
 
 } // namespace bmsx

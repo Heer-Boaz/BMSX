@@ -43,9 +43,6 @@ test('Scenario title membership belongs to each retained view while commands ret
 	prepareScenarioLabLayout(view, BOUNDS);
 	assert.equal(debug.visible, false);
 	assert.equal(otherTitle.revision, otherRevision);
-	assert.deepEqual(actions.overflow!.secondary!.map(item => item.type === 'command' ? item.command : item.type),
-		['scenarioLab.runWithCompanion', 'scenarioLab.debugWithCompanion', 'scenarioLab.playWithCompanion'],
-		'companion actions retain their existing static context-menu contract');
 });
 
 test('Scenario title publishes transient run membership without reallocating retained presentation state', async t => {

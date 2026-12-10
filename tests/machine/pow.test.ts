@@ -1,10 +1,11 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { luaPow } from '../../machine/ts/spec/blua32/pow';
 import { numberHighWord, numberLowWord } from '../../machine/ts/common/float64';
 import { compileLuaSource, runCompletionClosure, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { runCompiledTestSystem } from '../helpers/blua32';
-import { asClosure, valueFloat, valueFloatBits, valueInteger, type Value } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 
 test('the private fdlibm kernel retains its binary64 reference results', () => {
 	for (const [x, y, high, low] of [

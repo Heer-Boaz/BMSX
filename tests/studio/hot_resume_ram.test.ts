@@ -1,9 +1,10 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, asThread, type Value, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asThread, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
 import { IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
@@ -47,7 +48,7 @@ return ram_outer() == 6`, optLevel);
 	}
 	const before = cpu.captureRuntimeState();
 	const revision = identityHotResumeRevision(image.image);
-	applyHotResumeRelocation(cpu, buildHotResumeRelocation(cpu, [revision, null, null], cpu.getFrameDepth()));
+	applyHotResumeRelocation(cpu, buildHotResumeRelocation(cpu, [revision, null], cpu.getFrameDepth()));
 	assert.deepEqual(cpu.captureRuntimeState(), before, 'RAM PCs/callsites and interrupted return latches are not ROM offsets');
 });
 
@@ -61,7 +62,7 @@ test('Hot Resume preserves a direct-entry record count independently of captured
 	const closure = cpu.activeThread.currentFrame!.closure;
 	assert.equal(cpu.captureClosureBinding(closure).recordUpvalueCount, 1);
 	assert.equal(ClosureRecord.captureCount(cpu.memory, closure), 0);
-	const revisions = [identityHotResumeRevision(image.image), null, null] as const;
+	const revisions = [identityHotResumeRevision(image.image), null] as const;
 	const relocation = buildHotResumeRelocation(cpu, revisions, cpu.getFrameDepth());
 	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
 	applyHotResumeRelocation(cpu, relocation);
@@ -88,7 +89,7 @@ halt_until_irq
 	assert.equal(cpu.readThreadStatus(worker), ThreadStatus.Suspended);
 	assert.ok(cpu.readThreadFrameDepth(worker) > 0);
 	const before = cpu.captureRuntimeState();
-	assert.throws(() => buildHotResumeRelocation(cpu, [identityHotResumeRevision(image.image), null, null], cpu.getFrameDepth()), /inactive thread .* frame 0/);
+	assert.throws(() => buildHotResumeRelocation(cpu, [identityHotResumeRevision(image.image), null], cpu.getFrameDepth()), /inactive thread .* frame 0/);
 	assert.deepEqual(cpu.captureRuntimeState(), before);
 });
 
@@ -114,9 +115,9 @@ return run(17)
 		if (stack.get(slot) === handler) stack.setNil(slot);
 	cpu.collectTrackedHeapBytes();
 	const edit = identityHotResumeRevision(image.image);
-	buildHotResumeRelocation(cpu, [edit, null, null], cpu.getFrameDepth());
+	buildHotResumeRelocation(cpu, [edit, null], cpu.getFrameDepth());
 	edit.revision.functionAddresses[blua32FunctionIndexAtAddress(image.image, address)] = 0;
-	assert.throws(() => buildHotResumeRelocation(cpu, [edit, null, null], cpu.getFrameDepth()), /closure/);
+	assert.throws(() => buildHotResumeRelocation(cpu, [edit, null], cpu.getFrameDepth()), /closure/);
 	cpu.clearHaltUntilIrq();
 	assert.equal(cpu.run(1_000_000), RunResult.Halted);
 	const result: Value[] = [];

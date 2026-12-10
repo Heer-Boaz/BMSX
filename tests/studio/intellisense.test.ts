@@ -1,5 +1,5 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { asClosure, numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
@@ -164,7 +164,7 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, systemLuaSources);
 	sources.currentBlua32Media = {
 		system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(systemLuaSources, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridgeSlots: [null, null],
+		cartridge: null,
 	};
 	const bridge = { sources, suspendedGuest: new SuspendedGuestSession(runtime) };
 

@@ -6,6 +6,7 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <variant>
 #include <vector>
 
@@ -48,6 +49,8 @@ struct Blua32ImageHeader {
 	u32 initFunctionAddress = 0;
 	u32 tableTemplateAddress = 0;
 	u32 tableTemplateCount = 0;
+	u32 ramStringTableAddress = 0;
+	u32 ramStringCount = 0;
 };
 
 struct Blua32UpvalueRecord {
@@ -72,11 +75,11 @@ struct Blua32FunctionRecord {
 struct Blua32FloatConstant { u32 bits; };
 using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string>;
 
-// A TDUP template record: positions 1..n, then the hash part's key/value pairs.
+// A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order.
 struct Blua32TableTemplate {
 	std::vector<Blua32EncodedConstant> array;
 	std::vector<Blua32EncodedConstant> entries;
-	u32 keyedFields = 0;
+	u32 hashSize = 0;
 };
 
 struct Blua32ImageLayout {
@@ -87,8 +90,13 @@ struct Blua32ImageLayout {
 	std::vector<u32> functionsByCodeAddress;
 	std::vector<Blua32EncodedConstant> constants;
 	std::vector<Blua32TableTemplate> tableTemplates;
+	// The image's own String records by id.
+	std::unordered_map<u32, std::string> strings;
+	// Bank names by slot, those of the image's base first.
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
+	// RAM String ids the image uses (Hot Resume links only).
+	std::vector<u32> ramStrings;
 	std::span<const u8> rodataBytes;
 	std::span<const u8> dataLoadBytes;
 	std::span<const u8> textBytes;
@@ -102,7 +110,10 @@ inline auto blua32FunctionIndexAtAddress(
 }
 
 auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader;
-auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress) -> std::optional<Blua32ImageLayout>;
-auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress) -> Blua32ImageLayout;
+// `base` is what the image links against: the system image for a cart,
+// nothing for the system image. Its Strings and bank names precede the image's.
+auto decodeBlua32RomImage(std::span<const u8> bytes, u32 romBaseAddress, const Blua32ImageLayout* base = nullptr)
+	-> std::optional<Blua32ImageLayout>;
+auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32ImageLayout* base = nullptr) -> Blua32ImageLayout;
 
 } // namespace bmsx

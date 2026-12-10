@@ -1,4 +1,4 @@
-import { valueTag, ValueTag, valuePayload as tableAddressPayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload as tableAddressPayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { valueBool, valueInteger, valueIsClosure, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';

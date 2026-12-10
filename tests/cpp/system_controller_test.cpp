@@ -1,4 +1,7 @@
 #include "spec/bmsx/io.h"
+#include "spec/bmsx/cartridge.h"
+#include "spec/blua32/table_format.h"
+#include "common/endian.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
@@ -71,6 +74,11 @@ auto makeRuntimeImage(bmsx::Bc startupOpcode) -> bmsx::test::Blua32TestImage {
 	};
 	image.irqFunctionIndex = 1u;
 	image.exceptionFunctionIndex = 1u;
+	return image;
+}
+
+// The BIOS registers the boot primitives' names; a cart appends only its own.
+auto withBootPrimitives(bmsx::test::Blua32TestImage image) -> bmsx::test::Blua32TestImage {
 	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
 		image.systemGlobalNames.emplace_back(primitive.name);
 	}
@@ -78,7 +86,7 @@ auto makeRuntimeImage(bmsx::Bc startupOpcode) -> bmsx::test::Blua32TestImage {
 }
 
 auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image = makeRuntimeImage(bmsx::Bc::RFE);
+	bmsx::test::Blua32TestImage image = withBootPrimitives(makeRuntimeImage(bmsx::Bc::RFE));
 	image.text.resize(bmsx::INSTRUCTION_BYTES * 4u);
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
@@ -231,15 +239,13 @@ auto makeCompletionLatchSystemImage() -> bmsx::test::Blua32TestImage {
 struct SystemRuntimeFixture {
 	bmsx::test::Blua32TestRom systemRom;
 	bmsx::test::Blua32TestRom cartRom;
-	bmsx::test::Blua32TestRom cart1Rom;
 	SystemResetInputSource input;
 	bmsx::Runtime runtime;
 
 	explicit SystemRuntimeFixture(bmsx::u32 systemBssBytes = 0u)
 		: SystemRuntimeFixture(
+			withBootPrimitives(makeRuntimeImage(bmsx::Bc::HALT)),
 			makeRuntimeImage(bmsx::Bc::HALT),
-			makeRuntimeImage(bmsx::Bc::HALT),
-			std::nullopt,
 			systemBssBytes
 		) {
 	}
@@ -247,7 +253,6 @@ struct SystemRuntimeFixture {
 	SystemRuntimeFixture(
 		bmsx::test::Blua32TestImage systemImage,
 		bmsx::test::Blua32TestImage cartImage,
-		std::optional<bmsx::test::Blua32TestImage> cart1Image = std::nullopt,
 		bmsx::u32 systemBssBytes = 0u
 	)
 		: systemRom(bmsx::test::encodeBlua32TestRom(
@@ -257,18 +262,14 @@ struct SystemRuntimeFixture {
 		))
 		, cartRom(bmsx::test::encodeBlua32TestRom(
 			bmsx::RomImageDomain::Cartridge,
-			cartImage
+			cartImage,
+			0u,
+			&systemRom
 		))
-		, cart1Rom(cart1Image
-			? bmsx::test::encodeBlua32TestRom(
-				bmsx::RomImageDomain::Cartridge,
-				*cart1Image
-			)
-			: bmsx::test::Blua32TestRom{})
 		, runtime(
 			bmsx::RuntimeOptions{
 				systemRom.bytes,
-				bmsx::test::cartridgeSlots(cartRom.bytes, cart1Rom.bytes),
+				bmsx::test::cartridge(cartRom.bytes),
 				bmsx::PSX_MACHINE_SPEC,
 			},
 			input
@@ -304,7 +305,7 @@ struct ExternalClosureFixture {
 void testResetCommandLatch() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -462,7 +463,7 @@ void testNestedSupervisorFaultPreservesExitRequest() {
 void testSystemTimingRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -511,7 +512,7 @@ void testSystemTimingRegisters() {
 void testSystemFrameMillisecondsQ16WordWidth() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -593,7 +594,7 @@ void testSystemFrameMillisecondsQ16WordWidth() {
 void testSystemPrintRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -672,36 +673,6 @@ void testRuntimeSystemRebootBoundary() {
 	require(runtime.machine.cpu.isCartridgeExecutionActive(), "rebooted system firmware can execute the original cartridge entry address");
 }
 
-void testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity() {
-	bmsx::test::Blua32TestImage unusedCart = makeClosureCartImage(222, true);
-	unusedCart.constants.emplace_back(std::string("unused-slot-string"));
-	unusedCart.globalNames.emplace_back("unused_slot_global");
-	SystemRuntimeFixture single(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT)
-	);
-	SystemRuntimeFixture dual(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT),
-		std::move(unusedCart)
-	);
-
-	bmsx::CPU& singleCpu = single.runtime.machine.cpu;
-	bmsx::CPU& dualCpu = dual.runtime.machine.cpu;
-	require(
-		singleCpu.stringPool().intern("post-boot-probe")
-			== dualCpu.stringPool().intern("post-boot-probe"),
-		"an unexecuted second cartridge does not allocate guest string ids"
-	);
-	require(
-		singleCpu.createTable().address() == dualCpu.createTable().address(),
-		"an unexecuted second cartridge does not allocate guest object ids"
-	);
-
-	dual.cart1Rom.bytes[dual.cart1Rom.boot.imageOffset] ^= 0xffu;
-	dual.runtime.rebootSystem();
-}
-
 void testExternalClosureAdvancesToGteInterlockDeadline() {
 	ExternalClosureFixture fixture;
 	const bmsx::i64 cycleBefore = fixture.runtime.machine.scheduler.nowCycles();
@@ -767,7 +738,7 @@ void testExternalClosureVectorsPendingNmiThroughCpuEntry() {
 
 void testHostDeltaGrantsOneFractionallyRetainedMachineBudget() {
 	SystemRuntimeFixture fixture(
-		makeRuntimeImage(bmsx::Bc::HALT),
+		withBootPrimitives(makeRuntimeImage(bmsx::Bc::HALT)),
 		makeRuntimeImage(bmsx::Bc::HALT)
 	);
 	bmsx::Runtime& runtime = fixture.runtime;
@@ -925,7 +896,49 @@ void testGeoDmaSameCycleRuntimeRestore() {
 
 } // namespace
 
+// Reset checks the cart once: a cart that fails publishes nothing and the
+// cartridge registers name the check and the failing record.
+void testMalformedCartsReportTheirFault() {
+	using namespace bmsx;
+	const auto bios = test::encodeBlua32TestRom(RomImageDomain::System, withBootPrimitives(makeRuntimeImage(Bc::HALT)));
+	auto image = makeRuntimeImage(Bc::HALT);
+	image.constants = {std::string("cart text"), i32{7}};
+	image.tableTemplates = {{.entries = {{std::string("cart text"), i32{1}}}, .keyedFields = 1}};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, 0u, &bios);
+	const u8* header = cart.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET;
+	const u32 constants = readLE32(header + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
+	const u32 templates = readLE32(header + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
+	const u32 record = cart.strings.at("cart text");
+	const auto offset = [](u32 address) { return address - CART_ROM_BASE; };
+	struct Corruption { const char* name; u32 at; u32 word; u32 fault; u32 address; };
+	const std::array corruptions{
+		Corruption{"", 0u, 0u, CARTRIDGE_FAULT_NONE, 0u},
+		Corruption{"constant tag", offset(constants) + BLUA32_CONSTANT_TAG_OFFSET, static_cast<u32>(ValueTag::Table),
+			CARTRIDGE_FAULT_CONSTANT, constants},
+		Corruption{"String payload", offset(constants) + BLUA32_CONSTANT_PAYLOAD_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,
+			CARTRIDGE_FAULT_CONSTANT, constants},
+		Corruption{"template link", offset(templates) + BLUA32_TABLE_TEMPLATE_HEADER_SIZE + static_cast<u32>(HashNodeField::Link),
+			0u, CARTRIDGE_FAULT_TEMPLATE, templates},
+		Corruption{"directory chain", offset(record) + BLUA32_STRING_NEXT_OFFSET, record + BLUA32_STRING_RECORD_ALIGNMENT,
+			CARTRIDGE_FAULT_STRING_DIRECTORY, record + BLUA32_STRING_RECORD_ALIGNMENT},
+	};
+	for (const Corruption& corruption : corruptions) {
+		std::vector<u8> bytes = cart.bytes;
+		if (corruption.fault != CARTRIDGE_FAULT_NONE) writeLE32(bytes.data() + corruption.at, corruption.word);
+		SystemResetInputSource input;
+		Runtime runtime(RuntimeOptions{bios.bytes, test::cartridge(bytes), PSX_MACHINE_SPEC}, input);
+		runtime.boot();
+		const std::string name = corruption.fault == CARTRIDGE_FAULT_NONE ? "a valid cart" : std::string("a bad ") + corruption.name;
+		require(runtime.machine.cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID) == (corruption.fault == CARTRIDGE_FAULT_NONE),
+			(name + " is published exactly when it is valid").c_str());
+		require(runtime.machine.memory.readMappedU32LE(IO_CART_FAULT) == corruption.fault
+			&& runtime.machine.memory.readMappedU32LE(IO_CART_FAULT_ADDRESS) == corruption.address,
+			(name + " names its check and record in the cartridge registers").c_str());
+	}
+}
+
 int main() {
+	testMalformedCartsReportTheirFault();
 	testResetCommandLatch();
 	testSupervisorFaultPublicationBoundary();
 	testSupervisorFaultParksUnreadReadbackAndWireState();
@@ -934,7 +947,6 @@ int main() {
 	testSystemFrameMillisecondsQ16WordWidth();
 	testSystemPrintRegisters();
 	testRuntimeSystemRebootBoundary();
-	testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity();
 	testExternalClosureAdvancesToGteInterlockDeadline();
 	testExternalClosureVectorsPendingNmiThroughCpuEntry();
 	testRuntimeRestorePreservesInFlightFrameBudget();

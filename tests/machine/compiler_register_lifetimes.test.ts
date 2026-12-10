@@ -1,8 +1,9 @@
+import { valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueInteger, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';

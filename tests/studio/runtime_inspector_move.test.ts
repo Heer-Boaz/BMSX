@@ -112,7 +112,7 @@ return true`;
 	f.firstGroup.activate(source.id); f.update();
 	assert.ok(source.selected.sequence < history.firstSequence);
 	const before = source.selected.beforeData, evidence = Array.from(before), image = source.selected.image;
-	assert.equal(image, f.sources.currentBlua32Media.cartridgeSlots[0]); assert.notEqual(image, null);
+	assert.equal(image, f.sources.currentBlua32Media.cartridge); assert.notEqual(image, null);
 	const origin = f.firstGroup.panes.activePane!.commandTarget, revision = history.revision, generation = history.generation;
 	f.editor.commands.execute('runtime.resume', origin); assert.equal(f.host.execution.paused, false);
 	const cycles = f.host.runtime.machine.scheduler.nowCycles, executionRevision = f.host.execution.revision;
@@ -173,7 +173,7 @@ test('Events move retains actual selected evidence and reading position in a fre
 test('ROM move retains its exact snapshot and held reader document with destination-owned windows', t => {
 	const f = createActualSourcePanes(t), rom = f.sources.systemRom;
 	const input = new RomInspectorInput({ domain: -1, sourceContextId: f.sources.systemContextId,
-		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries });
+		label: 'System', rom: rom.bytes, header: rom.header, assets: rom.index.entries, code: f.sources.currentBlua32Media.system });
 	f.firstGroup.openEditor(input); input.model.setMode('structure'); input.model.select(0); f.update();
 	f.editor.commands.execute('romInspector.inspect', f.firstGroup.panes.activePane!.commandTarget); f.update();
 	input.readerHeld = true; input.reader.view = 'bytes'; f.update();

@@ -1,6 +1,6 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { COP0_EPC, COP0_EXEC, COP0_STATUS, CPU_STATUS_USER_MODE_CURRENT, cop0FieldImplemented } from '../../spec/blua32/cop0';
-import { ValueTag } from './value';
 import type { DecodedCode } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 

@@ -13,7 +13,7 @@ Runtime::Runtime(
 	, history(*this, input)
 	, m_memory(MemoryInit{
 		options.systemRomBytes,
-		options.cartridgeSlots
+		options.cartridge
 	}, options.machineModel.ramBytes)
 	, machine(m_memory, history.input, options.machineModel)
 {
@@ -90,8 +90,6 @@ void Runtime::resetForSystemBoot() {
 	m_pendingCall = PendingCall::None;
 	machine.memory.clearIoSlots();
 	resetHardwareState();
-	// History observers reconcile the reviewed heap before its registers are cleared.
-	machine.cpu.clearExecutionEnvironment();
 }
 
 void Runtime::resetHardwareState() {

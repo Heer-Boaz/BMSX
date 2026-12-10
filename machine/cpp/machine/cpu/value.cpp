@@ -1,6 +1,7 @@
 #include "machine/cpu/value.h"
 #include "machine/cpu/string_pool.h"
 #include "common/number_format.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 std::string_view writeNumberText(char* out, Value number) {
@@ -39,10 +40,6 @@ const char* valueTypeName(Value value) {
 	}
 }
 const char* valueTypeNameForLua(Value value) {
-	switch (valueTag(value)) {
-		case ValueTag::Integer: case ValueTag::Float: return "number";
-		case ValueTag::Closure: case ValueTag::BuiltinFunction: return "function";
-		default: return valueTypeName(value);
-	}
+	return MACHINE_STRING_TEXTS[static_cast<size_t>(luaTypeName(valueTag(value)))].data();
 }
 } // namespace bmsx

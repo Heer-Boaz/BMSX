@@ -1,10 +1,11 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { ActorLabEditorPane } from '../../ide/workbench/contrib/actor_lab/editor_pane';
 import { captureActorTarget } from '../../ide/workbench/contrib/actor_lab/target';
 import { findRuntimeActor } from '../../ide/workbench/contrib/actor_lab/runtime';
-import { numberToHost, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { numberToHost } from '../../machine/ts/machine/cpu/value';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { SceneEditorPane } from '../../ide/workbench/contrib/scene_editor/editor_pane';

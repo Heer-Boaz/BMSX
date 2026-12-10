@@ -8,15 +8,17 @@ import {
 } from '../../toolchain/ts/rompack/blua32_revision';
 import { clearFaultSnapshot, hasActiveRuntimeFault } from './fault_state';
 import {
-	buildBlua32Media,
+	compileBlua32Media,
 	installBlua32Media,
 	layoutBlua32MediaInstallation,
+	linkBlua32Media,
 	type Blua32MediaInstallation,
 	type Blua32BuildRequest,
+	type CompiledBlua32Media,
 	type RuntimeRomAssetEditBatch,
 } from './lua_pipeline';
-import { CARTRIDGE_RESOURCE_DOMAINS } from '../common/resource';
 import {
+	CART_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_ID,
 	executionDomainBit,
 	type ExecutionDomainId,
@@ -51,11 +53,18 @@ import {
 	type HotResumeRevisions,
 } from './hot_resume_relocation';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { blua32RomStrings } from '../../toolchain/ts/rompack/blua32_rom_strings';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
+import type { Blua32ImageBase } from '../../toolchain/ts/rompack/blua32_image';
+import type { CPU } from '../../machine/ts/machine/cpu/cpu';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 
+/** A compiled revision; it links when it is installed, against the machine as it is then. */
 export type BuiltBlua32Revision = {
 	sourceEditDomains: ExecutionDomainMask;
+	compiled: CompiledBlua32Media;
+};
+
+export type LinkedBlua32Revision = {
 	mediaInstallation: Blua32MediaInstallation;
 	revisions: HotResumeRevisions;
 };
@@ -69,7 +78,7 @@ export type HotResumeEvent =
 export type HotResumeAdmission = 'applied' | 'deferred' | 'rejected';
 
 type PreparedHotResume = {
-	readonly built: BuiltBlua32Revision | null;
+	readonly linked: LinkedBlua32Revision | null;
 	readonly media: Blua32SourceMedia;
 	readonly initCalls: readonly PreparedHotResumeInitCall[];
 	readonly failedCompletionFrameIndex: number;
@@ -177,22 +186,77 @@ class HotResumeSupervisorPlan implements RuntimeDebuggerControlPlan {
 
 export function buildBlua32Revision(
 	sources: RuntimeSourceState,
-	runtime: Runtime,
 	request: Blua32BuildRequest,
 	assetEdits?: RuntimeRomAssetEditBatch,
 ): BuiltBlua32Revision {
-	const rebuilt = buildBlua32Media(
+	return {
+		// Linker closure can rebuild an unchanged cart after a BIOS edit. Only
+		// the explicitly edited source domains request another init call.
+		sourceEditDomains: (request.system === 'workspace' ? executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID) : 0)
+			| (request.cartridge === 'workspace' ? executionDomainBit(CART_EXECUTION_DOMAIN_ID) : 0),
+		compiled: compileBlua32Media(sources, request, 'live', assetEdits),
+	};
+}
+
+/**
+ * The running machine as a link base: its Strings and bank names. A String
+ * the base hands out keeps its text for later decodes of the image.
+ */
+function liveImageBase(cpu: CPU): Blua32ImageBase {
+	const pool = cpu.stringPool, texts = new Map<number, string>();
+	return {
+		globalNames: cpu.globalNames(false).map(id => pool.bytes(id)),
+		systemGlobalNames: cpu.globalNames(true).map(id => pool.bytes(id)),
+		findString: value => {
+			const id = pool.find(value);
+			if (id !== undefined) texts.set(id, value);
+			return id;
+		},
+		stringAt: id => {
+			const value = texts.get(id);
+			if (value === undefined) throw new Error(`BLua32 String ${id.toString(16)} was not linked from the running machine.`);
+			return value;
+		},
+	};
+}
+
+// A BIOS image names no cart String: a text only the cart ROM holds cannot
+// get a BIOS record without two identities for one text.
+function liveSystemImageBase(live: Blua32ImageBase): Blua32ImageBase {
+	return {
+		...live,
+		findString: value => {
+			const id = live.findString(value);
+			if (id !== undefined && id >= CART_ROM_BASE) {
+				throw new Error(`Hot Resume cannot give the BIOS the String '${value}': only the cartridge ROM holds it. Rebuild and boot the ROM.`);
+			}
+			return id;
+		},
+	};
+}
+
+/** What a revision of each image links against: the running machine. */
+export function liveLinkBases(cpu: CPU): { system: Blua32ImageBase; cartridge: Blua32ImageBase } {
+	const live = liveImageBase(cpu);
+	return { system: liveSystemImageBase(live), cartridge: live };
+}
+
+/** Link a compiled revision against the running machine. Nothing runs between this link and its installation. */
+export function linkBlua32Revision(
+	sources: RuntimeSourceState,
+	runtime: Runtime,
+	built: BuiltBlua32Revision,
+): LinkedBlua32Revision {
+	const rebuilt = linkBlua32Media(
 		sources,
 		runtime.machine.memory.ramByteCount(),
-		request,
-		'live',
-		assetEdits,
+		built.compiled,
+		liveLinkBases(runtime.machine.cpu),
 	);
 	const revisions: [
 		HotResumeRevision | null,
 		HotResumeRevision | null,
-		HotResumeRevision | null,
-	] = [null, null, null];
+	] = [null, null];
 	if (rebuilt.system !== null) {
 		revisions[0] = {
 			previousImage: rebuilt.system.previousImage,
@@ -207,13 +271,10 @@ export function buildBlua32Revision(
 			),
 		};
 	}
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const image = rebuilt.cartridgeSlots[slot];
-		if (image === null) {
-			continue;
-		}
-		const cartridge = sources.cartridgeSlots[slot]!;
-		revisions[slot + 1] = {
+	const image = rebuilt.cartridge;
+	if (image !== null) {
+		const cartridge = sources.cartridge!;
+		revisions[1] = {
 			previousImage: image.previousImage,
 			nextImage: image.linked.layout,
 			revision: buildBlua32ExecutionRevision(
@@ -226,38 +287,14 @@ export function buildBlua32Revision(
 			),
 		};
 	}
-
-	return {
-		// Linker closure can rebuild an unchanged cart after a BIOS edit. Only
-		// the explicitly edited source domains request another init call.
-		sourceEditDomains: (request.system === 'workspace' ? executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID) : 0)
-			| (request.cartridgeSlots[0] === 'workspace' ? executionDomainBit(0) : 0)
-			| (request.cartridgeSlots[1] === 'workspace' ? executionDomainBit(1) : 0),
-		mediaInstallation: layoutBlua32MediaInstallation(sources, rebuilt),
-		revisions,
-	};
-}
-
-function verifyHotResumeStringIdentities(runtime: Runtime, revisions: HotResumeRevisions): void {
-	const cpu = runtime.machine.cpu;
-	for (let i = 0; i < revisions.length; ++i) {
-		const revision = revisions[i], domain = (i - 1) as ExecutionDomainId;
-		if (revision === null || !cpu.isExecutionDomainResident(domain)) continue;
-		let previousEnd = revision.previousImage.address;
-		for (const record of blua32RomStrings(revision.previousImage)) previousEnd = Math.max(previousEnd, record.address + 1);
-		for (const { address, value } of blua32RomStrings(revision.nextImage)) {
-			if (address >= previousEnd && cpu.stringPool.shadowsResidentRomString(domain, value)) {
-				throw new Error('The edited image would replace a live String identity in another ROM. Rebuild and boot the ROM.');
-			}
-		}
-	}
+	return { mediaInstallation: layoutBlua32MediaInstallation(sources, rebuilt), revisions };
 }
 
 export function installBlua32Revision(
 	sources: RuntimeSourceState,
 	runtime: Runtime,
 	guest: SuspendedGuestSession,
-	built: BuiltBlua32Revision,
+	built: LinkedBlua32Revision,
 	relocation: HotResumeRelocation,
 ): void {
 	const rebuilt = built.mediaInstallation.rebuilt;
@@ -267,15 +304,12 @@ export function installBlua32Revision(
 	installBlua32Media(sources, runtime, built.mediaInstallation);
 	const replacements: Blua32ExecutionBoot[] = [];
 	if (rebuilt.system !== null) replacements.push(executionAddressSpace.resolveSystemDomain());
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		if (rebuilt.cartridgeSlots[slot] !== null
-			&& cpu.isExecutionDomainResident(slot)) {
-			const image = executionAddressSpace.resolveDomain(slot);
-			if (!image) {
-				throw new Error('Active execution domain has no BLua32 executable image.');
-			}
-			replacements.push(image);
+	if (rebuilt.cartridge !== null && cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID)) {
+		const image = executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID);
+		if (!image) {
+			throw new Error('Active execution domain has no BLua32 executable image.');
 		}
+		replacements.push(image);
 	}
 	cpu.replaceExecutionImages(replacements);
 	applyHotResumeRelocation(cpu, relocation);
@@ -302,18 +336,12 @@ export function admitHotResume(
 	}
 	const sourceEditDomains = built === null ? 0 : built.sourceEditDomains;
 	const rebuildSystem = (sourceEditDomains & executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID)) !== 0;
-	const rebuildCartridgeSlot0 = (sourceEditDomains & executionDomainBit(0)) !== 0;
-	const rebuildCartridgeSlot1 = (sourceEditDomains & executionDomainBit(1)) !== 0;
+	const rebuildCartridge = (sourceEditDomains & executionDomainBit(CART_EXECUTION_DOMAIN_ID)) !== 0;
 	const rebuildMedia = built !== null;
-	const freshMedia = built === null
-		? sources.currentBlua32Media
-		: built.mediaInstallation.sourceMedia;
 	const cpu = runtime.machine.cpu;
-	const activeCartridgeSlot = cpu.activeCartridgeSlot();
-	let stageCartridgeInit = activeCartridgeSlot === 0
-		? rebuildCartridgeSlot0 || !rebuildMedia
-		: rebuildCartridgeSlot1 || !rebuildMedia;
-	let cartridgeInitExecutionDomain = activeCartridgeSlot;
+	const activeDomain = cpu.activeExecutionDomain();
+	let stageCartridgeInit = !rebuildMedia || activeDomain === CART_EXECUTION_DOMAIN_ID && rebuildCartridge;
+	let cartridgeInitExecutionDomain = activeDomain;
 	let stageSystemInit = rebuildSystem;
 	const supervisorActive = (
 		runtime.machine.memory.readMappedU32LE(IO_SYS_STATUS)
@@ -363,55 +391,39 @@ export function admitHotResume(
 			}
 		}
 	}
-	const initCalls: PreparedHotResumeInitCall[] = [];
-	if (stageCartridgeInit) {
-		const address = blua32ToolingImageForDomain(
-			freshMedia,
-			cartridgeInitExecutionDomain,
-		)!.layout.header.initFunctionAddress;
-		if (address !== 0) {
-			initCalls.push({
-				executionDomain: cartridgeInitExecutionDomain,
-				functionAddress: address,
-			});
-		}
-	}
-	if (stageSystemInit) {
-		const address = freshMedia.system!.layout.header.initFunctionAddress;
-		if (address !== 0) {
-			initCalls.push({
-				executionDomain: SYSTEM_EXECUTION_DOMAIN_ID,
-				functionAddress: address,
-			});
-		}
-	}
-	const prepared: PreparedHotResume = {
-		built,
-		media: freshMedia,
-		initCalls,
-		failedCompletionFrameIndex,
-	};
 	const installation = (): HotResumeAdmission => {
 		cpu.requirePublishedState();
 		if (deferUntilUserExecution && !runtime.admitExternalCpuMutation()) {
 			report({ kind: 'rejected', error: new Error('Finish the active CPU/device frontier before installing an image revision.') });
 			return 'rejected';
 		}
-		const retainedFrameCount = prepared.failedCompletionFrameIndex >= 0
-			? prepared.failedCompletionFrameIndex
+		const retainedFrameCount = failedCompletionFrameIndex >= 0
+			? failedCompletionFrameIndex
 			: cpu.getFrameDepth();
+		let linked: LinkedBlua32Revision | null;
 		let relocation: HotResumeRelocation | null;
 		try {
-			if (prepared.built !== null) verifyHotResumeStringIdentities(runtime, prepared.built.revisions);
-			relocation = prepared.built === null
+			linked = built === null ? null : linkBlua32Revision(sources, runtime, built);
+			relocation = linked === null
 				? null
-				: buildHotResumeRelocation(cpu, prepared.built.revisions, retainedFrameCount);
+				: buildHotResumeRelocation(cpu, linked.revisions, retainedFrameCount);
 		} catch (error) {
-			// Unsupported live edits reject before any media/CPU write. They
-			// must not fault the mutation queue or stop the installed program.
+			// Unlinkable and unsupported live edits reject before any media/CPU
+			// write. They must not fault the mutation queue or stop the program.
 			report({ kind: 'rejected', error });
 			return 'rejected';
 		}
+		const media = linked === null ? sources.currentBlua32Media : linked.mediaInstallation.sourceMedia;
+		const initCalls: PreparedHotResumeInitCall[] = [];
+		if (stageCartridgeInit) {
+			const address = blua32ToolingImageForDomain(media, cartridgeInitExecutionDomain)!.layout.header.initFunctionAddress;
+			if (address !== 0) initCalls.push({ executionDomain: cartridgeInitExecutionDomain, functionAddress: address });
+		}
+		if (stageSystemInit) {
+			const address = media.system!.layout.header.initFunctionAddress;
+			if (address !== 0) initCalls.push({ executionDomain: SYSTEM_EXECUTION_DOMAIN_ID, functionAddress: address });
+		}
+		const prepared: PreparedHotResume = { linked, media, initCalls, failedCompletionFrameIndex };
 		applyPreparedHotResume(
 			sources,
 			guest,
@@ -466,7 +478,7 @@ function applyPreparedHotResume(
 	const cpu = runtime.machine.cpu;
 	// Preparation (including relocation rejection) leaves history untouched.
 	// A no-source-change resume still mutates the heap through its init calls.
-	if (prepared.built === null) runtime.history.stop();
+	if (prepared.linked === null) runtime.history.stop();
 	if (prepared.failedCompletionFrameIndex >= 0) {
 		retireRuntimeFrameScopes(runtime, sources, guest, cpu.activeThread.address, prepared.failedCompletionFrameIndex);
 		cpu.abortCompletionCall(prepared.failedCompletionFrameIndex);
@@ -479,12 +491,12 @@ function applyPreparedHotResume(
 			prepared.failedCompletionFrameIndex,
 		);
 	}
-	if (prepared.built !== null) {
+	if (prepared.linked !== null) {
 		installBlua32Revision(
 			sources,
 			runtime,
 			guest,
-			prepared.built,
+			prepared.linked,
 			relocation!,
 		);
 	}

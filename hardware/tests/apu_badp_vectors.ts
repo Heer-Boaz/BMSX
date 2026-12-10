@@ -254,7 +254,7 @@ export function emitBadpRequestVectors(makeFixture: (spec: Case) => Fixture, bas
             };
             sources.push(source);
             mixer.playVoice(voice, source, { revision: sourceRevision, bytes: image, byteOffset: sourceBase,
-                byteLength: data.bytes.length - spec.offset, cartridgeSlot: 0 }, registers);
+                byteLength: data.bytes.length - spec.offset }, registers);
         }
         const initialImage = image.slice();
         for (const actual of mixer.captureState().voices)

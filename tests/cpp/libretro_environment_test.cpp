@@ -34,17 +34,16 @@ unsigned supervisorInterfaceQueries = 0u;
 bool defaultRequestLineWasLow = false;
 bool acceptPrivateInterfaces = true;
 unsigned nativeProfileOffers = 0u;
-BmsxNativeCompilationProfileInterfaceV2 nativeProfile{};
+BmsxNativeCompilationProfileInterface nativeProfile{};
 unsigned executionProfileOffers = 0u;
 BmsxExecutionProfileInterface executionProfile{};
-BmsxGuestProgressInterfaceV1 guestProgress{};
+BmsxGuestProgressInterface guestProgress{};
 bool acceptXrgb8888 = true;
 unsigned pixelFormatRequests = 0u;
 unsigned requestLineReads = 0u;
 unsigned inputPolls = 0u;
 unsigned geometryNotifications = 0u;
 unsigned systemAvNotifications = 0u;
-unsigned subsystemInfoOffers = 0u;
 unsigned callbackSequence = 0u;
 unsigned lastGeometryNotificationSequence = 0u;
 unsigned lastSystemAvNotificationSequence = 0u;
@@ -130,8 +129,8 @@ int16_t discardInputState(unsigned, unsigned, unsigned, unsigned) {
 }
 
 bool softwareFrontendEnvironment(unsigned command, void* data) {
-	if (command == BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1) {
-		guestProgress = *static_cast<BmsxGuestProgressInterfaceV1*>(data);
+	if (command == BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE) {
+		guestProgress = *static_cast<BmsxGuestProgressInterface*>(data);
 		return true;
 	}
 	if (command == BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE) {
@@ -139,9 +138,9 @@ bool softwareFrontendEnvironment(unsigned command, void* data) {
 		if (acceptPrivateInterfaces) executionProfile = *static_cast<BmsxExecutionProfileInterface*>(data);
 		return acceptPrivateInterfaces;
 	}
-	if (command == BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V2) {
+	if (command == BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE) {
 		++nativeProfileOffers;
-		if (acceptPrivateInterfaces) nativeProfile = *static_cast<BmsxNativeCompilationProfileInterfaceV2*>(data);
+		if (acceptPrivateInterfaces) nativeProfile = *static_cast<BmsxNativeCompilationProfileInterface*>(data);
 		return acceptPrivateInterfaces;
 	}
 	if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT) {
@@ -169,15 +168,6 @@ bool softwareFrontendEnvironment(unsigned command, void* data) {
 	}
 	if (command == RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY) {
 		*static_cast<const char**>(data) = systemDirectory.c_str();
-		return true;
-	}
-	if (command == RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO) {
-		const auto* subsystems = static_cast<const retro_subsystem_info*>(data);
-		require(std::strcmp(subsystems[0].ident, "dualcart") == 0, "the core should register the dual-cartridge subsystem identifier");
-		require(subsystems[0].id == BMSX_SUBSYSTEM_DUAL_CARTRIDGE, "the dual-cartridge subsystem should publish its stable public id");
-		require(subsystems[0].num_roms == 2u, "the dual-cartridge subsystem should expose both physical sockets");
-		require(subsystems[0].roms[0].required && !subsystems[0].roms[1].required, "slot 0 should be required while slot 1 remains optional");
-		subsystemInfoOffers += 1u;
 		return true;
 	}
 	if (command == RETRO_ENVIRONMENT_GET_VARIABLE) {
@@ -216,8 +206,8 @@ std::vector<bmsx::u8> makeExpandedPcrtcState() {
 }
 
 bool frontendEnvironment(unsigned command, void* data) {
-	if (command == BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE_V1) {
-		auto& interface = *static_cast<BmsxSupervisorRequestInterfaceV1*>(data);
+	if (command == BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE) {
+		auto& interface = *static_cast<BmsxSupervisorRequestInterface*>(data);
 		supervisorInterfaceQueries += 1u;
 		defaultRequestLineWasLow = !interface.request_line_high();
 		interface.request_line_high = testRequestLine;
@@ -296,26 +286,22 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 	const auto second = stock / "second.rom";
 	const size_t cartBytes = writeImage(first, RomImageDomain::Cartridge, 0, hardware);
 	require(writeImage(second, RomImageDomain::Cartridge, 1, hardware) == cartBytes,
-		"both physical cartridges have the same ROM extent and device layout");
+		"both cartridges have the same ROM extent and device layout");
 
-	const auto load = [](const std::filesystem::path& firmware, const std::filesystem::path& slot0,
-		const std::filesystem::path& slot1) {
+	const auto load = [](const std::filesystem::path& firmware, const std::filesystem::path& cartridge) {
 		systemDirectory = firmware.string();
 		retro_init();
-		const std::string path0 = slot0.string(), path1 = slot1.string();
-		const retro_game_info slots[] = {
-			{path0.c_str(), nullptr, 0u, nullptr}, {path1.c_str(), nullptr, 0u, nullptr},
-		};
-		require(retro_load_game_special(BMSX_SUBSYSTEM_DUAL_CARTRIDGE, slots, std::size(slots)),
-			"the frontend admits both valid cartridge configurations");
+		const std::string path = cartridge.string();
+		const retro_game_info game{path.c_str(), nullptr, 0u, nullptr};
+		require(retro_load_game(&game), "the frontend admits a valid cartridge");
 	};
-	load(stock, first, second);
+	load(stock, first);
 	insideRetroRun = true;
 	retro_run();
 	insideRetroRun = false;
 	std::vector<u8> saved(retro_serialize_size()), before(saved.size()), after(saved.size());
 	require(retro_serialize(saved.data(), saved.size()), "capture an ordinary running machine");
-	BmsxGuestProgressV1 savedProgress{};
+	BmsxGuestProgress savedProgress{};
 	guestProgress.read_progress(&savedProgress);
 	require(savedProgress.scheduler_cycles > 0, "the saved state is not the initial boot state");
 	retro_deinit();
@@ -328,18 +314,17 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 			"a wrong-media restore leaves the running machine unchanged");
 		retro_deinit();
 	};
-	load(other, first, second);
-	rejectsWithoutMutation("identical cartridges cannot load a state from different BIOS bytes");
-	load(stock, second, first);
-	rejectsWithoutMutation("the same pair of cartridges cannot load a state from reversed sockets");
+	load(other, first);
+	rejectsWithoutMutation("an identical cartridge cannot load a state from different BIOS bytes");
+	load(stock, second);
+	rejectsWithoutMutation("a different cartridge cannot load the state");
 
 	std::filesystem::copy_file(bios, otherBios, std::filesystem::copy_options::overwrite_existing);
 	std::filesystem::copy_file(first, other / "first-copy.rom", std::filesystem::copy_options::overwrite_existing);
-	std::filesystem::copy_file(second, other / "second-copy.rom", std::filesystem::copy_options::overwrite_existing);
-	load(other, other / "first-copy.rom", other / "second-copy.rom");
+	load(other, other / "first-copy.rom");
 	retro_reset();
 	require(retro_unserialize(saved.data(), saved.size()), "identical bytes load through different paths after reset");
-	BmsxGuestProgressV1 restored{};
+	BmsxGuestProgress restored{};
 	guestProgress.read_progress(&restored);
 	require(restored.scheduler_cycles == savedProgress.scheduler_cycles
 		&& restored.tick_sequence == savedProgress.tick_sequence, "the same-media restore reinstates saved guest progress");
@@ -351,7 +336,6 @@ int main() {
 	testAvPublicationPhases();
 	testDiagnosticTextLog();
 	constexpr bmsx::u32 primaryCartRamBytes = 16u;
-	constexpr bmsx::u32 auxiliaryCartRamBytes = 24u;
 	const std::filesystem::path testDirectory =
 		std::filesystem::temp_directory_path() / "bmsx_libretro_environment_test";
 	std::filesystem::create_directories(testDirectory);
@@ -368,30 +352,13 @@ int main() {
 		bmsx::CartridgeRamDeviceConfig{primaryCartRamBytes});
 	const std::vector<bmsx::u8> cart =
 		bmsx::test::makeMinimalDataRom(primaryCartManifest);
-	bmsx::CartManifest auxiliaryCartManifest;
-	auxiliaryCartManifest.hardware.emplace_back(
-		bmsx::CartridgeRomDeviceConfig{});
-	auxiliaryCartManifest.hardware.emplace_back(
-		bmsx::CartridgeRamDeviceConfig{auxiliaryCartRamBytes});
-	auxiliaryCartManifest.hardware.emplace_back(
-		bmsx::CartridgeMailboxDeviceConfig{});
-	const std::vector<bmsx::u8> auxiliaryCart =
-		bmsx::test::makeMinimalBootRom(
-			bmsx::RomImageDomain::Cartridge,
-			auxiliaryCartManifest);
 	const std::string gamePath = (testDirectory / "test.rom").string();
-	const std::string auxiliaryPath = (testDirectory / "auxiliary.rom").string();
 	const std::string malformedPath = (testDirectory / "malformed.rom").string();
 	std::ofstream gameRom(gamePath, std::ios::binary);
 	gameRom.write(
 		reinterpret_cast<const char*>(cart.data()),
 		static_cast<std::streamsize>(cart.size()));
 	gameRom.close();
-	std::ofstream auxiliaryRom(auxiliaryPath, std::ios::binary);
-	auxiliaryRom.write(
-		reinterpret_cast<const char*>(auxiliaryCart.data()),
-		static_cast<std::streamsize>(auxiliaryCart.size()));
-	auxiliaryRom.close();
 	std::ofstream malformedRom(malformedPath, std::ios::binary);
 	constexpr char malformedPackage[] = "not-a-cartridge-package";
 	malformedRom.write(malformedPackage, sizeof(malformedPackage) - 1u);
@@ -407,7 +374,6 @@ int main() {
 	retro_set_input_state(discardInputState);
 
 	retro_set_environment(frontendEnvironment);
-	require(subsystemInfoOffers == 1u, "installing an environment should publish the cartridge subsystem once");
 	require(supervisorInterfaceQueries == 1u, "the core should negotiate the private supervisor interface exactly once");
 	require(defaultRequestLineWasLow, "the supervisor interface probe should start with a callable low line");
 	retro_system_av_info initialAvInfo{};
@@ -429,34 +395,18 @@ int main() {
 #else
 	require(nativeProfileOffers == 0u, "interpreter-only core does not offer native compilation profiling");
 #endif
-	const retro_game_info cartridgeSlots[2] = {
-		{
-			.path = gamePath.c_str(),
-			.data = nullptr,
-			.size = 0u,
-			.meta = nullptr,
-		},
-		{
-			.path = auxiliaryPath.c_str(),
-			.data = nullptr,
-			.size = 0u,
-			.meta = nullptr,
-		},
-	};
-	require(
-		retro_load_game_special(BMSX_SUBSYSTEM_DUAL_CARTRIDGE, cartridgeSlots, 2u),
-		"the core should load both physical cartridge sockets through the libretro subsystem");
+	require(retro_load_game(&game), "the core should load the cartridge in its socket");
 	require(pixelFormatRequests == 1u, "content load should negotiate the XRGB8888 framebuffer contract once");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileV2 initialNativeProfile{};
+	BmsxNativeCompilationProfile initialNativeProfile{};
 	nativeProfile.read_profile(&initialNativeProfile);
-	require(initialNativeProfile.counters.prepare_requests == 0u && initialNativeProfile.counters.prepare_nanoseconds == 0u
+	require(initialNativeProfile.prepare_requests == 0u && initialNativeProfile.prepare_nanoseconds == 0u
 		&& initialNativeProfile.background_completed == 0u && initialNativeProfile.background_cancelled == 0u
 		&& initialNativeProfile.background_nanoseconds == 0u,
 		"accepted native profile reads the loaded CPU before guest execution");
 #endif
 	std::vector<bmsx::u8> cartridgeState(retro_serialize_size());
-	require(retro_serialize(cartridgeState.data(), cartridgeState.size()), "the dual-cartridge core should serialize both socket states");
+	require(retro_serialize(cartridgeState.data(), cartridgeState.size()), "the core should serialize the cartridge state");
 	const bmsx::u32 cartridgeStateBytes = bmsx::readLE32(cartridgeState.data() + 4u);
 	const bmsx::RuntimeSaveState cartridgeRuntimeState =
 		bmsx::decodeRuntimeSaveState(
@@ -503,9 +453,7 @@ int main() {
 		"state restoration does not rewind or regenerate CPU-lifetime diagnostic counters");
 	require(retro_unserialize(cartridgeState.data(), cartridgeState.size()), "restore the startup machine before its first host run");
 #endif
-	require(cartridgeControllerState.selectionWord == 0u, "the cartridge controller should reset to socket 0 without host-side executable inspection");
-	require(cartridgeControllerState.slots[0]->ram->size() == 16u, "slot 0 cartridge RAM should come from its physical cartridge manifest");
-	require(cartridgeControllerState.slots[1]->ram->size() == 24u, "slot 1 cartridge RAM should come from its physical cartridge manifest");
+	require(cartridgeControllerState.card->ram->size() == 16u, "cartridge RAM should come from its physical cartridge manifest");
 	insideRetroRun = true;
 	retro_run();
 	insideRetroRun = false;
@@ -527,11 +475,11 @@ int main() {
 		"a nonallocating boot HALT does not fabricate a guest collection");
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileV2 runningNativeProfile{};
+	BmsxNativeCompilationProfile runningNativeProfile{};
 	nativeProfile.read_profile(&runningNativeProfile);
-	require(runningNativeProfile.counters.prepare_nanoseconds == runningNativeProfile.counters.discovery_nanoseconds
-		+ runningNativeProfile.counters.retirement_nanoseconds + runningNativeProfile.counters.compilation_nanoseconds
-		&& runningNativeProfile.counters.peak_code_bytes >= runningNativeProfile.counters.code_bytes,
+	require(runningNativeProfile.prepare_nanoseconds == runningNativeProfile.discovery_nanoseconds
+		+ runningNativeProfile.retirement_nanoseconds + runningNativeProfile.compilation_nanoseconds
+		&& runningNativeProfile.peak_code_bytes >= runningNativeProfile.code_bytes,
 		"private profile readout preserves the owning CPU phase totals and absolute cache gauges");
 #endif
 

@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, asInteger, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload } from '../../../machine/ts/spec/blua32/value';
+import { asInteger, valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { AssistantHttpConnection } from '../../../ide/browser/assistant_connection';
 import { StudioHttpSession } from '../../../ide/browser/http_session';
 import { ActorRuntimeInspection } from '../../../ide/workbench/contrib/actor_lab/runtime_inspection';
@@ -163,7 +164,7 @@ export async function runAssistantActors(kind: StudioRendererKind, canvas: HTMLC
 	const historical = ide.inspection.open(), historicalActors = historical.lifetime.add(new ActorRuntimeInspection(historical));
 	const historicalList = historicalActors.list(0, 10);
 	check(historicalList.total === 2, `fresh historical inspection reads restored World membership: ${JSON.stringify({ list: historicalList,
-		state: historical.state, sourceDomain: ide.sources.activeCartridgeSlot, ready: guest.formatValue(guest.global('actor_tool_ready')) })}`);
+		state: historical.state, sourceDomain: ide.sources.activeDomain, ready: guest.formatValue(guest.global('actor_tool_ready')) })}`);
 	historical.dispose();
 	await runPaletteCommand('Game: Inspect');
 	check(!picker.visible, 'opening a selected historical actor needs no replacement selection');

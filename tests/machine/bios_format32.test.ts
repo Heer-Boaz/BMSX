@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { FORMAT32_CASES, FORMAT32_MODULES, FORMAT32_ROM_SOURCE, formatFloat32 } from '../helpers/format32';
@@ -34,7 +35,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		assert.equal(cpu.run(budget), RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
 		const results = materializeCpuCompletionValues(cpu);
-		assert.equal(v.valueTag(results[0]), v.ValueTag.True, v.valueTag(results[1]) === v.ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
+		assert.equal(valueTag(results[0]), ValueTag.True, valueTag(results[1]) === ValueTag.String ? cpu.stringPool.toString(v.asStringId(results[1])) : 'protected corpus failed');
 		assert.equal(results.length, 4);
 		assert.equal(cpu.stringPool.toString(v.asStringId(results[2])), '0xffffffff/-2147483648');
 		assert.equal(cpu.stringPool.toString(v.asStringId(results[3])), formatFloat32(1, 'f', 99));
@@ -42,9 +43,9 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 			const [completion, protectedResult, ...payloads] = execFileSync(process.env.BMSX_CPU32_RUNNER,
 				['--execute-rom', '--boot-primitives', String(budget)], { input: image.romBytes, encoding: 'utf8' }).trimEnd().split('\n');
 			assert.match(completion, /^budget -?\d+ fault 0$/);
-			assert.equal(parseInt(protectedResult, 16), v.ValueTag.True); // the boolean's payload is unspecified
-			assert.deepEqual(payloads, results.slice(1).map(value => v.valueTag(value) === v.ValueTag.String
-				? `S ${cpu.stringPool.toString(v.asStringId(value))}` : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`));
+			assert.equal(parseInt(protectedResult, 16), ValueTag.True); // the boolean's payload is unspecified
+			assert.deepEqual(payloads, results.slice(1).map(value => valueTag(value) === ValueTag.String
+				? `S ${cpu.stringPool.toString(v.asStringId(value))}` : `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`));
 		}
 		console.log(JSON.stringify({ optLevel, backend, referenceChecks: FORMAT32_CASES.length, cycles: budget - cpu.instructionBudgetRemaining }));
 	});

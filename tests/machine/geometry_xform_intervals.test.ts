@@ -9,13 +9,13 @@ import { Memory } from '../../machine/ts/machine/memory/memory';
 import { Machine } from '../../machine/ts/machine/machine';
 import { DEVICE_SERVICE_GEO } from '../../machine/ts/machine/scheduler/device';
 import * as io from '../../machine/ts/spec/bmsx/io';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 
 // Public fixture RAM for GEO operands and results.
 const GEO_BUFFERS = DYNAMIC_RAM_BASE + 0x10000;
 
 function fixture(count = 2) {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const record = GEO_BUFFERS, vertices = record + 0x100, matrix = record + 0x1000, bounds = record + 0x2000;
 	const job: GeometryJobState = { cmd: 0, src0: record, src1: vertices, src2: matrix, dst0: vertices + 8, dst1: bounds,
 		count: 1, param0: 0, param1: 0, stride0: 24, stride1: 8, stride2: 24,
@@ -51,7 +51,7 @@ test('XFORM snapshots complete input before any overlapping output and retains t
 test('XFORM needs a physically complete ROM record even when its vertex count is zero', () => {
 	for (const address of [SYSTEM_ROM_BASE, CART_ROM_BASE]) for (const fitted of [false, true]) {
 		const backing = new Uint8Array(geo.GEO_XFORM2_RECORD_BYTES - (fitted ? 0 : 1));
-		const memory = new Memory({ systemRom: backing, cartridgeSlots: cartridgeSlots(backing) }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: backing, cartridge: cartridgeCard(backing) }, PSX_MACHINE_SPEC.ramBytes);
 		const job: GeometryJobState = { cmd: 0, src0: address, src1: 0, src2: 0, dst0: 0, dst1: 0,
 			count: 1, param0: 0, param1: 0, stride0: geo.GEO_XFORM2_RECORD_BYTES, stride1: 0, stride2: 0,
 			processed: 0, resultCount: 0, exactPairCount: 0, broadphasePairCount: 0 };

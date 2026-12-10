@@ -55,9 +55,9 @@ import { SystemOutputLog } from '../../../hosts/common/system_output_log';
 import { CpuProfilerSession, formatCpuProfilerReport } from '../cpu_profiler';
 import {
 	loadBlua32ToolingImage,
-	type Blua32ToolingImage,
 } from '../../../toolchain/ts/rompack/blua32_media';
 import { loadRomToolingMedia } from '../../../toolchain/ts/rompack/media';
+import { readBlua32BiosImports } from '../../../toolchain/ts/rompack/blua32_bios_imports';
 import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { runCpuProfileHostFrame } from './cpu_profile_frame';
@@ -96,17 +96,13 @@ async function main(): Promise<void> {
 
 	console.log(`[bootrom:headless] Loading ROM: ${options.romPath}`);
 	console.log(`[bootrom:headless] Loading system ROM: ${options.systemRomPath}`);
-	const [systemRom, originalSlot0Rom, slot1Rom] = await Promise.all([
+	const [systemRom, cartridgeRom] = await Promise.all([
 		fs.readFile(options.systemRomPath),
 		fs.readFile(options.romPath),
-		options.slot1Path
-			? fs.readFile(options.slot1Path)
-			: Promise.resolve(null),
 	]);
 
-	const slot0Rom: Uint8Array = originalSlot0Rom;
 	if (options.mode.kind === 'host-test') {
-		await runGuestTests(systemRom, [slot0Rom, slot1Rom], options.mode.path, options.mode.captureDirectory, options.ttlMs, options.mode.caseName);
+		await runGuestTests(systemRom, cartridgeRom, options.mode.path, options.mode.captureDirectory, options.ttlMs, options.mode.caseName);
 		return;
 	}
 
@@ -147,7 +143,7 @@ async function main(): Promise<void> {
 	}
 	const runtime = initializeMachineRuntime(
 		systemRom,
-		[slot0Rom, slot1Rom],
+		cartridgeRom,
 		PSX_MACHINE_SPEC,
 		input,
 	);
@@ -187,22 +183,14 @@ async function main(): Promise<void> {
 
 	const sourceMedia = options.cpuProfile || options.mode.kind === 'ide-test'
 		|| (options.mode.kind === 'control' && options.mode.workspaceRoot !== undefined)
-		? await loadRomToolingMedia(systemRom, [slot0Rom, slot1Rom]) : undefined;
+		? await loadRomToolingMedia(systemRom, cartridgeRom) : undefined;
 	let profile: CpuProfilerSession | null = null;
 	if (options.cpuProfile) {
 		const media = sourceMedia!;
-		const systemLayer = media.system;
-		const cartridgeImages: [Blua32ToolingImage | null, Blua32ToolingImage | null] = [null, null];
-		for (let slot = 0; slot < media.cartridgeSlots.length; slot += 1) {
-			const cartridgeLayer = media.cartridgeSlots[slot];
-			if (!cartridgeLayer) {
-				continue;
-			}
-			cartridgeImages[slot] = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE);
-		}
 		profile = new CpuProfilerSession({
-			system: loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE),
-			cartridgeSlots: cartridgeImages,
+			system: loadBlua32ToolingImage(media.system, SYSTEM_ROM_BASE),
+			cartridge: media.cartridge === null ? null : loadBlua32ToolingImage(media.cartridge, CART_ROM_BASE, undefined,
+				readBlua32BiosImports(media.system.bytes).base),
 		});
 		console.log('[bootrom:headless] Fantasy CPU profiler enabled.');
 	}
@@ -226,22 +214,12 @@ async function main(): Promise<void> {
 				let sourceBindings: RuntimeSourceBindings;
 				try {
 					const system = await projects.resolveSource(media.system.index.projectRootPath);
-					const cartridgeContexts: [StudioSourceContext | null, StudioSourceContext | null] = [null, null];
-					for (const slot of [0, 1] as const) {
-						const layer = media.cartridgeSlots[slot];
-						if (layer !== null) cartridgeContexts[slot] = await projects.resolveSource(layer.index.projectRootPath);
-					}
-					context = cartridgeContexts[0] ?? cartridgeContexts[1] ?? system;
-					const workspaceCartridge = media.cartridgeSlots[0] ?? media.cartridgeSlots[1];
-					const seeds = workspaceCartridge === null ? [] : [{ admission: context, layer: workspaceCartridge }];
-					for (const slot of [0, 1] as const) {
-						const layer = media.cartridgeSlots[slot], admission = cartridgeContexts[slot];
-						if (layer !== null && admission !== null && admission.id !== context.id) seeds.push({ admission, layer });
-					}
-					const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, seeds);
-					sourceBindings = { catalog, systemContextId: system.id, cartridgeContextIds: [
-						cartridgeContexts[0] === null ? null : cartridgeContexts[0].id,
-						cartridgeContexts[1] === null ? null : cartridgeContexts[1].id] };
+					const cartridgeLayer = media.cartridge;
+					const cartridge = cartridgeLayer === null ? null : await projects.resolveSource(cartridgeLayer.index.projectRootPath);
+					context = cartridge ?? system;
+					const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system },
+						cartridgeLayer === null ? [] : [{ admission: cartridge!, layer: cartridgeLayer }]);
+					sourceBindings = { catalog, systemContextId: system.id, cartridgeContextId: cartridge === null ? null : cartridge.id };
 				} finally { await projects.close(); }
 				ide = await prepareWorkbenchRuntime(
 					media, runtime, presenter, presentation, encodePngImage, decodeImage, videoOutput,
@@ -308,22 +286,12 @@ async function main(): Promise<void> {
 					let sourceBindings: RuntimeSourceBindings;
 					try {
 						const system = await projects.resolveSource(media.system.index.projectRootPath);
-						const cartridgeContexts: [StudioSourceContext | null, StudioSourceContext | null] = [null, null];
-						for (const slot of [0, 1] as const) {
-							const layer = media.cartridgeSlots[slot];
-							if (layer !== null) cartridgeContexts[slot] = await projects.resolveSource(layer.index.projectRootPath);
-						}
-						context = cartridgeContexts[0] ?? cartridgeContexts[1] ?? system;
-						const workspaceCartridge = media.cartridgeSlots[0] ?? media.cartridgeSlots[1];
-						const seeds = workspaceCartridge === null ? [] : [{ admission: context, layer: workspaceCartridge }];
-						for (const slot of [0, 1] as const) {
-							const layer = media.cartridgeSlots[slot], admission = cartridgeContexts[slot];
-							if (layer !== null && admission !== null && admission.id !== context.id) seeds.push({ admission, layer });
-						}
-						const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, seeds);
-						sourceBindings = { catalog, systemContextId: system.id, cartridgeContextIds: [
-							cartridgeContexts[0] === null ? null : cartridgeContexts[0].id,
-							cartridgeContexts[1] === null ? null : cartridgeContexts[1].id] };
+						const cartridgeLayer = media.cartridge;
+						const cartridge = cartridgeLayer === null ? null : await projects.resolveSource(cartridgeLayer.index.projectRootPath);
+						context = cartridge ?? system;
+						const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system },
+							cartridgeLayer === null ? [] : [{ admission: cartridge!, layer: cartridgeLayer }]);
+						sourceBindings = { catalog, systemContextId: system.id, cartridgeContextId: cartridge === null ? null : cartridge.id };
 					} finally { await projects.close(); }
 					const microtasks = new IdeMicrotaskQueue();
 					const storage = new MemoryStorage();

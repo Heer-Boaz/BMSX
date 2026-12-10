@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { EditorFont } from '../../ide/editor/ui/view/font';
 import { drawEditorText } from '../../ide/editor/render/text_renderer';
@@ -43,7 +43,7 @@ function fixture(t: TestContext, count = 12, variant: 'tiny' | 'msx' = 'tiny') {
 	for (let index = 0; index < count; index++) {
 		const path = `focused-${index}.lua`;
 		const copy = new EditorTextModel({ contextLabel: 'Focus layout', sourceFilePath: path,
-			location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+			location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 			source: { type: 'lua', resid: path } }, 'lua', 'return {}');
 		const input = new CodeEditorInput(copy); input.setLabel(`tab ${index}`, path);
 		copies.push(copy); inputs.push(input); model.add(input, { pinned: true });

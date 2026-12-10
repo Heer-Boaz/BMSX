@@ -59,7 +59,7 @@ struct GpuHarness {
 
 	GpuHarness()
 		: memory(
-			bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+			bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory)
 		, executionAddressSpace(memory)
@@ -88,7 +88,7 @@ struct CommandBufferDmaHarness {
 
 	CommandBufferDmaHarness()
 		: memory(
-			bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+			bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory)
 		, executionAddressSpace(memory)

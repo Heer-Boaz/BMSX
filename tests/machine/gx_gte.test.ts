@@ -2,7 +2,6 @@ import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -117,7 +116,7 @@ function createGte(): {
 	gte: GxGte;
 	scheduler: DeviceScheduler;
 } {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irq, executionAddressSpace);
@@ -347,7 +346,7 @@ test('GX-GTE observation preserves guest CPU state, heap and cycles and exposes 
 	}
 	const expectedPc = image.image.header.textAddress + 2 * INSTRUCTION_BYTES;
 	let instructionObservations = 0;
-	observed.cpu.setInstructionObserver({ points: [new Set([expectedPc]), new Set(), new Set()],
+	observed.cpu.setInstructionObserver({ points: [new Set([expectedPc]), new Set()],
 		observe() { instructionObservations++; } });
 	const positions: { pc: number; lastPc: number; domain: number; cycles: number }[] = [];
 	observed.gte.setCommandObserver({

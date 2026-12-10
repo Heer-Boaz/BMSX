@@ -1,5 +1,5 @@
 import { SceneSourceDocuments } from '../../ide/workbench/contrib/scene_editor/source_documents';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import type { CartEditor } from '../../ide/cart_editor';
@@ -51,7 +51,7 @@ function fixture(t: TestContext, records: readonly LuaSourceRecord[] = Array.fro
 for (const variant of ['tiny', 'msx'] as const) test(`${variant} Files pointer discloses an expandable file without activating it; its body retains default activation`, t => {
 	const path = `deep/tree/${'wide_name_'.repeat(12)}.lua`;
 	const f = fixture(t, [createScenarioTestSourceRecord(path, 1)], variant), panel = f.panel;
-	panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }); panel.applyPendingSelection();
+	panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path }); panel.applyPendingSelection();
 	const node = panel.files.selectedNode!;
 	assert.ok(node.element.kind === 'file');
 	// Tree owners may advertise unresolved children before an explicit expansion.
@@ -79,7 +79,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`${variant} Files pointer d
 for (const variant of ['tiny', 'msx'] as const) test(`${variant} Files folder disclosure and Left/Right retain navigation focus without resource activation`, t => {
 	const path = `deep/tree/${'wide_name_'.repeat(12)}.lua`;
 	const f = fixture(t, [createScenarioTestSourceRecord(path, 1)], variant), panel = f.panel;
-	panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }); panel.applyPendingSelection();
+	panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path }); panel.applyPendingSelection();
 	panel.navigateFiles('left');
 	const node = panel.files.selectedNode!; assert.equal(node.element.kind, 'directory');
 	const open = t.mock.method(f.navigation, 'openResource', async () => undefined);
@@ -125,7 +125,7 @@ for (const [path, kind, source] of [
 	['res/data/nemesis_s_stage.yml', 'nemesis', 'map_rows: ["m "]\n'],
 ] as const) test(`Files Enter opens ${path} in its Map contribution and reuses the retained dirty input`, async t => {
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
-	const f = fixture(t, []), identity = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path };
+	const f = fixture(t, []), identity = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path };
 	afterTest(t, async () => { clearWorkspaceSourceCaches(); f.sources.catalog.dispose(); await closeWorkspaceRecords(); });
 	f.sources.catalog.registerTextSources(identity.contextId, [{ type: 'data', resid: 'map', source_path: path, sourcemeta: { text: source } }]);
 	f.panel.toggleFilterMode(); f.panel.queuePendingSelection(identity); f.panel.applyPendingSelection(); f.panel.prepareLayout();
@@ -163,7 +163,7 @@ test('Files separates canonical project, shared and generated ownership while re
 	const generated = { ...createScenarioTestSourceRecord('bmsx/gpu.lua', 1, 'return {}'), generated: true };
 	const f = fixture(t, [local, shared, tests, generated]);
 	const reveal = (path: string) => {
-		f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }); f.panel.applyPendingSelection();
+		f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path }); f.panel.applyPendingSelection();
 		const node = f.panel.files.selectedNode!; assert.ok(node.element.kind === 'file');
 		return node;
 	};
@@ -183,15 +183,15 @@ test('Files separates canonical project, shared and generated ownership while re
 	assert.ok(generatedRoot.element.kind === 'root'); assert.equal(generatedRoot.element.locationKind, 'generated');
 	assert.ok(generatedRoot !== projectRoot && generatedRoot !== workspaceRoot);
 	reveal(shared.source_path);
-	const resource = f.sources.catalog.resources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[0] && resource.path === shared.source_path)!;
+	const resource = f.sources.catalog.resources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === shared.source_path)!;
 	await f.navigation.openResource(f.group, resource);
 	const input = f.group.panes.activePane!.input;
 	const model = editorTextModelService.get(resource)!;
 	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- unsaved shared source\n' }]);
 	const bytes = model.buffer.getText(); assert.equal(input.isDirty(), true);
 	const replacement = { ...shared, update_timestamp: 2 };
-	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, replacement);
-	assert.ok(f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], replacement) === resource);
+	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, replacement);
+	assert.ok(f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, replacement) === resource);
 	f.panel.refresh();
 	assert.ok(f.panel.files.selectedNode === sharedLeaf); assert.ok(rootOf(sharedLeaf) === workspaceRoot);
 	await f.navigation.openResource(f.group, resource);
@@ -202,7 +202,7 @@ test('Files separates canonical project, shared and generated ownership while re
 
 test('hide/show retains the actual selected folder and Files reading position', t => {
 	const f = fixture(t);
-	f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'directory_40/child.lua' }); f.panel.applyPendingSelection();
+	f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'directory_40/child.lua' }); f.panel.applyPendingSelection();
 	f.panel.navigateFiles('left'); f.panel.navigateFiles('left');
 	const folder = f.panel.files.selectedNode!; assert.equal(folder.collapsed, true);
 	f.panel.setScroll(10); const scroll = f.panel.scroll;
@@ -230,20 +230,20 @@ test('clean catalog updates preserve hover and cached measurements; a real publi
 	assert.equal(measures, 0); assert.equal(f.panel.files.revision, revision);
 	assert.equal(f.panel.hoverIndex, f.panel.selectionIndex);
 	const source = createScenarioTestSourceRecord('aaa/new.lua', 2);
-	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, source); f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], source);
+	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, source); f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, source);
 	f.panel.refresh();
 	assert.equal(f.panel.files.selectedNode, folder); assert.ok(f.panel.files.revision > revision); assert.equal(f.panel.hoverIndex, -1);
 });
 
 test('hidden Files retains its browser state without scanning a changed catalog until shown', t => {
 	const f = fixture(t);
-	f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'directory_40/child.lua' }); f.panel.applyPendingSelection();
+	f.panel.queuePendingSelection({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'directory_40/child.lua' }); f.panel.applyPendingSelection();
 	const selected = f.panel.files.selectedNode, revision = f.panel.files.revision;
 	f.panel.hide();
 	const catalog = t.mock.method(f.sources.catalog.resourceByIdentity, Symbol.iterator);
 	const source = createScenarioTestSourceRecord('added/new.lua', 2);
-	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, source);
-	f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], source);
+	registerLuaSourceRecord(f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, source);
+	f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, source);
 	for (let frame = 0; frame < 1000; frame++) f.panel.refresh();
 	assert.equal(catalog.mock.callCount(), 0);
 	assert.equal(f.panel.files.revision, revision); assert.ok(f.panel.files.selectedNode === selected);
@@ -253,7 +253,7 @@ test('hidden Files retains its browser state without scanning a changed catalog 
 });
 
 test('an excluded reveal waits for a changed tree instead of retrying on every frame', t => {
-	const f = fixture(t), identity = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'settings.yaml' };
+	const f = fixture(t), identity = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'settings.yaml' };
 	f.sources.catalog.registerTextSources(identity.contextId, [{ type: 'data', resid: 'settings', source_path: identity.path }]);
 	f.panel.refresh();
 	const reveal = t.mock.method(f.panel.files, 'reveal');

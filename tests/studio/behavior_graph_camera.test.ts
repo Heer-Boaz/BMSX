@@ -24,7 +24,7 @@ import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import { BEHAVIOR_SOURCE_FIXTURE } from '../helpers/behavior_source_fixture';
 import { FSM_PROOF_SOURCE } from '../helpers/fsm_source_fixture';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext, source = BEHAVIOR_SOURCE_FIXTURE, presentation: 'graph' | 'state-graph' = 'graph',
@@ -36,7 +36,7 @@ function fixture(t: TestContext, source = BEHAVIOR_SOURCE_FIXTURE, presentation:
 	].map(([path, text]) => createScenarioTestSourceRecord(path, 1, text, `tests/fixtures/graph_camera/${path}`)));
 	const documents = new BehaviorSourceDocuments(editorTextModelService, sources.catalog);
 	const controller = new BehaviorLensController(sources, null!, documents, createEngine, null!, null!, null!, null!);
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'camera.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'camera.lua' })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource);
 	const input = controller.createInput(model, presentation), inputs = [input];
 	selectBehaviorLensDefinition(input.view, input.view.document.definitions[0].rowKey);

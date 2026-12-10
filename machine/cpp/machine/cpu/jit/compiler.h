@@ -23,7 +23,6 @@ struct NativeCodeBindings {
 	const u8* gcPhase = nullptr;
 	const Span<const u8>* systemRom = nullptr;
 	const Span<const u8>* cartridgeRom = nullptr;
-	std::array<const Span<const u8>*, 2> socketRom{};
 	StringPool* strings = nullptr;
 	// Only CPU-owned emission may call completion owners. Standalone blocks
 	// retain the base run-state ABI and ordinary CALL exits.

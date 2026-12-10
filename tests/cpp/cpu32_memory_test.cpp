@@ -123,7 +123,7 @@ void watchedAndCounted() {
 		for (auto* m : {&native,&scalar}) {
 			setup(*m,valueInteger(address-(displaced?1020u:0)),valueInteger(16777217));
 			MappedPageBinding binding;
-			m->memory.bindMappedPage(address+4,MAPPED_BUS_MASTER_CPU,binding);
+			m->memory.bindMappedPage(address+4,binding);
 			binding.writeWatch.armWord(0);
 		}
 		test::runFixedOffer(native.cpu,scalar.cpu,32);parity(native,scalar);requireNative(native.cpu);

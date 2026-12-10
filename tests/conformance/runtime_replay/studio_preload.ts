@@ -1,4 +1,5 @@
-import { valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../../machine/ts/spec/blua32/value';
+import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
 import { traceSinkFieldName } from '../../../toolchain/ts/lua/compiler/trace_statement';
 import { PRELOAD_TRACE_CHANNELS } from '../../helpers/preload_source_fixture';
@@ -28,7 +29,7 @@ export async function runStudioPreload(test: StudioFixture) {
 		return program;
 	};
 	const configuration = () => {
-		const image = ide.sources.currentBlua32Media.cartridgeSlots[0]!;
+		const image = ide.sources.currentBlua32Media.cartridge!;
 		check(JSON.stringify(image.symbols!.metadata.traceStatements) === JSON.stringify(PRELOAD_TRACE_CHANNELS)
 			&& JSON.stringify(image.symbols!.metadata.preloadModules) === '["observation"]', 'preload: installed settings survive source rebuild');
 		check(!image.layout.constants.includes(traceSinkFieldName('fixture.tick')),

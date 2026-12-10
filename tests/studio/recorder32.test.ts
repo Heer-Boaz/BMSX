@@ -5,6 +5,7 @@ import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { IO_SYS_TIME_MS } from '../../machine/ts/spec/bmsx/io';
 import { FsmTransitionObservation } from '../../ide/testing/observations/fsm_transition';
@@ -25,8 +26,8 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 			{entrySource:initialize,optLevel,programDomain:'system',traceStatements:'erase'}));
 		const {cpu} = createTestSystemCpu(image, backend); cpu.installBootPrimitives();
 		assert.equal(cpu.run(1_000_000),RunResult.Halted);
-		const roots = v.valuePayload(materializeCpuCompletionValues(cpu)[0]);
-		const fsm = v.valuePayload(cpu.gc.tables.getInteger(roots, 1)), effects = v.valuePayload(cpu.gc.tables.getInteger(roots, 2));
+		const roots = valuePayload(materializeCpuCompletionValues(cpu)[0]);
+		const fsm = valuePayload(cpu.gc.tables.getInteger(roots, 1)), effects = valuePayload(cpu.gc.tables.getInteger(roots, 2));
 		const fsmRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 6)), effectRecord = v.asClosure(cpu.gc.tables.getInteger(roots, 7));
 		for (const start of [0x7ffffffd,0xfffffffd]) {
 			for (const channel of [fsm,effects]) cpu.gc.tables.setInteger(channel, 4,v.valueInteger(start));
@@ -75,13 +76,13 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 					: new ActionEffectObservation(channel, cpu.stringPool, cpu.gc, { trigger: sequence => accepted.push(sequence), activity: sequence => accepted.push(sequence) }, 'rolling');
 				strict.discardPublished(); rolling.discardPublished();
 				for (let index = 0; index < 4; index++) runCompletionClosure(cpu, closure, args);
-				const published = v.valuePayload(cpu.gc.tables.getInteger(channel, 4)), next = (published + 1) >>> 0;
-				const overwritten = v.valuePayload(cpu.gc.tables.getInteger(v.valuePayload(cpu.gc.tables.getInteger(channel, 5)), ((next - 1) & 3) + 1));
-				cpu.setExecutionHook(() => v.valuePayload(cpu.gc.tables.getInteger(overwritten, 1)) === next
-					&& v.valuePayload(cpu.gc.tables.getInteger(channel, 4)) === published, ALL_EXECUTION_DOMAINS_MASK, ALL_EXECUTION_DOMAINS_MASK);
+				const published = valuePayload(cpu.gc.tables.getInteger(channel, 4)), next = (published + 1) >>> 0;
+				const overwritten = valuePayload(cpu.gc.tables.getInteger(valuePayload(cpu.gc.tables.getInteger(channel, 5)), ((next - 1) & 3) + 1));
+				cpu.setExecutionHook(() => valuePayload(cpu.gc.tables.getInteger(overwritten, 1)) === next
+					&& valuePayload(cpu.gc.tables.getInteger(channel, 4)) === published, ALL_EXECUTION_DOMAINS_MASK, ALL_EXECUTION_DOMAINS_MASK);
 				cpu.beginCompletionCall(closure, args);
 				assert.equal(cpu.run(100_000), RunResult.ExecutionStopped);
-				assert.equal(v.valuePayload(cpu.gc.tables.getInteger(channel, 4)), published, 'the new record is not published yet');
+				assert.equal(valuePayload(cpu.gc.tables.getInteger(channel, 4)), published, 'the new record is not published yet');
 				assert.throws(() => strict.drain(23), /overflowed its 4-record buffer/);
 				rolling.drain(23);
 				assert.equal(rolling.droppedCount, 1);
@@ -110,7 +111,7 @@ for(const optLevel of [0,3] as const) test(`recorder32 O${optLevel}: physical RO
 	const results=materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results,[v.valueBool(true),v.valueInteger(24),v.valueInteger(9),v.valueInteger(4),v.valueInteger(9),v.valueInteger(4)]);
 	if(process.env.BMSX_CPU32_RUNNER) {
-		const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
+		const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
 		assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,['--execute-rom','--boot-primitives',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
 	}
 });

@@ -8,7 +8,7 @@ import { ResourceFilesModel } from '../../ide/workbench/contrib/resources/panel/
 import { SceneSourceDocuments } from '../../ide/workbench/contrib/scene_editor/source_documents';
 import { WorkspaceDirectoryModel } from '../../ide/workspace/directory_model';
 import { WorkspaceRecords } from '../../ide/workspace/records';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -17,8 +17,8 @@ test('a physical-only project root replacement consumes preloaded alias inventor
 	await provider.write('fixture/old/raw.txt', { contents: 'old physical file', updatedAt: 1 }, false);
 	await provider.write('fixture/current/raw.txt', { contents: 'different physical file', updatedAt: 2 }, false);
 	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('fixture/system', ''),
-		[createLuaSourceRegistry('fixture/old', ''), null], 0);
-	const contextId = TEST_CARTRIDGE_CONTEXT_IDS[0], context = sources.catalog.getContext(contextId);
+		createLuaSourceRegistry('fixture/old', ''), 0);
+	const contextId = TEST_CARTRIDGE_CONTEXT_ID, context = sources.catalog.getContext(contextId);
 	const currentAdmission = { ...context, luaSources: createLuaSourceRegistry('fixture/current', ''),
 		sourceRoots: [{ path: 'fixture/current', resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' as const }] };
 	sources.catalog.admitContext({ ...currentAdmission, admission: { id: 'preloaded-directory-alias', projectRoot: 'fixture/current' } });

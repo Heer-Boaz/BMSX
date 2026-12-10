@@ -1,3 +1,4 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import { callGuestClosure } from '../helpers/cpu_execution';
@@ -7,7 +8,7 @@ import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
 import { HeadlessInputHub } from '../../hosts/node/headless/input';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -16,7 +17,9 @@ import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spe
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat, valuePayload } from '../../machine/ts/machine/cpu/value';
+import {
+	valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat,
+} from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	COP0_CAUSE,
@@ -35,7 +38,6 @@ import {
 	BUS_FAULT_ACCESS_READ,
 	BUS_FAULT_ACCESS_U8,
 	BUS_FAULT_UNMAPPED,
-	IO_CART_SELECT,
 	IO_IRQ_ACK,
 	IO_IRQ_MASK,
 	IO_IRQ_FLAGS,
@@ -271,7 +273,7 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 			exceptionFunctionIndex: 1,
 		}, RAM_CODE_FIXTURE_BYTES,
 	);
-	const memory = new Memory({ systemRom: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes, images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const cpu = new CPU(memory, irqController, new ExecutionAddressSpace(memory));
 	const dma = new DmaController(memory, cpu, irqController, new DeviceScheduler(cpu));
@@ -436,7 +438,7 @@ test('the guest advance returns control without advancing hardware while the sys
 });
 
 function makeMachine(
-	memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes),
+	memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes),
 ): Machine {
 	const input = {
 		getPlayerInput: () => ({
@@ -456,7 +458,7 @@ function makeHaltFrameRuntime(): Runtime {
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 	const runtime = new Runtime({
 		systemRomBytes: HALT_TEST_IMAGES.systemRomBytes,
-		cartridgeSlots: cartridgeSlots(HALT_TEST_IMAGES.cartRomBytes),
+		cartridge: cartridgeCard(HALT_TEST_IMAGES.cartRomBytes),
 		machineModel: { ...PSX_MACHINE_SPEC, cpuFreqHz: 5_000 },
 	}, input);
 	runtime.boot();
@@ -862,7 +864,7 @@ halt_until_irq
 	const linked = linkTestBlua32Pair(system, cart);
 	const systemSeenAddress = linked.systemImage.header.bssAddress;
 	const cartSeenAddress = linked.cartImage.header.bssAddress;
-	const memory = new Memory({ systemRom: linked.systemRomBytes, cartridgeSlots: cartridgeSlots(linked.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: linked.systemRomBytes, cartridge: cartridgeCard(linked.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace);
@@ -921,7 +923,6 @@ test('Hot Resume relocates exception callsites and EPC as interrupted continuati
 		buildHotResumeRelocation(cpu, [
 			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
 			target,
-			null,
 		], cpu.getFrameDepth()),
 	);
 	assert.equal(cpu.readEpcWord(), relocatedEpcWord);
@@ -934,7 +935,7 @@ test('Hot Resume relocates past an external completion root, which has no guest 
 	cpu.beginCompletionCallInExecutionDomain(-1, HALT_TEST_IMAGES.systemSymbols.functionAddresses[1]);
 	const relocation = buildHotResumeRelocation(cpu, [
 		identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-		identityHotResumeRevision(HALT_TEST_IMAGES.cartImage), null,
+		identityHotResumeRevision(HALT_TEST_IMAGES.cartImage),
 	], cpu.getFrameDepth());
 	applyHotResumeRelocation(cpu, relocation);
 	assert.equal(cpu.readFrameReturnsToCompletionLatch(baseDepth), true);
@@ -952,7 +953,6 @@ test('Hot Resume rejects an unmapped continuation before any physical state writ
 		() => buildHotResumeRelocation(cpu, [
 			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
 			target,
-			null,
 		], cpu.getFrameDepth()),
 		/Hot Resume could not map/,
 	);
@@ -977,7 +977,6 @@ test('Hot Resume leaves the physical last-fetch latches untouched', () => {
 		buildHotResumeRelocation(cpu, [
 			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
 			target,
-			null,
 		], cpu.getFrameDepth()),
 	);
 	assert.equal(cpu.lastPc, lastPc);
@@ -1282,7 +1281,7 @@ test('an atomic CPU instruction completes across the GPUREAD deadline before ser
 });
 
 test('IRQ state restore preserves asserted line and cart-visible flags', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory);
 
 	memory.writeMappedWord(IO_IRQ_MASK, IRQ_VBLANK);

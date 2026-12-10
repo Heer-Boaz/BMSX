@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { EditorTextModel } from '../../../ide/editor/model/text_model';
@@ -16,7 +16,7 @@ import { createLuaTableFieldsInsertionEdits } from '../../../ide/language/lua/ta
 Object.assign(editorViewState, { font: new EditorFont('tiny'), viewportWidth: 384, viewportHeight: 288, lineHeight: 6, editorAreaTop: 24, editorAreaBottom: 276 });
 for (const siblings of [24, 1024]) {
 	const source = `local trees<const> = require('cartlib/behaviour_tree/library')\nlocal child<const> = { type = 'wait', duration_ticks = 2 }\ntrees.register('profile', { root = { type = 'sequence', children = {\n${'child, -- independent source occurrence\n'.repeat(siblings)} } } })`;
-	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'edit.lua', location: { kind: 'workspace' as const, path: 'edit.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'edit.lua', source: { type: 'lua', resid: 'edit' } }, 'lua', source);
+	const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'edit.lua', location: { kind: 'workspace' as const, path: 'edit.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'edit.lua', source: { type: 'lua', resid: 'edit' } }, 'lua', source);
 	const analysis = buildResourceLuaSemanticFixtureFile(source, model.resource);
 	const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([analysis], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const state = createBehaviorLensViewState(document, model, 'graph', assert.fail);

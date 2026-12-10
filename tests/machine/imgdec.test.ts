@@ -16,13 +16,13 @@ import { Machine } from '../../machine/ts/machine/machine';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DEVICE_SERVICE_DMA, DEVICE_SERVICE_IMGDEC } from '../../machine/ts/machine/scheduler/device';
 import { captureMachineState, restoreMachineState } from '../../machine/ts/machine/save_state';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { writeLE32 } from '../../machine/ts/common/endian';
 
-function fixture(stream: number[] = [], secondSocket: Uint8Array | null = null) {
+function fixture(stream: number[] = [], cartridgeRom: Uint8Array | null = null) {
 	const rom = new Uint8Array(stream.length * 4);
 	for (let i = 0; i < stream.length; ++i) writeLE32(rom, i * 4, stream[i]);
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots(rom, secondSocket) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: cartridgeCard(cartridgeRom ?? rom) }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} }, PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	const smode = gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_SMODE1_LOW);
@@ -99,26 +99,24 @@ test('raw IMGDEC publishes whole blocks at completion, without GPU packet or tok
 	assert.notEqual(h.memory.readIoU32(io.IO_IRQ_FLAGS) & io.IRQ_IMGDEC, 0);
 });
 
-test('unaligned socket-1 DMA borrows only backed IMGDEC input and retains the scalar terminal word', () => {
+test('unaligned cartridge DMA borrows only backed IMGDEC input and retains the scalar terminal word', () => {
 	const inputCount = 256, outputCount = inputCount - 1;
-	const slot1 = new Uint8Array(1 + inputCount * 4), expected = new Uint32Array(outputCount);
-	writeLE32(slot1, 1, outputCount - 1);
+	const cartridgeRom = new Uint8Array(1 + inputCount * 4), expected = new Uint32Array(outputCount);
+	writeLE32(cartridgeRom, 1, outputCount - 1);
 	for (let i = 0; i < outputCount - 1; ++i) {
 		expected[i] = 0x87654321 ^ (i << 12);
-		writeLE32(slot1, 1 + (i + 1) * 4, expected[i]);
+		writeLE32(cartridgeRom, 1 + (i + 1) * 4, expected[i]);
 	}
 	expected[outputCount - 1] = 0x6d5aa5c3;
-	writeLE32(slot1, slot1.byteLength - 4, expected[outputCount - 1]);
-	const h = fixture([0, 0], slot1), { memory, machine } = h;
+	writeLE32(cartridgeRom, cartridgeRom.byteLength - 4, expected[outputCount - 1]);
+	const h = fixture([0, 0], cartridgeRom), { memory, machine } = h;
 	const { scheduler, dmaController } = machine, faults = memory.readBusFaultSequence();
-	memory.writeMappedU32LE(io.IO_CART_SELECT, 0);
-	assert.equal(memory.readMappedU32LE(CART_ROM_BASE + 1), 0);
 	h.configure(inputCount, outputCount);
 	h.header(0x00200040, (2 * outputCount) | (1 << 16));
 	h.outputDma(outputCount);
 	memory.writeMappedU32LE(io.IO_DMA0_READ_ADDR, CART_ROM_BASE + 1);
 	memory.writeMappedU32LE(io.IO_DMA0_TRANSFER_COUNT, inputCount);
-	memory.writeMappedU32LE(io.IO_DMA0_CONTROL, io.DMA_ROUTE_TO_IMGDEC | (1 << io.DMA_CONTROL_READ_SLOT_SHIFT));
+	memory.writeMappedU32LE(io.IO_DMA0_CONTROL, io.DMA_ROUTE_TO_IMGDEC);
 	memory.writeMappedU32LE(io.IO_DMA0_TRIGGER, io.DMA_TRIGGER_START);
 	memory.writeMappedU32LE(io.IO_IMGDEC_CONTROL, img.IMGDEC_CONTROL_START);
 	const admitted = dmaController.captureState(), inputEdge = scheduler.nowCycles + admitted.scheduledBlockCycles;

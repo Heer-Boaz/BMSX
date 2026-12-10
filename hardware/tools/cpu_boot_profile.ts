@@ -10,7 +10,7 @@ import { BLUA32_STRING_RECORD_KIND } from '../../machine/ts/spec/blua32/image_fo
 import type { InputControllerSnapshot } from '../../machine/ts/machine/devices/input/contracts';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { cartridgeMediaFromImages } from '../../hosts/common/cartridge_media';
+import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
@@ -19,7 +19,7 @@ function main(): void {
 	const frameCount = Number(frameCountArg);
 	const [bios, cartridge] = [readFileSync(biosPath), readFileSync(cartridgePath)];
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(bios).bytes,
-		cartridgeSlots: cartridgeMediaFromImages([cartridge, null]), machineModel: PSX_MACHINE_SPEC }, {
+		cartridge: cartridgeMediaFromImage(cartridge), machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot(snapshot: InputControllerSnapshot) { snapshot.keyWords.fill(0); },
 		supervisorRequestLineHigh: () => false,
 		applyInputControllerVibrationEffect() {},

@@ -28,10 +28,9 @@ struct Harness {
 	Memory memory;
 	Machine machine;
 	std::array<u32, DeviceServiceKindCount> services{};
-	Harness(const std::vector<u32>& stream, std::span<const u8> secondSocket = {})
+	Harness(const std::vector<u32>& stream, std::span<const u8> cartridgeRom = {})
 		: rom(stream.size() * 4),
-		  memory(MemoryInit{{}, secondSocket.empty() ? test::cartridgeSlots(rom)
-		      : test::cartridgeSlots(rom, secondSocket)}, PSX_MACHINE_SPEC.ramBytes),
+		  memory(MemoryInit{{}, test::cartridge(cartridgeRom.empty() ? std::span<const u8>(rom) : cartridgeRom)}, PSX_MACHINE_SPEC.ramBytes),
 		  machine(memory, input, PSX_MACHINE_SPEC) {
 		for (size_t i = 0; i < stream.size(); ++i) writeLE32(rom.data() + i * 4, stream[i]);
 		machine.scheduler.reset();
@@ -109,29 +108,27 @@ void testBlocksPublishOnlyAtCompletion() {
 
 void testDmaMappedInputAndBackedTerminalWord() {
 	constexpr u32 inputCount = 256, outputCount = inputCount - 1;
-	std::array<u8, 1u + inputCount * sizeof(u32)> slot1{};
-	writeLE32(slot1.data() + 1, outputCount - 1); // One unaligned literal run.
+	std::array<u8, 1u + inputCount * sizeof(u32)> cartridgeRom{};
+	writeLE32(cartridgeRom.data() + 1, outputCount - 1); // One unaligned literal run.
 	std::array<u32, outputCount> expected{};
 	for (u32 i = 0; i < outputCount - 1; ++i) {
 		expected[i] = 0x87654321u ^ (i << 12u);
-		writeLE32(slot1.data() + 1 + (i + 1) * sizeof(u32), expected[i]);
+		writeLE32(cartridgeRom.data() + 1 + (i + 1) * sizeof(u32), expected[i]);
 	}
 	// The complete unaligned input span is backed, including its terminal word.
 	expected.back() = 0x6d5aa5c3u;
-	writeLE32(slot1.data() + slot1.size() - sizeof(u32), expected.back());
-	Harness h({0u, 0u}, slot1);
+	writeLE32(cartridgeRom.data() + cartridgeRom.size() - sizeof(u32), expected.back());
+	Harness h({0u, 0u}, cartridgeRom);
 	auto& memory = h.memory;
 	auto& dma = h.machine.dmaController;
 	auto& scheduler = h.machine.scheduler;
 	const auto faults = memory.readBusFaultSequence();
-	memory.writeMappedU32LE(IO_CART_SELECT, 0u);
-	require(memory.readMappedU32LE(CART_ROM_BASE + 1) == 0, "CPU selects unrelated socket 0");
 	h.configure(inputCount, outputCount);
 	h.header(0x00200040, (2 * outputCount) | (1u << 16u));
 	h.outputDma(outputCount);
 	memory.writeMappedU32LE(IO_DMA0_READ_ADDR, CART_ROM_BASE + 1);
 	memory.writeMappedU32LE(IO_DMA0_TRANSFER_COUNT, inputCount);
-	memory.writeMappedU32LE(IO_DMA0_CONTROL, DMA_ROUTE_TO_IMGDEC | (1u << DMA_CONTROL_READ_SLOT_SHIFT));
+	memory.writeMappedU32LE(IO_DMA0_CONTROL, DMA_ROUTE_TO_IMGDEC);
 	memory.writeMappedU32LE(IO_DMA0_TRIGGER, DMA_TRIGGER_START);
 	memory.writeMappedU32LE(IO_IMGDEC_CONTROL, IMGDEC_CONTROL_START);
 	const auto admitted = dma.captureState();

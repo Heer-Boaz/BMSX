@@ -18,7 +18,7 @@ export class TestFailureContext {
 		phase: ScenarioRunFailure['phase'], message: string,
 	) {
 		this.stack = new TestStack(cpu, thread, program, origin);
-		const source = this.stack.frames.find(frame => frame.kind === 'source' && frame.resource.contextId === program.sourceMedia.cartridgeSlots[0]!.sourceContextId);
+		const source = this.stack.frames.find(frame => frame.kind === 'source' && frame.resource.contextId === program.sourceMedia.cartridge!.sourceContextId);
 		this.failure = { phase, message,
 			location: source?.kind === 'source' ? { resource: source.resource, line: source.line, column: source.column } : undefined,
 			stackTrace: this.stack.frames.map(frame => frame.kind === 'source'

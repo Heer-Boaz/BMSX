@@ -17,9 +17,8 @@ export type HotResumeRevision = {
 };
 
 export type HotResumeRevisions = readonly [
-	HotResumeRevision | null,
-	HotResumeRevision | null,
-	HotResumeRevision | null,
+	system: HotResumeRevision | null,
+	cartridge: HotResumeRevision | null,
 ];
 
 export type FrameExecutionTarget = { domain: ExecutionDomainId; functionAddress: number; pc: number };

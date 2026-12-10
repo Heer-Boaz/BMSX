@@ -10,7 +10,6 @@ import { setImmediate } from 'node:timers/promises';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { HeadlessClipboard } from '../../hosts/node/headless/clipboard';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
-import { PointerButton } from '../../hosts/common/input/pointer_event';
 import { RemoteInput } from '../../hosts/common/input/remote';
 import type { TestInput } from '../../ide/testing/input';
 import { IdeMicrotaskQueue } from '../../ide/common/microtask_queue';
@@ -29,7 +28,7 @@ import { scenarioLabCommandEnabled, selectScenarioLabTestRow, selectScenarioLabR
 import { captureScenarioLabTestView } from '../../ide/workbench/contrib/scenario_lab/view_snapshot';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH, type ScenarioMediaFixture } from '../helpers/scenario_media';
-import { createLoadedTestRuntimeSourceState, createTestRuntime, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, createTestRuntime, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createHostFrameFixture } from '../helpers/host_frame';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
@@ -40,7 +39,6 @@ import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaSyntaxError } from '../../toolchain/ts/lua/errors';
 import type { ScenarioLabExecutionCommand } from '../../ide/workbench/contrib/scenario_lab/controller';
-import { TextQuickPickProvider } from '../../ide/workbench/services/quick_input/text_provider';
 import { afterTest } from '../helpers/test_cleanup';
 
 let directory: string;
@@ -64,8 +62,8 @@ test.describe('Scenario editor movement', () => {
 	afterEach(() => closeWorkspaceRecords());
 
 	async function fixture(t: TestContext) {
-		const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots);
+		const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 		const host = createHostFrameFixture(createTestRuntime(media.systemRom)); host.runtime.boot();
 		const targets: OffscreenMachine<TestInput>[] = [];
 		const externalWork = (): never => { throw new Error('Scenario movement must not request unrelated host work.'); };
@@ -90,7 +88,7 @@ test.describe('Scenario editor movement', () => {
 		controller.open(firstPart.activeGroup); update();
 		const input = firstPart.activeGroup.model.activeTab;
 		assert.ok(input instanceof ScenarioLabInput);
-		const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], SCENARIO_FIXTURE_TEST_SOURCE_PATH)!;
+		const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, SCENARIO_FIXTURE_TEST_SOURCE_PATH)!;
 		const select = (name: string) => {
 			const item = module.children.find(item => item.caseName === name)!;
 			selectScenarioLabTestRow(input.view, input.view.testPane.rows.findIndex(row => row.id === item.id));
@@ -323,14 +321,6 @@ test.describe('Scenario editor movement', () => {
 		assert.ok(f.parts.activePart === f.secondPart && f.parts.findGroup(f.input) === f.secondPart.activeGroup);
 		assert.ok(f.secondPart.activeGroup.panes.activePane === pane); assert.equal(f.secondPart.activeGroup.panes.openGeneration, generation);
 		assert.equal(f.parts.main.activeGroup.model.findById(f.input.id), undefined);
-		f.select('passes');
-		f.editor.commands.execute('scenarioLab.runWithCompanion', pane.commandTarget);
-		assert.equal(f.secondPart.quickInput.visible, true);
-		f.parts.main.focus(); f.controller.open(f.parts.main.activeGroup);
-		assert.equal(f.secondPart.quickInput.visible, true, 'revealing an already attached input retains its admitted local dialog');
-		assert.ok(inputFocus.target === f.secondPart.quickInput.field.focusTarget);
-		assert.equal(f.secondPart.activeGroup.panes.openGeneration, generation);
-		f.key('Escape');
 		const state = f.parts.serialize(f.editor.editorInputSerializers);
 		const restored = await fixture(t); restored.parts.clear();
 		await restored.parts.restore(state, restored.editor.editorInputSerializers);
@@ -341,29 +331,17 @@ test.describe('Scenario editor movement', () => {
 		assert.equal(restored.parts.main.activeGroup.model.findById(singleton.id), undefined);
 	});
 
-	test('Scenario companion attempts retire with the old attachment and Source and new actions belong to the destination', async t => {
+	test('Scenario actions retire with the old attachment and Source and new actions belong to the destination', async t => {
 		const f = await fixture(t), item = f.select('fails'); f.key('Tab');
 		const origin = inputFocus.target!;
-		f.editor.commands.execute('scenarioLab.runWithCompanion', origin);
-		assert.equal(f.firstPart.quickInput.visible, true);
-		const picker = f.firstPart.quickInput.model;
-		const press = { pointerId: 0, pointerType: 'mouse', x: picker.viewport.bounds.left + 8, y: picker.rowTop(0) + picker.rowHeight / 2,
-			buttons: PointerButton.Primary, pressedButtons: PointerButton.Primary, releasedButtons: 0, cancelledButtons: 0,
-			modifiers: KeyModifier.none, spaceDown: false, timestamp: 0 };
-		f.editor.dispatchPointer(press);
+		assert.equal(f.editor.commands.isEnabled('scenarioLab.run', origin), true);
 		assert.equal(f.parts.moveEditor(f.firstPart.activeGroup, f.input, { kind: 'group', group: f.secondPart.activeGroup }), true); f.update();
-		assert.equal(f.firstPart.quickInput.visible, false);
-		f.editor.dispatchPointer({ ...press, buttons: 0, pressedButtons: 0, releasedButtons: PointerButton.Primary, timestamp: 1 });
-		assert.equal(f.runs.results.runs.length, 0); assert.equal(f.runs.active, false);
-		assert.equal(f.editor.commands.isEnabled('scenarioLab.runWithCompanion', origin), false);
+		assert.equal(f.editor.commands.isEnabled('scenarioLab.run', origin), false);
 		assert.equal(f.editor.commands.isEnabled('scenarioLab.inspectTarget', origin), false);
 		assert.equal(f.editor.commands.isEnabled('scenarioLab.details', origin), false);
-		f.editor.commands.execute('scenarioLab.runWithCompanion', origin);
-		assert.equal(f.firstPart.quickInput.visible, false); assert.equal(f.secondPart.quickInput.visible, false);
+		f.editor.commands.execute('scenarioLab.run', origin);
+		assert.equal(f.runs.results.runs.length, 0); assert.equal(f.runs.active, false);
 		const pane = f.secondPart.activeGroup.panes.activePane!;
-		f.editor.commands.execute('scenarioLab.runWithCompanion', pane.commandTarget);
-		assert.equal(f.secondPart.quickInput.visible, true); assert.equal(f.firstPart.quickInput.visible, false);
-		f.key('Escape');
 		f.editor.commands.execute('scenarioLab.run', pane.commandTarget);
 		const run = f.runs.results.liveRun!; await f.until(() => !f.runs.active);
 		assert.equal(run.state, 'failed'); assert.equal(run.items[0].test, item);
@@ -519,41 +497,6 @@ test.describe('Scenario editor movement', () => {
 		assert.equal(f.runs.results.runs[0].mode, previous.mode); assert.equal(f.runs.results.runs[0].items[0].source, draft.model.buffer.getText());
 	});
 
-	for (const application of [false, true]) for (const valid of [false, true])
-		for (const command of ['scenarioLab.runWithCompanion', 'scenarioLab.debugWithCompanion', 'scenarioLab.playWithCompanion'] as const)
-			test(`${command} ${application ? 'application' : 'native'} chooses identity after normal ${valid ? 'valid' : 'invalid'} blur and consumes source only at acceptance`, async t => {
-				const f = await fixture(t), item = f.select('passes'), source = f.module.source;
-				const draft = sourceDraft(t, f, valid ? `-- accepted draft\n${source}` : '(');
-				draft.execute(command, application);
-				assert.equal(draft.publishes(), valid ? 1 : 0); assert.equal(draft.control.pending, false);
-				assert.equal(f.firstPart.quickInput.visible, true); assert.equal(f.runs.results.runs.length, 0);
-				assert.equal(f.editor.play.service.current, undefined);
-				const accepted = `-- source edited while choosing fixture\n${draft.model.buffer.getText()}`;
-				draft.model.pushEditOperations([{ offset: 0, deleteLength: draft.model.buffer.length, text: accepted }]);
-				f.key('Enter');
-				assert.equal(f.firstPart.quickInput.visible, false);
-				if (command === 'scenarioLab.playWithCompanion') {
-					const handle = f.editor.play.service.current!;
-					assert.equal(handle.source, accepted); assert.equal(handle.sourceRevision, draft.model.version);
-					assert.equal(handle.companionContextId, null);
-				} else {
-					const run = f.runs.results.runs[0];
-					assert.equal(run.scopeId, item.id); assert.equal(run.items[0].source, accepted);
-					assert.equal(run.items[0].sourceRevision, draft.model.version); assert.equal(run.companionContextId, null);
-					assert.equal(run.mode, command === 'scenarioLab.debugWithCompanion' ? 'debug' : 'run');
-				}
-			});
-
-	for (const application of [false, true]) for (const phase of ['blur', 'picker'] as const)
-		test(`Scenario ${application ? 'application' : 'native'} companion intent cannot retarget during ${phase}`, async t => {
-			const f = await fixture(t); f.select('passes');
-			const replace = () => { f.select('fails'); f.select('passes'); };
-			const draft = sourceDraft(t, f, `-- accepted\n${f.module.source}`, phase === 'blur' ? replace : undefined);
-			draft.execute('scenarioLab.runWithCompanion', application);
-			if (phase === 'picker') { assert.equal(f.firstPart.quickInput.visible, true); replace(); f.key('Enter'); }
-			assert.equal(f.firstPart.quickInput.visible, false); assert.equal(f.runs.results.runs.length, 0);
-		});
-
 	for (const application of [false, true]) for (const kind of ['module', 'root'] as const)
 		test(`Scenario ${application ? 'application' : 'native'} run preserves corresponding ${kind} intent across accepted discovery`, async t => {
 			const f = await fixture(t), pane = f.input.view.testPane;
@@ -565,18 +508,6 @@ test.describe('Scenario editor movement', () => {
 			assert.equal(run.scopeId, scopeId); assert.equal(pane.selection.revision, revision);
 			assert.equal(run.items.find(item => item.test.parentId === f.module.id)!.source, draft.model.buffer.getText());
 		});
-
-	for (const application of [false, true]) test(`Scenario ${application ? 'application' : 'native'} companion blur cannot retire a newer picker`, async t => {
-		const f = await fixture(t); f.select('passes');
-		const choice = { label: 'new request', description: '', detail: '' }; let accepted = false;
-		const draft = sourceDraft(t, f, `-- accepted\n${f.module.source}`, () => {
-			f.select('fails');
-			f.firstPart.quickInput.pick('NEW REQUEST', '', () => new TextQuickPickProvider([choice]), item => { accepted = item === choice; });
-		});
-		draft.execute('scenarioLab.runWithCompanion', application);
-		assert.equal(f.firstPart.quickInput.visible, true); assert.equal(f.firstPart.quickInput.model.items[0], choice);
-		f.key('Enter'); assert.equal(accepted, true); assert.equal(f.runs.results.runs.length, 0);
-	});
 
 	for (const application of [false, true]) test(`Scenario ${application ? 'application' : 'native'} source execution does not accept another attachment's draft`, async t => {
 		const f = await fixture(t); f.select('passes');

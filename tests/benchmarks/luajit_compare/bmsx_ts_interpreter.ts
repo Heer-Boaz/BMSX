@@ -1,9 +1,10 @@
+import { type Value, valuePayload } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CallFrame } from '../../../machine/ts/machine/cpu/call_state';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { type Value, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 
@@ -11,7 +12,7 @@ const [romPath, checksum, mode] = process.argv.slice(2);
 assert.ok(romPath && checksum, 'usage: bmsx_ts_interpreter.ts FIXTURE.rom INTEGER_CHECKSUM [pc-writes]');
 const expected = valueInteger(Number(checksum));
 const runtime = new Runtime({
-	systemRomBytes: readFileSync(romPath), cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+	systemRomBytes: readFileSync(romPath), cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;

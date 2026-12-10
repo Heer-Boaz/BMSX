@@ -9,7 +9,7 @@ import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_co
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { openWorkspaceRecords, closeWorkspaceRecords, type WorkspaceRecord } from '../../ide/workspace/records';
 import { createScenarioTestSourceRecord } from '../helpers/scenario_sources';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -22,10 +22,10 @@ function registry(root: string, entries: readonly (readonly [string, string])[])
 async function fixture(t: TestContext, entries: readonly (readonly [string, string])[] = []) {
 	const project = registry('fixture/project', entries), dependency = registry('fixture/shared', [['dependency.lua', 'return "needle dependency"']]);
 	const unrelated = registry('fixture/unrelated', [['unrelated.lua', 'return "needle unrelated"']]);
-	const sources = createTestRuntimeSourceState(dependency, [project, unrelated], 0), catalog = sources.catalog;
+	const sources = createTestRuntimeSourceState(dependency, project, 0, undefined, unrelated), catalog = sources.catalog;
 	const models = new EditorTextModelService(), files = new MemoryWorkspaceFiles(), clock = new VirtualHeadlessClock();
 	await openWorkspaceRecords(files);
-	const contextId = TEST_CARTRIDGE_CONTEXT_IDS[0], search = new WorkspaceTextSearch(models, catalog, contextId);
+	const contextId = TEST_CARTRIDGE_CONTEXT_ID, search = new WorkspaceTextSearch(models, catalog, contextId);
 	afterTest(t, async () => { search.dispose(); models.clear(); catalog.dispose(); clearWorkspaceSourceCaches(); clearBackgroundTasks(); await closeWorkspaceRecords(); });
 	const drain = async () => { while (search.status === 'running') { await Promise.resolve(); runBackgroundTasks(clock); } };
 	return { sources, catalog, project, models, files, clock, contextId, search, drain };

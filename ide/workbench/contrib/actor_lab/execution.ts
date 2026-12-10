@@ -1,5 +1,6 @@
+import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import { asClosure, isNil, numberToHost, valueFloat, valueNil, valueString, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { asClosure, isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/value';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { HostRewind } from '../../../../hosts/common/rewind';
@@ -67,14 +68,14 @@ export class ActorExecutionService {
 		return !this.closing && this.active === undefined && this.tasks.mutationReady && !this.execution.launchPending
 			&& this.debuggerState.executionContext === undefined && !this.debuggerState.plans.mutationActive
 			&& !this.rewind.active && !this.execution.frameStepPending && this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeCartridgeSlot() !== -1
+			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
 	}
 	public get canControl(): boolean {
 		return this.active !== undefined && this.tasks.ready && this.debuggerState.plans.workbenchControlActive && this.fault.faultSnapshot === null;
 	}
 	public canExecuteIn(domain: ResourceDomain): boolean {
-		return this.canExecute && domain === this.runtime.machine.cpu.activeCartridgeSlot();
+		return this.canExecute && domain === this.runtime.machine.cpu.activeExecutionDomain();
 	}
 	public get paused(): boolean { return this.debuggerState.plans.controlSuspended || this.debuggerState.source.stop !== undefined; }
 	public observe(operation: ActorExecutionOperation) {
@@ -87,7 +88,7 @@ export class ActorExecutionService {
 		if (!this.canExecute) throw new Error('Actor execution is unavailable during another machine operation, history review or recovery.');
 		const domain = request.kind === 'spawn' ? request.domain : request.target.domain;
 		const worldHashId = request.kind === 'spawn' ? request.worldHashId : request.target.worldHashId;
-		if (domain !== this.runtime.machine.cpu.activeCartridgeSlot()) throw new Error('Actor operation does not belong to the active cartridge.');
+		if (domain !== this.runtime.machine.cpu.activeExecutionDomain()) throw new Error('Actor operation does not belong to the active cartridge.');
 		const operation = new ActorExecutionOperation(++this.serial, this.execution.revision), generation = this.generation;
 		this.active = operation;
 		// A pause may settle the tool waiter before admission. Its original prompt

@@ -31,7 +31,7 @@ int main() {
 	machine.gxGpu.vramBytes.assign(PSX_MACHINE_SPEC.gxGpuVramBytes, 0x7b);
 	machine.audio.sampleRam.assign(APU_SAMPLE_RAM_BYTES, 0x8c);
 	machine.gxGpu.commandBuffer.readbackPixelBytes.assign(2 * 1024 * 1024, 0x9d);
-	machine.cartridge.slots[0] = CartridgeCardState{std::vector<u8>{}, CartridgeMailboxState{}};
+	machine.cartridge.card = CartridgeCardState{std::vector<u8>{}, CartridgeMailboxState{}};
 	auto& xform = machine.geometry.xform;
 	xform.phase = static_cast<u32>(GeometryXform2Phase::Publish);
 	xform.dstAddress = 0x080d0100u; xform.boundsAddress = 0x080d0200u;
@@ -84,6 +84,8 @@ int main() {
 	require(std::ranges::all_of(output, [](u8 value) { return value == 0xa5; }), "capacity admission happens before any output writes");
 	const auto decoded = decodeRuntimeSaveState(expected, state.ram.size(), machine.gxGpu.vramBytes.size());
 	require(encodeRuntimeSaveState(decoded) == expected, "every stored bit round-trips through typed state");
-	require(decoded.machineState.machine.cartridge.slots[0]->ram.has_value()
-		&& !decoded.machineState.machine.cartridge.slots[1].has_value(), "empty RAM and an absent card remain distinct");
+	require(decoded.machineState.machine.cartridge.card->ram.has_value(), "empty cartridge RAM remains present");
+	machine.cartridge.card.reset();
+	require(!decodeRuntimeSaveState(encodeRuntimeSaveState(state), state.ram.size(), machine.gxGpu.vramBytes.size())
+		.machineState.machine.cartridge.card.has_value(), "an absent card remains distinct from empty RAM");
 }

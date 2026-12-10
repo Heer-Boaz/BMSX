@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { Worker } from 'node:worker_threads';
 import { resolve } from 'node:path';
@@ -30,7 +30,7 @@ async function main() {
 local step<const> = function(actor) if actor.a then return '../active' end if actor.b then return '../active' end return nil end
 local shared<const> = { initial = 'idle', states = { idle = { update = step }, active = { on = { reset = '../idle' } } } }
 fsm.register('profile', { initial = 'lane0', states = { ${Array.from({ length: copies }, (_, index) => `lane${index} = shared`).join(',')} } })`;
-		const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'profile.lua', location: { kind: 'workspace' as const, path: 'profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua', source: { resid: 'profile', type: 'lua' } }, 'lua', source);
+		const model = new EditorTextModel({ contextLabel: 'Profile project', sourceFilePath: 'profile.lua', location: { kind: 'workspace' as const, path: 'profile.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua', source: { resid: 'profile', type: 'lua' } }, 'lua', source);
 		const document = buildBehaviorSourceDocument(model.resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, model.resource)], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 		editorViewState.font = new EditorFont('tiny');
 		const view = createBehaviorLensViewState(document, model, 'state-graph', assert.fail);

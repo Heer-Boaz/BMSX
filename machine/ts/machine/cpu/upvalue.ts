@@ -1,10 +1,11 @@
+import { type Value, type ValueTag, valueFromTag } from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX, GC_RECORD_MASK } from './gc_object';
 import { LuaAllocationRecovery } from './lua_heap';
 import { ThreadField } from './thread_record';
-import { type Value, type ValueTag, valueClosure, valueFromTag, valueTagHasGcEdge } from './value';
+import { valueClosure, valueTagHasGcEdge } from './value';
 import { VALUE_SLOT_BYTES } from './value_storage';
 import type { ValueSlots } from './value_slots';
 

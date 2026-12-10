@@ -25,9 +25,9 @@ struct CpuMachine {
 	IrqController irq;
 	ExecutionAddressSpace addresses;
 	CPU cpu;
-	CpuMachine(const test::Blua32TestImage& image, bool scalar, CartridgeSocketMediaPair slots = {})
+	CpuMachine(const test::Blua32TestImage& image, bool scalar, std::optional<CartridgeCardMedia> cartridge = std::nullopt)
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, image))
-		, memory(MemoryInit{rom.bytes, slots}, PSX_MACHINE_SPEC.ramBytes)
+		, memory(MemoryInit{rom.bytes, cartridge}, PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});

@@ -54,8 +54,8 @@ void captureImageConstants(std::span<const NativeBlockSource> sources, size_t ro
 // measures the complete owning operation, including its unfinished phase.
 class NativeCompilationMeasurement {
 public:
-	NativeCompilationMeasurement(NativeCompilationProfile* profile, i32 domain, u32 slot, u32 rootPc)
-		: m_profile(profile), m_domain(domain), m_slot(slot), m_rootPc(rootPc) {
+	NativeCompilationMeasurement(NativeCompilationProfile* profile, i32 domain, u32 rootPc)
+		: m_profile(profile), m_domain(domain), m_rootPc(rootPc) {
 		if (m_profile) {
 			++m_profile->prepareRequests;
 			m_start = m_phaseStart = Clock::now();
@@ -71,7 +71,6 @@ public:
 		if (elapsed > m_profile->maxPrepareNanoseconds) {
 			m_profile->maxPrepareNanoseconds = elapsed;
 			m_profile->maxPrepareDomain = m_domain;
-			m_profile->maxPrepareCartridgeSlot = m_slot;
 			m_profile->maxPrepareRootPc = m_rootPc;
 			m_profile->maxPreparePagePc = m_rootPc & ~MAPPED_PAGE_BYTE_MASK;
 		}
@@ -88,7 +87,7 @@ private:
 	using Clock = std::chrono::steady_clock;
 	NativeCompilationProfile* m_profile;
 	i32 m_domain;
-	u32 m_slot, m_rootPc;
+	u32 m_rootPc;
 	Clock::time_point m_start, m_phaseStart;
 	u64 NativeCompilationProfile::* m_phase = &NativeCompilationProfile::discoveryNanoseconds;
 };
@@ -110,7 +109,6 @@ void CPU::hotNativeRoot(CallFrame& frame, NativeTraceAnchor anchor) {
 	auto& code = *frame.code;
 	const u32 head = anchor.loop() ? instructionJumpTarget(anchor.pc, code.base[code.index(anchor.pc)]) : anchor.pc;
 	if (code.compiledEntry(head)) return;
-	const u32 slot = m_memory.cartridgeController().selectedSlot(m_executionBusSignals);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	publishNativeCompilation();
 	if (m_nativeTrace.phase == NativeTraceRecording::Ready) submitNativeRecording();
@@ -121,14 +119,14 @@ void CPU::hotNativeRoot(CallFrame& frame, NativeTraceAnchor anchor) {
 		if (m_nativeTrace.phase == NativeTraceRecording::Ready) m_nativeHotCounts.retry(anchor);
 		return;
 	}
-	startNativeRecording(frame, head, slot, {}, anchor);
+	startNativeRecording(frame, head, {}, anchor);
 }
 
 void CPU::compileNativeSources(Blua32ExecutionImage& image, PreparedCode& root, NativeSourceWorkspace& workspace,
-	std::vector<NativeCodeSource> sources, u32 rootPc, u32 slot, NativeTraceRecording* recording) {
+	std::vector<NativeCodeSource> sources, u32 rootPc, NativeTraceRecording* recording) {
 	if (sources.empty() || workspace.sources.empty()) return;
 	auto* profile = m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr;
-	NativeCompilationMeasurement measurement(profile, image.executionDomainId, slot, rootPc);
+	NativeCompilationMeasurement measurement(profile, image.executionDomainId, rootPc);
 	bool immutable = true;
 	for (auto& source : sources) {
 		source.footprint.finish();
@@ -139,15 +137,13 @@ void CPU::compileNativeSources(Blua32ExecutionImage& image, PreparedCode& root, 
 	std::ranges::sort(workspace.specializations.rejectedFieldProofs, {}, &NativeRejectedFieldProof::pc);
 	captureImageConstants(workspace.sources, workspace.instructions.size(), image.constPool, m_stringPool,
 		workspace.specializations.imageConstants);
-	workspace.specializations.indexKey = m_heap.indexKey;
-	workspace.specializations.newIndexKey = m_heap.newIndexKey;
 	workspace.specializations.tableTemplates = image.tableTemplates;
 	const NativeCompilationOptions options{.immutableSource = immutable, .entryOnly = !recording};
 	const NativeCodeBindings bindings(m_memory, m_stringPool, this, m_nativeHistoryWrites);
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (recording) {
 		auto& job = m_pendingNativeCompilation;
-		job.image = &image; job.root = &root; job.rootPc = rootPc; job.slot = slot;
+		job.image = &image; job.root = &root; job.rootPc = rootPc;
 		job.sources = std::move(sources);
 		job.origin = recording->origin;
 		job.constants = std::move(recording->constants);
@@ -161,7 +157,7 @@ void CPU::compileNativeSources(Blua32ExecutionImage& image, PreparedCode& root, 
 	if (blocks.empty()) return;
 	if (recording) blocks.front()->region->m_constants = std::move(recording->constants);
 	measurement.finish();
-	installNativeRegion(image, root, sources, slot, std::move(blocks),
+	installNativeRegion(image, root, sources, std::move(blocks),
 		recording ? NativeCodeAdmission::Adaptive : NativeCodeAdmission::Warmup, recording ? recording->origin : NativeSideOrigin{});
 }
 

@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestBlua32PairCpu, createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileCartlibProgram } from '../helpers/cartlib_cpu';
@@ -25,7 +26,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 		assert.deepEqual(result, [v.valueBool(true), v.valueInteger(CLOCK_WORD_CHECKS)]);
 		if (backend === CpuExecutionBackend.Interpreter && process.env.BMSX_CPU32_RUNNER) {
 			const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...result.map(value =>
-				`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+				`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
 			assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER, ['--execute-rom', '--boot-primitives', String(budget)],
 				{ input: image.romBytes, encoding: 'utf8' }), expected);
 		}

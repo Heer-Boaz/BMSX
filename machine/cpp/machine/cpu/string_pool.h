@@ -36,11 +36,14 @@ public:
 	int compare(StringId left, StringId right) const;
 
 	void clearRomTables();
-	void activateRomTable(ExecutionDomainId domain, u32 address, u32 count);
-	// A ROM string record's identity. Resolving retains it while the image is
-	// installed; a restore finds the identity that the saved state already holds.
-	StringId resolveImageRecord(ExecutionDomainId domain, u32 address) { return retain(findImageRecord(domain, address)); }
-	StringId findImageRecord(ExecutionDomainId domain, u32 address) const;
+	// Reset registers a directory after validating every record and chain.
+	void registerRomDirectory(ExecutionDomainId domain, u32 address, u32 count);
+	u32 romDirectoryAddress(u32 directory) const;
+	u32 romDirectoryCount(u32 directory) const;
+	// A registered directory was validated at reset: every record and chain is sound.
+	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes) const;
+	// A String record of the RAM intern table, as an image's RAM String reference names one.
+	bool isInternedRamString(StringId id) const;
 
 	void beginLocalRoots();
 	void endLocalRoots();
@@ -58,11 +61,8 @@ private:
 	u32 readWord(u32 base, u32 displacement = 0) const;
 	u32 metadata(u32 field) const;
 	void writeMetadata(u32 field, u32 word);
-	Span<const u8> bindRomStringHeader(u32 address, u32 cartridgeSlot) const;
-	std::string_view bindRomStringBytes(u32 address, u32 cartridgeSlot, u32 length) const;
 	u32 lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const;
 	u32 lookupRam(u32 hash, std::string_view bytes) const;
-	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 self = 0u) const;
 	u32 lookup(u32 hash, std::string_view bytes) const;
 	StringId insert(std::string_view bytes, u32 hash, StringId source = 0);
 	void prepareInsert(Value root);

@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { HostFrameSession } from '../../hosts/common/frame_session';
@@ -182,7 +182,7 @@ test('debugger stops end a batch; initialization and active guest-call authority
 	assert.equal(f.navigation.available, false, 'suspending a guest call does not release its mutation authority');
 	f.debuggerState.plans.discardAll();
 	const operation = f.navigation.step(1, 10);
-	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map(), new Map()]);
+	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map()]);
 	f.debuggerState.source.shouldStop(-1, 0); f.execution.finishFrameStep(); f.navigation.afterHostFrame();
 	assert.equal((await operation.completion).status, 'stopped'); assert.equal(operation.result!.reason, 'debugger');
 	assert.equal(f.execution.frameStepPending, false); assert.equal(f.navigation.canStep(1), false);
@@ -314,9 +314,9 @@ test('a newer pause across the GPU restore fence prevents stale machine replacem
 test('accepting here preserves an existing debugger stop and guest fault without executing it', async t => {
 	const f = await fixture(t);
 	await f.settle(f.navigation.step(1, 8)); await f.settle(f.navigation.step(-1, 3));
-	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map(), new Map()]);
+	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map()]);
 	f.debuggerState.source.shouldStop(-1, 0);
-	f.fault.faultSnapshot = { message: 'retained fault', resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua' }, line: 1, column: 1, details: { luaStack: [], sources: new Map() } };
+	f.fault.faultSnapshot = { message: 'retained fault', resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' }, line: 1, column: 1, details: { luaStack: [], sources: new Map() } };
 	f.rewind.stopped = true;
 	const stop = f.debuggerState.source.stop, fault = f.fault.faultSnapshot;
 	const result = await f.settle(f.navigation.finishReview('here'));
@@ -329,7 +329,7 @@ test('a replay stop interrupts return rather than leaving a delayed commit', asy
 	const f = await fixture(t);
 	await f.settle(f.navigation.step(1, 8)); await f.settle(f.navigation.step(-1, 3));
 	const end = f.runtime.history.latestCycles, operation = f.navigation.finishReview('present');
-	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map(), new Map()]);
+	f.debuggerState.source.install(f.debuggerState.sources.currentBlua32Media, [new Map([[0, 0]]), new Map()]);
 	f.debuggerState.source.shouldStop(-1, 0);
 	f.navigation.afterHostFrame();
 	assert.equal((await operation.completion).status, 'stopped');

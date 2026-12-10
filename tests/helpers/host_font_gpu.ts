@@ -8,7 +8,6 @@ import { beginHeadlessHost2D, renderHeadlessHost2DEntry } from '../../machine/ts
 import { Font } from '../../machine/ts/render/shared/bmsx_font';
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from './cartridge';
 import { createHostOverlayFixture } from './host_overlay';
 import { createFontAtlasPair } from './host_font_atlas';
 import { HOST_SYSTEM_ATLAS } from '../../machine/ts/render/host_overlay/atlas';
@@ -40,7 +39,7 @@ export async function renderHostFontCases(canvas: HTMLCanvasElement, kind: 'webg
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	const bootAtlasUploads = [...atlasUploads.values()].reduce((sum, count) => sum + count, 0);
 	presenter.crt_postprocessing_enabled = false;
-	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes), {
+	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes), {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	}, PSX_MACHINE_SPEC);
 	machine.resetDevices();

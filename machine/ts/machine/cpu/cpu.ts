@@ -1,3 +1,11 @@
+import {
+	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, EQUAL_KEY, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, LESS_EQUAL_KEY, LESS_KEY, METATABLE_KEY,
+	MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, luaFaultMessageString, luaTypeName, machineString,
+} from '../../spec/blua32/machine_strings';
+import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
+import {
+	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, type Value,
+} from '../../spec/blua32/value';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { formatFloatLiteral } from '../../common/number_format';
 import { GcHeap, GcRootBank } from './gc_heap';
@@ -9,18 +17,13 @@ import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { libraryString, libraryInteger, libraryToInteger, StringRange } from './string_library';
 import { putTable } from './join_buffer';
-import { isRamStringId, StringPool, type StringId } from './string_pool';
+import { StringPool, type StringId } from './string_pool';
 import {
 	NO_BLOCKED_MAPPED_WRITE,
 	type MappedPageInvalidator,
 	type Memory,
 	type MemoryByteView,
 } from '../memory/memory';
-import {
-	MAPPED_BUS_MASTER_CPU,
-	mappedBusSignalsForCartridgeSlot,
-	type MappedBusSignals,
-} from '../memory/bus_signals';
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
 import { OpCode, decodeValueCount, encodeFixedValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
@@ -55,11 +58,8 @@ import {
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
-	LUA_FAULT_REASON_INDEX_NAN,
-	LUA_FAULT_REASON_INDEX_NIL,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
-	LUA_FAULT_REASON_INVALID_NEXT_KEY,
 	LUA_FAULT_REASON_ITERATE_NON_TABLE,
 	LUA_FAULT_REASON_METATABLE_LOOP,
 	LUA_FAULT_REASON_OUT_OF_MEMORY,
@@ -70,48 +70,24 @@ import {
 	INSTRUCTION_BYTES, instructionA, instructionB, instructionC, instructionD, instructionJ, instructionOp,
 } from '../../spec/blua32/instruction_format';
 import {
-	BLUA32_CONSTANT_PAYLOAD_OFFSET,
-	BLUA32_CONSTANT_RECORD_SIZE,
-	BLUA32_CONSTANT_TAG_OFFSET,
 	BLUA32_FUNCTION_ALIGNMENT,
 	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_FUNCTION_STATIC,
 	BLUA32_FUNCTION_VARARG,
-	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
-	BLUA32_GLOBAL_NAME_RECORD_SIZE,
-	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET,
-	BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
-	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_HEADER_SIZE,
-	BLUA32_IMAGE_MAGIC,
-	BLUA32_IMAGE_MAGIC_OFFSET,
-	BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET,
-	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET,
-	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
-	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
-	BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET,
-	BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET,
-	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
-	BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET,
-	BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET,
-	BLUA32_TABLE_TEMPLATE_VALUE_SIZE,
-	BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET,
-	blua32TableTemplateBytes,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
-	Blua32ConstantTag,
 } from '../../spec/blua32/image_format';
+import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
+import { ExecutionImageValidator } from './image_validation';
 import {
 	ExecutionAddressSpace,
 	type Blua32ExecutionBoot,
 } from '../execution_address_space';
 import {
+	CART_EXECUTION_DOMAIN_ID,
 	EXECUTION_DOMAIN_COUNT,
 	executionDomainBit,
 	SYSTEM_EXECUTION_DOMAIN_ID,
@@ -128,18 +104,12 @@ import {
 } from '../memory/mapped_page';
 import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
-	EMPTY_CALL_ARGS,
-	VALUE_BYTES, ValueTag,
-	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, isConcatOperand,
-	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, tableKeyIsGcIdentity, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
-	isNil, isTruthy, valueTag, valueToInteger, valueFloatBits, valueIsNaN,
-	valueTypeNameForLuaTag,
-	type Value,
+	EMPTY_CALL_ARGS, valueTable, valueClosure, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
+	valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool,
+	valueThread, asThread, isNil, isTruthy, valueToInteger, valueTypeNameForLuaTag,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import {
-	TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate,
-} from './table';
+import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
@@ -158,7 +128,6 @@ import {
 	readPublishedPrototype,
 	romFunctionVersionLane, closureVersionLane,
 	RomFunctionLane,
-	readRomFunctionDirectory,
 	FusionFirst, fusionFirst, arithmeticOperation,
 	verifyInstructionWord, functionRegisterCapacity,
 	type Blua32ExecutionImage,
@@ -168,7 +137,7 @@ import {
 import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
 import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
 import { FrameCursor, ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
-import { VALUE_SLOT_BYTES, VALUE_SLOT_WORDS } from './value_storage';
+import { VALUE_SLOT_BYTES } from './value_storage';
 import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
 import {
@@ -187,13 +156,11 @@ import { compileJavaScriptRegion, type CompiledRegion, type CompiledRegionRunSta
 
 // Main RAM owns language heap and stack records; this state is CPU latches only.
 export type CpuRuntimeState = {
-	executionCartridgeSlot: ExecutionDomainId;
+	activeExecutionDomainId: ExecutionDomainId;
 	programExecutionDomainId: ExecutionDomainId;
 	systemGlobals: GlobalBankState;
 	globals: GlobalBankState;
 	executionResidencyMask: ExecutionDomainMask;
-	constantPoolBases: number[];
-	globalMapBases: number[];
 	hardHalted: boolean;
 	stringIndexTable: Value;
 	rootThreadAddress: number;
@@ -245,7 +212,7 @@ const NO_COMPILED_REGIONS: ReadonlySet<CompiledRegion> = new Set();
 
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
 export type InstructionObserverBinding = {
-	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>, ReadonlySet<number>];
+	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>];
 	readonly observe: (domain: ExecutionDomainId, pc: number, registers: ValueSlots) => void;
 };
 
@@ -277,17 +244,6 @@ export class CPU implements MappedPageInvalidator {
 	public readonly gc: GcHeap;
 	public readonly stringPool: StringPool;
 	private readonly stringRange: StringRange;
-	private concatKey!: StringId;
-	private closeKey!: StringId;
-	private callKey!: StringId;
-	private equalKey!: StringId;
-	private lessKey!: StringId;
-	private lessEqualKey!: StringId;
-	private metatableKey!: StringId;
-	private toStringKey!: StringId;
-	private nameKey!: StringId;
-	private packCountKey!: StringId;
-	private modeKey!: StringId;
 	/** HALT is a state of the CPU, as WFI is on a conventional one: it ends when an exception is
 	 * entered or a host call begins, whichever frame executed it. Guest code re-tests its condition. */
 	private waitingForInterrupt = false;
@@ -344,10 +300,8 @@ export class CPU implements MappedPageInvalidator {
 	private activeExecutionImage!: Blua32ExecutionImage;
 	private activeExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	private programExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	private executionBusSignals: MappedBusSignals = MAPPED_BUS_MASTER_CPU;
 	private readonly functionRecordLatch: Blua32FunctionRecordLatch = {
 		image: null!,
-		busSignals: MAPPED_BUS_MASTER_CPU,
 		romBacked: false,
 		functionAddress: 0,
 		codeAddress: 0,
@@ -364,11 +318,7 @@ export class CPU implements MappedPageInvalidator {
 		byteOffset: 0,
 		byteLength: 0,
 	};
-	private readonly executionTableView: MemoryByteView = {
-		bytes: new Uint8Array(0),
-		byteOffset: 0,
-		byteLength: 0,
-	};
+	private readonly imageValidator: ExecutionImageValidator;
 	private readonly latchedCallEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private readonly positionEntry: Closure.FunctionEntry = { codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0 };
 	private readonly framePositions = (thread: number, index: number): number => this.readThreadFramePc(thread, index);
@@ -380,8 +330,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly globalBank: GlobalBank;
 	private completionValueSlots = new ValueSlots(8);
 	private completionValueCount = 0;
-	private readonly luaFaultErrorStringIds: StringId[] = [];
-	private readonly errorInErrorHandlingStringId: StringId;
 
 	constructor(
 		memory: Memory,
@@ -399,38 +347,11 @@ export class CPU implements MappedPageInvalidator {
 		this.heapAllocator = new HeapAllocator(memory);
 		this.luaHeap = new LuaHeap(this);
 		this.stringPool = new StringPool(this.luaHeap, this.memory, this.heapAllocator);
+		this.imageValidator = new ExecutionImageValidator(memory, this.stringPool);
 		this.stringRange = new StringRange(this.stringPool);
-		const indexKey = this.stringPool.intern('__index');
-		const newIndexKey = this.stringPool.intern('__newindex');
-		const lengthKey = this.stringPool.intern('__len');
-		this.concatKey = this.stringPool.intern('__concat');
-		this.closeKey = this.stringPool.intern('__close');
-		this.callKey = this.stringPool.intern('__call');
-		this.equalKey = this.stringPool.intern('__eq');
-		this.lessKey = this.stringPool.intern('__lt');
-		this.lessEqualKey = this.stringPool.intern('__le');
-		this.metatableKey = this.stringPool.intern('__metatable');
-		this.toStringKey = this.stringPool.intern('__tostring');
-		this.nameKey = this.stringPool.intern('__name');
-		this.packCountKey = this.stringPool.intern('n');
-		this.modeKey = this.stringPool.intern('__mode');
-		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator, this.modeKey, indexKey, newIndexKey, lengthKey);
+		this.gc = new GcHeap(this, this.luaHeap, memory, this.heapAllocator);
 		this.systemGlobalBank = new GlobalBank(memory, this.gc);
 		this.globalBank = new GlobalBank(memory, this.gc);
-		this.errorInErrorHandlingStringId = this.stringPool.intern('error in error handling');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_UNKNOWN] = this.stringPool.intern('Attempted to get length of an unsupported value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_CALL_NON_FUNCTION] = this.stringPool.intern('Attempted to call a non-function value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NON_TABLE] = this.stringPool.intern('Attempted to index field on a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_ASSIGN_NON_TABLE] = this.stringPool.intern('Attempted to assign to a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NIL] = this.stringPool.intern('Table index is nil.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_METATABLE_LOOP] = this.stringPool.intern('Metatable index chain too long.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_ITERATE_NON_TABLE] = this.stringPool.intern('Attempted to iterate a non-table value.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION] = this.stringPool.intern('xpcall error handler must be a function.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR] = this.stringPool.intern('<no error object>');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_OUT_OF_MEMORY] = this.stringPool.intern('Out of memory.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_ARGUMENT] = this.stringPool.intern('Invalid argument.');
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INVALID_NEXT_KEY] = this.stringPool.intern("invalid key to 'next'");
-		this.luaFaultErrorStringIds[LUA_FAULT_REASON_INDEX_NAN] = this.stringPool.intern('Table index is NaN.');
 		this.rootThread = new Thread(this.gc);
 		this.threadBanks = [this.rootThread, new Thread(this.gc), new Thread(this.gc)];
 		this.rootThread.bindAddress(this.createThread(0));
@@ -452,7 +373,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
-		const hashCapacity = TableRecords.hashCapacity(hashSize);
+		const hashCapacity = tableHashCapacity(hashSize);
 		const address = this.reserveTableRecord(arraySize, hashCapacity, mode);
 		if (address === 0) return 0;
 		this.gc.tables.initialize(address, arraySize, hashCapacity);
@@ -550,7 +471,7 @@ export class CPU implements MappedPageInvalidator {
 		if (tag <= ValueTag.False) return;
 		if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const address = frame.registers.getPayload(a);
-		if (isNil(this.gc.tables.metafield(address, this.closeKey)))
+		if (isNil(this.gc.tables.metafield(address, CLOSE_KEY)))
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		frame.thread.pushProtectedCall(ProtectedCallKind.ClosingSlot, false, a, 0, valueTable(address));
 	}
@@ -563,7 +484,7 @@ export class CPU implements MappedPageInvalidator {
 			do {
 				if (this.localRoots.length - first === 15) throw new LuaExecutionError(LUA_FAULT_REASON_METATABLE_LOOP);
 				this.localRoots.push(target);
-				target = this.gc.tables.metafield(valuePayload(target), this.callKey);
+				target = this.gc.tables.metafield(valuePayload(target), CALL_KEY);
 			} while (valueTag(target) === ValueTag.Table);
 			const tag = valueTag(target);
 			if (tag !== ValueTag.Closure && tag !== ValueTag.BuiltinFunction) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -699,7 +620,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeDeferredComparison(frame: CallFrame, op: OpCode, expected: boolean, left: Value, right: Value): void {
-		const key = op === OpCode.EQ ? this.equalKey : op === OpCode.LT ? this.lessKey : this.lessEqualKey;
+		const key = op === OpCode.EQ ? EQUAL_KEY : op === OpCode.LT ? LESS_KEY : LESS_EQUAL_KEY;
 		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
 		if (isNil(method) && left !== right && valueTag(right) === ValueTag.Table)
 			method = this.gc.tables.metafield(valuePayload(right), key);
@@ -719,7 +640,7 @@ export class CPU implements MappedPageInvalidator {
 				return false;
 			case ValueTag.Table: {
 				const record = registers.getPayload(source);
-				const method = this.gc.tables.metafield(record, this.gc.lengthKey);
+				const method = this.gc.tables.metafield(record, LENGTH_KEY);
 				if (!isNil(method)) {
 					const operand = valueTable(record);
 					if (this.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, operand, operand)) this.finishConcatReturns();
@@ -761,6 +682,8 @@ export class CPU implements MappedPageInvalidator {
 		const systemResetFunctionAddress = systemBoot.startupFunctionAddress;
 		this.clearCompletionValues();
 		this.clearCallStack();
+		this.systemGlobalBank.clear();
+		this.globalBank.clear();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
 		this.gc.stringIndexTable = valueNil();
 		this.waitingForInterrupt = false;
@@ -786,15 +709,29 @@ export class CPU implements MappedPageInvalidator {
 		this.staticClosures.clear();
 		this.memory.clearMappedPageWriteWatches();
 		if (!this.setProgramHeapFloor(systemBoot.staticEnd)) { this.hardHalt(); return; }
-		for (const image of this.executionImagesByDomain) if (image !== null) this.releaseImageData(image);
 		this.executionImagesByDomain.fill(null);
 		this.unpublishedRomMask = 0;
 		this.stringPool.clearRomTables();
-		this.systemImage = this.activateExecutionImage(systemBoot);
-		this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1] = this.systemImage;
+		// The previous session's Strings are garbage now: none can repeat a
+		// String of the directories registered below.
+		this.gc.collect();
+		const validator = this.imageValidator;
+		if (validator.validate(systemBoot, this.globalBank, this.systemGlobalBank, false) !== CARTRIDGE_FAULT_NONE) {
+			throw new Error(validator.fault.reason);
+		}
+		this.systemImage = this.installImage(systemBoot);
 		this.systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
+		// A cart that fails validation stays unpublished; the BIOS reads why.
+		const cartBoot = this.executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID);
+		let cartFault = CARTRIDGE_FAULT_NONE, cartFaultAddress = 0;
+		if (cartBoot !== null) {
+			cartFault = validator.validate(cartBoot, this.globalBank, this.systemGlobalBank, false);
+			if (cartFault === CARTRIDGE_FAULT_NONE) this.installImage(cartBoot);
+			else cartFaultAddress = validator.fault.address;
+		}
+		this.memory.cartridgeController.latchImageFault(cartFault, cartFaultAddress);
 		this.latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, this.systemImage);
-		if (!this.readFunctionRecordOnBus(this.systemImage, systemResetFunctionAddress, this.executionBusSignals)) {
+		if (!this.readFunctionRecordOnBus(this.systemImage, systemResetFunctionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -803,7 +740,6 @@ export class CPU implements MappedPageInvalidator {
 			EMPTY_CALL_ARGS,
 			0,
 		);
-		this.collectTrackedHeapBytes();
 	}
 
 	public installBootPrimitives(): void {
@@ -816,259 +752,55 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	public clearExecutionEnvironment(): void {
-		this.clearCompletionValues();
-		this.clearCallStack();
-		this.systemGlobalBank.clear();
-		this.globalBank.clear();
+	/**
+	 * Publish the image the validator accepted, then register its String
+	 * directory and append its names to the banks. Its RAM Strings are a root
+	 * bank from publication on; marking them keeps them through a sweep in
+	 * progress.
+	 */
+	private installImage(boot: Blua32ExecutionBoot): Blua32ExecutionImage {
+		const validator = this.imageValidator;
+		const image = this.publishImage(boot, this.globalBank.count + validator.globalNameCount,
+			this.systemGlobalBank.count + validator.systemGlobalNameCount);
+		for (let index = 0; index < image.ramStrings.length; ++index) this.stringPool.markReachable(image.ramStrings[index]);
+		this.stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
+		this.registerNames(validator.globalNameTableAddress, validator.globalNameCount, this.globalBank);
+		this.registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, this.systemGlobalBank);
+		return image;
 	}
 
-
-	private decodeConstantPool(
-		executionDomainId: ExecutionDomainId,
-		tableAddress: number,
-		constSlots: Uint32Array,
-	): void {
-		if ((constSlots.length >>> 1) === 0) {
-			return;
-		}
-		this.executionAddressSpace.bindReadOnlyView(
-			executionDomainId,
-			tableAddress,
-			(constSlots.length >>> 1) * BLUA32_CONSTANT_RECORD_SIZE,
-			this.executionTableView,
-		);
-		const bytes = this.executionTableView.bytes;
-		const byteOffset = this.executionTableView.byteOffset;
-		for (let index = 0; index < (constSlots.length >>> 1); index += 1) {
-			const recordOffset = index * BLUA32_CONSTANT_RECORD_SIZE;
-			const recordByteOffset = byteOffset + recordOffset;
-			switch (readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_TAG_OFFSET)) {
-				case Blua32ConstantTag.Nil:
-					constSlots[2 * index] = 0;
-					constSlots[2 * index + 1] = ValueTag.Nil;
-					break;
-				case Blua32ConstantTag.False:
-					constSlots[2 * index] = 0;
-					constSlots[2 * index + 1] = ValueTag.False;
-					break;
-				case Blua32ConstantTag.True:
-					constSlots[2 * index] = 0;
-					constSlots[2 * index + 1] = ValueTag.True;
-					break;
-				case Blua32ConstantTag.Integer:
-					constSlots[2 * index + 1] = ValueTag.Integer;
-					constSlots[2 * index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
-				case Blua32ConstantTag.Float:
-					constSlots[2 * index + 1] = ValueTag.Float;
-					constSlots[2 * index] = readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET); break;
-				case Blua32ConstantTag.String:
-					constSlots[2 * index + 1] = ValueTag.String;
-					constSlots[2 * index] = this.stringPool.resolveImageRecord(
-						executionDomainId,
-						readLE32(bytes, recordByteOffset + BLUA32_CONSTANT_PAYLOAD_OFFSET),
-					);
-					break;
-				default:
-					throw new Error('BLua32 constant tag is invalid.');
-			}
-		}
+	// Validation proved the names new and distinct: each appends one slot.
+	private registerNames(address: number, count: number, bank: GlobalBank): void {
+		const names = this.imageValidator.romWords(address, count);
+		for (let index = 0; index < count; ++index) bank.registerName(names[index]);
 	}
 
-	// lj_bcread.c bcread_ktab: each template is built with the string identities
-	// of this activation; its parts are presized for every keyed field. A restore
-	// finds the identities its saved RAM holds instead of retaining them again.
-	private installTableTemplates(domain: ExecutionDomainId, address: number, count: number, restoring: boolean,
-		roots: StringId[]): TableTemplate[] {
-		const templates: TableTemplate[] = [];
-		for (let index = 0; index < count; ++index) {
-			this.executionAddressSpace.bindReadOnlyView(domain, address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, this.executionTableView);
-			let { bytes, byteOffset } = this.executionTableView;
-			const arraySize = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
-			const entryCount = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
-			const keyedFields = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_KEYED_FIELD_COUNT_OFFSET);
-			if (arraySize > MAIN_RAM_SIZE / VALUE_BYTES || keyedFields > MAIN_RAM_SIZE / HASH_NODE_BYTES || entryCount > keyedFields) {
-				throw new Error('BLua32 table template exceeds main RAM.');
-			}
-			const recordBytes = blua32TableTemplateBytes(arraySize, entryCount);
-			this.executionAddressSpace.bindReadOnlyView(domain, address, recordBytes, this.executionTableView);
-			({ bytes, byteOffset } = this.executionTableView);
-			const entryValue = (entry: number): Value => {
-				const payload = readLE32(bytes, entry + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
-				switch (readLE32(bytes, entry + BLUA32_TABLE_TEMPLATE_VALUE_TAG_OFFSET)) {
-					case Blua32ConstantTag.Nil: return valueNil();
-					case Blua32ConstantTag.False: return valueBool(false);
-					case Blua32ConstantTag.True: return valueBool(true);
-					case Blua32ConstantTag.Integer: return valueInteger(payload);
-					case Blua32ConstantTag.Float: return valueFloatBits(payload);
-					case Blua32ConstantTag.String: {
-						const id = restoring ? this.stringPool.findImageRecord(domain, payload) : this.stringPool.resolveImageRecord(domain, payload);
-						if (isRamStringId(id)) roots.push(id);
-						return valueString(id);
-					}
-					default: throw new Error('BLua32 table template value tag is invalid.');
-				}
-			};
-			const template = TableRecords.createTemplate(arraySize, TableRecords.hashCapacity(keyedFields));
-			let entry = byteOffset + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
-			for (let slot = 1; slot <= arraySize; ++slot, entry += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
-				TableRecords.setTemplateEntry(template, valueInteger(slot), entryValue(entry));
-			}
-			for (let pair = 0; pair < entryCount; ++pair, entry += 2 * BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
-				const key = canonicalTableKey(entryValue(entry));
-				if (isNil(key) || valueIsNaN(key)) throw new Error('BLua32 table template key is invalid.');
-				TableRecords.setTemplateEntry(template, key, entryValue(entry + BLUA32_TABLE_TEMPLATE_VALUE_SIZE));
-			}
-			TableRecords.finishTemplate(template, this.gc.tables.newIndexKey);
-			templates.push(template);
-			address += recordBytes;
-		}
-		return templates;
-	}
-
-	private releaseImageData(image: Blua32ExecutionImage): void {
-		const names = image.globalMapBase, constants = image.constantBase;
-		if (names !== 0) {
-			image.globalMapBase = 0;
-			this.luaHeap.releaseRecord(names, 4 * (image.globalNameCount + image.systemNameCount));
-		}
-		if (constants !== 0) {
-			image.constantBase = 0;
-			this.luaHeap.releaseRecord(constants, VALUE_SLOT_BYTES * (image.constSlots.length >>> 1));
-		}
-	}
-
-	private registerGlobalNames(domain: ExecutionDomainId, tableAddress: number, nameCount: number, bank: GlobalBank, destination: number): void {
-		if (nameCount === 0) return;
-		this.executionAddressSpace.bindReadOnlyView(domain, tableAddress,
-			nameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, this.executionTableView);
-		const { bytes, byteOffset } = this.executionTableView;
-		for (let index = 0; index < nameCount; ++index) {
-			const record = byteOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-			const key = this.stringPool.resolveImageRecord(domain, readLE32(bytes, record + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET));
-			this.memory.writeRamRecordWord(destination + 4 * index, bank.registerName(key));
-		}
-	}
-
-	private readExecutionImageHeader(executionBoot: Blua32ExecutionBoot) {
-		this.executionAddressSpace.bindReadOnlyView(
-			executionBoot.executionDomainId,
-			executionBoot.imageAddress,
-			BLUA32_IMAGE_HEADER_SIZE,
-			this.executionReadView,
-		);
-		const { bytes, byteOffset } = this.executionReadView;
-		if (readLE32(bytes, byteOffset + BLUA32_IMAGE_MAGIC_OFFSET) !== BLUA32_IMAGE_MAGIC) {
-			throw new Error('BLua32 image magic is invalid.');
-		}
-		const constantCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET);
-		const globalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET);
-		const systemGlobalNameCount = readLE32(bytes, byteOffset + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET);
-		if (constantCount > MAIN_RAM_SIZE / VALUE_SLOT_BYTES || globalNameCount + systemGlobalNameCount > MAIN_RAM_SIZE / 4) {
-			throw new Error('BLua32 image bank extents exceed main RAM.');
-		}
-		return {
-			constantTableAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET),
-			constantCount,
-			globalNameTableAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET),
-			globalNameCount,
-			systemGlobalNameTableAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET),
-			systemGlobalNameCount,
-			stringBucketAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET),
-			stringBucketCount: readLE32(bytes, byteOffset + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET),
-			templateAddress: readLE32(bytes, byteOffset + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET),
-			templateCount: readLE32(bytes, byteOffset + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET),
-			romFunctions: readRomFunctionDirectory(this.memory, executionBoot.executionDomainId, this.executionReadView, constantCount),
-		};
-	}
-
-	private activateExecutionImage(executionBoot: Blua32ExecutionBoot): Blua32ExecutionImage {
-		const header = this.readExecutionImageHeader(executionBoot);
-		this.stringPool.activateRomTable(executionBoot.executionDomainId, header.stringBucketAddress, header.stringBucketCount);
-		return this.materializeExecutionImage(executionBoot, header);
-	}
-
-	private materializeExecutionImage(
-		executionBoot: Blua32ExecutionBoot,
-		header: ReturnType<CPU['readExecutionImageHeader']>,
-		restoredConstantBase: number | null = null,
-		restoredMapBase = 0,
-	): Blua32ExecutionImage {
-		const executionDomainId = executionBoot.executionDomainId;
-		const { constantTableAddress, constantCount, globalNameTableAddress, globalNameCount,
-			systemGlobalNameTableAddress, systemGlobalNameCount } = header;
-		const restoring = restoredConstantBase !== null;
-		const mapBytes = 4 * (globalNameCount + systemGlobalNameCount);
-		const globalMapBase = restoring ? restoredMapBase : mapBytes === 0 ? 0
-			: this.luaHeap.allocateRecord(mapBytes, false, 0, 0);
-		if (mapBytes !== 0) {
-			if (!restoring) {
-				this.registerGlobalNames(executionDomainId, globalNameTableAddress, globalNameCount, this.globalBank, globalMapBase);
-				this.registerGlobalNames(executionDomainId, systemGlobalNameTableAddress, systemGlobalNameCount,
-					this.systemGlobalBank, globalMapBase + 4 * globalNameCount);
-			}
-		}
-		const constantBase = restoring ? restoredConstantBase : constantCount === 0 ? 0
-			: this.luaHeap.allocateRecord(constantCount * VALUE_SLOT_BYTES, false, 0, 0);
-		const offset = constantBase & RAM_RECORD_WORD_MASK, mapOffset = globalMapBase & RAM_RECORD_WORD_MASK;
-		const buffer = this.memory.ramData().buffer;
-		const constSlots = new Uint32Array(buffer, offset, constantCount * VALUE_SLOT_WORDS);
-		if (!restoring) {
-			this.decodeConstantPool(executionDomainId, constantTableAddress, constSlots);
-			this.memory.invalidateRamWrite(offset, constantCount * VALUE_SLOT_BYTES);
-		}
-		const constantStringRoots: StringId[] = [];
-		for (let slot = 0; slot < constantCount; ++slot) {
-			if (constSlots[2 * slot + 1] === ValueTag.String && isRamStringId(constSlots[2 * slot])) {
-				constantStringRoots.push(constSlots[2 * slot]);
-			}
-		}
-		const tableTemplates = this.installTableTemplates(executionDomainId, header.templateAddress, header.templateCount,
-			restoring, constantStringRoots);
+	// Views of the validated ROM tables: publishing copies and resolves nothing.
+	private publishImage(boot: Blua32ExecutionBoot, globalSlotCount: number, systemGlobalSlotCount: number): Blua32ExecutionImage {
+		const validator = this.imageValidator;
 		const image: Blua32ExecutionImage = {
-			executionDomainId,
-			irqFunctionAddress: executionBoot.irqFunctionAddress,
-			staticEnd: executionBoot.staticEnd,
-			constantBase,
-			constSlots,
-			constantStringRoots,
-			tableTemplates,
-			globalMapBase, globalNameCount, systemNameCount: systemGlobalNameCount,
-			globalSlots: new Uint32Array(buffer, mapOffset, globalNameCount),
-			systemSlots: new Uint32Array(buffer, mapOffset + 4 * globalNameCount, systemGlobalNameCount),
-			romFunctions: header.romFunctions,
+			executionDomainId: boot.executionDomainId,
+			irqFunctionAddress: boot.irqFunctionAddress,
+			staticEnd: boot.staticEnd,
+			constSlots: validator.romWords(validator.constantTableAddress, 2 * validator.constantCount),
+			tableTemplates: validator.templates,
+			globalSlotCount,
+			systemGlobalSlotCount,
+			ramStrings: validator.romWords(validator.ramStringTableAddress, validator.ramStringCount),
+			romFunctions: validator.romFunctions!,
 			ramCode: new Map(),
 		};
+		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
 		return image;
 	}
 
 	private executionImageForDomain(executionDomainId: ExecutionDomainId): Blua32ExecutionImage | null {
-		const imageIndex = executionDomainId + 1;
-		const residentImage = this.executionImagesByDomain[imageIndex];
-		if (residentImage) {
-			return residentImage;
-		}
-		const executionBoot = this.executionAddressSpace.resolveDomain(executionDomainId);
-		if (!executionBoot) {
-			return null;
-		}
-		const image = this.activateExecutionImage(executionBoot);
-		this.executionImagesByDomain[imageIndex] = image;
-		return image;
-	}
-
-	private static executionBusSignalsForDomain(
-		executionDomainId: ExecutionDomainId,
-	): MappedBusSignals {
-		return executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
-			? MAPPED_BUS_MASTER_CPU
-			: mappedBusSignalsForCartridgeSlot(executionDomainId);
+		return this.executionImagesByDomain[executionDomainId + 1];
 	}
 
 	private latchActiveExecutionImage(domain: ExecutionDomainId, image: Blua32ExecutionImage | null): void {
 		this.activeExecutionDomainId = domain;
 		this.activeExecutionImage = image!;
-		this.executionBusSignals = CPU.executionBusSignalsForDomain(domain);
 	}
 
 	private resumeFrameBank(frame = this.activeThread.currentFrame): void {
@@ -1144,51 +876,41 @@ export class CPU implements MappedPageInvalidator {
 	 */
 	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[]): void {
 		if (executionBoots.length === 0) return;
-		const headers = executionBoots.map(boot => this.readExecutionImageHeader(boot));
 		let replaced = 0;
-		const roots = this.acquireLocalRoots();
-		try {
-			// All media is already mounted. Rebind every index before looking up
-			// any constants: a lookup can touch the table of another changed image.
-			for (let i = 0; i < executionBoots.length; ++i) {
-				const { executionDomainId, staticEnd } = executionBoots[i];
-				if (executionDomainId === this.programExecutionDomainId && !this.heapAllocator.setFloor(staticEnd)) {
-					throw new Error('Replacement program static storage overlaps live language-heap pages.');
-				}
-				const { stringBucketAddress, stringBucketCount } = headers[i];
-				this.stringPool.activateRomTable(executionDomainId, stringBucketAddress, stringBucketCount);
-				replaced |= executionDomainBit(executionDomainId);
+		// A cart image is checked against the system directory: the system
+		// image comes first.
+		for (const boot of executionBoots) {
+			const domain = boot.executionDomainId, imageIndex = domain + 1;
+			if (domain === this.programExecutionDomainId && !this.heapAllocator.setFloor(boot.staticEnd)) {
+				throw new Error('Replacement program static storage overlaps live language-heap pages.');
 			}
-			for (let i = 0; i < executionBoots.length; ++i) {
-				const boot = executionBoots[i], domain = boot.executionDomainId, imageIndex = domain + 1;
-				const previous = this.executionImagesByDomain[imageIndex];
-				if (previous !== null) this.refreshAllCode(previous);
-				const image = this.materializeExecutionImage(boot, headers[i]);
-				this.executionImagesByDomain[imageIndex] = image;
-				this.unpublishedRomMask &= ~executionDomainBit(domain);
-				if (domain === SYSTEM_EXECUTION_DOMAIN_ID) {
-					this.systemImage = image;
-					this.systemExceptionFunctionAddress = boot.exceptionFunctionAddress;
-				}
-				if (previous !== null) {
-					for (const thread of this.threadBanks) {
-						if (thread.address === 0) continue;
-						// Only the running frame has a view; a return re-derives a caller's.
-						const frame = thread.currentFrame;
-						if (frame === null || frame.executionImage !== previous) continue;
-						frame.executionImage = image;
-						frame.code = null;
-					}
-				}
-				if (previous !== null) this.releaseImageData(previous);
-				if (this.activeExecutionDomainId === domain) {
-					this.latchActiveExecutionImage(domain, image);
-					const frame = this.activeThread.currentFrame;
-					if (frame !== null && frame.executionImage === null) frame.executionImage = image;
+			if (this.imageValidator.validate(boot, this.globalBank, this.systemGlobalBank, false) !== CARTRIDGE_FAULT_NONE) {
+				throw new Error(this.imageValidator.fault.reason);
+			}
+			const previous = this.executionImagesByDomain[imageIndex];
+			if (previous !== null) this.refreshAllCode(previous);
+			const image = this.installImage(boot);
+			this.unpublishedRomMask &= ~executionDomainBit(domain);
+			replaced |= executionDomainBit(domain);
+			if (domain === SYSTEM_EXECUTION_DOMAIN_ID) {
+				this.systemImage = image;
+				this.systemExceptionFunctionAddress = boot.exceptionFunctionAddress;
+			}
+			if (previous !== null) {
+				for (const thread of this.threadBanks) {
+					if (thread.address === 0) continue;
+					// Only the running frame has a view; a return re-derives a caller's.
+					const frame = thread.currentFrame;
+					if (frame === null || frame.executionImage !== previous) continue;
+					frame.executionImage = image;
+					frame.code = null;
 				}
 			}
-		} finally {
-			this.releaseLocalRoots(roots);
+			if (this.activeExecutionDomainId === domain) {
+				this.latchActiveExecutionImage(domain, image);
+				const frame = this.activeThread.currentFrame;
+				if (frame !== null && frame.executionImage === null) frame.executionImage = image;
+			}
 		}
 		this.retireReplacedImageFacts(replaced);
 	}
@@ -1241,7 +963,7 @@ export class CPU implements MappedPageInvalidator {
 	public writeClosureFunction(closure: number, functionAddress: number): void {
 		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), domain = Closure.executionDomain(flags);
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0
-			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress, CPU.executionBusSignalsForDomain(domain))
+			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress)
 			|| !this.functionRecordLatch.romBacked)
 			throw new Error('A ROM closure must bind a published ROM function of its domain.');
 		const previous = Closure.prototypeAddress(this.memory, closure);
@@ -1306,7 +1028,7 @@ export class CPU implements MappedPageInvalidator {
 			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
 			code = this.ramCode(image, functionAddress, this.latchedCallEntry);
 		} else {
-			if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(image.executionDomainId)))
+			if (!this.readFunctionRecord(image, functionAddress))
 				throw new Error('A frame names a function record that is no longer published.');
 			code = this.ramCode(image, functionAddress, this.functionRecordLatch);
 		}
@@ -1329,7 +1051,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const word = verifyInstructionWord(image, code, readLE32(code.sourceBytes, offset), pc);
 		code.base[index] = word;
-		if (code.decoded !== null) decodePreparedWord(code.decoded, image, index, this.decodedOperation);
+		if (code.decoded !== null) decodePreparedWord(code.decoded, index, this.decodedOperation);
 		code.words[index] = ((word & ~0xff) | this.selectDispatchOp(image, code, index, pc, word, fuse)) >>> 0;
 		return true;
 	}
@@ -1544,14 +1266,9 @@ export class CPU implements MappedPageInvalidator {
 		if (address >= RAM_BASE && address < CART_ROM_BASE) this.invalidateRamCode(address, end);
 	}
 
-	private readFunctionRecord(
-		image: Blua32ExecutionImage,
-		address: number,
-		busSignals: MappedBusSignals,
-	): boolean {
+	private readFunctionRecord(image: Blua32ExecutionImage, address: number): boolean {
 		const latch = this.functionRecordLatch;
 		latch.image = image;
-		latch.busSignals = busSignals;
 		latch.functionAddress = address;
 		latch.executionDomainId = image.executionDomainId;
 		latch.romBacked = false;
@@ -1573,45 +1290,33 @@ export class CPU implements MappedPageInvalidator {
 			&& this.memory.isMappedRamRange(codeAddress, codeByteCount);
 	}
 
-	private readFunctionRecordOnBus(
-		ambientExecutionImage: Blua32ExecutionImage,
-		address: number,
-		busSignals: MappedBusSignals,
-	): boolean {
-		const executionDomainId = this.executionAddressSpace.domainIdOnBus(address, busSignals);
+	private readFunctionRecordOnBus(ambientExecutionImage: Blua32ExecutionImage, address: number): boolean {
+		const executionDomainId = this.executionAddressSpace.domainIdOf(address);
 		const image = executionDomainId === null
 			? ambientExecutionImage
 			: this.executionImageForDomain(executionDomainId);
-		return image !== null && this.readFunctionRecord(image, address, busSignals);
+		return image !== null && this.readFunctionRecord(image, address);
 	}
 
 	public isCartridgeExecutionActive(): boolean {
 		return this.activeExecutionDomainId >= 0;
 	}
 
-	public activeCartridgeSlot(): ExecutionDomainId {
+	public activeExecutionDomain(): ExecutionDomainId {
 		return this.activeExecutionDomainId;
-	}
-
-	public readExecutionBusSignals(): MappedBusSignals {
-		return this.executionBusSignals;
 	}
 
 	private executeFunctionAddress(functionAddress: number): void {
 		// The target image's static storage must be free of live heap pages before
 		// its activation or startup can write there.
-		const targetDomainId = this.executionAddressSpace.domainIdOnBus(functionAddress, MAPPED_BUS_MASTER_CPU);
+		const targetDomainId = this.executionAddressSpace.domainIdOf(functionAddress);
 		const targetBoot = targetDomainId === null ? null : this.executionAddressSpace.resolveDomain(targetDomainId);
 		const staticEnd = targetDomainId === null ? this.activeExecutionImage.staticEnd : targetBoot?.staticEnd;
 		if (staticEnd !== undefined && !this.setProgramHeapFloor(staticEnd)) {
 			this.hardHalt();
 			return;
 		}
-		if (!this.readFunctionRecordOnBus(
-			this.activeExecutionImage,
-			functionAddress,
-			MAPPED_BUS_MASTER_CPU,
-		)
+		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress)
 			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) === 0) {
 			this.hardHalt();
 			return;
@@ -1667,7 +1372,7 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: number,
 	): void {
 		this.gc.finishFinalMark();
-		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))) {
+		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -1900,7 +1605,7 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
 			| ((this.cop0Words[COP0_STATUS] << 2) & CPU_STATUS_MODE_STACK_MASK)) >>> 0;
 		this.clearHaltAfterAcceptedInterrupt();
-		if (!this.readFunctionRecordOnBus(vectorImage, functionAddress, CPU.executionBusSignalsForDomain(vectorImage.executionDomainId))) {
+		if (!this.readFunctionRecordOnBus(vectorImage, functionAddress)) {
 			this.hardHalt();
 			return null;
 		}
@@ -2074,11 +1779,11 @@ export class CPU implements MappedPageInvalidator {
 		for (;;) {
 			let reason: number, value: Value;
 			if (error === LUA_OUT_OF_MEMORY_SIGNAL) {
-				reason = LUA_FAULT_REASON_OUT_OF_MEMORY; value = valueString(this.luaFaultErrorStringIds[reason]);
+				reason = LUA_FAULT_REASON_OUT_OF_MEMORY; value = valueString(luaFaultMessageString(reason));
 			} else if (error instanceof LuaThrownValueError) {
 				reason = LUA_FAULT_REASON_EXPLICIT_ERROR; value = error.value;
 			} else if (error instanceof LuaExecutionError) {
-				reason = error.reason; value = valueString(this.luaFaultErrorStringIds[reason]);
+				reason = error.reason; value = valueString(luaFaultMessageString(reason));
 			} else throw error;
 			try {
 				if (!this.handleProtectedCallError(reason, value)) {
@@ -2275,7 +1980,7 @@ export class CPU implements MappedPageInvalidator {
 		pc: number,
 	): void {
 		const image = this.executionImageForDomain(executionDomainId)!;
-		if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))
+		if (!this.readFunctionRecord(image, functionAddress)
 			|| (pc & (INSTRUCTION_BYTES - 1)) !== 0 || ((pc - this.functionRecordLatch.codeAddress) >>> 0) >= this.functionRecordLatch.codeByteCount)
 			throw new Error('Frame execution must enter an instruction of its published function.');
 		const thread = this.activeThread, address = thread.address;
@@ -2297,7 +2002,7 @@ export class CPU implements MappedPageInvalidator {
 		const record = this.functionRecordLatch, closure = slots.getPayload(base - 1);
 		// A frame's function and domain are its closure's. A closure of this function stays (C++
 		// CPU::writeFrameExecution): image replacement rewrites closure records in place and keeps
-		// their identity. Cartridge slots share one address window, so the domain is compared too.
+		// their identity. An address alone does not name the domain that executes it, so the domain is compared too.
 		if (Closure.prototypeAddress(this.memory, closure) === functionAddress && Closure.domain(this.memory, closure) === executionDomainId) {
 		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) thread.setFrameClosure(base, this.staticClosureFromLatch());
 		else {
@@ -2353,6 +2058,14 @@ export class CPU implements MappedPageInvalidator {
 		return this.globalBank.count;
 	}
 
+	/** A bank's names in slot order: a Hot Resume image appends its names after them. */
+	public globalNames(system: boolean): StringId[] {
+		const bank = system ? this.systemGlobalBank : this.globalBank;
+		const names = new Array<StringId>(bank.count);
+		for (let slot = 0; slot < bank.count; ++slot) names[slot] = bank.name(slot);
+		return names;
+	}
+
 	public getGlobalByKey(key: StringId): Value {
 		const slot = this.globalBank.find(key);
 		return slot === undefined ? valueNil() : this.globalBank.slots.get(slot);
@@ -2386,9 +2099,9 @@ export class CPU implements MappedPageInvalidator {
 			}
 			left = slots.get(--end);
 		}
-		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), this.concatKey) : valueNil();
+		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), CONCAT_KEY) : valueNil();
 		if (isNil(method) && right !== left && valueTag(right) === ValueTag.Table)
-			method = this.gc.tables.metafield(valuePayload(right), this.concatKey);
+			method = this.gc.tables.metafield(valuePayload(right), CONCAT_KEY);
 		if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (end === base) this.invokeImplicit(frame, method, dest, SINGLE_CALL_RESULT, left, right);
 		// The implicit callee is placed at the thread stack top with detached
@@ -2419,7 +2132,7 @@ export class CPU implements MappedPageInvalidator {
 	private executeConcatRange(frame: CallFrame, dest: number, base: number, count: number): boolean {
 		const slots = frame.registers;
 		if (count < 2) {
-			slots.set(dest, count ? slots.get(base) : valueString(this.stringPool.intern('')));
+			slots.set(dest, count ? slots.get(base) : valueString(EMPTY_STRING));
 			return false;
 		}
 		const end = base + count - 2;
@@ -2428,11 +2141,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeClosure(frame: CallFrame, a: number, functionAddress: number): void {
-		if (!this.readFunctionRecordOnBus(
-			this.activeExecutionImage,
-			functionAddress,
-			this.executionBusSignals,
-		)) {
+		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -2731,7 +2440,7 @@ export class CPU implements MappedPageInvalidator {
 		const image = frame.executionImage, blocks = compiledBlocksOf(code);
 		if (blocks.oversized?.has(word)) return;
 		if (continuation) ++code.continuationVisits![word];
-		const decoded = code.decoded ??= decodePreparedCode(code, image);
+		const decoded = code.decoded ??= decodePreparedCode(code);
 		const words = code.words, length = words.length;
 		const graph = this.compiledSourceGraph ??= new CompiledSourceGraph();
 		graph.begin(code.firstPc, length);
@@ -2767,7 +2476,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		const entryIndex = (pc - code.firstPc) / INSTRUCTION_BYTES;
 		if (!(graph.flags[entryIndex] & SourceWord.Available)) { setDispatchOp(code, word, instructionOp(code.base[word])); return; }
-		const plans = graph.plan(decoded, image, valuePayload(this.gc.tables.newIndexKey));
+		const plans = graph.plan(decoded, image);
 		const region = compileJavaScriptRegion(plans, image, this,
 			this.globalBank.slots, this.systemGlobalBank.slots, this.cop0Words, code.lane);
 		if (!this.compiledCodeCache.install(region, NO_COMPILED_REGIONS)) {
@@ -3026,10 +2735,10 @@ export class CPU implements MappedPageInvalidator {
 						registers.clear(count, a);
 						break;
 					}
-					case Bc.GETGL: registers.set(a, this.globalBank.readSlot(image.globalSlots[word >>> 16])); break;
-					case Bc.GETSGL: registers.set(a, this.systemGlobalBank.readSlot(image.systemSlots[word >>> 16])); break;
-					case Bc.SETGL: this.globalBank.writeSlot(image.globalSlots[word >>> 16], registers.get(a)); break;
-					case Bc.SETSGL: this.systemGlobalBank.writeSlot(image.systemSlots[word >>> 16], registers.get(a)); break;
+					case Bc.GETGL: registers.set(a, this.globalBank.readSlot(word >>> 16)); break;
+					case Bc.GETSGL: registers.set(a, this.systemGlobalBank.readSlot(word >>> 16)); break;
+					case Bc.SETGL: this.globalBank.writeSlot(word >>> 16, registers.get(a)); break;
+					case Bc.SETSGL: this.systemGlobalBank.writeSlot(word >>> 16, registers.get(a)); break;
 					case Bc.ISNEXT:
 						if (registers.get(a) === valueBuiltinFunction(BuiltinFunctionId.Next)
 							&& registers.getTag(a + 1) === ValueTag.Table && registers.getTag(a + 2) === ValueTag.Nil) {
@@ -3436,7 +3145,7 @@ export class CPU implements MappedPageInvalidator {
 		const latched = !record.romBacked, bytes = Closure.closureRecordBytes(count, latched);
 		if (bytes > MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		const view = this.executionReadView;
-		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view)) {
+		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
 			this.hardHalt(); return 0;
 		}
 		const { bytes: descriptors, byteOffset } = view;
@@ -3512,7 +3221,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.NumberType: {
 				const tag = args.length > 0 ? args.registers.getTag(args.base) : ValueTag.Nil;
 				out.push(tag === ValueTag.Integer || tag === ValueTag.Float
-					? valueString(this.stringPool.intern(tag === ValueTag.Integer ? 'integer' : 'float')) : valueNil());
+					? valueString(machineString(tag === ValueTag.Integer ? MachineString.TypeInteger : MachineString.TypeFloat)) : valueNil());
 				break;
 			}
 			case BuiltinFunctionId.ToInteger: {
@@ -3528,7 +3237,7 @@ export class CPU implements MappedPageInvalidator {
 				const tag = registers.getTag(base + 1);
 				if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const address = registers.getPayload(base), tables = this.gc.tables;
-				if (!isNil(tables.metafield(address, this.metatableKey))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				if (!isNil(tables.metafield(address, METATABLE_KEY))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				tables.setMetatableAddress(address, tag === ValueTag.Table ? registers.getPayload(base + 1) : 0);
 				out.push(valueTable(address));
 				break;
@@ -3539,7 +3248,7 @@ export class CPU implements MappedPageInvalidator {
 				const tables = this.gc.tables;
 				const mt = registers.getTag(base) === ValueTag.Table ? tables.metatableAddress(registers.getPayload(base)) : 0;
 				if (!mt) { out.push(valueNil()); break; }
-				const protectedValue = tables.getStringKey(mt, this.metatableKey);
+				const protectedValue = tables.getStringKey(mt, METATABLE_KEY);
 				out.push(isNil(protectedValue) ? valueTable(mt) : protectedValue);
 				break;
 			}
@@ -3562,7 +3271,7 @@ export class CPU implements MappedPageInvalidator {
 				const n = args.length, tables = this.gc.tables, record = this.createTable(n, 1);
 				// Fresh, current-white and sized for the complete argument list.
 				if (n) tables.writeArrayRange(record, 0, args.registers, args.base, n);
-				tables.setStringKey(record, this.packCountKey, valueInteger(n));
+				tables.setStringKey(record, PACK_COUNT_KEY, valueInteger(n));
 				out.push(valueTable(record));
 				break;
 			}
@@ -3640,9 +3349,9 @@ export class CPU implements MappedPageInvalidator {
 				if (tag === ValueTag.Table) {
 					const tables = this.gc.tables, meta = tables.metatableAddress(valuePayload(v));
 					if (meta) {
-						const method = tables.getStringKey(meta, this.toStringKey);
+						const method = tables.getStringKey(meta, TO_STRING_KEY);
 						if (!isNil(method)) { out.push(valueNil()); out.push(method); break; }
-						name = tables.getStringKey(meta, this.nameKey);
+						name = tables.getStringKey(meta, NAME_KEY);
 					}
 				}
 				const named = valueTag(name) === ValueTag.String;
@@ -3699,11 +3408,11 @@ export class CPU implements MappedPageInvalidator {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
 				if (count === 0) {
-					out.push(valueString(this.stringPool.intern('')));
+					out.push(valueString(EMPTY_STRING));
 					break;
 				}
 				const span = this.executionReadView;
-				if (!this.memory.bindMappedReadView(address >>> 0, count, MAPPED_BUS_MASTER_CPU, span)) {
+				if (!this.memory.bindMappedReadView(address >>> 0, count, span)) {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
 				out.push(valueString(this.stringPool.internBytes(span)));
@@ -3841,7 +3550,7 @@ export class CPU implements MappedPageInvalidator {
 			const results = this.acquireBuiltinResults();
 			try {
 				results.push(valueBool(false));
-				results.push(valueString(this.stringPool.intern(exceptionActive ? 'cannot resume coroutine across a hardware exception' : 'cannot resume non-suspended coroutine')));
+				results.push(valueString(machineString(exceptionActive ? MachineString.ResumeAcrossException : MachineString.ResumeNonSuspended)));
 				this.writeReturnValues(caller, callBase, returnCount, results.slots, 0, results.length);
 			} finally { this.releaseBuiltinResults(results); }
 			return;
@@ -4099,7 +3808,7 @@ export class CPU implements MappedPageInvalidator {
 		for (;; --index) {
 			const value = thread.protectedValue(index);
 			thread.protectedDepth = index;
-			const method = this.gc.tables.metafield(valuePayload(value), this.closeKey);
+			const method = this.gc.tables.metafield(valuePayload(value), CLOSE_KEY);
 			if (!index || thread.closingIndex(level) < 0) {
 				this.invokeImplicit(frame, method, 0, DISCARD_CALL_RESULT, value);
 				return;
@@ -4122,7 +3831,7 @@ export class CPU implements MappedPageInvalidator {
 
 	// Only the propagated object is non-nil. The message handler takes the original argument.
 	private propagatedError(error: Value): Value {
-		return isNil(error) ? valueString(this.luaFaultErrorStringIds[LUA_FAULT_REASON_EXPLICIT_ERROR]) : error;
+		return isNil(error) ? valueString(luaFaultMessageString(LUA_FAULT_REASON_EXPLICIT_ERROR)) : error;
 	}
 
 	private finishUnwindMethod(index: number, kind: ProtectedCallKind, result: Value): void {
@@ -4154,7 +3863,7 @@ export class CPU implements MappedPageInvalidator {
 			thread.protectedDepth = index;
 			if (thread.base > owner) this.unwindToBase(owner);
 			const kind = target >= 0 ? ProtectedCallKind.CloseUnwind : ProtectedCallKind.CloseThread;
-			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), this.closeKey), value)) return;
+			if (!this.invokeUnwindMethod(kind, target, error, this.gc.tables.metafield(valuePayload(value), CLOSE_KEY), value)) return;
 		}
 		thread.protectedDepth = target + 1;
 		this.unwindToBase(keep);
@@ -4192,7 +3901,7 @@ export class CPU implements MappedPageInvalidator {
 					} finally { this.releaseRegisterBuiltinArgs(args); this.localRoots.length = roots; }
 					return true;
 				}
-				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(this.errorInErrorHandlingStringId);
+				if (reason !== LUA_FAULT_REASON_OUT_OF_MEMORY) error = valueString(ERROR_IN_ERROR_HANDLING_STRING);
 				if (kind === ProtectedCallKind.XPCallHandler) thread.setMessageHandlerDepth(index, 0);
 			}
 			this.unwindLuaScopes(kind === ProtectedCallKind.CloseThread ? -1 : index, this.propagatedError(error));
@@ -4220,7 +3929,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private runBuiltinType(tag: ValueTag, out: BuiltinResults): void {
-		out.push(valueString(this.stringPool.intern(valueTypeNameForLuaTag(tag))));
+		out.push(valueString(machineString(luaTypeName(tag))));
 	}
 
 	private runBuiltinRawGet(args: BuiltinArgsView, out: BuiltinResults): void {
@@ -4285,23 +3994,15 @@ export class CPU implements MappedPageInvalidator {
 		for (let i = 0; i < this.completionValueCount; ++i)
 			completionValues[i] = this.completionValueSlots.get(i);
 		let executionResidencyMask = 0;
-		const constantPoolBases = new Array<number>(EXECUTION_DOMAIN_COUNT).fill(0);
-		const globalMapBases = new Array<number>(EXECUTION_DOMAIN_COUNT).fill(0);
 		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
-			const image = this.executionImagesByDomain[index];
-			if (image !== null) {
-				executionResidencyMask |= 1 << index;
-				constantPoolBases[index] = image.constantBase;
-				globalMapBases[index] = image.globalMapBase;
-			}
+			if (this.executionImagesByDomain[index] !== null) executionResidencyMask |= 1 << index;
 		}
 		return {
-			executionCartridgeSlot: this.activeExecutionDomainId,
+			activeExecutionDomainId: this.activeExecutionDomainId,
 			programExecutionDomainId: this.programExecutionDomainId,
 			systemGlobals: this.systemGlobalBank.captureState(),
 			globals: this.globalBank.captureState(),
 			executionResidencyMask,
-			constantPoolBases, globalMapBases,
 			hardHalted: this.hardHalted,
 			stringIndexTable: this.gc.stringIndexTable,
 			rootThreadAddress: this.rootThread.address,
@@ -4343,16 +4044,20 @@ export class CPU implements MappedPageInvalidator {
 		this.executionImagesByDomain.fill(null);
 		this.systemGlobalBank.bind(state.systemGlobals);
 		this.globalBank.bind(state.globals);
+		// The saved RAM holds the registered directories and bank names.
 		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
 			if ((state.executionResidencyMask & (1 << index)) !== 0) {
 				const boot = this.executionAddressSpace.resolveDomain((index - 1) as ExecutionDomainId)!;
-				this.executionImagesByDomain[index] = this.materializeExecutionImage(boot, this.readExecutionImageHeader(boot), state.constantPoolBases[index], state.globalMapBases[index]);
+				if (this.imageValidator.validate(boot, this.globalBank, this.systemGlobalBank, true) !== CARTRIDGE_FAULT_NONE) {
+					throw new Error(this.imageValidator.fault.reason);
+				}
+				this.publishImage(boot, this.globalBank.count, this.systemGlobalBank.count);
 			}
 		}
 		this.reindexExecutionRecords(true);
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
-		const executionImage = this.executionImagesByDomain[state.executionCartridgeSlot + 1];
-		this.latchActiveExecutionImage(state.executionCartridgeSlot, executionImage);
+		const executionImage = this.executionImagesByDomain[state.activeExecutionDomainId + 1];
+		this.latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
 
 		this.rootThread.bindAddress(state.rootThreadAddress);
 		this.bindPhysicalFrames(this.rootThread);
@@ -4477,14 +4182,6 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public markRootHead(heap: GcHeap): void {
-		heap.markString(this.modeKey);
-		heap.markString(heap.indexKey);
-		heap.markValue(this.gc.tables.newIndexKey);
-		heap.markString(this.gc.lengthKey);
-		heap.markString(this.callKey); heap.markString(this.closeKey); heap.markString(this.concatKey); heap.markString(this.equalKey); heap.markString(this.lessKey); heap.markString(this.lessEqualKey);
-		heap.markString(this.metatableKey); heap.markString(this.toStringKey); heap.markString(this.nameKey); heap.markString(this.packCountKey);
-		heap.markString(this.errorInErrorHandlingStringId);
-		for (let i = 0; i < this.luaFaultErrorStringIds.length; ++i) heap.markString(this.luaFaultErrorStringIds[i]);
 		heap.markValue(this.gc.stringIndexTable);
 	}
 
@@ -4501,8 +4198,8 @@ export class CPU implements MappedPageInvalidator {
 		if (bank === GcRootBank.Globals) return this.globalBank.count;
 		if (bank === GcRootBank.TraceConstants) return 0; // No native trace constants on this backend.
 		if (bank === GcRootBank.Completion) return this.completionValueCount;
-		const image = this.executionImagesByDomain[bank - GcRootBank.SystemConstants];
-		return image === null ? 0 : image.constantStringRoots.length;
+		const image = this.executionImagesByDomain[bank - GcRootBank.SystemImageStrings];
+		return image === null ? 0 : image.ramStrings.length;
 	}
 
 	public markRootBank(heap: GcHeap, bank: GcRootBank, first: number, end: number): void {
@@ -4519,8 +4216,8 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 
-		const image = this.executionImagesByDomain[bank - GcRootBank.SystemConstants]!;
-		for (let slot = first; slot < end; ++slot) heap.markString(image.constantStringRoots[slot]);
+		const image = this.executionImagesByDomain[bank - GcRootBank.SystemImageStrings]!;
+		for (let slot = first; slot < end; ++slot) heap.markString(image.ramStrings[slot]);
 	}
 
 	public markRootThreads(heap: GcHeap): void {

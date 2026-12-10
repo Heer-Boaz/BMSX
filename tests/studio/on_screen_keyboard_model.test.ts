@@ -14,7 +14,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { Host2DKind } from '../../machine/ts/render/host_overlay/commands';
 import { Font } from '../../machine/ts/render/shared/bmsx_font';
 import type { GlyphRenderSubmission, HostImageRenderSubmission, RectRenderSubmission } from '../../machine/ts/render/shared/submissions';
-import { cartridgeSlots } from '../helpers/cartridge';
 import { createHostOverlayFixture } from '../helpers/host_overlay';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -24,7 +23,7 @@ function fixture(pages: readonly OnScreenKeyboardPage[] = NATIVE_KEYBOARD_PAGES)
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, { devices: () => [], subscribe: () => () => {} }, -1);
 	const keyboard = new OnScreenKeyboard(input, pages);
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, input, PSX_MACHINE_SPEC); machine.resetDevices();
 	let cycle = 0;
 	keyboard.open();

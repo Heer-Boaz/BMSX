@@ -1,4 +1,5 @@
-import { canonicalTableKey, valueIsNaN, valueFromTag, valueTag } from './value';
+import { canonicalTableKey, valueFromTag, valueTag } from '../../spec/blua32/value';
+import { valueIsNaN } from './value';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import type { CPU } from './cpu';
@@ -130,11 +131,10 @@ export function compileJavaScriptRegion(publicPlans: readonly CompiledBlockSourc
 	// The only string literal in generated code is the directive, so template
 	// indentation carries no meaning.
 	const functionSource = source.join('\n').replace(/\n\s+/g, '\n');
-	const cartridges = memory.cartridgeController;
-	const execute = new Function('m', 'g', 's', 'c', 'c0', 'c1', 'q', 'gl', 'sy',
+	const execute = new Function('m', 'g', 's', 'c', 'q', 'gl', 'sy',
 		'bf', 'fb', 'fr', 'fi', 'fw', 'imod', 'idiv', 'fmod', 'fdiv', 'shl', 'shr', 'pow', 'cp', 'h', 'x', 'tb', 'tv', 'vt', 'ck', 'nan', 'cpu', 'rec', functionSource)(
-		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(), cartridges,
-		cartridges.romStorage(0), cartridges.romStorage(1), strings, globalSlots, systemGlobalSlots,
+		memory.ramView, memory.ramWriteWatches().groupData(), memory.systemRomStorage(),
+		memory.cartridgeController.romStorage(), strings, globalSlots, systemGlobalSlots,
 		f32BitsToNumber, numberToF32Bits, luaFloatResultBits, luaFloatToInteger, luaFloatToWord,
 		luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits,
 		luaShiftLeft, luaShiftRight, luaPow, cop0Words, heap, exits, heap.tables, valueFromTag, valueTag, canonicalTableKey, valueIsNaN, cpu, image.tableTemplates) as RegionBody;

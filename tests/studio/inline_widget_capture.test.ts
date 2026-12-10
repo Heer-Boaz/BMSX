@@ -1,5 +1,5 @@
 import { KeyModifier } from '../../hosts/common/input/text';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { PointerButton } from '../../hosts/common/input/pointer_event';
@@ -30,7 +30,7 @@ function pointer(x: number, pressedButtons: number = PointerButton.Primary, just
 
 function codeFixture(t: TestContext, variant: 'tiny' | 'msx', source = '-- source') {
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'hold.lua', location: { kind: 'workspace', path: 'hold.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'hold.lua',
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'hold.lua', location: { kind: 'workspace', path: 'hold.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'hold.lua',
 		source: { type: 'lua', resid: 'hold' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock, undefined, new EditorFont(variant));
 	afterTest(t, () => {

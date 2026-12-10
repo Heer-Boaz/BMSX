@@ -49,7 +49,7 @@ int main(int argc, char** argv) {
 		const auto system = parseSystemRomImage(systemFile.data(), systemFile.size());
 		const auto cart = parseCartridgePackage(cartFile.data(), cartFile.size());
 		BenchmarkInput input;
-		Runtime runtime({system.bytes, {cartridgeMediaFromPackage(cart), std::nullopt}, PSX_MACHINE_SPEC}, input);
+		Runtime runtime({system.bytes, cartridgeMediaFromPackage(cart), PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
 		auto& scheduler = runtime.machine.scheduler;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

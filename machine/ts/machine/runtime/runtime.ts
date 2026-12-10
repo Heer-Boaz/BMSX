@@ -1,4 +1,4 @@
-import type { Value } from '../cpu/value';
+import type { Value } from '../../spec/blua32/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';
@@ -61,8 +61,6 @@ export class Runtime {
 		this.completionValues.length = 0;
 		this.machine.memory.clearIoSlots();
 		this.resetHardwareState();
-		// History observers reconcile the reviewed heap before its registers are cleared.
-		this.machine.cpu.clearExecutionEnvironment();
 	}
 
 	public boot(): void {
@@ -158,7 +156,7 @@ export class Runtime {
 		this.machine = new Machine(
 			new Memory({
 				systemRom: options.systemRomBytes,
-				cartridgeSlots: options.cartridgeSlots,
+				cartridge: options.cartridge,
 			}, options.machineModel.ramBytes),
 			this.history.input,
 			options.machineModel,

@@ -1,4 +1,5 @@
-import { ValueTag, valueTagHasGcEdge } from './value';
+import { ValueTag } from '../../spec/blua32/value';
+import { valueTagHasGcEdge } from './value';
 
 /** Value definitions can remove the collector edge test before emission. */
 export function emitGcEdgeWrite(tag: string, knownTag: ValueTag | undefined, body: string): string {

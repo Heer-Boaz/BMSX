@@ -4,7 +4,6 @@ import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../too
 import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
 import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
 import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { compileLuaSource, parseLuaChunk } from '../helpers/cpu_test_harness';
 
 for (const optLevel of [3] as const) test(`O${optLevel}: static diagnostics relocate section ordinals without inventing captures`, () => {
@@ -41,27 +40,25 @@ return make()()`;
 		}
 	}
 	const object = encodeCompiledProgramObject(compiled);
-	for (const loadAddress of [SYSTEM_ROM_BASE + 0x100, SYSTEM_ROM_BASE + 0x1000]) {
-		const linked = linkSystemBlua32Image(object, compiled.metadata, loadAddress, 0x00400000, []);
-		const withoutStaticDebug = linkSystemBlua32Image(object, { ...compiled.metadata,
-			staticScopes: { declarations: [], globals: [], bindingsByProto: compiled.program.protos.map(() => []) } }, loadAddress, 0x00400000, []);
-		assert.deepEqual(linked.bytes, withoutStaticDebug.bytes, 'static debug records do not change instructions, constants or physical frames');
-		assert.deepEqual(linked.symbols.metadata.staticScopes.bindingsByFunction, bindingsByProto);
-		for (const [index, declaration] of declarations.entries()) {
-			const actual = linked.symbols.metadata.staticScopes.declarations[index];
-			assert.deepEqual(actual.definition, declaration.definition);
-			assert.equal(actual.kind, declaration.kind);
-			if (declaration.kind === StaticDeclarationKind.Type) {
-				assert.equal(Object.hasOwn(actual, 'address'), false, 'unused types need neither a layout nor a guest value');
-				continue;
-			}
-			assert.ok(actual.kind !== StaticDeclarationKind.Type);
-			const section = declaration.kind === StaticDeclarationKind.Bss ? object.sections.bss
-				: declaration.kind === StaticDeclarationKind.Data ? object.sections.data : object.sections.rodata;
-			const base = declaration.kind === StaticDeclarationKind.Bss ? linked.layout.header.bssAddress
-				: declaration.kind === StaticDeclarationKind.Data ? linked.layout.header.dataAddress : linked.layout.header.rodataAddress;
-			assert.equal(actual.address, base + section.symbols[declaration.symbolIndex].offset);
+	const linked = linkSystemBlua32Image(object, compiled.metadata, 0x00400000, []);
+	const withoutStaticDebug = linkSystemBlua32Image(object, { ...compiled.metadata,
+		staticScopes: { declarations: [], globals: [], bindingsByProto: compiled.program.protos.map(() => []) } }, 0x00400000, []);
+	assert.deepEqual(linked.bytes, withoutStaticDebug.bytes, 'static debug records do not change instructions, constants or physical frames');
+	assert.deepEqual(linked.symbols.metadata.staticScopes.bindingsByFunction, bindingsByProto);
+	for (const [index, declaration] of declarations.entries()) {
+		const actual = linked.symbols.metadata.staticScopes.declarations[index];
+		assert.deepEqual(actual.definition, declaration.definition);
+		assert.equal(actual.kind, declaration.kind);
+		if (declaration.kind === StaticDeclarationKind.Type) {
+			assert.equal(Object.hasOwn(actual, 'address'), false, 'unused types need neither a layout nor a guest value');
+			continue;
 		}
+		assert.ok(actual.kind !== StaticDeclarationKind.Type);
+		const section = declaration.kind === StaticDeclarationKind.Bss ? object.sections.bss
+			: declaration.kind === StaticDeclarationKind.Data ? object.sections.data : object.sections.rodata;
+		const base = declaration.kind === StaticDeclarationKind.Bss ? linked.layout.header.bssAddress
+			: declaration.kind === StaticDeclarationKind.Data ? linked.layout.header.dataAddress : linked.layout.header.rodataAddress;
+		assert.equal(actual.address, base + section.symbols[declaration.symbolIndex].offset);
 	}
 });
 
@@ -85,8 +82,8 @@ for (const optLevel of [3] as const) test(`O${optLevel}: static visibility is se
 test('static diagnostic scopes do not survive removed functions or reuse an older declaration catalog', () => {
 	const before = compileLuaSource('function removed() data stored: word = 17; return stored end', 'entry', 3);
 	const after = compileLuaSource('function fresh() rodata stored: word = 23; return stored end', 'entry', 3);
-	const previous = linkSystemBlua32Image(encodeCompiledProgramObject(before), before.metadata, SYSTEM_ROM_BASE + 0x100, 0x00400000, []);
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(after), after.metadata, SYSTEM_ROM_BASE + 0x100, 0x00400000, [],
+	const previous = linkSystemBlua32Image(encodeCompiledProgramObject(before), before.metadata, 0x00400000, []);
+	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(after), after.metadata, 0x00400000, [],
 		{ image: previous.layout, symbols: previous.symbols });
 	const metadata = linked.symbols.metadata;
 	const removed = metadata.functionDisplayNames.indexOf('removed'), fresh = metadata.functionDisplayNames.indexOf('fresh');

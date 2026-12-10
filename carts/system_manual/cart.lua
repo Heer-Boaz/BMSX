@@ -11,7 +11,7 @@ local print_flush<const>: *word = 0x08010234
 local cycles_per_frame<const>: *word = 0x08010238
 local control<const>: *word = 0x0801034c
 local status<const>: *word = 0x08010350
-local fault_words<const>: *word = 0x08010428
+local fault_words<const>: *word = 0x0801042c
 
 function irq(flags)
 	if (flags & 0x00000004) ~= 0 then

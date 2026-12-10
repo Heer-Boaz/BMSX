@@ -1,6 +1,6 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { FRAME_COMPLETION } from '../../machine/ts/machine/cpu/call_state';
-import type { Value } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { ALL_EXECUTION_DOMAINS_MASK, type ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';

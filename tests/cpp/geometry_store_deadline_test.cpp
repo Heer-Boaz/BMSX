@@ -45,7 +45,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
 	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
 	IdleInput input;
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;

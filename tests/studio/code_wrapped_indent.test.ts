@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestCodeDocuments } from '../helpers/code_documents';
 import { createTestCodeControl } from '../helpers/code_control';
 import { createHostOverlayFixture } from '../helpers/host_overlay';
@@ -22,7 +22,7 @@ function fixture(t: TestContext, source: string, variant: 'tiny' | 'msx', column
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const path = 'wrapped-indent.lua';
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: path,
-		location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+		location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { type: 'lua', resid: 'wrapped-indent' } }, 'lua', source);
 	const font = new EditorFont(variant), code = createTestCodeControl(t, model, documents, clock, undefined, font);
 	code.view.wordWrapEnabled = true;

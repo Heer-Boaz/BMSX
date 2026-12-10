@@ -31,7 +31,7 @@ npm test -- cart <cart> tests/carts/<cart>/<cart>_assert.lua
 
 The test runs a derived image that links the cart's program with the
 assertions, on a fresh machine. Its linked addresses need not match those of
-the ordinary ROM. Host options such as `--slot1 <rom>` follow the test file.
+the ordinary ROM. Host options follow the test file.
 
 ## IDE test
 
@@ -77,7 +77,6 @@ Each `*_manual` cart is the complete program behind a section of the manual.
 | [bios_pattern_manual](bios_pattern_manual/README.md) | String pattern search, captures and `gsub` | [bios-string](../docs/book1/bios-string.md#sec-bios-string-example-patterns-and-substitutions) |
 | [bios_string_manual](bios_string_manual/README.md) | Base `string` functions on UTF-8 text | [bios-string](../docs/book1/bios-string.md#sec-bios-string-example-codepoints-and-mapped-utf-8) |
 | [bios_table_manual](bios_table_manual/README.md) | `table` library: pack, unpack, concat, sort | [bios-table](../docs/book1/bios-table.md#sec-bios-table-programming-examples) |
-| [cartridge_manual](cartridge_manual/README.md) | Two sockets, mailboxes, DMA between cards | [cartridge](../docs/book3/cartridge.md#sec-cartridge-two-card-programming-example) |
 | [coroutines_manual](coroutines_manual/README.md) | `pcall`, `xpcall`, `error` and coroutines | [coroutines](../docs/book1/coroutines.md#sec-coroutines-programming-examples) |
 | [cpu_manual](cpu_manual/README.md) | Number and word arithmetic, byte views, calls, closures | [cpu](../docs/book1/cpu.md#sec-cpu-worked-computation-numbers-words-and-stored-bytes) |
 | [cpu_values_manual](cpu_values_manual/README.md) | Powers, Number text, Table keys, metatables | [cpu](../docs/book1/cpu.md#sec-cpu-worked-values-signed-zero-and-inherited-fields) |

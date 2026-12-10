@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { ContextMenuController } from '../../ide/workbench/services/context_menu/controller';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -51,7 +51,7 @@ function fixture(t: TestContext, variant: 'tiny' | 'msx' = 'tiny', width = 384, 
 	let charAdvance = font.advance('M');
 	const setFont = (variant: 'tiny' | 'msx') => { font = new EditorFont(variant); charAdvance = font.advance('M'); };
 	const add = (label: string, preview = false) => {
-		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: label + '.lua', location: { kind: 'workspace' as const, path: label + '.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: label + '.lua', source: { type: 'lua', resid: label } }, 'lua', 'return {}');
+		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: label + '.lua', location: { kind: 'workspace' as const, path: label + '.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: label + '.lua', source: { type: 'lua', resid: label } }, 'lua', 'return {}');
 		models.push(model);
 		const input = new CodeEditorInput(model); input.setLabel(label, model.resource.path);
 		group.add(input, { pinned: !preview }); group.activate(input);
@@ -117,7 +117,7 @@ function gestureFixture(t: TestContext, width = 384, left = 0, top = 0,
 	const layout = () => part.layout(bounds);
 	const add = (label: string, preview = false) => {
 		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: label + '.lua',
-			location: { kind: 'workspace', path: label + '.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+			location: { kind: 'workspace', path: label + '.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 			path: label + '.lua', source: { type: 'lua', resid: label } }, 'lua', 'return {}');
 		models.push(model);
 		const input = new CodeEditorInput(model); input.setLabel(label, model.resource.path);
@@ -224,7 +224,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`same-name source captions 
 	const inputs = Array.from({ length: 4 }, (_, index) => {
 		const path = `src/common/retained/variant_${index}/created.lua`;
 		const projectRootPath = `fixture/${'long-project-root-'.repeat(12)}`;
-		const model = new EditorTextModel({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], contextLabel: projectRootPath,
+		const model = new EditorTextModel({ contextId: TEST_CARTRIDGE_CONTEXT_ID, contextLabel: projectRootPath,
 			path, sourceFilePath: `${projectRootPath}/${path}`, location: { kind: 'project', projectRootPath, path },
 			source: { type: 'lua', resid: `caption_${index}` } }, 'lua', `return ${index}\n`);
 		afterTest(t, () => model.dispose());

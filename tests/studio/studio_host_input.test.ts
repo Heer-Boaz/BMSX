@@ -30,7 +30,7 @@ test('host exclusive pages suspend every Studio editing channel and retire nativ
 	const interaction = new HostKeyboardInteraction(host.input, keyboard, host.presenter, undefined);
 	const menu = new HostOverlayMenu(host.presenter, host.runtime, host.input, host.rewind, host.execution, interaction);
 	const sources = createTestRuntimeSourceState({ records: [], path2lua: {}, module2lua: {}, entrySourcePath: '',
-		projectRootPath: '', can_boot_from_source: false, revision: 0 }, [null, null], SYSTEM_RESOURCE_DOMAIN);
+		projectRootPath: '', can_boot_from_source: false, revision: 0 }, null, SYSTEM_RESOURCE_DOMAIN);
 	let projections = 0;
 	const display = Object.assign(new OffscreenVideoOutput(384, 288), { measureDisplay() { projections++; return { left: 0, top: 0, width: 256, height: 212 }; } });
 	const unused = (): never => { throw new Error('Input admission must not start unrelated domain work.'); };

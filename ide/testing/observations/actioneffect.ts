@@ -1,7 +1,8 @@
+import { valuePayload } from '../../../machine/ts/spec/blua32/value';
 import type { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 
 import type { GcHeap } from '../../../machine/ts/machine/cpu/gc_heap';
-import { asInteger, asStringId, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { asInteger, asStringId } from '../../../machine/ts/machine/cpu/value';
 export type ActionEffectTriggerOutcome = 'accepted' | 'cooldown' | 'required_tag_missing' | 'blocked_tag_present'
 	| 'required_state_missing' | 'blocked_state_present' | 'custom_gate';
 export type ActionEffectActivityKind = 'activate' | 'deactivate';

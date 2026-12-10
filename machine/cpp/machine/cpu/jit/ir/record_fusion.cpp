@@ -6,6 +6,7 @@
 #include "machine/cpu/table.h"
 #include "machine/memory/mapped_page.h"
 #include "spec/blua32/instruction_format.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -57,7 +58,7 @@ void NativeIrRegion::planRecordConstructors(std::span<const NativeBlockSource> s
 				|| store.op != u8(OpCode::SETFIELD)
 				|| store.a != d.a || store.c == d.a || (frame && store.requiredSlots > frame->target.capacity)) break;
 			const auto key = nativeImageConstant(specs.imageConstants, static_cast<u32>(store.b));
-			if (!key || !valueIsString(*key) || asStringId(*key) == specs.newIndexKey) break;
+			if (!key || !valueIsString(*key) || asStringId(*key) == NEW_INDEX_KEY) break;
 			const i32 node = TableRecord::templateStringNode(copied, asStringId(*key));
 			if (node < 0) break;
 			plan.nodes[plan.count] = static_cast<u32>(node);

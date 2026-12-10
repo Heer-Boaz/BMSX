@@ -1,10 +1,18 @@
-export const CARTRIDGE_SLOT_COUNT = 2;
 export const CARTRIDGE_DMA_BURST_WORD_CAPACITY = 16;
-export type CartridgeSlotIndex = 0 | 1;
 
-export const CARTRIDGE_STATUS_SLOT0_PRESENT = 1 << 0;
-export const CARTRIDGE_STATUS_SLOT1_PRESENT = 1 << 1;
-export const CARTRIDGE_STATUS_SELECTED_SLOT1 = 1 << 16;
+export const CARTRIDGE_STATUS_PRESENT = 1 << 0;
+
+// Reset validates the cart's execution image. IO_CART_FAULT holds the first
+// failing check, in table order, and IO_CART_FAULT_ADDRESS the ROM address of
+// the failing record. Both are 0 for a valid or absent cart.
+export const CARTRIDGE_FAULT_NONE = 0;
+export const CARTRIDGE_FAULT_IMAGE_HEADER = 1;
+export const CARTRIDGE_FAULT_STRING_DIRECTORY = 2;
+export const CARTRIDGE_FAULT_RAM_STRING_REFERENCE = 3;
+export const CARTRIDGE_FAULT_GLOBAL_NAME = 4;
+export const CARTRIDGE_FAULT_FUNCTION_DIRECTORY = 5;
+export const CARTRIDGE_FAULT_CONSTANT = 6;
+export const CARTRIDGE_FAULT_TEMPLATE = 7;
 
 export const CARTRIDGE_MAILBOX_DATA_OFFSET = 0x00;
 export const CARTRIDGE_MAILBOX_CONTROL_OFFSET = 0x04;

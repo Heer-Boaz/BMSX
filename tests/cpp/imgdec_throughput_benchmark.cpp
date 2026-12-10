@@ -51,7 +51,7 @@ void measure(Stream kind, const char* name, bool cartridgeSource = false) {
 	std::vector<u8> cartRom(source.size() * 4u);
 	for (u32 i = 0; i < source.size(); ++i) writeLE32(cartRom.data() + 4u * i, source[i]);
 	Input input;
-	Memory memory(MemoryInit{{}, test::cartridgeSlots(cartRom)}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{}, test::cartridge(cartRom)}, PSX_MACHINE_SPEC.ramBytes);
 	Machine machine(memory, input, PSX_MACHINE_SPEC);
 	if (!cartridgeSource) {
 		const u32 staticEnd = sourceAddress + static_cast<u32>(source.size()) * sizeof(u32);

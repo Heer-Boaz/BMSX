@@ -1,6 +1,7 @@
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueFromTag } from '../../spec/blua32/value';
+import { LENGTH_KEY, NEW_INDEX_KEY } from '../../spec/blua32/machine_strings';
 import { OpCode } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
 import { TableHeader, TableLookupStatus } from './table';
@@ -27,10 +28,10 @@ export function emitTableOperation(op: TableOpCode, decoded: DecodedCode, word: 
 		if (tag === ValueTag.String) { out.push(r.writeInteger(a, `q.byteLength(${operand})`)); return; }
 		const failure = r.exit(exit);
 		if (tag === ValueTag.Table) {
-			out.push(`{const A=${operand};if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`); return;
+			out.push(`{const A=${operand};if(vt(tb.metafield(A,${LENGTH_KEY}))!==${ValueTag.Nil}) ${failure}${r.writeInteger(a, 'tb.length(A)')}}`); return;
 		}
 		out.push(`{const l=${r.tagOperand(b)},A=${operand};let n;
-			if(l===${ValueTag.Table}){if(vt(tb.metafield(A,h.lengthKey))!==${ValueTag.Nil}) ${failure}n=tb.length(A);}
+			if(l===${ValueTag.Table}){if(vt(tb.metafield(A,${LENGTH_KEY}))!==${ValueTag.Nil}) ${failure}n=tb.length(A);}
 			else if(l===${ValueTag.String})n=q.byteLength(A);
 			else ${failure}
 			${r.writeInteger(a, 'n')}}`); return;
@@ -81,7 +82,7 @@ export function emitTableOperation(op: TableOpCode, decoded: DecodedCode, word: 
 	// Reanimating an existing dead hash mapping instead barriers its key.
 	const missing = `const M=m.getUint32(A+${TableHeader.Metatable},true);if(M&&m.getUint8((M&${RAM_RECORD_WORD_MASK})+${TableHeader.NewIndexAbsent})!==1) ${failure}
 		if(VT!==${nil}){if(!${ref}){${ref}=tb.newKey(O,K);if(!${ref}) ${failure}}else h.writeTableAssignment(O,VT,VW,K);}`;
-	const method = immediate || (same && prev.present && present) ? '' : `if(K===tb.newIndexKey)h.memory.wb(A+${TableHeader.NewIndexAbsent},+(VT===${nil}));`;
+	const method = immediate || (same && prev.present && present) ? '' : `if(K===${valueFromTag(ValueTag.String, NEW_INDEX_KEY)})h.memory.wb(A+${TableHeader.NewIndexAbsent},+(VT===${nil}));`;
 	out.push(`${same ? '' : `let ${ref};if(${baseTag}!==${table}) ${failure}`}{const O=${baseWord},A=O&${RAM_RECORD_WORD_MASK},K=${K},VT=${r.tagOperand(c)},VW=${r.wordOperand(c)};
 		${!kind && !same ? `if(vt(K)===${nil}||nan(K)) ${failure}` : ''}${same ? '' : `${ref}=${probe};`}
 		${same && prev.present ? barrier : `if(!${ref}||m.getUint8(${ref}+${VALUE_TAG_OFFSET})===${nil}){${missing}}else{${barrier}}`}`);

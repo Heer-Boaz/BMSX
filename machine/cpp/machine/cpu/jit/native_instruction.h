@@ -15,7 +15,7 @@ struct NativeSourceInstruction {
 	u16 requiredSlots = 0;
 	std::optional<NativeArithmeticFeedback> arithmetic{};
 
-	static NativeSourceInstruction decode(const Memory& memory, const Blua32ExecutionImage& image, const PreparedCode& code, u32 index) {
+	static NativeSourceInstruction decode(const Blua32ExecutionImage& image, const PreparedCode& code, u32 index) {
 		const auto word = code.base[index];
 		const auto bc = instructionOp(word);
 		if (bc >= BC_COUNT) return {.op = bc, .baseCycles = code.cycles(index)};
@@ -25,8 +25,6 @@ struct NativeSourceInstruction {
 			: fixedRegisterExtent(row.op, row.a, row.b, row.c);
 		u32 operand = row.bx;
 		switch (static_cast<Bc>(bc)) {
-			case Bc::GETGL: case Bc::SETGL: operand = image.globalSlot(memory, row.bx); break;
-			case Bc::GETSGL: case Bc::SETSGL: operand = image.systemSlot(memory, row.bx); break;
 			// The verified Integer constant names the template (as CLOSURE's names its record).
 			case Bc::TDUP: operand = image.constPool.payload(row.bx); break;
 			default: break;

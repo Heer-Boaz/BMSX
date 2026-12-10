@@ -111,7 +111,6 @@ void core_session_open(
 	load_symbol(session->library_handle, "retro_reset", &api->retro_reset);
 	load_symbol(session->library_handle, "retro_run", &api->retro_run);
 	load_symbol(session->library_handle, "retro_load_game", &api->retro_load_game);
-	load_symbol(session->library_handle, "retro_load_game_special", &api->retro_load_game_special);
 	load_symbol(session->library_handle, "retro_unload_game", &api->retro_unload_game);
 	load_symbol(session->library_handle, "retro_get_region", &api->retro_get_region);
 	load_symbol(session->library_handle, "retro_serialize_size", &api->retro_serialize_size);
@@ -135,20 +134,10 @@ void core_session_open(
 void core_session_load_content(
 		BmsxCoreSession* session,
 		bool no_game,
-		const char* game_path,
-		const char* slot1_path) {
+		const char* game_path) {
 	bool loaded;
 	if (no_game) {
 		loaded = session->api.retro_load_game(NULL);
-	} else if (slot1_path) {
-		const struct retro_game_info game_info[2] = {
-			{ .path = game_path },
-			{ .path = slot1_path },
-		};
-		loaded = session->api.retro_load_game_special(
-				BMSX_SUBSYSTEM_DUAL_CARTRIDGE,
-				game_info,
-				2u);
 	} else if (session->system_info.need_fullpath) {
 		const struct retro_game_info game_info = {
 			.path = game_path,
@@ -187,67 +176,49 @@ void core_session_close(BmsxCoreSession* session) {
 	g_active_session = NULL;
 }
 
-void core_session_read_native_compilation_profile(
-		const BmsxCoreSession* session, BmsxNativeCompilationProfileV2* profile) {
-	if (session->native_compilation_profile_v2.read_profile) {
-		session->native_compilation_profile_v2.read_profile(profile);
-	} else {
-		/* Only the historical layout crosses this callback. Its caller reports
-		 * V1 distinctly and never prints the absent worker fields. */
-		profile->background_completed = 0;
-		profile->background_cancelled = 0;
-		profile->background_nanoseconds = 0;
-		session->native_compilation_profile_v1.read_profile(&profile->counters);
-	}
-}
-
 bool core_session_environment(unsigned command, void* data) {
 	BmsxCoreSession* session = g_active_session;
 	switch (command) {
-		case BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON_V1:
-			session->shutdown_reason = *(const BmsxShutdownReasonV1*)data;
+		case BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON:
+			session->shutdown_reason = *(const BmsxShutdownReason*)data;
 			return true;
-		case BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE_V1: {
-			const BmsxInputLifecycleInterfaceV1* lifecycle = data;
+		case BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE: {
+			const BmsxInputLifecycleInterface* lifecycle = data;
 			keyboard_input_set_cancel_callback(lifecycle->cancel_keyboard);
 			input_devices_set_cancel_gamepad_callback(lifecycle->cancel_gamepad);
 			return true;
 		}
-		case BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE_V1:
+		case BMSX_ENVIRONMENT_SET_EXECUTION_DOMAIN_INTERFACE:
 			session->execution_domain =
-					*(const BmsxExecutionDomainInterfaceV1*)data;
+					*(const BmsxExecutionDomainInterface*)data;
 			session->execution_domain_interface_set = true;
 			return true;
-		case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1:
-			session->guest_progress = *(const BmsxGuestProgressInterfaceV1*)data;
+		case BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE:
+			session->guest_progress = *(const BmsxGuestProgressInterface*)data;
 			return true;
-		case BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1:
+		case BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK:
 			*(bool*)data = session->single_guest_tick;
 			session->single_guest_tick_bound = true;
 			return true;
-		case BMSX_ENVIRONMENT_SET_GX_UPLOAD_PROFILE_INTERFACE_V2:
+		case BMSX_ENVIRONMENT_SET_GX_UPLOAD_PROFILE_INTERFACE:
 			if (!session->accept_gx_upload_profile_interface) {
 				return false;
 			}
 			session->gx_upload_profile =
-					*(const BmsxGxUploadProfileInterfaceV2*)data;
+					*(const BmsxGxUploadProfileInterface*)data;
 			session->gx_upload_profile_interface_set = true;
 			return true;
-		case BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V1:
+		case BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE:
 			if (!session->accept_native_compilation_profile_interface) return false;
-			session->native_compilation_profile_v1 = *(const BmsxNativeCompilationProfileInterfaceV1*)data;
-			return true;
-		case BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V2:
-			if (!session->accept_native_compilation_profile_interface) return false;
-			session->native_compilation_profile_v2 = *(const BmsxNativeCompilationProfileInterfaceV2*)data;
+			session->native_compilation_profile = *(const BmsxNativeCompilationProfileInterface*)data;
 			return true;
 		case BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE:
 			if (!session->accept_execution_profile_interface) return false;
 			session->execution_profile = *(const BmsxExecutionProfileInterface*)data;
 			session->execution_profile_interface_set = true;
 			return true;
-		case BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE_V1:
-			((BmsxSupervisorRequestInterfaceV1*)data)->request_line_high =
+		case BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE:
+			((BmsxSupervisorRequestInterface*)data)->request_line_high =
 					keyboard_input_supervisor_request_line;
 			return true;
 		case BMSX_ENVIRONMENT_GET_AUDIO_TRANSPORT_INTERFACE:
@@ -272,38 +243,11 @@ bool core_session_environment(unsigned command, void* data) {
 			*directory = session->save_directory;
 			return true;
 		}
-		case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION: {
-			unsigned* version = (unsigned*)data;
-			*version = 2;
-			return true;
-		}
 		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
-			bmsx_core_options_register_v2(
+			bmsx_core_options_register(
 					&session->options,
 					(const struct retro_core_options_v2*)data);
 			return false;
-		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2_INTL: {
-			const struct retro_core_options_v2_intl* definitions =
-					(const struct retro_core_options_v2_intl*)data;
-			bmsx_core_options_register_v2(&session->options, definitions->us);
-			return false;
-		}
-		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL: {
-			const struct retro_core_options_intl* definitions =
-					(const struct retro_core_options_intl*)data;
-			bmsx_core_options_register_v1(&session->options, definitions->us);
-			return true;
-		}
-		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
-			bmsx_core_options_register_v1(
-					&session->options,
-					(const struct retro_core_option_definition*)data);
-			return true;
-		case RETRO_ENVIRONMENT_SET_VARIABLES:
-			bmsx_core_options_register_legacy(
-					&session->options,
-					(const struct retro_variable*)data);
-			return true;
 		case RETRO_ENVIRONMENT_SET_VARIABLE:
 			return bmsx_core_options_set_variable(
 					&session->options,

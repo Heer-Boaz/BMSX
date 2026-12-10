@@ -8,7 +8,7 @@ export function observeReplay(runtime: Runtime) {
 	return {
 		cycles: scheduler.currentNowCycles(),
 		tick: runtime.frameScheduler.lastTickSequence,
-		domain: cpu.activeCartridgeSlot(),
+		domain: cpu.activeExecutionDomain(),
 		background: memory.readIoU32(gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)),
 		inputSequence: memory.readIoU32(IO_INP_STATUS),
 		buttons: memory.readIoU32(IO_INP_PADS),

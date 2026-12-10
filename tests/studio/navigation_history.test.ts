@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { inputFocus } from '../../ide/input/focus';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
@@ -32,10 +32,10 @@ test.describe('Navigation history', () => {
 		public matches(other: Location): boolean { return this.value === other.value; }
 	}
 	function entry(owner: EditorGroupView, path: string, value: number): NavigationHistoryEntry {
-		return new NavigationHistoryEntry({ kind: 'resource', resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }, editorId: WORKBENCH_TEXT_EDITOR_ID }, new Location(value), owner);
+		return new NavigationHistoryEntry({ kind: 'resource', resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path }, editorId: WORKBENCH_TEXT_EDITOR_ID }, new Location(value), owner);
 	}
 	function code(path: string) {
-		const model = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' } }, 'lua', 'local before = 1\nlocal target = before\nreturn target\n');
+		const model = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' } }, 'lua', 'local before = 1\nlocal target = before\nreturn target\n');
 		return new CodeEditorInput(model);
 	}
 
@@ -100,7 +100,7 @@ test.describe('Navigation history', () => {
 		pending.dispose(); assert.equal(departure.isDisposed, true);
 		forward.selection!.dispose(); assert.equal(navigationState.forward.length, 0); assert.equal(forward.isDisposed, true);
 		const retired = new Location(4); retired.dispose();
-		const late = new NavigationHistoryEntry({ kind: 'resource', resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'late.lua' },
+		const late = new NavigationHistoryEntry({ kind: 'resource', resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'late.lua' },
 			editorId: WORKBENCH_TEXT_EDITOR_ID }, retired, group);
 		assert.equal(late.isDisposed, true);
 	});

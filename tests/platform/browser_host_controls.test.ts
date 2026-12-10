@@ -66,7 +66,7 @@ export { INP_CTRL_ARM, IO_INP_CTRL, IO_INP_PADS, IO_INP_PAD_BUTTONS_OFFSET, IO_I
 		let keyboard = new api.OnScreenKeyboard(input, api.BROWSER_KEYBOARD_PAGES);
 		hub.setOnscreenKeyboard(new api.BrowserOnscreenKeyboard(document, keyboard, () => keyboard.close()));
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const supervisor = { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} };
 		let controller = new api.InputController(memory, input, supervisor);
 		controller.reset();

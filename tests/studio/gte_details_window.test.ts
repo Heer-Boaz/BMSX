@@ -1,5 +1,5 @@
 import { asClosure } from '../../machine/ts/machine/cpu/value';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
@@ -43,15 +43,15 @@ return true`;
 function fixture(t: TestContext, variant: 'tiny' | 'msx' = 'msx', withSource = false, program = PROGRAM) {
 	configureFontVariant(variant);
 	const { runtime, sources, cpu } = eventHistoryRuntime(createCartlibProgramHarness(program).images);
-	const models = new EditorTextModelService(), registry = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources;
+	const models = new EditorTextModelService(), registry = sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources;
 	const record = { ...createScenarioTestSourceRecord('entry.lua', 1, program), sourceKind: 'project' as const, program_module: true };
 	if (withSource) {
 		registerLuaSourceRecord(registry, record);
-		const image = sources.currentBlua32Media.cartridgeSlots[0]!;
+		const image = sources.currentBlua32Media.cartridge!;
 		sources.currentBlua32Media = { ...sources.currentBlua32Media,
-			cartridgeSlots: [createBlua32SourceImage(image.layout, image.symbols, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+			cartridge: createBlua32SourceImage(image.layout, image.symbols, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID) };
 	}
-	const resource = withSource ? sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], record) : undefined;
+	const resource = withSource ? sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, record) : undefined;
 	const history = new RuntimeGteHistory(runtime, sources, 2), input = new GteDebuggerInput(history);
 	assert.equal(runtime.machine.scheduler.runCpuSlice(10_000_000), RunResult.Halted);
 	const issue = () => {

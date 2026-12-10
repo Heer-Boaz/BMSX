@@ -1,7 +1,7 @@
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
@@ -122,9 +122,9 @@ for (const variant of ['tiny', 'msx'] as const) {
 		view.testPane.selectionIndex = testRowIndex;
 		const source = executeScenarioLabNavigation(view, 'activate');
 		assert.deepEqual(source, { kind: 'open-source', location: { resource: item.resource, line: item.range.start.line, column: item.range.start.column } });
-		assert.equal(item.id, scenarioTestId(TEST_CARTRIDGE_CONTEXT_IDS[0], item.assetId, 'sample'));
+		assert.equal(item.id, scenarioTestId(TEST_CARTRIDGE_CONTEXT_ID, item.assetId, 'sample'));
 		assert.equal(scenarioModuleCaptions({ ...root, label: 'different_project' }).get(encounter.module), 'nemesis_s_bel_encounter', 'a different root cannot elide another project namespace');
-		const otherSlot = { ...item, resource: { ...item.resource, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1] }, id: scenarioTestId(TEST_CARTRIDGE_CONTEXT_IDS[1], item.assetId, item.caseName) };
+		const otherSlot = { ...item, resource: { ...item.resource, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID }, id: scenarioTestId(TEST_OTHER_CARTRIDGE_CONTEXT_ID, item.assetId, item.caseName) };
 		assert.notEqual(item.id, otherSlot.id, 'the same authored source and case in another admitted context retain distinct membership');
 		assert.notEqual(scenarioTestIdentity(item), scenarioTestIdentity(cinematic.module.children[0]), 'same authored case in another module retains distinct source identity');
 		assert.deepEqual(records.map(record => record.src), records.map(() => "return { kind = 'unit', tests = { sample = function() end } }"));
@@ -346,7 +346,7 @@ test('scenario messages retain an actual diagnostic location separately from tes
 	const item = collection.roots[0].children[0].children[0];
 	const run = results.beginRun(item.id, [{ test: item, source: collection.findModuleBySourcePath(item.resource.contextId, item.resource.path).source, sourceRevision: 2 }]);
 	const result = results.startItem(run, 0, 0);
-	const location = { resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'actors/independent.lua' }, line: 79, column: 6 };
+	const location = { resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'actors/independent.lua' }, line: 79, column: 6 };
 	results.appendLog(result, 5, 'actual fault stack', location);
 	results.fail(result, 5, { message: 'actual fault', location }, null);
 	refreshScenarioLabProjection(view);
@@ -381,7 +381,7 @@ test('scenario Details navigates each retained source frame without fabricating 
 	const item = collection.roots[0].children[0].children[0];
 	const run = results.beginRun(item.id, [{ test: item, source: collection.findModuleBySourcePath(item.resource.contextId, item.resource.path).source, sourceRevision: 1 }]);
 	const result = results.startItem(run, 0, 0);
-	const origin = { resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'machine/bios/base.lua' }, line: 222, column: 3 };
+	const origin = { resource: { contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'machine/bios/base.lua' }, line: 222, column: 3 };
 	const callback = { resource: item.resource, line: 30, column: 3 };
 	results.fail(result, 10, { message: 'assertion failed', location: origin }, {
 		message: 'assertion failed',
@@ -472,7 +472,7 @@ test('scenario result projection retains FSM facts without inventing source navi
 		result,
 		'nemesis_s.director.nemesis_s.director.fsm',
 		'nemesis_s.director.fsm',
-		TEST_CARTRIDGE_CONTEXT_IDS[0],
+		TEST_CARTRIDGE_CONTEXT_ID,
 	);
 	results.appendFsmTransition(
 		trace,
@@ -506,7 +506,7 @@ test('scenario result projection retains ordered ActionEffect facts', (t) => {
 		result,
 		'nemesis_s.player.1',
 		'nemesis_s.player',
-		TEST_CARTRIDGE_CONTEXT_IDS[0],
+		TEST_CARTRIDGE_CONTEXT_ID,
 	);
 	results.appendActionEffectActivity(
 		trace,
@@ -550,7 +550,7 @@ test('scenario result projection retains ordered ActionEffect facts', (t) => {
 	const activation = executeScenarioLabNavigation(view, 'activate');
 	assert.deepEqual(activation, {
 		kind: 'actioneffect-source',
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		effectId: 'fire_salvo',
 	});
 	assert.match(

@@ -105,8 +105,7 @@ export class ScenarioLabEditorPane extends WorkbenchViewEditorPane<ScenarioLabIn
 	) {
 		super(scope);
 		for (const command of [
-			'scenarioLab.play', 'scenarioLab.playWithCompanion', 'scenarioLab.debug', 'scenarioLab.debugWithCompanion',
-			'scenarioLab.run', 'scenarioLab.runWithCompanion', 'scenarioLab.rerun',
+			'scenarioLab.play', 'scenarioLab.debug', 'scenarioLab.run', 'scenarioLab.rerun',
 		] as const) {
 			const implementation = {
 				isEnabled: () => this.hasInput && this.controller.isCommandEnabled(command, this.input),
@@ -167,11 +166,9 @@ export class ScenarioLabEditorPane extends WorkbenchViewEditorPane<ScenarioLabIn
 		const isCurrent = () => this.hasInput && this.input === input && scope.contextGeneration === generation
 			&& this.controller.isExecutionCurrent(intent);
 		return {
-			// Choosing fixture identity is presentation; only immediate execution consumes a draft now.
-			editScope: intent.withCompanion ? undefined : scope,
-			isEnabled: () => isCurrent() && (intent.withCompanion
-				? this.controller.isCommandEnabled(command, input) : this.controller.isExecutionEnabled(intent)) && isCurrent(),
-			run: () => { if (isCurrent()) this.controller.executeExecution(intent, this.group, this.quickInput, isCurrent); },
+			editScope: scope,
+			isEnabled: () => isCurrent() && this.controller.isExecutionEnabled(intent) && isCurrent(),
+			run: () => { if (isCurrent()) this.controller.executeExecution(intent, this.group); },
 		};
 	}
 

@@ -24,6 +24,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string_view>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -215,7 +216,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		// The same program with a fully backed final page complements the ROM-tail case.
 		rom.bytes.resize((rom.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~static_cast<size_t>(MAPPED_PAGE_BYTE_MASK));
 	}
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);
@@ -269,7 +270,7 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 				auto meta = cpu.createTable(0, 1);
 				table.setMetatableAddress(meta.address());
 				auto parent = cpu.createTable(0, 1);
-				meta.setStringKey(cpu.stringPool().intern("__index"), valueTable(parent.address()));
+				meta.setStringKey(INDEX_KEY, valueTable(parent.address()));
 				parent.setStringKey(field, valueInteger(i + 1));
 				continue;
 			}

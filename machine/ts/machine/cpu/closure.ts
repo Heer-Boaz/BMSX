@@ -1,5 +1,5 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
-import { ValueTag } from './value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import { readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';

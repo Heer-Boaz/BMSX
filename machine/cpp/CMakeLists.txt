@@ -300,6 +300,7 @@ add_library(bmsx_core STATIC
 
 	machine/cpu/cpu.cpp
 	machine/cpu/execution_image.cpp
+	machine/cpu/image_validation.cpp
 	machine/cpu/cpu_concat.cpp
 	machine/cpu/cpu_table_join.cpp
 	machine/cpu/cpu_close.cpp
@@ -1472,8 +1473,9 @@ if(BMSX_BUILD_TESTS)
 	target_link_libraries(bmsx_table_lookup_benchmark PRIVATE bmsx_core)
 	add_executable(bmsx_table_string_key_tests
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/table_string_key_test.cpp
+		${BMSX_TEST_ROM_OBJECTS}
 	)
-	target_link_libraries(bmsx_table_string_key_tests PRIVATE bmsx_core)
+	target_link_libraries(bmsx_table_string_key_tests PRIVATE bmsx_core bmsx_blua32_tooling)
 	add_test(NAME bmsx_table_string_key_tests COMMAND bmsx_table_string_key_tests)
 
 	add_executable(bmsx_string_pool_tests
@@ -1570,16 +1572,6 @@ if(BMSX_BUILD_TESTS)
 		target_link_options(bmsx_libretro_native_gate_profile_tests PRIVATE LINKER:--wrap=clock_gettime)
 		add_test(NAME bmsx_libretro_native_gate_profile_tests COMMAND bmsx_libretro_native_gate_profile_tests)
 	endif()
-
-	add_executable(bmsx_cartridge_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_conformance_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
-		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-	)
-	target_link_libraries(bmsx_cartridge_conformance_runner PRIVATE bmsx_core bmsx_rom_image)
-	target_include_directories(bmsx_cartridge_conformance_runner PRIVATE
-		${BMSX_LIBRETRO_DIR}
-	)
 
 	add_executable(bmsx_terminal_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/terminal_conformance_runner.cpp

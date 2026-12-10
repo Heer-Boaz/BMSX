@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, asInteger } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { asInteger } from '../../../machine/ts/machine/cpu/value';
 import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
 import { mapDisplayPointToViewport } from '../../../machine/ts/render/video_output';
 import { CodeEditorPane } from '../../../ide/workbench/contrib/code_editor/editor_pane';
@@ -83,7 +84,7 @@ export async function createStudioFixture(canvas: HTMLCanvasElement, backend: GP
 	const clock = new VirtualHeadlessClock();
 	const browserInput = nativeClipboard ? new BrowserInputHub(canvas, canvas, clock, null, HOST_SUPERVISOR_KEY_CODE) : undefined;
 	const input = new Input(clock, browserInput ?? new HeadlessInputHub(), -1);
-	const runtime = initializeMachineRuntime(bios, [cart, null], PSX_MACHINE_SPEC, input);
+	const runtime = initializeMachineRuntime(bios, cart, PSX_MACHINE_SPEC, input);
 	const display = new BrowserVideoOutput(canvas, null, 'fit');
 	const presenter = initializeMachineVideoPresenter(runtime, display, backend);
 	display.refreshLayout();
@@ -108,12 +109,12 @@ export async function createStudioFixture(canvas: HTMLCanvasElement, backend: GP
 	const menu = new HostOverlayMenu(presenter, runtime, input, rewind, execution, keyboardInteraction);
 	const browserClipboard = nativeClipboard ? new BrowserClipboard() : undefined;
 	const clipboard = nativeClipboard ? browserClipboard! : new HeadlessClipboard();
-	const media = await loadRomToolingMedia(bios, [cart, null]);
-	const context = { id: TEST_STUDIO_CARTRIDGE_CONTEXT_ID, projectRoot: media.cartridgeSlots[0]!.index.projectRootPath };
+	const media = await loadRomToolingMedia(bios, cart);
+	const context = { id: TEST_STUDIO_CARTRIDGE_CONTEXT_ID, projectRoot: media.cartridge!.index.projectRootPath };
 	const system = { id: TEST_STUDIO_SYSTEM_CONTEXT_ID, projectRoot: media.system.index.projectRootPath };
-	const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, [{ admission: context, layer: media.cartridgeSlots[0]! }]);
+	const catalog = createLoadedProjectSourceCatalog({ admission: system, layer: media.system }, [{ admission: context, layer: media.cartridge! }]);
 	const ide = await prepareWorkbenchRuntime(media, runtime, presenter, screen, encodePngImage, decodeImage, display, new WorkbenchPreferences(localStorage), input,
-		audio, tasks, execution, rewind, menu, localStorage, context, { catalog, systemContextId: system.id, cartridgeContextIds: [context.id, null] }, 'runtime-replay-session', new HttpWorkspaceRecordProvider(), clock, clipboard, new IdeMicrotaskQueue(), log, () => new BrowserGraphLayoutEngine(new Worker('/graph-layout.worker.js')), connectAssistant);
+		audio, tasks, execution, rewind, menu, localStorage, context, { catalog, systemContextId: system.id, cartridgeContextId: context.id }, 'runtime-replay-session', new HttpWorkspaceRecordProvider(), clock, clipboard, new IdeMicrotaskQueue(), log, () => new BrowserGraphLayoutEngine(new Worker('/graph-layout.worker.js')), connectAssistant);
 	const remote = new RemoteInput(input, clock, input.dispatchEditingKey.bind(input),
 		event => ide.editor.dispatchPointer(event), event => ide.editor.dispatchWheel(event));
 	let textInput: BrowserTextInput | undefined;

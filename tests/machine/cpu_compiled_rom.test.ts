@@ -1,16 +1,17 @@
+import { ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { ValueTag, valueInteger, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule, compiledEntryAt, compiledEntryInImage, runToFrameCount } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_SIDE_EXIT_THRESHOLD, COMPILED_BLOCK_THRESHOLD, CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
-import type { CartridgeSocketMediaPair } from '../../machine/ts/machine/devices/cartridge/contracts';
+import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -18,21 +19,21 @@ import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { COP0_EXEC, CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import {
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, BLUA32_FUNCTION_MAX_STACK_OFFSET,
+	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import {
-	BUS_FAULT_ACCESS_F64, BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_WORD, BUS_FAULT_UNMAPPED, IO_CART_SELECT,
+	BUS_FAULT_ACCESS_F64, BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_WORD, BUS_FAULT_UNMAPPED,
 	IO_SYS_BUS_FAULT_ACCESS, IO_SYS_BUS_FAULT_ACK, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE,
 } from '../../machine/ts/spec/bmsx/io';
 import { CART_RAM_BASE, CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { RAM_CODE_FIXTURE_BYTES, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeRamFunction, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { BC_CYCLES, BC_LOAD_FIRST, Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -60,8 +61,8 @@ function launcherSource(maxStack: number) {
 		functions: [{ firstWord: 0, wordCount: 4, maxStack }, { firstWord: 4, wordCount: 2 }], exceptionFunctionIndex: 1 };
 }
 
-function machine(systemRom: Uint8Array, slots: CartridgeSocketMediaPair, backend: CpuExecutionBackend) {
-	const memory = new Memory({ systemRom, cartridgeSlots: slots }, PSX_MACHINE_SPEC.ramBytes);
+function machine(systemRom: Uint8Array, cartridge: CartridgeCardMedia | null, backend: CpuExecutionBackend) {
+	const memory = new Memory({ systemRom, cartridge }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory);
 	const addresses = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irq, addresses, backend);
@@ -88,7 +89,7 @@ test('one cold RET does not compile its caller, repeated actual transfers do', (
 			{ firstWord: 10, wordCount: 2, maxStack: 1 }],
 		closureRelocations: [{ wordIndex: 0, functionIndex: 2 }, { wordIndex: 5, functionIndex: 2 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { cpu } = machine(image.romBytes, cartridgeSlots(), backend);
+		const { cpu } = machine(image.romBytes, null, backend);
 		const call = (func: number, expected: number) => {
 			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[func]);
 			assert.ok(runToFrameCount(cpu, 1, 256));
@@ -117,14 +118,14 @@ test('mapped ROM function hints still require backed extents', () => {
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const unbacked = image.romBytes.slice();
 		writeLE32(unbacked, image.image.address + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET, unbacked.length);
-		assert.throws(() => machine(unbacked, [null, null], backend), /function directory is not backed/);
+		assert.throws(() => machine(unbacked, null, backend), /function directory is not backed/);
 
 		const pastText = image.romBytes.slice();
 		writeLE32(pastText, record + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, image.image.header.textByteCount + INSTRUCTION_BYTES);
-		assert.throws(() => machine(pastText, [null, null], backend), /invalid TEXT extent/);
+		assert.throws(() => machine(pastText, null, backend), /invalid TEXT extent/);
 
 		writeLE32(unbacked, image.image.address + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET, 0);
-		assert.throws(() => machine(unbacked, [null, null], backend), /has no function directory/);
+		assert.throws(() => machine(unbacked, null, backend), /has no function directory/);
 	}
 });
 
@@ -145,8 +146,8 @@ test('one ROM function translates through a physical page boundary with field fe
 	const image = linkRawTestSystemBlua32(source, RAM_CODE_FIXTURE_BYTES);
 	const pc = image.image.functions[0].codeAddress;
 	assert.equal(pc + 2 * INSTRUCTION_BYTES, boundary, 'the prefix and body are in different physical pages');
-	const compiled = machine(image.romBytes, [null, null], CpuExecutionBackend.JavaScript);
-	const scalar = machine(image.romBytes, [null, null], CpuExecutionBackend.Interpreter);
+	const compiled = machine(image.romBytes, null, CpuExecutionBackend.JavaScript);
+	const scalar = machine(image.romBytes, null, CpuExecutionBackend.Interpreter);
 	const js = compiled.cpu, ref = scalar.cpu;
 	const cycles = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.GETFIELD] + BASE_CYCLES[OpCode.ADD]
 		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP];
@@ -191,7 +192,7 @@ test('one ROM function translates through a physical page boundary with field fe
 	for (const cpu of [js, ref]) assert.equal(cpu.readFrameRegister(0, 2), valueInteger(iterations + 100));
 	const observed = [0, 0], point = boundary + 2 * INSTRUCTION_BYTES;
 	for (const [index, cpu] of [js, ref].entries()) {
-		cpu.setInstructionObserver({ points: [new Set([point]), new Set(), new Set()], observe() { ++observed[index]; } });
+		cpu.setInstructionObserver({ points: [new Set([point]), new Set()], observe() { ++observed[index]; } });
 	}
 	runFixedOffer(js, ref, 100 * cycles);
 	assert.ok(observed[1] > 0);
@@ -207,8 +208,8 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const bytes = new Uint8Array(data + 4).subarray(1); bytes.set(image.romBytes);
 		bytes.set([0x55, 0x33, 0x11], data);
 		const card = new Uint8Array([0xff, 0x55, 0x33, 0x11]).subarray(1);
-		const machines = [machine(bytes, cartridgeSlots(card), CpuExecutionBackend.JavaScript),
-			machine(bytes, cartridgeSlots(card), CpuExecutionBackend.Interpreter)];
+		const machines = [machine(bytes, cartridgeCard(card), CpuExecutionBackend.JavaScript),
+			machine(bytes, cartridgeCard(card), CpuExecutionBackend.Interpreter)];
 		for (const { cpu } of machines) {
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - (displaced ? 1020 : 0));
@@ -276,22 +277,20 @@ test('F64 on physical storage reports the first unbacked word without committing
 	const image = linkRawTestSystemBlua32(loadSource(MemoryAccessKind.F64LE), RAM_CODE_FIXTURE_BYTES);
 	const data = (image.romBytes.length + 3) & ~3;
 	const bytes = new Uint8Array(data + 7); bytes.set(image.romBytes); writeLE32(bytes, data, 0x12345678);
-	const card = Uint8Array.of(1, 2, 3, 4, 5, 6, 7);
-	const slots: CartridgeSocketMediaPair = [{ rom: card, ramByteCount: 7, mailboxPresent: false }, null];
+	const card: CartridgeCardMedia = { rom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7), ramByteCount: 7, mailboxPresent: false };
 	const pc = image.image.functions[0].codeAddress;
-	for (const [address, slot, failingWord] of [
-		[data, 0, data + 4], [data + 4, 0, data + 4],
-		[CART_ROM_BASE, 0, CART_ROM_BASE + 4], [CART_ROM_BASE, 1, CART_ROM_BASE],
-		[CART_RAM_BASE, 0, CART_RAM_BASE + 4],
-	]) {
-		const machines = [machine(bytes, slots, CpuExecutionBackend.JavaScript), machine(bytes, slots, CpuExecutionBackend.Interpreter)];
+	for (const [address, cartridge, failingWord] of [
+		[data, card, data + 4], [data + 4, card, data + 4],
+		[CART_ROM_BASE, card, CART_ROM_BASE + 4], [CART_ROM_BASE, null, CART_ROM_BASE],
+		[CART_RAM_BASE, card, CART_RAM_BASE + 4],
+	] as const) {
+		const machines = [machine(bytes, cartridge, CpuExecutionBackend.JavaScript), machine(bytes, cartridge, CpuExecutionBackend.Interpreter)];
 		for (const [index, { cpu, memory }] of machines.entries()) {
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
 			frame.registers.setInteger(2, 1);
 			cpu.run(1000);
 			if (index === 0) assert.ok(compiledEntryAt(frame, pc));
-			memory.writeMappedWord(IO_CART_SELECT, slot);
 			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address); frame.top = 0;
 			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			runGuestToHalt(cpu, 20);
@@ -310,7 +309,7 @@ test('F64 on physical storage reports the first unbacked word without committing
 
 for (const ramRecord of [false, true]) {
 	test(ramRecord ? 'a system caller binds a RAM function record to the system image'
-		: 'warm cartridge calls read function records through EXEC rather than data SELECT', () => {
+		: 'warm cartridge calls read function records through the bound execution image', () => {
 		const record = DYNAMIC_RAM_BASE + 0x4000, code = record + 0x800;
 		const systemText = new Uint8Array(12 * INSTRUCTION_BYTES);
 		writeAD(systemText, 0, Bc.LOADK, 0, 0);
@@ -345,19 +344,12 @@ for (const ramRecord of [false, true]) {
 			{ firstWord: 5, wordCount: 2, maxStack: 8 }, { firstWord: 7, wordCount: 2, maxStack: 8 }],
 			constants: [integerConstant(0), integerConstant(22), integerConstant(44)], closureRelocations: [ramRecord ? { wordIndex: 0, systemFunctionIndex: 1 } : { wordIndex: 0, functionIndex: 1 }] };
 		const pair = linkRawTestBlua32Pair(system, source, RAM_CODE_FIXTURE_BYTES);
-		const other = linkRawTestBlua32Pair(system, { ...source, constants: [integerConstant(0), integerConstant(33), integerConstant(55)] }, RAM_CODE_FIXTURE_BYTES);
-		const otherRecord = other.cartSymbols.functionAddresses[1] - CART_ROM_BASE;
-		writeLE32(other.cartRomBytes, otherRecord + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, other.cartImage.functions[2].codeAddress);
-		writeLE32(other.cartRomBytes, otherRecord + BLUA32_FUNCTION_MAX_STACK_OFFSET, 12);
 		const machines = [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter].map(backend =>
-			machine(pair.systemRomBytes, cartridgeSlots(pair.cartRomBytes, other.cartRomBytes), backend));
+			machine(pair.systemRomBytes, cartridgeCard(pair.cartRomBytes), backend));
 		for (const { cpu, memory } of machines) {
 			if (ramRecord) writeRamFunction(memory, record, code, systemText.subarray(10 * INSTRUCTION_BYTES), { maxStack: 8 });
 			assert.equal(cpu.run(7), RunResult.Yielded);
-			assert.equal(cpu.readFrameExecutionDomain(0), 0, 'EXEC establishes socket 0 before SELECT changes');
-			memory.writeMappedWord(IO_CART_SELECT, 1);
-			assert.equal(memory.readMappedU32LE(pair.cartSymbols.functionAddresses[1]), other.cartImage.functions[2].codeAddress,
-				'ordinary data reads see the different record fitted to socket 1');
+			assert.equal(cpu.readFrameExecutionDomain(0), 0, 'EXEC establishes the cartridge domain');
 		}
 		for (const { cpu } of machines) {
 			cpu.run(20000);
@@ -404,7 +396,7 @@ for (const ramRecord of [false, true]) {
 			assert.equal(cpu.getFrameDepth(), ramRecord ? 3 : 2);
 			const callee = cpu.rootThread.currentFrame!;
 			assert.equal(callee.executionImage.executionDomainId, ramRecord ? SYSTEM_EXECUTION_DOMAIN_ID : 0, 'the callee uses the domain bound at closure creation');
-			assert.equal(callee.registers.capacity(), 8, 'CALL consumes the execution-socket record, not SELECT metadata');
+			assert.equal(callee.registers.capacity(), 8, 'CALL consumes the bound function record');
 			assert.equal(callee.pc, ramRecord ? code : pair.cartImage.functions[1].codeAddress);
 		}
 		const callee = machines[0].cpu.rootThread.currentFrame!;
@@ -418,55 +410,3 @@ for (const ramRecord of [false, true]) {
 	});
 }
 
-test('closure records bind their selected socket and survive cross-domain calls and snapshot restore', () => {
-	const launcherText = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeAD(launcherText, 0, Bc.CLOSUREREG, 0, 1);
-	writeAJ(launcherText, 1, Bc.JMP, 0, -1);
-	writeAD(launcherText, 2, Bc.HALT, 0, 0);
-	writeAJ(launcherText, 3, Bc.JMP, 0, -2);
-	const cartText = new Uint8Array(4 * INSTRUCTION_BYTES);
-	writeASD(cartText, 0, Bc.KSMI, 0, 11);
-	writeAD(cartText, 1, Bc.RET, 0, 2);
-	writeASD(cartText, 2, Bc.KSMI, 0, 22);
-	writeAD(cartText, 3, Bc.RET, 0, 2);
-	const pair = linkRawTestBlua32Pair(
-		{ text: launcherText, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }, { firstWord: 2, wordCount: 2 }], exceptionFunctionIndex: 1 },
-		{ text: cartText, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }, { firstWord: 2, wordCount: 2, maxStack: 1 }] }, RAM_CODE_FIXTURE_BYTES,
-	);
-	const cards = [pair.cartRomBytes.slice(), pair.cartRomBytes.slice()];
-	writeASD(cards[1], (pair.cartImage.functions[0].codeAddress - CART_ROM_BASE) / INSTRUCTION_BYTES, Bc.KSMI, 0, 55);
-	writeASD(cards[0], (pair.cartImage.functions[1].codeAddress - CART_ROM_BASE) / INSTRUCTION_BYTES, Bc.KSMI, 0, 77);
-	const record = pair.cartSymbols.functionAddresses[0];
-	writeLE32(cards[1], record - CART_ROM_BASE + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, pair.cartImage.functions[1].codeAddress);
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { cpu, memory } = machine(pair.systemRomBytes, cartridgeSlots(cards[0], cards[1]), backend);
-		const frame = cpu.rootThread.currentFrame!;
-		const entry = pair.systemImage.functions[0].codeAddress;
-		const closures = [];
-		for (const slot of [0, 1]) {
-			memory.writeMappedWord(IO_CART_SELECT, slot);
-			frame.registers.setInteger(1, record);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemSymbols.functionAddresses[0], entry);
-			cpu.run(1);
-			closures.push(frame.registers.getClosure(0));
-		}
-		assert.notEqual(closures[0], closures[1]);
-		assert.equal(cpu.captureClosureBinding(closures[0]).executionDomainId, 0);
-		assert.equal(cpu.captureClosureBinding(closures[1]).executionDomainId, 1);
-		assert.equal(cpu.captureClosureBinding(closures[0]).codeAddress, pair.cartImage.functions[0].codeAddress);
-		assert.equal(cpu.captureClosureBinding(closures[1]).codeAddress, pair.cartImage.functions[1].codeAddress);
-		frame.registers.setClosure(0, closures[0]);
-		frame.registers.setClosure(1, closures[1]);
-		const state = cpu.captureRuntimeState();
-		cpu.restoreRuntimeState(state);
-		for (const slot of [0, 1]) {
-			memory.writeMappedWord(IO_CART_SELECT, 1 - slot);
-			const closure = cpu.rootThread.currentFrame!.registers.getClosure(slot);
-			cpu.beginCompletionCall(closure);
-			runToFrameCount(cpu, 1, 100);
-			const result: Value[] = [];
-			cpu.readCompletionValues(result);
-			assert.deepEqual(result, [valueInteger(slot === 0 ? 11 : 22)]);
-		}
-	}
-});

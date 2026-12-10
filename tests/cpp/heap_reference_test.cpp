@@ -31,7 +31,7 @@ test::Blua32TestImage program() {
 }
 struct Machine {
 	test::Blua32TestRom rom{test::encodeBlua32TestRom(RomImageDomain::System, program())};
-	Memory memory{MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addresses{memory};
 	CPU cpu{memory, irq, addresses};
@@ -219,6 +219,8 @@ void sweepResumesAfterPublishingAndRestoring() {
 	Machine machine;
 	auto& cpu = machine.cpu;
 	auto& gc = cpu.gcHeap();
+	// Older garbage keeps the sweep in progress past one allocation's assist.
+	for (int i = 0; i < 64; ++i) cpu.createTable();
 	const u32 dead = cpu.createTable().address();
 	auto keep = cpu.createTable();
 	cpu.rootThread()->currentFrame->registers.set(0, valueTable(keep.address()));

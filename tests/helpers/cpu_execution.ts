@@ -1,10 +1,10 @@
+import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/spec/blua32/value';
 import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import assert from 'node:assert/strict';
 import { CPU, RunResult, type CpuRuntimeState } from '../../machine/ts/machine/cpu/cpu';
 import { PendingMemoryKind } from '../../machine/ts/machine/cpu/memory_operation';
-import { type Value, ValueTag, valueFromTag, valueTag } from '../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { CallFrame } from '../../machine/ts/machine/cpu/call_state';
 import type { CompiledBlock } from '../../machine/ts/machine/cpu/compiled_block';
@@ -47,7 +47,7 @@ export function publishedValue(value: Value): Value {
 export function publishedCpuState(state: CpuRuntimeState) {
 	const memory = state.pendingMemory;
 	return {
-		executionCartridgeSlot: state.executionCartridgeSlot,
+		activeExecutionDomainId: state.activeExecutionDomainId,
 		programExecutionDomainId: state.programExecutionDomainId,
 		executionResidencyMask: state.executionResidencyMask,
 		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,

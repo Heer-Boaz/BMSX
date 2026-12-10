@@ -1,4 +1,5 @@
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { VALUE_BYTES, valueTag, ValueTag, canonicalTableKey, type Value } from '../../machine/ts/spec/blua32/value';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -7,7 +8,9 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 
-import { valueTag, ValueTag, canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -154,7 +157,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
     r.set(1, valueString(cpu.stringPool.intern('third')));
    } else if (scenario === 'weak-collection') {
     const mode = cpu.createTable(0, 1);
-    cpu.gc.tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(table, mode);
+    cpu.gc.tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(table, mode);
     cpu.gc.tables.set(table, field, valueTable(cpu.createTable())); cpu.gc.tables.set(table, other, valueTable(cpu.createTable()));
     r.set(1, valueString(cpu.stringPool.intern('third')));
     while (cpu.gc.phase() !== GcPhase.Atomic) cpu.gc.step();

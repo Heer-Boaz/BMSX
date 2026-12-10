@@ -13,12 +13,12 @@ import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import type { QuickPickItem } from '../../ide/workbench/services/quick_input/provider';
 import type { WorkbenchSurface } from '../../ide/workbench/services/windows/model';
 import { createActualSourcePanes } from '../helpers/source_panes';
-import { createTestRuntimeSourceState, createTestSourceOnlyLuaRecord, TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, createTestSourceOnlyLuaRecord, TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext, otherRoot = 'fixture/other') {
 	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('fixture/project', ''),
-		[createLuaSourceRegistry(otherRoot, ''), null], -1);
+		createLuaSourceRegistry(otherRoot, ''), -1);
 	const groups: EditorTabGroupModel[] = [], models: EditorTextModel[] = [];
 	const group = () => { const value = new EditorTabGroupModel(); groups.push(value); return value; };
 	const model = (path: string, contextId = TEST_SYSTEM_CONTEXT_ID, type: 'lua' | 'aem' = 'lua') => {
@@ -61,7 +61,7 @@ for (const { paths, descriptions } of [
 for (const path of ['src/shared/update.lua', 'update.lua']) {
 	test(`identical resource paths retain only their distinguishing source context: ${path}`, t => {
 		const f = fixture(t), group = f.group();
-		const first = new CodeEditorInput(f.model(path)), other = new CodeEditorInput(f.model(path, TEST_CARTRIDGE_CONTEXT_IDS[0]));
+		const first = new CodeEditorInput(f.model(path)), other = new CodeEditorInput(f.model(path, TEST_CARTRIDGE_CONTEXT_ID));
 		group.add(first); group.add(other);
 		const tail = path === 'update.lua' ? '' : '/…';
 		assert.deepEqual([group.getLabel(first), group.getLabel(other)],
@@ -124,7 +124,7 @@ test('insertion, transfer, reorder, close and title metadata recompute the actua
 
 test('identical display metadata across source-context aliases never acquires invented UUIDs or ordinals', t => {
 	const f = fixture(t, 'fixture/project'), group = f.group();
-	const first = new CodeEditorInput(f.model('src/update.lua')), alias = new CodeEditorInput(f.model('src/update.lua', TEST_CARTRIDGE_CONTEXT_IDS[0]));
+	const first = new CodeEditorInput(f.model('src/update.lua')), alias = new CodeEditorInput(f.model('src/update.lua', TEST_CARTRIDGE_CONTEXT_ID));
 	group.add(first); group.add(alias);
 	assert.notEqual(first.id, alias.id); assert.equal(first.matches(alias), false);
 	assert.equal(first.description, alias.description);

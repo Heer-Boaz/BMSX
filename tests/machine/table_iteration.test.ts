@@ -1,6 +1,7 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { compileTableIterationTest, tableIterationVectors } from '../helpers/table_iteration';

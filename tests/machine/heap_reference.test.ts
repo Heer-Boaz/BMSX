@@ -1,5 +1,5 @@
+import { valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { UPVALUE_RECORD_KIND, store } from '../../machine/ts/machine/cpu/upvalue';
 import { asClosure, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
@@ -8,7 +8,7 @@ import { test } from 'node:test';
 import { THREAD_RECORD_KIND } from '../../machine/ts/machine/cpu/thread';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueTable, valueBuiltinFunction, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTable, valueBuiltinFunction } from '../../machine/ts/machine/cpu/value';
 import { ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
@@ -180,6 +180,8 @@ test('discarding the last closure does not lose a still-live local', () => {
 
 test('restoring a suspended sweep keeps its cursor when a new object is added', () => {
 	const cpu = machine(), { gc } = cpu;
+	// Older garbage keeps the sweep in progress past one allocation's assist.
+	for (let i = 0; i < 64; ++i) cpu.createTable();
 	const dead = cpu.createTable();
 	const keep = cpu.createTable();
 	cpu.rootThread.currentFrame!.registers.set(0, valueTable(keep));

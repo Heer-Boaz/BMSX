@@ -1,5 +1,5 @@
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -29,16 +29,16 @@ import {
 import { CART_MMIO_BASE, CART_RAM_BASE, CART_ROM_BASE, DYNAMIC_RAM_BASE, IO_BASE, IO_WORD_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { Memory, NO_BLOCKED_MAPPED_WRITE, type MemoryByteView } from '../../machine/ts/machine/memory/memory';
 import { MAPPED_PAGE_BYTE_SIZE, type MappedPageBinding } from '../../machine/ts/machine/memory/mapped_page';
-import { MAPPED_BUS_INSTRUCTION_FETCH, MAPPED_BUS_MASTER_CPU, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_DMA_MEMORY, mappedBusSignalsForCartridgeSlot, type MappedBusSignals } from '../../machine/ts/machine/memory/bus_signals';
+import { MAPPED_BUS_INSTRUCTION_FETCH, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_DMA_BLOCK_END, MAPPED_BUS_DMA_MEMORY, type MappedBusSignals } from '../../machine/ts/machine/memory/bus_signals';
 import { readLE32 } from '../../machine/ts/common/endian';
 
 const UNMAPPED_ADDRESS = 0x06000000;
 
 test('raw word accounting follows the selected decoder region, including underlying IO RAM', () => {
-	const slots = cartridgeSlots(new Uint8Array(16).fill(0x51));
-	slots[0]!.ramByteCount = 16;
-	slots[0]!.mailboxPresent = true;
-	const memory = new Memory({ systemRom: new Uint8Array(16).fill(0x42), cartridgeSlots: slots }, PSX_MACHINE_SPEC.ramBytes);
+	const card = cartridgeCard(new Uint8Array(16).fill(0x51));
+	card!.ramByteCount = 16;
+	card!.mailboxPresent = true;
+	const memory = new Memory({ systemRom: new Uint8Array(16).fill(0x42), cartridge: card }, PSX_MACHINE_SPEC.ramBytes);
 	const counters = { ramWords: 0, systemRomWords: 0, cartridgeWords: 0, otherWords: 0 };
 	let ioReads = 0, ioWrites = 0;
 	memory.mapIoRead(IO_GX_GPU_GP0, memory, () => { ioReads++; return 0; });
@@ -70,27 +70,22 @@ test('raw word accounting follows the selected decoder region, including underly
 });
 
 test('mapped read views admit physical backing without reading IO or unbacked tails', () => {
-	const system = new Uint8Array(67), rom0 = new Uint8Array(67).fill(0x31), rom1 = new Uint8Array(67).fill(0x72);
-	const slots = cartridgeSlots(rom0, rom1);
-	slots[0]!.ramByteCount = 67; slots[1]!.ramByteCount = 67;
-	const memory = new Memory({ systemRom: system, cartridgeSlots: slots }, PSX_MACHINE_SPEC.ramBytes);
+	const system = new Uint8Array(67), rom = new Uint8Array(67).fill(0x31);
+	const memory = new Memory({ systemRom: system, cartridge: { rom, ramByteCount: 67, mailboxPresent: false } }, PSX_MACHINE_SPEC.ramBytes);
 	const view: MemoryByteView = { bytes: system, byteOffset: 0, byteLength: 0 };
-	assert.equal(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35, 32, MAPPED_BUS_MASTER_CPU, view), true);
+	assert.equal(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35, 32, view), true);
 	assert.equal(view.bytes, system); assert.equal(view.byteOffset, 35); assert.equal(view.byteLength, 32);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3, 0x12345678);
-	assert.equal(memory.bindMappedReadView(DYNAMIC_RAM_BASE + 3, 32, MAPPED_BUS_MASTER_CPU, view), true);
+	assert.equal(memory.bindMappedReadView(DYNAMIC_RAM_BASE + 3, 32, view), true);
 	assert.equal(readLE32(view.bytes, view.byteOffset), 0x12345678);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3, 0x87654321);
 	assert.equal(readLE32(view.bytes, view.byteOffset), 0x87654321, 'RAM views consume live backing, not a captured copy');
-	for (const slot of [0, 1]) {
-		const signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_BLOCK_END | mappedBusSignalsForCartridgeSlot(slot);
-		assert.equal(memory.bindMappedReadView(CART_ROM_BASE + 35, 32, signals, view), true);
-		assert.equal(view.bytes[view.byteOffset], slot === 0 ? 0x31 : 0x72);
-		memory.cartridgeController.writeU32(CART_RAM_BASE + 3, slot + 11, signals);
-		assert.equal(memory.bindMappedReadView(CART_RAM_BASE + 3, 32, signals, view), true);
-		assert.equal(readLE32(view.bytes, view.byteOffset), slot + 11);
-	}
-	assert.equal(memory.bindMappedReadView(CART_ROM_BASE, 32, MAPPED_BUS_MASTER_CPU, view), true);
+	assert.equal(memory.bindMappedReadView(CART_ROM_BASE + 35, 32, view), true);
+	assert.equal(view.bytes[view.byteOffset], 0x31);
+	memory.cartridgeController.writeU32(CART_RAM_BASE + 3, 11);
+	assert.equal(memory.bindMappedReadView(CART_RAM_BASE + 3, 32, view), true);
+	assert.equal(readLE32(view.bytes, view.byteOffset), 11);
+	assert.equal(memory.bindMappedReadView(CART_ROM_BASE, 32, view), true);
 	assert.equal(view.bytes[view.byteOffset], 0x31);
 	let ioReads = 0;
 	memory.mapIoRead(IO_GX_GPU_GP0, memory, () => { ioReads++; return 0; });
@@ -98,17 +93,17 @@ test('mapped read views admit physical backing without reading IO or unbacked ta
 	for (const [address, length] of [[IO_BASE - 4, 8], [IO_GX_GPU_GP0, 4], [ioEnd - 4, 8],
 		[RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4, 8], [SYSTEM_ROM_BASE + 36, 32],
 		[CART_ROM_BASE + 36, 32], [CART_RAM_BASE + 36, 32], [CART_MMIO_BASE, 4], [UNMAPPED_ADDRESS, 4], [0xfffffff0, 32]]) {
-		assert.equal(memory.bindMappedReadView(address, length, MAPPED_BUS_MASTER_CPU, view), false);
+		assert.equal(memory.bindMappedReadView(address, length, view), false);
 	}
 	assert.equal(ioReads, 0); assert.equal(memory.readBusFaultSequence(), 0);
 	for (const address of [SYSTEM_ROM_BASE, DYNAMIC_RAM_BASE, CART_ROM_BASE, CART_RAM_BASE])
-		assert.equal(memory.bindMappedReadView(address, 0, MAPPED_BUS_MASTER_CPU, view), false);
-	const empty = new Memory({ systemRom: system, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-	assert.equal(empty.bindMappedReadView(CART_ROM_BASE, 32, MAPPED_BUS_MASTER_CPU, view), false);
+		assert.equal(memory.bindMappedReadView(address, 0, view), false);
+	const empty = new Memory({ systemRom: system, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+	assert.equal(empty.bindMappedReadView(CART_ROM_BASE, 32, view), false);
 });
 
 test('IO word permissions apply to CPU and DMA without changing raw register values', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (const dma of [false, true]) {
 		for (const address of [IO_SYS_STATUS, IO_IRQ_FLAGS, IO_DMA0_STATUS, IO_DMA1_STATUS,
 			IO_IMGDEC_STATUS, IO_IMGDEC_INPUT_WORDS_RECEIVED, IO_IMGDEC_DECODED_WORD_COUNT,
@@ -139,7 +134,7 @@ function assertBusFault(memory: Memory, access: number, address = UNMAPPED_ADDRE
 }
 
 test('the live public RAM aperture excludes private records from CPU, fetch and direct views', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const end = DYNAMIC_RAM_BASE + 2 * MAPPED_PAGE_BYTE_SIZE;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4, 0x12345678);
@@ -152,15 +147,13 @@ test('the live public RAM aperture excludes private records from CPU, fetch and 
 	assert.equal(memory.readRamRecordWord(end - 4), 0x87655678);
 	const view: MemoryByteView = { bytes: memory.ramData(), byteOffset: 0, byteLength: 0 };
 	const binding: MappedPageBinding = { key: 0, cacheable: false, readBytes: null, readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 };
-	for (const signals of [MAPPED_BUS_MASTER_CPU, MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY, MAPPED_BUS_INSTRUCTION_FETCH]) {
-		assert.equal(memory.bindMappedReadView(end - 4, 4, signals, view), true);
-		assert.equal(memory.bindMappedReadView(end - 4, 5, signals, view), false);
-		memory.bindMappedPage(end - MAPPED_PAGE_BYTE_SIZE, signals, binding);
-		assert.notEqual(binding.readBytes, null);
-		memory.bindMappedPage(end, signals, binding);
-		assert.equal(binding.readBytes, null);
-		assert.equal(memory.bindMappedReadView(end, 4, signals, view), false);
-	}
+	assert.equal(memory.bindMappedReadView(end - 4, 4, view), true);
+	assert.equal(memory.bindMappedReadView(end - 4, 5, view), false);
+	memory.bindMappedPage(end - MAPPED_PAGE_BYTE_SIZE, binding);
+	assert.notEqual(binding.readBytes, null);
+	memory.bindMappedPage(end, binding);
+	assert.equal(binding.readBytes, null);
+	assert.equal(memory.bindMappedReadView(end, 4, view), false);
 	for (const address of [end, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 0x4000, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4]) {
 		memory.writeRamRecordWord(address, 0x89abcdef);
 		for (const [width, read, write] of [
@@ -197,9 +190,9 @@ test('the live public RAM aperture excludes private records from CPU, fetch and 
 });
 
 test('fitted scalar storage rejects incomplete read and write widths without exposing partial bytes', () => {
-	const rom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7), slots = cartridgeSlots(rom);
-	slots[0]!.ramByteCount = 7;
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: slots }, PSX_MACHINE_SPEC.ramBytes);
+	const rom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7), card = cartridgeCard(rom);
+	card!.ramByteCount = 7;
+	const memory = new Memory({ systemRom: rom, cartridge: card }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x04030201);
 	memory.writeMappedU16LE(CART_RAM_BASE + 4, 0x0605);
 	memory.writeMappedU8(CART_RAM_BASE + 6, 7);
@@ -244,9 +237,9 @@ test('fitted scalar storage rejects incomplete read and write widths without exp
 });
 
 test('DMA transfers a complete fitted word but faults on source and destination tails', () => {
-	const rom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7), slots = cartridgeSlots(rom);
-	slots[0]!.ramByteCount = 7;
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: slots }, PSX_MACHINE_SPEC.ramBytes);
+	const rom = Uint8Array.of(1, 2, 3, 4, 5, 6, 7), card = cartridgeCard(rom);
+	card!.ramByteCount = 7;
+	const memory = new Memory({ systemRom: rom, cartridge: card }, PSX_MACHINE_SPEC.ramBytes);
 	const target = DYNAMIC_RAM_BASE + 0x80, signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x04030201);
 	memory.writeMappedU8(CART_RAM_BASE + 6, 7);
@@ -268,7 +261,7 @@ test('DMA transfers a complete fitted word but faults on source and destination 
 });
 
 test('DMA spans obey the public RAM aperture on both source and destination', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const end = DYNAMIC_RAM_BASE + 2 * MAPPED_PAGE_BYTE_SIZE, publicWords = DYNAMIC_RAM_BASE + 0x80;
 	const signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.setRamBusEnd(end);
@@ -290,7 +283,7 @@ test('DMA spans obey the public RAM aperture on both source and destination', ()
 });
 
 test('floating mapped transactions retain their bus width and stop after a faulting first F64 cycle', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 
 	memory.readMappedF32LE(UNMAPPED_ADDRESS);
 	assertBusFault(memory, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_F32);
@@ -313,7 +306,7 @@ test('floating mapped transactions retain their bus width and stop after a fault
 });
 
 test('mapped word-burst preflight stops when a burst crosses the physical IO registerfile boundary', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const firstRamWordAfterIo = IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE;
 	const lastIoWord = firstRamWordAfterIo - IO_WORD_SIZE;
 
@@ -345,7 +338,7 @@ class DmaBusTrace {
 }
 
 test('DMA memory words inside the IO aperture fault before handlers, including unaligned addresses', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const trace = new DmaBusTrace(memory);
 	memory.mapIoRead(IO_IMGDEC_DATA, trace, DmaBusTrace.read);
 	memory.mapIoWrite(IO_GX_GPU_GP0, trace, DmaBusTrace.write);
@@ -367,7 +360,7 @@ test('DMA memory words inside the IO aperture fault before handlers, including u
 	assert.deepEqual(trace.calls, [], 'memory-selected IO must not call a device handler or readiness gate');
 	// A word only partly in the aperture follows the existing ordinary memory
 	// decode, rather than becoming a new whole-word IO fault.
-	const cpu = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const cpu = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (const address of [IO_BASE - 3, IO_BASE - 2, IO_BASE - 1, end - 3, end - 2, end - 1]) {
 		for (const write of [false, true]) {
 			memory.clearBusFault(); cpu.clearBusFault();
@@ -393,8 +386,8 @@ test('DMA blocks retain scalar bus order, per-word readiness, faults and live ha
 		[0xfffffffc, destination, 4, 4], [IO_IMGDEC_DATA, IO_GX_GPU_GP0, 4, 4],
 		[IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE - IO_WORD_SIZE, destination, 4, 4],
 	]) for (const count of [0, 1, 5, 16]) {
-		const scalar = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
-		const block = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const scalar = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
+		const block = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		const scalarTrace = new DmaBusTrace(scalar), blockTrace = new DmaBusTrace(block);
 		for (const trace of [scalarTrace, blockTrace]) {
 			for (let i = 0; i < 32; ++i) trace.memory.writeMappedU32LE(source + 4 * i, 0xf1234500 + i);
@@ -403,8 +396,8 @@ test('DMA blocks retain scalar bus order, per-word readiness, faults and live ha
 			trace.memory.mapIoWriteReady(IO_GX_GPU_GP0, DmaBusTrace.ready);
 			trace.memory.writeIoU32(IO_SYS_STATUS, 0x89abcdef);
 		}
-		const readSignals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(0);
-		const writeSignals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(1);
+		const readSignals = MAPPED_BUS_MASTER_DMA;
+		const writeSignals = MAPPED_BUS_MASTER_DMA;
 		let read = readStart, write = writeStart;
 		for (let i = 0; i < count; ++i) {
 			const end = i + 1 === count ? MAPPED_BUS_DMA_BLOCK_END : 0;
@@ -425,41 +418,35 @@ test('DMA blocks retain scalar bus order, per-word readiness, faults and live ha
 			assert.equal(block.readMappedU32LE(destination + 4 * i), scalar.readMappedU32LE(destination + 4 * i));
 		}
 	}
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedWord(IO_SYS_STATUS, 0xffffffff);
 	assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ACCESS), BUS_FAULT_ACCESS_WRITE | BUS_FAULT_ACCESS_WORD);
 });
 
-test('DMA memory spans retain ordered words across ROM, sockets, overlaps and physical tails', () => {
+test('DMA memory spans retain ordered words across ROM, card storage, overlaps and physical tails', () => {
 	const system = Uint8Array.from({ length: 67 }, (_, i) => (i * 13 + 5) & 0xff);
-	const rom0 = Uint8Array.from({ length: 67 }, (_, i) => (i * 7 + 3) & 0xff);
-	const rom1 = Uint8Array.from({ length: 67 }, (_, i) => (i * 11 + 9) & 0xff);
+	const rom = Uint8Array.from({ length: 67 }, (_, i) => (i * 7 + 3) & 0xff);
 	const base = DYNAMIC_RAM_BASE;
-	for (const [source, destination, slot] of [
-		[base + 32, base + 64, 0], [base + 32, base + 33, 0],
-		[base + 32, base + 34, 0], [base + 32, base + 35, 0],
-		[base + 32, base + 36, 0], [base + 32, base + 37, 0],
-		[base + 33, base + 32, 0], [base + 36, base + 32, 0],
-		[SYSTEM_ROM_BASE + 3, base + 64, 0], [SYSTEM_ROM_BASE + 59, base + 64, 0],
-		[CART_ROM_BASE + 3, base + 64, 0], [CART_ROM_BASE + 3, base + 64, 1],
-		[CART_RAM_BASE + 3, base + 64, 0], [CART_RAM_BASE + 3, base + 64, 1],
-		[CART_RAM_BASE + 59, base + 64, 1], [UNMAPPED_ADDRESS, base + 125, 0],
-		[base + 32, base + 125, 0],
+	for (const [source, destination] of [
+		[base + 32, base + 64], [base + 32, base + 33],
+		[base + 32, base + 34], [base + 32, base + 35],
+		[base + 32, base + 36], [base + 32, base + 37],
+		[base + 33, base + 32], [base + 36, base + 32],
+		[SYSTEM_ROM_BASE + 3, base + 64], [SYSTEM_ROM_BASE + 59, base + 64],
+		[CART_ROM_BASE + 3, base + 64], [CART_RAM_BASE + 3, base + 64],
+		[CART_RAM_BASE + 59, base + 64], [UNMAPPED_ADDRESS, base + 125],
+		[base + 32, base + 125],
 	] as const) for (const count of [0, 1, 5, 16]) {
-		const scalarSlots = cartridgeSlots(rom0, rom1), blockSlots = cartridgeSlots(rom0, rom1);
-		for (const slots of [scalarSlots, blockSlots]) { slots[0]!.ramByteCount = 67; slots[1]!.ramByteCount = 67; }
-		const scalar = new Memory({ systemRom: system, cartridgeSlots: scalarSlots }, base - RAM_BASE + 128);
-		const block = new Memory({ systemRom: system, cartridgeSlots: blockSlots }, base - RAM_BASE + 128);
-		for (const memory of [scalar, block]) for (const cardSlot of [0, 1]) {
-			const signals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(cardSlot);
-			for (let i = 0; i < 16; ++i) memory.cartridgeController.writeU32(CART_RAM_BASE + i * 4, 0x91820000 + cardSlot * 0x100 + i, signals);
-		}
+		const scalar = new Memory({ systemRom: system, cartridge: { rom, ramByteCount: 67, mailboxPresent: false } }, base - RAM_BASE + 128);
+		const block = new Memory({ systemRom: system, cartridge: { rom, ramByteCount: 67, mailboxPresent: false } }, base - RAM_BASE + 128);
+		for (const memory of [scalar, block])
+			for (let i = 0; i < 16; ++i) memory.cartridgeController.writeU32(CART_RAM_BASE + i * 4, 0x91820000 + i);
 		for (let i = 0; i < 128; ++i) {
 			const value = (i * 17 + 1) & 0xff;
 			scalar.ramData()[base - RAM_BASE + i] = value;
 			block.ramData()[base - RAM_BASE + i] = value;
 		}
-		const readSignals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(slot);
+		const readSignals = MAPPED_BUS_MASTER_DMA;
 		const writeSignals = MAPPED_BUS_MASTER_DMA;
 		for (let i = 0; i < count; ++i) {
 			const end = i + 1 === count ? MAPPED_BUS_DMA_BLOCK_END : 0;
@@ -476,7 +463,7 @@ test('DMA memory spans retain ordered words across ROM, sockets, overlaps and ph
 });
 
 test('CPU record words mirror and align each access without using the bus', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const alias = PSX_MACHINE_SPEC.ramBytes;
 	const page = RAM_BASE + alias - MAPPED_PAGE_BYTE_SIZE;
 	const end = RAM_BASE + alias;
@@ -486,7 +473,7 @@ test('CPU record words mirror and align each access without using the bus', () =
 		invalidateMappedRange() {},
 	});
 	const binding: MappedPageBinding = { key: 0, cacheable: false, readBytes: null, readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 };
-	memory.bindMappedPage(page, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page, binding);
 	const last = (MAPPED_PAGE_BYTE_SIZE >>> 2) - 1;
 	binding.writeWatches!.armWord(binding.writeWatchIndex, last);
 	let ioWrites = 0;
@@ -514,7 +501,7 @@ test('CPU record words mirror and align each access without using the bus', () =
 });
 
 test('DMA memory span invalidates watched code across page boundaries', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(16).fill(0x5a), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(16).fill(0x5a), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const page = DYNAMIC_RAM_BASE, destination = page + MAPPED_PAGE_BYTE_SIZE - 4;
 	const invalidations: Array<readonly [number, number, number]> = [];
 	memory.attachMappedPageInvalidator({
@@ -522,9 +509,9 @@ test('DMA memory span invalidates watched code across page boundaries', () => {
 		invalidateMappedRange() {},
 	});
 	const binding: MappedPageBinding = { key: 0, cacheable: false, readBytes: null, readByteOffset: 0, writeWatches: null, writeWatchIndex: 0 };
-	memory.bindMappedPage(page, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page, binding);
 	binding.writeWatches!.armWord(binding.writeWatchIndex, 255);
-	memory.bindMappedPage(page + MAPPED_PAGE_BYTE_SIZE, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page + MAPPED_PAGE_BYTE_SIZE, binding);
 	binding.writeWatches!.armWord(binding.writeWatchIndex, 0);
 	binding.writeWatches!.armWord(binding.writeWatchIndex, 1);
 	memory.transferDmaBlock(SYSTEM_ROM_BASE, destination, 3, 4, 4, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
@@ -535,7 +522,7 @@ test('DMA memory span invalidates watched code across page boundaries', () => {
 
 test('DMA prefix capabilities are revoked by scalar rebinding and obey read-only words', () => {
 	for (let rebind = 0; rebind < 4; ++rebind) {
-		const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		const trace = { reads: 0, ready: 0, writes: 0, readSignals: [] as number[], writeSignals: [] as number[] };
 		const target = rebind === 3 ? IO_SYS_STATUS : IO_GX_GPU_GP0;
 		const read = (t: typeof trace, _address: number, signals: number) => { t.readSignals.push(signals); return ++t.reads; };
@@ -548,12 +535,12 @@ test('DMA prefix capabilities are revoked by scalar rebinding and obey read-only
 		if (rebind === 1) memory.mapIoWrite(target, trace, write);
 		if (rebind === 2) memory.mapIoWriteReady(target, ready);
 		memory.writeIoU32(target, 0x24681357);
-		memory.transferDmaBlock(IO_IMGDEC_DATA, target, 4, 0, 0, 5, 13);
-		assert.equal(trace.reads, 4); assert.deepEqual(trace.readSignals, [5, 5, 5, 7]);
+		memory.transferDmaBlock(IO_IMGDEC_DATA, target, 4, 0, 0, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
+		assert.equal(trace.reads, 4); assert.deepEqual(trace.readSignals, [1, 1, 1, 3]);
 		if (rebind === 3) {
 			assert.equal(trace.writes, 0); assert.equal(trace.ready, 0); assert.equal(memory.readBusFaultSequence(), 4);
 			assert.equal(memory.readIoU32(target), 0x24681357);
-		} else { assert.equal(trace.ready, 4); assert.equal(trace.writes, 3); assert.deepEqual(trace.writeSignals, [13, 13, 15]); }
+		} else { assert.equal(trace.ready, 4); assert.equal(trace.writes, 3); assert.deepEqual(trace.writeSignals, [1, 1, 3]); }
 	}
 });
 
@@ -562,7 +549,7 @@ test('mapped DMA prefix uses backed bytes only and remains owned by its scalar m
 	const raw = [1, 2, 3, 4, 5, 6, 7, 8];
 	const source = DYNAMIC_RAM_BASE + 1;
 	for (let mode = 0; mode < 5; ++mode) {
-		const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		for (let i = 0; i < raw.length; ++i) memory.writeMappedU8(source + i, raw[i]);
 		const trace = { ready: 0, words: [] as number[], strobes: [] as number[], mapped: [] as number[] };
 		const target = mode === 3 ? IO_SYS_STATUS : IO_IMGDEC_DATA;

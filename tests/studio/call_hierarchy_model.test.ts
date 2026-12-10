@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 
@@ -10,8 +10,8 @@ import { EditorLuaSemanticProject } from '../../ide/editor/contrib/intellisense/
 import { afterTest } from '../helpers/test_cleanup';
 
 function callHierarchyFixture(t: TestContext, path: string, source: string) {
-	const project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_IDS[0], new EditorTextModelService());
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path };
+	const project = new EditorLuaSemanticProject(TEST_CARTRIDGE_CONTEXT_ID, new EditorTextModelService());
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path };
 	project.updateDocument(resource, source);
 	afterTest(t, () => project.dispose());
 	return { project, resource, address: resourceIdentityKey(resource), frontend: buildLuaSemanticFrontendFromSnapshot(project.getSnapshot()) };

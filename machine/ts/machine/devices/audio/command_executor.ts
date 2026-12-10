@@ -1,5 +1,4 @@
 import { IO_APU_SELECTED_SLOT_REG0, IO_ARG_STRIDE } from '../../../spec/bmsx/io';
-import type { Memory } from '../../memory/memory';
 import type { DeviceScheduler } from '../../scheduler/device';
 import type { DeviceStatusLatch } from '../device_status';
 import type { ApuActiveSlots } from './active_slots';
@@ -64,11 +63,9 @@ export class ApuCommandExecutor {
 		bytes: EMPTY_APU_SOURCE_BYTES,
 		byteOffset: 0,
 		byteLength: 0,
-		cartridgeSlot: 0,
 	};
 
 	public constructor(
-		private readonly memory: Memory,
 		private readonly audioOutput: ApuOutputMixer,
 		private readonly scheduler: DeviceScheduler,
 		private readonly commandFifo: ApuCommandFifo,
@@ -93,7 +90,7 @@ export class ApuCommandExecutor {
 		const registerWords = this.slotRegisterDispatchWords;
 		this.slots.loadRegisterWords(slot, registerWords);
 		loadApuAudioSource(this.source, registerWords);
-		this.bindSource(this.source, state.sourceCartridgeSlot);
+		this.bindSource(this.source);
 		this.audioOutput.restoreVoice(
 			slot,
 			this.source,
@@ -152,7 +149,7 @@ export class ApuCommandExecutor {
 	}
 
 	private startPlay(source: ApuAudioSource, slot: ApuAudioSlot, registerWords: ApuParameterRegisterWords): void {
-		if (!this.bindSource(source, this.memory.cartridgeController.selectedSlot())) {
+		if (!this.bindSource(source)) {
 			this.fault.raise(APU_FAULT_SOURCE_RANGE, source.sourceAddr);
 			return;
 		}
@@ -206,7 +203,7 @@ export class ApuCommandExecutor {
 			this.slots.loadRegisterWords(slot, this.slotRegisterDispatchWords);
 			loadApuAudioSource(this.source, this.slotRegisterDispatchWords);
 			if (apuParameterProgramsSourceBuffer(parameterIndex)) {
-				if (!this.bindSource(this.source, this.memory.cartridgeController.selectedSlot())) {
+				if (!this.bindSource(this.source)) {
 					this.audioOutput.stopSlot(slot);
 					this.activeSlots.deactivate(slot);
 					this.fault.raise(APU_FAULT_SOURCE_RANGE, this.source.sourceAddr);
@@ -227,15 +224,14 @@ export class ApuCommandExecutor {
 		);
 	}
 
-	private bindSource(source: ApuAudioSource, cartridgeSlot: number): boolean {
+	private bindSource(source: ApuAudioSource): boolean {
 		if (apuAudioSourceUsesGenerator(source)) {
 			this.sourceView.bytes = EMPTY_APU_SOURCE_BYTES;
 			this.sourceView.byteOffset = 0;
 			this.sourceView.byteLength = 0;
-			this.sourceView.cartridgeSlot = cartridgeSlot;
 			return true;
 		}
-		return this.sampleMemory.bindSource(source.sourceAddr, source.sourceBytes, cartridgeSlot, this.sourceView);
+		return this.sampleMemory.bindSource(source.sourceAddr, source.sourceBytes, this.sourceView);
 	}
 
 }

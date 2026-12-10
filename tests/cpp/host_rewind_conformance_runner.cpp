@@ -281,7 +281,7 @@ int main(int argc, char** argv) {
 		input.setInputPollCallback(poll);
 		input.setInputStateCallback(inputState);
 		input.setControllerDevice(0, RETRO_DEVICE_JOYPAD);
-		auto content = loadLibretroContent(argv[1], {argv[2], ""}, input, {logMessage});
+		auto content = loadLibretroContent(argv[1], argv[2], input, {logMessage});
 		require(content != nullptr, "real cartridge admission failed");
 		auto& runtime = content->runtime;
 		auto& history = runtime.history;

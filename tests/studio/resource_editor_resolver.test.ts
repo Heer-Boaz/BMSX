@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createScenarioTestSourceState } from '../helpers/scenario_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -23,7 +23,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 function resource(path: string, type: RuntimeResource['source']['type']): RuntimeResource {
 	return { contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path,
 		source: {
 			resid: path,
@@ -125,7 +125,7 @@ for (const [path, kind, source] of [
 		for (const input of inputs) input.dispose();
 		editorTextModelService.clear(); clearWorkspaceSourceCaches(); sources.catalog.dispose(); await closeWorkspaceRecords();
 	});
-	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path };
+	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path };
 	sources.catalog.registerTextSources(identity.contextId, [{ type: 'data', resid: 'map', source_path: path, sourcemeta: { text: source } }]);
 	const resource = sources.catalog.resolveResource(identity)!, resolver = createResourceEditorResolver(sources.catalog);
 	const first = await resolver.resolveEditorInput(resource); inputs.push(first);
@@ -152,13 +152,13 @@ test('built-in generic YAML remains Source and Audio Event Maps retain their own
 		for (const input of inputs) input.dispose();
 		editorTextModelService.clear(); clearWorkspaceSourceCaches(); sources.catalog.dispose(); await closeWorkspaceRecords();
 	});
-	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [
+	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [
 		{ type: 'data', resid: 'settings', source_path: 'res/data/settings.yaml', sourcemeta: { text: '# canonical settings\nvalue: 3\n' } },
 		{ type: 'aem', resid: 'events', source_path: 'res/data/events.aem.yaml', sourcemeta: { text: 'events: {}\n' } },
 	]);
 	const resolver = createResourceEditorResolver(sources.catalog);
-	const yaml = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/data/settings.yaml' })!;
-	const aem = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/data/events.aem.yaml' })!;
+	const yaml = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/data/settings.yaml' })!;
+	const aem = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/data/events.aem.yaml' })!;
 	const yamlView = await resolver.resolveEditorInput(yaml); inputs.push(yamlView);
 	const aemView = await resolver.resolveEditorInput(aem); inputs.push(aemView);
 	const aemSource = await resolver.resolveEditorInput(aem, WORKBENCH_TEXT_EDITOR_ID); inputs.push(aemSource);

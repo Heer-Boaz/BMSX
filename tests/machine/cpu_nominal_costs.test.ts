@@ -1,9 +1,10 @@
+import { type Value, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { type Value, ValueTag, valueInteger, valueFloat, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueFloat, valueTable } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, instructionABC, instructionAD, instructionASD, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';

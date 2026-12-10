@@ -1,30 +1,16 @@
+import { MACHINE_STRING_TEXTS, luaTypeName } from '../../spec/blua32/machine_strings';
 import { formatInteger, formatFloatBits } from '../../common/number_format';
 import { f32BitsToNumber } from '../../common/float32';
 import { luaCompareIntegerFloat, luaFloatResultBits, luaFloatToInteger, luaFloatToWord, NumericOrder } from '../../spec/blua32/numeric';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
-import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../spec/blua32/image_format';
+import { canonicalTableKey, valueFromTag, valuePayload, valueTag, ValueTag, type Value } from '../../spec/blua32/value';
 import type { StringId, StringPool } from './string_pool';
 import type { GcHeap } from './gc_heap';
 
-// Table arrays and hash nodes hold little-endian pairs of payload and tag words.
-export const VALUE_BYTES = 8, VALUE_TAG_OFFSET = 4;
-export const enum ValueTag {
-	Nil, False, True, Integer, Float, String, Table, Closure, BuiltinFunction, Thread,
-	Buffer, // Library-owned bytes live across a real Lua call.
-	KeyIndex, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
-}
-declare const valueBrand: unique symbol;
-// Complete transient transport: all supported tag/word pairs fit exactly in a
-// JS Number. Guest Numbers themselves remain int32 or binary32, not binary64.
-export type Value = number & { readonly [valueBrand]: true };
-const TAG_SCALE = 0x1_0000_0000;
 export const EMPTY_CALL_ARGS: ReadonlyArray<Value> = [];
-export function valueFromTag(tag: ValueTag, word = 0): Value { return (tag * TAG_SCALE + word) as Value; }
 export function valueTagHasGcEdge(tag: ValueTag): boolean {
 	return tag >= ValueTag.String && tag <= ValueTag.Buffer && tag !== ValueTag.BuiltinFunction;
 }
-export function valueTag(value: Value): ValueTag { return (value / TAG_SCALE) | 0; }
-export function valuePayload(value: Value): number { return value >>> 0; }
 export function valueNil(): Value { return valueFromTag(ValueTag.Nil); }
 export function valueBool(value: boolean): Value { return valueFromTag(value ? ValueTag.True : ValueTag.False); }
 export function valueInteger(value: number): Value { return valueFromTag(ValueTag.Integer, value >>> 0); }
@@ -85,56 +71,8 @@ export function valuesEqual(left: Value, right: Value): boolean {
 	const tag = valueTag(left);
 	return tag <= ValueTag.True ? tag === valueTag(right) : left === right;
 }
-export function canonicalTableKey(value: Value): Value {
-	const tag = valueTag(value);
-	if (tag <= ValueTag.True) return valueFromTag(tag);
-	if (tag !== ValueTag.Float) return value;
-	const integer = luaFloatToInteger(valuePayload(value));
-	if (integer !== null) return valueInteger(integer);
-	return value;
-}
 export function tableKeysEqual(left: Value, right: Value): boolean { return canonicalTableKey(left) === canonicalTableKey(right); }
-// A table operation normalizes its key before selecting the array or hash.
-// LuaJIT lj_tab.h:hashgcref on a BLua32 object identity.
-export function tableKeyIsGcIdentity(tag: ValueTag): boolean {
-	return tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread;
-}
-function hashTableIdentity(word: number): number {
-	const hi = (word - 0x04c11db7) | 0;
-	const lo = ((word ^ hi) - ((hi << 14) | (hi >>> 18))) | 0;
-	return ((lo ^ ((hi << 19) | (hi >>> 13))) - ((lo << 13) | (lo >>> 19))) >>> 0;
-}
-export function hashCanonicalTableKey(value: Value): number {
-	switch (valueTag(value)) {
-		case ValueTag.Integer: case ValueTag.Float:
-		case ValueTag.KeyIndex: {
-			let bits = valuePayload(value);
-			bits = Math.imul(bits ^ ((bits << 14) | (bits >>> 18)), 0x85ebca6b) >>> 0;
-			return (bits ^ (bits >>> 13)) >>> 0;
-		}
-		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Buffer: case ValueTag.Thread: return hashTableIdentity(valuePayload(value));
-		case ValueTag.Nil: return 0x27d4eb2d;
-		case ValueTag.False: return 0x85ebca6b;
-		case ValueTag.True: return 0x9e3779b9;
-		// Use the aligned interned record identity, not its byte address.
-		case ValueTag.String: return valuePayload(value) >>> BLUA32_STRING_RECORD_ALIGNMENT_SHIFT;
-		case ValueTag.BuiltinFunction: return Math.imul(valuePayload(value) + 1, 0x27d4eb2d) >>> 0;
-		default: throw new Error('Internal table metadata is not a table key.');
-	}
-}
-export function valueTypeNameForLuaTag(tag: ValueTag): string {
-	switch (tag) {
-		case ValueTag.Nil: return 'nil';
-		case ValueTag.False: case ValueTag.True: return 'boolean';
-		case ValueTag.Integer: case ValueTag.Float: return 'number';
-		case ValueTag.String: return 'string';
-		case ValueTag.Table: return 'table';
-		case ValueTag.Thread: return 'thread';
-		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
-		case ValueTag.Closure: case ValueTag.BuiltinFunction: return 'function';
-		default: throw new Error('Internal table metadata is not a language value.');
-	}
-}
+export function valueTypeNameForLuaTag(tag: ValueTag): string { return MACHINE_STRING_TEXTS[luaTypeName(tag)]; }
 export function valueToString(value: Value, strings: StringPool): string {
 	return valueIsString(value) ? strings.toString(asStringId(value)) : valueToByteString(value, strings);
 }

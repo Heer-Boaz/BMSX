@@ -4,11 +4,6 @@ export type CartridgeCardMedia = {
 	mailboxPresent: boolean;
 };
 
-export type CartridgeSocketMediaPair = [
-	CartridgeCardMedia | null,
-	CartridgeCardMedia | null,
-];
-
 export type CartridgeMailboxState = {
 	dataWord: number;
 	controlWord: number;
@@ -21,8 +16,9 @@ export type CartridgeCardState = {
 };
 
 export type CartridgeControllerState = {
-	selectionWord: number;
-	slots: [CartridgeCardState | null, CartridgeCardState | null];
+	card: CartridgeCardState | null;
+	imageFault: number;
+	imageFaultAddress: number;
 };
 
 export type CartridgeByteView = {

@@ -60,7 +60,7 @@ function menuFixture(t: TestContext) {
 		update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports,
-		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	const unused = (): never => { throw new Error('Menu navigation does not request domain work.'); };
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,
 		Object.assign(new OffscreenVideoOutput(384, 288), { measureDisplay: () => ({ left: 0, top: 0, width: editorViewState.viewportWidth, height: editorViewState.viewportHeight }) }),
@@ -85,7 +85,7 @@ test('Run Pause changes only requested host pause at a source breakpoint', t => 
 	const cpu = host.runtime.machine.cpu;
 	const pc = cpu.readFramePc(cpu.getFrameDepth() - 1);
 	const debuggerSource = ide.debugger.source;
-	debuggerSource.install(ide.sources.currentBlua32Media, [new Map([[pc, 0]]), new Map(), new Map()]);
+	debuggerSource.install(ide.sources.currentBlua32Media, [new Map([[pc, 0]]), new Map()]);
 	assert.equal(debuggerSource.shouldStop(SYSTEM_EXECUTION_DOMAIN_ID, pc), true);
 	const stop = debuggerSource.stop, cycles = host.runtime.machine.scheduler.currentNowCycles();
 	const { execution } = host;

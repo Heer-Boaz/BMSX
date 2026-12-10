@@ -13,8 +13,8 @@ import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kin
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode, BASE_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { type Value, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import * as n from '../../machine/ts/machine/cpu/value_arithmetic';
 import { luaShiftLeft, luaShiftRight } from '../../machine/ts/spec/blua32/numeric';
 const runner = process.env.BMSX_CPU32_RUNNER;
@@ -23,11 +23,11 @@ function createMachine(op: OpCode, kind: number | undefined, backend: CpuExecuti
 	// This bypasses neither runtime nor instruction decoding; only the frontend
 	// compiler, whose literal typing is a separate cutover gate.
 	const rom = new Uint8Array(execFileSync(runner!, kind === undefined ? ['--rom', String(op)] : ['--rom', String(op), String(kind)]));
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: rom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset(); return cpu;
 }
-const operations: [OpCode, (a: v.Value, b: v.Value) => v.Value][] = [
+const operations: [OpCode, (a: Value, b: Value) => Value][] = [
 	[OpCode.ADD,n.valueAdd],[OpCode.SUB,n.valueSubtract],[OpCode.MUL,n.valueMultiply],[OpCode.DIV,n.valueDivide],
 	[OpCode.MOD,n.valueModulo],[OpCode.FLOORDIV,n.valueFloorDivide],[OpCode.POW,n.valuePower],
 	[OpCode.BAND,(a,b)=>v.valueInteger(n.integerOperand(a)&n.integerOperand(b))],
@@ -43,13 +43,13 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 	for (const [op,calculate] of operations) {
 		const cpu = machine(op), closure = cpu.activeThread.currentFrame!.closure, owner = cpu.activeThread.currentFrame!.executionImage; let first = true;
 		for (const a of values) for (const b of values) {
-			let expected: v.Value; try { expected=calculate(a,b); } catch { continue; }
+			let expected: Value; try { expected=calculate(a,b); } catch { continue; }
 			if (!first) cpu.beginCompletionCall(closure); first = false;
 			const regs=cpu.activeThread.currentFrame!.registers;
 			regs.set(0,a); regs.set(1,b); regs.setInteger(2,917);
 			assert.equal(cpu.run(1000),RunResult.Halted);
-			const result: v.Value[]=[]; cpu.readCompletionValues(result);
-			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${v.valueTag(a)}:${v.valuePayload(a)} ${v.valueTag(b)}:${v.valuePayload(b)}`);
+			const result: Value[]=[]; cpu.readCompletionValues(result);
+			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${valueTag(a)}:${valuePayload(a)} ${valueTag(b)}:${valuePayload(b)}`);
 		}
 		if(backend===CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(owner, cpu.captureClosureBinding(closure).codeAddress), 'numeric cases must exercise installed generated regions');
 	}
@@ -79,7 +79,7 @@ test(`${backend}: numeric MOV opcodes preserve raw payloads`, { skip: !runner },
 test(`${backend}: unary arithmetic preserves BLua32 signed words and raw Float payloads`, { skip: !runner }, () => {
 	for (const value of [v.valueInteger(-2147483648),v.valueInteger(1),v.valueFloatBits(0x7fa12345),v.valueFloatBits(0xffc00000),v.valueFloatBits(0x80000000)]) {
 		const cpu=machine(OpCode.UNM);cpu.activeThread.currentFrame!.registers.set(0,value);cpu.run(100);
-		const results:v.Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],n.valueNegate(value));
+		const results:Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],n.valueNegate(value));
 	}
 });
 test(`${backend}: scalar memory loads/stores retain raw words and charge the external F64 transfer`, { skip: !runner }, () => {
@@ -138,7 +138,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 
 test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and cyclic heap references`, { skip: !runner }, () => {
 	const rom=new Uint8Array(execFileSync(runner!,['--rom-constants']));
-	const memory=new Memory({systemRom:rom,cartridgeSlots:cartridgeSlots()},PSX_MACHINE_SPEC.ramBytes);
+	const memory=new Memory({systemRom:rom,cartridge:null},PSX_MACHINE_SPEC.ramBytes);
 	const cpu=new CPU(memory,new IrqController(memory),new ExecutionAddressSpace(memory),backend);cpu.reset();
 	const saved=cpu.stringPool.find('saved')!, system=cpu.stringPool.find('system')!, graphKey=cpu.stringPool.find('graph')!;
 	cpu.setGlobalByKey(saved,v.valueFloatBits(0xffa54321));cpu.setSystemGlobalByKey(system,v.valueInteger(-2147483648));
@@ -153,12 +153,12 @@ test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and
 	cpu.restoreRuntimeState(state);
 	assert.equal(cpu.readFrameRegister(0,2),v.valueFloatBits(0xffa12345));
 	assert.equal(cpu.getGlobalByKey(saved),v.valueFloatBits(0xffa54321));assert.equal(cpu.getSystemGlobalByKey(system),v.valueInteger(-2147483648));
-	const restored=v.valuePayload(cpu.getGlobalByKey(graphKey)),restoredChild=v.valuePayload(cpu.gc.tables.getStringKey(restored, childKey));
+	const restored=valuePayload(cpu.getGlobalByKey(graphKey)),restoredChild=valuePayload(cpu.gc.tables.getStringKey(restored, childKey));
 	assert.equal(restored,hash);assert.equal(restoredChild,childHash);
-	assert.equal(v.valuePayload(cpu.gc.tables.getStringKey(restored, self)),restored);assert.equal(cpu.gc.tables.metatableAddress(restoredChild),restored);
+	assert.equal(valuePayload(cpu.gc.tables.getStringKey(restored, self)),restored);assert.equal(cpu.gc.tables.metatableAddress(restoredChild),restored);
 	assert.deepEqual(cpu.captureRuntimeState(),state);
-	cpu.run(100);const result:v.Value[]=[];cpu.readCompletionValues(result);assert.equal(result[0],v.valueFloatBits(0xffa12345));
-	cpu.gc.collect();assert.equal(v.valuePayload(cpu.getGlobalByKey(graphKey)),restored);
+	cpu.run(100);const result:Value[]=[];cpu.readCompletionValues(result);assert.equal(result[0],v.valueFloatBits(0xffa12345));
+	cpu.gc.collect();assert.equal(valuePayload(cpu.getGlobalByKey(graphKey)),restored);
 });
 
 }

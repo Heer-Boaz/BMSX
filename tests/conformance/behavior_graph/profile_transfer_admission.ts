@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { buildBehaviorSourceDocument } from '../../../ide/workbench/contrib/behavior_lens/recognizer';
@@ -12,7 +12,7 @@ local leaf<const> = {type='wait',duration_ticks=1}
 local destination<const> = {type='sequence',children={leaf}}
 trees.register('origin',{root={type='sequence',children={leaf}}})
 ${Array.from({ length: registrations }, (_, i) => `trees.register('target.${i}',{root=destination})`).join('\n')}`;
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua' };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const document = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const origin = document.definitions[0];

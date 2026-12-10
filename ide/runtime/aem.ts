@@ -21,7 +21,8 @@ import type { Blua32SourceImage, RuntimeSourceState } from './sources';
 import {
 	buildBlua32Revision,
 	installBlua32Revision,
-	type BuiltBlua32Revision,
+	linkBlua32Revision,
+	type LinkedBlua32Revision,
 } from './hot_resume';
 import { buildHotResumeRelocation, type HotResumeRelocation } from './hot_resume_relocation';
 
@@ -30,7 +31,7 @@ export type BuiltAemSourceRevision = {
 	domain: ResourceDomain;
 	source: string;
 	eventMap: Record<string, unknown>;
-	revision: BuiltBlua32Revision;
+	revision: LinkedBlua32Revision;
 	relocation: HotResumeRelocation;
 };
 
@@ -52,7 +53,7 @@ export async function applyAemSourceRevision(
 ): Promise<AemSourceApplyResult> {
 	let result: AemSourceApplyResult;
 	await runtimeTasks.schedule(() => {
-		const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+		const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 		if (image !== expectedImage) {
 			result = { status: 'not-applied', reason: 'installation-replaced' };
 			return;
@@ -64,18 +65,18 @@ export async function applyAemSourceRevision(
 		// Authoring spans every installed ROM; reload_from_rom belongs to the
 		// currently executing domain. Do not install media or invoke another
 		// cartridge's globals while the BIOS (or a different cartridge) runs.
-		if (runtime.machine.cpu.activeCartridgeSlot() !== domain) {
+		if (runtime.machine.cpu.activeExecutionDomain() !== domain) {
 			result = { status: 'not-applied', reason: 'inactive-domain' };
 			return;
 		}
 		const installedSources = domain === SYSTEM_RESOURCE_DOMAIN ? sources.systemInstalledBlua32Sources
-			: sources.cartridgeSlots[domain]!.installedBlua32Sources;
+			: sources.cartridge!.installedBlua32Sources;
 		if (!installedSources.has('cartlib/aem')) {
 			result = { status: 'not-applied', reason: 'module-not-installed' };
 			return;
 		}
 		const installedPackage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.systemPackage
-			: sources.cartridgeSlots[domain]!.package;
+			: sources.cartridge!.package;
 		if (installedPackage.audioevents[resource.source.resid] === undefined) {
 			result = { status: 'not-applied', reason: 'asset-not-installed' };
 			return;
@@ -102,7 +103,7 @@ export async function applyAemSourceRevision(
 }
 
 function buildRuntimeAemValidationLookup(sources: RuntimeSourceState, domain: ResourceDomain) {
-	const resourcePackage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.systemPackage : sources.cartridgeSlots[domain]!.package;
+	const resourcePackage = domain === SYSTEM_RESOURCE_DOMAIN ? sources.systemPackage : sources.cartridge!.package;
 	const dataRecordNames = Object.keys(resourcePackage.data);
 	const dataRecords: Array<{ name: string; value: unknown }> = new Array(dataRecordNames.length);
 	for (let index = 0; index < dataRecordNames.length; index += 1) {
@@ -127,17 +128,17 @@ export function buildAemSourceRevision(
 	const lookup = buildRuntimeAemValidationLookup(sources, domain);
 	assertValidAemDocument(doc, lookup, resource.path);
 	const eventMap = buildAemEventMap(doc, lookup);
-	const assetEdits: [RomAssetEdit[], RomAssetEdit[], RomAssetEdit[]] = [[], [], []];
+	const assetEdits: [RomAssetEdit[], RomAssetEdit[]] = [[], []];
 	assetEdits[domain + 1].push(['aem', assetId, encodeBinary(eventMap)]);
-	const revision = buildBlua32Revision(
+	// Built and installed in one runtime task: the link sees the machine the install changes.
+	const revision = linkBlua32Revision(sources, runtime, buildBlua32Revision(
 		sources,
-		runtime,
 		{
 			system: domain === SYSTEM_RESOURCE_DOMAIN ? 'installed' : null,
-			cartridgeSlots: [domain === 0 ? 'installed' : null, domain === 1 ? 'installed' : null],
+			cartridge: domain === 0 ? 'installed' : null,
 		},
 		assetEdits,
-	);
+	));
 	const relocation = buildHotResumeRelocation(
 		runtime.machine.cpu,
 		revision.revisions,
@@ -157,20 +158,20 @@ export function installAemSourceRevision(
 	installBlua32Revision(sources, runtime, guest, built.revision, built.relocation);
 	const runtimePackage = domain === SYSTEM_RESOURCE_DOMAIN
 		? sources.systemPackage
-		: sources.cartridgeSlots[domain]!.package;
+		: sources.cartridge!.package;
 	const installedPackage = { ...runtimePackage, audioevents: { ...runtimePackage.audioevents, [assetId]: eventMap } };
 	if (domain === SYSTEM_RESOURCE_DOMAIN) {
 		sources.systemPackage = installedPackage;
 		sources.systemRom.package = installedPackage;
 	} else {
-		const installed = sources.cartridgeSlots[domain]!;
+		const installed = sources.cartridge!;
 		installed.package = installedPackage;
 		installed.rom.package = installedPackage;
 	}
-	if (sources.activeCartridgeSlot === domain) sources.activePackage = installedPackage;
+	if (sources.activeDomain === domain) sources.activePackage = installedPackage;
 	sources.aemSourceApplications.set(`${domain}\0${resourceIdentityKey(resource)}`, {
-		image: (domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain])!,
-		rom: domain === -1 ? sources.systemRom.bytes : sources.cartridgeSlots[domain]!.rom.bytes,
+		image: (domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge)!,
+		rom: domain === -1 ? sources.systemRom.bytes : sources.cartridge!.rom.bytes,
 		installedSource: source,
 		failed: false,
 	});
@@ -184,8 +185,8 @@ export function installAemSourceRevision(
 
 export function recordAemSourceApplyFailure(sources: RuntimeSourceState, resource: RuntimeResource, domain: ResourceDomain): void {
 	const key = `${domain}\0${resourceIdentityKey(resource)}`;
-	const image = (domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain])!;
-	const rom = domain === -1 ? sources.systemRom.bytes : sources.cartridgeSlots[domain]!.rom.bytes;
+	const image = (domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge)!;
+	const rom = domain === -1 ? sources.systemRom.bytes : sources.cartridge!.rom.bytes;
 	const application = sources.aemSourceApplications.get(key);
 	if (application === undefined || application.image !== image || application.rom !== rom) {
 		sources.aemSourceApplications.set(key, { image, rom, installedSource: undefined, failed: true });

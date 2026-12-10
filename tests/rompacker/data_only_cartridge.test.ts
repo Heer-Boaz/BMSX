@@ -20,6 +20,7 @@ import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import { BLUA32_SYSTEM_IMAGE_BASE } from '../../toolchain/ts/rompack/blua32_image';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import {
 	buildRomBlua32Tail,
@@ -206,6 +207,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			biosImports: {
 				cartridgeStaticRamBase: 0,
 				functions: [],
+				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		});
 		await assert.rejects(
@@ -242,6 +244,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			biosImports: {
 				cartridgeStaticRamBase: 0,
 				functions: [],
+				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		}),
 		/module<entry>/,

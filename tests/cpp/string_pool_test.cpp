@@ -2,6 +2,7 @@
 #include "common/hash_fnv.h"
 #include "machine/cpu/heap_allocator.h"
 #include "spec/blua32/image_format.h"
+#include "spec/blua32/machine_strings.h"
 #include "machine/cpu/lua_heap.h"
 #include "machine/devices/irq/controller.h"
 #include "machine/execution_address_space.h"
@@ -185,7 +186,7 @@ void stringAdmissionStartsSweepDuringUnchargedRehash() {
 		cpu.luaHeap().setCollectionTarget(0);
 		const auto added = pool.intern("growth crosses into Strings");
 		require((read(4u) & 0x7fffffffu) == capacity && cpu.gcHeap().phase() == GcPhase::Strings
-			&& read(0x38u) != 0u && read(0x3cu) > 0u,
+			&& read(0x30u) != 0u && read(0x34u) > 0u,
 			"unbilled rehash work advances before admitting the String and then yields to its sweep");
 		for (int step = 0; cpu.collecting() && step < 20; ++step) advance();
 		require(!cpu.collecting() && read(4u) == 2u * capacity && pool.find("growth crosses into Strings") == added,
@@ -219,17 +220,15 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 	};
 	const std::array names{collision(0u), collision(half), collision(half), collision(half), collision(0u), collision(half + 1u)};
 	const std::array kept{pool.intern(names[0]), pool.intern(names[1]), pool.intern(names[2])};
-	const auto mode = pool.intern("__mode");
 	const u32 used = read(8u);
 	pool.beginReachabilityEpoch();
 	for (const auto id : kept) pool.markReachable(id);
-	pool.markReachable(mode);
 	pool.takeMarkWork();
 	pool.beginSweep();
-	require(pool.sweepStep(capacity + used) == capacity + used && read(8u) == kept.size() + 1u
-		&& pool.sweeping() && read(0u) == base && read(4u) != capacity && read(0x38u) == 0u && read(0x3cu) == 0u,
+	require(pool.sweepStep(capacity + used) == capacity + used && read(8u) == kept.size()
+		&& pool.sweeping() && read(0u) == base && read(4u) != capacity && read(0x30u) == 0u && read(0x34u) == 0u,
 		"sparse sweep schedules in-place shrink without a new directory or an unbudgeted move");
-	require(pool.sweepStep(1) == 1u && read(0x3cu) == 0u
+	require(pool.sweepStep(1) == 1u && read(0x34u) == 0u
 		&& memory.readRamRecordWord(base) == kept[2] && memory.readRamRecordWord(base + half * sizeof(u32)) == kept[1],
 		"one quantum moves only one link and leaves both chains searchable");
 	RamHistory archive;
@@ -255,7 +254,7 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 			require(pool.find(names[i]) == kept[i] && pool.find(names[i + kept.size()]) == fresh[i],
 				"all Strings share their original IDs after halving");
 		pool.beginSweep();
-		require(pool.sweepStep(capacity) == half + kept.size() + fresh.size() + 1u && !pool.sweeping(),
+		require(pool.sweepStep(capacity) == half + kept.size() + fresh.size() && !pool.sweeping(),
 			"the next sweep touches half as many bucket heads");
 		return memory.captureSaveState().ram;
 	};
@@ -289,7 +288,7 @@ void stringDirectoryGrowthDoesNotForceCollection() {
 	text.back() = 'b';
 	const auto inserted = pool.intern(text);
 	require(read(0u) == base && read(4u) == capacity && read(8u) == capacity + 1u
-		&& read(0x38u) == 0u && !cpu.collecting(),
+		&& read(0x30u) == 0u && !cpu.collecting(),
 		"the optional index growth cannot force an emergency collection");
 	require(pool.find(text) == inserted && pool.find(std::string(60, 'a')) == original
 		&& pool.find("grow filler 0"), "the new String uses the pre-existing buckets without retiring their occupants");
@@ -327,8 +326,8 @@ void rehashCollisionAcrossSweepAndRewind() {
 	const auto physicalBefore = cpu.heapAllocator().occupiedBytes();
 	const auto inserted = pool.intern(trigger);
 	const u32 insertedBytes = BLUA32_STRING_RECORD_HEADER_SIZE + static_cast<u32>(trigger.size());
-	const u32 nextBase = read(0x38u);
-	require(nextBase != 0u && read(0x3cu) == 1u, "the intern yields inside the first long bucket, not after it");
+	const u32 nextBase = read(0x30u);
+	require(nextBase != 0u && read(0x34u) == 1u, "the intern yields inside the first long bucket, not after it");
 	require(cpu.luaHeap().usedBytes() == logicalBefore + insertedBytes
 		&& cpu.heapAllocator().occupiedBytes() == physicalBefore + cpu.heapAllocator().allocationBytes(nextBase)
 			+ cpu.heapAllocator().allocationBytes(inserted),
@@ -358,10 +357,10 @@ void rehashCollisionAcrossSweepAndRewind() {
 	const auto advance = [&] { cpu.stepHeap(valueNil(), valueNil(), valueNil()); };
 	const auto finish = [&] {
 		for (int step = 0; cpu.gcHeap().phase() != GcPhase::Strings && step < 40; ++step) advance();
-		require(cpu.gcHeap().phase() == GcPhase::Strings && read(0x3cu) == 1u,
+		require(cpu.gcHeap().phase() == GcPhase::Strings && read(0x34u) == 1u,
 			"sweep visits both planes before moving any more links");
 		for (int step = 0; cpu.collecting() && step < 40; ++step) advance();
-		require(!cpu.collecting() && read(0u) == nextBase && read(4u) == 2u * capacity && read(0x38u) == 0u,
+		require(!cpu.collecting() && read(0u) == nextBase && read(4u) == 2u * capacity && read(0x30u) == 0u,
 			"the old directory is no longer published when collection completes");
 		require(pool.find(trigger) == inserted, "the inserted String survives its new chain's sweep");
 		for (const auto& [text, id] : entries) {
@@ -382,7 +381,9 @@ void rehashCollisionAcrossSweepAndRewind() {
 void reclaimLongByteStrings() {
 	PoolMachine machine;
 	auto& cpu = machine.cpu; auto& pool = cpu.stringPool();
-	cpu.collectHeap();
+	// A live String keeps the RAM directory published across the measurements.
+	const Value owner = valueString(pool.intern("directory owner"));
+	cpu.collectHeap(owner);
 	const auto baseline = cpu.luaHeap().usedBytes();
 	const u32 physical = cpu.heapAllocator().occupiedBytes();
 	std::string text;
@@ -392,7 +393,7 @@ void reclaimLongByteStrings() {
 	require(cpu.luaHeap().usedBytes() == baseline + bytes, "logical charge includes the record header and payload, not chunk overhead");
 	require(cpu.heapAllocator().occupiedBytes() == physical + cpu.heapAllocator().allocationBytes(old), "physical diagnostics include the actual chunk");
 	require(pool.byteAt(old, 128) == static_cast<u8>(text[128]), "long indexes address the exact byte");
-	cpu.collectHeap();
+	cpu.collectHeap(owner);
 	require(cpu.luaHeap().usedBytes() == baseline && cpu.heapAllocator().occupiedBytes() == physical,
 		"GC releases both the logical charge and the physical record");
 	text.clear(); for (int i = 0; i < 65; ++i) text += "😀";
@@ -477,38 +478,42 @@ void reuseDeletedStringKeyId() {
 	require(keys == std::vector<std::string>{"replacement key", "retained key"}, "iteration exposes exactly the new and retained mappings");
 }
 
-void activatedImageRetainsItsRamConstantAcrossRestore() {
+test::Blua32TestImage haltingImage() {
 	test::Blua32TestImage image;
 	image.text.resize(2 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::HALT, 0, 0);
 	writeAJ(image.text, 1, Bc::JMP, 0, -2);
 	image.functions = {{.firstWord = 0, .wordCount = 2}};
-	image.constants = {std::string("system only")};
+	return image;
+}
+
+struct CartMachine {
+	Memory memory;
+	IrqController irq;
+	ExecutionAddressSpace space;
+	CPU cpu;
+	CartMachine(const test::Blua32TestRom& bios, std::span<const u8> cart)
+		: memory(MemoryInit{bios.bytes, test::cartridge(cart)}, PSX_MACHINE_SPEC.ramBytes), irq(memory), space(memory),
+		  cpu(memory, irq, space) {
+		cpu.reset();
+	}
+};
+
+// The linker decides String identity: a cart literal the BIOS holds is the
+// BIOS record, and a String built at run time is the literal's record.
+void cartLiteralsShareOneIdentity() {
+	auto image = haltingImage();
+	image.constants = {std::string("shared")};
 	const auto bios = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	constexpr std::string_view text = "RAM spelling of a cart constant";
-	image.constants = {std::string(text), std::string("cart only"), i32{42}};
-	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image);
-	Memory memory(MemoryInit{bios.bytes, test::cartridgeSlots(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes);
-	IrqController irq(memory);
-	ExecutionAddressSpace space(memory);
-	CPU cpu(memory, irq, space);
-	cpu.reset();
-
-	auto& pool = cpu.stringPool();
-	const StringId original = pool.intern(text);
-	cpu.writeFrameExecution(0, 0, cart.functionAddresses[0], cart.textAddress);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, bios.functionAddresses[0], bios.textAddress);
-	cpu.stepHeap(valueNil(), valueNil(), valueNil());
-	const auto savedCpu = cpu.captureRuntimeState();
-	const auto savedMemory = memory.captureSaveState();
-	cpu.collectHeap();
-	require(pool.find(text) == original, "an inactive resident image retains its original RAM String");
-
-	memory.restoreSaveState(savedMemory);
-	cpu.restoreRuntimeState(savedCpu);
-	require(memory.captureSaveState().ram == savedMemory.ram, "restoring the image does not mark or intern its RAM String");
-	cpu.collectHeap();
-	require(pool.find(text) == original, "restored image retains the same RAM String through a fresh epoch");
+	image.constants = {std::string("shared"), std::string("cart only"), std::string("__index")};
+	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image, 0u, &bios);
+	CartMachine machine(bios, cart.bytes);
+	auto& pool = machine.cpu.stringPool();
+	require(machine.cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID), "a linked cart publishes at reset");
+	require(!cart.strings.contains("shared") && !cart.strings.contains("__index"), "the cart directory omits the BIOS texts");
+	require(pool.intern("shared") == bios.strings.at("shared"), "a run-time String equal to a BIOS literal is the BIOS record");
+	require(pool.intern("cart only") == cart.strings.at("cart only"), "a run-time String equal to a cart literal is the cart record");
+	require(pool.intern("__index") == INDEX_KEY, "a machine string keeps its spec address");
 }
 
 test::Blua32TestImage externalCallImage() {
@@ -524,7 +529,7 @@ test::Blua32TestImage externalCallImage() {
 
 void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, externalCallImage());
-		Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
@@ -573,7 +578,7 @@ int main() {
 		retainNestedMaterializationRoots();
 		replaySparseAllocationOrder();
 		reuseDeletedStringKeyId();
-		activatedImageRetainsItsRamConstantAcrossRestore();
+		cartLiteralsShareOneIdentity();
 		admitExternalArgumentsAcrossStackGrowth(false);
 		admitExternalArgumentsAcrossStackGrowth(true);
 		std::cout << "String pool lifetime tests passed\n";

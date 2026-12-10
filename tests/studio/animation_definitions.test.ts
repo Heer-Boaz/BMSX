@@ -1,5 +1,5 @@
 import { readLuaNumberLiteral } from '../../toolchain/ts/lua/syntax/number_expression';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import assert from 'node:assert/strict';
@@ -25,7 +25,7 @@ import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { afterTest } from '../helpers/test_cleanup';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const resource = { contextLabel: 'Fixture project', sourceFilePath: 'definitions.lua', location: { kind: 'workspace' as const, path: 'definitions.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'definitions.lua', source: { resid: 'definitions', type: 'lua' as const } };
+const resource = { contextLabel: 'Fixture project', sourceFilePath: 'definitions.lua', location: { kind: 'workspace' as const, path: 'definitions.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'definitions.lua', source: { resid: 'definitions', type: 'lua' as const } };
 
 test('native procedural, duration-only and sequence definitions are source, not manufactured keys', () => {
 	for (const source of ['return { frames = function(params) error(params) end, frame_duration = 20 }',
@@ -57,7 +57,7 @@ test('only import-bound producers and FSM timeline fields enter the invocation c
 		impostor.register('not-fsm', { timelines = { wrong = { def = { duration_frames = 90 } } } })
 		impostor:define('not-timeline', { duration_frames = 91 })
 	`, resource);
-	const shared = buildResourceLuaSemanticFixtureFile('return { duration_frames = 7 }', { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'shared.lua' });
+	const shared = buildResourceLuaSemanticFixtureFile('return { duration_frames = 7 }', { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'shared.lua' });
 	const snapshot = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([file, shared], ['cartlib/fsm/library', 'cartlib/timeline/program', 'cartlib/timeline/timeline_component']));
 	const catalog = collectAnimationDefinitions(resource, snapshot);
 	const values = catalog.map(definition => readLuaNumberLiteral(findNamedLuaTableField(definition.table, 'duration_frames')!.value));
@@ -98,7 +98,7 @@ test('producer navigation retains call boundaries while closed authored members 
 	`, resource);
 	const builder = buildResourceLuaSemanticFixtureFile(`local builders = { duration = 20 }
 		function builders.make(params) error('producer navigation must not execute this') end
-		return builders`, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'builders.lua' });
+		return builders`, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'builders.lua' });
 	const reader = new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([file, builder], [])));
 	const root = buildAnimationSourceDocument(resource, reader.snapshot)!.root;
 	const frames = findNamedLuaTableField(root.table, 'frames')!, duration = findNamedLuaTableField(root.table, 'frame_duration')!;
@@ -114,7 +114,7 @@ test('producer navigation retains call boundaries while closed authored members 
 	assert.equal(reader.expression(file, frames.value), undefined, 'navigation has not turned a call boundary into a value');
 	assert.equal(readLuaNumberLiteral(reader.expression(file, duration.value)!.expression), 20);
 
-	const ambiguous = buildResourceLuaSemanticFixtureFile('local maker = function() end; maker = unknown; return { frames = maker() }', { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'ambiguous.lua' });
+	const ambiguous = buildResourceLuaSemanticFixtureFile('local maker = function() end; maker = unknown; return { frames = maker() }', { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'ambiguous.lua' });
 	const ambiguousReader = new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([ambiguous], [])));
 	const ambiguousRoot = buildAnimationSourceDocument(ambiguous.resource, ambiguousReader.snapshot)!.root;
 	assert.equal(ambiguousReader.producer(ambiguous, findNamedLuaTableField(ambiguousRoot.table, 'frames')!.value), undefined);
@@ -162,7 +162,7 @@ test('independent inline views share real documents/history and retire stale ses
 	const model = editorTextModelService.retain(sources.catalog.resolveResource(resource)!, 'lua', source);
 	const group = createTestEditorGroup(); afterTest(t, () => group.dispose());
 	const controller = new AnimationEditorController(sources.catalog);
-	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]); project.synchronizeSources(sources.catalog);
+	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID); project.synchronizeSources(sources.catalog);
 	const file = project.getFileData(resource)!;
 	const first = animationDefinitionAtPosition(file, 1, 30)!, second = animationDefinitionAtPosition(file, 1, 86)!;
 	const input = new AnimationEditorInput(model, model.resource.contextId, luaSourceRangeToTextRange(model.buffer, file.chunk.locations.range(first.span)));

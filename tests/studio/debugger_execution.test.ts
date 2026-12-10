@@ -1,4 +1,5 @@
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { TEST_SYSTEM_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from '../helpers/supervisor_fault';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -14,7 +15,7 @@ import { WorkspaceRuntimeTools } from '../../ide/workbench/services/assistant/ru
 import { DebuggerSourceContext } from '../../ide/workbench/services/assistant/debugger_sources';
 import { decodeDebuggerToolRequest } from '../../ide/workbench/services/assistant/debugger_tool_protocol';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag, asClosure, asThread, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asThread, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { RuntimeDebuggerStopReason } from '../../ide/runtime/source_debugger';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
@@ -51,7 +52,7 @@ function fixture(t: TestContext, source = SOURCE, optLevel: 0 | 3 = 0, modules: 
 		update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.systemInstalledBlua32Sources = new Map([['debugger_probe', source]]);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	const f = createRuntimeInspectionFixture(runtime, sources);
 	const state = f.debuggerState, owner = f.debuggerExecution, cpu = runtime.machine.cpu;
 	cpu.reset(); f.execution.setPauseReason(HostPauseReason.Workbench, true);
@@ -142,8 +143,8 @@ test('breakpoints have real bindings, deterministic persistence and shared chang
 	assert.ok(model.read(RESOURCE)[1].locations.length > 0);
 	const bindings = model.bindings;
 	model.set(RESOURCE, [6, 8]); assert.equal(model.bindings, bindings); assert.equal(changed, 1, 'same set does not rebind or autosave');
-	model.set({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'absent.lua' }, [2]);
-	assert.equal(model.read({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'absent.lua' })[0].status, 'image-unavailable');
+	model.set({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'absent.lua' }, [2]);
+	assert.equal(model.read({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'absent.lua' })[0].status, 'image-unavailable');
 	const saved = model.serialize(); model.restore(saved); assert.deepEqual(model.serialize(), saved);
 	assert.equal(model.toggle(RESOURCE, 8), false); assert.deepEqual([...model.get(RESOURCE)], [6]);
 	assert.equal(changed, 3); detach();

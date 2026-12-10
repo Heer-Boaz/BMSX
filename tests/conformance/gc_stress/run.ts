@@ -1,10 +1,10 @@
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
-import { valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -27,7 +27,7 @@ try {
 	writeFileSync(path, image.romBytes);
 	for (const compiled of [false, true]) {
 		const runtime = new Runtime({
-			systemRomBytes: image.romBytes, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+			systemRomBytes: image.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 			cpuExecutionBackend: compiled ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter,
 		}, {
 			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},

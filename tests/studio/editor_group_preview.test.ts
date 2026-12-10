@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
@@ -14,7 +14,7 @@ import { setFieldText } from '../../ide/editor/ui/inline/text_field';
 import { afterTest } from '../helpers/test_cleanup';
 
 function sourceInput(path: string) {
-	const input = new CodeEditorInput(new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { type: 'lua', resid: path } }, 'lua', 'return {}'));
+	const input = new CodeEditorInput(new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'lua', resid: path } }, 'lua', 'return {}'));
 	input.setLabel('shared fixture', path);
 	return input;
 }
@@ -67,7 +67,7 @@ test('already dirty documents cannot become previews; duplicate labels disambigu
 test('the authored audio file and its Source view share a working copy but retain distinct compact input labels', t => {
 	const group = new EditorTabGroupModel(), path = 'res/audio/events.aem.yaml';
 	afterTest(t, () => group.clear());
-	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+	const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { type: 'aem', resid: 'events' } }, 'aem', '# authored\nevents: {}\n');
 	const audio = new AemEditorInput(model), filename = path.slice(path.lastIndexOf('/') + 1);
 	const code = new CodeEditorInput(model);
@@ -90,9 +90,9 @@ for (const distinction of ['path', 'domain'] as const) test(`same-name audio vie
 	const group = new EditorTabGroupModel(), path = 'res/audio/events.aem.yaml';
 	afterTest(t, () => group.clear());
 	const otherPath = distinction === 'path' ? 'res/other/events.aem.yaml' : path;
-	const firstModel = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+	const firstModel = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { type: 'aem', resid: 'events' } }, 'aem', 'events: {}\n');
-	const otherModel = new EditorTextModel({ contextLabel: distinction === 'domain' ? 'Other project' : 'Fixture project', sourceFilePath: otherPath, location: { kind: 'workspace', path: otherPath }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[distinction === 'domain' ? 1 : 0], path: otherPath,
+	const otherModel = new EditorTextModel({ contextLabel: distinction === 'domain' ? 'Other project' : 'Fixture project', sourceFilePath: otherPath, location: { kind: 'workspace', path: otherPath }, contextId: distinction === 'domain' ? TEST_OTHER_CARTRIDGE_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_ID, path: otherPath,
 		source: { type: 'aem', resid: 'other-events' } }, 'aem', 'events: {}\n');
 	const first = new AemEditorInput(firstModel), second = new AemEditorInput(otherModel);
 	const code = new CodeEditorInput(firstModel);

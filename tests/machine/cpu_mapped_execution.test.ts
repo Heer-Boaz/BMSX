@@ -1,5 +1,6 @@
+import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { allocatedObjectRecords, runToFrameCount } from '../helpers/cpu_execution';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -70,7 +71,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`canonical RAM clo
 	assert.equal(countVersions(), 2, 'not even an unrooted duplicate was allocated');
 	const weak = cpu.createTable(1, 0);
 	const metatable = cpu.createTable(0, 1);
-	cpu.gc.tables.setStringKey(metatable, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+	cpu.gc.tables.setStringKey(metatable, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	cpu.gc.tables.setMetatableAddress(weak, metatable);
 	cpu.gc.tables.setInteger(weak, 1, latest);
 	cpu.setGlobalByKey(cpu.stringPool.intern('weak_closure'), valueTable(weak));

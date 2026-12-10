@@ -1,3 +1,7 @@
+import {
+	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD,
+} from '../../spec/blua32/table_format';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../spec/blua32/value';
 import { JOIN_BUFFER_BYTES, releaseJoinBuffer } from './join_buffer';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { CPU } from './cpu';
@@ -7,13 +11,11 @@ import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_OBJECT_LINK
 import * as Closure from './closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
-import {
-	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
-} from './table';
-import type { StringId } from './string_pool';
+import { TableRecords, type TableStringProbe } from './table';
+import { MODE_KEY } from '../../spec/blua32/machine_strings';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
+import { valueTagHasGcEdge, valueNil } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, GC_WORK_CREDIT_BYTES, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
@@ -68,7 +70,8 @@ const GC_VISIT_WEAK_VALUES = 0x80;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, End }
+// Image banks root the RAM Strings a Hot Resume image links against.
+export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemImageStrings, CartImageStrings, Completion, End }
 // Incremental marking and reclamation price physical growth before a
 // reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 export function gcPacedPhase(phase: GcPhase): boolean {
@@ -95,10 +98,10 @@ export class GcHeap {
 		}
 	}
 	public constructor(private readonly cpu: CPU, public readonly budget: LuaHeap, public readonly memory: Memory,
-		public readonly arena: HeapAllocator, private readonly modeKey: StringId, public readonly indexKey: StringId, newIndexKey: StringId, public readonly lengthKey: StringId) {
+		public readonly arena: HeapAllocator) {
 		this.controlOffset = arena.managementOffset() + HEAP_GC_CONTROL_OFFSET;
 		this.threads = new ThreadRecords(memory, arena, budget);
-		this.tables = new TableRecords(this, newIndexKey);
+		this.tables = new TableRecords(this);
 	}
 	public stringIndexTable: Value = valueNil();
 	public readonly tables: TableRecords;
@@ -444,9 +447,9 @@ export class GcHeap {
 				probe.value = valueNil();
 			} else {
 				this.markTable(meta);
-				this.tables.beginStringProbe(meta, this.modeKey, probe);
+				this.tables.beginStringProbe(meta, MODE_KEY, probe);
 			}
-			work += this.tables.advanceStringProbe(meta, this.modeKey, probe, Math.max(0, limit - work));
+			work += this.tables.advanceStringProbe(meta, MODE_KEY, probe, Math.max(0, limit - work));
 			if (probe.node >= 0) {
 				this.memory.writeRamRecordWord(this.controlOffset + GC_MODE_META, meta);
 				this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_RECORD, address, TABLE_MODE_PENDING | probe.node);
@@ -615,7 +618,7 @@ export class GcHeap {
 			this.setRemarkStage(RemarkStage.Roots);
 			this.cpu.markRootHead(this);
 			// Global banks were scanned once; mutation now retains new edges.
-			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemConstants << ROOT_CURSOR_BITS);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemImageStrings << ROOT_CURSOR_BITS);
 		}
 		return visits;
 	}

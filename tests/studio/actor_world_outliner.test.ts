@@ -1,4 +1,5 @@
-import { ValueTag, asClosure, numberToHost } from '../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
+import { asClosure, numberToHost } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';

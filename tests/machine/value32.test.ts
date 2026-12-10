@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueFromTag, valueTag, valuePayload, canonicalTableKey, hashCanonicalTableKey } from '../../machine/ts/spec/blua32/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { formatFloatBits, formatInteger } from '../../machine/ts/common/number_format';
@@ -19,22 +20,22 @@ function words(): number[] {
 	return result;
 }
 test('numbers and references retain their words; primitive values depend only on their tag', () => {
-	for (const word of words()) for (let tag = v.ValueTag.Integer; tag <= v.ValueTag.Thread; ++tag) {
-		const value = v.valueFromTag(tag, word);
-		assert.equal(v.valueTag(value), tag); assert.equal(v.valuePayload(value), word);
+	for (const word of words()) for (let tag = ValueTag.Integer; tag <= ValueTag.Thread; ++tag) {
+		const value = valueFromTag(tag, word);
+		assert.equal(valueTag(value), tag); assert.equal(valuePayload(value), word);
 	}
 	assert.notEqual(v.valueInteger(2), v.valueFloat(2)); assert.ok(v.valuesEqual(v.valueInteger(2), v.valueFloat(2)));
 	assert.ok(!v.valuesEqual(v.valueInteger(16777217), v.valueFloat(16777216)));
 	assert.ok(!v.valuesEqual(v.valueFloatBits(0x7fc00000), v.valueFloatBits(0x7fc00000)));
-	assert.equal(v.canonicalTableKey(v.valueFloatBits(0xffa12345)), v.valueFloatBits(0xffa12345));
-	assert.equal(v.hashCanonicalTableKey(v.valueInteger(2)), v.hashCanonicalTableKey(v.canonicalTableKey(v.valueFloat(2))));
+	assert.equal(canonicalTableKey(v.valueFloatBits(0xffa12345)), v.valueFloatBits(0xffa12345));
+	assert.equal(hashCanonicalTableKey(v.valueInteger(2)), hashCanonicalTableKey(canonicalTableKey(v.valueFloat(2))));
 	assert.ok(v.tableKeysEqual(v.valueInteger(0), v.valueFloatBits(0x80000000)));
-	for (const tag of [v.ValueTag.Nil, v.ValueTag.False, v.ValueTag.True]) {
-		const value = v.valueFromTag(tag, 73);
-		assert.ok(v.valuesEqual(value, v.valueFromTag(tag)));
-		assert.equal(v.isTruthy(value), tag === v.ValueTag.True);
+	for (const tag of [ValueTag.Nil, ValueTag.False, ValueTag.True]) {
+		const value = valueFromTag(tag, 73);
+		assert.ok(v.valuesEqual(value, valueFromTag(tag)));
+		assert.equal(v.isTruthy(value), tag === ValueTag.True);
 	}
-	assert.ok(v.tableKeysEqual(v.valueFromTag(v.ValueTag.True, 1), v.valueBool(true)));
+	assert.ok(v.tableKeysEqual(valueFromTag(ValueTag.True, 1), v.valueBool(true)));
 	assert.equal(v.asBuiltinFunctionId(v.valueBuiltinFunction(0)), 0);
 });
 

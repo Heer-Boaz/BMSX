@@ -23,7 +23,6 @@ test('isolated player reads relative and cross-origin ROM URLs without CORS pref
 		const samples = new Map([
 			['/release/system/bios.rom', [1, 2]],
 			['/release/cart.rom', [3, 4]],
-			['/release/slot1.rom', [5, 6]],
 		]).get(path);
 		if (samples === undefined) { response.writeHead(404).end(); return; }
 		response.writeHead(200, { 'Content-Type': 'application/octet-stream' }).end(Buffer.from(samples));
@@ -54,17 +53,15 @@ test('isolated player reads relative and cross-origin ROM URLs without CORS pref
 	const page = await openBrowserTestPage(t);
 	const url = new URL('/games/test/', playerOrigin);
 	url.searchParams.set('rom', `${mediaOrigin}/release/cart.rom?version=1&variant=release`);
-	url.searchParams.set('slot1', `${mediaOrigin}/release/slot1.rom`);
 	await page.goto(url.href);
 	assert.equal(await page.evaluate(() => crossOriginIsolated), true);
 	const remote = await page.evaluate(async origin => {
 		const media = await (globalThis as any).bootMedia.loadBrowserMedia(`${origin}/release/system/bios.rom`, 'unused.rom');
-		return { system: Array.from(media.systemRom), slots: media.cartridgeSlots.map((slot: Uint8Array) => Array.from(slot)) };
+		return { system: Array.from(media.systemRom), cartridge: Array.from(media.cartridgeRom) };
 	}, mediaOrigin);
-	assert.deepEqual(remote, { system: [1, 2], slots: [[3, 4], [5, 6]] });
+	assert.deepEqual(remote, { system: [1, 2], cartridge: [3, 4] });
 	assert.deepEqual(requests.sort(), [
 		'GET /release/cart.rom?version=1&variant=release',
-		'GET /release/slot1.rom',
 		'GET /release/system/bios.rom',
 	]);
 
@@ -72,13 +69,13 @@ test('isolated player reads relative and cross-origin ROM URLs without CORS pref
 	for (const cartridge of ['cart.rom', './cart.rom', '/root-cart.rom']) {
 		const local = await page.evaluate(async cartridge => {
 			const media = await (globalThis as any).bootMedia.loadBrowserMedia('system/bios.rom', cartridge);
-			return { system: Array.from(media.systemRom), slot0: Array.from(media.cartridgeSlots[0]), slot1: media.cartridgeSlots[1] };
+			return { system: Array.from(media.systemRom), cartridge: Array.from(media.cartridgeRom) };
 		}, cartridge);
-		assert.deepEqual(local, { system: [7, 8], slot0: [7, 8], slot1: null });
+		assert.deepEqual(local, { system: [7, 8], cartridge: [7, 8] });
 	}
 	const absoluteDefault = await page.evaluate(async origin => {
 		const media = await (globalThis as any).bootMedia.loadBrowserMedia(`${origin}/release/system/bios.rom`, `${origin}/release/cart.rom`);
-		return Array.from(media.cartridgeSlots[0]);
+		return Array.from(media.cartridgeRom);
 	}, mediaOrigin);
 	assert.deepEqual(absoluteDefault, [3, 4]);
 	await assert.rejects(page.evaluate(async origin => {

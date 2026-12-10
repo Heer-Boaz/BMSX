@@ -1,6 +1,7 @@
 #include "machine/cpu/jit/ir/region.h"
 #include <bit>
 #include <tuple>
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 namespace {
@@ -53,7 +54,7 @@ bool NativeRegionFields::sameReceiver(std::span<const NativeIrBlock> blocks, u16
 	return true;
 }
 
-void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled, StringId indexKey) {
+void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t fieldSites, bool peeled) {
 	m_sites.clear();
 	m_sites.reserve(fieldSites);
 	for (u16 b = 0; b < blocks.size(); ++b) {
@@ -88,7 +89,7 @@ void NativeRegionFields::plan(std::span<NativeIrBlock> blocks, std::span<const N
 	buildPredecessors(blocks);
 	const size_t count = selectFields(blocks);
 	if (!count) return;
-	solveAvailability(blocks, constants, count, indexKey);
+	solveAvailability(blocks, constants, count);
 	placeParameters(blocks, count);
 }
 
@@ -188,7 +189,7 @@ size_t NativeRegionFields::selectFields(std::span<const NativeIrBlock> blocks) {
 	return count;
 }
 
-void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count, StringId indexKey) {
+void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks, std::span<const NativeImageConstant> constants, size_t count) {
 	// The meet is independent for location and contents. Inserting/growing
 	// or running a metamethod exits the inline path. An admitted may-alias
 	// scalar store kills contents, never its node. A new receiver kills both.
@@ -211,7 +212,7 @@ void NativeRegionFields::solveAvailability(std::span<const NativeIrBlock> blocks
 				const auto bit = 1u << f;
 				const auto& param = m_fields[f];
 				if (row.store && !(row.field & bit) && keyKind != NativeTableKey::Integer
-					&& (!key || asStringId(*key) == param.lookup.key || (param.lookup.prototype && asStringId(*key) == indexKey))) row.killed |= bit;
+					&& (!key || asStringId(*key) == param.lookup.key || (param.lookup.prototype && asStringId(*key) == INDEX_KEY))) row.killed |= bit;
 				if (param.receiver.loop) continue; // Rebinding a VM slot does not rebind the capture.
 				const auto slot = param.receiver.index;
 				const auto& range = inst.slots.writes;

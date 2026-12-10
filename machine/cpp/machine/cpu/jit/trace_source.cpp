@@ -42,7 +42,7 @@ void CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspace&
 			const auto selected = instructionOp(code->words[word + 1]);
 			if (selected != dispatchByte(DispatchOp::Observe)) {
 				if (selected == dispatchByte(DispatchOp::Refresh)) refreshWord(*trace.image, *code, word + 1, false);
-				const auto after = NativeSourceInstruction::decode(m_memory, *trace.image, *code, word + 1);
+				const auto after = NativeSourceInstruction::decode(*trace.image, *code, word + 1);
 				skipped = workspace.capture(after);
 				source.footprint.words.push_back(word + 1);
 				if (d.op != u8(OpCode::ITERN) && nativeComparisonPairsJump(after)) {

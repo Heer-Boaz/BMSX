@@ -6,6 +6,7 @@
 #include "machine/cpu/errors.h"
 #include "machine/cpu/gc_heap.h"
 #include "machine/memory/memory.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 // Like luaL_Buffer's UBox, but only allocated when bytes must outlive a call
@@ -54,7 +55,7 @@ struct JoinBuffer {
 	static StringId finish(GcHeap& heap, StringPool& strings, u32 box, std::string_view suffix) {
 		append(heap, box, suffix, valueNil(), valueNil(), true);
 		const u32 data = heap.memory.readRamRecordWord(box + Data);
-		if (!data) return strings.intern("");
+		if (!data) return EMPTY_STRING;
 		const auto id = strings.internBuffer(data, heap.memory.readRamRecordWord(box + Length),
 			heap.memory.readRamRecordWord(box + Capacity), valueFromTag(ValueTag::Buffer, box));
 		heap.memory.writeRamRecordPair(box + Data, 0u, 0u);

@@ -1,5 +1,5 @@
 import { createSceneSourceFixture } from '../helpers/scene_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
@@ -30,7 +30,7 @@ scenes.register('other room', { objects = {
 } })
 `;
 
-function scene(t: TestContext, contextId: string = TEST_CARTRIDGE_CONTEXT_IDS[0], source = SOURCE) {
+function scene(t: TestContext, contextId: string = TEST_CARTRIDGE_CONTEXT_ID, source = SOURCE) {
 	const path = 'scenes/room.lua';
 	const { model, documents, sources } = createSceneSourceFixture(t, source, path, contextId, [['cartlib/world/prefab.lua','return {define=function() end}']]);
 	const input = new SceneEditorInput(model, documents, sources.catalog);
@@ -51,7 +51,7 @@ function arrangeScene(view: SceneViewState, contentChanged: boolean, bounds: Rec
 }
 
 test('Scene semantic captions keep source correspondence and duplicate membership', t => {
-	const input = scene(t), otherSlot = scene(t, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+	const input = scene(t), otherSlot = scene(t, TEST_OTHER_CARTRIDGE_CONTEXT_ID);
 	const members = input.view.hierarchy.outline.rows.filter(row => row.element.kind === 'member');
 	assert.deepEqual(members.map(row => row.element.label), ['same  member', 'same  member', 'same  member']);
 	assert.equal(new Set(members.map(row => row.element.identity)).size, members.length, 'identical labels are distinguished by their actual containing scene and source range');
@@ -77,7 +77,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`Scene ${variant} identifie
 	configureFontVariant(variant);
 	for (const literal of IDENTIFIER_LITERALS) {
 		const source = `local scenes = require('cartlib/world/scene_library')\nscenes.register(${literal.source}, { objects = {\n { member_id = ${literal.source}, definition_id = ${literal.source} },\n} })`;
-		const input = scene(t, TEST_CARTRIDGE_CONTEXT_IDS[0], source), document = input.view.authoring.document!;
+		const input = scene(t, TEST_CARTRIDGE_CONTEXT_ID, source), document = input.view.authoring.document!;
 		const root = input.view.hierarchy.outline.roots[0].element, member = input.view.hierarchy.outline.roots[0].children[0].element;
 		const entry = document.scenes[0].objects[0];
 		assert.ok(entry.kind === 'object');
@@ -110,7 +110,7 @@ scenes.register(scene_names.main, { objects = {
  { member_id = member_ids.ship, definition_id = actors.ship },
  'composition',
 } })`;
-	const input = scene(t, TEST_CARTRIDGE_CONTEXT_IDS[0], source), root = input.view.hierarchy.outline.roots[0];
+	const input = scene(t, TEST_CARTRIDGE_CONTEXT_ID, source), root = input.view.hierarchy.outline.roots[0];
 	const [first, second, dynamic, composition] = root.children.map(row => row.element);
 	assert.equal(first.label, second.label); assert.equal(first.detail, second.detail);
 	assert.notDeepEqual(first.span, second.span); assert.notEqual(first.identity, second.identity);
@@ -141,7 +141,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`Scene ${variant} Details n
 function feedbackFixture(t: TestContext, variant: 'tiny' | 'msx') {
 	configureFontVariant(variant);
 	const source = SOURCE.replaceAll('same  member', 'same  member\\nidentity');
-	const input = scene(t, TEST_CARTRIDGE_CONTEXT_IDS[0], source), font = editorViewState.font.renderFont();
+	const input = scene(t, TEST_CARTRIDGE_CONTEXT_ID, source), font = editorViewState.font.renderFont();
 	const area = { left: 0, top: 24, right: 384, bottom: 276 };
 	arrangeScene(input.view, true, { ...area, right: variant === 'tiny' ? 78 : 94 });
 	const focus = new InputFocusService(), parent = focus.createTarget(), treeFocus = focus.createTarget(parent);

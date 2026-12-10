@@ -2,7 +2,6 @@ local dma<const> = {}
 local irq<const> = require('cartlib/irq')
 local irq_source<const> = require('cartlib/irq/source')
 
-local cartridge_select<const>: *word = 0x08010420
 local dma0_read_addr<const>: *word = 0x0800000c
 local dma0_write_addr<const>: *word = 0x08000010
 local dma0_transfer_count<const>: *word = 0x08000014
@@ -62,7 +61,7 @@ end
 function dma.copy_to_gp0(source, word_count)
 	*dma0_read_addr = source
 	*dma0_transfer_count = word_count
-	*dma0_control = route_to_gpu | ((*cartridge_select & 1) << 3)
+	*dma0_control = route_to_gpu
 	*dma0_trigger = trigger_start
 end
 
@@ -77,21 +76,21 @@ end
 function dma.copy_to_apu(source, word_count)
 	*dma0_read_addr = source
 	*dma0_transfer_count = word_count
-	*dma0_control = route_to_apu | ((*cartridge_select & 1) << 3)
+	*dma0_control = route_to_apu
 	*dma0_trigger = trigger_start
 end
 
 function dma.copy_from_apu(target, word_count)
 	*dma0_write_addr = target
 	*dma0_transfer_count = word_count
-	*dma0_control = route_from_apu | ((*cartridge_select & 1) << 4)
+	*dma0_control = route_from_apu
 	*dma0_trigger = trigger_start
 end
 
 function dma.copy_to_imgdec(source, word_count)
 	*dma0_read_addr = source
 	*dma0_transfer_count = word_count
-	*dma0_control = route_to_imgdec | ((*cartridge_select & 1) << 3)
+	*dma0_control = route_to_imgdec
 	*dma0_trigger = trigger_start
 end
 

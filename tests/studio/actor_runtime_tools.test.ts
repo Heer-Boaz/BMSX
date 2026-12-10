@@ -1,12 +1,15 @@
+import { valuePayload, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil } from '../../machine/ts/machine/cpu/value';
 import { ActorRenderFrames } from '../../ide/workbench/contrib/actor_lab/render_frames';
 import { DisposableStore } from '../../ide/common/lifecycle';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach, type TestContext } from 'node:test';
-import { asClosure, valueBool, valueBuiltinFunction, valueFloat, valueInteger, valueNil, valueString, ValueTag, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	asClosure, valueBool, valueBuiltinFunction, valueFloat, valueInteger, valueNil, valueString, valueThread,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
@@ -101,7 +104,7 @@ test.describe('Actor runtime tools', () => {
 		const image = linkTestSystemBlua32(compiled), runtime = createTestRuntime(image.romBytes);
 		const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 		const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+		sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 		runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
 		if (run) runtime.machine.cpu.run(100_000);
 		const f = createRuntimeInspectionFixture(runtime, sources);
@@ -1246,11 +1249,11 @@ return world`), false), cpu = f.runtime.machine.cpu;
 
 	test('physical target domain, not delayed source activity, selects World after restore', t => {
 		const f = fixture(t);
-		f.sources.activeCartridgeSlot = 0;
+		f.sources.activeDomain = 0;
 		assert.equal(f.stop.state.activeCartridge, -1);
 		assert.equal(f.actors.list(0, 10).total, 2);
-		assert.equal(readActorChoices(f.sources, f.guest, f.runtime.machine.cpu.activeCartridgeSlot()).length, 2);
-		assert.equal(f.sources.activeCartridgeSlot, 0, 'inspection does not repair or mutate unrelated source activity');
+		assert.equal(readActorChoices(f.sources, f.guest, f.runtime.machine.cpu.activeExecutionDomain()).length, 2);
+		assert.equal(f.sources.activeDomain, 0, 'inspection does not repair or mutate unrelated source activity');
 		f.stop.dispose();
 	});
 

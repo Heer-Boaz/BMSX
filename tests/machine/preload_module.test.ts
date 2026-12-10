@@ -1,4 +1,5 @@
-import { valueInteger, valueBool, valueIsTable, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
+import { valueInteger, valueBool, valueIsTable } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';

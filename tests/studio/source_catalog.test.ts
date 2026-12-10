@@ -109,44 +109,39 @@ test('admitted dependencies own module and asset shadowing and invalidate member
 	assert.equal(project.getModuleCatalog({ contextId: primary.id, path: 'shared.lua' }).get('shared'), resourceIdentityKey({ contextId: primary.id, path: 'shared.lua' }));
 });
 
-test('one retained context has independent installed generations in both sockets and survives detachment', async t => {
+test('a retained context keeps its installed generation apart from authored source and survives detachment', async t => {
 	const root = await mkdtemp(join(tmpdir(), 'bmsx-source-catalog-images-'));
 	afterTest(t, async () => { clearWorkspaceSourceCaches(); await rm(root, { recursive: true, force: true }); });
-	const firstDirectory = join(root, 'first'), secondDirectory = join(root, 'second');
-	await mkdir(firstDirectory); await mkdir(secondDirectory);
+	const firstDirectory = join(root, 'first');
+	await mkdir(firstDirectory);
 	const systemSource = 'module<entry>\nreturn true';
-	const firstSource = 'module<entry>\nreturn 11', secondSource = 'module<entry>\nreturn 22', authored = 'module<entry>\nreturn 33';
+	const firstSource = 'module<entry>\nreturn 11', authored = 'module<entry>\nreturn 33';
 	const first = await buildScenarioMediaFixture(firstDirectory, [], { systemSource, systemModules: [], cartSource: firstSource });
-	const second = await buildScenarioMediaFixture(secondDirectory, [], { systemSource, systemModules: [], cartSource: secondSource });
-	const firstMedia = await loadRomToolingMedia(first.systemRom, [first.cartRom, null]);
-	const secondMedia = await loadRomToolingMedia(second.systemRom, [second.cartRom, null]);
+	const firstMedia = await loadRomToolingMedia(first.systemRom, first.cartRom);
 	const systemAdmission = { id: 'retained-system', projectRoot: firstMedia.system.index.projectRootPath };
-	const cartridgeAdmission = { id: 'retained-project', projectRoot: firstMedia.cartridgeSlots[0]!.index.projectRootPath };
+	const cartridgeAdmission = { id: 'retained-project', projectRoot: firstMedia.cartridge!.index.projectRootPath };
 	const catalog = createLoadedProjectSourceCatalog({ admission: systemAdmission, layer: firstMedia.system },
-		[{ admission: cartridgeAdmission, layer: firstMedia.cartridgeSlots[0]! }]);
+		[{ admission: cartridgeAdmission, layer: firstMedia.cartridge! }]);
 	afterTest(t, () => catalog.dispose());
 	const identity = { contextId: cartridgeAdmission.id, path: 'entry.lua' };
 	applyLuaTextModelSources(catalog, [{ ...identity, source: authored }]);
 	const resource = catalog.resolveResource(identity)!;
-	const attached = createRuntimeSourceState(firstMedia.system, [firstMedia.cartridgeSlots[0], secondMedia.cartridgeSlots[0]],
-		{ catalog, systemContextId: systemAdmission.id, cartridgeContextIds: [cartridgeAdmission.id, cartridgeAdmission.id] });
+	const attached = createRuntimeSourceState(firstMedia.system, firstMedia.cartridge,
+		{ catalog, systemContextId: systemAdmission.id, cartridgeContextId: cartridgeAdmission.id });
 	assert.equal(catalog.contexts.size, 2);
-	assert.equal(attached.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, cartridgeAdmission.id);
-	assert.equal(attached.currentBlua32Media.cartridgeSlots[1]!.sourceContextId, cartridgeAdmission.id);
-	assert.equal(attached.currentBlua32Media.cartridgeSlots[0]!.sources.get('entry')!.content.kind, 'text');
-	assert.equal(attached.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), firstSource);
-	assert.equal(attached.cartridgeSlots[1]!.installedBlua32Sources.get('entry'), secondSource);
+	assert.equal(attached.currentBlua32Media.cartridge!.sourceContextId, cartridgeAdmission.id);
+	assert.equal(attached.currentBlua32Media.cartridge!.sources.get('entry')!.content.kind, 'text');
+	assert.equal(attached.cartridge!.installedBlua32Sources.get('entry'), firstSource);
 	assert.equal(readWorkspaceLuaSourceText(catalog.getContext(cartridgeAdmission.id).luaSources, catalog.resolveLuaSource(identity)!.record), authored);
-	assert.equal(attached.cartridgeSlots[0]!.installedSourceRevision, -1);
-	assert.equal(attached.cartridgeSlots[1]!.installedSourceRevision, -1);
+	assert.equal(attached.cartridge!.installedSourceRevision, -1);
 	const fork = forkRuntimeSourceState(attached);
 	afterTest(t, () => fork.catalog.dispose());
 	assert.equal(fork.catalog.contexts.size, 2);
 	assert.notEqual(fork.catalog.getContext(cartridgeAdmission.id).luaSources, catalog.getContext(cartridgeAdmission.id).luaSources);
-	assert.equal(fork.cartridgeSlots[0]!.contextId, fork.cartridgeSlots[1]!.contextId);
+	assert.equal(fork.cartridge!.contextId, cartridgeAdmission.id);
 	applyLuaTextModelSources(fork.catalog, [{ ...identity, source: 'module<entry>\nreturn 44' }]);
 	assert.equal(readWorkspaceLuaSourceText(catalog.getContext(cartridgeAdmission.id).luaSources, catalog.resolveLuaSource(identity)!.record), authored);
-	attached.cartridgeSlots[0] = null; attached.cartridgeSlots[1] = null;
+	attached.cartridge = null;
 	assert.equal(catalog.resolveResource(identity), resource);
 });
 

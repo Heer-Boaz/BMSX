@@ -1,3 +1,4 @@
+import { valueTag, type Value, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { textToByteString } from '../../machine/ts/common/byte_string';
@@ -10,7 +11,9 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { valueTag, asStringId, isNil, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
+import {
+	asStringId, isNil, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, writeLE32 } from '../../machine/ts/common/endian';
 import {
@@ -28,7 +31,6 @@ import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeRamFunction, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
 import { publishedValue, runToFrameCount } from '../helpers/cpu_execution';
 
 import { BC_COUNT, BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -325,14 +327,14 @@ test('an observation edge waits for the instruction', () => {
 			functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 }, { firstWord: 3, wordCount: 3 }],
 			irqFunctionIndex: 1, exceptionFunctionIndex: 1,
 		}, RAM_CODE_FIXTURE_BYTES);
-		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: image.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 		cpu.reset();
 		cpu.rootThread.currentFrame!.registers.setInteger(6, 0);
 		cpu.rootThread.currentFrame!.registers.setInteger(7, 99);
 		const pc = cpu.readFramePc(0);
 		let edges = 0;
-		cpu.setInstructionObserver({ points: [new Set([pc]), new Set(), new Set()],
+		cpu.setInstructionObserver({ points: [new Set([pc]), new Set()],
 			observe: () => { edges += 1; irq.raise(IRQ_GPU); } });
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
@@ -401,7 +403,7 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 		cpu.rootThread.currentFrame!.registers.setInteger(1, destination);
 		let observations = 0;
 		if (observed) cpu.setInstructionObserver({
-			points: [new Set([pc]), new Set(), new Set()],
+			points: [new Set([pc]), new Set()],
 			observe: () => { observations += 1; },
 		});
 		for (const word of [instructionAD(Bc.KSMI, 0, 1), instructionABC(Bc.STU32, 0, 1, 0), instructionAD(Bc.KSMI, 0, 0)]) {
@@ -463,7 +465,7 @@ test('closure call and return preserve grants, depth, register bases and call-si
 			functions: [{ firstWord: 0, wordCount: 4, maxStack: 4 },
 				{ firstWord: 4, wordCount: 2 }, { firstWord: 6, wordCount: 3 }],
 			closureRelocations: [{ wordIndex: 0, functionIndex: 1 }], irqFunctionIndex: 2, exceptionFunctionIndex: 2 }, RAM_CODE_FIXTURE_BYTES);
-		const memory = new Memory({ systemRom: image.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: image.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 		cpu.reset();
 		const calleePc = image.image.functions[1].codeAddress;
@@ -472,7 +474,7 @@ test('closure call and return preserve grants, depth, register bases and call-si
 		cpu.rootThread.currentFrame!.registers.setInteger(2, 99);
 		assert.equal(cpu.run(1), RunResult.Yielded);
 		const callPc = cpu.readFramePc(0);
-		if (edgeKind === 2) cpu.setInstructionObserver({ points: [new Set([callPc]), new Set(), new Set()],
+		if (edgeKind === 2) cpu.setInstructionObserver({ points: [new Set([callPc]), new Set()],
 			observe: () => { edges += 1; irq.raise(IRQ_GPU); } });
 		memory.writeMappedU32LE(IO_IRQ_MASK, IRQ_GPU);
 		assert.equal(cpu.run(BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.KSMI]), RunResult.Yielded);
@@ -506,7 +508,7 @@ test('unassigned opcodes raise a reserved-instruction exception without a tariff
 			const { cpu, memory } = createTestSystemCpu(image);
 			const pc = cpu.readFramePc(0);
 			let observations = 0;
-			cpu.setInstructionObserver({ points: [new Set([pc]), new Set(), new Set()], observe: () => { observations += 1; } });
+			cpu.setInstructionObserver({ points: [new Set([pc]), new Set()], observe: () => { observations += 1; } });
 			if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 			const busSequence = memory.readBusFaultSequence();
 			assert.equal(cpu.run(1), RunResult.Yielded);

@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
@@ -12,8 +12,8 @@ import { afterTest } from '../helpers/test_cleanup';
 
 test('a superseded resolved text opening retires only its fresh candidate, not retained views of the same working copy', async t => {
 	const sources = createScenarioTestSourceState([]), group = createTestEditorGroup();
-	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [{ type: 'aem', resid: 'candidate-audio', source_path: 'candidate_audio.aem' }]);
-	const resource = sources.catalog.resolveResource( { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'candidate_audio.aem' })!;
+	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [{ type: 'aem', resid: 'candidate-audio', source_path: 'candidate_audio.aem' }]);
+	const resource = sources.catalog.resolveResource( { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'candidate_audio.aem' })!;
 	const model = editorTextModelService.retain(resource, 'aem', 'events: {}\n');
 	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: '# edited\n' }]);
 	const retained = await resolveTextCodeEditorInput(sources.catalog, resource), sibling = await resolveTextCodeEditorInput(sources.catalog, resource);

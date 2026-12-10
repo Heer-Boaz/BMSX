@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EditorTextModelService, editorTextModelService } from '../../ide/editor/model/model_service';
@@ -19,7 +19,7 @@ test('source capture uses the operation document owner, not a global document wi
 	assert.equal(local.version, foreign.version, 'path and version equality are not document ownership');
 	assert.deepEqual(captureCurrentLuaSource(models, sources.catalog, resource), { source: local.buffer.getText(), revision: local.version });
 	assert.deepEqual(captureLuaTextModelSources(models, sources.catalog), [{ source: local.buffer.getText(), version: local.version,
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua' }]);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' }]);
 });
 
 test('an unopened source uses its own workspace record even when another workspace has an open document', t => {

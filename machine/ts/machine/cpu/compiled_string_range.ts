@@ -1,3 +1,4 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { BUILTIN_CYCLES, BuiltinFunctionId } from '../../spec/blua32/builtin';
 import { BLUA32_FUNCTION_RECORD_SIZE } from '../../spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
@@ -5,7 +6,6 @@ import { BASE_CYCLES, OpCode, ValueMoveKind } from '../../spec/blua32/opcode';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, type CompiledBlockSource, type EmittedJavaScriptBlock } from './compiled_block';
 import { liveSlotsAfter, RomFunctionLane, type Blua32ExecutionImage } from './execution_image';
 import type { StringPool } from './string_pool';
-import { ValueTag } from './value';
 
 // The JS compiler owns a static CFG, not a sampled trace. Prove the same
 // SNEW(STRREF(s,i-1),1) == KSTR consumer at compile time. The CALL remains

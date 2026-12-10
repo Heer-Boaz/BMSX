@@ -19,17 +19,19 @@ import { IO_GEO_DST0, IO_GEO_DST1, IO_GEO_FAULT, IO_GEO_PROCESSED, IO_GEO_STATUS
 import { DYNAMIC_RAM_BASE, IO_WORD_SIZE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { GEO_OVERLAP2D_RESULT_BYTES, GEO_OVERLAP2D_SUMMARY_BYTES, GEO_STATUS_DONE, IO_CMD_GEO_XFORM2_BATCH } from '../../../machine/ts/machine/devices/geometry/contracts';
-import { linkRawTestSystemBlua32, writeAD } from '../../helpers/blua32';
-import { cartridgeSlots } from '../../helpers/cartridge';
+import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../../helpers/blua32';
 import { GEO_BUFFERS, GEO_VECTOR_RAM_END, geometryVectors } from './vectors';
 
 import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
-const code = new Uint8Array(2 * INSTRUCTION_BYTES);
+// HALT resumes at the next word: each function loops back to its HALT.
+const code = new Uint8Array(4 * INSTRUCTION_BYTES);
 writeAD(code, 0, Bc.HALT, 0, 0);
-writeAD(code, 1, Bc.HALT, 0, 0);
+writeAJ(code, 1, Bc.JMP, 0, -2);
+writeAD(code, 2, Bc.HALT, 0, 0);
+writeAJ(code, 3, Bc.JMP, 0, -2);
 const system = linkRawTestSystemBlua32({
 	text: code,
-	functions: [{ firstWord: 0, wordCount: 1 }, { firstWord: 1, wordCount: 1 }],
+	functions: [{ firstWord: 0, wordCount: 2 }, { firstWord: 2, wordCount: 2 }],
 	systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 	startupFunctionIndex: 0,
 	irqFunctionIndex: 1,
@@ -39,7 +41,7 @@ const system = linkRawTestSystemBlua32({
 function createRuntime(): Runtime {
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes,
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: PSX_MACHINE_SPEC,
 		cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 	}, {

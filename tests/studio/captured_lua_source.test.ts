@@ -1,5 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { InputFocusService } from '../../ide/input/focus';
@@ -25,8 +25,8 @@ const linked = linkRawTestSystemBlua32({ text: new Uint8Array(8), functions: [{ 
 function fixture(t: TestContext, domain: ResourceDomain = 0) {
 	const record = createScenarioTestSourceRecord('src/logic.lua', 1, TEXT), sources = createScenarioTestSourceState(domain === 0 ? [record] : []);
 	if (domain === -1) registerLuaSourceRecord(sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources, record);
-	const registry = domain === -1 ? sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources : sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources;
-	const contextId = domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_IDS[0];
+	const registry = domain === -1 ? sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources : sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources;
+	const contextId = domain === -1 ? TEST_SYSTEM_CONTEXT_ID : TEST_CARTRIDGE_CONTEXT_ID;
 	const resource = sources.catalog.registerLuaResource(contextId, record);
 	const models = new EditorTextModelService();
 	const compiled: Blua32CompiledSource = { displayPath: resource.path, content: { kind: 'utf8', bytes: new TextEncoder().encode(TEXT) } };
@@ -65,8 +65,8 @@ test('without an open model the registry publication owns source comparison, whi
 	setWorkspaceLuaSourceOverride(f.registry, f.record.source_path, TEXT);
 	f.binding.update(); assert.equal(f.binding.status, 'available');
 	const newer = createBlua32SourceImage(linked.image, linked.symbols, new Map([[toLuaModulePath(RANGE.path),
-		{ displayPath: f.resource.path, content: { kind: 'text', text: '-- different installation\n' + TEXT } } as Blua32CompiledSource]]), TEST_CARTRIDGE_CONTEXT_IDS[0]);
-	f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, cartridgeSlots: [newer, null] };
+		{ displayPath: f.resource.path, content: { kind: 'text', text: '-- different installation\n' + TEXT } } as Blua32CompiledSource]]), TEST_CARTRIDGE_CONTEXT_ID);
+	f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, cartridge: newer };
 	f.binding.update(); assert.equal(f.binding.status, 'available'); assert.equal(f.binding.location, location);
 	assert.equal(location!.installedSource, TEXT, 'this target is the observed installation, not the latest installed program');
 });
@@ -81,7 +81,7 @@ test('catalog generations and model retirement invalidate source generations eve
 	f.models.clear(); f.binding.update(); assert.equal(f.binding.status, 'available');
 	assert.equal(model.buffer.getText(), '-- unsaved model\n' + TEXT);
 	f.sources.catalog.resourceByIdentity.delete(resourceIdentityKey(f.resource)); f.binding.update(); assert.equal(f.binding.status, 'unavailable');
-	f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], f.record); f.binding.update(); assert.equal(f.binding.status, 'available');
+	f.sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, f.record); f.binding.update(); assert.equal(f.binding.status, 'available');
 });
 
 test('absent captured provenance never adopts current source, and clear releases the previous document binding', t => {
@@ -91,10 +91,10 @@ test('absent captured provenance never adopts current source, and clear releases
 	for (let frame = 0; frame < 100; frame++) f.binding.update();
 	assert.equal(f.binding.revision, revision);
 	f.binding.bind(f.captured, f.pc); assert.equal(f.binding.status, 'available');
-	f.binding.bind(createBlua32SourceImage(linked.image, null, f.captured.sources, TEST_CARTRIDGE_CONTEXT_IDS[0]), f.pc);
+	f.binding.bind(createBlua32SourceImage(linked.image, null, f.captured.sources, TEST_CARTRIDGE_CONTEXT_ID), f.pc);
 	assert.equal(f.binding.location, undefined); assert.equal(f.binding.status, 'unavailable');
 	f.binding.bind(f.captured, f.pc + 4); assert.equal(f.binding.location, undefined);
-	f.binding.bind(createBlua32SourceImage(linked.image, linked.symbols, new Map(), TEST_CARTRIDGE_CONTEXT_IDS[0]), f.pc); assert.equal(f.binding.location, undefined);
+	f.binding.bind(createBlua32SourceImage(linked.image, linked.symbols, new Map(), TEST_CARTRIDGE_CONTEXT_ID), f.pc); assert.equal(f.binding.location, undefined);
 	f.binding.bind(f.captured, undefined); assert.equal(f.binding.location, undefined);
 	f.binding.bind(null, f.pc); assert.equal(f.binding.location, undefined);
 	clear();
@@ -144,7 +144,7 @@ test('alternating captured PCs in one authored document retains its actual sourc
 	const f = fixture(t);
 	const symbols = linkRawTestSystemBlua32({ text: new Uint8Array(8), functions: [{ firstWord: 0, wordCount: 2 }],
 		debugRanges: [RANGE, { ...RANGE, start: { line: 1, column: 1 }, end: { line: 1, column: 16 } }] });
-	const image = createBlua32SourceImage(symbols.image, symbols.symbols, f.captured.sources, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const image = createBlua32SourceImage(symbols.image, symbols.symbols, f.captured.sources, TEST_CARTRIDGE_CONTEXT_ID);
 	const added = t.mock.method(f.models, 'onDidAddModel'), removed = t.mock.method(f.models, 'onDidRemoveModel');
 	const changed = t.mock.method(f.models, 'onDidChangeContent'), clearing = t.mock.method(f.models, 'onWillClear');
 	f.binding.bind(image, image.layout.header.textAddress);

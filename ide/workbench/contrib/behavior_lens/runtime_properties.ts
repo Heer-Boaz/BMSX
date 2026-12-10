@@ -1,9 +1,9 @@
+import { valueTag, ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import { runtimeLuaFunctionSource, RuntimeLuaFunctionSourceCache, type RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
 import type { BehaviorInspectionProperty } from './inspection';
 import { SuspendedValuePresentation, type SuspendedValueFormat } from '../../../runtime/value_presentation';
-import { valueTag, ValueTag } from '../../../../machine/ts/machine/cpu/value';
 
 /** Loaded values have no inferred authoring target. Only a mapped closure supplies Source. */
 export function inspectBehaviorRuntimeValue(

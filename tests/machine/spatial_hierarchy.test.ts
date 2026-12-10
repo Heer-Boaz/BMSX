@@ -1,4 +1,5 @@
-import { valueInteger, asClosure, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
+import { valueInteger, asClosure } from '../../machine/ts/machine/cpu/value';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import assert from 'node:assert/strict';
 import test from 'node:test';

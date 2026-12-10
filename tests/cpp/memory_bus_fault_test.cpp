@@ -30,10 +30,10 @@ void testRawWordCountersFollowDecodedRegion() {
 	using namespace bmsx;
 	std::array<u8, 16> system{}, rom{};
 	system.fill(0x42u); rom.fill(0x51u);
-	auto slots = test::cartridgeSlots(rom);
-	slots[0]->ramByteCount = 16u;
-	slots[0]->mailboxPresent = true;
-	Memory memory(MemoryInit{system, slots}, PSX_MACHINE_SPEC.ramBytes);
+	auto card = test::cartridge(rom);
+	card.ramByteCount = 16u;
+	card.mailboxPresent = true;
+	Memory memory(MemoryInit{system, card}, PSX_MACHINE_SPEC.ramBytes);
 	MemoryWordCounters counters;
 	u32 ioReads = 0u, ioWrites = 0u;
 	memory.mapIoRead(IO_GX_GPU_GP0, &ioReads, [](void* context, u32, MappedBusSignals) -> u32 { ++*static_cast<u32*>(context); return 0u; });
@@ -66,31 +66,29 @@ void testRawWordCountersFollowDecodedRegion() {
 
 void testMappedReadViewsRespectPhysicalBoundaries() {
 	using namespace bmsx;
-	std::array<u8, 67> system{}, rom0{}, rom1{};
-	rom0.fill(0x31u); rom1.fill(0x72u);
-	auto slots = test::cartridgeSlots(rom0, rom1);
-	slots[0]->ramByteCount = 67u; slots[1]->ramByteCount = 67u;
-	Memory memory(MemoryInit{system, slots}, PSX_MACHINE_SPEC.ramBytes);
+	std::array<u8, 67> system{}, rom{};
+	rom.fill(0x31u);
+	auto card = test::cartridge(rom);
+	card.ramByteCount = 67u;
+	Memory memory(MemoryInit{system, card}, PSX_MACHINE_SPEC.ramBytes);
 	Span<const u8> view;
-	require(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35u, 32u, MAPPED_BUS_MASTER_CPU, view), "a ROM tail admits its exactly backed record span");
+	require(memory.bindMappedReadView(SYSTEM_ROM_BASE + 35u, 32u, view), "a ROM tail admits its exactly backed record span");
 	require(view.data() == system.data() + 35u && view.size() == 32u, "ROM view contains precisely the admitted bytes");
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3u, 0x12345678u);
-	require(memory.bindMappedReadView(DYNAMIC_RAM_BASE + 3u, 32u, MAPPED_BUS_MASTER_CPU, view), "ordinary unaligned RAM spans are directly readable");
+	require(memory.bindMappedReadView(DYNAMIC_RAM_BASE + 3u, 32u, view), "ordinary unaligned RAM spans are directly readable");
 	require(view.data()[0] == 0x78u && view.data()[1] == 0x56u
 		&& view.data()[2] == 0x34u && view.data()[3] == 0x12u,
 		"unaligned word stores publish the four little-endian bytes in address order");
 	require(readLE32(view.data()) == 0x12345678u, "RAM view keeps raw little-endian word bytes");
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3u, 0x87654321u);
 	require(readLE32(view.data()) == 0x87654321u, "a RAM view is live backing, not a captured copy");
-	for (const u32 slot : {0u, 1u}) {
-		const auto signals = static_cast<MappedBusSignals>(MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_BLOCK_END | mappedBusSignalsForCartridgeSlot(slot));
-		require(memory.bindMappedReadView(CART_ROM_BASE + 35u, 32u, signals, view), "both sockets admit backed ROM spans with raw bus strobes");
-		require(view.data()[0] == (slot == 0u ? 0x31u : 0x72u), "direct ROM reads obey physical chip select");
-		memory.cartridgeController().writeU32(CART_RAM_BASE + 3u, slot + 11u, signals);
-		require(memory.bindMappedReadView(CART_RAM_BASE + 3u, 32u, signals, view), "both sockets admit card RAM without exposing device words");
-		require(readLE32(view.data()) == slot + 11u, "card RAM view obeys the same raw socket signals");
-	}
-	require(memory.bindMappedReadView(CART_ROM_BASE, 32u, MAPPED_BUS_MASTER_CPU, view) && view.data()[0] == 0x31u, "ordinary CPU reads use the default selected socket without an override");
+	const auto signals = static_cast<MappedBusSignals>(MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_BLOCK_END);
+	require(memory.bindMappedReadView(CART_ROM_BASE + 35u, 32u, view), "the socket admits a backed ROM span with raw bus strobes");
+	require(view.data()[0] == 0x31u, "direct ROM reads return card ROM bytes");
+	memory.cartridgeController().writeU32(CART_RAM_BASE + 3u, 11u);
+	require(memory.bindMappedReadView(CART_RAM_BASE + 3u, 32u, view), "the socket admits card RAM without exposing device words");
+	require(readLE32(view.data()) == 11u, "card RAM view obeys the raw bus signals");
+	require(memory.bindMappedReadView(CART_ROM_BASE, 32u, view) && view.data()[0] == 0x31u, "ordinary CPU reads see the card ROM");
 	u32 ioReads = 0u;
 	memory.mapIoRead(IO_GX_GPU_GP0, &ioReads, [](void* context, u32, MappedBusSignals) -> u32 { ++*static_cast<u32*>(context); return 0u; });
 	const u32 ioEnd = IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE;
@@ -99,19 +97,19 @@ void testMappedReadViewsRespectPhysicalBoundaries() {
 		{RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4u, 8u}, {SYSTEM_ROM_BASE + 36u, 32u},
 		{CART_ROM_BASE + 36u, 32u}, {CART_RAM_BASE + 36u, 32u},
 		{CART_MMIO_BASE, 4u}, {UNMAPPED_ADDRESS, 4u}, {0xfffffff0u, 32u}}}) {
-		require(!memory.bindMappedReadView(address, length, MAPPED_BUS_MASTER_CPU, view), "direct views exclude IO overlaps, unbacked tails and unmapped ranges");
+		require(!memory.bindMappedReadView(address, length, view), "direct views exclude IO overlaps, unbacked tails and unmapped ranges");
 	}
 	require(ioReads == 0u && memory.readBusFaultSequence() == 0u, "span admission neither invokes IO nor fabricates a bus transaction");
 	for (const u32 address : {SYSTEM_ROM_BASE, DYNAMIC_RAM_BASE, CART_ROM_BASE, CART_RAM_BASE})
-		require(!memory.bindMappedReadView(address, 0u, MAPPED_BUS_MASTER_CPU, view), "a zero-byte request admits no direct read");
-	Memory empty(MemoryInit{system, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
-	require(!empty.bindMappedReadView(CART_ROM_BASE, 32u, MAPPED_BUS_MASTER_CPU, view), "an absent socket supplies no direct ROM backing");
+		require(!memory.bindMappedReadView(address, 0u, view), "a zero-byte request admits no direct read");
+	Memory empty(MemoryInit{system, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
+	require(!empty.bindMappedReadView(CART_ROM_BASE, 32u, view), "an absent socket supplies no direct ROM backing");
 }
 
 void testPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
-	Memory memory(MemoryInit{{empty.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	const u32 end = DYNAMIC_RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE;
 	memory.setRamBusEnd(end);
 	memory.writeRamRecordWord(end - 4u, 0x12345678u);
@@ -123,14 +121,12 @@ void testPublicRamBusAperture() {
 	require(memory.readRamRecordWord(end - 4u) == 0x87655678u, "public subword writes retain their lanes");
 	Span<const u8> view;
 	MappedPageBinding binding{};
-	for (const MappedBusSignals signals : std::array<MappedBusSignals, 3>{MAPPED_BUS_MASTER_CPU, MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY, MAPPED_BUS_INSTRUCTION_FETCH}) {
-		require(memory.bindMappedReadView(end - 4u, 4u, signals, view), "direct views admit the complete public final word");
-		require(!memory.bindMappedReadView(end - 4u, 5u, signals, view), "a direct view cannot cross the aperture");
-		memory.bindMappedPage(end - MAPPED_PAGE_BYTE_SIZE, signals, binding);
-		require(binding.readBytes != nullptr, "the last public page supplies backing");
-		memory.bindMappedPage(end, signals, binding);
-		require(binding.readBytes == nullptr && !memory.bindMappedReadView(end, 4u, signals, view), "private pages supply no direct bus backing");
-	}
+	require(memory.bindMappedReadView(end - 4u, 4u, view), "direct views admit the complete public final word");
+	require(!memory.bindMappedReadView(end - 4u, 5u, view), "a direct view cannot cross the aperture");
+	memory.bindMappedPage(end - MAPPED_PAGE_BYTE_SIZE, binding);
+	require(binding.readBytes != nullptr, "the last public page supplies backing");
+	memory.bindMappedPage(end, binding);
+	require(binding.readBytes == nullptr && !memory.bindMappedReadView(end, 4u, view), "private pages supply no direct bus backing");
 	for (const u32 address : {end, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 0x4000u, RAM_BASE + PSX_MACHINE_SPEC.ramBytes - 4u}) {
 		memory.writeRamRecordWord(address, 0x89abcdefu);
 		for (const u32 width : {BUS_FAULT_ACCESS_U8, BUS_FAULT_ACCESS_U16, BUS_FAULT_ACCESS_U32, BUS_FAULT_ACCESS_WORD, BUS_FAULT_ACCESS_F32, BUS_FAULT_ACCESS_F64}) {
@@ -182,7 +178,7 @@ void testPublicRamBusAperture() {
 void testDmaPublicRamBusAperture() {
 	using namespace bmsx;
 	std::array<u8, 1> empty{};
-	Memory memory(MemoryInit{{empty.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{empty.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	const u32 end = DYNAMIC_RAM_BASE + 2u * MAPPED_PAGE_BYTE_SIZE, publicWords = DYNAMIC_RAM_BASE + 0x80u;
 	const MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.setRamBusEnd(end);
@@ -205,9 +201,9 @@ void testDmaPublicRamBusAperture() {
 void testFittedScalarStorageRejectsIncompleteWidths() {
 	using namespace bmsx;
 	const std::array<u8, 7> rom{1, 2, 3, 4, 5, 6, 7};
-	auto slots = test::cartridgeSlots(rom);
-	slots[0]->ramByteCount = 7u;
-	Memory memory(MemoryInit{rom, slots}, PSX_MACHINE_SPEC.ramBytes);
+	auto card = test::cartridge(rom);
+	card.ramByteCount = 7u;
+	Memory memory(MemoryInit{rom, card}, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x04030201u);
 	memory.writeMappedU16LE(CART_RAM_BASE + 4u, 0x0605u);
 	memory.writeMappedU8(CART_RAM_BASE + 6u, 7u);
@@ -254,9 +250,9 @@ void testFittedScalarStorageRejectsIncompleteWidths() {
 void testDmaFittedStorageRetainsOnlyCompleteWords() {
 	using namespace bmsx;
 	const std::array<u8, 7> rom{1, 2, 3, 4, 5, 6, 7};
-	auto slots = test::cartridgeSlots(rom);
-	slots[0]->ramByteCount = 7u;
-	Memory memory(MemoryInit{rom, slots}, PSX_MACHINE_SPEC.ramBytes);
+	auto card = test::cartridge(rom);
+	card.ramByteCount = 7u;
+	Memory memory(MemoryInit{rom, card}, PSX_MACHINE_SPEC.ramBytes);
 	constexpr u32 target = DYNAMIC_RAM_BASE + 0x80u;
 	constexpr MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_MEMORY;
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x04030201u);
@@ -281,7 +277,7 @@ void testDmaFittedStorageRetainsOnlyCompleteWords() {
 void testFloatingMappedTransactionsKeepTheirBusWidth() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 
 	memory.readMappedF32LE(UNMAPPED_ADDRESS);
@@ -307,7 +303,7 @@ void testFloatingMappedTransactionsKeepTheirBusWidth() {
 void testMappedWordBurstPreflightStopsWhenBurstCrossesPhysicalIoRegisterfileBoundary() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	const uint32_t firstRamWordAfterIo = bmsx::IO_BASE + bmsx::IO_SLOT_COUNT * bmsx::IO_WORD_SIZE;
 	const uint32_t lastIoWord = firstRamWordAfterIo - bmsx::IO_WORD_SIZE;
@@ -318,7 +314,7 @@ void testMappedWordBurstPreflightStopsWhenBurstCrossesPhysicalIoRegisterfileBoun
 void testSystemStatusRejectsMappedWrites() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 
 	memory.writeMappedU32LE(bmsx::IO_SYS_STATUS, 0xffffffffu);
@@ -334,7 +330,7 @@ void testSystemStatusRejectsMappedWrites() {
 void testIoPermissionsApplyToCpuAndDmaWordWrites() {
 	using namespace bmsx;
 	std::array<u8, 1> emptyRom{{0}};
-	Memory memory(MemoryInit{{emptyRom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{emptyRom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	for (const bool dma : {false, true}) {
 		for (const u32 address : {IO_SYS_STATUS, IO_IRQ_FLAGS, IO_DMA0_STATUS, IO_DMA1_STATUS,
 			IO_IMGDEC_STATUS, IO_IMGDEC_INPUT_WORDS_RECEIVED, IO_IMGDEC_DECODED_WORD_COUNT,
@@ -383,7 +379,7 @@ struct PrefixMappingTrace {
 
 void testDmaMemoryWordsOverlappingIoFaultBeforeHandlers() {
 	using namespace bmsx;
-	Memory memory(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	PrefixMappingTrace trace;
 	memory.mapIoRead(IO_IMGDEC_DATA, &trace, PrefixMappingTrace::read);
 	memory.mapIoWrite(IO_GX_GPU_GP0, &trace, PrefixMappingTrace::write);
@@ -404,7 +400,7 @@ void testDmaMemoryWordsOverlappingIoFaultBeforeHandlers() {
 	}
 	require(trace.reads == 0u && trace.writes == 0u && trace.readyCalls == 0u, "memory-selected IO never reaches device or ready handler");
 	// Partially crossing words retain ordinary memory decoding on each edge.
-	Memory cpu(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory cpu(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	for (const u32 address : {IO_BASE - 3u, IO_BASE - 2u, IO_BASE - 1u, end - 3u, end - 2u, end - 1u}) {
 		for (const bool write : {false, true}) {
 			memory.clearBusFault(); cpu.clearBusFault();
@@ -422,7 +418,7 @@ void testDmaMemoryWordsOverlappingIoFaultBeforeHandlers() {
 void testDmaPrefixesAreRevokedByScalarRebindingAndRespectPermissions() {
 	using namespace bmsx;
 	for (u32 rebind = 0u; rebind < 4u; ++rebind) {
-		Memory memory(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		PrefixMappingTrace trace;
 		const u32 target = rebind == 3u ? IO_SYS_STATUS : IO_GX_GPU_GP0;
 		memory.mapIoRead(IO_IMGDEC_DATA, &trace, PrefixMappingTrace::read);
@@ -435,12 +431,12 @@ void testDmaPrefixesAreRevokedByScalarRebindingAndRespectPermissions() {
 		if (rebind == 2u) memory.mapIoWriteReady(target, PrefixMappingTrace::ready);
 		memory.writeIoU32(target, 0x24681357u);
 		memory.transferDmaBlock(IO_IMGDEC_DATA, target, 4u, 0u, 0u,
-			MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(0u), MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(1u));
-		require(trace.reads == 4u && trace.readSignals == std::vector<MappedBusSignals>({5u, 5u, 5u, 7u}), "scalar rebinding retains all reads and raw source strobes");
+			MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);
+		require(trace.reads == 4u && trace.readSignals == std::vector<MappedBusSignals>({1u, 1u, 1u, 3u}), "scalar rebinding retains all reads and raw source strobes");
 		if (rebind == 3u) {
 			require(trace.writes == 0u && trace.readyCalls == 0u && memory.readBusFaultSequence() == 4u, "readonly ports fault on every write and never invoke prefixes or gates");
 			require(memory.readIoU32(target) == 0x24681357u, "readonly latch stays intact");
-		} else require(trace.readyCalls == 4u && trace.writes == 3u && trace.writeSignals == std::vector<MappedBusSignals>({13u, 13u, 15u}), "readiness remains per word after rebinding with the final write strobe");
+		} else require(trace.readyCalls == 4u && trace.writes == 3u && trace.writeSignals == std::vector<MappedBusSignals>({1u, 1u, 3u}), "readiness remains per word after rebinding with the final write strobe");
 	}
 }
 
@@ -449,7 +445,7 @@ void testMappedDmaPrefixesRespectPermissionsAndRebinding() {
 	const std::array<u8, 8> raw{1, 2, 3, 4, 5, 6, 7, 8};
 	const u32 source = DYNAMIC_RAM_BASE + 1;
 	for (u32 mode = 0; mode < 5; ++mode) {
-		Memory memory(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		for (u32 i = 0; i < raw.size(); ++i) memory.writeMappedU8(source + i, raw[i]);
 		PrefixMappingTrace trace;
 		const u32 target = mode == 3 ? IO_SYS_STATUS : IO_IMGDEC_DATA;
@@ -481,7 +477,7 @@ void testMappedDmaPrefixesRespectPermissionsAndRebinding() {
 
 void testIncrementingDmaIoDoesNotReuseFixedPort() {
 	using namespace bmsx;
-	Memory memory(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	PrefixMappingTrace trace;
 	memory.mapIoRead(IO_IMGDEC_DATA, &trace, PrefixMappingTrace::read);
 	memory.mapIoWrite(IO_GX_GPU_GP0, &trace, PrefixMappingTrace::write);
@@ -498,41 +494,37 @@ void testIncrementingDmaIoDoesNotReuseFixedPort() {
 
 void testDmaMemorySpansRetainOrderedWords() {
 	using namespace bmsx;
-	std::array<u8, 67> system{}, rom0{}, rom1{};
+	std::array<u8, 67> system{}, rom{};
 	for (size_t i = 0; i < system.size(); ++i) {
 		system[i] = static_cast<u8>(i * 13u + 5u);
-		rom0[i] = static_cast<u8>(i * 7u + 3u);
-		rom1[i] = static_cast<u8>(i * 11u + 9u);
+		rom[i] = static_cast<u8>(i * 7u + 3u);
 	}
-	struct Transfer { u32 source, destination, slot; };
+	struct Transfer { u32 source, destination; };
 	const u32 base = DYNAMIC_RAM_BASE;
 	const Transfer transfers[]{
-		{base + 32, base + 64, 0}, {base + 32, base + 33, 0},
-		{base + 32, base + 34, 0}, {base + 32, base + 35, 0},
-		{base + 32, base + 36, 0}, {base + 32, base + 37, 0},
-		{base + 33, base + 32, 0}, {base + 36, base + 32, 0},
-		{SYSTEM_ROM_BASE + 3, base + 64, 0}, {SYSTEM_ROM_BASE + 59, base + 64, 0},
-		{CART_ROM_BASE + 3, base + 64, 0}, {CART_ROM_BASE + 3, base + 64, 1},
-		{CART_RAM_BASE + 3, base + 64, 0}, {CART_RAM_BASE + 3, base + 64, 1},
-		{CART_RAM_BASE + 59, base + 64, 1}, {UNMAPPED_ADDRESS, base + 125, 0},
-		{base + 32, base + 125, 0},
+		{base + 32, base + 64}, {base + 32, base + 33},
+		{base + 32, base + 34}, {base + 32, base + 35},
+		{base + 32, base + 36}, {base + 32, base + 37},
+		{base + 33, base + 32}, {base + 36, base + 32},
+		{SYSTEM_ROM_BASE + 3, base + 64}, {SYSTEM_ROM_BASE + 59, base + 64},
+		{CART_ROM_BASE + 3, base + 64}, {CART_RAM_BASE + 3, base + 64},
+		{CART_RAM_BASE + 59, base + 64}, {UNMAPPED_ADDRESS, base + 125},
+		{base + 32, base + 125},
 	};
 	for (const auto transfer : transfers) for (const u32 count : {0u, 1u, 5u, 16u}) {
-		auto slots = test::cartridgeSlots(rom0, rom1);
-		slots[0]->ramByteCount = 67u; slots[1]->ramByteCount = 67u;
-		Memory scalar(MemoryInit{system, slots}, base - RAM_BASE + 128u);
-		Memory block(MemoryInit{system, slots}, base - RAM_BASE + 128u);
-		for (Memory* memory : {&scalar, &block}) for (const u32 slot : {0u, 1u}) {
-			const MappedBusSignals signals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(slot);
-			for (u32 i = 0; i < 16u; ++i) memory->cartridgeController().writeU32(CART_RAM_BASE + i * 4u, 0x91820000u + slot * 0x100u + i, signals);
-		}
+		auto card = test::cartridge(rom);
+		card.ramByteCount = 67u;
+		Memory scalar(MemoryInit{system, card}, base - RAM_BASE + 128u);
+		Memory block(MemoryInit{system, card}, base - RAM_BASE + 128u);
+		for (Memory* memory : {&scalar, &block})
+			for (u32 i = 0; i < 16u; ++i) memory->cartridgeController().writeU32(CART_RAM_BASE + i * 4u, 0x91820000u + i);
 		const size_t ramOffset = base - RAM_BASE;
 		for (size_t i = 0; i < 128u; ++i) {
 			const u8 value = static_cast<u8>(i * 17u + 1u);
 			scalar.ramData()[ramOffset + i] = value;
 			block.ramData()[ramOffset + i] = value;
 		}
-		const MappedBusSignals readSignals = MAPPED_BUS_MASTER_DMA | mappedBusSignalsForCartridgeSlot(transfer.slot);
+		const MappedBusSignals readSignals = MAPPED_BUS_MASTER_DMA;
 		const MappedBusSignals writeSignals = MAPPED_BUS_MASTER_DMA;
 		for (u32 i = 0; i < count; ++i) {
 			const MappedBusSignals end = i + 1u == count ? MAPPED_BUS_DMA_BLOCK_END : 0u;
@@ -566,7 +558,7 @@ void testCpuRecordWordsMirrorWithoutUsingTheBus() {
 	MemoryInvalidationTrace trace;
 	memory.attachMappedPageInvalidator(trace);
 	MappedPageBinding binding{};
-	memory.bindMappedPage(page, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page, binding);
 	binding.writeWatch.armWord(last);
 	u32 ioWrites = 0u;
 	memory.mapIoWrite(IO_GX_GPU_GP0, &ioWrites, [](void* count, u32, u32, MappedBusSignals) {
@@ -600,14 +592,14 @@ void testDmaMemorySpansInvalidateWatchedCode() {
 	using namespace bmsx;
 	std::array<u8, 16> rom{};
 	rom.fill(0x5a);
-	Memory memory(MemoryInit{rom, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	MemoryInvalidationTrace trace;
 	memory.attachMappedPageInvalidator(trace);
 	const u32 page = DYNAMIC_RAM_BASE, destination = page + MAPPED_PAGE_BYTE_SIZE - 4u;
 	MappedPageBinding binding{};
-	memory.bindMappedPage(page, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page, binding);
 	binding.writeWatch.armWord(255u);
-	memory.bindMappedPage(page + MAPPED_PAGE_BYTE_SIZE, MAPPED_BUS_MASTER_CPU, binding);
+	memory.bindMappedPage(page + MAPPED_PAGE_BYTE_SIZE, binding);
 	binding.writeWatch.armWord(0u);
 	binding.writeWatch.armWord(1u);
 	memory.transferDmaBlock(SYSTEM_ROM_BASE, destination, 3u, 4u, 4u, MAPPED_BUS_MASTER_DMA, MAPPED_BUS_MASTER_DMA);

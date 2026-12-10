@@ -1,6 +1,7 @@
+import { ValueTag, valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag, asThread, valueBool, valuePayload, valueTag } from '../../machine/ts/machine/cpu/value';
+import { asThread, valueBool } from '../../machine/ts/machine/cpu/value';
 import { THREAD_RECORD_KIND, ThreadStatus } from '../../machine/ts/machine/cpu/thread';
 import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { createTestSystemCpu } from '../helpers/blua32';

@@ -1,5 +1,6 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -7,7 +8,7 @@ import { readFileSync } from 'node:fs';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState, applyRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { asClosure, valueFloat, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueFloat } from '../../machine/ts/machine/cpu/value';
 import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { SuspendedValuePresentation } from '../../ide/runtime/value_presentation';
@@ -17,7 +18,7 @@ import { RuntimeTransport } from '../../ide/runtime/transport';
 import { LuaProgramInput } from '../../ide/workbench/contrib/lua_program/editor_input';
 import { LuaProgramRuntimeProjection, readProgramInstances } from '../../ide/workbench/contrib/lua_program/runtime';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { createTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
@@ -42,23 +43,23 @@ function unmount() progression.unmount(1) end
 function fixture(t: TestContext, optLevel: 0 | 3, source = ENTRY, extraModules: readonly { path: string; source: string }[] = []) {
 	const { images } = createCartlibProgramHarness(source, { optLevel, modules: [...['cartlib/progression', 'cartlib/event_matcher', 'cartlib/event_matcher_syntax']
 		.map(path => ({path, source: readFileSync(`${path}.lua`, 'utf8')})), ...extraModules] });
-	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC },
+	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC },
 		{sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() {return false;}, applyInputControllerVibrationEffect() {}});
 	const registry = (): LuaSourceRegistry => ({ records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: 'test', can_boot_from_source: false, revision: 0 });
-	const sources = createTestRuntimeSourceState(registry(), [registry(), null], 0);
+	const sources = createTestRuntimeSourceState(registry(), registry(), 0);
 	afterTest(t, () => sources.catalog.dispose());
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(images.systemImage, images.systemSymbols, images.systemBiosImports, captureInstalledLuaSources(sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources, images.systemSymbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols, captureInstalledLuaSources(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+		cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols, captureInstalledLuaSources(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID) };
 	runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
 	const guest = new SuspendedGuestSession(runtime);
 	assert.deepEqual(readProgramInstances(sources, guest, 0, 'progression'), [], 'image metadata does not prove its module initializer ran');
 	runGuestToHalt(runtime.machine.cpu, 10_000_000);
-	const model = new EditorTextModel({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua', source: {type: 'lua', resid: 'entry'} }, 'lua', source);
+	const model = new EditorTextModel({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua', source: {type: 'lua', resid: 'entry'} }, 'lua', source);
 	const input = new LuaProgramInput(model, 'progression', {start: 0, end: source.length}, guest);
 	afterTest(t, () => input.dispose());
 	const transport = new RuntimeTransport(runtime, null!, null!, null!, () => true, () => false);
 	input.inspectRuntime(transport);
-	input.runtimeDomain = 0; input.runtimeImage = sources.currentBlua32Media.cartridgeSlots[0]!;
+	input.runtimeDomain = 0; input.runtimeImage = sources.currentBlua32Media.cartridge!;
 	const choices = readProgramInstances(sources, guest, 0, 'progression');
 	input.instance = choices.find(item => item.identity.tag === ValueTag.Integer)!.identity;
 	const projection = new LuaProgramRuntimeProjection(sources, guest);
@@ -153,8 +154,8 @@ end
 
 test(`program attachment replacement retires the old selection without guessing a new instance (O${optLevel})`, t => {
 	const f = fixture(t, optLevel);
-	const image = f.sources.currentBlua32Media.cartridgeSlots[0]!;
-	f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, cartridgeSlots: [{ ...image }, null] };
+	const image = f.sources.currentBlua32Media.cartridge!;
+	f.sources.currentBlua32Media = { ...f.sources.currentBlua32Media, cartridge: { ...image } };
 	f.projection.resolve(f.input);
 	assert.equal(f.input.instance, undefined); assert.equal(f.input.live.roots.length, 0);
 });

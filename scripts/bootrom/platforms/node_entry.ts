@@ -2,7 +2,6 @@ import { HostAudioDevice } from '../../../hosts/common/audio_device';
 import { HostExecutionControl } from '../../../hosts/common/execution_control';
 import { HostRewind } from '../../../hosts/common/rewind';
 import { RuntimeTaskQueue } from '../../../hosts/common/runtime_task_queue';
-import * as path from 'node:path';
 import * as fs from 'node:fs/promises';
 
 import { HeadlessGPUBackend } from '../../../machine/ts/render/headless/backend';
@@ -73,11 +72,7 @@ async function main(): Promise<void> {
 
 	console.log(`[bootrom:${BMSX_BOOTROM_TARGET}] Loading ROM: ${romPath}`);
 	console.log(`[bootrom:${BMSX_BOOTROM_TARGET}] Loading system ROM: ${systemRomPath}`);
-	const [systemRom, slot0Rom, slot1Rom] = await Promise.all([
-		fs.readFile(systemRomPath),
-		fs.readFile(romPath),
-		options.slot1Path ? fs.readFile(path.resolve(options.slot1Path)) : Promise.resolve(null),
-	]);
+	const [systemRom, cartridgeRom] = await Promise.all([fs.readFile(systemRomPath), fs.readFile(romPath)]);
 	let clock: HostClock;
 	let frames: FrameLoop;
 	switch (BMSX_BOOTROM_TARGET) {
@@ -106,7 +101,7 @@ async function main(): Promise<void> {
 	const videoOutput = new OffscreenVideoOutput(256, 212);
 	const runtime = initializeMachineRuntime(
 		systemRom,
-		[slot0Rom, slot1Rom],
+		cartridgeRom,
 		PSX_MACHINE_SPEC,
 		input,
 	);

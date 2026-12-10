@@ -1,6 +1,6 @@
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../../helpers/lua_semantic_project';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { medianMilliseconds } from '../../helpers/performance';
 import { buildBehaviorSourceDocument } from '../../../ide/workbench/contrib/behavior_lens/recognizer';
@@ -10,7 +10,7 @@ for (const registrations of [32, 1024]) {
 	const source = `local machines<const> = require('cartlib/fsm/library')
 local shared<const> = { on={go=function() return 'idle' end}, initial='idle', states={idle={},active={}} }
 ${Array.from({ length: registrations }, (_, index) => `machines.register('fixture.${index}',shared)`).join('\n')}`;
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'profile.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'profile.lua' };
 	const semantic = buildResourceLuaSemanticFixtureFile(source, resource);
 	const document = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([semantic], ['cartlib/fsm/library', 'cartlib/behaviour_tree/library', 'cartlib/actioneffects'])));
 	const definition = document.definitions[0];

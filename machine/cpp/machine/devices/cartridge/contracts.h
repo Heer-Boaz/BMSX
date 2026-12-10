@@ -3,7 +3,6 @@
 #include "common/primitives.h"
 #include "spec/bmsx/cartridge.h"
 
-#include <array>
 #include <optional>
 #include <span>
 #include <vector>
@@ -15,11 +14,6 @@ struct CartridgeCardMedia {
 	std::optional<size_t> ramByteCount;
 	bool mailboxPresent = false;
 };
-
-using CartridgeSocketMediaPair = std::array<
-	std::optional<CartridgeCardMedia>,
-	CARTRIDGE_SLOT_COUNT
->;
 
 struct CartridgeMailboxState {
 	u32 dataWord = 0u;
@@ -33,8 +27,9 @@ struct CartridgeCardState {
 };
 
 struct CartridgeControllerState {
-	u32 selectionWord = 0;
-	std::array<std::optional<CartridgeCardState>, CARTRIDGE_SLOT_COUNT> slots;
+	std::optional<CartridgeCardState> card;
+	u32 imageFault = 0;
+	u32 imageFaultAddress = 0;
 };
 
 } // namespace bmsx

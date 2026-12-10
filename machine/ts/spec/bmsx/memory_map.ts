@@ -2,6 +2,10 @@ export const ADDRESS_BITS = 32;
 
 export const SYSTEM_ROM_BASE = 0x00000000;
 export const SYSTEM_ROM_SIZE = 0x01000000; // 16 MB
+// The BIOS BLua32 image follows the system ROM header at a fixed place: the
+// machine strings and the system function table sit at spec addresses in it.
+export const SYSTEM_BLUA32_IMAGE_OFFSET = 0x00000100;
+export const SYSTEM_BLUA32_IMAGE_ADDRESS = SYSTEM_ROM_BASE + SYSTEM_BLUA32_IMAGE_OFFSET;
 
 export const RAM_BASE = 0x08000000;
 export const MAIN_RAM_SIZE = 0x00400000;

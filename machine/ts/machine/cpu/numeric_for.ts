@@ -1,7 +1,8 @@
+import { ValueTag, valuePayload, type Value } from '../../spec/blua32/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../spec/blua32/cop0';
 import { LuaExecutionError } from './errors';
 import type { StringPool } from './string_pool';
-import { asFloat, asInteger, numberAsFloat, ValueTag, valueInteger, valueIsFloat, valueIsInteger, valueIsNumber, valueIsString, valuePayload, type Value } from './value';
+import { asFloat, asInteger, numberAsFloat, valueInteger, valueIsFloat, valueIsInteger, valueIsNumber, valueIsString } from './value';
 import type { ValueSlots } from './value_slots';
 
 function forNumber(value: Value, strings: StringPool): Value {

@@ -1,9 +1,9 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { IO_SLOT_COUNT } from '../../spec/bmsx/io';
 import { CART_ROM_BASE, CART_ROM_SIZE, IO_WORD_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { OpCode } from '../../spec/blua32/opcode';
 import { MAPPED_PAGE_BYTE_SHIFT } from '../memory/mapped_page';
-import { ValueTag } from './value';
 import type { DecodedCode } from './execution_image';
 import type { Memory } from '../memory/memory';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
@@ -40,8 +40,7 @@ export function emitMemoryAccess(decoded: DecodedCode, word: number, address: st
 	const alignment = MEMORY_ACCESS_KIND_ALIGNMENT_MASKS[kind];
 	if (load) {
 		const read = `v=${kind === MemoryAccessKind.F64LE ? 'fr(' : ''}d.get${viewMethods[kind]}(o${endian})${kind === MemoryAccessKind.F64LE ? ')' : ''};`;
-		const slot0 = memory.cartridgeController.romStorage(0) === null ? exit : emitRomStorageRead('c0', read, width, exit);
-		const slot1 = memory.cartridgeController.romStorage(1) === null ? exit : emitRomStorageRead('c1', read, width, exit);
+		const cart = memory.cartridgeController.romStorage() === null ? exit : emitRomStorageRead('c', read, width, exit);
 		const result = kind === MemoryAccessKind.F32LE || kind === MemoryAccessKind.F64LE
 			? registers.writeFloatBits(a, 'v') : registers.writeInteger(a, 'v');
 		return `{const a=${address}; let o=(a-${RAM_BASE})>>>0,v;
@@ -49,7 +48,7 @@ ${alignment === 0 ? '' : `if((a&${alignment})!==0) ${exit}`}
 if(o>=${IO_SLOT_COUNT * IO_WORD_SIZE}&&o+${width}<=h.memory.ramBusEnd()-${RAM_BASE}){const d=m; ${read}}
 else if(a<=${SYSTEM_ROM_SIZE - width}){o=a; ${emitRomStorageRead('s', read, width, exit)}}
 else {o=(a-${CART_ROM_BASE})>>>0; if(o>${CART_ROM_SIZE - width}) ${exit}
-if(c.selectedSlot()===0){${slot0}}else{${slot1}}}${result}}`;
+${cart}}${result}}`;
 	}
 	const watches = `||g[o>>>${MAPPED_PAGE_BYTE_SHIFT}]!==0`
 		+ (width === 8 ? `||g[(o+4)>>>${MAPPED_PAGE_BYTE_SHIFT}]!==0` : '');

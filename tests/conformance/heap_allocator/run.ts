@@ -7,11 +7,10 @@ import { HeapAllocator } from '../../../machine/ts/machine/cpu/heap_allocator';
 import { Memory } from '../../../machine/ts/machine/memory/memory';
 import { DYNAMIC_RAM_BASE, RAM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../../helpers/cartridge';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 
 const native = process.argv[2] ?? nativeConformanceRunner('bmsx_heap_allocator_conformance_runner', {});
-const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const heap = new HeapAllocator(memory);
 const handles = 48;
 const addresses = new Uint32Array(handles);

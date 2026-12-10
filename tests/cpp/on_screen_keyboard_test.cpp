@@ -36,7 +36,7 @@ struct Fixture {
 	f64 time = 0;
 	explicit Fixture(std::span<const OnScreenKeyboardPage> pages = NATIVE_KEYBOARD_PAGES)
 		: input(supervisor), keyboard(input, pages),
-		  memory(MemoryInit{{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
+		  memory(MemoryInit{{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
 		  machine(memory, input, PSX_MACHINE_SPEC) {
 		input.setInputPollCallback(poll);
 		input.setInputStateCallback(state);

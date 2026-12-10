@@ -26,7 +26,7 @@ import { EditorGroupView } from '../../ide/workbench/services/editor/editor_grou
 import { QuickInputController } from '../../ide/workbench/services/quick_input/controller';
 import { WorkbenchSurfaceService } from '../../ide/workbench/services/windows/service';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local trees<const> = require('cartlib/behaviour_tree/library')
@@ -73,7 +73,7 @@ function fixture(t: TestContext, source = SOURCE) {
 		return group;
 	};
 	const first = createGroup(), second = createGroup();
-	const registration = documents.registrations.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0];
+	const registration = documents.registrations.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0];
 	assert.ok(registration);
 	afterTest(t, () => {
 		picker.dispose(); menu.dispose(); first.dispose(); second.dispose(); surfaces.dispose();

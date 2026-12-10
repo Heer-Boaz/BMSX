@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
@@ -33,8 +33,8 @@ const PROVIDER = "-- 🐉 different UTF-16 offsets\r\nreturn function(owner)\r\n
 /** Consumer fixture: join real parsed binding/body occurrences, not a claim about the current recognizer. */
 function fixture() {
 	editorViewState.font = new EditorFont('tiny');
-	const main = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'main.lua', location: { kind: 'workspace' as const, path: 'main.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'main.lua', source: { type: 'lua', resid: 'main' } }, 'lua', MAIN);
-	const provider = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'provider.lua', location: { kind: 'workspace' as const, path: 'provider.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'provider.lua', source: { type: 'lua', resid: 'provider' } }, 'lua', PROVIDER);
+	const main = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'main.lua', location: { kind: 'workspace' as const, path: 'main.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'main.lua', source: { type: 'lua', resid: 'main' } }, 'lua', MAIN);
+	const provider = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'provider.lua', location: { kind: 'workspace' as const, path: 'provider.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'provider.lua', source: { type: 'lua', resid: 'provider' } }, 'lua', PROVIDER);
 	const models = new Map([[resourceIdentityKey(main.resource), main], [resourceIdentityKey(provider.resource), provider]]);
 	function project(dependencyModel = provider): BehaviorSourceDocument {
 		const analysis = buildResourceLuaSemanticFixtureFile(main.buffer.getText(), main.resource);
@@ -140,7 +140,7 @@ test('equal coordinates in another file or socket do not identify the same sourc
 	const expression = dependency.chunk.body.get(0)!;
 	assert.ok(expression.kind === LuaSyntaxKind.ReturnStatement);
 	const location = luaSourceRangeToTextLocation(f.models, dependency.chunk.locations.range(expression.span));
-	assert.equal(trackedTextLocationsEqual(location, { ...location, resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: location.resource.path } }), false);
+	assert.equal(trackedTextLocationsEqual(location, { ...location, resource: { contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: location.resource.path } }), false);
 });
 
 test('source correspondence does not transfer a selection to an equal-offset foreign replacement', t => {

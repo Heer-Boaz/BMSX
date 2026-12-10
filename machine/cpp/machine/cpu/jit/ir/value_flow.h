@@ -94,7 +94,7 @@ private:
 
 class NativeRegionValues {
 public:
-	void build(std::span<NativeIrBlock> blocks, std::span<const NativeInstruction> instructions, std::span<NativeNewReference> refs = {}, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false, StringId indexKey = 0);
+	void build(std::span<NativeIrBlock> blocks, std::span<const NativeInstruction> instructions, std::span<NativeNewReference> refs = {}, std::span<const NativeImageConstant> constants = {}, size_t fieldSites = 0, std::span<const NativeInheritedValue> inherited = {}, bool peeled = false);
 private:
 	NativeRegionFields m_fields;
 	NativeReferenceValues m_referenceValues;

@@ -13,7 +13,7 @@ import { mainWorkspaceActivityHeaderHeight } from '../../ide/workbench/common/ma
 import { ProblemsPanelController } from '../../ide/workbench/contrib/problems/panel/controller';
 import { WorkbenchSurfaceService } from '../../ide/workbench/services/windows/service';
 import { createTestEditorParts } from '../helpers/editor_panes';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext) {
@@ -31,7 +31,7 @@ function fixture(t: TestContext) {
 	const controller = new ProblemsPanelController(parts, commands, surfaces, owner, bounds, scope, parts.main.focusTarget);
 	editorTextModelService.clear();
 	const model = editorTextModelService.retain({ contextLabel: 'Fixture project', sourceFilePath: 'errors.lua',
-		location: { kind: 'workspace', path: 'errors.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'errors.lua',
+		location: { kind: 'workspace', path: 'errors.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'errors.lua',
 		source: { resid: 'errors', type: 'lua' } }, 'lua', 'return 1\n'.repeat(20));
 	const diagnostics: EditorDiagnostic[] = Array.from({ length: 12 }, (_, row) => ({ model, version: model.version,
 		row, startColumn: 0, endColumn: 1, severity: 'error', message: 'A source-owned diagnostic with enough detail to wrap at a narrow allocation.' }));

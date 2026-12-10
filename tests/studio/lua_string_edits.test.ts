@@ -1,5 +1,5 @@
 import { textToByteString } from '../../machine/ts/common/byte_string';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
@@ -34,7 +34,7 @@ test('Lua byte-string emission also round-trips invalid UTF-8 and adjacent hex d
 test('a string-value edit preserves grouping and all exterior trivia in one Undo element', t => {
 	for (const original of ["'old'", '"old"', '[==[old]==]', 'nil', 'false', 'true', '7']) {
 		const source = `return ( --[[before]]\n ${original} --[[after]]\n)`;
-		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'value.lua', location: { kind: 'workspace' as const, path: 'value.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'value.lua', source: { type: 'lua', resid: 'value' } }, 'lua', source);
+		const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'value.lua', location: { kind: 'workspace' as const, path: 'value.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'value.lua', source: { type: 'lua', resid: 'value' } }, 'lua', source);
 		afterTest(t, () => model.dispose());
 		const file = buildLuaFileSemanticData(source, 'value.lua');
 		const statement = file.chunk.body.get(0)!;

@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { hashText } from '../../machine/ts/common/hash';
@@ -10,21 +11,21 @@ import {
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG,
 } from '../../machine/ts/spec/blua32/image_format';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag, valuePayload, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { linkRawTestBlua32Pair, writeAD, writeAJ } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, HEAP_PAGE_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function createCpu(): CPU {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	return new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 }
 
@@ -47,26 +48,20 @@ test('all byte values survive intern, indexing and snapshot restore', () => {
 	}
 });
 
-test('a ROM String requires a complete payload before publication and preserves installed NUL bytes', () => {
-	const directory = 8, address = 32, start = address + BLUA32_STRING_RECORD_HEADER_SIZE;
+test('a ROM String preserves installed NUL bytes and slices into RAM', () => {
+	const directory = SYSTEM_ROM_BASE + 8, address = SYSTEM_ROM_BASE + 32, start = address + BLUA32_STRING_RECORD_HEADER_SIZE;
 	const payload = 'A\xf7\0\x81Z\0';
-	const rom = new Uint8Array(start + payload.length);
-	writeLE32(rom, directory, address);
-	writeLE32(rom, address, BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG);
-	writeLE32(rom, address + BLUA32_STRING_HASH_OFFSET, hashText(payload));
-	writeLE32(rom, address + BLUA32_STRING_LENGTH_OFFSET, payload.length);
-	rom.set([0x41, 0xf7, 0x00, 0x81, 0x5a, 0x00], start);
+	const rom = new Uint8Array(start - SYSTEM_ROM_BASE + payload.length);
+	writeLE32(rom, directory - SYSTEM_ROM_BASE, address);
+	writeLE32(rom, address - SYSTEM_ROM_BASE, BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG);
+	writeLE32(rom, address - SYSTEM_ROM_BASE + BLUA32_STRING_HASH_OFFSET, hashText(payload));
+	writeLE32(rom, address - SYSTEM_ROM_BASE + BLUA32_STRING_LENGTH_OFFSET, payload.length);
+	rom.set([0x41, 0xf7, 0x00, 0x81, 0x5a, 0x00], start - SYSTEM_ROM_BASE);
 
-	const truncatedMemory = new Memory({ systemRom: rom.subarray(0, -1), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
-	const truncated = new CPU(truncatedMemory, new IrqController(truncatedMemory), new ExecutionAddressSpace(truncatedMemory)).stringPool;
-	truncated.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
-	assert.throws(() => truncated.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address), /ROM String is truncated/);
-	assert.throws(() => truncated.find(payload), /ROM String is truncated/);
-
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: rom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const pool = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)).stringPool;
-	pool.activateRomTable(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
-	const id = pool.resolveImageRecord(SYSTEM_EXECUTION_DOMAIN_ID, address);
+	pool.registerRomDirectory(SYSTEM_EXECUTION_DOMAIN_ID, directory, 1);
+	const id = pool.find(payload)!;
 	assert.equal(id, address);
 	assert.equal(pool.bytes(id), payload);
 	for (const [first, length] of [[1, 4], [4, 2]]) {
@@ -159,8 +154,8 @@ test('String admission starts its sweep during an uncharged index resize', () =>
 		const added = pool.intern('growth crosses into Strings');
 		assert.equal(bucketCapacity(), capacity);
 		assert.equal(gc.phase(), GcPhase.Strings, 'growth does not synchronously drain the new sweep');
-		assert.notEqual(memory.readRamRecordWord(metadata + 0x38), 0, 'the destination owner is already reserved');
-		assert.ok(memory.readRamRecordWord(metadata + 0x3c) > 0, 'the index moved buckets before admitting the String');
+		assert.notEqual(memory.readRamRecordWord(metadata + 0x30), 0, 'the destination owner is already reserved');
+		assert.ok(memory.readRamRecordWord(metadata + 0x34) > 0, 'the index moved buckets before admitting the String');
 		for (let step = 0; gc.active() && step < 20; ++step) gc.step();
 		assert.equal(gc.phase(), GcPhase.Pause);
 		assert.equal(bucketCapacity(), 2 * capacity, 'the collection completes the pending resize incrementally');
@@ -198,10 +193,10 @@ test('String rehash splits a collision chain across both planes and replays swee
 	const inserted = pool.intern(trigger);
 	const insertedBytes = BLUA32_STRING_RECORD_HEADER_SIZE + trigger.length;
 	assert.equal(cpu.luaHeap.usedBytes(), logicalBefore + insertedBytes, 'only the String costs budget');
-	const nextBase = read(0x38);
+	const nextBase = read(0x30);
 	assert.notEqual(nextBase, 0);
 	assert.equal(arena.occupiedBytes(), physicalBefore + arena.allocationBytes(nextBase) + arena.allocationBytes(inserted));
-	assert.equal(read(0x3c), 1, 'the intern yields inside the first long bucket, not after it');
+	assert.equal(read(0x34), 1, 'the intern yields inside the first long bucket, not after it');
 	const survivors = [memory.readRamRecordWord(oldBase), memory.readRamRecordWord(nextBase),
 		memory.readRamRecordWord(nextBase + 4 * capacity), inserted];
 	assert.ok(survivors.every(id => id !== 0), 'the old chain and both destination chains are populated');
@@ -220,12 +215,12 @@ test('String rehash splits a collision chain across both planes and replays swee
 	const finish = () => {
 		for (let step = 0; gc.phase() !== GcPhase.Strings && step < 40; ++step) gc.step();
 		assert.equal(gc.phase(), GcPhase.Strings);
-		assert.equal(read(0x3c), 1, 'sweep visits both planes before moving any more links');
+		assert.equal(read(0x34), 1, 'sweep visits both planes before moving any more links');
 		for (let step = 0; gc.active() && step < 40; ++step) gc.step();
 		assert.equal(gc.phase(), GcPhase.Pause);
 		assert.equal(read(0), nextBase);
 		assert.equal(read(4), 2 * capacity);
-		assert.equal(read(0x38), 0);
+		assert.equal(read(0x30), 0);
 		assert.equal(pool.find(trigger), inserted);
 		for (const { text, id } of entries) assert.equal(pool.find(text), survivors.includes(id) ? id : undefined);
 		assert.equal(cpu.luaHeap.usedBytes(), usage - logicalRelease, 'retirement returns only the dead String charges');
@@ -255,16 +250,15 @@ test('sparse String buckets shrink in place and rewind an upper chain mid-merge'
 	assert.equal(read(4), capacity, 'real inserts published a settled bucket directory');
 	const base = read(0), upper = base + 4 * half, used = read(8);
 	pool.beginReachabilityEpoch();
-	pool.markReachable(pool.intern('__mode'));
 	for (const id of savedIds) pool.markReachable(id);
 	pool.takeMarkWork();
 	pool.beginSweep();
 	assert.equal(pool.sweepStep(capacity + used), capacity + used);
 	assert.equal(read(4), capacity | 0x40000000, 'sweeping only arms the shrink after the last record');
-	assert.equal(read(0x3c), 0);
+	assert.equal(read(0x34), 0);
 	assert.equal(pool.find('shrink filler 0'), undefined);
 	assert.equal(pool.sweepStep(1), 1, 'the next grant moves one upper record');
-	assert.equal(read(0x3c), 0);
+	assert.equal(read(0x34), 0);
 	const upperSurvivor = memory.readRamRecordWord(upper), moved = memory.readRamRecordWord(base);
 	assert.ok(savedIds.includes(upperSurvivor) && savedIds.includes(moved) && upperSurvivor !== moved,
 		'the current chain has different survivors on both sides of the merge');
@@ -322,7 +316,7 @@ test('String index growth is optional when only the requested String fits', () =
 	assert.equal(pool.find(earlyText), early, 'no emergency collection ran for the optional directory');
 	assert.equal(read(0), base);
 	assert.equal(read(4), capacity);
-	assert.equal(read(0x38), 0);
+	assert.equal(read(0x30), 0);
 	assert.equal(cpu.luaHeap.usedBytes(), used + BLUA32_STRING_RECORD_HEADER_SIZE + pending.length);
 });
 
@@ -403,7 +397,9 @@ test('reusing an unreachable deleted string-key ID cannot resurrect its old mapp
 
 test('long byte strings are reclaimed before an ID is reused', () => {
 	const cpu = createCpu(), pool = cpu.stringPool;
-	cpu.collectTrackedHeapBytes();
+	// A live String keeps the RAM directory published across the measurements.
+	const owner = valueString(pool.intern('directory owner'));
+	cpu.collectTrackedHeapBytes(owner);
 	const baseline = cpu.luaHeap.usedBytes(), physical = cpu.heapAllocator.occupiedBytes();
 	const text = textToByteString('β😀A🚀\0é'.repeat(23));
 	const old = pool.intern(text);
@@ -411,7 +407,7 @@ test('long byte strings are reclaimed before an ID is reused', () => {
 	assert.equal(cpu.luaHeap.usedBytes(), baseline + bytes);
 	assert.equal(cpu.heapAllocator.occupiedBytes(), physical + cpu.heapAllocator.allocationBytes(old));
 	assert.equal(pool.byteAt(old, 128), text.charCodeAt(128));
-	cpu.collectTrackedHeapBytes();
+	cpu.collectTrackedHeapBytes(owner);
 	assert.equal(cpu.luaHeap.usedBytes(), baseline);
 	assert.equal(cpu.heapAllocator.occupiedBytes(), physical);
 	assert.equal(pool.find(text), undefined);
@@ -421,27 +417,22 @@ test('long byte strings are reclaimed before an ID is reused', () => {
 	assert.equal(pool.byteAt(pool.intern('ascii'), 4), 105);
 });
 
-test('activation interns matching bytes across RAM and ROM sockets in activation order', () => {
+test('activation interns matching bytes across RAM, system ROM and cartridge ROM', () => {
 	const text = new Uint8Array(8), functions = [{ firstWord: 0, wordCount: 2 }];
 	writeAD(text, 0, Bc.HALT, 0, 0);
 	writeAJ(text, 1, Bc.JMP, 0, -2);
 	const system = { text, functions, constants: ['system key'] };
-	const first = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'system key', 'first only'] });
-	const second = linkRawTestBlua32Pair(system, { text, functions, constants: ['two sockets', 'existing RAM', 'second only'] });
-	const memory = new Memory({ systemRom: first.systemRomBytes, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const pair = linkRawTestBlua32Pair(system, { text, functions, constants: ['cart only', 'system key', 'existing RAM'] });
+	const memory = new Memory({ systemRom: pair.systemRomBytes, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)), pool = cpu.stringPool;
 	cpu.reset();
 	const bios = pool.find('system key'), ram = pool.intern('existing RAM');
-	cpu.writeFrameExecution(0, 1, second.cartImage.functions[0].address, second.cartImage.header.textAddress);
-	const socket1 = pool.find('two sockets')!;
-	assert.equal(socket1 >>> 31, 1, 'the first activated cartridge is socket 1');
-	assert.equal(pool.find('existing RAM'), ram);
-	cpu.writeFrameExecution(0, 0, first.cartImage.functions[0].address, first.cartImage.header.textAddress);
-	assert.equal(pool.intern('two sockets'), socket1);
-	assert.equal(pool.intern('system key'), bios);
-	assert.equal(pool.find('first only')! >>> 31, 0);
-	assert.equal(pool.find('second only')! >>> 31, 1);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, first.systemImage.functions[0].address, first.systemImage.header.textAddress);
+	cpu.writeFrameExecution(0, 0, pair.cartImage.functions[0].address, pair.cartImage.header.textAddress);
+	const cart = pool.find('cart only')!;
+	assert.ok(cart >= CART_ROM_BASE, 'a cartridge-only String is its cartridge ROM record');
+	assert.equal(pool.find('existing RAM'), ram, 'an existing RAM String keeps its address');
+	assert.equal(pool.intern('system key'), bios, 'a system ROM String keeps its address');
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemImage.functions[0].address, pair.systemImage.header.textAddress);
 
 	// Restoring a checkpoint during collection must not publish a new table
 	// or mark a RAM record merely by rebuilding the decoded image.
@@ -454,5 +445,5 @@ test('activation interns matching bytes across RAM and ROM sockets in activation
 	assert.deepEqual(memory.captureSaveState(), state);
 	cpu.gc.collect();
 	assert.equal(pool.find('existing RAM'), ram, 'restored image retains the same RAM String through a fresh epoch');
-	assert.equal(pool.intern('two sockets'), socket1);
+	assert.equal(pool.intern('cart only'), cart);
 });

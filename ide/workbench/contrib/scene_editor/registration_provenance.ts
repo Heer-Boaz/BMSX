@@ -20,7 +20,7 @@ const PLAN_STORES = new Set([OpCode.SETT, OpCode.SETFIELD, OpCode.SETI]);
  * function-entry guesses or registration-name identity survive this boundary. */
 export class SceneRegistrationProvenance implements InstructionObserverBinding {
 	private readonly stores: ReadonlyMap<number, DecodedInstruction> | undefined;
-	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	public readonly points = [new Set<number>(), new Set<number>()] as const;
 	public readonly plans = new Map<number, ScenePlanRegistration>();
 	public constructor(private readonly cpu: CPU, private readonly image: Blua32ToolingImage, private readonly domain: ExecutionDomainId) {
 		this.stores = bindFunctionInstructions(image, 'cartlib/world/scene_library', 'scene_library.register', PLAN_STORES);

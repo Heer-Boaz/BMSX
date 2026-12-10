@@ -1,4 +1,4 @@
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { asInteger, isNil, valueNil, valueThread } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { readRuntimeLuaModuleExport } from './lua_inspection';

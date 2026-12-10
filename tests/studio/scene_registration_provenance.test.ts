@@ -1,7 +1,8 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { asInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asInteger } from '../../machine/ts/machine/cpu/value';
 import { PieceTreeBuffer } from '../../ide/editor/text/piece_tree_buffer';
 import { readLuaSourceRange } from '../../ide/language/lua/source_edits';
 import { SceneRegistrationProvenance } from '../../ide/workbench/contrib/scene_editor/registration_provenance';

@@ -89,7 +89,7 @@ static void usage(const char* argv0) {
 	fprintf(stderr,
 			"Usage:\n"
 			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n"
-			"  %s --core ./libretro_bmsx.so GAME.rom [--slot1 AUX.rom] [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
+			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
 			argv0, argv0);
 	fprintf(stderr, "  --core-option KEY VALUE: set a core option (repeatable; dedicated host flags take precedence)\n");
 	fprintf(stderr, "  --guest-ticks N: time a fixed guest workload (requires --input-timeline, --timing-report and --max-frames)\n");
@@ -120,7 +120,6 @@ int main(int argc, char** argv) {
 	install_crash_handlers();
 	const char* core_path = "./libretro_bmsx.so";
 	const char* game_path = NULL;
-	const char* slot1_path = NULL;
 	bool no_game = false;
 	const char* system_dir = NULL;
 	const char* save_dir = NULL;
@@ -176,10 +175,6 @@ int main(int argc, char** argv) {
 		}
 		if (strcmp(argv[i], "--system-dir") == 0) {
 			system_dir = required_arg(argc, argv, &i);
-			continue;
-		}
-		if (strcmp(argv[i], "--slot1") == 0) {
-			slot1_path = required_arg(argc, argv, &i);
 			continue;
 		}
 		if (strcmp(argv[i], "--save-dir") == 0) {
@@ -304,9 +299,6 @@ int main(int argc, char** argv) {
 		fprintf(stderr, "[libretro-host] Clover rewind is not supported yet\n");
 		return 0;
 	}
-	if (no_game && slot1_path) {
-		usage(argv[0]);
-	}
 	if (use_control && (use_input_timeline || auto_timeline || paced_timeline)) {
 		host_fatal("--control and input timelines are separate input modes");
 	}
@@ -405,18 +397,16 @@ int main(int argc, char** argv) {
 	input_devices_open(input_driver, !hidden_window, video_surface);
 
 	core->retro_init();
-	const unsigned native_profile_version = session.native_compilation_profile_v2.read_profile ? 2u
-		: session.native_compilation_profile_v1.read_profile ? 1u : 0u;
-	if (profile_native_compilation && native_profile_version == 0u)
+	if (profile_native_compilation && session.native_compilation_profile.read_profile == NULL)
 		host_fatal("--profile-native-compilation requires a native compilation profile interface");
 	if (profile_execution && !session.execution_profile_interface_set)
-		host_fatal("--profile-execution requires current execution profile interface from a diagnostic core");
+		host_fatal("--profile-execution requires the execution profile interface from a diagnostic core");
 	if (profile_gx_upload && !session.gx_upload_profile_interface_set) {
-		host_fatal("--timing-report requires GX upload profile interface v1 for the GLES2 backend");
+		host_fatal("--timing-report requires the GX upload profile interface for the GLES2 backend");
 	}
 	if ((use_input_timeline || auto_timeline) &&
 			!session.execution_domain_interface_set) {
-		host_fatal("Input timeline requires execution domain interface v1");
+		host_fatal("Input timeline requires the execution domain interface");
 	}
 	if (session.single_guest_tick && (!session.single_guest_tick_bound || session.guest_progress.read_progress == NULL
 			|| session.execution_domain.read_active_domain_id == NULL)) {
@@ -431,7 +421,7 @@ int main(int argc, char** argv) {
 
 	core->retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
 	core->retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD);
-	core_session_load_content(&session, no_game, game_path, slot1_path);
+	core_session_load_content(&session, no_game, game_path);
 
 	struct retro_system_av_info av = {0};
 	core->retro_get_system_av_info(&av);
@@ -503,9 +493,9 @@ int main(int argc, char** argv) {
 		input_timeline_dispatch_before_run();
 		if (use_control) host_control_poll();
 		video_presenter_begin_frame(drop_video);
-		BmsxNativeCompilationProfileV2 native_before;
+		BmsxNativeCompilationProfile native_before;
 		if (profile_native_compilation && frame_timing.record_frame)
-			core_session_read_native_compilation_profile(&session, &native_before);
+			session.native_compilation_profile.read_profile(&native_before);
 		BmsxExecutionProfile execution_before;
 		if (profile_execution && frame_timing.record_frame) {
 			session.execution_profile.read_profile(&execution_before);
@@ -541,8 +531,8 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (frame_timing.record_frame) {
-			BmsxGxUploadProfileFrameV2 gx_upload_frame;
-			const BmsxGxUploadProfileFrameV2* current_gx_upload = NULL;
+			BmsxGxUploadProfileFrame gx_upload_frame;
+			const BmsxGxUploadProfileFrame* current_gx_upload = NULL;
 			if (profile_gx_upload) {
 				if (session.gx_upload_profile.read_frame(
 						frame_timing.gx_render_frame_serial,
@@ -555,11 +545,11 @@ int main(int argc, char** argv) {
 					current_gx_upload = &gx_upload_frame;
 				}
 			}
-			BmsxNativeCompilationProfileV2 native_interval;
-			const BmsxNativeCompilationProfileV2* current_native = NULL;
+			BmsxNativeCompilationProfile native_interval;
+			const BmsxNativeCompilationProfile* current_native = NULL;
 			if (profile_native_compilation) {
-				BmsxNativeCompilationProfileV2 native_after;
-				core_session_read_native_compilation_profile(&session, &native_after);
+				BmsxNativeCompilationProfile native_after;
+				session.native_compilation_profile.read_profile(&native_after);
 				native_interval = bmsx_native_compilation_profile_delta(&native_before, &native_after);
 				current_native = &native_interval;
 			}
@@ -621,8 +611,7 @@ int main(int argc, char** argv) {
 		bmsx_frame_timing_print(
 				&frame_timing.report,
 				frame_timing.warmup_frames,
-				profile_gx_upload,
-				native_profile_version);
+				profile_gx_upload);
 		if (frame_timing.report.retro_run.count != 0u) {
 			if (profile_execution) {
 				const BmsxExecutionProfileInterval execution =

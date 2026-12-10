@@ -1,7 +1,7 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { VALUE_SLOT_BYTES, ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
 
 test('dense slots use one buffer of eight bytes per slot', () => {

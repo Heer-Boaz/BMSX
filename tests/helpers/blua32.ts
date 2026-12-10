@@ -42,7 +42,7 @@ import { integerConstant } from '../../toolchain/ts/lua/number';
 import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import {
@@ -52,7 +52,7 @@ import {
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
-import { cartridgeSlots } from './cartridge';
+import { cartridgeCard } from './cartridge';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
@@ -364,6 +364,7 @@ function createRawTestBlua32Object(
 			},
 			rodata: {
 				constPool,
+				tableTemplates: [],
 				moduleProtos: [],
 				moduleExports: [],
 				staticModulePaths: [],
@@ -419,7 +420,6 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 	const linked = linkSystemBlua32Image(
 		raw.object,
 		raw.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
@@ -435,7 +435,6 @@ export function linkRawTestBlua32Pair(
 	const system = linkSystemBlua32Image(
 		systemRaw.object,
 		systemRaw.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
@@ -469,7 +468,6 @@ export function linkTestSystemBlua32(
 	const linked = linkSystemBlua32Image(
 		encodeCompiledProgramObject(compiled),
 		compiled.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
@@ -522,7 +520,6 @@ export function linkTestBlua32Pair(
 	const system = linkSystemBlua32Image(
 		encodeCompiledProgramObject(systemCompiled),
 		systemCompiled.metadata,
-		SYSTEM_ROM_BASE + TEST_EXECUTABLE_OFFSET,
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
@@ -552,7 +549,7 @@ export function createTestSystemCpu(
 	finalized: Pick<TestBlua32Image, 'romBytes'>,
 	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
-	const memory = new Memory({ systemRom: finalized.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: finalized.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
@@ -566,7 +563,7 @@ export function createTestBlua32PairCpu(
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
 	const memory = new Memory({
 		systemRom: finalized.systemRomBytes,
-		cartridgeSlots: cartridgeSlots(finalized.cartRomBytes),
+		cartridge: cartridgeCard(finalized.cartRomBytes),
 	}, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);

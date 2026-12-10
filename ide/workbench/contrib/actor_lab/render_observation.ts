@@ -1,7 +1,8 @@
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../machine/ts/machine/cpu/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import { numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { numberToHost } from '../../../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
@@ -33,7 +34,7 @@ type Store = { instruction: DecodedInstruction; inBuild: boolean };
 /** Real CALL/return and command-list publication boundaries, not function-entry
  * guesses. All instruction/inline ownership is resolved once for this image. */
 export class ActorRenderObservation implements InstructionObserverBinding {
-	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	public readonly points = [new Set<number>(), new Set<number>()] as const;
 	public readonly pages: RenderPage[] = [];
 	private readonly calls: ReadonlyMap<number, DecodedInstruction>;
 	private readonly stores = new Map<number, Store>();

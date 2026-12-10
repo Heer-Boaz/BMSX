@@ -17,7 +17,6 @@ import { gxGpuPcrtcRegisterAddress, GX_GPU_PCRTC_SMODE1_LOW, GX_GPU_PCRTC_SMODE1
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { linkRawTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
@@ -32,7 +31,7 @@ test('runtime codec preserves a blocked GP0 store and its wakeup', () => {
 		constants: [integerConstant(IO_GX_GPU_GP0), integerConstant(0x1f000000)], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 1, exceptionFunctionIndex: 1,
 	});
-	const runtime = new Runtime({ systemRomBytes: image.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, {
+	const runtime = new Runtime({ systemRomBytes: image.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
@@ -90,7 +89,7 @@ test('runtime restore keeps a GP0 DMA ownership stall distinct from FIFO complet
 		constants: [integerConstant(IO_GX_GPU_GP0), integerConstant(0xe1000000)], systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 1, exceptionFunctionIndex: 1,
 	});
-	const runtime = new Runtime({ systemRomBytes: image.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, {
+	const runtime = new Runtime({ systemRomBytes: image.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();

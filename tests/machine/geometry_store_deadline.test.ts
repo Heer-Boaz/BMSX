@@ -15,7 +15,6 @@ import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { linkRawTestSystemBlua32, writeABC, writeAJ } from '../helpers/blua32';
 import { compiledEntryAt } from '../helpers/cpu_execution';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 // Public BSS following the fixture's RAM code, for GEO operands and results.
@@ -34,7 +33,7 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	}, 0x15000);
 	const runtime = new Runtime({
-		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+		systemRomBytes: system.romBytes, cartridge: null,
 		machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
 	}, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},

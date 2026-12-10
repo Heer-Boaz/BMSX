@@ -33,7 +33,7 @@ import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { createHostFrameFixture } from '../helpers/host_frame';
-import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { afterTest } from '../helpers/test_cleanup';
@@ -56,9 +56,9 @@ mem[0x08000064]=1; mem[0x08000008]=4
 while true do game.updates=game.updates+1; halt_until_irq end`,
 		cartModules: [{ path: 'game', source: 'return {updates=0}' }],
 	});
-	const tooling = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridgeSlots);
-	const primary = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+	const tooling = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridge);
+	const primary = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const host = createHostFrameFixture(primary.runtime), sessions: PlayRuntimeSession[] = [];
 	const clipboard = new HeadlessClipboard();
 	const externalWork = (): never => { throw new Error('Play editor movement does not request external work.'); };
@@ -74,7 +74,7 @@ while true do game.updates=game.updates+1; halt_until_irq end`,
 	ide.boots.didReplaceMachine(); editor.interaction.setActive(true); editorRuntimeState.active = true;
 	host.input.setPointerAdmissionMode('routed');
 	const firstPart = editor.editorParts.createDocument(), secondPart = editor.editorParts.createDocument();
-	const module = ide.scenarioRuns.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], PATH);
+	const module = ide.scenarioRuns.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, PATH);
 	const model = editorTextModelService.retain(sources.catalog.luaResources.find(resource => resource.path === PATH)!, 'lua', SCENE);
 	const update = () => editor.update(0);
 	const advance = async () => { ide.play.advance(1000 / 60); await ide.play.current?.session?.tasks.join(); await setImmediate(); update(); };

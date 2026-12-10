@@ -100,7 +100,7 @@ Memory::Memory(const MemoryInit& init, u32 ramByteCount)
 	, m_ramBusEnd(RAM_BASE + ramByteCount)
 	, m_ramPageWriteWatches(ramByteCount)
 	, m_systemRom(init.systemRom)
-	, m_cartridgeController(init.cartridgeSlots)
+	, m_cartridgeController(init.cartridge)
 	, m_ioSlots(IO_SLOT_COUNT, 0u)
 	, m_ioReadHandlers(IO_SLOT_COUNT)
 	, m_ioWriteHandlers(IO_SLOT_COUNT) {
@@ -147,11 +147,7 @@ void Memory::setRamBusEnd(u32 end) {
 		m_mappedPageInvalidator->invalidateMappedRange(std::min(old, end), std::max(old, end));
 }
 
-void Memory::bindMappedPage(
-	uint32_t addr,
-	MappedBusSignals busSignals,
-	MappedPageBinding& out
-) {
+void Memory::bindMappedPage(uint32_t addr, MappedPageBinding& out) {
 	out.key = addr;
 	out.readBytes = nullptr;
 	out.writeWatch = {};
@@ -180,7 +176,7 @@ void Memory::bindMappedPage(
 		return;
 	}
 	if (addr < CART_BUS_END) {
-		m_cartridgeController.bindMappedPage(addr, busSignals, out);
+		m_cartridgeController.bindMappedPage(addr, out);
 		return;
 	}
 	out.cacheable = false;
@@ -304,7 +300,7 @@ u8 Memory::readMainMemoryU8(uint32_t addr, uint32_t faultAccess) const {
 			return m_ram[offset];
 		}
 	} else if (addr < CART_BUS_END) {
-		if (const auto value = m_cartridgeController.readU8(addr, MAPPED_BUS_MASTER_CPU)) return static_cast<u8>(*value);
+		if (const auto value = m_cartridgeController.readU8(addr)) return static_cast<u8>(*value);
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 	return 0;
@@ -411,7 +407,7 @@ void Memory::writeU8(uint32_t addr, u8 value) {
 			return;
 		}
 	} else if (addr < CART_BUS_END) {
-		if (m_cartridgeController.writeU8(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+		if (m_cartridgeController.writeU8(addr, value)) return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 }
@@ -426,7 +422,7 @@ void Memory::writeMappedU8(uint32_t addr, u8 value) {
 			return;
 		}
 	} else if (addr < CART_BUS_END) {
-		if (m_cartridgeController.writeU8(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+		if (m_cartridgeController.writeU8(addr, value)) return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U8);
 }
@@ -449,7 +445,7 @@ uint32_t Memory::readRawU32(uint32_t addr, MemoryWordCounters* counters) const {
 			return readLE32(m_ram.data() + offset);
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
-		if (const auto value = m_cartridgeController.readU32(addr, MAPPED_BUS_MASTER_CPU)) {
+		if (const auto value = m_cartridgeController.readU32(addr)) {
 			if constexpr (Count) ++counters->cartridgeWords;
 			return *value;
 		}
@@ -482,7 +478,7 @@ uint32_t Memory::readMappedU16LE(uint32_t addr) const {
 			return readLE16(m_ram.data() + offset);
 		}
 	} else if (addr <= CART_BUS_END - 2u) {
-		if (const auto value = m_cartridgeController.readU16(addr, MAPPED_BUS_MASTER_CPU)) return *value;
+		if (const auto value = m_cartridgeController.readU16(addr)) return *value;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_READ_U16);
 	return 0;
@@ -522,7 +518,7 @@ uint32_t Memory::readMappedBusU32LE(
 			raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 			return 0u;
 		}
-		if (const auto value = m_cartridgeController.readU32(addr, busSignals)) return *value;
+		if (const auto value = m_cartridgeController.readU32(addr)) return *value;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 	return 0;
@@ -557,7 +553,7 @@ void Memory::writeU32(uint32_t addr, uint32_t value) {
 			return;
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
-		if (m_cartridgeController.writeU32(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+		if (m_cartridgeController.writeU32(addr, value)) return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U32);
 }
@@ -583,7 +579,7 @@ void Memory::writeMappedU16LE(uint32_t addr, uint32_t value) {
 			return;
 		}
 	} else if (addr <= CART_BUS_END - 2u) {
-		if (m_cartridgeController.writeU16(addr, value, MAPPED_BUS_MASTER_CPU)) return;
+		if (m_cartridgeController.writeU16(addr, value)) return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, BUS_ACCESS_WRITE_U16);
 }
@@ -601,7 +597,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 		Span<const u8> source;
 		if (writeAddress >= IO_BASE + IO_SLOT_COUNT * IO_WORD_SIZE
 			&& isRamRange(writeAddress, bytes)
-			&& bindMappedReadView(readAddress, bytes, readSignals, source)) {
+			&& bindMappedReadView(readAddress, bytes, source)) {
 			const size_t destinationOffset = writeAddress - RAM_BASE;
 			u8* destination = m_ram.data() + destinationOffset;
 			for (size_t offset = 0; offset < bytes; offset += IO_WORD_SIZE) {
@@ -620,7 +616,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 		Span<const u8> bytes;
 		bool accepted = false;
 		if (writePrefix->mappedWrite != nullptr && readStep == IO_WORD_SIZE
-			&& bindMappedReadView(readAddress, prefix * IO_WORD_SIZE, readSignals, bytes)) {
+			&& bindMappedReadView(readAddress, prefix * IO_WORD_SIZE, bytes)) {
 			writePrefix->mappedWrite(context, bytes);
 			accepted = true;
 		} else if (writePrefix->write != nullptr) {
@@ -638,7 +634,7 @@ void Memory::transferDmaBlock(u32 readAddress, u32 writeAddress, u32 wordCount,
 					bytes.data_ = m_ram.data() + (readAddress - RAM_BASE);
 					bound = true;
 				} else {
-					bound = bindRomByteView(readAddress, byteCount, m_cartridgeController.selectedSlot(readSignals), bytes);
+					bound = bindRomByteView(readAddress, byteCount, bytes);
 				}
 				if (bound) {
 					for (u32 i = 0u; i < prefix; ++i) staging[i] = readLE32(bytes.data_ + i * readStep);
@@ -708,7 +704,7 @@ void Memory::writeMappedBusU32LE(uint32_t addr, uint32_t value, MappedBusSignals
 			return;
 		}
 	} else if (addr <= CART_BUS_END - 4u) {
-		if (m_cartridgeController.writeU32(addr, value, busSignals)) return;
+		if (m_cartridgeController.writeU32(addr, value)) return;
 	}
 	raiseBusFault(BUS_FAULT_UNMAPPED, addr, faultAccess);
 }
@@ -743,7 +739,7 @@ void Memory::writeBytes(uint32_t addr, const u8* data, size_t length) {
 void Memory::readBytes(uint32_t addr, u8* out, size_t length) const {
 	if (length == 0u) return;
 	Span<const u8> view;
-	if (bindMappedReadView(addr, length, MAPPED_BUS_MASTER_CPU, view)) {
+	if (bindMappedReadView(addr, length, view)) {
 		std::memcpy(out, view.data(), length);
 		return;
 	}
@@ -756,7 +752,7 @@ bool Memory::isReadableMainMemoryRange(uint32_t addr, size_t length) const {
 	return addr < CART_BUS_END && m_cartridgeController.isReadableRange(addr, length);
 }
 
-bool Memory::bindRomByteView(uint32_t addr, size_t length, u32 cartridgeSlot, Span<const u8>& out) const {
+bool Memory::bindRomByteView(uint32_t addr, size_t length, Span<const u8>& out) const {
 	size_t offset = 0;
 	if (length > 0u && addressRangeOffset(addr, SYSTEM_ROM_BASE, m_systemRom.size(), length, offset)) {
 		out.data_ = m_systemRom.data() + offset;
@@ -764,19 +760,19 @@ bool Memory::bindRomByteView(uint32_t addr, size_t length, u32 cartridgeSlot, Sp
 		return true;
 	}
 	if (addressRangeWithin(addr, CART_ROM_BASE, CART_ROM_SIZE, length)) {
-		return m_cartridgeController.bindRomByteView(cartridgeSlot, addr, length, out);
+		return m_cartridgeController.bindRomByteView(addr, length, out);
 	}
 	return false;
 }
 
-bool Memory::bindMappedReadView(uint32_t addr, size_t length, MappedBusSignals busSignals, Span<const u8>& out) const {
-	if (addr < RAM_BASE) return bindRomByteView(addr, length, 0u, out);
+bool Memory::bindMappedReadView(uint32_t addr, size_t length, Span<const u8>& out) const {
+	if (addr < RAM_BASE) return bindRomByteView(addr, length, out);
 	if (addr < CART_ROM_BASE) {
 		if (length == 0u || !isMappedRamRange(addr, length)) return false;
 		out = Span<const u8>(m_ram.data() + (addr - RAM_BASE), length);
 		return true;
 	}
-	return addr < CART_BUS_END && m_cartridgeController.bindMappedReadView(addr, length, busSignals, out);
+	return addr < CART_BUS_END && m_cartridgeController.bindMappedReadView(addr, length, out);
 }
 
 bool Memory::isMappedRamRange(u32 addr, size_t length) const {

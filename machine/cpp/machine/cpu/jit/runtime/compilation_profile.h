@@ -34,7 +34,6 @@ struct NativeCompilationProfile {
 	u64 backgroundCancelled = 0;
 	u64 backgroundNanoseconds = 0;
 	i32 maxPrepareDomain = 0;
-	u32 maxPrepareCartridgeSlot = 0;
 	u32 maxPrepareRootPc = 0;
 	u32 maxPreparePagePc = 0;
 };

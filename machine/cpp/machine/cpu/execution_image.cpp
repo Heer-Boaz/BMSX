@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <numeric>
+#include <utility>
 
 namespace bmsx {
 
@@ -50,31 +51,38 @@ std::unique_ptr<PreparedCode> PreparedCode::create(u32 functionAddress, const Fu
 	return code;
 }
 
-Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory,
-	ExecutionDomainId domain, const u8* header, u32 constantCount) {
+namespace {
+std::nullopt_t imageFault(ExecutionImageFault& fault, u32 address, const char* reason) {
+	fault.address = address;
+	fault.reason = reason;
+	return std::nullopt;
+}
+} // namespace
+
+std::optional<Blua32RomFunctionDirectory> Blua32RomFunctionDirectory::read(const Memory& memory,
+	ExecutionDomainId domain, const u8* header, u32 constantCount, u32 imageAddress, ExecutionImageFault& fault) {
 	Blua32RomFunctionDirectory result;
 	const u32 count = readLE32(header + BLUA32_IMAGE_FUNCTION_COUNT_OFFSET);
-	if (count == 0u) throw BMSX_RUNTIME_ERROR("A BLua32 function image has no function directory.");
+	if (count == 0u) return imageFault(fault, imageAddress, "A BLua32 function image has no function directory.");
 
 	const u32 table = readLE32(header + BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET);
 	const u32 text = readLE32(header + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	const u32 textBytes = readLE32(header + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
 	const bool system = domain == SYSTEM_EXECUTION_DOMAIN_ID;
-	const u32 slot = system ? 0u : static_cast<u32>(domain);
 	const u32 romBase = system ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 	const u32 romSize = system ? SYSTEM_ROM_SIZE : CART_ROM_SIZE;
 
 	Span<const u8> code;
 	if (((text | textBytes) & (INSTRUCTION_BYTES - 1u)) != 0u || textBytes == 0u
 		|| !ownsAddress(domain, text) || textBytes > romSize - (text - romBase)
-		|| !memory.bindRomByteView(text, textBytes, slot, code))
-		throw BMSX_RUNTIME_ERROR("BLua32 published TEXT is not backed by the image's ROM.");
+		|| !memory.bindRomByteView(text, textBytes, code))
+		return imageFault(fault, imageAddress, "BLua32 published TEXT is not backed by the image's ROM.");
 
 	Span<const u8> records;
 	if ((table & (BLUA32_FUNCTION_ALIGNMENT - 1u)) != 0u || !ownsAddress(domain, table)
 		|| count > (romSize - (table - romBase)) / BLUA32_FUNCTION_RECORD_SIZE
-		|| !memory.bindRomByteView(table, count * BLUA32_FUNCTION_RECORD_SIZE, slot, records))
-		throw BMSX_RUNTIME_ERROR("BLua32 function directory is not backed by the image's ROM.");
+		|| !memory.bindRomByteView(table, count * BLUA32_FUNCTION_RECORD_SIZE, records))
+		return imageFault(fault, imageAddress, "BLua32 function directory is not backed by the image's ROM.");
 
 	result.tableAddress = table;
 	result.textAddress = text;
@@ -82,16 +90,17 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	result.versions.reserve(count);
 	const u8* record = records.data();
 	for (u32 index = 0; index < count; ++index, record += BLUA32_FUNCTION_RECORD_SIZE) {
+		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
 		const auto entry = FunctionEntry::fromRom(record);
 		const u32 start = entry.codeAddress;
 		const u32 size = entry.codeByteCount;
 		if (start < text || size == 0u || size > textBytes - (start - text)
 			|| ((start | size) & (INSTRUCTION_BYTES - 1u)) != 0u)
-			throw BMSX_RUNTIME_ERROR("BLua32 published function has an invalid TEXT extent.");
+			return imageFault(fault, recordAddress, "BLua32 published function has an invalid TEXT extent.");
 		const u32 constants = readLE32(record + BLUA32_FUNCTION_CONSTANT_BASE_OFFSET);
 		const u32 constantTotal = readLE32(record + BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET);
 		if (constants > constantCount || constantTotal > constantCount - constants)
-			throw BMSX_RUNTIME_ERROR("BLua32 function constant range is invalid.");
+			return imageFault(fault, recordAddress, "BLua32 function constant range is invalid.");
 		result.versions.push_back({entry, start + size,
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET),
 			readLE32(record + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET), constants, constantTotal});
@@ -102,8 +111,8 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 			const u64 bytes = u64(limits) * blua32SlotLimitRecordBytes(size, entry.maxStack);
 			Span<const u8> view;
 			if (address < romBase || address + bytes > u64(romBase) + romSize
-				|| !memory.bindRomByteView(address, bytes, slot, view))
-				throw BMSX_RUNTIME_ERROR("BLua32 slot limits are not backed by the function image.");
+				|| !memory.bindRomByteView(address, bytes, view))
+				return imageFault(fault, recordAddress, "BLua32 slot limits are not backed by the function image.");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			version.slotLimits = view;
 #endif
@@ -127,14 +136,15 @@ Blua32RomFunctionDirectory Blua32RomFunctionDirectory::read(const Memory& memory
 	u32 previousEnd = text;
 	for (u32 index : order) {
 		const auto& version = versions[index];
+		const u32 recordAddress = table + index * BLUA32_FUNCTION_RECORD_SIZE;
 		if (version.entry.codeAddress < previousEnd)
-			throw BMSX_RUNTIME_ERROR("BLua32 function TEXT extents overlap.");
+			return imageFault(fault, recordAddress, "BLua32 function TEXT extents overlap.");
 		previousEnd = version.endPc;
 		if (const char* error = blua32ControlFlowError(code.data() + (version.entry.codeAddress - text), version.entry.codeAddress, version.endPc))
-			throw BMSX_RUNTIME_ERROR(error);
+			return imageFault(fault, recordAddress, error);
 	}
 	result.prepared.resize(count);
-	return result;
+	return std::optional<Blua32RomFunctionDirectory>(std::move(result));
 }
 
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -167,14 +177,6 @@ const Blua32RomFunctionVersion* Blua32RomFunctionDirectory::atPc(u32 pc) const {
 	if (it == codeOrder.begin()) return nullptr;
 	const auto& version = versions[*(it - 1)];
 	return version.contains(pc) ? &version : nullptr;
-}
-
-u32 Blua32ExecutionImage::globalSlot(const Memory& memory, u32 index) const {
-	return memory.readRamRecordWord(globalMapBase + 4u * index);
-}
-
-u32 Blua32ExecutionImage::systemSlot(const Memory& memory, u32 index) const {
-	return memory.readRamRecordWord(globalMapBase + 4u * (globalNameCount + index));
 }
 
 u32 fixedRegisterExtent(OpCode op, int a, int b, int c) {
@@ -245,8 +247,8 @@ u32 verifyInstructionWord(const Blua32ExecutionImage& image, const PreparedCode&
 			if (d >= count || image.constPool.tag(code.constantBase + d) != ValueTag::Integer
 				|| image.constPool.payload(code.constantBase + d) >= image.tableTemplates.size()) return invalid;
 			break;
-		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalNameCount) return invalid; break;
-		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemNameCount) return invalid; break;
+		case Bc::GETGL: case Bc::SETGL: if (d >= image.globalSlotCount) return invalid; break;
+		case Bc::GETSGL: case Bc::SETSGL: if (d >= image.systemGlobalSlotCount) return invalid; break;
 		case Bc::ITERN: if (c == 0u) return invalid; break;
 		default: break;
 	}

@@ -1,8 +1,8 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { CLOSURE_CAPTURE_WORDS } from './closure';
 import { UPVALUE_ADDRESS_MASK, UPVALUE_FLAGS, UPVALUE_OPEN, UPVALUE_REF } from './upvalue';
 import { VALUE_SLOT_BYTES } from './value_storage';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
-import { ValueTag } from './value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';

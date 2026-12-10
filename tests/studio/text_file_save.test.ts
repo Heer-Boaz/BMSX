@@ -1,6 +1,6 @@
 import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import { installRuntimeRomLayers } from '../../ide/runtime/sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -57,7 +57,7 @@ async function fixture(t: TestContext) {
 		await closeWorkspaceRecords();
 		clearWorkspaceSourceCaches();
 	});
-	const yaml = (path = 'res/data/save.yaml') => models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath(path, root), location: { kind: 'project', projectRootPath: root, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+	const yaml = (path = 'res/data/save.yaml') => models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath(path, root), location: { kind: 'project', projectRootPath: root, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { resid: path, type: 'data' } }, 'yaml', '# untouched\nvalue: 1\n');
 	return { saves, models, storage, files, clock, root, yaml, sources, lua };
 }
@@ -83,7 +83,7 @@ test('Save admission belongs to the writable model independently of clean or dir
 
 for (const mode of ['yaml', 'aem'] as const) test(`${mode} Save writes its admitted file address rather than the cartridge root`, async t => {
 	const f = await fixture(t), sourceFilePath = `shared/authoring/save.${mode}`;
-	const model = f.models.retain({ contextLabel: 'Fixture project', contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/save.yaml', sourceFilePath,
+	const model = f.models.retain({ contextLabel: 'Fixture project', contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/save.yaml', sourceFilePath,
 		location: { kind: 'workspace', path: sourceFilePath }, source: { type: mode === 'aem' ? 'aem' : 'data', resid: 'save' } },
 		mode, 'value: original\n');
 	setSource(model, 'value: saved\n');
@@ -285,7 +285,7 @@ test('YAML Save feedback distinguishes installed equality, a pending asset build
 	const f = await fixture(t), model = f.yaml();
 	const original = model.buffer.getText(), media = f.sources.currentBlua32Media;
 	const installed = [{ ...model.resource.source, sourcemeta: { text: original } }]; finalizePackedRomAssets(installed);
-	f.sources.cartridgeSlots[0]!.rom.index.entries.push(...installed);
+	f.sources.cartridge!.rom.index.entries.push(...installed);
 	assert.equal((await saveTextFileFromCommand(f.saves, model, {} as CartEditor, f.sources)).status, 'saved');
 	assert.equal(editorFeedbackState.message.kind, 'success');
 	setSource(model, 'value: 2\n');
@@ -296,9 +296,9 @@ test('YAML Save feedback distinguishes installed equality, a pending asset build
 	assert.equal(installed[0].sourcemeta.text, original);
 	assert.equal(f.sources.currentBlua32Media, media, 'Save and its presentation cannot install data');
 	const assets = [{ type: 'data' as const, resid: model.resource.source.resid }]; finalizePackedRomAssets(assets);
-	const layer = f.sources.cartridgeSlots[0]!.rom;
-	installRuntimeRomLayers(f.sources, null, [{ id: 'cart', bytes: new Uint8Array(layer.bytes),
-		index: { ...layer.index, entries: assets } }, null]);
+	const layer = f.sources.cartridge!.rom;
+	installRuntimeRomLayers(f.sources, null, { id: 'cart', bytes: new Uint8Array(layer.bytes),
+		index: { ...layer.index, entries: assets } });
 	await saveTextFileFromCommand(f.saves, model, {} as CartEditor, f.sources);
 	assert.equal(editorFeedbackState.message.kind, 'warning');
 	assert.equal(getTextFileRuntimeSourceStatus(f.sources, model), 'untracked');
@@ -307,7 +307,7 @@ test('YAML Save feedback distinguishes installed equality, a pending asset build
 test('YAML Save retains the captured write and current source status when typing overtakes it', async t => {
 	const f = await fixture(t), model = f.yaml(), original = model.buffer.getText();
 	const installed = [{ ...model.resource.source, sourcemeta: { text: original } }]; finalizePackedRomAssets(installed);
-	f.sources.cartridgeSlots[0]!.rom.index.entries.push(...installed);
+	f.sources.cartridge!.rom.index.entries.push(...installed);
 	setSource(model, 'value: 2\n'); f.files.delayed = true;
 	const saving = saveTextFileFromCommand(f.saves, model, {} as CartEditor, f.sources);
 	await setImmediate();
@@ -331,12 +331,12 @@ test('recovery storage cannot turn an acknowledged canonical write into a failed
 
 test('AEM Save persists malformed authored text without entering an installation operation', async t => {
 	const f = await fixture(t);
-	const cartridge = f.sources.cartridgeSlots[0]!;
+	const cartridge = f.sources.cartridge!;
 	cartridge.installedBlua32Sources = new Map([['cartlib/aem', 'return {}']]);
 	const installedEventMap = {};
 	cartridge.package.audioevents.cue = installedEventMap;
 	const media = f.sources.currentBlua32Media;
-	const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
+	const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
 	setSource(model, '[');
 	const result = await f.saves.save(model).completion;
 	if (result.status !== 'saved') assert.fail('expected source Save acknowledgement');
@@ -353,13 +353,13 @@ test('AEM Save persists malformed authored text without entering an installation
 for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
 	test(`AEM Save preserves malformed source without building when ${reason}`, async t => {
 		const f = await fixture(t);
-		const cartridge = f.sources.cartridgeSlots[0]!;
+		const cartridge = f.sources.cartridge!;
 		if (reason === 'module-not-installed') {
 			cartridge.package.audioevents.cue = {};
 		} else {
 			cartridge.installedBlua32Sources = new Map([['cartlib/aem', 'return {}']]);
 		}
-		const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
+		const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
 		setSource(model, '[');
 		const media = f.sources.currentBlua32Media;
 		const installedEventMap = cartridge.package.audioevents.cue;
@@ -378,8 +378,8 @@ for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
 
 test('inactive AEM saves source without attempting another domain\'s build or guest reload', async t => {
 	const f = await fixture(t);
-	f.sources.activeCartridgeSlot = -1;
-	const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
+	f.sources.activeDomain = -1;
+	const model = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: resolveWorkspacePath('res/cue.aem.yaml', f.root), location: { kind: 'project', projectRootPath: f.root, path: 'res/cue.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/cue.aem.yaml', source: { resid: 'cue', type: 'aem' } }, 'aem', '{}');
 	setSource(model, '[');
 	const media = f.sources.currentBlua32Media;
 	const result = await f.saves.save(model).completion;

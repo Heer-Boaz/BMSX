@@ -1,4 +1,5 @@
-import { isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { isNil } from '../../../../machine/ts/machine/cpu/value';
 import { readActionEffectInstances } from '../behavior_lens/action_effect_runtime';
 import type { ResourceDomain } from '../../../common/resource';
 import { showEditorMessage } from '../../../common/feedback_state';
@@ -48,7 +49,7 @@ export class ActorLabEditorActions {
 		});
 	}
 
-	public selectActor(input: ActorLabInput, accepted?: () => void, domain = input.controller.cpu.activeCartridgeSlot()): void {
+	public selectActor(input: ActorLabInput, accepted?: () => void, domain = input.controller.cpu.activeExecutionDomain()): void {
 		const controller = input.controller;
 		this.quickInput.pick('RUNNING ACTORS', 'Choose the actual instance to experiment with',
 			(_origin, lifetime) => {

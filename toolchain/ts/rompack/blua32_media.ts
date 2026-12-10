@@ -1,6 +1,8 @@
 import {
+	BLUA32_SYSTEM_IMAGE_BASE,
 	decodeBlua32RomImage,
 	blua32FunctionIndexAtAddress,
+	type Blua32ImageBase,
 	type Blua32ImageLayout,
 } from './blua32_image';
 import {
@@ -20,19 +22,21 @@ export type Blua32ToolingImage = {
 
 export type Blua32ToolingMedia = {
 	readonly system: Blua32ToolingImage | null;
-	readonly cartridgeSlots: readonly [
-		Blua32ToolingImage | null,
-		Blua32ToolingImage | null,
-	];
+	readonly cartridge: Blua32ToolingImage | null;
 };
 
-/** Omitted entries decode the ROM TOC; supplied entries (including empty) are authoritative. */
+/**
+ * Omitted entries decode the ROM TOC; supplied entries (including empty) are
+ * authoritative. A cart image decodes against the base it was linked against:
+ * its BIOS, or the machine of a Hot Resume.
+ */
 export function loadBlua32ToolingImage(
 	rom: RomImage,
 	romBaseAddress: number,
 	tocEntries: readonly RomTocEntry[] | undefined = undefined,
+	base: Blua32ImageBase = BLUA32_SYSTEM_IMAGE_BASE,
 ): Blua32ToolingImage | null {
-	const layout = decodeBlua32RomImage(rom.bytes, romBaseAddress);
+	const layout = decodeBlua32RomImage(rom.bytes, romBaseAddress, base);
 	if (!layout) {
 		return null;
 	}
@@ -65,12 +69,5 @@ export function blua32ToolingImageForDomain(
 	media: Blua32ToolingMedia,
 	executionDomainId: ExecutionDomainId,
 ): Blua32ToolingImage | null {
-	switch (executionDomainId) {
-		case -1:
-			return media.system;
-		case 0:
-			return media.cartridgeSlots[0];
-		case 1:
-			return media.cartridgeSlots[1];
-	}
+	return executionDomainId === -1 ? media.system : media.cartridge;
 }

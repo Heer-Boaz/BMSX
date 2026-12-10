@@ -4,7 +4,7 @@ await t.waitForCart();
 await t.frames(20);
 const runtime = t.runtime();
 const sources = t.sourceState();
-const cart = sources.cartridgeSlots[0];
+const cart = sources.cartridge;
 const source = cart.luaSources.path2lua['entry.lua'].base_src;
 t.openLuaSource('entry.lua');
 const model = t.activeEditorDocument().model;

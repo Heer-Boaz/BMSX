@@ -27,7 +27,7 @@ export async function loadPublishedBuild(session: StudioHttpSession, requestId: 
 		return new Uint8Array(await response.arrayBuffer());
 	};
 	const [systemRom, cart] = await Promise.all([load(artifact.system), load(artifact.cart!)]);
-	return { media: { systemRom, cartridgeSlots: [cart, null] }, project: job.project };
+	return { media: { systemRom, cartridgeRom: cart }, project: job.project };
 }
 
 /** Explicit new-window navigation preserves the current machine and all its unsaved working copies. */

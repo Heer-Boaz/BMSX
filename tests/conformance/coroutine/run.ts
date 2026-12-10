@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, asClosure } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { asClosure } from '../../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -41,7 +42,7 @@ try {
 	for (const [name, body] of Object.entries(hostCases)) {
 		const { romBytes } = compileCoroutineTest(body, 3);
 		writeFileSync(join(directory, `${name}.rom`), romBytes);
-		const runtime = new Runtime({ systemRomBytes: romBytes, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend }, {
+		const runtime = new Runtime({ systemRomBytes: romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend }, {
 			sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {},
 		});
 		runtime.boot();

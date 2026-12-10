@@ -319,7 +319,7 @@ void NativeIrRegion::build(std::span<const NativeBlockSource> sources, NativeReg
 	specializations.inlineFrames = m_inlineFrames;
 	const size_t fieldSites = (fixedReads + fixedStores) * (peeled ? 2 : 1);
 	m_ownFieldAddresses.reserve(fieldSites);
-	m_values.build(m_blocks, m_instructions, m_newReferences, specializations.imageConstants, fieldSites, inherited, peeled, specializations.indexKey);
+	m_values.build(m_blocks, m_instructions, m_newReferences, specializations.imageConstants, fieldSites, inherited, peeled);
 	if (peeled && (stackCapture || !m_inlineFrames.empty())) planLoopBindings();
 	// Only the self-linked trace has a real pre-roll to define its field
 	// arguments. Independent CFG entries still import their closed fields.

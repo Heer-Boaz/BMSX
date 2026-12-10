@@ -1,7 +1,7 @@
 import type { Blua32InstalledMedia } from './sources';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread';
-import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit, type ExecutionDomainId, type ExecutionDomainMask } from '../../machine/ts/spec/blua32/execution_domain';
+import { ALL_EXECUTION_DOMAINS_MASK, EXECUTION_DOMAIN_COUNT, executionDomainBit, type ExecutionDomainId, type ExecutionDomainMask } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
 import type { SourceLocationPcs } from './source_breakpoints';
@@ -34,7 +34,7 @@ export class SourceDebugger {
 	private stepDepth = 0;
 	private stepInlineDepth = 0;
 	private stepMedia: Blua32InstalledMedia | undefined;
-	private readonly stepPcs = [new Map<number, number>(), new Map<number, number>(), new Map<number, number>()];
+	private readonly stepPcs = [new Map<number, number>(), new Map<number, number>()];
 	private readonly suppression: Suppression[] = [];
 	private notifiedStop: RuntimeDebuggerSourceStop | undefined;
 	private readonly stopListeners = new Set<(stop: RuntimeDebuggerSourceStop | undefined) => void>();
@@ -71,7 +71,7 @@ export class SourceDebugger {
 		// Thread return/failure is a step boundary even when its resumer has no symbols.
 		if (this.stop !== undefined || this.stepping) return ALL_EXECUTION_DOMAINS_MASK;
 		let mask = 0;
-		for (let index = 0; index < 3; index++) if (this.breakpoints[index].size !== 0) {
+		for (let index = 0; index < EXECUTION_DOMAIN_COUNT; index++) if (this.breakpoints[index].size !== 0) {
 			mask |= executionDomainBit((index - 1) as ExecutionDomainId);
 		}
 		for (const entry of this.suppression) mask |= executionDomainBit(this.cpu.readThreadFrameExecutionDomain(entry.thread, entry.depth - 1));
@@ -184,7 +184,7 @@ export class SourceDebugger {
 	private prepareSteps(): void {
 		if (this.stepMedia === this.media) return;
 		this.stepMedia = this.media;
-		for (let index = 0; index < 3; index++) {
+		for (let index = 0; index < EXECUTION_DOMAIN_COUNT; index++) {
 			const target = this.stepPcs[index]; target.clear();
 			const image = blua32ToolingImageForDomain(this.media, (index - 1) as ExecutionDomainId);
 			if (image === null || image.symbols === null) continue;

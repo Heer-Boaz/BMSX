@@ -17,6 +17,7 @@
 #include "machine/cpu/table_layout.h"
 #include "machine/cpu/table_lookup.h"
 #include "machine/memory/memory.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -41,7 +42,6 @@ public:
 	u32 arrayCapacity() const { return readHeader(TableHeader::Array); }
 	u32 hashSlots() const { return readHeader(TableHeader::Hash); }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
-	static size_t hashCapacity(int hashSize);
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value);
@@ -78,11 +78,6 @@ public:
 	}
 	// lj_tab_dup: the new table takes a template's parts and absence byte.
 	void initializeFromTemplate(const TableTemplate& source);
-	// lj_bcread.c bcread_ktab: lj_tab_set into a template's presized parts. The
-	// keyed fields sized the hash part, so no mapping grows it.
-	static void setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept;
-	// Turn the nil markers into nil values; returns the __newindex absence byte.
-	static u8 finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept;
 	// The node of a string key in the template, which a copy keeps until a
 	// new key is inserted; -1 if the template lacks the key.
 	static i32 templateStringNode(const TableTemplate& source, StringId key) noexcept;
@@ -243,7 +238,7 @@ private:
 		m_heap->writeTableEntry(m_address, valueString(key), value);
 		*reinterpret_cast<Value*>(node) = value;
 		m_memory->recordPrivateValueWrite(node);
-		if (key == m_heap->newIndexKey) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+		if (key == NEW_INDEX_KEY) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 	}
 	void copyIntoStorage(u32 address, const void* source, u32 bytes);
 

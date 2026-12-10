@@ -1,4 +1,5 @@
-import { asInteger, canonicalTableKey, isNil, valueInteger, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { canonicalTableKey, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
+import { asInteger, isNil, valueInteger } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';

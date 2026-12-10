@@ -1,8 +1,9 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import { type RuntimeStackTraceFrame } from './stack_trace';
 import type { HostExecutionControl } from '../../hosts/common/execution_control';
 import type { HostRewind } from '../../hosts/common/rewind';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
-import { asClosure, isTruthy, valueInteger, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { asClosure, isTruthy, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../machine/ts/spec/bmsx/io';
 import { resumeRuntimeDebugger, RuntimeDebuggerResumeMode, type RuntimeDebuggerState } from './debugger_state';
@@ -67,7 +68,7 @@ export class RuntimeLuaEvaluation {
 		return !this.closed && this.active === undefined && this.debuggerState.executionContext === undefined && this.tasks.mutationReady && !this.execution.launchPending
 			&& !this.debuggerState.plans.mutationActive && !this.rewind.active && !this.execution.frameStepPending
 			&& this.fault.hostFrameFailure === undefined && this.fault.faultSnapshot === null
-			&& this.runtime.machine.cpu.activeCartridgeSlot() !== -1
+			&& this.runtime.machine.cpu.activeExecutionDomain() !== -1
 			&& (this.runtime.machine.memory.readIoU32(IO_SYS_STATUS) & SYS_STATUS_SUPERVISOR_ACTIVE) === 0;
 	}
 	public frameContext(frame: RuntimeStackTraceFrame): LuaFrameContext {

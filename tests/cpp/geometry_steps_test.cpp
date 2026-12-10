@@ -59,7 +59,7 @@ void requireUnpublished(Memory& memory) {
 
 int main() {
 	{
-		Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		auto job = writeCase(memory);
 		job.count = 0xffffffffu;
 		GeometryOverlap2dUnit unit(memory);
@@ -73,7 +73,7 @@ int main() {
 			&& unit.progress().pendingWork.projectionVertices == 64u, "work counters reflect the actual visited axes and vertices");
 	}
 	{
-		Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		auto job = writeCase(memory);
 		GeometryOverlap2dUnit unit(memory);
 		for (int i = 0; i < 3; ++i) require(unit.processStep(job) == 0u, "contact calculation succeeds");
@@ -93,7 +93,7 @@ int main() {
 			require(memory.readU32(result + i * IO_WORD_SIZE) == expected[i], "publication uses retained contact, not modified source vertices");
 	}
 	for (u32 side : {0u, 1u}) {
-		Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		auto job = writeCase(memory);
 		const u32 instance = instances + side * GEO_OVERLAP2D_INSTANCE_BYTES;
 		const u32 shape = memory.readU32(instance + GEO_OVERLAP2D_INSTANCE_SHAPE_OFFSET);
@@ -111,7 +111,7 @@ int main() {
 		requireUnpublished(memory);
 	}
 	for (bool abort : {false, true}) {
-		Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IdleInput input;
 		Machine machine(memory, input, PSX_MACHINE_SPEC);
 		machine.resetDevices();
@@ -189,7 +189,7 @@ int main() {
 	}
 
 	{
-		Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IdleInput input;
 		Machine machine(memory, input, PSX_MACHINE_SPEC);
 		machine.resetDevices();

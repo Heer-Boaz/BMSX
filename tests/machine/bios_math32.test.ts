@@ -10,6 +10,7 @@ import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execu
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 
 const bootSource = 'return {pcall=__bmsx_pcall,error=__bmsx_error,select=__bmsx_select}';
 const modules = ['number/parse', 'math', 'math/random', 'math/trig', 'math/trig/reduce'].map(path => {
@@ -114,6 +115,6 @@ for (const fixture of ['math', 'random']) for (const opt of [3] as const) test(`
 	const source = readFileSync(`tests/fixtures/compiler32/${fixture}.lua`, 'utf8');
 	const { image, cpu, results } = run(source, opt, CpuExecutionBackend.Interpreter);
 	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value => v.valueIsString(value)
-		? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+		? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(native!, ['--execute-rom', '--boot-primitives'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });

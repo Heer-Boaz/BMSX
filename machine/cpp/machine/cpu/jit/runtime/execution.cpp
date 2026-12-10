@@ -11,7 +11,6 @@ NativeCpuRunState::NativeCpuRunState(CPU& owner)
 	state.globalValues = &owner.m_globalBank.values();
 	state.systemGlobalValues = &owner.m_systemGlobalBank.values();
 	state.cop0Words = owner.m_cop0Words.data();
-	state.tableIndexKey = owner.m_heap.indexKey;
 	state.ram = owner.m_memory.ramData();
 }
 
@@ -23,7 +22,6 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	thread.recordWindowWrites(cpu->m_memory.ramWriteWatches());
 	closureDomain = ClosureRecord::domainBits(image.executionDomainId);
 	nativeStackCapacity = thread.stackCapacity;
-	cartridgeSlot = cpu->m_memory.cartridgeController().selectedSlot(cpu->m_executionBusSignals);
 	state.constants = image.constPool;
 	state.frame = &frame;
 	state.remainingCycles = budget;

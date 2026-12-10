@@ -1,6 +1,6 @@
+import { valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { ValueTag, asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -194,7 +194,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	const observed = new Map<string, Map<number, number>>();
 	// ROM kernels bind the cartridge bus. Generated RAM kernels inherit the
 	// firmware compiler's bus; register observations belong to that domain.
-	const points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	const points = [new Set<number>(), new Set<number>()] as const;
 	for (const kernel of kernels) {
 		const domainPoints = points[cpu.captureClosureBinding(kernel.closure).executionDomainId + 1];
 		for (const { pc } of kernel.calls) domainPoints.add(pc);

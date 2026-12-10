@@ -22,7 +22,7 @@ struct Number32Machine {
 			  encoded.bytes.resize((encoded.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~size_t{MAPPED_PAGE_BYTE_MASK});
 			  return encoded;
 		  }()),
-		  memory(MemoryInit{rom.bytes, cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes), irq(memory), addresses(memory),
+		  memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes), irq(memory), addresses(memory),
 		  cpu(memory, irq, addresses) {
 		cpu.reset();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

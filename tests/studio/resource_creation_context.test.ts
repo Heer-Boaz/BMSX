@@ -1,7 +1,7 @@
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestEditorParts } from '../helpers/editor_panes';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -29,7 +29,7 @@ function fixture(t: TestContext, path: string, canonicalPath: string, generated 
 	editorViewState.viewportWidth = 384; editorViewState.viewportHeight = 288;
 	const source = { ...createScenarioTestSourceRecord(path, 1), normalized_source_path: canonicalPath, generated };
 	const sources = createScenarioTestSourceState([source]);
-	const resource = sources.catalog.resources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[0] && resource.path === path)!;
+	const resource = sources.catalog.resources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === path)!;
 	const parts = createTestEditorParts(t), part = parts.createDocument(), group = part.activeGroup;
 	group.model.initialize(resolveLuaCodeEditorInput(sources.catalog, resource));
 	const picker = part.quickInput;
@@ -85,7 +85,7 @@ for (const command of NEW_SOURCE_COMMANDS) {
 		assert.equal(picker.visible, true);
 		assert.equal(picker.inputBox, false, 'a receiving group is not the authoring project subject');
 		const projects = picker.model.items as readonly (QuickPickItem & { contextId: string })[];
-		assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0]]));
+		assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID]));
 		assert.ok(f.group.model.activeTab === f.input, 'offering project choice must not replace the background document');
 	});
 
@@ -129,7 +129,7 @@ test('New File without a resource seed asks for a project even when its receiver
 	openCreateResourcePrompt(f.editor, f.group, f.sources.catalog, f.clock, undefined);
 	assert.equal(f.picker.visible, true); assert.equal(f.picker.inputBox, false);
 	const projects = f.picker.model.items as readonly (QuickPickItem & { contextId: string })[];
-	assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0]]));
+	assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID]));
 	assert.ok(f.group.model.activeTab!.resource === f.resource);
 });
 
@@ -162,7 +162,7 @@ test('New File cannot advance after focus return retires its invoking part conte
 	openCreateResourcePrompt(f.editor, f.group, f.sources.catalog, f.clock, f.resource);
 	assert.ok(f.picker.invocationOrigin === origin);
 	const projects = f.picker.model.items as readonly (QuickPickItem & { contextId: string })[];
-	f.picker.model.list.selectionIndex = f.picker.model.list.rows.findIndex(row => projects[row.itemIndex].contextId === TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	f.picker.model.list.selectionIndex = f.picker.model.list.rows.findIndex(row => projects[row.itemIndex].contextId === TEST_CARTRIDGE_CONTEXT_ID);
 	assert.ok(f.picker.model.list.selectionIndex >= 0);
 	let returned = 0;
 	const unbindFocus = origin.onDidFocus(() => { unbindFocus(); returned++; f.part.scope.retireContext(); });
@@ -181,8 +181,8 @@ for (const [path, generated] of [['cartlib/shared.lua', false], ['cartlib/testin
 		openCreateResourcePrompt(f.editor, f.group, f.sources.catalog, f.clock, f.resource);
 		assert.equal(f.picker.visible, true); assert.equal(f.picker.inputBox, false);
 		const projects = f.picker.model.items as readonly (QuickPickItem & { contextId: string })[];
-		assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0]]));
-		f.picker.model.list.selectionIndex = f.picker.model.list.rows.findIndex(row => projects[row.itemIndex].contextId === TEST_CARTRIDGE_CONTEXT_IDS[0]);
+		assert.deepEqual(new Set(projects.map(project => project.contextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID]));
+		f.picker.model.list.selectionIndex = f.picker.model.list.rows.findIndex(row => projects[row.itemIndex].contextId === TEST_CARTRIDGE_CONTEXT_ID);
 		f.picker.accept();
 		assert.equal(f.picker.inputBox, true);
 		assert.equal(f.picker.field.text, '', 'the explicitly chosen project cannot inherit an external or generated directory');

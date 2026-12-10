@@ -1,6 +1,7 @@
+import { NEW_INDEX_KEY } from '../../spec/blua32/machine_strings';
+import { ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { TableRecords } from './table';
-import { ValueTag } from './value';
 import type { CompiledRecord } from './compiled_block';
 import type { Blua32ExecutionImage, DecodedCode } from './execution_image';
 import { nextSetBit } from '../../common/bitset';
@@ -53,7 +54,7 @@ export class CompiledSourceGraph {
 	// barrier_tnew_tdup the barrier on a new table. Each key's node is the
 	// template's, so a fused store writes its node directly. A __newindex store
 	// changes the absence byte and remains an ordinary store.
-	private record(decoded: DecodedCode, word: number, instructions: number, image: CompiledSourceImage, newIndexKey: number): CompiledRecord | undefined {
+	private record(decoded: DecodedCode, word: number, instructions: number, image: CompiledSourceImage): CompiledRecord | undefined {
 		const destination = decoded.a[word], template = image.tableTemplates[image.constSlots[2 * decoded.bx[word]]];
 		const nodes: number[] = [], operands: number[] = [];
 		let end = word + 1;
@@ -61,7 +62,7 @@ export class CompiledSourceGraph {
 			if (!(this.flags[end] & SourceWord.Available) || decoded.ops[end] !== OpCode.SETFIELD
 				|| decoded.a[end] !== destination || decoded.c[end] === destination) break;
 			const k = decoded.b[end], key = image.constSlots[2 * k];
-			if (image.constSlots[2 * k + 1] !== ValueTag.String || key === newIndexKey) break;
+			if (image.constSlots[2 * k + 1] !== ValueTag.String || key === NEW_INDEX_KEY) break;
 			const node = TableRecords.templateStringNode(template, key);
 			if (node < 0) break;
 			nodes.push(node); operands.push(decoded.c[end]);
@@ -73,7 +74,7 @@ export class CompiledSourceGraph {
 		return { nodes: Int16Array.from(nodes), operands: Int16Array.from(operands), end, last: end - 1 };
 	}
 
-	public plan(decoded: DecodedCode, image: CompiledSourceImage, newIndexKey: number): CompiledBlockSource[] {
+	public plan(decoded: DecodedCode, image: CompiledSourceImage): CompiledBlockSource[] {
 		const plans: CompiledBlockSource[] = [];
 		for (let head = nextSetBit(this.leaders, 0, this.end); head < this.end;
 			head = nextSetBit(this.leaders, head + 1, this.end)) {
@@ -96,7 +97,7 @@ export class CompiledSourceGraph {
 					&& !compiledBlockHasContinuation(decoded.ops[word], decoded.b[word])) continue;
 				plans.push({ decoded, firstWord: segment, endWord: next, pc: (this.basePc + segment * INSTRUCTION_BYTES) >>> 0,
 					skippedInstructionWidth: final ? this.skipWidths[cursor] : 0, fallthrough: !final,
-					record: decoded.ops[word] === OpCode.TDUP ? this.record(decoded, word, instructions, image, newIndexKey) : undefined });
+					record: decoded.ops[word] === OpCode.TDUP ? this.record(decoded, word, instructions, image) : undefined });
 				segment = next;
 				instructions = 0;
 			}

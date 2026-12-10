@@ -30,11 +30,12 @@ enum class NativeBlockTransition : u8 {
 #include "machine/cpu/cpu_calls.inl"
 #include "machine/cpu/cpu_memory.inl"
 #include "machine/cpu/cpu_control.inl"
+#include "spec/blua32/machine_strings.h"
 
 u32 CPU::readNativeLength(GcHeap* heap, const StringPool* strings, Value* operand) noexcept {
 	if (valueIsTable(*operand)) {
 		const TableRecord table(*heap, valuePayload(*operand));
-		if (!isNil(table.metatableField(heap->lengthKey))) return 0;
+		if (!isNil(table.metatableField(LENGTH_KEY))) return 0;
 		*operand = valueInteger(TableRecord::length(&table));
 		return 1;
 	}
@@ -582,7 +583,6 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 #endif
 			return nullptr;
 		}
-		run->cartridgeSlot = cpu.m_memory.cartridgeController().selectedSlot(cpu.m_executionBusSignals);
 		run->closureDomain = ClosureRecord::domainBits(frame->executionImage->executionDomainId);
 		if (!sameFrame) {
 			state.constants = frame->executionImage->constPool;

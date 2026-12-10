@@ -11,7 +11,6 @@ import { GxGpuSoftwareState } from '../../machine/ts/render/backend/software/gx_
 import { VideoPresenter } from '../../machine/ts/render/video_presenter';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
-import { cartridgeSlots } from './cartridge';
 
 export type BrowserGxBackend = 'webgl2' | 'webgpu';
 
@@ -43,7 +42,7 @@ export async function createBrowserGxFixture(canvas: HTMLCanvasElement, kind: Br
 	const target = backend.createColorTexture({ width, height });
 	const framebuffer = gl === undefined ? null : gl.createRenderTarget(target, null);
 	const state = { width, height, targetColorTex: target }; library.setState('gx_gpu', state);
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	}, spec);

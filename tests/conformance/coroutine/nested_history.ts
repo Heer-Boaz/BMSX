@@ -1,6 +1,6 @@
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag } from '../../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeCheckpointState, captureRuntimeCheckpointState, RuntimeRestoreOrigin } from '../../../machine/ts/machine/runtime/save_state';
 import { RamHistory } from '../../../machine/ts/machine/runtime/history/ram_history';

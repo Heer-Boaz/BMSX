@@ -23,7 +23,7 @@ public:
 };
 
 void testController(bool abort) {
-	Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IdleInput input;
 	Machine machine(memory, input, PSX_MACHINE_SPEC);
 	machine.resetDevices(); machine.scheduler.reset();
@@ -89,7 +89,7 @@ void testController(bool abort) {
 int main() {
 	testController(false);
 	testController(true);
-	Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	const u32 record = (DYNAMIC_RAM_BASE + 0x10000u), descriptors = record + 0x100u, vertices = record + 0x200u, result = record + 0x400u;
 	GeometryJobState job;
 	job.src0 = record; job.src1 = descriptors; job.src2 = vertices; job.dst0 = result;

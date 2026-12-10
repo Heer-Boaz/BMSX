@@ -10,6 +10,7 @@
 #include <iostream>
 #include <stdexcept>
 #include <string>
+#include "spec/blua32/machine_strings.h"
 
 namespace {
 using namespace bmsx;
@@ -55,7 +56,7 @@ struct Machine {
 	CPU cpu;
 	Machine(const Program& program, bool scalar)
 		: rom(test::encodeBlua32TestRom(RomImageDomain::System, program.image)),
-		memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
+		memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0});
@@ -84,7 +85,7 @@ void rawKeysAndReadForwarding() {
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
-			if (invalidForward) meta.setStringKey(m->cpu.stringPool().intern("__index"), valueBool(false));
+			if (invalidForward) meta.setStringKey(INDEX_KEY, valueBool(false));
 			root.setMetatableAddress(meta.address());
 			auto r = m->cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueTable(root.address())); r.set(1, key); r.set(8, valueInteger(57));
@@ -139,7 +140,7 @@ void tableValuedNewIndexAndOwnOverwrite() {
 		for (auto* m : {&generated, &scalar}) {
 			auto own = m->cpu.createTable(4, 2), holder = m->cpu.createTable(4, 2), meta = m->cpu.createTable(0, 1);
 			const Value key = op == OpCode::SETI ? valueInteger(2) : valueString(m->cpu.stringPool().intern("field"));
-			meta.setStringKey(m->cpu.stringPool().intern("__newindex"), valueTable(holder.address()));
+			meta.setStringKey(NEW_INDEX_KEY, valueTable(holder.address()));
 			own.setMetatableAddress(meta.address());
 			own.set(key, valueBool(false));
 			auto r = m->cpu.activeThread()->currentFrame->registers;
@@ -173,7 +174,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	for (auto* m : {&generated, &scalar}) {
 		auto& cpu = m->cpu;
 		auto& strings = cpu.stringPool();
-		const auto field = *strings.find("field"), newIndex = strings.intern("__newindex");
+		const auto field = *strings.find("field"), newIndex = NEW_INDEX_KEY;
 		auto own = cpu.createTable(1, 2), holder = cpu.createTable(1, 2);
 		auto meta = cpu.createTable(0, 1), holderMeta = cpu.createTable(0, 2);
 		meta.setStringKey(newIndex, valueTable(holder.address()));
@@ -236,7 +237,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	for (auto* m : {&generated, &scalar}) {
 		auto& lane = m->cpu;
 		asTable(lane.readFrameRegister(0, 4), lane.gcHeap())
-			.setStringKey(lane.stringPool().intern("__newindex"), lane.readFrameRegister(0, 0));
+			.setStringKey(NEW_INDEX_KEY, lane.readFrameRegister(0, 0));
 	}
 	assign(rawNaN);
 	require(holder.getStringKey(field) == rawNaN && isNil(own.getStringKey(field)),
@@ -286,7 +287,7 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 		"the first own insertion stores the field without touching the array element");
 	const u32 storage = root.hashAddress();
 	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(cpu.stringPool().intern("__newindex"), method);
+	meta.setStringKey(NEW_INDEX_KEY, method);
 	root.setMetatableAddress(meta.address());
 	start(valueInteger(29));
 	require(cpu.run(throughStore) == RunResult::Yielded && cpu.instructionBudgetRemaining == 0
@@ -323,7 +324,7 @@ void callableNewIndexDiscardsAllResults() {
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 			const auto field = m->cpu.stringPool().intern("field");
 			root.setStringKey(field, valueBool(false));
-			meta.setStringKey(m->cpu.stringPool().intern("__newindex"), method);
+			meta.setStringKey(NEW_INDEX_KEY, method);
 			root.setMetatableAddress(meta.address());
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
@@ -356,7 +357,7 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	for (auto* m : {&generated, &scalar}) {
 		const Value method = m->bindHandler(handler);
 		auto root = m->cpu.createTable(4, 0), meta = m->cpu.createTable(0, 1);
-		meta.setStringKey(m->cpu.stringPool().intern("__len"), method);
+		meta.setStringKey(LENGTH_KEY, method);
 		root.setInteger(1, valueInteger(27)); root.setMetatableAddress(meta.address());
 		auto* frame = m->cpu.activeThread()->currentFrame;
 		frame->registers.set(0, valueTable(root.address())); frame->registers.set(8, valueInteger(-1));
@@ -388,7 +389,7 @@ void comparisonMethodSelectsTheCallersArm() {
 		for (auto* m : {&generated, &scalar}) {
 			const Value method = m->bindHandler(handler);
 			auto left = m->cpu.createTable(0, 0), right = m->cpu.createTable(0, 0), meta = m->cpu.createTable(0, 1);
-			meta.setStringKey(m->cpu.stringPool().intern("__lt"), method);
+			meta.setStringKey(LESS_KEY, method);
 			left.setMetatableAddress(meta.address()); right.setMetatableAddress(meta.address());
 			auto* frame = m->cpu.activeThread()->currentFrame;
 			frame->registers.set(0, valueTable(left.address())); frame->registers.set(1, valueTable(right.address()));

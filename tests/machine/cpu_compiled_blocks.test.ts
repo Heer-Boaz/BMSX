@@ -1,3 +1,4 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { publishedValue, assertPublishedCpuState, allocatedObjectRecords, preparedCodes, runBothToFrameCount } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -6,7 +7,7 @@ import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_MAX_INSTRUCTIONS, COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { COP0_EPC, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { isNil, valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueBool, valueFloat, valueFloatBits, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -56,7 +57,7 @@ return n`, 'cpu-default.lua'));
 	const address = image.image.header.bssAddress;
 	const rom = new Uint8Array((image.romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
 	rom.set(image.romBytes);
-	const options = { systemRomBytes: rom, cartridgeSlots: [null, null] as [null, null], machineModel: PSX_MACHINE_SPEC };
+	const options = { systemRomBytes: rom, cartridge: null, machineModel: PSX_MACHINE_SPEC };
 	const input = { sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {} };
 	const fast = new Runtime({ ...options, cpuExecutionBackend: CpuExecutionBackend.JavaScript }, input), scalar = new Runtime(options, input);
 	const images: Blua32ExecutionImage[] = [], charges: number[] = [];
@@ -240,7 +241,7 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, Op
 			// offer. Observe the actual fault boundary instead of inferring it
 			// from the frame depth at the end of an arbitrary short grant.
 			for (const [index, cpu] of [js, ref].entries()) cpu.setInstructionObserver({
-				points: [new Set([image.image.functions[1].codeAddress]), new Set(), new Set()],
+				points: [new Set([image.image.functions[1].codeAddress]), new Set()],
 				observe() { assertFaultPrefix(cpu); ++faultObservations[index]; },
 			});
 			// Warm the actual arithmetic entry with valid inputs even for in-place MOD/DIV.

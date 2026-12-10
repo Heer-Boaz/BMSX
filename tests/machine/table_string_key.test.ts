@@ -1,8 +1,10 @@
+import { INDEX_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { valueTag, hashCanonicalTableKey, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, hashCanonicalTableKey, ValueTag, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { TableLookupStatus, type TableLookupResult } from '../../machine/ts/machine/cpu/table';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -10,10 +12,9 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { BLUA32_STRING_RECORD_ALIGNMENT_SHIFT } from '../../machine/ts/spec/blua32/image_format';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 test('aligned String identities distribute home slots and preserve displaced collision chains', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(0, 8);
 	const keys: number[][] = Array.from({ length: 8 }, () => []);
@@ -48,7 +49,7 @@ test('aligned String identities distribute home slots and preserve displaced col
 });
 
 test('known string chains preserve mixed-key collisions, updates, tombstones and complete iteration', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const keys: number[] = [];
 	for (let n = 0; keys.length < 16; n += 1) {
@@ -116,10 +117,10 @@ test('known string chains preserve mixed-key collisions, updates, tombstones and
 });
 
 test('known string lookup follows changing inherited fields and preserves false and signed zero', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const key = cpu.stringPool.intern('field');
-	const indexKey = cpu.stringPool.intern('__index');
+	const indexKey = INDEX_KEY;
 	const parent = cpu.createTable(0, 2);
 	cpu.gc.tables.setStringKey(parent, key, valueBool(false));
 	const metatable = cpu.createTable(0, 1);
@@ -147,7 +148,7 @@ test('known string lookup follows changing inherited fields and preserves false 
 
 
 test('deleting a string mapping allows its reserved hash placement to be reused', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(0, 1), present = cpu.stringPool.intern('full');
 	const nodes = cpu.gc.tables.hashSize(table);
@@ -167,11 +168,11 @@ test('deleting a string mapping allows its reserved hash placement to be reused'
 });
 
 test('fixed string assignment respects false, deletion and forwarding at the terminal table', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, source = cpu.createTable(), forwarded = cpu.createTable(0, 2);
 	const meta = cpu.createTable(0, 1), terminalMeta = cpu.createTable();
-	const newIndex = cpu.stringPool.intern('__newindex'), field = cpu.stringPool.intern('field'), absent = cpu.stringPool.intern('absent');
+	const newIndex = NEW_INDEX_KEY, field = cpu.stringPool.intern('field'), absent = cpu.stringPool.intern('absent');
 	tables.setStringKey(meta, newIndex, valueTable(forwarded));
 	tables.setMetatableAddress(source, meta);
 	const result: TableLookupResult = { value: valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };

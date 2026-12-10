@@ -15,10 +15,10 @@ import { GX_GPU_READBACK_PENDING } from '../../machine/ts/machine/devices/gx/gpu
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DEVICE_SERVICE_DMA, DEVICE_SERVICE_GPU, DEVICE_SERVICE_SYSTEM, DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 
 function fixture() {
-	const memory = new Memory({ systemRom: new Uint8Array(8), cartridgeSlots: cartridgeSlots(new Uint8Array(8)) }, spec.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(8), cartridge: cartridgeCard(new Uint8Array(8)) }, spec.ramBytes);
 	const irq = new IrqController(memory), execution = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irq, execution), scheduler = new DeviceScheduler(cpu);
 	// The upload source (+0x1000) and competing copy destination (+0x4000) are static RAM.

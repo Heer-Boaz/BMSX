@@ -10,10 +10,11 @@ namespace bmsx {
 auto loadBlua32ToolingImage(
 	const RomImage& rom,
 	u32 romBaseAddress,
-	std::optional<std::span<const RomTocEntry>> tocEntries
+	std::optional<std::span<const RomTocEntry>> tocEntries,
+	const Blua32ImageLayout* base
 ) -> std::optional<Blua32ToolingImage> {
 	std::optional<Blua32ImageLayout> layout =
-		decodeBlua32RomImage(rom.bytes, romBaseAddress);
+		decodeBlua32RomImage(rom.bytes, romBaseAddress, base);
 	if (!layout) {
 		return std::nullopt;
 	}
@@ -48,11 +49,7 @@ auto blua32ToolingImageForDomain(
 	const Blua32ToolingMedia& media,
 	ExecutionDomainId executionDomainId
 ) -> const Blua32ToolingImage* {
-	if (executionDomainId < 0) {
-		return media.system ? &*media.system : nullptr;
-	}
-	const std::optional<Blua32ToolingImage>& image =
-		media.cartridgeSlots[static_cast<size_t>(executionDomainId)];
+	const auto& image = executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID ? media.system : media.cartridge;
 	return image ? &*image : nullptr;
 }
 

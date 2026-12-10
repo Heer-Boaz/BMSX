@@ -1,3 +1,4 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
@@ -8,7 +9,7 @@ import { test } from 'node:test';
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, observeRegisterStores, runFixedOffer, runFixtureSchedule } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
@@ -260,7 +261,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 	}
 	const observations = [0, 0];
 	for (const [index, { cpu }] of machines.entries()) {
-		cpu.setInstructionObserver({ points: [new Set([DYNAMIC_RAM_BASE + INSTRUCTION_BYTES]), new Set(), new Set()],
+		cpu.setInstructionObserver({ points: [new Set([DYNAMIC_RAM_BASE + INSTRUCTION_BYTES]), new Set()],
 			observe: () => { ++observations[index]; } });
 		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);

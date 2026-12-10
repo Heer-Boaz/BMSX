@@ -24,7 +24,7 @@ import { layoutStateGraph } from '../../ide/workbench/contrib/behavior_lens/stat
 import { stateMachineSourceRange } from '../../ide/workbench/contrib/behavior_lens/state_machine_selection';
 import { createBehaviorLensViewState } from '../../ide/workbench/contrib/behavior_lens/view_model';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -44,7 +44,7 @@ fsm.register(${useIdAliases ? 'fsm_id' : "'Fixture.Fsm'"}, { initial = '${idle}'
 	['${active}'] = {},
 } })`;
 	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'captions.lua',
-		location: { kind: 'workspace' as const, path: 'captions.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		location: { kind: 'workspace' as const, path: 'captions.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'captions.lua', source: { resid: 'captions', type: 'lua' as const } };
 	const model = new EditorTextModel(resource, 'lua', source);
 	const file = buildResourceLuaSemanticFixtureFile(source, resource);
@@ -200,7 +200,7 @@ test('partial BT attachment membership preserves semantic captions through actua
 		const source = `local trees<const> = require('cartlib/behaviour_tree/library')
 trees.register('Partial.Tree', { root = { type = 'wait', decorators = { ${members} } } })`;
 		const resource = { contextLabel: 'Fixture project', sourceFilePath: 'partial.lua',
-			location: { kind: 'workspace' as const, path: 'partial.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+			location: { kind: 'workspace' as const, path: 'partial.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 			path: 'partial.lua', source: { resid: 'partial', type: 'lua' as const } };
 		const model = new EditorTextModel(resource, 'lua', source);
 		const file = buildResourceLuaSemanticFixtureFile(source, resource);

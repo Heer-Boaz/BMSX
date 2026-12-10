@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, asClosure, valueInteger, asStringId, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
+import { asClosure, valueInteger, asStringId } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';

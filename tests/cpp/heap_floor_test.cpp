@@ -54,7 +54,7 @@ struct Machine {
 
 	Machine(test::Blua32TestRom systemRom, test::Blua32TestRom cartRom)
 		: system(std::move(systemRom)), cart(std::move(cartRom)),
-		memory(MemoryInit{system.bytes, test::cartridgeSlots(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes),
+		memory(MemoryInit{system.bytes, test::cartridge(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
 	}

@@ -19,7 +19,7 @@ function fixture(t: TestContext, image = false) {
 	const rom = f.sources.systemRom;
 	const input = new RomInspectorInput(image ? createRomInspectorImageSnapshot(-1, f.sources.systemContextId, { bounds: { left: 0, top: 0, right: 2, bottom: 2 } }) : {
 		domain: -1, sourceContextId: f.sources.systemContextId, label: 'Synthetic compiled system',
-		rom: rom.bytes, header: rom.header, assets: rom.index.entries,
+		rom: rom.bytes, header: rom.header, assets: rom.index.entries, code: f.sources.currentBlua32Media.system,
 	});
 	f.firstGroup.openEditor(input); f.update();
 	const pane = f.firstGroup.panes.activePane; assert.ok(pane instanceof RomInspectorPane);

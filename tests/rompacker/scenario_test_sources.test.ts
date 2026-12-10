@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -68,29 +68,29 @@ test('a debug cart with no packed tests can execute its first workspace-created 
 	const index = await parseCartridgeIndex(cartridge);
 	assert.equal(index.entries.some(entry => entry.source_path?.endsWith('_assert.lua')), false);
 	assert.equal(index.entries.find(entry => entry.source_path === 'cartlib/testing/execution.lua')!.program_module, false);
-	const media = await loadRomToolingMedia(system, [cartridge, null]);
-	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
-	const authoring = new OffscreenMachine(system, [cartridge, null], PSX_MACHINE_SPEC, new TestInput());
+	const media = await loadRomToolingMedia(system, cartridge);
+	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
+	const authoring = new OffscreenMachine(system, cartridge, PSX_MACHINE_SPEC, new TestInput());
 	const models = new EditorTextModelService();
 	await openWorkspaceRecords(new MemoryWorkspaceFiles());
 	afterTest(t, async () => { models.clear(); authoring.dispose(); await closeWorkspaceRecords(); });
 	const source = "return { kind = 'unit', tests = { first = function() assert(2 + 2 == 4) end } }";
-	const resource = await createTextResource(new VirtualHeadlessClock(), sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath: 'first_assert.lua', contents: source });
-	models.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua' })!, 'lua',
+	const resource = await createTextResource(new VirtualHeadlessClock(), sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'first_assert.lua', contents: source });
+	models.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' })!, 'lua',
 		'end end -- unit compilation must not rebuild an unrelated gameplay entry');
 	const installed = sources.currentBlua32Media;
 	let published: Uint8Array | null = null;
-	const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (system, slots, model, input) => {
-		published = slots[0]!;
-		return new OffscreenMachine(system, slots, model, input);
+	const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (system, cartridge, model, input) => {
+		published = cartridge;
+		return new OffscreenMachine(system, cartridge, model, input);
 	});
 	afterTest(t, () => runs.dispose());
-	const run = runs.start(runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], 'first_assert.lua').id);
+	const run = runs.start(runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, 'first_assert.lua').id);
 	for (let grant = 0; runs.active && grant < 10000; grant++) { runs.advance(); await setImmediate(); }
 	assert.equal(run.state, 'passed', JSON.stringify(run.items[0].failures));
 	assert.equal(authoring.runtime.machine.scheduler.currentNowCycles(), 0, 'the authoring machine did not execute');
 	assert.equal(sources.currentBlua32Media, installed);
-	assert.equal(sources.cartridgeSlots[0]!.rom.bytes, cartridge);
+	assert.equal(sources.cartridge!.rom.bytes, cartridge);
 	const derived = await parseCartridgeIndex(published!);
 	const suiteAsset = derived.entries.find(asset => asset.resid === resource.source.resid)!;
 	assert.equal(suiteAsset.source_path, resource.path);

@@ -1,8 +1,9 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { numberToF32Bits } from '../../machine/ts/common/float32';
 import { scanNumeral } from '../../machine/ts/machine/cpu/numeral';
-import { asStringId, valueFloatBits, valueInteger, valuesEqual, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { asStringId, valueFloatBits, valueInteger, valuesEqual } from '../../machine/ts/machine/cpu/value';
 import { runCompiledTestSystem } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 

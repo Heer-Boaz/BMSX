@@ -2,7 +2,7 @@ import { selectCartMapRow } from '../../ide/workbench/contrib/cart_maps/source_p
 import { editorViewState } from '../../ide/editor/ui/view/state';
 import { beforeEach } from 'node:test';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
@@ -35,7 +35,7 @@ test.describe('Cart map controller', () => {
 
 	test('a map choice cannot reopen its destination when chrome return focus retires that group', async t => {
 		const sources = createScenarioTestSourceState([]), destination = createTestEditorGroup();
-		sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [{ type: 'data', resid: 'stage',
+		sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [{ type: 'data', resid: 'stage',
 			source_path: 'res/data/nemesis_s_stage.yaml', sourcemeta: { text: 'map_rows: ["m "]\n' } }]);
 		const menuArea = { left: 0, top: 0, right: editorViewState.viewportWidth, bottom: editorViewState.viewportHeight };
 		const menu = new ContextMenuController(inputFocus, pointerCapture, menuArea), picker = new QuickInputController(menu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: menuArea, kind: 'workspace' });
@@ -66,7 +66,7 @@ test.describe('Cart map controller', () => {
 	test('map source locations retain the canonical model and refreshed tracked member', t => {
 		const sources = createScenarioTestSourceState([]);
 		const resource = { contextLabel: 'Fixture project', sourceFilePath: 'res/data/nemesis_s_stage.yaml', location: { kind: 'workspace' as const, path: 'res/data/nemesis_s_stage.yaml' },
-			contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/data/nemesis_s_stage.yaml', source: { resid: 'stage', type: 'data' } } as const;
+			contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/data/nemesis_s_stage.yaml', source: { resid: 'stage', type: 'data' } } as const;
 		const model = editorTextModelService.retain(resource, 'yaml', 'map_rows: ["m m "]\n');
 		const input = new CartMapInput(model, 'nemesis'), controller = new CartMapController(sources.catalog);
 		afterTest(t, () => { input.dispose(); editorTextModelService.clear(); });

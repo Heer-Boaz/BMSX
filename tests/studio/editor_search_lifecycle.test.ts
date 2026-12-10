@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestCodeControl } from '../helpers/code_control';
 import { EditorFont } from '../../ide/editor/ui/view/font';
 import assert from 'node:assert/strict';
@@ -21,7 +21,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`${variant} query Home and 
 
 	const source = 'local needle = 1\nreturn needle';
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'query.lua', location: { kind: 'workspace' as const, path: 'query.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'query.lua', source: { resid: 'query', type: 'lua' } }, 'lua', source);
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'query.lua', location: { kind: 'workspace' as const, path: 'query.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'query.lua', source: { resid: 'query', type: 'lua' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock, undefined, new EditorFont(variant));
 	const search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); inputFocus.setTarget(null); code.detach();  clearBackgroundTasks(); });
@@ -40,7 +40,7 @@ for (const variant of ['tiny', 'msx'] as const) test(`${variant} query Home and 
 test('local Find cancels before detach; clearing its retained field cannot access the old editor', t => {
 
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'find.lua', location: { kind: 'workspace' as const, path: 'find.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'find.lua', source: { resid: 'find', type: 'lua' } }, 'lua', 'needle');
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'find.lua', location: { kind: 'workspace' as const, path: 'find.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'find.lua', source: { resid: 'find', type: 'lua' } }, 'lua', 'needle');
 	const view = createCodeEditorViewState();
 	const code = createTestCodeControl(t, model, documents, clock, view);
 	const search = new EditorSearchController(code);
@@ -72,7 +72,7 @@ test('local Find cancels before detach; clearing its retained field cannot acces
 test('Find seeds from the source selection before applying query effects, including repeated opening', t => {
 
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'selection.lua', location: { kind: 'workspace' as const, path: 'selection.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'selection.lua', source: { resid: 'selection', type: 'lua' } }, 'lua', 'first second');
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'selection.lua', location: { kind: 'workspace' as const, path: 'selection.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'selection.lua', source: { resid: 'selection', type: 'lua' } }, 'lua', 'first second');
 	const view = createCodeEditorViewState();
 	const code = createTestCodeControl(t, model, documents, clock, view);
 	const search = new EditorSearchController(code);
@@ -98,7 +98,7 @@ test('Find seeds from the source selection before applying query effects, includ
 test('Find field edits and Undo rebind on opening; leaving an empty Find ends the session', t => {
 
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'edits.lua', location: { kind: 'workspace' as const, path: 'edits.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'edits.lua', source: { resid: 'edits', type: 'lua' } }, 'lua', 'first second');
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'edits.lua', location: { kind: 'workspace' as const, path: 'edits.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'edits.lua', source: { resid: 'edits', type: 'lua' } }, 'lua', 'first second');
 	const code = createTestCodeControl(t, model, documents, clock);
 	const search = new EditorSearchController(code);
 	afterTest(t, () => {
@@ -133,7 +133,7 @@ test('Find field edits and Undo rebind on opening; leaving an empty Find ends th
 test('Escape retains the local query and F3 resumes from the actual Source selection without reopening Find', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t), source = 'needle gap needle\nneedle';
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'resume.lua', location: { kind: 'workspace', path: 'resume.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'resume.lua', source: { resid: 'resume', type: 'lua' } }, 'lua', source);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'resume.lua', source: { resid: 'resume', type: 'lua' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); inputFocus.setTarget(null); clearBackgroundTasks(); });
 	search.applySearchFieldText('needle', true); search.openSearch(false); search.focus(); runBackgroundTasks(clock);
@@ -156,7 +156,7 @@ test('Escape retains the local query and F3 resumes from the actual Source selec
 test('local insensitive matches retain original UTF-16 source coordinates through case folding and CRLF', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t), source = 'İ__NEEDLE__needle\r\n𐐀 needle';
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'unicode.lua', location: { kind: 'workspace', path: 'unicode.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'unicode.lua', source: { resid: 'unicode', type: 'lua' } }, 'lua', source);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'unicode.lua', source: { resid: 'unicode', type: 'lua' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	const previousCase = editorRuntimeState.caseInsensitive; editorRuntimeState.caseInsensitive = true;
 	afterTest(t, () => { editorRuntimeState.caseInsensitive = previousCase; search.dispose(); inputFocus.setTarget(null); clearBackgroundTasks(); });
@@ -171,7 +171,7 @@ test('local insensitive matches retain original UTF-16 source coordinates throug
 test('a long Source line yields through the bounded literal cursor instead of draining the whole line in one slice', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t), source = `${'x'.repeat(131072)}needle`;
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'long.lua', location: { kind: 'workspace', path: 'long.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'long.lua', source: { resid: 'long', type: 'lua' } }, 'lua', source);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'long.lua', source: { resid: 'long', type: 'lua' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); clearBackgroundTasks(); });
 	search.applySearchFieldText('needle', true); search.openSearch(false); runBackgroundTasks(clock);
@@ -183,7 +183,7 @@ test('a long Source line yields through the bounded literal cursor instead of dr
 test('retained local no-result navigation reuses its completed source receipt until that source changes', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'generation.lua', location: { kind: 'workspace', path: 'generation.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'generation.lua', source: { resid: 'generation', type: 'lua' } }, 'lua', 'other');
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'generation.lua', source: { resid: 'generation', type: 'lua' } }, 'lua', 'other');
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); clearBackgroundTasks(); });
 	search.applySearchFieldText('needle', true); search.openSearch(false); search.closeSearch(false);
@@ -199,7 +199,7 @@ test('retained local no-result navigation reuses its completed source receipt un
 test('F3 on a long Source yields and the latest navigation direction owns completion', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t), source = `needle ${'x'.repeat(131072)} needle`;
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'pending.lua', location: { kind: 'workspace', path: 'pending.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'pending.lua', source: { resid: 'pending', type: 'lua' } }, 'lua', source);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'pending.lua', source: { resid: 'pending', type: 'lua' } }, 'lua', source);
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); clearBackgroundTasks(); });
 	search.applySearchFieldText('needle', true); search.openSearch(false); search.closeSearch(false);
@@ -215,7 +215,7 @@ test('F3 on a long Source yields and the latest navigation direction owns comple
 test('a pending local navigation cannot select a newer model with the same version', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const resource = (path: string) => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' as const } });
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' as const } });
 	const first = models.retain(resource('old.lua'), 'lua', `${'x'.repeat(131072)} needle`);
 	const second = models.retain(resource('new.lua'), 'lua', 'second needle');
 	const code = createTestCodeControl(t, first, documents, clock), search = new EditorSearchController(code);
@@ -231,7 +231,7 @@ test('a pending local navigation cannot select a newer model with the same versi
 test('a newer Source caret intention vetoes the cursor effect of an older pending Find command', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'caret.lua', location: { kind: 'workspace', path: 'caret.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'caret.lua', source: { resid: 'caret', type: 'lua' } }, 'lua', `${'x'.repeat(131072)} needle`);
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'caret.lua', source: { resid: 'caret', type: 'lua' } }, 'lua', `${'x'.repeat(131072)} needle`);
 	const code = createTestCodeControl(t, model, documents, clock), search = new EditorSearchController(code);
 	afterTest(t, () => { search.dispose(); clearBackgroundTasks(); });
 	search.applySearchFieldText('needle', true); search.openSearch(false); search.closeSearch(false); search.jumpToNextMatch();
@@ -245,7 +245,7 @@ test('a newer Source caret intention vetoes the cursor effect of an older pendin
 test('Find selection seeding cannot publish into a replacement Source attachment from its cursor observer', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const resource = (path: string) => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' as const } });
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' as const } });
 	const first = models.retain(resource('seed.lua'), 'lua', 'needle'), second = models.retain(resource('replacement.lua'), 'lua', 'second');
 	const code = createTestCodeControl(t, first, documents, clock), search = new EditorSearchController(code);
 	code.view.selectionAnchor = { row: 0, column: 0 }; code.view.cursorColumn = 6;
@@ -261,7 +261,7 @@ test('Find selection seeding cannot publish into a replacement Source attachment
 test('Find publishes completed result selection before layout observers can replace Source and choose a newer caret', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const resource = (path: string) => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' as const } });
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' as const } });
 	const first = models.retain(resource('result.lua'), 'lua', 'needle gap needle'), second = models.retain(resource('newer.lua'), 'lua', 'newer caret');
 	const code = createTestCodeControl(t, first, documents, clock), search = new EditorSearchController(code), firstView = code.view;
 	search.applySearchFieldText('needle', true); search.openSearch(false); runBackgroundTasks(clock);

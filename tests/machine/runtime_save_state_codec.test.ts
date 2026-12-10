@@ -79,21 +79,16 @@ function createRuntimeSaveState(): RuntimeSaveState {
 					busFaultAccess: 0x400,
 				},
 				cartridge: {
-					selectionWord: 0xa5a50001,
-					slots: [
-						{
-							ram: new Uint8Array([1, 3, 5, 7]),
-							mailbox: {
-								dataWord: 0x11223344,
-								controlWord: 2,
-								irqPending: true,
-							},
+					card: {
+						ram: new Uint8Array([1, 3, 5, 7]),
+						mailbox: {
+							dataWord: 0x11223344,
+							controlWord: 2,
+							irqPending: true,
 						},
-						{
-							ram: null,
-							mailbox: null,
-						},
-					],
+					},
+					imageFault: 7,
+					imageFaultAddress: 0x00012340,
 				},
 				dma: {
 					channels: [
@@ -416,7 +411,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 						voices: [
 							{
 								slot: 1,
-								sourceCartridgeSlot: 1,
 								cursorQ16: 2 * APU_RATE_STEP_Q16_ONE,
 								phaseRemainder: 22050,
 								gainQ12: 1954,
@@ -526,12 +520,9 @@ function createRuntimeSaveState(): RuntimeSaveState {
 			},
 			cpuState: {
 				executionResidencyMask: 3,
-				constantPoolBases: [0x08080000, 0x08090000, 0],
-				globalMapBases: [0x08080010, 0x08090010, 0],
-
 				hardHalted: true,
 
-				executionCartridgeSlot: 0,
+				activeExecutionDomainId: 0,
 				programExecutionDomainId: 0,
 				systemGlobals: { base: 0x08340000, capacity: 16, count: 11 },
 				globals: { base: 0x08340400, capacity: 32, count: 19 },
@@ -566,13 +557,13 @@ function createRuntimeSaveState(): RuntimeSaveState {
 	};
 }
 
-for (const domain of [-1, 0, 1] as const) test(`runtime save-state codec preserves independent program domain ${domain}`, () => {
+for (const domain of [-1, 0] as const) test(`runtime save-state codec preserves independent program domain ${domain}`, () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.programExecutionDomainId = domain;
-	state.cpuState.executionCartridgeSlot = domain === -1 ? 1 : -1;
+	state.cpuState.activeExecutionDomainId = domain === -1 ? 0 : -1;
 	const restored = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.equal(restored.cpuState.programExecutionDomainId, domain);
-	assert.equal(restored.cpuState.executionCartridgeSlot, state.cpuState.executionCartridgeSlot);
+	assert.equal(restored.cpuState.activeExecutionDomainId, state.cpuState.activeExecutionDomainId);
 });
 
 test('runtime save-state codec preserves RAM, device, scheduler and CPU state', () => {

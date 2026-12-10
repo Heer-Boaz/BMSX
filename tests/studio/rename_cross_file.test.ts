@@ -52,7 +52,7 @@ test('cross file rename updates a retained background model without opening an e
 	});
 	const sources = createTestRuntimeSourceState(
 		registry,
-		[null, null],
+		null,
 		SYSTEM_RESOURCE_DOMAIN,
 	);
 

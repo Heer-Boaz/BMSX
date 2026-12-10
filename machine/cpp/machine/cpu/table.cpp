@@ -5,9 +5,9 @@
 #include <bit>
 #include <cstring>
 
-#include "machine/common/numeric.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/gc_heap.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -61,39 +61,6 @@ void TableRecord::initializeFromTemplate(const TableTemplate& source) {
 	copyIntoStorage(hashAddress(), source.nodes, hashStorageBytes(source.hashSize));
 }
 
-namespace {
-// No constant is a table: the marker cannot be a template value.
-constexpr Value TEMPLATE_NIL_MARKER = valueFromTag(ValueTag::Table, 0u);
-} // namespace
-
-// A string key with a nil value keeps its node (lj_parse.c expr_table marks
-// it with the template itself): the marker holds the main slot that a nil
-// value would free for the next insertion (insertAbsentHashKey) until
-// finishTemplate. Other keys with a nil value are dead nodes, as in LuaJIT.
-void TableRecord::setTemplateEntry(std::span<Value> array, std::span<TableNode> nodes, i32& free, Value key, Value value) noexcept {
-	const u32 slot = arraySlot(key);
-	if (slot < array.size()) {
-		array[slot] = value;
-		return;
-	}
-	if (isNil(value) && valueIsString(key)) value = TEMPLATE_NIL_MARKER;
-	const RebuildBody body{nullptr, nodes.data(), static_cast<u32>(nodes.size()), 0u};
-	const int found = body.findNode(key, hashCanonicalTableKey(key) & (body.count - 1u));
-	if (found >= 0) nodes[static_cast<size_t>(found)].value = value;
-	else reinsertMapping(array, body, free, key, value);
-}
-
-// BMSX nodes keep their key with a nil value (markHashNodeDead), so the nil
-// is stored once here instead of replacing a marker on every copy (lj_tab_dup).
-u8 TableRecord::finishTemplate(std::span<TableNode> nodes, StringId newIndexKey) noexcept {
-	u8 absent = 1u;
-	for (TableNode& node : nodes) {
-		if (node.value == TEMPLATE_NIL_MARKER) node.value = valueNil();
-		else if (!isNil(node.value) && node.key == valueString(newIndexKey)) absent = 0u;
-	}
-	return absent;
-}
-
 i32 TableRecord::templateStringNode(const TableTemplate& source, StringId key) noexcept {
 	if (!source.hashSize) return -1;
 	const RebuildBody body{nullptr, const_cast<TableNode*>(source.nodes), source.hashSize, 0u};
@@ -128,23 +95,6 @@ void TableRecord::setArraySlot(size_t slot, const Value& value) {
 
 u32 TableRecord::storageBytes(size_t arraySize, size_t hashSize) {
 	return static_cast<u32>(sizeof(Value) * arraySize + hashStorageBytes(hashSize));
-}
-
-
-// Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
-// LuaJIT never creates a one-node hash part: hsize2hbits(1) is one bit, two
-// nodes. That holds for every producer, the parser's TNEW hint as well as
-// rehashtab's growth (lj_tab.c), so `{}` followed by `t.a = ...; t.b = ...`
-// grows 0 -> 2 -> 4 -> 8 and the second field never rehashes. A one-node
-// minimum would add a full resize (allocate, rebuild, free) to every table
-// that gets a second hash key, which is what a constructor-then-fill object
-// does (measured: one resize per created table in the Pietious boot burst).
-// NEWT hints, rehash growth, JIT allocations and fixed-key records all take
-// their size from here; keep it the only place that rounds a hash size.
-size_t TableRecord::hashCapacity(int hashSize) {
-	return hashSize > 0
-		? std::max<size_t>(2u, nextPowerOfTwo(static_cast<size_t>(hashSize)))
-		: 0;
 }
 
 u32 TableRecord::arraySlot(const Value& key) {
@@ -233,7 +183,7 @@ int TableRecord::growForNewKey(Value key) {
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 previous = storageBytes(array, hash);
 	const auto plan = planRehash(key);
-	const u32 capacity = hashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
+	const u32 capacity = tableHashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
 	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return HASH_STORE_DECLINED;
 	return resize(plan.array, capacity, plan.pureArrayGrowth && capacity == hash, key, previous, requested);
 }
@@ -420,7 +370,7 @@ void TableRecord::markHashNodeDead(u32 storage, u32 index, Value key) {
 	// Only the value tag retires the mapping. next can still use the key.
 	m_memory->writeRamRecordByte(storage + (index * HASH_NODE_BYTES) + static_cast<u32>(HashNodeField::ValueTag),
 		static_cast<u8>(ValueTag::Nil));
-	if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
+	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 1u);
 }
 
 Value TableRecord::get(const Value& rawKey) const {
@@ -493,7 +443,7 @@ Value* TableRecord::newKey(const HashBody& body, u32 home, Value key) {
 		node = growForNewKey(key);
 		if (node == HASH_STORE_DECLINED) return nullptr;
 	}
-	if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+	if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 	// lj_gc_anybarriert. No collection occurs between NEWREF and HSTORE.
 	m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 	return node < 0 ? values(arrayCapacity()).data() + arraySlot(asInteger(key))
@@ -517,7 +467,7 @@ int TableRecord::assignProbedHash(const HashBody& body, u32 home, int nodeIndex,
 	if (nodeIndex >= 0) {
 		u8* node = reinterpret_cast<u8*>(&body.nodes[nodeIndex]);
 		if (node[u32(HashNodeField::ValueTag)] == u8(ValueTag::Nil)) {
-			if (key == valueString(m_heap->newIndexKey)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
+			if (key == valueString(NEW_INDEX_KEY)) m_memory->writeRamRecordByte(m_address + TABLE_NEW_INDEX_ABSENT_BYTE, 0u);
 			m_heap->writeBarrier(m_address, GC_RECORD_LINK);
 		}
 		overwriteNode(node, value);
@@ -610,7 +560,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 		const u32 address = valuePayload(receiver);
 		Value method;
 		if (valueIsTable(receiver)) {
-			method = TableRecord(heap, address).metatableField(heap.indexKey);
+			method = TableRecord(heap, address).metatableField(INDEX_KEY);
 			if (isNil(method)) {
 				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
 				return;
@@ -645,7 +595,7 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 			result = {valueNil(), slot, TableLookupStatus::Store, address}; return;
 		}
 		if (depth == maxTagLoop) break;
-		const Value method = TableRecord(heap, meta).getStringKey(heap.newIndexKey);
+		const Value method = TableRecord(heap, meta).getStringKey(NEW_INDEX_KEY);
 		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
 		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
 			result = {method, -1, TableLookupStatus::Invoke, address}; return;

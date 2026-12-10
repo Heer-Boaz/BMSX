@@ -1,3 +1,5 @@
+import { EMPTY_STRING } from '../../spec/blua32/machine_strings';
+import { valueFromTag, valuePayload, valueTag, VALUE_BYTES, ValueTag, type Value } from '../../spec/blua32/value';
 import { BLUA32_STRING_RECORD_HEADER_SIZE } from '../../spec/blua32/image_format';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import { LUA_FAULT_REASON_INDEX_NON_TABLE, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_METATABLE_LOOP } from '../../spec/blua32/cop0';
@@ -8,7 +10,7 @@ import type { GcHeap } from './gc_heap';
 import { libraryString, libraryInteger } from './string_library';
 import type { StringPool } from './string_pool';
 import { TableLookupStatus } from './table';
-import { isConcatOperand, isNil, valueFromTag, valueInteger, valueNil, valuePayload, valueString, valueTable, valueTag, VALUE_BYTES, ValueTag, type Value } from './value';
+import { isConcatOperand, isNil, valueInteger, valueNil, valueString, valueTable } from './value';
 
 // PUC's UBox lifetime: real bytes held across a Lua call, not a byte cursor
 // or a host continuation. The common synchronous join never creates a box.
@@ -51,7 +53,7 @@ export function releaseJoinBuffer(heap: GcHeap, box: number): void {
 function finishJoinBuffer(heap: GcHeap, strings: StringPool, box: number, tail: ConcatBuffer): number {
 	appendJoinBuffer(heap, box, tail, valueNil(), valueNil(), true);
 	const mem = heap.memory, data = mem.readRamRecordWord(box + DATA);
-	if (!data) return strings.intern('');
+	if (!data) return EMPTY_STRING;
 	const id = strings.internBuffer(data, mem.readRamRecordWord(box + LENGTH), mem.readRamRecordWord(box + CAPACITY), valueFromTag(ValueTag.Buffer, box));
 	mem.writeRamRecordPair(box + DATA, 0, 0); mem.writeRamRecordWord(box + LENGTH, 0);
 	return id;

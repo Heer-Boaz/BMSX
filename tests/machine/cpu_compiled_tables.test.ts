@@ -1,3 +1,5 @@
+import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -6,7 +8,10 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { publishedValue, runFixedOffer, runFixtureSchedule, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { isNil, valuePayload, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil,
+	valueString, valueTable,
+} from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOp } from '../../machine/ts/spec/blua32/instruction_format';
@@ -176,7 +181,7 @@ test('negative integer keys use hash storage without disturbing the array', () =
 		const frame = cpu.rootThread.currentFrame!, r = frame.registers;
 		const table = cpu.createTable(1, 1), child = cpu.createTable(), meta = cpu.createTable(0, 1);
 		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
-		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
+		cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(table));
 		cpu.gc.tables.setMetatableAddress(child, meta);
 		r.setTable(0, table); r.setInteger(1, 1); r.setInteger(2, 89); r.setTable(5, child); r.setInteger(7, 1);
 		cpu.run(1024);
@@ -298,7 +303,7 @@ for (const generic of [false, true]) test(`compiled array reads resolve inherite
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const own = cpu.createTable(2, 0), parent = cpu.createTable(2, 0), meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setInteger(parent, 1, valueInteger(73)); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(parent)); cpu.gc.tables.setMetatableAddress(own, meta);
+		cpu.gc.tables.setInteger(parent, 1, valueInteger(73)); cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(parent)); cpu.gc.tables.setMetatableAddress(own, meta);
 		cpu.rootThread.currentFrame!.registers.setTable(0, own); cpu.rootThread.currentFrame!.registers.setInteger(1, 1);
 	}
 	const loopCycles = BASE_CYCLES[generic ? OpCode.GETT : OpCode.GETI] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
@@ -401,7 +406,7 @@ test('compiled SELF publishes its original receiver and top before a failing inh
 	assert.equal(frame.registers.get(7), frame.registers.get(9));
 	for (const cpu of [js, ref]) {
 		const root = cpu.rootThread.currentFrame!, table = root.registers.getPayload(9), meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueNil()); cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table));
+		cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('method'), valueNil()); cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(table));
 		cpu.gc.tables.setMetatableAddress(table, meta); root.top = 0;
 	}
 	for (const cpu of [js, ref]) {
@@ -441,7 +446,7 @@ for (const [op, key] of [
 		}
 		cpu.gc.tables.set(table, encodedKey, valueNil());
 		const meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__index'), valueTable(table)); cpu.gc.tables.setMetatableAddress(table, meta);
+		cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(table)); cpu.gc.tables.setMetatableAddress(table, meta);
 		r.setInteger(3, 91); r.setInteger(4, 57); frame.top = 0;
 		assert.equal(runFixtureSchedule(cpu, [1, 10_000]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_METATABLE_LOOP);

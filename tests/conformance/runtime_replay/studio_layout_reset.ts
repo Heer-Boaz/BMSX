@@ -120,7 +120,7 @@ async function testUtilityReset(test: StudioFixture, client: ScenePrimaryClient,
 	await test.runPaletteCommand('View: ROM Inspector');
 	const picker = editor.quickInput, imagePicker = editor.editorParts.partForGroup(group).quickInput;
 	const choices = imagePicker.model.items as readonly (QuickPickItem & { readonly snapshot: RomInspectorSnapshot })[];
-	const image = ide.sources.cartridgeSlots[0]!.rom.bytes, index = choices.findIndex(choice => choice.snapshot.rom === image);
+	const image = ide.sources.cartridge!.rom.bytes, index = choices.findIndex(choice => choice.snapshot.rom === image);
 	check(imagePicker.visible && index >= 0, 'Reset Layout: utility admission selects the exact dedicated cartridge image in its receiving part');
 	for (let row = 0; row < index; row++) await press('ArrowDown');
 	await press('Enter');

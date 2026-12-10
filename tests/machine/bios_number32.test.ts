@@ -10,6 +10,7 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 
 const paths = ['base', 'number/parse', 'table', 'string/base',
 	'compiler/api', 'compiler/arena', 'compiler/bytecode', 'compiler/compiler', 'compiler/lexer',
@@ -43,7 +44,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 const native = process.env.BMSX_CPU32_RUNNER;
 for (const opt of [3] as const) test(`BIOS Number32 O${opt}: C++ and TS execute the same parser with identical guest cycles`, { skip: !native }, () => {
 	const { image,cpu,results } = run(source,opt,CpuExecutionBackend.Interpreter);
-	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
+	const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
 	assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
 });
 
@@ -103,7 +104,7 @@ for (const backend of [CpuExecutionBackend.Interpreter]) test(`BIOS compile_synt
 for (const [name,source] of [['load',loadSource],['syntax',syntaxSource]]) for (const opt of [3] as const)
 	test(`BIOS ${name} O${opt}: native scalar CPU consumes the runtime-compiled RAM program`, { skip: !native }, () => {
 		const { image,cpu,results } = run(source,opt,CpuExecutionBackend.Interpreter);
-		const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
+		const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
 		assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{ input:image.romBytes,encoding:'utf8' }),expected);
 	});
 
@@ -145,6 +146,6 @@ const wordMovesSource = readFileSync('tests/fixtures/compiler32/word-moves-load.
 for (const opt of [3] as const) test(`BIOS word moves O${opt}: C++ executes runtime-compiled moves and namespace shadowing`, {skip: !native}, () => {
  const {image,cpu,results} = run(wordMovesSource,opt,CpuExecutionBackend.Interpreter);
  assert.deepEqual(results,[v.valueInteger(0xffa12345),v.valueInteger(5),v.valueFloatBits(0x80000000),v.valueInteger(0x40000000)]);
- const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
+ const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
  assert.equal(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{input:image.romBytes,encoding:'utf8'}),expected);
 });

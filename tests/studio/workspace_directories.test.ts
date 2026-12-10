@@ -9,15 +9,15 @@ import { createLuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { WorkspaceDirectoryModel } from '../../ide/workspace/directory_model';
 import { WORKSPACE_METADATA_DIR, WorkspaceRecords } from '../../ide/workspace/records';
 import type { WorkspaceRecordProvider } from '../../ide/workspace/record_provider';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext, files: WorkspaceRecordProvider = new MemoryWorkspaceFiles('workspace'), projectRoot = 'fixture/project') {
 	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('fixture/system', ''),
-		[createLuaSourceRegistry(projectRoot, ''), null], 0);
+		createLuaSourceRegistry(projectRoot, ''), 0);
 	const records = new WorkspaceRecords(files), model = new WorkspaceDirectoryModel(records, sources.catalog);
-	const root = model.rootForContext(TEST_CARTRIDGE_CONTEXT_IDS[0])!; assert.ok(root !== undefined);
+	const root = model.rootForContext(TEST_CARTRIDGE_CONTEXT_ID)!; assert.ok(root !== undefined);
 	afterTest(t, async () => { model.dispose(); sources.catalog.dispose(); await records.close(); });
 	return { files, records, model, root, catalog: sources.catalog };
 }

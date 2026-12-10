@@ -1,7 +1,7 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 
@@ -20,7 +20,7 @@ end`).join('\n') + '\nreturn true, true';
 export const SINGLE_SYSTEM_CASE_GRANTS = 32;
 
 export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) => void, cpuExecutionBackend?: CpuExecutionBackend, maxGrants = SINGLE_SYSTEM_CASE_GRANTS): number {
-	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, {
+	const runtime = new Runtime({ systemRomBytes: rom, cartridge: null, machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();

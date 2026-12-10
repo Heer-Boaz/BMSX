@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as colors from '../../ide/common/constants';
@@ -28,7 +28,7 @@ for (const variant of ['tiny', 'msx'] as const) for (const theme of ['light', 'd
 	test(`${variant}/${theme} animation labels and retained curve evidence use their actual non-source body pair`, t => {
 		const previousFont = editorViewState.font, previousTheme = colors.getActiveIdeThemeVariant();
 		configureFontVariant(variant); colors.setIdeThemeVariant(theme);
-		const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'body.lua', source: { type: 'lua' as const, resid: 'body.lua' } };
+		const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'body.lua', source: { type: 'lua' as const, resid: 'body.lua' } };
 		const sources = createScenarioTestSourceState([createScenarioTestSourceRecord(resource.path, 1, source)]);
 		const model = editorTextModelService.retain(sources.catalog.resolveResource(resource)!, 'lua', source);
 		const input = new AnimationEditorInput(model, model.resource.contextId);

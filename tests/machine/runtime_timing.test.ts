@@ -1,6 +1,8 @@
+import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
+import { tableHashCapacity } from '../../machine/ts/spec/blua32/table_format';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compiledEntryAt } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -71,7 +73,7 @@ import {
 import { FrameSchedulerState } from '../../machine/ts/machine/scheduler/frame';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueTag, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
@@ -100,7 +102,7 @@ class TimingInputSource implements InputControllerInputSource {
 function createTimingRuntime(cpuHz = 5_000_000): Runtime {
 	return new Runtime({
 		systemRomBytes: new Uint8Array(0),
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: cpuHz,
@@ -321,7 +323,7 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	for (const crossing of [true, false]) {
 		const runtime = new Runtime({
 			systemRomBytes: image.romBytes,
-			cartridgeSlots: cartridgeSlots(),
+			cartridge: null,
 			machineModel: PSX_MACHINE_SPEC,
 		}, new TimingInputSource());
 		runtime.machine.cpu.reset();
@@ -368,7 +370,7 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 		let samples = 0;
 		let sample: (() => void) | null = null;
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
 		}, {
 			sampleInputControllerSnapshot() { ++samples; sample?.(); },
@@ -402,7 +404,7 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 		frame.top = 3;
 		cpu.createTable(1024, 0); // Leaves collectable backing.
 		const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
-		const backing = TableRecords.storageBytes(0, TableRecords.hashCapacity(2));
+		const backing = TableRecords.storageBytes(0, tableHashCapacity(2));
 		const spare = arena.allocate(header, true);
 		assert.notEqual(spare, 0);
 		while (arena.allocate(4088, true) !== 0) {}
@@ -462,7 +464,7 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		let samples = 0;
 		let observeSample: (() => void) | null = null;
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
 		}, {
 			sampleInputControllerSnapshot() { ++samples; if (observeSample !== null) observeSample(); },
@@ -502,9 +504,9 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		const receiver = cpu.createTable();
 		const forwarding = cpu.createTable(0, 1);
 		const weakMode = cpu.createTable(0, 1);
-		tables.setStringKey(weakMode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		tables.setStringKey(weakMode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		tables.setMetatableAddress(forwarding, weakMode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
+		tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
 		tables.setMetatableAddress(receiver, forwarding);
 		frame.registers.set(0, valueTable(receiver));
 		frame.registers.set(1, valueInteger(513));
@@ -560,7 +562,7 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	}, 0x10000);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend,
 		}, {
 			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
@@ -575,9 +577,9 @@ test('a table write refused during marking keeps its weak receiver and descendan
 		for (let i = 1; i <= 512; ++i) tables.setInteger(owner, i, valueInteger(i));
 		tables.setInteger(owner, 1, valueTable(child));
 		const receiver = cpu.createTable(), forwarding = cpu.createTable(0, 1), mode = cpu.createTable(0, 1);
-		tables.setStringKey(mode, cpu.stringPool.intern('__mode'), valueString(cpu.stringPool.intern('v')));
+		tables.setStringKey(mode, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 		tables.setMetatableAddress(forwarding, mode);
-		tables.setStringKey(forwarding, cpu.stringPool.intern('__newindex'), valueTable(owner));
+		tables.setStringKey(forwarding, NEW_INDEX_KEY, valueTable(owner));
 		tables.setMetatableAddress(receiver, forwarding);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setTable(0, receiver);
@@ -632,7 +634,7 @@ test('a refused SETT faults once through pcall after its current and fresh colle
 		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	});
 	const runtime = new Runtime({
-		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	}, new TimingInputSource());
 	runtime.boot();
 	const { cpu, scheduler } = runtime.machine;

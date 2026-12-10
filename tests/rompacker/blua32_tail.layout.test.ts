@@ -3,7 +3,6 @@ import { mkdir, readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
-import { SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BLUA32_IMAGE_ID } from '../../toolchain/ts/rompack/blua32_image';
 import { CART_ROM_HEADER_SIZE } from '../../machine/ts/spec/bmsx/rom_package';
 import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
@@ -135,7 +134,6 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 		const changed = buildBlua32Image({
 			luaModules: parseBlua32SourceModules([luaAsset(changedSource)]),
 			generatedLuaModules: [],
-			loadAddress: SYSTEM_ROM_BASE + imageStart,
 			optLevel: 0,
 			traceStatements: 'erase',
 			domain: 'system',

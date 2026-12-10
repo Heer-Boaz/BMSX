@@ -1,5 +1,5 @@
 import { SceneSourceDocuments } from '../../ide/workbench/contrib/scene_editor/source_documents';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
 import { createScenarioTestSourceRecord } from '../helpers/scenario_sources';
@@ -79,7 +79,7 @@ function fixture(t: TestContext) {
 	for (const [path, source] of SCENE_VIEWPORT_IMPORTS) {
 		registerLuaSourceRecord(system, createScenarioTestSourceRecord(path, 0, source, `system/${path}`));
 	}
-	const sources = createTestRuntimeSourceState(system, [registry('game', SOURCE), registry('extension', '-- second slot')], 0);
+	const sources = createTestRuntimeSourceState(system, registry('game', SOURCE), 0, undefined, registry('extension', '-- other project'));
 	const { editorParts, mainWorkspace } = createTestEditorWorkspace(t);
 	const group = editorParts.main.activeGroup;
 	const behavior = new BehaviorLensController(sources, null, new BehaviorSourceDocuments(editorTextModelService, sources.catalog), () => assert.fail('metadata must not start an FSM layout worker'), null, null, null, null);
@@ -106,7 +106,7 @@ function fixture(t: TestContext) {
 		{ resourceVertical: new Scrollbar('vertical'), resourceHorizontal: new Scrollbar('horizontal') }, content, new VirtualHeadlessClock());
 	resourcePanel.setFontMetrics(editorViewState.font);
 	afterTest(t, () => { resourcePanel.dispose(); content.dispose(); scenario.dispose(); runs.dispose(); editorTextModelService.clear(); resetSemanticProjects(editorTextModelService); workspaceDirtyRecords.clear(); });
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'definitions.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'definitions.lua' })!;
 	const model = editorTextModelService.retain(resource, 'lua', SOURCE);
 	return { sources, group, editorParts, mainWorkspace, resourcePanel, behavior, scene, scenario, serializers, model, runtime };
 }
@@ -129,15 +129,15 @@ test('group round-trip restores ordered clean/dirty views, preview and distinct 
 	});
 	const scene = new SceneEditorInput(f.model, f.scene.documents, f.sources.catalog); scene.view.refresh(); selectSceneOutlineRow(scene.view.hierarchy, 1);
 	scene.view.hierarchy.position = 1; scene.view.details.position = 17; f.group.model.add(scene);
-	const cleanResource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'definitions.lua' })!;
-	const cleanModel = editorTextModelService.retain(cleanResource, 'lua', '-- second slot');
+	const cleanResource = f.sources.catalog.resolveResource({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'definitions.lua' })!;
+	const cleanModel = editorTextModelService.retain(cleanResource, 'lua', '-- other project');
 	const clean = new CodeEditorInput(cleanModel); clean.context.view.wordWrapEnabled = true; f.group.model.add(clean, { pinned: false });
 	f.group.model.activate(lenses[1]);
 	const before = f.group.model.serialize(f.serializers);
 	assert.equal(f.group.model.serialize(f.serializers, before), before, 'unchanged checkpoint reuses immutable group');
 	const dirtySource = f.model.buffer.getText();
-	workspaceDirtyRecords.set(buildWorkspaceDirtyEntryPath('game', TEST_CARTRIDGE_CONTEXT_IDS[0], 'definitions.lua'), { contents: dirtySource, updatedAt: 50 });
-	const generation = JSON.parse(JSON.stringify({ dirtyFiles: [{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'definitions.lua', updatedAt: 50,
+	workspaceDirtyRecords.set(buildWorkspaceDirtyEntryPath('game', TEST_CARTRIDGE_CONTEXT_ID, 'definitions.lua'), { contents: dirtySource, updatedAt: 50 });
+	const generation = JSON.parse(JSON.stringify({ dirtyFiles: [{ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'definitions.lua', updatedAt: 50,
 		savedSource: f.model.lastSavedSource, persistedBaseline: f.model.persistedBaseline }],
 		editorParts: f.editorParts.serialize(f.serializers), mainWorkspace: f.mainWorkspace.serialize(),
 		filesBrowser: f.resourcePanel.serialize(), breakpoints: [] }));
@@ -171,9 +171,9 @@ test('changed canonical bytes retain topology but cannot adopt a same-length nam
 	selectBehaviorLensDefinition(input.view, input.view.document.definitions[1].rowKey); input.updateDefinition();
 	f.group.model.initialize(input);
 	const value = f.group.model.serialize(f.serializers);
-	const record = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.records[0];
+	const record = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.records[0];
 	record.src = record.base_src = SOURCE.replaceAll('fixture.second', 'another.second');
-	f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.revision += 1;
+	f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.revision += 1;
 	f.group.panes.clearEditor(); f.group.model.clear(); editorTextModelService.clear(); resetSemanticProjects(editorTextModelService);
 	await f.group.model.deserialize(value, f.serializers);
 	const restored = f.group.model.activeTab;
@@ -184,7 +184,7 @@ test('changed canonical bytes retain topology but cannot adopt a same-length nam
 
 for (const changeProvider of [false, true]) test(`behavior mementos fingerprint every source resource (provider changed: ${changeProvider})`, async t => {
 	const f = fixture(t);
-	const dependencyResource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'tests/first_assert.lua' })!;
+	const dependencyResource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'tests/first_assert.lua' })!;
 	const provider = editorTextModelService.retain(dependencyResource, 'lua', '-- test one');
 	const document = buildBehaviorSourceDocument(f.model.identity, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(SOURCE, f.model.resource)], ['cartlib/behaviour_tree/library', 'cartlib/world/scene_library'])));
 	// Exercise the serializer's read-many contract independently of recognizer coverage.
@@ -202,9 +202,9 @@ for (const changeProvider of [false, true]) test(`behavior mementos fingerprint 
 	assert.deepEqual(state.dependencies[0].resource, provider.identity);
 	assert.deepEqual(Object.keys(state.view.definition.path[0].resource).sort(), ['contextId', 'path']);
 	if (changeProvider) {
-		const record = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.records.find(record => record.source_path === provider.resource.path)!;
+		const record = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.records.find(record => record.source_path === provider.resource.path)!;
 		record.src = record.base_src = '-- test two';
-		f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources.revision += 1;
+		f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources.revision += 1;
 	}
 	f.group.model.clear(); editorTextModelService.clear(); resetSemanticProjects(editorTextModelService);
 	const restored = await f.serializers.behavior_lens.deserialize(serialized);
@@ -276,10 +276,10 @@ test('scene memento survives first layout and retains pending coordinates before
 
 test('resource viewer restoration uses its admitted source context, not the active cart package', t => {
 	const f = fixture(t);
-	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'values.data', location: { kind: 'workspace' as const, path: 'values.data' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'values.data', source: { resid: 'values', type: 'data' as const } };
+	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'values.data', location: { kind: 'workspace' as const, path: 'values.data' }, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'values.data', source: { resid: 'values', type: 'data' as const } };
 	f.sources.catalog.resourceByIdentity.set(resourceIdentityKey(resource), resource);
-	f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).previewPackage.data.values = { owner: 'game' };
-	f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[1]).previewPackage.data.values = { owner: 'extension' };
+	f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).previewPackage.data.values = { owner: 'game' };
+	f.sources.catalog.getContext(TEST_OTHER_CARTRIDGE_CONTEXT_ID).previewPackage.data.values = { owner: 'extension' };
 	const input = new ResourceViewerInput(f.sources.catalog, resource); input.view.scroll = 3;
 	const restored = f.serializers.resource_view.deserialize(f.serializers.resource_view.serialize(input));
 	assert.ok(restored instanceof ResourceViewerInput);
@@ -321,8 +321,8 @@ test('a persisted behavior snapshot is immutable across later model edits', t =>
 
 test('resource refresh replaces content, not the retained viewport or group membership', t => {
 	const f = fixture(t);
-	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'refresh.data', location: { kind: 'workspace' as const, path: 'refresh.data' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'refresh.data', source: { resid: 'refresh', type: 'data' as const } };
-	const data = f.sources.cartridgeSlots[1]!.package.data;
+	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'refresh.data', location: { kind: 'workspace' as const, path: 'refresh.data' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'refresh.data', source: { resid: 'refresh', type: 'data' as const } };
+	const data = f.sources.cartridge!.package.data;
 	const rows = Array.from({ length: 120 }, (_, index) => index);
 	data.refresh = { revision: 'before', rows };
 	const input = new ResourceViewerInput(f.sources.catalog, resource);

@@ -1,10 +1,11 @@
+import { valueTag, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { publishedValue, runToFrameCount } from '../helpers/cpu_execution';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { valueTag, ValueTag, valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueNil, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';

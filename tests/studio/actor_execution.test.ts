@@ -1,8 +1,8 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { RuntimeGuestCallPlan } from '../../ide/runtime/guest_call';
 import { ActorExecutionOperation } from '../../ide/workbench/contrib/actor_lab/execution';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { STUDIO_ACTOR_TOOLS, decodeActorToolRequest } from '../../ide/workbench/services/assistant/actor_tool_protocol';
 import { createRuntimeInspectionFixture } from '../helpers/runtime_inspection';
 import { createScenarioTestSourceState } from '../helpers/scenario_sources';

@@ -841,8 +841,8 @@
 		{
 			"ts_cop0": "machine/ts/spec/blua32/cop0.ts",
 			"cpp_cop0": "machine/cpp/spec/blua32/cop0.h",
-			"ts_image_format": "machine/ts/spec/blua32/image_format.ts",
-			"cpp_image_format": "machine/cpp/spec/blua32/image_format.h",
+			"ts_value": "machine/ts/spec/blua32/value.ts",
+			"cpp_value": "machine/cpp/spec/blua32/value.h",
 			"ts_instruction_format": "machine/ts/spec/blua32/instruction_format.ts",
 			"cpp_instruction_format": "machine/cpp/spec/blua32/instruction_format.h",
 			"ts_memory_access": "machine/ts/spec/blua32/memory_access_kind.ts",
@@ -1569,7 +1569,6 @@
 		{
 			"file": "machine/ts/machine/devices/cartridge/controller.ts",
 			"functions": [
-				"selectedSlot",
 				"bindMappedPage",
 				"readU8",
 				"readU16",
@@ -1584,7 +1583,6 @@
 		{
 			"file": "machine/cpp/machine/devices/cartridge/controller.h",
 			"functions": [
-				"selectedSlot",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -2221,7 +2219,6 @@
 			],
 			"methods": [
 				"connect",
-				"selectedSlot",
 				"installRom",
 				"attachMappedPageInvalidator",
 				"clearMappedPageWriteWatches",

@@ -18,7 +18,7 @@ void flushLibretroSystemOutput(
 void reportLibretroRuntimeError(
 	Runtime& runtime,
 	const RomImage& systemRom,
-	const std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT>& cartridgePackages,
+	const std::optional<CartridgePackage>& cartridgePackage,
 	std::string_view message,
 	const retro_log_callback& logging);
 

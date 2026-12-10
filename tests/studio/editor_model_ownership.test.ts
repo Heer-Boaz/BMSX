@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestCodeControl } from '../helpers/code_control';
 import { EditorFont } from '../../ide/editor/ui/view/font';
 import type { CodeEditorControl } from '../../ide/editor/ui/code_editor_control';
@@ -27,7 +27,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 function luaResource(path: string): RuntimeResource {
 	return { contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path,
 		source: {
 			resid: path,

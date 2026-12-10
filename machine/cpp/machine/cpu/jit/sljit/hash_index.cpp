@@ -3,6 +3,7 @@
 #include "machine/cpu/jit/sljit/table_access.h"
 #include "machine/cpu/table.h"
 #include "machine/cpu/jit/sljit/value_transport.h"
+#include "spec/blua32/machine_strings.h"
 
 namespace bmsx {
 
@@ -226,7 +227,7 @@ void NativeLowering::lowerOperation(const NativeReferencedSlot& a, const NativeI
 		const bool keyBarrier = !a.wasNonNil && valueTagHasGcEdge(keyTag) && a.store.nilValue != NativeNilValue::Nil;
 		const auto known = a.keyKind == NativeTableKey::Field ? nativeImageConstant(m_constants, a.key)
 			: a.key < 0 ? nativeImageConstant(m_constants, -1-a.key) : std::nullopt;
-		const bool maySetMethod = keyTag == ValueTag::String && (!known || asStringId(*known) == m_newIndexKey);
+		const bool maySetMethod = keyTag == ValueTag::String && (!known || asStringId(*known) == NEW_INDEX_KEY);
 		if (!keyBarrier && a.store.barrier == NativeGcBarrier::None && !maySetMethod) return;
 		if (keyBarrier) sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R1, 0, ref, 0);
 		emitPayload(a.receiver, SLJIT_R0);
@@ -245,7 +246,7 @@ void NativeLowering::lowerOperation(const NativeReferencedSlot& a, const NativeI
 			if (!known) {
 				if (a.keyKind == NativeTableKey::Field) emitPoolWord(a.key, SLJIT_R1);
 				else emitPayload(a.key, SLJIT_R1);
-				ordinary = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, m_newIndexKey);
+				ordinary = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM, NEW_INDEX_KEY);
 			}
 			emitTag(a.value, SLJIT_R2);
 			sljit_emit_op2u(c, SLJIT_SUB32 | SLJIT_SET_Z, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Nil));

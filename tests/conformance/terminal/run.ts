@@ -6,6 +6,11 @@ import { join } from 'node:path';
 import { hidKeyUsageForCode } from '../../../hosts/common/input/hid_keys';
 import { nativeConformanceRunner } from '../../helpers/native_conformance.mjs';
 import { runTerminalFixture } from './ts_runner';
+import { readLE32, writeLE32 } from '../../../machine/ts/common/endian';
+import { parseCartHeader } from '../../../machine/ts/rompack/format';
+import { BLUA32_CONSTANT_TAG_OFFSET, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET } from '../../../machine/ts/spec/blua32/image_format';
+import { ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 
 function run(command: string, args: string[]): string {
 	const result = spawnSync(command, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -114,6 +119,20 @@ try {
 	const cpp = run(nativeRunner, [bios, cart, input]);
 	writeFileSync(join(directory, 'cpp.txt'), cpp);
 	assert.equal(cpp, ts, 'same physical HID input must produce byte-identical firmware Terminal output');
+	assert.match(ts.slice(0, ts.indexOf('TERMINAL-BEGIN\n')), /\nCARTRIDGE READY\n/, 'the BIOS boots a valid cart');
+	// Reset's cart validation reaches the boot screen: a malformed constant
+	// names its check and record on both machines, and nothing boots.
+	const cartBytes = readFileSync(cart);
+	const constants = readLE32(cartBytes, parseCartHeader(cartBytes).blua32ImageOffset + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
+	writeLE32(cartBytes, constants - CART_ROM_BASE + BLUA32_CONSTANT_TAG_OFFSET, ValueTag.Table);
+	const malformed = join(directory, 'malformed.rom'), bootInput = join(directory, 'boot.txt');
+	const bootEvents = '100 0 0 0\n2 0 0 1\n20 0 0 0';
+	writeFileSync(malformed, cartBytes);
+	writeFileSync(bootInput, bootEvents);
+	const verdict = runTerminalFixture(readFileSync(bios), cartBytes, bootEvents);
+	assert.equal(run(nativeRunner, [bios, malformed, bootInput]), verdict, 'both machines show the same boot verdict');
+	assert.match(verdict, new RegExp(`\\nCARTRIDGE NOT BOOTABLE\\nCONSTANT FAULT AT ${constants.toString(16).toUpperCase().padStart(8, '0')}\\n`));
+	assert.doesNotMatch(verdict, /CARTRIDGE READY/);
 	const result = ts.slice(ts.indexOf('TERMINAL-BEGIN\n'));
 	// A chunk that falls through without return has no results and prints nothing.
 	assert.match(result, /^TERMINAL-BEGIN\nnil\n3\n40\tnil\tfalse\n42\n12\n/);

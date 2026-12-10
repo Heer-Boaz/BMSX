@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getActiveIdeThemeVariant, setIdeThemeVariant } from '../../ide/common/constants';
@@ -8,7 +8,7 @@ import { EditorFont } from '../../ide/editor/ui/view/font';
 import { createTestCodeDocuments } from '../helpers/code_documents';
 import { afterTest } from '../helpers/test_cleanup';
 
-const resource = { contextLabel: 'Fixture project', sourceFilePath: 'projection.lua', location: { kind: 'workspace' as const, path: 'projection.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+const resource = { contextLabel: 'Fixture project', sourceFilePath: 'projection.lua', location: { kind: 'workspace' as const, path: 'projection.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 	path: 'projection.lua', source: { type: 'lua' as const, resid: 'projection' } };
 
 test('two layouts share source glyphs but retain their own wrapping and injected text', t => {
@@ -58,7 +58,7 @@ test('font profiles share one model semantic request and detaching one layout le
 	const first = new CodeLayout(new EditorFont('tiny'), { inlineEdit, computeWrapWidth: () => 80 });
 	const second = new CodeLayout(new EditorFont('msx'), { inlineEdit, computeWrapWidth: () => 160 });
 	afterTest(t, () => { first.dispose(); second.dispose(); });
-	const project = getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_IDS[0]), analyze = t.mock.method(project, 'analyzeDocument');
+	const project = getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_ID), analyze = t.mock.method(project, 'analyzeDocument');
 	const scheduled = t.mock.method(clock, 'scheduleOnce');
 	first.attach(document); second.attach(document);
 	assert.ok(first.document === second.document);
@@ -124,9 +124,9 @@ test('equal paths and versions from distinct working-copy owners never share a d
 test('dormant document edits retire obsolete work without scheduling a successor until requested', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const model = models.retain(resource, 'lua', 'return value'), document = documents.get(model);
-	const dependency = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dependency.lua', location: { kind: 'workspace', path: 'dependency.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+	const dependency = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dependency.lua', location: { kind: 'workspace', path: 'dependency.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'dependency.lua', source: { type: 'lua', resid: 'dependency' } }, 'lua', 'value = 1');
-	const project = getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_IDS[0]), analyze = t.mock.method(project, 'analyzeDocument');
+	const project = getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_ID), analyze = t.mock.method(project, 'analyzeDocument');
 	const scheduled = t.mock.method(clock, 'scheduleOnce');
 	const layout = new CodeLayout(new EditorFont('tiny'), {
 		inlineEdit: { version: 0, active: false, row: 0, startColumn: 0, endColumn: 0, text: '', preserveCase: false },
@@ -153,7 +153,7 @@ test('dormant document edits retire obsolete work without scheduling a successor
 test('an attached document refreshes dependency-only semantics without rebuilding its source geometry', t => {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const model = models.retain(resource, 'lua', 'return value');
-	const dependency = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dependency.lua', location: { kind: 'workspace', path: 'dependency.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+	const dependency = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dependency.lua', location: { kind: 'workspace', path: 'dependency.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'dependency.lua', source: { type: 'lua', resid: 'dependency' } }, 'lua', 'value = 1');
 	const document = documents.get(model), font = new EditorFont('tiny');
 	const layout = new CodeLayout(font, {
@@ -165,7 +165,7 @@ test('an attached document refreshes dependency-only semantics without rebuildin
 	const segments = layout.getVisualLines().slice(), version = model.version;
 	assert.ok(document.getSemanticFileData() !== null);
 	afterTest(t, () => layout.dispose());
-	const analyze = t.mock.method(getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_IDS[0]), 'analyzeDocument');
+	const analyze = t.mock.method(getOrCreateSemanticProject(models, TEST_CARTRIDGE_CONTEXT_ID), 'analyzeDocument');
 	const measure = t.mock.method(font, 'advance');
 	dependency.pushEditOperations([{ offset: dependency.buffer.length, deleteLength: 0, text: '\nother = 2' }]);
 	assert.equal(model.version, version, 'only the dependency changed source');

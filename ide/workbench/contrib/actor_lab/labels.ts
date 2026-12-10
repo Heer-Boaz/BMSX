@@ -1,4 +1,4 @@
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { ActorNode } from './runtime';
 
 const COMPONENT_LABELS: Readonly<Record<string, string>> = {

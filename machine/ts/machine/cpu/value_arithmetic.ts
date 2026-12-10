@@ -1,9 +1,13 @@
+import { valuePayload, type Value } from '../../spec/blua32/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../spec/blua32/cop0';
 import { luaIntegerFloorDivide, luaIntegerModulo, luaFloatFloorDivideBits, luaFloatModuloBits, luaFloatNegateBits } from '../../spec/blua32/numeric';
 import { numberToF32Bits } from '../../common/float32';
 import { luaPow } from '../../spec/blua32/pow';
 import { LuaExecutionError } from './errors';
-import { valueToInteger, valueToWord, valueIsNumber, numberAsFloat, valueIsInteger, asInteger, valuePayload, valueInteger, valueFloat, valueFloatBits, valueIsFloat, type Value } from './value';
+import {
+	valueToInteger, valueToWord, valueIsNumber, numberAsFloat, valueIsInteger, asInteger, valueInteger, valueFloat, valueFloatBits,
+	valueIsFloat,
+} from './value';
 
 export function integerOperand(value: Value): number {
 	const integer = valueToInteger(value);
