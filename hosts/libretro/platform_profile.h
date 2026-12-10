@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/primitives.h"
+#include "render/backend/gles2/gx_gpu_draw_target_mode.h"
 
 namespace bmsx {
 
@@ -9,18 +10,23 @@ namespace bmsx {
 #if defined(BMSX_PLATFORM_SNESMINI)
 // Rewind is opt-in and keeps a shorter history in the Mini's memory. Its four
 // cores and memory-bound rasterizer favour GX submission on the frontend
-// thread, overlapping the guest.
+// thread, overlapping the guest, and drawing into small cached targets. The
+// Mali-400 blend profile's constants are specific to the Mini's driver.
 inline constexpr bool PLATFORM_REWIND_RECORDING = false;
 inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 3;
 inline constexpr i64 PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS = 7500;
 inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 2048;
 inline constexpr bool PLATFORM_GLES_THREADED_SUBMISSION = true;
+inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::SmallNibbles;
+inline constexpr bool PLATFORM_GLES_MALI_BLENDING = true;
 #else
 inline constexpr bool PLATFORM_REWIND_RECORDING = true;
 inline constexpr size_t PLATFORM_REWIND_CHECKPOINT_CAPACITY = 6;
 inline constexpr i64 PLATFORM_REWIND_CHECKPOINT_INTERVAL_MS = 6000;
 inline constexpr size_t PLATFORM_REWIND_INPUT_JOURNAL_CAPACITY = 4096;
 inline constexpr bool PLATFORM_GLES_THREADED_SUBMISSION = false;
+inline constexpr GxGpuDrawTargetMode PLATFORM_GLES_DRAW_TARGETS = GxGpuDrawTargetMode::FullVram;
+inline constexpr bool PLATFORM_GLES_MALI_BLENDING = false;
 #endif
 
 } // namespace bmsx

@@ -1035,18 +1035,14 @@ void retro_init(void) {
 	switch (g_active_backend) {
 		case bmsx::BackendType::OpenGLES2: {
 #if BMSX_ENABLE_GLES2
-#if defined(BMSX_PLATFORM_SNESMINI)
-			auto targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
-#else
-			auto targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
-#endif
+			auto targetMode = bmsx::PLATFORM_GLES_DRAW_TARGETS;
 			if (const char* target = std::getenv("BMSX_GLES2_TARGETS")) {
-				if (std::strcmp(target, "nibbles") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
+				if (std::strcmp(target, "full") == 0) targetMode = bmsx::GxGpuDrawTargetMode::FullVram;
+				else if (std::strcmp(target, "nibbles") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallNibbles;
 				else if (std::strcmp(target, "rgb5") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5;
-#if defined(BMSX_PLATFORM_SNESMINI)
-				else if (std::strcmp(target, "rgb5-mali") == 0) targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;
-#endif
-				else if (std::strcmp(target, "full") != 0) throw std::runtime_error("Unknown BMSX_GLES2_TARGETS mode");
+				else if (bmsx::PLATFORM_GLES_MALI_BLENDING && std::strcmp(target, "rgb5-mali") == 0)
+					targetMode = bmsx::GxGpuDrawTargetMode::SmallRgb5Mali;
+				else throw std::runtime_error("Unknown BMSX_GLES2_TARGETS mode");
 			}
 			backend = std::make_unique<bmsx::OpenGLES2Backend>(
 				viewportWidth,
