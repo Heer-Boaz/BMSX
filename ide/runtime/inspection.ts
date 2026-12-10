@@ -45,9 +45,13 @@ export class RuntimeInspectionService {
 		return this.tasks.ready && this.suspended;
 	}
 
+	/** A debugger, fault or control stop publishes the machine where it stands, also mid-frame. */
+	private get stoppedFrame(): boolean {
+		return hasActiveRuntimeFault(this.fault, this.runtime) || this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended;
+	}
+
 	private get suspended(): boolean {
-		return (!this.runtime.frameLoop.frameActive || hasActiveRuntimeFault(this.fault, this.runtime)
-			|| this.debuggerState.source.stop !== undefined || this.debuggerState.plans.controlSuspended)
+		return (!this.runtime.frameLoop.frameActive || this.stoppedFrame)
 			&& !this.runtime.machine.scheduler.isCpuSliceActive()
 			&& this.debuggerExecution.active === undefined && this.navigation.active === undefined && !this.execution.launchPending && !this.execution.frameStepPending
 			&& !this.rewind.seeking && !this.rewind.playing && this.fault.hostFrameFailure === undefined
@@ -72,13 +76,18 @@ export class RuntimeInspectionService {
 			rewindActive: this.rewind.active, canInspect: this.canInspect };
 	}
 
-	/** Does not resume a debugger, cancel a guest call or change any other pause reason. */
-	public pause(): ReturnType<RuntimeInspectionService['status']> {
+	/**
+	 * Requests the user pause and returns its published stop. The guest runs to the end of the active
+	 * video frame, or to an earlier debugger, fault or control stop. Does not resume a debugger, cancel
+	 * a guest call or change any other pause reason.
+	 */
+	public async pause(signal: AbortSignal): Promise<ReturnType<RuntimeInspectionService['status']>> {
 		if (this.debuggerExecution.active !== undefined || this.navigation.active !== undefined || !this.tasks.ready || this.execution.launchPending || this.execution.frameStepPending
 			|| this.rewind.active || this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
 			throw new Error('Finish or interrupt the active machine operation before pausing for inspection.');
 		}
 		this.execution.setPauseReason(HostPauseReason.Requested, true);
+		await this.runtime.waitForVideoBoundary(signal, () => this.stoppedFrame);
 		return this.status();
 	}
 

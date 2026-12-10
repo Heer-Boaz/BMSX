@@ -44,7 +44,7 @@ export async function runAssistantRuntime(kind: StudioRendererKind, canvas: HTML
 	check(expired, 'actual execution retires borrows without a visible IDE pane');
 	for (let index = 0; index < 4; index++) await frame();
 	await until(() => test.tasks.ready, 'runtime tools: record frames for rewind');
-	ide.inspection.pause();
+	await ide.inspection.pause(new AbortController().signal);
 	const beforeRewind = ide.inspection.open(), oldReference = beforeRewind.scopes[0].reference!;
 	test.rewind.stepFrame(-1);
 	await until(() => !test.rewind.seeking && test.tasks.ready, 'runtime tools: rewind reaches a stopped target');

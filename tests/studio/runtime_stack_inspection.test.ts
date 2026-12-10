@@ -1,4 +1,5 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
+import { HostPauseReason } from '../../hosts/common/execution_control';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -44,7 +45,7 @@ function fixture(source: string, optLevel: 0 | 3, breakpoint?: number, faulting 
 	runtime.machine.cpu.reset();
 	if (faulting) { runtime.machine.cpu.installBootPrimitives(); runToSupervisorFault(runtime); }
 	else assert.equal(runtime.machine.cpu.run(100_000), breakpoint === undefined ? RunResult.Halted : RunResult.ExecutionStopped);
-	f.inspection.pause();
+	f.execution.setPauseReason(HostPauseReason.Requested, true);
 	return f;
 }
 

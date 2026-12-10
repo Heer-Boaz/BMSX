@@ -111,7 +111,7 @@ for (const retire of ['stop', 'disconnect', 'completed', 'request-cancelled'] as
 });
 
 for (const retire of ['stop', 'disconnect', 'completed', 'request-cancelled'] as const) test(`pending game image after ${retire} cannot answer a retired tool request`, async t => {
-	const f = fixture(t); f.inspection.pause();
+	const f = fixture(t); await f.inspection.pause(new AbortController().signal);
 	f.presentation.requestRestoredPresentation(); f.presentation.presentPending(f.presenter, f.runtime, 100, 20);
 	let entered!: () => void, finish!: () => void;
 	const started = new Promise<void>(resolve => { entered = resolve; });

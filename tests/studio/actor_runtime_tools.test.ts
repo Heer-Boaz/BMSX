@@ -1,4 +1,5 @@
 import { valuePayload, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
+import { HostPauseReason } from '../../hosts/common/execution_control';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { isNil } from '../../machine/ts/machine/cpu/value';
 import { ActorRenderFrames } from '../../ide/workbench/contrib/actor_lab/render_frames';
@@ -108,7 +109,7 @@ test.describe('Actor runtime tools', () => {
 		runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
 		if (run) runtime.machine.cpu.run(100_000);
 		const f = createRuntimeInspectionFixture(runtime, sources);
-		f.inspection.pause();
+		f.execution.setPauseReason(HostPauseReason.Requested, true);
 		const inspection = f.inspection.open(), actors = inspection.lifetime.add(new ActorRuntimeInspection(inspection));
 		const transport = new RuntimeTransport(runtime, f.execution, f.rewind, f.frameNavigation, () => f.actorExecution.canExecute, () => false);
 		const presentation = createTestGroupPresentation(), surfaces = presentation.surfaces;

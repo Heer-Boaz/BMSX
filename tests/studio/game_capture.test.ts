@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { HostPauseReason } from '../../hosts/common/execution_control';
 import test, { type TestContext } from 'node:test';
 import { PNG } from 'pngjs';
 import { LAYER_2D_IDE } from '../../machine/ts/render/shared/layers';
@@ -17,7 +18,7 @@ function fixture(t: TestContext) {
 	const f = createRuntimeInspectionFixture(createTestRuntime(image.romBytes), createScenarioTestSourceState([]));
 	f.runtime.machine.cpu.reset();
 	afterTest(t, () => f.presenter.dispose());
-	f.inspection.pause();
+	f.execution.setPauseReason(HostPauseReason.Requested, true);
 	const publish = () => {
 		f.runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout.backgroundColor = 0x00332211;
 		f.presentation.requestRestoredPresentation();
@@ -60,7 +61,7 @@ test('capture admission requires pause, rejects foreign targets and never implic
 	assert.throws(() => tools.execute('studio_capture_game', { target: 'another-machine' }), /not this Studio/);
 	f.execution.requestExecution(true);
 	await assert.rejects(Promise.resolve(tools.execute('studio_capture_game', { target: f.inspection.target })), /paused, idle/);
-	f.inspection.pause();
+	await f.inspection.pause(lifetime.signal);
 	await tools.execute('studio_capture_game', { target: f.inspection.target });
 	lifetime.abort();
 	assert.equal(f.execution.userPaused, true);

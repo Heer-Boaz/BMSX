@@ -708,7 +708,7 @@ component.owner = actor`, '{ actor, other }'),
 	const sourceModel = f.ide.models.retain(f.sources.catalog.luaResources[0], 'lua', source);
 	f.host.runtime.machine.cpu.run(100_000);
 	f.host.execution.setPauseReason(HostPauseReason.AwaitingLaunch, false);
-	f.ide.inspection.pause();
+	f.host.execution.setPauseReason(HostPauseReason.Requested, true);
 	const controller = f.editor.actorLab, input = controller.resolveInput();
 	input.domain = -1; input.actorHashId = readActorChoices(f.sources, controller.guest, -1)[0].hashId;
 	f.editor.updateViewport({ width: 640, height: 360 });

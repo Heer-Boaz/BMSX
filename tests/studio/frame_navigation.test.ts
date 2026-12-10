@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { HostFrameSession } from '../../hosts/common/frame_session';
 import { executeHostUpdate } from '../../hosts/common/machine_step';
+import { HostFrameAction, prepareHostUpdate } from '../../hosts/common/host_frame';
+import { HostMenuInput } from '../../hosts/common/host_overlay_menu';
 import { HostPauseReason } from '../../hosts/common/execution_control';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import type { FrameNavigationOperation } from '../../ide/runtime/frame_navigation';
@@ -43,7 +45,7 @@ async function fixture(t: TestContext) {
 	};
 	afterTest(t, () => { navigation.dispose(); presenter.dispose(); });
 	await frame();
-	return { ...f, navigation, frame, settle, restores: () => restores };
+	return { ...f, navigation, session, frame, settle, restores: () => restores };
 }
 
 test('batched physical steps return completed positions, retain pause and make no host-time estimate', async t => {
@@ -99,7 +101,7 @@ test('cancellation retires its advance, but never overwrites newer execution or 
 	f.navigation.cancel(replaced);
 	assert.equal((await replaced.completion).reason, 'superseded');
 	assert.equal(f.execution.userPaused, false, 'later user Continue retains authority');
-	f.inspection.pause(); await f.settle(f.navigation.step(1, 5));
+	await f.inspection.pause(new AbortController().signal); await f.settle(f.navigation.step(1, 5));
 	const seek = f.navigation.step(-1);
 	f.rewind.seekTo(f.runtime.history.earliestCycles);
 	f.navigation.cancel(seek);
@@ -204,6 +206,23 @@ test('tool lifetime owns navigation, validates only model arguments and never ac
 	await f.settle(f.navigation.active!);
 	const receipt = await result; assert.ok('status' in receipt.data); assert.equal(receipt.data.status, 'interrupted');
 	assert.equal(f.execution.userPaused, true);
+});
+
+test('the pause tool answers with the stopped frame its requested pause publishes', async t => {
+	const f = await fixture(t), lifetime = new AbortController();
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.navigation, f.gameCapture, f.luaEvaluation, f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	afterTest(t, () => tools.dispose());
+	f.runtime.frameScheduler.runCyclesToNextLogicalTick(1);
+	const tick = f.runtime.frameScheduler.lastTickSequence;
+	assert.equal(f.inspection.canInspect, false, 'the Studio hold stands mid-frame');
+	const reply = tools.execute('studio_pause_runtime', { target: f.inspection.target });
+	assert.equal(prepareHostUpdate(f.session, f.runtime, true, HostMenuInput.Inactive), HostFrameAction.Execute);
+	executeHostUpdate(f.session, f.runtime, f.presenter, f.audio, f.presentation, 30000);
+	const receipt = await reply; assert.ok('userPaused' in receipt.data);
+	assert.equal(receipt.data.userPaused, true); assert.equal(receipt.data.videoTick, tick + 1);
+	const inspection = await f.inspection.openAfterTasks(lifetime.signal);
+	assert.equal(inspection.state.cycles, receipt.data.cycles, 'the next inspection sees the position the pause reported');
+	inspection.dispose();
 });
 
 test('event timelines branch on live resume, not on seeking or returning to present', async t => {

@@ -28,7 +28,7 @@ return probe
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	runtime.machine.cpu.reset(); runtime.machine.cpu.run(100_000);
 	const f = createRuntimeInspectionFixture(runtime, sources);
-	f.inspection.pause();
+	f.execution.setPauseReason(HostPauseReason.Requested, true);
 	return f;
 }
 
@@ -134,14 +134,14 @@ test('inspection distinguishes running, pending step, machine mutation, independ
 	f.execution.requestExecution(true);
 	assert.throws(() => f.inspection.open(), /paused, idle/);
 	f.execution.setPauseReason(HostPauseReason.Workbench, true);
-	f.inspection.pause();
+	await f.inspection.pause(new AbortController().signal);
 	f.execution.setPauseReason(HostPauseReason.Workbench, false);
 	assert.equal(f.inspection.canInspect, true);
 	f.execution.requestFrameStep();
-	assert.equal(f.inspection.canInspect, false); assert.throws(() => f.inspection.pause(), /active machine operation/);
+	assert.equal(f.inspection.canInspect, false); await assert.rejects(f.inspection.pause(new AbortController().signal), /active machine operation/);
 	f.execution.finishFrameStep();
 	const pending = f.tasks.schedule(() => {}, assert.fail);
-	assert.equal(f.inspection.canInspect, false); assert.throws(() => f.inspection.pause(), /active machine operation/);
+	assert.equal(f.inspection.canInspect, false); await assert.rejects(f.inspection.pause(new AbortController().signal), /active machine operation/);
 	await pending;
 	const image = f.sources.currentBlua32Media.system!;
 	f.sources.currentBlua32Media = { system: { ...image, symbols: null }, cartridge: null };
