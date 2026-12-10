@@ -154,3 +154,36 @@ Same core and BIOS on both sides (unchanged between `f09254d2a` and
 Play is 0.5–0.7% lighter; startup is unchanged within the spread between
 rounds, and takes the same number of frames. The ROMs are about 20 KB
 smaller each. Heap size and collection counts were not measured.
+
+### Heap and the peak frame (2026-12-10)
+
+Live heap at the end of each collection, temporary print in
+`LuaHeap::finishCollection` (not committed), same core on both sides:
+
+| | old ROMs | new ROMs |
+|---|---:|---:|
+| Pietious, end of startup | 2,365,497 | 2,338,974 |
+| Pietious, last collection in 1300 frames | 2,470,711 | 2,370,960 |
+| Pietious, collections in 1300 frames | 9 | 8 |
+| Nemesis S, last collection in 1150 frames | 1,624,174 | 1,581,124 |
+| Nemesis S, collections in 1150 frames | 7 | 7 |
+
+Timer sampler on Pietious startup with the new ROMs, frame worker off
+(`--core-option bmsx_gles2_threaded off`; with the worker on the main thread
+only waits, so the sampler sees nothing). Frame 51 takes 50.2 ms unthreaded:
+
+| Frame 51 | share |
+|---|---:|
+| `StringPool::lookupRom` | 17.1% |
+| `runLoop` | 16.5% |
+| `StringPool::findImageRecord` | 11.4% |
+| `Blua32RomFunctionDirectory::read` | 9.2% |
+| `decodeConstantPool` | 3.8% |
+| `StringPool::lookupRamChain` | 3.0% |
+| `installTableTemplates` and its vector growth | about 4% |
+
+About half of the peak frame is image activation in the emulator (string
+constants resolved against the ROM directories, the function directory, the
+constant pool, the table templates); the guest's own work in it is about a
+third. Frames 52-75 are guest work: interpreter 43%, table 20%, collector 11%,
+allocator 5.5%.
