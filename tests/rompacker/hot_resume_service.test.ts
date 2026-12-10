@@ -148,7 +148,6 @@ retained_function = make_retained()`);
 	assert.equal(ClosureRecord.captureCount(f.cpu.memory, retained), 1);
 	const upvalue = ClosureRecord.captureAddress(f.cpu.memory, retained, 0);
 	const oldCodeAddress = f.cpu.captureClosureBinding(retained).codeAddress;
-	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
 	assert.equal(f.cpu.run(10000), RunResult.Returned);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(22)]);
@@ -182,7 +181,6 @@ retained_function = function(x) return api.calculate(x) end`, [{ path: 'static-a
 	assert.equal(f.cpu.isHaltedUntilIrq(), true);
 	const key = f.cpu.stringPool.intern('retained_function');
 	const reference = f.cpu.getGlobalByKey(key), retained = asClosure(reference);
-	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
 	assert.equal(f.cpu.run(10_000), RunResult.Returned);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(5)]);
@@ -242,7 +240,6 @@ put_weak()`);
 	f.model.pushEditOperations([{ offset, deleteLength: 'retained_value + 3'.length, text: 'retained_value + 7' }]);
 	assert.deepEqual(await f.service.resume().completion, { status: 'completed', applied: true });
 	assert.equal(f.cpu.gc.tables.getInteger(weakValues, 1), reference);
-	const depth = f.cpu.getFrameDepth();
 	f.cpu.beginCompletionCall(retained, [valueInteger(2)]);
 	assert.equal(f.cpu.run(10000), RunResult.Returned);
 	assert.deepEqual(f.runtime.readCompletionValues(), [valueInteger(26)]);
@@ -453,7 +450,6 @@ test('Hot Resume ends review only after the build is accepted, without recording
 
 test('admission releases the exclusive queue while nested physical init roots remain pending', async t => {
 	const f = await fixture(t, 'local function refresh<init>() refreshed = 1 end');
-	const depth = f.cpu.getFrameDepth();
 	const first = f.service.resume();
 	assert.deepEqual(await first.admission, { status: 'accepted', mode: 'applied' });
 	assert.equal(first.status, 'initializing');

@@ -2,7 +2,8 @@ import { inputFocus } from '../../../ide/input/focus';
 import { pointerCapture } from '../../../ide/input/pointer/capture';
 import { resourceIdentityKey } from '../../../ide/common/resource';
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
-import { check, sourcePane, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check, sourcePane } from '../../helpers/studio_driver';
 import { openSceneFixture } from './studio_scene_source';
 
 /** Dedicated test cartridge supplies transport only; all authored subjects below are independent fixtures. */

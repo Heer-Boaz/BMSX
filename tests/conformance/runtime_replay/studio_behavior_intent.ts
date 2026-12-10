@@ -11,7 +11,8 @@ import { BEHAVIOR_SOURCE_INTENT } from '../../fixtures/studio/behavior_source_in
 import { createTestToolingPackage } from '../../helpers/runtime_sources';
 import { createScenarioTestSourceRecord } from '../../helpers/scenario_sources';
 import { chooseBehavior } from './studio_behavior_picker';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Independent source namespace, then ordinary Behavior controls on the actual browser graph engines. */
 export async function testStudioBehaviorIntent(test: StudioFixture): Promise<void> {

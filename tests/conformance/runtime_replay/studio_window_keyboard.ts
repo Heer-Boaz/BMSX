@@ -1,7 +1,8 @@
 import type { CodeEditorInput } from '../../../ide/workbench/contrib/code_editor/editor_input';
 import type { EditorPart } from '../../../ide/workbench/services/editor/editor_part';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Ordinary system-menu input exercises the same real window across both fonts and themes. */
 export async function testStudioWindowKeyboard(test: StudioFixture, source: CodeEditorInput, part: EditorPart, theme: number): Promise<void> {

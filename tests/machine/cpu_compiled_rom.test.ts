@@ -26,7 +26,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import {
-	BUS_FAULT_ACCESS_F64, BUS_FAULT_ACCESS_READ, BUS_FAULT_ACCESS_WORD, BUS_FAULT_UNMAPPED,
+	BUS_FAULT_ACCESS_F64, BUS_FAULT_ACCESS_READ, BUS_FAULT_UNMAPPED,
 	IO_SYS_BUS_FAULT_ACCESS, IO_SYS_BUS_FAULT_ACK, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE,
 } from '../../machine/ts/spec/bmsx/io';
 import { CART_RAM_BASE, CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -46,19 +46,6 @@ function loadSource(kind: MemoryAccessKind, displaced = false) {
 	writeAD(text, 4, Bc.HALT, 0, 0);
 	writeAJ(text, 5, Bc.JMP, 0, -2);
 	return { text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }, { firstWord: 4, wordCount: 2 }], exceptionFunctionIndex: 1 };
-}
-
-// Enters the cartridge startup through CP0.EXEC; the exception handler halts.
-function launcherSource(maxStack: number) {
-	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.LOADK, 0, 0);
-	writeABC(text, 1, Bc.LDW, 0, 0, 0);
-	writeAD(text, 2, Bc.MTC0, 0, COP0_EXEC);
-	writeAD(text, 3, Bc.RET, 0, 1);
-	writeAD(text, 4, Bc.HALT, 0, 0);
-	writeAJ(text, 5, Bc.JMP, 0, -2);
-	return { text, constants: [integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)],
-		functions: [{ firstWord: 0, wordCount: 4, maxStack }, { firstWord: 4, wordCount: 2 }], exceptionFunctionIndex: 1 };
 }
 
 function machine(systemRom: Uint8Array, cartridge: CartridgeCardMedia | null, backend: CpuExecutionBackend) {

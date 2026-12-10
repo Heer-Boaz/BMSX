@@ -1,18 +1,11 @@
 import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
-import { frameOnStack } from '../helpers/frame_view';
-import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { isDeepStrictEqual } from 'node:util';
-import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
-import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { CPU_CAUSE_CODE_TRAP } from '../../machine/ts/spec/blua32/cop0';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { valueBool, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
-import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const cases = [

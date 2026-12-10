@@ -1,5 +1,4 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { asClosure, numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
@@ -10,8 +9,6 @@ import { SUPERVISOR_FAULT_MODULE, runToSupervisorFault } from '../helpers/superv
 import { readRuntimeStackFrames, buildLuaStackFrames } from '../../ide/runtime/stack_trace';
 import { editorTextModelService, EditorTextModelService } from '../../ide/editor/model/model_service';
 import { EditorLuaSemanticProject } from '../../ide/editor/contrib/intellisense/semantic/workspace/project';
-import { canOpenBehaviorInspectionSource } from '../../ide/workbench/contrib/behavior_lens/inspection_source';
-import type { BehaviorInspectionProperty } from '../../ide/workbench/contrib/behavior_lens/inspection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
 import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
 import type { ActorNode } from '../../ide/workbench/contrib/actor_lab/runtime';
@@ -27,7 +24,6 @@ import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { blua32SlotLiveAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
@@ -39,14 +35,14 @@ import {
 	resourceIdentityKey,
 	type RuntimeResource,
 } from '../../ide/common/resource';
-import { readRuntimeLuaValue, readRuntimeLuaModuleExport, readRuntimeLuaModuleCapture, runtimeLuaFunctionSource, RuntimeLuaFunctionSourceCache } from '../../ide/runtime/lua_inspection';
+import { readRuntimeLuaValue } from '../../ide/runtime/lua_inspection';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
-import { SuspendedGuestSession, SuspendedGuestValueKind } from '../../ide/runtime/suspended_guest';
+import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import {
 	createBlua32SystemSourceImage,
 	type RuntimeSourceState,
 } from '../../ide/runtime/sources';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
 const semanticFrontendModulePromise = import('../../toolchain/ts/lua/semantic/frontend');

@@ -1,5 +1,4 @@
-import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
-import { callGuestClosure } from '../helpers/cpu_execution';
+import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
@@ -29,24 +28,6 @@ import { GX_GPU_GP0_FILL_RECTANGLE } from '../../machine/ts/spec/gx/gp0';
 import { DYNAMIC_RAM_BASE, HEAP_PAGE_SIZE, IO_WORD_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { CPU_CAUSE_CODE_DATA_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
 import { readSupervisorFaultReport } from '../../ide/runtime/fault_state';
-import { afterTest } from '../helpers/test_cleanup';
-
-const source = `
-return {
- kind = 'unit',
- phase_cycles = { long_budget = 200000 },
- setup = function(t, fixture) fixture.count = 9 end,
- teardown = function(t, fixture) assert(fixture.count == 10); t:log('cleanup') end,
- tests = {
-   success = function(t, fixture) fixture.count = fixture.count + 1; t:log('body'); return false end,
-   failure = function(t, fixture) fixture.count = 10; error('authored failure') end,
-   cleanup_failure = function(t, fixture) error('body failure') end,
-   timeout = function(t, fixture) while true do fixture.count = 10 end end,
-   unit_wait = function(t, fixture) fixture.count = 10; t:wait_ticks(1) end,
-   short_budget = function(t, fixture) for i=1,5000 do fixture.count = 10 end end,
-   long_budget = function(t, fixture) for i=1,5000 do fixture.count = 10 end end,
- },
-}`;
 
 for (const optLevel of [3] as const) {
 for (const workload of ['GEO', 'GPU'] as const)

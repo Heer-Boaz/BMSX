@@ -101,7 +101,7 @@ test('published build admission retains the exact receipt project even when arti
 		requests.length = 0;
 		const opened = await loadPublishedBuild(session, requestId);
 		assert.deepEqual(opened.project, project);
-		assert.deepEqual(opened.media, { systemRom: new Uint8Array([1, 3, 5]), cartridge: new Uint8Array([2, 4, 6]) });
+		assert.deepEqual(opened.media, { systemRom: new Uint8Array([1, 3, 5]), cartridgeRom: new Uint8Array([2, 4, 6]) });
 		assert.deepEqual(requests.slice(0, 2), [`/__bmsx__/builds/jobs/${requestId}`, artifactPath]);
 		assert.deepEqual(requests.slice(2).sort(), [`${artifactPath}/cart.rom`, `${artifactPath}/system.rom`]);
 	}

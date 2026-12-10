@@ -6,7 +6,8 @@ import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_ed
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { editorChromeState } from '../../../ide/workbench/ui/chrome_state';
 import type { WorkbenchFloatingWindow } from '../../../ide/workbench/ui/window/control';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 type WindowChoice = QuickPickItem & { readonly window: WorkbenchFloatingWindow | undefined };
 

@@ -3,7 +3,8 @@ import type { CodeEditorInput } from '../../../ide/workbench/contrib/code_editor
 import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import type { WorkbenchFloatingWindow } from '../../../ide/workbench/ui/window/control';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 type RegionWindowChoice = QuickPickItem & { readonly window: WorkbenchFloatingWindow | undefined };
 

@@ -1,10 +1,6 @@
-import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
-import { callGuestClosure } from '../helpers/cpu_execution';
 import { cartridgeCard } from '../helpers/cartridge';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
-import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -17,9 +13,6 @@ import {
 	IO_SYS_STATUS,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_TIME_MS,
-	IO_IRQ_ACK,
-	IO_IRQ_MASK,
-	IRQ_VBLANK,
 	SYS_CONTROL_RESET,
 	SYS_CONTROL_SUPERVISOR_ENTER,
 	SYS_CONTROL_SUPERVISOR_FAULT,
@@ -47,20 +40,16 @@ import {
 import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { asClosure, valueTable } from '../../machine/ts/machine/cpu/value';
-import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { CART_ROM_BASE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import type { InputControllerInputSource } from '../../machine/ts/machine/devices/input/contracts';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
-import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { parseLuaChunk } from '../helpers/cpu_test_harness';
-import { linkRawTestBlua32Pair, linkTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { linkRawTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 class SystemResetInputSource implements InputControllerInputSource {

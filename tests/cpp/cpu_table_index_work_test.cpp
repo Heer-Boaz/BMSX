@@ -86,11 +86,6 @@ TableRecord makeChain(CPU& cpu, TableRecord root, int depth, Value key, Value va
 	current.set(key, value);
 	return current;
 }
-void cycle(CPU& cpu, TableRecord root) {
-	auto meta = cpu.createTable(0, 1);
-	meta.setStringKey(INDEX_KEY, valueTable(root.address())); root.setMetatableAddress(meta.address());
-}
-
 void integerStoreTariff() {
 	Program program(OpCode::SETT, false);
 	writeABC(program.image.text, 1, Bc::SETT, 6, 1, 2);

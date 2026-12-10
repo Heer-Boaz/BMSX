@@ -38,8 +38,6 @@
 
 namespace {
 
-constexpr std::string_view TEST_CARTRIDGE_CLOSURE_GLOBAL = "test_cartridge_closure";
-constexpr std::string_view TEST_CARTRIDGE_VALUE_GLOBAL = "test_cartridge_value";
 constexpr std::array<std::string_view, 2> TEST_EXTERNAL_CLOSURE_GLOBALS{{
 	"test_external_gte",
 	"test_external_return",
@@ -101,65 +99,6 @@ auto makeSystemTransferImage(bmsx::u32 cartridgeStartupAddress) -> bmsx::test::B
 	return image;
 }
 
-auto makeExecutionSelectorSystemImage() -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(bmsx::INSTRUCTION_BYTES * 4u);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::MTC0, 0, bmsx::COP0_EXEC);
-	bmsx::writeAD(code, 2, bmsx::Bc::RET, 0, 1);
-	bmsx::writeAD(code, 3, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 3u},
-		{.firstWord = 3u, .wordCount = 1u},
-	};
-	image.constants = {
-		static_cast<bmsx::i32>(bmsx::test::blua32TestFunctionAddress(
-			bmsx::RomImageDomain::Cartridge,
-			0u
-		)),
-	};
-	image.irqFunctionIndex = 1u;
-	image.exceptionFunctionIndex = 0u;
-	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
-		image.systemGlobalNames.emplace_back(primitive.name);
-	}
-	return image;
-}
-
-auto makeClosureCartImage(
-	bmsx::i32 value,
-	bool staticClosure
-) -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(9u * bmsx::INSTRUCTION_BYTES);
-	image.constants = {value};
-	image.globalNames.emplace_back(TEST_CARTRIDGE_CLOSURE_GLOBAL);
-	image.globalNames.emplace_back(TEST_CARTRIDGE_VALUE_GLOBAL);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::SETGL, 0, 0);
-	bmsx::writeABC(code, 2, bmsx::Bc::CALL, 0, bmsx::encodeFixedValueCount(0), 2);
-	bmsx::writeAD(code, 3, bmsx::Bc::SETGL, 0, 1);
-	bmsx::writeAD(code, 4, bmsx::Bc::HALT, 0, 0);
-	bmsx::writeAJ(code, 5, bmsx::Bc::JMP, 0, -2);
-	bmsx::writeAD(code, 6, bmsx::Bc::LOADK, 0, 0);
-	bmsx::writeAD(code, 7, bmsx::Bc::RET, 0, 2);
-	bmsx::writeAD(code, 8, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 6u},
-		{.firstWord = 6u, .wordCount = 2u, .staticClosure = staticClosure},
-		{.firstWord = 8u, .wordCount = 1u},
-	};
-	image.closureRelocations = {{
-		0u,
-		bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::Cartridge, 1u),
-	}};
-	image.irqFunctionIndex = 2u;
-	image.exceptionFunctionIndex = 2u;
-	return image;
-}
-
 auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	bmsx::test::Blua32TestImage image;
 	image.text.resize(12u * bmsx::INSTRUCTION_BYTES);
@@ -204,32 +143,6 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	};
 	image.irqFunctionIndex = 3u;
 	image.exceptionFunctionIndex = 3u;
-	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
-		image.systemGlobalNames.emplace_back(primitive.name);
-	}
-	return image;
-}
-
-auto makeCompletionLatchSystemImage() -> bmsx::test::Blua32TestImage {
-	bmsx::test::Blua32TestImage image;
-	image.text.resize(5u * bmsx::INSTRUCTION_BYTES);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::RET, 0, 2);
-	bmsx::writeABC(code, 2, bmsx::Bc::NEWT, 0, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 2);
-	bmsx::writeAD(code, 4, bmsx::Bc::RFE, 0, 0);
-	image.functions = {
-		{.firstWord = 0u, .wordCount = 2u},
-		{.firstWord = 2u, .wordCount = 2u, .maxStack = 1u, .staticClosure = true},
-		{.firstWord = 4u, .wordCount = 1u},
-	};
-	image.closureRelocations = {{
-		0u,
-		bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u),
-	}};
-	image.irqFunctionIndex = 2u;
-	image.exceptionFunctionIndex = 2u;
 	for (const bmsx::LuaBootPrimitive& primitive : bmsx::LUA_BOOT_PRIMITIVES) {
 		image.systemGlobalNames.emplace_back(primitive.name);
 	}

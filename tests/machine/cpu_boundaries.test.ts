@@ -15,7 +15,7 @@ import {
 	asStringId, isNil, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString,
 } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { readLE16, writeLE32 } from '../../machine/ts/common/endian';
+import { writeLE32 } from '../../machine/ts/common/endian';
 import {
 	CPU_CAUSE_CODE_RESERVED_INSTRUCTION,
 	CPU_CAUSE_CODE_TRAP,

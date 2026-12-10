@@ -78,11 +78,6 @@ export const ACTOR_EXECUTION_SOURCE = ACTOR_TOOLS_SOURCE
 		self.probe_count = self.probe_count + count
 		return self.id, nil, false, 'false', self.probe_count
 	end,
-	long_probe = function(self, count)
-		self.probe_count = self.probe_count + 1
-		for i = 1, count do actor_tool_progress = i end
-		return self.probe_count
-	end,
 	arm = function(self, mode) actor_tool_race = mode end,
 `)
 	.replace('} }, parked = {},', '} }, parked = {}, blocked = { transition_guards = { can_enter = function() return false end } },')

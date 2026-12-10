@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createAssistantStudioFixture } from '../helpers/studio_assistant_fixture';
+import { createStudioBrowserFixture } from '../helpers/studio_browser_fixture';
 
 test('Studio clipboard: native actions, actual denied writes, focused controls and Undo', { timeout: 120000 }, async t => {
-	const f = await createAssistantStudioFixture(t, 'clipboard', {}, { nativeClipboard: true });
+	const f = await createStudioBrowserFixture(t, 'clipboard');
 	const page = f.page;
 	const cdp = await page.context().newCDPSession(page);
 	// Playwright's evaluate supplies a user gesture. Bootstrap this document

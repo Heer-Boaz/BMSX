@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { CodexModels } from '../../hosts/node/codex/models';
-import type { Json } from '../../hosts/node/codex/protocol';
+import type { Json } from '../../hosts/node/assistant/provider';
 
 const nativeModel = { model: 'catalog-model', displayName: 'Catalog Model', description: 'From the native catalog', hidden: false, isDefault: true,
 	supportedReasoningEfforts: [{ reasoningEffort: 'medium', description: 'Balanced' }, { reasoningEffort: 'high', description: 'More reasoning' }],

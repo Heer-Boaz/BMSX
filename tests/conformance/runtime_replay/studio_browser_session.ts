@@ -5,7 +5,8 @@ import type { WorkspaceAutosavePayload } from '../../../ide/workbench/workspace/
 import { applyWorkspaceAutosavePayload } from '../../../ide/workbench/workspace/restore';
 import { workspaceState } from '../../../ide/workbench/workspace/state';
 import { persistWorkspaceSessionLocally } from '../../../ide/workbench/workspace/storage';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 import { openSceneFixture } from './studio_scene_source';
 
 const BROWSER_SOURCE = [

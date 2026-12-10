@@ -4,7 +4,8 @@ import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_ed
 import type { RomInspectorSnapshot } from '../../../ide/workbench/contrib/rom_inspector/model';
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const MODES = ['romInspector.assets', 'romInspector.structure', 'romInspector.code'] as const;
 

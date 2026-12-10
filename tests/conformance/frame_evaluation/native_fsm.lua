@@ -1,9 +1,12 @@
--- The cartlib producer binds different topology into ROM-backed evaluator code.
+-- The cartlib FSM frame evaluator, bound for different topologies, runs the
+-- same guest work on every backend.
 local frame_program<const> = require('cartlib/fsm/frame_program')
 local no_op<const> = 'stay'
-local child_update<const> = function(child)
-	child.calls = child.calls + 1
-end
+local child_definition<const> = {
+	frame_evaluator = function(child)
+		child.calls = child.calls + 1
+	end,
+}
 local update<const> = function(target, state)
 	target.updates = target.updates + 1
 	if target.updates % 16 == 0 then return 'advance' end
@@ -21,10 +24,10 @@ local definition<const> = {
 fsm_state = {
 	target = { updates = 0 },
 	transitions = 0,
-	current_state = { active_frame_work = true, calls = 0, frame_evaluator = child_update },
+	current_state = { active_frame_work = true, calls = 0, definition = child_definition },
 	frame_concurrent_states = {
-		{ active_frame_work = true, calls = 0, frame_evaluator = child_update },
-		{ active_frame_work = true, calls = 0, frame_evaluator = child_update },
+		{ active_frame_work = true, calls = 0, definition = child_definition },
+		{ active_frame_work = true, calls = 0, definition = child_definition },
 	},
 	input_bindings = { function() return fsm_state.target.updates % 8 == 0 end },
 	execute_transition = function(state, kind, target)
@@ -98,9 +101,9 @@ local all<const> = {
 }
 local subject<const> = {
 	current_state = { active_frame_work = true,
-		frame_evaluator = function() order[#order + 1] = 'current' end },
+		definition = { frame_evaluator = function() order[#order + 1] = 'current' end } },
 	frame_concurrent_states = { { active_frame_work = true,
-		frame_evaluator = function() order[#order + 1] = 'concurrent' end } },
+		definition = { frame_evaluator = function() order[#order + 1] = 'concurrent' end } } },
 	input_bindings = { function() return true end, function() order[#order + 1] = 'tested'; return true end },
 	execute_transition = function(_, _, dest) order[#order + 1] = dest end,
 }

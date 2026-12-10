@@ -87,27 +87,25 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 				const label = `${scenario} ${source}, value ${valueTag(value)}:${valuePayload(value)}, ${schedule.name}`;
 				const results = machines.map(m => {
 					m.cpu.beginCompletionCall(m.closure); m.setup(scenario, value, source);
-					const frame = m.cpu.activeThread.currentFrame!;
-					let boundary: 'completion' | 'fault' | undefined;
+					// Both boundaries halt: the completion returns, or the exception handler
+					// reaches its HALT. Where a grant ends before that is not an outcome.
+					let result: RunResult | undefined;
 					for (const grant of schedule.grants) {
-						const result = m.cpu.run(grant);
-						if (m.cpu.readExceptionReturnFrameDepth() >= 0) {
-							boundary = 'fault'; ++faults;
-							break;
-						}
-						if (result === RunResult.Halted) {
-							assert.equal(m.cpu.getFrameDepth(), 0, `${label}: a successful boundary must be a return`);
-							boundary = 'completion';
-							break;
-						}
+						result = m.cpu.run(grant);
+						if (result === RunResult.Halted) break;
 						assert.equal(result, RunResult.Yielded, `${label}: unfinished execution must yield`);
 					}
-					assert.ok(boundary, `${label}: the declared schedule must reach a semantic boundary`);
+					assert.equal(result, RunResult.Halted, `${label}: the declared schedule must reach a semantic boundary`);
+					const faulted = m.cpu.readExceptionReturnFrameDepth() - 1;
+					const boundary = faulted >= 0 ? 'fault' : 'completion';
+					if (boundary === 'fault') ++faults;
+					else assert.equal(m.cpu.getFrameDepth(), 0, `${label}: a successful boundary must be a return`);
 					const completion: Value[] = []; m.cpu.readCompletionValues(completion);
 					return {
 						boundary, completion,
 						faultFrame: boundary === 'fault' ? {
-							pc: frame.pc, top: frame.top, registers: Array.from({ length: 24 }, (_, i) => frame.registers.get(i)),
+							pc: m.cpu.readFramePc(faulted),
+							registers: Array.from({ length: m.cpu.getFrameRegisterCount(faulted) }, (_, i) => m.cpu.readFrameRegister(faulted, i)),
 						} : null,
 						epc: m.cpu.readEpcWord(), cause: m.cpu.readCauseWord(), fault: m.cpu.readLuaFaultReasonWord(),
 						badAddress: m.cpu.readBadAddressWord(), exceptionDomain: m.cpu.readExceptionDomainWord(),

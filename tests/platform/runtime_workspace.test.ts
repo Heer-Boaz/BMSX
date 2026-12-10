@@ -186,6 +186,8 @@ test('Space toggles the inspected runtime without repeating or stealing captured
 	await f.frame(); await f.frame(); assert.ok(f.runtime.machine.scheduler.currentNowCycles() > start);
 	key('Space', true, true); assert.equal(f.execution.paused, false, 'autorepeat is not another transport press');
 	key('Space'); key('Space', false); assert.equal(f.execution.paused, true);
+	// A pause over recorded history seeks to its video boundary; transport waits for it.
+	await f.frame();
 	group.timeline.focus(); inputFocus.moveFocus(false);
 	key('Space'); key('Space', false); assert.equal(f.execution.paused, false);
 	const bounds = input.previewBounds;

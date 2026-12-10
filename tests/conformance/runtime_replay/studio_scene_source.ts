@@ -7,7 +7,8 @@ import { SceneEditorInput } from '../../../ide/workbench/contrib/scene_editor/ed
 import { editorChromeState } from '../../../ide/workbench/ui/chrome_state';
 import { createTestSourceOnlyLuaRecord, createTestToolingPackage } from '../../helpers/runtime_sources';
 import { SCENE_AUTHORING_IMPORTS, SCENE_AUTHORING_SOURCE } from '../../fixtures/studio/scene_authoring';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const READONLY_SCENE_AUTHORING_SOURCE = SCENE_AUTHORING_SOURCE.replaceAll('fixture.', 'readonly.');
 

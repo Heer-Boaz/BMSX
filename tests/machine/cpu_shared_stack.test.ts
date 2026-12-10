@@ -1,22 +1,18 @@
 import { ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
-import { frameOnStack } from '../helpers/frame_view';
-import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bus_signals';
-import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, isNil, valuesEqual, valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { valuesEqual, valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
+import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 

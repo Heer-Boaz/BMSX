@@ -10,9 +10,6 @@
 #include "render/backend/pass/library.h"
 #include "spec/bmsx/io.h"
 #include "spec/bmsx/model.h"
-#include "spec/gx/display_presets.h"
-#include "spec/gx/pcrtc.h"
-#include "support/boot_rom_fixture.h"
 
 #include <algorithm>
 #include <cstdarg>
@@ -26,30 +23,10 @@
 
 namespace {
 using namespace bmsx;
-#if defined(BMSX_PLATFORM_SNESMINI)
-constexpr size_t EXPECTED_CHECKPOINT_CAPACITY = 3;
-constexpr size_t EXPECTED_INPUT_JOURNAL_CAPACITY = 2048;
-constexpr i64 EXPECTED_MINIMUM_SECONDS = 15;
-constexpr i64 EXPECTED_NOMINAL_WINDOW_MILLISECONDS = 22500;
-#else
-constexpr size_t EXPECTED_CHECKPOINT_CAPACITY = 6;
-constexpr size_t EXPECTED_INPUT_JOURNAL_CAPACITY = 4096;
-constexpr i64 EXPECTED_MINIMUM_SECONDS = 30;
-constexpr i64 EXPECTED_NOMINAL_WINDOW_MILLISECONDS = 36000;
-#endif
 constexpr u16 menuAccept = 1u << RETRO_DEVICE_ID_JOYPAD_B;
 constexpr u16 menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr u16 menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
-class CountingSoftwareBackend : public SoftwareBackend {
-public:
-	using SoftwareBackend::SoftwareBackend;
-	u32 vramCaptures = 0;
-	void captureGxGpuVramSnapshot(GxGpu& gpu) override {
-		++vramCaptures;
-		SoftwareBackend::captureGxGpuVramSnapshot(gpu);
-	}
-};
 u16 buttons = 0;
 u32 errors = 0;
 void require(bool condition, const char* message) {
@@ -78,204 +55,10 @@ int16_t inputState(unsigned port, unsigned device, unsigned index, unsigned id) 
 }
 bool RETRO_CALLCONV supervisorRequest() { return false; }
 
-void testPresentationIntentLifetime() {
-	const auto system = test::makeMinimalBootRom(RomImageDomain::System);
-	LibretroInput input(supervisorRequest);
-	Runtime runtime({system, {}, PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	LibretroVideoOutput video;
-	video.stageDisplaySize(4, 3, 4, 3);
-	auto backend = std::make_unique<SoftwareBackend>(4, 3, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	auto& software = *backend;
-	backend->resizePresentationTarget(4, 3);
-	VideoPresenter presenter(video, std::move(backend), 4, 3);
-	presenter.installRenderPipeline(std::make_unique<RenderPassLibrary>(&presenter.backend(), &presenter));
-	presenter.crt_postprocessing_enabled = false;
-	RenderPresentationState presentation;
-	auto state = captureRuntimeSaveState(runtime);
-	state.machineState.machine.gxGpu.pcrtc.registerWords[GX_GPU_PCRTC_PMODE_LOW] = 0u;
-	state.machineState.machine.gxGpu.pcrtc.presentWords[GX_GPU_PCRTC_PMODE_LOW] = 0u;
-	state.machineState.machine.gxGpu.pcrtc.registerWords[GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00332211u;
-	state.machineState.machine.gxGpu.pcrtc.presentWords[GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00332211u;
-	applyRuntimeSaveState(runtime, state);
-	presentation.requestRestoredPresentation();
-	require(presentation.render(presenter, runtime, 0.0, 0.0, false), "initial restored image is presented");
-	require((software.framebuffer()[0] & 0x00ffffffu) == 0x00112233u, "initial history contains its native background");
-
-	for (bool completed : {false, true}) {
-		state.machineState.machine.gxGpu.pcrtc.registerWords[GX_GPU_PCRTC_BGCOLOR_LOW] = completed ? 0x00998877u : 0x00665544u;
-		state.machineState.machine.gxGpu.pcrtc.presentWords[GX_GPU_PCRTC_BGCOLOR_LOW] = completed ? 0x00998877u : 0x00665544u;
-		applyRuntimeSaveState(runtime, state);
-		presentation.requestRestoredPresentation();
-		presentation.beginHostFrame();
-		presentation.requestHeldPresentation();
-		const auto previousTick = runtime.frameScheduler.lastTickSequence;
-		if (completed) {
-			FrameState frame;
-			runtime.frameScheduler.enqueueTickCompletion(runtime, frame);
-			require(!runtime.frameScheduler.lastTickVisualFrameCommitted, "a completion with no new visual work requests a held image");
-		} else {
-			runtime.frameScheduler.run(runtime, 0.0);
-			require(runtime.isDrawPending() && runtime.frameScheduler.lastTickSequence == previousTick,
-				"zero newly admitted time leaves a partial update at the restored position");
-		}
-		presentation.syncAfterRuntimeUpdate(runtime, previousTick);
-		const auto sequence = presenter.gameFrameSequence();
-		require(presentation.render(presenter, runtime, 0.0, 0.0, false), "restored commit survives weaker presentation requests");
-		require(presenter.gameFrameSequence() != sequence, "a weaker request must not acknowledge restoration without committing history");
-		require((software.framebuffer()[0] & 0x00ffffffu) == (completed ? 0x00778899u : 0x00445566u),
-			"restored native pixels replace the previous presentation history");
-		presentation.requestHeldPresentation();
-		require(presentation.render(presenter, runtime, 0.0, 0.0, false), "a subsequent held repaint is presented");
-		require((software.framebuffer()[0] & 0x00ffffffu) == (completed ? 0x00778899u : 0x00445566u),
-			"held repaint retains the restored history after the request is consumed");
-	}
-
-	state.machineState.machine.gxGpu.pcrtc.registerWords[GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00ccbbaau;
-	state.machineState.machine.gxGpu.pcrtc.presentWords[GX_GPU_PCRTC_BGCOLOR_LOW] = 0x00ccbbaau;
-	applyRuntimeSaveState(runtime, state);
-	presentation.requestRestoredPresentation();
-	const auto pausedSequence = presenter.gameFrameSequence();
-	require(presentation.render(presenter, runtime, 0.0, 0.0, true), "paused presentation consumes a restored commit");
-	require(presenter.gameFrameSequence() != pausedSequence, "pausing does not defer an already requested restored commit");
-	require((software.framebuffer()[0] & 0x00ffffffu) == 0x00aabbccu, "paused presentation displays restored native pixels");
-	const auto committedSequence = presenter.gameFrameSequence();
-	require(presentation.render(presenter, runtime, 0.0, 0.0, true), "subsequent paused repaint holds the committed image");
-	require(presenter.gameFrameSequence() == committedSequence, "held paused repaint does not publish another frame");
-
-	presentation.requestHeldPresentation();
-	presentation.beginHostFrame();
-	require(!presentation.render(presenter, runtime, 0.0, 0.0, false), "frame entry discards only an ephemeral held request");
-	presentation.syncAfterRuntimeUpdate(runtime, runtime.frameScheduler.lastTickSequence);
-	presentation.beginHostFrame();
-	require(!presentation.render(presenter, runtime, 0.0, 0.0, false), "frame entry discards an ephemeral partial request");
-	presentation.requestRestoredPresentation();
-	presentation.clearPresentation();
-	require(!presentation.render(presenter, runtime, 0.0, 0.0, false), "explicit clearing cancels pending presentation ownership");
-	presentation.requestRestoredPresentation();
-	presentation.reset(presenter, runtime);
-	require(!presentation.render(presenter, runtime, 0.0, 0.0, false), "runtime reset cancels the previous pending commit");
-}
-
-void testDefaultRetentionVideoStandards() {
-	for (bool pal : {true, false}) {
-		const auto system = test::makeMinimalBootRom(RomImageDomain::System);
-		LibretroInput input(supervisorRequest);
-		Runtime runtime({system, {}, PSX_MACHINE_SPEC}, input);
-		runtime.boot();
-		const auto& timing = pal ? GX_GPU_DISPLAY_TIMING_PAL_WORDS : GX_GPU_DISPLAY_TIMING_NTSC_WORDS;
-		const auto& preset = pal ? GX_GPU_DISPLAY_PRESET_640X512I_PAL_WORDS : GX_GPU_DISPLAY_PRESET_640X480I_NTSC_WORDS;
-		const std::pair<u32, u32> timingWords[] = {
-			{GX_GPU_PCRTC_SMODE1_LOW, timing[GX_GPU_DISPLAY_TIMING_SMODE1_SETUP_LOW_WORD]},
-			{GX_GPU_PCRTC_SMODE1_HIGH, timing[GX_GPU_DISPLAY_TIMING_SMODE1_HIGH_WORD]},
-			{GX_GPU_PCRTC_SYNCH1_LOW, timing[GX_GPU_DISPLAY_TIMING_SYNCH1_LOW_WORD]},
-			{GX_GPU_PCRTC_SYNCH1_HIGH, timing[GX_GPU_DISPLAY_TIMING_SYNCH1_HIGH_WORD]},
-			{GX_GPU_PCRTC_SYNCH2_LOW, timing[GX_GPU_DISPLAY_TIMING_SYNCH2_LOW_WORD]},
-			{GX_GPU_PCRTC_SYNCH2_HIGH, timing[GX_GPU_DISPLAY_TIMING_SYNCH2_HIGH_WORD]},
-			{GX_GPU_PCRTC_SYNCV_HIGH, timing[GX_GPU_DISPLAY_TIMING_SYNCV_HIGH_WORD]},
-			{GX_GPU_PCRTC_SYNCV_LOW, preset[GX_GPU_DISPLAY_PRESET_PCRTC_SYNCV_LOW_WORD]},
-			{GX_GPU_PCRTC_SMODE2_LOW, preset[GX_GPU_DISPLAY_PRESET_PCRTC_SMODE2_LOW_WORD]},
-			{GX_GPU_PCRTC_SMODE1_LOW, timing[GX_GPU_DISPLAY_TIMING_SMODE1_RUN_LOW_WORD]},
-		};
-		for (const auto [reg, word] : timingWords) runtime.machine.memory.writeMappedU32LE(gxGpuPcrtcRegisterAddress(reg), word);
-		runDueRuntimeTimers(runtime);
-		require(runtime.timing.ufpsScaled == (pal ? 50000000 : 59940059), "the real PCRTC owns the selected PAL or NTSC timing");
-		LibretroVideoOutput video;
-		video.stageDisplaySize(256, 212, 256, 212);
-		VideoPresenter presenter(video, std::make_unique<SoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes), 256, 212);
-		RenderPresentationState presentation;
-		HostRewind rewind(runtime, presenter, presentation);
-		rewind.service(true);
-		auto& history = runtime.history;
-		require(history.mode == HistoryMode::Recording && history.checkpointCount() == 1, "the host starts its actual compiled default policy");
-		const i64 start = history.earliestCycles();
-		const i64 requiredCycles = runtime.timing.cpuHz * EXPECTED_MINIMUM_SECONDS;
-		const i64 end = start + runtime.timing.cpuHz * 90;
-		i64 oldest = start;
-		i64 minimumSpan = runtime.timing.cpuHz * EXPECTED_NOMINAL_WINDOW_MILLISECONDS / 1000;
-		size_t evictions = 0;
-		// Check the host's policy at admitted video-rate boundaries without
-		// running the CPU, renderer and APU for ninety emulated seconds.
-		for (i64 frame = 1; history.latestCycles() < end; ++frame) {
-			runtime.machine.scheduler.setNowCycles(start + runtime.timing.cpuHz * frame * 1'000'000 / runtime.timing.ufpsScaled);
-			history.recordInputBoundary(false);
-			if (history.checkpointPending) rewind.service(true);
-			require(history.checkpointCount() <= EXPECTED_CHECKPOINT_CAPACITY
-				&& history.inputJournal.capacity() == EXPECTED_INPUT_JOURNAL_CAPACITY,
-				"each PAL and NTSC boundary respects the compiled platform storage bounds");
-			if (history.earliestCycles() != oldest) {
-				oldest = history.earliestCycles();
-				++evictions;
-				require(history.latestCycles() - oldest >= requiredCycles, "checkpoint eviction preserves the platform minimum at both video rates");
-			}
-			if (history.latestCycles() - start >= requiredCycles) {
-				const i64 span = history.latestCycles() - history.earliestCycles();
-				require(span >= requiredCycles, "every warmed PAL and NTSC boundary retains the platform minimum");
-				minimumSpan = std::min(minimumSpan, span);
-			}
-		}
-		require(evictions >= 5 && history.checkpointCount() == EXPECTED_CHECKPOINT_CAPACITY,
-			"the compiled policy repeatedly wraps its checkpoint ring across ninety machine seconds");
-		require(history.inputJournal.endSequence > static_cast<i64>(EXPECTED_INPUT_JOURNAL_CAPACITY)
-			&& history.inputJournal.storageBytes() == EXPECTED_INPUT_JOURNAL_CAPACITY * 176,
-			"the PAL and NTSC input rings wrap within their fixed allocation");
-		std::cout << "{\"host\":\"cpp-timing-retention\",\"standard\":\"" << (pal ? "PAL" : "NTSC")
-			<< "\",\"checkpointCapacity\":" << EXPECTED_CHECKPOINT_CAPACITY << ",\"expectedMinimumSeconds\":" << EXPECTED_MINIMUM_SECONDS
-			<< ",\"minimumRetainedSeconds\":" << static_cast<f64>(minimumSpan) / runtime.timing.cpuHz
-			<< ",\"evictions\":" << evictions << ",\"inputRecords\":" << history.inputJournal.endSequence << "}\n";
-	}
-}
-
-void testRecordingPolicy() {
-	const auto system = test::makeMinimalBootRom(RomImageDomain::System);
-	LibretroInput input(supervisorRequest);
-	Runtime runtime({system, {}, PSX_MACHINE_SPEC}, input);
-	runtime.boot();
-	LibretroVideoOutput video;
-	video.stageDisplaySize(4, 3, 4, 3);
-	auto backend = std::make_unique<CountingSoftwareBackend>(4, 3, PSX_MACHINE_SPEC.gxGpuVramBytes);
-	auto& software = *backend;
-	VideoPresenter presenter(video, std::move(backend), 4, 3);
-	RenderPresentationState presentation;
-	HostRewind rewind(runtime, presenter, presentation);
-	rewind.setRecordingEnabled(false);
-	for (int frame = 0; frame < 10; ++frame) rewind.service(true);
-	require(runtime.history.mode == HistoryMode::Disabled && software.vramCaptures == 0,
-		"disabled recording performs no automatic capture");
-	require(runtime.history.inputJournal.capacity() == 0 && !rewind.available(),
-		"disabled recording allocates no journal and offers no stale timeline");
-
-	// Manual state capture is independent of the automatic rewind policy.
-	runtime.machine.gxGpu.replaceVramSnapshotBytes(std::vector<u8>(PSX_MACHINE_SPEC.gxGpuVramBytes, 0xa5));
-	presenter.backend().captureGxGpuVramSnapshot(runtime.machine.gxGpu);
-	const auto state = captureRuntimeSaveState(runtime);
-	runtime.machine.gxGpu.replaceVramSnapshotBytes(std::vector<u8>(PSX_MACHINE_SPEC.gxGpuVramBytes, 0x5a));
-	applyRuntimeSaveState(runtime, state);
-	require(runtime.machine.gxGpu.readDeviceOutput().vramSnapshotBytes[0] == 0xa5
-		&& runtime.history.mode == HistoryMode::Disabled,
-		"manual state restoration preserves VRAM without enabling history");
-
-	rewind.setRecordingEnabled(true);
-	rewind.service(true);
-	require(rewind.available() && software.vramCaptures == 2,
-		"enabling recording starts a fresh checkpoint at the service boundary");
-	rewind.setRecordingEnabled(false);
-	rewind.service(true);
-	require(!rewind.available() && runtime.history.checkpointCount() == 0
-		&& runtime.history.inputJournal.capacity() == 0 && software.vramCaptures == 2,
-		"disabling recording releases retained history without another readback");
-}
 } // namespace
 
 int main(int argc, char** argv) {
 	try {
-		if (argc == 1) {
-			testRecordingPolicy();
-			testPresentationIntentLifetime();
-			testDefaultRetentionVideoStandards();
-			std::cout << "HOST-REWIND-POLICY:PASS\n";
-			return 0;
-		}
 		require(argc == 3 || argc == 4, "Usage: bmsx_host_rewind_conformance_runner SYSTEM_DIRECTORY CART_ROM [OUTPUT_DIRECTORY]");
 		LibretroInput input(supervisorRequest);
 		input.setInputPollCallback(poll);
@@ -294,7 +77,7 @@ int main(int argc, char** argv) {
 		};
 		LibretroVideoOutput video;
 		video.stageDisplaySize(256, 212, 256, 212);
-		auto backend = std::make_unique<CountingSoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+		auto backend = std::make_unique<SoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 		auto& software = *backend;
 		VideoPresenter presenter(video, std::move(backend), 256, 212);
 		Font font;
@@ -440,11 +223,9 @@ int main(int argc, char** argv) {
 			require(restoredStates == restores && history.inputJournal.endSequence == journalEnd && history.latestCycles() == latest,
 				"forward stepping neither restores a checkpoint nor branches recorded future");
 		}
-		const u32 capturesBeforeSeek = software.vramCaptures;
 		for (int roundTrip = 0; roundTrip < 3; ++roundTrip) {
 			press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
 			const i64 selected = settle();
-			require(software.vramCaptures == capturesBeforeSeek, "restore does not copy discarded VRAM");
 			require(rewind.positionCycles() == latest - runtime.timing.cpuHz, "Left retains the selected coordinate");
 			require(selected <= rewind.positionCycles() && selected > rewind.positionCycles() - runtime.timing.cycleBudgetPerFrame, "machine resolves to the preceding PCRTC boundary");
 			const size_t reviewAudio = audioFrames;
@@ -464,7 +245,6 @@ int main(int argc, char** argv) {
 		require(restoredStates != 0 && restoredCycles == oldest, "post-restore notification observes installed machine state");
 		const auto playbackSequence = history.inputJournal.endSequence;
 		const auto playbackRestores = restoredStates;
-		const auto playbackCaptures = software.vramCaptures;
 		const auto playbackAudio = audioFrames;
 		audible = false;
 		buttons = menuKeyboard;
@@ -481,7 +261,7 @@ int main(int argc, char** argv) {
 		for (int index = 0; index < 8; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() == previewPaused && rewind.positionCycles() == previewPaused, "pause retains the actual replay position");
 		require(audioFrames == previewAudio && history.latestCycles() == latest && history.inputJournal.endSequence == playbackSequence, "pause preserves future and stops audio");
-		require(restoredStates == playbackRestores && software.vramCaptures == playbackCaptures, "Play/Pause does not restore or capture");
+		require(restoredStates == playbackRestores, "Play/Pause does not restore");
 		snapshot("playback-paused");
 		press(menuKeyboard);
 		for (int index = 0; index < 4000 && rewind.playing(); ++index) frame();

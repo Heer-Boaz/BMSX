@@ -6,7 +6,8 @@ import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/
 import type { QuickPickItem } from '../../../ide/workbench/services/quick_input/provider';
 import { SCENE_AUTHORING_IMPORTS, SCENE_AUTHORING_SOURCE } from '../../fixtures/studio/scene_authoring';
 import { createTestSourceOnlyLuaRecord, createTestToolingPackage } from '../../helpers/runtime_sources';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 type SceneChoice = QuickPickItem & { readonly entry: Extract<ProjectContentEntry, { kind: 'scene' }> };
 

@@ -5,7 +5,8 @@ import { traceSinkFieldName } from '../../../toolchain/ts/lua/compiler/trace_sta
 import { PRELOAD_TRACE_CHANNELS } from '../../helpers/preload_source_fixture';
 import { getTextFileRuntimeSourceStatus } from '../../../ide/workbench/services/working_copy/runtime_source_status';
 import { chooseBehavior } from './studio_behavior_picker';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Tool-selected initialization survives the ordinary Studio source/install workflow. */
 export async function runStudioPreload(test: StudioFixture) {

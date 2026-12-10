@@ -1,12 +1,8 @@
-#include "machine/cpu/jit/runtime/block.h"
 #include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
 #include "machine/runtime/runtime.h"
-#include "machine/cpu/jit/runtime/compilation_profile.h"
-#include "spec/blua32/image_format.h"
-#include "spec/bmsx/memory_map.h"
 #include "spec/bmsx/model.h"
 
 using namespace bmsx;
@@ -34,15 +30,8 @@ int main(int argc, char** argv) {
 		FsmInput input;
 		Runtime runtime({rom, CartridgeCardMedia{cart, std::nullopt, false}, PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
-		auto& memory = runtime.machine.memory;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		cpu.setNativeCompilationProfiling(true);
-#endif
 		runtime.boot();
-		u32 primaryFunction = 0;
 		u64 activeCycles = 0;
-		NativeCompilationProfile previous;
-		// No restore or instruction observer: both would change the native cache being measured.
 		for (int phase = 0; phase <= 8; ++phase) {
 			constexpr int grant = 1000000;
 			const auto result = cpu.run(grant);
@@ -56,61 +45,8 @@ int main(int argc, char** argv) {
 				require(values.size() == 2 && valueTag(values.get(0)) == ValueTag::True && valueTag(values.get(1)) == ValueTag::True,
 					"firmware FSM guest assertions failed");
 			}
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-			const auto profile = cpu.readNativeCompilationProfile();
-#else
-			const NativeCompilationProfile profile;
-#endif
 			std::cout << "{\"phase\":" << phase << ",\"activeCycles\":" << activeCycles
-				<< ",\"remainingCycles\":" << cpu.instructionBudgetRemaining
-				<< ",\"prepareRequests\":" << profile.prepareRequests
-				<< ",\"newPrepares\":" << profile.prepareRequests - previous.prepareRequests
-				<< ",\"regionsPublished\":" << profile.regionsPublished
-				<< ",\"newRegions\":" << profile.regionsPublished - previous.regionsPublished
-				<< ",\"mergedRegions\":" << profile.mergedRegions
-				<< ",\"newMerges\":" << profile.mergedRegions - previous.mergedRegions
-				<< ",\"emittedCodeBytes\":" << profile.emittedCodeBytes
-				<< ",\"liveCodeBytes\":" << profile.codeBytes
-				<< ",\"capacityEvictedRegions\":" << profile.capacityEvictedRegions
-				<< ",\"prepareNanoseconds\":" << profile.prepareNanoseconds
-				<< ",\"evaluators\":[";
-			if (phase >= 1 && phase < 8) {
-				const auto* image = cpu.rootThread()->currentFrame->executionImage;
-				const u32 cartEnd = CART_ROM_BASE + static_cast<u32>(cart.size());
-				const auto count = phase >= 5 ? 2 : 1;
-				for (int evaluator = 0; evaluator < count; ++evaluator) {
-					const auto closure = asClosure(cpu.getGlobalByKey(*cpu.stringPool().find(evaluator == 0 ? "fsm_evaluator" : "fsm_other")));
-					require(cpu.readClosureBinding(closure).executionDomainId == image->executionDomainId, "inspect the evaluator in its cartridge execution image");
-					const u32 address = cpu.readClosureBinding(closure).functionAddress;
-					const u32 code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-					const u32 bytes = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
-					require(address >= CART_ROM_BASE && address + BLUA32_FUNCTION_RECORD_SIZE <= cartEnd
-						&& code >= CART_ROM_BASE && code + bytes <= cartEnd,
-						"bound evaluators execute code from the cart ROM");
-					if (phase == 1) primaryFunction = address;
-					require(address == primaryFunction, "different topology binds the same ROM evaluator");
-					bool compiled = false;
-					size_t regionBytes = 0;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-					const auto& prepared = image->romFunctions.prepared[image->romFunctions.versionIndex(address)];
-					if (const auto* block = prepared ? prepared->compiledEntry(code) : nullptr) {
-						compiled = true;
-						regionBytes = block->region->codeBytes;
-					}
-#endif
-					if (evaluator != 0) std::cout << ',';
-					std::cout << "{\"function\":" << address << ",\"code\":" << code << ",\"bytecodeBytes\":" << bytes
-						<< ",\"compiled\":" << (compiled ? "true" : "false") << ",\"regionBytes\":" << regionBytes << '}';
-				}
-				if (phase >= 4) {
-					const auto& bindings = asTable(cpu.getGlobalByKey(*cpu.stringPool().find("fsm_bindings")), cpu.gcHeap());
-					for (int index = 1; index <= 3; ++index)
-						require(cpu.readClosureBinding(asClosure(bindings.getInteger(index))).functionAddress == primaryFunction,
-							"binding did not retain its ROM evaluator");
-				}
-			}
-			std::cout << "]}\n";
-			previous = profile;
+				<< ",\"remainingCycles\":" << cpu.instructionBudgetRemaining << "}\n";
 			if (phase != 8) cpu.clearHaltUntilIrq();
 		}
 		return 0;

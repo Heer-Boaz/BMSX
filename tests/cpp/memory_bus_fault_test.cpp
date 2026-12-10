@@ -82,12 +82,11 @@ void testMappedReadViewsRespectPhysicalBoundaries() {
 	require(readLE32(view.data()) == 0x12345678u, "RAM view keeps raw little-endian word bytes");
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 3u, 0x87654321u);
 	require(readLE32(view.data()) == 0x87654321u, "a RAM view is live backing, not a captured copy");
-	const auto signals = static_cast<MappedBusSignals>(MAPPED_BUS_MASTER_DMA | MAPPED_BUS_DMA_BLOCK_END);
-	require(memory.bindMappedReadView(CART_ROM_BASE + 35u, 32u, view), "the socket admits a backed ROM span with raw bus strobes");
+	require(memory.bindMappedReadView(CART_ROM_BASE + 35u, 32u, view), "the socket admits a backed ROM span");
 	require(view.data()[0] == 0x31u, "direct ROM reads return card ROM bytes");
 	memory.cartridgeController().writeU32(CART_RAM_BASE + 3u, 11u);
 	require(memory.bindMappedReadView(CART_RAM_BASE + 3u, 32u, view), "the socket admits card RAM without exposing device words");
-	require(readLE32(view.data()) == 11u, "card RAM view obeys the raw bus signals");
+	require(readLE32(view.data()) == 11u, "card RAM view reads the stored word");
 	require(memory.bindMappedReadView(CART_ROM_BASE, 32u, view) && view.data()[0] == 0x31u, "ordinary CPU reads see the card ROM");
 	u32 ioReads = 0u;
 	memory.mapIoRead(IO_GX_GPU_GP0, &ioReads, [](void* context, u32, MappedBusSignals) -> u32 { ++*static_cast<u32*>(context); return 0u; });

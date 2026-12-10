@@ -5,7 +5,8 @@ import { BuildLogInput } from '../../../ide/workbench/contrib/builds/editor_inpu
 import type { EditorCommandId } from '../../../ide/common/commands';
 import { inputFocus } from '../../../ide/input/focus';
 import { WINDOW_RESIZE_MARGIN } from '../../../ide/workbench/ui/window/model';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 const OUTPUT = '\u001b[32mcompile\u001b[0m\r\n\tstdout + stderr: naïve Ω 😀\r\n'
 	+ Array.from({ length: 96 }, (_, index) => `unit ${index}: output needle ${index} ${'long captured compiler detail '.repeat(4)}\r\n`).join('')

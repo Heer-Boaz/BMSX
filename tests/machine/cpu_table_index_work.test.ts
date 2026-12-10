@@ -1,10 +1,9 @@
 import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
-import { valueTag, ValueTag, hashCanonicalTableKey, type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { isDeepStrictEqual } from 'node:util';
-import { RunResult, type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 
 import {
@@ -13,11 +12,10 @@ import {
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { captureCpuCheckpoint, publishedValue, restoreCpuCheckpoint, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
+import { captureCpuCheckpoint, restoreCpuCheckpoint, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
@@ -25,9 +23,6 @@ import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const readOpcodes = {
 	[OpCode.GETT]: Bc.GETT, [OpCode.GETI]: Bc.GETI, [OpCode.GETFIELD]: Bc.GETFIELD, [OpCode.SELF]: Bc.SELF,
 } as const;
-type ReadOp = keyof typeof readOpcodes;
-const forms = [[OpCode.GETFIELD, 'string'], [OpCode.SELF, 'string'], [OpCode.GETT, 'string'],
-	[OpCode.GETI, 'number'], [OpCode.GETT, 'number'], [OpCode.GETT, 'boolean']] as const;
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 	test(`function __index calls preserve the issuing PC, detached arguments and one-result placement (${backend})`, () => {
@@ -143,39 +138,6 @@ return true`, 0);
 			} else assert.deepEqual(completed, expected!);
 		}
 	});
-}
-
-function readProgram(op: ReadOp, stringReceiver = false) {
-	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
-	const start = stringReceiver ? 1 : 0;
-	if (stringReceiver) writeABC(text, 0, Bc.CALL, 20, 2, 1);
-	writeAD(text, start, Bc.MOV, 6, 0);
-	writeABC(text, start + 1, readOpcodes[op], 6, 6, op === OpCode.GETFIELD || op === OpCode.SELF ? 0 : 1);
-	writeAD(text, start + 2, Bc.MOV, 8, 6);
-	writeAJ(text, start + 3, Bc.JMP, 0, -4);
-	writeAD(text, 64, Bc.HALT, 0, 0);
-	writeAJ(text, 65, Bc.JMP, 0, -2);
-	const image = linkRawTestSystemBlua32({ text, constants: ['field'], functions: [
-		{ firstWord: 0, wordCount: start + 4, maxStack: 24 }, { firstWord: 64, wordCount: 2 }], exceptionFunctionIndex: 1 });
-	return { image, starts: [start, start + 1, start + 2, start + 3] };
-}
-
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-
-}
-
-function chain(cpu: CPU, root: number, depth: number, key: Value, value: Value): number {
-	let current = root;
-	for (let i = 1; i < depth; ++i) {
-		const next = cpu.createTable(2, 2), meta = cpu.createTable(0, 1);
-		cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(next)); cpu.gc.tables.setMetatableAddress(current, meta); current = next;
-	}
-	cpu.gc.tables.set(current, key, value);
-	return current;
-}
-
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-
 }
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
