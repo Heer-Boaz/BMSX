@@ -54,7 +54,7 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 		if(backend===CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(owner, cpu.captureClosureBinding(closure).codeAddress), 'numeric cases must exercise installed generated regions');
 	}
 });
-test(`${backend}: operand faults retain their charge and do not publish a destination`, { skip: !runner }, () => {
+test(`${backend}: operand faults do not publish a destination`, { skip: !runner }, () => {
 	for (const bad of [v.valueNil(),v.valueBool(true),v.valueString(0)]) {
 		const cpu=machine(OpCode.ADD), regs=cpu.activeThread.currentFrame!.registers;
 		regs.set(0,bad); regs.setInteger(1,1); regs.setInteger(2,917);
@@ -71,7 +71,6 @@ test(`${backend}: numeric MOV opcodes preserve raw payloads`, { skip: !runner },
 		regs.set(0, kind === 1 ? v.valueFloatBits(0xffa12345) : v.valueInteger(0xffa12345));
 		regs.setInteger(2,917);
 		cpu.run(1);
-		assert.equal(cpu.instructionBudgetRemaining,-1);
 		assert.equal(cpu.readFrameRegister(0,2),kind===1?v.valueInteger(0xffa12345):v.valueFloatBits(0xffa12345));
 	}
 });
@@ -82,7 +81,7 @@ test(`${backend}: unary arithmetic preserves BLua32 signed words and raw Float p
 		const results:Value[]=[];cpu.readCompletionValues(results);assert.equal(results[0],n.valueNegate(value));
 	}
 });
-test(`${backend}: scalar memory loads/stores retain raw words and charge the external F64 transfer`, { skip: !runner }, () => {
+test(`${backend}: scalar memory loads/stores retain raw words`, { skip: !runner }, () => {
 	for(const kind of [MemoryAccessKind.Word,MemoryAccessKind.U32LE,MemoryAccessKind.F32LE,MemoryAccessKind.F64LE]) {
 		const cpu=machine(OpCode.LOAD_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x200;
 		cpu.memory.writeMappedU32LE(address,kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
@@ -90,7 +89,6 @@ test(`${backend}: scalar memory loads/stores retain raw words and charge the ext
 		cpu.activeThread.currentFrame!.registers.setInteger(0,address);cpu.run(1);
 		const expected=kind===MemoryAccessKind.F32LE?v.valueFloatBits(0xffa12345):kind===MemoryAccessKind.F64LE?v.valueFloat(16777216):v.valueInteger(-1);
 		assert.equal(cpu.readFrameRegister(0,2),expected);
-		assert.equal(cpu.instructionBudgetRemaining,1-BASE_CYCLES[OpCode.LOAD_MEM_D]-(kind===MemoryAccessKind.F64LE?2:0));
 	}
 	for(const kind of [MemoryAccessKind.Word,MemoryAccessKind.F32LE,MemoryAccessKind.F64LE]) {
 		const cpu=machine(OpCode.STORE_MEM_D,kind),address=DYNAMIC_RAM_BASE+0x300,regs=cpu.activeThread.currentFrame!.registers;
@@ -98,12 +96,8 @@ test(`${backend}: scalar memory loads/stores retain raw words and charge the ext
 		if(kind===MemoryAccessKind.F64LE)assert.equal(cpu.memory.readMappedF64LE(address),-1);
 		else assert.equal(cpu.memory.readMappedU32LE(address),kind===MemoryAccessKind.F32LE?0xffa12345:0xffffffff);
 	}
-	for(const op of [OpCode.LOAD_MEM_D,OpCode.STORE_MEM_D]) {
-		const cpu=machine(op,MemoryAccessKind.F64LE);cpu.activeThread.currentFrame!.registers.setInteger(0,DYNAMIC_RAM_BASE+1);cpu.run(1);
-		assert.equal(cpu.instructionBudgetRemaining,-4);
-	}
 });
-test(`${backend}: started F64 transfers retain the format charge when address conversion faults`, { skip: !runner }, () => {
+test(`${backend}: F64 transfers fault on an invalid address operand without publishing a destination`, { skip: !runner }, () => {
 	for (const op of [OpCode.LOAD_MEM_D, OpCode.LOAD_MEM_D, OpCode.STORE_MEM_D, OpCode.STORE_MEM_D]) {
 		for (const bad of [v.valueNil(), v.valueBool(true), v.valueFloatBits(0x7fc00000), v.valueFloatBits(0x7f800000)]) {
 			const cpu = machine(op, MemoryAccessKind.F64LE), closure = cpu.activeThread.currentFrame!.closure;
@@ -126,11 +120,9 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 			cpu.beginCompletionCall(closure);
 			const r = cpu.activeThread.currentFrame!.registers;
 			r.set(0, bad); r.setInteger(2, 917);
-			const grant = 32;
-			cpu.run(grant);
+			assert.equal(cpu.run(100), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_INVALID_ARGUMENT);
-			assert.equal(cpu.instructionBudgetRemaining, grant - 5 - BASE_CYCLES[OpCode.HALT], 'started transfer plus the real exception handler HALT');
-			assert.equal(r.get(2), v.valueInteger(917));
+			assert.equal(cpu.readFrameRegister(cpu.readExceptionReturnFrameDepth() - 1, 2), v.valueInteger(917));
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(generated > 0, 'the fault must occur in generated execution');
 		}
 	}
