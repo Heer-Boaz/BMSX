@@ -134,3 +134,23 @@ measured above; its cause is not found. Pietious ends startup with 2.37 MB
 live in a 3.63 MB heap; its startup cycles finish at 0.95, 1.80, 1.83, 2.07
 and 2.37 MB live. After startup there is one collection per roughly 400
 frames in Pietious and per roughly 270 in Nemesis S.
+
+## Follow-up: cartlib de-scaffolding (2026-12-10)
+
+Same core and BIOS on both sides (unchanged between `f09254d2a` and
+`57d98d3a1`); old = cart ROMs of `f09254d2a`, new = cart ROMs of `57d98d3a1`
+(World and systems as modules, flat placement). Three alternating rounds.
+
+| | old | new |
+|---|---|---|
+| Pietious play average | 5.66 / 5.64 / 5.66 ms | 5.63 / 5.62 / 5.61 ms |
+| Nemesis S play average | 5.50 / 5.48 / 5.50 ms | 5.46 / 5.47 / 5.47 ms |
+| Nemesis S play slowest frame | 19.0–21.7 ms | 18.0–19.8 ms |
+| Pietious startup, 32 slowest frames | 636 / 635 / 635 ms | 621 / 640 / 623 ms |
+| Pietious startup, slowest frame | 43.2–43.5 ms | 42.8–46.5 ms |
+| Nemesis S startup, 32 slowest frames | 324 / 334 / 330 ms | 325 / 324 / 325 ms |
+| Nemesis S startup, slowest frame | 40.8–44.9 ms | 40.4–41.5 ms |
+
+Play is 0.5–0.7% lighter; startup is unchanged within the spread between
+rounds, and takes the same number of frames. The ROMs are about 20 KB
+smaller each. Heap size and collection counts were not measured.
