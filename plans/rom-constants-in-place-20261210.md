@@ -470,6 +470,105 @@ Remaining activation work after this change is `Blua32RomFunctionDirectory::read
 (a host vector of function versions, 9.2% of frame 51 today). It now runs at
 reset. It will be measured but is not changed here.
 
+### Result (2026-12-10)
+
+Old: master `b85f063be`. Its core and BIOS were built at `1dc25af15`; the C++
+and BIOS sources are the same at `b85f063be`. Its cart ROMs are the
+de-scaffolded ROMs of `57d98d3a1`. New: this branch at `f6755a0e1`, with its
+own core, BIOS and ROMs. Both sides use the same host binary and timelines.
+Saves were cleared before every run, and swap stayed at 0. The new ROMs are
+smaller: Pietious by 23 KB, Nemesis S by 47 KB, the BIOS by 12 KB.
+
+**A/B.** Frame worker on, as in the earlier passes; three alternating rounds.
+
+| | old | new |
+|---|---|---|
+| Pietious frame 51 | 43.4 / 43.8 / 42.6 ms | 20.7 / 20.9 / 21.5 ms |
+| Pietious startup, frames 51–75 | 578 / 578 / 577 ms | 535 / 535 / 535 ms |
+| Pietious startup, 32 slowest frames | 622 / 621 / 621 ms | 578 / 579 / 579 ms |
+| Pietious startup, slowest frame | 42.6–43.8 ms (frame 51) | 31.6–32.4 ms (frame 73) |
+| Nemesis S frame 51 | 40.5 / 40.5 / 44.8 ms | 23.6 / 20.5 / 22.4 ms |
+| Nemesis S startup, frames 51–58 | 206 / 206 / 222 ms | 185 / 179 / 181 ms |
+| Nemesis S startup, slowest frame | 40.5–44.8 ms (frame 51) | 27.0–27.9 ms (frame 56) |
+| Pietious play average | 5.60 / 5.61 / 5.62 ms | 5.67 / 5.63 / 5.66 ms |
+| Nemesis S play average | 5.47 / 5.46 / 5.47 ms | 5.46 / 5.47 / 5.48 ms |
+
+Startup ends at the same frame on both sides. The peak is now the guest's own
+startup work, not image activation.
+
+**Reset.** Frame worker off, timer sampler, two runs each. The reset time is
+the span from the first to the last sample in the validator or in publishing.
+
+| | old (BIOS only; the cart at frame 51) | new (BIOS and cart) |
+|---|---|---|
+| Pietious | 3.3 / 3.7 ms | 15.6 / 15.5 ms |
+| Nemesis S | 3.3 / 3.3 ms | 13.7 / 13.8 ms |
+
+In the new Pietious reset:
+- `validate` takes 10 ms. The function directory read is inlined into it, so
+  it has no separate figure.
+- `isImageString` takes 2.6 ms: each String constant found on its directory
+  chain.
+- The reset hashes every String record and checks every instruction word,
+  once. Old checked instruction words lazily, in the startup frames
+  (`verifyInstructionWord`, 1.9 ms of Nemesis S frames 52–58).
+
+The reset runs inside `retro_load_game`, 46 ms before the first frame. It is
+not in any frame, so no frame-spreading mechanism is needed.
+
+**Frame 51.** Frame worker off, per profiled run:
+- Pietious went from 48.9 to 23.6 ms, Nemesis S from 46.2 to 24.0 ms.
+- Gone from the frame: `lookupRom` (7.5 ms), `findImageRecord` (5.3),
+  `Blua32RomFunctionDirectory::read` (4.8), `decodeConstantPool` (2.6),
+  `lookupRamChain` (1.2) and `installTableTemplates` (1.1).
+- The guest's own work (`runLoop`, 8.5 ms) is unchanged.
+
+**The startup frames after 51** are lighter too. Pietious frames 52–75 went
+from 635 to 608 ms, profiled:
+- Marking: −13 ms (`traceTableEdges` −5.9, `traceQuantum` −3.2,
+  `markRecord` −2.2). Constants are no longer heap records.
+- Strings: −6.5 ms.
+- The removed global map reads (`globalSlot`, `systemSlot`): −2.4 ms.
+
+**Live heap.** Measured with a temporary print in `LuaHeap::finishCollection`
+(not committed), in a counting core built from this branch. The old figures
+are from the de-scaffolding pass.
+
+| | old | new |
+|---|---:|---:|
+| BIOS, first collection | 47,508 | 144 |
+| Pietious, sixth collection (end of startup) | 2,338,974 | 2,064,554 |
+| Pietious, last collection in 1300 frames | 2,370,960 | 2,135,977 (−235 KB) |
+| Pietious, collections in 1300 frames | 8 | 8 |
+| Nemesis S, last collection in 1150 frames | 1,581,124 | 1,360,113 (−221 KB) |
+| Nemesis S, collections in 1150 frames | 7 | 7 |
+
+The Pietious drop matches the estimate of 186 KB plus 44 KB. Collections are
+paced by allocation, so the sixth collection does not fall at the same moment
+on both sides. The last collection is the closer comparison.
+
+**Play.** Pietious is 0.04 ms (0.7%) slower in the A/B. Nemesis S is
+unchanged.
+
+Profiles of Pietious frames 900–1300, frame worker off, two runs per side,
+show +0.08 ms per frame. Two further runs were left out: every function in
+them was slower, the GLES driver included. The +0.08 ms is spread over code
+that this branch does not change:
+- GPU service and command preparation: about +0.05 ms (`__udivmoddi4`,
+  `prepareGpuPacket`, `onService`, partly offset by `processGp0Pipeline`).
+- `TableRecord::stringNode`: +0.03 ms.
+
+The game runs identically on both sides: its 33 log events and their guest
+times match. So the GPU functions do the same work, and the difference comes
+from host code and data layout. `stringNode` takes the bucket of a String key
+from its record address (`hashCanonicalTableKey`, id >> 3). The linker places
+the records differently, so the collision chains differ. That reading was not
+checked further.
+
+What this branch removes is visible: the global map read (`globalSlot`,
+−0.011 ms per frame). The interpreter loop changes by less than 0.002 ms per
+frame.
+
 ## Order of work
 
 One branch; each commit is a whole contract.
