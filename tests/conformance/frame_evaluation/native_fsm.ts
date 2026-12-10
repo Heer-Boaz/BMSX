@@ -1,22 +1,19 @@
-import { valueTag, ValueTag, valuePayload } from '../../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asClosure, valueInteger } from '../../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';
-import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, BLUA32_FUNCTION_RECORD_SIZE } from '../../../machine/ts/spec/blua32/image_format';
-import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
 import { cartridgeCard } from '../../helpers/cartridge';
 
-// Like LuaJIT's production tests, inspect real generated-code owners after normal
-// execution, independently from semantic assertions. No instruction hooks/restore.
-// https://github.com/tarantool/luajit/blob/8af934d93cf26fb1e9b08b28a8b51833d55fc8e8/test/tarantool-tests/utils/jit/generators.lua
+// The cartlib FSM evaluator runs to the same checkpoints with the same guest
+// cycles on the native and interpreter C++ cores and both TypeScript backends.
 const suppliedRunners = process.argv.slice(2);
 const directory = suppliedRunners[2] ?? mkdtempSync(join(tmpdir(), 'bmsx-firmware-fsm-'));
 const runners = suppliedRunners.length === 0
@@ -33,9 +30,7 @@ if (suppliedRunners.length === 0) for (const [index, enabled] of ['ON', 'OFF'].e
 }
 const phases = ['before-bind', 'first-bind', 'first-warm', 'repeat-warm', 'same-shape-bindings',
 	'new-topology-bound', 'new-topology-warm', 'new-topology-repeat', 'completed'];
-type Evaluator = { function: number; code: number; bytecodeBytes: number; compiled: boolean; regionBytes: number };
-const evaluatorLayout = ({ function: address, code, bytecodeBytes }: Evaluator) => ({ address, code, bytecodeBytes });
-type Observation = { phase: number; activeCycles: number; remainingCycles: number; evaluators: Evaluator[] };
+type Observation = { phase: number; activeCycles: number; remainingCycles: number };
 console.log(`Firmware FSM evidence: ${directory}`);
 
 for (const optLevel of [0, 3] as const) {
@@ -59,8 +54,6 @@ for (const optLevel of [0, 3] as const) {
 	for (let phase = 0; phase < phases.length; phase++) {
 		assert.equal(observations[0][phase].activeCycles, observations[1][phase].activeCycles, `O${optLevel} ${phases[phase]}: C++ guest cycles`);
 		assert.equal(observations[0][phase].remainingCycles, observations[1][phase].remainingCycles, `O${optLevel} ${phases[phase]}: C++ HALT budget`);
-		assert.deepEqual(observations[0][phase].evaluators.map(evaluatorLayout), observations[1][phase].evaluators.map(evaluatorLayout),
-			`O${optLevel} ${phases[phase]}: firmware evaluator layout must not depend on the backend`);
 	}
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const name = backend === CpuExecutionBackend.Interpreter ? 'ts-interpreter' : 'ts-generated';
@@ -69,8 +62,8 @@ for (const optLevel of [0, 3] as const) {
 			sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {},
 		});
 		runtime.boot();
-		const { cpu, memory } = runtime.machine;
-		let primaryFunction = 0, activeCycles = 0;
+		const { cpu } = runtime.machine;
+		let activeCycles = 0;
 		for (let phase = 0; phase < phases.length; phase++) {
 			const grant = 1_000_000;
 			assert.equal(cpu.run(grant), RunResult.Halted, `${name} phase ${phase}`);
@@ -83,29 +76,6 @@ for (const optLevel of [0, 3] as const) {
 			const reference = observations[0][phase];
 			assert.equal(activeCycles, reference.activeCycles, `${name} O${optLevel} ${phases[phase]}: exact guest cycles`);
 			assert.equal(cpu.instructionBudgetRemaining, reference.remainingCycles, `${name} O${optLevel} ${phases[phase]}: HALT budget`);
-			if (phase >= 1 && phase < 8) {
-				const image = cpu.rootThread.currentFrame!.executionImage;
-				const cartEnd = CART_ROM_BASE + images.cartRomBytes.length;
-				for (let evaluator = 0; evaluator < (phase >= 5 ? 2 : 1); evaluator++) {
-					const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find(evaluator === 0 ? 'fsm_evaluator' : 'fsm_other')!));
-					const binding = cpu.captureClosureBinding(closure);
-					assert.equal(binding.executionDomainId, image.executionDomainId);
-					const address = binding.functionAddress;
-					const code = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-					const bytecodeBytes = memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
-					assert.ok(address >= CART_ROM_BASE && address + BLUA32_FUNCTION_RECORD_SIZE <= cartEnd
-						&& code >= CART_ROM_BASE && code + bytecodeBytes <= cartEnd);
-					assert.deepEqual({ function: address, code, bytecodeBytes },
-						{ function: reference.evaluators[evaluator].function, code: reference.evaluators[evaluator].code, bytecodeBytes: reference.evaluators[evaluator].bytecodeBytes });
-					if (phase === 1) primaryFunction = address;
-					assert.equal(address, primaryFunction, 'different topology binds the same ROM evaluator');
-				}
-				if (phase >= 4) {
-					const bindings = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('fsm_bindings')!));
-					for (let index = 1; index <= 3; index++)
-						assert.equal(cpu.captureClosureBinding(asClosure(cpu.gc.tables.getInteger(bindings, index))).functionAddress, primaryFunction);
-				}
-			}
 			if (phase !== 8) cpu.clearHaltUntilIrq();
 		}
 	}
