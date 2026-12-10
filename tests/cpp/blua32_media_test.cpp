@@ -51,7 +51,6 @@ test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	metadata.debugInlineCallSiteChains = {noInlineCalls};
 	metadata.debugInlineCallSiteChainIds = {0};
 	metadata.statementPointsByFunction = {{{0, range, noInlineCalls}}};
-	metadata.resumePointsByFunction.resize(source.functions.size());
 	metadata.localSlotsByFunction.resize(source.functions.size());
 	metadata.outerBindingsByFunction.resize(source.functions.size());
 	metadata.upvalueBindingsByFunction.resize(source.functions.size());

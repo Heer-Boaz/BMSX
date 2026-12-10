@@ -56,16 +56,13 @@ class SymbolTables {
 	public readonly ranges = new SymbolWords();
 	public readonly chains = new SymbolWords();
 	public readonly intervals = new SymbolWords();
-	public readonly registers = new SymbolWords();
 	private readonly stringIds = new Map<string, number>();
 	private readonly rangeIds = new Map<string, number>();
 	private readonly chainIds = new Map<string, number>();
 	private readonly intervalIds = new Map<string, number>();
-	private readonly registerIds = new Map<string, number>();
 	private readonly rangeIdentity = new WeakMap<SourceRange, number>();
 	private readonly chainIdentity = new WeakMap<readonly Blua32InlineCallSite[], number>();
 	private readonly intervalIdentity = new WeakMap<readonly ProgramWordRange[], number>();
-	private readonly registerIdentity = new WeakMap<readonly number[], number>();
 
 	public text(value: string): number {
 		let id = this.stringIds.get(value);
@@ -134,22 +131,7 @@ class SymbolTables {
 		this.ranges.write(sink);
 		this.chains.write(sink);
 		this.intervals.write(sink);
-		this.registers.write(sink);
 		records.write(sink);
-	}
-
-	public registerList(value: readonly number[]): number {
-		let id = this.registerIdentity.get(value);
-		if (id !== undefined) return id;
-		const key = value.join(',');
-		id = this.registerIds.get(key);
-		if (id === undefined) {
-			id = this.registerIds.size;
-			this.registerIds.set(key, id);
-			this.registers.numbers(value);
-		}
-		this.registerIdentity.set(value, id);
-		return id;
 	}
 }
 
@@ -159,7 +141,7 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	const words = record.words;
 	const metadata = symbols.metadata;
 	const text = (value: string) => { words.push(tables.text(value)); };
-	words.push(symbols.imageAddress, symbols.staticLayoutToken.lo, symbols.staticLayoutToken.hi);
+	words.push(symbols.imageAddress);
 	record.numbers(symbols.functionAddresses);
 	record.vector(symbols.moduleFunctions, fn => { words.push(tables.text(fn.path), fn.address); });
 	record.vector(symbols.initParticipants, fn => { words.push(tables.text(fn.functionId), tables.text(fn.slotName), +fn.system); });
@@ -194,11 +176,6 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	}
 	record.vector(metadata.statementPointsByFunction, points => record.vector(points, point => {
 		words.push(point.wordOffset, tables.range(point.range), tables.chain(point.inlineCallSites));
-	}));
-	record.vector(metadata.resumePointsByFunction, points => record.vector(points, point => {
-		words.push(point.wordOffset, tables.range(point.range), point.op, tables.chain(point.inlineCallSites),
-			point.resumeId === undefined ? 0 : tables.text(point.resumeId) + 1);
-		words.push(tables.registerList(point.liveRegisters), tables.registerList(point.uses), tables.registerList(point.defs));
 	}));
 	record.vector(metadata.localSlotsByFunction, slots => record.vector(slots, slot => {
 		words.push(slot.argumentIndex, tables.text(slot.name), +slot.isConst, slot.registerIndex,
@@ -252,15 +229,9 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	while (intervalReader.position < intervalReader.length) {
 		intervals.push(intervalReader.vector(() => ({ start: intervalReader.word(), end: intervalReader.word() })));
 	}
-	const registerReader = new SymbolWordReader(reader);
-	const registers: number[][] = [];
-	while (registerReader.position < registerReader.length) {
-		registers.push(registerReader.numbers());
-	}
 	const record = new SymbolWordReader(reader);
 	const text = () => strings[record.word()];
 	const imageAddress = record.word();
-	const staticLayoutToken = { lo: record.word(), hi: record.word() };
 	const functionAddresses = record.numbers();
 	const moduleFunctions = record.vector(() => ({ path: text(), address: record.word() }));
 	const initParticipants = record.vector(() => ({ functionId: text(), slotName: text(), system: record.word() !== 0 }));
@@ -293,13 +264,6 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	const statementPointsByFunction = record.vector(() => record.vector(() => ({
 		wordOffset: record.word(), range: ranges[record.word()]!, inlineCallSites: chains[record.word()],
 	})));
-	const resumePointsByFunction = record.vector(() => record.vector(() => {
-		const wordOffset = record.word(), range = ranges[record.word()]!, op = record.word();
-		const inlineCallSites = chains[record.word()], resumeId = record.word();
-		const liveRegisters = registers[record.word()], uses = registers[record.word()], defs = registers[record.word()];
-		return { wordOffset, range, op, inlineCallSites, liveRegisters, uses, defs,
-			...(resumeId === 0 ? {} : { resumeId: strings[resumeId - 1] }) };
-	}));
 	const localSlotsByFunction = record.vector(() => record.vector(() => ({
 		argumentIndex: record.word() | 0, name: text(), isConst: record.word() !== 0, registerIndex: record.word(),
 		definition: ranges[record.word()]!, scope: ranges[record.word()]!, inlineCallSites: chains[record.word()],
@@ -323,10 +287,10 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	})));
 	if (record.position !== record.length) throw new RangeError('Trailing BLua32 symbol words.');
 	reader.finish();
-	return { imageAddress, staticLayoutToken, functionAddresses, moduleFunctions, initParticipants,
+	return { imageAddress, functionAddresses, moduleFunctions, initParticipants,
 		metadata: { optLevel, traceStatements, preloadModules, compiledModulePaths, functionIds, functionDisplayNames, functionDefinitions,
 			globalNames, systemGlobalNames, staticFunctionIdBySlot, debugRanges, debugInlineCallSiteChains,
-			debugInlineCallSiteChainIds, statementPointsByFunction, resumePointsByFunction, localSlotsByFunction,
+			debugInlineCallSiteChainIds, statementPointsByFunction, localSlotsByFunction,
 			outerBindingsByFunction, lexicalDeclarations, upvalueBindingsByFunction,
 			staticScopes: { declarations, globals, bindingsByFunction } } };
 }

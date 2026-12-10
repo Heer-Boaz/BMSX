@@ -49,14 +49,9 @@ import { Machine } from '../../machine/ts/machine/machine';
 import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from '../../machine/ts/machine/save_state';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { CART_ROM_BASE, IO_WORD_SIZE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { identityHotResumeRevision } from '../helpers/hot_resume';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import {
-	applyHotResumeRelocation,
-	buildHotResumeRelocation,
-} from '../../ide/runtime/hot_resume_relocation';
 import {
 	CpuExecutionResult,
 	CpuExecutionState,
@@ -858,84 +853,6 @@ test('CPU save-state captured inside an interrupt frame restores and returns to 
 	returnFromInterruptFrame(runtime, state, cpu, irqController);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
-});
-
-test('Hot Resume relocates exception callsites and EPC as interrupted continuation words', () => {
-	const { cpu } = makeHaltCpu();
-	cpu.requestNonMaskableInterrupt();
-	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.getFrameDepth(), 2);
-	assert.equal(cpu.isExceptionFrame(1), true);
-
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	const epcWord = cpu.readEpcWord();
-	const epcWordIndex = (epcWord - HALT_TEST_IMAGES.cartImage.header.textAddress) / INSTRUCTION_BYTES;
-	const relocatedEpcWord = HALT_TEST_IMAGES.cartImage.functions[0].codeAddress;
-	target.revision.pcAddresses[epcWordIndex] = relocatedEpcWord;
-
-	applyHotResumeRelocation(
-		cpu,
-		buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-	);
-	assert.equal(cpu.readEpcWord(), relocatedEpcWord);
-	assert.equal(cpu.readFrameCallSitePc(1), relocatedEpcWord);
-});
-
-test('Hot Resume relocates past an external completion root, which has no guest call site', () => {
-	const { cpu } = makeHaltCpu();
-	const baseDepth = cpu.getFrameDepth();
-	cpu.beginCompletionCallInExecutionDomain(-1, HALT_TEST_IMAGES.systemSymbols.functionAddresses[1]);
-	const relocation = buildHotResumeRelocation(cpu, [
-		identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-		identityHotResumeRevision(HALT_TEST_IMAGES.cartImage),
-	], cpu.getFrameDepth());
-	applyHotResumeRelocation(cpu, relocation);
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(baseDepth), true);
-});
-
-test('Hot Resume rejects an unmapped continuation before any physical state write', () => {
-	const { cpu } = makeHaltCpu();
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	target.revision.pcAddresses.fill(-1);
-	const functionAddress = cpu.readFrameFunctionAddress(0);
-	const framePc = cpu.readFramePc(0);
-	const lastPc = cpu.lastPc;
-
-	assert.throws(
-		() => buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-		/Hot Resume could not map/,
-	);
-	assert.equal(cpu.readFrameFunctionAddress(0), functionAddress);
-	assert.equal(cpu.readFramePc(0), framePc);
-	assert.equal(cpu.lastPc, lastPc);
-});
-
-test('Hot Resume leaves the physical last-fetch latches untouched', () => {
-	const { cpu } = makeHaltCpu();
-	const lastWordIndex = (
-		cpu.lastPc - HALT_TEST_IMAGES.cartImage.header.textAddress
-	) / INSTRUCTION_BYTES;
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	const lastPc = cpu.lastPc;
-	const lastDomain = cpu.readLastExecutionDomain();
-	const relocatedPc = lastPc + INSTRUCTION_BYTES;
-	target.revision.pcAddresses[lastWordIndex] = relocatedPc;
-
-	applyHotResumeRelocation(
-		cpu,
-		buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-	);
-	assert.equal(cpu.lastPc, lastPc);
-	assert.equal(cpu.readLastExecutionDomain(), lastDomain);
 });
 
 test('unmapped CLOSURE records hard-halt without entering host error handling', () => {

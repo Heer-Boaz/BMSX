@@ -51,7 +51,6 @@ export type RuntimeCartridgeSourceState = {
 	installedBlua32Sources: ReadonlyMap<string, string>;
 	installedSourceRevision: number;
 };
-export type AemSourceApplication = { readonly image: Blua32SourceImage; readonly rom: Uint8Array; installedSource: string | undefined; failed: boolean };
 
 /** Execution attachments reference the independently retained workspace catalog. */
 export type RuntimeSourceState = {
@@ -67,12 +66,8 @@ export type RuntimeSourceState = {
 	activeDomain: ResourceDomain;
 	systemBlua32MediaDirty: boolean;
 	cartridgeBlua32MediaDirty: boolean;
-	// The installed image links against the running machine (Hot Resume).
-	systemBlua32MediaLiveLinked: boolean;
-	cartridgeBlua32MediaLiveLinked: boolean;
 	systemInstalledBlua32Sources: ReadonlyMap<string, string>;
 	systemSourceRevision: number;
-	aemSourceApplications: Map<string, AemSourceApplication>;
 	currentBlua32Media: Blua32SourceMedia;
 };
 
@@ -166,9 +161,7 @@ export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
 		systemRomSource: systemSource, activeRomSource: systemSource,
 		activeContextId: systemContextId, activeDomain: SYSTEM_RESOURCE_DOMAIN,
 		systemBlua32MediaDirty: false, cartridgeBlua32MediaDirty: false,
-		systemBlua32MediaLiveLinked: false, cartridgeBlua32MediaLiveLinked: false,
 		systemInstalledBlua32Sources, systemSourceRevision: sourceRevisionForInstallation(catalog, systemContextId, systemImage, systemInstalledBlua32Sources),
-		aemSourceApplications: new Map(),
 		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemSourceImage(
 			systemImage.layout, systemImage.symbols, biosImports!,
 			compiledSystemSources, systemContextId), cartridge: cartridgeImage },
@@ -232,6 +225,5 @@ export function forkRuntimeSourceState(source: RuntimeSourceState): RuntimeSourc
 	return {
 		...source, catalog: source.catalog.fork(), systemRom: { ...source.systemRom },
 		cartridge: source.cartridge === null ? null : { ...source.cartridge, rom: { ...source.cartridge.rom } },
-		aemSourceApplications: new Map([...source.aemSourceApplications].map(([key, application]) => [key, { ...application }])),
 	};
 }

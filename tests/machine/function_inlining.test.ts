@@ -63,7 +63,6 @@ return value
 	const maxRegister = Math.max(...registers);
 	const entryProto = optimized.program.protos[optimized.entryProtoIndex];
 	const statementPoints = optimized.metadata.statementPointsByProto[optimized.entryProtoIndex];
-	const resumePoints = optimized.metadata.resumePointsByProto[optimized.entryProtoIndex];
 
 	assert.deepEqual(optimizedValues, baseline);
 	assert.doesNotMatch(disassembly, /\bCALL\b/);
@@ -72,10 +71,6 @@ return value
 	assert.ok(
 		statementPoints.some(point => point.inlineCallSites.length >= 2),
 		'nested inline source chain must survive optimization',
-	);
-	assert.ok(
-		resumePoints.some(point => point.inlineCallSites.length >= 2),
-		'inlined source must retain a tooling relocation point',
 	);
 });
 

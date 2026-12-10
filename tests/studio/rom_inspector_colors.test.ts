@@ -48,7 +48,7 @@ const header: CartRomHeader = {
 	dataOffset: 512, dataLength: 3584, metadataOffset: 4096, metadataLength: 256, tocOffset: 4352, tocLength: 128,
 	blua32ImageOffset: 200, blua32ImageByteCount: 256,
 	blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0, blua32ExceptionFunctionAddress: 0,
-	blua32StaticLayoutTokenLo: 0, blua32StaticLayoutTokenHi: 0, blua32DiagnosticDirectoryOffset: 0,
+	blua32DiagnosticDirectoryOffset: 0,
 };
 
 function fixture(t: TestContext) {

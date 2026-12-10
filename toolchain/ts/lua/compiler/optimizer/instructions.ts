@@ -21,8 +21,6 @@ export const cloneInstruction = (instruction: Instruction): Instruction => ({
 	closureAddressRegister: instruction.closureAddressRegister,
 	symbolicReloc: instruction.symbolicReloc,
 	statementRange: instruction.statementRange,
-	resumeRange: instruction.resumeRange,
-	resumeId: instruction.resumeId,
 	inlineCallSites: instruction.inlineCallSites,
 });
 
@@ -46,12 +44,6 @@ export function cloneDuplicatedInstruction(
 	if (duplicate.statementRange !== undefined) {
 		duplicate.statementRange = duplicateStatementRange(
 			duplicate.statementRange,
-			statementRanges,
-		);
-	}
-	if (duplicate.resumeRange !== undefined) {
-		duplicate.resumeRange = duplicateStatementRange(
-			duplicate.resumeRange,
 			statementRanges,
 		);
 	}

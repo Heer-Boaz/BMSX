@@ -89,17 +89,13 @@ void CPU::captureNativeTrace(NativeTraceRecording& trace, NativeSourceWorkspace&
 				const u32 base = resumeFrame ? specs.inlineFrames[resumeFrame - 1].base : 0;
 				const u32 current = frame ? specs.inlineFrames[frame - 1].base : 0;
 				dead = {base + *live, std::max(base + resume->entry.maxStack, current + code->entry.maxStack)};
-				// Windows share a stack. The original source kept its open
-				// locals below CALL; a retained frame can predate that source.
+				// Windows share a stack; each parent keeps its open locals
+				// below its CALL. A function compiled into RAM (load) has no
+				// ROM liveness record, so its open locals are unbounded: as
+				// for a RAM resume, no slot is proved dead.
 				for (u16 f = resumeFrame; f;) {
 					f = specs.inlineFrames[f - 1].parent;
-					const auto* parent = trace.image->romFunctions.find(f ? specs.inlineFrames[f - 1].target.prototype : trace.prototype);
-					// A function compiled into RAM (load) has no ROM liveness
-					// record, so its open locals are unbounded: as for a RAM
-					// resume, no slot is proved dead.
-					if (!parent) { dead = {}; break; }
-					if (parent->retainedOpenSlots)
-						dead.first = std::max(dead.first, (f ? specs.inlineFrames[f - 1].base : 0u) + parent->retainedOpenSlots);
+					if (!trace.image->romFunctions.find(f ? specs.inlineFrames[f - 1].target.prototype : trace.prototype)) { dead = {}; break; }
 				}
 			}
 		}

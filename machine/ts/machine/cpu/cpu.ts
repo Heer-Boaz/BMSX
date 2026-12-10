@@ -106,7 +106,7 @@ import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../sp
 import {
 	EMPTY_CALL_ARGS, valueTable, valueClosure, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
 	valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool,
-	valueThread, asThread, isNil, isTruthy, valueToInteger, valueTypeNameForLuaTag,
+	valueThread, isNil, isTruthy, valueToInteger, valueTypeNameForLuaTag,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
@@ -134,9 +134,9 @@ import {
 	type Blua32FunctionRecordLatch,
 	type PreparedCode,
 } from './execution_image';
-import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_VALUE_TAG_SHIFT, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
-import { Thread, ThreadStatus, THREAD_RECORD_KIND } from './thread';
-import { FrameCursor, ThreadField, ThreadLayout, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
+import { FRAME_DETACHED_SLOTS, FRAME_SPECIAL_RETURN, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, frameLinkFlags, FRAME_IMPLICIT_RESULT, FRAME_NMI, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_ENTRY_MULTRES, FRAME_SLOT_RECEIVER_BASE, FRAME_SLOT_RECEIVER_WORD, frameDetachedWord, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, frameLinkWord, FRAME_SLOT_TAG_MASK, FRAME_TYPE_VARG, PROTECTED_CALL_BYTES, FRAME_COMPLETION, FRAME_EXCEPTION, ProtectedCallKind, ProtectedField, PROTECTED_CALL_KIND_MASK, PROTECTED_HANDLER_SHIFT, MAX_MESSAGE_HANDLER_DEPTH, PROTECTED_CALL_PARENT, CONCAT_RESULT_BASE, concatResultBase, concatResultWord, PREDICATE_RESULT_BASE, CALL_RESULT_IMPLICIT, SINGLE_CALL_RESULT, DISCARD_CALL_RESULT, selectedCallResultCount, RESULT_FIELD_MASK, CallFrame } from './call_state';
+import { Thread, ThreadStatus } from './thread';
+import { FrameCursor, ThreadField, THREAD_CONTROL_COUNT_MASK, MAX_THREAD_VALUE_SLOTS } from './thread_record';
 import { VALUE_SLOT_BYTES } from './value_storage';
 import { LuaAllocationMode, LuaHeap } from './lua_heap';
 import { HeapAllocator } from './heap_allocator';
@@ -231,8 +231,6 @@ export class CPU implements MappedPageInvalidator {
 	private unpublishedRomMask: ExecutionDomainMask = 0;
 	private readonly threadBanks: readonly Thread[];
 	private completionThread = 0;
-	private readonly inspectionThreadLayout = new ThreadLayout();
-	private readonly inspectionThreadValues = new ValueSlots(0);
 	// One cursor for a read of one frame, one for a walk over all of them: a visitor may read a frame.
 	private readonly indexedFrame: FrameCursor;
 	private readonly walkedFrame: FrameCursor;
@@ -754,15 +752,12 @@ export class CPU implements MappedPageInvalidator {
 
 	/**
 	 * Publish the image the validator accepted, then register its String
-	 * directory and append its names to the banks. Its RAM Strings are a root
-	 * bank from publication on; marking them keeps them through a sweep in
-	 * progress.
+	 * directory and append its names to the banks.
 	 */
 	private installImage(boot: Blua32ExecutionBoot): Blua32ExecutionImage {
 		const validator = this.imageValidator;
 		const image = this.publishImage(boot, this.globalBank.count + validator.globalNameCount,
 			this.systemGlobalBank.count + validator.systemGlobalNameCount);
-		for (let index = 0; index < image.ramStrings.length; ++index) this.stringPool.markReachable(image.ramStrings[index]);
 		this.stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
 		this.registerNames(validator.globalNameTableAddress, validator.globalNameCount, this.globalBank);
 		this.registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, this.systemGlobalBank);
@@ -786,7 +781,6 @@ export class CPU implements MappedPageInvalidator {
 			tableTemplates: validator.templates,
 			globalSlotCount,
 			systemGlobalSlotCount,
-			ramStrings: validator.romWords(validator.ramStringTableAddress, validator.ramStringCount),
 			romFunctions: validator.romFunctions!,
 			ramCode: new Map(),
 		};
@@ -836,7 +830,7 @@ export class CPU implements MappedPageInvalidator {
 		return address;
 	}
 
-	/** Cold inspector/hot-resume snapshot. Execution uses the caller-owned latch. */
+	/** Cold inspector snapshot. Execution uses the caller-owned latch. */
 	public captureClosureBinding(address: number, record: FunctionPrototype = { functionAddress: 0, codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID }): FunctionPrototype {
 		this.readClosureBinding(address, this.memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS), record);
 		return record;
@@ -845,133 +839,18 @@ export class CPU implements MappedPageInvalidator {
 		const image = this.executionImageForDomain(Closure.executionDomain(flags))!;
 		Closure.readBinding(this.memory, address, flags, image.romFunctions, target);
 	}
-	private reindexExecutionRecords(restore: boolean): void {
+	private reindexExecutionRecords(): void {
 		this.staticClosures.clear();
 		// Inventory does not advance a saved in-flight sweep.
 		this.gc.visitObjectRecords(this, (cpu, address) => {
 			const header = cpu.memory.readRamRecordWord(address);
-			if (restore && (header & 0xff) === THREAD_RECORD_KIND && !cpu.gc.sweepGarbage(address)) {
-				const next = cpu.memory.readRamRecordWord(address + ThreadField.OpenHead);
-				if (!next) return;
-				const windows = new Upvalue.OpenCaptureWindows(next, cpu.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
-				cpu.forEachThreadFrame(address, (_index, frame) => {
-					const closure = frame.closure;
-					cpu.retainOpenCaptures(Closure.domain(cpu.memory, closure), Closure.prototypeAddress(cpu.memory, closure),
-						windows.prefix(cpu.memory, frame.base, frame.end));
-				});
-			} else if ((header & 0xff) === ValueTag.Closure
+			if ((header & 0xff) === ValueTag.Closure
 				&& (header & (CLOSURE_CANONICAL << (8 * CLOSURE_BINDING_FLAGS))) !== 0
 				&& !cpu.gc.sweepGarbage(address)) {
 				const functionAddress = cpu.memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 				cpu.staticClosures.insert(functionAddress, address);
 			}
 		});
-	}
-
-	/**
-	 * Debugger control: publish the images of remounted media. Live closures and
-	 * frames keep their function addresses; a debugger that moved a function
-	 * rebinds them (writeClosureFunction, writeFrameExecution) before the guest
-	 * runs again.
-	 */
-	public replaceExecutionImages(executionBoots: readonly Blua32ExecutionBoot[]): void {
-		if (executionBoots.length === 0) return;
-		let replaced = 0;
-		// A cart image is checked against the system directory: the system
-		// image comes first.
-		for (const boot of executionBoots) {
-			const domain = boot.executionDomainId, imageIndex = domain + 1;
-			if (domain === this.programExecutionDomainId && !this.heapAllocator.setFloor(boot.staticEnd)) {
-				throw new Error('Replacement program static storage overlaps live language-heap pages.');
-			}
-			if (this.imageValidator.validate(boot, this.globalBank, this.systemGlobalBank, false) !== CARTRIDGE_FAULT_NONE) {
-				throw new Error(this.imageValidator.fault.reason);
-			}
-			const previous = this.executionImagesByDomain[imageIndex];
-			if (previous !== null) this.refreshAllCode(previous);
-			const image = this.installImage(boot);
-			this.unpublishedRomMask &= ~executionDomainBit(domain);
-			replaced |= executionDomainBit(domain);
-			if (domain === SYSTEM_EXECUTION_DOMAIN_ID) {
-				this.systemImage = image;
-				this.systemExceptionFunctionAddress = boot.exceptionFunctionAddress;
-			}
-			if (previous !== null) {
-				for (const thread of this.threadBanks) {
-					if (thread.address === 0) continue;
-					// Only the running frame has a view; a return re-derives a caller's.
-					const frame = thread.currentFrame;
-					if (frame === null || frame.executionImage !== previous) continue;
-					frame.executionImage = image;
-					frame.code = null;
-				}
-			}
-			if (this.activeExecutionDomainId === domain) {
-				this.latchActiveExecutionImage(domain, image);
-				const frame = this.activeThread.currentFrame;
-				if (frame !== null && frame.executionImage === null) frame.executionImage = image;
-			}
-		}
-		this.retireReplacedImageFacts(replaced);
-	}
-
-	// Facts proven against a replaced image do not hold for the records it built.
-	// The new code can write a local that a closure, or an open capture of a
-	// retained frame, captured as immutable. A retained frame keeps its open
-	// captures live in the liveness of its function's new version.
-	private retireReplacedImageFacts(replaced: number): void {
-		this.gc.visitObjectRecords(this, (cpu, address) => {
-			if (cpu.gc.sweepGarbage(address)) return;
-			const memory = cpu.memory, kind = memory.readRamRecordByte(address);
-			if (kind === ValueTag.Closure) {
-				const flags = memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
-				if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0 || (replaced & executionDomainBit(Closure.executionDomain(flags))) === 0) return;
-				for (let i = 0, count = Closure.captureCount(memory, address); i < count; ++i)
-					Upvalue.forgetImmutable(memory, Closure.captureAddress(memory, address, i));
-			} else if (kind === THREAD_RECORD_KIND) {
-				const head = memory.readRamRecordWord(address + ThreadField.OpenHead);
-				if (head === 0) return;
-				const windows = new Upvalue.OpenCaptureWindows(head, memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK);
-				let lends = false;
-				cpu.forEachThreadFrame(address, (_index, frame) => {
-					const closure = frame.closure, domain = Closure.domain(memory, closure);
-					if ((replaced & executionDomainBit(domain)) === 0) return;
-					lends = true;
-					cpu.retainOpenCaptures(domain, Closure.prototypeAddress(memory, closure), windows.prefix(memory, frame.base, frame.end));
-				});
-				// A fixed frame can lend the new code an already-captured slot.
-				if (lends) for (let cell = head; cell !== 0; cell = memory.readRamRecordWord(cell + Upvalue.UPVALUE_NEXT))
-					Upvalue.forgetImmutable(memory, cell);
-			}
-		});
-	}
-
-	// A retained frame's open captures stay live in its function's liveness (liveSlotsAfter).
-	private retainOpenCaptures(domain: ExecutionDomainId, functionAddress: number, prefix: number): void {
-		const directory = this.executionImagesByDomain[domain + 1]?.romFunctions;
-		if (prefix === 0 || directory === undefined) return;
-		const lane = romFunctionVersionLane(directory, functionAddress);
-		if (lane < 0) return;
-		const field = lane + RomFunctionLane.RetainedOpenSlots;
-		directory.versions[field] = Math.max(directory.versions[field], prefix);
-	}
-
-	/**
-	 * Debugger control: bind a ROM closure to another published function of its
-	 * domain. The closure keeps its identity and captures.
-	 */
-	public writeClosureFunction(closure: number, functionAddress: number): void {
-		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), domain = Closure.executionDomain(flags);
-		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0
-			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress)
-			|| !this.functionRecordLatch.romBacked)
-			throw new Error('A ROM closure must bind a published ROM function of its domain.');
-		const previous = Closure.prototypeAddress(this.memory, closure);
-		this.memory.writeRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS, functionAddress);
-		if ((flags & CLOSURE_CANONICAL) !== 0) {
-			this.staticClosures.retire(previous, closure);
-			this.staticClosures.insert(functionAddress, closure);
-		}
 	}
 
 	public isExecutionDomainResident(executionDomainId: ExecutionDomainId): boolean {
@@ -1965,14 +1844,6 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_EPC] = value;
 	}
 
-	public readNmiReturnEpcWord(): number {
-		return this.nmiReturnEpcWord;
-	}
-
-	public writeNmiReturnEpcWord(value: number): void {
-		this.nmiReturnEpcWord = value;
-	}
-
 	public writeFrameExecution(
 		frameIndex: number,
 		executionDomainId: ExecutionDomainId,
@@ -1986,10 +1857,6 @@ export class CPU implements MappedPageInvalidator {
 		const thread = this.activeThread, address = thread.address;
 		const running = frameIndex + 1 === thread.frameDepth;
 		const cursor = this.threadFrame(address, frameIndex), base = cursor.base;
-		// The frame's open captures stay live in the function it now runs.
-		const openHead = this.memory.readRamRecordWord(address + ThreadField.OpenHead);
-		if (openHead !== 0) this.retainOpenCaptures(executionDomainId, functionAddress, new Upvalue.OpenCaptureWindows(openHead,
-			this.memory.readRamRecordWord(address + ThreadField.StackBlock) & RAM_RECORD_WORD_MASK).prefix(this.memory, base, cursor.end));
 		const registerCount = functionRegisterCapacity(this.functionRecordLatch.numParams, this.functionRecordLatch.maxStack);
 		if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		const slots = thread.stackRegisters;
@@ -2001,8 +1868,8 @@ export class CPU implements MappedPageInvalidator {
 		} else this.ensureStackCapacity(base + registerCount, valueClosure(slots.getPayload(base - 1)));
 		const record = this.functionRecordLatch, closure = slots.getPayload(base - 1);
 		// A frame's function and domain are its closure's. A closure of this function stays (C++
-		// CPU::writeFrameExecution): image replacement rewrites closure records in place and keeps
-		// their identity. An address alone does not name the domain that executes it, so the domain is compared too.
+		// CPU::writeFrameExecution). An address alone does not name the domain that executes it, so
+		// the domain is compared too.
 		if (Closure.prototypeAddress(this.memory, closure) === functionAddress && Closure.domain(this.memory, closure) === executionDomainId) {
 		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) thread.setFrameClosure(base, this.staticClosureFromLatch());
 		else {
@@ -2056,14 +1923,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public get globalSlotCount(): number {
 		return this.globalBank.count;
-	}
-
-	/** A bank's names in slot order: a Hot Resume image appends its names after them. */
-	public globalNames(system: boolean): StringId[] {
-		const bank = system ? this.systemGlobalBank : this.globalBank;
-		const names = new Array<StringId>(bank.count);
-		for (let slot = 0; slot < bank.count; ++slot) names[slot] = bank.name(slot);
-		return names;
 	}
 
 	public getGlobalByKey(key: StringId): Value {
@@ -4054,7 +3913,7 @@ export class CPU implements MappedPageInvalidator {
 				this.publishImage(boot, this.globalBank.count, this.systemGlobalBank.count);
 			}
 		}
-		this.reindexExecutionRecords(true);
+		this.reindexExecutionRecords();
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
 		const executionImage = this.executionImagesByDomain[state.activeExecutionDomainId + 1];
 		this.latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
@@ -4097,85 +3956,6 @@ export class CPU implements MappedPageInvalidator {
 		this.hardHalted = state.hardHalted;
 	}
 
-	public visitReachableExecutionRecords(visitor: (closure: number) => void, visitThread?: (thread: number) => void): void {
-		const objects: number[] = [];
-		const upvalues: number[] = [];
-		const seen = new Set<number>();
-		const add = (value: Value): void => {
-			const tag = valueTag(value);
-			if (tag === ValueTag.Table) {
-				const address = this.gc.tableRecordAddress(valuePayload(value));
-				if (address !== 0) objects.push(address);
-			} else if (tag === ValueTag.Closure) {
-				objects.push(valuePayload(value));
-			} else if (tag === ValueTag.Thread) objects.push(asThread(value, this.gc));
-		};
-		const addSlots = (slots: ValueSlots, count: number): void => {
-			for (let index = 0; index < count; index += 1) add(slots.get(index));
-		};
-		addSlots(this.systemGlobalBank.slots, this.systemGlobalBank.count);
-		addSlots(this.globalBank.slots, this.globalBank.count);
-		addSlots(this.completionValueSlots, this.completionValueCount);
-		add(this.gc.stringIndexTable);
-		objects.push(this.rootThread.address, this.activeThread.address);
-		if (this.completionThread !== 0) objects.push(this.completionThread);
-		for (const versions of this.staticClosures.addressGroups())
-			for (const closure of versions) if (!this.gc.sweepGarbage(closure)) objects.push(closure);
-		for (const value of this.localRoots) add(value);
-		for (let index = 0; index < this.builtinResultsScratchIndex; index += 1) {
-			const slots = this.builtinResultsScratch.peek(index);
-			for (let valueIndex = 0; valueIndex < slots.length; valueIndex += 1) add(slots.get(valueIndex));
-		}
-		while (objects.length > 0 || upvalues.length > 0) {
-			if (upvalues.length > 0) {
-				const cell = upvalues.pop()!;
-				if (seen.has(cell)) continue;
-				seen.add(cell);
-				add(Upvalue.load(this.memory, cell));
-				continue;
-			}
-			const address = objects.pop()!;
-			if (seen.has(address)) continue;
-			seen.add(address);
-			switch (this.memory.readRamRecordByte(address)) {
-				case ValueTag.Closure: {
-					const closure = this.gc.closureRecordAddress(address)!;
-					visitor(closure);
-					for (let index = 0, count = Closure.captureCount(this.memory, closure); index < count; ++index) {
-						const cell = this.gc.cellRecordAddress(Closure.captureAddress(this.memory, closure, index));
-						if (cell !== 0) upvalues.push(cell);
-					}
-					break;
-				}
-				case ValueTag.Table: {
-					const meta = this.gc.tables.metatableAddress(address);
-					if (meta !== 0) add(valueTable(meta));
-					this.gc.tables.forEachStoredEntry(address, (key, value) => { add(key); add(value); });
-					break;
-				}
-				case THREAD_RECORD_KIND: {
-					const entry = this.memory.readRamRecordWord(address + ThreadField.Entry);
-					if (entry !== 0) objects.push(entry);
-					const resumer = this.readThreadResumer(address);
-					if (resumer !== 0) objects.push(resumer);
-					add(this.readThreadError(address));
-					const layout = this.inspectionThreadLayout;
-					this.gc.threads.readLayout(address, layout);
-					visitThread?.(address);
-					for (let index = 0; index < layout.protectedDepth; ++index) {
-						const continuation = layout.protectedOffset + index * PROTECTED_CALL_BYTES;
-						const flags = this.memory.readRamRecordWord(continuation + ProtectedField.Flags);
-						add(valueFromTag(flags >>> PROTECTED_VALUE_TAG_SHIFT, this.memory.readRamRecordWord(continuation + ProtectedField.ValueWord)));
-					}
-					this.inspectionThreadValues.bindRam(this.memory, layout.offset, layout.capacity);
-					addSlots(this.inspectionThreadValues, layout.top);
-					this.forEachThreadFrame(address, (_index, frame) => add(valueClosure(frame.closure)));
-					break;
-				}
-			}
-		}
-	}
-
 	public collectTrackedHeapBytes(root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil()): number {
 		this.gc.collect(root0, root1, root2);
 		return this.luaHeap.usedBytes();
@@ -4196,10 +3976,8 @@ export class CPU implements MappedPageInvalidator {
 	public rootBankSlots(bank: GcRootBank): number {
 		if (bank === GcRootBank.SystemGlobals) return this.systemGlobalBank.count;
 		if (bank === GcRootBank.Globals) return this.globalBank.count;
-		if (bank === GcRootBank.TraceConstants) return 0; // No native trace constants on this backend.
 		if (bank === GcRootBank.Completion) return this.completionValueCount;
-		const image = this.executionImagesByDomain[bank - GcRootBank.SystemImageStrings];
-		return image === null ? 0 : image.ramStrings.length;
+		return 0; // TraceConstants: no native trace constants on this backend.
 	}
 
 	public markRootBank(heap: GcHeap, bank: GcRootBank, first: number, end: number): void {
@@ -4211,13 +3989,8 @@ export class CPU implements MappedPageInvalidator {
 			}
 			return;
 		}
-		if (bank === GcRootBank.Completion) {
-			for (let slot = first; slot < end; ++slot) heap.markSlot(this.completionValueSlots, slot);
-			return;
-		}
-
-		const image = this.executionImagesByDomain[bank - GcRootBank.SystemImageStrings]!;
-		for (let slot = first; slot < end; ++slot) heap.markString(image.ramStrings[slot]);
+		// Completion: TraceConstants has no slots on this backend.
+		for (let slot = first; slot < end; ++slot) heap.markSlot(this.completionValueSlots, slot);
 	}
 
 	public markRootThreads(heap: GcHeap): void {

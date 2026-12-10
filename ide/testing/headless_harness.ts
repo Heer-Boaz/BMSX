@@ -1,4 +1,4 @@
-import { captureEditorActionPresentation, performHotResume, performReboot } from '../commands/actions';
+import { captureEditorActionPresentation, performReboot } from '../commands/actions';
 import { inputFocus } from '../input/focus';
 import type { BootOperation } from '../workbench/services/execution/boot';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
@@ -17,7 +17,6 @@ import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_m
 import type { EditorCommandId } from '../common/commands';
 import type { ContextMenuController } from '../workbench/services/context_menu/controller';
 import type { LuaSignatureHelp } from '../../toolchain/ts/lua/semantic/signature_help';
-import type { HotResumeOperation } from '../workbench/services/execution/hot_resume';
 import { getActiveCodeTabContext } from '../workbench/ui/code_tab/contexts';
 import type { CodeHoverTooltip } from '../editor/contrib/hover/state';
 import type { CodeTabContext } from '../workbench/ui/code_tab/model';
@@ -61,8 +60,6 @@ export type HeadlessIdeHarness = {
 	getMainWorkspace(): Readonly<MainWorkspace>;
 	getResourcePanel(): Readonly<ResourcePanelController>;
 	getContextMenu(): Readonly<Pick<ContextMenuController, 'visible' | 'model' | 'invocationOrigin' | 'returnFocus'>>;
-	/** Full IDE operation: admission releases the queue; completion waits for physical init. */
-	performHotResume(): HotResumeOperation;
 	toggleLuaBreakpoint(path: string, line: number): void;
 	isDebuggerStopped(): boolean;
 	reboot(): BootOperation;
@@ -119,10 +116,6 @@ export function createHeadlessIdeHarness(
 			source.hover.update(row, column);
 			return source.code.hoverTooltip;
 		},
-		performHotResume: () => performHotResume(
-			ide.hotResumes, ide.editor, ide.execution, ide.overlayRenderer, logOutput,
-			ide.runTargets, { action: 'hot-resume', presentation: captureEditorActionPresentation(inputFocus.target) },
-		),
 		toggleLuaBreakpoint: (path: string, line: number) => {
 			const resource = (ide.sources.catalog.resolveResource({ contextId: ide.sources.activeContextId, path })
 				?? ide.sources.catalog.resolveModule(ide.sources.activeContextId, path))!;

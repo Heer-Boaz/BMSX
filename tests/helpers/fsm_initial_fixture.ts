@@ -20,7 +20,7 @@ export function fsmInitialImportedSource(modulePath: string): string {
 	return 'local machines = ' + API + `local shared<const> = require('${modulePath}')\n` + REGISTRATIONS;
 }
 
-/** A small authored entry used through ordinary Save/Reboot and Hot Resume, not a synthetic ROM. */
+/** A small authored entry used through ordinary Save/Reboot, not a synthetic ROM. */
 export const FSM_INITIAL_CART_SOURCE = `module<entry>
 local display<const> = require('cartlib/gx/display')
 local vblank<const> = require('cartlib/gx/vblank')

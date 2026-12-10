@@ -70,8 +70,7 @@ const GC_VISIT_WEAK_VALUES = 0x80;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-// Image banks root the RAM Strings a Hot Resume image links against.
-export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemImageStrings, CartImageStrings, Completion, End }
+export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, Completion, End }
 // Incremental marking and reclamation price physical growth before a
 // reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 export function gcPacedPhase(phase: GcPhase): boolean {
@@ -618,7 +617,7 @@ export class GcHeap {
 			this.setRemarkStage(RemarkStage.Roots);
 			this.cpu.markRootHead(this);
 			// Global banks were scanned once; mutation now retains new edges.
-			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemImageStrings << ROOT_CURSOR_BITS);
+			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.Completion << ROOT_CURSOR_BITS);
 		}
 		return visits;
 	}

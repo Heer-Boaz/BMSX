@@ -60,9 +60,6 @@ export type Instruction = {
 		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
 		| { kind: 'bios_function'; importIndex: number };
 	statementRange?: SourceRange;
-	resumeRange?: SourceRange;
-	/** Stable continuation role for compiler-generated code without authored statements. */
-	resumeId?: string;
 	inlineCallSites?: ReadonlyArray<InlineCallSite>;
 };
 
@@ -83,7 +80,6 @@ export type OptimizationContext = {
 	getProtoOuterBindings: (protoIndex: number) => ReadonlyArray<OuterBindingDebug>;
 	relocatedConstIndices: ReadonlySet<number>;
 	closureWrittenRegisters: ReadonlySet<number>;
-	retainedCaptureSlots?: ReadonlySet<number>;
 };
 
 export type InstructionSet = {
@@ -1479,7 +1475,6 @@ const computeClosureInForInlining = (
 		graph,
 		maxRegister,
 		context.getClosureUpvalues,
-		context.retainedCaptureSlots,
 	);
 	const callLiveOut = new Map<number, Uint8Array>();
 	for (let index = 0; index < callIndices.length; index += 1) {
@@ -1639,9 +1634,6 @@ const buildInlineExpansion = (
 			const statementRange = instruction.statementRange === undefined
 				? undefined
 				: duplicateStatementRange(instruction.statementRange, statementRanges);
-			const resumeRange = instruction.resumeRange === undefined
-				? undefined
-				: duplicateStatementRange(instruction.resumeRange, statementRanges);
 			const inlineCallSites = mapInlineCallSites(instruction.inlineCallSites);
 			const copied = Math.min(decodeValueCount(instruction.b, 0), resultCount);
 			const retBase = mapRegister(instruction.a);
@@ -1655,7 +1647,6 @@ const buildInlineExpansion = (
 					rkMask: 0,
 					target: null,
 					statementRange,
-					resumeRange,
 					inlineCallSites,
 				}, range);
 			}
@@ -1669,7 +1660,6 @@ const buildInlineExpansion = (
 					rkMask: 0,
 					target: null,
 					statementRange,
-					resumeRange,
 					inlineCallSites,
 				}, range);
 			}
@@ -1682,7 +1672,6 @@ const buildInlineExpansion = (
 				rkMask: 0,
 				target: null,
 				statementRange,
-				resumeRange,
 				inlineCallSites,
 			}, range);
 			pendingExitJumps.push(jumpIndex);

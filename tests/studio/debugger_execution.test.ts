@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { HostExecutionIntent, HostPauseReason } from '../../hosts/common/execution_control';
 import { RuntimeTaskKind } from '../../hosts/common/runtime_task_queue';
-import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, resetRuntimeDebuggerExecution, resumeRuntimeDebugger, applyRuntimeDebuggerHotResume, RuntimeDebuggerResumeMode } from '../../ide/runtime/debugger_state';
+import { runtimeDebuggerExecutionIntent, runtimeDebuggerExecutionRequested, resetRuntimeDebuggerExecution, resumeRuntimeDebugger, RuntimeDebuggerResumeMode } from '../../ide/runtime/debugger_state';
 import type { SourceExecutionOperation } from '../../ide/runtime/debugger_execution';
 import { RuntimeDebuggerPlanResult } from '../../ide/runtime/debugger_plans';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';
@@ -247,7 +247,7 @@ test('fault, physical reset and target shutdown each settle pending operations h
 
 test('conversation lifecycle cancels its own execution and keeps persistent breakpoints', async t => {
 	const f = fixture(t), lifetime = new AbortController();
-	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation, f.owner, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation, f.owner, f.actorExecution, f.boots, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	const catalog = await tools.execute('studio_list_debug_sources', { target: f.inspection.target });
 	const source = (catalog.data as { source: string }[])[0].source;
 	await tools.execute('studio_set_breakpoints', { source, lines: [8] });
@@ -317,7 +317,7 @@ root_value = 3`, optLevel, THREAD_PRIMITIVES);
 		assert.equal(f.state.source.stop!.reason, RuntimeDebuggerStopReason.Breakpoint);
 		assert.equal(f.state.source.stop!.thread, asThread(f.cpu.getGlobalByKey(f.cpu.stringPool.intern('child')), f.cpu.gc));
 	});
-	for (const recompile of [false, true]) test(`O${optLevel}: another thread cannot consume resume suppression at the same depth (Hot Resume ${recompile})`, t => {
+	test(`O${optLevel}: another thread cannot consume resume suppression at the same depth`, t => {
 		const f = fixture(t, `require('thread_primitives'); other = function()
  child_value = 1
 end
@@ -333,8 +333,7 @@ root_value = 1`, optLevel, THREAD_PRIMITIVES);
 		assert.equal(f.cpu.run(100_000), RunResult.ExecutionStopped);
 		assert.equal(f.line(), 2); assert.equal(f.cpu.getFrameDepth(), depth);
 		assert.notEqual(f.state.source.stop!.thread, f.cpu.rootThread.address);
-		if (recompile) applyRuntimeDebuggerHotResume(f.state, f.state.breakpoints.compile(f.sources.currentBlua32Media));
-		f.state.breakpoints.set(RESOURCE, recompile ? [6] : []);
+		f.state.breakpoints.set(RESOURCE, []);
 		resumeRuntimeDebugger(f.state, RuntimeDebuggerResumeMode.Continue);
 		f.cpu.run(100_000);
 		assert.notEqual(f.state.source.domainMask, 0, 'the parked parent still owns resume suppression');

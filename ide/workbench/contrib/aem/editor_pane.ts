@@ -80,16 +80,6 @@ export class AemEditorPane extends WorkbenchViewEditorPane<AemEditorInput> {
 			capture: () => this.capturePropertyCommand(command),
 			run: () => inputFocus.executeCommand(command, this.focusTarget),
 		});
-		this.focusTarget.registerCommand('aem.apply', {
-			contextual: true, isEnabled: () => this.hasInput && !this.input.applying,
-			capture: () => {
-				if (!this.hasInput) return;
-				const input = this.input, generation = this.inputScope.contextGeneration;
-				const current = () => this.hasInput && this.input === input && this.inputScope.contextGeneration === generation && input.sourceSelection.available;
-				return { isEnabled: () => current() && !input.applying, run: () => { if (current()) this.controller.apply(input, this.quickInput); } };
-			},
-			run: () => inputFocus.executeCommand('aem.apply', this.focusTarget),
-		});
 		this.focusTarget.registerCommand('aem.testEvent', {
 			contextual: true, isEnabled: () => this.hasInput && this.controller.canTestEvent(this.input),
 			capture: () => this.captureEventCommand(),
@@ -203,7 +193,7 @@ export class AemEditorPane extends WorkbenchViewEditorPane<AemEditorInput> {
 		renderWorkbenchActionBar(input.actionBar, editorViewState.font.renderFont(), colors.COLOR_RESOURCE_VIEWER_TEXT, colors.COLOR_DESCRIPTION_TEXT);
 		drawWorkbenchPropertyTree(input.tree);
 	}
-	public updateStatus(): void { this.statusItem.text = this.input.status || this.input.applyStatus; }
+	public updateStatus(): void { this.statusItem.text = this.input.status; }
 	public handleKeyboard(input: KeyInputEvent): void {
 		for (const [key, command] of NAVIGATION) if (isKeyDown(key, input)) {
 			consumeIdeKey(key, input); navigateWorkbenchTree(this.input.tree, command);

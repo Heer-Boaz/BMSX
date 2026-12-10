@@ -465,7 +465,6 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'debugStepInto' },
 		{ type: 'command', command: 'debugStepOut' },
 		{ type: 'separator' },
-		{ type: 'command', command: 'hot-resume' },
 		{ type: 'command', command: 'reboot' },
 	],
 	'menubar.view': [
@@ -535,7 +534,6 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'aem.add' },
 		{ type: 'command', command: 'aem.edit' },
 		{ type: 'command', command: 'aem.remove' },
-		{ type: 'command', command: 'aem.apply' },
 		{ type: 'command', command: 'aem.testEvent' },
 	],
 	'gamePanel.title': [{ type: 'command', command: 'gameView.closePanel', icon: 'close' }],
@@ -553,7 +551,6 @@ export const WORKBENCH_MENUS: WorkbenchMenuContributions = {
 		{ type: 'command', command: 'aem.edit' },
 		{ type: 'command', command: 'aem.remove' },
 		{ type: 'command', command: 'editor.source' },
-		{ type: 'command', command: 'aem.apply' },
 		{ type: 'command', command: 'aem.testEvent' },
 	],
 	'behaviorLens.properties.title': [

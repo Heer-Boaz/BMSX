@@ -1,12 +1,12 @@
-import { resourceIdentityKey, type ResourceDomain } from '../../../common/resource';
+import type { ResourceDomain } from '../../../common/resource';
 import type { EditorTextModel } from '../../../editor/model/text_model';
 import { getTextSnapshot } from '../../../editor/text/source_text';
 import { readBlua32CompiledSource } from '../../../../toolchain/ts/rompack/blua32_sources';
 import type { Blua32SourceImage, RuntimeSourceState } from '../../../runtime/sources';
 
-export type RuntimeSourceStatus = 'applied' | 'pending' | 'failed' | 'untracked' | 'source_only';
+export type RuntimeSourceStatus = 'applied' | 'pending' | 'untracked' | 'source_only';
 export type RuntimeSourceInstallation = { readonly domain: ResourceDomain; readonly image: Blua32SourceImage | null; readonly rom: Uint8Array; status: RuntimeSourceStatus };
-type InstallationStatus = RuntimeSourceInstallation & { installedSource: string | undefined; failed: boolean };
+type InstallationStatus = RuntimeSourceInstallation & { installedSource: string | undefined };
 type SourceStatusCache = {
 	sources: RuntimeSourceState;
 	media: RuntimeSourceState['currentBlua32Media'];
@@ -15,7 +15,6 @@ type SourceStatusCache = {
 	systemContextId: string;
 	cartridgeContextId: string | undefined;
 	resourceSource: EditorTextModel['resource']['source'];
-	resourceKey: string;
 	version: number;
 	installations: InstallationStatus[];
 	status: RuntimeSourceStatus;
@@ -58,36 +57,24 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 				installedSource = asset?.sourcemeta?.text;
 				if (asset !== undefined && installedSource === undefined) status = 'untracked';
 			}
-			installations.push({ domain, image, rom: layer.bytes, installedSource, failed: false, status });
+			installations.push({ domain, image, rom: layer.bytes, installedSource, status });
 		}
 		cache = { sources, media: sources.currentBlua32Media, systemRom: sources.systemRom.bytes,
 			cartridgeRom: sources.cartridge?.rom.bytes,
 			systemContextId: sources.systemContextId, cartridgeContextId: sources.cartridge?.contextId,
-			resourceSource: model.resource.source,
-			resourceKey: resourceIdentityKey(model.resource), version: -1, installations, status: 'pending' };
+			resourceSource: model.resource.source, version: -1, installations, status: 'pending' };
 		statusByModel.set(model, cache);
 		changed = true;
-	}
-	if (model.mode === 'aem') for (const installation of cache.installations) {
-		const application = sources.aemSourceApplications.get(`${installation.domain}\0${cache.resourceKey}`);
-		if (application === undefined || application.image !== installation.image || application.rom !== installation.rom) continue;
-		if (installation.installedSource !== application.installedSource || installation.failed !== application.failed) {
-			installation.installedSource = application.installedSource;
-			installation.failed = application.failed;
-			changed = true;
-		}
 	}
 	if (!changed && cache.version === model.version) return cache;
 	cache.version = model.version;
 	let source: string | undefined;
-	let failed = false, pending = false, untracked = false, sourceOnly = true, applied = true;
+	let pending = false, untracked = false, sourceOnly = true, applied = true;
 	for (const installation of cache.installations) {
-		if (installation.failed) installation.status = 'failed';
-		else if (installation.installedSource !== undefined) {
+		if (installation.installedSource !== undefined) {
 			if (source === undefined) source = getTextSnapshot(model.buffer);
 			installation.status = source === installation.installedSource ? 'applied' : 'pending';
 		}
-		failed ||= installation.status === 'failed';
 		pending ||= installation.status === 'pending';
 		untracked ||= installation.status === 'untracked';
 		sourceOnly &&= installation.status === 'source_only';
@@ -96,6 +83,6 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 	if (cache.installations.length === 0) {
 		const record = model.mode === 'lua' ? sources.catalog.resolveLuaSource(model.resource)!.record : undefined;
 		cache.status = record?.sourceKind === 'source-only' || record?.sourceKind === 'library' ? 'source_only' : 'pending';
-	} else cache.status = failed ? 'failed' : pending ? 'pending' : untracked ? 'untracked' : sourceOnly ? 'source_only' : applied ? 'applied' : 'pending';
+	} else cache.status = pending ? 'pending' : untracked ? 'untracked' : sourceOnly ? 'source_only' : applied ? 'applied' : 'pending';
 	return cache;
 }

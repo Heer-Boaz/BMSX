@@ -1,7 +1,6 @@
 import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../machine/ts/spec/blua32/table_format';
 import { VALUE_BYTES, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -16,7 +15,6 @@ import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { writeLE32 } from '../../machine/ts/common/endian';
 import { isNil, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -24,9 +22,8 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { CART_ROM_BASE, MAIN_RAM_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { cartridgeCard } from '../helpers/cartridge';
@@ -426,26 +423,6 @@ test('a cart shares the BIOS Strings and global slots and appends its own', () =
 	assert.equal(cpu.readFrameRegister(0, 3), valueInteger(23), 'the cart name follows the BIOS names');
 	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'the cart constant is the BIOS String');
 	assert.equal(cpu.readFrameRegister(0, 2), valueString(local));
-});
-
-test('image replacement rejects an image whose tables leave its ROM before changing runtime records', () => {
-	const image = linkRawTestSystemBlua32(source());
-	for (const constants of [false, true]) {
-		const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image);
-		const rom = image.romBytes.slice();
-		const header = image.image.address - SYSTEM_ROM_BASE;
-		if (constants) {
-			writeLE32(rom, header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, MAIN_RAM_SIZE / VALUE_SLOT_BYTES + 1);
-		} else {
-			writeLE32(rom, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, MAIN_RAM_SIZE / 4);
-		}
-		memory.installSystemRom(rom);
-		const boot = executionAddressSpace.resolveSystemDomain();
-		const before = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		assert.throws(() => cpu.replaceExecutionImages([boot]), { message: 'BLua32 image tables are not backed by its ROM.' });
-		assert.deepEqual(cpu.captureRuntimeState(), before);
-		assert.deepEqual(memory.captureSaveState(), ram);
-	}
 });
 
 test('ROM constants take no heap', () => {

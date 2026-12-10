@@ -38,9 +38,6 @@ struct Blua32RomFunctionVersion {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	// Borrow immutable prototype data; no decoded liveness map per image.
 	Span<const u8> slotLimits{};
-	// Open locals retained across replacement/restore may predate this
-	// prototype's child descriptors (snap_usedef, in addition to snap_useuv).
-	mutable u32 retainedOpenSlots = 0;
 	std::optional<u32> liveSlotsAfter(u32 pc) const;
 	// Counts instances of this mounted prototype, not CALL-site visits.
 	mutable u8 nativeClosuresCreated = 0;
@@ -182,8 +179,6 @@ struct Blua32ExecutionImage {
 	std::vector<TableTemplate> tableTemplates;
 	// Global operands name a bank slot below these counts.
 	u32 globalSlotCount = 0, systemGlobalSlotCount = 0;
-	// The RAM Strings the constants, templates and names use: a root bank.
-	Span<const u32> ramStrings;
 	Blua32RomFunctionDirectory romFunctions{};
 	// Latched RAM code versions by function record address. Their words stay writable.
 	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;

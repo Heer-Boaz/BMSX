@@ -5,7 +5,6 @@ import type { OptimizationLevel } from './optimizer';
 import type { LexicalDeclarationKind } from './declaration_kind';
 import type { ProgramWordRange } from './word_range';
 import type { SourceRange } from '../source_range';
-import type { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { TraceStatementSelection } from './trace_statement';
 import type { ProgramStaticScopes } from './static_debug';
 
@@ -31,17 +30,6 @@ export type ProgramRuntimeSymbols = {
 export type InlineCallSite = {
 	calleeFunctionId: string;
 	callRange: SourceRange;
-};
-
-export type ProgramResumePoint = {
-	resumeId?: string;
-	wordOffset: number;
-	range: SourceRange;
-	op: OpCode;
-	liveRegisters: number[];
-	uses: number[];
-	defs: number[];
-	inlineCallSites: ReadonlyArray<InlineCallSite>;
 };
 
 export type ProgramStatementPoint = {
@@ -98,7 +86,6 @@ export type ProgramMetadata = ProgramRuntimeSymbols & {
 	debugRanges: ReadonlyArray<SourceRange | null>;
 	debugInlineCallSites: ReadonlyArray<ReadonlyArray<InlineCallSite>>;
 	statementPointsByProto: ReadonlyArray<ReadonlyArray<ProgramStatementPoint>>;
-	resumePointsByProto: ReadonlyArray<ReadonlyArray<ProgramResumePoint>>;
 	localSlotsByProto: ReadonlyArray<ReadonlyArray<LocatedLocalSlotDebug>>;
 	outerBindingsByProto: ReadonlyArray<ReadonlyArray<LocatedOuterBindingDebug>>;
 	lexicalDeclarations: ReadonlyArray<LexicalDeclarationDebug>;

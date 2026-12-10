@@ -77,10 +77,6 @@ int main() {
 	const auto ranges08 = std::make_shared<const std::vector<bmsx::ProgramWordRange>>(std::initializer_list<bmsx::ProgramWordRange>{{0, 8}});
 	const auto noInlineCalls = std::make_shared<const std::vector<bmsx::Blua32InlineCallSite>>();
 	const auto noWordRanges = std::make_shared<const std::vector<bmsx::ProgramWordRange>>();
-	const auto noRegisters = std::make_shared<const std::vector<bmsx::i32>>();
-	const auto registers01 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0, 1});
-	const auto registers0 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{0});
-	const auto registers1 = std::make_shared<const std::vector<bmsx::i32>>(std::initializer_list<bmsx::i32>{1});
 	bmsx::Blua32SymbolsImage symbols;
 	symbols.metadata.optLevel = 2;
 	symbols.metadata.functionIds = {"entry"};
@@ -94,11 +90,6 @@ int main() {
 	symbols.metadata.statementPointsByFunction = {{
 		{2, std::make_shared<const bmsx::SourceRange>(*innerCallRange),
 			std::make_shared<const std::vector<bmsx::Blua32InlineCallSite>>(*inlineCallSites)},
-	}};
-	symbols.metadata.resumePointsByFunction = {{
-		{3, innerCallRange, bmsx::OpCode::MOV, registers01, registers0, registers1, inlineCallSites, std::nullopt},
-		{4, innerCallRange, bmsx::OpCode::RET, std::make_shared<const std::vector<bmsx::i32>>(*registers0),
-			registers0, noRegisters, noInlineCalls, "startup.entry.return"},
 	}};
 	symbols.metadata.localSlotsByFunction = {{
 		{2, "value", true, 1, innerCallRange, outerCallRange, inlineCallSites, ranges2468},
@@ -135,9 +126,7 @@ int main() {
 	if (metadata.statementPointsByFunction[0][0].range != metadata.functionDefinitions[0]
 		|| metadata.localSlotsByFunction[0][0].definition != metadata.functionDefinitions[0]
 		|| metadata.statementPointsByFunction[0][0].inlineCallSites != metadata.debugInlineCallSiteChains[1]
-		|| metadata.resumePointsByFunction[0][0].inlineCallSites != metadata.debugInlineCallSiteChains[1]
-		|| metadata.localSlotsByFunction[0][0].liveWordRanges != metadata.staticScopes.bindingsByFunction[0][0].visibleWordRanges
-		|| metadata.resumePointsByFunction[0][0].uses != metadata.resumePointsByFunction[0][1].liveRegisters) {
+		|| metadata.localSlotsByFunction[0][0].liveWordRanges != metadata.staticScopes.bindingsByFunction[0][0].visibleWordRanges) {
 		throw std::runtime_error("BLua32 symbols expanded shared nodes during decoding");
 	}
 	bmsx::Blua32SourceRange retainedRange;
@@ -164,10 +153,6 @@ int main() {
 		|| (*statics.bindingsByFunction[0][0].visibleWordRanges)[0].start != 2
 		|| (*statics.bindingsByFunction[0][0].visibleWordRanges)[1].end != 8) {
 		throw std::runtime_error("BLua32 static declarations, linked addresses and inline visibility did not round-trip");
-	}
-	if (decodedSymbols.metadata.resumePointsByFunction[0][0].resumeId.has_value()
-		|| decodedSymbols.metadata.resumePointsByFunction[0][1].resumeId != "startup.entry.return") {
-		throw std::runtime_error("BLua32 generated continuation identity did not round-trip");
 	}
 	if (decodedSymbols.metadata.optLevel != 2
 		|| decodedSymbols.metadata.traceStatements != symbols.metadata.traceStatements
@@ -259,8 +244,6 @@ int main() {
 			!= std::vector<bmsx::u32>{1u, 0u}
 		|| (*decodedSymbols.metadata.statementPointsByFunction[0][0].inlineCallSites)[1].calleeFunctionId
 			!= "inner"
-		|| (*decodedSymbols.metadata.resumePointsByFunction[0][0].inlineCallSites)[0].calleeFunctionId
-			!= "outer"
 		|| (*decodedSymbols.metadata.localSlotsByFunction[0][0].inlineCallSites)[1].callRange->path
 			!= "cart.lua") {
 		throw std::runtime_error("BLua32 inline call-site symbols did not round-trip");

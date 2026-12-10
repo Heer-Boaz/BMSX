@@ -296,8 +296,6 @@ public:
 	u32 readLuaFaultReasonWord() const;
 	u32 readExceptionDomainWord() const;
 	void writeEpcWord(u32 value);
-	u32 readNmiReturnEpcWord() const;
-	void writeNmiReturnEpcWord(u32 value);
 	void writeFrameExecution(
 		int frameIndex,
 		ExecutionDomainId executionDomainId,
@@ -498,7 +496,6 @@ private:
 	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
 	void abortNativeRecording(NativeTraceHotCounts::Abort);
 	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
-	void retainOpenCaptures(ExecutionDomainId domain, u32 functionAddress, u32 prefix);
 	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
 	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
 	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,

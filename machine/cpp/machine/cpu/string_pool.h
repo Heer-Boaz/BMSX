@@ -42,8 +42,6 @@ public:
 	u32 romDirectoryCount(u32 directory) const;
 	// A registered directory was validated at reset: every record and chain is sound.
 	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes) const;
-	// A String record of the RAM intern table, as an image's RAM String reference names one.
-	bool isInternedRamString(StringId id) const;
 
 	void beginLocalRoots();
 	void endLocalRoots();

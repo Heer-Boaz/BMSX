@@ -11,7 +11,7 @@ import { PNG } from 'pngjs';
 
 // The only control surface is the shipped input/clipboard/screenshot client.
 // Source files are created and changed by Studio, never by this test's filesystem calls.
-test('author, run and live-edit a cart through headless Studio user I/O', { timeout: 180000 }, async t => {
+test('author, run and reboot-edit a cart through headless Studio user I/O', { timeout: 180000 }, async t => {
 	const workspace = await fs.mkdtemp(path.join(os.tmpdir(), 'bmsx-authoring-'));
 	const host = spawn(process.execPath, [
 		'dist/host_headless_tooling.debug.js', '--system-rom', 'dist/system/bmsx-bios.debug.rom',
@@ -143,37 +143,37 @@ end
 		await openFile('authoring/paint.lua');
 		assert.equal(await editorText(), paint);
 		await replaceText(paint.replace('0xff00ff00', '0xffff0000'));
-		await palette('Hot Resume');
-		await press('Enter'); // Save & Resume through the dirty-source prompt.
-		await wait(80);
+		await palette('Run: Reboot');
+		await press('Enter'); // Save & Reboot through the dirty-source prompt.
+		await wait(160);
 		await expectColor(0);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 1, 'Hot Resume must retain the running program');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 2, 'Reboot must restart the edited program');
 		await press('ControlRight+ShiftRight');
 		await newFile('authoring/palette.lua', 'return { blue = 0xff0000ff }\n');
 		await openFile('authoring/paint.lua');
 		const importedPaint = "local colors<const> = require('authoring/palette')\n" + paint.replace('0xff00ff00', 'colors.blue');
 		await replaceText(importedPaint);
-		await palette('Hot Resume');
+		await palette('Run: Reboot');
 		await press('Enter');
-		await wait(80);
+		await wait(160);
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 1, 'new imports must initialize without restarting the entry');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 3, 'a new import must enter the rebooted program');
 		await press('ControlRight+ShiftRight');
 		await openFile('base.lua');
 		const base = await fs.readFile('machine/bios/base.lua', 'utf8');
 		assert.equal(await editorText(), base);
 		await replaceText(base.replace('print = function(...)\n', "print = function(...)\n\tconsole.write('bios-edit:')\n"));
-		await palette('Hot Resume');
+		await palette('Run: Reboot');
 		await press('Enter');
-		await wait(100);
-		assert.ok(logs.some(line => line.includes('bios-edit:authoring:tick')), 'a BIOS source edit must retain public cartridge imports and execute live');
+		await wait(160);
+		assert.ok(logs.some(line => line.includes('bios-edit:authoring:tick')), 'a BIOS source edit must keep the cartridge imports and run');
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 1, 'a BIOS source edit must retain the running cartridge');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 4, 'a BIOS source edit must reboot the cartridge');
 		await press('ControlRight+ShiftRight');
 		await openFile('authoring/paint.lua');
 		await replaceText(importedPaint + '\nend end\n');
 		await saveFile('authoring/paint.lua', importedPaint + '\nend end\n');
-		await palette('Hot Resume');
+		await palette('Run: Reboot');
 		await wait(10);
 		await capture();
 		await press('Escape');
@@ -189,34 +189,16 @@ end
 		await press('ControlLeft+KeyY');
 		assert.equal(await editorText(), importedPaint + '\nend end\n', 'Redo must retain the rejected edit');
 		await press('ControlLeft+KeyZ');
-		await palette('Hot Resume');
+		await palette('Run: Reboot');
 		await press('Enter');
-		await wait(80);
+		await wait(160);
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 1, 'repair must resume the existing execution');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 5, 'the repaired source must reboot');
 		await press('ControlRight+ShiftRight');
-		await openFile('authoring/program.lua');
-		await replaceText(program.replace('repeat halt_until_irq until vblank ~= 0', 'while vblank == 0 do end'));
-		await palette('Hot Resume');
-		await press('Enter');
-		await wait(10);
-		await capture();
-		await press('Escape');
-		await press('ControlRight+ShiftRight');
-		const ticksBefore = logs.filter(line => line.includes('authoring:tick')).length;
-		await wait(100);
-		assert.ok(logs.filter(line => line.includes('authoring:tick')).length > ticksBefore,
-			'a rejected live edit must leave the previously installed game runnable');
-		await expectColor(2);
-		await press('ControlRight+ShiftRight');
-		await openFile('authoring/program.lua');
-		await press('ControlLeft+KeyZ');
-		assert.equal(await editorText(), program);
-		await saveFile('authoring/program.lua', program);
 		await palette('Run: Reboot');
 		await wait(160);
 		await expectColor(2);
-		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 2, 'Reboot must retain the explicitly selected program');
+		assert.equal(logs.filter(line => line.includes('authoring:started')).length, 6, 'Reboot must retain the explicitly selected program');
 	} catch (error) {
 		t.diagnostic(logs.join('').slice(-16000));
 		t.diagnostic(`failure screenshot: ${JSON.stringify(await capture())}`);

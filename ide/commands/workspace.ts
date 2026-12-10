@@ -1,14 +1,12 @@
 import type { EditorGroupView } from '../workbench/services/editor/editor_group';
 import type { EditorInput } from '../workbench/common/editor_inputs';
 import type { EditorCommandDocument } from './context';
-import type { HostExecutionControl } from '../../hosts/common/execution_control';
 import { openCreateResourcePrompt } from '../workbench/contrib/resources/create/index';
 import { TextEditorInput } from '../workbench/common/editor_input';
 import type { TextFileSaveService } from '../workbench/services/working_copy/text_file_save';
 import { saveAllTextFilesFromCommand, saveTextFileFromCommand } from './source_save';
 import { captureEditorActionPresentation } from './actions';
 import type { BootService } from '../workbench/services/execution/boot';
-import type { HotResumeService } from '../workbench/services/execution/hot_resume';
 import type { HostClock } from '../../hosts/common/clock';
 import type { EditorCommandId, EditorWorkspaceCommandId } from '../common/commands';
 import { RESOURCE_CREATION_KINDS } from '../workbench/contrib/resources/create/source_templates';
@@ -24,7 +22,6 @@ export function isEditorWorkspaceCommand(command: EditorCommandId): command is E
 		case 'createResource':
 		case 'aem.create': case 'animation.create': case 'animation.createSprite':
 		case 'progression.createProgram': case 'input.createBindings': case 'behaviorLens.createEffect':
-		case 'hot-resume':
 		case 'reboot':
 		case 'runCurrentFile':
 		case 'runProject':
@@ -38,8 +35,8 @@ export function isEditorWorkspaceCommand(command: EditorCommandId): command is E
 }
 
 export function isEditorWorkspaceCommandEnabled(command: EditorWorkspaceCommandId, group: EditorGroupView | undefined,
-	input: EditorInput | null | undefined, sources: RuntimeSourceState, saves: TextFileSaveService, hotResumes: HotResumeService,
-	boots: BootService, execution: HostExecutionControl, tasks: RuntimeTaskQueue, target: InputFocusTarget | null): boolean {
+	input: EditorInput | null | undefined, sources: RuntimeSourceState, saves: TextFileSaveService,
+	boots: BootService, tasks: RuntimeTaskQueue, target: InputFocusTarget | null): boolean {
 	switch (command) {
 		case 'saveAll': {
 			const focused = inputFocus.target;
@@ -53,7 +50,6 @@ export function isEditorWorkspaceCommandEnabled(command: EditorWorkspaceCommandI
 				&& (pane.inputScope?.contains(focused.scope) === true || input.attachedEditScope?.contains(focused.scope) === true);
 			return input.canSave(saves, pending);
 		}
-		case 'hot-resume': return hotResumes.acceptingRequests && !execution.launchPending;
 		case 'reboot': return boots.acceptingRequests;
 		case 'runCurrentFile': {
 			if (group === undefined) return false;
@@ -75,9 +71,7 @@ export function isEditorWorkspaceCommandEnabled(command: EditorWorkspaceCommandI
 export function captureEditorWorkspaceCommand(
 	editor: CartEditor,
 	sources: RuntimeSourceState,
-	hotResumes: HotResumeService,
 	boots: BootService,
-	execution: HostExecutionControl,
 	clock: HostClock,
 	textFileSaves: TextFileSaveService,
 	command: EditorWorkspaceCommandId,
@@ -88,7 +82,7 @@ export function captureEditorWorkspaceCommand(
 	target: InputFocusTarget | null,
 ): FocusCommandInvocation | undefined {
 	const enabled = () => isEditorWorkspaceCommandEnabled(command, document?.group, document?.input,
-		sources, textFileSaves, hotResumes, boots, execution, tasks, target);
+		sources, textFileSaves, boots, tasks, target);
 	switch (command) {
 		case 'saveAll':
 			if (!enabled()) return;
@@ -102,7 +96,7 @@ export function captureEditorWorkspaceCommand(
 			return { isEnabled: enabled,
 				run: () => openCreateResourcePrompt(editor, destination, sources.catalog, clock, document?.input?.resource, RESOURCE_CREATION_KINDS[command]) };
 		case 'theme-toggle': return { isEnabled: enabled, run: () => editor.commands.requestAction({ action: command }) };
-		case 'hot-resume': case 'reboot': {
+		case 'reboot': {
 			const presentation = captureEditorActionPresentation(target);
 			return { editScope: target?.commandContext.scope, isEnabled: enabled,
 				run: () => editor.commands.requestAction({ action: command, presentation }) };
@@ -129,7 +123,7 @@ export function captureEditorWorkspaceCommand(
 		&& (command !== 'save' || editScope === undefined || editScope.contextGeneration === editGeneration);
 	const presentation = command === 'save' ? undefined : captureEditorActionPresentation(target);
 	return { editScope, isEnabled: () => current()
-		&& isEditorWorkspaceCommandEnabled(command, group, subject, sources, textFileSaves, hotResumes, boots, execution, tasks, target) && current(),
+		&& isEditorWorkspaceCommandEnabled(command, group, subject, sources, textFileSaves, boots, tasks, target) && current(),
 		run: () => {
 			if (!current()) return;
 			switch (command) {

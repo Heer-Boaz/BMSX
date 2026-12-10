@@ -54,8 +54,7 @@ export class SceneLiveService {
 		private readonly guest: SuspendedGuestSession, private readonly observers: RuntimeInstructionObservers) {
 		this.beginExecution();
 	}
-	/** A replaced heap, installed program or history branch ends source evidence.
-	 * Existing objects in a hot-resumed heap are not attributed to a new program. */
+	/** A replaced heap, installed program or history branch ends source evidence. */
 	public beginExecution(): void {
 		this.dispose();
 		for (const domain of [-1, 0] as const) {

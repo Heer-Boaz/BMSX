@@ -254,8 +254,7 @@ async function main() {
 		`blua32=${header.blua32ImageOffset}+${header.blua32ImageByteCount} ` +
 		`startup=${formatNumberAsHex(header.blua32StartupFunctionAddress, 8)} ` +
 		`irq=${formatNumberAsHex(header.blua32IrqFunctionAddress, 8)} ` +
-		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)} ` +
-		`layout=${formatNumberAsHex(header.blua32StaticLayoutTokenHi, 8)}:${formatNumberAsHex(header.blua32StaticLayoutTokenLo, 8)}`
+		`exception=${formatNumberAsHex(header.blua32ExceptionFunctionAddress, 8)}`
 	);
 
 	getTocBuffer(rombin, header);

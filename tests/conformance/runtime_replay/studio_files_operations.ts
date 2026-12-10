@@ -59,7 +59,7 @@ export async function testStudioFilesOperations(test: StudioFixture): Promise<vo
 		&& panel.files.tree.rows.some(node => node.element.kind === 'file' && node.element.resource === entry)
 		&& ide.sources.catalog.resolveResource({ contextId: root.contextId, path: raw.element.path }) === undefined,
 		'Files: physical entries coexist with canonical source rows without manufacturing semantic resources');
-	const media = ide.sources.currentBlua32Media, cycles = test.cycles(), boot = ide.boots.latestOperation, hotResume = ide.hotResumes.latestOperation;
+	const media = ide.sources.currentBlua32Media, cycles = test.cycles(), boot = ide.boots.latestOperation;
 	const primary = editor.mainWorkspace.primary, activity = editor.mainWorkspace.activity;
 	const groups = parts.groups.map(group => ({ group, inputs: [...group.model.tabs] }));
 	const created: CodeEditorInput[] = [];
@@ -127,7 +127,7 @@ export async function testStudioFilesOperations(test: StudioFixture): Promise<vo
 					&& entry.inputs.every(input => entry.group.model.tabs.includes(input))),
 				'Files: file operations retain the independent Main/activity and pre-existing document presentations');
 			check(ide.sources.currentBlua32Media === media && test.cycles() === cycles
-				&& ide.boots.latestOperation === boot && ide.hotResumes.latestOperation === hotResume,
+				&& ide.boots.latestOperation === boot,
 				'Files: namespace and source operations neither apply, boot nor execute the guest');
 			await test.press('ControlLeft', 'AltLeft', 'KeyT');
 		}
@@ -167,7 +167,7 @@ export async function testStudioFilesOperations(test: StudioFixture): Promise<vo
 				&& caption.input.workingCopy.buffer.getText() === caption.source && caption.input.workingCopy.version === caption.version)
 				&& editor.mainWorkspace.primary === primary && editor.mainWorkspace.activity === activity
 				&& ide.sources.currentBlua32Media === media && test.cycles() === cycles
-				&& ide.boots.latestOperation === boot && ide.hotResumes.latestOperation === hotResume,
+				&& ide.boots.latestOperation === boot,
 				'Tab captions: compact navigation changes no canonical source, provenance, Main subject or guest execution');
 			await test.press('ControlLeft', 'AltLeft', 'KeyT');
 		}

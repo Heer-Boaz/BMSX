@@ -103,12 +103,12 @@ for (const explicit of [false, true]) test(`Save accepts its ${explicit ? 'expli
 	assert.equal(f.ide.textFileSaves.latestOperation(f.firstInput.workingCopy), undefined);
 });
 
-for (const command of ['reboot', 'hot-resume'] as const) for (const valid of [true, false])
-	test(`Main ${command} ${valid ? 'accepts' : 'rejects'} its actual pending inspector before dirty discovery`, async t => {
+for (const valid of [true, false])
+	test(`Main reboot ${valid ? 'accepts' : 'rejects'} its actual pending inspector before dirty discovery`, async t => {
 		const f = await fixture(t, true, valid ? '123' : '-');
 		t.mock.getter(f.host.execution, 'launchPending', () => false);
 		assert.equal(f.model.dirty, false);
-		f.editor.commands.execute(command, f.target);
+		f.editor.commands.execute('reboot', f.target);
 		assert.equal(f.control.pending, !valid);
 		assert.equal(f.editor.actionPrompt.visible, valid, 'only the accepted source enters the unsaved-source decision');
 		if (!valid) {
@@ -117,19 +117,18 @@ for (const command of ['reboot', 'hot-resume'] as const) for (const valid of [tr
 		}
 		assert.equal(f.model.buffer.getText(), SCENE_VIEWPORT_SOURCE.replace(', x = 11,', ', x = 123,'));
 		f.editor.actionPrompt.close('secondary'); await setImmediate();
-		const operation = command === 'reboot' ? f.ide.boots.latestOperation : f.ide.hotResumes.latestOperation;
+		const operation = f.ide.boots.latestOperation;
 		assert.ok(operation !== null);
 		const snapshot = operation.sourceSnapshots.find(snapshot => snapshot.path === f.model.resource.path);
 		assert.ok(snapshot !== undefined); assert.equal(snapshot.source, f.model.buffer.getText());
 		assert.equal(f.ide.textFileSaves.latestOperation(f.model), undefined, 'the no-save branch still uses accepted source');
 	});
 
-for (const command of ['reboot', 'hot-resume'] as const)
-	test(`Main ${command} does not borrow an unrelated document attachment during acceptance`, async t => {
+test('Main reboot does not borrow an unrelated document attachment during acceptance', async t => {
 		const f = await fixture(t, true);
 		t.mock.getter(f.host.execution, 'launchPending', () => false);
 		afterTest(t, f.model.onDidChangeContent(() => f.firstGroup.openEditor(f.firstInput.createView(), { preserveFocus: true })));
-		f.editor.commands.execute(command, f.target);
+		f.editor.commands.execute('reboot', f.target);
 		assert.equal(f.control.pending, false); assert.equal(f.editor.actionPrompt.visible, true);
 		f.editor.actionPrompt.close('cancel');
 	});

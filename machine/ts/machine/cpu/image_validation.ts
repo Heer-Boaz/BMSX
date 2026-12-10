@@ -6,10 +6,10 @@ import {
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
 	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_HEADER_SIZE, BLUA32_IMAGE_MAGIC, BLUA32_IMAGE_MAGIC_OFFSET,
-	BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET, BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET,
+	BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET,
 	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, BLUA32_RAM_STRING_RECORD_SIZE, BLUA32_STRING_HASH_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, BLUA32_STRING_HASH_OFFSET,
 	BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_TABLE_TEMPLATE_ALIGNMENT,
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_FREE_OFFSET, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
@@ -23,7 +23,7 @@ import {
 import { VALUE_BYTES, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag } from '../../spec/blua32/value';
 import {
 	CARTRIDGE_FAULT_CONSTANT, CARTRIDGE_FAULT_FUNCTION_DIRECTORY, CARTRIDGE_FAULT_GLOBAL_NAME, CARTRIDGE_FAULT_IMAGE_HEADER,
-	CARTRIDGE_FAULT_NONE, CARTRIDGE_FAULT_RAM_STRING_REFERENCE, CARTRIDGE_FAULT_STRING_DIRECTORY, CARTRIDGE_FAULT_TEMPLATE,
+	CARTRIDGE_FAULT_NONE, CARTRIDGE_FAULT_STRING_DIRECTORY, CARTRIDGE_FAULT_TEMPLATE,
 } from '../../spec/bmsx/cartridge';
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../spec/bmsx/memory_map';
 import type { Blua32ExecutionBoot } from '../execution_address_space';
@@ -60,8 +60,6 @@ export class ExecutionImageValidator {
 	public systemGlobalNameCount = 0;
 	public stringBucketAddress = 0;
 	public stringBucketCount = 0;
-	public ramStringTableAddress = 0;
-	public ramStringCount = 0;
 	public romFunctions: Blua32RomFunctionDirectory | null = null;
 	public templates: TableTemplate[] = [];
 	private templateAddress = 0;
@@ -92,7 +90,6 @@ export class ExecutionImageValidator {
 		this.templates = [];
 		if (!this.readHeader(boot.imageAddress)) return CARTRIDGE_FAULT_IMAGE_HEADER;
 		if (!this.checkDirectory()) return CARTRIDGE_FAULT_STRING_DIRECTORY;
-		if (!this.checkRamStrings()) return CARTRIDGE_FAULT_RAM_STRING_REFERENCE;
 		if (!this.checkNames(this.globalNameTableAddress, this.globalNameCount, globals, registered)
 			|| !this.checkNames(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, systemGlobals, registered)) {
 			return CARTRIDGE_FAULT_GLOBAL_NAME;
@@ -142,14 +139,11 @@ export class ExecutionImageValidator {
 		this.stringBucketCount = this.word(address + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET);
 		this.templateAddress = this.word(address + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 		this.templateCount = this.word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
-		this.ramStringTableAddress = this.word(address + BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET);
-		this.ramStringCount = this.word(address + BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET);
 		const buckets = this.stringBucketCount;
 		if (buckets === 0 || (buckets & (buckets - 1)) !== 0 || !this.table(this.stringBucketAddress, buckets, 4, 4)
 			|| !this.table(this.constantTableAddress, this.constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
 			|| !this.table(this.globalNameTableAddress, this.globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
 			|| !this.table(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
-			|| !this.table(this.ramStringTableAddress, this.ramStringCount, BLUA32_RAM_STRING_RECORD_SIZE, BLUA32_RAM_STRING_RECORD_SIZE)
 			|| !this.table(this.templateAddress, this.templateCount, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_ALIGNMENT)) {
 			return this.fail(address, 'BLua32 image tables are not backed by its ROM.');
 		}
@@ -186,16 +180,6 @@ export class ExecutionImageValidator {
 				}
 				previous = record;
 			}
-		}
-		return true;
-	}
-
-	private checkRamStrings(): boolean {
-		let previous = 0;
-		for (let index = 0; index < this.ramStringCount; ++index) {
-			const at = this.ramStringTableAddress + BLUA32_RAM_STRING_RECORD_SIZE * index, id = this.word(at);
-			if (id <= previous || !this.strings.isInternedRamString(id)) return this.fail(at, 'BLua32 RAM String reference is not a live String.');
-			previous = id;
 		}
 		return true;
 	}
@@ -324,10 +308,9 @@ export class ExecutionImageValidator {
 		}
 	}
 
-	// A String of this image's directory, of the system directory or of its RAM
-	// references. A system image names no cart String.
+	// A String of this image's directory or of the system directory. A system
+	// image names no cart String; no image names a RAM String.
 	private isImageString(id: number): boolean {
-		if (id >= RAM_BASE && id < CART_ROM_BASE) return this.isRamReference(id);
 		if (this.system) {
 			return id < RAM_BASE && this.onChain(this.rom, this.romBase, this.stringBucketAddress, this.stringBucketCount, id);
 		}
@@ -346,16 +329,5 @@ export class ExecutionImageValidator {
 		let record = readLE32(rom, buckets - romBase + 4 * (hash & (count - 1)));
 		while (record > id) record = readLE32(rom, record - romBase + BLUA32_STRING_NEXT_OFFSET);
 		return record === id;
-	}
-
-	private isRamReference(id: number): boolean {
-		let first = 0, end = this.ramStringCount;
-		while (first < end) {
-			const middle = (first + end) >>> 1, entry = this.word(this.ramStringTableAddress + BLUA32_RAM_STRING_RECORD_SIZE * middle);
-			if (entry === id) return true;
-			if (entry < id) first = middle + 1;
-			else end = middle;
-		}
-		return false;
 	}
 }

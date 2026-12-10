@@ -97,7 +97,6 @@ export async function runIdeTest(options: IdeTestRunnerOptions): Promise<void> {
 		postInput: (event: InputEvt) => options.input.post(event),
 		controlInput: (events: readonly HostControlInputEvent[]) => options.controlInput.apply(events),
 		capture: (description: string) => options.capture.captureNow(description, `ide:${label}`),
-		performHotResume: () => options.ide.performHotResume(),
 		toggleBreakpoint: (path: string, line: number) => options.ide.toggleLuaBreakpoint(path, line),
 		debuggerStopped: () => options.ide.isDebuggerStopped(),
 		reboot: () => options.ide.reboot(),

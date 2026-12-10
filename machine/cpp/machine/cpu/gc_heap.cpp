@@ -659,7 +659,7 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 		setRemarkStage(RemarkStage::Roots);
 		m_cpu.markRootHead(*this);
 		// Global banks were scanned once. Their mutation path retains new edges.
-		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemImageStrings) << ROOT_CURSOR_BITS);
+		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::Completion) << ROOT_CURSOR_BITS);
 	}
 	return visits;
 }

@@ -17,7 +17,7 @@ inline constexpr size_t GC_ASSIST_BYTES = 256;
 // bytes at a two-times pace (lj_gc_step's stepmul).
 inline constexpr u32 GC_WORK_CREDIT_BYTES = 2;
 enum class GcPhase : u32 { Pause, Mark, MarkAgain, Atomic, Sweep, Strings };
-enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, SystemImageStrings, CartImageStrings, Completion, End };
+enum class GcRootBank : u32 { None, SystemGlobals, Globals, TraceConstants, Completion, End };
 
 static_assert(GC_GRAY_INDEX_MASK == GC_RECORD_MASK >> GC_RECORD_SHIFT);
 inline constexpr u32 GC_TRACE_HEAD = 4u;

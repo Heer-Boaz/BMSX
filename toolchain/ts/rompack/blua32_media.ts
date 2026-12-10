@@ -27,8 +27,7 @@ export type Blua32ToolingMedia = {
 
 /**
  * Omitted entries decode the ROM TOC; supplied entries (including empty) are
- * authoritative. A cart image decodes against the base it was linked against:
- * its BIOS, or the machine of a Hot Resume.
+ * authoritative. A cart image decodes against the BIOS it was linked against.
  */
 export function loadBlua32ToolingImage(
 	rom: RomImage,

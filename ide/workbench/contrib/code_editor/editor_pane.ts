@@ -1,4 +1,4 @@
-import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_DETAIL, STATUS_PRIORITY_ERROR, type WorkbenchStatusItem } from '../../common/status_bar';
+import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_DETAIL, type WorkbenchStatusItem } from '../../common/status_bar';
 import { requestWorkspaceAutosave } from '../../workspace/storage';
 import { WorkspaceAutosaveChange } from '../../workspace/models';
 import { applyRuntimeErrorOverlay } from '../../../editor/render/error_overlay';
@@ -323,15 +323,12 @@ export class CodeEditorPane extends EditorPane<CodeEditorInput> {
 		const status = getTextFileRuntimeSourceStatus(this.sources, model);
 		if (status !== this.statusSource) {
 			this.statusSource = status;
-			const item = this.statusItems[1];
-			item.text = SOURCE_STATUS[status];
-			item.tone = status === 'failed' ? 'error' : 'normal';
-			item.priority = status === 'failed' ? STATUS_PRIORITY_ERROR : STATUS_PRIORITY_DETAIL;
+			this.statusItems[1].text = SOURCE_STATUS[status];
 		}
 	}
 }
 
 const SOURCE_STATUS = {
-	applied: 'SOURCE APPLIED', pending: 'SOURCE NOT APPLIED', failed: 'ASSET APPLY FAILED',
+	applied: 'SOURCE APPLIED', pending: 'SOURCE NOT APPLIED',
 	untracked: 'SOURCE NOT CHECKED', source_only: 'SOURCE ONLY',
 };

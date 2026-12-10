@@ -49,8 +49,6 @@ const EMPTY_HEADER: CartRomHeader = {
 	blua32StartupFunctionAddress: 0,
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
-	blua32StaticLayoutTokenLo: 0,
-	blua32StaticLayoutTokenHi: 0,
 	blua32DiagnosticDirectoryOffset: 0,
 	metadataOffset: 0,
 	metadataLength: 0,
@@ -160,8 +158,6 @@ test('package producer emits a source-free hardware cartridge without a BLua32 t
 		assert.equal(header.blua32StartupFunctionAddress, 0);
 		assert.equal(header.blua32IrqFunctionAddress, 0);
 		assert.equal(header.blua32ExceptionFunctionAddress, 0);
-		assert.equal(header.blua32StaticLayoutTokenLo, 0);
-		assert.equal(header.blua32StaticLayoutTokenHi, 0);
 		assert.equal(header.blua32DiagnosticDirectoryOffset, 0);
 
 		const image = parseCartridgePackage(rom);

@@ -9,7 +9,6 @@
 #include "common/endian.h"
 #include "common/hash_fnv.h"
 #include "machine/cpu/global_bank.h"
-#include "machine/cpu/string_id.h"
 #include "machine/cpu/string_pool.h"
 #include "machine/cpu/value.h"
 #include "machine/memory/memory.h"
@@ -53,7 +52,6 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 	templates.clear();
 	if (!readHeader(boot.imageAddress)) return CARTRIDGE_FAULT_IMAGE_HEADER;
 	if (!checkDirectory()) return CARTRIDGE_FAULT_STRING_DIRECTORY;
-	if (!checkRamStrings()) return CARTRIDGE_FAULT_RAM_STRING_REFERENCE;
 	if (!checkNames(globalNameTableAddress, globalNameCount, globals, registered)
 		|| !checkNames(systemGlobalNameTableAddress, systemGlobalNameCount, systemGlobals, registered)) {
 		return CARTRIDGE_FAULT_GLOBAL_NAME;
@@ -95,13 +93,10 @@ bool ExecutionImageValidator::readHeader(u32 address) {
 	stringBucketCount = word(address + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET);
 	m_templateAddress = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	m_templateCount = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
-	ramStringTableAddress = word(address + BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET);
-	ramStringCount = word(address + BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET);
 	if (!std::has_single_bit(stringBucketCount) || !table(stringBucketAddress, stringBucketCount, 4u, 4u)
 		|| !table(constantTableAddress, constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
 		|| !table(globalNameTableAddress, globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
 		|| !table(systemGlobalNameTableAddress, systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
-		|| !table(ramStringTableAddress, ramStringCount, BLUA32_RAM_STRING_RECORD_SIZE, BLUA32_RAM_STRING_RECORD_SIZE)
 		|| !table(m_templateAddress, m_templateCount, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_ALIGNMENT)) {
 		return fail(address, "BLua32 image tables are not backed by its ROM.");
 	}
@@ -138,16 +133,6 @@ bool ExecutionImageValidator::checkDirectory() {
 			}
 			previous = record;
 		}
-	}
-	return true;
-}
-
-bool ExecutionImageValidator::checkRamStrings() {
-	u32 previous = 0;
-	for (u32 index = 0; index < ramStringCount; ++index) {
-		const u32 at = ramStringTableAddress + BLUA32_RAM_STRING_RECORD_SIZE * index, id = word(at);
-		if (id <= previous || !m_strings.isInternedRamString(id)) return fail(at, "BLua32 RAM String reference is not a live String.");
-		previous = id;
 	}
 	return true;
 }
@@ -273,10 +258,9 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 	return tag == static_cast<u32>(ValueTag::String) && isImageString(payload);
 }
 
-// A String of this image's directory, of the system directory or of its RAM
-// references. A system image names no cart String.
+// A String of this image's directory or of the system directory. A system
+// image names no cart String; no image names a RAM String.
 bool ExecutionImageValidator::isImageString(u32 id) const {
-	if (isRamStringId(id)) return isRamReference(id);
 	if (m_system) return id < RAM_BASE && onChain(m_rom, m_romSize, m_romBase, stringBucketAddress, stringBucketCount, id);
 	if (id < RAM_BASE) {
 		const Span<const u8>& system = m_memory.systemRomStorage();
@@ -284,11 +268,6 @@ bool ExecutionImageValidator::isImageString(u32 id) const {
 			m_strings.romDirectoryAddress(0u), m_strings.romDirectoryCount(0u), id);
 	}
 	return onChain(m_rom, m_romSize, m_romBase, stringBucketAddress, stringBucketCount, id);
-}
-
-bool ExecutionImageValidator::isRamReference(u32 id) const {
-	const u32* references = romWords(ramStringTableAddress);
-	return std::binary_search(references, references + ramStringCount, id);
 }
 
 } // namespace bmsx

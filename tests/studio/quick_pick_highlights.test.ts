@@ -80,13 +80,13 @@ test('literal matching after case-fold expansion does not shift another field or
 
 test('command word positions explain abbreviations without marking equivalent separators or exact-id aliases', () => {
 	const provider = new CommandQuickPickProvider([
-		{ command: 'hot-resume', label: 'Run: Hot Resume', description: '', detail: '' },
+		{ command: 'runtime.pause', label: 'Run: Pause Runtime', description: '', detail: '' },
 		{ command: 'scenarioLab.cancel', label: 'Scenario Lab: Cancel', description: '', detail: '' },
 	]);
-	for (const query of ['hr', 'h r', 'h:r']) {
+	for (const query of ['pr', 'p r', 'p:r']) {
 		const picks = provider.getPicks(query);
-		const expected = query === 'h r' ? [{ field: 'label', start: 5, end: 6 }, { field: 'label', start: 8, end: 10 }]
-			: [{ field: 'label', start: 5, end: 6 }, { field: 'label', start: 9, end: 10 }];
+		const expected = query === 'p r' ? [{ field: 'label', start: 5, end: 6 }, { field: 'label', start: 10, end: 12 }]
+			: [{ field: 'label', start: 5, end: 6 }, { field: 'label', start: 11, end: 12 }];
 		assert.deepEqual(ranges(picks, picks.matches[0]), expected, query);
 	}
 	const picks = provider.getPicks('scenarioLab.cancel');

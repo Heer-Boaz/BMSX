@@ -5,7 +5,7 @@ import { HostPauseReason, type HostExecutionControl } from '../../../../hosts/co
 import type { RuntimeTaskQueue } from '../../../../hosts/common/runtime_task_queue';
 import type { RuntimeFaultState } from '../../../runtime/fault_state';
 import { enterSystemSources, type RuntimeSourceState } from '../../../runtime/sources';
-import { blua32MediaRequiresBootLink, bootInstalledBlua32Media, installBlua32Media,
+import { blua32MediaRequiresRebuild, bootInstalledBlua32Media, installBlua32Media,
 	prepareBlua32MediaBoot, type Blua32CartridgeEntry, type Blua32MediaInstallation } from '../../../runtime/lua_pipeline';
 import type { WorkspaceRecord } from '../../../workspace/records';
 import { applyAllWorkspaceSourceOverrides, applyLuaTextModelSources } from '../../../workspace/workspace';
@@ -146,7 +146,7 @@ export class BootService {
 		operation.phase = 'building';
 		applyLuaTextModelSources(this.sources.catalog, operation.sourceSnapshots);
 		return prepareBlua32MediaBoot(this.sources, this.runtime,
-			blua32MediaRequiresBootLink(this.sources), operation.entry);
+			blua32MediaRequiresRebuild(this.sources), operation.entry);
 	}
 
 	private installAndReset(operation: PendingBoot, prepared: Blua32MediaInstallation | null): void {

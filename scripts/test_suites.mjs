@@ -61,11 +61,6 @@ const suites = {
 		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'),
 			[node, '--test', '--test-concurrency=1', 'tests/ide/user_io_authoring.mjs']],
 	},
-	'hot-resume': {
-		about: 'headless Studio Hot Resume',
-		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'),
-			[...tooling, '--ide-test', 'tests/ide/hot_resume_entry_edit.idetest.js', 'hot_resume_test']],
-	},
 
 	// One built cart on the headless tooling host
 	cart: {

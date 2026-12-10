@@ -29,7 +29,7 @@ import type { TableTemplate } from './table';
 
 export const enum RomFunctionLane {
 	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, ConstantBase, ConstantCount,
-	SlotLimits, LimitCount, RetainedOpenSlots, Count,
+	SlotLimits, LimitCount, Count,
 }
 
 // Internal dispatch opcodes share the op byte of a prepared word with the
@@ -253,8 +253,7 @@ export function liveSlotsAfter(directory: Blua32RomFunctionDirectory, lane: numb
 	while (first < end) {
 		const mid = (first + end) >>> 1, row = v[lane + RomFunctionLane.SlotLimits] + mid * stride;
 		const key = readLE32(directory.romBytes, row), offset = stride === 4 ? key >>> 16 : key;
-		if (offset === word) return Math.max(v[lane + RomFunctionLane.RetainedOpenSlots],
-			stride === 4 ? key & 0xffff : readLE32(directory.romBytes, row + 4));
+		if (offset === word) return stride === 4 ? key & 0xffff : readLE32(directory.romBytes, row + 4);
 		if (offset < word) first = mid + 1;
 		else end = mid;
 	}
@@ -465,8 +464,6 @@ export type Blua32ExecutionImage = {
 	readonly tableTemplates: readonly TableTemplate[];
 	readonly globalSlotCount: number;
 	readonly systemGlobalSlotCount: number;
-	// The RAM Strings the constants, templates and names use: a root bank.
-	readonly ramStrings: Uint32Array;
 	readonly romFunctions: Blua32RomFunctionDirectory;
 	// Latched RAM code versions by function record address. Their words stay writable.
 	readonly ramCode: Map<number, PreparedCode[]>;

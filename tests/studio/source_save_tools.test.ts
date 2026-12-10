@@ -157,7 +157,6 @@ test('project write failure and AEM build failure remain distinct textual wire o
 	assert.equal(model.dirty, true);
 	assert.equal(model.lastSavedSource, '{}');
 	assert.equal(persisted.has(`carts/nemesis_s/${resource.path}`), false);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 	rejectWrite = false;
 	const retry = await tools.execute('studio_save_source', { receipt: read.receipt });
 	if (retry.kind !== 'source-save' || retry.data.status !== 'saved') assert.fail('expected source Save acknowledgement');
@@ -168,7 +167,6 @@ test('project write failure and AEM build failure remain distinct textual wire o
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
 	assert.equal(cartridge.package.audioevents.probe, installedEventMap);
-	assert.equal(f.sources.aemSourceApplications.size, 0, 'Save does not compile or apply malformed AEM source');
 	assert.equal(f.tasks.failure, undefined);
 });
 

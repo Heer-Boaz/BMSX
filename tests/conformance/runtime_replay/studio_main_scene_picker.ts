@@ -32,7 +32,7 @@ export async function testStudioMainScenePicker(test: StudioFixture): Promise<vo
 		'Scene chooser: discovery starts without canonical models or a fabricated Scene attachment');
 	const background = parts.groups.flatMap(group => group.model.tabs).filter(input => input.kind === 'code_editor')
 		.map(input => ({ model: input.workingCopy, source: input.workingCopy.buffer.getText(), version: input.workingCopy.version }));
-	const media = ide.sources.currentBlua32Media, cycles = test.cycles(), boot = ide.boots.latestOperation, hotResume = ide.hotResumes.latestOperation;
+	const media = ide.sources.currentBlua32Media, cycles = test.cycles(), boot = ide.boots.latestOperation;
 	const activity = editor.mainWorkspace.activity, activityDisplayed = editor.mainWorkspace.activityDisplayed;
 	const choose = async (resource: RuntimeResource, occurrence: number, capture?: string) => {
 		const picker = editor.quickInput;
@@ -102,7 +102,7 @@ export async function testStudioMainScenePicker(test: StudioFixture): Promise<vo
 				'Scene chooser: document selection leaves unrelated Files reading and activity ownership unchanged');
 			check(background.every(entry => entry.model.buffer.getText() === entry.source && entry.model.version === entry.version)
 				&& ide.sources.currentBlua32Media === media && test.cycles() === cycles
-				&& ide.boots.latestOperation === boot && ide.hotResumes.latestOperation === hotResume,
+				&& ide.boots.latestOperation === boot,
 				'Scene chooser: source admission and editing never replace background source or execute guest code');
 			if (!originalGroups.includes(owner)) {
 				await test.runPaletteCommand('Window: Focus Main Workspace');

@@ -4,7 +4,6 @@ import type {
 	InlineCallSite,
 	LocatedLocalSlotDebug,
 	ProgramMetadata,
-	ProgramResumePoint,
 	ProgramStatementPoint,
 } from './program';
 
@@ -236,23 +235,6 @@ export function mapProgramMetadataSourceRanges(
 		statementPointsByProto[protoIndex] = mapped;
 	}
 
-	const resumePointsByProto = new Array<ReadonlyArray<ProgramResumePoint>>(
-		metadata.resumePointsByProto.length,
-	);
-	for (let protoIndex = 0; protoIndex < metadata.resumePointsByProto.length; protoIndex += 1) {
-		const points = metadata.resumePointsByProto[protoIndex];
-		const mapped = new Array<ProgramResumePoint>(points.length);
-		for (let pointIndex = 0; pointIndex < points.length; pointIndex += 1) {
-			const point = points[pointIndex];
-			mapped[pointIndex] = {
-				...point,
-				range: mapLuaSourceRange(sourceMaps, point.range),
-				inlineCallSites: mapInlineCallSites(point.inlineCallSites),
-			};
-		}
-		resumePointsByProto[protoIndex] = mapped;
-	}
-
 	const localSlotsByProto = new Array<ReadonlyArray<LocatedLocalSlotDebug>>(
 		metadata.localSlotsByProto.length,
 	);
@@ -279,7 +261,6 @@ export function mapProgramMetadataSourceRanges(
 		debugRanges,
 		debugInlineCallSites,
 		statementPointsByProto,
-		resumePointsByProto,
 		localSlotsByProto,
 		outerBindingsByProto: metadata.outerBindingsByProto.map(slots => slots.map(slot => ({
 			...slot, inlineCallSites: mapInlineCallSites(slot.inlineCallSites),

@@ -347,7 +347,6 @@ test('AEM Save persists malformed authored text without entering an installation
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
 	assert.equal(cartridge.package.audioevents.cue, installedEventMap);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 });
 
 for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
@@ -372,7 +371,6 @@ for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
 		assert.equal(model.dirty, false);
 		assert.equal(f.sources.currentBlua32Media, media);
 		assert.equal(cartridge.package.audioevents.cue, installedEventMap);
-		assert.equal(f.sources.aemSourceApplications.size, 0);
 	});
 }
 
@@ -389,7 +387,6 @@ test('inactive AEM saves source without attempting another domain\'s build or gu
 	assert.equal(f.files.records.get(`${f.root}/${model.resource.path}`)!.contents, '[');
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 });
 
 

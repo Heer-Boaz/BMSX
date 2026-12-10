@@ -3,16 +3,10 @@ import type { UpvalueLocation } from '../../../machine/ts/spec/blua32/image_form
 import type { ProgramWordRange } from '../lua/compiler/word_range';
 import type { LexicalDeclarationKind, StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_format';
-import type { OpCode } from '../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../lua/source_range';
 import type { TraceStatementSelection } from '../lua/compiler/trace_statement';
 
 export const BLUA32_SYMBOLS_IMAGE_ID = '__blua32_symbols__';
-
-export type Blua32StaticLayoutToken = {
-	lo: number;
-	hi: number;
-};
 
 export type Blua32ModuleFunction = {
 	path: string;
@@ -27,7 +21,6 @@ export type Blua32InitParticipant = {
 
 export type Blua32SourceRange = SourceRange | null;
 export type Blua32WordRanges = readonly ProgramWordRange[];
-export type Blua32RegisterList = readonly number[];
 export type Blua32InlineCallSites = ReadonlyArray<Blua32InlineCallSite>;
 
 export type Blua32InlineCallSite = {
@@ -61,17 +54,6 @@ export type Blua32LexicalDeclarationDebug = {
 	isConst: boolean;
 	/** Current defining syntax, or null after that declaration was removed. */
 	definition: Blua32SourceRange;
-};
-
-export type Blua32ResumePoint = {
-	resumeId?: string;
-	wordOffset: number;
-	range: SourceRange;
-	op: OpCode;
-	liveRegisters: Blua32RegisterList;
-	uses: Blua32RegisterList;
-	defs: Blua32RegisterList;
-	inlineCallSites: Blua32InlineCallSites;
 };
 
 export type Blua32StatementPoint = {
@@ -109,7 +91,6 @@ export type Blua32DebugMetadata = {
 	debugInlineCallSiteChains: ReadonlyArray<Blua32InlineCallSites>;
 	debugInlineCallSiteChainIds: ReadonlyArray<number>;
 	statementPointsByFunction: ReadonlyArray<ReadonlyArray<Blua32StatementPoint>>;
-	resumePointsByFunction: ReadonlyArray<ReadonlyArray<Blua32ResumePoint>>;
 	localSlotsByFunction: ReadonlyArray<ReadonlyArray<Blua32LocalSlotDebug>>;
 	outerBindingsByFunction: ReadonlyArray<ReadonlyArray<Blua32OuterBindingDebug>>;
 	lexicalDeclarations: ReadonlyArray<Blua32LexicalDeclarationDebug>;
@@ -129,7 +110,6 @@ export type Blua32SymbolsImage = {
 	functionAddresses: number[];
 	moduleFunctions: Blua32ModuleFunction[];
 	initParticipants: Blua32InitParticipant[];
-	staticLayoutToken: Blua32StaticLayoutToken;
 	metadata: Blua32DebugMetadata;
 };
 

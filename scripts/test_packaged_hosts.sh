@@ -19,7 +19,6 @@ stage() {
 	"$@" || status=$?
 }
 stage 'Headless Studio authoring' node --test tests/ide/user_io_authoring.mjs
-stage 'Headless Studio Hot Resume' node dist/host_headless_tooling.debug.js --system-rom dist/system/bmsx-bios.debug.rom --ide-test tests/ide/hot_resume_entry_edit.idetest.js hot_resume_test
 stage 'Native renderer parity (monitor)' node scripts/render/pixel_parity.mjs renderhwtest "${renderer[@]}"
 stage 'Native renderer parity (GX)' node scripts/render/pixel_parity.mjs bare_metal_cart "${renderer[@]}" 	--timeline tests/carts/bare_metal_cart/parity.json
 exit "$status"

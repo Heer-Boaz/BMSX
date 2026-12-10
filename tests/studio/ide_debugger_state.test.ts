@@ -793,7 +793,7 @@ while true do halt_until_irq end
 	const values: Value[] = []; cpu.readCompletionValues(values); assert.deepEqual(values, [valueInteger(42)]);
 });
 
-for (const level of [3] as const) for (const transition of ['source-install', 'hot-resume', 'reset'] as const) test(`O${level}: an evaluation cannot republish a source stop after ${transition}`, async () => {
+for (const level of [3] as const) for (const transition of ['source-install', 'reset'] as const) test(`O${level}: an evaluation cannot republish a source stop after ${transition}`, async () => {
 	const { runtime, state } = createDebuggerHarness(`operation = function() return 42 end\nlocal value = 17\nresult = value\nreturn value`, level);
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [3]);
 	const cpu = runtime.machine.cpu;
@@ -810,8 +810,7 @@ for (const level of [3] as const) for (const transition of ['source-install', 'h
 	if (transition === 'source-install') {
 		state.sources.currentBlua32Media = { ...state.sources.currentBlua32Media };
 		state.source.install(state.sources.currentBlua32Media, state.breakpoints.bindings.pcs);
-	} else if (transition === 'hot-resume') state.source.resumeAfterRecompile(false);
-	else state.source.reset();
+	} else state.source.reset();
 	assert.equal(runThroughReturns(cpu, 100_000), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.equal(completed, true);

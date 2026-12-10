@@ -15,8 +15,6 @@ const header: CartRomHeader = {
 	blua32StartupFunctionAddress: 0,
 	blua32IrqFunctionAddress: 0,
 	blua32ExceptionFunctionAddress: 0,
-	blua32StaticLayoutTokenLo: 0,
-	blua32StaticLayoutTokenHi: 0,
 	blua32DiagnosticDirectoryOffset: 0,
 };
 
