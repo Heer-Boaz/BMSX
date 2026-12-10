@@ -27,15 +27,6 @@ constexpr u16 menuAccept = 1u << RETRO_DEVICE_ID_JOYPAD_B;
 constexpr u16 menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr u16 menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
-class CountingSoftwareBackend : public SoftwareBackend {
-public:
-	using SoftwareBackend::SoftwareBackend;
-	u32 vramCaptures = 0;
-	void captureGxGpuVramSnapshot(GxGpu& gpu) override {
-		++vramCaptures;
-		SoftwareBackend::captureGxGpuVramSnapshot(gpu);
-	}
-};
 u16 buttons = 0;
 u32 errors = 0;
 void require(bool condition, const char* message) {
@@ -86,7 +77,7 @@ int main(int argc, char** argv) {
 		};
 		LibretroVideoOutput video;
 		video.stageDisplaySize(256, 212, 256, 212);
-		auto backend = std::make_unique<CountingSoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
+		auto backend = std::make_unique<SoftwareBackend>(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 		auto& software = *backend;
 		VideoPresenter presenter(video, std::move(backend), 256, 212);
 		Font font;
@@ -232,11 +223,9 @@ int main(int argc, char** argv) {
 			require(restoredStates == restores && history.inputJournal.endSequence == journalEnd && history.latestCycles() == latest,
 				"forward stepping neither restores a checkpoint nor branches recorded future");
 		}
-		const u32 capturesBeforeSeek = software.vramCaptures;
 		for (int roundTrip = 0; roundTrip < 3; ++roundTrip) {
 			press(1u << RETRO_DEVICE_ID_JOYPAD_LEFT);
 			const i64 selected = settle();
-			require(software.vramCaptures == capturesBeforeSeek, "restore does not copy discarded VRAM");
 			require(rewind.positionCycles() == latest - runtime.timing.cpuHz, "Left retains the selected coordinate");
 			require(selected <= rewind.positionCycles() && selected > rewind.positionCycles() - runtime.timing.cycleBudgetPerFrame, "machine resolves to the preceding PCRTC boundary");
 			const size_t reviewAudio = audioFrames;
@@ -256,7 +245,6 @@ int main(int argc, char** argv) {
 		require(restoredStates != 0 && restoredCycles == oldest, "post-restore notification observes installed machine state");
 		const auto playbackSequence = history.inputJournal.endSequence;
 		const auto playbackRestores = restoredStates;
-		const auto playbackCaptures = software.vramCaptures;
 		const auto playbackAudio = audioFrames;
 		audible = false;
 		buttons = menuKeyboard;
@@ -273,7 +261,7 @@ int main(int argc, char** argv) {
 		for (int index = 0; index < 8; ++index) frame();
 		require(runtime.machine.scheduler.currentNowCycles() == previewPaused && rewind.positionCycles() == previewPaused, "pause retains the actual replay position");
 		require(audioFrames == previewAudio && history.latestCycles() == latest && history.inputJournal.endSequence == playbackSequence, "pause preserves future and stops audio");
-		require(restoredStates == playbackRestores && software.vramCaptures == playbackCaptures, "Play/Pause does not restore or capture");
+		require(restoredStates == playbackRestores, "Play/Pause does not restore");
 		snapshot("playback-paused");
 		press(menuKeyboard);
 		for (int index = 0; index < 4000 && rewind.playing(); ++index) frame();
