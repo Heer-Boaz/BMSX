@@ -18,7 +18,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import {
-	valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat,
+	valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, valueTable, valueClosure, valueInteger, valueFloat,
 } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
@@ -27,21 +27,14 @@ import {
 	CPU_CAUSE_CODE_ADDRESS_ERROR_LOAD,
 	CPU_CAUSE_CODE_ADDRESS_ERROR_STORE,
 	CPU_CAUSE_CODE_DATA_BUS_ERROR,
-	CPU_CAUSE_CODE_COPROCESSOR_UNUSABLE,
-	CPU_CAUSE_CODE_TRAP,
-	CPU_CAUSE_NMI,
-	CPU_STATUS_CART_ENTRY,
 	CPU_STATUS_SYSTEM_ENTRY,
-	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 } from '../../machine/ts/spec/blua32/cop0';
 import {
 	BUS_FAULT_ACCESS_READ,
 	BUS_FAULT_ACCESS_U8,
 	BUS_FAULT_UNMAPPED,
-	IO_IRQ_ACK,
 	IO_IRQ_MASK,
 	IO_IRQ_FLAGS,
-	IO_APU_TRANSFER_DATA,
 	IO_SYS_BUS_FAULT_ACCESS,
 	IO_SYS_BUS_FAULT_ACK,
 	IO_SYS_BUS_FAULT_ADDR,
@@ -385,9 +378,7 @@ test('the guest advance keeps an address-based completion call pending at a debu
 
 test('the guest advance observes CPU hook reconfiguration at the next burst', () => {
 	const sliceStats = { begin: 0, end: 0 };
-	const { cpu, cpuExecution, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
-	const baseDepth = cpu.getFrameDepth();
-	const floor = cpu.activeThread.base;
+	const { cpu, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
 	cpu.beginCompletionCallInExecutionDomain(
 		SYSTEM_EXECUTION_DOMAIN_ID,
 		images.systemSymbols.functionAddresses[2],
@@ -418,7 +409,6 @@ test('the guest advance returns control without advancing hardware while the sys
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
 	const baseDepth = cpu.getFrameDepth();
-	const floor = cpu.activeThread.base;
 	const startCycle = runtime.machine.scheduler.nowCycles;
 	runtime.machine.systemController.cpuHeld = () => true;
 	runtime.machine.scheduler.nextDeadline = () => startCycle + 7;
@@ -525,40 +515,6 @@ coroutine.resume(worker)
 	assert.equal(cpu.readFrameFunctionAddress(cpu.getFrameDepth() - 1), images.cartVectors.irqFunctionAddress);
 });
 
-function makeCompiledIrqRuntime(source: string): { cpu: CPU; irqController: IrqController; cpuExecution: CpuExecutionState; state: FrameState } {
-	const { cpu, memory, irqController } = makeCompiledCartCpu(CART_LAUNCHER_SYSTEM_LUA_SOURCE, source);
-	const scheduler = new DeviceScheduler(cpu);
-	const runtime = {
-		machine: {
-			cpu,
-			memory,
-			irqController,
-			systemController: { cpuHeld: () => false },
-			gxGpu: { backendServiceBlocksMachine: () => false },
-			dmaController: { cpuBusHeld: () => false },
-			scheduler,
-		},
-		vblank: { tickCompleted: false, beginTick: () => {}, abandonTick: () => {}, handleGpuRuntimeEdge: () => {} },
-	} as unknown as Runtime;
-	return {
-		cpu,
-		irqController,
-		cpuExecution: new CpuExecutionState(runtime),
-		state: makeFrameState(),
-	};
-}
-
-function runCompiledVblankIrq(source: string): { cpu: CPU; irqController: IrqController } {
-	const { cpu, irqController, cpuExecution, state } = makeCompiledIrqRuntime(source);
-	assert.equal(cpu.run(1000), RunResult.Halted);
-	// Include repeated vector entry when the guest deliberately leaves the line asserted.
-	state.cycleBudgetGranted = 256;
-	state.cycleBudgetRemaining = 256;
-	irqController.raise(IRQ_VBLANK);
-	assert.equal(cpuExecution.runStoppedCpu(state), false);
-	cpuExecution.runWithBudget(state);
-	return { cpu, irqController };
-}
 
 function assertVblankIrqClear(memory: Memory, irqController: IrqController): void {
 	assert.equal(irqController.hasAssertedMaskableInterruptLine(), false);
@@ -648,7 +604,6 @@ test('a host call ends the wait of the frame it runs above', () => {
 	const { cpu, irqController } = makeHaltCpu();
 	const runtime = makeRuntime(cpu, irqController);
 	const baseDepth = cpu.getFrameDepth();
-	const floor = cpu.activeThread.base;
 	const completionFunctionAddress = HALT_TEST_IMAGES.cartSymbols.functionAddresses[1];
 	const completionPc = HALT_TEST_IMAGES.cartImage.functions[1].codeAddress;
 

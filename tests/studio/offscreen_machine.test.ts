@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { TestInput } from '../../ide/testing/input';
-import { IO_GX_GPU_GP0 } from '../../machine/ts/spec/bmsx/io';
 import { PSX_CPU_FREQ_HZ, PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { linkTestSystemBlua32 } from '../helpers/blua32';

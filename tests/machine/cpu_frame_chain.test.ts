@@ -5,14 +5,14 @@ import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueFloatBits, valueBool, valueBuiltinFunction, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from '../../machine/ts/machine/cpu/errors';
 import { FRAME_DETACHED_SLOTS, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_SLOT_ENTRY_MULTRES, FRAME_LINK_SLOT_MASK, FRAME_LINK_SLOT_SHIFT, PROTECTED_CALL_BYTES, ProtectedCallKind, ProtectedField } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_STACK_SLOT_BYTES, ThreadField } from '../../machine/ts/machine/cpu/thread_record';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -312,10 +312,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
 		assert.equal(first.stackBase, base); assert.equal(first.registers.capacity(), 8);
 	});
 }
-
-// A frame slot holds the activation's function. A capture open on it would let the callee store to
-// its own frame slot; a capture on any other register only aliases a value.
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
 
 for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
 test(`a live frame slot links to its caller and is the plain function again after the call (${backend})`, () => {

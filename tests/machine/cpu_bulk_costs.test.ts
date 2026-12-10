@@ -1,5 +1,5 @@
 import { MODE_KEY } from '../../machine/ts/spec/blua32/machine_strings';
-import { VALUE_BYTES, valueTag, ValueTag, canonicalTableKey, type Value } from '../../machine/ts/spec/blua32/value';
+import { VALUE_BYTES, valueTag, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -11,7 +11,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import {
 	isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable,
 } from '../../machine/ts/machine/cpu/value';
-import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
+import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';

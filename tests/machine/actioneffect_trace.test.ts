@@ -1,13 +1,11 @@
-import { valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 
-import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { THREAD_STACK_SLOT_BYTES } from '../../machine/ts/machine/cpu/thread';
 
-import { asStringId, asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asStringId, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
@@ -16,7 +14,7 @@ import {
 	createTestBlua32PairCpu,
 	linkTestBlua32Pair,
 } from '../helpers/blua32';
-import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { ACTIONEFFECT_SOURCE } from '../helpers/actioneffect_source_fixture';
 import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';
 import { ACTIONEFFECT_PHASE_ENTRY } from '../helpers/actioneffect_phase_fixture';
@@ -266,36 +264,6 @@ function compileActionEffectProgram(
 	return { system, cart };
 }
 
-function createActionEffectCpu(traceStatements: TraceStatementSelection): {
-	readonly cpu: CPU;
-	readonly cart: ReturnType<typeof compileLuaChunkToProgram>;
-} {
-	const compiled = compileActionEffectProgram(traceStatements);
-	const cpu = createTestBlua32PairCpu(linkTestBlua32Pair(
-		compiled.system,
-		compiled.cart,
-	)).cpu;
-	cpu.installBootPrimitives();
-	return { cpu, cart: compiled.cart };
-}
-
-// Keep the workload's instruction/call-work ceiling independent of the table
-// tariff. A plain trigger has one inherited method, eleven absent optional
-// fields and one nil assignment; activity has two inherited methods and one
-// absent period. Completion contributes one fixed 24-cycle call boundary.
-function measureOrdinaryActionEffectCycles(iterations: number) {
-	const { cpu } = createActionEffectCpu('erase');
-	runGuestToHalt(cpu, 10_000_000);
-	const runPlain = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_plain')!));
-	const runActivity = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('run_activity')!));
-	const triggerCeiling = 24 + iterations * 705;
-	const activityCeiling = 24 + iterations * 318;
-	const trigger = runCompletionClosure(cpu, runPlain, [valueInteger(iterations)], triggerCeiling);
-	const activity = runCompletionClosure(cpu, runActivity, [valueInteger(iterations)], activityCeiling);
-	assert.ok(trigger <= triggerCeiling, `ordinary trigger used ${trigger} cycles`);
-	assert.ok(activity <= activityCeiling, `ordinary activity used ${activity} cycles`);
-	return { trigger, activity };
-}
 
 test('ActionEffect activity facts observe the committed count and periodic lane', () => {
 	const committed = compileActionEffectProgram('emit', ACTIVITY_COMMIT_ENTRY_SOURCE);

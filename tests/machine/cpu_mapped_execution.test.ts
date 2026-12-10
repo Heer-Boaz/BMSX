@@ -3,10 +3,9 @@ import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { allocatedObjectRecords, runToFrameCount } from '../helpers/cpu_execution';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { asClosure, valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import {
@@ -16,11 +15,10 @@ import {
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, linkRamFunctionHostImage, writeRamFunction, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, linkRamFunctionHostImage, writeRamFunction, writeAD, writeAJ } from '../helpers/blua32';
+import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 const RAM_FUNCTION_ADDRESS = DYNAMIC_RAM_BASE + 0x1000;

@@ -5,15 +5,13 @@ import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { valueBool, valueFloat, valueFloatBits, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
+import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
-import { IO_BASE, MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import { createTestSystemCpu, installRamFunction, linkRawTestSystemBlua32, RAM_CODE_FIXTURE_BYTES, TEST_RAM_FUNCTION, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -127,8 +125,6 @@ test('hot immediate CLOSURE resolves the function constant to a canonical static
 	assertParity(js, ref);
 	assert.ok(compiledEntryAt(js.rootThread.currentFrame!, image.image.functions[0].codeAddress));
 });
-
-for (const range of [false, true]) for (const bytes of [3 << 19, (2 << 20) - 1, 2 << 20, (2 << 20) + 1])
 
 for (const over of [false, true]) test(`CONCATN faults on an unallocatable mixed result (over=${over})`, () => {
 	const text = new Uint8Array(4 * INSTRUCTION_BYTES);
