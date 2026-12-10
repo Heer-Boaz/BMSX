@@ -16,6 +16,8 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	const renderer = await createStudioRenderer(kind, canvas, capture), http = new StudioHttpSession();
 	const test = await createStudioFixture(canvas, renderer.backend, renderer.capture, (signal, emit) => AssistantHttpConnection.open(http, signal, emit));
 	const { ide, guest, press, until, frame, cycles, harness, runPaletteCommand } = test, service = ide.actorExecution;
+	// A present tag is any entry in the object's tags table; the entry counts its contributions.
+	const tag = (object: ReturnType<typeof guest.global>, name: string) => guest.readStringMember(guest.readStringMember(object, 'tags'), name);
 	await test.waitForTestFrame();
 	await press('ControlRight', 'ShiftRight'); harness.openLuaSource('cart.lua');
 	const source = harness.getActiveEditorDocument().model;
@@ -49,8 +51,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	check(service.active!.invoked && service.active!.result === undefined, 'a breakpoint retains the actual Actor call');
 	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, []);
 	await until(() => conversation.state === 'ready', 'Actor execution: model continues and reads live state');
-	check(valueTag(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'inspected')) === ValueTag.True
-		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_second'), 'tags'), 'inspected')),
+	check(!isNil(tag(guest.global('actor_tool_first'), 'inspected')) && isNil(tag(guest.global('actor_tool_second'), 'inspected')),
 		'only the actual requested actor received the tag');
 	check(asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count')) === 3, 'stored method receives the selected object as self');
 	check(numberToHost(guest.readStringMember(guest.global('actor_tool_first'), 'timeline_value')) === 2, 'keyed timeline scrub samples the real target');
@@ -95,8 +96,8 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	await press('ControlLeft', 'KeyA'); await test.clipboard.writeText("'manual-tag'"); await press('ControlLeft', 'KeyV'); await press('Enter');
 	await until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary action returns');
 	await frame();
-	check(valueTag(guest.readStringMember(guest.readStringMember(lab.runtime.roots[0].value, 'tags'), 'manual-tag')) === ValueTag.True
-		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'manual-tag')), 'ordinary action picker executes the shared catalog on its own target');
+	check(!isNil(tag(lab.runtime.roots[0].value, 'manual-tag')) && isNil(tag(guest.global('actor_tool_first'), 'manual-tag')),
+		'ordinary action picker executes the shared catalog on its own target');
 	const eventLine = ACTOR_EXECUTION_SOURCE.split('\n').findIndex(line => line.includes('on_probe = function')) + 1;
 	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, [eventLine]);
 	await runPaletteCommand('Actor Lab: Emit Event');
