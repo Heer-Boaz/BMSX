@@ -8,10 +8,7 @@ import { openBrowserTestPage } from '../helpers/browser_test_pages';
 // boundary, not Safari toolbar animation or physical iPhone touch delivery.
 test('visual-only viewport changes retain held controls in landscape overlays and the separate portrait deck', async t => {
 	const template = await readFile('hosts/browser/gamebase.html', 'utf8');
-	let controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
-	for (const name of ['neutral', 'u', 'ru', 'r', 'rd', 'd', 'ld', 'l', 'lu']) {
-		controls = controls.replace(`@@DPAD_${name.toUpperCase()}@@`, `data:image/png;base64,${(await readFile(`rom/d-pad-${name}.png`)).toString('base64')}`);
-	}
+	const controls = template.slice(template.indexOf('<div id="controller-viewport"'), template.indexOf('<div id="gameContainer">'));
 	const bundle = await build({
 		stdin: { contents: `export { BrowserOnscreenGamepad } from './hosts/browser/onscreen_gamepad';
 export { BrowserOnscreenGamepadView } from './hosts/browser/onscreen_gamepad_view';
