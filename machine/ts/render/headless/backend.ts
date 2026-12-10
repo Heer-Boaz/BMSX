@@ -146,6 +146,7 @@ export class HeadlessGPUBackend implements GPUBackend {
 		frameHeight: 0,
 		transform: new HostOverlayRasterTransform(),
 		target: this.framebufferPixels,
+		targetWords: this.framebufferWords,
 		width: 0,
 		colorValue: 0,
 		backgroundColor: 0,

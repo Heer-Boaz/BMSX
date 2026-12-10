@@ -32,6 +32,7 @@ import type { HostAffineQuadCoverage } from './host_affine_quad';
 
 export type HeadlessHost2DContext = {
 	target: Uint8Array;
+	targetWords: Uint32Array;
 	width: number;
 	colorValue: number;
 	backgroundColor: number;
@@ -50,7 +51,10 @@ export type HeadlessHost2DContext = {
 
 export function beginHeadlessHost2D(context: HeadlessHost2DContext, target: Uint8Array, width: number, height: number,
 	logicalWidth: number, logicalHeight: number): void {
-	context.target = target;
+	if (context.target !== target) {
+		context.target = target;
+		context.targetWords = new Uint32Array(target.buffer, target.byteOffset, target.byteLength >>> 2);
+	}
 	context.width = width;
 	context.transform.reset(logicalWidth, logicalHeight, width, height);
 	context.clip.reset(logicalWidth, logicalHeight, width, height);
@@ -254,6 +258,12 @@ function fillRect(context: HeadlessHost2DContext, left: number, top: number, rig
 	right = Math.min(clip.right, right);
 	bottom = Math.min(clip.bottom, bottom);
 	const r = (colorValue >>> 16) & 0xff, g = (colorValue >>> 8) & 0xff, b = colorValue & 0xff, a = (colorValue >>> 24) & 0xff;
+	if (a === 255) {
+		// Opaque: whole rows as framebuffer words, like the GX fill command.
+		const words = context.targetWords, word = (0xff000000 | (b << 16) | (g << 8) | r) >>> 0;
+		for (let line = top * width; line < bottom * width; line += width) words.fill(word, line + left, line + right);
+		return;
+	}
 	for (let y = top; y < bottom; y += 1) {
 		let offset = (y * width + left) * 4;
 		for (let x = left; x < right; x += 1) {
