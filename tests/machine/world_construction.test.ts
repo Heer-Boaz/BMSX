@@ -472,6 +472,44 @@ assert(registry:get(first.id) == nil and registry:get(second.id) == nil
 	and registry:get(third.id) == nil and registry:get(fourth.id) == nil, 'disposed owners retained their Registry identities')
 `);
 
+rom.test(`World object tags report presence as a boolean and count explicit and state contributions (O3)`, `
+world.start()
+local library<const> = require('cartlib/fsm/library')
+local fsm_component<const> = require('cartlib/fsm/fsm_component')
+local states<const> = { initial = 'armed', states = { armed = { tags = { 'combat' } }, idle = {} } }
+library.register('tags.first', states)
+library.register('tags.second', states)
+prefab.define({def_id='tags.actor',
+ class=world_object,
+ components={ fsm_component.factory({ 'tags.first', 'tags.second' }) }})
+prefab.define({def_id='tags.plain', class=world_object})
+local plain<const> = world.spawn('tags.plain', {})
+assert(plain:has_tag('combat') == false, 'an object without tags did not report absence as false')
+local actor<const> = world.spawn('tags.actor', {})
+local first<const> = actor.state_machines:get_machine('tags.first')
+local second<const> = actor.state_machines:get_machine('tags.second')
+assert(actor:has_tag('combat') == true and actor:has_tag('absent') == false,
+	'state tags did not report presence as a boolean')
+first:transition_to('/idle')
+assert(actor:has_tag('combat'), 'one state exit released another state contribution')
+actor:add_tag('combat')
+actor:add_tag('combat')
+second:transition_to('/idle')
+assert(actor:has_tag('combat'), 'the last state exit released the explicit tag')
+actor:remove_tag('combat')
+assert(actor:has_tag('combat') == false, 'a repeated explicit add was counted twice')
+second:transition_to('/armed')
+actor:remove_tag('combat')
+assert(actor:has_tag('combat'), 'removing an absent explicit tag released a state contribution')
+actor:toggle_tag('combat')
+second:transition_to('/idle')
+assert(actor:has_tag('combat'), 'toggle did not add the explicit tag beside a state contribution')
+actor:toggle_tag('combat')
+assert(actor:has_tag('combat') == false, 'toggle did not remove the explicit tag')
+plain:mark_for_disposal()
+actor:mark_for_disposal()
+`);
+
 rom.test(`Scene registration rejects unresolved prefabs and duplicate members before runtime construction (O3)`, `
 world.start()
 local constructed = 0
