@@ -28,7 +28,7 @@ export function findActionEffectInstance(sources: RuntimeInstalledSourceState, g
 }
 
 function actionEffectInstanceChoice(guest: SuspendedGuestSession, component: Value, key: SuspendedGuestValue, effect: Value): ActionEffectInstanceChoice {
-	return { label: guest.formatValue(key), description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id'))}`,
+	return { label: guest.formatValue(key), description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id_local'))}`,
 		detail: `OWNER ${guest.formatValue(guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'))}`, component, key, effect };
 }
 
@@ -61,7 +61,7 @@ export function inspectActionEffectInstance(
 		? readRuntimeLuaModuleCapture(sources, guest, domain, 'cartlib/world/world', guest.readStringMember(world.value, 'gameplay_time_ms'), 'gameplay_time')
 		: world;
 	// Values remain independently refreshable; the definition follows in the same document.
-	properties.field('component', 'id', 'COMPONENT', guest.readStringMember(choice.component, 'id'));
+	properties.field('component', 'id_local', 'COMPONENT', guest.readStringMember(choice.component, 'id_local'));
 	properties.field('owner', 'id', 'OWNER', guest.readStringMember(owner, 'id'));
 	if (gameplayTime.kind === 'value') properties.field('world', 'gameplay_time', 'GAMEPLAY TIME (MS)', gameplayTime.value);
 	for (const [field, label] of INSTANCE_FIELDS) {

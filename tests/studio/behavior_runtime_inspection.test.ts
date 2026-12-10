@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
@@ -28,27 +27,24 @@ function fixture(historical = false) {
 		{ path: 'cartlib/fsm/fsm_component', source: 'return {}' },
 		{ path: 'test/setmetatable', source: 'return __bmsx_setmetatable' },
 		{ path: 'cartlib/world/world', source: 'local objects<const> = {}\nlocal world<const> = {}\nfunction world.visit_admitted_components() return objects end\nreturn world' },
-		{ path: 'cartlib/registry', source: readFileSync('cartlib/registry.lua', 'utf8') },
-	].map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
+		].map(module => ({ ...module, chunk: parseLuaChunk(module.source, `${module.path}.lua`) }));
 	const source = `local objects<const> = require('cartlib/world/world').visit_admitted_components()
 local setmetatable<const> = require('test/setmetatable')
-local registry<const> = require('cartlib/registry')
 local type<const> = require('cartlib/fsm/fsm_component')
 local state<const> = { id = 'root', current_id = 'a', states = {}, data = {
 answer = 42, nested = { value = 7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, [1] = 'numeric', ['1'] = 'string', [true] = 'boolean' }, definition = { def_id = 'root', on = {}, id = 'test', state_ids = {} } }
 local owner<const> = { id = 2 }
-local component<const> = { id = 1, owner = owner, enabled = true, _started = true,
+local component<const> = { id_local = 1, owner = owner, enabled = true, _started = true, _attach_notified = true,
 _machines = { state } }
 owner._components = { component }
 setmetatable(component, type)
 objects[1] = owner
-registry:register(component)
 function change() state.current_id = 'b' end
 function change_data() state.data.answer = 43; state.data.nested.value = 8; state.data.nested[2] = 11 end
 function trim_nested() state.data.nested[9] = nil; state.data.nested[10] = nil; state.data.nested.value = nil end
 function grow_definition() state.definition.initial = 'a' end
-function remove_component() registry:deregister(component); objects[1] = nil end
-function restore_component() registry:register(component); objects[1] = owner end
+function remove_component() component._attach_notified = false; objects[1] = nil end
+function restore_component() component._attach_notified = true; objects[1] = owner end
 return component`;
 	const chunk = parseLuaChunk(source, 'entry.lua');
 	const compiled = compileLuaChunkToProgram(chunk, selectLuaProgramModules(chunk, modules, []), { entrySource: source, programDomain: 'system', optLevel: 0 });

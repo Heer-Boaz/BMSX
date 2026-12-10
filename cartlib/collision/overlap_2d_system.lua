@@ -35,11 +35,9 @@
 --    Every overlap event carries a table with the following fields:
 --
 --      e.other_id              — world ID of the other object
---      e.other_collider_id     — component handle of the other collider
 --      e.other_collider_local_id — local slot index of the other collider
 --      e.other_layer           — layer bitmask of the other collider
 --      e.other_mask            — mask bitmask of the other collider
---      e.collider_id           — component handle of this object's collider
 --      e.collider_local_id     — local slot index of this object's collider
 --      e.collider_layer        — layer bitmask of this object's collider
 --      e.collider_mask         — mask bitmask of this object's collider
@@ -73,11 +71,9 @@ local row_pool<const> = {}
 local row_pool_count = 0
 local overlap_payload<const> = {
 	other_id = false,
-	other_collider_id = false,
 	other_collider_local_id = false,
 	other_layer = 0,
 	other_mask = 0,
-	collider_id = false,
 	collider_local_id = false,
 	collider_layer = 0,
 	collider_mask = 0,
@@ -113,11 +109,9 @@ end
 
 local emit_overlap_event<const> = function(payload, event_type, phase, owner, self_col, other_owner, other_col, contact)
 	payload.other_id = other_owner.id
-	payload.other_collider_id = other_col.id
 	payload.other_collider_local_id = other_col.id_local
 	payload.other_layer = other_col.layer
 	payload.other_mask = other_col.mask
-	payload.collider_id = self_col.id
 	payload.collider_local_id = self_col.id_local
 	payload.collider_layer = self_col.layer
 	payload.collider_mask = self_col.mask
@@ -175,7 +169,7 @@ function overlap_2d_system.update()
 		local owner_b<const> = b.owner
 		local key_a
 		local key_b
-		if a.id < b.id then
+		if a._sequence < b._sequence then
 			key_a = a
 			key_b = b
 		else

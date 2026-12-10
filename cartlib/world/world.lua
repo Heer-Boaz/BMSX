@@ -447,22 +447,23 @@ function world.start()
 end
 
 -- Definition replacement includes inactive owners but not the component
--- currently inside on_attach, before its identity is published. Rebind hooks
--- may add or dispose actors, so visit the original admitted set in order.
+-- currently inside on_attach: a component is admitted once its attach hook has
+-- completed. Rebind hooks may add or dispose actors, so visit the original
+-- admitted set in order.
 function world.visit_admitted_components(component_class, visit)
 	local matches<const> = {}
 	for object_index = 1, #objects do
 		local components<const> = objects[object_index]._components
 		for component_index = 1, #components do
 			local component<const> = components[component_index]
-			if is_instance(component, component_class) and registry:get(component.id) == component then
+			if component._attach_notified and is_instance(component, component_class) then
 				matches[#matches + 1] = component
 			end
 		end
 	end
 	for index = 1, #matches do
 		local component<const> = matches[index]
-		if registry:get(component.id) == component then
+		if component._attach_notified then
 			visit(component)
 		end
 	end
@@ -584,10 +585,6 @@ local commit_component_attach<const> = function(comp)
 	local owner<const> = comp.owner
 	comp._attach_pending = nil
 	owner:_attach_component(comp)
-	if comp.id == nil then
-		comp.id = registry:next_id()
-	end
-	registry:register(comp)
 	reconcile_active_component(comp)
 	if comp._attached and owner._bound and not owner.marked_for_disposal then
 		comp:_bind()
@@ -616,7 +613,6 @@ end
 local commit_component_detach<const> = function(comp)
 	reconcile_active_component(comp)
 	comp.owner:_detach_component(comp)
-	registry:deregister(comp)
 end
 
 function world.detach_component(comp)
@@ -691,14 +687,6 @@ end
 
 local commit_spawn<const> = function(obj)
 	registry:register(obj)
-	local components<const> = obj._components
-	for i = 1, #components do
-		local comp<const> = components[i]
-		if comp.id == nil then
-			comp.id = registry:next_id()
-		end
-		registry:register(comp)
-	end
 	add_world_object(obj)
 	reconcile_object_now(obj)
 end
@@ -951,10 +939,6 @@ local commit_disposal<const> = function(obj)
 			reconcile_active_component(components[i])
 		end
 		reconcile_active_object(obj)
-
-		for i = 1, #components do
-			registry:deregister(components[i])
-		end
 		registry:deregister(obj)
 		obj._space = nil
 		remove_world_object(obj)

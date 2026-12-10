@@ -136,9 +136,11 @@ function world_object:_attach_component(comp)
 	local component_index<const> = #components + 1
 	components[component_index] = comp
 	comp._owner_component_index = component_index
+	-- _attach_notified marks a completed attach hook: World admission and the
+	-- matching on_detach both start from it.
 	if not self.marked_for_disposal then
-		comp._attach_notified = true
 		comp:on_attach()
+		comp._attach_notified = true
 	end
 end
 

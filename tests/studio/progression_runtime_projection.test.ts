@@ -175,7 +175,6 @@ local create<const> = function()
  owner=fixture_spawn('input.player', {id='player',player_index=0}, {
   function(target)
    component=input_type.new(target,{program=specification,params={pattern='x[jp]'}})
-   component.id=0
    return component
   end,
  })
@@ -185,7 +184,7 @@ function activate_input() component:on_activate(); compiled_input_evaluate=compo
 function replace_input() owner:mark_for_disposal(); create() end
 `, modules);
 	const choices = readProgramInstances(f.sources, f.guest, 0, 'input');
-	assert.equal(choices.length, 1); assert.equal(choices[0].label, '0'); assert.equal(choices[0].detail, 'Owner player');
+	assert.equal(choices.length, 1); assert.equal(choices[0].label, 'input'); assert.equal(choices[0].detail, 'Owner player');
 	const input = new LuaProgramInput(f.input.workingCopy, 'input', { start: 0, end: f.input.workingCopy.buffer.getText().length }, f.guest);
 	afterTest(t, () => input.dispose());
 	input.instance = choices[0].identity; input.runtimeDomain = 0; input.runtimeImage = f.input.runtimeImage;

@@ -12,7 +12,6 @@ local component_view<const> = world.active_component_view(tile_collision_compone
 
 local emit_tilecollision_event<const> = function(owner, component, event_type, phase, collision_key, payload)
 	payload.phase = phase
-	payload.component_id = component.id
 	payload.component_local_id = component.id_local
 	payload.collision_key = collision_key
 	owner:emit(event_type, payload)

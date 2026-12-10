@@ -31,14 +31,14 @@ local timelines<const> = require('cartlib/timeline/timeline_component')
 local effects<const> = require('cartlib/actioneffects/actioneffect_component')
 local state<const> = { id = 'shared', definition = { on = {}, input_patterns = { 'first' }, input_transitions = { 'transition' }, state_ids = {} }, states = {}, data = { answer = 42 } }
 local machine<const> = { definition = { on = {}, id = 'main', state_ids = { 1, '1' } }, states = { [1] = state, ['1'] = state }, current_id = 1 }
-local fsm_component<const> = { id = 'fsm', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
-local bt_component<const> = { id = 'bt', tree_id = 'tree', enabled = true, _owner_component_index = 2,
+local fsm_component<const> = { id_local = 'fsm', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
+local bt_component<const> = { id_local = 'bt', tree_id = 'tree', enabled = true, _owner_component_index = 2,
 blackboard = board }
-local timeline_component<const> = { id = 'timeline', enabled = true, _owner_component_index = 3,
+local timeline_component<const> = { id_local = 'timeline', enabled = true, _owner_component_index = 3,
 _entries_by_id = { intro = { position_ms = 0, playing = true, program = { duration = 1000 } } } }
-local effect_component<const> = { id = 'effects', enabled = true, _owner_component_index = 4,
+local effect_component<const> = { id_local = 'effects', enabled = true, _owner_component_index = 4,
 effects = { pulse = { active_count = 1, definition = { cooldown_ms = 20 } } } }
-local ordinary<const> = { id = 'ordinary', enabled = true, _owner_component_index = 5, value = 7, [1] = 'numeric', ['1'] = 'string', callback = function() return 1 end }
+local ordinary<const> = { id_local = 'ordinary', enabled = true, _owner_component_index = 5, value = 7, [1] = 'numeric', ['1'] = 'string', callback = function() return 1 end }
 local actor<const> = { id = 1, definition_id = 'actor', active = true, health = 0, energy = 0, shield = 0,
 data = { answer = 42, nested = { value = 7 } }, tags = {},
 _components = { fsm_component, bt_component, timeline_component, effect_component, ordinary } }
@@ -810,9 +810,9 @@ test('internal component storage visibility cannot suppress an explicitly retain
 
 
 test('Details caption follows shared sibling disambiguation even when the complete locked identity path stays the same', t => {
-	const source = WORLD.replace("id = 'timeline'", 'id = 1').replace('return world', `
+	const source = WORLD.replace("id_local = 'timeline'", 'id_local = 1').replace('return world', `
 function add_timeline_component()
- local sibling<const> = { id = 9, enabled = true, _owner_component_index = 6, _entries_by_id = {} }
+ local sibling<const> = { id_local = 9, enabled = true, _owner_component_index = 6, _entries_by_id = {} }
  actor._components[6] = sibling
  setmetatable(sibling, timelines)
 end

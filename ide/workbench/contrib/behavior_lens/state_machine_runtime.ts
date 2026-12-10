@@ -32,7 +32,7 @@ export function findStateMachineState(
 }
 
 function stateMachineInstanceChoice(guest: SuspendedGuestSession, component: Value, key: SuspendedGuestValue, machine: Value): StateMachineInstanceChoice {
-	return { label: guest.formatValue(key), description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id'))}`,
+	return { label: guest.formatValue(key), description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id_local'))}`,
 		detail: `OWNER ${guest.formatValue(guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'))}`, component, machine };
 }
 
@@ -101,7 +101,7 @@ export function inspectStateMachineState(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, machine: StateMachineInstance, state: Value,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
-	properties.field('component', 'id', 'COMPONENT', guest.readStringMember(machine.component, 'id'));
+	properties.field('component', 'id_local', 'COMPONENT', guest.readStringMember(machine.component, 'id_local'));
 	properties.field('owner', 'id', 'OWNER', guest.readStringMember(guest.readStringMember(machine.component, 'owner'), 'id'));
 	properties.field('component', '_started', 'COMPONENT STARTED', guest.readStringMember(machine.component, '_started'));
 	properties.field('component', 'enabled', 'COMPONENT ENABLED', guest.readStringMember(machine.component, 'enabled'));

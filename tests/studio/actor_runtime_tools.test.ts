@@ -64,8 +64,8 @@ const WORLD_SOURCE = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/f
 local state<const> = { definition = { on = {}, state_ids = {} }, states = {}, data = { answer = 42 } }
 local concurrent<const> = { definition = { on = {}, is_concurrent = true, state_ids = {} }, states = {} }
 local machine<const> = { definition = { on = {}, id = 'same', state_ids = { 'idle', 'concurrent' } }, states = { idle = state, concurrent = concurrent }, current_id = 'idle' }
-local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
-local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_index = 2 }
+local component<const> = { id_local = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
+local impostor<const> = { id_local = 'FSM states', enabled = true, _owner_component_index = 2 }
 local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor } }
 __bmsx_setmetatable(component, fsm)
 local second<const> = { id = '1', definition_id = 'same', active = false, _components = {} }
@@ -1017,9 +1017,9 @@ local timelines<const> = require('cartlib/timeline/timeline_component')
 local left<const> = { definition = { id = 'demo.actor.left.same', state_ids = {} }, states = {}, current_id = nil }
 local right<const> = { definition = { id = 'demo.actor.right.same', state_ids = {} }, states = {}, current_id = nil }
 local alias<const> = { definition = { id = 'left.same', state_ids = {} }, states = {}, current_id = nil }
-local timeline<const> = { id = 1, enabled = true, _owner_component_index = 1, _entries_by_id = { ['demo.actor.blank'] = { playing = true } } }
-local first<const> = { id = 2, enabled = true, _owner_component_index = 2, _started = true, _machines = { left, right, alias } }
-local second<const> = { id = 3, enabled = true, _owner_component_index = 3, _started = true, _machines = { right } }
+local timeline<const> = { id_local = 1, enabled = true, _owner_component_index = 1, _entries_by_id = { ['demo.actor.blank'] = { playing = true } } }
+local first<const> = { id_local = 2, enabled = true, _owner_component_index = 2, _started = true, _machines = { left, right, alias } }
+local second<const> = { id_local = 3, enabled = true, _owner_component_index = 3, _started = true, _machines = { right } }
 local actor<const> = { id = 'demo.actor', definition_id = 'demo.actor', active = true,
  _components = { timeline, first, second } }
 __bmsx_setmetatable(first, fsm); __bmsx_setmetatable(second, fsm); __bmsx_setmetatable(timeline, timelines)
@@ -1117,7 +1117,7 @@ return world`, true, source);
 
 	test('collapsed actor inspection survives topology and history changes with a revision-cached selection', t => {
 		const f = fixture(t, ENTRY.replace('return world', `function add()
-	probe._components[3] = { id = 'late', enabled = true, _owner_component_index = 3 }
+	probe._components[3] = { id_local = 'late', enabled = true, _owner_component_index = 3 }
 end
 return world`));
 		resources.add(f.stop);
@@ -1175,7 +1175,7 @@ return world`));
 
 	test('history selection borrows restored objects and retires unavailable bookmarks before branching', t => {
 		const f = fixture(t, ENTRY.replace('return world', `function add()
-	probe._components[3] = { id = 'late', enabled = true, _owner_component_index = 3 }
+	probe._components[3] = { id_local = 'late', enabled = true, _owner_component_index = 3 }
 end
 return world`), false), cpu = f.runtime.machine.cpu;
 		const beforeBirth = captureCpuCheckpoint(cpu);
@@ -1273,7 +1273,7 @@ local fsm<const>`).replace('actor.self = actor', `actor.self = actor
 local effect<const> = { active_count = 0 }
 local first_key<const>, second_key<const> = {}, {}
 local first_fn<const>, second_fn<const> = function() return 1 end, function() return 2 end
-local component<const> = { id = 'effects', enabled = true, _owner_component_index = 3,
+local component<const> = { id_local = 'effects', enabled = true, _owner_component_index = 3,
 	effects = { [first_key] = effect, [second_key] = effect, [first_fn] = effect, [second_fn] = effect } }
 actor._components[3] = component
 __bmsx_setmetatable(component, effects)`);
@@ -1300,10 +1300,10 @@ local fsm<const>`).replace('actor.self = actor', `actor.self = actor
 local other<const> = { definition = { on = {}, id = 'alpha', state_ids = {} }, states = {} }
 machine.definition.id = 'zulu'
 component._machines = { machine, other }
-local timeline<const> = { id = 'times', enabled = true, _owner_component_index = 3, _entries_by_id = {
+local timeline<const> = { id_local = 'times', enabled = true, _owner_component_index = 3, _entries_by_id = {
 	zulu = { playing = false }, alpha = { playing = true }, [1] = { playing = false }, ['1'] = { playing = false },
 } }
-local effect<const> = { id = 'effects', enabled = true, _owner_component_index = 4, effects = {
+local effect<const> = { id_local = 'effects', enabled = true, _owner_component_index = 4, effects = {
 	zulu = { active_count = 0 }, alpha = { active_count = 1 },
 } }
 actor._components[3] = timeline

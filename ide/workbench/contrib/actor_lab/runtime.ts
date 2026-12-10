@@ -1,5 +1,5 @@
 // Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
-import { isNil, numberToHost, valueIsTable, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
 import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/table';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';
@@ -125,8 +125,10 @@ export class ActorRuntimeTree {
 			for (let i = 1; i <= componentCount; i += 1) {
 				const component = guest.cpu.gc.tables.getInteger(components, i);
 				const type = this.kinds[i];
-				const id = guest.readStringMember(component, type === 1 ? 'tree_id' : 'id');
-				const branch = this.node(guest, root, i - 1, type === 1 ? 'tree' : 'component', component, component, component, id,
+				// Components have no cart-wide identity; name them by their local id or list position.
+				const local = guest.readStringMember(component, type === 1 ? 'tree_id' : 'id_local');
+				const key = type === 1 || !isNil(local) ? local : valueInteger(i);
+				const branch = this.node(guest, root, i - 1, type === 1 ? 'tree' : 'component', component, component, component, key,
 					guest.isTruthy(guest.readStringMember(component, 'enabled')) && root.active,
 					type === -1 ? 'COMPONENT' : COMPONENT_TYPES[type][1]);
 				let count = 0;

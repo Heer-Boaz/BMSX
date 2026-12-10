@@ -12,19 +12,18 @@ export function visitRuntimeComponents(
 	modulePath: string, visit: (component: Value) => void,
 ): boolean {
 	const world = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/world/world');
-	const registry = readRuntimeLuaModuleExport(sources, guest, domain, 'cartlib/registry');
 	const type = readRuntimeLuaModuleExport(sources, guest, domain, modulePath);
-	if (world.kind === 'unavailable' || registry.kind === 'unavailable' || type.kind === 'unavailable' || isNil(world.value) || isNil(type.value)) return false;
+	if (world.kind === 'unavailable' || type.kind === 'unavailable' || isNil(world.value) || isNil(type.value)) return false;
 	const tables = guest.cpu.gc.tables;
-	const admitted = valuePayload(guest.readStringMember(registry.value, '_entries_by_id'));
 	const objects = runtimeWorldObjects(sources, guest, domain, world.value);
 	if (objects === undefined) return false;
 	for (let i = 1, count = tables.length(objects); i <= count; i++) {
 		const components = valuePayload(guest.readStringMember(tables.getInteger(objects, i), '_components'));
 		for (let j = 1, length = tables.length(components); j <= length; j++) {
 			const component = tables.getInteger(components, j);
-			if (runtimeComponentIsInstance(guest, component, type.value)
-				&& tables.get(admitted, guest.readStringMember(component, 'id')) === component) visit(component);
+			// Mirrors world.visit_admitted_components: admitted once on_attach has completed.
+			if (guest.isTruthy(guest.readStringMember(component, '_attach_notified'))
+				&& runtimeComponentIsInstance(guest, component, type.value)) visit(component);
 		}
 	}
 	return true;

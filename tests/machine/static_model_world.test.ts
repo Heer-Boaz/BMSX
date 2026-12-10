@@ -74,7 +74,7 @@ probe = {
  check=function()
   local admitted<const> = pcall(static_model.resolve,'fixture',1)
   assert(not admitted)
-  assert(a._source==b._source and a.id~=b.id)
+  assert(a._source==b._source and a~=b)
   render()
   assert(draw.count==2 and queued==2)
   assert(draw.commands[1]==0x20ffffff and draw.commands[2]==0x20ffffff)

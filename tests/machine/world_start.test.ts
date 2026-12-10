@@ -26,7 +26,7 @@ function component:on_activate()
  for index = 1, #ids do
   local peer<const> = registry:get(ids[index])
   peers_prepared = peers_prepared and peer ~= nil and peer.ready and peer._bound and peer.part._bound and peer.part.owner == peer
-   and registry:get(peer.part.id) == peer.part
+   and peer.part._attach_notified
  end
  activated = activated + 1
  self.owner:emit('begun')

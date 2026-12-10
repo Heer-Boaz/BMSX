@@ -49,7 +49,7 @@ bss geometry: word[512]
 local storage<const> = geometry_pool.new(geometry, 64, 32)
 local actor<const> = setmetatable({}, { __index = object_2d })
 function actor:on_overlap(event, _emitter, payload)
- assert(payload.collider_id == self.body.id and payload.other_collider_id ~= self.body.id)
+ assert(payload.collider_local_id == self.body.id_local and payload.other_id ~= self.id)
  if event == 'overlap.begin' then
   assert(payload.phase == 'begin' and payload.contact.depth == 1)
   self.begins = self.begins + 1

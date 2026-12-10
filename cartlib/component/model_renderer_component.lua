@@ -99,7 +99,7 @@ function renderer:draw_models(draw)
 					local primitives<const> = part.primitives
 					for primitive_index = 1, #primitives do
 						local primitive<const> = primitives[primitive_index]
-						primitive.queue(batch, primitive, part_view, model.id, reflected)
+						primitive.queue(batch, primitive, part_view, model._sequence, reflected)
 					end
 				end
 			end

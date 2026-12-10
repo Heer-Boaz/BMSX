@@ -58,23 +58,23 @@ return {
 					assert(object.id ~= placement.named_id and object.id ~= 'left' and object.id ~= 'right'
 					and registry:get(object.id) == object and object.space_id == placement.space_id,
 					'scene-local member name replaced the Registry-owned runtime identity')
-					local component_ids<const> = {}
+					local components<const> = {}
 					for index, component in ipairs(object._components) do
-						assert(component.owner == object and registry:get(component.id) == component,
-						'the repeated real prefab shared or failed to register a component')
-						component_ids[index] = component.id
+						assert(component.owner == object and component._attached,
+						'the repeated real prefab shared or failed to attach a component')
+						components[index] = component
 					end
 					world.mark_for_disposal(object)
 					assert(registry:get(object.id) == nil and registry:get(placement.named_id) == original,
 					'disposing an extra placement removed the named root instance')
-					for _, id in ipairs(component_ids) do
-						assert(registry:get(id) == nil, 'disposed placement left a registered component')
+					for _, component in ipairs(components) do
+						assert(not component._attached, 'disposed placement left an attached component')
 					end
 				end
 				assert(registry:get(placement.named_id) == original and #original._components == original_component_count,
 				'repeated placement changed the cart-owned root identity')
 				for _, component in ipairs(original._components) do
-					assert(component.owner == original and registry:get(component.id) == component,
+					assert(component.owner == original and component._attached,
 					'disposing an extra placement removed an original root component')
 				end
 			end

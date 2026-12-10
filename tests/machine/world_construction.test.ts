@@ -55,8 +55,8 @@ function actor:onspawn()
 	local peer<const> = self.scene.members[self.peer_id]
 	assert(constructed == 2 and attached == 2, 'onspawn ran before every batch constructor')
 	assert(registry:get(self.id) == self and registry:get(peer.id) == peer
-		and registry:get(self.part.id) == self.part and registry:get(peer.part.id) == peer.part,
-		'onspawn ran before every object and component identity was published')
+		and self.part._attach_notified and peer.part._attach_notified,
+		'onspawn ran before every object identity was published and component attached')
 	assert(not self.active and not peer.active and #view.objects == 0,
 		'published batch entered active scheduling before ready callbacks')
 	assert(bound == 0 and activated == 0, 'onspawn ran after binding or activation began')
@@ -643,8 +643,8 @@ local component<const> = live_owner:add_component(setmetatable(base_component.ne
 assert(attached == 1 and detached == 1 and bound == 0 and activated == 0,
 	'on_attach self-removal was lost or continued into binding/activation')
 assert(not component._attached and #live_owner._components == 0 and live_owner:get_component(removing_component) == nil
-	and registry:get(component.id) == nil and #view.components == 0,
-	'on_attach self-removal retained owner storage, Registry identity or active membership')
+	and #view.components == 0,
+	'on_attach self-removal retained owner storage or active membership')
 live_owner:mark_for_disposal()
 assert(detached == 1, 'owner teardown repeated the self-removed component detach callback')
 `);

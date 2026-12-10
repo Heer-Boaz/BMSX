@@ -11,10 +11,16 @@ local model_component<const> = {}
 model_component.__index = model_component
 setmetatable(model_component, { __index = base_component })
 
+-- The camera pass breaks equal-depth face ties by construction sequence, so
+-- the order does not follow the active view's swap-removal reordering.
+local next_sequence = 0
+
 function model_component.new(owner, configuration, id_local, defaults, default_source)
 	id_local = id_local or 'model'
 	local self<const>, input<const> = base_component.new(owner, configuration)
 	setmetatable(self, model_component)
+	next_sequence = next_sequence + 1
+	self._sequence = next_sequence
 	local definition<const> = defaults or empty_configuration
 	self.id_local = id_local
 	local enabled = input.enabled

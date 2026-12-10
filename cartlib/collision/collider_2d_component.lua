@@ -112,10 +112,16 @@ end
 
 -- Concrete area/asset/sprite/strip constructors share this physical identity
 -- setup, then admit their own shape source before returning to World.
+-- Overlap keys each pair by the lower construction sequence, so a pair keeps
+-- one history row however the active collider view is reordered.
+local next_sequence = 0
+
 function collider_2d_component.construct(owner, configuration, id_local, defaults)
 	local definition<const> = defaults or empty_input
 	local self<const>, input<const> = base_component.new(owner, configuration)
 	setmetatable(self, collider_2d_component)
+	next_sequence = next_sequence + 1
+	self._sequence = next_sequence
 	local local_id<const> = id_local or input.id_local or definition.id_local or 'collider'
 	if owner._family ~= affine2 then error('Collider2D requires its owner\'s Object2D') end
 	self.id_local = local_id

@@ -21,7 +21,7 @@ local leaf<const> = { definition = { state_ids = {} }, states = {} }
 local idle<const> = { definition = { state_ids = { 'leaf' } }, states = { leaf = leaf }, current_id = 'leaf' }
 local parallel<const> = { definition = { is_concurrent = true, state_ids = {} }, states = {} }
 local machine<const> = { definition = { id = 'main', state_ids = { 'idle', 'parallel', 'alias' } }, states = { idle = idle, parallel = parallel, alias = idle }, current_id = 'idle' }
-local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
+local component<const> = { id_local = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
 local actor<const> = { id = 1, active = true, _components = { component } }
 __bmsx_setmetatable(component, fsm)
 component.owner = actor

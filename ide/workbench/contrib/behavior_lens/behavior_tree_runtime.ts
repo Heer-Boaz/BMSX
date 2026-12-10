@@ -10,7 +10,7 @@ export type BehaviorTreeInstanceChoice = QuickPickItem & { readonly component: V
 
 function behaviorTreeInstanceChoice(guest: SuspendedGuestSession, component: Value): BehaviorTreeInstanceChoice {
 	return { label: guest.formatValue(guest.readStringMember(component, 'tree_id')),
-		description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id'))}`,
+		description: `COMPONENT ${guest.formatValue(guest.readStringMember(component, 'id_local'))}`,
 		detail: `OWNER ${guest.formatValue(guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'))}`, component };
 }
 
@@ -36,7 +36,7 @@ export function inspectBehaviorTreeInstance(
 	sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, component: Value,
 	properties = new BehaviorRuntimeProperties(sources, guest),
 ): RuntimeInspectionProperty[] {
-	properties.field('component', 'id', 'COMPONENT', guest.readStringMember(component, 'id'));
+	properties.field('component', 'id_local', 'COMPONENT', guest.readStringMember(component, 'id_local'));
 	properties.field('owner', 'id', 'OWNER', guest.readStringMember(guest.readStringMember(component, 'owner'), 'id'));
 	const board = guest.readStringMember(component, 'blackboard');
 	if (isNil(board)) {

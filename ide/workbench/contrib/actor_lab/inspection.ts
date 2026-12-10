@@ -45,11 +45,11 @@ export function inspectActorNode(
 		const program = guest.readStringMember(value, 'program');
 		guest.visitTableEntries(program, (key, item) => properties.entry('program', key, item, PROGRAM_PRESENTATION));
 	} else {
-		properties.field('instance', 'id', 'ID', guest.readStringMember(value, 'id'));
+		properties.field('instance', 'id_local', 'Local ID', guest.readStringMember(value, 'id_local'));
 		properties.field('instance', 'enabled', 'Enabled', guest.readStringMember(value, 'enabled'));
 		guest.visitTableEntries(value, (key, item) => {
 			const name = valueTag(key) === ValueTag.String ? guest.stringText(key) : '';
-			if (name === 'id' || name === 'enabled') return;
+			if (name === 'id_local' || name === 'enabled') return;
 			properties.entry('member', key, item, name.startsWith('_') ? INTERNAL_MEMBER : name === 'owner' ? ACTOR_REFERENCE : undefined);
 		});
 		properties.group('storage', 'self', 'Stored fields', value);
