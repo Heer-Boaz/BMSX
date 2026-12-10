@@ -218,7 +218,7 @@ export class ActorExecutionService {
 			if (node.kind !== 'timeline' || guest.identityScalar(guest.readStringMember(node.value!, 'program'), ValueTag.Table) !== request.programHashId) return;
 			method = 'scrub_time'; leading.push(node.key, valueFloat(request.time));
 		} else if (request.kind === 'event') {
-			receiver = guest.readStringMember(tree.roots[0].value!, 'events');
+			receiver = tree.roots[0].value!;
 			method = 'emit'; leading.push(valueString(cpu.stringPool.intern(request.name)));
 		} else method = request.method;
 		const closure = guest.readStringMember(receiver, method);
