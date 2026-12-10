@@ -1,5 +1,6 @@
+import { type Value } from '../../spec/blua32/value';
 import { numeralFloat32Bits } from '../../common/parse_float32';
-import { valueFloatBits, valueInteger, valueNil, type Value } from './value';
+import { valueFloatBits, valueInteger, valueNil } from './value';
 
 // The host lexer owns a source string; the running machine owns an immutable
 // byte range in ROM or RAM. Neither needs to manufacture another token.

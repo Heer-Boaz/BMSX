@@ -1,4 +1,5 @@
-import { ValueTag, valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { valueTypeNameForLuaTag } from '../../../../machine/ts/machine/cpu/value';
 import type { QuickPickItem } from '../../services/quick_input/provider';
 import { TextQuickPickProvider } from '../../services/quick_input/text_provider';
 import type { ActorNode } from './runtime';

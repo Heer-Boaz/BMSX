@@ -1,3 +1,4 @@
+import { valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
@@ -6,7 +7,10 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { publishedValue, runFixedOffer, runFixtureSchedule, compiledEntryAt, runToFrameCount } from '../helpers/cpu_execution';
 import { CpuExecutionBackend, COMPILED_BLOCK_THRESHOLD } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { isNil, valuePayload, valueTag, ValueTag, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, asClosure, valueBool, valueBuiltinFunction, valueFloat, valueFloatBits, asInteger, valuesEqual, valueInteger, valueNil,
+	valueString, valueTable,
+} from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOp } from '../../machine/ts/spec/blua32/instruction_format';

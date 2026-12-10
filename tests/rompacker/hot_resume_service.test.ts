@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
@@ -30,7 +31,7 @@ import { RuntimeDebuggerPlanResult } from '../../ide/runtime/debugger_plans';
 import { HotResumeService } from '../../ide/workbench/services/execution/hot_resume';
 import { clearWorkspaceSourceCaches } from '../../ide/workspace/cache';
 import { EditorTextModelService, editorTextModelService } from '../../ide/editor/model/model_service';
-import { asClosure, valueInteger, valueNil, valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { buildHotResumeRelocation } from '../../ide/runtime/hot_resume_relocation';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { identityHotResumeRevision } from '../helpers/hot_resume';

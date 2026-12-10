@@ -1,6 +1,7 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { asClosure, valueBool, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { createCartlibCaseRom } from '../helpers/cartlib_cpu';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';

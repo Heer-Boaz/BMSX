@@ -1,6 +1,6 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { TableRecords } from './table';
-import { ValueTag } from './value';
 import type { CompiledRecord } from './compiled_block';
 import type { Blua32ExecutionImage, DecodedCode } from './execution_image';
 import { nextSetBit } from '../../common/bitset';

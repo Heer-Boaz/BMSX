@@ -1,5 +1,6 @@
 // Reads same-build cartlib World and object layout in place; each producer names its Studio readers.
-import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
+import { isNil, numberToHost, valueInteger, valueIsTable, valueNil, valuesEqual } from '../../../../machine/ts/machine/cpu/value';
 import { TABLE_INDEX_CHAIN_LIMIT } from '../../../../machine/ts/machine/cpu/table';
 import { createFsmStatePath } from '../../../../toolchain/ts/cartlib/fsm/state_path';
 import type { ResourceDomain } from '../../../common/resource';

@@ -1,5 +1,6 @@
+import { valueFromTag, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valueBool, valueFromTag, valueInteger, valueNil, valueString, valueTable, ValueTag, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { evaluateNumberUnary } from '../../toolchain/ts/lua/number';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { LuaSyntaxKind, LuaTableFieldKind, LuaUnaryOperator, type LuaExpression } from '../../toolchain/ts/lua/syntax/ast';

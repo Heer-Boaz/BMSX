@@ -207,7 +207,7 @@ struct StringTemplate {
 	std::vector<TableNode> nodes;
 	TableTemplate source;
 	StringTemplate(std::span<const StringId> keys, std::span<const Value> values, StringId newIndexKey)
-		: nodes(TableRecord::hashCapacity(static_cast<int>(keys.size()))) {
+		: nodes(tableHashCapacity(static_cast<u32>(keys.size()))) {
 		for (TableNode& node : nodes) node.next = TABLE_NODE_CHAIN_END;
 		i32 free = static_cast<i32>(nodes.size()) - 1;
 		for (size_t i = 0; i < keys.size(); ++i) TableRecord::setTemplateEntry({}, nodes, free, valueString(keys[i]), values[i]);

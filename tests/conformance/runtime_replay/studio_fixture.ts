@@ -1,4 +1,5 @@
-import { valueTag, ValueTag, asInteger } from '../../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
+import { asInteger } from '../../../machine/ts/machine/cpu/value';
 import { WorkbenchPreferences } from '../../../ide/workbench/services/preferences/preferences';
 import { mapDisplayPointToViewport } from '../../../machine/ts/render/video_output';
 import { CodeEditorPane } from '../../../ide/workbench/contrib/code_editor/editor_pane';

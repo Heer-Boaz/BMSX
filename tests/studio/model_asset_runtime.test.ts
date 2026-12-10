@@ -1,5 +1,6 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { asClosure, valueBool, valueFloat, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueFloat, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';

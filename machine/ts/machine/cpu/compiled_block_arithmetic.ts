@@ -1,5 +1,5 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
-import { ValueTag } from './value';
 import type { DecodedCode } from './execution_image';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 

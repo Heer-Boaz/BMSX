@@ -1,7 +1,8 @@
+import { valuePayload } from '../../../machine/ts/spec/blua32/value';
 import type { StringPool } from '../../../machine/ts/machine/cpu/string_pool';
 
 import type { GcHeap } from '../../../machine/ts/machine/cpu/gc_heap';
-import { asInteger, asStringId, isTruthy, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { asInteger, asStringId, isTruthy } from '../../../machine/ts/machine/cpu/value';
 export type FsmTransitionSink = (sequence: number, millisecondsWord: number, observedTick: number,
 	lane: string, previous: string, target: string, outcome: 'committed' | 'rejected') => void;
 

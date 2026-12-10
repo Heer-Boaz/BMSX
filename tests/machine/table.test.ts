@@ -1,3 +1,4 @@
+import { hashCanonicalTableKey, ValueTag, valueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import assert from 'node:assert/strict';
@@ -10,12 +11,8 @@ import { LuaAllocationMode } from '../../machine/ts/machine/cpu/lua_heap';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import {
-	isNil, hashCanonicalTableKey, valueBuiltinFunction, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueClosure, valueThread,
-	valueString,
-	ValueTag,
-	valueIsTable,
-	valueTag,
-	type Value,
+	isNil, valueBuiltinFunction, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valueTable, valueClosure, valueThread,
+	valueString, valueIsTable,
 } from '../../machine/ts/machine/cpu/value';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';

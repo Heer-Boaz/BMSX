@@ -1,9 +1,10 @@
+import { HASH_NODE_BYTES } from '../../spec/blua32/table_format';
+import { VALUE_TAG_OFFSET, ValueTag } from '../../spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../spec/blua32/instruction_format';
 import { BASE_CYCLES, OPCODE_COUNT, OpCode, ValueMoveKind } from '../../spec/blua32/opcode';
 import { DispatchOp, preparedWordCycles, type Blua32ExecutionImage, type DecodedCode, type PreparedCode } from './execution_image';
-import { VALUE_TAG_OFFSET, ValueTag } from './value';
 import { LuaAllocationMode } from './lua_heap';
-import { HASH_NODE_BYTES, TableHeader } from './table';
+import { TableHeader } from './table';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { BuiltinFunctionId } from '../../spec/blua32/builtin';
 import type { Memory } from '../memory/memory';

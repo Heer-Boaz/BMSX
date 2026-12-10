@@ -1,3 +1,4 @@
+import { valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -8,7 +9,9 @@ import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend } from '../../machine/ts/
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
-import { asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valuePayload, ValueTag, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import {
+	asClosure, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable,
+} from '../../machine/ts/machine/cpu/value';
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';

@@ -1,5 +1,6 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { valueTag, ValueTag, asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';

@@ -1,5 +1,5 @@
+import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../../../machine/ts/spec/blua32/execution_domain';
 import { captureActiveRuntimeFault, RuntimeGuestFault } from '../../../runtime/fault_state';
 import { advanceGuest, createGuestGrant } from '../../../runtime/guest_advance';

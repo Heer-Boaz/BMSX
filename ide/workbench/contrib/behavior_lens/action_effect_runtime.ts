@@ -1,4 +1,5 @@
-import { isNil, valueIsString, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { isNil, valueIsString } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleCapture, readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';

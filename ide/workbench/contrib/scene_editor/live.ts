@@ -1,6 +1,6 @@
-import { valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { valuePayload, ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../../../machine/ts/machine/cpu/cpu';
-import { asInteger, isNil, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../../../machine/ts/machine/cpu/value';
 import { toLuaModulePath } from '../../../../toolchain/ts/lua/module_path';
 import { sourceRangesEqual } from '../../../../toolchain/ts/lua/source_range';
 import type { ResourceDomain } from '../../../common/resource';

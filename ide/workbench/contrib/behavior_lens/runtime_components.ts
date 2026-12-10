@@ -1,5 +1,6 @@
 // Reads same-build cartlib component layout in place; each producer names its Studio readers.
-import { isNil, ValueTag, type Value, valuePayload } from '../../../../machine/ts/machine/cpu/value';
+import { ValueTag, type Value, valuePayload } from '../../../../machine/ts/spec/blua32/value';
+import { isNil } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import { readRuntimeLuaModuleExport } from '../../../runtime/lua_inspection';
 import { runtimeComponentIsInstance, runtimeWorldObjects } from '../actor_lab/runtime';

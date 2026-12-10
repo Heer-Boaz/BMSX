@@ -1,9 +1,10 @@
+import { ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { asClosure, asStringId, valueInteger, valueString, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asStringId, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
 import { createBlua32SystemSourceImage } from '../../ide/runtime/sources';

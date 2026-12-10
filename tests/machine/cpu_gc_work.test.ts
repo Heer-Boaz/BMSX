@@ -1,5 +1,5 @@
-import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { HASH_NODE_BYTES } from '../../machine/ts/spec/blua32/table_format';
+import { VALUE_BYTES, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
@@ -16,7 +16,7 @@ import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../mac
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { readLE32, writeLE32 } from '../../machine/ts/common/endian';
-import { valueTag, ValueTag, isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueNil, valueInteger, valueTable, valueString, valueThread } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';

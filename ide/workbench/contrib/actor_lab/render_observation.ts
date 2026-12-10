@@ -1,7 +1,8 @@
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../machine/ts/machine/cpu/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
-import { numberToHost, ValueTag } from '../../../../machine/ts/machine/cpu/value';
+import { numberToHost } from '../../../../machine/ts/machine/cpu/value';
 import type { ValueSlots } from '../../../../machine/ts/machine/cpu/value_slots';
 import { INSTRUCTION_BYTES } from '../../../../machine/ts/spec/blua32/instruction_format';
 import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';

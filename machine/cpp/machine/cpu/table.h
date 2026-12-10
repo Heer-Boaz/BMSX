@@ -41,7 +41,6 @@ public:
 	u32 arrayCapacity() const { return readHeader(TableHeader::Array); }
 	u32 hashSlots() const { return readHeader(TableHeader::Hash); }
 	i32 hashFree() const { return static_cast<i32>(readHeader(TableHeader::Free)); }
-	static size_t hashCapacity(int hashSize);
 
 	Value get(const Value& key) const;
 	void set(const Value& key, const Value& value);

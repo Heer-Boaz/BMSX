@@ -12,6 +12,7 @@ import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { ActorRenderObservation } from '../../ide/workbench/contrib/actor_lab/render_observation';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { captureInstalledLuaSources, createLuaSourceRegistry, registerLuaSourceRecord } from '../../ide/runtime/source_registry';
@@ -111,9 +112,9 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	assert.ok(Object.is(model.world.oz, -0));
 	const owned = new ActorRenderGeometry(); owned.copyFrom(geometry);
 
-	const oldActor = v.valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
+	const oldActor = valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	tree.release();
-	assert.equal(root.value, null); assert.equal(v.valueTag(root.key), v.ValueTag.Nil);
+	assert.equal(root.value, null); assert.equal(valueTag(root.key), ValueTag.Nil);
 	runCompletionClosure(cpu, v.asClosure(guest.readStringMember(world, 'mutate')), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
@@ -123,7 +124,7 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	tree.release(); guest.invalidate('history-restored');
 	applyRuntimeSaveState(runtime, decodeRuntimeSaveState(saved, runtime.model.ramBytes, runtime.model.gxGpuVramBytes));
 	const restored = findRuntimeActor(sources, guest, 0, actorHash)!;
-	assert.equal(v.valuePayload(restored), oldActor, 'restore recovers the saved actor address');
+	assert.equal(valuePayload(restored), oldActor, 'restore recovers the saved actor address');
 	tree.update(sources, guest, 0, restored);
 	assert.equal(tree.roots[0].label, '16777217');
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);

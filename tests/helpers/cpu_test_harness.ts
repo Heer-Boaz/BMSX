@@ -1,8 +1,8 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import assert from 'node:assert/strict';
 import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
-import type { Value } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { publishedValue } from './cpu_execution';

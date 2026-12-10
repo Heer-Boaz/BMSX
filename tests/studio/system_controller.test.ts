@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { callGuestClosure } from '../helpers/cpu_execution';
 import { cartridgeCard } from '../helpers/cartridge';
@@ -46,7 +47,7 @@ import {
 import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueTag, ValueTag, asClosure, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueTable } from '../../machine/ts/machine/cpu/value';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';

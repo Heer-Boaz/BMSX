@@ -317,7 +317,7 @@ void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 co
 		const u32 bytes = static_cast<u32>(blua32TableTemplateBytes(arraySize, entryCount));
 		m_executionAddressSpace.bindReadOnlyView(address, bytes, m_executionTableView);
 		const u8* entry = m_executionTableView.data() + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
-		const u32 hashSize = static_cast<u32>(TableRecord::hashCapacity(static_cast<int>(keyedFields)));
+		const u32 hashSize = tableHashCapacity(keyedFields);
 		parts[index] = {arrays.size(), nodes.size()};
 		arrays.resize(arrays.size() + arraySize);
 		nodes.resize(nodes.size() + hashSize);

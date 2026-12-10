@@ -1,11 +1,12 @@
+import type { Value } from '../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { prepareLuaArguments, prepareLuaLiteral } from '../../ide/runtime/lua_literal';
-import { valueTag, ValueTag, valueString, valueInteger, valueFloat, valueNil, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueString, valueInteger, valueFloat, valueNil, valueBool } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { publishedValue } from '../helpers/cpu_execution';
-import type { Value } from '../../machine/ts/machine/cpu/value';
 
 test('literal submission parses without guest execution, then materializes real values', () => {
 	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compileLuaSource('return 0', 'literal.lua')));

@@ -1,9 +1,10 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { observeRegisterStores } from '../helpers/cpu_execution';
 import { CompiledBlockExit, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { ValueTag, valueFloatBits } from '../../machine/ts/machine/cpu/value';
+import { valueFloatBits } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';

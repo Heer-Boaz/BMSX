@@ -1,3 +1,4 @@
+import { valueTag, type Value, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { textToByteString } from '../../machine/ts/common/byte_string';
@@ -10,7 +11,9 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
-import { valueTag, asStringId, isNil, type Value, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString, ValueTag } from '../../machine/ts/machine/cpu/value';
+import {
+	asStringId, isNil, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { readLE16, writeLE32 } from '../../machine/ts/common/endian';
 import {

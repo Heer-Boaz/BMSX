@@ -5,7 +5,6 @@
 #include <bit>
 #include <cstring>
 
-#include "machine/common/numeric.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/gc_heap.h"
 
@@ -130,23 +129,6 @@ u32 TableRecord::storageBytes(size_t arraySize, size_t hashSize) {
 	return static_cast<u32>(sizeof(Value) * arraySize + hashStorageBytes(hashSize));
 }
 
-
-// Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
-// LuaJIT never creates a one-node hash part: hsize2hbits(1) is one bit, two
-// nodes. That holds for every producer, the parser's TNEW hint as well as
-// rehashtab's growth (lj_tab.c), so `{}` followed by `t.a = ...; t.b = ...`
-// grows 0 -> 2 -> 4 -> 8 and the second field never rehashes. A one-node
-// minimum would add a full resize (allocate, rebuild, free) to every table
-// that gets a second hash key, which is what a constructor-then-fill object
-// does (measured: one resize per created table in the Pietious boot burst).
-// NEWT hints, rehash growth, JIT allocations and fixed-key records all take
-// their size from here; keep it the only place that rounds a hash size.
-size_t TableRecord::hashCapacity(int hashSize) {
-	return hashSize > 0
-		? std::max<size_t>(2u, nextPowerOfTwo(static_cast<size_t>(hashSize)))
-		: 0;
-}
-
 u32 TableRecord::arraySlot(const Value& key) {
 	i32 integer;
 	return valueToInteger(key, integer) ? arraySlot(integer) : NO_ARRAY_SLOT;
@@ -233,7 +215,7 @@ int TableRecord::growForNewKey(Value key) {
 	const u32 array = arrayCapacity(), hash = hashSlots();
 	const u32 previous = storageBytes(array, hash);
 	const auto plan = planRehash(key);
-	const u32 capacity = hashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
+	const u32 capacity = tableHashCapacity(plan.hashEntries), requested = storageBytes(plan.array, capacity);
 	if (requested > previous && m_heap->budget.usedBytes() + requested - previous > m_heap->budget.capacity()) return HASH_STORE_DECLINED;
 	return resize(plan.array, capacity, plan.pureArrayGrowth && capacity == hash, key, previous, requested);
 }

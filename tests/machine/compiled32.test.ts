@@ -10,6 +10,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, type Value, valueFromTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 const runner = process.env.BMSX_CPU32_RUNNER;
 
 type Scenario = 'chain' | 'table' | 'memory' | 'words' | 'control' | 'loop';
@@ -59,8 +60,8 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 		const rom = new Uint8Array(execFileSync(runner!, ['--rom-region', scenario]));
 		let generatedRuns = 0, faults = 0;
 		const values = scenario === 'chain' ? [v.valueInteger(3),v.valueInteger(-2147483648),v.valueFloat(-2.5),v.valueBool(true)]
-			: scenario === 'control' ? [v.valueInteger(0),v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),v.valueFromTag(v.ValueTag.True,37)]
-			: [v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),v.valueFromTag(v.ValueTag.True,37)];
+			: scenario === 'control' ? [v.valueInteger(0),v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),valueFromTag(ValueTag.True,37)]
+			: [v.valueInteger(-2147483648),v.valueFloatBits(0xffa12345),valueFromTag(ValueTag.True,37)];
 		for (const source of scenario==='chain'?['normal','zero-divisor']:scenario==='words'?['normal','partial']:['normal']) for (const value of values) {
 			let expected: unknown;
 			for (const schedule of grantSchedules) {
@@ -83,7 +84,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 					const execute = region.execute;
 					Object.defineProperty(region, 'execute', { value: (...args: Parameters<typeof execute>) => { ++generatedRuns; return execute(...args); } });
 				}
-				const label = `${scenario} ${source}, value ${v.valueTag(value)}:${v.valuePayload(value)}, ${schedule.name}`;
+				const label = `${scenario} ${source}, value ${valueTag(value)}:${valuePayload(value)}, ${schedule.name}`;
 				const results = machines.map(m => {
 					m.cpu.beginCompletionCall(m.closure); m.setup(scenario, value, source);
 					const frame = m.cpu.activeThread.currentFrame!;
@@ -102,7 +103,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 						assert.equal(result, RunResult.Yielded, `${label}: unfinished execution must yield`);
 					}
 					assert.ok(boundary, `${label}: the declared schedule must reach a semantic boundary`);
-					const completion: v.Value[] = []; m.cpu.readCompletionValues(completion);
+					const completion: Value[] = []; m.cpu.readCompletionValues(completion);
 					return {
 						boundary, completion,
 						faultFrame: boundary === 'fault' ? {

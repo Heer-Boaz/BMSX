@@ -1,3 +1,4 @@
+import { ValueTag } from '../../spec/blua32/value';
 import type { FunctionPrototype } from './closure';
 import { readLE32 } from '../../common/endian';
 import { CART_ROM_BASE, CART_ROM_SIZE, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
@@ -26,7 +27,6 @@ import type { Memory, MemoryByteView } from '../memory/memory';
 import type { CompiledBlockCode } from './compiled_code_cache';
 import type { StringId } from './string_pool';
 import type { TableTemplate } from './table';
-import { ValueTag } from './value';
 
 export const enum RomFunctionLane {
 	FirstPc, EndPc, NumParams, MaxStack, Flags, UpvalueTable, UpvalueCount, ConstantBase, ConstantCount,

@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { hashText } from '../../machine/ts/common/hash';
@@ -10,7 +11,7 @@ import {
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG,
 } from '../../machine/ts/spec/blua32/image_format';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag, valuePayload, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';

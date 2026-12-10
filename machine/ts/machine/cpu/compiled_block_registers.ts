@@ -1,6 +1,6 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { f32BitsToNumber } from '../../common/float32';
 import type { Blua32ExecutionImage } from './execution_image';
-import { ValueTag } from './value';
 
 type LocalValue = { readonly tag: string; readonly word: string | null; readonly knownTag?: ValueTag };
 const nilLocal: LocalValue = { tag: `${ValueTag.Nil}`, word: null, knownTag: ValueTag.Nil };

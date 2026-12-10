@@ -1,4 +1,4 @@
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { VALUE_BYTES, valueTag, ValueTag, canonicalTableKey, type Value } from '../../machine/ts/spec/blua32/value';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { HEAP_PAGE_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -7,7 +7,9 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 
-import { valueTag, ValueTag, canonicalTableKey, isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, valuesEqual, valueBool, valueInteger, valueFloat, valueNil, valueString, valueTable,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';

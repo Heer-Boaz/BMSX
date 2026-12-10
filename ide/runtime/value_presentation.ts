@@ -1,4 +1,5 @@
-import { valueNil, valuePayload, valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
+import { valueNil } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import { STORED_ENTRIES_PREVIEW_LIMIT, type SuspendedGuestSession, type SuspendedGuestValue } from './suspended_guest';
 

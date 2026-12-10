@@ -1,3 +1,4 @@
+import { type Value } from '../../spec/blua32/value';
 import { byteStringFromBytes, byteStringToText, writeByteString } from '../../common/byte_string';
 import { readLE32 } from '../../common/endian';
 import { hashBytes, hashText } from '../../common/hash';
@@ -13,7 +14,7 @@ import { HEAP_STRING_METADATA_OFFSET, type HeapAllocator } from './heap_allocato
 import type { ValueSlots } from './value_slots';
 import type { LuaHeap } from './lua_heap';
 import { scanNumeral } from './numeral';
-import { type Value, valueNil, valueString } from './value';
+import { valueNil, valueString } from './value';
 
 export type StringId = number;
 export const STRING_GC_EPOCH_MASK = 1;

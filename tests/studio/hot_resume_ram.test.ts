@@ -1,9 +1,10 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import { publishedValue } from '../helpers/cpu_execution';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, asThread, type Value, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asThread, valueBool, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { ThreadStatus } from '../../machine/ts/machine/cpu/thread_record';
 import { IO_IRQ_MASK, IRQ_VBLANK } from '../../machine/ts/spec/bmsx/io';
 import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';

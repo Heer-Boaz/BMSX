@@ -17,6 +17,7 @@ import { applyBlua32LinkValues, linkSystemBlua32Image } from '../../toolchain/ts
 import { writeTestBlua32Rom } from '../helpers/blua32';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 
 function compile(source: string, optLevel: 0 | 1 | 2 | 3) {
 	return compileLuaChunkToProgram(parseLuaChunk(source, 'numbers.lua').chunk, [], { entrySource: source, programDomain: 'system', optLevel });
@@ -83,7 +84,7 @@ for (const opt of [3] as const) for (const backend of [CpuExecutionBackend.Inter
 		assert.deepEqual(results.slice(0, -1), expected);
 		assert.equal(cpu.stringPool.toString(v.asStringId(results.at(-1)!)), '3.0/3');
 		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'integer' && c.word === 100000000));
-		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'float' && c.word === v.valuePayload(v.valueFloat(100000000))));
+		assert.ok(image.image.constants.some(c => c !== null && typeof c !== 'boolean' && typeof c !== 'string' && c.kind === 'float' && c.word === valuePayload(v.valueFloat(100000000))));
 	});
 }
 
@@ -91,7 +92,7 @@ const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 const functions = readFileSync('tests/fixtures/compiler32/functions.lua', 'utf8');
 for (const [name, program] of [['numbers', source], ['functions', functions]] as const) for (const opt of [3] as const) test(`O${opt} ${name}: C++ CPU executes the same frontend-produced image`, { skip: !nativeRunner }, () => {
 	const { image, cpu, results } = execute(program, opt, CpuExecutionBackend.Interpreter);
-	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+	const expected = [`budget ${cpu.instructionBudgetRemaining} fault ${cpu.readLuaFaultReasonWord()}`, ...results.map(value => v.valueIsString(value) ? 'S ' + cpu.stringPool.toString(v.asStringId(value)) : `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
 	assert.equal(execFileSync(nativeRunner!, ['--execute-rom'], { input: image.romBytes, encoding: 'utf8' }), expected);
 });
 

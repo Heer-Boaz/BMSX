@@ -1,14 +1,18 @@
+import { valuePayload, type Value, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { GC_COLOR_OFFSET } from '../../machine/ts/machine/cpu/gc_object';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueTable, valueIsTable, valueFloat, valueFloatBits, valueInteger, valueBool, valueNil, valueBuiltinFunction, type Value, ValueTag, valueString } from '../../machine/ts/machine/cpu/value';
+import {
+	asClosure, valueTable, valueIsTable, valueFloat, valueFloatBits, valueInteger, valueBool, valueNil, valueBuiltinFunction,
+	valueString,
+} from '../../machine/ts/machine/cpu/value';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';

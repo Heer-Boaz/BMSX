@@ -1,7 +1,7 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';
 import type { DecodedCode } from './execution_image';
-import { ValueTag } from './value';
 
 /** A comparison has two control successors and never writes operand A. */
 export function emitComparison(decoded: DecodedCode, word: number, registers: JavaScriptRegisterCache, comparisonExit: number,

@@ -1,16 +1,19 @@
+import {
+	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD, tableHashCapacity,
+} from '../../spec/blua32/table_format';
+import {
+	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag,
+	type Value,
+} from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
-import { nextPowerOfTwo } from '../common/numeric';
 import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../spec/blua32/cop0';
 import { LuaExecutionError } from './errors';
 import { LuaAllocationMode, LuaAllocationRecovery } from './lua_heap';
 import { gcPacedPhase, type GcHeap } from './gc_heap';
 import { readLE32, writeLE32 } from '../../common/endian';
 import type { StringId } from './string_pool';
-import {
-	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, asInteger, canonicalTableKey, isNil, hashCanonicalTableKey, valueFromTag, valueInteger,
-	valueIsNaN, valueNil, valuePayload, valueString, valueTable, valueTag, type Value,
-} from './value';
+import { asInteger, isNil, valueInteger, valueIsNaN, valueNil, valueString, valueTable } from './value';
 import type { ValueSlots, ValueWriteTarget } from './value_slots';
 
 const TABLE_HASH_NEXT_END = -1;
@@ -28,10 +31,6 @@ export interface TableStringProbe { node: number; value: Value }
 export const enum TableHeader {
 	Kind = 0, NewIndexAbsent = 2, Gray = 4, Metatable = 8, HashStorage = 12, Array = 16, Hash = 20, ArrayStorage = 24, Free = 28,
 }
-// lj_obj.h:Node. A slot returned by newKey has the same layout in either vector.
-export const HASH_NODE_VALUE_WORD = 0, HASH_NODE_VALUE_TAG = VALUE_TAG_OFFSET;
-export const HASH_NODE_KEY_WORD = VALUE_BYTES, HASH_NODE_KEY_TAG = VALUE_BYTES + VALUE_TAG_OFFSET;
-export const HASH_NODE_LINK = 2 * VALUE_BYTES, HASH_NODE_BYTES = 24;
 
 // A constructor template (lj_bcread.c bcread_ktab), rebuilt when its image is
 // activated: node positions follow the string identities resolved then. TDUP
@@ -220,14 +219,6 @@ export class TableRecords {
 		this.heap.memory.ramData().copyWithin(target, start, start + bytes);
 		this.heap.memory.invalidateRamWrite(target, bytes);
 	}
-	// Node count for a requested number of hash entries: lj_tab.h hsize2hbits.
-	// LuaJIT never creates a one-node hash part (hsize2hbits(1) is one bit, two
-	// nodes), for the parser's TNEW hint and for rehashtab growth alike, so
-	// `{}` then `t.a = ...; t.b = ...` grows 0 -> 2 -> 4 and the second field
-	// never rehashes. A one-node minimum costs a full resize per table that
-	// gets a second hash key. Mirrors TableRecord::hashCapacity (table.cpp);
-	// keep this the only place that rounds a hash size.
-	public static hashCapacity(size: number): number { return size > 0 ? Math.max(2, nextPowerOfTwo(size)) : 0; }
 	public static hashStorageBytes(count: number): number { return count * HASH_NODE_BYTES; }
 	private hashNext(nodes: number, node: number): number {
 		return this.heap.memory.readRamRecordWord(nodes + (node * HASH_NODE_BYTES) + HASH_NODE_LINK) | 0;
@@ -747,7 +738,7 @@ export class TableRecords {
 	private growForNewKey(record: number, key: Value): number {
 		const array = this.arrayCapacity(record), hash = this.hashSize(record);
 		this.planRehash(record, key);
-		const plan = this.resizePlan, capacity = TableRecords.hashCapacity(plan.hashEntries);
+		const plan = this.resizePlan, capacity = tableHashCapacity(plan.hashEntries);
 		const previous = TableRecords.storageBytes(array, hash), requested = TableRecords.storageBytes(plan.array, capacity);
 		if (requested > previous && this.heap.budget.usedBytes() + requested - previous > this.heap.budget.capacity()) return HASH_STORE_DECLINED;
 		return this.resize(record, plan.array, capacity, plan.pureArrayGrowth && capacity === hash, key, previous, requested);

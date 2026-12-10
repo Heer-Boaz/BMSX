@@ -1,4 +1,5 @@
-import { valueFloat, valueInteger, type Value } from './value';
+import { type Value } from '../../spec/blua32/value';
+import { valueFloat, valueInteger } from './value';
 
 // PUC Lua 5.5 xoshiro256**, little-endian pairs over the BIOS's 32 bytes.
 // No BigInt, temporary array or floating conversion of a 64-bit lane.

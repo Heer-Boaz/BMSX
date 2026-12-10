@@ -1,3 +1,4 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import { SceneSourceDocuments } from '../../ide/workbench/contrib/scene_editor/source_documents';
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach } from 'node:test';
@@ -9,7 +10,6 @@ import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
 import { inputFocus } from '../../ide/input/focus';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { RuntimeTransport } from '../../ide/runtime/transport';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { HostRewind } from '../../hosts/common/rewind';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { SceneEditorController } from '../../ide/workbench/contrib/scene_editor/controller';

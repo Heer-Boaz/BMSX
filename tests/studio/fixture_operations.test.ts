@@ -1,9 +1,10 @@
+import { valueTag, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
 import { FixtureOperations, type FixtureOutput } from '../../ide/testing/fixture_operations';
 import { TestInput } from '../../ide/testing/input';
-import { valueTag, ValueTag, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';

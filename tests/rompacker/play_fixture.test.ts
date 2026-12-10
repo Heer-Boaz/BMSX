@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -13,7 +14,7 @@ import { PlayFixture, DEFAULT_PLAY_FIXTURE_BUDGETS } from '../../ide/testing/pla
 import type { FixtureOutput } from '../../ide/testing/fixture_operations';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
-import { valueTag, ValueTag, asInteger, valueInteger, valueToString, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueInteger, valueToString } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
 import { Input } from '../../hosts/common/input/manager';
 import { InputChannel } from '../../hosts/common/input/channel';

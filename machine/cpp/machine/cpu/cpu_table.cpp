@@ -113,8 +113,8 @@ u32 CPU::reserveTableRecord(u32 arraySize, u32 hashNodes, LuaAllocationMode mode
 }
 
 u32 CPU::allocateTable(int arraySize, int hashSize, LuaAllocationMode mode) {
-	const size_t hashCapacity = TableRecord::hashCapacity(hashSize);
-	const u32 address = reserveTableRecord(static_cast<u32>(arraySize), static_cast<u32>(hashCapacity), mode);
+	const u32 hashCapacity = tableHashCapacity(static_cast<u32>(hashSize));
+	const u32 address = reserveTableRecord(static_cast<u32>(arraySize), hashCapacity, mode);
 	if (!address) return 0u;
 	TableRecord(m_heap, address).initialize(arraySize, hashCapacity);
 	m_heap.publishObject(address);

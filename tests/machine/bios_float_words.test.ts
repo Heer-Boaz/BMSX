@@ -5,6 +5,7 @@ import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { type Value, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const entrySource = `require('base')
@@ -35,7 +36,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
   cpu.installBootPrimitives();
   runGuestToHalt(cpu, 1_000_000);
   const closure = v.asClosure(materializeCpuCompletionValues(cpu)[0]);
-  const call = (...args: v.Value[]) => {
+  const call = (...args: Value[]) => {
    runCompletionClosure(cpu, closure, args);
    return materializeCpuCompletionValues(cpu);
   };
@@ -52,9 +53,9 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
   const values = [...[-2147483648, -16777217, -1, 0, 1, 16777217, 2147483647].map(v.valueInteger),
    ...floatWords.map(v.valueFloatBits)];
   for (const value of values) for (const byteCount of [4, 8]) {
-   const floatNaN = v.valueIsFloat(value) && (v.valuePayload(value) & 0x7fffffff) > 0x7f800000;
+   const floatNaN = v.valueIsFloat(value) && (valuePayload(value) & 0x7fffffff) > 0x7f800000;
    if (byteCount === 4) {
-    if (v.valueIsFloat(value)) bits.setUint32(0, v.valuePayload(value), true);
+    if (v.valueIsFloat(value)) bits.setUint32(0, valuePayload(value), true);
     else bits.setFloat32(0, v.asInteger(value), true);
    } else if (floatNaN) {
     bits.setUint32(0, 0, true); bits.setUint32(4, 0x7ff80000, true);
@@ -62,7 +63,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
    const low = bits.getUint32(0, true), high = bits.getUint32(4, true);
    const words = byteCount === 4 ? [low] : [high, low];
    assert.deepEqual(call(v.valueInteger(0), value, v.valueInteger(byteCount)), words.map(v.valueInteger),
-    `encode ${v.valueTag(value)}:${v.valuePayload(value).toString(16)}, ${byteCount} bytes`);
+    `encode ${valueTag(value)}:${valuePayload(value).toString(16)}, ${byteCount} bytes`);
    const roundtrip = byteCount === 4 ? v.valueFloatBits(low) : floatNaN ? v.valueFloatBits(0x7fc00000) : v.valueFloat((v.valueIsInteger(value) ? v.asInteger(value) : v.asFloat(value)));
    assert.deepEqual(call(v.valueInteger(1), v.valueInteger(words[0]), v.valueInteger(byteCount === 4 ? 0 : low), v.valueInteger(byteCount)), [roundtrip]);
    for (const little of [true, false]) {

@@ -1,7 +1,8 @@
+import { valuePayload } from '../../../machine/ts/spec/blua32/value';
 import { f32BitsToNumber, numberToF32Bits } from '../../../machine/ts/common/float32';
 import { formatFloatBits, formatInteger } from '../../../machine/ts/common/number_format';
 import { scanNumeral } from '../../../machine/ts/machine/cpu/numeral';
-import { valueIsInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { valueIsInteger } from '../../../machine/ts/machine/cpu/value';
 import {
 	luaFloatResultBits, luaFloatToInteger, luaIntegerFloorDivide, luaIntegerModulo,
 	luaFloatFloorDivideBits, luaFloatModuloBits, luaShiftLeft, luaShiftRight

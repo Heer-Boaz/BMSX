@@ -1,10 +1,11 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,

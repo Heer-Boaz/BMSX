@@ -1,9 +1,9 @@
+import { ValueTag } from '../../spec/blua32/value';
 import { IO_SLOT_COUNT } from '../../spec/bmsx/io';
 import { CART_ROM_BASE, CART_ROM_SIZE, IO_WORD_SIZE, RAM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { MEMORY_ACCESS_KIND_ALIGNMENT_MASKS, MemoryAccessKind } from '../../spec/blua32/memory_access_kind';
 import { OpCode } from '../../spec/blua32/opcode';
 import { MAPPED_PAGE_BYTE_SHIFT } from '../memory/mapped_page';
-import { ValueTag } from './value';
 import type { DecodedCode } from './execution_image';
 import type { Memory } from '../memory/memory';
 import type { JavaScriptRegisterCache } from './compiled_block_registers';

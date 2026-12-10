@@ -1,7 +1,7 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 

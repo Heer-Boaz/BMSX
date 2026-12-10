@@ -1,8 +1,9 @@
+import { hashCanonicalTableKey, valuePayload, valueTag, ValueTag, type Value } from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';
 import type { StringId } from './string_pool';
-import { hashCanonicalTableKey, valueInteger, valueNil, valuePayload, valueString, valueTag, valueTagHasGcEdge, ValueTag, type Value } from './value';
+import { valueInteger, valueNil, valueString, valueTagHasGcEdge } from './value';
 import { ValueSlots } from './value_slots';
 
 export type GlobalBankState = { base: number; capacity: number; count: number };

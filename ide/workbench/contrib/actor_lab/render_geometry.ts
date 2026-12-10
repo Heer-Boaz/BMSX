@@ -1,7 +1,8 @@
+import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Affine2 } from '../../../common/affine2';
 import { ActorWorldGeometry } from './world_geometry';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
-import { numberToHost, isNil, valueIsNumber, valueTag, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { numberToHost, isNil, valueIsNumber } from '../../../../machine/ts/machine/cpu/value';
 import type { ResourceDomain } from '../../../common/resource';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 

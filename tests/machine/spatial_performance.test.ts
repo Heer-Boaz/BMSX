@@ -1,4 +1,4 @@
-import { valueTag, ValueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';

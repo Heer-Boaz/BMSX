@@ -1,5 +1,6 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
-import { asClosure, valueBool, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';

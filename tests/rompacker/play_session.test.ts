@@ -1,4 +1,4 @@
-import { valueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
@@ -19,7 +19,7 @@ import { PlayInput } from '../../ide/workbench/services/play/input';
 import { PlayRuntimeSession } from '../../ide/workbench/play_runtime';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 
-import { asInteger, ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { HistoryMode } from '../../machine/ts/machine/runtime/history/history';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';

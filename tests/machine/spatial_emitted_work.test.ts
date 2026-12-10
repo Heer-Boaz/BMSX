@@ -1,6 +1,6 @@
+import { valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { CLOSURE_PROTOTYPE_ADDRESS } from '../../machine/ts/machine/cpu/closure';
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
-import { ValueTag, asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';

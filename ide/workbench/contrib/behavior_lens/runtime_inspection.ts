@@ -1,8 +1,8 @@
+import type { Value } from '../../../../machine/ts/spec/blua32/value';
 import type { HostRewind } from '../../../../hosts/common/rewind';
 import type { ResourceDomain } from '../../../common/resource';
 import type { Blua32SourceImage, RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
-import type { Value } from '../../../../machine/ts/machine/cpu/value';
 import { findActionEffectInstance, inspectActionEffectInstance, type ActionEffectInstance } from './action_effect_runtime';
 import { inspectBehaviorTreeInstance } from './behavior_tree_runtime';
 import type { BehaviorInspectionProperty } from './inspection';

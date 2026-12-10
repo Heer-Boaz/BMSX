@@ -1,10 +1,11 @@
+import { valueTag, ValueTag, type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
-import { valueTag, ValueTag, asClosure, asStringId, valueBool, valueInteger, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, asStringId, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { FSM_PATH_CASES, FSM_SCOPE_SOURCE } from '../helpers/fsm_source_fixture';

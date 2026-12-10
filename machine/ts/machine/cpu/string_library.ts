@@ -1,7 +1,8 @@
+import { type Value, ValueTag, valuePayload, valueTag } from '../../spec/blua32/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../spec/blua32/cop0';
 import { LuaExecutionError } from './errors';
 import type { StringId, StringPool } from './string_pool';
-import { type Value, ValueTag, isNil, valueNil, valueInteger, valueIsNumber, valuePayload, valueTag, valueToByteString, valueToInteger } from './value';
+import { isNil, valueNil, valueInteger, valueIsNumber, valueToByteString, valueToInteger } from './value';
 import type { ValueSlots } from './value_slots';
 
 export function libraryString(value: Value, strings: StringPool): StringId {

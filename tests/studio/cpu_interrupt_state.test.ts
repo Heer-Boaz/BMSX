@@ -1,3 +1,4 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import { callGuestClosure } from '../helpers/cpu_execution';
@@ -16,7 +17,9 @@ import { BASE_CYCLES, encodeFixedValueCount, OpCode } from '../../machine/ts/spe
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat, valuePayload } from '../../machine/ts/machine/cpu/value';
+import {
+	valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, asInteger, valueTable, valueClosure, valueInteger, valueFloat,
+} from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	COP0_CAUSE,

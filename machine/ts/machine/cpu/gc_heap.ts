@@ -1,3 +1,7 @@
+import {
+	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD,
+} from '../../spec/blua32/table_format';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valuePayload, valueFromTag, type Value } from '../../spec/blua32/value';
 import { JOIN_BUFFER_BYTES, releaseJoinBuffer } from './join_buffer';
 import { MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { CPU } from './cpu';
@@ -7,13 +11,11 @@ import { GC_GRAY_INDEX_BITS, GC_GRAY_INDEX_MASK, GC_COLOR_OFFSET, GC_OBJECT_LINK
 import * as Closure from './closure';
 import { UPVALUE_RECORD_BYTES, UPVALUE_HEAP_BYTES, UPVALUE_NEXT, UPVALUE_OWNER, UPVALUE_RECORD_KIND } from './upvalue';
 import * as Upvalue from './upvalue';
-import {
-	HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_VALUE_TAG, HASH_NODE_BYTES, HASH_NODE_VALUE_WORD, TableRecords, type TableStringProbe,
-} from './table';
+import { TableRecords, type TableStringProbe } from './table';
 import type { StringId } from './string_pool';
 import { THREAD_HEAP_BYTES, THREAD_RECORD_KIND, THREAD_STACK_SLOT_BYTES, ThreadField, ThreadLayout, ThreadRecords } from './thread_record';
 import { FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, PROTECTED_VALUE_TAG_SHIFT, ProtectedField } from './call_state';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, valueTag, valueTagHasGcEdge, valuePayload, valueNil, valueFromTag, type Value } from './value';
+import { valueTagHasGcEdge, valueNil } from './value';
 import type { ValueSlots } from './value_slots';
 import { GC_STEP_WORDS, GC_WORK_CREDIT_BYTES, LuaAllocationRecovery, type LuaHeap } from './lua_heap';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';

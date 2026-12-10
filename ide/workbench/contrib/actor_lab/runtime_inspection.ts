@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { RuntimeInspection } from '../../../runtime/inspection';
 import type { RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { BehaviorInspectionProperty } from '../behavior_lens/inspection';
@@ -7,7 +8,7 @@ import { actorActions } from './operations';
 import { readActorMethods } from './methods';
 import { captureActorTarget } from './target';
 import { prepareLuaArguments } from '../../../runtime/lua_literal';
-import { valueTag, valueNil, ValueTag, type Value } from '../../../../machine/ts/machine/cpu/value';
+import { valueNil } from '../../../../machine/ts/machine/cpu/value';
 import type { ActorInvocation } from './execution';
 
 type InspectedActor = { readonly value: Value; tree?: ActorRuntimeTree; rows?: ActorInspectionRow[] };

@@ -1,3 +1,4 @@
+import { ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import assert from 'node:assert/strict';
@@ -6,7 +7,7 @@ import { assertPublishedCpuState, runFixedOffer, runFixtureSchedule, preparedCod
 import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { ValueTag, valueBool, valueFloatBits, valueInteger, valueString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueFloatBits, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import {

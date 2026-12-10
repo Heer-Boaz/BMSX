@@ -9,6 +9,7 @@ import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 
 function compile(source: string, optLevel: 0|1|2|3, module=false) {
 	const text = 'module<const>\nreturn function(word) return blua32.float_bits(blua32.float_from_bits(word)) end';
@@ -34,7 +35,7 @@ const runner=process.env.BMSX_CPU32_RUNNER;
 for(const opt of [0,3] as const) test(`word moves O${opt}: real C++ instructions match TS words and cycles`,{skip:!runner},()=>{
 	const image=linkTestSystemBlua32(compile(source,opt,true)),{cpu}=createTestSystemCpu(image);cpu.run(100000);
 	const results = materializeCpuCompletionValues(cpu);
-	const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n')+'\n';
+	const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(value=>`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n')+'\n';
 	assert.equal(execFileSync(runner!,['--execute-rom'],{input:image.romBytes,encoding:'utf8'}),expected);
 });
 

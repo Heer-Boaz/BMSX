@@ -1,6 +1,6 @@
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag } from '../../spec/blua32/value';
 import { OpCode } from '../../spec/blua32/opcode';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
-import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag } from './value';
 import { GC_COLOR_OFFSET } from './gc_object';
 import { emitGcEdgeWrite } from './compiled_block_gc';
 import { TableHeader, TableLookupStatus } from './table';

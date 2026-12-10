@@ -1,3 +1,4 @@
+import { tableHashCapacity } from '../../machine/ts/spec/blua32/table_format';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -31,7 +32,7 @@ for (const pressure of ['fragmented', 'exhausted']) test(`SETFIELD under ${press
 	const backing = TableRecords.storageBytes(0, 64);
 	cpu.createTable(1024, 0); // Reclaimable when rehash cannot allocate its backing.
 	// The grown hash part (three keys) is the only allocation the store needs.
-	const grown = TableRecords.storageBytes(0, TableRecords.hashCapacity(3));
+	const grown = TableRecords.storageBytes(0, tableHashCapacity(3));
 	const hole = arena.allocate(grown, true);
 	while (arena.allocate(backing, true) !== 0) {}
 	while (arena.allocate(grown, true) !== 0) {}

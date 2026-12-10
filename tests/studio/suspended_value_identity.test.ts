@@ -1,9 +1,10 @@
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { SuspendedValuePresentation } from '../../ide/runtime/value_presentation';
 import { RuntimePropertyIndex } from '../../ide/workbench/contrib/behavior_lens/runtime_properties';
-import { valueString, valueTable, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueString, valueTable, valueInteger, valueFloat, valueFloatBits, valueBool, valueNil } from '../../machine/ts/machine/cpu/value';
 import { createTestRuntime, createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 
 test('retained string identities and property indexes follow text, not recycled intern slots', () => {

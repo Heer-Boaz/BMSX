@@ -1,7 +1,7 @@
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { readFileSync } from 'node:fs';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';

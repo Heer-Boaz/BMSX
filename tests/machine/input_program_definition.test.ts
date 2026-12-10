@@ -1,7 +1,8 @@
+import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { valueTag, ValueTag, asClosure, valueBool, valueInteger, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { materializeCpuCompletionValues, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';

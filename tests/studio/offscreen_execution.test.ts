@@ -1,4 +1,4 @@
-import { valueTag, ValueTag } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { OffscreenExecution } from '../../ide/workbench/services/execution/offscreen_execution';

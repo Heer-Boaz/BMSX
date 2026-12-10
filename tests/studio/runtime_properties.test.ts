@@ -1,4 +1,5 @@
-import { ValueTag, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources, type LuaSourceRegistry } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';

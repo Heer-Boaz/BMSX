@@ -1,4 +1,5 @@
-import { canonicalTableKey, valueIsNaN, valueFromTag, valueTag } from './value';
+import { canonicalTableKey, valueFromTag, valueTag } from '../../spec/blua32/value';
+import { valueIsNaN } from './value';
 import { f32BitsToNumber, numberToF32Bits } from '../../common/float32';
 import { luaFloatResultBits, luaFloatToInteger, luaFloatToWord, luaIntegerModulo, luaIntegerFloorDivide, luaFloatModuloBits, luaFloatFloorDivideBits, luaShiftLeft, luaShiftRight } from '../../spec/blua32/numeric';
 import type { CPU } from './cpu';

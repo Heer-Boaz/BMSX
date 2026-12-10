@@ -1,12 +1,15 @@
+import { valuePayload, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { isNil, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { isNil } from '../../machine/ts/machine/cpu/value';
 import { ActorRenderFrames } from '../../ide/workbench/contrib/actor_lab/render_frames';
 import { DisposableStore } from '../../ide/common/lifecycle';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { captureInstalledLuaSources } from '../../ide/runtime/source_registry';
 import assert from 'node:assert/strict';
 import test, { afterEach, beforeEach, type TestContext } from 'node:test';
-import { asClosure, valueBool, valueBuiltinFunction, valueFloat, valueInteger, valueNil, valueString, ValueTag, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	asClosure, valueBool, valueBuiltinFunction, valueFloat, valueInteger, valueNil, valueString, valueThread,
+} from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';

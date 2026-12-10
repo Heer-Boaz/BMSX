@@ -1,4 +1,4 @@
-import { ValueTag, type Value } from './value';
+import { ValueTag, type Value } from '../../spec/blua32/value';
 import { ValueSlots } from './value_slots';
 
 // Borrowed argument windows and reusable return transport belong to builtin

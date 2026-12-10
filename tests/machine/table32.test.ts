@@ -1,9 +1,9 @@
-import { HASH_NODE_BYTES } from '../../machine/ts/machine/cpu/table';
+import { HASH_NODE_BYTES, HASH_NODE_LINK } from '../../machine/ts/spec/blua32/table_format';
 import { publishedValue } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { HASH_NODE_LINK, TableLookupStatus } from '../../machine/ts/machine/cpu/table';
+import { TableLookupStatus } from '../../machine/ts/machine/cpu/table';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
@@ -13,6 +13,7 @@ import { compileLuaSource } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { installAllocationStress } from '../helpers/gc_stress';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, type Value, valueTag, valuePayload, canonicalTableKey, hashCanonicalTableKey } from '../../machine/ts/spec/blua32/value';
 
 function machine(): CPU {
 	// The real runtime owners, before loading a program image. No mock budget,
@@ -25,15 +26,15 @@ test('Table budget charges complete array Values and hash nodes', () => {
 	const cpu = machine(), start = cpu.luaHeap.usedBytes();
 	const occupied = cpu.heapAllocator.occupiedBytes();
 	const table = cpu.createTable(8, 16);
-	assert.equal(cpu.luaHeap.usedBytes() - start, 32 + v.VALUE_BYTES * 8 + HASH_NODE_BYTES * 16);
+	assert.equal(cpu.luaHeap.usedBytes() - start, 32 + VALUE_BYTES * 8 + HASH_NODE_BYTES * 16);
 	assert.equal(cpu.heapAllocator.occupiedBytes() - occupied, cpu.gc.tables.getTrackedHeapBytes(table));
 	const base = cpu.gc.tables.arrayAddress(table);
-	const slot = base + 2 * v.VALUE_BYTES;
+	const slot = base + 2 * VALUE_BYTES;
 	// An empty node terminates its own collision link.
 	assert.equal(cpu.memory.readRamRecordWord(cpu.gc.tables.hashAddress(table) + HASH_NODE_LINK) | 0, -1);
 	cpu.gc.tables.setInteger(table, 3, v.valueFloatBits(0xffa12345));
 	assert.equal(cpu.memory.readRamRecordWord(slot), 0xffa12345);
-	assert.equal(cpu.memory.readRamRecordByte(slot + v.VALUE_TAG_OFFSET), v.ValueTag.Float);
+	assert.equal(cpu.memory.readRamRecordByte(slot + VALUE_TAG_OFFSET), ValueTag.Float);
 	assert.equal(cpu.gc.tables.getInteger(table, 3), v.valueFloatBits(0xffa12345));
 	cpu.gc.tables.clear(table); assert.equal(cpu.luaHeap.usedBytes() - start, 32);
 });
@@ -48,7 +49,7 @@ test('all keys remain independent after copying and growing a full hash', () => 
 		assert.equal(tables.getInteger(copy, -key), v.valueInteger(key));
 	}
 	assert.ok(v.isNil(tables.getInteger(source, -129)));
-	assert.equal(v.valueTag(tables.getInteger(copy, -129)), v.ValueTag.True);
+	assert.equal(valueTag(tables.getInteger(copy, -129)), ValueTag.True);
 });
 
 test('array growth keeps a full hash when none of its keys move into the array', () => {
@@ -70,7 +71,7 @@ test('the first integer insertion stores the key wherever it lands', () => {
 	for (const key of [1, 2, 0x7fffffff]) {
 		const table = cpu.createTable();
 		tables.setInteger(table, key, v.valueBool(false));
-		assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
+		assert.equal(valueTag(tables.getInteger(table, key)), ValueTag.False);
 	}
 });
 
@@ -80,7 +81,7 @@ test('integer growth through a partial array band preserves every entry', () => 
 		const table = cpu.createTable(13, 0);
 		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) tables.setInteger(table, key, v.valueBool(false));
 		tables.setInteger(table, added, v.valueInteger(41));
-		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) assert.equal(v.valueTag(tables.getInteger(table, key)), v.ValueTag.False);
+		for (const key of [1, 2, 3, 4, 5, 9, 10, 13]) assert.equal(valueTag(tables.getInteger(table, key)), ValueTag.False);
 		assert.equal(tables.getInteger(table, added), v.valueInteger(41));
 	}
 });
@@ -105,7 +106,7 @@ test('tombstone-driven rebuild returns only retired capacity and preserves live 
 	const cpu = machine(), tables = cpu.gc.tables, keys = new Int32Array(16);
 	let assigned = 0, collision = 0;
 	for (let id = -1; assigned !== keys.length || collision === 0; --id) {
-		const home = v.hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
+		const home = hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
 		if (keys[home] === 0) { keys[home] = id; ++assigned; }
 		else if (home === 0) collision = id;
 	}
@@ -146,12 +147,12 @@ test('hash deletion and replay retain backing while a hash slot can be reused', 
 	const cpu = machine(), tables = cpu.gc.tables, keys = new Int32Array(4);
 	let assigned = 0;
 	for (let id = -1; assigned !== keys.length; --id) {
-		const home = v.hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
+		const home = hashCanonicalTableKey(v.valueInteger(id)) & (keys.length - 1);
 		if (keys[home] === 0) { keys[home] = id; ++assigned; }
 	}
 	const table = cpu.createTable();
 	for (const key of keys) tables.setInteger(table, key, v.valueInteger(13));
-	const backing = tables.hashAddress(table), home = v.hashCanonicalTableKey(v.valueInteger(1)) & (keys.length - 1);
+	const backing = tables.hashAddress(table), home = hashCanonicalTableKey(v.valueInteger(1)) & (keys.length - 1);
 	tables.setInteger(table, keys[home], v.valueNil());
 	tables.setInteger(table, keys[(home + 1) & (keys.length - 1)], v.valueNil());
 	const used = cpu.luaHeap.usedBytes(), saved = cpu.memory.captureSaveState();
@@ -198,7 +199,7 @@ test('Table keys normalize Integer/Float identity without changing stored value 
 	cpu.gc.tables.set(table, v.valueFloat(16777216), v.valueInteger(22));
 	assert.equal(cpu.gc.tables.get(table, v.valueInteger(16777217)), v.valueInteger(21));
 	assert.equal(cpu.gc.tables.get(table, v.valueFloat(16777216)), v.valueInteger(22));
-	const entries: [v.Value, v.Value][] = [];
+	const entries: [Value, Value][] = [];
 	cpu.gc.tables.forEachStoredEntry(table, (key, value) => entries.push([key, value]));
 	assert.ok(entries.some(([key]) => key === v.valueInteger(2)));
 	assert.ok(!entries.some(([key]) => key === v.valueFloat(2)));
@@ -213,7 +214,7 @@ test('raw nil and NaN keys miss and cannot mutate a Table even with a nil value'
 		assert.throws(() => cpu.gc.tables.set(table, key, v.valueInteger(7)), { reason });
 		assert.throws(() => cpu.gc.tables.set(table, key, v.valueNil()), { reason });
 	}
-	const entries: [v.Value, v.Value][] = [];
+	const entries: [Value, Value][] = [];
 	cpu.gc.tables.forEachStoredEntry(table, (key, value) => entries.push([key, value]));
 	assert.deepEqual(entries, [[v.valueInteger(1), v.valueInteger(91)]]);
 });
@@ -226,14 +227,14 @@ test('compact hash growth, string field updates and inherited reads use real hea
 	cpu.gc.tables.setStringKey(parent, key, v.valueBool(false));
 	const result = { value: v.valueNil(), slot: -1, status: TableLookupStatus.Resolved, receiver: 0 };
 	cpu.gc.tables.resolveIndex(v.valueTable(table), v.valueString(key), result);
-	assert.equal(v.valueTag(result.value), v.ValueTag.False); assert.equal(result.receiver, parent);
+	assert.equal(valueTag(result.value), ValueTag.False); assert.equal(result.receiver, parent);
 	for (let i = 1; i <= 512; ++i) { cpu.gc.tables.setInteger(table, i, v.valueInteger(i * -3)); cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('key' + i), v.valueInteger(i)); }
 	for (let i = 1; i <= 512; ++i) { assert.equal(cpu.gc.tables.getInteger(table, i), v.valueInteger(i * -3)); assert.equal(cpu.gc.tables.getStringKey(table, cpu.stringPool.find('key' + i)!), v.valueInteger(i)); }
 	const updated = cpu.stringPool.find('key123')!;
 	cpu.gc.tables.setStringKey(table, updated, v.valueFloatBits(0xffa12345));
 	assert.equal(cpu.gc.tables.getStringKey(table, updated), v.valueFloatBits(0xffa12345));
 	const empty = cpu.createTable();
-	cpu.gc.tables.storeStringKey(empty, key, v.ValueTag.Integer, 1);
+	cpu.gc.tables.storeStringKey(empty, key, ValueTag.Integer, 1);
 	assert.equal(cpu.gc.tables.getStringKey(empty, key), v.valueInteger(1));
 });
 
@@ -243,7 +244,7 @@ test('compact Tables participate in incremental tracing, weak clearing and refer
 	cpu.gc.tables.setStringKey(table, cpu.stringPool.intern('child'), childValue);
 	cpu.gc.collect(root);
 	assert.equal(cpu.gc.tables.getStringKey(table, cpu.stringPool.find('child')!), childValue);
-	assert.equal(cpu.gc.tableRecordAddress(v.valuePayload(childValue)), child);
+	assert.equal(cpu.gc.tableRecordAddress(valuePayload(childValue)), child);
 	const weak = cpu.createTable(), meta = cpu.createTable(), dead = cpu.createTable();
 	const deadReference = dead;
 	cpu.gc.tables.setStringKey(meta, cpu.stringPool.intern('__mode'), v.valueString(cpu.stringPool.intern('v'))); cpu.gc.tables.setMetatableAddress(weak, meta);
@@ -265,8 +266,8 @@ test('a full array-only border respects false and the actual last-slot occupancy
 	assert.equal(tables.length(table), 1);
 	tables.setInteger(table, 2, v.valueBool(false));
 	assert.equal(tables.length(table), 2);
-	const lastTag = tables.arrayAddress(table) + v.VALUE_BYTES + v.VALUE_TAG_OFFSET;
-	cpu.memory.writeRamRecordByte(lastTag, v.ValueTag.Nil);
+	const lastTag = tables.arrayAddress(table) + VALUE_BYTES + VALUE_TAG_OFFSET;
+	cpu.memory.writeRamRecordByte(lastTag, ValueTag.Nil);
 	assert.equal(tables.length(table), 1, 'length consumes the current last-slot tag');
 	assert.equal(tables.length(cpu.createTable()), 0);
 });
@@ -284,21 +285,21 @@ test('length candidates are bounded to signed-32 keys', () => {
 });
 
 test('Table mutation streams preserve numeric bits and mappings through collisions, growth and deletions', () => {
-	const cpu = machine(), table = cpu.createTable(), oracle = new Map<v.Value, v.Value>();
-	const keys: v.Value[] = [v.valueBool(false), v.valueBool(true), v.valueFloat(Infinity), v.valueFloat(-Infinity), v.valueFloatBits(0x80000000), v.valueInteger(0), v.valueInteger(-2147483648), v.valueInteger(2147483647)];
+	const cpu = machine(), table = cpu.createTable(), oracle = new Map<Value, Value>();
+	const keys: Value[] = [v.valueBool(false), v.valueBool(true), v.valueFloat(Infinity), v.valueFloat(-Infinity), v.valueFloatBits(0x80000000), v.valueInteger(0), v.valueInteger(-2147483648), v.valueInteger(2147483647)];
 	for (let i = 1; i <= 48; ++i) keys.push(v.valueInteger(i), v.valueFloat(i), v.valueFloat(i + 0.5), v.valueString(cpu.stringPool.intern('field' + i)), v.valueTable(cpu.createTable()));
 	let seed = 0x5130bbad;
 	const next = (): number => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return seed >>> 0; };
 	for (let i = 0; i < 20000; ++i) {
 		const key = keys[next() % keys.length], word = next();
 		const value = (word & 7) === 0 ? v.valueNil() : (word & 1) === 0 ? v.valueInteger(word | 0) : v.valueFloatBits(word);
-		cpu.gc.tables.set(table, key, value); const canonical = v.canonicalTableKey(key);
+		cpu.gc.tables.set(table, key, value); const canonical = canonicalTableKey(key);
 		if (v.isNil(value)) oracle.delete(canonical); else oracle.set(canonical, value);
 		assert.equal(publishedValue(cpu.gc.tables.get(table, key)), value);
 		if ((i & 255) === 0) {
-			const observed = new Map<v.Value, v.Value>(); cpu.gc.tables.forEachStoredEntry(table, (k, val) => observed.set(k, val));
+			const observed = new Map<Value, Value>(); cpu.gc.tables.forEachStoredEntry(table, (k, val) => observed.set(k, val));
 			assert.deepEqual(observed, oracle);
-			for (const k of keys) assert.equal(publishedValue(cpu.gc.tables.get(table, k)), oracle.get(v.canonicalTableKey(k)) ?? v.valueNil());
+			for (const k of keys) assert.equal(publishedValue(cpu.gc.tables.get(table, k)), oracle.get(canonicalTableKey(k)) ?? v.valueNil());
 		}
 	}
 });
@@ -318,12 +319,12 @@ test('machine snapshots restore table records and their references to a differen
 	for (let i = 0; i < 5; ++i) target.createTable();
 	target.memory.restoreSaveState(source.memory.captureSaveState());
 	target.restoreRuntimeState(source.captureRuntimeState());
-	const restored = v.valuePayload(target.getGlobalByKey(name));
+	const restored = valuePayload(target.getGlobalByKey(name));
 	assert.equal(restored, table);
 	assert.equal(target.gc.tables.metatableAddress(restored), meta);
 	assert.equal(target.gc.tables.getInteger(restored, 1), v.valueFloatBits(0xffa54321));
 	assert.equal(target.gc.tables.getInteger(restored, 2), v.valueInteger(-2147483648));
-	assert.equal(v.valuePayload(target.gc.tables.getInteger(restored, 3)), child);
+	assert.equal(valuePayload(target.gc.tables.getInteger(restored, 3)), child);
 	assert.equal(target.gc.tables.get(restored, v.valueFloat(1.5)), v.valueFloatBits(0xffc00000));
 	assert.equal(target.gc.tables.getTrackedHeapBytes(restored), source.gc.tables.getTrackedHeapBytes(table));
 });

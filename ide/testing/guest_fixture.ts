@@ -1,6 +1,7 @@
+import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 
-import { asClosure, valueNil, valueString, type Value, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';

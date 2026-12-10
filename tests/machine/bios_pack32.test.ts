@@ -9,6 +9,7 @@ import {createTestSystemCpu,linkTestSystemBlua32} from '../helpers/blua32';
 import {CpuExecutionBackend} from '../../machine/ts/machine/cpu/compiled_block';
 import {RunResult} from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 const paths=['base','number/parse','table','string/base','string/pack','string/float/encode','string/float/decode'];
 const modules=paths.map(path=>{const source=readFileSync(`machine/bios/${path}.lua`,'utf8');return{path,source,chunk:parseLuaChunk(source,path+'.lua').chunk};});
 const consoleSource='return {write=function() end,end_line=function() end}';modules.push({path:'tty/console',source:consoleSource,chunk:parseLuaChunk(consoleSource,'tty/console.lua').chunk});
@@ -53,6 +54,6 @@ return a,b,c,d,e,f,g,h,p.packsize('c2147483647')`,3,backend);
 const native=process.env.BMSX_CPU32_RUNNER;
 for(const opt of [0,3] as const)test(`packet32 O${opt}: C++ executes the same BIOS with identical String bytes and cycles`,{skip:!native},()=>{
  const {image,cpu,results}=run(source,opt,CpuExecutionBackend.Interpreter);
- const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(x=>v.valueIsString(x)?'S '+cpu.stringPool.bytes(v.asStringId(x)):`${v.valueTag(x).toString(16)} ${v.valuePayload(x).toString(16)}`)].join('\n')+'\n';
+ const expected=[`budget ${cpu.instructionBudgetRemaining} fault 0`,...results.map(x=>v.valueIsString(x)?'S '+cpu.stringPool.bytes(v.asStringId(x)):`${valueTag(x).toString(16)} ${valuePayload(x).toString(16)}`)].join('\n')+'\n';
  assert.deepEqual(execFileSync(native!,['--execute-rom','--boot-primitives',String(budget)],{input:image.romBytes}),Buffer.from(expected,'latin1'));
 });

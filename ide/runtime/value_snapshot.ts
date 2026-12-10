@@ -1,7 +1,7 @@
+import { ValueTag } from '../../machine/ts/spec/blua32/value';
 import type { StringPool } from '../../machine/ts/machine/cpu/string_pool';
 import type { GcHeap } from '../../machine/ts/machine/cpu/gc_heap';
 import { formatInteger, formatFloatBits } from '../../machine/ts/common/number_format';
-import { ValueTag } from '../../machine/ts/machine/cpu/value';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import type { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 

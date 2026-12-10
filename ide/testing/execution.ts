@@ -1,9 +1,10 @@
+import { type Value } from '../../machine/ts/spec/blua32/value';
 import { generateUuid } from '../common/uuid';
 import { FsmTransitionObservation } from './observations/fsm_transition';
 import { ActionEffectObservation } from './observations/actioneffect';
 import type { ExecutionHook } from '../../machine/ts/machine/cpu/cpu';
 
-import { asStringId, asThread, valueString, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { asStringId, asThread, valueString, valueToString } from '../../machine/ts/machine/cpu/value';
 import { ALL_EXECUTION_DOMAINS_MASK, executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
 import { readSupervisorFaultReport } from '../runtime/fault_state';
 import type { BuiltFixtureProgram } from './fixture_media';

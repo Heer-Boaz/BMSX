@@ -1,5 +1,5 @@
+import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
 import { StudioToolInputError, toolArguments } from './tool_input';
-import { ValueTag } from '../../../../machine/ts/machine/cpu/value';
 
 export type ActorToolRequest =
 	| { name: 'studio_list_actors'; inspection: string; start: number; count: number }

@@ -1,3 +1,4 @@
+import { valueTag, ValueTag, valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
@@ -6,7 +7,7 @@ import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { valueTag, ValueTag, valuePayload, valueToString, type Value } from '../../machine/ts/machine/cpu/value';
+import { valueToString } from '../../machine/ts/machine/cpu/value';
 
 import { compiledEntryInImage } from './cpu_execution';
 /** Real allocation admission: no forced-major stress hook or artificial debt. */

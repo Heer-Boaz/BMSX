@@ -1,9 +1,10 @@
+import { ValueTag, valueTag, valuePayload, type Value } from '../../spec/blua32/value';
 import { writeByteString } from '../../common/byte_string';
 import { MAX_NUMBER_TEXT_BYTES, formatInteger, formatFloatBits } from '../../common/number_format';
 import { MAIN_RAM_SIZE } from '../../spec/bmsx/memory_map';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import type { StringPool } from './string_pool';
-import { asInteger, ValueTag, valueTag, valuePayload, type Value } from './value';
+import { asInteger } from './value';
 import type { ValueSlots } from './value_slots';
 
 // One host scratch buffer for a complete primitive run. It is not guest

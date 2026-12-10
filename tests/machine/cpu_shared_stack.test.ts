@@ -1,3 +1,4 @@
+import { ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { FRAME_DETACHED_SLOTS } from '../../machine/ts/machine/cpu/call_state';
 import { publishedValue, compiledEntryAt } from '../helpers/cpu_execution';
@@ -9,7 +10,7 @@ import { MAPPED_BUS_INSTRUCTION_FETCH } from '../../machine/ts/machine/memory/bu
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ValueTag, asClosure, isNil, valuesEqual, valueBool, valueFloat, valueInteger, valueNil, type Value } from '../../machine/ts/machine/cpu/value';
+import { asClosure, isNil, valuesEqual, valueBool, valueFloat, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';

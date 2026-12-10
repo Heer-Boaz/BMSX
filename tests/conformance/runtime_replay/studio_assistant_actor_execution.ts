@@ -1,10 +1,11 @@
+import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
 import { AssistantHttpConnection } from '../../../ide/browser/assistant_connection';
 import { StudioHttpSession } from '../../../ide/browser/http_session';
 import { ActorRuntimeInspection } from '../../../ide/workbench/contrib/actor_lab/runtime_inspection';
 import { resolveActorPath } from '../../../ide/workbench/contrib/actor_lab/target';
 import { ActorRuntimeTree, findRuntimeActor } from '../../../ide/workbench/contrib/actor_lab/runtime';
 import type { ActorChoice } from '../../../ide/workbench/contrib/actor_lab/projection';
-import { valueTag, asInteger, isNil, numberToHost, ValueTag } from '../../../machine/ts/machine/cpu/value';
+import { asInteger, isNil, numberToHost } from '../../../machine/ts/machine/cpu/value';
 import { ACTOR_EXECUTION_SOURCE } from '../../helpers/actor_tools_fixture';
 import { check, createStudioFixture } from './studio_fixture';
 import { createStudioRenderer, type StudioRendererKind } from './studio_renderer';

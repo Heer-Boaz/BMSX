@@ -1,4 +1,4 @@
-import { valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import { Blua32GlobalRegisterFile } from './sources';
 import type { RuntimeLuaFrameBinding, RuntimeLuaFrameScope } from './lua_inspection';

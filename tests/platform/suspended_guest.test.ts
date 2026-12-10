@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { SuspendedGuestSession, SuspendedGuestValueKind } from '../../ide/runtime/suspended_guest';
 import { InspectionValues } from '../../ide/runtime/inspection_values';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, type Value, valueFromTag, valueTag } from '../../machine/ts/spec/blua32/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { linkRawTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
@@ -36,22 +37,22 @@ test('suspended member reads consume lookup results without executing or chargin
 	const before = cpu.captureRuntimeState(), cycle = runtime.machine.scheduler.nowCycles;
 	for (let repeat = 0; repeat < 3; ++repeat) {
 		assert.equal(guest.readStringMember(childValue, 'member'), v.valueInteger(41));
-		assert.equal(v.valueTag(guest.readStringMember(childValue, '__index')), v.ValueTag.Nil);
+		assert.equal(valueTag(guest.readStringMember(childValue, '__index')), ValueTag.Nil);
 		assert.throws(() => guest.readStringMember(loopValue, 'member'));
 		assert.equal(guest.readStringMember(parentValue, 'member'), v.valueInteger(41), 'a failed chain does not poison later scratch results');
 	}
-	const members = new Map<string, v.Value>();
+	const members = new Map<string, Value>();
 	guest.visitTableStringMembers(childValue, (name, value) => members.set(name, value));
 	assert.deepEqual(members, new Map([['member', v.valueInteger(41)]]));
 	assert.throws(() => guest.visitTableStringMembers(loopValue, () => {}));
 	assert.equal(cpu.instructionBudgetRemaining, 123);
 	assert.equal(runtime.machine.scheduler.nowCycles, cycle);
 	assert.deepEqual(cpu.captureRuntimeState(), before, 'inspection preserves the guest graph, PC, seed and allocation state');
-	cpu.gc.tables.setStringKey(child, key, v.valueFromTag(v.ValueTag.False, 93));
-	assert.equal(v.valueTag(guest.readStringMember(childValue, 'member')), v.ValueTag.False, 'an own false value still wins over inherited data');
+	cpu.gc.tables.setStringKey(child, key, valueFromTag(ValueTag.False, 93));
+	assert.equal(valueTag(guest.readStringMember(childValue, 'member')), ValueTag.False, 'an own false value still wins over inherited data');
 	members.clear();
 	guest.visitTableStringMembers(childValue, (name, value) => members.set(name, value));
-	assert.deepEqual(Array.from(members, ([key, value]) => [key, v.valueTag(value)]), [['member', v.ValueTag.False]]);
+	assert.deepEqual(Array.from(members, ([key, value]) => [key, valueTag(value)]), [['member', ValueTag.False]]);
 });
 
 test('suspended classification and inspection distinguish machine numeric subtypes without executing', () => {
@@ -67,7 +68,7 @@ test('suspended classification and inspection distinguish machine numeric subtyp
 	assert.equal(guest.kind(v.valueFloat(16777216)), SuspendedGuestValueKind.Float);
 	assert.equal(inspection.describe(v.valueInteger(2)).kind, 'integer');
 	assert.equal(inspection.describe(v.valueFloat(2)).kind, 'float');
-	for (const value of [v.valueInteger(0), v.valueFloatBits(0x80000000), v.valueFloatBits(0xffa12345), v.valueFromTag(v.ValueTag.True, 99)]) {
+	for (const value of [v.valueInteger(0), v.valueFloatBits(0x80000000), v.valueFloatBits(0xffa12345), valueFromTag(ValueTag.True, 99)]) {
 		assert.equal(guest.isTruthy(value), true);
 	}
 	assert.equal(guest.isTruthy(v.valueNil()), false);

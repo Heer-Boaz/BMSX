@@ -1,9 +1,10 @@
+import { valueTag, ValueTag, valuePayload } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { valueTag, ValueTag, asClosure, valueInteger, valuePayload } from '../../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../../machine/ts/machine/cpu/value';
 import { RunResult } from '../../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../../machine/ts/machine/cpu/compiled_block';
 import { Runtime } from '../../../machine/ts/machine/runtime/runtime';

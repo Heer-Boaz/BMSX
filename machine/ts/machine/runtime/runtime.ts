@@ -1,4 +1,4 @@
-import type { Value } from '../cpu/value';
+import type { Value } from '../../spec/blua32/value';
 import type { RuntimeOptions } from './options';
 import { FrameLoopState } from './frame/loop';
 import { FrameSchedulerState } from '../scheduler/frame';

@@ -6,6 +6,7 @@ import { f32BitsToNumber, numberToF32Bits } from '../../machine/ts/common/float3
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as v from '../../machine/ts/machine/cpu/value';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { TRIG32_INPUT_WORDS, TRIG32_ROM_SOURCE } from '../helpers/trig32';
@@ -39,10 +40,10 @@ return trig_roots[1], trig_roots[2], trig_roots[3], trig_roots[4]`;
 				try { runCompletionClosure(cpu, functions[index], [v.valueFloatBits(word)]); }
 				catch (cause) { throw new Error(`function ${index}(0x${word.toString(16)}) failed`, { cause }); }
 				const actual = materializeCpuCompletionValues(cpu)[0];
-				assert.equal(v.valueTag(actual), v.ValueTag.Float);
+				assert.equal(valueTag(actual), ValueTag.Float);
 				const expected = numberToF32Bits(reference(input));
-				const distance = Math.abs(v.valuePayload(actual) - expected);
-				assert.ok(distance <= 3, `function ${index}(0x${word.toString(16)}): 0x${v.valuePayload(actual).toString(16)} versus 0x${expected.toString(16)}, ${distance} ULP`);
+				const distance = Math.abs(valuePayload(actual) - expected);
+				assert.ok(distance <= 3, `function ${index}(0x${word.toString(16)}): 0x${valuePayload(actual).toString(16)} versus 0x${expected.toString(16)}, ${distance} ULP`);
 				maximum[index] = Math.max(maximum[index], distance);
 			}
 			for (const word of [0x7f800000, 0xff800000, 0x7fc00000, 0xffc12345, 0x7fa12345]) {
@@ -53,9 +54,9 @@ return trig_roots[1], trig_roots[2], trig_roots[3], trig_roots[4]`;
 			for (const integer of [0, 1, -1, 16777217, -2147483648, 2147483647]) {
 				runCompletionClosure(cpu, functions[index], [v.valueInteger(integer)]);
 				const actual = materializeCpuCompletionValues(cpu)[0];
-				assert.equal(v.valueTag(actual), v.ValueTag.Float);
+				assert.equal(valueTag(actual), ValueTag.Float);
 				const expected = numberToF32Bits(reference(Math.fround(integer)));
-				assert.ok(Math.abs(v.valuePayload(actual) - expected) <= 3);
+				assert.ok(Math.abs(valuePayload(actual) - expected) <= 3);
 			}
 			for (const value of [v.valueNil(), v.valueBool(false), v.valueString(cpu.stringPool.intern('2'))]) {
 				runCompletionClosure(cpu, protectedCall, [completed[index], value]);
@@ -86,7 +87,7 @@ for (const optLevel of [3] as const) test(`BIOS trig O${optLevel}: physical ROM 
 	assert.deepEqual(results.slice(9), [v.valueFloatBits(0x7fc00000), v.valueFloatBits(0x7fc00000), v.valueFloatBits(0x7fc00000)]);
 	if (process.env.BMSX_CPU32_RUNNER) {
 		const expected = [`budget ${cpu.instructionBudgetRemaining} fault 0`, ...results.map(value =>
-			`${v.valueTag(value).toString(16)} ${v.valuePayload(value).toString(16)}`)].join('\n') + '\n';
+			`${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`)].join('\n') + '\n';
 		assert.equal(execFileSync(process.env.BMSX_CPU32_RUNNER,
 			['--execute-rom', '--boot-primitives', String(budget)], { input: image.romBytes, encoding: 'utf8' }), expected);
 	}

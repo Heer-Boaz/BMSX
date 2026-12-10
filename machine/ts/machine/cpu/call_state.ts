@@ -1,8 +1,8 @@
+import { ValueTag } from '../../spec/blua32/value';
 import type { Thread } from './thread';
 import { CLOSURE_CAPTURE_WORDS, captureCount, domain as closureDomain, prototypeAddress } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
-import { ValueTag } from './value';
 
 import type { Memory } from '../memory/memory';
 import type { GcHeap } from './gc_heap';

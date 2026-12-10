@@ -1,4 +1,4 @@
-import { VALUE_BYTES } from '../../machine/ts/machine/cpu/value';
+import { VALUE_BYTES, ValueTag, valueTag, hashCanonicalTableKey, valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -20,7 +20,9 @@ import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import * as Closure from '../../machine/ts/machine/cpu/closure';
 import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
-import { ValueTag, valueTag, isNil, hashCanonicalTableKey, valueBuiltinFunction, valueClosure, valuePayload, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread, type Value } from '../../machine/ts/machine/cpu/value';
+import {
+	isNil, valueBuiltinFunction, valueClosure, valueBool, valueInteger, valueNil, valueTable, valueString, valueThread,
+} from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';

@@ -1,9 +1,10 @@
+import { type Value } from '../../spec/blua32/value';
 import { LUA_OUT_OF_MEMORY_SIGNAL } from './errors';
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCCUPIED_OFFSET } from './heap_allocator';
 import { gcPacedPhase, GcPhase } from './gc_heap';
 import { GC_OBJECT_PREFIX } from './gc_object';
 import type { CPU } from './cpu';
-import { valueClosure, valueNil, type Value } from './value';
+import { valueClosure, valueNil } from './value';
 import { PROTECTED_CALL_BYTES } from './call_state';
 import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from './thread_record';
 

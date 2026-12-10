@@ -1,3 +1,7 @@
+import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
+import {
+	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, canonicalTableKey, tableKeyIsGcIdentity, valueTag, type Value,
+} from '../../spec/blua32/value';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { formatFloatLiteral } from '../../common/number_format';
 import { GcHeap, GcRootBank } from './gc_heap';
@@ -123,18 +127,12 @@ import {
 } from '../memory/mapped_page';
 import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
-	EMPTY_CALL_ARGS,
-	VALUE_BYTES, ValueTag,
-	valueTable, valueClosure, valueNil, valueInteger, valuePayload, valueFromTag, valueToByteString, isConcatOperand,
-	canonicalTableKey, valueIsInteger, valueIsFloat, valueIsNumber, tableKeyIsGcIdentity, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool, valueThread, asThread,
-	isNil, isTruthy, valueTag, valueToInteger, valueFloatBits, valueIsNaN,
-	valueTypeNameForLuaTag,
-	type Value,
+	EMPTY_CALL_ARGS, valueTable, valueClosure, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
+	valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool,
+	valueThread, asThread, isNil, isTruthy, valueToInteger, valueFloatBits, valueIsNaN, valueTypeNameForLuaTag,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
-import {
-	TableRecords, TableHeader, HASH_NODE_BYTES, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate,
-} from './table';
+import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
 import * as Closure from './closure';
 import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
 import { StaticClosureIndex } from './static_closure_index';
@@ -445,7 +443,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public allocateTable(arraySize: number, hashSize: number, mode: LuaAllocationMode): number {
-		const hashCapacity = TableRecords.hashCapacity(hashSize);
+		const hashCapacity = tableHashCapacity(hashSize);
 		const address = this.reserveTableRecord(arraySize, hashCapacity, mode);
 		if (address === 0) return 0;
 		this.gc.tables.initialize(address, arraySize, hashCapacity);
@@ -901,7 +899,7 @@ export class CPU implements MappedPageInvalidator {
 					default: throw new Error('BLua32 table template value tag is invalid.');
 				}
 			};
-			const template = TableRecords.createTemplate(arraySize, TableRecords.hashCapacity(keyedFields));
+			const template = TableRecords.createTemplate(arraySize, tableHashCapacity(keyedFields));
 			let entry = byteOffset + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 			for (let slot = 1; slot <= arraySize; ++slot, entry += BLUA32_TABLE_TEMPLATE_VALUE_SIZE) {
 				TableRecords.setTemplateEntry(template, valueInteger(slot), entryValue(entry));

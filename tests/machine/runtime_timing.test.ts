@@ -1,3 +1,5 @@
+import { tableHashCapacity } from '../../machine/ts/spec/blua32/table_format';
+import { ValueTag, valueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { compiledEntryAt } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
@@ -70,7 +72,7 @@ import {
 import { FrameSchedulerState } from '../../machine/ts/machine/scheduler/frame';
 
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { ValueTag, valueTag, valueBuiltinFunction, valueInteger, valueNil, valuePayload, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueInteger, valueNil, valueString, valueTable } from '../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
@@ -401,7 +403,7 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 		frame.top = 3;
 		cpu.createTable(1024, 0); // Leaves collectable backing.
 		const header = TableRecords.HEADER_BYTES + GC_OBJECT_PREFIX;
-		const backing = TableRecords.storageBytes(0, TableRecords.hashCapacity(2));
+		const backing = TableRecords.storageBytes(0, tableHashCapacity(2));
 		const spare = arena.allocate(header, true);
 		assert.notEqual(spare, 0);
 		while (arena.allocate(4088, true) !== 0) {}
