@@ -13,7 +13,7 @@ local vblank_count = 0
 edit_restart_init_count = 0
 edit_restart_new_game_count = 0
 
-local function init<init>()
+local init<const> = function()
 	edit_restart_init_count = edit_restart_init_count + 1
 	edit_restart_module_probe = probe_value.get()
 	irq_module.register(irq_vblank, function()

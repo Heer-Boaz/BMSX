@@ -321,7 +321,7 @@ function rom_dir.reload_cartridge_directory()
 	active_plus_system_roms[1] = cart_rom
 end
 
-local function init<init>()
+local init<const> = function()
 	-- Source reload moves the TOC. Renew its address indices and decoded records
 	-- before dependent modules prepare, while retaining their live game objects.
 	local system_rom<const> = parse_rom(read_header(0x00000000))

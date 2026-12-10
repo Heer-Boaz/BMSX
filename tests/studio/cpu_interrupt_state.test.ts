@@ -63,7 +63,6 @@ import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, l
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import {
 	executionDomainBit,
-	SYSTEM_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_MASK,
 } from '../../machine/ts/spec/blua32/execution_domain';
 
@@ -274,6 +273,12 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 	return { cpu, cpuExecution: runtime.cpuExecution, images, runtime };
 }
 
+/** Runs the cart entry's CLOSURE: R0 then holds the closure of the system leaf. */
+function systemLeafClosure(cpu: CPU): number {
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
+	return asClosure(cpu.readFrameRegister(0, 0));
+}
+
 function makeFrameState(): FrameState {
 	return {
 		updateExecuted: false,
@@ -344,9 +349,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 	const sliceStats = { begin: 0, end: 0 };
 	const { cpu, runtime, images } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
-	const systemLeafAddress = images.systemSymbols.functionAddresses[2];
 	const systemLeafPc = images.systemImage.functions[2].codeAddress;
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, systemLeafAddress);
+	cpu.beginCompletionCall(systemLeafClosure(cpu));
 	cpu.setExecutionHook(
 		(executionDomainId, pc) => executionDomainId === -1 && pc === systemLeafPc,
 		SYSTEM_EXECUTION_DOMAIN_MASK,
@@ -373,11 +377,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 
 test('the guest advance observes CPU hook reconfiguration at the next burst', () => {
 	const sliceStats = { begin: 0, end: 0 };
-	const { cpu, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
-	cpu.beginCompletionCallInExecutionDomain(
-		SYSTEM_EXECUTION_DOMAIN_ID,
-		images.systemSymbols.functionAddresses[2],
-	);
+	const { cpu, runtime } = makeCrossDomainHookRuntime(sliceStats);
+	cpu.beginCompletionCall(systemLeafClosure(cpu));
 	runtime.machine.scheduler.nextDeadline = () => runtime.machine.scheduler.nowCycles + 1;
 	let hookCalls = 0;
 	cpu.setExecutionHook(
@@ -401,16 +402,15 @@ test('the guest advance observes CPU hook reconfiguration at the next burst', ()
 
 test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
 	const baseDepth = cpu.getFrameDepth();
 	const startCycle = runtime.machine.scheduler.nowCycles;
 	runtime.machine.systemController.cpuHeld = () => true;
 	runtime.machine.scheduler.nextDeadline = () => startCycle + 7;
-	cpu.beginCompletionCallInExecutionDomain(
-		SYSTEM_EXECUTION_DOMAIN_ID,
-		COMPLETION_LATCH_TEST_IMAGE.symbols.functionAddresses[1],
-	);
+	cpu.beginCompletionCall(closure);
 
 	assert.equal(
 		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
@@ -596,13 +596,27 @@ while true do end
 });
 
 test('a host call ends the wait of the frame it runs above', () => {
-	const { cpu, irqController } = makeHaltCpu();
+	// The waiting frame keeps a closure of 'idle' in R0 for the host call above it.
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.CLOSURE, 0, 0);
+	writeAD(code, 1, Bc.HALT, 0, 0);
+	writeAD(code, 2, Bc.RET, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAD(code, 4, Bc.RFE, 0, 0);
+	const images = linkRawTestBlua32Pair(CART_LAUNCHER_SYSTEM_IMAGE_SOURCE, {
+		text: code,
+		functions: [{ firstWord: 0, wordCount: 3, maxStack: 1 }, { firstWord: 3, wordCount: 1 }, { firstWord: 4, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+		irqFunctionIndex: 2,
+		exceptionFunctionIndex: 2,
+	}, RAM_CODE_FIXTURE_BYTES);
+	const { cpu, irqController } = createTestBlua32PairCpu(images);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const runtime = makeRuntime(cpu, irqController);
 	const baseDepth = cpu.getFrameDepth();
-	const completionFunctionAddress = HALT_TEST_IMAGES.cartSymbols.functionAddresses[1];
-	const completionPc = HALT_TEST_IMAGES.cartImage.functions[1].codeAddress;
+	const completionPc = images.cartImage.functions[1].codeAddress;
 
-	cpu.beginCompletionCallInExecutionDomain(0, completionFunctionAddress);
+	cpu.beginCompletionCall(asClosure(cpu.readFrameRegister(baseDepth - 1, 0)));
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 	const suspendedState = cpu.captureRuntimeState();
 	assert.equal(suspendedState.waitingForInterrupt, false);

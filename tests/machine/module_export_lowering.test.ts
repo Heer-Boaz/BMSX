@@ -40,7 +40,6 @@ function disassembleCompiledFunctions(compiled: CompiledSystemProgram): string {
 		const protoIndex = compiled.metadata.protoIds.indexOf(image.symbols.metadata.functionIds[functionIndex]);
 		if (protoIndex !== compiled.startupProtoIndex
 			&& protoIndex !== compiled.sectionInitProtoIndex
-			&& protoIndex !== compiled.initProtoIndex
 			&& protoIndex !== compiled.irqProtoIndex
 			&& protoIndex !== compiled.exceptionProtoIndex) {
 			functionAddresses.push(image.symbols.functionAddresses[functionIndex]);

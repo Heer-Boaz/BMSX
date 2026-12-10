@@ -5,7 +5,7 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { createTestSystemCpu, enterRamFunction, installRamFunction, linkRamFunctionHostImage, writeABC, writeAJ, writeASD } from '../helpers/blua32';
+import { createTestSystemCpu, installRamFunction, linkRamFunctionHostImage, enterFunction, writeABC, writeAJ, writeASD } from '../helpers/blua32';
 import { captureCpuCheckpoint, restoreCpuCheckpoint, runFixtureSchedule, compiledEntryAt, compiledEntryInImage } from '../helpers/cpu_execution';
 
 import { BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -21,7 +21,7 @@ for (const operation of [Bc.NEWT, Bc.GETI]) test(`same-frame helpers continue th
 	writeAJ(code, 2, Bc.JMP, 0, -3);
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, code, 3, { maxStack: 4 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		if (operation === Bc.GETI) cpu.rootThread.currentFrame!.registers.setTable(0, cpu.createTable());
 	}
 	const loopCycles = BC_CYCLES[operation]

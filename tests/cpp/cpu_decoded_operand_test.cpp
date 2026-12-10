@@ -90,7 +90,7 @@ void ramCodeWrite(bool scalar) {
 	writeAJ(text, 2, Bc::JMP, 0, -2);
 	test::installRamFunction(m.memory, text, 3, {.maxStack=2});
 	constexpr auto head = DYNAMIC_RAM_BASE + INSTRUCTION_BYTES;
-	test::enterRamFunction(m.cpu);
+	test::enterFunction(m.cpu);
 	auto& frame = *m.cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(0));
 	constexpr int loops = 256;
@@ -129,7 +129,7 @@ void rewrittenCallWord(bool scalar) {
 	writeAD(callee, 2, Bc::RET, 0, 3);
 	test::installRamFunction(m.memory, text, 5, {.maxStack=8});
 	test::writeRamFunction(m.memory, record, calleeCode, callee, {.maxStack=2});
-	test::enterRamFunction(m.cpu);
+	test::enterFunction(m.cpu);
 	auto& caller = *m.cpu.activeThread()->currentFrame;
 	caller.registers.set(5, valueInteger(static_cast<i32>(record)));
 	const int entered = BC_CYCLES[u8(Bc::CLOSUREREG)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::CALL)];

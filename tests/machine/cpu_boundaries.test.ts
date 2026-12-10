@@ -12,7 +12,7 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import {
-	asStringId, isNil, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString,
+	asClosure, asStringId, isNil, valueBool, valueFloat, valueFloatBits, valueInteger, valueNil, valueIsString, valueTable, valueString,
 } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { writeLE32 } from '../../machine/ts/common/endian';
@@ -30,7 +30,7 @@ import { IO_IRQ_MASK, IRQ_GPU } from '../../machine/ts/spec/bmsx/io';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, enterFunction, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeRamFunction, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, createTestBlua32PairCpu, enterFunction, linkRamFunctionHostImage, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeRamFunction, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { publishedValue, runToFrameCount } from '../helpers/cpu_execution';
 
 import { BC_COUNT, BC_CYCLES, Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -354,10 +354,7 @@ const RAM_RECORD = DYNAMIC_RAM_BASE + 0x100;
 
 test('RAM function code crosses pages and observes code writes between guest grants', () => {
 	for (const instrumented of [false, true]) {
-		const text = new Uint8Array(INSTRUCTION_BYTES);
-		writeAD(text, 0, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({ text,
-			functions: [{ firstWord: 0, wordCount: 1, maxStack: 3 }] }, RAM_CODE_FIXTURE_BYTES);
+		const image = linkRamFunctionHostImage(RAM_RECORD);
 		const { cpu, memory } = createTestSystemCpu(image);
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const code = new Uint8Array(4 * INSTRUCTION_BYTES);
@@ -367,7 +364,7 @@ test('RAM function code crosses pages and observes code writes between guest gra
 		writeAJ(code, 3, Bc.JMP, 0, -4);
 		const pc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - 2 * INSTRUCTION_BYTES;
 		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 3 });
-		enterFunction(cpu, RAM_RECORD);
+		enterFunction(cpu);
 		for (const phase of [0, 1, 2]) {
 			if (phase === 1) {
 				writeASD(code, 1, Bc.KSMI, 1, 79);
@@ -390,10 +387,7 @@ test('RAM function code crosses pages and observes code writes between guest gra
 
 test('rewriting a cached instruction replaces its cycle charge in normal, observed and instrumented execution', () => {
 	for (const instrumented of [false, true]) for (const observed of [false, true]) {
-		const text = new Uint8Array(INSTRUCTION_BYTES);
-		writeAD(text, 0, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({ text,
-			functions: [{ firstWord: 0, wordCount: 1, maxStack: 2 }] }, RAM_CODE_FIXTURE_BYTES);
+		const image = linkRamFunctionHostImage(RAM_RECORD);
 		const { cpu, memory } = createTestSystemCpu(image);
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const pc = DYNAMIC_RAM_BASE + 0x4000;
@@ -401,7 +395,7 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 		const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 		writeAJ(code, 1, Bc.JMP, 0, -2);
 		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 2 });
-		enterFunction(cpu, RAM_RECORD);
+		enterFunction(cpu);
 		cpu.rootThread.currentFrame!.registers.setInteger(1, destination);
 		let observations = 0;
 		if (observed) cpu.setInstructionObserver({
@@ -426,9 +420,7 @@ test('rewriting a cached instruction replaces its cycle charge in normal, observ
 
 test('rewriting the second word of a fused pair across a page invalidates the fusion', () => {
 	for (const instrumented of [false, true]) {
-		const text = new Uint8Array(INSTRUCTION_BYTES);
-		writeAD(text, 0, Bc.RET, 0, 2);
-		const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1, maxStack: 5 }] }, RAM_CODE_FIXTURE_BYTES);
+		const image = linkRamFunctionHostImage(RAM_RECORD);
 		const { cpu, memory } = createTestSystemCpu(image, CpuExecutionBackend.Interpreter);
 		if (instrumented) cpu.setExecutionHook(() => false, SYSTEM_EXECUTION_DOMAIN_MASK, 0);
 		const code = new Uint8Array(3 * INSTRUCTION_BYTES);
@@ -437,7 +429,7 @@ test('rewriting the second word of a fused pair across a page invalidates the fu
 		writeAJ(code, 2, Bc.JMP, 0, -3);
 		const pc = DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE - INSTRUCTION_BYTES;
 		writeRamFunction(memory, RAM_RECORD, pc, code, { maxStack: 5 });
-		enterFunction(cpu, RAM_RECORD);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 2);
 		frame.registers.setInteger(1, 3);
@@ -527,28 +519,32 @@ test('unassigned opcodes raise a reserved-instruction exception without a tariff
 });
 
 test('zero-maxStack calls produce true zero results and only requested padding is nil', () => {
-	const text = new Uint8Array(8 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(9 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.CLOSURE, 0, 0);
 	writeABC(text, 1, Bc.CALL, 0, 1, 0);
 	writeAD(text, 2, Bc.CLOSURE, 0, 0);
 	writeABC(text, 3, Bc.CALL, 0, 1, 2);
-	writeAD(text, 4, Bc.RET, 0, 2);
-	writeAD(text, 5, Bc.KSMI, 0, 1);
-	writeAD(text, 6, Bc.RET, 0, 0);
-	writeAD(text, 7, Bc.RET, 0, 1);
+	// The second result hands the zero-maxStack function to the host.
+	writeAD(text, 4, Bc.CLOSURE, 1, 0);
+	writeAD(text, 5, Bc.RET, 0, 3);
+	writeAD(text, 6, Bc.KSMI, 0, 1);
+	writeAD(text, 7, Bc.RET, 0, 0);
+	writeAD(text, 8, Bc.RET, 0, 1);
 	const image = linkRawTestSystemBlua32({
 		text,
-		functions: [{ firstWord: 0, wordCount: 5 }, { firstWord: 5, wordCount: 2 }, { firstWord: 7, wordCount: 1, maxStack: 0 }],
-		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }, { wordIndex: 2, functionIndex: 2 }],
+		functions: [{ firstWord: 0, wordCount: 6, maxStack: 2 }, { firstWord: 6, wordCount: 2 }, { firstWord: 8, wordCount: 1, maxStack: 0 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }, { wordIndex: 2, functionIndex: 2 }, { wordIndex: 4, functionIndex: 2 }],
 	}, RAM_CODE_FIXTURE_BYTES);
 	const { cpu } = createTestSystemCpu(image);
 	assert.equal(cpu.run(1000), RunResult.Halted);
 	const results: Value[] = [];
 	cpu.readCompletionValues(results);
-	assert.deepEqual(results.map(publishedValue), [valueNil()]);
+	assert.equal(results.length, 2);
+	assert.equal(publishedValue(results[0]), valueNil());
+	const zeroStack = asClosure(results[1]);
 	// The entry's control slots and frame slot come first; register 0 is the slot above them.
 	cpu.rootThread.stackRegisters.setInteger(FRAME_DETACHED_SLOTS + 1, 91);
-	cpu.beginCompletionCallInExecutionDomain(-1, image.symbols.functionAddresses[2]);
+	cpu.beginCompletionCall(zeroStack);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(91), 'scratch storage is not cleared at activation');
 	assert.equal(cpu.run(1000), RunResult.Halted);
 	cpu.readCompletionValues(results);

@@ -1233,18 +1233,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	public beginCompletionCallInExecutionDomain(
-		executionDomainId: ExecutionDomainId,
-		functionAddress: number,
-	): void {
-		this.gc.finishFinalMark();
-		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress)) {
-			this.hardHalt();
-			return;
-		}
-		this.beginCompletionCall(this.staticClosureFromLatch());
-	}
-
 	public requestYield(): void {
 		this.yieldRequested = true;
 	}

@@ -8,7 +8,6 @@ import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
 import { replaceWithJump, replaceWithMov } from '../../toolchain/ts/lua/compiler/optimizer/values';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type {
 	ProgramConstant,
@@ -29,7 +28,7 @@ import {
 	linkSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
@@ -70,7 +69,6 @@ function runtimeSymbols(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
-		initParticipants: [],
 	};
 }
 
@@ -100,7 +98,6 @@ function makeMetadata(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
-		initParticipants: [],
 	};
 }
 
@@ -121,7 +118,6 @@ function makeSystemObject(
 				sectionInitProtoIndex: 0,
 				irqProtoIndex: 0,
 				exceptionProtoIndex: 0,
-				initProtoIndex: null,
 			},
 			sections: {
 				text: { code, protos: [proto] },
@@ -425,29 +421,18 @@ test('BLua32 linker resolves local and explicit BIOS-import function constants',
 	);
 });
 
-test('system init vector pin follows public BIOS export pins without shifting their ABI', () => {
+test('public BIOS export pins lead the system function table', () => {
 	const system = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
 		instructionAD(Bc.RET, 0, 1),
 		instructionAD(Bc.RET, 0, 1),
 	]);
 	system.object.sections.text.protos = [
 		makeProto(0, 1),
 		makeProto(1, 1),
-		makeProto(2, 1),
-		makeProto(3, 1),
 	];
-	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export', 'system/participant', 'system/init']);
-	system.object.vectors.initProtoIndex = 3;
+	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export']);
 	system.object.link.symbols.exportProtoIdBySlot = { system__boot: 'system/export' };
 	system.metadata.exportProtoIdBySlot = { system__boot: 'system/export' };
-	system.object.link.symbols.initParticipants = [{
-		functionId: 'system/participant',
-		slotName: '@init:system/participant',
-		system: true,
-	}];
-	system.metadata.initParticipants = system.object.link.symbols.initParticipants;
 	system.object.sections.rodata.moduleExports.push({
 		path: 'system/boot',
 		exportPathKey: '',
@@ -460,9 +445,8 @@ test('system init vector pin follows public BIOS export pins without shifting th
 		[{ path: 'system/boot', exportPathKey: '' }],
 	);
 	assert.equal(linked.biosImports.functions[0].functionAddress, linked.symbols.functionAddresses[0]);
-	assert.equal(linked.layout.header.initFunctionAddress, linked.symbols.functionAddresses[1]);
 	assert.equal(linked.symbols.metadata.functionIds[0], 'system/export');
-	assert.equal(linked.symbols.metadata.functionIds[1], 'system/init');
+	assert.equal(linked.symbols.metadata.functionIds[1], 'system/entry');
 });
 
 test('cartridge global operands follow the BIOS slots and append the cart names', () => {
@@ -601,12 +585,15 @@ test('late link values update every use without overwriting an unrelated functio
 	const system = makeSystemObject([
 		instructionAD(Bc.LOADK, 0, 0),
 		instructionAD(Bc.LOADK, 1, 1),
-		instructionAD(Bc.RET, 0, 3),
+		instructionAD(Bc.CLOSURE, 2, 2),
+		instructionAD(Bc.RET, 0, 4),
 		instructionAD(Bc.LOADK, 0, 0),
 		instructionAD(Bc.RET, 0, 2),
 	], [integerConstant(0), integerConstant(73)]);
-	const root = makeProto(0, 3), child = makeProto(3, 2);
-	root.constants = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }];
+	const root = makeProto(0, 4), child = makeProto(4, 2);
+	root.maxStack = 3;
+	// The entry also returns the second function's closure for a host call.
+	root.constants = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }, { kind: 'proto', protoIndex: 1 }];
 	child.constants = [{ kind: 'value', constIndex: 0 }];
 	system.object.sections.text.protos = [root, child];
 	setFunctionIds(system.object, system.metadata, ['entry', 'second']);
@@ -627,7 +614,7 @@ test('late link values update every use without overwriting an unrelated functio
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
-	assert.deepEqual(linked.layout.constants, [73, 1539, 1539].map(integerConstant));
+	assert.deepEqual(linked.layout.constants, [73, 1539, linked.symbols.functionAddresses[1], 1539].map(integerConstant));
 	applyBlua32LinkValues(
 		linked,
 		'assets',
@@ -635,32 +622,11 @@ test('late link values update every use without overwriting an unrelated functio
 	);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
 	assert.equal(cpu.run(256), RunResult.Halted);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(73), valueInteger(2048)]);
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1]);
+	const results = materializeCpuCompletionValues(cpu);
+	assert.deepEqual(results.slice(0, 2), [valueInteger(73), valueInteger(2048)]);
+	cpu.beginCompletionCall(asClosure(results[2]));
 	assert.equal(cpu.run(256), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(2048)]);
-});
-
-test('BLua32 linker publishes the init vector', () => {
-	const initialSource = [
-		'local captured = 1',
-		'local function refresh<init>() marker = (marker or 0) + captured end',
-		'refresh()',
-		'return marker',
-	].join('\n');
-	const initialCompiled = compileLuaChunkToProgram(
-		parseLuaChunk(initialSource, 'entry.lua'),
-		[],
-		{ entrySource: initialSource, programDomain: 'system' },
-	);
-	const initial = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initialCompiled),
-		initialCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-	);
-	assert.notEqual(initial.layout.header.initFunctionAddress, 0);
-	assert.equal(initial.layout.header.initFunctionAddress, initial.symbols.functionAddresses[0]);
 });
 
 test('BLua32 linker preserves string literals that resemble obsolete relocation markers', () => {

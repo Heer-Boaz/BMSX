@@ -209,10 +209,6 @@ public:
 	TableRecord createTable(int arraySize = 0, int hashSize = 0);
 
 	void beginCompletionCall(u32 closure, BuiltinArgsView args = {});
-	void beginCompletionCallInExecutionDomain(
-		ExecutionDomainId executionDomainId,
-		u32 functionAddress
-	);
 	void requirePublishedState() const;
 	// Move an evicted snapshot here to reuse its storage without copying it.
 	CpuRuntimeState captureRuntimeState(std::vector<Value> completionStorage = {}) const;

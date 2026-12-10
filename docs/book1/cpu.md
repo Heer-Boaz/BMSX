@@ -28,15 +28,16 @@ from memory as a number, a store writes a number to memory.
 | Operation | Operands | Result |
 |---|---|---|
 | Arithmetic, comparison | Registers or constants | A value, or a skip of the next instruction |
-| Jump and link | Target address and link register | Save the continuation and branch to the target |
+| Call and return | Function register, argument and result counts | A frame added to or removed from the thread |
 | Load, store | Byte address and format | A number read from, or written to, memory |
 | Device access | Register address and value | A device command or result |
 | Exception | Interrupt or fault | CP0 registers saved; the exception function entered |
 
-R0 names the slot at the current register basis. A jump does not create a
-register window. Software can change the basis to give the called routine its
-own slots, then restore the caller’s basis and jump to the saved continuation.
-Argument and result placement are software conventions.
+Each thread keeps a stack of frames, one for each function call in progress.
+A [call](#sec-cpu-calling-and-returning-values) adds a frame: the called
+function finds its arguments in R0, R1 and so on. A return removes the frame
+and gives the results to the caller. A function can name only its own
+registers.
 
 To use a device, prepare its data, write its command register, and wait for
 its status or interrupt before reusing the data; see
@@ -45,7 +46,7 @@ its status or interrupt before reusing the data; see
 ### Values {#sec-cpu-values-are-not-register-words}
 
 A register holds a value of one of these kinds: nil, false, true, Number,
-String, Table, Closure, CodeFunction and Thread. Copying a register copies
+String, Table, Closure, built-in function and Thread. Copying a register copies
 the value with its kind: false stays false, and a table reference still refers
 to the same table.
 
@@ -59,22 +60,30 @@ Loading a 32-bit word gives an Integer with the same bits: `FFFFFFFFH` is −1.
 Bitwise operations act on these bits. Addresses use the bits as an unsigned
 number.
 
-Arithmetic needs Number operands; other kinds raise Trap. Cause and EPC identify
-the exception and issuing instruction. No software diagnostic number is written.
-Strings are not converted to numbers and booleans are not converted to 0 or 1.
-In conditions, only nil and false are false; the number 0 is true.
+Arithmetic needs Number operands; other kinds raise the Lua error Invalid
+argument (10). A protected call or a coroutine resume receives a Lua error;
+otherwise it raises Trap and sets
+[LuaFaultReason](#sec-cpu-lua-fault-reason), whose table gives the
+numbers used in this chapter. Strings are not converted to numbers and booleans
+are not converted to 0 or 1. In conditions, only nil and false are false; the
+number 0 is true.
 
 ### Notation {#sec-cpu-values-and-register-notation}
 
 | Notation | Meaning |
 |---|---|
-| `R(i)` or `R[i]` | Register i of the current function |
-| `K(i)` or `K[i]` | Constant i of the program |
-| `RK(x)` | `R(x)` if x ≥ 0, otherwise `K(−1 − x)`; thus `RK(−1)` is `K(0)` |
+| `R[i]` | Register i of the current function |
+| `K[i]` | Constant i of the current function |
 | `index(base, key)` | Table lookup or assignment |
 
-The CPU does not count the registers in use. A range of registers is always
-given by its first register and an explicit count.
+The operand kinds are part of the opcode. In an arithmetic or comparison
+instruction, the suffix VV takes both operands from registers, VK the second
+operand from a constant and KV the first; `ADDVK 0,1,2` is R0 = R1 + K[2].
+
+A range of registers is given by its first register and a count. Where a count
+is written as the number plus 1, 0 selects an open range instead: it ends at
+the **top**, which the preceding CALL or VARARG with an open result count set
+after its last value.
 
 ### Example: loading bytes {#sec-cpu-from-stored-bytes-to-a-frame-value}
 
@@ -88,24 +97,25 @@ With R1 = p:
 
 | Instruction | Operands | Result |
 |---|---|---|
-| `LOAD_MEM 0,1,2` | R0 ← halfword at R1 (format 2) | R0 = 22136 (`5678H`) |
-| `LOAD_MEM 2,1,3` | R2 ← word at R1 (format 3) | R2 = 305419896 (`12345678H`) |
+| `LDU16 0,1,0` | R0 ← halfword at R1 + 0 | R0 = 22136 (`5678H`) |
+| `LDU32 2,1,0` | R2 ← word at R1 + 0 | R2 = 305419896 (`12345678H`) |
 
-The format selects how many bytes are read and how they form a number. The
+The opcode selects how many bytes are read and how they form a number. The
 formats are listed under [memory transfers](#sec-cpu-memory-transfers).
 
 ### Example: a call {#sec-cpu-following-a-closure-call}
 
-To increment a value in R0, put the subroutine's instruction address in
-R5. Use R3 for its return address and R1 for its scratch register:
+R3 holds a function that adds its two arguments. To call it with the values
+in R4 and R5 and keep one result:
 
 | Step | Effect |
 |---|---|
-| Caller: `JREG R5,R3` | Write the successor PC in R3 and jump to the address in R5 |
-| Subroutine: `K1 R1`, then `ADD R0,R0,R1` | Leave the incremented value in R0 |
-| Subroutine: `JREG R3` | Resume at the instruction after the caller's JREG |
+| Caller: `CALL 3,3,2` | Add a frame for R3 with two arguments (B = 2 + 1) and one result (C = 1 + 1) |
+| Callee: `ADDVV 0,0,1` | R0 = R0 + R1 |
+| Callee: `RET 0,2` | Return one value, R0 (D = 1 + 1) |
+| Caller | Continues after the CALL with the result in R3 |
 
-No frame is pushed. Both sides use the same register basis. See
+The call may change every register from R3 up; R0 to R2 keep their values. See
 [calls](#sec-cpu-calling-and-returning-values) and the
 [encoding example](#sec-cpu-linkage-operands-and-encoding-examples).
 
@@ -145,93 +155,83 @@ local floor_quotient = numbers[0] // numbers[1]
 | Item | Specification |
 |---|---|
 | Clock | 33,868,800 Hz |
-| Instruction | 32 bits, little-endian; 64 bits with a WIDE prefix |
-| Opcode | 6 bits |
+| Instruction | 32 bits, little-endian |
+| Opcode | 8 bits; `00H`–`74H` assigned |
 | Numbers | Integer (32 bits) or Float (single precision) |
 | Registers | Per function; the function record gives the parameter count and the number of registers |
 
 ### Fields {#sec-cpu-word-fields}
 
-| Bits | `31:24` | `23:18` | `17:12` | `11:6` | `5:0` |
-|---|---|---|---|---|---|
-| Field | `EXT` | Opcode | A | B | C |
+| Format | `31:24` | `23:16` | `15:8` | `7:0` |
+|---|---|---|---|---|
+| ABC | B | C | A | Opcode |
+| AD | D, bits 15–8 | D, bits 7–0 | A | Opcode |
 
-| Format | Without WIDE | With WIDE | EXT |
-|---|---|---|---|
-| ABC | A: 8 bits; B, C: 9 bits | A: 14 bits; B, C: 15 bits | Bits 7–6 extend A, 5–3 extend B, 2–0 extend C |
-| Bx | A: 6 bits; Bx: 20 bits | A: 12 bits; Bx: 26 bits | Bx bits 19–12; B and C give bits 11–0 |
-| Displacement | A, B, C: 6 bits | A, B, C: 12 bits | Word displacement, 8 bits unsigned |
+A, B and C are 8-bit fields and D a 16-bit field, all unsigned. KSMI reads D as
+a signed number SD (−32768 to 32767). A branch stores its word offset J as
+D = J + `8000H`, so J ranges from −32768 to 32767.
 
-Bx format is used by LOADK, KSMI, the relative branches (including JAL) and the four
-global-name instructions; displacement format by the memory instructions
-ending in `_D`; ABC by all others.
-
-### WIDE — opcode 00H {#sec-cpu-wide-opcode-00h}
-
-WIDE precedes an instruction and supplies the upper bits of its operands: for
-ABC, A from bit 8 and B, C from bit 9; for displacement, A, B, C from bit 6; for
-Bx, A from bit 6 and Bx bits 25–20 (from the WIDE B field). The EXT byte of WIDE is ignored.
-
-WIDE followed by another WIDE stops the CPU (hard halt). WIDE takes no cycles.
+The table instructions except TDUP and SETLIST, the arithmetic and comparison
+instructions except UNM and BNOT, CONCAT, CONCATN, ITERN, CALL and the memory
+instructions use the ABC format; all others use AD.
 
 ### Encoding {#sec-cpu-constructing-instruction-bytes}
 
 ```text
-word = (E << 24) | (opcode << 18) | (a << 12) | (b << 6) | c
+ABC:  word = (B << 24) | (C << 16) | (A << 8) | opcode
+AD:   word = (D << 16) | (A << 8) | opcode
 ```
 
-The word is stored least significant byte first.
-
-| Format | a, b, c | E | WIDE fields pA, pB, pC |
-|---|---|---|---|
-| ABC | `a=A&63`, `b=B&63`, `c=C&63` | `(((A>>6)&3)<<6) \| (((B>>6)&7)<<3) \| ((C>>6)&7)` | `pA=A>>8`, `pB=B>>9`, `pC=C>>9` |
-| Bx | `a=A&63`, `b=(U>>6)&63`, `c=U&63` | `(U>>12)&255` | `pA=(A>>6)&63`, `pB=U>>20`, `pC=0` |
-| Displacement | `a=A&63`, `b=B&63`, `c=C&63` | `disp` | `pA=A>>6`, `pB=B>>6`, `pC=C>>6` |
-
-U is Bx; a negative Bx is encoded as a 20-bit (26-bit with WIDE) two's
-complement number. A negative RK operand is encoded in 9 (15) bits. The WIDE
-word has opcode 0.
+The word is stored least significant byte first, so its first byte is the
+opcode.
 
 | Instruction | A | B | C | Word | Bytes |
 |---|---:|---:|---:|---|---|
-| `LOAD_MEM 0,1,2` | 0 | 1 | 2 | `00C40042H` | `42 00 C4 00` |
-| `LOAD_MEM 2,1,3` | 2 | 1 | 3 | `00C42043H` | `43 20 C4 00` |
+| `LDU16 0,1,0` | 0 | 1 | 0 | `01000066H` | `66 00 00 01` |
+| `LDU32 2,1,0` | 2 | 1 | 0 | `01000267H` | `67 02 00 01` |
 
 ### Calls and branches {#sec-cpu-linkage-operands-and-encoding-examples}
 
-For a nearby subroutine, use JAL to save the successor address in a
-register and branch by a signed word displacement. To branch to an address
-already in a register, use JREG. The target is a byte address of an
-instruction, not a function-record address.
+CALL takes the function from a register; RET returns from the current function.
+CLOSURE makes a function value from a function record whose address is an
+Integer constant, CLOSUREREG from one whose address is in a register. A branch
+target is an instruction of the same function.
 
 Constant and global-name operands are indices into the program's tables, not
 addresses; see [program images](program-images.md#sec-memory-blua32-executable-image).
 
-| Operation | Bytes | Operands |
+| Operation | Bytes | Instruction |
 |---|---|---|
-| Branch forward two words, link in R3 | `02 30 AC 00` | `JAL R3,+2` |
-| Jump to address in R5, link in R3 | `C1 50 40 00` | `JREG R5,R3` (C = 1) |
-| Return to address in R3 | `00 30 40 00` | `JREG R3` (C = 0) |
-| Jump to itself, without WIDE | `FF 0F A0 FF` | Bx = −1 |
-| Jump to itself, with WIDE | `C0 0F 00 00 FE 0F A0 FF` | Bx = −2 |
+| Call R3 with two arguments, keep one result | `5E 03 02 03` | `CALL 3,3,2` |
+| Return R0 | `5F 00 02 00` | `RET 0,2` |
+| Return R0 up to the top | `5F 00 00 00` | `RET 0,0` |
+| R1 = closure of the record whose address is K[4] | `62 01 04 00` | `CLOSURE 1,4` |
+| R1 = closure of the record whose address is in R2 | `63 01 02 00` | `CLOSUREREG 1,2` |
+| Jump to itself | `57 00 FF 7F` | `JMP 0,−1` |
 
-A branch offset is counted in words from the end of the branch instruction
-(including WIDE) to the target; see [branches](#sec-cpu-branches).
+A branch offset is counted in words from the instruction after the branch to
+the target; see [branches](#sec-cpu-branches).
 
 ### Registers and constants {#sec-cpu-register-and-constant-selection}
 
-An RK operand is a signed 9-bit (15-bit with WIDE) value. A value ≥ 0 selects a
-register; a negative value selects constant −1 − RK. So RK reaches R0–R255 or
-K0–K255, and with WIDE R0–R16383 or K0–K16383.
+A register field reaches R0–R255. Constants belong to the function: K[i] is
+entry *first constant* + i of the program's constant table, and i must be
+below the function's *number of constants* (see
+[function records](program-images.md#sec-memory-blua32-executable-image)). An
+8-bit field reaches K0–K255, the D field of LOADK K0–K65535.
 
-A constant must exist; a field name must be a String constant. Otherwise the
-instruction raises `INVALID_ARGUMENT` (10) before it reads or writes anything.
-A skipped instruction raises no fault.
+Each instruction is checked against its function before it first executes.
+A constant must exist, a field name must be a String constant, a global must
+be bound, a branch target must lie in the function and every register named
+must lie within the function's registers. The last instruction must be JMP,
+RET or RFE, and a comparison or ITERN cannot be one of the last two. An
+instruction that fails a check raises Invalid argument (10) when it executes,
+before it reads or writes anything, and takes its normal time. A skipped
+instruction raises no fault.
 
 A function has as many registers as the largest of 1, its declared number of
-registers and its parameter count. Missing parameters are nil. Accessing a register outside the
-function's registers, or a captured variable that the closure does not have,
-raises `INVALID_ARGUMENT` (10).
+registers and its parameter count. Missing parameters are nil. Naming a
+captured variable that the closure does not have raises Invalid argument (10).
 
 ### Function records and code {#sec-memory-execution-addresses-and-instruction-reads}
 
@@ -246,66 +246,68 @@ little-endian.
 | Domain | Program |
 |---|---|
 | −1 | System ROM |
-| 0 | Cartridge slot 0 |
-| 1 | Cartridge slot 1 |
+| 0 | Cartridge |
 
-A cartridge program reads cartridge instructions from its own slot. A branch
-into System ROM can execute code there without changing the selected slot,
-register window or privilege. Indexed instruction operands such as `LOADK`
-refer to the System image while the PC is in System ROM. A register jump back
-to the caller resumes with the cartridge's own operands.
+A cartridge program reads its instructions from the cartridge. A call of a
+System ROM function runs it without changing privilege. Its constant operands
+refer to the System image. A return to the caller resumes with the cartridge's
+own constants.
+
+A function record in main RAM below [`RAM_END`](#sec-cpu-ram-end), outside the
+I/O area, describes code in that same area. Such a function has no constants
+and runs in the domain of the program that made its closure.
 
 ### Instruction fetch {#sec-cpu-fetch-and-conditional-skip}
 
 #### Alignment and faults {#sec-memory-instruction-alignment-and-read-faults}
 
-The PC is a 32-bit byte address and must be a multiple of 4; otherwise the
-fetch raises `AddressErrorLoad`. Instructions can be fetched from system ROM,
-main RAM below [`RAM_END`](memory.md#sec-memory-language-heap) (outside the
-I/O area), and cartridge ROM and RAM. The I/O areas and main RAM from `RAM_END`
-up supply no instructions: a fetch there is a bus fault. A bus fault during a fetch
-raises `InstructionBusError`, with EPC at the start of the instruction (the
-WIDE prefix, if any). A fetch exception takes 1 cycle.
+The PC is a 32-bit byte address and a multiple of 4. Instructions come from the
+functions of the System and cartridge program images, and from function
+records in main RAM below `RAM_END`. Cartridge RAM, the I/O areas and main
+RAM from `RAM_END` up supply no instructions. An instruction in RAM is read
+from RAM when it executes, so a store to it takes effect the next time it runs.
+If `RAM_END` has moved below it, the fetch is a bus fault: InstructionBusError,
+with EPC and BadAddress at the instruction. A fetch exception takes 1 cycle.
 
 The instruction before a failing fetch is completed.
 
-An instruction that skips the next instruction skips it as a whole, WIDE
-included; the skipped instruction takes no cycles.
+An instruction that skips the next instruction skips one word; the skipped
+instruction takes no cycles.
 
 ## BLua operators {#sec-cpu-blua-operators-and-instruction-costs}
 
 | Operator | Instructions |
 |---|---|
 | `+`, `-`, `*`, `/` | `ADD`, `SUB`, `MUL`, `DIV` |
-| `//`, `%`, `^` | `FLOORDIV`, `MOD`, `POW` |
+| `//`, `%`, `^` | `IDIV`, `MOD`, `POW` |
 | `&`, `\|`, `~` | `BAND`, `BOR`, `BXOR` |
 | `<<`, `>>` | `SHL`, `SHR` |
-| Unary `-`, `not`, `~` | `UNM`, `NOT`, `BNOT` |
-| `==`, `~=` | `EQ` |
-| Numeric `<`, `<=` | `LT`, `LE` |
-| Numeric `>`, `>=` | `LT`, `LE` with the operands exchanged |
-| String ordering | Firmware compares bytes in guest memory |
+| Unary `-`, `not`, `~`, `#` | `UNM`, `NOT`, `BNOT`, `LEN` |
+| `==`, `~=` | `EQ`, `NE` |
+| `<`, `<=` | `LT`, `LE` |
+| `>`, `>=` | `LT`, `LE` with the operands exchanged |
 | `..` | `CONCAT`, `CONCATN` |
 
-`#` of a declared static array is its fixed length. Comparisons skip the next
-instruction; producing a Boolean from a comparison takes further
-instructions. `and` and `or` are described in
+Each binary operator has a VV, a VK and a KV opcode, such as `ADDVV`; see
+[notation](#sec-cpu-values-and-register-notation). `#` of a declared static
+array is its fixed length. Comparisons skip the next instruction; producing a
+Boolean from a comparison takes further instructions. `and` and `or` are described in
 [BLua — Logical expressions](blua-programs.md#sec-cpu-logical-expressions).
 
 ## Value and arithmetic instructions {#sec-cpu-values-and-numeric-instructions}
 
 ### Instruction tables {#sec-cpu-reading-the-instruction-tables}
 
-In the tables, A is the destination register unless stated otherwise. For
-comparisons A is the expected result.
+In the tables, A is the destination register unless stated otherwise. B and C
+of an arithmetic or comparison instruction name a register or a constant as
+the suffix selects; the opcodes are listed in the order VK, KV, VV.
 
-| Operand | Without WIDE | With WIDE |
-|---|---:|---:|
-| RK B or C | R0–R255 or K0–K255 | R0–R16383 or K0–K16383 |
-| A, ABC format | 8 bits | 14 bits |
-| A, Bx format | 6 bits | 12 bits |
-| LOADK Bx | 20 bits unsigned | 26 bits unsigned |
-| KSMI sBx | −524288 to 524287 | −33554432 to 33554431 |
+| Operand | Range |
+|---|---:|
+| A, B, C | 0–255 |
+| D | 0–65535 |
+| KSMI SD | −32768 to 32767 |
+| Branch J | −32768 to 32767 words |
 
 The Cycles column gives the time of each instruction; see
 [instruction timing](#sec-cpu-cycle-accounting-and-execution-boundaries).
@@ -314,88 +316,71 @@ The Cycles column gives the time of each instruction; see
 
 | Mnemonic | Opcode | Operands | Function | Cycles |
 |---|---:|---|---|---:|
-| MOV | `01H` | A, B; C kind | Copy R[B] to R[A]; see below | 2 |
-| LOADK | `02H` | A, Bx | `R[A] = K[Bx]` | 2 |
-| LOADNIL | `03H` | A, B count | `R[A]` to `R[A+B−1]` = nil; B = 0 does nothing | 2 + B |
-| KNIL | `05H` | A | `R[A] = nil` | 2 |
-| KFALSE | `06H` | A | `R[A] = false` | 2 |
-| KTRUE | `07H` | A | `R[A] = true` | 2 |
-| K0 | `08H` | A | `R[A] = 0` (Integer) | 2 |
-| K1 | `09H` | A | `R[A] = 1` (Integer) | 2 |
-| KSMI | `0BH` | A, sBx | `R[A] = sBx` (Integer) | 2 |
-| LOADKR | `35H` | A, B | `R[A] = K[R[B]]`; R[B] is an unsigned index | 2 |
+| MOV | `00H` | A, D | `R[A] = R[D]` | 1 |
+| MOVFI | `01H` | A, D | `R[A]` = Integer with the 32 bits of Float R[D] | 1 |
+| MOVIF | `02H` | A, D | `R[A]` = Float with the 32 bits of Integer R[D] | 1 |
+| LOADK | `03H` | A, D | `R[A] = K[D]` | 1 |
+| KSMI | `04H` | A, SD | `R[A] = SD` (Integer) | 1 |
+| KBOOL | `05H` | A, D | `R[A]` = true if D ≠ 0, otherwise false | 2 |
+| LOADNIL | `06H` | A, D count | `R[A]` to `R[A+D−1]` = nil; D = 0 does nothing | 1 |
+| LOADKR | `07H` | A, D | `R[A]` = entry R[D] of the program's constant table | 1 |
 
-LOADNIL 4, 3 writes nil to R4, R5 and R6. LOADKR with an index outside the
-constant table raises Reserved Instruction. The index is the unsigned payload word
-of R[B]; its tag does not affect the lookup.
+LOADNIL 4, 3 writes nil to R4, R5 and R6. LOADKR counts from the start of the
+program's constant table, not from the function's first constant. R[D] is
+converted as an address (see [addresses](#sec-cpu-address-operands)); an
+index past the end of the table raises Invalid argument (10).
 
 ### MOV {#sec-cpu-numeric-word-moves}
 
-The registers of a function are a window into its thread's register backing.
-R0 is the slot at the window's **basis**; the window extends to the end of the
-activation's backing. C selects what MOV transfers:
-
-| C | Function |
-|---:|---|
-| 0 | `R[A] = R[B]`, kind and bits unchanged |
-| 2 | `R[A]` = Float with the 32 bits of R[B] |
-| 3 | `R[A]` = Integer kind number of R[B] (nil 0, false 1, true 2, Integer 3, Float 4, String 5, Table 6, Closure 7, Thread 9, ROM function without captures 12) |
-| 5 | `R[A] = R[R[B]]`; R[B] is an unsigned slot index |
-| 6 | `R[R[A]] = R[B]`; R[A] is an unsigned slot index |
-| 8 | `R[A]` = Integer with the 32 bits of R[B] |
-| 9 | `R[A]` = basis, as an Integer slot number |
-| 10 | basis = R[B] |
-| 11 | basis = basis + B, with B a signed field |
-
-Kinds 2 and 8 keep every bit, NaN payloads and the sign of zero included.
-After kind 10 or 11, R0 names the slot at the new basis; a call places its
-callee's window this way, and the return restores the caller's basis. An index
-past the window or a basis past the end of the backing raises Register Window
-before anything is written. An unassigned value of C raises Reserved Instruction.
+MOV copies a value of any kind; the copy has the same kind and bits. MOVFI and
+MOVIF keep the 32 bits of a Number and change only its kind, NaN payloads and
+the sign of zero included; they do not convert the value. MOVFI needs a Float
+and MOVIF an Integer. Any other source raises Invalid argument (10) and R[A] is
+not written.
 
 ### Arithmetic {#sec-cpu-arithmetic}
 
-| Mnemonic | Opcode | Operands | Result in R[A] | Cycles |
-|---|---:|---|---|---:|
-| ADD | `11H` | RK(B), RK(C) | B + C | 2 |
-| SUB | `12H` | RK(B), RK(C) | B − C | 2 |
-| MUL | `13H` | RK(B), RK(C) | B × C | 2 |
-| DIV | `14H` | RK(B), RK(C) | B / C (Float) | 32 |
-| MOD | `15H` | RK(B), RK(C) | Remainder, with the sign of C | 34 |
-| FLOORDIV | `16H` | RK(B), RK(C) | Quotient rounded down | 33 |
-| POW | `17H` | RK(B), RK(C) | B to the power C (Float) | 128 |
-| UNM | `1FH` | R[B] | −B | 2 |
+| Mnemonic | Opcodes | Operands | Result in R[A] | Cycles |
+|---|---|---|---|---:|
+| ADD | `1BH`, `27H`, `33H` | B, C | B + C | 2 |
+| SUB | `1CH`, `28H`, `34H` | B, C | B − C | 2 |
+| MUL | `1DH`, `29H`, `35H` | B, C | B × C | 2 |
+| DIV | `1EH`, `2AH`, `36H` | B, C | B / C (Float) | 6 |
+| MOD | `1FH`, `2BH`, `37H` | B, C | Remainder, with the sign of C | 6 |
+| IDIV | `20H`, `2CH`, `38H` | B, C | Quotient rounded down | 6 |
+| POW | `21H`, `2DH`, `39H` | B, C | B to the power C (Float) | 24 |
+| UNM | `3FH` | R[D] | −D | 2 |
 
-The operands must be Numbers; otherwise Trap is raised and
+The operands must be Numbers; otherwise Invalid argument (10) is raised and
 R[A] is not written. The times do not depend on the operands.
 
-**Integers.** ADD, SUB, MUL, MOD and FLOORDIV with two Integers give an Integer.
-ADD, SUB, MUL and UNM wrap at 32 bits: −(−2147483648) = −2147483648. FLOORDIV
+**Integers.** ADD, SUB, MUL, MOD and IDIV with two Integers give an Integer.
+ADD, SUB, MUL and UNM wrap at 32 bits: −(−2147483648) = −2147483648. IDIV
 rounds down; MOD satisfies a = (a // b) × b + a % b, with a non-zero remainder
-having the sign of b. Integer FLOORDIV and MOD by 0 raise Trap.
+having the sign of b. Integer IDIV and MOD by 0 raise Invalid argument (10).
 −2147483648 // −1 = −2147483648, remainder 0.
 
 **Floats.** If one operand is a Float, the other is converted and the result
 is a Float. DIV and POW always give a Float. Rounding is to nearest, ties to
 even; subnormal values are kept. A NaN result of an arithmetic instruction is
 always `7FC00000H`. UNM of a Float inverts bit 31 only, so −NaN is
-`FFC00000H`. Float FLOORDIV rounds down. Float MOD takes the remainder r of the
+`FFC00000H`. Float IDIV rounds down. Float MOD takes the remainder r of the
 truncated division and adds b if r and b have opposite signs. Float division
 by 0 gives infinity or NaN.
 
 ### Bitwise operations {#sec-cpu-bitwise-operations-and-shifts}
 
-| Mnemonic | Opcode | Operands | Result in R[A] | Cycles |
-|---|---:|---|---|---:|
-| BAND | `18H` | RK(B), RK(C) | B AND C | 2 |
-| BOR | `19H` | RK(B), RK(C) | B OR C | 2 |
-| BXOR | `1AH` | RK(B), RK(C) | B XOR C | 2 |
-| SHL | `1BH` | RK(B), RK(C) | B shifted left by C | 2 |
-| SHR | `1CH` | RK(B), RK(C) | B shifted right by C | 2 |
-| BNOT | `22H` | R[B] | NOT B | 2 |
+| Mnemonic | Opcodes | Operands | Result in R[A] | Cycles |
+|---|---|---|---|---:|
+| BAND | `22H`, `2EH`, `3AH` | B, C | B AND C | 2 |
+| BOR | `23H`, `2FH`, `3BH` | B, C | B OR C | 2 |
+| BXOR | `24H`, `30H`, `3CH` | B, C | B XOR C | 2 |
+| SHL | `25H`, `31H`, `3DH` | B, C | B shifted left by C | 2 |
+| SHR | `26H`, `32H`, `3EH` | B, C | B shifted right by C | 2 |
+| BNOT | `42H` | R[D] | NOT D | 2 |
 
 The operands must be Integers, or Floats with an exact integer value in the
-32-bit range; otherwise Trap. The result is an Integer.
+32-bit range; otherwise Invalid argument (10). The result is an Integer.
 Shifts fill with zeros; a negative count shifts the other way, and a count of
 32 or more gives 0. So `−8 >> 1` is 2147483644, `8 << −1` is 4 and `1 << 32`
 is 0.
@@ -404,61 +389,70 @@ is 0.
 
 | Mnemonic | Opcode | Operands | Result in R[A] | Cycles |
 |---|---:|---|---|---:|
-| CONCAT | `1DH` | RK(B), RK(C) | B and C joined as text | 2 + length |
-| CONCATN | `1EH` | B first register, C count | R[B] to R[B+C−1] joined; "" if C = 0 | 3 + C + length |
-| NOT | `20H` | R[B] | true if B is nil or false, otherwise false | 2 |
-| Reserved | `21H` | — | Reserved Instruction exception | — |
+| CONCAT | `43H` | R[B], R[C] | B and C joined as text | 120 |
+| CONCATN | `44H` | B first register, C count | R[B] to R[B+C−1] joined | 160 |
+| NOT | `40H` | R[D] | true if D is nil or false, otherwise false | 2 |
+| LEN | `41H` | R[D] | Length of D | 8 |
 
 Only nil and false are false; 0, NaN and the empty string are true.
 
-CONCAT and CONCATN take one cycle per byte of the result. A result must be
-shorter than 4 MiB, otherwise `OUT_OF_MEMORY`. The result is written when it is
-complete. Values are converted to text as follows:
+CONCAT and CONCATN join Strings and Numbers. With C = 0 CONCATN gives "", with
+C = 1 a copy of R[B]. A result must be shorter than 4 MiB, otherwise Out of
+memory (9). The result is written when it is complete. Numbers are converted
+to text as follows:
 
 | Value | Text |
 |---|---|
-| nil, false, true | `nil`, `false`, `true` |
-| String | Its contents |
-| Table | `table` |
-| Thread | `thread` |
-| Closure, CodeFunction | `function` |
+| Integer | Decimal, with `-` if negative |
 | NaN, +infinity, −infinity | `nan`, `inf`, `-inf` |
-| Other Number | See [number to text](#sec-cpu-default-number-to-text-conversion) |
+| Other Float | See [number to text](#sec-cpu-default-number-to-text-conversion) |
+
+Other operands are joined from the right, two at a time, as in BLua: when one
+of the two is a table, `__concat` of its metatable (that of the left operand
+first) is called with both and its first result is used. Without `__concat`
+the instruction raises Invalid argument (10).
+
+LEN of a String gives its length in bytes and LEN of a table its
+[length](#sec-cpu-table-length). Other values raise Other (0).
 
 ### Comparisons {#sec-cpu-comparisons-and-conditional-execution}
 
-| Mnemonic | Opcode | Operands | Function | Cycles |
-|---|---:|---|---|---:|
-| EQ | `23H` | A, RK(B), RK(C) | Skip the next instruction if (B == C) ≠ (A ≠ 0) | 2 |
-| LT | `24H` | A, RK(B), RK(C) | Skip the next instruction if (B < C) ≠ (A ≠ 0) | 2 + n |
-| LE | `25H` | A, RK(B), RK(C) | Skip the next instruction if (B ≤ C) ≠ (A ≠ 0) | 2 + n |
+| Mnemonic | Opcodes | Operands | Function | Cycles |
+|---|---|---|---|---:|
+| EQ | `45H`, `4BH`, `51H` | B, C | Skip the next instruction unless B == C | 2 |
+| NE | `46H`, `4CH`, `52H` | B, C | Skip the next instruction if B == C | 2 |
+| LT | `47H`, `4DH`, `53H` | B, C | Skip the next instruction unless B < C | 2 |
+| NLT | `48H`, `4EH`, `54H` | B, C | Skip the next instruction if B < C | 2 |
+| LE | `49H`, `4FH`, `55H` | B, C | Skip the next instruction unless B ≤ C | 2 |
+| NLE | `4AH`, `50H`, `56H` | B, C | Skip the next instruction if B ≤ C | 2 |
 
-n is the length of the shorter String when both operands are Strings, otherwise
-0.
+A is not used.
 
 **Equality.** Values of different kinds are unequal; there is no conversion
 between strings, booleans and numbers. Numbers compare by value: 1 == 1.0,
 +0 == −0, NaN ≠ NaN. Strings compare by contents; tables, closures and threads
-by identity; built-in functions by their number.
+by identity; built-in functions by their number. Two different tables are
+compared by `__eq` of the first one's metatable, or else of the second's, if
+there is one; its first result, as a condition, is the result.
 
 **Order.** Two Numbers compare by their exact values, so Integer 16777217 is
 greater than Float 16777216.0. NaN is unordered. Two Strings compare byte by
-byte (unsigned). Any other combination gives false.
+byte (unsigned). For other operands, a table operand's `__lt` (LT, NLT) or
+`__le` (LE, NLE) is called as for `__eq`. Without one, the instruction raises
+Invalid argument (10).
 
 To get a Boolean for `R1 < R2` in R0:
 
 | Address | Instruction | Function |
 |---|---|---|
-| P | `LT 1,1,2` | If R1 < R2 is false, skip P+4 |
-| P+4 | `JMP +2` | To P+16 |
-| P+8 | `KFALSE 0` | R0 = false |
-| P+12 | `JMP +1` | To P+20 |
-| P+16 | `KTRUE 0` | R0 = true |
+| P | `LTVV 0,1,2` | If R1 < R2 is false, skip P+4 |
+| P+4 | `JMP 0,+2` | To P+16 |
+| P+8 | `KBOOL 0,0` | R0 = false |
+| P+12 | `JMP 0,+1` | To P+20 |
+| P+16 | `KBOOL 0,1` | R0 = true |
 
-Both paths take 6 cycles.
-
-Opcode `0AH` is reserved. For table traversal, call the BIOS iterator
-(@sec-bios-base-nexttable-key).
+Both paths take 6 cycles. For table traversal, see
+[branches](#sec-cpu-branches).
 
 ## Number details {#sec-cpu-numeric-result-details}
 
@@ -576,36 +570,68 @@ Different Floats can give the same text.
 
 ### Calls {#sec-cpu-calling-and-returning-values}
 
-A linked branch writes the address immediately after the branch to the
-chosen link register. It does not change the register basis or allocate a
-stack frame. Preserve the incoming link before using the same register for
-a nested call. Jump to the saved address to return.
+`CALL A, B, C` calls the value in R[A] with the B − 1 values from R[A+1] as
+arguments. B = 0 passes the values from R[A+1] up to the top. The results are
+placed from R[A] on: C − 1 of them, with nil for missing results, or all of
+them if C = 0, which sets the top after the last one. A call may change every
+register from R[A] up; registers below R[A] keep their values.
 
-The caller and callee agree where arguments and results reside. For a
-variable-length sequence, pass the length along with its first slot so that
-a trailing nil is distinguishable from an absent value. Copying values and
-padding with nil are software operations.
+| R[A] | Effect |
+|---|---|
+| Closure | A frame is added and the function starts at its first instruction |
+| Built-in function | The function runs and the results are placed at once; its own time is added |
+| Table | `__call` of its metatable is called with the table as an extra first argument; a chain of up to 15 tables is followed, otherwise Metatable loop (5) |
+| Other | Call of a value that is not a function (1) |
+
+In the new frame, R0, R1 and so on are the parameters; missing parameters are
+nil. A function marked VARARG keeps the extra arguments for VARARG. A frame
+takes as many slots on the thread's stack as the function has registers; if
+the stack cannot grow, the call raises Out of memory (9).
+
+`RET A, D` returns the D − 1 values from R[A], or with D = 0 the values from
+R[A] up to the top. It removes the frame, and the caller continues after its
+CALL. `VARARG A, D` places D − 1 extra arguments from R[A] on, with nil for
+missing ones, or with D = 0 all of them, setting the top.
+
+RET does not close captured variables or to-be-closed variables: a closing
+JMP before it does; see [branches](#sec-cpu-branches). TBC marks R[A] as a
+to-be-closed variable. nil and false need no closing. A table needs a
+`__close` metafield; any other value raises Invalid argument (10). A closing
+JMP calls `__close` with the value, the last marked first. An error that
+leaves the variable's scope calls it with the value and the error.
 
 ### Closures {#sec-cpu-closures-and-captured-variables}
 
-A BLua closure is a software value. Software resolves its entry address
-and supplies its captured variables; the branch instruction consumes only
-the resulting instruction address. Leaving a scope that owns captured
-variables requires software to close them before transferring control.
+CLOSURE makes a closure of the function record whose address is the Integer
+constant K[D]; CLOSUREREG takes the address from R[D]. The record's capture
+table names, for each captured variable, a register of the running function
+or a captured variable of the running closure. Naming one that does not exist
+raises Invalid argument (10). A captured register stays shared with the
+function until a closing JMP closes it. A function marked STATIC without
+captures reuses its existing closure. If the record cannot be read, the CPU
+hard-halts.
+
+GETUP and SETUP read and write captured variable D of the running closure.
 
 ### Globals {#sec-cpu-two-global-namespaces}
 
-Firmware resolves ordinary and system names. Software reads and writes their values in RAM using ordinary memory instructions.
+There are two global namespaces: the ordinary globals and the system globals.
+The program's name tables bind each name to a numbered global when the program
+is checked at reset. GETGL and SETGL read and write ordinary global D, GETSGL
+and SETSGL system global D. See
+[program images](program-images.md#sec-memory-blua32-executable-image).
 
 ### Table access {#sec-cpu-tables-keys-and-method-receivers}
 
-Table access uses ordinary instructions and firmware code. Reads accept a table
-or a string (through the installed string table). Other values raise
-`INDEX_NON_TABLE`. Writes accept only a table. A method call passes its
-original receiver as the first argument even if the lookup was inherited.
+GETT, GETFIELD, GETI and SELF read a table or a string (through the installed
+string table). Other values raise Index of a value that is not a table (2).
+SETT, SETFIELD, SETI and their K forms write only a table; other values raise
+Assignment to a field of a value that is not a table (3). SELF puts the
+original receiver in R[A+1], also when the method was inherited.
 
-A table constructor gets an empty table from the BIOS and inserts its fields;
-see [table construction](bios-table.md#sec-bios-table-construction).
+A table constructor makes the table with NEWT, or with TDUP from a table
+template of the program, and stores the fields with SETLIST and the store
+instructions.
 
 ### Table entries {#sec-cpu-table-entries-and-inherited-reads}
 
@@ -623,8 +649,8 @@ A table maps keys to values other than nil.
 
 The number 1, the string "1" and true are different keys; Integer 2 and Float
 2.0 are the same key. An integral Float key is stored as an Integer. nil and NaN
-cannot be keys: a read misses, a write raises `INDEX_NIL` (4) or `INDEX_NAN`
-(12), unless `__newindex` handles it.
+cannot be keys: a read misses, a write raises Assignment with key nil (4) or
+Assignment with key NaN (12), unless `__newindex` handles it.
 
 A value false is present. Assigning nil removes the entry.
 
@@ -642,7 +668,8 @@ length is n. A table with holes can have several borders: with keys 1, 3, 4 and
 5, both 1 and 5 are borders. Repeated reads without a change return the same
 border. Keep a count when holes are possible.
 
-The length operator is software. Searching for a border and invoking a method consume the cycles of the instructions executed.
+LEN takes its 8 cycles whatever the size of the table; a `__len` method adds
+the time of its call.
 
 #### Metatables {#sec-cpu-metatables-and-indexed-reads}
 
@@ -655,14 +682,16 @@ is returned at once. If it is missing, `__index` of the metatable is used:
 | Table | The lookup continues in that table |
 | Function | Called with the table and the key; its first result is used |
 | String | The lookup continues in the string table |
-| Other | `INDEX_NON_TABLE` |
+| Other | Index of a value that is not a table (2) |
 
-A lookup visits at most 32 tables; more raises `METATABLE_LOOP` (5). The search consumes the cycles of the instructions executed.
+A lookup visits at most 2000 tables; more raises Metatable loop (5). The search
+adds no time to the instruction; a called `__index` function adds the time of
+its call.
 
 An assignment to an existing entry changes it directly. For a missing entry,
 `__newindex` is used: a table receives the assignment instead; a function is
 called with the table, the key and the value. Without `__newindex` the entry is
-created. The same limit of 32 tables applies.
+created. The same limit of 2000 tables applies.
 
 The destination register is written only when the lookup succeeds. `rawget`,
 `rawset`, `getmetatable` and `setmetatable` are described in the
@@ -674,22 +703,44 @@ The destination register is written only when the lookup succeeds. `rawget`,
 
 | Instruction | Opcode | Operands | Function | Cycles |
 |---|---:|---|---|---:|
-| `JAL` | `2BH` | A, signed Bx | Write successor PC to R[A]; branch relative to successor | 2 |
-| `JREG` | `10H` | A, B, C | Branch to the address in R[A]; if C = 1, write successor PC to R[B] | 2 |
-
-JREG reads the target before writing the link, so A and B may name the
-same register. With C = 0 there is no link write. Other C values raise
-Reserved Instruction. An unaligned target raises Address Error before
-the link is written. Opcodes 2CH through 30H are reserved.
+| `CALL` | `5EH` | A, B, C | Call R[A] with B − 1 arguments, keep C − 1 results | 12 |
+| `RET` | `5FH` | A, D | Return D − 1 values from R[A] | 12 |
+| `VARARG` | `60H` | A, D | R[A]… = D − 1 extra arguments | 12 |
+| `TBC` | `61H` | A | Mark R[A] as to be closed | 1 |
+| `CLOSURE` | `62H` | A, D | R[A] = closure of the function record at K[D] | 120 |
+| `CLOSUREREG` | `63H` | A, D | R[A] = closure of the function record at R[D] | 120 |
+| `GETUP` | `0CH` | A, D | R[A] = captured variable D | 3 |
+| `SETUP` | `0DH` | A, D | Captured variable D = R[A] | 8 |
 
 #### Globals {#sec-cpu-global-namespaces}
 
-Encodings 36H through 39H raise Reserved Instruction.
+| Instruction | Opcode | Operands | Function | Cycles |
+|---|---:|---|---|---:|
+| `GETGL` | `08H` | A, D | R[A] = ordinary global D | 2 |
+| `SETGL` | `09H` | A, D | Ordinary global D = R[A] | 3 |
+| `GETSGL` | `0AH` | A, D | R[A] = system global D | 2 |
+| `SETSGL` | `0BH` | A, D | System global D = R[A] | 3 |
 
 #### Tables {#sec-cpu-tables-and-field-lookup}
 
-Encodings 0EH, 0FH, 3AH, 3BH, 3CH, 3DH and 3EH raise Reserved Instruction.
-None reads or modifies a table.
+| Instruction | Opcode | Operands | Function | Cycles |
+|---|---:|---|---|---:|
+| `GETT` | `0EH` | A, B, C | R[A] = R[B][R[C]] | 8 |
+| `GETFIELD` | `0FH` | A, B, C | R[A] = R[B][K[C]], K[C] a String | 8 |
+| `GETI` | `10H` | A, B, C | R[A] = R[B][C] | 8 |
+| `SELF` | `11H` | A, B, C | R[A+1] = R[B]; R[A] = R[B][K[C]], K[C] a String | 8 |
+| `SETT` | `12H` | A, B, C | R[A][R[B]] = R[C] | 16 |
+| `SETTK` | `13H` | A, B, C | R[A][R[B]] = K[C] | 16 |
+| `SETFIELD` | `14H` | A, B, C | R[A][K[B]] = R[C], K[B] a String | 16 |
+| `SETFIELDK` | `15H` | A, B, C | R[A][K[B]] = K[C], K[B] a String | 16 |
+| `SETI` | `16H` | A, B, C | R[A][B] = R[C] | 16 |
+| `SETIK` | `17H` | A, B, C | R[A][B] = K[C] | 16 |
+| `NEWT` | `18H` | A, B, C | R[A] = new table with room for B array and C hash entries | 160 |
+| `TDUP` | `19H` | A, D | R[A] = copy of the program's table template number K[D] | 187 |
+| `SETLIST` | `1AH` | A, D | R[A][D+1], R[A][D+2], … = R[A+1] up to the top | 32 |
+
+The key of GETI is C, that of SETI and SETIK B, as an Integer 0–255. SETLIST stores without
+`__newindex`; R[A] must be a table, otherwise Invalid argument (10).
 
 ## Example: zero signs and inherited fields {#sec-cpu-worked-values-signed-zero-and-inherited-fields}
 
@@ -732,39 +783,37 @@ nil.
 
 ### Formats {#sec-cpu-scalar-formats}
 
-Operand C of a load or store selects the format:
+The opcode selects the format:
 
-| C | Format | Bytes | Load gives | Store writes | Alignment |
-|---|---|---:|---|---|---:|
-| 0 | `Word` | 4 | Integer, all 32 bits | The low 32 bits | 4 |
-| 1 | `U8` | 1 | Integer 0–255 | The low 8 bits | 1 |
-| 2 | `U16LE` | 2 | Integer 0–65535 | The low 16 bits | 2 |
-| 3 | `U32LE` | 4 | Integer, all 32 bits | The low 32 bits | 4 |
-| 4 | `F32LE` | 4 | Float | The number as a single-precision Float | 4 |
-| 5 | `F64LE` | 8 | Float, rounded from double precision | The number as a double-precision value | **4** |
+| Load | Store | Format | Bytes | Load gives | Store writes | Alignment |
+|---|---|---|---:|---|---|---:|
+| `LDW` | `STW` | `Word` | 4 | Integer, all 32 bits | The low 32 bits | 4 |
+| `LDU8` | `STU8` | `U8` | 1 | Integer 0–255 | The low 8 bits | 1 |
+| `LDU16` | `STU16` | `U16LE` | 2 | Integer 0–65535 | The low 16 bits | 2 |
+| `LDU32` | `STU32` | `U32LE` | 4 | Integer, all 32 bits | The low 32 bits | 4 |
+| `LDF32` | `STF32` | `F32LE` | 4 | Float | The number as a single-precision Float | 4 |
+| `LDF64` | `STF64` | `F64LE` | 8 | Float, rounded from double precision | The number as a double-precision value | **4** |
 
 All formats are little-endian. `Word` and `U32LE` transfer the same bits; they
 are reported differently in the bus-fault registers. F32LE keeps all 32 bits,
 NaN payloads included. An F64LE NaN loads as `7FC00000H`. F64LE is two word
 accesses: the low word at the address, then the high word 4 bytes further on.
 
-C > 5 raises `ReservedInstruction` (Cause `00000028H`) before any memory access.
-For the counted stores, C is a word count.
-
-Addresses and integer stores use the 32-bit payload, regardless of the source
-tag. For example, storing Float 1.0 with `U32LE` writes `3F800000H`, not 1.
+The integer stores take an Integer, or a Float truncated toward zero, modulo
+2^32: storing Float 1.0 with STU32 writes 1, and −1.5 writes `FFFFFFFFH`. NaN,
+an infinity or a value of another kind raises Invalid argument (10). STF32 and
+STF64 take a Number and convert an Integer; another kind raises Invalid
+argument (10). Nothing is written in either case.
 
 ### Addresses {#sec-cpu-address-operands}
 
-`LOAD_MEM`, `STORE_MEM` and `STORE_MEM_WORDS` take the address from RK(B).
-The forms ending in `_D` use
-
 ```text
-address = R[B] + 4 × disp       (modulo 2^32)
+address = R[B] + 4 × C       (modulo 2^32)
 ```
 
-with disp an unsigned 8-bit word displacement (0 to 255, byte offset 0 to
-1020); WIDE does not extend it.
+C is an unsigned word displacement (0 to 255, byte offset 0 to 1020). R[B] is
+converted as for an integer store. STWORDS has no displacement: its C is a
+word count.
 
 ### Loads, stores and devices {#sec-cpu-scalar-access-and-io}
 
@@ -783,52 +832,75 @@ the [register access rules](memory.md#sec-memory-io-widths-and-read-side-effects
 
 ### Counted word stores {#sec-cpu-counted-word-stores}
 
-`STORE_MEM_WORDS` and `STORE_MEM_WORDS_D` store C registers as words:
+`STWORDS A, B, C` stores C registers as words, each converted as for STW:
 
 ```text
-R[A+i] → start + 4 × i          for i = 0 … C − 1
+R[A+i] → R[B] + 4 × i          for i = 0 … C − 1
 ```
 
 The start must be a multiple of 4, also when C = 0. Before writing, the
-instruction waits until all device registers in the range are ready. The words
-are read from the payload lanes without numeric conversion. A source range
-outside the register window raises a window exception before any write. A bus
-fault during the transfer stops the sequence; earlier writes stay written.
+instruction waits until all device registers in the range are ready. A bus
+fault or a value that cannot be converted stops the sequence; earlier writes
+stay written.
 
 ### Instructions {#sec-cpu-memory-instruction-reference}
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `04H` | `LOAD_MEM_D A, B, C, disp` | R[A] = memory[R[B] + 4 × disp], format C | 3 |
-| `0CH` | `STORE_MEM_D A, B, C, disp` | memory[R[B] + 4 × disp] = R[A], format C | 3 |
-| `0DH` | `STORE_MEM_WORDS_D A, B, C, disp` | Store R[A]… as C words at R[B] + 4 × disp | 3 + C |
-| `31H` | `LOAD_MEM A, B, C` | R[A] = memory[RK(B)], format C | 3 |
-| `32H` | `STORE_MEM A, B, C` | memory[RK(B)] = R[A], format C | 3 |
-| `33H` | `STORE_MEM_WORDS A, B, C` | Store R[A]… as C words at RK(B) | 3 + C |
+| `64H`–`69H` | `LDW` … `LDF64 A, B, C` | R[A] = memory[R[B] + 4 × C] | 2 |
+| `6AH`–`6FH` | `STW` … `STF64 A, B, C` | memory[R[B] + 4 × C] = R[A] | 2 |
+| `70H` | `STWORDS A, B, C` | Store R[A]… as C words at R[B] | 2 + C |
 
-F64LE adds 2 cycles.
+The opcodes follow the order of the format table. LDF64 and STF64 take 2
+more cycles.
 
 ## Branches {#sec-cpu-branches}
 
 ```text
-target = start of the instruction + its length (WIDE included) + 4 × Bx
+target = address of the branch + 4 + 4 × J
 ```
 
-Bx is a signed word offset (20 bits, or 26 with WIDE). Only nil and false are
-false.
+J is a signed word offset. Only nil and false are false.
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `28H` | `JMP Bx` | Jump unconditionally; A is ignored | 2 |
-| `29H` | `JMPIF A, Bx` | Jump if R[A] is true | 2 |
-| `2AH` | `JMPIFNOT A, Bx` | Jump if R[A] is false | 2 |
+| `57H` | `JMP A, J` | Jump; if A ≠ 0, close from R[A−1] up first | 2 |
+| `58H` | `JMPIF A, J` | Jump if R[A] is true | 2 |
+| `59H` | `JMPIFNOT A, J` | Jump if R[A] is false | 2 |
+| `5AH` | `FORPREP A, J` | Prepare a numeric loop; jump if it runs no iteration | 4 |
+| `5BH` | `FORLOOP A, J` | Step a numeric loop; jump if it continues | 3 |
+| `5CH` | `ISNEXT A, J` | Start a table traversal; jump if it applies | 1 |
+| `5DH` | `ITERN A, B, C` | Step a table traversal; skip the next instruction | 30 |
+
+A closing JMP (A ≠ 0) first closes the captured variables from R[A−1] up, so
+that closures keep their current values, then calls `__close` for the
+to-be-closed variables from R[A−1] up, and jumps.
+
+**Numeric loops.** R[A] is the index, R[A+1] the limit and R[A+2] the step;
+the index is the loop variable. A String operand is converted to a Number;
+any other value that is not a Number raises Invalid argument (10). If the
+index and the step are Integers, the loop counts in Integers: a Float limit is
+rounded down for a positive step and up for a negative one, and one outside the
+32-bit range lets the loop run to the end of that range or not at all. Otherwise all three
+become Floats. A step of 0 raises Invalid argument (10). FORPREP jumps past the
+loop when the index is already beyond the limit. FORLOOP adds the step and
+jumps back unless the new index is beyond the limit; an Integer loop stops
+instead of wrapping around.
+
+**Table traversals.** ISNEXT applies when R[A] is the built-in `next`, R[A+1] a
+table and R[A+2] nil: it sets R[A+2] to the start of the table and jumps,
+normally to an ITERN. ITERN, when R[A+2] holds such a position and R[A+1] is a table,
+places the next key in R[B] and, if C > 1, its value in R[B+1], sets the rest
+of R[B] to R[B+C−1] to nil and skips the next instruction. After the last
+entry, R[B] is nil. Otherwise ITERN continues with the next instruction, which
+normally calls the iterator with an ordinary CALL. C must not be 0.
 
 ## Instruction timing {#sec-cpu-cycle-accounting-and-execution-boundaries}
 
 The CPU runs at **33,868,800 cycles per second**. Each instruction takes the
 number of cycles given in its table, plus the additional cycles stated with
-it. For example, `LOADK` followed by `LOAD_MEM` from RAM takes 2 + 3 = 5
-cycles. An instruction that raises an exception takes its full time.
+it. For example, `LOADK` followed by `LDW` from RAM takes 1 + 2 = 3 cycles.
+An instruction that raises an exception takes its full time.
 
 A store to a device register that is not ready waits; the waiting adds to the
 time. An interrupt is accepted only when the instruction is complete. When the
@@ -840,24 +912,41 @@ given in [[DMA — Transfer timing](dma.md#sec-dma-transfer-timing-and-sharing-t
 
 ## Reset and program start {#sec-cpu-cpu-reset-and-program-replacement}
 
-After reset, Status is `00000001H`; Cause, EPC, BadAddress and EDOMAIN
-are zero. Execution starts at the System ROM reset entry with basis zero.
-BACKING and CAPACITY select the [reset backing](memory.md#sec-memory-reset-bank);
-XBACKING and XCAPACITY select a separate exception backing. An exception can
-therefore be serviced before the reset routine has prepared any other RAM.
+After reset, Status is `00000001H`: supervisor mode, interrupts enabled.
+Cause, EPC, BadAddress and LuaFaultReason are zero. Reset sets
+[`RAM_END`](#sec-cpu-ram-end) for the System program and enters the startup
+function named by the System ROM header, without arguments.
 
-Reset does not map, copy or clear program DATA or BSS. The BIOS prepares a
-thread and uses a supervisor call and [RFE](#sec-cpu-exception-return) to
-start it. See [program startup](program-images.md#sec-memory-reset-and-cartridge-startup).
+Reset does not map, copy or clear program DATA or BSS. A write to
+[`EXEC`](#sec-cpu-exec) starts a program. See
+[program startup](program-images.md#sec-memory-reset-and-cartridge-startup).
 
 ### Hard halt {#sec-cpu-hard-halt-and-instruction-exceptions}
 
-Executing a reserved opcode takes 2 cycles and raises Reserved Instruction
-(Cause `00000028H`). EPC identifies the instruction start, including its WIDE
-prefix if present. A reserved opcode does not itself cause a hard halt.
+Executing an unassigned opcode (`75H`–`FFH`) takes no cycles and raises
+Reserved Instruction (Cause `00000028H`), with EPC at the instruction. A
+reserved opcode does not itself cause a hard halt.
 
-A WIDE followed by WIDE stops the CPU until reset (hard halt). The CPU also
-hard-halts if it cannot read the entry record during reset or exception entry.
+The CPU stops until reset (hard halt) if it cannot read the entry record during
+reset, exception entry or a write to `EXEC`, or the function record named by
+CLOSURE or CLOSUREREG.
+
+### RAM_END {#sec-cpu-ram-end}
+
+`RAM_END` is the exclusive end of main RAM on the system bus. It is not a CP0
+register. Reset sets it for the System program and a write to
+[`EXEC`](#sec-cpu-exec) for the program started; these are its only writers.
+The new end lies just above the program's DATA and BSS, rounded up to a 4 KiB
+boundary, at least `08040000H` and at most `083FC000H`. The Lua heap lies
+above `RAM_END`; if live objects lie below the new end, the CPU collects
+garbage first.
+
+Instruction fetch, CPU loads and stores, DMA and the RAM ranges that devices
+accept end at `RAM_END`. A CPU or DMA access from `RAM_END` up is a bus fault
+(`UNMAPPED`): a load or store raises DataBusError, a fetch
+InstructionBusError. A device rejects such a range with its own fault. Moving
+`RAM_END` changes the bus map, not the contents of RAM. See
+[Starting a program](program-images.md#sec-memory-cartridge-entry).
 
 ## CP0 {#sec-cpu-cp0-and-execution-control}
 
@@ -865,87 +954,56 @@ hard-halts if it cannot read the entry record during reset or exception entry.
 interrupt enable. System programs start with Status = 1, cartridge programs with
 Status = 3.
 
-`RFE` works only in supervisor mode. In user mode, `MFC0` can read
-`EVENT_CYCLES` and `RAM_END`. All other user-mode CP0 accesses, including every `MTC0`, raise
-Coprocessor Unusable. Calling code in System ROM does not change mode
-or grant access to Status.
+In user mode, `MFC0`, `MTC0` and `RFE` raise Coprocessor Unusable. Calling
+code in System ROM does not change mode or grant access to Status.
 
 ### Registers {#sec-cpu-cp0-fields}
 
-For `MFC0` and `MTC0`, A is the register and B the CP0 register number.
+For `MFC0` and `MTC0`, A is the register and D the CP0 register number.
 
 | No. | Name | MFC0 | MTC0 |
 |---:|---|---|---|
-| 1 | `BACKING` | Running backing address | Reserved |
-| 2 | `CAPACITY` | Running backing capacity in slots | Reserved |
-| 3 | `EBASIS` | Interrupted basis | Write return basis |
-| 4 | `EBACKING` | Interrupted backing address | Write return backing |
-| 5 | `ECAPACITY` | Interrupted capacity | Write return capacity |
-| 6 | `XBACKING` | Exception backing address | System ROM supervisor only |
-| 7 | `XCAPACITY` | Exception capacity | System ROM supervisor only |
 | 8 | `BadAddress` | Read | Ignored |
-| 12 | `Status` | Read | Write (supervisor only) |
+| 9 | `LuaFaultReason` | Read | Ignored |
+| 12 | `Status` | Read | Write |
 | 13 | `Cause` | Read | Ignored |
 | 14 | `EPC` | Read | Write |
-| 17 | `RAM_END` | Current boundary | Set the RAM boundary; see below |
-| 18 | `SYSTEM_VECTOR` | System exception function address | Set the System exception function; see below |
-| 23 | `EVENT_CYCLES` | Cycles until the next device deadline | Ignored |
-| 24 | `SVC_OPERANDS` | Last accepted supervisor-call instruction: register index A in bits 15:0, width B in bits 31:16 | Ignored |
-| 26 | `EDOMAIN` | Interrupted execution bank | Write the return bank |
+| 15 | `EXEC` | 0 | Start a program; see below |
 
 An unimplemented CP0 selector stops the CPU (hard halt).
 
-`SVC A, B` raises System Call with EPC at the next instruction. The CPU
-records the decoded operands in `SVC_OPERANDS`; it does not transfer the
-contents of those registers to the handler. The BIOS reads the stopped
-context to interpret the request. A register-window fault takes precedence
-if the range starting at A does not fit (one register when B is zero).
+#### EXEC {#sec-cpu-exec}
 
-Status bit 8 (`00000100H`) inhibits system reset. Only supervisor mode can write Status, regardless of the instruction address. A pending reset request is not cleared by
-changing bit 8. See
-[[System — Reset](system.md#sec-system-reset-requests)]{.content-visible when-format="html"}[Book I, §12.10]{.content-visible when-format="pdf"}.
+`EXEC` reads as 0. A write of a function-record address starts a program; in
+user mode it raises Coprocessor Unusable, like every `MTC0`. The CPU moves
+[`RAM_END`](#sec-cpu-ram-end) above the static storage of the program that
+holds the record, reads the record, discards the call stack and enters the
+function without arguments: in user mode for a cartridge, in supervisor mode
+for System ROM, with interrupts enabled. If the RAM below the new end cannot
+be freed, or the record cannot be read or is not marked STATIC, the CPU
+hard-halts. See
+[Starting a program](program-images.md#sec-memory-cartridge-entry).
 
-#### RAM_END {#sec-cpu-ram-end}
+#### LuaFaultReason {#sec-cpu-lua-fault-reason}
 
-`RAM_END` sets the exclusive end of main RAM for instruction fetch and DMA.
-It can be read in either execution mode. It does not limit ordinary CPU
-data loads and stores.
-A supervisor instruction may write it only when it executes from System ROM
-in the System execution domain. Otherwise the write raises Coprocessor
-Unusable.
+A Lua error that no protected call or coroutine resume receives raises Trap
+(Cause `00000034H`) and sets LuaFaultReason:
 
-The CPU discards bits 11–0 of the supplied address. The resulting end must be
-between `08040000H` and `083FC000H`, inclusive. An end outside that range raises
-AddressErrorStore, records the supplied address in BadAddress, and leaves
-the map unchanged. A successful write changes the bus map immediately; it
-does not alter the contents of RAM. See
-[[Memory — Main RAM on the system bus](memory.md#sec-memory-language-heap)]{.content-visible when-format="html"}[Book I, §2.3.1]{.content-visible when-format="pdf"}.
-
-#### Register backing {#sec-cpu-register-backing}
-
-The basis is the index of R0. With backing address B, capacity N and basis K,
-register R(i) occupies slot K+i. Its payload is a little-endian word at
-B+4(K+i); its tag byte is at B+4N+K+i. Changing the basis changes neither
-plane’s location and does not copy any slots.
-
-A register or range extending beyond the backing raises Register Window.
-BadAddress gives the exclusive slot end required; EPC points to the issuing
-instruction, including its WIDE prefix. To retry, provide enough private RAM
-for both planes, copy the payloads and tags to their respective new locations,
-write EBACKING and ECAPACITY, and execute RFE without advancing EPC.
-A change of capacity moves the tag plane even when the backing address stays
-the same.
-
-#### SYSTEM_VECTOR {#sec-cpu-system-vector}
-
-Reset loads this field from the exception address in the System ROM
-header. Only a supervisor instruction executing from System ROM in
-the System domain can write it. The address must name a System ROM function-table entry with
-a nonempty body and no captures. A rejected address raises
-AddressErrorLoad if it is not word-aligned, otherwise InstructionBusError.
-The old address is unchanged.
-
-The field selects synchronous exceptions and NMI, not maskable IRQ.
+| Value | Reason |
+|---:|---|
+| 0 | Other |
+| 1 | Call of a value that is not a function |
+| 2 | Index of a value that is not a table |
+| 3 | Assignment to a field of a value that is not a table |
+| 4 | Assignment with key nil |
+| 5 | Metatable loop |
+| 6 | Iteration over a value that is not a table |
+| 7 | `xpcall` handler is not a function |
+| 8 | `error` |
+| 9 | Out of memory |
+| 10 | Invalid argument |
+| 11 | Invalid key for `next` |
+| 12 | Assignment with key NaN |
 
 ### Exception entry {#sec-cpu-exception-entry-and-cartridge-dispatch}
 
@@ -956,17 +1014,17 @@ interrupted instruction. Bits 5–0 of Status are shifted left by 2:
 Status = (Status AND NOT 3FH) | ((Status << 2) AND 3FH)
 ```
 
-so that interrupts are off and the mode is supervisor. Entry copies the
-interrupted bank to EDOMAIN. A fetch from System ROM by cartridge code
-does not by itself change the bank. On return, bit 31 of EDOMAIN selects
-System when set; otherwise bit 0 selects cartridge socket 0 or 1. The CPU enters the
-IRQ function for the interrupted mode, with no arguments. Synchronous
-exceptions and NMI use [`SYSTEM_VECTOR`](#sec-cpu-system-vector). For an arithmetic Trap, Cause and EPC identify the fault; the CPU does not supply a Lua error value.
+so that interrupts are off and the mode is supervisor. The CPU enters the
+IRQ function for the interrupted mode, with no arguments: that of the running
+program in user mode, that of System ROM in supervisor mode. Synchronous
+exceptions and NMI enter the exception function of the System ROM header. For
+a Trap, R0 of the exception function holds the Lua error value.
 
-Entry also copies basis, BACKING and CAPACITY into EBASIS, EBACKING and
-ECAPACITY. The handler runs with basis zero on XBACKING and XCAPACITY.
-Entry does not push any words to RAM. A synchronous fault in the handler
-hard-halts the CPU; a pending IRQ or NMI cannot enter over the handler.
+Entry pushes the handler as a frame on the interrupted thread;
+[RFE](#sec-cpu-exception-return) pops it. Exceptions nest: a fault in the
+handler pushes another frame and enters the exception function again, with
+new Cause and EPC. If the function record cannot be read or there is no room
+for the frame, the CPU hard-halts.
 
 The standard BLua `irq` and `exception` functions are described in
 [BLua control](blua-programs.md#sec-cpu-blua-control-syntax); they return to
@@ -975,18 +1033,13 @@ the entry routine, which executes RFE. See also the
 
 ### RFE {#sec-cpu-exception-return}
 
-`RFE` installs EPC, EBASIS, EBACKING, ECAPACITY and EDOMAIN together.
-Status bits 3–0 take the former bits 5–2. There is no intermediate fetch
-with the new PC and the old backing. RFE outside the exception context
-hard-halts. A return basis greater than the capacity, an unaligned backing
-or a backing whose two planes do not fit wholly in private RAM also hard-halts.
-
-To start another thread, the handler preserves the interrupted register
-description if it will be needed again. It then writes the new description
-and PC, sets the return mode in Status and executes RFE. No instruction in
-the interrupted program writes the running backing directly. Returning from
-NMI additionally restores the pre-NMI Cause, EPC, BadAddress and EDOMAIN
-after taking the return values.
+`RFE` pops the exception function's frame and continues the interrupted
+function at EPC, in its execution bank. Status bits 3–0 take the former bits
+5–2. RFE outside an exception function hard-halts. If EPC is not an
+instruction of the interrupted function, the CPU raises AddressErrorLoad (EPC
+not word-aligned) or InstructionBusError, with EPC in BadAddress. Returning
+from NMI additionally restores the pre-NMI Cause, EPC, BadAddress and
+LuaFaultReason after taking the return address from EPC.
 
 ### HALT {#sec-cpu-halt}
 
@@ -998,10 +1051,10 @@ the last HALT, it returns at once. HALT works in user and supervisor mode. See
 
 | Opcode | Instruction | Function | Cycles |
 |---|---|---|---:|
-| `26H` | `MFC0 A, B` | R[A] = CP0 register B | 2 |
-| `27H` | `MTC0 A, B` | CP0 register B = R[A] | 2 |
-| `34H` | `RFE` | Return from exception | 2 |
-| `3FH` | `HALT` | Wait for an interrupt | 2 |
+| `71H` | `MFC0 A, D` | R[A] = CP0 register D | 1 |
+| `72H` | `MTC0 A, D` | CP0 register D = R[A] | 1 |
+| `73H` | `RFE` | Return from exception | 1 |
+| `74H` | `HALT` | Wait for an interrupt | 1 |
 
 ### Example: reading CP0 in an interrupt {#sec-cpu-read-cp0-in-a-cartridge-irq}
 

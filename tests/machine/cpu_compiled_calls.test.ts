@@ -17,7 +17,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, enterRamFunction, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction, installRamFunction, linkRamFunctionHostImage } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction, installRamFunction, linkRamFunctionHostImage, enterFunction } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 
@@ -355,7 +355,7 @@ test('RET delivers through the caller\'s current, verified CALL word', () => {
 		const { cpu, memory } = createTestSystemCpu(image, backend);
 		installRamFunction(memory, text, 5, { maxStack: 8 });
 		writeRamFunction(memory, recordAddress, calleeCode, callee, { maxStack: 2 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		cpu.rootThread.currentFrame!.registers.setInteger(5, recordAddress);
 		assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 2, 'the funded CALL enters its callee');
@@ -391,7 +391,7 @@ test('CALL keeps its bound record when the suspended caller\'s return address is
 		const { cpu, memory } = createTestSystemCpu(image, backend);
 		installRamFunction(memory, text, 5, { maxStack: 8 });
 		writeRamFunction(memory, recordAddress, calleeCode, callee);
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		cpu.rootThread.currentFrame!.registers.setInteger(5, recordAddress);
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
 		writeAD(replacement, 0, Bc.HALT, 0, 0);

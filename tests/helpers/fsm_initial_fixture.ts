@@ -31,7 +31,7 @@ local component<const> = require('cartlib/fsm/fsm_component')
 display.reset_256x192()
 clock.configure_tick_intervals(1, 1)
 fsm_initial_init_count = 0
-local function register_machine<init>()
+local register_machine<const> = function()
 	machines.register('fixture.initial', {
 		initial = ( --[[initial intent]] 'idle'),
 		states = {

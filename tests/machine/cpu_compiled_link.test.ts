@@ -8,7 +8,7 @@ import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_pa
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE, IO_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, enterRamFunction, installRamFunction, linkRamFunctionHostImage, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, installRamFunction, enterFunction, linkRamFunctionHostImage, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -72,7 +72,7 @@ function sequentialLoop(inRam: boolean, interior: boolean) {
 	for (const { cpu, memory } of machines) {
 		if (inRam) {
 			installRamFunction(memory, text, words, { maxStack: 12 });
-			enterRamFunction(cpu);
+			enterFunction(cpu);
 		}
 		const frame = cpu.rootThread.currentFrame!; frame.registers.setInteger(0, 0); frame.registers.setInteger(1, 1);
 	}

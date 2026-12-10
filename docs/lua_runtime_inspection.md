@@ -39,7 +39,7 @@ uit een literal denkt te kunnen reconstrueren.
    de registerwrite terwijl de oude symbolen nog de oorspronkelijke localslot
    noemden. Een debugger mag dat register niet als actuele `value` lezen.
 3. PC en framediepte kunnen zich herhalen. Zij zijn geen volledige cachekey
-   voor een waarde die tijdens uitvoering of `<init>` verandert.
+   voor een waarde die tijdens uitvoering verandert.
 4. De bestaande memberpad-reader gaf ook `nil` terug bij dereferencing van een
    niet-tabel. De read-owner onderscheidt nu een echt nil-member van een pad
    dat niet gelezen kan worden, zonder iets in de guest uit te voeren.

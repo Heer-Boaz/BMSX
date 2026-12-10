@@ -155,9 +155,6 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	words.push_back(symbols.imageAddress);
 	record.numbers(symbols.functionAddresses);
 	record.vector(symbols.moduleFunctions, [&](const auto& fn) { words.insert(words.end(), {tables.text(fn.path), fn.address}); });
-	record.vector(symbols.initParticipants, [&](const auto& fn) {
-		words.insert(words.end(), {tables.text(fn.functionId), tables.text(fn.slotName), static_cast<u32>(fn.system)});
-	});
 	words.push_back(metadata.optLevel);
 	if (const auto* selection = std::get_if<std::string>(&metadata.traceStatements)) {
 		words.push_back(*selection == "erase" ? 0 : 1);
@@ -261,7 +258,6 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	symbols.imageAddress = record.word();
 	symbols.functionAddresses = record.numbers();
 	symbols.moduleFunctions = record.vector([&] { return Blua32ModuleFunction{text(), record.word()}; });
-	symbols.initParticipants = record.vector([&] { return Blua32InitParticipant{text(), text(), record.word() != 0}; });
 	auto& metadata = symbols.metadata;
 	metadata.optLevel = record.word();
 	const u32 traceKind = record.word();

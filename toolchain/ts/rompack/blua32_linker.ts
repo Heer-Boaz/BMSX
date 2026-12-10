@@ -46,7 +46,6 @@ import {
 	BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_HEADER_SIZE,
-	BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
 	BLUA32_IMAGE_MAGIC,
 	BLUA32_IMAGE_MAGIC_OFFSET,
 	BLUA32_IMAGE_RODATA_ADDRESS_OFFSET,
@@ -519,22 +518,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const bss = object.sections.bss;
 	const globalNameLayout = layoutGlobalNames(input.globalNames, input.base.globalNames);
 	const systemGlobalNameLayout = layoutGlobalNames(input.systemGlobalNames, input.base.systemGlobalNames);
-	const initFunctionId = object.vectors.initProtoIndex === null
-		? null
-		: input.metadata.protoIds[object.vectors.initProtoIndex];
-	let pinnedFunctionIds: string[] | undefined;
-	if (input.domain === 'system') {
-		pinnedFunctionIds = resolvePinnedBiosFunctionIds(
-			input.biosExports,
-			rodata.moduleExports,
-			object.link.symbols,
-		);
-		if (initFunctionId !== null) {
-			pinnedFunctionIds.push(initFunctionId);
-		}
-	} else if (initFunctionId !== null) {
-		pinnedFunctionIds = [initFunctionId];
-	}
+	const pinnedFunctionIds = input.domain === 'system'
+		? resolvePinnedBiosFunctionIds(input.biosExports, rodata.moduleExports, object.link.symbols)
+		: undefined;
 	const functionLayout = layoutFunctionRecords(input.metadata.protoIds, pinnedFunctionIds);
 	const functionCount = functionLayout.protoIndexBySlot.length;
 
@@ -744,8 +730,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET, bss.byteCount);
 	writeLE32(bytes, BLUA32_IMAGE_TEXT_ADDRESS_OFFSET, input.loadAddress + textOffset);
 	writeLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET, code.byteLength);
-	writeLE32(bytes, BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
-		object.vectors.initProtoIndex === null ? 0 : functionAddressByProtoIndex[object.vectors.initProtoIndex]);
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, input.loadAddress + tableTemplateOffset);
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, templates.length);
 
@@ -876,7 +860,6 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		imageAddress: input.loadAddress,
 		functionAddresses,
 		moduleFunctions,
-		initParticipants: object.link.symbols.initParticipants,
 		metadata,
 	};
 	const layout = decodeBlua32Image(bytes, input.loadAddress, input.base);

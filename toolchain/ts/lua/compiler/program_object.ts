@@ -15,7 +15,6 @@ export type ProgramObjectVectorTable = {
 	sectionInitProtoIndex: number;
 	irqProtoIndex: number;
 	exceptionProtoIndex: number;
-	initProtoIndex: number | null;
 };
 
 export type ProgramStorageSymbol = {

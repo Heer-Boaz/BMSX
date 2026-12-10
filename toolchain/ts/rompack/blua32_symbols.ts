@@ -13,12 +13,6 @@ export type Blua32ModuleFunction = {
 	address: number;
 };
 
-export type Blua32InitParticipant = {
-	functionId: string;
-	slotName: string;
-	system: boolean;
-};
-
 export type Blua32SourceRange = SourceRange | null;
 export type Blua32WordRanges = readonly ProgramWordRange[];
 export type Blua32InlineCallSites = ReadonlyArray<Blua32InlineCallSite>;
@@ -109,7 +103,6 @@ export type Blua32SymbolsImage = {
 	imageAddress: number;
 	functionAddresses: number[];
 	moduleFunctions: Blua32ModuleFunction[];
-	initParticipants: Blua32InitParticipant[];
 	metadata: Blua32DebugMetadata;
 };
 

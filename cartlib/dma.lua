@@ -32,7 +32,7 @@ local on_dma1_done<const> = function()
 	*dma1_completion_sequence = *dma1_completion_sequence + 1
 end
 
-local function init_dma_irq<init>()
+local init_dma_irq<const> = function()
 	irq.register(irq_source.dma0_done, on_dma0_done)
 	irq.register(irq_source.dma1_done, on_dma1_done)
 end

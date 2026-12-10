@@ -15,7 +15,7 @@ local terminal_phases<const> = { won = true, over = true }
 local vblank_count = 0
 
 gx_display.reset_320x240()
-local function init<init>()
+local init<const> = function()
     irq_module.register(irq_vblank, function()
         vblank_count = vblank_count + 1
     end)

@@ -19,12 +19,13 @@ const runtime = new Runtime({ systemRomBytes: readFileSync(romPath), cartridge: 
 });
 runtime.boot();
 const cpu = runtime.machine.cpu, image = cpu.rootThread.currentFrame!.executionImage;
-const functionAddress = cpu.rootThread.currentFrame!.functionAddress;
+// The reset frame's own closure: later passes call it again.
+const closure = cpu.rootThread.currentFrame!.closure;
 let result = RunResult.Yielded, cycles = 0, milliseconds = 0, firstPassMilliseconds = 0, slices = 0, maxDeadlineOverrunCycles = 0;
 for (let pass = 0; pass <= warmupPasses; ++pass) {
 	// Re-enter through the ordinary call owner; never restore guest state or
 	// clear executable caches between passes. V8 tiering may still continue.
-	if (pass !== 0) cpu.beginCompletionCallInExecutionDomain(image.executionDomainId, functionAddress);
+	if (pass !== 0) cpu.beginCompletionCall(closure);
 	for (let index = 0; index < wordCount; ++index) cpu.rootThread.currentFrame!.registers.setInteger(8 + index, 0x20000000 | (index & 65535));
 	result = RunResult.Yielded; cycles = slices = maxDeadlineOverrunCycles = 0;
 	const start = performance.now();

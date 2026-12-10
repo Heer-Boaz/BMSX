@@ -224,7 +224,8 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
-	test::Blua32TestImage image = test::ramFunctionHostImage();
+	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
+	test::Blua32TestImage image = test::ramFunctionHostImage(function);
 	std::array<u8, 3u * INSTRUCTION_BYTES> loop{};
 	writeABC(loop, 0, Bc::SETT, 0, 1, 2);
 	writeAD(loop, 1, Bc::KSMI, 3, 1);
@@ -241,9 +242,8 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
-	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
 	test::writeRamFunction(machine.memory, function, entry, loop, {.maxStack = 4});
-	test::enterFunction(cpu, function);
+	test::enterFunction(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());

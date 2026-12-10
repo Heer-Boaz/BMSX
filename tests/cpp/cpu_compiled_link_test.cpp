@@ -42,7 +42,7 @@ void loopChangesPath(bool scalar, bool inRam) {
 	const u32 pc = inRam ? DYNAMIC_RAM_BASE : rom.textAddress;
 	if (inRam) {
 		test::installRamFunction(memory, image.text, 8, {.maxStack=6});
-		test::enterRamFunction(cpu);
+		test::enterFunction(cpu);
 	}
 	const u32 head = pc + 2 * INSTRUCTION_BYTES;
 	auto regs = cpu.activeThread()->currentFrame->registers;

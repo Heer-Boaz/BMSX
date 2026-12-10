@@ -356,7 +356,7 @@ void rewriteAndObserveAfterShortGrant() {
 		int seenNative = 0, seenScalar = 0;
 		for (auto* machine : {&native, &scalar}) {
 			test::installRamFunction(machine->memory, image.text, 4, {.maxStack = 4});
-			test::enterRamFunction(machine->cpu);
+			test::enterFunction(machine->cpu);
 			for (int n = 0; n < 30; ++n) machine->cpu.run(25 * loopCycles);
 			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->currentFrame;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

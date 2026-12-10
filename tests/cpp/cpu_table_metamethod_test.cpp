@@ -5,6 +5,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"
+#include "support/ram_function.h"
 
 #include <array>
 #include <iostream>
@@ -46,14 +47,27 @@ struct Program {
 		image.functions = {{.firstWord=0, .wordCount=4, .maxStack=16}, {.firstWord=64, .wordCount=2}};
 		image.exceptionFunctionIndex = 1;
 	}
-	// Function 2 is the handler; function 3 is a guest stub that returns a closure of it to a host call
-	// (Machine::bindHandler).
+	// Function 2 is the handler.
 	void addHandler(test::Blua32TestFunction handler) {
 		image.functions.push_back(std::move(handler));
-		writeAD(image.text, 80, Bc::CLOSURE, 0, 0);
-		writeAD(image.text, 81, Bc::RET, 0, 2);
-		image.functions.push_back({.firstWord=80, .wordCount=2});
-		image.closureRelocations = {{80, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
+	}
+	// The image with its startup stub at word 80: the stub stores the handler's closure in the global
+	// 'handler' (Machine::bindHandler) and returns the closure of function 0 (test::enterFunction).
+	test::Blua32TestImage startupImage() const {
+		test::Blua32TestImage linked = image;
+		u32 word = 80;
+		if (linked.functions.size() == 3) {
+			writeAD(linked.text, word, Bc::CLOSURE, 0, 0);
+			linked.closureRelocations.push_back({word++, test::blua32TestFunctionAddress(RomImageDomain::System, 2)});
+			writeAD(linked.text, word++, Bc::SETGL, 0, 0);
+			linked.globalNames = {"handler"};
+		}
+		writeAD(linked.text, word, Bc::CLOSURE, 0, 0);
+		linked.closureRelocations.push_back({word++, test::blua32TestFunctionAddress(RomImageDomain::System, 0)});
+		writeAD(linked.text, word++, Bc::RET, 0, 2);
+		linked.startupFunctionIndex = static_cast<u32>(linked.functions.size());
+		linked.functions.push_back({.firstWord=80, .wordCount=word - 80});
+		return linked;
 	}
 };
 
@@ -64,7 +78,7 @@ struct Machine {
 	ExecutionAddressSpace addresses;
 	CPU cpu;
 	Machine(const Program& program, bool scalar)
-		: rom(test::encodeBlua32TestRom(RomImageDomain::System, program.image)),
+		: rom(test::encodeBlua32TestRom(RomImageDomain::System, program.startupImage())),
 		memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
@@ -72,13 +86,12 @@ struct Machine {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		else cpu.prepareSystemNativeCode();
 #endif
+		// Function 0 is frame 0, at its entry.
+		test::enterFunction(cpu);
 	}
-	// A host call into the stub (Program::addHandler) returns the handler closure; frame 0 stays at its entry.
+	// The handler closure the startup stub stored (Program::startupImage).
 	Value bindHandler() {
-		cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[3]);
-		require(cpu.run(cycles(OpCode::CLOSURE) + cycles(OpCode::RET)) == RunResult::Returned,
-			"the stub returns the handler closure to the host call");
-		return cpu.readCompletionValues().get(0);
+		return cpu.getGlobalByKey(*cpu.stringPool().find("handler"));
 	}
 };
 

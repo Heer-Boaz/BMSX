@@ -104,7 +104,7 @@ Registratie is niet hetzelfde als een willekeurige tabel openen. Bijvoorbeeld
 [Nemesis' ActionEffect-registratie](../carts/nemesis_s/player/actioneffects.lua)
 berekent timing nadat de wereldcadans is ingesteld. Een editor mag dat niet
 los op de host uitvoeren met een verzonnen clock of een tweede Lua-interpreter.
-De normale cart-entry en expliciete `<init>`-route blijven uitvoeringseigenaar.
+De normale cart-entry en de init-aanroep van de cart blijven uitvoeringseigenaar.
 
 ## 4. Declaratieve authoringnorm
 
@@ -214,7 +214,7 @@ Dat contract veranderen vereist een eigen onderbouwde toolingwijziging.
 - Onopgeslagen bron en geladen bron kunnen verschillen. De bestaande source-
   en navigatieowners moeten dat verschil dragen. Geen live locatie openen in
   andere bytes en geen registratie als definitiebron vermommen.
-- Alleen waarnemen voert geen getters/callbacks uit, roept geen `<init>` aan en
+- Alleen waarnemen voert geen getters/callbacks uit, roept geen init-functie aan en
   verandert geen guestclock, dirty-state, Undo of rewindgeschiedenis.
 
 ### Representatie en TS/C++
@@ -306,7 +306,7 @@ de bestaande registry-type-index en gedeelde kiezer/property inspector.
 De geselecteerde instance en haar geladen definitie
 blijven gescheiden van de open authored registratie, ook bij dezelfde effect-id.
 Een onafhankelijke Studio-proef bedient de echte UI tijdens midden-in-rebind,
-no-change `<init>`, gewijzigde installatie, compilefout en rewind. De compiler
+no-change init-aanroep, gewijzigde installatie, compilefout en rewind. De compiler
 en TS/C++-symbolowners leveren geldige debuglocaties; callback-Source volgt het
 actuele instruction-bus-calltarget en vereist overeenkomende bronbytes.
 De [catalogusvervolgslice](behavior_definition_catalog.md) leest nu ook lege en
@@ -327,7 +327,7 @@ De rebindproef vond tevens een bestaande single-child-compilerfout: een interne
 child-compilatie, zonder de runtimeconsumers te verbreden of te bewaken.
 
 **Gate:** read-only inspectie zonder callbacks/guestmutatie; registratie zonder
-actor niet verwarren met een lege definitie; no-change `<init>`, compilefout,
+actor niet verwarren met een lege definitie; no-change init-aanroep, compilefout,
 rebindstop en rewind geven geen stale bron-/heapkoppeling. Een actieve actor
 krijgt geen volledige definitiekopie. TS/C++-representationele gelijkwaardigheid
 wordt afzonderlijk bewezen; IDE-rendererproeven vervangen native bewijs niet.

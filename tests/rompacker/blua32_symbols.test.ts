@@ -30,7 +30,6 @@ function fixture(): Blua32SymbolsImage {
 		imageAddress: 0x1000,
 		functionAddresses: [],
 		moduleFunctions: [],
-		initParticipants: [],
 		metadata: {
 			optLevel: 2,
 			traceStatements: ['fixture.compile', 'fixture.bind'],

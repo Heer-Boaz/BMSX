@@ -1,37 +1,31 @@
-import { valuePayload } from '../../machine/ts/spec/blua32/value';
-import { valueInteger, valueBool, valueIsTable } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueBool } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { selectLuaProgramModules } from '../../toolchain/ts/lua/compiler/module_graph';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 
 const sources = [
-	{ path: 'common', source: 'return { order = 0, calls = 0 }' },
+	{ path: 'common', source: 'return { order = 0 }' },
 	{ path: 'first', source: `local common<const> = require('common')
 common.order = common.order * 10 + 1
-local function refresh<init>() common.calls = common.calls * 10 + 1 end
 return common` },
 	{ path: 'second', source: `local common<const> = require('common')
 common.order = common.order * 10 + 2
-local function refresh<init>() common.calls = common.calls * 10 + 2 end
 return common` },
 	{ path: 'game', source: `local common<const> = require('common')
 common.order = common.order * 10 + 3
-local function refresh<init>() common.calls = common.calls * 10 + 3 end
 return common` },
 	{ path: 'constants', source: 'module<const>\nreturn { value = 7 }' },
 ];
 const modules = sources.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path) }));
 const entrySource = `local game<const> = require('game')
 local first<const> = require('first')
-local function refresh<init>() game.calls = game.calls * 10 + 4 end
-return game.order, game.calls, first == game`;
+return game.order, first == game`;
 
 test('program roots retain dependency closure and preloads, not unrelated workspace programs', () => {
 	const entry = parseLuaChunk('return 1', 'experiment');
@@ -41,39 +35,22 @@ test('program roots retain dependency closure and preloads, not unrelated worksp
 	assert.throws(() => selectLuaProgramModules(entry, modules, ['experiment']), /root 'experiment'.*not available/);
 });
 
-for (const optLevel of [3] as const) test(`preloads use the existing dependency/startup/init owners (O${optLevel})`, () => {
+for (const optLevel of [3] as const) test(`preloads use the existing dependency/startup owners (O${optLevel})`, () => {
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource, 'entry'), modules, {
 		entrySource, programDomain: 'system', optLevel,
 		preloadModules: ['second', 'constants', 'first', 'second'],
 	});
 	assert.deepEqual(compiled.staticModulePaths, ['common', 'second', 'first', 'game']);
-	assert.deepEqual(compiled.metadata.initParticipants.map(item => item.functionId), [
-		'module:second/module/local:refresh', 'module:first/module/local:refresh',
-		'module:game/module/local:refresh', 'module:entry/entry/local:refresh',
-	]);
-	const image = linkTestSystemBlua32(compiled);
-	const { cpu } = createTestSystemCpu(image);
+	const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled));
 	runGuestToHalt(cpu, 100_000);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(213), valueInteger(0), valueBool(true)]);
-	const exported = cpu.getSystemGlobalByKey(cpu.stringPool.find(buildModuleExportSlotName('common', []))!);
-	const common = valuePayload(exported);
-	// Read the retained exported object through the compiler-owned module slot.
-	assert.ok(valueIsTable(exported));
-	cpu.beginCompletionCallInExecutionDomain(-1, image.vectors.initFunctionAddress);
-	runGuestToHalt(cpu, 100_000);
-	assert.equal(cpu.gc.tables.getStringKey(common, cpu.stringPool.find('calls')!), valueInteger(2134));
-	assert.equal(cpu.gc.tables.getStringKey(common, cpu.stringPool.find('order')!), valueInteger(213), 'init does not repeat module constructors');
+	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(213), valueBool(true)]);
 });
 
 test('default and explicit empty preloads preserve executable bytes; cycles use require diagnostics', () => {
 	const source = 'local game<const> = require("game") return game';
-	const withoutInits = modules.map(module => {
-		const source = module.source.replace(/^local function refresh<init>.*$/m, '');
-		return { ...module, source, chunk: parseLuaChunk(source, module.path) };
-	});
 	const options = { entrySource: source, programDomain: 'system' as const, optLevel: 3 as const };
-	const baseline = compileLuaChunkToProgram(parseLuaChunk(source, 'entry'), withoutInits, options);
-	const explicit = compileLuaChunkToProgram(parseLuaChunk(source, 'entry'), withoutInits, { ...options, preloadModules: [], traceStatements: [] });
+	const baseline = compileLuaChunkToProgram(parseLuaChunk(source, 'entry'), modules, options);
+	const explicit = compileLuaChunkToProgram(parseLuaChunk(source, 'entry'), modules, { ...options, preloadModules: [], traceStatements: [] });
 	assert.deepEqual(explicit.program, baseline.program);
 	const cycle = [
 		{ path: 'a', source: 'require("b") return {}' },

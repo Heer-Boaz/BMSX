@@ -65,17 +65,18 @@ to the object; copying it copies the reference. Number details:
 | BLua storage | Strings, tables, functions, threads, call stacks | None |
 | Static storage | `bss`, `data` and `rodata` declarations | Fixed byte address |
 
-Programs normally exchange data with devices through static storage. The
-language heap can be addressed by CPU loads and stores but is outside the
-device DMA range. See
+Programs exchange data with devices through static storage. The language heap
+is not on the bus: neither CPU loads and stores nor DMA can reach it. See
 [static storage](blua-programs.md#sec-blua-programs-typed-storage-layouts-and-address-views).
 
 ### BLua storage {#sec-blua-system-blua-storage}
 
-BLua storage is the RAM from `RAM_END` to `083FC000H`. Both cartridge and
-system code can address it with CPU data instructions, but it is not an
-instruction-fetch or DMA area (see
+BLua storage is the RAM from `RAM_END` to `083FC000H`. It is not on the bus:
+a CPU load or store there raises DataBusError, and instruction fetch and DMA
+cannot use it (see [`RAM_END`](cpu.md#sec-cpu-ram-end) and
 [[Main RAM](memory.md#sec-memory-reserved-and-cartridge-storage-in-main-ram)]{.content-visible when-format="html"}[Book I, §2.3]{.content-visible when-format="pdf"}).
+Programs reach its values only through registers and the CPU's table, call
+and value instructions.
 The BIOS places new objects there and reclaims objects that the program can
 no longer reach, in small steps while the program runs.
 
@@ -98,18 +99,21 @@ is still no room, the operation raises `Out of memory.` See
 | BLua storage | `RAM_END` | Values of the program and the BIOS |
 | BIOS work area | `083FC000H` | 16 KiB |
 
-The BIOS sets `RAM_END` before starting the cartridge, just above the
-program's static storage; see
-[cartridge selection](program-images.md#sec-memory-bios-cartridge-selection).
+Reset sets `RAM_END` just above the BIOS static storage; starting a program
+moves it just above the program's static storage. See
+[Starting a program](program-images.md#sec-memory-cartridge-entry).
 
 ## Startup {#sec-blua-system-startup}
 
-1. At reset the processor starts the BIOS in System ROM.
+1. Reset checks the programs in System ROM and in the cartridge, binds the
+   global names and String constants of those that pass and starts the BIOS
+   in System ROM.
 2. The BIOS initializes the console and its libraries and shows the boot
    screen.
-3. It selects a cartridge with a valid program, sets `RAM_END`, prepares the
-   program's global names and String constants and starts the program's
-   startup function.
+3. If the cartridge passed the
+   [checks](program-images.md#sec-memory-bios-cartridge-selection), the BIOS
+   starts its program by writing the address of its startup function record
+   to [`cop0.exec`](program-images.md#sec-memory-cartridge-entry).
 4. The program's startup routine initializes its static storage and modules
    and calls the main module.
 

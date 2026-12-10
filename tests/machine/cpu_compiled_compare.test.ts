@@ -27,8 +27,8 @@ import {
 	writeAJ,
 	writeASD,
 	installRamFunction,
-	enterRamFunction,
 	linkRamFunctionHostImage,
+	enterFunction,
 } from '../helpers/blua32';
 
 import { Bc, BC_COMPARE_FIRST_VK, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VV } from '../../machine/ts/spec/blua32/bytecode';
@@ -235,7 +235,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 	const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, 6, { maxStack: 5 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		const registers = cpu.rootThread.currentFrame!.registers;
 		for (let i = 0; i < 5; ++i) registers.setInteger(i, i === 1 ? 1 : 0);
 	}
@@ -298,7 +298,7 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 			const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 			for (const { cpu, memory } of machines) {
 				installRamFunction(memory, text, 25, { maxStack: 8 });
-				enterRamFunction(cpu);
+				enterFunction(cpu);
 				const r = cpu.rootThread.currentFrame!.registers;
 				for (let reg = 0; reg < 8; ++reg) r.setInteger(reg, reg === 1 ? 1 : reg === 2 ? 7 : 0);
 			}
@@ -416,7 +416,7 @@ test('a paired JMP keeps a distant target in its region and retires when that ta
 	const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, second + 2, { maxStack: 5 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		for (let reg = 0; reg < 5; ++reg) cpu.rootThread.currentFrame!.registers.setInteger(reg, reg === 1 ? 1 : 0);
 	}
 	const loopCharge = BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.JMP];

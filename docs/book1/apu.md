@@ -99,9 +99,6 @@ value = PCM8.
 When the command queue is full, a new command **replaces the oldest command
 in the queue**. Check CMD_FREE before writing several commands in a row.
 
-PLAY uses the cartridge slot selected when the command executes. Keep the
-cartridge selected until the voice has started.
-
 ### Example: PCM loop and square wave {#sec-apu-start-a-pcm-loop-or-square-voice}
 
 PCM data in cartridge ROM, at address A:
@@ -172,7 +169,7 @@ The area SOURCE_ADDR to SOURCE_ADDR + SOURCE_BYTES must lie within:
 | Memory | Addresses |
 |---|---|
 | System ROM | The fitted system ROM, from `00000000H` |
-| Cartridge ROM | The fitted ROM of the selected cartridge |
+| Cartridge ROM | The fitted ROM of the cartridge |
 | Sample RAM | `40000000H`–`4007FFFFH` |
 
 Otherwise PLAY fails with fault SOURCE_RANGE and the slot keeps its previous

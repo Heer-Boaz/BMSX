@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule, compiledEntryAt, compiledEntryInImage, runToFrameCount } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -61,7 +61,7 @@ function machine(systemRom: Uint8Array, cartridge: CartridgeCardMedia | null, ba
 }
 
 test('one cold RET does not compile its caller, repeated actual transfers do', () => {
-	const text = new Uint8Array(12 * 4);
+	const text = new Uint8Array(17 * 4);
 	for (const first of [0, 5]) {
 		writeAD(text, first, Bc.CLOSURE, 0, 0);
 		writeABC(text, first + 1, Bc.CALL, 0, 1, 2);
@@ -71,14 +71,22 @@ test('one cold RET does not compile its caller, repeated actual transfers do', (
 	}
 	writeAD(text, 10, Bc.KSMI, 0, 1);
 	writeAD(text, 11, Bc.RET, 0, 2);
+	// The startup keeps a closure of each function in R0-R2 and waits under the host calls.
+	for (const func of [0, 1, 2]) writeAD(text, 12 + func, Bc.CLOSURE, func, 0);
+	writeAD(text, 15, Bc.HALT, 0, 0);
+	writeAJ(text, 16, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({ text,
 		functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }, { firstWord: 5, wordCount: 5, maxStack: 2 },
-			{ firstWord: 10, wordCount: 2, maxStack: 1 }],
-		closureRelocations: [{ wordIndex: 0, functionIndex: 2 }, { wordIndex: 5, functionIndex: 2 }] });
+			{ firstWord: 10, wordCount: 2, maxStack: 1 }, { firstWord: 12, wordCount: 5, maxStack: 3 }],
+		startupFunctionIndex: 3,
+		closureRelocations: [{ wordIndex: 0, functionIndex: 2 }, { wordIndex: 5, functionIndex: 2 },
+			{ wordIndex: 12, functionIndex: 0 }, { wordIndex: 13, functionIndex: 1 }, { wordIndex: 14, functionIndex: 2 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = machine(image.romBytes, null, backend);
+		assert.equal(cpu.run(1000), RunResult.Halted);
+		const closures = [0, 1, 2].map(func => asClosure(cpu.readFrameRegister(0, func)));
 		const call = (func: number, expected: number) => {
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[func]);
+			cpu.beginCompletionCall(closures[func]);
 			assert.ok(runToFrameCount(cpu, 1, 256));
 			const values: Value[] = [];
 			cpu.readCompletionValues(values);

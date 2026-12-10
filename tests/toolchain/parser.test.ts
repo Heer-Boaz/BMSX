@@ -24,7 +24,6 @@ import type {
 	LuaStringLiteralExpression,
 	LuaTableConstructorExpression,
 	LuaIndexExpression,
-	LuaLocalFunctionStatement,
 	LuaMemberExpression,
 	LuaErrorStatement,
 } from '../../toolchain/ts/lua/syntax/ast';
@@ -90,19 +89,10 @@ test('parses function declaration with method name and parameters', () => {
 	assert.equal(funcExpr.body.body.length, 1);
 });
 
-test('parses init attribute on a local function declaration', () => {
-	const chunk = parseChunk('local function reload<init>()\nreturn 1\nend');
-	const statement = chunk.body.get(0)! as LuaLocalFunctionStatement;
-	assert.equal(statement.kind, LuaSyntaxKind.LocalFunctionStatement);
-	assert.equal(statement.name.name, 'reload');
-	assert.equal(statement.attribute, 'init');
-	assert.equal(statement.functionExpression.parameters.length, 0);
-});
-
-test('rejects unsupported local function attributes', () => {
+test('a local function declaration takes no attribute', () => {
 	assert.throws(
-		() => parseChunk('local function reload<const>() end'),
-		/Unsupported function attribute 'const'/,
+		() => parseChunk('local function reload<init>() end'),
+		/Expected "\(" after function keyword/,
 	);
 });
 

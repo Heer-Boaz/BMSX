@@ -9,7 +9,7 @@ local on_vblank_irq<const> = function()
 	sequence = sequence + 1
 end
 
-local function init_vblank_irq<init>()
+local init_vblank_irq<const> = function()
 	irq.register(irq_source.vblank, on_vblank_irq)
 end
 init_vblank_irq()

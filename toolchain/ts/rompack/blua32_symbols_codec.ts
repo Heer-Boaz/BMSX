@@ -144,7 +144,6 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	words.push(symbols.imageAddress);
 	record.numbers(symbols.functionAddresses);
 	record.vector(symbols.moduleFunctions, fn => { words.push(tables.text(fn.path), fn.address); });
-	record.vector(symbols.initParticipants, fn => { words.push(tables.text(fn.functionId), tables.text(fn.slotName), +fn.system); });
 	words.push(metadata.optLevel);
 	switch (metadata.traceStatements) {
 		case 'erase': words.push(0); break;
@@ -234,7 +233,6 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	const imageAddress = record.word();
 	const functionAddresses = record.numbers();
 	const moduleFunctions = record.vector(() => ({ path: text(), address: record.word() }));
-	const initParticipants = record.vector(() => ({ functionId: text(), slotName: text(), system: record.word() !== 0 }));
 	const optLevel = record.word() as Blua32SymbolsImage['metadata']['optLevel'];
 	const traceKind = record.word();
 	const traceStatements = traceKind === 0 ? 'erase' : traceKind === 1 ? 'emit' : record.vector(text);
@@ -287,7 +285,7 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	})));
 	if (record.position !== record.length) throw new RangeError('Trailing BLua32 symbol words.');
 	reader.finish();
-	return { imageAddress, functionAddresses, moduleFunctions, initParticipants,
+	return { imageAddress, functionAddresses, moduleFunctions,
 		metadata: { optLevel, traceStatements, preloadModules, compiledModulePaths, functionIds, functionDisplayNames, functionDefinitions,
 			globalNames, systemGlobalNames, staticFunctionIdBySlot, debugRanges, debugInlineCallSiteChains,
 			debugInlineCallSiteChainIds, statementPointsByFunction, localSlotsByFunction,

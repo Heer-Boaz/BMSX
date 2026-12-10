@@ -74,7 +74,7 @@ string.from_bytes(address, count) -> String
 
 Copies count bytes from address into a new String. The range must lie wholly
 in System ROM, main RAM available to the program, or the ROM or RAM of the
-selected cartridge. I/O registers cannot be read this way. An invalid range
+cartridge. I/O registers cannot be read this way. An invalid range
 raises `Invalid argument.` before anything is read; count 0 gives `""`. The
 copy is complete before the next instruction; later changes to the memory do
 not affect the String.

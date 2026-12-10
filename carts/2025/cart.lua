@@ -24,7 +24,7 @@ local dialogue_scene<const> = require('scenes/dialogue')
 local combat_scene<const> = require('scenes/combat')
 local transition_scene<const> = require('scenes/transition')
 
-local function init<init>()
+local init<const> = function()
 	presentation.register()
 	combat_module.define_fsm()
 	combat_module.register_director()

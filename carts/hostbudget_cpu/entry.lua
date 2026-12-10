@@ -10,7 +10,7 @@ local irq_mask_register<const>: *word = 0x08000008
 local irq_vblank<const> = 0x0004
 local vblank_count = 0
 
-local function init<init>()
+local init<const> = function()
 	irq_module.register(irq_vblank, function()
 		vblank_count = vblank_count + 1
 	end)

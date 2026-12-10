@@ -8,16 +8,15 @@ import { readLE32 } from '../../machine/ts/common/endian';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CPU_CAUSE_CODE_DATA_BUS_ERROR, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { valueBool, valueNil, valueInteger, valueFloat, valueFloatBits } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueBool, valueNil, valueInteger, valueFloat, valueFloatBits } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE, IO_BASE, RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_ADDR, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { MAPPED_BUS_MASTER_DMA } from '../../machine/ts/machine/memory/bus_signals';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, installRamFunction, writeRamFunction, TEST_RAM_FUNCTION, linkRamFunctionHostImage, enterFunction, enterRamFunction } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, installRamFunction, writeRamFunction, TEST_RAM_FUNCTION, linkRamFunctionHostImage, enterFunction } from '../helpers/blua32';
 
 import { BC_CYCLES, BC_LOAD_FIRST, BC_STORE_FIRST, Bc } from '../../machine/ts/spec/blua32/bytecode';
 function memoryLoop(op: OpCode.LOAD_MEM_D | OpCode.STORE_MEM_D | OpCode.STORE_MEM_WORDS, kind: MemoryAccessKind, displacement = 0) {
@@ -281,7 +280,7 @@ test('a watched RAM store retires its own generated source only after returning'
 	const machines = [createTestSystemCpu(host, CpuExecutionBackend.JavaScript), createTestSystemCpu(host, CpuExecutionBackend.Interpreter)];
 	for (const [index, { cpu, memory }] of machines.entries()) {
 		installRamFunction(memory, image.image.textBytes, 4, { maxStack: 8 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 7); frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.run(wholeMemoryLoops(1200, BC_STORE_FIRST + MemoryAccessKind.U32LE));
@@ -308,7 +307,7 @@ test('a DMA memory span retires generated RAM code before its next execution', (
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu, memory } = createTestSystemCpu(linkRamFunctionHostImage(), backend);
 		installRamFunction(memory, image.image.textBytes, 4, { maxStack: 8 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.run(wholeMemoryLoops(1200, BC_LOAD_FIRST + MemoryAccessKind.U32LE));
@@ -342,7 +341,7 @@ test('continuous RAM rewrites are visible on the next loop iteration', () => {
 		+ BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.JMP];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, 5, { maxStack: 8 });
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, readLE32(text, INSTRUCTION_BYTES));
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
@@ -373,7 +372,7 @@ for (const wholeLoop of [false, true]) test(`an MMIO read can retire its source 
 	for (const [index, { cpu, memory }] of machines.entries()) {
 		installRamFunction(memory, image.image.textBytes, 4, { maxStack: 8 });
 		memory.writeMappedWord(DYNAMIC_RAM_BASE + 0x1000, 7);
-		enterRamFunction(cpu);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000);
 		cpu.run(wholeMemoryLoops(1200, BC_LOAD_FIRST + MemoryAccessKind.U32LE));
@@ -519,7 +518,7 @@ test('a ready edge completes the latched store without refetching rewritten code
 		const { cpu, memory } = createTestSystemCpu(linkRamFunctionHostImage(), backend);
 		const code = DYNAMIC_RAM_BASE + 0x1000;
 		writeRamFunction(memory, TEST_RAM_FUNCTION, code, image.image.textBytes.subarray(0, 4 * INSTRUCTION_BYTES), { maxStack: 8 });
-		enterFunction(cpu, TEST_RAM_FUNCTION);
+		enterFunction(cpu);
 		const frame = cpu.rootThread.currentFrame!;
 		frame.registers.setInteger(0, 0x12345678);
 		frame.registers.setInteger(1, code + 0x2000);
@@ -554,15 +553,16 @@ test('a ready edge completes the latched store without refetching rewritten code
 
 test('external call entry flushes an unaccepted physical store latch', () => {
 	const port = IO_BASE + 0x5000;
-	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeABC(text, 0, Bc.STW, 0, 1, 0);
-	writeAD(text, 1, Bc.HALT, 0, 0);
-	writeAJ(text, 2, Bc.JMP, 0, -2);
-	writeAD(text, 3, Bc.KSMI, 0, 1);
-	writeAD(text, 4, Bc.RET, 0, 2);
+	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSURE, 2, 0);
+	writeABC(text, 1, Bc.STW, 0, 1, 0);
+	writeAD(text, 2, Bc.HALT, 0, 0);
+	writeAJ(text, 3, Bc.JMP, 0, -2);
+	writeAD(text, 4, Bc.KSMI, 0, 1);
+	writeAD(text, 5, Bc.RET, 0, 2);
 	const image = linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 2 }, { firstWord: 3, wordCount: 2, maxStack: 1 },
-	] }, RAM_CODE_FIXTURE_BYTES);
+		{ firstWord: 0, wordCount: 4, maxStack: 3 }, { firstWord: 4, wordCount: 2, maxStack: 1 },
+	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }, RAM_CODE_FIXTURE_BYTES);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		for (const takeover of ['call-blocked', 'call-ready']) {
 			const { cpu, memory } = createTestSystemCpu(image, backend);
@@ -571,9 +571,9 @@ test('external call entry flushes an unaccepted physical store latch', () => {
 			memory.mapIoWriteReady(port, (state: typeof device) => state.ready);
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(0, 0x12345678); frame.registers.setInteger(1, port);
-			assert.equal(cpu.run(10), RunResult.Halted);
+			assert.equal(cpu.run(1000), RunResult.Halted);
 			if (takeover === 'call-ready') { device.ready = true; cpu.resumeMemoryWrite(port); }
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1]);
+			cpu.beginCompletionCall(asClosure(cpu.readFrameRegister(0, 2)));
 			assert.ok(runToFrameCount(cpu, 1, 10));
 			assert.equal(cpu.getFrameDepth(), 1);
 			assert.deepEqual(device.writes, [], 'the suspended access does not execute in the injected call');

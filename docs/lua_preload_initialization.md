@@ -20,7 +20,7 @@ gelezen; BMSX neemt hun ownergrens over, niet hun dynamic loader of native ABI.
   initialisatie en cyclusdiagnostiek. Preloads komen vóór entry-afhankelijkheden,
   maar nooit vóór hun eigen afhankelijkheden. Geen tweede loader of prioriteiten.
 - De normale startup voert eerst section-init uit, daarna dezelfde modulelijst
-  en tenslotte entry. `<init>` houdt zijn bestaande betekenis.
+  en tenslotte entry.
 - Compiler- en gelinkte debugmetadata bewaren `preloadModules` en
   `traceStatements`. De IDE neemt beide rechtstreeks over voor boot-herbouw,
   afzonderlijk voor SYSTEM en iedere cart. De actuele instelling

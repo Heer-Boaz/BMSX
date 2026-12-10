@@ -109,17 +109,10 @@ struct Blua32ModuleFunction {
 	u32 address = 0;
 };
 
-struct Blua32InitParticipant {
-	std::string functionId;
-	std::string slotName;
-	bool system = false;
-};
-
 struct Blua32SymbolsImage {
 	u32 imageAddress = 0;
 	std::vector<u32> functionAddresses;
 	std::vector<Blua32ModuleFunction> moduleFunctions;
-	std::vector<Blua32InitParticipant> initParticipants;
 	Blua32DebugMetadata metadata;
 };
 

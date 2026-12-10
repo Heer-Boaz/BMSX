@@ -118,7 +118,7 @@ local paint<const> = require('authoring/paint')
 local mask<const>: *word = 0x08000008
 local vblank = 0
 local ticks = 0
-local function init<init>()
+local init<const> = function()
 	display.reset_320x240()
 	irq.register(4, function() vblank = vblank + 1 end)
 end

@@ -60,7 +60,6 @@ import type {
 	SlotLimit,
 	ProgramFunctionSymbol,
 	ProgramFunctionConstant,
-	ProgramInitParticipant,
 	ProgramMetadata,
 	ProgramModuleExport,
 	ProgramModuleProto,
@@ -69,7 +68,7 @@ import type {
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
-import { buildInitParticipantSlotName, programModuleExportKey } from './compiler/program';
+import { programModuleExportKey } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { OPCODE_NAMES } from './opcode_metadata';
 import { optimizeInstructions, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
@@ -88,7 +87,6 @@ import { extractAssignmentPath } from './compiler/passes/expression_paths';
 import { appendModuleExportPathKey, buildModuleInitializedSlotName } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
 import { collectStaticFunctionExports } from './compiler/passes/static_functions';
-import { validateInitParticipantPlacement } from './compiler/passes/init_participants';
 import { assertStaticFunctionInstructionSet, staticLaneForbiddenOpcodeReason } from './compiler/passes/static_proto_contract';
 import { toLuaModulePath } from './module_path';
 import {
@@ -151,10 +149,6 @@ import {
 	type LuaSourceMap,
 } from './compiler/source_map';
 
-type InitParticipantBinding = ProgramInitParticipant & {
-	operand: number;
-};
-
 type CompiledProgramBase = {
 	program: Program;
 	metadata: ProgramMetadata;
@@ -163,7 +157,6 @@ type CompiledProgramBase = {
 	sectionInitProtoIndex: number;
 	irqProtoIndex: number;
 	exceptionProtoIndex: number;
-	initProtoIndex: number | null;
 	moduleProtoMap: Map<string, number>;
 	staticModulePaths: string[];
 	globalSlotRelocs: ProgramGlobalSlotReloc[];
@@ -195,7 +188,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		sectionInitProtoIndex: compiled.sectionInitProtoIndex,
 		irqProtoIndex: compiled.irqProtoIndex,
 		exceptionProtoIndex: compiled.exceptionProtoIndex,
-		initProtoIndex: compiled.initProtoIndex,
 	};
 	const sections = encodeProgramObjectSections(
 		compiled.program,
@@ -219,7 +211,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 					globalNames: compiled.metadata.globalNames,
 					systemGlobalNames: compiled.metadata.systemGlobalNames,
 					exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
-					initParticipants: compiled.metadata.initParticipants,
 				},
 			},
 		};
@@ -237,7 +228,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 				globalNames: compiled.metadata.globalNames,
 				systemGlobalNames: compiled.metadata.systemGlobalNames,
 				exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
-				initParticipants: compiled.metadata.initParticipants,
 			},
 		},
 	};
@@ -484,7 +474,6 @@ class ProgramBuilder {
 	private readonly modulePathSet = new Set<string>();
 	public readonly staticModulePaths: string[] = [];
 	private readonly staticModulePathSet: Set<string> = new Set();
-	private readonly initParticipantsByModule = new Map<string, InitParticipantBinding[]>();
 	private readonly programDomain: ProgramCompileDomain;
 	public readonly traceChannels: ReadonlySet<string> | undefined;
 
@@ -890,48 +879,6 @@ class ProgramBuilder {
 		this.staticModulePaths.push(path);
 	}
 
-	public recordInitParticipant(moduleId: string, functionId: string): InitParticipantBinding {
-		const system = this.programDomain === 'system';
-		const slotName = buildInitParticipantSlotName(functionId);
-		const participant = {
-			functionId,
-			slotName,
-			system,
-			operand: this.resolveModuleStorageOperand(slotName),
-		};
-		let moduleParticipants = this.initParticipantsByModule.get(moduleId);
-		if (moduleParticipants === undefined) {
-			moduleParticipants = [];
-			this.initParticipantsByModule.set(moduleId, moduleParticipants);
-		}
-		moduleParticipants.push(participant);
-		return participant;
-	}
-
-	public orderedInitParticipants(entryModuleId: string): InitParticipantBinding[] {
-		for (const [moduleId] of this.initParticipantsByModule) {
-			if (moduleId !== entryModuleId && !this.staticModulePathSet.has(moduleId)) {
-				throw new Error(`Module '${moduleId}' declares <init> but is not statically required by the program.`);
-			}
-		}
-		const participants: InitParticipantBinding[] = [];
-		for (let index = 0; index < this.staticModulePaths.length; index += 1) {
-			const moduleParticipants = this.initParticipantsByModule.get(this.staticModulePaths[index]);
-			if (moduleParticipants !== undefined) {
-				for (let participantIndex = 0; participantIndex < moduleParticipants.length; participantIndex += 1) {
-					participants.push(moduleParticipants[participantIndex]);
-				}
-			}
-		}
-		const entryParticipants = this.initParticipantsByModule.get(entryModuleId);
-		if (entryParticipants !== undefined) {
-			for (let participantIndex = 0; participantIndex < entryParticipants.length; participantIndex += 1) {
-				participants.push(entryParticipants[participantIndex]);
-			}
-		}
-		return participants;
-	}
-
 	public markStaticClosureProto(protoIndex: number): void {
 		this.protos[protoIndex].staticClosure = true;
 	}
@@ -973,7 +920,7 @@ class ProgramBuilder {
 		return this.biosFunctionImportIndexBySymbol.get(programModuleExportKey(path, exportPathKey));
 	}
 
-	public buildProgram(initParticipants: ReadonlyArray<InitParticipantBinding>, frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
+	public buildProgram(frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
 		let totalBytes = 0;
 		for (let i = 0; i < this.protoCode.length; i += 1) {
 			totalBytes += this.protos[i].codeLen;
@@ -1046,11 +993,6 @@ class ProgramBuilder {
 			globalNames: this.globalNames,
 			systemGlobalNames: this.systemGlobalNames,
 			exportProtoIdBySlot: this.exportProtoIdBySlot,
-			initParticipants: initParticipants.map(({ functionId, slotName, system }) => ({
-				functionId,
-				slotName,
-				system,
-			})),
 		};
 		const moduleProtoMap = new Map<string, number>();
 		for (let index = 0; index < this.moduleProtoEntries.length; index += 1) {
@@ -1110,7 +1052,6 @@ const buildModuleProtoId = (moduleId: string): string => `${buildModuleRootId(mo
 
 const buildSectionInitProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/section_init`;
 const buildStartupProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/startup`;
-const buildInitProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/init`;
 const buildInterruptProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/irq`;
 const buildExceptionProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/exception`;
 
@@ -1481,28 +1422,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		});
 	}
 
-	public compileInitVector(
-		range: LuaSourceRange,
-		participants: ReadonlyArray<InitParticipantBinding>,
-	): void {
-		this.withRange(range, () => {
-			const callReg = this.allocTemp();
-			this.emitStaticModuleInitializers(callReg);
-			for (let index = 0; index < participants.length; index += 1) {
-				const participant = participants[index];
-				this.emitABx(
-					OpCode.GETGL,
-					callReg,
-					participant.operand,
-				);
-				this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
-			}
-			this.emitLoadNil(callReg);
-			this.emitABC(OpCode.RET, callReg, encodeFixedValueCount(1), 0);
-		});
-	}
-
-	/** Startup and reload share the guest-owned, dependency-ordered module loader. */
+	/** The guest-owned, dependency-ordered module loader of the startup function. */
 	private emitStaticModuleInitializers(callReg: number): void {
 		for (const path of this.program.staticModulePaths) {
 			const operand = this.program.resolveModuleStorageOperand(buildModuleInitializedSlotName(path));
@@ -4233,10 +4153,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
-		if (statement.attribute === 'init') {
-			const participant = this.program.recordInitParticipant(this.moduleId, protoId);
-			this.emitABx(OpCode.SETGL, reg, participant.operand);
-		}
 	}
 
 	private compileFunctionDeclaration(statement: LuaFunctionDeclarationStatement): void {
@@ -5862,37 +5778,6 @@ function compileStartupProto(
 	return protoIndex;
 }
 
-function compileInitProto(
-	program: ProgramBuilder,
-	moduleId: string,
-	range: LuaSourceRange,
-	semantics: LuaSemanticFrontendFile,
-	frontend: LuaSemanticFrontend,
-	participants: ReadonlyArray<InitParticipantBinding>,
-): number {
-	const protoId = buildInitProtoId(moduleId);
-	const functionDisplayName = 'init';
-	const builder = new FunctionBuilder(program, null, { moduleId, protoId, functionDisplayName, semantics, frontend });
-	builder.compileInitVector(range, participants);
-	const code = builder.getCode();
-	const ranges = builder.getRanges();
-	const globalSlotRelocs = builder.getGlobalSlotRelocs();
-	const instructionSet = builder.getInstructionSet();
-	const protoIndex = program.addProto({
-		entryPC: 0,
-		codeLen: ranges.length * INSTRUCTION_BYTES,
-		numParams: 0,
-		isVararg: false,
-		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
-		upvalueDescs: [],
-		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
-	return protoIndex;
-}
-
 function compileInterruptProto(
 	program: ProgramBuilder,
 	moduleId: string,
@@ -5993,26 +5878,6 @@ export function compileLuaChunkToProgram(
 	}
 	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend);
 	const compileErrors: CompileError[] = [];
-	try {
-		validateInitParticipantPlacement(chunk);
-	} catch (error) {
-		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
-	}
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
-		try {
-			const moduleInfo = moduleCompileContext.modulesByPath.get(module.path);
-			validateInitParticipantPlacement(
-				module.chunk,
-				module.chunk.constModule || (moduleInfo !== undefined && moduleInfo.constModule),
-			);
-		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
-		}
-	}
-	if (compileErrors.length > 0) {
-		throw new Error(buildCompileFailureMessage(compileErrors));
-	}
 	const programBuilder = new ProgramBuilder(
 		optLevel,
 		programDomain,
@@ -6114,7 +5979,6 @@ export function compileLuaChunkToProgram(
 	let sectionInitProtoIndex = -1;
 	let irqProtoIndex = -1;
 	let exceptionProtoIndex = -1;
-	let initProtoIndex: number | null = null;
 	const entryBuilder = new FunctionBuilder(programBuilder, null, {
 		moduleId,
 		protoId: entryProtoId,
@@ -6212,17 +6076,6 @@ export function compileLuaChunkToProgram(
 			entryBuilder.markStaticModulePath(canonicalModules[index].path);
 		}
 	}
-	const initParticipants = programBuilder.orderedInitParticipants(moduleId);
-	if (initParticipants.length !== 0 || programBuilder.staticModulePaths.length !== 0) {
-		initProtoIndex = compileInitProto(
-			programBuilder,
-			moduleId,
-			chunk.locations.range(chunk.span),
-			entrySemantics,
-			frontend,
-			initParticipants,
-		);
-	}
 	startupProtoIndex = compileStartupProto(
 		programBuilder,
 		moduleId,
@@ -6244,7 +6097,7 @@ export function compileLuaChunkToProgram(
 		rodataBytes,
 		rodataSymbols,
 		staticModulePaths,
-	} = programBuilder.buildProgram(initParticipants, frontend);
+	} = programBuilder.buildProgram(frontend);
 	const metadata = mapProgramMetadataSourceRanges(generatedMetadata, sourceMaps);
 	if (programDomain === 'system') {
 		return {
@@ -6256,7 +6109,6 @@ export function compileLuaChunkToProgram(
 			sectionInitProtoIndex,
 			irqProtoIndex,
 			exceptionProtoIndex,
-			initProtoIndex,
 			moduleProtoMap: program.moduleProtoMap,
 			staticModulePaths,
 			globalSlotRelocs,
@@ -6277,7 +6129,6 @@ export function compileLuaChunkToProgram(
 		sectionInitProtoIndex,
 		irqProtoIndex,
 		exceptionProtoIndex,
-		initProtoIndex,
 		moduleProtoMap: program.moduleProtoMap,
 		staticModulePaths,
 		globalSlotRelocs,

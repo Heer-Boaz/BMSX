@@ -603,18 +603,6 @@ void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
 	pushFrame(closure, args, {}, FRAME_COMPLETION);
 }
 
-void CPU::beginCompletionCallInExecutionDomain(
-	ExecutionDomainId executionDomainId,
-	u32 functionAddress
-) {
-	m_heap.finishFinalMark();
-	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress)) {
-		hardHalt();
-		return;
-	}
-	beginCompletionCall(staticClosureForRecord(decodePrototype(m_functionRecordLatch)));
-}
-
 void CPU::requirePublishedState() const {
 	if (m_grantActive)
 		throw BMSX_RUNTIME_ERROR("CPU state is not published during an active execution grant.");

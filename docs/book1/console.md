@@ -11,7 +11,7 @@ and lets the APU play while it prepares the next picture.
 
 This chapter shows how the units work together. The following chapters give
 their programming and complete references. Book II describes BLua32 and the
-BIOS; Book III the cartridge sockets and cartridge devices.
+BIOS; Book III the cartridge socket and cartridge devices.
 
 ## System structure {#sec-console-system-structure}
 
@@ -37,7 +37,7 @@ RAM are reached through the GPU and APU, not by CPU address.
 | PCRTC | 2 display circuits with composition; dot clock 13,500,000 Hz |
 | APU | 16 voices; 44,100 Hz stereo output |
 | Input | Keyboard, pointer, 4 game pads |
-| Cartridge | 2 sockets |
+| Cartridge | 1 socket |
 
 ## Processor and system control {#sec-console-processor-and-system-control}
 
@@ -73,9 +73,8 @@ samples to sample RAM through the APU.
 | `30F00000H`–`30FFFFFFH` | Cartridge devices |
 | `31000000H`– | — |
 
-Both cartridge sockets use the same address areas; the socket selection
-chooses the cartridge. See
-[[Cartridge sockets](../book3/cartridge.md#sec-cartridge)]{.content-visible when-format="html"}[Book III, Chapter 1]{.content-visible when-format="pdf"}.
+Without a cartridge, the cartridge areas give `UNMAPPED`. See
+[[Cartridge socket](../book3/cartridge.md#sec-cartridge)]{.content-visible when-format="html"}[Book III, Chapter 1]{.content-visible when-format="pdf"}.
 
 ### Main RAM reservations {#sec-console-reservations-before-cartridge-storage}
 

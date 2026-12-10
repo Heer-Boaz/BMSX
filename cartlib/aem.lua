@@ -945,7 +945,7 @@ local on_apu_irq<const> = function()
 	end
 end
 
-local function init_apu_irq<init>()
+local init_apu_irq<const> = function()
 	irq.register(irq_source.apu, on_apu_irq)
 end
 init_apu_irq()

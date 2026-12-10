@@ -111,7 +111,7 @@ local icu<const> = require('cartlib/input/icu')
 display.reset_256x192()
 clock.configure_tick_intervals(1, 1)
 fsm_drag_init_count = 0
-local function register_machines<init>()
+local register_machines<const> = function()
 	local choose<const> = ${CART_CALLBACK}
 	local blueprint<const> = {
 		initial = 'idle', data = { retained = 73 },

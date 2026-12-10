@@ -19,7 +19,7 @@ Text compiled while the program runs uses the smaller language of
 
 | Extension | Forms | Section |
 | --- | --- | --- |
-| Modules | `module<entry>`, `module<const>`, `require`, `<init>` | [Modules](#sec-blua-programs-module-modes-static-imports-and-init) |
+| Modules | `module<entry>`, `module<const>`, `require` | [Modules](#sec-blua-programs-module-modes-static-imports-and-init) |
 | Static storage | `struct`, `bss`, `data`, `rodata` | [Storage](#sec-blua-programs-typed-storage-layouts-and-address-views) |
 | Typed access | `local p: *type`, `*p`, `p.field`, `p[i]`, `&`, `sizeof`, `offsetof`, `#` | [Views](#sec-blua-programs-views-selection-and-byte-addresses) |
 | Memory access | `mem`, `mem8`, `mem16le`, `mem32le`, `memf32le`, `memf64le` | [Memory access](#sec-blua-programs-byte-addressed-memory-maps) |
@@ -444,34 +444,6 @@ returned. Static functions use numbers, booleans, locals, memory access and
 other static functions; they do not use tables, globals, closures, varargs or
 String operations.
 
-### <init> {#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup}
-
-`<init>` marks a top-level function without parameters as part of the
-**preparation function** of the program:
-
-```lua
-module<entry>
-local count = 0
-local function prepare <init>()
-    count = 0
-end
-prepare()
-```
-
-The startup routine does not call the preparation function; call `prepare()`
-yourself where needed. The preparation function completes the initialization
-of the modules and calls all `<init>` functions: first those of the modules
-used, the main module last, each in order of declaration. DATA and BSS are not
-changed. Its address is at offset `58H` of the program header (0: none):
-
-```lua
-local image<const> = 0x10000000 + mem32le[0x10000020]
-local participants<const> = blua32.closure(mem32le[image + 0x58])
-count = 5
-participants()
--- count is 0
-```
-
 ## BIOS functions {#sec-blua-programs-named-bios-function-imports}
 
 | Number | Module | Function | Reference |
@@ -541,21 +513,17 @@ indivisible operation.
 
 | Field | Register | Access |
 |---|---:|---|
-| `cop0.backing`, `cop0.capacity` | 1, 2 | Read running backing address and capacity in slots |
-| `cop0.ebasis`, `cop0.ebacking`, `cop0.ecapacity` | 3–5 | Read interrupted window; write return window |
-| `cop0.xbacking`, `cop0.xcapacity` | 6, 7 | Read exception backing and capacity; System ROM supervisor may write |
 | `cop0.bad_address` | 8 | Read |
+| `cop0.lua_fault_reason` | 9 | Read |
 | `cop0.status` | 12 | Read, write |
 | `cop0.cause` | 13 | Read |
 | `cop0.epc` | 14 | Read, write |
-| `cop0.edomain` | 26 | Read, write |
-| `cop0.ram_end` | 17 | Read, write |
+| `cop0.exec` | 15 | Write |
 
-Except for reads of `ram_end` and `event_cycles`, access requires supervisor mode. Status
-bits 0 and 1 select interrupt enable and user mode. Its bit 8 inhibits system
-reset until cleared. The supervisor selects the return bank with `cop0.edomain`. A System ROM write to
-`cop0.ram_end` changes the main RAM boundary
-([`RAM_END`](cpu.md#sec-cpu-ram-end)). User code can read `ram_end` but cannot change it.
+Access requires supervisor mode. Status bits 0 and 1 select interrupt enable
+and user mode. A write to `cop0.exec` starts the program at that
+function-record address ([`EXEC`](cpu.md#sec-cpu-exec)). Reading a write-only
+field or writing a read-only field is a compile error.
 
 #### Instructions {#sec-cpu-blua-control-syntax}
 
@@ -568,12 +536,12 @@ cop0.epc = resume_address
 cop0.status = status | 1
 ```
 
-The BIOS [starts a program](program-images.md#sec-memory-cartridge-entry) by preparing
-the return window and returning from a supervisor call with RFE.
+The BIOS [starts a program](program-images.md#sec-memory-cartridge-entry) by
+writing its startup function-record address to `cop0.exec`.
 
 The standard interrupt routine reads FLAGS, calls `irq(flags)` if it is not 0
-and returns with RFE. The standard exception routine calls
-`exception()` with no arguments and returns with RFE. The handler reads
+and returns with RFE. The standard exception routine calls `exception(error)`,
+with the Lua error value of a Trap, and returns with RFE. The handler reads
 `cop0.cause` and `cop0.epc` for the hardware exception. See
 [exceptions](cpu.md#sec-cpu-exception-entry-and-cartridge-dispatch).
 
@@ -605,8 +573,7 @@ local callback = blua32.closure(function_record_address)
 ```
 
 Creates a closure of the function record at the address. Used for the
-[preparation function](#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup)
-and the [BIOS functions](program-images.md#sec-blua-programs-locating-bios-call-targets).
+[BIOS functions](program-images.md#sec-blua-programs-locating-bios-call-targets).
 An unreadable record halts the CPU.
 
 #### trace {#sec-blua-programs-blua32tracesubject-channel}
