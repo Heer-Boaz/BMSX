@@ -15,6 +15,10 @@ export async function runAssistantNavigation(kind: StudioRendererKind, canvas: H
 	source.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- navigation must not install this source\n' }]);
 	await test.runPaletteCommand('View: Codex Assistant');
 	const view = ide.editor.editorParts.activeGroup.model.activeTab; if (view.kind !== 'assistant') throw new Error('Assistant pane required');
+	// Studio holds the machine mid-frame; inspection needs a published stop. A requested pause
+	// publishes its stopped frame at the active tick's video boundary, and navigation starts there.
+	await test.runMenuCommand('pause');
+	await until(() => ide.inspection.canInspect, 'navigation tools: the requested pause publishes its stopped frame');
 	const before = { cycles: cycles(), videoTick: runtime.frameScheduler.lastTickSequence };
 	const version = source.version, media = ide.sources.currentBlua32Media, conversation = ide.editor.assistant;
 	await submitAssistantText(test, 'Inspect, advance four video frames, rewind two, capture the image, seek the original recording position and replay four. Leave me paused.');
