@@ -55,18 +55,12 @@ static bool environment(unsigned command, void* data) {
 		case RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS:
 		case RETRO_ENVIRONMENT_SET_INPUT_DESCRIPTORS:
 		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_V2:
-		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS:
-		case RETRO_ENVIRONMENT_SET_CORE_OPTIONS_INTL:
-		case RETRO_ENVIRONMENT_SET_VARIABLES:
 		case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 		case RETRO_ENVIRONMENT_SET_SYSTEM_AV_INFO:
 			return true;
 		case RETRO_ENVIRONMENT_GET_SYSTEM_DIRECTORY:
 		case RETRO_ENVIRONMENT_GET_SAVE_DIRECTORY:
 			*(const char**)data = g_system_directory;
-			return true;
-		case RETRO_ENVIRONMENT_GET_CORE_OPTIONS_VERSION:
-			*(unsigned*)data = 2;
 			return true;
 		case RETRO_ENVIRONMENT_GET_VARIABLE: {
 			struct retro_variable* variable = data;

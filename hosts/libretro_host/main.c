@@ -397,18 +397,16 @@ int main(int argc, char** argv) {
 	input_devices_open(input_driver, !hidden_window, video_surface);
 
 	core->retro_init();
-	const unsigned native_profile_version = session.native_compilation_profile_v2.read_profile ? 2u
-		: session.native_compilation_profile_v1.read_profile ? 1u : 0u;
-	if (profile_native_compilation && native_profile_version == 0u)
+	if (profile_native_compilation && session.native_compilation_profile.read_profile == NULL)
 		host_fatal("--profile-native-compilation requires a native compilation profile interface");
 	if (profile_execution && !session.execution_profile_interface_set)
-		host_fatal("--profile-execution requires current execution profile interface from a diagnostic core");
+		host_fatal("--profile-execution requires the execution profile interface from a diagnostic core");
 	if (profile_gx_upload && !session.gx_upload_profile_interface_set) {
-		host_fatal("--timing-report requires GX upload profile interface v1 for the GLES2 backend");
+		host_fatal("--timing-report requires the GX upload profile interface for the GLES2 backend");
 	}
 	if ((use_input_timeline || auto_timeline) &&
 			!session.execution_domain_interface_set) {
-		host_fatal("Input timeline requires execution domain interface v1");
+		host_fatal("Input timeline requires the execution domain interface");
 	}
 	if (session.single_guest_tick && (!session.single_guest_tick_bound || session.guest_progress.read_progress == NULL
 			|| session.execution_domain.read_active_domain_id == NULL)) {
@@ -495,9 +493,9 @@ int main(int argc, char** argv) {
 		input_timeline_dispatch_before_run();
 		if (use_control) host_control_poll();
 		video_presenter_begin_frame(drop_video);
-		BmsxNativeCompilationProfileV2 native_before;
+		BmsxNativeCompilationProfile native_before;
 		if (profile_native_compilation && frame_timing.record_frame)
-			core_session_read_native_compilation_profile(&session, &native_before);
+			session.native_compilation_profile.read_profile(&native_before);
 		BmsxExecutionProfile execution_before;
 		if (profile_execution && frame_timing.record_frame) {
 			session.execution_profile.read_profile(&execution_before);
@@ -533,8 +531,8 @@ int main(int argc, char** argv) {
 			}
 		}
 		if (frame_timing.record_frame) {
-			BmsxGxUploadProfileFrameV2 gx_upload_frame;
-			const BmsxGxUploadProfileFrameV2* current_gx_upload = NULL;
+			BmsxGxUploadProfileFrame gx_upload_frame;
+			const BmsxGxUploadProfileFrame* current_gx_upload = NULL;
 			if (profile_gx_upload) {
 				if (session.gx_upload_profile.read_frame(
 						frame_timing.gx_render_frame_serial,
@@ -547,11 +545,11 @@ int main(int argc, char** argv) {
 					current_gx_upload = &gx_upload_frame;
 				}
 			}
-			BmsxNativeCompilationProfileV2 native_interval;
-			const BmsxNativeCompilationProfileV2* current_native = NULL;
+			BmsxNativeCompilationProfile native_interval;
+			const BmsxNativeCompilationProfile* current_native = NULL;
 			if (profile_native_compilation) {
-				BmsxNativeCompilationProfileV2 native_after;
-				core_session_read_native_compilation_profile(&session, &native_after);
+				BmsxNativeCompilationProfile native_after;
+				session.native_compilation_profile.read_profile(&native_after);
 				native_interval = bmsx_native_compilation_profile_delta(&native_before, &native_after);
 				current_native = &native_interval;
 			}
@@ -613,8 +611,7 @@ int main(int argc, char** argv) {
 		bmsx_frame_timing_print(
 				&frame_timing.report,
 				frame_timing.warmup_frames,
-				profile_gx_upload,
-				native_profile_version);
+				profile_gx_upload);
 		if (frame_timing.report.retro_run.count != 0u) {
 			if (profile_execution) {
 				const BmsxExecutionProfileInterval execution =

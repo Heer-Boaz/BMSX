@@ -34,10 +34,10 @@ unsigned supervisorInterfaceQueries = 0u;
 bool defaultRequestLineWasLow = false;
 bool acceptPrivateInterfaces = true;
 unsigned nativeProfileOffers = 0u;
-BmsxNativeCompilationProfileInterfaceV2 nativeProfile{};
+BmsxNativeCompilationProfileInterface nativeProfile{};
 unsigned executionProfileOffers = 0u;
 BmsxExecutionProfileInterface executionProfile{};
-BmsxGuestProgressInterfaceV1 guestProgress{};
+BmsxGuestProgressInterface guestProgress{};
 bool acceptXrgb8888 = true;
 unsigned pixelFormatRequests = 0u;
 unsigned requestLineReads = 0u;
@@ -129,8 +129,8 @@ int16_t discardInputState(unsigned, unsigned, unsigned, unsigned) {
 }
 
 bool softwareFrontendEnvironment(unsigned command, void* data) {
-	if (command == BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE_V1) {
-		guestProgress = *static_cast<BmsxGuestProgressInterfaceV1*>(data);
+	if (command == BMSX_ENVIRONMENT_SET_GUEST_PROGRESS_INTERFACE) {
+		guestProgress = *static_cast<BmsxGuestProgressInterface*>(data);
 		return true;
 	}
 	if (command == BMSX_ENVIRONMENT_SET_EXECUTION_PROFILE_INTERFACE) {
@@ -138,9 +138,9 @@ bool softwareFrontendEnvironment(unsigned command, void* data) {
 		if (acceptPrivateInterfaces) executionProfile = *static_cast<BmsxExecutionProfileInterface*>(data);
 		return acceptPrivateInterfaces;
 	}
-	if (command == BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE_V2) {
+	if (command == BMSX_ENVIRONMENT_SET_NATIVE_COMPILATION_PROFILE_INTERFACE) {
 		++nativeProfileOffers;
-		if (acceptPrivateInterfaces) nativeProfile = *static_cast<BmsxNativeCompilationProfileInterfaceV2*>(data);
+		if (acceptPrivateInterfaces) nativeProfile = *static_cast<BmsxNativeCompilationProfileInterface*>(data);
 		return acceptPrivateInterfaces;
 	}
 	if (command == RETRO_ENVIRONMENT_SET_PIXEL_FORMAT) {
@@ -206,8 +206,8 @@ std::vector<bmsx::u8> makeExpandedPcrtcState() {
 }
 
 bool frontendEnvironment(unsigned command, void* data) {
-	if (command == BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE_V1) {
-		auto& interface = *static_cast<BmsxSupervisorRequestInterfaceV1*>(data);
+	if (command == BMSX_ENVIRONMENT_GET_SUPERVISOR_REQUEST_INTERFACE) {
+		auto& interface = *static_cast<BmsxSupervisorRequestInterface*>(data);
 		supervisorInterfaceQueries += 1u;
 		defaultRequestLineWasLow = !interface.request_line_high();
 		interface.request_line_high = testRequestLine;
@@ -301,7 +301,7 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 	insideRetroRun = false;
 	std::vector<u8> saved(retro_serialize_size()), before(saved.size()), after(saved.size());
 	require(retro_serialize(saved.data(), saved.size()), "capture an ordinary running machine");
-	BmsxGuestProgressV1 savedProgress{};
+	BmsxGuestProgress savedProgress{};
 	guestProgress.read_progress(&savedProgress);
 	require(savedProgress.scheduler_cycles > 0, "the saved state is not the initial boot state");
 	retro_deinit();
@@ -324,7 +324,7 @@ void testStateRequiresInstalledMedia(const std::filesystem::path& testDirectory)
 	load(other, other / "first-copy.rom");
 	retro_reset();
 	require(retro_unserialize(saved.data(), saved.size()), "identical bytes load through different paths after reset");
-	BmsxGuestProgressV1 restored{};
+	BmsxGuestProgress restored{};
 	guestProgress.read_progress(&restored);
 	require(restored.scheduler_cycles == savedProgress.scheduler_cycles
 		&& restored.tick_sequence == savedProgress.tick_sequence, "the same-media restore reinstates saved guest progress");
@@ -398,9 +398,9 @@ int main() {
 	require(retro_load_game(&game), "the core should load the cartridge in its socket");
 	require(pixelFormatRequests == 1u, "content load should negotiate the XRGB8888 framebuffer contract once");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileV2 initialNativeProfile{};
+	BmsxNativeCompilationProfile initialNativeProfile{};
 	nativeProfile.read_profile(&initialNativeProfile);
-	require(initialNativeProfile.counters.prepare_requests == 0u && initialNativeProfile.counters.prepare_nanoseconds == 0u
+	require(initialNativeProfile.prepare_requests == 0u && initialNativeProfile.prepare_nanoseconds == 0u
 		&& initialNativeProfile.background_completed == 0u && initialNativeProfile.background_cancelled == 0u
 		&& initialNativeProfile.background_nanoseconds == 0u,
 		"accepted native profile reads the loaded CPU before guest execution");
@@ -475,11 +475,11 @@ int main() {
 		"a nonallocating boot HALT does not fabricate a guest collection");
 #endif
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	BmsxNativeCompilationProfileV2 runningNativeProfile{};
+	BmsxNativeCompilationProfile runningNativeProfile{};
 	nativeProfile.read_profile(&runningNativeProfile);
-	require(runningNativeProfile.counters.prepare_nanoseconds == runningNativeProfile.counters.discovery_nanoseconds
-		+ runningNativeProfile.counters.retirement_nanoseconds + runningNativeProfile.counters.compilation_nanoseconds
-		&& runningNativeProfile.counters.peak_code_bytes >= runningNativeProfile.counters.code_bytes,
+	require(runningNativeProfile.prepare_nanoseconds == runningNativeProfile.discovery_nanoseconds
+		+ runningNativeProfile.retirement_nanoseconds + runningNativeProfile.compilation_nanoseconds
+		&& runningNativeProfile.peak_code_bytes >= runningNativeProfile.code_bytes,
 		"private profile readout preserves the owning CPU phase totals and absolute cache gauges");
 #endif
 

@@ -21,7 +21,7 @@ constexpr uint16_t menuAccept = 1u << RETRO_DEVICE_ID_JOYPAD_B;
 constexpr uint16_t menuCancel = 1u << RETRO_DEVICE_ID_JOYPAD_A;
 constexpr uint16_t menuKeyboard = 1u << RETRO_DEVICE_ID_JOYPAD_Y;
 
-BmsxInputLifecycleInterfaceV1 inputLifecycle{};
+BmsxInputLifecycleInterface inputLifecycle{};
 retro_keyboard_callback keyboardCallback{};
 std::string systemDirectory;
 std::string outputDirectory;
@@ -33,7 +33,7 @@ bool audioSuspended = false;
 unsigned suspensions = 0;
 unsigned resumptions = 0;
 unsigned shutdowns = 0;
-BmsxShutdownReasonV1 shutdownReason = BMSX_SHUTDOWN_REASON_UNSPECIFIED;
+BmsxShutdownReason shutdownReason = BMSX_SHUTDOWN_REASON_UNSPECIFIED;
 unsigned shutdownReasons = 0;
 bool acceptShutdownReason = true;
 const char* gamepadHoldAction = nullptr;
@@ -82,15 +82,15 @@ bool environment(unsigned command, void* data) {
 		}
 		case RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE:
 			*static_cast<bool*>(data) = variablesUpdated; variablesUpdated = false; return true;
-		case BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE_V1:
-			inputLifecycle = *static_cast<BmsxInputLifecycleInterfaceV1*>(data); return true;
+		case BMSX_ENVIRONMENT_SET_INPUT_LIFECYCLE_INTERFACE:
+			inputLifecycle = *static_cast<BmsxInputLifecycleInterface*>(data); return true;
 		case RETRO_ENVIRONMENT_SET_KEYBOARD_CALLBACK:
 			keyboardCallback = *static_cast<retro_keyboard_callback*>(data); return true;
 		case BMSX_ENVIRONMENT_GET_AUDIO_TRANSPORT_INTERFACE:
 			static_cast<BmsxAudioTransportInterface*>(data)->set_suspended = setAudioSuspended; return true;
-		case BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON_V1:
+		case BMSX_ENVIRONMENT_SET_SHUTDOWN_REASON:
 			if (!acceptShutdownReason) return false;
-			shutdownReason = *static_cast<BmsxShutdownReasonV1*>(data); ++shutdownReasons; return true;
+			shutdownReason = *static_cast<BmsxShutdownReason*>(data); ++shutdownReasons; return true;
 		case RETRO_ENVIRONMENT_SHUTDOWN:
 			++shutdowns; return true;
 		default: return false;

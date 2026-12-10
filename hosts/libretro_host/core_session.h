@@ -52,13 +52,12 @@ typedef struct BmsxCoreSession {
 	struct retro_frame_time_callback frame_time;
 	uint64_t frame_period_usec;
 	uint64_t frame_period_ns;
-	BmsxGxUploadProfileInterfaceV2 gx_upload_profile;
-	BmsxNativeCompilationProfileInterfaceV1 native_compilation_profile_v1;
-	BmsxNativeCompilationProfileInterfaceV2 native_compilation_profile_v2;
+	BmsxGxUploadProfileInterface gx_upload_profile;
+	BmsxNativeCompilationProfileInterface native_compilation_profile;
 	BmsxExecutionProfileInterface execution_profile;
-	BmsxExecutionDomainInterfaceV1 execution_domain;
-	BmsxGuestProgressInterfaceV1 guest_progress;
-	BmsxShutdownReasonV1 shutdown_reason;
+	BmsxExecutionDomainInterface execution_domain;
+	BmsxGuestProgressInterface guest_progress;
+	BmsxShutdownReason shutdown_reason;
 	bool accept_gx_upload_profile_interface;
 	bool gx_upload_profile_interface_set;
 	bool accept_native_compilation_profile_interface;
@@ -75,8 +74,6 @@ void core_session_open(
 		const char* core_path,
 		const char* system_directory,
 		const char* save_directory);
-void core_session_read_native_compilation_profile(
-		const BmsxCoreSession* session, BmsxNativeCompilationProfileV2* profile);
 void core_session_load_content(
 		BmsxCoreSession* session,
 		bool no_game,

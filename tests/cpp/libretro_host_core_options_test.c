@@ -50,7 +50,7 @@ int main(void) {
 	struct retro_core_options_v2 core_options = {
 		.definitions = definitions,
 	};
-	bmsx_core_options_register_v2(&options, &core_options);
+	bmsx_core_options_register(&options, &core_options);
 	memset(backend_key, 'x', strlen(backend_key));
 	memset(software_value, 'x', strlen(software_value));
 	memset(gles2_value, 'x', strlen(gles2_value));
@@ -74,24 +74,12 @@ int main(void) {
 	CHECK(bmsx_core_options_take_updated(&options));
 	CHECK(bmsx_core_options_set_variable(&options, &valid));
 	CHECK(!bmsx_core_options_take_updated(&options));
-	bmsx_core_options_register_v2(&options, &core_options);
+	bmsx_core_options_register(&options, &core_options);
 	CHECK(strcmp(option_value(&options, "dither"), "off") == 0);
 
-	bmsx_core_options_register_v2(&options, NULL);
+	bmsx_core_options_register(&options, NULL);
 	CHECK(option_value(&options, "video_backend") == NULL);
 	CHECK(option_value(&options, "dither") == NULL);
-
-	const struct retro_variable legacy[] = {
-		{"video_backend", "Video Backend; software|gles2"},
-		{"crt", "CRT; on|off"},
-		{NULL, NULL},
-	};
-	bmsx_core_options_register_legacy(&options, legacy);
-	CHECK(strcmp(option_value(&options, "video_backend"), "gles2") == 0);
-	CHECK(strcmp(option_value(&options, "crt"), "on") == 0);
-	const struct retro_variable legacy_valid = {"crt", "off"};
-	CHECK(bmsx_core_options_set_variable(&options, &legacy_valid));
-	CHECK(bmsx_core_options_take_updated(&options));
 
 	bmsx_core_options_destroy(&options);
 	return 0;

@@ -176,10 +176,10 @@ Options:
   including teardown.
 - `--profile-native-compilation`: requires `--timing-report` and a native-enabled
   core. Adds compilation deltas to the existing slow-frame records and prints
-  cumulative measured-window totals at shutdown. In profile V2, discovery
-  includes decoding and source preparation. Retirement measures capacity
+  cumulative measured-window totals at shutdown. Discovery includes decoding
+  and source preparation. Retirement measures capacity
   eviction, not every withdrawal. Compilation measures foreground code
-  generation and stops before publication. V2 separately reports collected
+  generation and stops before publication. It separately reports collected
   background jobs
   (`background_completed`, including `background_cancelled`) and their elapsed
   generation time (`background_ns`). A job is charged when its result is
@@ -199,12 +199,7 @@ Options:
   host-only counters; loading another runtime starts a new lifetime. Cache
   bytes exclude metadata and allocator reservation. A merge is not a capacity
   eviction, and repeated publications alone do not prove cache churn.
-  The host reports the negotiated `profile_version`. New cores offer the V2
-  command only; the host can read the historical V1 command to measure an
-  unchanged baseline. V1 logs no worker fields. Its `capacity_events_v1` is
-  build-specific: older cores counted whole-cache flushes, and later V1 cores
-  counted per-region evictions. Do not compare that field to V2's
-  `capacity_evicted_regions`.
+  `capacity_evicted_regions` counts individual capacity-evicted regions.
 - `--timing-warmup <count>`: excludes the first `<count>` host runs from timing
   reports (default: 500; must be positive). With `--guest-ticks`, the count
   excludes that many scripted guest ticks, in addition to boot. Histograms
