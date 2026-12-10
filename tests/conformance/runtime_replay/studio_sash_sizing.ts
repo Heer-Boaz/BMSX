@@ -2,7 +2,8 @@ import type { CodeEditorInput } from '../../../ide/workbench/contrib/code_editor
 import type { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
 import type { CommandQuickPickItem } from '../../../ide/workbench/contrib/commands/quick_pick_provider';
 import { inputFocus } from '../../../ide/input/focus';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Ordinary commands enter real work-area handles; the owners retain default versus automatic intent. */
 export async function testStudioSashSizing(test: StudioFixture, client: ScenePrimaryClient, source: CodeEditorInput, theme: number): Promise<void> {

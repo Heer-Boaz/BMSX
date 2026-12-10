@@ -5,14 +5,15 @@ import { TextField } from '../../../ide/editor/ui/inline/text_field_model';
 import { inputFocus } from '../../../ide/input/focus';
 
 
-import { sourcePane, createStudioFixture } from './studio_fixture';
+import { createStudioFixture } from './studio_fixture';
+import { sourcePane } from '../../helpers/studio_driver';
 import { createStudioRenderer } from './studio_renderer';
 import { openSceneFixture, selectMember } from './studio_scene_source';
 
 /** Setup and observations only: the test drives editing with actual browser gestures. */
 export async function startClipboardTest(canvas: HTMLCanvasElement, capture: (name: string) => Promise<void>) {
 	const renderer = await createStudioRenderer('software', canvas, capture);
-	const test = await createStudioFixture(canvas, renderer.backend, renderer.capture, undefined, true);
+	const test = await createStudioFixture(canvas, renderer.backend, renderer.capture, true);
 	await test.waitForTestFrame();
 	test.harness.openLuaSource('cart.lua'); await test.frame();
 	const source = sourcePane(test).code.model;

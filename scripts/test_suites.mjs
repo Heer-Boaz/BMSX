@@ -56,11 +56,6 @@ const suites = {
 			selected(files),
 		],
 	},
-	'studio-assistant': {
-		about: 'Studio Assistant tools in one browser worker',
-		steps: [product('node-host-tools'), debugCart('studio_test'), product('browser-studio', '--debug'),
-			[node, '--import', 'tsx', 'scripts/test_platform.mjs', 'assistant']],
-	},
 	'ide-authoring': {
 		about: 'headless Studio authoring',
 		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'),

@@ -8,7 +8,8 @@ import type { FileElement } from '../../../ide/workbench/contrib/resources/panel
 import type { WorkbenchTreeNode } from '../../../ide/workbench/ui/tree_view';
 import type { CodeEditorInput } from '../../../ide/workbench/contrib/code_editor/editor_input';
 import { TEST_STUDIO_CARTRIDGE_CONTEXT_ID } from '../../helpers/studio_source_contexts';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 
 /** Dedicated filesystem setup is separate from the ordinary Files input that creates and refreshes entries. */
 export async function testStudioFilesOperations(test: StudioFixture): Promise<void> {

@@ -3,7 +3,8 @@ import { workspaceRecords } from '../../../ide/workspace/records';
 import type { CodeEditorInput } from '../../../ide/workbench/contrib/code_editor/editor_input';
 import type { ResourceQuickPickItem } from '../../../ide/workbench/contrib/resources/quick_access';
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
-import { check, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check } from '../../helpers/studio_driver';
 import { openSceneFixture } from './studio_scene_source';
 
 /** Ordinary editing and Save All address canonical working copies, independently of document presentation. */

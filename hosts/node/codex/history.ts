@@ -1,7 +1,8 @@
 import { codexPrompt, replaceCodexPrompt } from './input';
 import type { AssistantSourceReference, AssistantConfiguration, AssistantHistoryEntry, AssistantHistoryPage, AssistantModelSelection, AssistantQueuedMessage, AssistantThread, AssistantTranscriptPage } from '../../common/assistant_protocol';
 import type { CodexUserInput } from './input';
-import { CodexAdmissionError, type CodexTool, type CodexTurn } from './protocol';
+import type { AssistantTool } from '../assistant/provider';
+import { CodexAdmissionError, type CodexTurn } from './protocol';
 import type { CodexStdio } from './stdio';
 import type { CodexModels } from './models';
 
@@ -20,7 +21,7 @@ export class CodexHistory {
 	public selected: AssistantThread | undefined;
 	public loaded = false;
 	public configuration: AssistantConfiguration | undefined;
-	public constructor(private readonly rpc: CodexStdio, private readonly cwd: string, private readonly tools: readonly CodexTool[], private readonly models: CodexModels) {}
+	public constructor(private readonly rpc: CodexStdio, private readonly cwd: string, private readonly tools: readonly AssistantTool[], private readonly models: CodexModels) {}
 
 	public async list(cursor?: string, search?: string): Promise<AssistantHistoryPage> {
 		const page = await this.rpc.request<{ data: StoredThread[]; nextCursor: string | null }>('thread/list', {

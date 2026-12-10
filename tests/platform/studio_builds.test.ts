@@ -1,7 +1,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -175,8 +175,11 @@ test('existing server exposes the same durable jobs to HTTP and MCP without a br
 		child.stdout.on('data', bytes => { log += bytes; const match = /http:\/\/localhost:\d+/.exec(log); if (match) resolve(match[0].replace('localhost', '127.0.0.1')); });
 	});
 	assert.equal((await fetch(`${address}/__bmsx__/builds`)).status, 401);
-	const { workspaceToken } = await (await fetch(`${address}/__bmsx__/session`, { headers: { 'X-BMSX-Client': 'studio' } })).json();
+	const { workspaceToken, workspaceRoot } = await (await fetch(`${address}/__bmsx__/session`, { headers: { 'X-BMSX-Client': 'studio' } })).json();
+	assert.equal(workspaceRoot, await realpath(process.cwd()), 'the server publishes its workspace identity without a browser or account');
 	const headers = { Authorization: `Bearer ${workspaceToken}`, 'Content-Type': 'application/json' };
+	assert.equal((await fetch(`${address}/__bmsx__/mcp`, { method: 'POST' })).status, 401);
+	assert.equal((await fetch(`${address}/__bmsx__/mcp`, { method: 'POST', headers: { ...headers, Origin: 'https://untrusted.example' } })).status, 403);
 	const request: StudioBuildRequest = { requestId: randomUUID(), target: 'cpu_soak', debug: true, optLevel: 0 };
 	const url = `${address}/__bmsx__/builds/jobs/${request.requestId}`;
 	const accepted = await fetch(url, { method: 'PUT', headers, body: JSON.stringify(request) });

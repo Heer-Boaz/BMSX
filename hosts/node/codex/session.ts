@@ -1,4 +1,5 @@
-import type { AssistantConfiguration, AssistantModelSelection, AssistantSourceReference, AssistantUsage } from '../../common/assistant_protocol';
+import type { AssistantAccount, AssistantConfiguration, AssistantModelSelection, AssistantSourceReference, AssistantToolResult, AssistantUsage } from '../../common/assistant_protocol';
+import type { AssistantProvider, AssistantProviderOptions, Json } from '../assistant/provider';
 import { CodexModels } from './models';
 import { CodexUsage, type CodexRateLimits, type CodexRateLimitsRead } from './usage';
 import { randomUUID } from 'node:crypto';
@@ -6,31 +7,14 @@ import { CODEX_AUDITED_VERSION, CodexPolicy, type CodexProvider } from './policy
 import { CodexProfile } from './profile';
 import { CodexStdio, type CodexProcessExit } from './stdio';
 import { STUDIO_ACCOUNT_LOGIN_URL, type AssistantHistoryPage, type AssistantLoginMethod, type AssistantTranscriptPage, type AssistantReviewUpdate, type AssistantThread } from '../../common/assistant_protocol';
+import { admitsAuthorizationUrl } from './authorization';
 import { CodexHistory } from './history';
 import { codexMessageInput, codexPrompt, type CodexUserInput } from './input';
-import { CodexAdmissionError, CodexProtocolError, type Json, type CodexAccount, type CodexSessionEvent,
-	type CodexLogin, type CodexTool, type CodexToolCall, type CodexToolResult, type CodexTurn, type RpcId, type RpcMessage } from './protocol';
+import { CodexAdmissionError, CodexProtocolError, type CodexAccount,
+	type CodexLogin, type CodexToolCall, type CodexTurn, type RpcId, type RpcMessage } from './protocol';
 
 type LoginCompletion = { loginId: string; success: boolean; error: string | null };
 type LoginLifetime = { started: Promise<CodexLogin>; id?: string; cancelled: boolean; completion?: LoginCompletion };
-
-/**
- * A browser destination reaches the user from an external executable, so it is admitted by
- * shape, not trusted. Loopback authorization carries a per-attempt PKCE challenge, state and
- * a port the app-server picks (it steps off an occupied one), so only the parts that bound
- * where the grant can travel are pinned: the issuer, and a callback on this host.
- */
-function admitsAuthorizationUrl(raw: string): boolean {
-	let url: URL, callback: URL;
-	try {
-		url = new URL(raw);
-		callback = new URL(url.searchParams.get('redirect_uri') ?? '');
-	} catch { return false; }
-	// The port is the app-server's to choose, so it is deliberately not pinned here.
-	return url.origin === 'https://auth.openai.com' && url.pathname === '/oauth/authorize'
-		&& callback.protocol === 'http:' && (callback.hostname === 'localhost' || callback.hostname === '127.0.0.1')
-		&& callback.pathname === '/auth/callback';
-}
 
 type TurnLifetime = {
 	id?: string;
@@ -38,8 +22,7 @@ type TurnLifetime = {
 	controller: AbortController;
 	calls: Set<RpcId>;
 };
-export type CodexSessionOptions = {
-	signal: AbortSignal;
+export type CodexSessionOptions = AssistantProviderOptions & {
 	profileDirectory: string;
 	/**
 	 * Where a turn works. Studio source handles carry project-relative paths, so the thread
@@ -49,13 +32,15 @@ export type CodexSessionOptions = {
 	workspaceRoot: string;
 	executable?: string;
 	provider?: CodexProvider;
-	tools: readonly CodexTool[];
-	executeTool: (call: CodexToolCall, signal: AbortSignal) => Promise<CodexToolResult>;
-	onEvent: (event: CodexSessionEvent) => void;
 };
 
+function studioAccount(account: CodexAccount): AssistantAccount {
+	return { connected: account.account !== null, requiresLogin: account.requiresOpenaiAuth && account.account === null,
+		email: account.account?.email, plan: account.account?.planType };
+}
+
 /** One owned process and conversation. No arbitrary RPC/config/cwd or direct source IO API. */
-export class CodexSession {
+export class CodexSession implements AssistantProvider {
 	private readonly rpc: CodexStdio;
 	private readonly toolNames: Set<string>;
 	private readonly history: CodexHistory;
@@ -95,7 +80,7 @@ export class CodexSession {
 			let error = exit.error;
 			try { await this.profile.release(); }
 			catch (failure) { error ??= failure as Error; }
-			this.options.onEvent({ type: 'closed', error });
+			this.options.onEvent({ type: 'closed', error: error?.message });
 			return { ...exit, error };
 		});
 		this.initialization = this.initialize();
@@ -141,7 +126,7 @@ export class CodexSession {
 		}
 	}
 
-	public async readAccount(): Promise<CodexAccount> {
+	public async readAccount(): Promise<AssistantAccount> {
 		let account = await this.rpc.request<CodexAccount>('account/read', { refreshToken: false });
 		// Startup can announce account/updated while this read is pending. Admission
 		// must join that account's catalog/settings publication, not expose a ready
@@ -154,7 +139,7 @@ export class CodexSession {
 			this.accountRevision++;
 			void this.refreshUsage(account);
 		}
-		return account;
+		return studioAccount(account);
 	}
 
 	/** One read per account connection/change, then native quota notifications. Never model polling. */
@@ -237,7 +222,7 @@ export class CodexSession {
 			this.accountRefreshing = false;
 			this.configuration = this.models.resolve(this.defaults, true);
 			this.options.onEvent({ type: 'configuration', configuration: this.configuration });
-			this.options.onEvent({ type: 'account-changed', account });
+			this.options.onEvent({ type: 'account-changed', account: studioAccount(account) });
 			void this.refreshUsage(account);
 		}
 		return account;
@@ -347,8 +332,7 @@ export class CodexSession {
 		this.policy.admit(await this.rpc.request('config/read', { includeLayers: true, cwd: this.profile.cwd }));
 		turn.controller.signal.throwIfAborted();
 		if (!this.history.loaded) {
-			const account = await this.readAccount();
-			if (account.requiresOpenaiAuth && !account.account) throw new CodexAdmissionError('Connect the Studio Codex account before starting a turn');
+			if ((await this.readAccount()).requiresLogin) throw new CodexAdmissionError('Connect the Studio Codex account before starting a turn');
 			turn.controller.signal.throwIfAborted();
 			try {
 				this.options.onEvent({ type: 'thread', thread: await this.history.load(prompt, this.newThreadSelection) });
@@ -443,7 +427,8 @@ export class CodexSession {
 					throw new CodexProtocolError('Codex completed an unowned turn');
 				}
 				this.retireTurn(this.active);
-				this.options.onEvent({ type: 'turn-completed', turn: params.turn });
+				this.options.onEvent({ type: 'turn-completed', turnId: params.turn.id,
+					status: params.turn.status as 'completed' | 'interrupted' | 'failed', error: params.turn.error?.message });
 				break;
 			case 'item/agentMessage/delta':
 				this.admitTurnEvent(params.threadId, params.turnId);
@@ -531,7 +516,7 @@ export class CodexSession {
 	}
 
 	private async executeTool(turn: TurnLifetime, id: RpcId, call: CodexToolCall): Promise<void> {
-		let result: CodexToolResult;
+		let result: AssistantToolResult;
 		try { result = await this.options.executeTool(call, turn.controller.signal); }
 		catch (error) { result = { success: false, text: String(error) }; }
 		if (this.retired || this.active !== turn || !turn.calls.delete(id)) return;

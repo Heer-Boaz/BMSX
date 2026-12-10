@@ -4,7 +4,8 @@ import { CallHierarchyDirection } from '../../../ide/editor/contrib/call_hierarc
 import { ScenePrimaryClient } from '../../../ide/workbench/contrib/scene_editor/primary_client';
 import { SceneEditorInput } from '../../../ide/workbench/contrib/scene_editor/editor_input';
 import { openSceneFixture } from './studio_scene_source';
-import { check, codePositionBounds, sourcePane, type StudioFixture } from './studio_fixture';
+import { type StudioFixture } from './studio_fixture';
+import { check, codePositionBounds, sourcePane } from '../../helpers/studio_driver';
 import { editorTextModelService } from '../../../ide/editor/model/model_service';
 import { WorkspaceSearchInput } from '../../../ide/workbench/contrib/workspace_search/editor_input';
 import { WorkspaceSearchPane } from '../../../ide/workbench/contrib/workspace_search/editor_pane';
