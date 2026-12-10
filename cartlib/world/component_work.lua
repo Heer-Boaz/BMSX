@@ -28,7 +28,7 @@ end
 
 local hydrate_component<const> = function(view, component)
 	if (component._tick_clocks & view.clock_source) ~= 0 then
-		view._add(view._buckets[component._active_space], component)
+		view._add(view._buckets[component.owner._space], component)
 	end
 end
 

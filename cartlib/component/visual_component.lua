@@ -39,7 +39,7 @@ function visual_component:set_draw_function(draw_function)
 		return self
 	end
 	self.draw = draw_function
-	if self._active_space ~= nil then
+	if self._admitted then
 		world.reconcile_component(self)
 	end
 	return self
@@ -49,7 +49,7 @@ function visual_component:set_order(order)
 	if self.order == order then return self end
 	self.order = order
 	if self._active_visual_index ~= nil
-	and self._active_space == world.active_space() then
+	and self.owner._space == world.active_space() then
 		world.visual_order_changed()
 	end
 	return self
@@ -59,7 +59,7 @@ function visual_component:set_presentation_order(order)
 	if self.presentation_order == order then return self end
 	self.presentation_order = order
 	if self._active_visual_index ~= nil
-	and self._active_space == world.active_space() then
+	and self.owner._space == world.active_space() then
 		world.visual_order_changed()
 	end
 	return self

@@ -296,53 +296,54 @@ local open_mutation_barrier<const> = function()
 	mutation_barrier_open = true
 end
 
+-- Objects and components only ever enter their object's resolved space;
+-- `_space` changes only after every membership in the old space has retired.
+-- Membership is therefore one committed fact per owner: the object's active
+-- list index and the component's `_admitted` bit.
 local reconcile_active_object<const> = function(obj)
-	local target_space = nil
-	if obj._world_object_index ~= nil and obj.active then
-		target_space = obj._space
+	local object_space<const> = obj._space
+	local admitted<const> = object_space ~= nil and obj._world_object_index ~= nil and obj.active
+	if obj._active_object_index ~= nil then
+		if not admitted then
+			object_space:deactivate_object(obj)
+		end
+	elseif admitted then
+		object_space:activate_object(obj)
 	end
-	local current_active_space<const> = obj._active_space
-	if current_active_space ~= target_space then
-		if current_active_space ~= nil then
-			current_active_space:deactivate_object(obj)
-		end
-		if target_space ~= nil then
-			target_space:activate_object(obj)
-		end
+end
+
+local retire_component<const> = function(comp, object_space)
+	local visual_was_active<const> = comp._active_visual_index ~= nil
+	component_work.deactivate_component(comp, object_space)
+	object_space:deactivate_component(comp)
+	if visual_was_active and object_space == active_space then
+		visual_revision = visual_revision + 1
 	end
 end
 
 local reconcile_active_component<const> = function(comp)
 	local owner<const> = comp.owner
-	local target_space = nil
-	if comp._attached and comp.enabled and owner._world_object_index ~= nil and owner.active then
-		target_space = owner._space
-	end
-	local component_space<const> = comp._active_space
-	if component_space ~= target_space then
-		if component_space ~= nil then
-			local visual_was_active<const> = comp._active_visual_index ~= nil
-			component_work.deactivate_component(comp, component_space)
-			component_space:deactivate_component(comp)
-			if visual_was_active and component_space == active_space then
-				visual_revision = visual_revision + 1
-			end
-		end
-		if target_space ~= nil then
+	local object_space<const> = owner._space
+	local admitted<const> = object_space ~= nil and comp._attached and comp.enabled
+		and owner._world_object_index ~= nil and owner.active
+	if not comp._admitted then
+		if admitted then
 			if comp.is_visual then
 				visual_sequence = visual_sequence + 1
 			end
-			target_space:activate_component(comp, visual_sequence)
-			component_work.reconcile_component(comp, target_space)
-			if comp._active_visual_index ~= nil and target_space == active_space then
+			object_space:activate_component(comp, visual_sequence)
+			component_work.reconcile_component(comp, object_space)
+			if comp._active_visual_index ~= nil and object_space == active_space then
 				visual_revision = visual_revision + 1
 			end
 		end
-	elseif target_space ~= nil then
-		component_work.reconcile_component(comp, target_space)
+	elseif not admitted then
+		retire_component(comp, object_space)
+	else
+		component_work.reconcile_component(comp, object_space)
 		if comp.is_visual
-		and target_space:reconcile_component_visual(comp)
-		and target_space == active_space then
+		and object_space:reconcile_component_visual(comp)
+		and object_space == active_space then
 			visual_revision = visual_revision + 1
 		end
 	end
@@ -355,21 +356,14 @@ local reconcile_object_now<const> = function(obj)
 	end
 	local current_space<const> = obj._space
 	if current_space ~= target_space then
-		local current_active_space<const> = obj._active_space
-		if current_active_space ~= nil then
-			current_active_space:deactivate_object(obj)
+		if obj._active_object_index ~= nil then
+			current_space:deactivate_object(obj)
 		end
 		local components<const> = obj._components
 		for i = 1, #components do
 			local comp<const> = components[i]
-			local component_space<const> = comp._active_space
-			if component_space ~= nil then
-				local visual_was_active<const> = comp._active_visual_index ~= nil
-				component_work.deactivate_component(comp, component_space)
-				component_space:deactivate_component(comp)
-				if visual_was_active and component_space == active_space then
-					visual_revision = visual_revision + 1
-				end
+			if comp._admitted then
+				retire_component(comp, current_space)
 			end
 		end
 		obj._space = target_space

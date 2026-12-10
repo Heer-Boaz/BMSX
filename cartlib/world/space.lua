@@ -94,7 +94,7 @@ function space:visit_active_components(component_class, visit, context)
 		local components<const> = objects[object_index]._components
 		for component_index = 1, #components do
 			local component<const> = components[component_index]
-			if component._active_space == self and is_instance(component, component_class) then
+			if component._admitted and is_instance(component, component_class) then
 				visit(context, component)
 			end
 		end
@@ -121,7 +121,6 @@ function space:activate_object(obj)
 	local objects<const> = self._active_objects
 	local index<const> = #objects + 1
 	objects[index] = obj
-	obj._active_space = self
 	obj._active_object_index = index
 
 	local definition_bucket<const> = self._active_objects_by_definition[obj.definition_id]
@@ -145,12 +144,11 @@ function space:deactivate_object(obj)
 		moved._active_object_index = index
 	end
 	objects[last_index] = nil
-	obj._active_space = nil
 	obj._active_object_index = nil
 end
 
 function space:activate_component(comp, visual_sequence)
-	comp._active_space = self
+	comp._admitted = true
 	local classes<const> = component_class_chain(getmetatable(comp))
 	local component_buckets<const> = self._active_components_by_class
 	for class_index = 1, #classes do
@@ -183,7 +181,7 @@ function space:deactivate_component(comp)
 			dense_set.remove(bucket, comp)
 		end
 	end
-	comp._active_space = nil
+	comp._admitted = nil
 end
 
 return space
