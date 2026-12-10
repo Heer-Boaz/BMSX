@@ -43,10 +43,14 @@ test('viewport overlays switch the actual view, report checked modes and do not 
 	action('actorLab.viewOptions');
 	assert.equal(input.actorHashId, hash); assert.deepEqual(view.camera.capture(), reading);
 	assert.equal(editor.contextMenu.model.rows.find(row => row.command === 'actorLab.gameView')!.active, true);
-	choose('sceneViewport.view3d'); assert.equal(view.mode, '3d');
+	// The first 2D display frames the world; that framing is the 2D camera's own reading.
+	choose('sceneViewport.view2d'); assert.equal(view.mode, '2d');
+	const canvas = view.camera.capture().canvas;
+	action('actorLab.viewOptions'); choose('sceneViewport.view3d'); assert.equal(view.mode, '3d');
 	action('actorLab.viewOptions');
 	assert.equal(editor.contextMenu.model.rows.find(row => row.command === 'sceneViewport.view3d')!.active, true);
-	choose('sceneViewport.view2d'); assert.equal(view.mode, '2d'); assert.deepEqual(view.camera.capture().canvas, reading.canvas);
+	choose('sceneViewport.view2d'); assert.equal(view.mode, '2d');
+	assert.deepEqual(view.camera.capture().canvas, canvas, 'the 3D view leaves the 2D camera alone');
 	action('actorLab.cameraOptions');
 	assert.equal(editor.contextMenu.model.rows.find(row => row.command === 'sceneViewport.orbit')!.enabled, false);
 	choose('sceneViewport.pan');
