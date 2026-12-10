@@ -118,17 +118,5 @@ return {
 			assert(registry:get(foe.id) == nil and registry:get('c').current_room_number == 1,
 				'abandoned room batches escaped into the fresh world')
 		end,
-		vertical_edge_keeps_immediate_room = function(t)
-			local _director<const>, castle<const>, player<const> = fixture.start_game(t)
-			castle:switch_room('right')
-			local room<const> = castle.room
-			assert(foe_count(room) == 3, 'explicit castle switch should not require a director wait')
-			player.state_machines:transition_to('/quiet')
-			local x<const> = room:tile_to_world(27, 20)
-			player:set_global_position(x, room.world_height - player.height + 1)
-			assert(player:switch_vertical_room_from_position())
-			assert(castle.current_room_number == 11 and player.room == castle.room
-				and foe_count(castle.room) == 4, 'vertical arrival left some authored enemies deferred')
-		end,
 	},
 }

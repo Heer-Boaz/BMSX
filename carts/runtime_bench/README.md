@@ -52,8 +52,6 @@ Build with `-O3`; for the release cartridge:
 npm run build:cart -- runtime_bench -O3
 ```
 
-Guest test: `tests/carts/runtime_bench/determinism_assert.lua`.
-
 The timelines `tests/carts/runtime_bench/{plain,world,draw}_{16,128,512}.json`
 select mode and population, restart the run at frame 480 and end at frame
 2400. These are host frames, not simulation steps: the libretro host counts
