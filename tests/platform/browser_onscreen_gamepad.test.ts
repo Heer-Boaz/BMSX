@@ -66,7 +66,7 @@ test('native browser contacts reach the real common input and ICU without DOM-ta
 			},
 		});
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const supervisorPort = { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} };
 		let controller = new api.InputController(memory, input, supervisorPort);
 		controller.reset();
@@ -587,7 +587,7 @@ test('standard browser gamepad face positions reach canonical independent player
 		const hub = new api.BrowserInputHub(document.getElementById('gamescreen'), document.getElementById('player-surface'), clock, undefined, 'ScrollLock');
 		const input = new api.Input(clock, hub, 0);
 		const snapshot = api.createInputControllerSnapshot();
-		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+		const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 		const controller = new api.InputController(memory, input, {
 			supervisorContextActive() { return false; }, requestSupervisorLineEdge() {},
 		});

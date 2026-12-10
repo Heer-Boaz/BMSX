@@ -89,7 +89,7 @@ async function prepare(test: StudioFixture): Promise<SessionExpectation> {
 	selectScenarioLabTestRow(scenario.view, scenarioRoot);
 	toggleScenarioLabTestRow(scenario.view, scenarioRoot);
 	// An explicit source viewer and clean preview exercise non-working-copy and clean state.
-	const resource = ide.sources.catalog.resolveResource(ide.sources.catalog.resolveModule(ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, 'value')!)!;
+	const resource = ide.sources.catalog.resolveResource(ide.sources.catalog.resolveModule(ide.sources.currentBlua32Media.cartridge!.sourceContextId, 'value')!)!;
 	const viewer = await ide.editor.resourceEditors.resolveEditorInput(resource, WORKBENCH_RESOURCE_VIEWER_ID);
 	sourceGroup.openEditor(viewer); await test.frame();
 	if (viewer.kind !== 'resource_view') throw new Error('session: source viewer required');

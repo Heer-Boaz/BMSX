@@ -37,7 +37,7 @@ export class RuntimeEventHistory {
 	private media: Blua32ToolingMedia | null = null;
 	private readonly bindings: FunctionProbeBinding[] = [];
 	private releaseObservation: (() => void) | undefined;
-	private readonly locations = [new Map<number, readonly number[]>(), new Map<number, readonly number[]>(), new Map<number, readonly number[]>()];
+	private readonly locations = [new Map<number, readonly number[]>(), new Map<number, readonly number[]>()];
 
 	public constructor(
 		private readonly runtime: Runtime,
@@ -55,7 +55,7 @@ export class RuntimeEventHistory {
 	public get status(): EventHistoryStatus {
 		const mode = this.runtime.history.mode;
 		if (mode === HistoryMode.Replaying || mode === HistoryMode.Reviewing) return 'replay';
-		const binding = this.bindings[this.runtime.machine.cpu.activeCartridgeSlot() + 1];
+		const binding = this.bindings[this.runtime.machine.cpu.activeExecutionDomain() + 1];
 		return binding.status === 'bound' ? 'live' : binding.status;
 	}
 
@@ -94,8 +94,8 @@ export class RuntimeEventHistory {
 	private bindSources(): void {
 		if (this.media === this.sources.currentBlua32Media) return;
 		this.media = this.sources.currentBlua32Media;
-		const points: [Set<number>, Set<number>, Set<number>] = [new Set(), new Set(), new Set()];
-		for (const domain of [-1, 0, 1] as const) {
+		const points: [Set<number>, Set<number>] = [new Set(), new Set()];
+		for (const domain of [-1, 0] as const) {
 			const index = domain + 1, image = blua32ToolingImageForDomain(this.media, domain);
 			const binding = image === null ? { status: 'symbols-unavailable' } as const
 				: bindFunctionProbe(image, 'cartlib/event_emitter', 'event_emitter.emit', [1, 4, 3]);

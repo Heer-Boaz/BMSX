@@ -2,10 +2,10 @@
 // observations below are read-only; no host expression evaluation or writes.
 const memory = t.runtime().machine.memory;
 const cpu = t.runtime().machine.cpu;
-for (let frame = 0; frame < 1200 && memory.readMappedU32LE(0x08010428) === 0; frame += 1) {
+for (let frame = 0; frame < 1200 && memory.readMappedU32LE(0x08010424) === 0; frame += 1) {
 	await t.frames(1);
 }
-const sequence = memory.readMappedU32LE(0x08010428);
+const sequence = memory.readMappedU32LE(0x08010424);
 t.assert(sequence !== 0, 'physical fault was not published');
 await t.frames(15);
 t.assert(memory.readMappedU32LE(0x08010208) === 1, 'expected initial unmapped load');
@@ -48,7 +48,7 @@ for (const command of [
 	t.log('typed ' + command);
 	if (command !== 'cont') {
 		t.assert(memory.readMappedU32LE(0x08010208) === 1, 'inspection/repair must not ACK the old Memory report');
-		t.assert(memory.readMappedU32LE(0x08010428) === sequence, 'inspection/repair must not resume the load');
+		t.assert(memory.readMappedU32LE(0x08010424) === sequence, 'inspection/repair must not resume the load');
 	}
 	t.capture(command);
 }
@@ -63,6 +63,6 @@ for (let index = 0; index < diagnosticCount; index += 1) {
 	if (message === 'FAULT 00000001 -> 00000000') acknowledged = true;
 }
 t.assert(recovered && words && acknowledged, 'recovered cartridge diagnostic values');
-t.assert(memory.readMappedU32LE(0x08010428) === sequence, 'retry faulted again');
+t.assert(memory.readMappedU32LE(0x08010424) === sequence, 'retry faulted again');
 t.assert(memory.readMappedU32LE(0x08010208) === 0, 'successful entry did not reach ACK');
 t.log('physical monitor repair then CONT reached program ACK without another fault');

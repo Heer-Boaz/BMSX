@@ -1,6 +1,6 @@
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { callGuestClosure } from '../helpers/cpu_execution';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { GX_GPU_GP0_VRAM_TO_CPU_FIRST } from '../../machine/ts/spec/gx/gp0';
 import { GX_GPU_READBACK_IDLE, GX_GPU_READBACK_READY } from '../../machine/ts/machine/devices/gx/gpu_command_buffer';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
@@ -16,7 +16,6 @@ import {
 	IO_SYS_STATUS,
 	IO_SYS_SUPERVISOR_FAULT_SEQUENCE,
 	IO_SYS_TIME_MS,
-	IO_CART_SELECT,
 	IO_IRQ_ACK,
 	IO_IRQ_MASK,
 	IRQ_VBLANK,
@@ -44,11 +43,10 @@ import {
 	GX_GPU_PCRTC_SYNCV_LOW,
 	gxGpuPcrtcRegisterAddress,
 } from '../../machine/ts/spec/gx/pcrtc';
-import { decodeBlua32BootHeader } from '../../toolchain/ts/rompack/blua32_image';
 import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { valueTag, ValueTag, asClosure, valueInteger, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
+import { valueTag, ValueTag, asClosure, valueTable, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { blua32SourceRangeAtPc } from '../../toolchain/ts/rompack/blua32_symbols';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
@@ -60,7 +58,7 @@ import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { parseLuaChunk } from '../helpers/cpu_test_harness';
 import { linkRawTestBlua32Pair, linkTestBlua32Pair, type TestBlua32Source, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -79,10 +77,10 @@ class SystemResetInputSource implements InputControllerInputSource {
 const CART_CLOSURE_GLOBAL_NAME = 'selected_cart_closure';
 const CART_CLOSURE_RESULT_GLOBAL_NAME = 'selected_cart_closure_result';
 
-function createSystemResetRuntime(systemRom: Uint8Array, cartRom: Uint8Array, cart1Rom: Uint8Array = new Uint8Array(0)): Runtime {
+function createSystemResetRuntime(systemRom: Uint8Array, cartRom: Uint8Array): Runtime {
 	return new Runtime({
 		systemRomBytes: systemRom,
-		cartridgeSlots: cartridgeSlots(cartRom, cart1Rom),
+		cartridge: cartridgeCard(cartRom),
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: 5_000_000,
@@ -145,22 +143,8 @@ function makeClosureCartSource(value: number, path: string, staticClosure: boole
 	};
 }
 
-function makeCartridgeSelectionSwitchSource(result: 0 | 1): TestBlua32Source {
-	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
-	writeAD(text, 0, Bc.LOADK, 0, 0);
-	writeAD(text, 1, Bc.KSMI, 1, 0);
-	writeABC(text, 2, Bc.STU32, 1, 0, 0);
-	writeAD(text, 3, Bc.KSMI, 0, result);
-	writeAD(text, 4, Bc.RET, 0, 2);
-	return {
-		text,
-		functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }],
-		constants: [integerConstant(IO_CART_SELECT)],
-	};
-}
-
 test('system control reset command is write-only, self-clearing, and save-state visible', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, new SystemResetInputSource(), PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	const controller = machine.systemController;
@@ -293,7 +277,7 @@ test('a nested supervisor fault preserves the latched exit request', () => {
 });
 
 test('system timing registers consume scheduler and PCRTC device state without Runtime mappings', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, new SystemResetInputSource(), PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	machine.scheduler.setNowCycles(PSX_MACHINE_SPEC.cpuFreqHz);
@@ -329,7 +313,7 @@ test('system timing registers consume scheduler and PCRTC device state without R
 });
 
 test('system frame period register retains low-u32 Q16 words without wrapping PCRTC pacing', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, new SystemResetInputSource(), PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	assert.equal(machine.gxGpu.readPcrtcTiming().frameDurationMillisecondsQ16, 1_317_011);
@@ -383,7 +367,7 @@ test('system frame period register retains low-u32 Q16 words without wrapping PC
 });
 
 test('system print registers latch writes and publish complete host lines', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const machine = new Machine(memory, new SystemResetInputSource(), PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	const output = machine.systemDebugTransmit;
@@ -439,65 +423,3 @@ test('system print registers latch writes and publish complete host lines', () =
 	assert.equal(output.readByte(), 0x79);
 	assert.equal(output.readByte(), 0x0a);
 });
-
-test('an unexecuted second cartridge does not alter guest identity allocation', () => {
-	const systemSource = makeExecutionSelectorSystemSource();
-	const slot0 = linkRawTestBlua32Pair(
-		systemSource,
-		makeClosureCartSource(111, 'slot0.lua', true),
-	);
-	const unusedSource = makeClosureCartSource(222, 'slot1.lua', true);
-	unusedSource.constants = [integerConstant(222), 'unused-slot-string'];
-	unusedSource.globalNames = [
-		CART_CLOSURE_GLOBAL_NAME,
-		CART_CLOSURE_RESULT_GLOBAL_NAME,
-		'unused_slot_global',
-	];
-	const slot1 = linkRawTestBlua32Pair(systemSource, unusedSource);
-	const single = createSystemResetRuntime(slot0.systemRomBytes, slot0.cartRomBytes);
-	single.boot();
-	const unusedSlotRom = slot1.cartRomBytes.slice();
-	const dual = createSystemResetRuntime(
-		slot0.systemRomBytes,
-		slot0.cartRomBytes,
-		unusedSlotRom,
-	);
-	dual.boot();
-	const revisedDual = createSystemResetRuntime(
-		slot0.systemRomBytes,
-		slot0.cartRomBytes,
-		slot1.cartRomBytes,
-	);
-	revisedDual.boot();
-	revisedDual.machine.memory.cartridgeController.installRom(1, slot1.cartRomBytes);
-	assert.equal(revisedDual.machine.cpu.isExecutionDomainResident(1), false);
-
-	const singleStringId = single.machine.cpu.stringPool.intern('post-boot-probe');
-	assert.equal(dual.machine.cpu.stringPool.intern('post-boot-probe'), singleStringId);
-	assert.equal(revisedDual.machine.cpu.stringPool.intern('post-boot-probe'), singleStringId);
-	const singleTableId = single.machine.cpu.createTable(0, 0);
-	assert.equal(dual.machine.cpu.createTable(0, 0), singleTableId);
-	assert.equal(revisedDual.machine.cpu.createTable(0, 0), singleTableId);
-
-	unusedSlotRom[decodeBlua32BootHeader(unusedSlotRom).imageOffset] ^= 0xff;
-	dual.rebootSystem();
-});
-
-test('cartridge instruction fetch remains on the EXEC-latched socket when data selection changes', () => {
-	const systemSource = makeExecutionSelectorSystemSource();
-	const slot0 = linkRawTestBlua32Pair(systemSource, makeCartridgeSelectionSwitchSource(0));
-	const slot1 = linkRawTestBlua32Pair(systemSource, makeCartridgeSelectionSwitchSource(1));
-	const runtime = createSystemResetRuntime(
-		slot0.systemRomBytes,
-		slot0.cartRomBytes,
-		slot1.cartRomBytes,
-	);
-	runtime.boot();
-	runtime.machine.memory.writeMappedU32LE(IO_CART_SELECT, 1);
-
-	runGuestToHalt(runtime.machine.cpu, 100);
-	assert.deepEqual(runtime.readCompletionValues(), [valueInteger(1)]);
-	assert.equal(runtime.machine.memory.readMappedU32LE(IO_CART_SELECT), 0);
-	assert.equal(runtime.machine.cpu.activeCartridgeSlot(), 1);
-});
-

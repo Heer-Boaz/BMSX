@@ -9,13 +9,12 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
 const runner = process.env.BMSX_CPU32_RUNNER;
 
 type Scenario = 'chain' | 'table' | 'memory' | 'words' | 'control' | 'loop';
 function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: rom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset();
 	const firstFrame = cpu.activeThread.currentFrame!, owner = firstFrame.executionImage;

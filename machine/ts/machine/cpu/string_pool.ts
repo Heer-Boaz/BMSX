@@ -19,8 +19,9 @@ export type StringId = number;
 export const STRING_GC_EPOCH_MASK = 1;
 
 const BUCKETS = 0x00, CAPACITY = 0x04, USED = 0x08, EPOCH = 0x0c, SWEEP = 0x10;
-const FIRST_CART = 0x14, ROM_TABLES = 0x18;
-const SWEEP_LINK = 0x30, SWEEP_LEFT = 0x34, REHASH_BASE = 0x38, REHASH_READY = 0x3c;
+// ROM_TABLES holds the system and cart directories, one (address, count) pair each.
+const ROM_TABLES = 0x18;
+const SWEEP_LINK = 0x28, SWEEP_LEFT = 0x2c, REHASH_BASE = 0x30, REHASH_READY = 0x34;
 const SWEEP_REHASH = 0x80000000;
 const SWEEP_SHRINK = 0xc0000000;
 const INITIAL_BUCKETS = 16;
@@ -30,16 +31,12 @@ const MAX_RAM_RECORDS = MAIN_RAM_SIZE / BLUA32_STRING_RECORD_HEADER_SIZE;
 const RAM_BUCKET_EXTENT_MASK = 2 * MAX_RAM_RECORDS - 1;
 const RAM_BUCKET_REHASH = 0x80000000;
 const RAM_BUCKET_SHRINK = 0x40000000;
-const SLOT_BIT = 0x80000000;
 
 export function isRamStringId(address: StringId): boolean { return address >= RAM_BASE && address < CART_ROM_BASE; }
 function storageOffset(address: number): number {
 	if (address < RAM_BASE) return address;
 	if (address < CART_ROM_BASE) return address - RAM_BASE;
-	return (address & (SLOT_BIT - 1)) - CART_ROM_BASE;
-}
-function romStringId(address: number, cartridgeSlot: number): number {
-	return address >= CART_ROM_BASE ? (address | (cartridgeSlot << 31)) >>> 0 : address;
+	return address - CART_ROM_BASE;
 }
 
 type InternSource = string | Uint8Array;
@@ -71,7 +68,7 @@ export class StringPool {
 	private storage(address: number): Uint8Array {
 		if (address < RAM_BASE) return this.memory.systemRomStorage().bytes;
 		if (address < CART_ROM_BASE) return this.memory.ramData();
-		return this.memory.cartridgeController.romStorage(address >>> 31)!.bytes;
+		return this.memory.cartridgeController.romStorage()!.bytes;
 	}
 	private readWord(base: number, displacement = 0): number {
 		if (isRamStringId(base)) return this.memory.readRamRecordWord(base + displacement);
@@ -108,34 +105,31 @@ export class StringPool {
 	}
 
 	public clearRomTables(): void {
-		this.writeMetadata(FIRST_CART, 0);
-		for (let field = ROM_TABLES; field < ROM_TABLES + 24; field += 4) this.writeMetadata(field, 0);
+		for (let field = ROM_TABLES; field < ROM_TABLES + 16; field += 4) this.writeMetadata(field, 0);
 	}
 	public activateRomTable(domain: ExecutionDomainId, address: number, count: number): void {
-		const cartridgeSlot = domain === 1 ? 1 : 0;
 		if ((address & 3) !== 0 || count === 0 || (count & (count - 1)) !== 0
-			|| count > CART_ROM_SIZE / 4 || !this.memory.bindRomByteView(address, 4 * count, cartridgeSlot, this.romView)) {
+			|| count > CART_ROM_SIZE / 4 || !this.memory.bindRomByteView(address, 4 * count, this.romView)) {
 			throw new Error('BLua32 String bucket table is invalid.');
 		}
 		const index = domain + 1;
-		this.writeMetadata(ROM_TABLES + 8 * index, romStringId(address, cartridgeSlot));
+		this.writeMetadata(ROM_TABLES + 8 * index, address);
 		this.writeMetadata(ROM_TABLES + 8 * index + 4, count);
-		if (index !== 0 && this.metadata(FIRST_CART) === 0) this.writeMetadata(FIRST_CART, index);
 	}
 
-	private bindRomStringHeader(address: number, cartridgeSlot: number): void {
+	private bindRomStringHeader(address: number): void {
 		const view = this.romView;
 		if ((address & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
-			|| !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE, cartridgeSlot, view)
+			|| !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE, view)
 			|| readLE32(view.bytes, view.byteOffset) !== (BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG)) {
 			throw new Error('BLua32 ROM String header is invalid.');
 		}
 	}
 
-	private bindRomStringBytes(address: number, cartridgeSlot: number, length: number): void {
+	private bindRomStringBytes(address: number, length: number): void {
 		const view = this.romView;
 		if (length > CART_ROM_SIZE - BLUA32_STRING_RECORD_HEADER_SIZE
-			|| (length !== 0 && !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE + length, cartridgeSlot, view))) {
+			|| (length !== 0 && !this.memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE + length, view))) {
 			throw new Error('BLua32 ROM String is truncated.');
 		}
 		view.byteOffset += BLUA32_STRING_RECORD_HEADER_SIZE;
@@ -191,22 +185,18 @@ export class StringPool {
 		if (count === 0) return 0;
 		let record = this.readWord(this.metadata(table), (hash & (count - 1)) * 4);
 		if (record === 0) return 0;
-		// Every absolute cartridge reference uses the directory owner's socket.
-		const cartridgeSlot = directory === 2 ? 1 : 0;
-		const cart = this.memory.cartridgeController.romStorage(cartridgeSlot);
+		const cart = this.memory.cartridgeController.romStorage();
 		const available = this.memory.systemRomStorage().bytes.length + (cart === null ? 0 : cart.bytes.length);
 		let remaining = (available / BLUA32_STRING_RECORD_HEADER_SIZE) >>> 0;
 		while (record !== 0) {
 			if (remaining-- === 0) throw new Error('BLua32 ROM String chain is invalid.');
-			if (record === self) return romStringId(record, cartridgeSlot);
-			this.bindRomStringHeader(record, cartridgeSlot);
+			if (record === self) return record;
+			this.bindRomStringHeader(record);
 			const { bytes, byteOffset } = this.romView;
 			if (readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET) === hash
 				&& readLE32(bytes, byteOffset + BLUA32_STRING_LENGTH_OFFSET) === length) {
-				this.bindRomStringBytes(record, cartridgeSlot, length);
-				if (matchesBytes(this.romView.bytes, this.romView.byteOffset, source, offset, length)) {
-					return romStringId(record, cartridgeSlot);
-				}
+				this.bindRomStringBytes(record, length);
+				if (matchesBytes(this.romView.bytes, this.romView.byteOffset, source, offset, length)) return record;
 			}
 			record = readLE32(bytes, byteOffset + BLUA32_STRING_NEXT_OFFSET);
 		}
@@ -218,11 +208,7 @@ export class StringPool {
 		if (match !== 0) return match;
 		match = this.lookupRom(0, hash, source, offset, length);
 		if (match !== 0) return match;
-		const first = this.metadata(FIRST_CART);
-		if (first === 0) return 0;
-		match = this.lookupRom(first, hash, source, offset, length);
-		if (match !== 0) return match;
-		return this.lookupRom(3 - first, hash, source, offset, length);
+		return this.lookupRom(1, hash, source, offset, length);
 	}
 
 	// A ROM string record's identity. Resolving retains it while the image is
@@ -232,25 +218,21 @@ export class StringPool {
 	}
 
 	public findImageRecord(domain: ExecutionDomainId, address: number): StringId {
-		const cartridgeSlot = domain === 1 ? 1 : 0;
-		this.bindRomStringHeader(address, cartridgeSlot);
+		this.bindRomStringHeader(address);
 		const { bytes, byteOffset } = this.romView;
 		const hash = readLE32(bytes, byteOffset + BLUA32_STRING_HASH_OFFSET);
 		const length = readLE32(bytes, byteOffset + BLUA32_STRING_LENGTH_OFFSET);
-		this.bindRomStringBytes(address, cartridgeSlot, length);
+		this.bindRomStringBytes(address, length);
 		const { bytes: source, byteOffset: offset } = this.romView;
-		// The identity is lookup()'s first match (RAM, system ROM, first cart,
-		// other cart). The record lies in its own directory, so the search ends
-		// there: later pools are never consulted, and the own chain stops at the
-		// record instead of comparing its bytes with themselves.
+		// The identity is lookup()'s first match (RAM, system ROM, cart). The
+		// record lies in its own directory, so the search ends there, and the own
+		// chain stops at the record instead of comparing its bytes with themselves.
 		let match = this.lookupRam(hash, source, offset, length);
 		if (match !== 0) return match;
-		const own = domain + 1, first = this.metadata(FIRST_CART);
-		for (let step = 0; step < 3; step += 1) {
-			const directory = step === 0 ? 0 : step === 1 ? first : 3 - first;
+		const own = domain + 1;
+		for (let directory = 0; directory <= own; directory += 1) {
 			match = this.lookupRom(directory, hash, source, offset, length, directory === own ? address : 0);
 			if (match !== 0) return match;
-			if (directory === own) break;
 		}
 		throw new Error('BLua32 ROM String is missing from its bucket.');
 	}
@@ -263,8 +245,7 @@ export class StringPool {
 	// Managed image replacement cannot change a previously exposed ROM identity.
 	public shadowsResidentRomString(domain: ExecutionDomainId, value: string): boolean {
 		const id = this.find(value);
-		if (id === undefined || id < CART_ROM_BASE) return false;
-		return domain === -1 || (domain + 1 === this.metadata(FIRST_CART) && (id >>> 31) !== domain);
+		return domain === -1 && id !== undefined && id >= CART_ROM_BASE;
 	}
 
 	private rehashStep(oldCount: number, nextBase: number, allowance: number): number {

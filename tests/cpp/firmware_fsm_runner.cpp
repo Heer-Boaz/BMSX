@@ -32,8 +32,7 @@ int main(int argc, char** argv) {
 		require(cartFile.good(), "cannot read firmware FSM cartridge");
 		std::vector<u8> cart{std::istreambuf_iterator<char>(cartFile), std::istreambuf_iterator<char>()};
 		FsmInput input;
-		const CartridgeSocketMediaPair slots{{CartridgeCardMedia{cart, std::nullopt, false}, std::nullopt}};
-		Runtime runtime({rom, slots, PSX_MACHINE_SPEC}, input);
+		Runtime runtime({rom, CartridgeCardMedia{cart, std::nullopt, false}, PSX_MACHINE_SPEC}, input);
 		auto& cpu = runtime.machine.cpu;
 		auto& memory = runtime.machine.memory;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

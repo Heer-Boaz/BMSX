@@ -21,7 +21,6 @@ NativeCodeBindings::NativeCodeBindings(Memory& memory, StringPool& pool, CPU* cp
 	  gcPhase(cpu ? cpu->gcHeap().phaseAddress() : nullptr),
 	  systemRom(&memory.systemRomStorage()),
 	  cartridgeRom(&memory.cartridgeController().cpuRomStorage()),
-	  socketRom{memory.cartridgeController().romStorage(0), memory.cartridgeController().romStorage(1)},
 	  strings(&pool), cpu(cpu), historyWriteWatches(historyWriteWatches) {}
 
 void CPU::synchronizeNativeHistoryWrites() {
@@ -118,7 +117,7 @@ void CPU::publishNativeCompilation() {
 	}
 	if (!job.invalidated && !blocks.empty()) {
 		blocks.front()->region->m_constants = std::move(job.constants);
-		installNativeRegion(*job.image, *job.root, job.sources, job.slot, std::move(blocks), NativeCodeAdmission::Adaptive, job.origin);
+		installNativeRegion(*job.image, *job.root, job.sources, std::move(blocks), NativeCodeAdmission::Adaptive, job.origin);
 	}
 	job.constants.reset();
 	job.origin = {};
@@ -142,7 +141,7 @@ void CPU::discardNativeCompilation() {
 }
 #endif
 
-bool CPU::installNativeRegion(Blua32ExecutionImage& image, PreparedCode& root, std::span<const NativeCodeSource> sources, u32 slot,
+bool CPU::installNativeRegion(Blua32ExecutionImage& image, PreparedCode& root, std::span<const NativeCodeSource> sources,
 	std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission admission, const NativeSideOrigin& origin) {
 	auto& region = *blocks.front()->region;
 	const u32 pc = blocks.front()->firstPc;
@@ -155,9 +154,7 @@ bool CPU::installNativeRegion(Blua32ExecutionImage& image, PreparedCode& root, s
 	if (!m_nativeCode.tryInstall(region, sources, admission,
 		m_nativeCompilationProfiling ? &m_nativeCompilationProfile : nullptr)) return false;
 #if defined(BMSX_NATIVE_PERF_MAP)
-	region.recordPerfMap(image.executionDomainId, slot, pc);
-#else
-	(void)slot;
+	region.recordPerfMap(image.executionDomainId, pc);
 #endif
 	const auto bindContinuation = [&](NativeBlockExitSite& exit) {
 		if (exit.exit != NativeBlockExit::Call && !nativeBlockExitResumesFrame(exit.exit)) return;

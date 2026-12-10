@@ -47,7 +47,7 @@ export function publishedValue(value: Value): Value {
 export function publishedCpuState(state: CpuRuntimeState) {
 	const memory = state.pendingMemory;
 	return {
-		executionCartridgeSlot: state.executionCartridgeSlot,
+		activeExecutionDomainId: state.activeExecutionDomainId,
 		programExecutionDomainId: state.programExecutionDomainId,
 		executionResidencyMask: state.executionResidencyMask,
 		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,

@@ -11,11 +11,9 @@ type SourceStatusCache = {
 	sources: RuntimeSourceState;
 	media: RuntimeSourceState['currentBlua32Media'];
 	systemRom: Uint8Array;
-	cartridge0Rom: Uint8Array | undefined;
-	cartridge1Rom: Uint8Array | undefined;
+	cartridgeRom: Uint8Array | undefined;
 	systemContextId: string;
-	cartridge0ContextId: string | undefined;
-	cartridge1ContextId: string | undefined;
+	cartridgeContextId: string | undefined;
 	resourceSource: EditorTextModel['resource']['source'];
 	resourceKey: string;
 	version: number;
@@ -38,18 +36,17 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 	let cache = statusByModel.get(model);
 	let changed = false;
 	if (cache === undefined || cache.sources !== sources || cache.media !== sources.currentBlua32Media || cache.resourceSource !== model.resource.source
-		|| cache.systemRom !== sources.systemRom.bytes || cache.cartridge0Rom !== sources.cartridgeSlots[0]?.rom.bytes
-		|| cache.cartridge1Rom !== sources.cartridgeSlots[1]?.rom.bytes || cache.systemContextId !== sources.systemContextId
-		|| cache.cartridge0ContextId !== sources.cartridgeSlots[0]?.contextId || cache.cartridge1ContextId !== sources.cartridgeSlots[1]?.contextId) {
+		|| cache.systemRom !== sources.systemRom.bytes || cache.cartridgeRom !== sources.cartridge?.rom.bytes
+		|| cache.systemContextId !== sources.systemContextId || cache.cartridgeContextId !== sources.cartridge?.contextId) {
 		const installations: InstallationStatus[] = [];
 		const record = model.mode === 'lua' ? sources.catalog.resolveLuaSource(model.resource)!.record : undefined;
-		for (const domain of [-1, 0, 1] as const) {
-			const attachment = domain === -1 ? null : sources.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const attachment = domain === -1 ? null : sources.cartridge;
 			if (domain !== -1 && attachment === null) continue;
 			const contextId = domain === -1 ? sources.systemContextId : attachment!.contextId;
 			if (contextId !== model.resource.contextId) continue;
 			const layer = domain === -1 ? sources.systemRom : attachment!.rom;
-			const image = domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[domain];
+			const image = domain === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 			let installedSource: string | undefined;
 			let status: RuntimeSourceStatus = 'pending';
 			if (record !== undefined) {
@@ -64,8 +61,8 @@ function sourceStatus(sources: RuntimeSourceState, model: EditorTextModel): Sour
 			installations.push({ domain, image, rom: layer.bytes, installedSource, failed: false, status });
 		}
 		cache = { sources, media: sources.currentBlua32Media, systemRom: sources.systemRom.bytes,
-			cartridge0Rom: sources.cartridgeSlots[0]?.rom.bytes, cartridge1Rom: sources.cartridgeSlots[1]?.rom.bytes,
-			systemContextId: sources.systemContextId, cartridge0ContextId: sources.cartridgeSlots[0]?.contextId, cartridge1ContextId: sources.cartridgeSlots[1]?.contextId,
+			cartridgeRom: sources.cartridge?.rom.bytes,
+			systemContextId: sources.systemContextId, cartridgeContextId: sources.cartridge?.contextId,
 			resourceSource: model.resource.source,
 			resourceKey: resourceIdentityKey(model.resource), version: -1, installations, status: 'pending' };
 		statusByModel.set(model, cache);

@@ -11,7 +11,7 @@ import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OF
 import { CART_ROM_BASE } from '../../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { compileCartlibProgram } from '../../helpers/cartlib_cpu';
-import { cartridgeSlots } from '../../helpers/cartridge';
+import { cartridgeCard } from '../../helpers/cartridge';
 
 // Like LuaJIT's production tests, inspect real generated-code owners after normal
 // execution, independently from semantic assertions. No instruction hooks/restore.
@@ -63,7 +63,7 @@ for (const optLevel of [0, 3] as const) {
 	}
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const name = backend === CpuExecutionBackend.Interpreter ? 'ts-interpreter' : 'ts-generated';
-		const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC,
+		const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC,
 			cpuExecutionBackend: backend }, {
 			sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {},
 		});

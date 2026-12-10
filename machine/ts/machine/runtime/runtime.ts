@@ -158,7 +158,7 @@ export class Runtime {
 		this.machine = new Machine(
 			new Memory({
 				systemRom: options.systemRomBytes,
-				cartridgeSlots: options.cartridgeSlots,
+				cartridge: options.cartridge,
 			}, options.machineModel.ramBytes),
 			this.history.input,
 			options.machineModel,

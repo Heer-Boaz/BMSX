@@ -1,6 +1,6 @@
 import { numberToHost, type Value, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -54,7 +54,7 @@ function disassembleEntryFunction(compiled: CompiledSystemProgram): string {
 	return disassembleTestBlua32Functions(image, [image.vectors.entryFunctionAddress]);
 }
 
-function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[]; image: ReturnType<typeof linkTestSystemBlua32>['image'] } {
+function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[]; image: ReturnType<typeof linkTestSystemBlua32>['image'] } {
 	const finalized = linkTestSystemBlua32(compiled);
 	memory.installSystemRom(finalized.romBytes);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
@@ -64,7 +64,7 @@ function runColdCompiled(compiled: CompiledSystemProgram, memory = new Memory({ 
 	return { memory, values: materializeCpuCompletionValues(cpu), image: finalized.image };
 }
 
-function runCold(source: string, memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[] } {
+function runCold(source: string, memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes)): { memory: Memory; values: Value[] } {
 	return runColdCompiled(compileSource(source), memory);
 }
 
@@ -84,7 +84,7 @@ return *counter, &counter
 	}]);
 	assert.equal(image.link.constValueRelocs.every(reloc => reloc.kind === 'bss_addr'), true);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runCold(source, memory);
 	assert.equal(result.memory.readMappedU32LE(DYNAMIC_RAM_BASE), 0);
@@ -96,7 +96,7 @@ for (const optLevel of [3] as const) for (const words of [1, 7, 8, 9, 17, 33, 41
 	const compiled = compileLuaChunkToProgram(parseSource(source, 'bulk_bss.lua'), [], {
 		entrySource: source, programDomain: 'system', optLevel,
 	});
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (let i = 0; i <= words + 1; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [305419896].map(valueInteger));
@@ -110,7 +110,7 @@ for (const optLevel of [3] as const) for (const byteCount of [1, 3, 31, 32, 33])
 		entrySource: source, programDomain: 'system', optLevel,
 	});
 	const words = (byteCount + 3) >>> 2;
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	for (let i = 0; i <= words; i++) memory.writeMappedU32LE(DYNAMIC_RAM_BASE + 4 * i, 0xfeedface);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [DYNAMIC_RAM_BASE].map(valueInteger));
@@ -124,7 +124,7 @@ for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.
 	const system = compileLuaChunkToProgram(parseSource(launcher, 'system_bss.lua'), [], { entrySource: launcher, programDomain: 'system', optLevel });
 	const cart = compileLuaChunkToProgram(parseSource(cartridge, 'cart_bss.lua'), [], { entrySource: cartridge, programDomain: 'cart', optLevel });
 	const images = linkTestBlua32Pair(system, cart);
-	const memory = new Memory({ systemRom: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cartBss = images.cartImage.header.bssAddress;
 	for (let address = DYNAMIC_RAM_BASE; address <= cartBss + 17 * 4; address += 4) memory.writeMappedU32LE(address, 0xfeedface);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
@@ -181,7 +181,7 @@ return *counter, state.counter
 	assert.doesNotMatch(disasm, /\bCALL\b/);
 	assert.doesNotMatch(disasm, /\b(?:NEWT|TDUP)\b/);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [77, DYNAMIC_RAM_BASE].map(valueInteger));
@@ -544,7 +544,7 @@ return *counter, &counter
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_addr' && reloc.symbolIndex === 0), true);
 	assert.equal(image.link.constValueRelocs.some(reloc => reloc.kind === 'data_lma_addr' && reloc.symbolIndex === 0), true);
 
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	memory.writeMappedU32LE(DYNAMIC_RAM_BASE, 0x11223344);
 	const result = runColdCompiled(compiled, memory);
 	assert.deepEqual(result.values, [17, DYNAMIC_RAM_BASE].map(valueInteger));
@@ -562,7 +562,7 @@ bss[0] = bss[0] + 1
 data[0] = data[0] + 1
 rodata[0] = rodata[0] + 1
 return struct[0], bss[0], data[0], rodata[0]
-`, new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes));
+`, new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes));
 	assert.deepEqual(result.values, [2, 3, 2, 5].map(valueInteger));
 });
 

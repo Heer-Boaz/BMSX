@@ -13,7 +13,7 @@ Runtime::Runtime(
 	, history(*this, input)
 	, m_memory(MemoryInit{
 		options.systemRomBytes,
-		options.cartridgeSlots
+		options.cartridge
 	}, options.machineModel.ramBytes)
 	, machine(m_memory, history.input, options.machineModel)
 {

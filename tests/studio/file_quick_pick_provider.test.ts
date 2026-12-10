@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { pointerCapture } from '../../ide/input/pointer/capture';
 import { inputFocus } from '../../ide/input/focus';
 import { ContextMenuController } from '../../ide/workbench/services/context_menu/controller';
@@ -14,7 +14,7 @@ import { FileQuickPickProvider } from '../../ide/workbench/services/quick_input/
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(paths: string[]) {
-	const resources: RuntimeResource[] = paths.map(path => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { resid: path, type: 'lua' } }));
+	const resources: RuntimeResource[] = paths.map(path => ({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { resid: path, type: 'lua' } }));
 	const items = buildResourceQuickPickItems(resources);
 	return { resources, items, provider: new FileQuickPickProvider(items) };
 }
@@ -86,10 +86,10 @@ test('file queries have no path/pattern cutoff and reuse result records across s
 	assert.equal(new FileQuickPickProvider([]).getPicks('').selectionIndex, -1);
 });
 
-test('same-path files from two sockets retain distinct original resources through shared picker acceptance', t => {
+test('same-path files from two projects retain distinct original resources through shared picker acceptance', t => {
 	configureFontVariant('tiny');
 	editorViewState.viewportWidth = 384; editorViewState.viewportHeight = 288;
-	const resources: RuntimeResource[] = TEST_CARTRIDGE_CONTEXT_IDS.map(contextId => ({ contextLabel: 'Fixture project', sourceFilePath: 'shared/source.lua', location: { kind: 'workspace' as const, path: 'shared/source.lua' }, contextId, path: 'shared/source.lua',
+	const resources: RuntimeResource[] = [TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID].map(contextId => ({ contextLabel: 'Fixture project', sourceFilePath: 'shared/source.lua', location: { kind: 'workspace' as const, path: 'shared/source.lua' }, contextId, path: 'shared/source.lua',
 		source: { resid: `module_${contextId}`, type: 'lua' } }));
 	const items = buildResourceQuickPickItems(resources);
 	const provider = new FileQuickPickProvider(items);

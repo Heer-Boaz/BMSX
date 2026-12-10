@@ -25,7 +25,7 @@ return probe
 	const runtime = createTestRuntime(image.romBytes);
 	const registry: LuaSourceRegistry = { records: [], path2lua: {}, module2lua: {}, entrySourcePath: '', projectRootPath: '', can_boot_from_source: false, revision: 0 };
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	runtime.machine.cpu.reset(); runtime.machine.cpu.run(100_000);
 	const f = createRuntimeInspectionFixture(runtime, sources);
 	f.inspection.pause();
@@ -144,7 +144,7 @@ test('inspection distinguishes running, pending step, machine mutation, independ
 	assert.equal(f.inspection.canInspect, false); assert.throws(() => f.inspection.pause(), /active machine operation/);
 	await pending;
 	const image = f.sources.currentBlua32Media.system!;
-	f.sources.currentBlua32Media = { system: { ...image, symbols: null }, cartridgeSlots: [null, null] };
+	f.sources.currentBlua32Media = { system: { ...image, symbols: null }, cartridge: null };
 	const inspection = f.inspection.open();
 	assert.deepEqual(inspection.scopes, [{ domain: -1, status: 'symbols-unavailable' }]);
 	inspection.dispose();

@@ -14,7 +14,7 @@ import type { EditorCommandId, EditorWorkspaceCommandId } from '../common/comman
 import { RESOURCE_CREATION_KINDS } from '../workbench/contrib/resources/create/source_templates';
 import type { CartEditor } from '../cart_editor';
 import type { RuntimeSourceState } from '../runtime/sources';
-import { canRunSource, showSourceRunPicker } from './run_source';
+import { canRunSource, runSource } from './run_source';
 import type { RunTargetSelection } from '../workbench/services/execution/run_target';
 import type { RuntimeTaskQueue } from '../../hosts/common/runtime_task_queue';
 import { inputFocus, type FocusCommandInvocation, type InputFocusTarget } from '../input/focus';
@@ -142,12 +142,9 @@ export function captureEditorWorkspaceCommand(
 				}
 				case 'runCurrentFile':
 				case 'runProject': {
-					showSourceRunPicker(editor, sources, boots, tasks, runTargets, part.quickInput,
+					runSource(editor, sources, boots, tasks, runTargets,
 						command === 'runCurrentFile' ? { kind: 'file', resource: resource! } : { kind: 'project', contextId: resource?.contextId },
-						current, presentation, lifetime => {
-						lifetime.add({ dispose: group.onWillDispose(() => part.quickInput.hide()) });
-						if (subject !== null) lifetime.add({ dispose: subject.onWillDispose(() => part.quickInput.hide()) });
-					});
+						presentation);
 					return;
 				}
 			}

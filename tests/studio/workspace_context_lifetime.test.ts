@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -8,7 +8,7 @@ import { WorkspaceSourceContext } from '../../ide/workbench/services/working_cop
 import { createScenarioTestSourceState, createScenarioTestSourceRecord } from '../helpers/scenario_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
-const resource = { contextLabel: 'Fixture project', sourceFilePath: 'proposal.lua', location: { kind: 'workspace' as const, path: 'proposal.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'proposal.lua', source: { type: 'lua' as const, resid: 'proposal' } };
+const resource = { contextLabel: 'Fixture project', sourceFilePath: 'proposal.lua', location: { kind: 'workspace' as const, path: 'proposal.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'proposal.lua', source: { type: 'lua' as const, resid: 'proposal' } };
 const edit = { version: 1, edits: [{ offset: 0, deleteLength: 1, text: 'new' }] };
 
 test('reopening the same resource/version cannot revive edit rights from a retired workspace', t => {

@@ -1,5 +1,4 @@
 import {
-	CARTRIDGE_RESOURCE_DOMAINS,
 	SYSTEM_RESOURCE_DOMAIN,
 	type ResourceDomain,
 } from '../../ide/common/resource';
@@ -28,7 +27,6 @@ import type {
 import type { RomImageDomain } from '../../machine/ts/rompack/image';
 import type { RomToolingLayer } from '../../toolchain/ts/rompack/loader';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
-import { cartridgeSlots } from './cartridge';
 import { decodeRomToc } from '../../machine/ts/rompack/toc';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 
@@ -47,7 +45,7 @@ class TestInputSource implements InputControllerInputSource {
 export function createTestRuntime(systemRom: Uint8Array): Runtime {
 	return new Runtime({
 		systemRomBytes: systemRom,
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: 5_000_000,
@@ -144,73 +142,80 @@ function installedSources(registry: LuaSourceRegistry): ReadonlyMap<string, stri
 
 /** Explicit fixture admission data, not a runtime domain-to-context resolver. */
 export const TEST_SYSTEM_CONTEXT_ID = 'fixture-system-source';
-export const TEST_CARTRIDGE_CONTEXT_IDS = ['fixture-cartridge-source-a', 'fixture-cartridge-source-b'] as const;
+export const TEST_CARTRIDGE_CONTEXT_ID = 'fixture-cartridge-source';
+/** A second authored cartridge project: admitted to the workspace, never inserted. */
+export const TEST_OTHER_CARTRIDGE_CONTEXT_ID = 'fixture-cartridge-source-other';
+
+function fixtureSourceRoots(root: string): LuaSourceRoot[] {
+	return [{ path: root, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' }];
+}
+
+function admitCartridgeContext(catalog: WorkspaceSourceCatalog, contextId: string, registry: LuaSourceRegistry,
+	layer: RomToolingLayer<'cart'>, assets: readonly RomAsset[]): void {
+	catalog.admitContext({ admission: { id: contextId, projectRoot: registry.projectRootPath },
+		programDomain: 'cart', systemContextId: TEST_SYSTEM_CONTEXT_ID, luaSources: registry, sourceRoots: [
+			...fixtureSourceRoots(registry.projectRootPath),
+			{ path: 'cartlib', resourcePathPrefix: 'cartlib', modulePathPrefix: 'cartlib', structured: false, sourceKind: 'library' },
+		], dependencyContextIds: [TEST_SYSTEM_CONTEXT_ID], previewPackage: layer.package,
+		previewRom: { ...layer }, assetSources: assets });
+}
+
+/** Admit another cartridge project to an existing fixture catalog without inserting it. */
+export function admitTestCartridgeContext(catalog: WorkspaceSourceCatalog, contextId: string, registry: LuaSourceRegistry,
+	assets: readonly RomAsset[] = []): void {
+	admitCartridgeContext(catalog, contextId, registry,
+		createTestRomToolingLayer('cart', registry.projectRootPath, createTestRuntimeRomPayload()), assets);
+}
 
 function admitFixtureContexts(system: RomToolingLayer<'system'>,
-	cartridges: readonly [RomToolingLayer<'cart'> | null, RomToolingLayer<'cart'> | null],
+	cartridge: RomToolingLayer<'cart'> | null,
 	systemRegistry: LuaSourceRegistry,
-	cartridgeRegistries: readonly [LuaSourceRegistry | null, LuaSourceRegistry | null],
+	cartridgeRegistry: LuaSourceRegistry | null,
 	authoredAssets: TestAuthoredAssets,
 ): WorkspaceSourceCatalog {
 	const catalog = new WorkspaceSourceCatalog();
-	const sourceRoots = (root: string): LuaSourceRoot[] => [
-		{ path: root, resourcePathPrefix: '', modulePathPrefix: '', structured: true, sourceKind: 'project' },
-	];
 	catalog.admitContext({ admission: { id: TEST_SYSTEM_CONTEXT_ID, projectRoot: systemRegistry.projectRootPath },
-		programDomain: 'system', systemContextId: null, luaSources: systemRegistry, sourceRoots: sourceRoots(systemRegistry.projectRootPath),
+		programDomain: 'system', systemContextId: null, luaSources: systemRegistry, sourceRoots: fixtureSourceRoots(systemRegistry.projectRootPath),
 		dependencyContextIds: [], previewPackage: system.package, previewRom: { ...system }, assetSources: authoredAssets.system });
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const registry = cartridgeRegistries[slot];
-		if (registry === null) continue;
-		const layer = cartridges[slot]!;
-		catalog.admitContext({ admission: { id: TEST_CARTRIDGE_CONTEXT_IDS[slot], projectRoot: registry.projectRootPath },
-			programDomain: 'cart', systemContextId: TEST_SYSTEM_CONTEXT_ID, luaSources: registry, sourceRoots: [
-				...sourceRoots(registry.projectRootPath),
-				{ path: 'cartlib', resourcePathPrefix: 'cartlib', modulePathPrefix: 'cartlib', structured: false, sourceKind: 'library' },
-			], dependencyContextIds: [TEST_SYSTEM_CONTEXT_ID], previewPackage: layer.package,
-			previewRom: { ...layer }, assetSources: authoredAssets.cartridgeSlots[slot] });
-	}
+	if (cartridgeRegistry !== null) admitCartridgeContext(catalog, TEST_CARTRIDGE_CONTEXT_ID, cartridgeRegistry, cartridge!, authoredAssets.cartridge);
 	return catalog;
 }
 
 export type TestAuthoredAssets = {
 	readonly system: readonly RomAsset[];
-	readonly cartridgeSlots: readonly [readonly RomAsset[], readonly RomAsset[]];
+	readonly cartridge: readonly RomAsset[];
 };
 
 export function createTestRuntimeSourceState(
 	systemLuaSources: LuaSourceRegistry,
-	cartridgeLuaSources: readonly [LuaSourceRegistry | null, LuaSourceRegistry | null],
+	cartridgeLuaSources: LuaSourceRegistry | null,
 	activeDomain: ResourceDomain,
-	authoredAssets: TestAuthoredAssets = { system: [], cartridgeSlots: [[], []] },
+	authoredAssets: TestAuthoredAssets = { system: [], cartridge: [] },
+	otherCartridgeLuaSources: LuaSourceRegistry | null = null,
 ): RuntimeSourceState {
 	const system = createTestRomToolingLayer('system', systemLuaSources.projectRootPath, createTestRuntimeRomPayload());
-	const cartridgeLayers: [RomToolingLayer<'cart'> | null, RomToolingLayer<'cart'> | null] = [
-		cartridgeLuaSources[0] === null ? null : createTestRomToolingLayer('cart', cartridgeLuaSources[0].projectRootPath, createTestRuntimeRomPayload()),
-		cartridgeLuaSources[1] === null ? null : createTestRomToolingLayer('cart', cartridgeLuaSources[1].projectRootPath, createTestRuntimeRomPayload()),
-	];
-	const catalog = admitFixtureContexts(system, cartridgeLayers, systemLuaSources, cartridgeLuaSources, authoredAssets);
-	const sources = createRuntimeSourceState(system, cartridgeLayers, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID,
-		cartridgeContextIds: [cartridgeLuaSources[0] === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[0],
-			cartridgeLuaSources[1] === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[1]] });
+	const cartridge = cartridgeLuaSources === null ? null
+		: createTestRomToolingLayer('cart', cartridgeLuaSources.projectRootPath, createTestRuntimeRomPayload());
+	const catalog = admitFixtureContexts(system, cartridge, systemLuaSources, cartridgeLuaSources, authoredAssets);
+	if (otherCartridgeLuaSources !== null) admitTestCartridgeContext(catalog, TEST_OTHER_CARTRIDGE_CONTEXT_ID, otherCartridgeLuaSources);
+	const sources = createRuntimeSourceState(system, cartridge, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID,
+		cartridgeContextId: cartridgeLuaSources === null ? null : TEST_CARTRIDGE_CONTEXT_ID });
 	// These fixtures explicitly install the supplied source generations; they do
 	// not make the mutable authoring registry an installed-media owner.
 	sources.systemInstalledBlua32Sources = installedSources(systemLuaSources);
 	sources.systemSourceRevision = 0;
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const registry = cartridgeLuaSources[slot];
-		if (registry === null) continue;
-		sources.cartridgeSlots[slot]!.installedBlua32Sources = installedSources(registry);
-		sources.cartridgeSlots[slot]!.installedSourceRevision = 0;
+	if (cartridgeLuaSources !== null) {
+		sources.cartridge!.installedBlua32Sources = installedSources(cartridgeLuaSources);
+		sources.cartridge!.installedSourceRevision = 0;
 	}
-	if (activeDomain === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(sources); else enterCartridgeSources(sources, activeDomain);
+	if (activeDomain === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(sources); else enterCartridgeSources(sources);
 	return sources;
 }
 
 export function createTestSystemImageRuntimeSourceState(systemRom: Uint8Array, systemLuaSources: LuaSourceRegistry): RuntimeSourceState {
 	const layer = createTestRomToolingLayer('system', systemLuaSources.projectRootPath, systemRom);
-	const catalog = admitFixtureContexts(layer, [null, null], systemLuaSources, [null, null], { system: layer.index.entries, cartridgeSlots: [[], []] });
-	const sources = createRuntimeSourceState(layer, [null, null], { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextIds: [null, null] });
+	const catalog = admitFixtureContexts(layer, null, systemLuaSources, null, { system: layer.index.entries, cartridge: [] });
+	const sources = createRuntimeSourceState(layer, null, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID, cartridgeContextId: null });
 	sources.systemInstalledBlua32Sources = installedSources(systemLuaSources);
 	sources.systemSourceRevision = 0;
 	return sources;
@@ -218,13 +223,11 @@ export function createTestSystemImageRuntimeSourceState(systemRom: Uint8Array, s
 
 /** Real ROM fixture admission: seed authored contexts once, then attach their exact images. */
 export function createLoadedTestRuntimeSourceState(system: RomToolingLayer<'system'>,
-	cartridges: readonly [RomToolingLayer<'cart'> | null, RomToolingLayer<'cart'> | null]): RuntimeSourceState {
+	cartridge: RomToolingLayer<'cart'> | null): RuntimeSourceState {
 	const catalog = createLoadedProjectSourceCatalog(
 		{ admission: { id: TEST_SYSTEM_CONTEXT_ID, projectRoot: system.index.projectRootPath }, layer: system },
-		cartridges.flatMap((layer, slot) => layer === null ? [] : [{
-			admission: { id: TEST_CARTRIDGE_CONTEXT_IDS[slot], projectRoot: layer.index.projectRootPath }, layer,
-		}]),
+		cartridge === null ? [] : [{ admission: { id: TEST_CARTRIDGE_CONTEXT_ID, projectRoot: cartridge.index.projectRootPath }, layer: cartridge }],
 	);
-	return createRuntimeSourceState(system, cartridges, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID,
-		cartridgeContextIds: [cartridges[0] === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[0], cartridges[1] === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[1]] });
+	return createRuntimeSourceState(system, cartridge, { catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID,
+		cartridgeContextId: cartridge === null ? null : TEST_CARTRIDGE_CONTEXT_ID });
 }

@@ -164,7 +164,7 @@ function createIntellisenseRuntime(source: string, optLevel: 0 | 3 = 0, modules:
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, systemLuaSources);
 	sources.currentBlua32Media = {
 		system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(systemLuaSources, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridgeSlots: [null, null],
+		cartridge: null,
 	};
 	const bridge = { sources, suspendedGuest: new SuspendedGuestSession(runtime) };
 

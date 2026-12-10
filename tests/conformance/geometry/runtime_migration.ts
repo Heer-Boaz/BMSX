@@ -20,7 +20,6 @@ import { DYNAMIC_RAM_BASE, IO_WORD_SIZE } from '../../../machine/ts/spec/bmsx/me
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
 import { GEO_OVERLAP2D_RESULT_BYTES, GEO_OVERLAP2D_SUMMARY_BYTES, GEO_STATUS_DONE, IO_CMD_GEO_XFORM2_BATCH } from '../../../machine/ts/machine/devices/geometry/contracts';
 import { linkRawTestSystemBlua32, writeAD } from '../../helpers/blua32';
-import { cartridgeSlots } from '../../helpers/cartridge';
 import { GEO_BUFFERS, GEO_VECTOR_RAM_END, geometryVectors } from './vectors';
 
 import { Bc } from '../../../machine/ts/spec/blua32/bytecode';
@@ -39,7 +38,7 @@ const system = linkRawTestSystemBlua32({
 function createRuntime(): Runtime {
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes,
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: PSX_MACHINE_SPEC,
 		cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 	}, {

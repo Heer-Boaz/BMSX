@@ -1,7 +1,7 @@
 import { MemoryStorage } from '../../ide/workspace/memory_storage';
 import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/preferences';
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { HeadlessClipboard } from '../../hosts/node/headless/clipboard';
@@ -42,7 +42,7 @@ function fixture(t: TestContext, variant: 'tiny' | 'msx') {
 	ide.editor.resourcePanel.setFontMetrics(editorViewState.font);
 	assert.equal(editorViewState.font.variant, variant);
 	host.input.setPointerAdmissionMode('routed');
-	const resource = sources.catalog.resourceByIdentity.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'review.lua' }))!;
+	const resource = sources.catalog.resourceByIdentity.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'review.lua' }))!;
 	const model = editorTextModelService.retain(resource, 'lua', record.src);
 	const proposal = new WorkspaceEditProposal('Review', new WorkspaceSourceContext(editorTextModelService, sources.catalog), {
 		kind: 'edit', edits: new Map([[model, { version: model.version, edits: [{ offset: 7, deleteLength: 1, text: '2' }] }]]),

@@ -82,7 +82,7 @@ function createDebuggerHarness(source: string, optLevel: 0 | 3): DebuggerHarness
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = {
 		system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridgeSlots: [null, null],
+		cartridge: null,
 	};
 	return {
 		image,

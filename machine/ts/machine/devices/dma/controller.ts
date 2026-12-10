@@ -1,8 +1,6 @@
 import {
 	DMA_BURST_WORD_CAPACITY,
 	DMA_CONTROL_ROUTE_MASK,
-	DMA_CONTROL_READ_SLOT_SHIFT,
-	DMA_CONTROL_WRITE_SLOT_SHIFT,
 	DMA_STATUS_BUSY,
 	DMA_STATUS_DONE,
 	DMA_TRIGGER_START,
@@ -27,7 +25,6 @@ import { DmaEndpoint } from './endpoints';
 import {
 	MAPPED_BUS_MASTER_DMA,
 	MAPPED_BUS_DMA_MEMORY,
-	mappedBusSignalsForCartridgeSlot,
 } from '../../memory/bus_signals';
 import { IoWriteStorage, Memory, MemoryRegionKind } from '../../memory/memory';
 import { DEVICE_SERVICE_DMA, DEVICE_SERVICE_SYSTEM, type DeviceScheduler } from '../../scheduler/device';
@@ -52,10 +49,9 @@ const ENDPOINT_ADDRESSES: readonly number[] = [
 	IO_IMGDEC_DATA, IO_IMGDEC_DATA,
 ];
 
-function capacityEndpoint(endpoint: DmaEndpoint, address: number, control: number, read: boolean): DmaEndpoint {
+function capacityEndpoint(endpoint: DmaEndpoint, address: number, read: boolean): DmaEndpoint {
 	if (endpoint !== DmaEndpoint.Memory || address < CART_MMIO_BASE || address >= CART_MMIO_END) return endpoint;
-	if (read) return ((control >>> DMA_CONTROL_READ_SLOT_SHIFT) & 1) !== 0 ? DmaEndpoint.Cartridge1Read : DmaEndpoint.Cartridge0Read;
-	return ((control >>> DMA_CONTROL_WRITE_SLOT_SHIFT) & 1) !== 0 ? DmaEndpoint.Cartridge1Write : DmaEndpoint.Cartridge0Write;
+	return read ? DmaEndpoint.CartridgeRead : DmaEndpoint.CartridgeWrite;
 }
 
 export type DmaControllerState = {
@@ -233,18 +229,15 @@ export class DmaController {
 	public onService(_nowCycles: number): void {
 		const channel = this.activeChannel;
 		const registers = this.registers.channels[channel];
-		const control = registers.controlWord;
-		const route = control & DMA_CONTROL_ROUTE_MASK;
+		const route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 		const readEndpoint = READ_ENDPOINTS[route];
 		const writeEndpoint = WRITE_ENDPOINTS[route];
 		const readStep = readEndpoint === DmaEndpoint.Memory ? IO_WORD_SIZE : 0;
 		const writeStep = writeEndpoint === DmaEndpoint.Memory ? IO_WORD_SIZE : 0;
 		const readAddress = readStep !== 0 ? registers.readAddressWord : ENDPOINT_ADDRESSES[readEndpoint];
 		const writeAddress = writeStep !== 0 ? registers.writeAddressWord : ENDPOINT_ADDRESSES[writeEndpoint];
-		const readSignals = MAPPED_BUS_MASTER_DMA | (readStep !== 0 ? MAPPED_BUS_DMA_MEMORY
-			| mappedBusSignalsForCartridgeSlot((control >>> DMA_CONTROL_READ_SLOT_SHIFT) & 1) : 0);
-		const writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep !== 0 ? MAPPED_BUS_DMA_MEMORY
-			| mappedBusSignalsForCartridgeSlot((control >>> DMA_CONTROL_WRITE_SLOT_SHIFT) & 1) : 0);
+		const readSignals = MAPPED_BUS_MASTER_DMA | (readStep !== 0 ? MAPPED_BUS_DMA_MEMORY : 0);
+		const writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep !== 0 ? MAPPED_BUS_DMA_MEMORY : 0);
 		const words = this.scheduledBlockWords;
 		const previousDeadline = this.serviceDeadline;
 		this.scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
@@ -399,13 +392,12 @@ export class DmaController {
 				continue;
 			}
 			const registers = this.registers.channels[channel];
-			const control = registers.controlWord;
-			const route = control & DMA_CONTROL_ROUTE_MASK;
+			const route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 			const read = READ_ENDPOINTS[route], write = WRITE_ENDPOINTS[route];
 			const readAddress = read === DmaEndpoint.Memory ? registers.readAddressWord : ENDPOINT_ADDRESSES[read];
 			const writeAddress = write === DmaEndpoint.Memory ? registers.writeAddressWord : ENDPOINT_ADDRESSES[write];
-			const readCapacity = capacityEndpoint(read, readAddress, control, true);
-			const writeCapacity = capacityEndpoint(write, writeAddress, control, false);
+			const readCapacity = capacityEndpoint(read, readAddress, true);
+			const writeCapacity = capacityEndpoint(write, writeAddress, false);
 			let words = Math.min(registers.transferCountWord, DMA_BURST_WORD_CAPACITY, this.endpointCapacity[readCapacity], this.endpointCapacity[writeCapacity]);
 			if (words === 0) continue;
 			const readRegion = this.memory.mappedRegion(readAddress);

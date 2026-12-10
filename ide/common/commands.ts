@@ -79,12 +79,9 @@ export type EditorDebugCommandId =
 
 export type EditorScenarioLabCommandId =
 	| 'scenarioLab.play'
-	| 'scenarioLab.playWithCompanion'
 	| 'scenarioLab.debug'
-	| 'scenarioLab.debugWithCompanion'
 	| 'scenarioLab.continue' | 'scenarioLab.stepInto' | 'scenarioLab.stepOver' | 'scenarioLab.stepOut' | 'scenarioLab.pause' | 'scenarioLab.breakpoints'
 	| 'scenarioLab.run'
-	| 'scenarioLab.runWithCompanion'
 	| 'scenarioLab.revealRun'
 	| 'scenarioLab.rerun'
 	| 'scenarioLab.cancel';

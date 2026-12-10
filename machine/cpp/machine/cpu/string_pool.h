@@ -58,8 +58,8 @@ private:
 	u32 readWord(u32 base, u32 displacement = 0) const;
 	u32 metadata(u32 field) const;
 	void writeMetadata(u32 field, u32 word);
-	Span<const u8> bindRomStringHeader(u32 address, u32 cartridgeSlot) const;
-	std::string_view bindRomStringBytes(u32 address, u32 cartridgeSlot, u32 length) const;
+	Span<const u8> bindRomStringHeader(u32 address) const;
+	std::string_view bindRomStringBytes(u32 address, u32 length) const;
 	u32 lookupRamChain(u32 bucket, u32 hash, std::string_view bytes) const;
 	u32 lookupRam(u32 hash, std::string_view bytes) const;
 	u32 lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 self = 0u) const;

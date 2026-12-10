@@ -150,7 +150,7 @@ function captureRuntimeCpuFaultFrames(
 	// Spend the bounded table/string preview budget at the fault site first.
 	for (let frameIndex = frameDepth - 1; frameIndex >= 0; frameIndex--) {
 		const executionDomainId = cpu.readFrameExecutionDomain(frameIndex);
-		const image = executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridgeSlots[executionDomainId];
+		const image = executionDomainId === -1 ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 		if (!image) {
 			throw new Error('Active BLua32 frame has no tooling image.');
 		}

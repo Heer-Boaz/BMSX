@@ -56,7 +56,6 @@ export type TestCartridgeBuildOptions = {
 	readonly sourceSelection: TestCartridgeSourceSelection;
 	systemRom: Uint8Array;
 	cartridge: Uint8Array;
-	companionCartridge?: Uint8Array | null;
 	test: ScenarioTestSource;
 	ramByteCount: number;
 	optLevel: 0 | 1 | 2 | 3;
@@ -82,7 +81,7 @@ export type TestDebugImage = {
 
 export type BuiltTestCartridge = {
 	layer: RomSourceLayer<'cart'>;
-	debugImages: readonly [TestDebugImage, TestDebugImage, TestDebugImage | null];
+	debugImages: readonly [system: TestDebugImage, cartridge: TestDebugImage];
 	linked: LinkedCartBlua32Image;
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	suite: GuestTestSuite;
@@ -212,13 +211,6 @@ export async function buildTestCartridge(
 		displayPath: ROM_ASSET_SYMBOL_SOURCE_PATH,
 		source: finalAssetModule.source,
 	});
-	const companionBytes = options.companionCartridge;
-	let companion: TestDebugImage | null = null;
-	if (companionBytes !== undefined && companionBytes !== null) {
-		const companionIndex = await parseCartridgeIndex(companionBytes);
-		const image = loadBlua32ToolingImage(parseCartridgePackage(companionBytes), CART_ROM_BASE);
-		if (image !== null) companion = { image, sources: romDebugSources(companionBytes, companionIndex.entries, image) };
-	}
 	const systemImage = loadBlua32ToolingImage(parseSystemRomImage(options.systemRom), SYSTEM_ROM_BASE)!;
 	return {
 		suite,
@@ -226,7 +218,6 @@ export async function buildTestCartridge(
 			{ image: systemImage, sources: romDebugSources(options.systemRom, systemIndex.entries, systemImage) },
 			{ image: built.linked,
 				sources: compiledBlua32Sources(diagnosticSources) },
-			companion,
 		],
 		entryCodeAddress: built.entryCodeAddress,
 		layer: buildBlua32Tail(layer, built.linked, diagnosticSources, changes),

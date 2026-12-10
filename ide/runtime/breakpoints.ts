@@ -9,9 +9,9 @@ export type RuntimeSourceBreakpoint = Omit<SourceBreakpoint, 'locations'> & {
 };
 export type RuntimeBreakpointBindings = {
 	media: Blua32SourceMedia;
-	pcs: [Map<number, number>, Map<number, number>, Map<number, number>];
+	pcs: [Map<number, number>, Map<number, number>];
 	sources: Map<string, RuntimeSourceBreakpoint[]>;
-	installations: [Map<string, SourceBreakpoint[]>, Map<string, SourceBreakpoint[]>, Map<string, SourceBreakpoint[]>];
+	installations: [Map<string, SourceBreakpoint[]>, Map<string, SourceBreakpoint[]>];
 };
 const EMPTY_LINES: ReadonlySet<number> = new Set();
 const EMPTY_BINDINGS: readonly RuntimeSourceBreakpoint[] = [];
@@ -20,11 +20,11 @@ const EMPTY_INSTALLATION_BINDINGS: readonly SourceBreakpoint[] = [];
 /** Authored requests are context-bound; compiled PCs belong to each exact installation. */
 export class RuntimeBreakpoints {
 	private readonly requested = new Map<string, { resource: ResourceIdentity; lines: Set<number> }>();
-	private readonly installedRequests: [Map<string, { resource: ResourceIdentity; image: Blua32SourceImage; lines: Set<number> }>, Map<string, { resource: ResourceIdentity; image: Blua32SourceImage; lines: Set<number> }>, Map<string, { resource: ResourceIdentity; image: Blua32SourceImage; lines: Set<number> }>] = [new Map(), new Map(), new Map()];
+	private readonly installedRequests: [Map<string, { resource: ResourceIdentity; image: Blua32SourceImage; lines: Set<number> }>, Map<string, { resource: ResourceIdentity; image: Blua32SourceImage; lines: Set<number> }>] = [new Map(), new Map()];
 	private readonly listeners = new Set<() => void>();
 	public bindings: RuntimeBreakpointBindings;
 	public constructor(private readonly sources: RuntimeSourceState, private readonly bindingsChanged: () => void) {
-		this.bindings = { media: sources.currentBlua32Media, pcs: [new Map(), new Map(), new Map()], sources: new Map(), installations: [new Map(), new Map(), new Map()] };
+		this.bindings = { media: sources.currentBlua32Media, pcs: [new Map(), new Map()], sources: new Map(), installations: [new Map(), new Map()] };
 	}
 
 	public get(resource: ResourceIdentity): ReadonlySet<number> { return this.requested.get(resourceIdentityKey(resource))?.lines ?? EMPTY_LINES; }
@@ -66,11 +66,11 @@ export class RuntimeBreakpoints {
 
 	/** Rebuild at request/image publication, never in the execution hook. */
 	public compile(media: Blua32SourceMedia): RuntimeBreakpointBindings {
-		const bindings: RuntimeBreakpointBindings = { media, pcs: [new Map(), new Map(), new Map()], sources: new Map(), installations: [new Map(), new Map(), new Map()] };
+		const bindings: RuntimeBreakpointBindings = { media, pcs: [new Map(), new Map()], sources: new Map(), installations: [new Map(), new Map()] };
 		for (const [key, { lines }] of this.requested) bindings.sources.set(key, [...lines].sort((a, b) => a - b)
 			.map(line => ({ line, status: 'image-unavailable', locations: [] })));
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? media.system : media.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? media.system : media.cartridge;
 			if (image === null) continue;
 			const requests = new Map<string, { resource: ResourceIdentity; lines: ReadonlySet<number> }>();
 			for (const [key, request] of this.requested) if (request.resource.contextId === image.sourceContextId) requests.set(key, request);
@@ -105,8 +105,8 @@ export class RuntimeBreakpoints {
 	}
 	public install(bindings: RuntimeBreakpointBindings): void {
 		this.bindings = bindings;
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? bindings.media.system : bindings.media.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? bindings.media.system : bindings.media.cartridge;
 			for (const [key, request] of this.installedRequests[domain + 1]) if (request.image !== image) this.installedRequests[domain + 1].delete(key);
 		}
 		this.bindingsChanged();

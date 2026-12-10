@@ -32,7 +32,7 @@ void loopChangesPath(bool scalar, bool inRam) {
 	writeAJ(image.text, 7, Bc::JMP, 0, -6);
 	image.functions = {{.firstWord=0, .wordCount=8, .maxStack=6}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, inRam ? test::RAM_CODE_FIXTURE_BYTES : 0);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);

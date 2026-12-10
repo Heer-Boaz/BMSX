@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -128,7 +128,7 @@ test('source and map edits share one history, and stale projections cannot write
 		['castle_map.yaml', '2: {map: ["..."], objects: [{type: rock, x: 1, y: 2}]} # retained\n'],
 		['glyph_stage.yaml', 'map_rows: ["m "] # retained\n'],
 	]) {
-		const model = service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { type: 'data', resid: path } }, 'yaml', source);
+		const model = service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'data', resid: path } }, 'yaml', source);
 		let operation: EditorModelEdit;
 		if (path === 'castle_map.yaml') {
 			const document = buildPietiousSource(source, model.version);

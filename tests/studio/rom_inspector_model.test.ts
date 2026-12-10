@@ -1,5 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RomInspectorModel } from '../../ide/workbench/contrib/rom_inspector/model';
@@ -44,7 +44,7 @@ const modelAsset: RomAsset = {
 
 function inspector(assets: RomAsset[]): RomInspectorModel {
 	finalizePackedRomAssets(assets);
-	return new RomInspectorModel({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_IDS[0], label: 'Cart 0', rom: new Uint8Array(192), header, assets });
+	return new RomInspectorModel({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, label: 'Cart 0', rom: new Uint8Array(192), header, assets });
 }
 
 test('asset content selects every retained physical range without replacing its source context', () => {
@@ -321,7 +321,7 @@ test('changing logical image subjects releases one bitmap but reuses the capture
 		metabuffer_start: end + index * 16, metabuffer_end: end + (index + 1) * 16,
 		imgmeta: { width: 1, height: 1, texture_u: index, texture_v: 0, gx_atlas_id: 'atlas' } }));
 	const assets = [atlas, ...images]; finalizePackedRomAssets(assets);
-	const model = new RomInspectorModel({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_IDS[0], label: 'Cart 0', rom, assets,
+	const model = new RomInspectorModel({ domain: 0, sourceContextId: TEST_CARTRIDGE_CONTEXT_ID, label: 'Cart 0', rom, assets,
 		header: { ...header, dataLength: stream.length, metadataOffset: end, tocOffset: end + 32 } });
 	const content = new RomInspectorContentModel(model.snapshot); afterTest(t, () => content.dispose());
 	let atlasReads = 0;

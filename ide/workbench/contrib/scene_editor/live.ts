@@ -58,8 +58,8 @@ export class SceneLiveService {
 	 * Existing objects in a hot-resumed heap are not attributed to a new program. */
 	public beginExecution(): void {
 		this.dispose();
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image?.symbols == null) continue;
 			const observation = new SceneRegistrationProvenance(this.cpu, image, domain);
 			this.observations[domain + 1] = observation;
@@ -99,7 +99,7 @@ export class SceneLiveService {
 				const sceneHashId = guest.identityScalar(scene, ValueTag.Table), actorHashId = guest.identityScalar(actor, ValueTag.Table);
 				members.push({ domain: installation.domain, worldHashId, sceneHashId, actorHashId,
 					memberIndex, generation: this.generation, label: guest.formatValue(id),
-					description: guest.formatValue(guest.readStringMember(actor, 'id')), detail: `Slot ${installation.domain} · Scene #${sceneHashId} · Actor #${actorHashId}` });
+					description: guest.formatValue(guest.readStringMember(actor, 'id')), detail: `Domain ${installation.domain} · Scene #${sceneHashId} · Actor #${actorHashId}` });
 			}
 		}
 		return { members, status: members.length > 0 ? 'available' : status };
@@ -119,7 +119,7 @@ export class SceneLiveService {
 		const memberIndex = asInteger(guest.readStringMember(guest.cpu.gc.tables.get(valuePayload(guest.readStringMember(plan, 'members_by_id')), id), 'index'));
 		const member: SceneLiveIdentity = { domain, actorHashId, worldHashId: guest.identityScalar(world!, ValueTag.Table), sceneHashId: guest.identityScalar(scene, ValueTag.Table),
 			memberIndex, generation: this.generation };
-		const contextId = domain === -1 ? this.sources.systemContextId : this.sources.cartridgeSlots[domain]!.contextId;
+		const contextId = domain === -1 ? this.sources.systemContextId : this.sources.cartridge!.contextId;
 		let result: SceneLiveSource | undefined;
 		for (const call of registration.calls) {
 			const resource = this.sources.catalog.resolveModule(contextId, toLuaModulePath(call.path));

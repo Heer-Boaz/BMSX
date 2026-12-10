@@ -11,7 +11,7 @@ const [romPath, checksum, mode] = process.argv.slice(2);
 assert.ok(romPath && checksum, 'usage: bmsx_ts_interpreter.ts FIXTURE.rom INTEGER_CHECKSUM [pc-writes]');
 const expected = valueInteger(Number(checksum));
 const runtime = new Runtime({
-	systemRomBytes: readFileSync(romPath), cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+	systemRomBytes: readFileSync(romPath), cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	cpuExecutionBackend: CpuExecutionBackend.Interpreter,
 }, { sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { parseSystemRomImage } from '../../machine/ts/rompack/image';
-import { cartridgeMediaFromImages } from '../../hosts/common/cartridge_media';
+import { cartridgeMediaFromImage } from '../../hosts/common/cartridge_media';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import { executionDomainBit } from '../../machine/ts/spec/blua32/execution_domain';
@@ -17,7 +17,7 @@ import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../machine/ts
 import { captureInstalledLuaSources, createLuaSourceRegistry, registerLuaSourceRecord } from '../../ide/runtime/source_registry';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { bindFunctionInstructions } from '../../ide/runtime/instruction_probe';
-import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { ActorRuntimeTree, findRuntimeActor, runtimeWorld } from '../../ide/workbench/contrib/actor_lab/runtime';
 import { ActorRenderGeometry } from '../../ide/workbench/contrib/actor_lab/render_geometry';
@@ -70,8 +70,8 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	registerLuaSourceRecord(registry, { resid: 'world', type: 'lua', src: WORLD, base_src: WORLD, base_update_timestamp: 0,
 		source_path: 'cartlib/world/world.lua', normalized_source_path: 'cartlib/world/world.lua', module_path: 'cartlib/world/world',
 		update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
-	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols,
-		captureInstalledLuaSources(registry, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols,
+		captureInstalledLuaSources(registry, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID) };
 	runGuestToHalt(cpu, 10_000_000);
 	const guest = new SuspendedGuestSession(runtime), tree = new ActorRuntimeTree();
 	afterTest(t, () => { tree.dispose(); sources.catalog.dispose(); });
@@ -139,16 +139,16 @@ test('numberToHost is subtype-preserving observation, not guest Float promotion'
 test('actor32 observes actual cartlib draw returns and command publication with compact registers', async t => {
 	// This exercises the renderer observation owner, not the unrelated Studio contributions.
 	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, [cart, null]);
-	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots);
+	const media = await loadRomToolingMedia(system, cart);
+	const sources = createLoadedTestRuntimeSourceState(media.system, media.cartridge);
 	const runtime = new Runtime({ systemRomBytes: parseSystemRomImage(system).bytes,
-		cartridgeSlots: cartridgeMediaFromImages([cart, null]), machineModel: PSX_MACHINE_SPEC }, {
+		cartridge: cartridgeMediaFromImage(cart), machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
 	const cpu = runtime.machine.cpu, gpu = runtime.machine.gxGpu;
 	const guest = new SuspendedGuestSession(runtime);
-	const observation = new ActorRenderObservation(cpu, sources.currentBlua32Media.cartridgeSlots[0]!, 0, guest, { value: 0 });
+	const observation = new ActorRenderObservation(cpu, sources.currentBlua32Media.cartridge!, 0, guest, { value: 0 });
 	cpu.setInstructionObserver(observation);
 	afterTest(t, () => { cpu.setInstructionObserver(null); sources.catalog.dispose(); });
 	const backend = new HeadlessGPUBackend(256, 212, runtime.model.gxGpuVramBytes);
@@ -177,7 +177,7 @@ test('actor32 observes actual cartlib draw returns and command publication with 
 	page.geometry.clear();
 	assert.ok(owned.quads.length >= 5);
 
-	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridgeSlots[0]!, 'cartlib/world/world',
+	const returns = bindFunctionInstructions(sources.currentBlua32Media.cartridge!, 'cartlib/world/world',
 		'world.render', new Set([OpCode.RET]))!;
 	let stopped = false;
 	cpu.setExecutionHook((_domain, pc) => stopped = returns.has(pc), executionDomainBit(0), 0);

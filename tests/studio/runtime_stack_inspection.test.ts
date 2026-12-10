@@ -37,7 +37,7 @@ function fixture(source: string, optLevel: 0 | 3, breakpoint?: number, faulting 
 		source_path: 'stack_probe.lua', normalized_source_path: 'stack_probe.lua', module_path: 'stack_probe',
 		update_timestamp: 0, base_update_timestamp: 0, generated: false, sourceKind: 'project', program_module: true });
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
-	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports, captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	const f = createRuntimeInspectionFixture(runtime, sources);
 	if (breakpoint !== undefined) {
 		f.debuggerState.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'stack_probe.lua' }, [breakpoint]);
@@ -319,7 +319,7 @@ test('missing symbols are explicit and execution invalidates frame, scope and va
 	assert.throws(() => inspection.read(scopes[0].reference!, 0, 1), /expired/);
 	assert.throws(() => inspection.read(table, 0, 1), /expired/);
 	const image = f.sources.currentBlua32Media.system!;
-	f.sources.currentBlua32Media = { system: { ...image, symbols: null }, cartridgeSlots: [null, null] };
+	f.sources.currentBlua32Media = { system: { ...image, symbols: null }, cartridge: null };
 	inspection = f.inspection.open(); afterTest(t, () => inspection.dispose());
 	assert.throws(() => inspection.frameScopes(frame.reference), /does not belong/);
 	const unlabelled = inspection.readStack(0, 1).frames[0];

@@ -81,7 +81,7 @@ export { hidKeyUsageForCode } from './hosts/common/input/hid_keys';`, resolveDir
 				let admissionCalls = 0;
 				hub.setForegroundPointerCapture((x: number, y: number) => { admissionCalls += 1; return interaction.capturesPointer(x, y); });
 				const snapshot = api.createInputControllerSnapshot();
-				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, api.PSX_MACHINE_SPEC.ramBytes);
+				const memory = new api.Memory({ systemRom: new Uint8Array(0), cartridge: null }, api.PSX_MACHINE_SPEC.ramBytes);
 				const controller = new api.InputController(memory, input, { supervisorContextActive() { return false; }, requestSupervisorLineEdge() {} });
 				controller.reset();
 				const display = {

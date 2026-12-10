@@ -1,5 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import type { EditorCommandRunner } from '../../ide/common/commands';
@@ -100,7 +100,7 @@ for (const client of ['catalog', 'held reader'] as const) test(`ROM ${client} So
 
 test('ROM catalog commands dispatch from the actual focused list and after filter Enter', t => {
 	configureFontVariant('tiny');
-	const input = new RomInspectorInput(createRomInspectorImageSnapshot(0, TEST_CARTRIDGE_CONTEXT_IDS[0])), surfaces = new WorkbenchSurfaceService();
+	const input = new RomInspectorInput(createRomInspectorImageSnapshot(0, TEST_CARTRIDGE_CONTEXT_ID)), surfaces = new WorkbenchSurfaceService();
 	const contextMenu = new ContextMenuController(inputFocus, pointerCapture, area), quickInput = new QuickInputController(contextMenu, undefined, undefined, { scope: inputFocus.workbenchScope, bounds: area, kind: 'workspace' });
 	const owner = surfaces.attach({ role: 'content', captureScope: Symbol('ROM catalog command owner'), getBounds: () => area,
 		getClip: () => area, isVisible: () => true, draw() {} });
@@ -144,7 +144,7 @@ test('ROM catalog commands dispatch from the actual focused list and after filte
 	assert.equal(input.model.mode, 'structure', 'the retained control admits work again only after attachment');
 });
 
-function fixture(t: TestContext, variant: 'tiny' | 'msx' = 'tiny', theme = 'light', snapshot = createRomInspectorImageSnapshot(0, TEST_CARTRIDGE_CONTEXT_IDS[0])) {
+function fixture(t: TestContext, variant: 'tiny' | 'msx' = 'tiny', theme = 'light', snapshot = createRomInspectorImageSnapshot(0, TEST_CARTRIDGE_CONTEXT_ID)) {
 	const previousTheme = colors.getActiveIdeThemeVariant(), previousCommands = inputFocus.workbenchScope.commands;
 	configureFontVariant(variant); applyViewportSize({ width: 384, height: 288 }); colors.setIdeThemeVariant(theme);
 	const commands: EditorCommandRunner = { isEnabled: (command, target) => inputFocus.getCommand(command, target)?.isEnabled() === true,
@@ -285,10 +285,10 @@ test('Hold and Follow bind exact shown identities, including an empty catalog, a
 	assert.equal(f.input.readerHeld, true); assert.equal(f.input.reader.subject, held);
 	f.reader.execute('romInspector.source');
 	assert.equal(f.opened[0][0], f.group);
-	assert.equal(f.opened[0][1], f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'a.lua' }));
+	assert.equal(f.opened[0][1], f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'a.lua' }));
 	f.reader.execute('romInspector.hold'); assert.equal(f.input.reader.subject, f.input.model.selection);
 	f.reader.execute('romInspector.source'); assert.equal(f.opened[1][0], f.group);
-	assert.equal(f.opened[1][1], f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'b.lua' }));
+	assert.equal(f.opened[1][1], f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'b.lua' }));
 	f.input.model.filter = 'no matching asset'; f.input.model.project(); f.reader.update();
 	assert.equal(f.input.reader.subject, undefined); assert.equal(f.draw().bitmaps, 0);
 	f.reader.window.hide(); f.input.model.filter = ''; f.input.model.project(); f.reader.update();

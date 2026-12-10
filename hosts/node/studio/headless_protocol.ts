@@ -20,7 +20,7 @@ export type HeadlessStudioOptions = {
 	readonly workspaceRoot: string;
 	readonly project: StudioProjectAdmission;
 	readonly systemRomPath: string;
-	readonly cartridgeSlots: readonly [string | null, string | null];
+	readonly cartridgeRomPath: string;
 	readonly recoveryIdentity: string;
 	readonly sourceAccess: StudioSourceAccess;
 };

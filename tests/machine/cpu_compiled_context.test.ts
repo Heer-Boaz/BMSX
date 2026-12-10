@@ -251,7 +251,7 @@ test('bad encoded operands trap at the issuing word without debiting a successor
 		frame.registers.setInteger(0, 73);
 		let visits = 0;
 		if (observed) cpu.setInstructionObserver({
-			points: [new Set([pc]), new Set(), new Set()],
+			points: [new Set([pc]), new Set()],
 			observe: () => { ++visits; },
 		});
 		assert.equal(cpu.run(1), RunResult.Yielded);

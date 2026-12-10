@@ -1,7 +1,6 @@
 #pragma once
 
 #include "common/primitives.h"
-#include "machine/memory/bus_signals.h"
 #include "spec/blua32/execution_domain.h"
 
 #include <optional>
@@ -26,16 +25,8 @@ public:
 		: m_memory(memory) {
 	}
 
-	std::optional<ExecutionDomainId> domainIdOnBus(
-		u32 address,
-		MappedBusSignals busSignals
-	) const;
-	void bindReadOnlyView(
-		ExecutionDomainId executionDomainId,
-		u32 address,
-		size_t byteCount,
-		Span<const u8>& out
-	) const;
+	std::optional<ExecutionDomainId> domainIdOf(u32 address) const;
+	void bindReadOnlyView(u32 address, size_t byteCount, Span<const u8>& out) const;
 	Blua32ExecutionBoot resolveSystemDomain() const;
 	std::optional<Blua32ExecutionBoot> resolveDomain(ExecutionDomainId executionDomainId) const;
 

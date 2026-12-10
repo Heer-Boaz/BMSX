@@ -20,16 +20,9 @@ namespace {
 
 constexpr const char* kReleaseSystemRomName = "bmsx-bios.rom";
 
-CartridgeSocketMediaPair makeCartridgeMedia(
-	const std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT>& packages
-) {
-	CartridgeSocketMediaPair media{};
-	for (u32 slotIndex = 0; slotIndex < CARTRIDGE_SLOT_COUNT; ++slotIndex) {
-		const std::optional<CartridgePackage>& package = packages[slotIndex];
-		if (!package) continue;
-		media[slotIndex] = cartridgeMediaFromPackage(*package);
-	}
-	return media;
+std::optional<CartridgeCardMedia> makeCartridgeMedia(const std::optional<CartridgePackage>& package) {
+	if (!package) return std::nullopt;
+	return cartridgeMediaFromPackage(*package);
 }
 
 } // namespace
@@ -37,18 +30,18 @@ CartridgeSocketMediaPair makeCartridgeMedia(
 LibretroContent::LibretroContent(
 	MmapFile&& systemRomFile,
 	RomImage loadedSystemRomImage,
-	std::array<MmapFile, CARTRIDGE_SLOT_COUNT>&& cartridgePackageFiles,
-	std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT>&& loadedCartridgePackages,
+	MmapFile&& cartridgePackageFile,
+	std::optional<CartridgePackage> loadedCartridgePackage,
 	InputControllerInputSource& input
 )
 	: m_systemRomFile(std::move(systemRomFile))
-	, m_cartridgePackageFiles(std::move(cartridgePackageFiles))
+	, m_cartridgePackageFile(std::move(cartridgePackageFile))
 	, systemRomImage(loadedSystemRomImage)
-	, cartridgePackages(std::move(loadedCartridgePackages))
+	, cartridgePackage(std::move(loadedCartridgePackage))
 	, runtime(
 		RuntimeOptions{
 			systemRomImage.bytes,
-			makeCartridgeMedia(cartridgePackages),
+			makeCartridgeMedia(cartridgePackage),
 			PSX_MACHINE_SPEC,
 		},
 		input)
@@ -74,7 +67,7 @@ const LibretroMediaIdentity& LibretroContent::mediaIdentity() {
 			XXH3_128bits_update(&hash, file.data(), file.size());
 		};
 		append(m_systemRomFile);
-		for (const auto& file : m_cartridgePackageFiles) append(file);
+		append(m_cartridgePackageFile);
 		XXH128_canonical_t digest;
 		XXH128_canonicalFromHash(&digest, XXH3_128bits_digest(&hash));
 		auto& bytes = m_mediaIdentity.emplace();
@@ -86,7 +79,7 @@ const LibretroMediaIdentity& LibretroContent::mediaIdentity() {
 
 std::unique_ptr<LibretroContent> loadLibretroContent(
 	std::string_view systemDirectory,
-	const std::array<std::string, CARTRIDGE_SLOT_COUNT>& cartridgePaths,
+	const std::string& cartridgePath,
 	InputControllerInputSource& input,
 	const retro_log_callback& logging
 ) {
@@ -122,36 +115,28 @@ std::unique_ptr<LibretroContent> loadLibretroContent(
 			"[BMSX] System ROM loaded from: %s\n",
 			path.c_str());
 
-		std::array<MmapFile, CARTRIDGE_SLOT_COUNT> cartridgePackageFiles;
-		std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT> cartridgePackages;
+		MmapFile cartridgePackageFile;
+		std::optional<CartridgePackage> cartridgePackage;
 		const std::string beforeLoad = memSnapshotLine("libretro:before_loadRom");
 		if (!beforeLoad.empty()) logging.log(RETRO_LOG_INFO, "%s\n", beforeLoad.c_str());
-		for (u32 slotIndex = 0; slotIndex < CARTRIDGE_SLOT_COUNT; ++slotIndex) {
-			if (cartridgePaths[slotIndex].empty()) {
-				continue;
-			}
-			if (!cartridgePackageFiles[slotIndex].open(cartridgePaths[slotIndex])) {
-				logging.log(
-					RETRO_LOG_ERROR,
-					"Failed to map cartridge slot %u\n",
-					slotIndex);
+		if (!cartridgePath.empty()) {
+			if (!cartridgePackageFile.open(cartridgePath)) {
+				logging.log(RETRO_LOG_ERROR, "Failed to map the cartridge\n");
 				return {};
 			}
-			cartridgePackages[slotIndex] = parseCartridgePackage(
-				cartridgePackageFiles[slotIndex].data(),
-				cartridgePackageFiles[slotIndex].size());
+			cartridgePackage = parseCartridgePackage(cartridgePackageFile.data(), cartridgePackageFile.size());
 		}
 #if defined(__GLIBC__)
 		malloc_trim(0);
 #endif
 		const std::string afterLoad = memSnapshotLine("libretro:after_loadRom");
 		if (!afterLoad.empty()) logging.log(RETRO_LOG_INFO, "%s\n", afterLoad.c_str());
-		logging.log(RETRO_LOG_INFO, "Cartridge packages admitted\n");
+		logging.log(RETRO_LOG_INFO, "Cartridge package admitted\n");
 		return std::unique_ptr<LibretroContent>(new LibretroContent(
 			std::move(mapped),
 			systemRomImage,
-			std::move(cartridgePackageFiles),
-			std::move(cartridgePackages),
+			std::move(cartridgePackageFile),
+			std::move(cartridgePackage),
 			input));
 	} catch (const std::exception& error) {
 		logging.log(

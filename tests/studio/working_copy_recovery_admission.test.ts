@@ -20,7 +20,7 @@ import { buildWorkspaceDirtyEntryPath } from '../../ide/workspace/files';
 import { createWorkspaceRecord } from '../../ide/workspace/records';
 import { createActualSourcePanes } from '../helpers/source_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const SAVED = `local scenes = require('cartlib/world/scene_library')
@@ -33,8 +33,8 @@ function fixture(t: TestContext) {
 	const sources = createScenarioTestSourceState(['first.lua', 'second.lua'].map(path =>
 		createScenarioTestSourceRecord(path, 1, SAVED, `tests/fixtures/recovery/${path}`)));
 	const catalog = sources.catalog, clock = new VirtualHeadlessClock();
-	const first = catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'first.lua' })!;
-	const second = catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'second.lua' })!;
+	const first = catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'first.lua' })!;
+	const second = catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'second.lua' })!;
 	const root = catalog.getContext(first.contextId).projectRootPath;
 	return { models, catalog, clock, first, second, root };
 }

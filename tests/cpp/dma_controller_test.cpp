@@ -32,7 +32,7 @@ struct Harness {
  DeviceScheduler scheduler;
  DmaController dma;
  GxGpu gpu;
- Harness():memory(MemoryInit{{system.data(),system.size()},test::cartridgeSlots(cart)},PSX_MACHINE_SPEC.ramBytes),
+ Harness():memory(MemoryInit{{system.data(),system.size()},test::cartridge(cart)},PSX_MACHINE_SPEC.ramBytes),
   irq(memory),execution(memory),cpu(memory,irq,execution),scheduler(cpu),dma(memory,cpu,irq,scheduler),
   gpu(memory,cpu,irq,scheduler,dma,PSX_MACHINE_SPEC.gxGpuVramBytes) {
   require(cpu.heapAllocator().setFloor(Target + HEAP_PAGE_SIZE), "DMA fixtures occupy public static RAM");

@@ -112,7 +112,7 @@ return true`;
 	f.firstGroup.activate(source.id); f.update();
 	assert.ok(source.selected.sequence < history.firstSequence);
 	const before = source.selected.beforeData, evidence = Array.from(before), image = source.selected.image;
-	assert.equal(image, f.sources.currentBlua32Media.cartridgeSlots[0]); assert.notEqual(image, null);
+	assert.equal(image, f.sources.currentBlua32Media.cartridge); assert.notEqual(image, null);
 	const origin = f.firstGroup.panes.activePane!.commandTarget, revision = history.revision, generation = history.generation;
 	f.editor.commands.execute('runtime.resume', origin); assert.equal(f.host.execution.paused, false);
 	const cycles = f.host.runtime.machine.scheduler.nowCycles, executionRevision = f.host.execution.revision;

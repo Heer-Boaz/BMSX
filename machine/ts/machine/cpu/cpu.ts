@@ -16,11 +16,6 @@ import {
 	type Memory,
 	type MemoryByteView,
 } from '../memory/memory';
-import {
-	MAPPED_BUS_MASTER_CPU,
-	mappedBusSignalsForCartridgeSlot,
-	type MappedBusSignals,
-} from '../memory/bus_signals';
 import { readLE32 } from '../../common/endian';
 import type { IrqController } from '../devices/irq/controller';
 import { OpCode, decodeValueCount, encodeFixedValueCount, opcodeHasBranchTarget } from '../../spec/blua32/opcode';
@@ -187,7 +182,7 @@ import { compileJavaScriptRegion, type CompiledRegion, type CompiledRegionRunSta
 
 // Main RAM owns language heap and stack records; this state is CPU latches only.
 export type CpuRuntimeState = {
-	executionCartridgeSlot: ExecutionDomainId;
+	activeExecutionDomainId: ExecutionDomainId;
 	programExecutionDomainId: ExecutionDomainId;
 	systemGlobals: GlobalBankState;
 	globals: GlobalBankState;
@@ -245,7 +240,7 @@ const NO_COMPILED_REGIONS: ReadonlySet<CompiledRegion> = new Set();
 
 /** Host-only configuration. Borrowed registers are read-only; never retain them or execute guest code. */
 export type InstructionObserverBinding = {
-	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>, ReadonlySet<number>];
+	readonly points: readonly [ReadonlySet<number>, ReadonlySet<number>];
 	readonly observe: (domain: ExecutionDomainId, pc: number, registers: ValueSlots) => void;
 };
 
@@ -344,10 +339,8 @@ export class CPU implements MappedPageInvalidator {
 	private activeExecutionImage!: Blua32ExecutionImage;
 	private activeExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	private programExecutionDomainId: ExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	private executionBusSignals: MappedBusSignals = MAPPED_BUS_MASTER_CPU;
 	private readonly functionRecordLatch: Blua32FunctionRecordLatch = {
 		image: null!,
-		busSignals: MAPPED_BUS_MASTER_CPU,
 		romBacked: false,
 		functionAddress: 0,
 		codeAddress: 0,
@@ -794,7 +787,7 @@ export class CPU implements MappedPageInvalidator {
 		this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1] = this.systemImage;
 		this.systemExceptionFunctionAddress = systemBoot.exceptionFunctionAddress;
 		this.latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, this.systemImage);
-		if (!this.readFunctionRecordOnBus(this.systemImage, systemResetFunctionAddress, this.executionBusSignals)) {
+		if (!this.readFunctionRecordOnBus(this.systemImage, systemResetFunctionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -833,7 +826,6 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		this.executionAddressSpace.bindReadOnlyView(
-			executionDomainId,
 			tableAddress,
 			(constSlots.length >>> 1) * BLUA32_CONSTANT_RECORD_SIZE,
 			this.executionTableView,
@@ -882,7 +874,7 @@ export class CPU implements MappedPageInvalidator {
 		roots: StringId[]): TableTemplate[] {
 		const templates: TableTemplate[] = [];
 		for (let index = 0; index < count; ++index) {
-			this.executionAddressSpace.bindReadOnlyView(domain, address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, this.executionTableView);
+			this.executionAddressSpace.bindReadOnlyView(address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, this.executionTableView);
 			let { bytes, byteOffset } = this.executionTableView;
 			const arraySize = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
 			const entryCount = readLE32(bytes, byteOffset + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
@@ -891,7 +883,7 @@ export class CPU implements MappedPageInvalidator {
 				throw new Error('BLua32 table template exceeds main RAM.');
 			}
 			const recordBytes = blua32TableTemplateBytes(arraySize, entryCount);
-			this.executionAddressSpace.bindReadOnlyView(domain, address, recordBytes, this.executionTableView);
+			this.executionAddressSpace.bindReadOnlyView(address, recordBytes, this.executionTableView);
 			({ bytes, byteOffset } = this.executionTableView);
 			const entryValue = (entry: number): Value => {
 				const payload = readLE32(bytes, entry + BLUA32_TABLE_TEMPLATE_VALUE_PAYLOAD_OFFSET);
@@ -940,7 +932,7 @@ export class CPU implements MappedPageInvalidator {
 
 	private registerGlobalNames(domain: ExecutionDomainId, tableAddress: number, nameCount: number, bank: GlobalBank, destination: number): void {
 		if (nameCount === 0) return;
-		this.executionAddressSpace.bindReadOnlyView(domain, tableAddress,
+		this.executionAddressSpace.bindReadOnlyView(tableAddress,
 			nameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, this.executionTableView);
 		const { bytes, byteOffset } = this.executionTableView;
 		for (let index = 0; index < nameCount; ++index) {
@@ -952,7 +944,6 @@ export class CPU implements MappedPageInvalidator {
 
 	private readExecutionImageHeader(executionBoot: Blua32ExecutionBoot) {
 		this.executionAddressSpace.bindReadOnlyView(
-			executionBoot.executionDomainId,
 			executionBoot.imageAddress,
 			BLUA32_IMAGE_HEADER_SIZE,
 			this.executionReadView,
@@ -1057,18 +1048,9 @@ export class CPU implements MappedPageInvalidator {
 		return image;
 	}
 
-	private static executionBusSignalsForDomain(
-		executionDomainId: ExecutionDomainId,
-	): MappedBusSignals {
-		return executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID
-			? MAPPED_BUS_MASTER_CPU
-			: mappedBusSignalsForCartridgeSlot(executionDomainId);
-	}
-
 	private latchActiveExecutionImage(domain: ExecutionDomainId, image: Blua32ExecutionImage | null): void {
 		this.activeExecutionDomainId = domain;
 		this.activeExecutionImage = image!;
-		this.executionBusSignals = CPU.executionBusSignalsForDomain(domain);
 	}
 
 	private resumeFrameBank(frame = this.activeThread.currentFrame): void {
@@ -1241,7 +1223,7 @@ export class CPU implements MappedPageInvalidator {
 	public writeClosureFunction(closure: number, functionAddress: number): void {
 		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), domain = Closure.executionDomain(flags);
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0
-			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress, CPU.executionBusSignalsForDomain(domain))
+			|| !this.readFunctionRecord(this.executionImageForDomain(domain)!, functionAddress)
 			|| !this.functionRecordLatch.romBacked)
 			throw new Error('A ROM closure must bind a published ROM function of its domain.');
 		const previous = Closure.prototypeAddress(this.memory, closure);
@@ -1306,7 +1288,7 @@ export class CPU implements MappedPageInvalidator {
 			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
 			code = this.ramCode(image, functionAddress, this.latchedCallEntry);
 		} else {
-			if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(image.executionDomainId)))
+			if (!this.readFunctionRecord(image, functionAddress))
 				throw new Error('A frame names a function record that is no longer published.');
 			code = this.ramCode(image, functionAddress, this.functionRecordLatch);
 		}
@@ -1544,14 +1526,9 @@ export class CPU implements MappedPageInvalidator {
 		if (address >= RAM_BASE && address < CART_ROM_BASE) this.invalidateRamCode(address, end);
 	}
 
-	private readFunctionRecord(
-		image: Blua32ExecutionImage,
-		address: number,
-		busSignals: MappedBusSignals,
-	): boolean {
+	private readFunctionRecord(image: Blua32ExecutionImage, address: number): boolean {
 		const latch = this.functionRecordLatch;
 		latch.image = image;
-		latch.busSignals = busSignals;
 		latch.functionAddress = address;
 		latch.executionDomainId = image.executionDomainId;
 		latch.romBacked = false;
@@ -1573,45 +1550,33 @@ export class CPU implements MappedPageInvalidator {
 			&& this.memory.isMappedRamRange(codeAddress, codeByteCount);
 	}
 
-	private readFunctionRecordOnBus(
-		ambientExecutionImage: Blua32ExecutionImage,
-		address: number,
-		busSignals: MappedBusSignals,
-	): boolean {
-		const executionDomainId = this.executionAddressSpace.domainIdOnBus(address, busSignals);
+	private readFunctionRecordOnBus(ambientExecutionImage: Blua32ExecutionImage, address: number): boolean {
+		const executionDomainId = this.executionAddressSpace.domainIdOf(address);
 		const image = executionDomainId === null
 			? ambientExecutionImage
 			: this.executionImageForDomain(executionDomainId);
-		return image !== null && this.readFunctionRecord(image, address, busSignals);
+		return image !== null && this.readFunctionRecord(image, address);
 	}
 
 	public isCartridgeExecutionActive(): boolean {
 		return this.activeExecutionDomainId >= 0;
 	}
 
-	public activeCartridgeSlot(): ExecutionDomainId {
+	public activeExecutionDomain(): ExecutionDomainId {
 		return this.activeExecutionDomainId;
-	}
-
-	public readExecutionBusSignals(): MappedBusSignals {
-		return this.executionBusSignals;
 	}
 
 	private executeFunctionAddress(functionAddress: number): void {
 		// The target image's static storage must be free of live heap pages before
 		// its activation or startup can write there.
-		const targetDomainId = this.executionAddressSpace.domainIdOnBus(functionAddress, MAPPED_BUS_MASTER_CPU);
+		const targetDomainId = this.executionAddressSpace.domainIdOf(functionAddress);
 		const targetBoot = targetDomainId === null ? null : this.executionAddressSpace.resolveDomain(targetDomainId);
 		const staticEnd = targetDomainId === null ? this.activeExecutionImage.staticEnd : targetBoot?.staticEnd;
 		if (staticEnd !== undefined && !this.setProgramHeapFloor(staticEnd)) {
 			this.hardHalt();
 			return;
 		}
-		if (!this.readFunctionRecordOnBus(
-			this.activeExecutionImage,
-			functionAddress,
-			MAPPED_BUS_MASTER_CPU,
-		)
+		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress)
 			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) === 0) {
 			this.hardHalt();
 			return;
@@ -1667,7 +1632,7 @@ export class CPU implements MappedPageInvalidator {
 		functionAddress: number,
 	): void {
 		this.gc.finishFinalMark();
-		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))) {
+		if (!this.readFunctionRecord(this.executionImageForDomain(executionDomainId)!, functionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -1900,7 +1865,7 @@ export class CPU implements MappedPageInvalidator {
 		this.cop0Words[COP0_STATUS] = ((this.cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
 			| ((this.cop0Words[COP0_STATUS] << 2) & CPU_STATUS_MODE_STACK_MASK)) >>> 0;
 		this.clearHaltAfterAcceptedInterrupt();
-		if (!this.readFunctionRecordOnBus(vectorImage, functionAddress, CPU.executionBusSignalsForDomain(vectorImage.executionDomainId))) {
+		if (!this.readFunctionRecordOnBus(vectorImage, functionAddress)) {
 			this.hardHalt();
 			return null;
 		}
@@ -2275,7 +2240,7 @@ export class CPU implements MappedPageInvalidator {
 		pc: number,
 	): void {
 		const image = this.executionImageForDomain(executionDomainId)!;
-		if (!this.readFunctionRecord(image, functionAddress, CPU.executionBusSignalsForDomain(executionDomainId))
+		if (!this.readFunctionRecord(image, functionAddress)
 			|| (pc & (INSTRUCTION_BYTES - 1)) !== 0 || ((pc - this.functionRecordLatch.codeAddress) >>> 0) >= this.functionRecordLatch.codeByteCount)
 			throw new Error('Frame execution must enter an instruction of its published function.');
 		const thread = this.activeThread, address = thread.address;
@@ -2297,7 +2262,7 @@ export class CPU implements MappedPageInvalidator {
 		const record = this.functionRecordLatch, closure = slots.getPayload(base - 1);
 		// A frame's function and domain are its closure's. A closure of this function stays (C++
 		// CPU::writeFrameExecution): image replacement rewrites closure records in place and keeps
-		// their identity. Cartridge slots share one address window, so the domain is compared too.
+		// their identity. An address alone does not name the domain that executes it, so the domain is compared too.
 		if (Closure.prototypeAddress(this.memory, closure) === functionAddress && Closure.domain(this.memory, closure) === executionDomainId) {
 		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) thread.setFrameClosure(base, this.staticClosureFromLatch());
 		else {
@@ -2428,11 +2393,7 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	private executeClosure(frame: CallFrame, a: number, functionAddress: number): void {
-		if (!this.readFunctionRecordOnBus(
-			this.activeExecutionImage,
-			functionAddress,
-			this.executionBusSignals,
-		)) {
+		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress)) {
 			this.hardHalt();
 			return;
 		}
@@ -3436,7 +3397,7 @@ export class CPU implements MappedPageInvalidator {
 		const latched = !record.romBacked, bytes = Closure.closureRecordBytes(count, latched);
 		if (bytes > MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
 		const view = this.executionReadView;
-		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view)) {
+		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
 			this.hardHalt(); return 0;
 		}
 		const { bytes: descriptors, byteOffset } = view;
@@ -3703,7 +3664,7 @@ export class CPU implements MappedPageInvalidator {
 					break;
 				}
 				const span = this.executionReadView;
-				if (!this.memory.bindMappedReadView(address >>> 0, count, MAPPED_BUS_MASTER_CPU, span)) {
+				if (!this.memory.bindMappedReadView(address >>> 0, count, span)) {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
 				out.push(valueString(this.stringPool.internBytes(span)));
@@ -4296,7 +4257,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 		}
 		return {
-			executionCartridgeSlot: this.activeExecutionDomainId,
+			activeExecutionDomainId: this.activeExecutionDomainId,
 			programExecutionDomainId: this.programExecutionDomainId,
 			systemGlobals: this.systemGlobalBank.captureState(),
 			globals: this.globalBank.captureState(),
@@ -4351,8 +4312,8 @@ export class CPU implements MappedPageInvalidator {
 		}
 		this.reindexExecutionRecords(true);
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
-		const executionImage = this.executionImagesByDomain[state.executionCartridgeSlot + 1];
-		this.latchActiveExecutionImage(state.executionCartridgeSlot, executionImage);
+		const executionImage = this.executionImagesByDomain[state.activeExecutionDomainId + 1];
+		this.latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
 
 		this.rootThread.bindAddress(state.rootThreadAddress);
 		this.bindPhysicalFrames(this.rootThread);

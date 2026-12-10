@@ -245,7 +245,7 @@ Result runStream(const test::Blua32TestRom& rom, bool threaded, GxGpuDrawTargetM
 		++observation->rumbleCalls;
 		return observation->acceptRumble;
 	}});
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	if (largeUpload) {
 		runtime.machine.memory.writeU32(UploadPacket, 0xa0000000u);
@@ -410,7 +410,7 @@ void testSubmissionFailure(const test::Blua32TestRom& rom, FailedSubmissionOwner
 	observed.throwOnEmission = failedOwner == FailedSubmissionOwner::Producer;
 	observation = &observed;
 	LibretroInput input([]() -> bool { return false; });
-	Runtime runtime({rom.bytes, test::cartridgeSlots(), PSX_MACHINE_SPEC}, input);
+	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
 	auto ownedBackend = std::make_unique<OpenGLES2Backend>(256, 256, false, PSX_MACHINE_SPEC.gxGpuVramBytes, GxGpuDrawTargetMode::FullVram);
 	auto& backend = *ownedBackend;

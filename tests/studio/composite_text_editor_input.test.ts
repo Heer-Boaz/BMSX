@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -17,7 +17,7 @@ class SourceInput extends CompositeTextEditorInput<'fixture', 'fixture'> {
 test('composite source membership, dirty notifications and write access follow real working copies', async t => {
 	const service = new EditorTextModelService();
 	const catalog = new WorkspaceSourceCatalog(), saves = new TextFileSaveService(service, new VirtualHeadlessClock(), catalog);
-	const [a, b, c] = ['a', 'b', 'c'].map(path => service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { type: 'lua', resid: path } }, 'lua', path));
+	const [a, b, c] = ['a', 'b', 'c'].map(path => service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'lua', resid: path } }, 'lua', path));
 	const input = new SourceInput(a);
 	afterTest(t, async () => { await saves.shutdown(); input.dispose(); service.clear(); catalog.dispose(); });
 	input.present(a, b, b);
@@ -54,7 +54,7 @@ test('pending draft admission uses an owned writable member even when the primar
 	const saves = new TextFileSaveService(service, new VirtualHeadlessClock(), catalog);
 	const [primary, imported] = ['primary.lua', 'imported.lua'].map(path => service.retain({
 		contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path, source: { type: 'lua', resid: path },
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path, source: { type: 'lua', resid: path },
 	}, 'lua', 'return true'));
 	primary.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- dirty\n' }]);
 	primary.refreshResource({ ...primary.resource, source: { ...primary.resource.source, generated: true } });
@@ -79,7 +79,7 @@ for (const membership of ['retired', 'foreign'] as const) test(`${membership} di
 	const service = new EditorTextModelService(), other = new EditorTextModelService(), catalog = new WorkspaceSourceCatalog();
 	const saves = new TextFileSaveService(service, new VirtualHeadlessClock(), catalog);
 	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'source.lua', location: { kind: 'workspace' as const, path: 'source.lua' },
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source.lua', source: { type: 'lua' as const, resid: 'source' } };
+		contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'source.lua', source: { type: 'lua' as const, resid: 'source' } };
 	const source = (membership === 'retired' ? service : other).retain(resource, 'lua', 'return true');
 	source.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- dirty\n' }]);
 	if (membership === 'retired') service.clear();

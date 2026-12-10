@@ -171,7 +171,7 @@ export class TestExecution implements FixtureOutput {
 		const observation = new FsmTransitionObservation(recorder, this.target.runtime.machine.cpu.stringPool, this.target.runtime.machine.cpu.gc,
 			(sequence, time, tick, lane, previous, target, outcome) =>
 				this.results.appendFsmTransition(trace, sequence, time, tick, lane, previous, target, outcome));
-		const trace = this.results.beginFsmTransitionTrace(this.result, observation.instanceId, observation.machineId, this.program.sourceMedia.cartridgeSlots[0]!.sourceContextId);
+		const trace = this.results.beginFsmTransitionTrace(this.result, observation.instanceId, observation.machineId, this.program.sourceMedia.cartridge!.sourceContextId);
 		this.fsm = observation;
 	}
 	public observeActionEffects(recorder: number): void {
@@ -179,7 +179,7 @@ export class TestExecution implements FixtureOutput {
 			trigger: (sequence, time, tick, effect, outcome) => this.results.appendActionEffectTrigger(trace, sequence, time, tick, effect, outcome),
 			activity: (sequence, time, tick, effect, kind, count) => this.results.appendActionEffectActivity(trace, sequence, time, tick, effect, kind, count),
 		});
-		const trace = this.results.beginActionEffectTrace(this.result, observation.ownerId, observation.definitionId, this.program.sourceMedia.cartridgeSlots[0]!.sourceContextId);
+		const trace = this.results.beginActionEffectTrace(this.result, observation.ownerId, observation.definitionId, this.program.sourceMedia.cartridge!.sourceContextId);
 		this.actioneffects = observation;
 	}
 

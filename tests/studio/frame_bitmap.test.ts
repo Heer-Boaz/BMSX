@@ -66,7 +66,7 @@ test('the software overlay reads the accepted bitmap revision, not unaccepted pr
 	presenter.initialize(new RenderPassLibrary(backend, presenter));
 	presenter.crt_postprocessing_enabled = false;
 	const system = linkTestSystemBlua32(compileLuaSource('return nil', 'frame_bitmap', 0));
-	const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
 	const output = new FrameBitmap(), pixels = new Uint8Array([11, 22, 33, 255]);
 	output.publish(pixels, 1, 1, { presentationSequence: 1, cycles: 0, videoTick: 0 });
 	const paint = () => {
@@ -84,7 +84,7 @@ test('the software overlay reads the accepted bitmap revision, not unaccepted pr
 
 test('offscreen output publishes only actual completed presentations, never held repaints or late subscriptions', t => {
 	const system = linkTestSystemBlua32(compileLuaSource('return nil', 'frame_bitmap', 0));
-	const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
 	afterTest(t, () => target.dispose());
 	const scanout = target.runtime.machine.gxGpu.readDeviceOutput().pcrtcScanout;
 	scanout.backgroundColor = 0x00332211;
@@ -114,7 +114,7 @@ test('offscreen output publishes only actual completed presentations, never held
 
 test('restored image publication survives weaker requests until its pixels are committed', t => {
 	const system = linkTestSystemBlua32(compileLuaSource('return nil', 'presentation_intent', 0));
-	const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
 	afterTest(t, () => target.dispose());
 	const { runtime, presentation } = target, output = target.frameOutput;
 	const state = captureRuntimeSaveState(runtime), pcrtc = state.machineState.machine.gxGpu.pcrtc;

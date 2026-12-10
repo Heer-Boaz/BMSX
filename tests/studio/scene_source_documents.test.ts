@@ -11,10 +11,10 @@ import { BehaviorRegistrationIndex } from '../../ide/workbench/contrib/behavior_
 import { ProjectContentIndex } from '../../ide/workbench/contrib/resources/content_index';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
-const contextId = TEST_CARTRIDGE_CONTEXT_IDS[0];
+const contextId = TEST_CARTRIDGE_CONTEXT_ID;
 const SOURCE = `local publish = require('bridge')
 publish('same', { objects = { { member_id = 'one', definition_id = 'sprite' } } })
 publish('same', { objects = {} })`;

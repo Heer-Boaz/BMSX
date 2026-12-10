@@ -62,7 +62,7 @@ export class RuntimeInspectionService {
 		} : undefined;
 		const fault = this.fault.faultSnapshot;
 		return { target: this.target, role: 'authoring' as const,
-			activeCartridge: this.runtime.machine.cpu.activeCartridgeSlot(),
+			activeCartridge: this.runtime.machine.cpu.activeExecutionDomain(),
 			cycles: this.runtime.machine.scheduler.currentNowCycles(), videoTick: this.runtime.frameScheduler.lastTickSequence,
 			paused: this.execution.paused, userPaused: this.execution.userPaused, debuggerStopped: this.debuggerState.source.stop !== undefined,
 			stop, fault: fault === null ? undefined : { message: fault.message, resource: fault.resource, line: fault.line, column: fault.column },
@@ -135,7 +135,7 @@ export class RuntimeInspection {
 		this.unbind = guest.onDidInvalidate(() => this.dispose());
 		this.addScope(-1, sources.currentBlua32Media.system);
 		const slot = this.state.activeCartridge;
-		if (slot !== -1) this.addScope(slot, sources.currentBlua32Media.cartridgeSlots[slot]);
+		if (slot !== -1) this.addScope(slot, sources.currentBlua32Media.cartridge);
 	}
 
 	public readStack(start: number, count: number) {

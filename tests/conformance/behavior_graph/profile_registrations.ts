@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
@@ -21,7 +21,7 @@ for (const root of process.argv.slice(2)) {
 }
 assert.ok(sources.length > 0, 'pass workspace source roots, e.g. cartlib carts/nemesis_s');
 sources.sort((a, b) => a.path.localeCompare(b.path));
-const resources = sources.map(source => ({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: source.path }));
+const resources = sources.map(source => ({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: source.path }));
 const files = sources.map((source, index) => buildResourceLuaSemanticFixtureFile(source.text, resources[index], source.parsed));
 const snapshot = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture(files, []));
 const collect = (reader: LuaSourceReader) => {

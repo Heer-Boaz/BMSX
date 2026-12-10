@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import * as constants from '../../ide/common/constants';
@@ -18,7 +18,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext, source = Array.from({ length: 200 }, () => 'x').join('\n')) {
 	const { models, documents, clock } = createTestCodeDocuments(t);
-	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'inline.lua', location: { kind: 'workspace', path: 'inline.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'inline.lua',
+	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'inline.lua', location: { kind: 'workspace', path: 'inline.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'inline.lua',
 		source: { type: 'lua', resid: 'inline' } }, 'lua', source);
 	const client = { left: 0, top: 10, right: 384, bottom: 270 };
 	const code = createTestCodeControl(t, model, documents, clock, undefined, new EditorFont('tiny'), client);

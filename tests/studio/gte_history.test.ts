@@ -54,7 +54,7 @@ test('GTE evidence pairs actual invocations, not later lighting operands, and re
 	assert.equal(projection.afterData[15], 0, 'trace stores raw backing words, not alias-port readbacks');
 	assert.ok(projection.cycles > 0x100000000);
 	assert.equal(projection.domain, 0);
-	assert.equal(projection.image, sources.currentBlua32Media.cartridgeSlots[0]);
+	assert.equal(projection.image, sources.currentBlua32Media.cartridge);
 	assert.ok(projection.pc !== undefined);
 	assert.notEqual(projection.pc, lighting.pc);
 	lease.dispose();

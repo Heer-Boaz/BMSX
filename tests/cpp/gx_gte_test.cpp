@@ -58,7 +58,7 @@ struct GteHarness {
 			image
 		))
 		, memory(
-			bmsx::MemoryInit{systemRom.bytes, bmsx::test::cartridgeSlots()},
+			bmsx::MemoryInit{systemRom.bytes, std::nullopt},
 			bmsx::PSX_MACHINE_SPEC.ramBytes)
 		, irq(memory)
 		, executionAddressSpace(memory)

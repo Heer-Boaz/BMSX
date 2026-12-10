@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import * as colors from '../../ide/common/constants';
@@ -93,7 +93,7 @@ for (const theme of ['dark', 'light']) {
 		});
 		test(`${theme}/${variant} the animation pane paints its own body beneath its actions`, t => {
 			const f = fixture(t, theme, variant), bounds = { left: 4, top: 26, right: 380, bottom: 268 };
-			const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'empty.lua', location: { kind: 'workspace' as const, path: 'empty.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'empty.lua', source: { resid: 'empty', type: 'lua' } }, 'lua', 'return { tracks = {} }');
+			const model = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'empty.lua', location: { kind: 'workspace' as const, path: 'empty.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'empty.lua', source: { resid: 'empty', type: 'lua' } }, 'lua', 'return { tracks = {} }');
 			const input = new AnimationEditorInput(model, model.resource.contextId);
 			afterTest(t, () => { input.dispose(); model.dispose(); });
 			layoutWorkbenchActionBar(input.actionBar, bounds.right - 4, bounds.top, bounds.top + f.font.lineHeight + 6,

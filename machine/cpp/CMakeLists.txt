@@ -1571,16 +1571,6 @@ if(BMSX_BUILD_TESTS)
 		add_test(NAME bmsx_libretro_native_gate_profile_tests COMMAND bmsx_libretro_native_gate_profile_tests)
 	endif()
 
-	add_executable(bmsx_cartridge_conformance_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/cartridge_conformance_runner.cpp
-		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp
-		${BMSX_LIBRETRO_DIR}/cartridge_media.cpp
-	)
-	target_link_libraries(bmsx_cartridge_conformance_runner PRIVATE bmsx_core bmsx_rom_image)
-	target_include_directories(bmsx_cartridge_conformance_runner PRIVATE
-		${BMSX_LIBRETRO_DIR}
-	)
-
 	add_executable(bmsx_terminal_conformance_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/terminal_conformance_runner.cpp
 		${CMAKE_CURRENT_SOURCE_DIR}/common/mmap_file.cpp

@@ -185,7 +185,7 @@ void stringAdmissionStartsSweepDuringUnchargedRehash() {
 		cpu.luaHeap().setCollectionTarget(0);
 		const auto added = pool.intern("growth crosses into Strings");
 		require((read(4u) & 0x7fffffffu) == capacity && cpu.gcHeap().phase() == GcPhase::Strings
-			&& read(0x38u) != 0u && read(0x3cu) > 0u,
+			&& read(0x30u) != 0u && read(0x34u) > 0u,
 			"unbilled rehash work advances before admitting the String and then yields to its sweep");
 		for (int step = 0; cpu.collecting() && step < 20; ++step) advance();
 		require(!cpu.collecting() && read(4u) == 2u * capacity && pool.find("growth crosses into Strings") == added,
@@ -227,9 +227,9 @@ void shrinkStringDirectoryInPlaceAcrossRewind() {
 	pool.takeMarkWork();
 	pool.beginSweep();
 	require(pool.sweepStep(capacity + used) == capacity + used && read(8u) == kept.size() + 1u
-		&& pool.sweeping() && read(0u) == base && read(4u) != capacity && read(0x38u) == 0u && read(0x3cu) == 0u,
+		&& pool.sweeping() && read(0u) == base && read(4u) != capacity && read(0x30u) == 0u && read(0x34u) == 0u,
 		"sparse sweep schedules in-place shrink without a new directory or an unbudgeted move");
-	require(pool.sweepStep(1) == 1u && read(0x3cu) == 0u
+	require(pool.sweepStep(1) == 1u && read(0x34u) == 0u
 		&& memory.readRamRecordWord(base) == kept[2] && memory.readRamRecordWord(base + half * sizeof(u32)) == kept[1],
 		"one quantum moves only one link and leaves both chains searchable");
 	RamHistory archive;
@@ -289,7 +289,7 @@ void stringDirectoryGrowthDoesNotForceCollection() {
 	text.back() = 'b';
 	const auto inserted = pool.intern(text);
 	require(read(0u) == base && read(4u) == capacity && read(8u) == capacity + 1u
-		&& read(0x38u) == 0u && !cpu.collecting(),
+		&& read(0x30u) == 0u && !cpu.collecting(),
 		"the optional index growth cannot force an emergency collection");
 	require(pool.find(text) == inserted && pool.find(std::string(60, 'a')) == original
 		&& pool.find("grow filler 0"), "the new String uses the pre-existing buckets without retiring their occupants");
@@ -327,8 +327,8 @@ void rehashCollisionAcrossSweepAndRewind() {
 	const auto physicalBefore = cpu.heapAllocator().occupiedBytes();
 	const auto inserted = pool.intern(trigger);
 	const u32 insertedBytes = BLUA32_STRING_RECORD_HEADER_SIZE + static_cast<u32>(trigger.size());
-	const u32 nextBase = read(0x38u);
-	require(nextBase != 0u && read(0x3cu) == 1u, "the intern yields inside the first long bucket, not after it");
+	const u32 nextBase = read(0x30u);
+	require(nextBase != 0u && read(0x34u) == 1u, "the intern yields inside the first long bucket, not after it");
 	require(cpu.luaHeap().usedBytes() == logicalBefore + insertedBytes
 		&& cpu.heapAllocator().occupiedBytes() == physicalBefore + cpu.heapAllocator().allocationBytes(nextBase)
 			+ cpu.heapAllocator().allocationBytes(inserted),
@@ -358,10 +358,10 @@ void rehashCollisionAcrossSweepAndRewind() {
 	const auto advance = [&] { cpu.stepHeap(valueNil(), valueNil(), valueNil()); };
 	const auto finish = [&] {
 		for (int step = 0; cpu.gcHeap().phase() != GcPhase::Strings && step < 40; ++step) advance();
-		require(cpu.gcHeap().phase() == GcPhase::Strings && read(0x3cu) == 1u,
+		require(cpu.gcHeap().phase() == GcPhase::Strings && read(0x34u) == 1u,
 			"sweep visits both planes before moving any more links");
 		for (int step = 0; cpu.collecting() && step < 40; ++step) advance();
-		require(!cpu.collecting() && read(0u) == nextBase && read(4u) == 2u * capacity && read(0x38u) == 0u,
+		require(!cpu.collecting() && read(0u) == nextBase && read(4u) == 2u * capacity && read(0x30u) == 0u,
 			"the old directory is no longer published when collection completes");
 		require(pool.find(trigger) == inserted, "the inserted String survives its new chain's sweep");
 		for (const auto& [text, id] : entries) {
@@ -488,7 +488,7 @@ void activatedImageRetainsItsRamConstantAcrossRestore() {
 	constexpr std::string_view text = "RAM spelling of a cart constant";
 	image.constants = {std::string(text), std::string("cart only"), i32{42}};
 	const auto cart = test::encodeBlua32TestRom(RomImageDomain::Cartridge, image);
-	Memory memory(MemoryInit{bios.bytes, test::cartridgeSlots(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{bios.bytes, test::cartridge(cart.bytes)}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace space(memory);
 	CPU cpu(memory, irq, space);
@@ -524,7 +524,7 @@ test::Blua32TestImage externalCallImage() {
 
 void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, externalCallImage());
-		Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);

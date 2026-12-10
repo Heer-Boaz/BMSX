@@ -16,7 +16,7 @@ import {
 	type LuaSourceRecord,
 	type LuaSourceRegistry,
 } from '../../ide/runtime/source_registry';
-import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { admitTestCartridgeContext, createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { ResourceFilesModel } from '../../ide/workbench/contrib/resources/panel/files_model';
 
 const EMPTY_CONTENT: ReadonlyMap<string, readonly ProjectContentEntry[]> = new Map();
@@ -76,30 +76,30 @@ test('source admission publishes canonical file addresses for authored resources
 	const shared = { ...luaSource('shared.lua', 'shared', 'return 2'), normalized_source_path: 'cartlib/shared.lua', sourceKind: 'library' as const };
 	const generated = { ...luaSource('generated.lua', 'generated', 'return 3'), generated: true };
 	const registry = sourceRegistry('carts/test', [local, shared, generated]);
-	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), [registry, null], 0, {
-		system: [], cartridgeSlots: [[
+	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), registry, 0, {
+		system: [], cartridge: [
 			{ type: 'data', resid: 'stage', source_path: 'res/stage.yaml' },
 			{ type: 'aem', resid: 'events', source_path: 'res/events.aem.yaml' },
-		], []],
+		],
 	});
 	sources.catalog.rebuildResources();
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'src/main.lua' })!.sourceFilePath, local.normalized_source_path);
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'shared.lua' })!.sourceFilePath, shared.normalized_source_path);
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'generated.lua' })!.sourceFilePath, undefined);
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/stage.yaml' })!.sourceFilePath, 'carts/test/res/stage.yaml');
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/events.aem.yaml' })!.sourceFilePath, 'carts/test/res/events.aem.yaml');
-	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [{ type: 'data', resid: 'new', source_path: 'res/new.yaml' }]);
-	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/new.yaml' })!.sourceFilePath, 'carts/test/res/new.yaml');
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'src/main.lua' })!.sourceFilePath, local.normalized_source_path);
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'shared.lua' })!.sourceFilePath, shared.normalized_source_path);
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'generated.lua' })!.sourceFilePath, undefined);
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/stage.yaml' })!.sourceFilePath, 'carts/test/res/stage.yaml');
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/events.aem.yaml' })!.sourceFilePath, 'carts/test/res/events.aem.yaml');
+	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [{ type: 'data', resid: 'new', source_path: 'res/new.yaml' }]);
+	assert.equal(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/new.yaml' })!.sourceFilePath, 'carts/test/res/new.yaml');
 });
 
 test('retained source admission refreshes its file address and catalog publication when its source record changes in place', () => {
 	const record = luaSource('shared.lua', 'shared', 'return 1');
 	const registry = sourceRegistry('carts/test', [record]);
-	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), [registry, null], 0);
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'shared.lua' })!;
+	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), registry, 0);
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'shared.lua' })!;
 	const revision = sources.catalog.revision;
 	record.normalized_source_path = 'cartlib/relocated/shared.lua';
-	assert.ok(sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], record) === resource);
+	assert.ok(sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, record) === resource);
 	assert.equal(resource.sourceFilePath, record.normalized_source_path);
 	assert.ok(sources.catalog.revision > revision);
 	assert.equal(sources.catalog.resources.filter(candidate => candidate === resource).length, 1);
@@ -108,9 +108,9 @@ test('retained source admission refreshes its file address and catalog publicati
 test('generated Lua has no canonical file baseline even when its virtual path matches a workspace record', t => {
 	afterTest(t, () => { editorTextModelService.clear(); workspaceCanonicalSourceCache.clear(); });
 	const generated = { ...luaSource('generated.lua', 'generated', 'return 3'), generated: true };
-	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), [sourceRegistry('carts/test', [generated]), null], 0);
+	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), sourceRegistry('carts/test', [generated]), 0);
 	workspaceCanonicalSourceCache.set(generated.normalized_source_path, { contents: 'return 99', updatedAt: 1 });
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: generated.source_path })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: generated.source_path })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource);
 	assert.equal(model.buffer.getText(), generated.src);
 	assert.equal(model.lastSavedSource, generated.base_src);
@@ -128,10 +128,10 @@ test('runtime source owner retains Lua resource identity when its source record 
 	]);
 	const sources = createTestRuntimeSourceState(
 		systemRegistry,
-		[cartridgeRegistry, null],
+		cartridgeRegistry,
 		0,
 	);
-	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'src/main.lua' };
+	const identity = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'src/main.lua' };
 	const retained = sources.catalog.resolveResource(identity);
 	assert.ok(retained);
 	assert.strictEqual(
@@ -141,12 +141,12 @@ test('runtime source owner retains Lua resource identity when its source record 
 
 	const replacement = luaSource('src/main.lua', 'cart-main', 'return 3');
 	registerLuaSourceRecord(cartridgeRegistry, replacement);
-	const registered = sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], replacement);
+	const registered = sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, replacement);
 
 	assert.strictEqual(registered, retained);
 	assert.strictEqual(retained.source, replacement);
 	assert.equal(sources.catalog.luaResources.filter(resource => resource === retained).length, 1);
-	assert.strictEqual(sources.catalog.resolveResource(sources.catalog.resolveModule(TEST_CARTRIDGE_CONTEXT_IDS[0], 'system/main')!)?.source, systemRegistry.records[0]);
+	assert.strictEqual(sources.catalog.resolveResource(sources.catalog.resolveModule(TEST_CARTRIDGE_CONTEXT_ID, 'system/main')!)?.source, systemRegistry.records[0]);
 });
 
 test('catalog location follows canonical source provenance without changing execution identities or source roles', t => {
@@ -163,17 +163,17 @@ test('catalog location follows canonical source provenance without changing exec
 		normalized_source_path: 'carts/test-other/neighbour.lua' };
 	const system = sourceRegistry('machine/bios', [{ ...shared }]);
 	const cart = sourceRegistry('carts/test', [shared, local, testlib, generated, neighbour]);
-	const sources = createTestRuntimeSourceState(system, [cart, null], 0);
+	const sources = createTestRuntimeSourceState(system, cart, 0);
 	const resource = (contextId: string, path: string) => sources.catalog.resolveResource({ contextId, path })!;
-	const systemShared = resource(TEST_SYSTEM_CONTEXT_ID, sharedPath), cartShared = resource(TEST_CARTRIDGE_CONTEXT_IDS[0], sharedPath);
+	const systemShared = resource(TEST_SYSTEM_CONTEXT_ID, sharedPath), cartShared = resource(TEST_CARTRIDGE_CONTEXT_ID, sharedPath);
 	assert.deepEqual(cartShared.location, { kind: 'workspace', path: sharedPath });
 	assert.deepEqual(systemShared.location, cartShared.location);
 	assert.ok(systemShared !== cartShared, 'canonical shared source still has a resource in each execution context');
-	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], local.source_path).location,
+	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_ID, local.source_path).location,
 		{ kind: 'project', projectRootPath: 'carts/test', path: local.source_path });
-	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], testlib.source_path).location, { kind: 'workspace', path: testlib.normalized_source_path });
-	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], generated.source_path).location, { kind: 'generated', path: generated.source_path });
-	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], neighbour.source_path).location, { kind: 'workspace', path: neighbour.normalized_source_path });
+	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_ID, testlib.source_path).location, { kind: 'workspace', path: testlib.normalized_source_path });
+	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_ID, generated.source_path).location, { kind: 'generated', path: generated.source_path });
+	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_ID, neighbour.source_path).location, { kind: 'workspace', path: neighbour.normalized_source_path });
 	assert.equal(local.sourceKind, 'library'); assert.equal(testlib.sourceKind, 'source-only');
 	assert.equal(shared.program_module, true); assert.equal(testlib.program_module, false);
 	const systemModel = resolveLuaTextFileModel(editorTextModelService, sources.catalog, systemShared);
@@ -182,11 +182,11 @@ test('catalog location follows canonical source provenance without changing exec
 	assert.ok(systemModel.resource === systemShared); assert.ok(cartModel.resource === cartShared);
 	const location = cartShared.location, revision = sources.catalog.revision;
 	sources.catalog.rebuildResources();
-	assert.ok(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], sharedPath) === cartShared); assert.ok(resource(TEST_SYSTEM_CONTEXT_ID, sharedPath) === systemShared);
+	assert.ok(resource(TEST_CARTRIDGE_CONTEXT_ID, sharedPath) === cartShared); assert.ok(resource(TEST_SYSTEM_CONTEXT_ID, sharedPath) === systemShared);
 	assert.ok(cartShared.location === location, 'unchanged provenance retains its catalog-owned value');
 	assert.ok(sources.catalog.revision > revision);
-	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [{ type: 'data', resid: 'settings', source_path: 'res/settings.yaml' }]);
-	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_IDS[0], 'res/settings.yaml').location,
+	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [{ type: 'data', resid: 'settings', source_path: 'res/settings.yaml' }]);
+	assert.deepEqual(resource(TEST_CARTRIDGE_CONTEXT_ID, 'res/settings.yaml').location,
 		{ kind: 'project', projectRootPath: 'carts/test', path: 'res/settings.yaml' });
 });
 
@@ -194,14 +194,14 @@ test('same runtime resource publishes changed provenance while retaining its can
 	afterTest(t, () => editorTextModelService.clear());
 	const source = luaSource('cartlib/world.lua', 'shared-world', 'return 42');
 	const registry = sourceRegistry('carts/test', [source]);
-	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), [registry, null], 0);
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: source.source_path })!;
+	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', []), registry, 0);
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: source.source_path })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource);
 	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- unsaved\n' }]);
 	const bytes = model.buffer.getText(), revision = sources.catalog.revision;
 	const replacement = { ...source, normalized_source_path: `carts/test/${source.source_path}` };
 	registerLuaSourceRecord(registry, replacement);
-	assert.ok(sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], replacement) === resource);
+	assert.ok(sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, replacement) === resource);
 	assert.deepEqual(resource.location, { kind: 'project', projectRootPath: 'carts/test', path: source.source_path });
 	assert.ok(sources.catalog.revision > revision, 'provenance is a catalog publication even when runtime identity and role are unchanged');
 	assert.ok(resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource) === model);
@@ -220,10 +220,10 @@ test('resource panel, search, and code tabs consume the retained owner resource'
 	cartridgeRegistry.entrySourcePath = 'src/main.lua';
 	const sources = createTestRuntimeSourceState(
 		systemRegistry,
-		[cartridgeRegistry, null],
+		cartridgeRegistry,
 		0,
 	);
-	const retained = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'src/main.lua' })!;
+	const retained = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'src/main.lua' })!;
 
 	const files = new ResourceFilesModel();
 	assert.equal(files.sync(sources.catalog, 'all', EMPTY_CONTENT, 0), true);
@@ -243,7 +243,7 @@ test('resource panel, search, and code tabs consume the retained owner resource'
 
 	const replacement = luaSource(retained.path, 'cart-main', 'return 3');
 	registerLuaSourceRecord(cartridgeRegistry, replacement);
-	sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_IDS[0], replacement);
+	sources.catalog.registerLuaResource(TEST_CARTRIDGE_CONTEXT_ID, replacement);
 	files.sync(sources.catalog, 'all', EMPTY_CONTENT, 0);
 	assert.strictEqual(files.selectedNode, panelNode);
 	assert.strictEqual(panelNode.element.resource, retained);
@@ -266,15 +266,15 @@ test('fresh Source candidates keep their explicit authoring resource while the B
 	cartridgeRegistry.entrySourcePath = 'cart.lua';
 	const sources = createTestRuntimeSourceState(
 		systemRegistry,
-		[cartridgeRegistry, null],
+		cartridgeRegistry,
 		SYSTEM_RESOURCE_DOMAIN,
 	);
-	sources.cartridgeSlots[0]!.rom.header.blua32ImageOffset = 64;
+	sources.cartridge!.rom.header.blua32ImageOffset = 64;
 
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'cart.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'cart.lua' })!;
 	const first = resolveLuaCodeEditorInput(sources.catalog, resource), second = resolveLuaCodeEditorInput(sources.catalog, resource);
 	afterTest(t, () => { first.dispose(); second.dispose(); });
-	assert.equal(first.workingCopy.resource.contextId, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	assert.equal(first.workingCopy.resource.contextId, TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(first.workingCopy.resource.path, 'cart.lua');
 	first.context.view.cursorColumn = 7;
 	assert.notEqual(first, second); assert.notEqual(first.context.view, second.context.view);
@@ -282,7 +282,7 @@ test('fresh Source candidates keep their explicit authoring resource while the B
 	assert.equal(second.context.view.cursorColumn, 0);
 });
 
-test('authoring catalog keeps loaded data accessible while the BIOS or either cartridge executes', () => {
+test('authoring catalog keeps loaded data accessible while the BIOS or the cartridge executes', () => {
 	const systemRegistry = sourceRegistry('machine/ts', [
 		luaSource('system/main.lua', 'system-main', 'return 1'),
 	]);
@@ -291,18 +291,20 @@ test('authoring catalog keeps loaded data accessible while the BIOS or either ca
 	]);
 	const sources = createTestRuntimeSourceState(
 		systemRegistry,
-		[cartridgeRegistry, sourceRegistry('carts/second', [])],
+		cartridgeRegistry,
 		SYSTEM_RESOURCE_DOMAIN,
 		{ system: [
 			{ resid: 'system-scene', type: 'aem', source_path: 'system/scene.aem' },
 			{ resid: 'system-config', type: 'data', source_path: 'system/config.json' },
 			{ resid: 'compiled-image', type: 'code' },
 			{ resid: 'source-less', type: 'data' },
-		], cartridgeSlots: [[
+		], cartridge: [
 			{ resid: 'cart-scene', type: 'aem', source_path: 'scenes/cart.aem' },
 			{ resid: 'enemy-guard', type: 'data', source_path: 'res/data/enemy_guard.yaml' },
-		], [{ resid: 'other-guard', type: 'data', source_path: 'res/data/enemy_guard.yaml' }]] },
+		] },
 	);
+	admitTestCartridgeContext(sources.catalog, TEST_OTHER_CARTRIDGE_CONTEXT_ID, sourceRegistry('carts/second', []),
+		[{ resid: 'other-guard', type: 'data', source_path: 'res/data/enemy_guard.yaml' }]);
 
 	sources.catalog.rebuildResources();
 
@@ -311,7 +313,7 @@ test('authoring catalog keeps loaded data accessible while the BIOS or either ca
 		path: 'system/scene.aem',
 	});
 	const cartridgeAem = sources.catalog.resolveResource({
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'scenes/cart.aem',
 	});
 	const systemData = sources.catalog.resolveResource({
@@ -319,7 +321,7 @@ test('authoring catalog keeps loaded data accessible while the BIOS or either ca
 		path: 'system/config.json',
 	});
 	const cartridgeData = sources.catalog.resolveResource({
-		contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'res/data/enemy_guard.yaml',
 	});
 	assert.ok(systemAem);
@@ -331,7 +333,7 @@ test('authoring catalog keeps loaded data accessible while the BIOS or either ca
 		contextId: TEST_SYSTEM_CONTEXT_ID,
 		path: 'compiled.image',
 	}), undefined);
-	const otherData = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: cartridgeData.path })!;
+	const otherData = sources.catalog.resolveResource({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: cartridgeData.path })!;
 	assert.notEqual(otherData, cartridgeData);
 	const catalog = [cartridgeData, otherData, cartridgeAem, systemData, systemAem];
 	assert.deepEqual(dataResources(sources), catalog);
@@ -346,9 +348,7 @@ test('authoring catalog keeps loaded data accessible while the BIOS or either ca
 		assert.ok(fileResources.includes(resource));
 	}
 
-	enterCartridgeSources(sources, 0);
-	assert.deepEqual(dataResources(sources), catalog);
-	enterCartridgeSources(sources, 1);
+	enterCartridgeSources(sources);
 	assert.deepEqual(dataResources(sources), catalog);
 
 	enterSystemSources(sources);

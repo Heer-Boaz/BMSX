@@ -4,7 +4,7 @@ import { showEditorWarningBanner } from '../../../common/feedback_state';
 import { aemDocumentFormat } from '../../../../toolchain/ts/rompack/aem';
 import { createStructuredInsertionEdit, createStructuredRemovalEdit, type StructuredCollection, type StructuredValueEdit } from '../../../language/yaml/structured_edits';
 import { editorTextModelService } from '../../../editor/model/model_service';
-import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type RuntimeResource } from '../../../common/resource';
+import { RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain, type RuntimeResource } from '../../../common/resource';
 import type { Blua32SourceImage } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
@@ -99,8 +99,8 @@ export class AemEditorController {
 			return provider;
 		}, choice => {
 			if (!isCurrent()) return;
-			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
-			const rom = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.systemRom.bytes : this.sources.cartridgeSlots[choice.domain]?.rom.bytes;
+			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
+			const rom = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.systemRom.bytes : this.sources.cartridge?.rom.bytes;
 			if (image !== choice.image || rom !== choice.rom || !this.actorLab.canInteract(choice.domain) || !isCurrent()) return;
 			this.actorLab.auditionEvent(group, choice.domain, name);
 		});
@@ -108,8 +108,8 @@ export class AemEditorController {
 	public apply(input: AemEditorInput, quickInput: QuickInputController): void {
 		const resource = input.workingCopy.resource;
 		const choices: Array<{ label: string; description: string; detail: string; domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== resource.contextId) continue;
 			choices.push({ label: `Physical ${domain}`, description: resource.path, detail: 'Apply the current source buffer to this installed attachment', domain, image });
 		}
@@ -118,7 +118,7 @@ export class AemEditorController {
 			lifetime.add({ dispose: input.onWillDispose(() => quickInput.hide()) });
 			return new TextQuickPickProvider(choices);
 		}, async choice => {
-			const installed = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
+			const installed = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (installed !== choice.image) { input.applyStatus = 'Selected execution attachment was replaced; choose Apply again.'; return; }
 			const source = getTextSnapshot(input.workingCopy.buffer), version = input.workingCopy.version;
 			input.applying = true;

@@ -11,10 +11,10 @@ import { ProjectContentIndex } from '../../ide/workbench/contrib/resources/conte
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { registerLuaSourceRecord } from '../../ide/runtime/source_registry';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
-const contextId = TEST_CARTRIDGE_CONTEXT_IDS[0];
+const contextId = TEST_CARTRIDGE_CONTEXT_ID;
 const modules = [
 	'cartlib/world/scene_library', 'cartlib/behaviour_tree/library', 'cartlib/fsm/library', 'cartlib/actioneffects',
 	'cartlib/progression', 'cartlib/input/actioneffect/actioneffect_component', 'cartlib/timeline/program',
@@ -223,7 +223,7 @@ test('declaration recovery requires source provenance even when a namesake occup
 	const updated = f.index.captureReference(entry)!;
 	assert.deepEqual(updated.range, reference.range); assert.notDeepEqual(updated.owner.fingerprint, reference.owner.fingerprint);
 	assert.equal(f.index.resolveReference(updated), entry);
-	assert.equal(f.index.resolveReference({ ...updated, projectContextId: TEST_CARTRIDGE_CONTEXT_IDS[1] }), undefined);
+	assert.equal(f.index.resolveReference({ ...updated, projectContextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID }), undefined);
 });
 
 test('imported animation recovery proves both table owner and consuming browser source', t => {
@@ -275,20 +275,20 @@ test('equal caller paths and a shared imported table retain distinct project-con
 	registerLuaSourceRecord(system.luaSources, createScenarioTestSourceRecord('shared.lua', 1, "return {frames={'one'},frame_run=2}", 'machine/bios/shared.lua'));
 	const firstContext = f.sources.catalog.getContext(contextId);
 	f.sources.catalog.admitContext({ ...firstContext,
-		admission: { id: TEST_CARTRIDGE_CONTEXT_IDS[1], projectRoot: 'carts/second' } });
+		admission: { id: TEST_OTHER_CARTRIDGE_CONTEXT_ID, projectRoot: 'carts/second' } });
 	f.index.sync();
 	const shared = f.sources.catalog.resolveResource({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'shared.lua' })!;
 	const raw = f.index.entriesFor(shared);
 	assert.equal(raw.length, 3, 'one raw authored table projection for each discovering semantic context');
-	assert.deepEqual(new Set(raw.map(entry => entry.projectContextId)), new Set([TEST_SYSTEM_CONTEXT_ID, ...TEST_CARTRIDGE_CONTEXT_IDS]));
+	assert.deepEqual(new Set(raw.map(entry => entry.projectContextId)), new Set([TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID]));
 	assert.ok(raw.every(entry => entry.ownerResource === shared && entry.browserResource === shared));
 	const first = f.index.entriesFor(f.resource('main.lua'))[0];
-	const secondResource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'main.lua' })!;
+	const secondResource = f.sources.catalog.resolveResource({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'main.lua' })!;
 	const second = f.index.entriesFor(secondResource)[0];
 	assert.equal(first.kind, 'animation'); assert.equal(second.kind, 'animation');
 	assert.notEqual(first, second); assert.equal(first.ownerResource, second.ownerResource);
 	assert.notEqual(first.browserResource, second.browserResource);
-	assert.equal(first.projectContextId, contextId); assert.equal(second.projectContextId, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+	assert.equal(first.projectContextId, contextId); assert.equal(second.projectContextId, TEST_OTHER_CARTRIDGE_CONTEXT_ID);
 	const model = resolveLuaTextFileModel(f.models, f.sources.catalog, shared);
 	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- all consumers\n' }]);
 	assert.equal(f.index.isCurrent(first), true); assert.equal(f.index.isCurrent(second), true);
@@ -385,7 +385,7 @@ for (const transition of ['reset project', 'clear models', 'admit context'] as c
 		if (transition === 'reset project') resetSemanticProject(f.models, contextId);
 		else if (transition === 'clear models') f.models.clear();
 		else f.sources.catalog.admitContext({ ...f.sources.catalog.getContext(contextId),
-			admission: { id: TEST_CARTRIDGE_CONTEXT_IDS[1], projectRoot: 'carts/second' } });
+			admission: { id: TEST_OTHER_CARTRIDGE_CONTEXT_ID, projectRoot: 'carts/second' } });
 		const snapshots = t.mock.method(EditorLuaSemanticProject.prototype, 'getSnapshot', () => assert.fail('retirement cannot admit a snapshot'));
 		const sources = t.mock.method(EditorLuaSemanticProject.prototype, 'synchronizeSources', () => assert.fail('retirement cannot discover sources'));
 		f.index.dispose();

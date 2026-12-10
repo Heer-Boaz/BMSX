@@ -34,7 +34,7 @@ struct Harness {
 	DeviceScheduler scheduler;
 	DmaController dma;
 	GxGpu gpu;
-	Harness() : memory(MemoryInit{{system.data(), system.size()}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes),
+	Harness() : memory(MemoryInit{{system.data(), system.size()}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), execution(memory), cpu(memory, irq, execution), scheduler(cpu), dma(memory, cpu, irq, scheduler),
 		gpu(memory, cpu, irq, scheduler, dma, PSX_MACHINE_SPEC.gxGpuVramBytes) {
 		require(cpu.heapAllocator().setFloor(DmaPacket + HEAP_PAGE_SIZE), "GPU timeline DMA uses public static RAM");

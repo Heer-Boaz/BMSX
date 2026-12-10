@@ -1,14 +1,9 @@
-import type { CartridgeCardMedia, CartridgeSocketMediaPair } from '../../machine/ts/machine/devices/cartridge/contracts';
+import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { parseCartridgePackage, type CartridgePackage } from '../../machine/ts/rompack/image';
 
-/** Decode immutable socket images at host construction, not in IDE features. */
-export function cartridgeMediaFromImages(images: readonly [Uint8Array | null, Uint8Array | null]): CartridgeSocketMediaPair {
-	const media: CartridgeSocketMediaPair = [null, null];
-	for (let slot = 0; slot < images.length; slot += 1) {
-		const bytes = images[slot];
-		if (bytes !== null) media[slot] = cartridgeMediaFromPackage(parseCartridgePackage(bytes));
-	}
-	return media;
+/** Decode the immutable socket image at host construction, not in IDE features. */
+export function cartridgeMediaFromImage(bytes: Uint8Array | null): CartridgeCardMedia | null {
+	return bytes === null ? null : cartridgeMediaFromPackage(parseCartridgePackage(bytes));
 }
 
 export function cartridgeMediaFromPackage(image: CartridgePackage): CartridgeCardMedia {

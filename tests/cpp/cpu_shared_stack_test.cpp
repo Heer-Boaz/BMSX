@@ -40,7 +40,7 @@ void slidingFixedCall(bool interpreted) {
 	image.constants = {37};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);
@@ -84,7 +84,7 @@ void slidingVarargCall(bool interpreted, bool open) {
 	image.constants = {37, false, Blua32FloatConstant{0x80000000u}};
 	image.closureRelocations = {{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
 	CPU cpu(memory, irq, addresses);
@@ -121,7 +121,7 @@ void formalReservationRoots(bool interpreted) {
 		{.firstWord = 3, .wordCount = 1, .numParams = 7, .maxStack = 2}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* parent = cpu.activeThread()->currentFrame;
@@ -156,7 +156,7 @@ void suspendedCallerRegisters(bool interpreted, u32 callerStack) {
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = callerStack}, {.firstWord = 3, .wordCount = 1, .maxStack = 8}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
@@ -192,7 +192,7 @@ void capturedCalleeRegister(bool interpreted, u32 captured) {
 	image.exceptionFunctionIndex = 2;
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]
@@ -239,7 +239,7 @@ void capturedCalleeRegisterInWarmLoop(bool interpreted, u32 late) {
 		{1, test::blua32TestFunctionAddress(RomImageDomain::System, 1)},
 		{5, test::blua32TestFunctionAddress(RomImageDomain::System, 3)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
@@ -272,7 +272,7 @@ void frameSlotLink(bool interpreted) {
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}, {.firstWord = 3, .wordCount = 1, .maxStack = 2}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
@@ -305,7 +305,7 @@ void variadicFrameSlots(bool interpreted) {
 	image.functions = {{.firstWord = 0, .wordCount = 5, .maxStack = 8}, {.firstWord = 5, .wordCount = 1, .numParams = 1, .maxStack = 2, .isVararg = true}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	auto* thread = cpu.activeThread();
@@ -332,7 +332,7 @@ void privatePhysicalStack() {
 	writeAJ(image.text, 2, Bc::JMP, 0, -3);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses); cpu.reset();
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	cpu.setNativeCompilationProfiling(true); cpu.prepareSystemNativeCode();

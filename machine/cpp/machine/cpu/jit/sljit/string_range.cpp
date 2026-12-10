@@ -32,13 +32,13 @@ sljit_jump* NativeLowering::emitStringSliceEquality(const NativeStringSliceEqual
 
 	const auto [source, word] = m_cache.wordOperand(base + 1, SLJIT_R1);
 	const bool ram = slice.backing == StringBacking::Ram, system = slice.backing == StringBacking::System;
-	const u32 bank = system ? SYSTEM_ROM_BASE : ram ? RAM_BASE : romStringId(CART_ROM_BASE, slice.backing == StringBacking::Cart1);
+	const u32 bank = system ? SYSTEM_ROM_BASE : ram ? RAM_BASE : CART_ROM_BASE;
 	sljit_emit_op2(c, SLJIT_SUB32, SLJIT_R1, 0, source, word, SLJIT_IMM, bank);
 	miss(sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R1, 0, SLJIT_IMM,
 		ram ? CART_ROM_BASE - RAM_BASE : system ? SYSTEM_ROM_SIZE : CART_ROM_SIZE));
 	if (ram) NativeBlockAbi::emitRamAddress(c, SLJIT_R1, SLJIT_R1);
 	else {
-		const auto* storage = system ? m_bindings.systemRom : m_bindings.socketRom[slice.backing == StringBacking::Cart1];
+		const auto* storage = system ? m_bindings.systemRom : m_bindings.cartridgeRom;
 		sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_MEM0(),
 			reinterpret_cast<sljit_sw>(storage) + offsetof(Span<const u8>, data_));
 	}

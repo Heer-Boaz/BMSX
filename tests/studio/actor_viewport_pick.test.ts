@@ -9,14 +9,14 @@ test('published visual picking follows draw order, cropping, negative scale and 
 	const frame = new ActorRenderFrame(); frame.sequence = 17;
 	Object.assign(frame.quads.get(0), { domain: 0, hashId: 1, label: 'back', ox: 0, oy: 0, ax: 32, ay: 0, bx: 0, by: 24 });
 	Object.assign(frame.quads.get(1), { domain: 0, hashId: 2, label: 'front', ox: 16, oy: 8, ax: -12, ay: 0, bx: 0, by: 3 });
-	Object.assign(frame.quads.get(2), { domain: 1, hashId: 3, label: 'other socket', ox: 0, oy: 0, ax: 32, ay: 0, bx: 0, by: 24 });
+	Object.assign(frame.quads.get(2), { domain: -1, hashId: 3, label: 'other domain', ox: 0, oy: 0, ax: 32, ay: 0, bx: 0, by: 24 });
 	const picker = new ActorViewportPicker(frame), hit = picker.pick(0, 17, 8, 9)!;
 	assert.equal(hit.hashId, 2);
 	assert.deepEqual([hit.left, hit.top, hit.right, hit.bottom], [4, 8, 16, 11]);
 	for (let i = 0; i < 1000; i++) assert.equal(picker.pick(0, 17, 8, 9), hit);
 	assert.equal(picker.pick(0, 17, 0, 9)?.hashId, 1);
 	assert.equal(picker.pick(0, 17, 128, 128), undefined);
-	assert.equal(picker.pick(1, 17, 8, 9)?.hashId, 3);
+	assert.equal(picker.pick(-1, 17, 8, 9)?.hashId, 3);
 	assert.equal(picker.pick(0, undefined, 8, 9), undefined);
 	assert.equal(picker.pick(0, 18, 8, 9), undefined);
 });

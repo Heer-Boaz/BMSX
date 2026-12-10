@@ -89,7 +89,7 @@ static void usage(const char* argv0) {
 	fprintf(stderr,
 			"Usage:\n"
 			"  %s --core ./libretro_bmsx.so --no-game [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n"
-			"  %s --core ./libretro_bmsx.so GAME.rom [--slot1 AUX.rom] [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
+			"  %s --core ./libretro_bmsx.so GAME.rom [--backend software|gles2] [--video fb|sdl] [--hidden-window] [--system-dir PATH] [--save-dir PATH] [--rom-folder FOLDER] [--control PORT | --input-timeline FILE] [--paced-timeline] [--auto-timeline] [--no-audio] [--max-frames N] [--timing-report] [--profile-native-compilation] [--profile-execution] [--timing-warmup N] [--rewind on|off] [--crt-postprocessing on|off] [--crt-noise on|off] [--dither off|rgb565|msx10]\n",
 			argv0, argv0);
 	fprintf(stderr, "  --core-option KEY VALUE: set a core option (repeatable; dedicated host flags take precedence)\n");
 	fprintf(stderr, "  --guest-ticks N: time a fixed guest workload (requires --input-timeline, --timing-report and --max-frames)\n");
@@ -120,7 +120,6 @@ int main(int argc, char** argv) {
 	install_crash_handlers();
 	const char* core_path = "./libretro_bmsx.so";
 	const char* game_path = NULL;
-	const char* slot1_path = NULL;
 	bool no_game = false;
 	const char* system_dir = NULL;
 	const char* save_dir = NULL;
@@ -176,10 +175,6 @@ int main(int argc, char** argv) {
 		}
 		if (strcmp(argv[i], "--system-dir") == 0) {
 			system_dir = required_arg(argc, argv, &i);
-			continue;
-		}
-		if (strcmp(argv[i], "--slot1") == 0) {
-			slot1_path = required_arg(argc, argv, &i);
 			continue;
 		}
 		if (strcmp(argv[i], "--save-dir") == 0) {
@@ -303,9 +298,6 @@ int main(int argc, char** argv) {
 	if (clover.replay) {
 		fprintf(stderr, "[libretro-host] Clover rewind is not supported yet\n");
 		return 0;
-	}
-	if (no_game && slot1_path) {
-		usage(argv[0]);
 	}
 	if (use_control && (use_input_timeline || auto_timeline || paced_timeline)) {
 		host_fatal("--control and input timelines are separate input modes");
@@ -431,7 +423,7 @@ int main(int argc, char** argv) {
 
 	core->retro_set_controller_port_device(0, RETRO_DEVICE_JOYPAD);
 	core->retro_set_controller_port_device(1, RETRO_DEVICE_JOYPAD);
-	core_session_load_content(&session, no_game, game_path, slot1_path);
+	core_session_load_content(&session, no_game, game_path);
 
 	struct retro_system_av_info av = {0};
 	core->retro_get_system_av_info(&av);

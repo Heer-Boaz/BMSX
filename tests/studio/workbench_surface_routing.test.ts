@@ -100,11 +100,11 @@ function fixture(t: TestContext, authored?: { image: TestBlua32Image; registry: 
 	const host = createHostFrameFixture(observed === undefined ? authored === undefined ? undefined : createTestRuntime(authored.image.romBytes) : observed.runtime);
 	if (authored !== undefined) host.runtime.boot();
 	const sources = observed !== undefined ? observed.sources : authored === undefined ? createTestRuntimeSourceState({ records: [], path2lua: {}, module2lua: {}, entrySourcePath: '',
-		projectRootPath: '', can_boot_from_source: false, revision: 0 }, [null, null], SYSTEM_RESOURCE_DOMAIN)
+		projectRootPath: '', can_boot_from_source: false, revision: 0 }, null, SYSTEM_RESOURCE_DOMAIN)
 		: createTestSystemImageRuntimeSourceState(authored.image.romBytes, authored.registry);
 	if (authored !== undefined) sources.currentBlua32Media = {
 		system: createBlua32SystemSourceImage(authored.image.image, authored.image.symbols, authored.image.biosImports, captureInstalledLuaSources(authored.registry, authored.image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
-		cartridgeSlots: [null, null],
+		cartridge: null,
 	};
 	const unused = (): never => { throw new Error('Surface routing does not request domain work.'); };
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,
@@ -1448,7 +1448,7 @@ test('global run controls and audio retain their selected physical owner indepen
 
 test('a preparing Play client cannot redirect its unavailable local transport or Timeline to primary', t => {
 	const { ide, editor } = fixture(t);
-	const handle = new PlayHandle({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'preparing.lua' }, 'Preparing fixture', '', 0, null, undefined);
+	const handle = new PlayHandle({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'preparing.lua' }, 'Preparing fixture', '', 0, undefined);
 	handle.preparation = Promise.resolve();
 	editor.editorParts.main.activeGroup.openEditor(new PlayEditorInput(handle, ide.play)); editor.update(0);
 	const pane = editor.editorParts.main.activeGroup.panes.activePane!, primaryPause = t.mock.method(ide.transport, 'pause');
@@ -1473,7 +1473,7 @@ for (const action of ['run', 'reboot', 'hot-resume'] as const) for (const newer 
 		group.focus();
 		const presentation = captureEditorActionPresentation(inputFocus.target)!;
 		const request: Extract<EditorActionRequest, { action: 'run' | 'reboot' | 'hot-resume' }> = action === 'run'
-			? { action, entry: { domain: 0 }, expectedImage: sources.currentBlua32Media.system!,
+			? { action, entry: {}, expectedImage: sources.currentBlua32Media.system!,
 				selectionRequest: ide.runTargets.request(), presentation }
 			: { action, presentation };
 		// This is a success-presentation regression: only the physical receipt

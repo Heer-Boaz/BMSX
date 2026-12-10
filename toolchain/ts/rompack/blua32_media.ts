@@ -20,10 +20,7 @@ export type Blua32ToolingImage = {
 
 export type Blua32ToolingMedia = {
 	readonly system: Blua32ToolingImage | null;
-	readonly cartridgeSlots: readonly [
-		Blua32ToolingImage | null,
-		Blua32ToolingImage | null,
-	];
+	readonly cartridge: Blua32ToolingImage | null;
 };
 
 /** Omitted entries decode the ROM TOC; supplied entries (including empty) are authoritative. */
@@ -65,12 +62,5 @@ export function blua32ToolingImageForDomain(
 	media: Blua32ToolingMedia,
 	executionDomainId: ExecutionDomainId,
 ): Blua32ToolingImage | null {
-	switch (executionDomainId) {
-		case -1:
-			return media.system;
-		case 0:
-			return media.cartridgeSlots[0];
-		case 1:
-			return media.cartridgeSlots[1];
-	}
+	return executionDomainId === -1 ? media.system : media.cartridge;
 }

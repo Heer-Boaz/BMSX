@@ -35,7 +35,7 @@ test('Build Jobs delivers its captured output to the explicit receiver without r
 test('Play Source reuses the authored document view without replacing its main Play client', async t => {
 	const f = createActualSourcePanes(t);
 	const cycles = f.host.runtime.machine.scheduler.nowCycles;
-	const handle = new PlayHandle(f.firstInput.workingCopy.resource, 'Fixture', f.source, 0, null, undefined);
+	const handle = new PlayHandle(f.firstInput.workingCopy.resource, 'Fixture', f.source, 0, undefined);
 	handle.preparation = Promise.resolve();
 	f.ide.play.current = handle;
 	const input = new PlayEditorInput(handle, f.ide.play), main = f.editor.editorParts.main;

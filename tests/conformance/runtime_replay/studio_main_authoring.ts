@@ -45,7 +45,7 @@ return read_authoring_source
 
 /** Standalone renderer workflow over a dedicated test cartridge and independent source fixtures. */
 export async function runStudioMainAuthoring(test: StudioFixture) {
-	await test.until(() => test.ide.sources.activeCartridgeSlot === 0, 'main: dedicated test cartridge starts');
+	await test.until(() => test.ide.sources.activeDomain === 0, 'main: dedicated test cartridge starts');
 	await test.press('ControlRight', 'ShiftRight');
 	await test.runMenuCommand('pause');
 	await testStudioHomeDiscovery(test);
@@ -338,7 +338,7 @@ async function testMainSourceReadability(test: StudioFixture, client: ScenePrima
 /** A newly authored source-only Scene still belongs to its actual installed project's existing entry program. */
 async function testMainProjectRun(test: StudioFixture): Promise<void> {
 	const { ide } = test;
-	const editor = ide.editor, originalGroups = new Set(editor.editorParts.groups), catalog = ide.sources.catalog, image = ide.sources.currentBlua32Media.cartridgeSlots[0]!;
+	const editor = ide.editor, originalGroups = new Set(editor.editorParts.groups), catalog = ide.sources.catalog, image = ide.sources.currentBlua32Media.cartridge!;
 	const context = catalog.getContext(image.sourceContextId), path = 'studio_main_project_run.lua';
 	check(context.programDomain === 'cart' && context.luaSources.can_boot_from_source,
 		'main run: the dedicated test cartridge already owns a source-bootable installed program');

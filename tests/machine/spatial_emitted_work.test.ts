@@ -194,7 +194,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	const observed = new Map<string, Map<number, number>>();
 	// ROM kernels bind the cartridge bus. Generated RAM kernels inherit the
 	// firmware compiler's bus; register observations belong to that domain.
-	const points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	const points = [new Set<number>(), new Set<number>()] as const;
 	for (const kernel of kernels) {
 		const domainPoints = points[cpu.captureClosureBinding(kernel.closure).executionDomainId + 1];
 		for (const { pc } of kernel.calls) domainPoints.add(pc);

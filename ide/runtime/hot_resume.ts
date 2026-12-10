@@ -15,8 +15,8 @@ import {
 	type Blua32BuildRequest,
 	type RuntimeRomAssetEditBatch,
 } from './lua_pipeline';
-import { CARTRIDGE_RESOURCE_DOMAINS } from '../common/resource';
 import {
+	CART_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_ID,
 	executionDomainBit,
 	type ExecutionDomainId,
@@ -191,8 +191,7 @@ export function buildBlua32Revision(
 	const revisions: [
 		HotResumeRevision | null,
 		HotResumeRevision | null,
-		HotResumeRevision | null,
-	] = [null, null, null];
+	] = [null, null];
 	if (rebuilt.system !== null) {
 		revisions[0] = {
 			previousImage: rebuilt.system.previousImage,
@@ -207,13 +206,10 @@ export function buildBlua32Revision(
 			),
 		};
 	}
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const image = rebuilt.cartridgeSlots[slot];
-		if (image === null) {
-			continue;
-		}
-		const cartridge = sources.cartridgeSlots[slot]!;
-		revisions[slot + 1] = {
+	const image = rebuilt.cartridge;
+	if (image !== null) {
+		const cartridge = sources.cartridge!;
+		revisions[1] = {
 			previousImage: image.previousImage,
 			nextImage: image.linked.layout,
 			revision: buildBlua32ExecutionRevision(
@@ -231,8 +227,7 @@ export function buildBlua32Revision(
 		// Linker closure can rebuild an unchanged cart after a BIOS edit. Only
 		// the explicitly edited source domains request another init call.
 		sourceEditDomains: (request.system === 'workspace' ? executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID) : 0)
-			| (request.cartridgeSlots[0] === 'workspace' ? executionDomainBit(0) : 0)
-			| (request.cartridgeSlots[1] === 'workspace' ? executionDomainBit(1) : 0),
+			| (request.cartridge === 'workspace' ? executionDomainBit(CART_EXECUTION_DOMAIN_ID) : 0),
 		mediaInstallation: layoutBlua32MediaInstallation(sources, rebuilt),
 		revisions,
 	};
@@ -267,15 +262,12 @@ export function installBlua32Revision(
 	installBlua32Media(sources, runtime, built.mediaInstallation);
 	const replacements: Blua32ExecutionBoot[] = [];
 	if (rebuilt.system !== null) replacements.push(executionAddressSpace.resolveSystemDomain());
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		if (rebuilt.cartridgeSlots[slot] !== null
-			&& cpu.isExecutionDomainResident(slot)) {
-			const image = executionAddressSpace.resolveDomain(slot);
-			if (!image) {
-				throw new Error('Active execution domain has no BLua32 executable image.');
-			}
-			replacements.push(image);
+	if (rebuilt.cartridge !== null && cpu.isExecutionDomainResident(CART_EXECUTION_DOMAIN_ID)) {
+		const image = executionAddressSpace.resolveDomain(CART_EXECUTION_DOMAIN_ID);
+		if (!image) {
+			throw new Error('Active execution domain has no BLua32 executable image.');
 		}
+		replacements.push(image);
 	}
 	cpu.replaceExecutionImages(replacements);
 	applyHotResumeRelocation(cpu, relocation);
@@ -302,18 +294,15 @@ export function admitHotResume(
 	}
 	const sourceEditDomains = built === null ? 0 : built.sourceEditDomains;
 	const rebuildSystem = (sourceEditDomains & executionDomainBit(SYSTEM_EXECUTION_DOMAIN_ID)) !== 0;
-	const rebuildCartridgeSlot0 = (sourceEditDomains & executionDomainBit(0)) !== 0;
-	const rebuildCartridgeSlot1 = (sourceEditDomains & executionDomainBit(1)) !== 0;
+	const rebuildCartridge = (sourceEditDomains & executionDomainBit(CART_EXECUTION_DOMAIN_ID)) !== 0;
 	const rebuildMedia = built !== null;
 	const freshMedia = built === null
 		? sources.currentBlua32Media
 		: built.mediaInstallation.sourceMedia;
 	const cpu = runtime.machine.cpu;
-	const activeCartridgeSlot = cpu.activeCartridgeSlot();
-	let stageCartridgeInit = activeCartridgeSlot === 0
-		? rebuildCartridgeSlot0 || !rebuildMedia
-		: rebuildCartridgeSlot1 || !rebuildMedia;
-	let cartridgeInitExecutionDomain = activeCartridgeSlot;
+	const activeDomain = cpu.activeExecutionDomain();
+	let stageCartridgeInit = !rebuildMedia || activeDomain === CART_EXECUTION_DOMAIN_ID && rebuildCartridge;
+	let cartridgeInitExecutionDomain = activeDomain;
 	let stageSystemInit = rebuildSystem;
 	const supervisorActive = (
 		runtime.machine.memory.readMappedU32LE(IO_SYS_STATUS)

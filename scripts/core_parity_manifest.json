@@ -1569,7 +1569,6 @@
 		{
 			"file": "machine/ts/machine/devices/cartridge/controller.ts",
 			"functions": [
-				"selectedSlot",
 				"bindMappedPage",
 				"readU8",
 				"readU16",
@@ -1584,7 +1583,6 @@
 		{
 			"file": "machine/cpp/machine/devices/cartridge/controller.h",
 			"functions": [
-				"selectedSlot",
 				"readU8",
 				"readU16",
 				"readU32",
@@ -2221,7 +2219,6 @@
 			],
 			"methods": [
 				"connect",
-				"selectedSlot",
 				"installRom",
 				"attachMappedPageInvalidator",
 				"clearMappedPageWriteWatches",

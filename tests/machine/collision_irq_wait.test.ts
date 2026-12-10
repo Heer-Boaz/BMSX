@@ -11,7 +11,7 @@ import { GEO_STATUS_BUSY, GEO_STATUS_DONE, GEO_PRIMITIVE_AABB, GEO_OVERLAP2D_AAB
 import { IO_GEO_STATUS, IO_IRQ_FLAGS, IRQ_GEO_DONE, IO_GEO_SRC0, IO_GEO_DST0, IO_GEO_DST1, IO_GEO_COUNT, IO_GEO_CMD, IO_GEO_PARAM0, IO_GEO_PARAM1, IO_GEO_STRIDE0 } from '../../machine/ts/spec/bmsx/io';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { compileCartlibProgram, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 
 const modules = ['cartlib/irq', 'cartlib/irq/source', 'cartlib/collision/collision_2d']
 	.map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') }));
@@ -43,7 +43,7 @@ for (const mode of [CpuExecutionBackend.Interpreter]) test(`real cartlib GEO wai
 	const { images } = compileCartlibProgram(source, { modules, optLevel: 3 });
 	const marker = images.cartSymbols.metadata.staticScopes.declarations.find(declaration => declaration.name === 'marker')?.address;
 	assert.ok(marker !== undefined, 'linked guest marker');
-	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode }, {
+	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();
@@ -123,7 +123,7 @@ for (const mode of [CpuExecutionBackend.Interpreter]) test(`predicate-to-HALT ra
 	const { images } = compileCartlibProgram(conditionSource, { modules: modules.filter(module => module.path !== 'cartlib/collision/collision_2d'), optLevel: 3 });
 	const marker = images.cartSymbols.metadata.staticScopes.declarations.find(declaration => declaration.name === 'marker')?.address;
 	assert.ok(marker !== undefined, 'linked guest marker');
-	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridgeSlots: cartridgeSlots(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode }, {
+	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();

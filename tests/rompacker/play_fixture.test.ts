@@ -1,4 +1,4 @@
-import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -53,8 +53,8 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3,
 			...COROUTINE_FIRMWARE_MODULES], cartSource: GAME,
 		cartModules: [{ path: 'game', source: 'return { updates=0, down_samples=0, after_publication=0 }' }],
 	});
-	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeSlots: [media.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
-	const target = new OffscreenMachine(media.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
+	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const logs: string[] = [], captures: { tick: number; label: string; sequence?: number }[] = [];
 	const output: FixtureOutput = {
 		log(_tick, value) { logs.push(valueToString(value, target.runtime.machine.cpu.stringPool)); },
@@ -75,8 +75,8 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3,
 test('physical viewport routing reaches only the selected independent machine through its real ICU', async t => {
 	const f = await fixture(t, "return {kind='integration',tests={never=function() end}}", 0);
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1), channel = new InputChannel(input);
-	const primary = new OffscreenMachine(f.media.systemRom, [f.media.cartRom, null], PSX_MACHINE_SPEC, input);
-	const secondary = new OffscreenMachine(f.media.systemRom, [f.media.cartRom, null], PSX_MACHINE_SPEC, channel);
+	const primary = new OffscreenMachine(f.media.systemRom, f.media.cartRom, PSX_MACHINE_SPEC, input);
+	const secondary = new OffscreenMachine(f.media.systemRom, f.media.cartRom, PSX_MACHINE_SPEC, channel);
 	afterTest(t, () => { primary.dispose(); secondary.dispose(); channel.dispose(); input.dispose(); });
 	input.inputButton('keyboard:0', 'KeyA', true, 1, 0, 1); input.pollInput();
 	const advance = (target: typeof primary | typeof secondary) => {
@@ -118,7 +118,7 @@ return {kind='integration',
 		const f = await fixture(t, source, optLevel);
 		const physical = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
 		const input = new PlayInput(new InputChannel(physical));
-		const target = new OffscreenMachine(f.media.systemRom, [f.program.layer.bytes, null], PSX_MACHINE_SPEC, input);
+		const target = new OffscreenMachine(f.media.systemRom, f.program.layer.bytes, PSX_MACHINE_SPEC, input);
 		const logs: string[] = [];
 		const play = new PlayFixture(target, input.fixture, f.program, {
 			log(_tick, value) { logs.push(valueToString(value, target.runtime.machine.cpu.stringPool)); },
@@ -171,7 +171,7 @@ return {kind='integration',
 }`;
 		const f = await fixture(t, source, optLevel);
 		const frames = f.target.frameOutput;
-		const authoring = new OffscreenMachine(f.media.systemRom, [f.media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+		const authoring = new OffscreenMachine(f.media.systemRom, f.media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 		afterTest(t, () => authoring.dispose());
 		const original = captureRuntimeMachineState(authoring.runtime);
 		f.drain(); assert.equal(f.play.state, 'ready', JSON.stringify(f.play.failures.map(item => item.failure))); assert.deepEqual(f.logs, ['ready']);

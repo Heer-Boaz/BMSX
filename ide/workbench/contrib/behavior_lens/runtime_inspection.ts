@@ -79,7 +79,7 @@ export class BehaviorRuntimeInspection {
 	}
 
 	private resolve(): ResolvedBehavior | undefined {
-		const installed = this.domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[this.domain];
+		const installed = this.domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 		if (installed !== this.image) return undefined;
 		const selection = this.selection;
 		if (selection === undefined) return undefined;

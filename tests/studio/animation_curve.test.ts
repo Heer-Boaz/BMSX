@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { buildLuaSemanticWorkspaceSnapshot } from '../../toolchain/ts/lua/semantic/model';
@@ -11,7 +11,7 @@ import { EditorTextModel } from '../../ide/editor/model/text_model';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const resource = { contextLabel: 'Fixture project', sourceFilePath: 'animation.lua', location: { kind: 'workspace' as const, path: 'animation.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'animation.lua', source: { resid: 'animation.lua', type: 'lua' as const } };
+const resource = { contextLabel: 'Fixture project', sourceFilePath: 'animation.lua', location: { kind: 'workspace' as const, path: 'animation.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'animation.lua', source: { resid: 'animation.lua', type: 'lua' as const } };
 const source = `return { duration_ms=100, tracks={
 	{kind='value', interpolation='cubic', path={'x'}, keys={
 		{time_ms=0,value=0,arrive_tangent=0,leave_tangent=2},

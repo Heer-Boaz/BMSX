@@ -16,10 +16,10 @@ import { GX_GPU_COMMAND_RUN_AHEAD_CYCLES } from '../../machine/ts/machine/device
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DEVICE_SERVICE_DMA, DEVICE_SERVICE_GPU, DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 
 function fixture() {
-	const memory = new Memory({ systemRom: new Uint8Array(8), cartridgeSlots: cartridgeSlots(new Uint8Array(8)) }, spec.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(8), cartridge: cartridgeCard(new Uint8Array(8)) }, spec.ramBytes);
 	const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
 	// DMA command words occupy the static page at offset 0x1000.
 	assert.equal(cpu.heapAllocator.setFloor(map.DYNAMIC_RAM_BASE + 0x2000), true);

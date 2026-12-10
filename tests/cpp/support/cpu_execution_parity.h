@@ -123,8 +123,8 @@ private:
 			const auto ab = x.resolveDomain(domain), bb = y.resolveDomain(domain);
 			if (!ab || !bb) return false;
 			Span<const u8> ah, bh;
-			x.bindReadOnlyView(domain, ab->imageAddress, BLUA32_IMAGE_HEADER_SIZE, ah);
-			y.bindReadOnlyView(domain, bb->imageAddress, BLUA32_IMAGE_HEADER_SIZE, bh);
+			x.bindReadOnlyView(ab->imageAddress, BLUA32_IMAGE_HEADER_SIZE, ah);
+			y.bindReadOnlyView(bb->imageAddress, BLUA32_IMAGE_HEADER_SIZE, bh);
 			for (u32 offset : {BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 				BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET})
 				if (readLE32(ah.data() + offset) != readLE32(bh.data() + offset)) return false;
@@ -268,7 +268,7 @@ private:
 // only their retained operation and eventual result placement belong here.
 // A suspended guest metamethod retains its actual caller/result placement.
 inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeState& b) {
-	if (std::tie(a.executionCartridgeSlot, a.programExecutionDomainId, a.executionResidencyMask,
+	if (std::tie(a.activeExecutionDomainId, a.programExecutionDomainId, a.executionResidencyMask,
 		a.systemGlobals.count, a.globals.count, a.hardHalted,
 		a.rootThreadAddress, a.activeThreadAddress, a.completionThreadAddress,
 		a.lastExecutionDomainId, a.lastPc, a.waitingForInterrupt,
@@ -276,7 +276,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 		a.badAddressWord, a.luaFaultReasonWord, a.exceptionDomainWord, a.nmiReturnCauseWord,
 		a.nmiReturnEpcWord, a.nmiReturnBadAddressWord, a.nmiReturnLuaFaultReasonWord,
 		a.nmiReturnExceptionDomainWord, a.nonMaskableInterruptPending, a.yieldRequested)
-		!= std::tie(b.executionCartridgeSlot, b.programExecutionDomainId, b.executionResidencyMask,
+		!= std::tie(b.activeExecutionDomainId, b.programExecutionDomainId, b.executionResidencyMask,
 		b.systemGlobals.count, b.globals.count, b.hardHalted,
 		b.rootThreadAddress, b.activeThreadAddress, b.completionThreadAddress,
 		b.lastExecutionDomainId, b.lastPc, b.waitingForInterrupt,

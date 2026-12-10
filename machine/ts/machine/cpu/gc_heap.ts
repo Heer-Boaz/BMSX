@@ -68,7 +68,7 @@ const GC_VISIT_WEAK_VALUES = 0x80;
 const VISIT_LINK_LOW_BITS = 32 - GC_GRAY_INDEX_BITS;
 const VISIT_LINK_HIGH_MASK = GC_GRAY_INDEX_MASK >>> VISIT_LINK_LOW_BITS;
 export const enum GcPhase { Pause, Mark, MarkAgain, Atomic, Sweep, Strings }
-export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemConstants, Cart0Constants, Cart1Constants, Completion, End }
+export const enum GcRootBank { None, SystemGlobals, Globals, TraceConstants, SystemConstants, CartConstants, Completion, End }
 // Incremental marking and reclamation price physical growth before a
 // reservation. Pause has no cycle and Atomic belongs to the stopped mutator.
 export function gcPacedPhase(phase: GcPhase): boolean {

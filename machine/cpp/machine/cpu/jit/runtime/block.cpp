@@ -25,9 +25,9 @@ void NativeCodeRegion::synchronizeInstructionStream() const {
 }
 
 #if defined(BMSX_NATIVE_PERF_MAP)
-void NativeCodeRegion::recordPerfMap(ExecutionDomainId domain, u32 slot, u32 firstPc) const {
+void NativeCodeRegion::recordPerfMap(ExecutionDomainId domain, u32 firstPc) const {
 	char symbol[96];
-	std::snprintf(symbol, sizeof(symbol), "bmsx_native_region_domain%d_slot%u_pc%08x", domain, slot, firstPc);
+	std::snprintf(symbol, sizeof(symbol), "bmsx_native_region_domain%d_pc%08x", domain, firstPc);
 	auto address = static_cast<std::uintptr_t>(SLJIT_FUNC_ADDR(m_code));
 #if defined(SLJIT_CONFIG_ARM_THUMB2) && SLJIT_CONFIG_ARM_THUMB2
 	address &= ~std::uintptr_t{1};

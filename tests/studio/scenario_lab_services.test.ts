@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -46,13 +46,13 @@ test('test collection retains source-derived modules and named case identities',
 
 	assert.equal(collection.roots.length, 1);
 	const root = collection.roots[0];
-	assert.equal(root.id, `scenario-root:${TEST_CARTRIDGE_CONTEXT_IDS[0]}`);
+	assert.equal(root.id, `scenario-root:${TEST_CARTRIDGE_CONTEXT_ID}`);
 	assert.equal(root.label, 'nemesis_s');
 	assert.equal(root.testCount, 2);
 	assert.equal(root.children.length, 2);
 
 	registerLuaSourceRecord(
-		sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources,
+		sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources,
 		createScenarioTestSourceRecord('tests/carts/nemesis_s/later_assert.lua', 30),
 	);
 	const children = collection.resolveRoot(root.id);
@@ -63,13 +63,13 @@ test('test collection retains source-derived modules and named case identities',
 	assert.equal(children[1].label, 'b');
 	assert.equal(
 		children[0].children[0].id,
-		scenarioTestId(TEST_CARTRIDGE_CONTEXT_IDS[0], scenarioTestAssetId(firstPath), 'sample'),
+		scenarioTestId(TEST_CARTRIDGE_CONTEXT_ID, scenarioTestAssetId(firstPath), 'sample'),
 	);
 	assert.equal(collection.resolveRoot(root.id), children);
-	assert.equal(collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], secondPath), children[1]);
+	assert.equal(collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, secondPath), children[1]);
 	assert.equal(collection.refresh(), true);
 	assert.equal(root.testCount, 3);
-	assert.equal(collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], 'tests/carts/nemesis_s/later_assert.lua').children.length, 1);
+	assert.equal(collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, 'tests/carts/nemesis_s/later_assert.lua').children.length, 1);
 	assert.equal(collection.refresh(), false);
 });
 
@@ -88,7 +88,7 @@ test('scenario result service retains current-first runs and bounded ordered out
 	for (let index = 0; index < SCENARIO_RESULT_CAPTURE_RETAIN_COUNT + 2; index += 1) {
 		service.requestCapture(first, index, `capture ${index}`);
 	}
-	const trace = service.beginFsmTransitionTrace(first, 'object.machine', 'machine', TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const trace = service.beginFsmTransitionTrace(first, 'object.machine', 'machine', TEST_CARTRIDGE_CONTEXT_ID);
 	for (let index = 0; index < SCENARIO_RESULT_FSM_TRANSITION_RETAIN_COUNT + 2; index += 1) {
 		service.appendFsmTransition(
 			trace,
@@ -101,7 +101,7 @@ test('scenario result service retains current-first runs and bounded ordered out
 			'committed',
 		);
 	}
-	const actionEffectTrace = service.beginActionEffectTrace(first, 'player.1', 'player', TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const actionEffectTrace = service.beginActionEffectTrace(first, 'player.1', 'player', TEST_CARTRIDGE_CONTEXT_ID);
 	for (let index = 0; index < SCENARIO_RESULT_ACTIONEFFECT_FACT_RETAIN_COUNT + 2; index += 1) {
 		if ((index & 1) === 0) {
 			service.appendActionEffectTrigger(
@@ -280,7 +280,7 @@ test('scenario FSM observation consumes the fixed guest channel and fails on ove
 	const run = service.beginRun(item.id, [{ test: item, source: collection.findModuleBySourcePath(item.resource.contextId, item.resource.path).source, sourceRevision: 1 }]);
 	const result = service.startItem(run, 0, 10);
 	const observation = new FsmTransitionObservation(channel, stringPool, cpu.gc, (...record) => service.appendFsmTransition(trace, ...record));
-	const trace = service.beginFsmTransitionTrace(result, observation.instanceId, observation.machineId, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const trace = service.beginFsmTransitionTrace(result, observation.instanceId, observation.machineId, TEST_CARTRIDGE_CONTEXT_ID);
 	observation.drain(20);
 
 	assert.equal(trace.instanceId, 'object.machine');
@@ -334,7 +334,7 @@ test('scenario ActionEffect observation consumes ordered producer facts and fail
 		trigger: (...record) => service.appendActionEffectTrigger(trace, ...record),
 		activity: (...record) => service.appendActionEffectActivity(trace, ...record),
 	});
-	const trace = service.beginActionEffectTrace(result, observation.ownerId, observation.definitionId, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const trace = service.beginActionEffectTrace(result, observation.ownerId, observation.definitionId, TEST_CARTRIDGE_CONTEXT_ID);
 	observation.drain(20);
 
 	assert.equal(trace.ownerId, 'player.1');

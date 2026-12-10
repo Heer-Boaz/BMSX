@@ -221,7 +221,7 @@ void CPU::reset() {
 		std::move(activatedSystemImage);
 	m_systemExceptionFunctionAddress = systemExceptionFunctionAddress;
 	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
-	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress, executionBusSignalsForDomain(SYSTEM_EXECUTION_DOMAIN_ID))) {
+	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress)) {
 		hardHalt();
 		return;
 	}
@@ -243,7 +243,6 @@ void CPU::decodeConstantPool(ExecutionDomainId executionDomainId, u32 tableAddre
 	const u32 constantCount = static_cast<u32>(constPool.size());
 	if (constantCount == 0u) return;
 	m_executionAddressSpace.bindReadOnlyView(
-		executionDomainId,
 		tableAddress,
 		static_cast<size_t>(constantCount) * BLUA32_CONSTANT_RECORD_SIZE,
 		m_executionTableView
@@ -307,7 +306,7 @@ void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 co
 		throw BMSX_RUNTIME_ERROR("BLua32 table template value tag is invalid.");
 	};
 	for (u32 index = 0; index < count; ++index) {
-		m_executionAddressSpace.bindReadOnlyView(domain, address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, m_executionTableView);
+		m_executionAddressSpace.bindReadOnlyView(address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, m_executionTableView);
 		const u8* record = m_executionTableView.data();
 		const u32 arraySize = readLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_COUNT_OFFSET);
 		const u32 entryCount = readLE32(record + BLUA32_TABLE_TEMPLATE_ENTRY_COUNT_OFFSET);
@@ -316,7 +315,7 @@ void CPU::installTableTemplates(Blua32ExecutionImage& image, u32 address, u32 co
 			throw BMSX_RUNTIME_ERROR("BLua32 table template exceeds main RAM.");
 		}
 		const u32 bytes = static_cast<u32>(blua32TableTemplateBytes(arraySize, entryCount));
-		m_executionAddressSpace.bindReadOnlyView(domain, address, bytes, m_executionTableView);
+		m_executionAddressSpace.bindReadOnlyView(address, bytes, m_executionTableView);
 		const u8* entry = m_executionTableView.data() + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 		const u32 hashSize = static_cast<u32>(TableRecord::hashCapacity(static_cast<int>(keyedFields)));
 		parts[index] = {arrays.size(), nodes.size()};
@@ -355,7 +354,7 @@ void CPU::releaseImageData(Blua32ExecutionImage& image) {
 
 void CPU::registerGlobalNames(ExecutionDomainId domain, u32 tableAddress, u32 nameCount, GlobalBank& bank, u32 destination) {
 	if (nameCount == 0u) return;
-	m_executionAddressSpace.bindReadOnlyView(domain, tableAddress,
+	m_executionAddressSpace.bindReadOnlyView(tableAddress,
 		static_cast<size_t>(nameCount) * BLUA32_GLOBAL_NAME_RECORD_SIZE, m_executionTableView);
 	for (u32 index = 0; index < nameCount; ++index) {
 		const u8* record = m_executionTableView.data() + static_cast<size_t>(index) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
@@ -374,7 +373,6 @@ std::unique_ptr<Blua32ExecutionImage> CPU::activateExecutionImage(
 	image->irqFunctionAddress = executionBoot.irqFunctionAddress;
 	image->staticEnd = executionBoot.staticEnd;
 	m_executionAddressSpace.bindReadOnlyView(
-		executionDomainId,
 		executionBoot.imageAddress,
 		BLUA32_IMAGE_HEADER_SIZE,
 		m_executionReadView
@@ -457,16 +455,9 @@ Blua32ExecutionImage* CPU::executionImageForDomain(
 	return activatedImage;
 }
 
-MappedBusSignals CPU::executionBusSignalsForDomain(ExecutionDomainId executionDomainId) {
-	return executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID
-		? MAPPED_BUS_MASTER_CPU
-		: mappedBusSignalsForCartridgeSlot(static_cast<u32>(executionDomainId));
-}
-
 void CPU::latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image) {
 	m_activeExecutionDomainId = domain;
 	m_activeExecutionImage = image;
-	m_executionBusSignals = executionBusSignalsForDomain(domain);
 }
 
 void CPU::switchFrameBank(CallFrame& frame) {
@@ -639,7 +630,7 @@ PreparedCode& CPU::codeForClosure(Blua32ExecutionImage& image, u32 closure) {
 	else if (binding.latched())
 		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, closure));
 	else {
-		if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(image.executionDomainId)))
+		if (!readFunctionRecord(image, functionAddress))
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
 		code = &ramCode(image, functionAddress, m_functionRecordLatch.entry);
 	}
@@ -731,14 +722,9 @@ bool CPU::frameAdmitsPc(CallFrame& frame, u32 pc) {
 	return (frame.code ? *frame.code : codeForFrame(frame)).admits(pc);
 }
 
-bool CPU::readFunctionRecord(
-	Blua32ExecutionImage& image,
-	u32 address,
-	MappedBusSignals busSignals
-) {
+bool CPU::readFunctionRecord(Blua32ExecutionImage& image, u32 address) {
 	auto& latch = m_functionRecordLatch;
 	latch.image = &image;
-	latch.busSignals = busSignals;
 	latch.address = address;
 	latch.romBacked = false;
 	if (m_unpublishedRomMask & executionDomainBit(image.executionDomainId)) return false;
@@ -762,17 +748,12 @@ bool CPU::readFunctionRecord(
 		&& m_memory.isMappedRamRange(codeAddress, codeByteCount);
 }
 
-bool CPU::readFunctionRecordOnBus(
-	Blua32ExecutionImage& ambientExecutionImage,
-	u32 address,
-	MappedBusSignals busSignals
-) {
-	const std::optional<ExecutionDomainId> executionDomainId =
-		m_executionAddressSpace.domainIdOnBus(address, busSignals);
+bool CPU::readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address) {
+	const std::optional<ExecutionDomainId> executionDomainId = m_executionAddressSpace.domainIdOf(address);
 	Blua32ExecutionImage* image = executionDomainId
 		? executionImageForDomain(*executionDomainId)
 		: &ambientExecutionImage;
-	return image && readFunctionRecord(*image, address, busSignals);
+	return image && readFunctionRecord(*image, address);
 }
 
 bool CPU::setProgramHeapFloor(u32 staticEnd) {
@@ -784,7 +765,7 @@ bool CPU::setProgramHeapFloor(u32 staticEnd) {
 void CPU::executeFunctionAddress(u32 functionAddress) {
 	// The target image's static storage must be free of live heap pages before
 	// its activation or startup can write there.
-	const auto targetDomainId = m_executionAddressSpace.domainIdOnBus(functionAddress, MAPPED_BUS_MASTER_CPU);
+	const auto targetDomainId = m_executionAddressSpace.domainIdOf(functionAddress);
 	std::optional<u32> staticEnd;
 	if (!targetDomainId) {
 		staticEnd = m_activeExecutionImage->staticEnd;
@@ -795,11 +776,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 		hardHalt();
 		return;
 	}
-	if (!readFunctionRecordOnBus(
-		*m_activeExecutionImage,
-		functionAddress,
-		MAPPED_BUS_MASTER_CPU
-	)
+	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)
 		|| (m_functionRecordLatch.entry.flags & BLUA32_FUNCTION_STATIC) == 0u) {
 		hardHalt();
 		return;
@@ -842,7 +819,7 @@ void CPU::beginCompletionCallInExecutionDomain(
 	u32 functionAddress
 ) {
 	m_heap.finishFinalMark();
-	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress, executionBusSignalsForDomain(executionDomainId))) {
+	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress)) {
 		hardHalt();
 		return;
 	}
@@ -862,7 +839,7 @@ CpuRuntimeState CPU::captureRuntimeState(std::vector<Value> completionStorage) c
 	state.completionThreadAddress = m_completionThreadAddress;
 	state.systemGlobals = m_systemGlobalBank.captureState();
 	state.globals = m_globalBank.captureState();
-	state.executionCartridgeSlot = m_activeExecutionDomainId;
+	state.activeExecutionDomainId = m_activeExecutionDomainId;
 	state.programExecutionDomainId = m_programExecutionDomainId;
 	completionStorage.resize(m_completionValueCount);
 	for (size_t i = 0; i < m_completionValueCount; ++i)
@@ -962,8 +939,8 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 #endif
 	});
 	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
-	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.executionCartridgeSlot + 1)].get();
-	latchActiveExecutionImage(state.executionCartridgeSlot, executionImage);
+	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.activeExecutionDomainId + 1)].get();
+	latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
 
 	bindPhysicalFrames(m_rootView);
 	m_activeThread = &bindThread(state.activeThreadAddress);
@@ -1201,7 +1178,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 				count < 0)
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			Span<const u8> span;
-			if (count != 0 && !m_memory.bindMappedReadView(static_cast<u32>(address), static_cast<u32>(count), MAPPED_BUS_MASTER_CPU, span))
+			if (count != 0 && !m_memory.bindMappedReadView(static_cast<u32>(address), static_cast<u32>(count), span))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			const auto bytes = span.empty() ? std::string_view{} : std::string_view{reinterpret_cast<const char*>(span.data()), span.size()};
 			out.push_back(valueString(m_stringPool.intern(bytes)));
@@ -1766,7 +1743,7 @@ CallFrame* CPU::enterException(
 	m_cop0Words[COP0_STATUS] = (m_cop0Words[COP0_STATUS] & ~CPU_STATUS_MODE_STACK_MASK)
 		| ((m_cop0Words[COP0_STATUS] << 2u) & CPU_STATUS_MODE_STACK_MASK);
 	clearHaltAfterAcceptedInterrupt();
-	if (!readFunctionRecordOnBus(vectorImage, functionAddress, executionBusSignalsForDomain(vectorImage.executionDomainId))) {
+	if (!readFunctionRecordOnBus(vectorImage, functionAddress)) {
 		hardHalt();
 		return nullptr;
 	}
@@ -2237,7 +2214,7 @@ dispatch_fetch: {
 					const u32 target = *std::exchange(nativeState.resumeTracePc, {});
 					auto origin = std::exchange(nativeState.hotGuard, {});
 					if (target == pc && origin.parent->m_cache && m_nativeTrace.phase == NativeTraceRecording::Idle)
-						startNativeRecording(*frame, pc, nativeState.cartridgeSlot, std::move(origin), {});
+						startNativeRecording(*frame, pc, std::move(origin), {});
 				}
 			}
 #endif
@@ -2853,7 +2830,7 @@ void CPU::writeFrameExecution(
 	u32 pc
 ) {
 	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
-	if (!readFunctionRecord(image, functionAddress, executionBusSignalsForDomain(executionDomainId))
+	if (!readFunctionRecord(image, functionAddress)
 		|| (pc & (INSTRUCTION_BYTES - 1u)) != 0u || pc - m_functionRecordLatch.entry.codeAddress >= m_functionRecordLatch.entry.codeByteCount)
 		throw BMSX_RUNTIME_ERROR("Frame execution must enter an instruction of its published function.");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -2884,7 +2861,7 @@ void CPU::writeFrameExecution(
 	// A frame's function and domain are its closure's. A closure of this
 	// function stays (image replacement rewrites closure records in place and
 	// keeps their identity); only a real retarget installs another closure.
-	// Cartridge slots share one address window, so the domain is compared too.
+	// An address alone does not name the domain that executes it, so the domain is compared too.
 	const u32 closure = valuePayload(thread.stack.get(base - 1u));
 	if (ClosureRecord::prototype(m_memory, closure) == functionAddress && ClosureRecord::domain(m_memory, closure) == executionDomainId) {
 	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
@@ -2936,7 +2913,7 @@ u32 CPU::createClosure(CallFrame& frame) {
 		throw LuaOutOfMemorySignal{};
 
 	Span<const u8> view;
-	if (!m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, record.busSignals, view)) {
+	if (!m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
 		hardHalt(); return 0u;
 	}
 	const u32 closure = allocateClosure(decodePrototype(record), count, false);

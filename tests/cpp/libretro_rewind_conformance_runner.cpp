@@ -247,7 +247,7 @@ int main(int argc, char** argv) {
 		require(keyboardCallback.callback, "content admission publishes the physical keyboard callback");
 		checkQuickMenuPause("power-on-paused");
 		for (int index = 0; index < 6; ++index) frame();
-		require(capture().cpuState.executionCartridgeSlot == bmsx::SYSTEM_EXECUTION_DOMAIN_ID,
+		require(capture().cpuState.activeExecutionDomainId == bmsx::SYSTEM_EXECUTION_DOMAIN_ID,
 			"the firmware pause case must execute in the firmware domain");
 		checkQuickMenuPause("firmware-paused");
 		for (int index = 0; index < 180; ++index) frame();

@@ -106,7 +106,7 @@ export async function createFixture(canvas: HTMLCanvasElement, kind: 'software' 
 	input.setEditingInput(editing);
 	const player = input.getPlayerInput(1);
 	// A reset, non-executing machine supplies real GX output. No ROM packer or cart fixture.
-	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes), input, PSX_MACHINE_SPEC);
+	const machine = new Machine(new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes), input, PSX_MACHINE_SPEC);
 	machine.resetDevices();
 	const presenter = new VideoPresenter(display, backend, WIDTH, HEIGHT);
 	presenter.crt_postprocessing_enabled = false;

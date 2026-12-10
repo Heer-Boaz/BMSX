@@ -14,26 +14,22 @@ import { encodeScreenshotPng } from '../../../../hosts/node/headless/screenshot'
 import { OffscreenMachine } from '../../../../hosts/common/offscreen_machine';
 
 /** The CLI and Studio drive the same isolated run owner, not separate guest protocols. */
-export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: readonly [Uint8Array, Uint8Array | null], testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
+export async function runGuestTests(systemRom: Uint8Array, cartridgeRom: Uint8Array, testPath: string, outputDir: string, ttlMs: number, caseName?: string): Promise<void> {
 	const sourcePath = path.relative(process.cwd(), path.resolve(testPath)).split(path.sep).join('/');
 	const source = await readFile(testPath, 'utf8');
-	const media = await loadRomToolingMedia(systemRom, cartridgeSlots);
+	const media = await loadRomToolingMedia(systemRom, cartridgeRom);
 	const projects = new WorkspaceProjects(process.cwd(), path.join(process.cwd(), '.bmsx/studio'));
-	let systemContext: StudioSourceContext, primaryContext: StudioSourceContext, companionContext: StudioSourceContext | null;
+	let systemContext: StudioSourceContext, cartridgeContext: StudioSourceContext;
 	try {
-		[systemContext, primaryContext, companionContext] = await Promise.all([
+		[systemContext, cartridgeContext] = await Promise.all([
 			projects.resolveSource(media.system.index.projectRootPath),
-			projects.resolveSource(media.cartridgeSlots[0]!.index.projectRootPath),
-			media.cartridgeSlots[1] === null ? null : projects.resolveSource(media.cartridgeSlots[1].index.projectRootPath),
+			projects.resolveSource(media.cartridge!.index.projectRootPath),
 		]);
 	} finally { await projects.close(); }
-	const contexts = [{ admission: primaryContext, layer: media.cartridgeSlots[0]! }];
-	if (companionContext !== null && companionContext.id !== primaryContext.id) {
-		contexts.push({ admission: companionContext, layer: media.cartridgeSlots[1]! });
-	}
-	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system }, contexts);
+	const catalog = createLoadedProjectSourceCatalog({ admission: systemContext, layer: media.system },
+		[{ admission: cartridgeContext, layer: media.cartridge! }]);
 	const collection = new ScenarioTestCollection(catalog);
-	const module = collection.findModuleBySourcePath(primaryContext.id, sourcePath);
+	const module = collection.findModuleBySourcePath(cartridgeContext.id, sourcePath);
 	collection.updateSource(module, source, 0);
 	const cases = collection.resolveNode(module);
 	const selected = caseName === undefined ? cases : cases.filter(test => test.caseName === caseName);
@@ -43,11 +39,11 @@ export async function runGuestTests(systemRom: Uint8Array, cartridgeSlots: reado
 	const result = results.beginRun(caseName === undefined ? module.id : selected[0].id, sources);
 	const writes: Promise<void>[] = [];
 	let captureIndex = 0;
-	const run = new TestRun(result, { systemRom, cartridgeSlots,
-		sourceContexts: [systemContext.id, primaryContext.id, companionContext === null ? null : companionContext.id],
+	const run = new TestRun(result, { systemRom, cartridgeRom,
+		sourceContexts: [systemContext.id, cartridgeContext.id],
 		sourceSelection: { kind: 'packaged' },
 		machineModel: PSX_MACHINE_SPEC, optLevel: 3 }, results,
-		(systemRom, cartridgeSlots, model, input) => new OffscreenMachine(systemRom, cartridgeSlots, model, input), () => {}, undefined,
+		(systemRom, cartridgeRom, model, input) => new OffscreenMachine(systemRom, cartridgeRom, model, input), () => {}, undefined,
 		(target, label) => {
 			const frame = target.backend.latestPresentedFrame!;
 			const png = encodeScreenshotPng(frame.width, frame.height, target.backend.borrowPresentedPixels());

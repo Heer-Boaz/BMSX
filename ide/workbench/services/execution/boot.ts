@@ -144,13 +144,6 @@ export class BootService {
 
 	private prepare(operation: PendingBoot): Blua32MediaInstallation | null {
 		operation.phase = 'building';
-		if (operation.entry?.domain === 1) {
-			const first = this.sources.cartridgeSlots[0];
-			if (first !== null && first.rom.header.blua32ImageOffset !== 0
-				&& first.rom.header.blua32StartupFunctionAddress !== 0) {
-				throw new Error('CART 1 cannot launch: BIOS boots CART 0 first.');
-			}
-		}
 		applyLuaTextModelSources(this.sources.catalog, operation.sourceSnapshots);
 		return prepareBlua32MediaBoot(this.sources, this.runtime,
 			blua32MediaRequiresRebuild(this.sources), operation.entry);

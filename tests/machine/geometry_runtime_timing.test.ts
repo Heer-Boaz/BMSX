@@ -12,7 +12,6 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { geometryVectors } from '../conformance/geometry/vectors';
 import { linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -32,7 +31,7 @@ function createRuntime(mode: CpuExecutionBackend): Runtime {
 	}, 0x11000); // BSS covers the overlap vector's mapped operands and results.
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes,
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: PSX_MACHINE_SPEC,
 		cpuExecutionBackend: mode,
 	}, {

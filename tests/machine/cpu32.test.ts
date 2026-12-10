@@ -13,7 +13,6 @@ import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kin
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { OpCode, BASE_CYCLES } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { cartridgeSlots } from '../helpers/cartridge';
 import * as v from '../../machine/ts/machine/cpu/value';
 import * as n from '../../machine/ts/machine/cpu/value_arithmetic';
 import { luaShiftLeft, luaShiftRight } from '../../machine/ts/spec/blua32/numeric';
@@ -23,7 +22,7 @@ function createMachine(op: OpCode, kind: number | undefined, backend: CpuExecuti
 	// This bypasses neither runtime nor instruction decoding; only the frontend
 	// compiler, whose literal typing is a separate cutover gate.
 	const rom = new Uint8Array(execFileSync(runner!, kind === undefined ? ['--rom', String(op)] : ['--rom', String(op), String(kind)]));
-	const memory = new Memory({ systemRom: rom, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: rom, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset(); return cpu;
 }
@@ -138,7 +137,7 @@ test(`${backend}: started F64 transfers retain the format charge when address co
 
 test(`${backend}: CPU snapshot rebuilds compact globals, raw Float registers and cyclic heap references`, { skip: !runner }, () => {
 	const rom=new Uint8Array(execFileSync(runner!,['--rom-constants']));
-	const memory=new Memory({systemRom:rom,cartridgeSlots:cartridgeSlots()},PSX_MACHINE_SPEC.ramBytes);
+	const memory=new Memory({systemRom:rom,cartridge:null},PSX_MACHINE_SPEC.ramBytes);
 	const cpu=new CPU(memory,new IrqController(memory),new ExecutionAddressSpace(memory),backend);cpu.reset();
 	const saved=cpu.stringPool.find('saved')!, system=cpu.stringPool.find('system')!, graphKey=cpu.stringPool.find('graph')!;
 	cpu.setGlobalByKey(saved,v.valueFloatBits(0xffa54321));cpu.setSystemGlobalByKey(system,v.valueInteger(-2147483648));

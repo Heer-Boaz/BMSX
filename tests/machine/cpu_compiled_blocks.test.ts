@@ -56,7 +56,7 @@ return n`, 'cpu-default.lua'));
 	const address = image.image.header.bssAddress;
 	const rom = new Uint8Array((image.romBytes.length + MAPPED_PAGE_BYTE_SIZE - 1) & -MAPPED_PAGE_BYTE_SIZE);
 	rom.set(image.romBytes);
-	const options = { systemRomBytes: rom, cartridgeSlots: [null, null] as [null, null], machineModel: PSX_MACHINE_SPEC };
+	const options = { systemRomBytes: rom, cartridge: null, machineModel: PSX_MACHINE_SPEC };
 	const input = { sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {} };
 	const fast = new Runtime({ ...options, cpuExecutionBackend: CpuExecutionBackend.JavaScript }, input), scalar = new Runtime(options, input);
 	const images: Blua32ExecutionImage[] = [], charges: number[] = [];
@@ -240,7 +240,7 @@ for (const op of [OpCode.ADD, OpCode.SUB, OpCode.MUL, OpCode.DIV, OpCode.MOD, Op
 			// offer. Observe the actual fault boundary instead of inferring it
 			// from the frame depth at the end of an arbitrary short grant.
 			for (const [index, cpu] of [js, ref].entries()) cpu.setInstructionObserver({
-				points: [new Set([image.image.functions[1].codeAddress]), new Set(), new Set()],
+				points: [new Set([image.image.functions[1].codeAddress]), new Set()],
 				observe() { assertFaultPrefix(cpu); ++faultObservations[index]; },
 			});
 			// Warm the actual arithmetic entry with valid inputs even for in-place MOD/DIV.

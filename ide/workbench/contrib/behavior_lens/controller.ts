@@ -6,7 +6,7 @@ import { editorTextModelService } from '../../../editor/model/model_service';
 import { getOrCreateSemanticProject } from '../../../editor/contrib/intellisense/semantic/workspace/state';
 import { resolveLuaTextFileModel } from '../../services/working_copy/text_file_model';
 import type { Blua32SourceImage, RuntimeSourceState } from '../../../runtime/sources';
-import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, resourceIdentityEquals, resourceIdentityKey, type ResourceDomain, type ResourceIdentity } from '../../../common/resource';
+import { RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, resourceIdentityEquals, resourceIdentityKey, type ResourceDomain, type ResourceIdentity } from '../../../common/resource';
 import { luaSourceLocation } from '../../../language/lua/source_location';
 import type { EditorSourceLocation, EditorSourceLocationRequest } from '../../../editor/navigation/source_location';
 import type { QuickInputController } from '../../services/quick_input/controller';
@@ -66,7 +66,6 @@ const PICKER_TITLES: Readonly<Record<BehaviorKind, string>> = {
 	state_machine: 'STATE MACHINES',
 	behavior_tree: 'BEHAVIOR TREES',
 };
-const RUNTIME_DOMAINS = [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const;
 
 /** Workbench contribution for source-derived behavior topology. Inputs own every view. */
 export class BehaviorLensController {
@@ -229,8 +228,8 @@ export class BehaviorLensController {
 
 	public canTestEffect(input: BehaviorLensInput): boolean {
 		if (input.view.presentation.kind !== 'properties' || input.view.selectionState.definitionRowKey === null) return false;
-		for (const domain of RUNTIME_DOMAINS) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image !== null && image.sourceContextId === input.workingCopy.resource.contextId && this.actorLab.canInteract(domain)) return true;
 		}
 		return false;
@@ -240,8 +239,8 @@ export class BehaviorLensController {
 	public testEffect(input: BehaviorLensInput, group: EditorGroupView, quickInput: QuickInputController, isCurrent: () => boolean): void {
 		if (!isCurrent()) return;
 		const choices: Array<{ domain: ResourceDomain; image: Blua32SourceImage; label: string; description: string; detail: string }> = [];
-		for (const domain of RUNTIME_DOMAINS) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== input.workingCopy.resource.contextId || !this.actorLab.canInteract(domain)) continue;
 			choices.push({ domain, image, label: `Physical ${domain}`, description: input.workingCopy.resource.contextLabel,
 				detail: 'Choose a granted runtime effect on this attachment' });
@@ -254,15 +253,15 @@ export class BehaviorLensController {
 		}, choice => {
 			if (!isCurrent()) return;
 			this.updateView(input);
-			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[choice.domain];
+			const image = choice.domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (isCurrent() && image === choice.image && this.actorLab.canInteract(choice.domain)) this.actorLab.testEffect(group, choice.domain);
 		}, lifetime => lifetime.add({ dispose: group.onWillDispose(() => quickInput.hide()) }));
 	}
 
 	public inspectRuntimeEffect(group: EditorGroupView, quickInput: QuickInputController, input: BehaviorLensInput, inspector: WorkbenchPropertyInspector<BehaviorInspectionProperty>): void {
 		const choices: Array<ActionEffectInstanceChoice & { domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== input.view.resource.contextId) continue;
 			for (const item of readActionEffectInstances(this.sources, this.guest, domain).items) {
 				choices.push({ ...item, domain, image, detail: `Physical ${domain} / ${item.detail}` });
@@ -283,8 +282,8 @@ export class BehaviorLensController {
 
 	public inspectRuntimeStateMachine(group: EditorGroupView, quickInput: QuickInputController, input: BehaviorLensInput, inspector: WorkbenchPropertyInspector<BehaviorInspectionProperty>): void {
 		const choices: Array<StateMachineInstanceChoice & { domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== input.view.resource.contextId) continue;
 			for (const item of readStateMachineInstances(this.sources, this.guest, domain).items) {
 				choices.push({ ...item, domain, image, detail: `Physical ${domain} / ${item.detail}` });
@@ -312,8 +311,8 @@ export class BehaviorLensController {
 
 	public inspectRuntimeTree(group: EditorGroupView, quickInput: QuickInputController, input: BehaviorLensInput, inspector: WorkbenchPropertyInspector<BehaviorInspectionProperty>): void {
 		const choices: Array<BehaviorTreeInstanceChoice & { domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== input.view.resource.contextId) continue;
 			for (const item of readBehaviorTreeInstances(this.sources, this.guest, domain).items) {
 				choices.push({ ...item, domain, image, detail: `Physical ${domain} / ${item.detail}` });
@@ -346,8 +345,8 @@ export class BehaviorLensController {
 	public inspectRegisteredDefinitions(group: EditorGroupView, quickInput: QuickInputController, input: BehaviorLensInput, inspector: WorkbenchPropertyInspector<BehaviorInspectionProperty>): void {
 		const isStateMachine = input.view.presentation.kind === 'state-graph';
 		const choices: Array<BehaviorDefinitionChoice & { domain: ResourceDomain; image: Blua32SourceImage }> = [];
-		for (const domain of [SYSTEM_RESOURCE_DOMAIN, ...CARTRIDGE_RESOURCE_DOMAINS] as const) {
-			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of RESOURCE_DOMAINS) {
+			const image = domain === SYSTEM_RESOURCE_DOMAIN ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image === null || image.sourceContextId !== input.view.resource.contextId) continue;
 			for (const item of readBehaviorDefinitions(this.sources, this.guest, domain,
 				isStateMachine ? 'cartlib/fsm/fsm_component' : 'cartlib/actioneffects/actioneffect_component').items) {

@@ -5,7 +5,7 @@ import { Memory } from '../../machine/ts/machine/memory/memory';
 import { SystemDebugTransmit } from '../../machine/ts/machine/devices/system/debug_transmit';
 import { IO_SYS_PRINT_CHAR, IO_SYS_PRINT_FLUSH } from '../../machine/ts/spec/bmsx/io';
 
-const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: [null, null] }, 4096);
+const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, 4096);
 const tx = new SystemDebugTransmit(memory);
 tx.reset();
 let seed = 0xfacade57;

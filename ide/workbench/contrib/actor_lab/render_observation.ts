@@ -33,7 +33,7 @@ type Store = { instruction: DecodedInstruction; inBuild: boolean };
 /** Real CALL/return and command-list publication boundaries, not function-entry
  * guesses. All instruction/inline ownership is resolved once for this image. */
 export class ActorRenderObservation implements InstructionObserverBinding {
-	public readonly points = [new Set<number>(), new Set<number>(), new Set<number>()] as const;
+	public readonly points = [new Set<number>(), new Set<number>()] as const;
 	public readonly pages: RenderPage[] = [];
 	private readonly calls: ReadonlyMap<number, DecodedInstruction>;
 	private readonly stores = new Map<number, Store>();

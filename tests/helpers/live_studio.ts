@@ -46,8 +46,8 @@ import { afterTest } from './test_cleanup';
 
 async function loadLiveStudioSourceSeed() {
 	const [system, cart] = await Promise.all([readFile('dist/system/bmsx-bios.debug.rom'), readFile('dist/studio_test.debug.rom')]);
-	const media = await loadRomToolingMedia(system, [cart, null]);
-	return { system, cart, sources: createLoadedTestRuntimeSourceState(media.system, media.cartridgeSlots) };
+	const media = await loadRomToolingMedia(system, cart);
+	return { system, cart, sources: createLoadedTestRuntimeSourceState(media.system, media.cartridge) };
 }
 
 // Keep the packed media and installed source provenance, not a running Studio.
@@ -67,7 +67,7 @@ export async function createLiveStudioFixture(t: TestContext, { presentation = '
 	const { system, cart, sources: packedSources } = await (sourceSeed ??= loadLiveStudioSourceSeed());
 	const sources = forkRuntimeSourceState(packedSources);
 	const clock = new VirtualHeadlessClock(), input = new Input(clock, new HeadlessInputHub(), -1);
-	const runtime = initializeMachineRuntime(system, [cart, null], PSX_MACHINE_SPEC, input);
+	const runtime = initializeMachineRuntime(system, cart, PSX_MACHINE_SPEC, input);
 	const backend = new HeadlessGPUBackend(256, 212, runtime.model.gxGpuVramBytes);
 	const display = new OffscreenVideoOutput(256, 212);
 	const presenter = initializeMachineVideoPresenter(runtime, display, backend);

@@ -1,5 +1,5 @@
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
@@ -52,9 +52,9 @@ mem[0x08000064]=1; mem[0x08000008]=4
 while true do game.updates=game.updates+1; mem[${gxGpuPcrtcRegisterAddress(GX_GPU_PCRTC_BGCOLOR_LOW)}]=game.updates; halt_until_irq end`,
 		cartModules: [{ path: 'game', source: 'return { updates=0 }' }],
 	});
-	const tooling = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridgeSlots), models = new EditorTextModelService();
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+	const tooling = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(tooling.system, tooling.cartridge), models = new EditorTextModelService();
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1), device = new HostAudioDevice(new DiscardingAudioSink());
 	const runs = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, () => assert.fail('Play does not construct a TestRun target'));
 	const sessions: PlayRuntimeSession[] = [];
@@ -63,7 +63,7 @@ while true do game.updates=game.updates+1; mem[${gxGpuPcrtcRegisterAddress(GX_GP
 		const session = new PlayRuntimeSession(new OffscreenMachine(system, slots, model, channel), program, device, { log() {} });
 		sessions.push(session); onSessionCreated?.(session); return session;
 	});
-	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], PATH), model = models.retain(sources.catalog.luaResources.find(resource => resource.path === PATH)!, 'lua', SCENE);
+	const module = runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, PATH), model = models.retain(sources.catalog.luaResources.find(resource => resource.path === PATH)!, 'lua', SCENE);
 	const advance = async () => { service.advance(1000 / 60); await service.current?.session?.tasks.join(); await setImmediate(); };
 	const ready = async () => {
 		await service.current!.preparation;
@@ -220,12 +220,12 @@ test('failed Play preparation leaves explicit empty run selection unchanged', as
 
 for (const optLevel of [3] as const) test(`O${optLevel}: new authored fixtures admit alongside an empty project file`, async t => {
 	const f = await fixture(t, optLevel), clock = new VirtualHeadlessClock();
-	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath: 'empty.lua', contents: '' });
-	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath: 'unrelated.lua', contents: 'end end -- unused program' });
-	const resource = await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'empty.lua', contents: '' });
+	await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath: 'unrelated.lua', contents: 'end end -- unused program' });
+	const resource = await createTextResource(clock, f.sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		relativePath: 'tests/created_assert.lua', contents: SCENE.replace('12', '78') });
 	f.runs.refreshSources();
-	const module = f.runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_IDS[0], resource.path);
+	const module = f.runs.collection.findModuleBySourcePath(TEST_CARTRIDGE_CONTEXT_ID, resource.path);
 	const original = f.sources.currentBlua32Media;
 	const accepted = f.service.start(module);
 	await f.ready();

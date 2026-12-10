@@ -133,7 +133,7 @@ for (const optLevel of [3] as const) test(`model geometry binds ROM streams once
 	assert.equal(profile.reservations, 0, 'warm resource resolution and typed reads allocate no guest heap');
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueFloat(512 * 10.25)]);
 	const replacement = modelCartridge(6.5, 0x800);
-	memory.cartridgeController.installRom(0, replacement.bytes);
+	memory.cartridgeController.installRom(replacement.bytes);
 	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reload'))), []);
 	assert.deepEqual(observe(), expected(false, replacement.address, 6.5));
 	assert.deepEqual(observe(), expected(true, replacement.address, 6.5));

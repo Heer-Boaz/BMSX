@@ -98,7 +98,7 @@ test('deactivation releases only automatic holds and preserves explicit and exte
 test('deactivation leaves the real source debugger stop and pending frame-step ownership intact', t => {
 	const f = fixture(t), authoring = f.client(new InputInteraction()), source = f.primary.debuggerState.source;
 	const cpu = f.primary.runtime.machine.cpu, pc = cpu.readFramePc(cpu.getFrameDepth() - 1);
-	source.install(f.primary.sources.currentBlua32Media, [new Map([[pc, 0]]), new Map(), new Map()]);
+	source.install(f.primary.sources.currentBlua32Media, [new Map([[pc, 0]]), new Map()]);
 	assert.equal(source.shouldStop(-1, pc), true);
 	const stop = source.stop;
 	f.secondary.execution.requestFrameStep();

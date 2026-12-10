@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import assert from 'node:assert/strict';
@@ -41,7 +41,7 @@ import { setFieldText } from '../../ide/editor/ui/inline/text_field';
 import { afterTest } from '../helpers/test_cleanup';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
-const resource = { contextLabel: 'Fixture project', sourceFilePath: 'parent.lua', location: { kind: 'workspace' as const, path: 'parent.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'parent.lua', source: { resid: 'parent.lua', type: 'lua' as const } };
+const resource = { contextLabel: 'Fixture project', sourceFilePath: 'parent.lua', location: { kind: 'workspace' as const, path: 'parent.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'parent.lua', source: { resid: 'parent.lua', type: 'lua' as const } };
 const child = "return {duration_ms=100, tracks={{kind='value',interpolation='linear',path={'x'},keys={{time_ms=0,value=0},{time_ms=100,value=100}}}}}";
 
 test('Animation Details presents proved string values without changing their authored expressions', () => {
@@ -172,13 +172,13 @@ test('overview key picking does not clear the active occurrence before resolving
 test('clip trim edits the written parent once, preserves child time and imported ownership at O0/O3', () => {
 	const source = "-- untouched\nreturn {duration_ms=100,subsequences={{duration_ms=100,sequence=require('child')}}}\n";
 	const model = new EditorTextModel(resource, 'lua', source), input = new AnimationEditorInput(model, model.resource.contextId);
-	input.document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'child.lua' })], [])))!;
+	input.document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'child.lua' })], [])))!;
 	const authoring = new AnimationAuthoring({ modelFor: () => model, refresh() {}, selectKey() {}, selectTrack() {}, selectProperty() {} }, undefined!);
 	const clip = input.document.clips[0];
-	assert.equal(clip.sequence!.file.file, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'child.lua' }));
+	assert.equal(clip.sequence!.file.file, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'child.lua' }));
 	assert.equal(authoring.canEditClip(input, clip, 'start'), true);
 	authoring.editClip(input, clip, 'start', 25, 75);
-	const changed = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(model.buffer.getText(), resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'child.lua' })], [])))!;
+	const changed = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(model.buffer.getText(), resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'child.lua' })], [])))!;
 	assert.equal(changed.clips[0].start!.value, 25);
 	assert.equal(changed.clips[0].duration!.value, 75);
 	assert.equal(changed.clips[0].clipIn!.value, 25);
@@ -232,13 +232,13 @@ test('a multiline clip trim inserts missing transport fields as one syntax batch
 			`\tsequence=require('child')${trailing} -- child stays here`, '}}}'].join(newline);
 		const model = new EditorTextModel(resource, 'lua', source), input = new AnimationEditorInput(model, model.resource.contextId);
 		afterTest(t, () => { input.dispose(); model.dispose(); });
-		input.document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'child.lua' })], [])))!;
+		input.document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, resource), buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'child.lua' })], [])))!;
 		const authoring = new AnimationAuthoring({ modelFor: () => model, refresh() {}, selectKey() {}, selectTrack() {}, selectProperty() {} }, undefined!);
 		let changes = 0; model.onDidChangeContent(() => changes++);
 		authoring.editClip(input, input.document.clips[0], 'start', 25, 75);
 		const changed = model.buffer.getText(), file = buildResourceLuaSemanticFixtureFile(changed, resource);
 		assert.equal(file.syntaxError, null);
-		const document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([file, buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'child.lua' })], [])))!;
+		const document = buildAnimationSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([file, buildResourceLuaSemanticFixtureFile(child, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'child.lua' })], [])))!;
 		assert.equal(document.clips[0].start!.value, 25);
 		assert.equal(document.clips[0].duration!.value, 75);
 		assert.equal(document.clips[0].clipIn!.value, 25);
@@ -301,11 +301,11 @@ test('imported sprite configuration retains its actual consumer and selected sou
 	const model = editorTextModelService.retain(sources.catalog.resolveResource(resource)!, 'lua', config);
 	const group = createTestEditorGroup(); afterTest(t, () => group.dispose());
 	const controller = new AnimationEditorController(sources.catalog);
-	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]); project.synchronizeSources(sources.catalog);
-	const snapshot = project.getSnapshot(), factory = collectAnimationDefinitions({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'caller.lua' }, snapshot)[0];
+	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID); project.synchronizeSources(sources.catalog);
+	const snapshot = project.getSnapshot(), factory = collectAnimationDefinitions({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'caller.lua' }, snapshot)[0];
 	assert.equal(factory.file.file, resourceIdentityKey(resource));
 	assert.equal(collectAnimationDefinitions(resource, snapshot)[0].consumer, undefined);
-	assert.equal(factory.consumer!.file, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'caller.lua' }), 'raw exports cannot swallow consumer-specific provenance');
+	assert.equal(factory.consumer!.file, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'caller.lua' }), 'raw exports cannot swallow consumer-specific provenance');
 	const input = new AnimationEditorInput(model, model.resource.contextId, luaSourceRangeToTextRange(model.buffer, factory.file.chunk.locations.range(factory.table.span)), 'sprite', factory.consumer!.file);
 	const consumer = controller.modelFor(input, factory.consumer!);
 	group.model.add(input);
@@ -322,7 +322,7 @@ test('imported sprite configuration retains its actual consumer and selected sou
 	assert.equal(input.details.selectionIndex, 1, 'the selected field tracks its shared working copy');
 	const serializer = new AnimationInputSerializer(sources.catalog, controller);
 	const restored = await serializer.deserialize(serializer.serialize(input));
-	assert.equal(restored.consumerPath, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'caller.lua' }));
+	assert.equal(restored.consumerPath, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'caller.lua' }));
 	assert.equal(restored.document!.family, 'sprite');
 	assert.equal(restored.details.selectionIndex, 1); restored.dispose();
 	consumer.pushEditOperations([{ offset: 0, deleteLength: consumer.buffer.getText().length, text: "return require('parent')" }]); controller.refresh(input);
@@ -336,7 +336,7 @@ test('imported sprite configuration retains its actual consumer and selected sou
 
 test('an imported BIOS animation definition retains cart semantic scope through open, refresh and recovery', async t => {
 	const biosResource = { contextId: TEST_SYSTEM_CONTEXT_ID, path: 'bios_frames.lua' };
-	const callerResource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'caller.lua' };
+	const callerResource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'caller.lua' };
 	const config = "return {frames={'bios.1','bios.2'},frame_run=2}";
 	const caller = "local sprite=require('cartlib/component/sprite_animation_component'); return sprite.factory(require('bios_frames'))";
 	const sources = createScenarioTestSourceState([

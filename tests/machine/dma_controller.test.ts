@@ -15,11 +15,11 @@ import { GX_GPU_COMMAND_CAPACITY, GX_GPU_COMMAND_UPLOAD_CPU_TO_VRAM } from '../.
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DEVICE_SERVICE_DMA, DEVICE_SERVICE_GPU, DEVICE_SERVICE_SYSTEM, DeviceScheduler } from '../../machine/ts/machine/scheduler/device';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 
 function fixture() {
  const memory = new Memory({systemRom: new Uint8Array([4,3,2,1,8,7,6,5]),
-  cartridgeSlots: cartridgeSlots(new Uint8Array([0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55]))}, spec.ramBytes);
+  cartridge: cartridgeCard(new Uint8Array([0x44,0x33,0x22,0x11,0x88,0x77,0x66,0x55]))}, spec.ramBytes);
  const irq = new IrqController(memory), execution = new ExecutionAddressSpace(memory);
  const cpu = new CPU(memory, irq, execution), scheduler = new DeviceScheduler(cpu);
  // Public static RAM contains the source (+0x1000) and destination (+0x4000) pages.

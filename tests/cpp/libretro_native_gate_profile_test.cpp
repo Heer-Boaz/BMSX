@@ -123,7 +123,7 @@ void cumulativeCountersAndRealGc() {
 	writeAD(source.text, 0, Bc::HALT, 0, 0);
 	source.functions = {{.firstWord=0, .wordCount=1, .maxStack=4}};
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, source);
-	Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory); ExecutionAddressSpace addresses(memory); CPU cpu(memory, irq, addresses);
 	cpu.reset(); cpu.prepareSystemNativeCode();
 	resetLibretroNativeGateProfile(); logs.clear();

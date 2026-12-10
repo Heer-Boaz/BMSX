@@ -196,7 +196,7 @@ static void testDrawTargetDirtyReads() {
 // owners. No scene/editor renderer or mutable gameplay cartridge participates.
 struct TexturedModelFixture {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addressSpace{memory};
 	CPU cpu{memory, irq, addressSpace};
@@ -331,7 +331,7 @@ struct SolidDamageResult {
 
 static SolidDamageResult renderSolidDamage(bool useGles, GxGpuDrawTargetMode mode, u32 vramBytes) {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addressSpace{memory};
 	CPU cpu{memory, irq, addressSpace};
@@ -435,7 +435,7 @@ static SolidDamageResult renderSolidDamage(bool useGles, GxGpuDrawTargetMode mod
 
 static std::vector<u8> renderSelfTexturedTriangle(bool useGles, GxGpuDrawTargetMode mode, u32 vramBytes) {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory}; ExecutionAddressSpace addressSpace{memory}; CPU cpu{memory, irq, addressSpace};
 	DeviceScheduler scheduler{cpu}; DmaController dma{memory, cpu, irq, scheduler};
 	GxGpu gpu{memory, cpu, irq, scheduler, dma, vramBytes}; gpu.reset();
@@ -494,7 +494,7 @@ static std::vector<u8> renderSelfTexturedTriangle(bool useGles, GxGpuDrawTargetM
 
 static SolidDamageResult renderSolidCapacity(bool useGles, GxGpuDrawTargetMode mode, u32 vramBytes) {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addressSpace{memory};
 	CPU cpu{memory, irq, addressSpace};
@@ -576,7 +576,7 @@ static SolidDamageResult renderSolidCapacity(bool useGles, GxGpuDrawTargetMode m
 
 static std::vector<u8> renderDrawLayoutMatrix(bool useGles, GxGpuDrawTargetMode mode, u32 vramBytes) {
 	std::array<u8, 1> rom{};
-	Memory memory{MemoryInit{{rom.data(), 0u}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes};
+	Memory memory{MemoryInit{{rom.data(), 0u}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes};
 	IrqController irq{memory};
 	ExecutionAddressSpace addressSpace{memory};
 	CPU cpu{memory, irq, addressSpace};

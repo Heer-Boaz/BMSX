@@ -7,7 +7,7 @@ import { openSceneFixture } from './studio_scene_source';
 
 /** Dedicated test cartridge supplies transport only; all authored subjects below are independent fixtures. */
 export async function runStudioActivity(test: StudioFixture) {
-	await test.until(() => test.ide.sources.activeCartridgeSlot === 0, 'activity: dedicated cartridge starts');
+	await test.until(() => test.ide.sources.activeDomain === 0, 'activity: dedicated cartridge starts');
 	await test.press('ControlRight', 'ShiftRight');
 	await test.runMenuCommand('pause');
 	try {

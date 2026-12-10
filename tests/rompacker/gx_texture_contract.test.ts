@@ -1,7 +1,7 @@
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
@@ -412,7 +412,7 @@ return imgdec
 		const removedView = await buildAssetModalView({ resid: first.name, type: 'image', op: 'delete' }, modalContext);
 		assert.equal(removedView.previewSections.length, 0);
 
-		const memory = new Memory({ systemRom, cartridgeSlots: cartridgeSlots(rom) }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom, cartridge: cartridgeCard(rom) }, PSX_MACHINE_SPEC.ramBytes);
 		const executionAddressSpace = new ExecutionAddressSpace(memory);
 		const cpu = new CPU(memory, new IrqController(memory), executionAddressSpace);
 		cpu.reset();

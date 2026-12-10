@@ -44,7 +44,6 @@ void bmsx_native_compilation_profile_accumulate(BmsxNativeCompilationProfileV2* 
 	total->counters.peak_code_bytes = interval->counters.peak_code_bytes;
 	total->counters.max_prepare_nanoseconds = interval->counters.max_prepare_nanoseconds;
 	total->counters.max_prepare_domain = interval->counters.max_prepare_domain;
-	total->counters.max_prepare_cartridge_slot = interval->counters.max_prepare_cartridge_slot;
 	total->counters.max_prepare_root_pc = interval->counters.max_prepare_root_pc;
 	total->counters.max_prepare_page_pc = interval->counters.max_prepare_page_pc;
 }
@@ -53,7 +52,7 @@ void bmsx_native_compilation_profile_print(FILE* stream, uint64_t frames, unsign
 		const BmsxNativeCompilationProfileV2* profile) {
 	const BmsxNativeCompilationProfileV1* p = &profile->counters;
 	fprintf(stream,
-		"[libretro-host][native-compilation] frames=%llu profile_version=%u prepares=%llu regions=%llu entries=%llu source_instructions=%llu emitted_code_bytes=%llu live_code_bytes=%llu lifetime_peak_code_bytes=%llu total_prepare_ms=%.3f discovery_ms=%.3f retirement_ms=%.3f compilation_ms=%.3f lifetime_max_prepare_ms=%.3f merged_regions=%llu merged_code_bytes=%llu capacity_retired_code_bytes=%llu max_prepare_domain=%d max_prepare_slot=%u max_prepare_root_pc=%08x max_prepare_page_pc=%08x",
+		"[libretro-host][native-compilation] frames=%llu profile_version=%u prepares=%llu regions=%llu entries=%llu source_instructions=%llu emitted_code_bytes=%llu live_code_bytes=%llu lifetime_peak_code_bytes=%llu total_prepare_ms=%.3f discovery_ms=%.3f retirement_ms=%.3f compilation_ms=%.3f lifetime_max_prepare_ms=%.3f merged_regions=%llu merged_code_bytes=%llu capacity_retired_code_bytes=%llu max_prepare_domain=%d max_prepare_root_pc=%08x max_prepare_page_pc=%08x",
 		(unsigned long long)frames, version,
 		(unsigned long long)p->prepare_requests,
 		(unsigned long long)p->regions_published,
@@ -70,7 +69,7 @@ void bmsx_native_compilation_profile_print(FILE* stream, uint64_t frames, unsign
 		(unsigned long long)p->merged_regions,
 		(unsigned long long)p->merged_code_bytes,
 		(unsigned long long)p->capacity_retired_code_bytes,
-		p->max_prepare_domain, p->max_prepare_cartridge_slot,
+		p->max_prepare_domain,
 		p->max_prepare_root_pc, p->max_prepare_page_pc);
 	bmsx_native_compilation_profile_print_versioned_fields(stream, version, profile);
 	fputc('\n', stream);

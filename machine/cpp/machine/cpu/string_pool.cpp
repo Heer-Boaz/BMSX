@@ -18,8 +18,9 @@
 namespace bmsx {
 namespace {
 constexpr u32 BUCKETS = 0x00, CAPACITY = 0x04, USED = 0x08, EPOCH = 0x0c, SWEEP = 0x10;
-constexpr u32 FIRST_CART = 0x14, ROM_TABLES = 0x18;
-constexpr u32 SWEEP_LINK = 0x30, SWEEP_LEFT = 0x34, REHASH_BASE = 0x38, REHASH_READY = 0x3c;
+// ROM_TABLES holds the system and cart directories, one (address, count) pair each.
+constexpr u32 ROM_TABLES = 0x18;
+constexpr u32 SWEEP_LINK = 0x28, SWEEP_LEFT = 0x2c, REHASH_BASE = 0x30, REHASH_READY = 0x34;
 constexpr u32 SWEEP_REHASH = 0x80000000u;
 constexpr u32 SWEEP_SHRINK = 0xc0000000u;
 constexpr u32 INITIAL_BUCKETS = 16;
@@ -31,8 +32,7 @@ constexpr u32 RAM_BUCKET_EXTENT_MASK = 2u * MAX_RAM_RECORDS - 1u;
 constexpr u32 RAM_BUCKET_REHASH = 0x80000000u;
 constexpr u32 RAM_BUCKET_SHRINK = 0x40000000u;
 constexpr u32 romOffset(u32 address) {
-	return address < RAM_BASE ? address
-		: (address & ((1u << STRING_ID_SOCKET_SHIFT) - 1u)) - CART_ROM_BASE;
+	return address < RAM_BASE ? address : address - CART_ROM_BASE;
 }
 }
 
@@ -44,7 +44,7 @@ void StringPool::writeMetadata(u32 field, u32 word) { m_memory.writeRamRecordWor
 
 Span<const u8> StringPool::romStorage(u32 address) const {
 	if (address < RAM_BASE) return m_memory.systemRomStorage();
-	return *m_memory.cartridgeController().romStorage(address >> STRING_ID_SOCKET_SHIFT);
+	return *m_memory.cartridgeController().romStorage();
 }
 
 u32 StringPool::readWord(u32 base, u32 displacement) const {
@@ -81,40 +81,37 @@ int StringPool::compare(StringId left, StringId right) const {
 }
 
 void StringPool::clearRomTables() {
-	writeMetadata(FIRST_CART, 0);
-	for (u32 field = ROM_TABLES; field < ROM_TABLES + 24; field += 4) writeMetadata(field, 0);
+	for (u32 field = ROM_TABLES; field < ROM_TABLES + 16; field += 4) writeMetadata(field, 0);
 }
 
 void StringPool::activateRomTable(ExecutionDomainId domain, u32 address, u32 count) {
 	// External image section, not allocator-owned RAM.
-	const u32 cartridgeSlot = domain == 1 ? 1u : 0u;
 	Span<const u8> directory;
 	if ((address & 3u) != 0u || !std::has_single_bit(count)
 		|| count > CART_ROM_SIZE / sizeof(u32)
-		|| !m_memory.bindRomByteView(address, count * sizeof(u32), cartridgeSlot, directory)) {
+		|| !m_memory.bindRomByteView(address, count * sizeof(u32), directory)) {
 		throw BMSX_RUNTIME_ERROR("BLua32 String bucket table is invalid.");
 	}
 	const u32 table = static_cast<u32>(domain + 1);
-	writeMetadata(ROM_TABLES + 8 * table, romStringId(address, cartridgeSlot));
+	writeMetadata(ROM_TABLES + 8 * table, address);
 	writeMetadata(ROM_TABLES + 8 * table + 4, count);
-	if (table != 0 && metadata(FIRST_CART) == 0) writeMetadata(FIRST_CART, table);
 }
 
-Span<const u8> StringPool::bindRomStringHeader(u32 address, u32 cartridgeSlot) const {
+Span<const u8> StringPool::bindRomStringHeader(u32 address) const {
 	Span<const u8> header;
 	if ((address & (BLUA32_STRING_RECORD_ALIGNMENT - 1u)) != 0u
-		|| !m_memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE, cartridgeSlot, header)
+		|| !m_memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE, header)
 		|| readLE32(header.data()) != (BLUA32_STRING_RECORD_KIND | BLUA32_STRING_RECORD_ROM_FLAG)) {
 		throw BMSX_RUNTIME_ERROR("BLua32 ROM String header is invalid.");
 	}
 	return header;
 }
 
-std::string_view StringPool::bindRomStringBytes(u32 address, u32 cartridgeSlot, u32 length) const {
+std::string_view StringPool::bindRomStringBytes(u32 address, u32 length) const {
 	if (length == 0u) return {};
 	Span<const u8> record;
 	if (length > CART_ROM_SIZE - BLUA32_STRING_RECORD_HEADER_SIZE
-		|| !m_memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE + length, cartridgeSlot, record)) {
+		|| !m_memory.bindRomByteView(address, BLUA32_STRING_RECORD_HEADER_SIZE + length, record)) {
 		throw BMSX_RUNTIME_ERROR("BLua32 ROM String is truncated.");
 	}
 	return {reinterpret_cast<const char*>(record.data() + BLUA32_STRING_RECORD_HEADER_SIZE), length};
@@ -165,19 +162,16 @@ u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 s
 	if (count == 0u) return 0;
 	u32 record = readWord(metadata(table), 4u * (hash & (count - 1u)));
 	if (record == 0u) return 0;
-	// The directory owner, not the backing of the directory or preceding
-	// record, selects the socket for every absolute cartridge reference.
-	const u32 cartridgeSlot = directory == 2u ? 1u : 0u;
-	const auto* cart = m_memory.cartridgeController().romStorage(cartridgeSlot);
+	const auto* cart = m_memory.cartridgeController().romStorage();
 	const size_t available = m_memory.systemRomStorage().size() + (cart ? cart->size() : 0u);
 	size_t remaining = available / BLUA32_STRING_RECORD_HEADER_SIZE;
 	while (record != 0u) {
 		if (remaining-- == 0u) throw BMSX_RUNTIME_ERROR("BLua32 ROM String chain is invalid.");
-		if (record == self) return romStringId(record, cartridgeSlot);
-		const auto header = bindRomStringHeader(record, cartridgeSlot);
+		if (record == self) return record;
+		const auto header = bindRomStringHeader(record);
 		const u32 length = readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET);
 		if (readLE32(header.data() + BLUA32_STRING_HASH_OFFSET) == hash && length == bytes.size()
-			&& bytesEqual(bindRomStringBytes(record, cartridgeSlot, length).data(), bytes.data(), length)) return romStringId(record, cartridgeSlot);
+			&& bytesEqual(bindRomStringBytes(record, length).data(), bytes.data(), length)) return record;
 		record = readLE32(header.data() + BLUA32_STRING_NEXT_OFFSET);
 	}
 	return 0;
@@ -186,27 +180,22 @@ u32 StringPool::lookupRom(u32 directory, u32 hash, std::string_view bytes, u32 s
 u32 StringPool::lookup(u32 hash, std::string_view bytes) const {
 	if (const u32 match = lookupRam(hash, bytes)) return match;
 	if (const u32 match = lookupRom(0u, hash, bytes)) return match;
-	const u32 first = metadata(FIRST_CART);
-	if (first == 0) return 0;
-	if (const u32 match = lookupRom(first, hash, bytes)) return match;
-	return lookupRom(3u - first, hash, bytes);
+	return lookupRom(1u, hash, bytes);
 }
 
 StringId StringPool::findImageRecord(ExecutionDomainId domain, u32 address) const {
-	const u32 cartridgeSlot = domain == 1 ? 1u : 0u;
-	const auto header = bindRomStringHeader(address, cartridgeSlot);
+	const auto header = bindRomStringHeader(address);
 	const u32 hash = readLE32(header.data() + BLUA32_STRING_HASH_OFFSET);
-	const auto bytes = bindRomStringBytes(address, cartridgeSlot, readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET));
-	// The identity is lookup()'s first match (RAM, system ROM, first cart,
-	// other cart). The record lies in its own directory, so the search ends
-	// there: later pools are never consulted, and the own chain stops at the
-	// record instead of comparing its bytes with themselves (lj_bcread interns
-	// each constant with one lj_str_new probe; this is the same single pass).
+	const auto bytes = bindRomStringBytes(address, readLE32(header.data() + BLUA32_STRING_LENGTH_OFFSET));
+	// The identity is lookup()'s first match (RAM, system ROM, cart). The
+	// record lies in its own directory, so the search ends there, and the own
+	// chain stops at the record instead of comparing its bytes with themselves
+	// (lj_bcread interns each constant with one lj_str_new probe; this is the
+	// same single pass).
 	if (const u32 match = lookupRam(hash, bytes)) return match;
-	const u32 own = static_cast<u32>(domain + 1), first = metadata(FIRST_CART);
-	for (const u32 directory : {0u, first, 3u - first}) {
+	const u32 own = static_cast<u32>(domain + 1);
+	for (u32 directory = 0u; directory <= own; ++directory) {
 		if (const u32 match = lookupRom(directory, hash, bytes, directory == own ? address : 0u)) return match;
-		if (directory == own) break;
 	}
 	throw BMSX_RUNTIME_ERROR("BLua32 ROM String is missing from its bucket.");
 }

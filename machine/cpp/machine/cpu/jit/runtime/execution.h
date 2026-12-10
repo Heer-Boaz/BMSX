@@ -50,7 +50,6 @@ struct NativeCpuRunState {
 	NativeBlockRunState state;
 	BMSX_TRACE_ONLY(NativeExitWitness witness; NativeReturnCheck returnCheck = NativeReturnCheck::None;)
 	CPU* cpu;
-	u32 cartridgeSlot = 0;
 	size_t nativeStackCapacity = 0;
 	u32 closureDomain = 0;
 	// Activations entered in this grant whose frame links and thread words

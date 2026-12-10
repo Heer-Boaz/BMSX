@@ -163,7 +163,7 @@ export async function runAssistantActors(kind: StudioRendererKind, canvas: HTMLC
 	const historical = ide.inspection.open(), historicalActors = historical.lifetime.add(new ActorRuntimeInspection(historical));
 	const historicalList = historicalActors.list(0, 10);
 	check(historicalList.total === 2, `fresh historical inspection reads restored World membership: ${JSON.stringify({ list: historicalList,
-		state: historical.state, sourceDomain: ide.sources.activeCartridgeSlot, ready: guest.formatValue(guest.global('actor_tool_ready')) })}`);
+		state: historical.state, sourceDomain: ide.sources.activeDomain, ready: guest.formatValue(guest.global('actor_tool_ready')) })}`);
 	historical.dispose();
 	await runPaletteCommand('Game: Inspect');
 	check(!picker.visible, 'opening a selected historical actor needs no replacement selection');

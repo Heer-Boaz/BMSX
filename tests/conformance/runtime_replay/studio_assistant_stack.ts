@@ -10,7 +10,7 @@ export async function runAssistantStack(kind: StudioRendererKind, canvas: HTMLCa
 	const test = await createStudioFixture(canvas, renderer.backend, renderer.capture, (signal, emit) => AssistantHttpConnection.open(http, signal, emit));
 	const { ide, runtime, frame, until, cycles, harness } = test;
 	await test.waitForTestFrame();
-	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cartlib/world/world.lua' };
+	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cartlib/world/world.lua' };
 	const lines = ide.sources.catalog.resolveLuaSource(resource)!.record.src.split('\n');
 	const declaration = lines.findIndex(line => line.includes('function world.active_definition_view('));
 	const line = lines.findIndex((text, index) => index > declaration && text.includes('active_definition_views[definition_id] = created')) + 1;

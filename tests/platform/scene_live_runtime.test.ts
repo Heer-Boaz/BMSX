@@ -96,7 +96,7 @@ test('repeated live instances are chosen by runtime identity; edits dismiss the 
 	f.editor.interaction.setActive(false); f.ide.transport.resumeHere();
 	// Ready can be visible during a BIOS interrupt. Capture the actor command
 	// from the cartridge execution bank, not from a suspended system frame.
-	await f.until(() => f.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
+	await f.until(() => f.runtime.machine.cpu.activeExecutionDomain() === 0 && valueTag(f.ide.guest.global('studio_test_ready')) === ValueTag.True);
 	f.ide.transport.pause(); f.editor.interaction.setActive(true);
 	assert.equal(f.ide.sceneLive.isCurrent(old), false, 'a new heap cannot resurrect the old instance receipt');
 	const instances = f.ide.sceneLive.select(f.authoring);

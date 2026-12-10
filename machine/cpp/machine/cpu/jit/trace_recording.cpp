@@ -85,7 +85,7 @@ void NativeTraceRecording::recordFunctionSlots(const NativeSourceInstruction& ro
 	setFunctionRange(base + writes.first, base + writes.end(), kfunc || copy);
 }
 
-void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOrigin origin, NativeTraceAnchor anchor) {
+void CPU::startNativeRecording(CallFrame& frame, u32 pc, NativeSideOrigin origin, NativeTraceAnchor anchor) {
 	auto& trace = m_nativeTrace;
 	trace.hashSlots.clear(); trace.prototypeProbes.clear(); trace.arrays.clear(); trace.numericFors.clear(); trace.closedCells.clear(); trace.literals.clear();
 	trace.steps.clear(); trace.frames.clear(); trace.functions.clear();
@@ -134,7 +134,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, u32 slot, NativeSideOri
 		trace.rootCode = &codeForClosure(*frame.executionImage, root.closure());
 		trace.rootBase = root.base;
 	}
-	trace.thread = m_activeThread->address; trace.slot = slot;
+	trace.thread = m_activeThread->address;
 	trace.stopPc.reset();
 	trace.privateWords = 0; trace.frame = trace.inheritedFrames; trace.lastCall = false;
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
@@ -159,7 +159,7 @@ void CPU::submitNativeRecording() {
 		std::vector<NativeCodeSource> sources;
 		sources.reserve(trace.functions.size());
 		captureNativeTrace(trace, workspace, sources);
-		compileNativeSources(*trace.image, *trace.rootCode, workspace, std::move(sources), trace.rootPc, trace.slot, &trace);
+		compileNativeSources(*trace.image, *trace.rootCode, workspace, std::move(sources), trace.rootPc, &trace);
 	}
 	trace.cancel();
 }

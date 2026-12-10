@@ -28,7 +28,6 @@ typedef struct BmsxLibretroApi {
 	void (*retro_run)(void);
 
 	bool (*retro_load_game)(const struct retro_game_info*);
-	bool (*retro_load_game_special)(unsigned, const struct retro_game_info*, size_t);
 	void (*retro_unload_game)(void);
 	unsigned (*retro_get_region)(void);
 
@@ -81,8 +80,7 @@ void core_session_read_native_compilation_profile(
 void core_session_load_content(
 		BmsxCoreSession* session,
 		bool no_game,
-		const char* game_path,
-		const char* slot1_path);
+		const char* game_path);
 void core_session_update_timing(
 		BmsxCoreSession* session,
 		const struct retro_system_timing* timing);

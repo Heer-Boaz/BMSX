@@ -32,7 +32,7 @@ struct MemorySaveState : MemoryBusState {
 
 struct MemoryInit {
 	std::span<const u8> systemRom;
-	CartridgeSocketMediaPair cartridgeSlots;
+	std::optional<CartridgeCardMedia> cartridge;
 };
 
 constexpr u32 NO_BLOCKED_MAPPED_WRITE = 0xffffffffu;
@@ -112,7 +112,7 @@ public:
 	const u32* ramBusEndAddress() const { return &m_ramBusEnd; }
 	void setRamBusEnd(u32 end);
 	void clearMappedPageWriteWatches();
-	void bindMappedPage(uint32_t addr, MappedBusSignals busSignals, MappedPageBinding& out);
+	void bindMappedPage(uint32_t addr, MappedPageBinding& out);
 	void mapIoRead(uint32_t addr, void* context, IoReadHandler handler);
 	template <auto Method, typename TObject>
 	void mapIoRead(uint32_t addr, TObject& object) {
@@ -166,9 +166,9 @@ public:
 	void writeBytes(uint32_t addr, const u8* data, size_t length);
 	void readBytes(uint32_t addr, u8* out, size_t length) const;
 	bool isReadableMainMemoryRange(uint32_t addr, size_t length) const;
-	bool bindRomByteView(uint32_t addr, size_t length, u32 cartridgeSlot, Span<const u8>& out) const;
+	bool bindRomByteView(uint32_t addr, size_t length, Span<const u8>& out) const;
 	// Borrow contiguous backing for a complete transfer through the mapped bus.
-	bool bindMappedReadView(uint32_t addr, size_t length, MappedBusSignals busSignals, Span<const u8>& out) const;
+	bool bindMappedReadView(uint32_t addr, size_t length, Span<const u8>& out) const;
 	bool isRamRange(uint32_t addr, size_t length) const;
 	bool isMappedRamRange(uint32_t addr, size_t length) const;
 	MemoryRegionKind mappedRegion(uint32_t addr) const;

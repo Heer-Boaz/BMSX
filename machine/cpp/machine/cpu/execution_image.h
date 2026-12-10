@@ -154,7 +154,6 @@ const char* blua32ControlFlowError(const u8* words, u32 firstPc, u32 endPc);
 
 struct Blua32FunctionRecordLatch {
 	Blua32ExecutionImage* image = nullptr;
-	MappedBusSignals busSignals = MAPPED_BUS_MASTER_CPU;
 	bool romBacked = false; // True when the function data is backed by immutable ROM.
 	u32 address = 0;
 	FunctionEntry entry{};

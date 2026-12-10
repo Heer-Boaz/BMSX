@@ -47,7 +47,7 @@ struct RuntimeStepBoundary {
 		return {deviceScheduler.nowCycles(), scheduler.lastTickSequence,
 			scheduler.lastTickCpuUsedCycles, scheduler.lastTickBudgetGranted, scheduler.lastTickBudgetRemaining,
 			frame.activeCpuUsedCycles, frame.cycleBudgetGranted, frame.cycleBudgetRemaining,
-			runtime.machine.cpu.activeCartridgeSlot(), runtime.machine.cpu.readCurrentInstructionPc(),
+			runtime.machine.cpu.activeExecutionDomain(), runtime.machine.cpu.readCurrentInstructionPc(),
 			runtime.frameLoop.frameActive, runtime.machine.cpu.isHaltedUntilIrq(),
 			runtime.machine.cpu.isMemoryWriteBlocked(), runtime.machine.dmaController.cpuBusHeld(),
 			runtime.machine.systemController.cpuHeld(),

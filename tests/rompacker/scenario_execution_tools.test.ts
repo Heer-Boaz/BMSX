@@ -41,9 +41,9 @@ return { kind = 'integration',
 			...COROUTINE_FIRMWARE_MODULES,
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots), models = new EditorTextModelService();
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
 	const targets: OffscreenMachine<TestInput>[] = [];
 	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, carts, model, input) => {

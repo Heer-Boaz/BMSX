@@ -16,13 +16,11 @@ class ApuServiceClock;
 class ApuSlotBank;
 class DeviceScheduler;
 class DeviceStatusLatch;
-class Memory;
 struct ApuOutputVoiceState;
 
 class ApuCommandExecutor final {
 public:
-	ApuCommandExecutor(Memory& memory,
-		ApuOutputMixer& audioOutput,
+	ApuCommandExecutor(ApuOutputMixer& audioOutput,
 		DeviceScheduler& scheduler,
 		ApuCommandFifo& commandFifo,
 		ApuSampleMemory& sampleMemory,
@@ -39,7 +37,6 @@ public:
 	static void selectedSlotRegisterWriteThunk(void* context, u32 addr, u32 value, MappedBusSignals busSignals);
 
 private:
-	Memory& m_memory;
 	ApuOutputMixer& m_audioOutput;
 	DeviceScheduler& m_scheduler;
 	ApuCommandFifo& m_commandFifo;
@@ -63,7 +60,7 @@ private:
 	void pauseSlot(const ApuParameterRegisterWords& registerWords);
 	void resumeSlot(const ApuParameterRegisterWords& registerWords);
 	void writeSlotRegisterWord(ApuAudioSlot slot, u32 parameterIndex, u32 word);
-	bool bindSource(const ApuAudioSource& source, u32 cartridgeSlot);
+	bool bindSource(const ApuAudioSource& source);
 };
 
 } // namespace bmsx

@@ -112,7 +112,7 @@ struct ExecutionHookBinding {
 
 // Main RAM owns language heap and stack records. Only CPU latches live here.
 struct CpuRuntimeState {
-	ExecutionDomainId executionCartridgeSlot = SYSTEM_EXECUTION_DOMAIN_ID;
+	ExecutionDomainId activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	GlobalBankState systemGlobals;
 	GlobalBankState globals;
@@ -180,8 +180,7 @@ public:
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
 	void clearExecutionEnvironment();
 	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
-	ExecutionDomainId activeCartridgeSlot() const { return m_activeExecutionDomainId; }
-	MappedBusSignals readExecutionBusSignals() const { return m_executionBusSignals; }
+	ExecutionDomainId activeExecutionDomain() const { return m_activeExecutionDomainId; }
 	StringPool& stringPool() { return m_stringPool; }
 	const StringPool& stringPool() const { return m_stringPool; }
 	LuaHeap& luaHeap() { return m_luaHeap; }
@@ -380,7 +379,6 @@ private:
 	std::unique_ptr<Blua32ExecutionImage> activateExecutionImage(Blua32ExecutionBoot boot,
 		std::optional<std::array<u32, 2>> restoredBases = std::nullopt);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
-	static MappedBusSignals executionBusSignalsForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void resumeFrameBank() {
 		if (auto* frame = m_activeThread->currentFrame) resumeFrameBank(*frame);
@@ -413,16 +411,8 @@ private:
 	bool frameAdmitsPc(CallFrame& frame, u32 pc);
 	u32 staticClosureForRecord(const FunctionPrototype& record);
 	FunctionPrototype decodePrototype(const Blua32FunctionRecordLatch& record) const;
-	bool readFunctionRecord(
-		Blua32ExecutionImage& image,
-		u32 address,
-		MappedBusSignals busSignals
-	);
-	bool readFunctionRecordOnBus(
-		Blua32ExecutionImage& ambientExecutionImage,
-		u32 address,
-		MappedBusSignals busSignals
-	);
+	bool readFunctionRecord(Blua32ExecutionImage& image, u32 address);
+	bool readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address);
 	void executeFunctionAddress(u32 functionAddress);
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
@@ -508,7 +498,7 @@ private:
 	static void* dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite* exit) noexcept;
 	static NativeBuiltinCallOutcome runNativeBuiltinLeaf(CPU* cpu, NativeBlockRunState* state, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
 	static void* tryRunNativeBuiltinLeaf(NativeCpuRunState* run, const NativeBlockExitSite* exit, u32 builtinWord) noexcept;
-	void startNativeRecording(CallFrame&, u32 pc, u32 slot, NativeSideOrigin, NativeTraceAnchor);
+	void startNativeRecording(CallFrame&, u32 pc, NativeSideOrigin, NativeTraceAnchor);
 	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
 	void abortNativeRecording(NativeTraceHotCounts::Abort);
 	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
@@ -516,10 +506,10 @@ private:
 	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
 	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
 	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,
-		std::vector<NativeCodeSource>, u32 rootPc, u32 slot, NativeTraceRecording*);
+		std::vector<NativeCodeSource>, u32 rootPc, NativeTraceRecording*);
 	void synchronizeNativeHistoryWrites();
 	NativeTraceRootBank m_nativeTraceRoots;
-	bool installNativeRegion(Blua32ExecutionImage& image, PreparedCode&, std::span<const NativeCodeSource>, u32 slot,
+	bool installNativeRegion(Blua32ExecutionImage& image, PreparedCode&, std::span<const NativeCodeSource>,
 		std::vector<std::unique_ptr<NativeBlock>> blocks, NativeCodeAdmission, const NativeSideOrigin& = {});
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	void publishNativeCompilation();
@@ -529,7 +519,7 @@ private:
 		Blua32ExecutionImage* image = nullptr;
 		PreparedCode* root = nullptr;
 		std::vector<NativeCodeSource> sources;
-		u32 slot = 0, rootPc = 0;
+		u32 rootPc = 0;
 		bool invalidated = false;
 		NativeSideOrigin origin;
 		std::unique_ptr<NativeTraceConstants> constants;
@@ -573,7 +563,6 @@ private:
 	Blua32ExecutionImage* m_activeExecutionImage = nullptr;
 	ExecutionDomainId m_activeExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
 	ExecutionDomainId m_programExecutionDomainId = SYSTEM_EXECUTION_DOMAIN_ID;
-	MappedBusSignals m_executionBusSignals = MAPPED_BUS_MASTER_CPU;
 	bool m_interruptEventPending = false;
 	// One set of live CPU stop signals for the interpreter and native grants.
 	enum RunSignal : u32 {

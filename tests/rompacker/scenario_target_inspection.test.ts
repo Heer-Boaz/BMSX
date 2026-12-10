@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
@@ -24,7 +24,7 @@ import { TestTargetInspectionModel } from '../../ide/workbench/contrib/scenario_
 import { decodeTestToolRequest } from '../../ide/workbench/services/assistant/test_tool_protocol';
 import { afterTest } from '../helpers/test_cleanup';
 
-for (const slot of [0, 1] as const) test(`socket ${slot}: post-mortem tools read the failed phase threads, accepted sources and after-cleanup heap`, async t => {
+test('post-mortem tools read the failed phase threads, accepted sources and after-cleanup heap', async t => {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-test-inspection-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const source = `local shared = { answer = 10 }
@@ -51,19 +51,19 @@ return { kind = 'unit',
 			...COROUTINE_FIRMWARE_MODULES,
 		], cartSource: 'module<entry>\nwhile true do halt_until_irq end',
 	});
-	const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, media.cartRom]);
-	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots), models = new EditorTextModelService();
-	enterCartridgeSources(sources, slot);
-	const authoring = new OffscreenMachine(media.systemRom, [media.cartRom, media.cartRom], PSX_MACHINE_SPEC, new TestInput());
+	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge), models = new EditorTextModelService();
+	enterCartridgeSources(sources);
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 	const initial = captureRuntimeMachineState(authoring.runtime), installed = sources.currentBlua32Media;
-	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, carts, model, input) => new OffscreenMachine(bios, carts, model, input));
+	const service = new ScenarioRunService(models, sources, new Map(), PSX_MACHINE_SPEC, (bios, cartridge, model, input) => new OffscreenMachine(bios, cartridge, model, input));
 	const connection = new AbortController(), tools = new WorkspaceTestTools(service, connection.signal);
 	afterTest(t, () => { tools.dispose(); service.dispose(); models.clear(); authoring.dispose(); });
 	async function finish() {
 		for (let grant = 0; service.active && grant < 10000; grant++) { service.advance(); await setImmediate(); }
 		assert.equal(service.active, false);
 	}
-	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[slot] && resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!, 'lua', source);
+	const document = models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!, 'lua', source);
 	const discovered = await tools.execute('studio_list_tests', {}); assert.ok(discovered.kind === 'tests');
 	const module = discovered.data.roots.find(root => root.contextId === document.resource.contextId)!
 		.modules.find(module => module.resource.path === SCENARIO_FIXTURE_TEST_SOURCE_PATH)!;
@@ -127,7 +127,7 @@ return { kind = 'unit',
 	}
 	assert.equal(new Set(sameTables).size, 2);
 	const globals = attached.data.globals.find(scope => scope.domain === 0)!;
-	assert.equal(globals.sourceContextId, TEST_CARTRIDGE_CONTEXT_IDS[slot]);
+	assert.equal(globals.sourceContextId, TEST_CARTRIDGE_CONTEXT_ID);
 	const globalValues = await tools.execute('studio_read_test_values', { reference: globals.reference, start: 0, count: globals.count }); assert.ok(globalValues.kind === 'test-values');
 	assert.equal(globalValues.data.entries.find(e => e.key.display === 'test_global')!.value.kind, 'table');
 	assert.deepEqual(captureRuntimeMachineState(runtime), before, 'inspection never executes, allocates guest objects, or changes CPU/media');

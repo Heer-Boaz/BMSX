@@ -62,7 +62,7 @@ const typedProbeKeys = typedProbeValues.map((probe, index) => {
 	cpu.setGlobalByKey(key, probe);
 	return key;
 });
-const cartridge = sourceState.cartridgeSlots[cpu.activeCartridgeSlot()];
+const cartridge = sourceState.cartridge;
 const entryRecord = sourceState.catalog.getContext(cartridge.contextId).luaSources.path2lua['entry.lua'];
 const valueRecord = sourceState.catalog.getContext(cartridge.contextId).luaSources.path2lua['value.lua'];
 const baseRecord = sourceState.catalog.getContext(sourceState.systemContextId).luaSources.path2lua['base.lua'];
@@ -72,10 +72,6 @@ const initPrintBreakpointLine = revisionSource(entryRecord, 2)
 const loopCountBreakpointLine = revisionSource(entryRecord, 2)
 	.split('\thot_resume_loop_count =')[0]
 	.split('\n').length;
-const dataOnlySlot = cpu.activeCartridgeSlot() === 0 ? 1 : 0;
-const dataOnlyCartridge = sourceState.cartridgeSlots[dataOnlySlot];
-t.assert(dataOnlyCartridge !== null, 'second cartridge is not installed');
-t.assert(dataOnlyCartridge.rom.header.blua32ImageOffset === 0, 'second cartridge unexpectedly contains executable BLua32');
 
 const originalMedia = sourceState.currentBlua32Media;
 const frameDepthBeforeRejectedEdit = cpu.getFrameDepth();
@@ -207,11 +203,6 @@ for (let index = 0; index < typedProbeValues.length; index++)
 const mediaBeforeNoOpRefresh = sourceState.currentBlua32Media;
 const initCountBeforeBreakpoint = value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_init_count')));
 const printCountBeforeBreakpoint = value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_print_call_count')));
-runtime.machine.memory.writeMappedU32LE(0x08010420, dataOnlySlot);
-t.assert(
-	runtime.machine.memory.cartridgeController.selectedSlot() === dataOnlySlot,
-	'dual-cart setup did not select the data-only socket',
-);
 t.toggleBreakpoint('entry.lua', initPrintBreakpointLine);
 await t.performHotResume().admission;
 
@@ -227,10 +218,6 @@ for (let frame = 0; frame < 60 && !t.debuggerStopped(); frame += 1) await t.fram
 t.assert(t.debuggerStopped(), 'no-op Hot Resume did not stop at the init print breakpoint');
 t.assert(runtime.history.checkpointCount === 0, 'history captured an unreplayable in-progress init');
 t.assert(sourceState.currentBlua32Media === mediaBeforeNoOpRefresh, 'no-op Hot Resume rebuilt tooling media');
-t.assert(
-	runtime.machine.memory.cartridgeController.selectedSlot() === dataOnlySlot,
-	'no-op Hot Resume changed CART_SELECT',
-);
 t.assert(
 	value.asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('hot_resume_init_count'))) === initCountBeforeBreakpoint + 1,
 	'init did not reach the print breakpoint',
@@ -350,7 +337,7 @@ t.replaceActiveCodeSource(revisionSource(entryRecord, 2).replace(
 const faultLogStart = t.logMessageCount();
 await t.performHotResume().admission;
 
-const faultSequenceAddress = 0x08010428;
+const faultSequenceAddress = 0x08010424;
 let faultSequence = 0;
 for (let frame = 0; frame < 1200 && faultSequence === 0; frame += 1) {
 	await t.frames(1);

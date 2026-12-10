@@ -111,7 +111,6 @@ void core_session_open(
 	load_symbol(session->library_handle, "retro_reset", &api->retro_reset);
 	load_symbol(session->library_handle, "retro_run", &api->retro_run);
 	load_symbol(session->library_handle, "retro_load_game", &api->retro_load_game);
-	load_symbol(session->library_handle, "retro_load_game_special", &api->retro_load_game_special);
 	load_symbol(session->library_handle, "retro_unload_game", &api->retro_unload_game);
 	load_symbol(session->library_handle, "retro_get_region", &api->retro_get_region);
 	load_symbol(session->library_handle, "retro_serialize_size", &api->retro_serialize_size);
@@ -135,20 +134,10 @@ void core_session_open(
 void core_session_load_content(
 		BmsxCoreSession* session,
 		bool no_game,
-		const char* game_path,
-		const char* slot1_path) {
+		const char* game_path) {
 	bool loaded;
 	if (no_game) {
 		loaded = session->api.retro_load_game(NULL);
-	} else if (slot1_path) {
-		const struct retro_game_info game_info[2] = {
-			{ .path = game_path },
-			{ .path = slot1_path },
-		};
-		loaded = session->api.retro_load_game_special(
-				BMSX_SUBSYSTEM_DUAL_CARTRIDGE,
-				game_info,
-				2u);
 	} else if (session->system_info.need_fullpath) {
 		const struct retro_game_info game_info = {
 			.path = game_path,

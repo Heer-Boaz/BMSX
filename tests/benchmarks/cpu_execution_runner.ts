@@ -13,7 +13,7 @@ assert.equal(process.argv.length, 8, 'Expected backend, ROM, state-output, grant
 const [backend, romPath, statePath, grantText, wordsText, warmupText] = process.argv.slice(2);
 assert.ok(backend === 'ts-interpreter' || backend === 'javascript');
 const grant = Number(grantText), wordCount = Number(wordsText), warmupPasses = Number(warmupText);
-const runtime = new Runtime({ systemRomBytes: readFileSync(romPath), cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+const runtime = new Runtime({ systemRomBytes: readFileSync(romPath), cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	cpuExecutionBackend: backend === 'javascript' ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter }, {
 	sampleInputControllerSnapshot: () => {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect: () => {},
 });

@@ -1,7 +1,7 @@
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { callGuestClosure } from '../helpers/cpu_execution';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -82,14 +82,14 @@ mem[${IO_GX_GPU_GP0}] = ${(512 << 16) | 1024}`}
 local fault = mem[0x07000000]
 fault_workspace[0] = 2`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null],
-			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null],
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom,
+			sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID],
 			machineModel: PSX_MACHINE_SPEC, optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
-		const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:fault', caseName: 'ready',
 			parentId: 'scenario-module:0:fixture', label: 'ready', assetId: 'fixture', sourceTimestamp: 0,
-			resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
 		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 		const result = results.startItem(run, 0, 0);
 		const execution = new TestExecution(target, program, results, result);
@@ -195,12 +195,12 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
-		const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 		const results = new ScenarioResultService();
 		const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:0:integration', caseName: 'input_and_boundary',
 			parentId: 'scenario-module:0:fixture', label: 'input_and_boundary', assetId: 'fixture', sourceTimestamp: 0,
-			resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
+			resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: program.suite.tests[0].range };
 		const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 		const result = results.startItem(run, 0, 0);
 		let captures = 0;
@@ -248,14 +248,14 @@ while true do
  halt_until_irq
 end`,
 		});
-		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeSlots: [fixture.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[0], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
+		const program = await buildFixtureProgram({ systemRom: fixture.systemRom, cartridgeRom: fixture.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: SCENARIO_FIXTURE_TEST_SOURCE_PATH, source });
 		for (const caseName of ['waiting', 'spinning']) {
-			const target = new OffscreenMachine(fixture.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+			const target = new OffscreenMachine(fixture.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 			const results = new ScenarioResultService();
 			const declaration = program.suite.tests.find(test => test.name === caseName)!;
 			const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: `scenario:0:${caseName}`, caseName,
 				parentId: 'scenario-module:0:fixture', label: caseName, assetId: 'fixture', sourceTimestamp: 0,
-				resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: declaration.range };
+				resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: SCENARIO_FIXTURE_TEST_SOURCE_PATH }, range: declaration.range };
 			const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]);
 			const result = results.startItem(run, 0, 0);
 			const execution = new TestExecution(target, program, results, result);

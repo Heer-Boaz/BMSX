@@ -27,7 +27,7 @@ try {
 	writeFileSync(path, image.romBytes);
 	for (const compiled of [false, true]) {
 		const runtime = new Runtime({
-			systemRomBytes: image.romBytes, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+			systemRomBytes: image.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 			cpuExecutionBackend: compiled ? CpuExecutionBackend.JavaScript : CpuExecutionBackend.Interpreter,
 		}, {
 			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},

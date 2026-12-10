@@ -15,7 +15,7 @@ import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import type { EditorInput } from '../../ide/workbench/common/editor_inputs';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext) {
@@ -25,8 +25,8 @@ function fixture(t: TestContext) {
 		createScenarioTestSourceRecord('original.lua', 1, 'return 1'),
 		createScenarioTestSourceRecord('replacement.lua', 1, 'return 2'),
 	]);
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'original.lua' })!;
-	const nextResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'replacement.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'original.lua' })!;
+	const nextResource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'replacement.lua' })!;
 	const originGroup = createTestEditorGroup(), siblingGroup = createTestEditorGroup();
 	const original = resolveLuaCodeEditorInput(sources.catalog, resource);
 	originGroup.openEditor(original);

@@ -11,12 +11,11 @@ import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE, IO_SYS_BUS_FAULT_ADDR } from
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { compiledEntryAt } from '../helpers/cpu_execution';
 test('shrinking public RAM retires code watches without disarming history', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(4), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(4), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	let codeWrites = 0;
 	const ranges: number[][] = [];
 	memory.attachMappedPageInvalidator({

@@ -12,7 +12,7 @@ import { afterTest } from '../helpers/test_cleanup';
 for (const optLevel of [3] as const) {
 	test(`O${optLevel}: offscreen admission preserves exact raw cycle grants without paced clamping`, t => {
 		const system = linkTestSystemBlua32(compileLuaSource('while true do end', 'offscreen_exact_grant', optLevel));
-		const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
+		const target = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
 		afterTest(t, () => target.dispose());
 		const runtime = target.runtime;
 		assert.equal(target.advanceGame(55), false);
@@ -43,8 +43,8 @@ for (const optLevel of [3] as const) {
 	for (const extraPeriods of [0, 2]) {
 		test(`O${optLevel}: readback at VBlank preserves bounded completion and ${extraPeriods} periods of carry`, t => {
 			const system = linkTestSystemBlua32(compileLuaSource('while true do halt_until_irq end', 'offscreen_same_edge', optLevel));
-			const baseline = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
-			const target = new OffscreenMachine(system.romBytes, [null, null], PSX_MACHINE_SPEC, new TestInput());
+			const baseline = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
+			const target = new OffscreenMachine(system.romBytes, null, PSX_MACHINE_SPEC, new TestInput());
 			afterTest(t, () => { baseline.dispose(); target.dispose(); });
 			assert.equal(baseline.advanceGame(baseline.runtime.timing.cycleBudgetPerFrame), true);
 			const edge = baseline.runtime.machine.scheduler.nowCycles;

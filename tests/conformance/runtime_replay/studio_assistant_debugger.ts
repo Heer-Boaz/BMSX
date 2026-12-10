@@ -10,7 +10,7 @@ export async function runAssistantDebugger(kind: StudioRendererKind, canvas: HTM
 	const test = await createStudioFixture(canvas, renderer.backend, renderer.capture, (signal, emit) => AssistantHttpConnection.open(http, signal, emit));
 	const { ide, runtime, frame, until, cycles, harness } = test;
 	await test.waitForTestFrame();
-	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cartlib/world/world.lua' };
+	const resource = { contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cartlib/world/world.lua' };
 	const installed = ide.sources.catalog.resolveLuaSource(resource)!.record.src;
 	harness.openLuaSource(resource.path); await frame();
 	const model = harness.getActiveEditorDocument().model;

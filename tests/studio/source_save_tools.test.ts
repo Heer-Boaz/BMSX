@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { setImmediate } from 'node:timers/promises';
@@ -28,7 +28,7 @@ async function fixture(t: TestContext) {
 	const diagnostics = new ResourceDiagnosticsService(models, sources.catalog, clock);
 	const saves = new TextFileSaveService(models, clock, sources.catalog);
 	const model = models.retain(sources.catalog.luaResources[0], 'lua', 'return 1\n');
-	const yaml: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/res/data/probe.yaml', location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/data/probe.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'res/data/probe.yaml', source: { type: 'data', resid: 'probe' } };
+	const yaml: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/res/data/probe.yaml', location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/data/probe.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'res/data/probe.yaml', source: { type: 'data', resid: 'probe' } };
 	sources.catalog.resourceByIdentity.set(resourceIdentityKey(yaml), yaml);
 	const data = models.retain(yaml, 'yaml', '# canonical 🐉\r\nvalue: 1\r\n');
 	const tools = () => {
@@ -126,8 +126,8 @@ test('Save rejects unread, expired, read-only and cancelled authority before IO;
 
 test('project write failure and AEM build failure remain distinct textual wire outcomes', async t => {
 	const f = await fixture(t);
-	t.mock.method(f.runtime.machine.cpu, 'activeCartridgeSlot', () => 0);
-	const cartridge = f.sources.cartridgeSlots[0]!;
+	t.mock.method(f.runtime.machine.cpu, 'activeExecutionDomain', () => 0);
+	const cartridge = f.sources.cartridge!;
 	cartridge.installedBlua32Sources = new Map([['cartlib/aem', 'return {}']]);
 	const installedEventMap = {};
 	cartridge.package.audioevents.probe = installedEventMap;
@@ -145,7 +145,7 @@ test('project write failure and AEM build failure remain distinct textual wire o
 	});
 	rejectWrite = true;
 	const resource: RuntimeResource = { contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/res/probe.aem.yaml',
-		location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/probe.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0],
+		location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'res/probe.aem.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID,
 		path: 'res/probe.aem.yaml', source: { type: 'aem', resid: 'probe' } };
 	f.sources.catalog.resourceByIdentity.set(resourceIdentityKey(resource), resource);
 	const model = f.models.retain(resource, 'aem', '{}');

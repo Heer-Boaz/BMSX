@@ -27,7 +27,7 @@ for(let voice=0;voice<voices;voice++) {
  mixer.playVoice(voice,{sourceAddr:0x40000000+base,sourceBytes,sampleRateHz:44100,
   channels,bitsPerSample:4,frameCount:8,dataOffset:72,dataBytes:blockBytes,
   loopStartSample:1,loopEndSample:7,generatorKind:0,generatorDutyQ12:0},
-  {revision:APU_ROM_SOURCE_REVISION,bytes,byteOffset:base,byteLength:sourceBytes,cartridgeSlot:0},regs);
+  {revision:APU_ROM_SOURCE_REVISION,bytes,byteOffset:base,byteLength:sourceBytes},regs);
 }
 process.stdout.write(`${frames} ${voices} ${bytes.length/4} ${channels}\n`);
 for(let offset=0;offset<bytes.length;offset+=4) process.stdout.write(`${readLE32(bytes,offset).toString(16).padStart(8,'0')}\n`);

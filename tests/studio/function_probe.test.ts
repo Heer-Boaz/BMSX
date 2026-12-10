@@ -28,7 +28,7 @@ return value`, 'observer.lua', optLevel);
 	if (optLevel === 3) assert.ok(binding.points.length > 1, 'the fixture actually includes inlined entry locations');
 	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
 	const seen: number[][] = [];
-	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(domain, pc, registers) {
+	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set()], observe(domain, pc, registers) {
 		assert.equal(domain, -1);
 		seen.push(locations.get(pc)!.map(slot => registers.getInteger(slot)));
 	} });
@@ -60,7 +60,7 @@ return true`, 'loop_entry.lua', optLevel));
 	assert.equal(binding.status, 'bound');
 	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
 	const seen: number[] = [];
-	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
+	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set()], observe(_domain, pc, registers) {
 		seen.push(registers.getInteger(locations.get(pc)![0]));
 	} });
 	runGuestToHalt(cpu, 100_000);
@@ -84,7 +84,7 @@ return outer(input)`, 'nested_entry.lua', optLevel));
 		for (const point of binding.points) locations.set(point.pc, name);
 	}
 	const seen: string[] = [];
-	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc) {
+	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set()], observe(_domain, pc) {
 		seen.push(locations.get(pc)!);
 	} });
 	runGuestToHalt(cpu, 100_000);
@@ -107,7 +107,7 @@ return definitions`;
 	assert.ok(binding.status === 'bound');
 	const locations = new Map(binding.points.map(point => [point.pc, point.registers]));
 	const observed: { id: string; call: string }[] = [], lines = source.split('\n');
-	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set(), new Set()], observe(_domain, pc, registers) {
+	cpu.setInstructionObserver({ points: [new Set(locations.keys()), new Set()], observe(_domain, pc, registers) {
 		const depth = cpu.getFrameDepth();
 		const callerPc = cpu.readFrameCallSitePc(depth - 1);
 		const range = blua32SourceRangeAtPc(image.symbols, image.layout.header.textAddress, callerPc);

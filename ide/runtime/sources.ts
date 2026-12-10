@@ -8,7 +8,7 @@ import {
 	buildLuaSources, captureInstalledLuaSources,
 	type LuaSourceRoot,
 } from './source_registry';
-import { CARTRIDGE_RESOURCE_DOMAINS, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain } from '../common/resource';
+import { CARTRIDGE_RESOURCE_DOMAIN, SYSTEM_RESOURCE_DOMAIN, type ResourceDomain } from '../common/resource';
 import { WorkspaceSourceCatalog } from '../workspace/source_catalog';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_LIBRARY_ROOT } from '../../toolchain/ts/lua/source_paths';
@@ -34,17 +34,16 @@ export type Blua32SystemSourceImage = Blua32SourceImage & { readonly biosImports
 /** Physical code and exact installed source provenance, without mutable authoring registries. */
 export type Blua32InstalledMedia = {
 	readonly system: Blua32SourceImage | null;
-	readonly cartridgeSlots: readonly [Blua32SourceImage | null, Blua32SourceImage | null];
+	readonly cartridge: Blua32SourceImage | null;
 };
 export type Blua32SourceMedia = Blua32InstalledMedia & { readonly system: Blua32SystemSourceImage | null };
 export type RuntimeInstalledSourceState = { readonly currentBlua32Media: Blua32InstalledMedia };
 export type RuntimeSourceBindings = {
 	readonly catalog: WorkspaceSourceCatalog;
 	readonly systemContextId: string;
-	readonly cartridgeContextIds: readonly [string | null, string | null];
+	readonly cartridgeContextId: string | null;
 };
 export type RuntimeCartridgeSourceState = {
-	domain: 0 | 1;
 	contextId: string;
 	rom: RomToolingLayer<'cart'>;
 	package: RomToolingPackage;
@@ -59,15 +58,15 @@ export type RuntimeSourceState = {
 	catalog: WorkspaceSourceCatalog;
 	systemContextId: string;
 	systemRom: RomToolingLayer<'system'>;
-	cartridgeSlots: [RuntimeCartridgeSourceState | null, RuntimeCartridgeSourceState | null];
+	cartridge: RuntimeCartridgeSourceState | null;
 	systemPackage: RomToolingPackage;
 	activePackage: RomToolingPackage;
 	systemRomSource: RawRomSource;
 	activeRomSource: RawRomSource;
 	activeContextId: string;
-	activeCartridgeSlot: ResourceDomain;
+	activeDomain: ResourceDomain;
 	systemBlua32MediaDirty: boolean;
-	cartridgeBlua32MediaDirty: [boolean, boolean];
+	cartridgeBlua32MediaDirty: boolean;
 	systemInstalledBlua32Sources: ReadonlyMap<string, string>;
 	systemSourceRevision: number;
 	aemSourceApplications: Map<string, AemSourceApplication>;
@@ -128,44 +127,42 @@ export function createLoadedProjectSourceCatalog(
 
 /** Installs exact image provenance against existing retained source authority. */
 export function createRuntimeSourceState(systemLayer: RomToolingLayer<'system'>,
-	cartridgeLayers: readonly [RomToolingLayer<'cart'> | null, RomToolingLayer<'cart'> | null],
+	cartridgeLayer: RomToolingLayer<'cart'> | null,
 	bindings: RuntimeSourceBindings): RuntimeSourceState {
 	const { catalog, systemContextId } = bindings;
 	const systemSource = new RomSourceStack([{ id: systemLayer.id, index: systemLayer.index, bytes: systemLayer.bytes }]);
 	const systemImage = loadBlua32ToolingImage(systemLayer, SYSTEM_ROM_BASE);
 	const systemLuaSources = buildLuaSources(systemSource, systemSource, systemLayer.index, 'system',
 		systemImage === null || systemImage.symbols === null ? undefined : systemImage.symbols.metadata.compiledModulePaths[0], catalog.getContext(systemContextId).sourceRoots);
-	const cartridgeSlots: [RuntimeCartridgeSourceState | null, RuntimeCartridgeSourceState | null] = [null, null];
-	const images: [Blua32SourceImage | null, Blua32SourceImage | null] = [null, null];
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const layer = cartridgeLayers[slot];
-		if (layer === null) continue;
-		const contextId = bindings.cartridgeContextIds[slot]!;
-		const source = new RomSourceStack([{ id: layer.id, index: layer.index, bytes: layer.bytes }]);
-		const image = loadBlua32ToolingImage(layer, CART_ROM_BASE);
-		const registry = buildLuaSources(source, source, layer.index, 'cart',
+	let cartridge: RuntimeCartridgeSourceState | null = null;
+	let cartridgeImage: Blua32SourceImage | null = null;
+	if (cartridgeLayer !== null) {
+		const contextId = bindings.cartridgeContextId!;
+		const source = new RomSourceStack([{ id: cartridgeLayer.id, index: cartridgeLayer.index, bytes: cartridgeLayer.bytes }]);
+		const image = loadBlua32ToolingImage(cartridgeLayer, CART_ROM_BASE);
+		const registry = buildLuaSources(source, source, cartridgeLayer.index, 'cart',
 			image === null || image.symbols === null ? undefined : image.symbols.metadata.compiledModulePaths[0], catalog.getContext(contextId).sourceRoots);
 		const compiledSources = image === null || image.symbols === null ? NO_INSTALLED_SOURCE_TEXT
 			: captureInstalledLuaSources(registry, image.symbols.metadata.compiledModulePaths);
 		const installedBlua32Sources = indexInstalledBlua32Sources(compiledSources);
-		cartridgeSlots[slot] = { domain: slot, contextId, rom: layer, package: layer.package, romSource: source,
+		cartridge = { contextId, rom: cartridgeLayer, package: cartridgeLayer.package, romSource: source,
 			installedBlua32Sources, installedSourceRevision: sourceRevisionForInstallation(catalog, contextId, image, installedBlua32Sources) };
-		images[slot] = image === null ? null : createBlua32SourceImage(image.layout, image.symbols, compiledSources, contextId);
+		cartridgeImage = image === null ? null : createBlua32SourceImage(image.layout, image.symbols, compiledSources, contextId);
 	}
 	const compiledSystemSources = systemImage === null || systemImage.symbols === null ? NO_INSTALLED_SOURCE_TEXT
 		: captureInstalledLuaSources(systemLuaSources, systemImage.symbols.metadata.compiledModulePaths);
 	const systemInstalledBlua32Sources = indexInstalledBlua32Sources(compiledSystemSources);
 	return {
-		catalog, systemContextId, systemRom: systemLayer, cartridgeSlots,
+		catalog, systemContextId, systemRom: systemLayer, cartridge,
 		systemPackage: systemLayer.package, activePackage: systemLayer.package,
 		systemRomSource: systemSource, activeRomSource: systemSource,
-		activeContextId: systemContextId, activeCartridgeSlot: SYSTEM_RESOURCE_DOMAIN,
-		systemBlua32MediaDirty: false, cartridgeBlua32MediaDirty: [false, false],
+		activeContextId: systemContextId, activeDomain: SYSTEM_RESOURCE_DOMAIN,
+		systemBlua32MediaDirty: false, cartridgeBlua32MediaDirty: false,
 		systemInstalledBlua32Sources, systemSourceRevision: sourceRevisionForInstallation(catalog, systemContextId, systemImage, systemInstalledBlua32Sources),
 		aemSourceApplications: new Map(),
 		currentBlua32Media: { system: systemImage === null ? null : createBlua32SystemSourceImage(
 			systemImage.layout, systemImage.symbols, readBlua32BiosImports(systemLayer.bytes),
-			compiledSystemSources, systemContextId), cartridgeSlots: images },
+			compiledSystemSources, systemContextId), cartridge: cartridgeImage },
 	};
 }
 
@@ -181,21 +178,21 @@ function sourceRevisionForInstallation(catalog: WorkspaceSourceCatalog, contextI
 }
 
 export function enterSystemSources(state: RuntimeSourceState): void {
-	state.activeCartridgeSlot = SYSTEM_RESOURCE_DOMAIN;
+	state.activeDomain = SYSTEM_RESOURCE_DOMAIN;
 	state.activeContextId = state.systemContextId;
 	state.activePackage = state.systemPackage;
 	state.activeRomSource = state.systemRomSource;
 }
-export function enterCartridgeSources(state: RuntimeSourceState, slot: 0 | 1): void {
-	const cartridge = state.cartridgeSlots[slot]!;
-	state.activeCartridgeSlot = slot;
+export function enterCartridgeSources(state: RuntimeSourceState): void {
+	const cartridge = state.cartridge!;
+	state.activeDomain = CARTRIDGE_RESOURCE_DOMAIN;
 	state.activeContextId = cartridge.contextId;
 	state.activePackage = cartridge.package;
 	state.activeRomSource = cartridge.romSource;
 }
-export function syncRuntimeSourceActivity(state: RuntimeSourceState, slot: ResourceDomain): void {
-	if (state.activeCartridgeSlot === slot) return;
-	if (slot === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(state); else enterCartridgeSources(state, slot);
+export function syncRuntimeSourceActivity(state: RuntimeSourceState, domain: ResourceDomain): void {
+	if (state.activeDomain === domain) return;
+	if (domain === SYSTEM_RESOURCE_DOMAIN) enterSystemSources(state); else enterCartridgeSources(state);
 }
 export function runtimeSourcesSupportIde(state: RuntimeSourceState): boolean {
 	const active = state.catalog.getContext(state.activeContextId);
@@ -203,33 +200,29 @@ export function runtimeSourcesSupportIde(state: RuntimeSourceState): boolean {
 }
 
 export function installRuntimeRomLayers(state: RuntimeSourceState, systemLayer: PackedRomSourceLayer<'system'> | null,
-	cartridgeLayers: [PackedRomSourceLayer<'cart'> | null, PackedRomSourceLayer<'cart'> | null]): void {
+	cartridgeLayer: PackedRomSourceLayer<'cart'> | null): void {
 	if (systemLayer !== null) {
 		state.systemRom.index = systemLayer.index;
 		state.systemRom.bytes = systemLayer.bytes;
 		state.systemRom.header = parseCartHeader(systemLayer.bytes);
 		state.systemRomSource = new RomSourceStack([systemLayer]);
 	}
-	for (const slot of CARTRIDGE_RESOURCE_DOMAINS) {
-		const layer = cartridgeLayers[slot];
-		if (layer === null) continue;
-		const cartridge = state.cartridgeSlots[slot]!;
-		cartridge.rom.index = layer.index;
-		cartridge.rom.bytes = layer.bytes;
-		cartridge.rom.header = parseCartHeader(layer.bytes);
-		cartridge.romSource = new RomSourceStack([layer]);
+	if (cartridgeLayer !== null) {
+		const cartridge = state.cartridge!;
+		cartridge.rom.index = cartridgeLayer.index;
+		cartridge.rom.bytes = cartridgeLayer.bytes;
+		cartridge.rom.header = parseCartHeader(cartridgeLayer.bytes);
+		cartridge.romSource = new RomSourceStack([cartridgeLayer]);
 	}
-	state.activeRomSource = state.activeCartridgeSlot === SYSTEM_RESOURCE_DOMAIN
-		? state.systemRomSource : state.cartridgeSlots[state.activeCartridgeSlot]!.romSource;
+	state.activeRomSource = state.activeDomain === SYSTEM_RESOURCE_DOMAIN
+		? state.systemRomSource : state.cartridge!.romSource;
 }
 
 /** Build-owned source copies retain admission identities and exact attachment provenance. */
 export function forkRuntimeSourceState(source: RuntimeSourceState): RuntimeSourceState {
 	return {
 		...source, catalog: source.catalog.fork(), systemRom: { ...source.systemRom },
-		cartridgeSlots: [source.cartridgeSlots[0] === null ? null : { ...source.cartridgeSlots[0], rom: { ...source.cartridgeSlots[0].rom } },
-			source.cartridgeSlots[1] === null ? null : { ...source.cartridgeSlots[1], rom: { ...source.cartridgeSlots[1].rom } }],
-		cartridgeBlua32MediaDirty: [...source.cartridgeBlua32MediaDirty],
+		cartridge: source.cartridge === null ? null : { ...source.cartridge, rom: { ...source.cartridge.rom } },
 		aemSourceApplications: new Map([...source.aemSourceApplications].map(([key, application]) => [key, { ...application }])),
 	};
 }

@@ -1,16 +1,13 @@
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import assert from 'node:assert/strict';
-import { MAPPED_BUS_MASTER_CPU } from '../../machine/ts/machine/memory/bus_signals';
 import { test } from 'node:test';
 
 import { writeLE32 } from '../../machine/ts/common/endian';
 import {
-	DMA_CONTROL_READ_SLOT_SHIFT,
 	DMA_ROUTE_COPY,
 	DMA_TRIGGER_START,
 	IO_CART_RAM_BYTE_COUNT,
 	IO_CART_ROM_BYTE_COUNT,
-	IO_CART_SELECT,
 	IO_CART_STATUS,
 	IO_DMA0_CONTROL,
 	IO_DMA0_READ_ADDR,
@@ -22,27 +19,20 @@ import {
 	BUS_FAULT_UNMAPPED,
 	IO_SYS_BUS_FAULT_CODE,
 	IO_SYS_BUS_FAULT_ADDR,
-	IRQ_CARTRIDGE_SLOT0,
-	IRQ_CARTRIDGE_SLOT1,
+	IRQ_CARTRIDGE,
 } from '../../machine/ts/spec/bmsx/io';
 import { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import {
-	CARTRIDGE_MAILBOX_CONTROL_DREQ_WRITE,
 	CARTRIDGE_MAILBOX_CONTROL_IRQ_TRIGGER,
 	CARTRIDGE_MAILBOX_CONTROL_OFFSET,
 	CARTRIDGE_MAILBOX_DATA_OFFSET,
 	CARTRIDGE_MAILBOX_IRQ_ACK_OFFSET,
 	CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING,
 	CARTRIDGE_MAILBOX_STATUS_OFFSET,
-	CARTRIDGE_STATUS_SELECTED_SLOT1,
-	CARTRIDGE_STATUS_SLOT0_PRESENT,
-	CARTRIDGE_STATUS_SLOT1_PRESENT,
+	CARTRIDGE_STATUS_PRESENT,
 } from '../../machine/ts/spec/bmsx/cartridge';
-import type {
-	CartridgeCardMedia,
-	CartridgeSocketMediaPair,
-} from '../../machine/ts/machine/devices/cartridge/contracts';
+import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { DmaController } from '../../machine/ts/machine/devices/dma/controller';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import {
@@ -66,10 +56,10 @@ type CartridgeHarness = {
 	scheduler: DeviceScheduler;
 };
 
-function createHarness(cartridgeSlots: CartridgeSocketMediaPair): CartridgeHarness {
+function createHarness(cartridge: CartridgeCardMedia | null): CartridgeHarness {
 	const memory = new Memory({
 		systemRom: new Uint8Array(0),
-		cartridgeSlots,
+		cartridge,
 	}, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory);
 	const cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory));
@@ -83,7 +73,7 @@ function createHarness(cartridgeSlots: CartridgeSocketMediaPair): CartridgeHarne
 	return { memory, cpu, dma, irq, scheduler };
 }
 
-function slot(
+function card(
 	romWords: readonly number[],
 	ramByteCount: number | null = null,
 	mailboxPresent = false,
@@ -95,72 +85,45 @@ function slot(
 	return { rom, ramByteCount, mailboxPresent };
 }
 
-test('cartridge bus selects one physical socket and retains the raw selection latch', () => {
-	const slot0 = slot([0x11223344], 16);
-	const slot1 = slot([0xaabbccdd], null, true);
-	const { memory } = createHarness([slot0, slot1]);
+test('the status register and CPU aperture expose the inserted card', () => {
+	const inserted = card([0x11223344], 16);
+	const { memory } = createHarness(inserted);
 
-	assert.equal(memory.readMappedU32LE(IO_CART_SELECT), 0);
 	assert.equal(memory.readMappedU32LE(CART_ROM_BASE), 0x11223344);
-	assert.equal(
-		memory.readMappedU32LE(IO_CART_STATUS),
-		CARTRIDGE_STATUS_SLOT0_PRESENT
-			| CARTRIDGE_STATUS_SLOT1_PRESENT,
-	);
-	memory.writeMappedU32LE(IO_CART_SELECT, 0xa5a50001);
-	assert.equal(memory.readMappedU32LE(IO_CART_SELECT), 0xa5a50001);
-	assert.equal(memory.readMappedU32LE(CART_ROM_BASE), 0xaabbccdd);
-	const view = { bytes: slot0.rom!, byteOffset: 0, byteLength: 0 };
-	assert.equal(memory.bindMappedReadView(CART_ROM_BASE, 4, MAPPED_BUS_MASTER_CPU, view), true);
-	assert.equal(view.bytes, slot1.rom);
-	assert.equal(
-		memory.readMappedU32LE(IO_CART_STATUS),
-		CARTRIDGE_STATUS_SLOT0_PRESENT
-			| CARTRIDGE_STATUS_SLOT1_PRESENT
-			| CARTRIDGE_STATUS_SELECTED_SLOT1,
-	);
+	assert.equal(memory.readMappedU32LE(IO_CART_STATUS), CARTRIDGE_STATUS_PRESENT);
+	memory.writeMappedU32LE(IO_CART_STATUS, 0);
+	assert.equal(memory.readMappedU32LE(IO_CART_STATUS), CARTRIDGE_STATUS_PRESENT, 'status is read-only');
+	const view = { bytes: new Uint8Array(0), byteOffset: 0, byteLength: 0 };
+	assert.equal(memory.bindMappedReadView(CART_ROM_BASE, 4, view), true);
+	assert.equal(view.bytes, inserted.rom);
+
+	assert.equal(createHarness(null).memory.readMappedU32LE(IO_CART_STATUS), 0);
 });
 
-test('the byte-count registers expose only the selected socket’s fitted storage', () => {
+test('the byte-count registers expose the fitted storage', () => {
 	const rom = new Uint8Array(7);
-	const { memory } = createHarness([
-		{ rom, ramByteCount: null, mailboxPresent: false },
-		{ rom: null, ramByteCount: 257, mailboxPresent: true },
-	]);
+	const { memory } = createHarness({ rom, ramByteCount: null, mailboxPresent: false });
 	assert.equal(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT), rom.byteLength);
 	assert.equal(memory.readMappedWord(IO_CART_RAM_BYTE_COUNT), 0);
 	const replacement = new Uint8Array(3);
-	memory.cartridgeController.installRom(0, replacement);
+	memory.cartridgeController.installRom(replacement);
 	assert.equal(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT), replacement.byteLength);
-	memory.writeMappedWord(IO_CART_SELECT, 0x80000001);
-	assert.equal(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT), 0);
-	assert.equal(memory.readMappedWord(IO_CART_RAM_BYTE_COUNT), 257);
 	memory.writeMappedWord(IO_CART_ROM_BYTE_COUNT, 123);
 	memory.writeMappedWord(IO_CART_RAM_BYTE_COUNT, 123);
-	assert.equal(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT), 0);
-	assert.equal(memory.readMappedWord(IO_CART_RAM_BYTE_COUNT), 257);
-
-	const saved = memory.cartridgeController.captureState();
-	memory.cartridgeController.reset();
 	assert.equal(memory.readMappedWord(IO_CART_ROM_BYTE_COUNT), replacement.byteLength);
-	memory.cartridgeController.restoreState(saved);
-	assert.equal(memory.readMappedWord(IO_CART_RAM_BYTE_COUNT), 257);
+	assert.equal(memory.readMappedWord(IO_CART_RAM_BYTE_COUNT), 0);
 
-	const empty = createHarness([null, null]).memory;
+	const dataOnly = createHarness({ rom: null, ramByteCount: 257, mailboxPresent: true }).memory;
+	assert.equal(dataOnly.readMappedWord(IO_CART_ROM_BYTE_COUNT), 0);
+	assert.equal(dataOnly.readMappedWord(IO_CART_RAM_BYTE_COUNT), 257);
+
+	const empty = createHarness(null).memory;
 	assert.equal(empty.readMappedWord(IO_CART_ROM_BYTE_COUNT), 0);
 	assert.equal(empty.readMappedWord(IO_CART_RAM_BYTE_COUNT), 0);
 });
 
-test('an empty physical socket remains absent state and faults on the shared aperture', () => {
-	const { memory } = createHarness([
-		slot([0x11223344]),
-		null,
-	]);
-	memory.writeMappedU32LE(IO_CART_SELECT, 1);
-	assert.equal(
-		memory.readMappedU32LE(IO_CART_STATUS),
-		CARTRIDGE_STATUS_SLOT0_PRESENT | CARTRIDGE_STATUS_SELECTED_SLOT1,
-	);
+test('an empty socket remains absent state and faults on the aperture', () => {
+	const { memory } = createHarness(null);
 	for (const address of [CART_ROM_BASE, CART_RAM_BASE, CART_MMIO_BASE]) {
 		memory.clearBusFault();
 		assert.equal(memory.readMappedU32LE(address), 0);
@@ -171,84 +134,47 @@ test('an empty physical socket remains absent state and faults on the shared ape
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_CODE), BUS_FAULT_UNMAPPED);
 		assert.equal(memory.readIoU32(IO_SYS_BUS_FAULT_ADDR), address);
 	}
-	assert.equal(memory.cartridgeController.captureState().slots[1], null);
+	assert.equal(memory.cartridgeController.captureState().card, null);
 });
 
-test('cartridge RAM, mailbox state, reset, and restore remain socket-local', () => {
-	const hardwareCard: CartridgeCardMedia = {
-		rom: null,
-		ramByteCount: 16,
-		mailboxPresent: true,
-	};
-	const { memory } = createHarness([
-		hardwareCard,
-		{
-			rom: null,
-			ramByteCount: 16,
-			mailboxPresent: true,
-		},
-	]);
+test('cartridge RAM and mailbox state survive restore; reset clears only the mailbox', () => {
+	const { memory } = createHarness({ rom: null, ramByteCount: 16, mailboxPresent: true });
 
-	assert.equal(memory.readMappedU32LE(IO_CART_SELECT), 0);
-	memory.writeMappedU32LE(CART_RAM_BASE, 0x11112222);
-	memory.writeMappedU32LE(MAILBOX_DATA_ADDRESS, 0x33334444);
-	memory.writeMappedU32LE(
-		MAILBOX_CONTROL_ADDRESS,
-		0x80000003,
-	);
-	assert.equal(
-		memory.readMappedU32LE(MAILBOX_CONTROL_ADDRESS),
-		0x80000002,
-	);
-	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING);
-	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT0, 0);
-
-	memory.writeMappedU32LE(IO_CART_SELECT, 0x2468ace1);
 	memory.writeMappedU32LE(CART_RAM_BASE, 0x55556666);
 	memory.writeMappedU32LE(MAILBOX_DATA_ADDRESS, 0x77778888);
-	memory.writeMappedU32LE(
-		MAILBOX_CONTROL_ADDRESS,
-		CARTRIDGE_MAILBOX_CONTROL_IRQ_TRIGGER | CARTRIDGE_MAILBOX_CONTROL_DREQ_WRITE,
-	);
-	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT1, 0);
+	memory.writeMappedU32LE(MAILBOX_CONTROL_ADDRESS, 0x80000003);
+	assert.equal(memory.readMappedU32LE(MAILBOX_CONTROL_ADDRESS), 0x80000002);
+	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING);
+	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE, 0);
 	const saved = memory.cartridgeController.captureState();
 
 	memory.writeMappedU32LE(CART_RAM_BASE, 0);
 	memory.writeMappedU32LE(MAILBOX_DATA_ADDRESS, 0);
 	memory.writeMappedU32LE(MAILBOX_IRQ_ACK_ADDRESS, 1);
-	memory.writeMappedU32LE(IO_CART_SELECT, 0);
 	memory.cartridgeController.restoreState(saved);
 
-	assert.equal(memory.readMappedU32LE(IO_CART_SELECT), 0x2468ace1);
 	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0x55556666);
 	assert.equal(memory.readMappedU32LE(MAILBOX_DATA_ADDRESS), 0x77778888);
 	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING);
-	memory.writeMappedU32LE(IO_CART_SELECT, 0);
-	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0x11112222);
-	assert.equal(memory.readMappedU32LE(MAILBOX_DATA_ADDRESS), 0x33334444);
 
 	memory.cartridgeController.reset();
-	assert.equal(memory.readMappedU32LE(IO_CART_SELECT), 0);
-	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0x11112222);
+	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0x55556666);
 	assert.equal(memory.readMappedU32LE(MAILBOX_DATA_ADDRESS), 0);
 	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), 0);
 });
 
 test('mailbox IRQ raises once per cartridge source-latch edge', () => {
-	const { memory } = createHarness([
-		{ rom: null, ramByteCount: null, mailboxPresent: true },
-		null,
-	]);
+	const { memory } = createHarness({ rom: null, ramByteCount: null, mailboxPresent: true });
 
 	memory.writeMappedU32LE(MAILBOX_CONTROL_ADDRESS, CARTRIDGE_MAILBOX_CONTROL_IRQ_TRIGGER);
-	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT0, 0);
+	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE, 0);
 	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), CARTRIDGE_MAILBOX_STATUS_IRQ_PENDING);
 
-	memory.writeMappedU32LE(IO_IRQ_ACK, IRQ_CARTRIDGE_SLOT0);
-	assert.equal(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT0, 0);
+	memory.writeMappedU32LE(IO_IRQ_ACK, IRQ_CARTRIDGE);
+	assert.equal(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE, 0);
 	memory.writeMappedU32LE(MAILBOX_CONTROL_ADDRESS, CARTRIDGE_MAILBOX_CONTROL_IRQ_TRIGGER);
 	assert.equal(
-		memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT0,
+		memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE,
 		0,
 		'central IRQ acknowledgement does not clear the cartridge source latch',
 	);
@@ -256,22 +182,16 @@ test('mailbox IRQ raises once per cartridge source-latch edge', () => {
 	memory.writeMappedU32LE(MAILBOX_IRQ_ACK_ADDRESS, 1);
 	assert.equal(memory.readMappedU32LE(MAILBOX_STATUS_ADDRESS), 0);
 	memory.writeMappedU32LE(MAILBOX_CONTROL_ADDRESS, CARTRIDGE_MAILBOX_CONTROL_IRQ_TRIGGER);
-	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE_SLOT0, 0);
+	assert.notEqual(memory.readMappedU32LE(IO_IRQ_FLAGS) & IRQ_CARTRIDGE, 0);
 });
 
-test('DMA socket bits select ROM and RAM independently of CPU selection and device DREQ', () => {
-	const { memory, dma, scheduler } = createHarness([
-		slot([0x01020304, 0x11121314], 16, true),
-		slot([0xa1a2a3a4, 0xb1b2b3b4], 16, true),
-	]);
+test('DMA copies card ROM into card RAM on the shared external bus', () => {
+	const { memory, dma, scheduler } = createHarness(card([0xa1a2a3a4, 0xb1b2b3b4], 16, true));
 
-	memory.writeMappedU32LE(IO_CART_SELECT, 0);
-
-	const control = DMA_ROUTE_COPY | (1 << DMA_CONTROL_READ_SLOT_SHIFT);
 	memory.writeMappedU32LE(IO_DMA0_READ_ADDR, CART_ROM_BASE);
 	memory.writeMappedU32LE(IO_DMA0_WRITE_ADDR, CART_RAM_BASE);
 	memory.writeMappedU32LE(IO_DMA0_TRANSFER_COUNT, 2);
-	memory.writeMappedU32LE(IO_DMA0_CONTROL, control);
+	memory.writeMappedU32LE(IO_DMA0_CONTROL, DMA_ROUTE_COPY);
 	memory.writeMappedU32LE(IO_DMA0_TRIGGER, DMA_TRIGGER_START);
 	const deadline = scheduler.nextDeadline();
 	assert.equal(deadline, 4);
@@ -280,7 +200,4 @@ test('DMA socket bits select ROM and RAM independently of CPU selection and devi
 
 	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0xa1a2a3a4);
 	assert.equal(memory.readMappedU32LE(CART_RAM_BASE + 4), 0xb1b2b3b4);
-	memory.writeMappedU32LE(IO_CART_SELECT, 1);
-	assert.equal(memory.readMappedU32LE(CART_RAM_BASE), 0);
-	assert.equal(memory.readMappedU32LE(CART_RAM_BASE + 4), 0);
 });

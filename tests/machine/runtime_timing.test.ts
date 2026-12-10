@@ -1,6 +1,5 @@
 import { compiledEntryAt } from '../helpers/cpu_execution';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -100,7 +99,7 @@ class TimingInputSource implements InputControllerInputSource {
 function createTimingRuntime(cpuHz = 5_000_000): Runtime {
 	return new Runtime({
 		systemRomBytes: new Uint8Array(0),
-		cartridgeSlots: cartridgeSlots(),
+		cartridge: null,
 		machineModel: {
 			...PSX_MACHINE_SPEC,
 			cpuFreqHz: cpuHz,
@@ -321,7 +320,7 @@ test('CPU timing store crossing a due VBlank differs from a store after service'
 	for (const crossing of [true, false]) {
 		const runtime = new Runtime({
 			systemRomBytes: image.romBytes,
-			cartridgeSlots: cartridgeSlots(),
+			cartridge: null,
 			machineModel: PSX_MACHINE_SPEC,
 		}, new TimingInputSource());
 		runtime.machine.cpu.reset();
@@ -368,7 +367,7 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 		let samples = 0;
 		let sample: (() => void) | null = null;
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
 		}, {
 			sampleInputControllerSnapshot() { ++samples; sample?.(); },
@@ -462,7 +461,7 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		let samples = 0;
 		let observeSample: (() => void) | null = null;
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: mode,
 		}, {
 			sampleInputControllerSnapshot() { ++samples; if (observeSample !== null) observeSample(); },
@@ -560,7 +559,7 @@ test('a table write refused during marking keeps its weak receiver and descendan
 	}, 0x10000);
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const runtime = new Runtime({
-			systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+			systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend: backend,
 		}, {
 			sampleInputControllerSnapshot() {}, supervisorRequestLineHigh() { return false; }, applyInputControllerVibrationEffect() {},
@@ -632,7 +631,7 @@ test('a refused SETT faults once through pcall after its current and fresh colle
 		closureRelocations: [{ wordIndex: 1, functionIndex: 1 }],
 	});
 	const runtime = new Runtime({
-		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	}, new TimingInputSource());
 	runtime.boot();
 	const { cpu, scheduler } = runtime.machine;

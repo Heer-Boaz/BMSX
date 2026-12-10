@@ -1,5 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -38,11 +38,11 @@ async function fixture(t: TestContext, source: string, optLevel: 0 | 3, cartSour
 			...COROUTINE_FIRMWARE_MODULES],
 		cartSource, cartModules: [{ path: 'game', source: 'return { after_publication = 0 }' }],
 	});
-	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeSlots: [media.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[1], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
-	const target = new OffscreenMachine(media.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source });
+	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const results = new ScenarioResultService();
 	const item: ScenarioTestItem = { kind: 'test', membership: Symbol(), id: 'scenario:1:debug-probe', parentId: 'scenario-module:1:debug', label: 'probe', caseName: 'probe',
-		assetId: 'probe', sourceTimestamp: 0, resource: { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: PATH }, range: program.suite.tests[0].range };
+		assetId: 'probe', sourceTimestamp: 0, resource: { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: PATH }, range: program.suite.tests[0].range };
 	const run = results.beginRun(item.id, [{ test: item, source, sourceRevision: 0 }]), result = results.startItem(run, 0, 0);
 	const execution = new TestExecution(target, program, results, result,
 		{ ...DEFAULT_TEST_BUDGETS, phaseCycles: 100_000, quantumCycles: 2048 }, undefined, 'debug');
@@ -142,7 +142,7 @@ return { kind = 'unit',
  end },
 }`;
 		const f = await fixture(t, source, optLevel), { debug, target, execution } = f;
-		const authoring = new OffscreenMachine(f.media.systemRom, [f.media.cartRom, null], PSX_MACHINE_SPEC, new TestInput());
+		const authoring = new OffscreenMachine(f.media.systemRom, f.media.cartRom, PSX_MACHINE_SPEC, new TestInput());
 		afterTest(t, () => authoring.dispose());
 		let authoringStops = 0;
 		authoring.runtime.machine.cpu.setExecutionHook(() => { authoringStops++; return true; }, ALL_EXECUTION_DOMAINS_MASK, 0);
@@ -154,7 +154,7 @@ return { kind = 'unit',
 		for (let frame = 0; frame < 32; frame++) execution.advance();
 		assert.deepEqual(captureRuntimeMachineState(target.runtime), paused, 'a stopped test gets no guest time or grants');
 		const compiled = debug.sources.catalog.find(entry => entry.path === PATH)!;
-		assert.equal(compiled.domain, 0); assert.equal(compiled.sourceContextId, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+		assert.equal(compiled.domain, 0); assert.equal(compiled.sourceContextId, TEST_CARTRIDGE_CONTEXT_ID);
 		assert.equal(debug.sources.read(compiled.source).text, source);
 		const points = debug.sources.setBreakpoints(compiled.source, [11, 6]);
 		assert.deepEqual(points.map(point => point.status), ['no-statement', 'bound']);
@@ -286,7 +286,7 @@ test('an ordinary run allocates no debugger and an uninstrumented debug Continue
  t:log(value)
 end } }`;
 	const f = await fixture(t, source, 3);
-	const target = new OffscreenMachine(f.media.systemRom, [f.program.layer.bytes, null], PSX_MACHINE_SPEC, new TestInput());
+	const target = new OffscreenMachine(f.media.systemRom, f.program.layer.bytes, PSX_MACHINE_SPEC, new TestInput());
 	const results = new ScenarioResultService(), run = results.beginRun(f.result.test.id, [{ test: f.result.test, source, sourceRevision: 0 }]);
 	const normal = new TestExecution(target, f.program, results, results.startItem(run, 0, 0),
 		{ ...DEFAULT_TEST_BUDGETS, phaseCycles: 100_000, quantumCycles: 2048 });

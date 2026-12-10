@@ -114,24 +114,13 @@ CartridgeCardState readCartridgeCardState(BinaryReader& reader) {
 }
 
 template<class Writer> void writeCartridgeControllerState(Writer& writer, const CartridgeControllerState& state) {
-	writer.u32(state.selectionWord);
-	for (const auto& value : state.slots) {
-		writer.boolean(value.has_value());
-		if (value) {
-			writeCartridgeCardState(writer, *value);
-		}
-	}
+	writer.boolean(state.card.has_value());
+	if (state.card) writeCartridgeCardState(writer, *state.card);
 }
 
 CartridgeControllerState readCartridgeControllerState(BinaryReader& reader) {
 	CartridgeControllerState state;
-	state.selectionWord = reader.u32();
-	for (auto& value : state.slots) {
-		if (reader.boolean()) {
-			value.emplace();
-			*value = readCartridgeCardState(reader);
-		}
-	}
+	if (reader.boolean()) state.card = readCartridgeCardState(reader);
 	return state;
 }
 
@@ -815,7 +804,6 @@ ApuBadpDecoderSaveState readApuBadpDecoderSaveState(BinaryReader& reader) {
 
 template<class Writer> void writeApuOutputVoiceState(Writer& writer, const ApuOutputVoiceState& state) {
 	writer.u32(state.slot);
-	writer.u32(state.sourceCartridgeSlot);
 	writer.i64(state.cursorQ16);
 	writer.i32(state.phaseRemainder);
 	writer.i32(state.gainQ12);
@@ -831,7 +819,6 @@ template<class Writer> void writeApuOutputVoiceState(Writer& writer, const ApuOu
 ApuOutputVoiceState readApuOutputVoiceState(BinaryReader& reader) {
 	ApuOutputVoiceState state;
 	state.slot = reader.u32();
-	state.sourceCartridgeSlot = reader.u32();
 	state.cursorQ16 = reader.i64();
 	state.phaseRemainder = reader.i32();
 	state.gainQ12 = reader.i32();
@@ -1141,7 +1128,7 @@ RuntimeSaveMachineState readRuntimeSaveMachineState(BinaryReader& reader, size_t
 }
 
 template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntimeState& state) {
-	writer.i32(state.executionCartridgeSlot);
+	writer.i32(state.activeExecutionDomainId);
 	writer.i32(state.programExecutionDomainId);
 	writer.u32(state.systemGlobals.base);
 	writer.u32(state.systemGlobals.capacity);
@@ -1189,7 +1176,7 @@ template<class Writer> void writeCpuRuntimeState(Writer& writer, const CpuRuntim
 
 CpuRuntimeState readCpuRuntimeState(BinaryReader& reader) {
 	CpuRuntimeState state;
-	state.executionCartridgeSlot = reader.i32();
+	state.activeExecutionDomainId = reader.i32();
 	state.programExecutionDomainId = reader.i32();
 	state.systemGlobals = {reader.u32(), reader.u32(), reader.u32()};
 	state.globals = {reader.u32(), reader.u32(), reader.u32()};

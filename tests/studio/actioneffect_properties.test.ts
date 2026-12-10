@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { PointerHoverService } from '../../ide/input/pointer/hover';
 import { PointerButton } from '../../hosts/common/input/pointer_event';
@@ -31,11 +31,11 @@ import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(source = ACTIONEFFECT_SOURCE, chosen = 0, imports: Readonly<Record<string, string>> = {}) {
 	configureFontVariant('tiny');
-	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'effects.lua', location: { kind: 'workspace' as const, path: 'effects.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'effects.lua', source: { resid: 'effects', type: 'lua' as const } };
+	const resource = { contextLabel: 'Fixture project', sourceFilePath: 'effects.lua', location: { kind: 'workspace' as const, path: 'effects.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'effects.lua', source: { resid: 'effects', type: 'lua' as const } };
 	const service = new EditorTextModelService();
 	const model = service.retain(resource, 'lua', source);
 	const models = new Map([[resourceIdentityKey(resource), model]]);
-	for (const [path, text] of Object.entries(imports)) models.set(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }), service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+	for (const [path, text] of Object.entries(imports)) models.set(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path }), service.retain({ contextLabel: 'Fixture project', sourceFilePath: path, location: { kind: 'workspace' as const, path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { type: 'lua', resid: path } }, 'lua', text));
 	const document = () => buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([...[...models.values()]
 		.map(model => buildResourceLuaSemanticFixtureFile(model.buffer.getText(), model.resource))], ['cartlib/actioneffects'])));
@@ -121,10 +121,10 @@ test('Effect string proofs retain provider generations without admitting query-o
 	const read = () => f.properties.tree.rows.find(row => row.element.kind === 'property')!.element.value;
 	assert.equal(read(), 'prefix.dashed');
 	assert.deepEqual(f.input.getWorkingCopies(), [f.model]);
-	assert.equal(f.view.source.models.has(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'names.lua' })), false,
+	assert.equal(f.view.source.models.has(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'names.lua' })), false,
 		'query-only content does not admit another canonical model merely for value display');
 	f.properties.dirty = true; f.update(); assert.deepEqual(f.view.document.files, sourceFiles, 'presentation cannot discover source dependencies after publication');
-	const provider = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'names.lua' }))!;
+	const provider = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'names.lua' }))!;
 	provider.pushEditOperations([{ offset: names.indexOf('dashed'), deleteLength: 6, text: 'changed' }]);
 	assert.equal(f.view.source.isCurrent, false); f.refresh(); assert.equal(read(), 'prefix.changed');
 	provider.undo(); f.refresh(); assert.equal(read(), 'prefix.dashed');
@@ -148,11 +148,11 @@ fx.register_effect('other', require('other'))`;
 	const f = fixture(root, 0, { 'blueprint.lua': blueprint, 'tags.lua': "return { 'busy' }",
 		'other.lua': 'return { period_ms = 99 }', 'callback.lua': 'return function() error("not evaluated") end' });
 	const { edit, openProperty } = propertyEditFixture(t, f);
-	const provider = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'blueprint.lua' }))!, tags = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'tags.lua' }))!, other = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'other.lua' }))!;
+	const provider = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'blueprint.lua' }))!, tags = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'tags.lua' }))!, other = f.models.get(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'other.lua' }))!;
 	f.model.refreshResource({ ...f.model.resource, source: { ...f.model.resource.source, generated: true } });
 	assert.equal(f.input.readOnly, false, 'a read-only registration does not make a writable provider read-only');
 	assert.deepEqual(new Set(f.input.getWorkingCopies()), new Set([f.model, provider, tags]));
-	assert.equal(f.view.source.models.has(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'callback.lua' })), false,
+	assert.equal(f.view.source.models.has(resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'callback.lua' })), false,
 		'a failed string proof is not a represented callback source');
 	const dirty: boolean[] = [];
 	f.input.onDidChangeDirty(() => dirty.push(f.input.isDirty()));

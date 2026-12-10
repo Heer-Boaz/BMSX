@@ -59,7 +59,7 @@ export class LuaProgramRuntimeProjection {
 		if (!reconcileBookmark && (!input.liveVisible || !input.liveDirty)) return;
 		input.liveDirty = false;
 		const identity = input.instance, domain = input.runtimeDomain;
-		if (domain !== undefined && (domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain]) !== input.runtimeImage) {
+		if (domain !== undefined && (domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge) !== input.runtimeImage) {
 			input.instance = undefined;
 			input.live.roots.length = 0;
 			rebuildWorkbenchTreeRows(input.live, null);

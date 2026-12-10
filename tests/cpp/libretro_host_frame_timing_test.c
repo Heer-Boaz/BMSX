@@ -98,7 +98,7 @@ int main(void) {
 			.code_bytes = 900u, .peak_code_bytes = 1000u,
 			.prepare_nanoseconds = 6000000u, .max_prepare_nanoseconds = 3000000u,
 			.discovery_nanoseconds = 2000000u, .compilation_nanoseconds = 4000000u,
-			.max_prepare_domain = -1, .max_prepare_cartridge_slot = 1u,
+			.max_prepare_domain = -1,
 			.max_prepare_root_pc = 0x1234u, .max_prepare_page_pc = 0x1000u,
 		},
 		.background_completed = 10u, .background_cancelled = 2u, .background_nanoseconds = 4000u,
@@ -157,7 +157,7 @@ int main(void) {
 	CHECK(strstr(line, "live_code_bytes=120 lifetime_peak_code_bytes=1000") != NULL);
 	CHECK(strstr(line, "total_prepare_ms=2.000") != NULL);
 	CHECK(strstr(line, "lifetime_max_prepare_ms=3.000") != NULL);
-	CHECK(strstr(line, "max_prepare_domain=-1 max_prepare_slot=1 max_prepare_root_pc=00001234 max_prepare_page_pc=00001000") != NULL);
+	CHECK(strstr(line, "max_prepare_domain=-1 max_prepare_root_pc=00001234 max_prepare_page_pc=00001000") != NULL);
 	CHECK(strstr(line, "capacity_evicted_regions=1 background_completed=2 background_cancelled=1 background_ns=1234") != NULL);
 	CHECK(fclose(output) == 0);
 

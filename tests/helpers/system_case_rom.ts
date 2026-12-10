@@ -20,7 +20,7 @@ end`).join('\n') + '\nreturn true, true';
 export const SINGLE_SYSTEM_CASE_GRANTS = 32;
 
 export function runSystemCaseRom(rom: Uint8Array, onSuspend: (runtime: Runtime) => void, cpuExecutionBackend?: CpuExecutionBackend, maxGrants = SINGLE_SYSTEM_CASE_GRANTS): number {
-	const runtime = new Runtime({ systemRomBytes: rom, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, {
+	const runtime = new Runtime({ systemRomBytes: rom, cartridge: null, machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});
 	runtime.boot();

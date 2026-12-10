@@ -12,7 +12,7 @@ import { readBehaviorDefinitions } from '../../ide/workbench/contrib/behavior_le
 import { findStateMachineState, inspectStateMachineState, readStateMachineDefinitionStates, readStateMachineInstances, readStateMachineStates } from '../../ide/workbench/contrib/behavior_lens/state_machine_runtime';
 import { compileCartlibProgram } from '../helpers/cartlib_cpu';
 import { eventHistoryRuntime } from '../helpers/event_history';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -73,16 +73,16 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 	// Publish the exact compiler inputs rather than infer source correspondence from guest data.
 	const compilerSources = new Map(Array.from(cartSources, ([path, source]) => [path, { displayPath: `${path}.lua`, source }]));
 	compilerSources.set('entry', { displayPath: 'entry.lua', source: ENTRY });
-	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [createBlua32SourceImage(images.cartImage, images.cartSymbols,
-		compiledBlua32Sources(compilerSources), TEST_CARTRIDGE_CONTEXT_IDS[0]), null] };
+	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols,
+		compiledBlua32Sources(compilerSources), TEST_CARTRIDGE_CONTEXT_ID) };
 	afterTest(t, () => sources.catalog.dispose());
 	const guest = new SuspendedGuestSession(runtime);
 	assert.equal(readStateMachineInstances(sources, guest, 0).available, false);
 	assert.equal(readBehaviorDefinitions(sources, guest, 0, 'cartlib/actioneffects/actioneffect_component').available, false);
 	runGuestToHalt(cpu, 10_000_000);
 	const before = [cpu.luaHeap.usedBytes(), runtime.machine.scheduler.currentNowCycles(), cpu.instructionBudgetRemaining];
-	assert.equal(readStateMachineInstances(sources, guest, 1).available, false);
-	assert.equal(readBehaviorDefinitions(sources, guest, 1, 'cartlib/actioneffects/actioneffect_component').available, false);
+	assert.equal(readStateMachineInstances(sources, guest, -1).available, false, 'the system image has no cartridge behavior');
+	assert.equal(readBehaviorDefinitions(sources, guest, -1, 'cartlib/actioneffects/actioneffect_component').available, false);
 	const instances = readStateMachineInstances(sources, guest, 0);
 	assert.equal(instances.available, true); assert.equal(instances.items.length, 1);
 	const choice = instances.items[0], componentId = guest.identityScalar(choice.component, ValueTag.Table);

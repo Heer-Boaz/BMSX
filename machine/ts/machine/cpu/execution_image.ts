@@ -23,7 +23,6 @@ import {
 	INSTRUCTION_BYTES, MAX_FUNCTION_INSTRUCTIONS, instructionA, instructionB, instructionC, instructionD, instructionJumpTarget, instructionOp,
 } from '../../spec/blua32/instruction_format';
 import type { Memory, MemoryByteView } from '../memory/memory';
-import type { MappedBusSignals } from '../memory/bus_signals';
 import type { CompiledBlockCode } from './compiled_code_cache';
 import type { StringId } from './string_pool';
 import type { TableTemplate } from './table';
@@ -172,15 +171,14 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 	const system = domain === SYSTEM_EXECUTION_DOMAIN_ID;
 	const base = system ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 	const extent = system ? SYSTEM_ROM_SIZE : CART_ROM_SIZE;
-	const slot = system ? 0 : domain;
 	if (((textAddress | textByteCount) & (INSTRUCTION_BYTES - 1)) !== 0 || textByteCount === 0
-		|| textAddress < base || textByteCount > extent - (textAddress - base) || !memory.bindRomByteView(textAddress, textByteCount, slot, view))
+		|| textAddress < base || textByteCount > extent - (textAddress - base) || !memory.bindRomByteView(textAddress, textByteCount, view))
 		throw new Error("BLua32 published TEXT is not backed by the image's ROM.");
 	const textBytes = view.bytes, textByteOffset = view.byteOffset;
 	const recordBytes = count * BLUA32_FUNCTION_RECORD_SIZE;
 	if ((tableAddress & (BLUA32_FUNCTION_ALIGNMENT - 1)) !== 0
 		|| tableAddress < base || recordBytes > extent - (tableAddress - base)
-		|| !memory.bindRomByteView(tableAddress, recordBytes, slot, view))
+		|| !memory.bindRomByteView(tableAddress, recordBytes, view))
 		throw new Error("BLua32 function directory is not backed by the image's ROM.");
 	const versions = new Uint32Array(count * RomFunctionLane.Count);
 	const records = view.bytes;
@@ -208,7 +206,7 @@ export function readRomFunctionDirectory(memory: Memory, domain: ExecutionDomain
 		if (limits) {
 			const address = versions[lane + RomFunctionLane.UpvalueTable] + versions[lane + RomFunctionLane.UpvalueCount] * BLUA32_UPVALUE_RECORD_SIZE;
 			const length = limits * blua32SlotLimitRecordBytes(size, versions[lane + RomFunctionLane.MaxStack]);
-			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, slot, view))
+			if (address < base || address + length > base + extent || !memory.bindRomByteView(address, length, view))
 				throw new Error('BLua32 slot limits are not backed by the function image.');
 			versions[lane + RomFunctionLane.SlotLimits] = view.byteOffset;
 			versions[lane + RomFunctionLane.LimitCount] = limits;
@@ -470,6 +468,5 @@ export type Blua32ExecutionImage = {
 
 export type Blua32FunctionRecordLatch = FunctionPrototype & {
 	image: Blua32ExecutionImage;
-	busSignals: MappedBusSignals;
 	romBacked: boolean;
 };

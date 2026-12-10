@@ -12,7 +12,7 @@ import { luaSourceRangeToTextRange } from '../../ide/language/lua/source_edits';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = `local scenes = require('cartlib/world/scene_library')
@@ -31,7 +31,7 @@ function fixture(t: TestContext) {
 		createScenarioTestSourceRecord('expression.lua', 1, EXPRESSIONS),
 	]);
 	const documents = new SceneSourceDocuments(editorTextModelService, sources.catalog);
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'scene.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'scene.lua' })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource);
 	const controller = new SceneEditorController(sources.catalog, documents), group = createTestEditorGroup();
 	afterTest(t, () => { group.dispose(); inputFocus.setTarget(null); editorTextModelService.clear(); resetSemanticProjects(editorTextModelService); sources.catalog.dispose(); });
@@ -65,7 +65,7 @@ test('Scene occurrence lookup borrows the exact retained input without admitting
 	const f = fixture(t), document = f.documents.get(f.model);
 	const ranges = document.scenes.map(scene => luaSourceRangeToTextRange(f.model.buffer, scene.range));
 	afterTest(t, f.model.trackRanges(new Map(ranges.map((range, index) => [index, range]))));
-	const other = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'other.lua' })!;
+	const other = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'other.lua' })!;
 	const otherModel = resolveLuaTextFileModel(editorTextModelService, f.sources.catalog, other);
 	const models = [...editorTextModelService.models].length;
 	assert.equal(f.controller.findDefinition(f.group, otherModel, ranges[0]), undefined);
@@ -114,7 +114,7 @@ test('Scene occurrence lookup follows an intact unavailable marker but never adm
 });
 
 test('unresolved scene expressions use source names and distinguish repeated occurrences', t => {
-	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'expression.lua' })!;
+	const f = fixture(t), resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'expression.lua' })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, f.sources.catalog, resource), document = f.documents.get(model);
 	const make = (index: number) => new SceneEditorInput(model, f.documents, f.sources.catalog, f.controller.createView,
 		{ document, sourceVersion: model.version, scene: document.scenes[index] });
@@ -141,7 +141,7 @@ test('scene tab names follow published literal changes without changing occurren
 
 test('identical scene ranges from different source models are not the same document', t => {
 	const f = fixture(t), first = f.create(0);
-	const resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'other.lua' })!;
+	const resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'other.lua' })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, f.sources.catalog, resource), document = f.documents.get(model);
 	const other = new SceneEditorInput(model, f.documents, f.sources.catalog, f.controller.createView,
 		{ document, sourceVersion: model.version, scene: document.scenes[0] });

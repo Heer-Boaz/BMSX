@@ -24,9 +24,9 @@ import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { linkTestBlua32Pair } from './blua32';
-import { cartridgeSlots } from './cartridge';
+import { cartridgeCard } from './cartridge';
 import { createHostFrameFixture } from './host_frame';
-import { createTestRuntimeSourceState, createTestRomToolingLayer, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from './runtime_sources';
+import { admitTestCartridgeContext, createTestRuntimeSourceState, createTestRomToolingLayer, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from './runtime_sources';
 import { SCENE_VIEWPORT_IMPORTS, SCENE_VIEWPORT_SOURCE } from '../fixtures/studio/scene_viewport';
 import { afterTest } from './test_cleanup';
 
@@ -49,19 +49,20 @@ function registry(root: string, bootable: boolean, includeScene: boolean) {
 }
 
 /** Physical synthetic images and independently admitted namespaces; no project or guest launch is executed. */
-export function createProjectRunFixture(t: TestContext, bootable = true, attachments: readonly [0 | 1 | null, 0 | 1 | null] = [0, 1], includeScene = true, systemBootable = false) {
+export function createProjectRunFixture(t: TestContext, bootable = true, attachment: 0 | 1 | null = 0, includeScene = true, systemBootable = false) {
 	const admitted = createTestRuntimeSourceState(registry('synthetic-system', systemBootable, includeScene),
-		[registry('synthetic-project-a', bootable, includeScene), registry('synthetic-project-b', true, includeScene)], SYSTEM_RESOURCE_DOMAIN);
+		registry('synthetic-project-a', bootable, includeScene), SYSTEM_RESOURCE_DOMAIN);
+	admitTestCartridgeContext(admitted.catalog, TEST_OTHER_CARTRIDGE_CONTEXT_ID, registry('synthetic-project-b', true, includeScene));
 	const system = createTestRomToolingLayer('system', 'synthetic-system', IMAGES.systemRomBytes);
 	const layers = [createTestRomToolingLayer('cart', 'synthetic-project-a', IMAGES.cartRomBytes),
 		createTestRomToolingLayer('cart', 'synthetic-project-b', IMAGES.cartRomBytes)] as const;
-	const [first, second] = attachments;
-	const sources = createRuntimeSourceState(system, [first === null ? null : layers[first], second === null ? null : layers[second]], {
+	const contextIds = [TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID] as const;
+	const sources = createRuntimeSourceState(system, attachment === null ? null : layers[attachment], {
 		catalog: admitted.catalog, systemContextId: TEST_SYSTEM_CONTEXT_ID,
-		cartridgeContextIds: [first === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[first], second === null ? null : TEST_CARTRIDGE_CONTEXT_IDS[second]],
+		cartridgeContextId: attachment === null ? null : contextIds[attachment],
 	});
 	const runtime = new Runtime({ systemRomBytes: IMAGES.systemRomBytes,
-		cartridgeSlots: cartridgeSlots(first === null ? null : IMAGES.cartRomBytes, second === null ? null : IMAGES.cartRomBytes), machineModel: PSX_MACHINE_SPEC },
+		cartridge: attachment === null ? null : cartridgeCard(IMAGES.cartRomBytes), machineModel: PSX_MACHINE_SPEC },
 		{ sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {} });
 	const host = createHostFrameFixture(runtime); runtime.boot();
 	const externalWork = (): never => { throw new Error('Project command admission must not build or launch a guest.'); };
@@ -82,7 +83,7 @@ export function createProjectRunFixture(t: TestContext, bootable = true, attachm
 		const input = resolveLuaCodeEditorInput(sources.catalog, resource);
 		group.openEditor(input, { pinned: true }); update(); return { input, target: group.panes.activePane!.commandTarget };
 	};
-	const openMain = async (contextId: string = TEST_CARTRIDGE_CONTEXT_IDS[0]) => {
+	const openMain = async (contextId: string = TEST_CARTRIDGE_CONTEXT_ID) => {
 		const resource = sources.catalog.resolveResource({ contextId, path: 'scene.lua' })!;
 		const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource), document = ide.sceneSources.get(model);
 		assert.equal(await editor.openSceneInMain(() => ({ model, subject: { document, sourceVersion: model.version, scene: document.scenes[0] } }), inputFocus.target!), true);

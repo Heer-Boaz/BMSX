@@ -29,8 +29,7 @@ import { ScenarioLabInput } from './editor_input';
 import type { QuickInputController } from '../../services/quick_input/controller';
 
 export type ScenarioLabExecutionCommand = Extract<EditorScenarioLabCommandId,
-	| 'scenarioLab.run' | 'scenarioLab.debug' | 'scenarioLab.rerun' | 'scenarioLab.play'
-	| 'scenarioLab.runWithCompanion' | 'scenarioLab.debugWithCompanion' | 'scenarioLab.playWithCompanion'>;
+	| 'scenarioLab.run' | 'scenarioLab.debug' | 'scenarioLab.rerun' | 'scenarioLab.play'>;
 type ScenarioLabControlCommand = Exclude<EditorScenarioLabCommandId, ScenarioLabExecutionCommand>;
 
 /** Native catalog identity and the retained user intent that requested its execution. */
@@ -41,7 +40,6 @@ export type ScenarioLabExecutionIntent = {
 	readonly selectionRevision: number | undefined;
 	readonly testMembership: symbol | undefined;
 	readonly previous: ScenarioRun | undefined;
-	readonly withCompanion: boolean;
 } & ({ readonly kind: 'play'; readonly membership: ScenarioTestModule }
 	| { readonly kind: 'run'; readonly membership: ScenarioTestModule | ScenarioTestRoot; readonly mode: 'run' | 'debug' });
 
@@ -125,7 +123,7 @@ export class ScenarioLabController {
 		if (command === 'scenarioLab.revealRun') return this.runs.results.runs.length !== 0;
 		if (command === 'scenarioLab.cancel') return this.runs.active;
 		if (input === undefined || input !== this.current) return false;
-		if (command === 'scenarioLab.play' || command === 'scenarioLab.playWithCompanion') return !this.runs.active
+		if (command === 'scenarioLab.play') return !this.runs.active
 			&& this.play.service.current === undefined && this.selectedModule(input.view)?.suite?.kind === 'integration';
 		return scenarioLabCommandEnabled(input.view, command);
 	}
@@ -192,9 +190,8 @@ export class ScenarioLabController {
 		);
 	}
 
-	/** Ordinary commands start immediately; companion media is explicit, never inherited from installed sockets. */
-	public start(scopeId: ScenarioTestNodeId, group: EditorGroupView, mode: 'run' | 'debug' = 'run', companionContextId: string | null = null): void {
-		this.revealRun(this.runs.start(scopeId, mode, companionContextId), group);
+	public start(scopeId: ScenarioTestNodeId, group: EditorGroupView, mode: 'run' | 'debug' = 'run'): void {
+		this.revealRun(this.runs.start(scopeId, mode), group);
 	}
 
 	public captureExecution(command: ScenarioLabExecutionCommand, input: ScenarioLabInput): ScenarioLabExecutionIntent | undefined {
@@ -206,12 +203,10 @@ export class ScenarioLabController {
 		const membership = scope.kind === 'test' ? this.runs.collection.getNode(scope.parentId) as ScenarioTestModule : scope;
 		const selectionRevision = previous === undefined ? input.view.testPane.selection.revision : undefined;
 		const testMembership = scope.kind === 'test' ? scope.membership : undefined;
-		const withCompanion = command === 'scenarioLab.runWithCompanion' || command === 'scenarioLab.debugWithCompanion'
-			|| command === 'scenarioLab.playWithCompanion';
-		return command === 'scenarioLab.play' || command === 'scenarioLab.playWithCompanion'
-			? { command, input, scopeId, previous, selectionRevision, testMembership, withCompanion, kind: 'play', membership: this.selectedModule(input.view)! }
-			: { command, input, scopeId, previous, selectionRevision, testMembership, withCompanion, kind: 'run', membership,
-				mode: previous?.mode ?? (command === 'scenarioLab.debug' || command === 'scenarioLab.debugWithCompanion' ? 'debug' : 'run') };
+		return command === 'scenarioLab.play'
+			? { command, input, scopeId, previous, selectionRevision, testMembership, kind: 'play', membership: this.selectedModule(input.view)! }
+			: { command, input, scopeId, previous, selectionRevision, testMembership, kind: 'run', membership,
+				mode: previous?.mode ?? (command === 'scenarioLab.debug' ? 'debug' : 'run') };
 	}
 
 	public isExecutionCurrent(intent: ScenarioLabExecutionIntent): boolean {
@@ -233,60 +228,17 @@ export class ScenarioLabController {
 			&& this.isCommandEnabled(intent.command, intent.input);
 	}
 
-	public executeExecution(intent: ScenarioLabExecutionIntent, group: EditorGroupView, picker: QuickInputController,
-		isCurrent: () => boolean): void {
-		if (intent.withCompanion) {
-			this.startWithCompanion(intent, group, picker, isCurrent);
-			return;
-		}
-		this.startExecution(intent, group, null);
-	}
-
-	private startExecution(intent: ScenarioLabExecutionIntent, group: EditorGroupView, companionContextId: string | null): void {
+	public executeExecution(intent: ScenarioLabExecutionIntent, group: EditorGroupView): void {
 		try {
 			if (intent.kind === 'play') {
-				this.play.start(intent.membership, group, companionContextId);
+				this.play.start(intent.membership, group);
 			} else {
-				this.start(intent.scopeId, group, intent.mode, intent.previous === undefined ? companionContextId : intent.previous.companionContextId);
+				this.start(intent.scopeId, group, intent.mode);
 			}
 		} catch (error) {
 			if (!(error instanceof LuaSyntaxError) && !(error instanceof ScenarioRunAdmissionError)) throw error;
 			this.editor.handleRuntimeTaskError(error, 'Invalid test declaration');
 		}
-	}
-
-	private startWithCompanion(intent: ScenarioLabExecutionIntent, group: EditorGroupView, picker: QuickInputController,
-		isCurrent: () => boolean): void {
-		const catalog = this.runs.collection.catalog;
-		const membership = intent.membership;
-		const primaryContextId = membership.kind === 'root' ? membership.contextId : membership.resource.contextId;
-		let active = false;
-		picker.pick(intent.kind === 'play' ? 'PLAY FIXTURE' : 'SCENARIO FIXTURE',
-			intent.kind === 'play' ? `Primary: ${intent.membership.resource.path}; choose a companion project` : 'Choose a companion project', (_origin, lifetime) => {
-			const choices: Array<{ label: string; description: string; detail: string; contextId: string | null }> = [
-				{ label: 'No companion cartridge', description: 'Primary project only', detail: '', contextId: null },
-			];
-			if (!isCurrent() || !this.isExecutionEnabled(intent) || !isCurrent()) {
-				picker.hide();
-				return new TextQuickPickProvider(choices);
-			}
-			lifetime.add({ dispose: catalog.onDidChange(() => picker.hide()) });
-			for (const context of catalog.contexts.values()) {
-				if (context.programDomain !== 'cart') continue;
-				choices.push({ label: context.projectRootPath, description: context.id === primaryContextId ? 'Primary project' : '',
-					detail: 'Use this project as the companion cartridge', contextId: context.id });
-			}
-			return new TextQuickPickProvider(choices);
-		}, choice => {
-			if (!isCurrent() || !this.isExecutionEnabled(intent) || !isCurrent()) return;
-			this.startExecution(intent, group, choice.contextId);
-		}, lifetime => {
-			active = true;
-			lifetime.add({ dispose: () => { active = false; } });
-		});
-		// Blur can supersede focus before QuickInput prepares its provider. Retire
-		// only this still-owned prompt, never a replacement opened by that callback.
-		if (active && !isCurrent()) picker.hide();
 	}
 
 	private handleRunChange(event: ScenarioRunEvent): void {

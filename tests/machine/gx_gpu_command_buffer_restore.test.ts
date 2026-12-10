@@ -1,5 +1,4 @@
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -28,7 +27,7 @@ import { GxGpuPacket } from '../../machine/ts/machine/devices/gx/gpu_packet';
 const gxGpuSoftware = new GxGpuSoftwareState(PSX_MACHINE_SPEC.gxGpuVramBytes, 0);
 const gxGpuSoftwareVram = gxGpuSoftware.vram;
 const GX_GPU_SOFTWARE_FULL_DRAWING_AREA_BOTTOM_RIGHT_WORD = 1023 | (511 << 10);
-const commandBufferMemory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+const commandBufferMemory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const commandBufferIrq = new IrqController(commandBufferMemory);
 const commandBufferCpu = new CPU(commandBufferMemory, commandBufferIrq, new ExecutionAddressSpace(commandBufferMemory));
 const commandBufferScheduler = new DeviceScheduler(commandBufferCpu);

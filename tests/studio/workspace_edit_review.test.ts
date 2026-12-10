@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { EditorTextModelService } from '../../ide/editor/model/model_service';
@@ -23,7 +23,7 @@ function fixture(t: TestContext) {
 	const source = createScenarioTestSourceRecord('main.lua', 1, 'return old, old');
 	const sources = createScenarioTestSourceState([source]);
 	const a = models.retain(sources.catalog.luaResources[0], 'lua', source.src);
-	const b = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/other.yaml', location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'other.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'other.yaml', source: { resid: 'other', type: 'data' } }, 'yaml', '# trivia\r\nvalue: old\r\n');
+	const b = models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'carts/nemesis_s/other.yaml', location: { kind: 'project', projectRootPath: 'carts/nemesis_s', path: 'other.yaml' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'other.yaml', source: { resid: 'other', type: 'data' } }, 'yaml', '# trivia\r\nvalue: old\r\n');
 	const edits = new Map<EditorTextModel, EditorModelEdit>([
 		[a, { version: a.version, edits: [{ offset: 7, deleteLength: 3, text: 'new' }, { offset: 12, deleteLength: 3, text: 'new' }] }],
 		[b, { version: b.version, edits: [{ offset: 17, deleteLength: 3, text: 'new' }] }],
@@ -94,7 +94,7 @@ for (const outcome of ['applied', 'discarded', 'stale', 'conflict', 'failed'] as
 
 test('target edits and dependency edits both retire pending workspace context, even after Undo', t => {
 	const f = fixture(t);
-	const dependency = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dep.lua', location: { kind: 'workspace' as const, path: 'dep.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'dep.lua', source: { resid: 'dep', type: 'lua' } }, 'lua', 'x');
+	const dependency = f.models.retain({ contextLabel: 'Fixture project', sourceFilePath: 'dep.lua', location: { kind: 'workspace' as const, path: 'dep.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'dep.lua', source: { resid: 'dep', type: 'lua' } }, 'lua', 'x');
 	dependency.pushEditOperations([{ offset: 0, deleteLength: 1, text: 'y' }]);
 	dependency.undo();
 	assert.equal(f.proposal.state, 'stale');
@@ -115,7 +115,7 @@ test('document retirement cannot be reversed by same-path/version reopening', t 
 
 test('catalog changes outside models invalidate review, while a model saving its base does not', t => {
 	const f = fixture(t);
-	const registry = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).luaSources;
+	const registry = f.sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).luaSources;
 	advanceLuaSourceRevision(registry, f.a.resource.path);
 	assert.equal(f.proposal.state, 'pending');
 	registerLuaSourceRecord(registry, createScenarioTestSourceRecord('unopened.lua', 2, 'return old'));
@@ -125,7 +125,7 @@ test('catalog changes outside models invalidate review, while a model saving its
 
 test('removing an execution attachment does not retire source-review authority', t => {
 	const f = fixture(t);
-	f.sources.cartridgeSlots[0] = null;
+	f.sources.cartridge = null;
 	assert.equal(f.proposal.state, 'pending');
 	f.proposal.apply();
 	assert.equal(f.proposal.state, 'applied');

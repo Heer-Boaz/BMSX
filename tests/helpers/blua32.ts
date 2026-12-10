@@ -52,7 +52,7 @@ import {
 	type LinkedSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { buildBlua32Tail } from '../../toolchain/ts/rompack/blua32_tail';
-import { cartridgeSlots } from './cartridge';
+import { cartridgeCard } from './cartridge';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
@@ -552,7 +552,7 @@ export function createTestSystemCpu(
 	finalized: Pick<TestBlua32Image, 'romBytes'>,
 	executionBackend?: CpuExecutionBackend,
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
-	const memory = new Memory({ systemRom: finalized.romBytes, cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: finalized.romBytes, cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);
 	const cpu = new CPU(memory, irqController, executionAddressSpace, executionBackend);
@@ -566,7 +566,7 @@ export function createTestBlua32PairCpu(
 ): { cpu: CPU; memory: Memory; irqController: IrqController; executionAddressSpace: ExecutionAddressSpace } {
 	const memory = new Memory({
 		systemRom: finalized.systemRomBytes,
-		cartridgeSlots: cartridgeSlots(finalized.cartRomBytes),
+		cartridge: cartridgeCard(finalized.cartRomBytes),
 	}, PSX_MACHINE_SPEC.ramBytes);
 	const irqController = new IrqController(memory);
 	const executionAddressSpace = new ExecutionAddressSpace(memory);

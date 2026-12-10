@@ -62,7 +62,7 @@ int main(int argc, char** argv) {
 		ReplayInput input;
 		bmsx::Runtime runtime(bmsx::RuntimeOptions{
 			system.bytes,
-			{bmsx::cartridgeMediaFromPackage(cart), std::nullopt},
+			bmsx::cartridgeMediaFromPackage(cart),
 			bmsx::PSX_MACHINE_SPEC,
 		}, input);
 		auto& gpu = runtime.machine.gxGpu;

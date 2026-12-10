@@ -94,10 +94,10 @@ test('a source breakpoint stops before trace execution and continuing emits exac
 	const events = new RuntimeEventHistory(runtime, sources, new RuntimeInstructionObservers(runtime.machine.cpu));
 	const state = createRuntimeDebuggerState(runtime, sources);
 	cpu.run(BUDGET);
-	const image = sources.currentBlua32Media.cartridgeSlots[0]!;
+	const image = sources.currentBlua32Media.cartridge!;
 	const fnIndex = image.symbols!.metadata.functionDisplayNames.indexOf('event_emitter.emit');
 	const pc = image.layout.functions[fnIndex].codeAddress;
-	state.source.install(sources.currentBlua32Media, [new Map(), new Map([[pc, 0]]), new Map()]);
+	state.source.install(sources.currentBlua32Media, [new Map(), new Map([[pc, 0]])]);
 	const fn = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!));
 	cpu.beginCompletionCall(fn, [v.valueInteger(1)]);
 	assert.equal(cpu.run(BUDGET), RunResult.ExecutionStopped);
@@ -230,10 +230,10 @@ test('snapshot entry boundary distinguishes an exhausted budget from fully visit
 test('independent instruction consumers share physical points and dispose without disabling each other', () => {
 	const { cpu, runtime, sources } = eventHistoryRuntime(compileEventHistoryFixture());
 	const observers = new RuntimeInstructionObservers(cpu), events = new RuntimeEventHistory(runtime, sources, observers);
-	const binding = bindFunctionProbe(sources.currentBlua32Media.cartridgeSlots[0]!, 'cartlib/event_emitter', 'event_emitter.emit', [1, 4, 3]);
+	const binding = bindFunctionProbe(sources.currentBlua32Media.cartridge!, 'cartlib/event_emitter', 'event_emitter.emit', [1, 4, 3]);
 	assert.equal(binding.status, 'bound'); if (binding.status !== 'bound') assert.fail('fixture has event symbols');
 	let visits = 0;
-	const release = observers.add({ points: [new Set(), new Set(binding.points.map(point => point.pc)), new Set()], observe() { visits++; } });
+	const release = observers.add({ points: [new Set(), new Set(binding.points.map(point => point.pc))], observe() { visits++; } });
 	cpu.run(BUDGET);
 	const fn = v.asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_for_viewer')!));
 	cpu.beginCompletionCall(fn, [v.valueInteger(2)]); cpu.run(BUDGET);

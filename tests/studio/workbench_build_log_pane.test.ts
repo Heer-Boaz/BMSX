@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { PointerButton } from '../../hosts/common/input/pointer_event';
@@ -125,7 +125,7 @@ for (const restore of [false, true]) test(`diagnostic publication retires an arm
 
 test('document Find belongs to the document/query leaf and cannot mutate a resource working copy', async t => {
 	const f = await fixture(t);
-	const source = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'owned.lua', location: { kind: 'workspace' as const, path: 'owned.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'owned.lua', source: { type: 'lua', resid: 'owned' } }, 'lua', 'return 1');
+	const source = new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'owned.lua', location: { kind: 'workspace' as const, path: 'owned.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'owned.lua', source: { type: 'lua', resid: 'owned' } }, 'lua', 'return 1');
 	afterTest(t, () => source.dispose());
 	source.pushEditOperations([{ offset: 7, deleteLength: 1, text: '2' }]);
 	const text = source.buffer.getText(), version = source.version, dirty = source.dirty;

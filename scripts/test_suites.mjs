@@ -68,9 +68,8 @@ const suites = {
 	},
 	'hot-resume': {
 		about: 'headless Studio Hot Resume',
-		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'), debugCart('cartridge_data_conformance'),
-			[...tooling, '--slot1', 'dist/cartridge_data_conformance.debug.rom',
-				'--ide-test', 'tests/ide/hot_resume_entry_edit.idetest.js', 'hot_resume_test']],
+		steps: [product('node-headless-tooling', '--debug'), debugCart('hot_resume_test'),
+			[...tooling, '--ide-test', 'tests/ide/hot_resume_entry_edit.idetest.js', 'hot_resume_test']],
 	},
 
 	// One built cart on the headless tooling host
@@ -113,7 +112,6 @@ const suites = {
 	'keyboard-parity': { steps: [source('tests/conformance/keyboard/run.ts')] },
 	'geometry-parity': { steps: [source('tests/conformance/geometry/run.ts')] },
 	'geometry-runtime-migration': { steps: [source('tests/conformance/geometry/runtime_migration.ts')] },
-	'cartridge-conformance': { steps: [[node, 'tests/conformance/cartridge/run.mjs']] },
 	coroutines: { steps: [source('tests/conformance/coroutine/run.ts')] },
 	'gc-stress': { steps: [bundled('tests/conformance/gc_stress/run.ts')] },
 	'gc-pressure': { steps: [bundled('tests/conformance/gc_stress/pressure.ts')] },

@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { BehaviorSourceDocuments } from '../../ide/workbench/contrib/behavior_lens/source_documents';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -73,7 +73,7 @@ test('real Codex tool exchange reads unsaved models and hands off a shared revie
 	const review = new WorkspaceEditReviewInput(proposals[0]); afterTest(t, () => review.dispose());
 	assert.equal(review.proposal.state, 'pending');
 	assert.equal(main.buffer.getText(), before);
-	assert.equal(models.get({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'helper.lua' })!.dirty, false);
+	assert.equal(models.get({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'helper.lua' })!.dirty, false);
 	assert.ok(JSON.stringify(model.requests[2]).includes('UNSAVED COMMENT'));
 	const names = model.requests[0].tools.map(tool => tool.name);
 	for (const tool of STUDIO_SOURCE_TOOLS) assert.ok(names.includes(tool.name), tool.name);
@@ -86,7 +86,7 @@ test('real Codex tool exchange reads unsaved models and hands off a shared revie
 	review.proposal.apply();
 	assert.equal(main.buffer.getText(), before.replace('old', 'new'));
 	assert.equal(main.lastSavedSource, 'return old\n');
-	models.get({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'helper.lua' })!.undo();
+	models.get({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'helper.lua' })!.undo();
 	assert.equal(main.buffer.getText(), before);
 	main.redo();
 	assert.equal(main.buffer.getText(), before.replace('old', 'new'));

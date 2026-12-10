@@ -36,7 +36,7 @@ export async function runBrowserRewindConformance(canvas: HTMLCanvasElement) {
 	const cart = new Uint8Array(await (await fetch('/cart.rom')).arrayBuffer());
 	const clock = new VirtualHeadlessClock();
 	const input = new Input(clock, new HeadlessInputHub(), -1);
-	const runtime = initializeMachineRuntime(bios, [cart, null], PSX_MACHINE_SPEC, input);
+	const runtime = initializeMachineRuntime(bios, cart, PSX_MACHINE_SPEC, input);
 	const adapter = await navigator.gpu.requestAdapter();
 	const backend = await createWebGPUBackend(canvas, adapter, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	const errors: string[] = [];

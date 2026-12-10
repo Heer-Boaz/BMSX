@@ -17,7 +17,7 @@ export async function testStudioRomCommands(test: StudioFixture, client: ScenePr
 	await test.runPaletteCommand('View: ROM Inspector');
 	const picker = editor.quickInput, imagePicker = editor.editorParts.partForGroup(group).quickInput;
 	const choices = imagePicker.model.items as readonly (QuickPickItem & { readonly snapshot: RomInspectorSnapshot })[];
-	const image = test.ide.sources.cartridgeSlots[0]!.rom.bytes;
+	const image = test.ide.sources.cartridge!.rom.bytes;
 	const index = choices.findIndex(choice => choice.snapshot.rom === image);
 	check(index >= 0, 'ROM commands: the dedicated cartridge supplies the exact installed packed snapshot');
 	for (let item = 0; item < index; item++) await test.press('ArrowDown');

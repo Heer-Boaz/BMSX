@@ -231,7 +231,6 @@ auto makeCompletionLatchSystemImage() -> bmsx::test::Blua32TestImage {
 struct SystemRuntimeFixture {
 	bmsx::test::Blua32TestRom systemRom;
 	bmsx::test::Blua32TestRom cartRom;
-	bmsx::test::Blua32TestRom cart1Rom;
 	SystemResetInputSource input;
 	bmsx::Runtime runtime;
 
@@ -239,7 +238,6 @@ struct SystemRuntimeFixture {
 		: SystemRuntimeFixture(
 			makeRuntimeImage(bmsx::Bc::HALT),
 			makeRuntimeImage(bmsx::Bc::HALT),
-			std::nullopt,
 			systemBssBytes
 		) {
 	}
@@ -247,7 +245,6 @@ struct SystemRuntimeFixture {
 	SystemRuntimeFixture(
 		bmsx::test::Blua32TestImage systemImage,
 		bmsx::test::Blua32TestImage cartImage,
-		std::optional<bmsx::test::Blua32TestImage> cart1Image = std::nullopt,
 		bmsx::u32 systemBssBytes = 0u
 	)
 		: systemRom(bmsx::test::encodeBlua32TestRom(
@@ -259,16 +256,10 @@ struct SystemRuntimeFixture {
 			bmsx::RomImageDomain::Cartridge,
 			cartImage
 		))
-		, cart1Rom(cart1Image
-			? bmsx::test::encodeBlua32TestRom(
-				bmsx::RomImageDomain::Cartridge,
-				*cart1Image
-			)
-			: bmsx::test::Blua32TestRom{})
 		, runtime(
 			bmsx::RuntimeOptions{
 				systemRom.bytes,
-				bmsx::test::cartridgeSlots(cartRom.bytes, cart1Rom.bytes),
+				bmsx::test::cartridge(cartRom.bytes),
 				bmsx::PSX_MACHINE_SPEC,
 			},
 			input
@@ -304,7 +295,7 @@ struct ExternalClosureFixture {
 void testResetCommandLatch() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -462,7 +453,7 @@ void testNestedSupervisorFaultPreservesExitRequest() {
 void testSystemTimingRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -511,7 +502,7 @@ void testSystemTimingRegisters() {
 void testSystemFrameMillisecondsQ16WordWidth() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -593,7 +584,7 @@ void testSystemFrameMillisecondsQ16WordWidth() {
 void testSystemPrintRegisters() {
 	std::array<bmsx::u8, 1> emptyRom{{0}};
 	bmsx::Memory memory(
-		bmsx::MemoryInit{ { emptyRom.data(), 0u }, bmsx::test::cartridgeSlots() },
+		bmsx::MemoryInit{ { emptyRom.data(), 0u }, std::nullopt },
 		bmsx::PSX_MACHINE_SPEC.ramBytes);
 	SystemResetInputSource input;
 	bmsx::Machine machine(memory, input, bmsx::PSX_MACHINE_SPEC);
@@ -670,36 +661,6 @@ void testRuntimeSystemRebootBoundary() {
 
 	frameScheduler.run(runtime, frameDurationMs);
 	require(runtime.machine.cpu.isCartridgeExecutionActive(), "rebooted system firmware can execute the original cartridge entry address");
-}
-
-void testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity() {
-	bmsx::test::Blua32TestImage unusedCart = makeClosureCartImage(222, true);
-	unusedCart.constants.emplace_back(std::string("unused-slot-string"));
-	unusedCart.globalNames.emplace_back("unused_slot_global");
-	SystemRuntimeFixture single(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT)
-	);
-	SystemRuntimeFixture dual(
-		makeRuntimeImage(bmsx::Bc::HALT),
-		makeRuntimeImage(bmsx::Bc::HALT),
-		std::move(unusedCart)
-	);
-
-	bmsx::CPU& singleCpu = single.runtime.machine.cpu;
-	bmsx::CPU& dualCpu = dual.runtime.machine.cpu;
-	require(
-		singleCpu.stringPool().intern("post-boot-probe")
-			== dualCpu.stringPool().intern("post-boot-probe"),
-		"an unexecuted second cartridge does not allocate guest string ids"
-	);
-	require(
-		singleCpu.createTable().address() == dualCpu.createTable().address(),
-		"an unexecuted second cartridge does not allocate guest object ids"
-	);
-
-	dual.cart1Rom.bytes[dual.cart1Rom.boot.imageOffset] ^= 0xffu;
-	dual.runtime.rebootSystem();
 }
 
 void testExternalClosureAdvancesToGteInterlockDeadline() {
@@ -934,7 +895,6 @@ int main() {
 	testSystemFrameMillisecondsQ16WordWidth();
 	testSystemPrintRegisters();
 	testRuntimeSystemRebootBoundary();
-	testUnexecutedSecondCartridgeDoesNotAlterGuestIdentity();
 	testExternalClosureAdvancesToGteInterlockDeadline();
 	testExternalClosureVectorsPendingNmiThroughCpuEntry();
 	testRuntimeRestorePreservesInFlightFrameBudget();

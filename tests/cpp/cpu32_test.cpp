@@ -750,7 +750,7 @@ void resetReleasesImageBanks() {
 void imageBankExtentsFitMainRam() {
 	for (const bool constants : {false, true}) {
 		auto rom = test::encodeBlua32TestRom(RomImageDomain::System, bankImage(1));
-		Memory memory(MemoryInit{rom.bytes, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
@@ -800,7 +800,7 @@ int main(int argc, char** argv) {
 			if (!file) return 2;
 			cart.assign(std::istreambuf_iterator<char>(file), {});
 		}
-		Memory memory(MemoryInit{bytes, withCart ? test::cartridgeSlots(cart) : test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{bytes, withCart ? std::optional<CartridgeCardMedia>(test::cartridge(cart)) : std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);

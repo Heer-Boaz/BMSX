@@ -9,7 +9,6 @@ import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL } from '../../machine/ts/spec/blua32/cop0';
-import { cartridgeSlots } from '../helpers/cartridge';
 import { compileLuaSource } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { installAllocationStress } from '../helpers/gc_stress';
@@ -18,7 +17,7 @@ import * as v from '../../machine/ts/machine/cpu/value';
 function machine(): CPU {
 	// The real runtime owners, before loading a program image. No mock budget,
 	// reference directory or substitute Table is involved in these tests.
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	return new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 }
 

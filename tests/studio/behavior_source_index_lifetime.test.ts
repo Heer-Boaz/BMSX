@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -20,7 +20,7 @@ const SOURCE = "local trees<const> = require('cartlib/behaviour_tree/library')\n
 
 class CountingModel extends EditorTextModel {
 	public activeRangeSets = 0;
-	public constructor() { super({ contextLabel: 'Fixture project', sourceFilePath: 'source.lua', location: { kind: 'workspace' as const, path: 'source.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'source.lua', source: { type: 'lua', resid: 'source' } }, 'lua', SOURCE); }
+	public constructor() { super({ contextLabel: 'Fixture project', sourceFilePath: 'source.lua', location: { kind: 'workspace' as const, path: 'source.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'source.lua', source: { type: 'lua', resid: 'source' } }, 'lua', SOURCE); }
 	public override trackRanges<Key>(ranges: ReadonlyMap<Key, TrackedTextRange>): () => void {
 		this.activeRangeSets += 1;
 		const release = super.trackRanges(ranges);

@@ -33,7 +33,7 @@ void CPU::prepareSystemNativeCode() {
 		if (workspace.sources.empty() || workspace.instructions.front().pc != code.firstPc) return;
 		std::vector<NativeCodeSource> sources;
 		sources.push_back(std::move(source));
-		compileNativeSources(image, code, workspace, std::move(sources), code.firstPc, 0, nullptr);
+		compileNativeSources(image, code, workspace, std::move(sources), code.firstPc, nullptr);
 	};
 	if (startup >= 0) prepare(static_cast<u32>(startup));
 	const u32 count = std::min<u32>(functions.versions.size(), NATIVE_IMAGE_WARMUP_MAX_HINTS);

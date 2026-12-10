@@ -8,7 +8,6 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setImmediate } from 'node:timers/promises';
 import { HeadlessClipboard } from '../../hosts/node/headless/clipboard';
-import { KeyInputEvent, KeyModifier } from '../../hosts/common/input/text';
 import { clearBackgroundTasks } from '../../ide/common/background_tasks';
 import { IdeMicrotaskQueue } from '../../ide/common/microtask_queue';
 import type { EditorActionRequest } from '../../ide/commands/action_request';
@@ -27,7 +26,7 @@ import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import { closeWorkspaceRecords, openWorkspaceRecords } from '../../ide/workspace/records';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { createHostFrameFixture } from '../helpers/host_frame';
-import { createLoadedTestRuntimeSourceState, createTestRuntime, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createLoadedTestRuntimeSourceState, createTestRuntime, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildScenarioMediaFixture, type ScenarioMediaFixture } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { SCENE_VIEWPORT_IMPORTS, SCENE_VIEWPORT_SOURCE } from '../fixtures/studio/scene_viewport';
@@ -52,8 +51,8 @@ test.describe('Workspace Run commands', () => {
 
 	/** Actual installed cartridges and canonical inputs; execution stops at the confirmed request boundary. */
 	async function fixture(t: TestContext) {
-		const loaded = await loadRomToolingMedia(media.systemRom, [media.cartRom, media.cartRom]);
-		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridgeSlots);
+		const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
 		const host = createHostFrameFixture(createTestRuntime(media.systemRom)); host.runtime.boot();
 		const externalWork = (): never => { throw new Error('Run command capture must not execute a build or guest target.'); };
 		const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: externalWork }, externalWork,
@@ -67,17 +66,14 @@ test.describe('Workspace Run commands', () => {
 		});
 		ide.boots.didReplaceMachine(); editorRuntimeState.active = true; editor.interaction.setActive(true);
 		host.input.setPointerAdmissionMode('routed');
-		const first = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'alpha.lua' })!);
-		const second = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'beta.lua' })!);
+		const first = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'alpha.lua' })!);
+		const second = resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'beta.lua' })!);
 		group.openEditor(first, { pinned: true }); group.openEditor(second, { pinned: true }); group.openEditor(first);
 		const update = () => editor.update(0); update(); group.panes.activePane!.focus();
 		const target = group.panes.activePane!.commandTarget;
 		const requests: EditorActionRequest[] = [];
 		t.mock.method(editor.commands, 'executeConfirmedAction', async request => { requests.push(request); return false; });
-		const key = (code: string) => {
-			editor.dispatchKey(new KeyInputEvent(code, KeyModifier.none)); editor.dispatchKey(new KeyInputEvent(code, KeyModifier.none, false, false)); update();
-		};
-		return { ide, editor, sources, host, part, group, first, second, target, update, key, requests };
+		return { ide, editor, sources, host, part, group, first, second, target, update, requests };
 	}
 
 	/** A real native pending value publishes valid canonical Lua in the captured attachment. */
@@ -96,20 +92,18 @@ test.describe('Workspace Run commands', () => {
 	for (const command of ['runCurrentFile', 'runProject'] as const) {
 		for (const explicit of [false, true]) test(`${command} captures ${explicit ? 'inactive explicit' : 'attached'} source before pending draft acceptance`, async t => {
 			const f = await fixture(t), draft = pendingDraft(t, f), cycles = f.host.runtime.machine.scheduler.nowCycles;
-			const subject = explicit ? f.second : f.first, domain = explicit ? 1 : 0;
+			const subject = explicit ? f.second : f.first;
 			assert.equal(f.editor.commands.isEnabled(command, f.target, explicit ? subject : undefined), true);
 			f.editor.commands.execute(command, f.target, explicit ? subject : undefined); f.update();
 			assert.equal(draft.control.pending, false); assert.equal(draft.model.version, draft.version + 1);
-			assert.equal(draft.model.buffer.getText(), 'return 17'); assert.equal(f.part.quickInput.visible, true);
-			assert.equal(f.part.quickInput.model.items.length, 1);
-			f.key('Enter'); await setImmediate();
+			assert.equal(draft.model.buffer.getText(), 'return 17'); assert.equal(f.part.quickInput.visible, false);
 			assert.equal(f.editor.actionPrompt.visible, true);
 			f.editor.actionPrompt.close('secondary'); await setImmediate();
 			assert.equal(f.requests.length, 1);
 			const request = f.requests[0]; assert.equal(request.action, 'run');
 			assert.ok(request.action === 'run');
-			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridgeSlots[domain]);
-			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { domain, sourcePath: subject.resource.path } : { domain });
+			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridge);
+			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { sourcePath: subject.resource.path } : {});
 			assert.ok(f.group.model.activeTab === f.first);
 			assert.equal(f.host.runtime.machine.scheduler.nowCycles, cycles);
 		});
@@ -118,12 +112,12 @@ test.describe('Workspace Run commands', () => {
 			const f = await fixture(t), draft = pendingDraft(t, f);
 			const receiver = f.editor.editorParts.main.activeGroup;
 			f.editor.commands.execute(command, f.target, explicit ? f.first : undefined, receiver.focusTarget); f.update();
-			assert.equal(draft.control.pending, false); assert.equal(f.part.quickInput.visible, true);
+			assert.equal(draft.control.pending, false); assert.equal(f.part.quickInput.visible, false);
 			assert.equal(f.editor.editorParts.main.quickInput.visible, false);
-			f.key('Enter'); await setImmediate(); f.editor.actionPrompt.close('secondary'); await setImmediate();
+			assert.equal(f.editor.actionPrompt.visible, true); f.editor.actionPrompt.close('secondary'); await setImmediate();
 			assert.equal(f.requests.length, 1); const request = f.requests[0]; assert.ok(request.action === 'run');
-			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridgeSlots[0]);
-			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { domain: 0, sourcePath: f.first.resource.path } : { domain: 0 });
+			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridge);
+			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { sourcePath: f.first.resource.path } : {});
 		});
 
 		for (const restore of [false, true]) test(`${command} rejects accepted draft attachment retarget ${restore ? 'A→B→A' : 'A→B'}`, async t => {
@@ -136,23 +130,13 @@ test.describe('Workspace Run commands', () => {
 			assert.ok(f.group.model.activeTab === (restore ? f.first : f.second));
 		});
 
-		test(`${command} project picker cannot borrow a newer editor after source attachment replacement`, async t => {
-			const f = await fixture(t), draft = pendingDraft(t, f);
-			f.editor.commands.execute(command, f.target); f.update(); assert.equal(f.part.quickInput.visible, true);
-			f.group.openEditor(f.second); f.group.openEditor(f.first); f.update();
-			assert.equal(f.part.quickInput.visible, false);
-			f.key('Enter'); await setImmediate();
-			assert.equal(f.editor.actionPrompt.visible, false); assert.equal(f.requests.length, 0);
-			assert.ok(f.group.model.activeTab === f.first); assert.equal(draft.control.pending, false);
-		});
-
 		test(`${command} Main ${command === 'runProject' ? 'uses its own project namespace' : 'cannot borrow a runnable document'} while explicit retained input remains authoritative`, async t => {
 			const f = await fixture(t), parts = f.editor.editorParts, group = parts.main.activeGroup;
 			assert.equal(parts.moveEditor(f.group, f.first, { kind: 'group', group }), true);
 			const explicit = f.second.createView();
 			group.openEditor(explicit, { pinned: true }); group.openEditor(f.first); f.update();
 			const documentTarget = group.panes.activePane!.commandTarget;
-			const resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'scene.lua' })!;
+			const resource = f.sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'scene.lua' })!;
 			const model = resolveLuaTextFileModel(editorTextModelService, f.sources.catalog, resource), document = f.ide.sceneSources.get(model);
 			assert.equal(await f.editor.openSceneInMain(() => ({ model, subject: { document, sourceVersion: model.version, scene: document.scenes[0] } }), documentTarget), true);
 			const primary = f.editor.mainWorkspace.primary; assert.ok(primary instanceof ScenePrimaryClient);
@@ -164,13 +148,13 @@ test.describe('Workspace Run commands', () => {
 			assert.equal(f.editor.commands.isEnabled(command, target), command === 'runProject');
 			f.editor.commands.execute(command, target); f.update();
 			if (command === 'runProject') {
-				assert.equal(parts.main.quickInput.visible, true); assert.equal(parts.main.quickInput.model.items.length, 1);
+				assert.equal(parts.main.quickInput.visible, false);
 				assert.equal(model.version, version + 1); assert.equal(model.buffer.getText(), text.replace(', x = 11,', ', x = 17,'));
 				assert.equal(control.pending, false); assert.equal(f.part.quickInput.visible, false);
-				await parts.main.quickInput.accept(); assert.equal(f.editor.actionPrompt.visible, true);
+				assert.equal(f.editor.actionPrompt.visible, true);
 				f.editor.actionPrompt.close('secondary'); await setImmediate();
 				assert.equal(f.requests.length, 1); const own = f.requests[0]; assert.ok(own.action === 'run');
-				assert.ok(own.expectedImage === f.sources.currentBlua32Media.cartridgeSlots[0]); assert.deepEqual(own.entry, { domain: 0 });
+				assert.ok(own.expectedImage === f.sources.currentBlua32Media.cartridge); assert.deepEqual(own.entry, {});
 			} else {
 				f.editor.commands.execute(command, target, undefined, documentTarget); f.update();
 				assert.equal(parts.main.quickInput.visible, false); assert.equal(f.part.quickInput.visible, false);
@@ -182,12 +166,11 @@ test.describe('Workspace Run commands', () => {
 			const previous = f.requests.length;
 			assert.equal(f.editor.commands.isEnabled(command, target, explicit), true);
 			f.editor.commands.execute(command, target, explicit); f.update();
-			assert.equal(parts.main.quickInput.visible, true); assert.equal(parts.main.quickInput.model.items.length, 1);
-			f.key('Enter'); await setImmediate(); assert.equal(f.editor.actionPrompt.visible, true);
+			assert.equal(parts.main.quickInput.visible, false); assert.equal(f.editor.actionPrompt.visible, true);
 			f.editor.actionPrompt.close('secondary'); await setImmediate();
 			assert.equal(f.requests.length, previous + 1); const request = f.requests[previous]; assert.ok(request.action === 'run');
-			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridgeSlots[1]);
-			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { domain: 1, sourcePath: explicit.resource.path } : { domain: 1 });
+			assert.ok(request.expectedImage === f.sources.currentBlua32Media.cartridge);
+			assert.deepEqual(request.entry, command === 'runCurrentFile' ? { sourcePath: explicit.resource.path } : {});
 		});
 	}
 });

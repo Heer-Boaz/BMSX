@@ -101,7 +101,7 @@ export type CpuProfilerReportOptions = {
 	topPcs?: number;
 };
 
-const PROFILE_EXECUTION_DOMAINS: readonly ExecutionDomainId[] = [-1, 0, 1];
+const PROFILE_EXECUTION_DOMAINS: readonly ExecutionDomainId[] = [-1, 0];
 
 function percent(count: number, total: number): number {
 	return total === 0 ? 0 : ((count / total) * 100);

@@ -17,7 +17,7 @@ import { finalizePackedRomAssets, type RomAsset } from '../../toolchain/ts/rompa
 import { encodeDirect16GxTexture } from '../../toolchain/ts/rompack/gx_texture_codec';
 import { encodeImgDecStream } from '../../toolchain/ts/rompack/imgdec_codec';
 import { createHostOverlayFixture } from '../helpers/host_overlay';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext) {
@@ -38,10 +38,10 @@ function fixture(t: TestContext) {
 		return { bytes, assets };
 	});
 	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('machine/bios', ''),
-		[createLuaSourceRegistry('carts/fixture', ''), null], 0,
-		{ system: images[0].assets, cartridgeSlots: [images[1].assets, []] });
+		createLuaSourceRegistry('carts/fixture', ''), 0,
+		{ system: images[0].assets, cartridge: images[1].assets });
 	const catalog = sources.catalog;
-	const contexts = [catalog.getContext(sources.systemContextId), catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0])];
+	const contexts = [catalog.getContext(sources.systemContextId), catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID)];
 	const resources = contexts.map((context, index) => {
 		const rom = context.previewRom!, { assets, bytes } = images[index];
 		rom.bytes = bytes;

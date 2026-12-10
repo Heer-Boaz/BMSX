@@ -48,11 +48,7 @@ auto blua32ToolingImageForDomain(
 	const Blua32ToolingMedia& media,
 	ExecutionDomainId executionDomainId
 ) -> const Blua32ToolingImage* {
-	if (executionDomainId < 0) {
-		return media.system ? &*media.system : nullptr;
-	}
-	const std::optional<Blua32ToolingImage>& image =
-		media.cartridgeSlots[static_cast<size_t>(executionDomainId)];
+	const auto& image = executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID ? media.system : media.cartridge;
 	return image ? &*image : nullptr;
 }
 

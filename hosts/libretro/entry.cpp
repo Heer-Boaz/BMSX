@@ -54,20 +54,6 @@
 static constexpr const char* CORE_NAME = "BMSX";
 static constexpr const char* CORE_VERSION = "1.0.0";
 static constexpr const char* VALID_EXTENSIONS = "rom|bmsx";
-static retro_subsystem_rom_info CARTRIDGE_SUBSYSTEM_ROMS[] = {
-	{ "Cartridge slot 0", VALID_EXTENSIONS, true, false, true, nullptr, 0 },
-	{ "Cartridge slot 1", VALID_EXTENSIONS, true, false, false, nullptr, 0 },
-};
-static retro_subsystem_info CARTRIDGE_SUBSYSTEMS[] = {
-	{
-		"BMSX Dual Cartridge",
-		"dualcart",
-		CARTRIDGE_SUBSYSTEM_ROMS,
-		bmsx::CARTRIDGE_SLOT_COUNT,
-		BMSX_SUBSYSTEM_DUAL_CARTRIDGE,
-	},
-	{},
-};
 
 // Libretro callbacks
 static retro_environment_t environ_cb = nullptr;
@@ -124,7 +110,7 @@ static void RETRO_CALLCONV read_native_compilation_profile(BmsxNativeCompilation
 			profile.prepareNanoseconds, profile.maxPrepareNanoseconds, profile.discoveryNanoseconds,
 			profile.retirementNanoseconds, profile.compilationNanoseconds, profile.mergedRegions,
 			profile.mergedCodeBytes, profile.capacityEvictedRegions, profile.capacityRetiredCodeBytes,
-			profile.maxPrepareDomain, profile.maxPrepareCartridgeSlot, profile.maxPrepareRootPc, profile.maxPreparePagePc,
+			profile.maxPrepareDomain, profile.maxPrepareRootPc, profile.maxPreparePagePc,
 		},
 		profile.backgroundCompleted, profile.backgroundCancelled, profile.backgroundNanoseconds,
 	};
@@ -167,7 +153,7 @@ static int64_t g_runtime_ufps_scaled = 0;
 static bool g_single_guest_tick = false;
 
 static int32_t RETRO_CALLCONV read_active_execution_domain_id(void) {
-	return g_content->runtime.machine.cpu.activeCartridgeSlot();
+	return g_content->runtime.machine.cpu.activeExecutionDomain();
 }
 
 static void RETRO_CALLCONV read_guest_progress(BmsxGuestProgressV1* progress) {
@@ -1135,10 +1121,9 @@ void retro_set_environment(retro_environment_t cb) {
 	logging.log = fallback_log;
 	}
 
-	// System firmware can run with both physical cartridge sockets empty.
+	// System firmware can run with the cartridge socket empty.
 	bool no_game = true;
 	cb(RETRO_ENVIRONMENT_SET_SUPPORT_NO_GAME, &no_game);
-	cb(RETRO_ENVIRONMENT_SET_SUBSYSTEM_INFO, CARTRIDGE_SUBSYSTEMS);
 
 	uint64_t serialization_quirks = RETRO_SERIALIZATION_QUIRK_MUST_INITIALIZE;
 	cb(RETRO_ENVIRONMENT_SET_SERIALIZATION_QUIRKS, &serialization_quirks);
@@ -1268,13 +1253,11 @@ static bool load_default_content() {
 	return true;
 }
 
-static bool load_content_from_paths(
-	const std::array<std::string, bmsx::CARTRIDGE_SLOT_COUNT>& paths
-) {
+static bool load_content_from_path(const std::string& path) {
 	unload_content();
 	g_content = bmsx::loadLibretroContent(
 		g_system_dir,
-		paths,
+		path,
 		*g_input,
 		logging);
 	if (!g_content) return false;
@@ -1597,8 +1580,7 @@ bool retro_load_game(const struct retro_game_info* game) {
 			RETRO_LOG_INFO,
 			"[BMSX] Loading game: %s\n",
 			game->path);
-		loaded_ok = load_content_from_paths(
-			{ std::string(game->path), std::string{} });
+		loaded_ok = load_content_from_path(std::string(game->path));
 	} else {
 		logging.log(
 			RETRO_LOG_ERROR,
@@ -1613,29 +1595,8 @@ bool retro_load_game(const struct retro_game_info* game) {
 	return true;
 }
 
-bool retro_load_game_special(unsigned game_type,
-								const struct retro_game_info* info,
-								size_t num_info) {
-	if (game_type != BMSX_SUBSYSTEM_DUAL_CARTRIDGE
-			|| !info
-			|| num_info != bmsx::CARTRIDGE_SLOT_COUNT) {
-		return false;
-	}
-	if (!begin_content_load()) {
-		return false;
-	}
-	if (!info[0].path) {
-		return false;
-	}
-	const std::array<std::string, bmsx::CARTRIDGE_SLOT_COUNT> paths{
-		info[0].path,
-		info[1].path ? info[1].path : "",
-	};
-	if (!load_content_from_paths(paths)) {
-		return false;
-	}
-	complete_content_load();
-	return true;
+bool retro_load_game_special(unsigned, const struct retro_game_info*, size_t) {
+	return false;
 }
 
 void retro_unload_game(void) {
@@ -1869,14 +1830,14 @@ void retro_run(void) {
 		bmsx::reportLibretroRuntimeError(
 			runtime,
 			g_content->systemRomImage,
-			g_content->cartridgePackages,
+			g_content->cartridgePackage,
 			error.what(),
 			logging);
 	} catch (...) {
 		bmsx::reportLibretroRuntimeError(
 			runtime,
 			g_content->systemRomImage,
-			g_content->cartridgePackages,
+			g_content->cartridgePackage,
 			"Unhandled host frame exception.",
 			logging);
 	}

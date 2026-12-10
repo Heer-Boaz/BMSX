@@ -48,7 +48,7 @@ int main(int argc, char** argv) {
 	const auto system = parseSystemRomImage(sf.data(), sf.size());
 	const auto cart = parseCartridgePackage(cf.data(), cf.size());
 	Input input; input.press = std::atoi(argv[argc-3]); input.release = std::atoi(argv[argc-2]); input.mask = std::strtoul(argv[argc-1], nullptr, 0);
-	Runtime rt(RuntimeOptions{system.bytes, {cartridgeMediaFromPackage(cart), std::nullopt}, PSX_MACHINE_SPEC}, input);
+	Runtime rt(RuntimeOptions{system.bytes, cartridgeMediaFromPackage(cart), PSX_MACHINE_SPEC}, input);
 	auto& cpu = rt.machine.cpu; auto& gpu = rt.machine.gxGpu;
 	SoftwareBackend video(256, 212, PSX_MACHINE_SPEC.gxGpuVramBytes);
 #ifdef BMSX_NATIVE_EXIT_TRACE

@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { LuaSourceReader } from '../../ide/language/lua/source_reader';
 import assert from 'node:assert/strict';
@@ -12,8 +12,8 @@ const API_MODULES = ['cartlib/fsm/library','cartlib/behaviour_tree/library','car
 
 function buildDocument(path: string, source: string) {
 	return buildBehaviorSourceDocument(
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path },
-		buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: path })], API_MODULES)),
+		{ contextId: TEST_CARTRIDGE_CONTEXT_ID, path },
+		buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path })], API_MODULES)),
 	);
 }
 
@@ -38,13 +38,13 @@ fsm('one', { initial = 'idle', states = { idle = {} } })
 fsm('two', { states = { active = {} } })
 tree.register('three', { root = { type = 'wait', duration_ticks = 2 } })
 effect('four', { period_ms = 40, handler = function(owner) owner:run() end })
-tree:register('colon', {})`, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'actors.lua' });
+tree:register('colon', {})`, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'actors.lua' });
 	const snapshot = buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([main,
-		buildResourceLuaSemanticFixtureFile("return require('cartlib/fsm/library').register", { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'fsm_bridge.lua' }),
-		buildResourceLuaSemanticFixtureFile("return require('tree_middle')", { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'tree_bridge.lua' }),
-		buildResourceLuaSemanticFixtureFile("return require('cartlib/behaviour_tree/library')", { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'tree_middle.lua' }),
-		buildResourceLuaSemanticFixtureFile("local effects = require('cartlib/actioneffects'); return effects.register_effect", { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'effect_bridge.lua' })], API_MODULES));
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: main.resource.path } as const;
+		buildResourceLuaSemanticFixtureFile("return require('cartlib/fsm/library').register", { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'fsm_bridge.lua' }),
+		buildResourceLuaSemanticFixtureFile("return require('tree_middle')", { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'tree_bridge.lua' }),
+		buildResourceLuaSemanticFixtureFile("return require('cartlib/behaviour_tree/library')", { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'tree_middle.lua' }),
+		buildResourceLuaSemanticFixtureFile("local effects = require('cartlib/actioneffects'); return effects.register_effect", { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'effect_bridge.lua' })], API_MODULES));
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: main.resource.path } as const;
 	const reader = new LuaSourceReader(snapshot);
 	const registrations = collectBehaviorRegistrations(resource, reader).registrations;
 	assert.deepEqual(registrations.map(entry => entry.semanticId), ['one', 'two', 'three', 'four']);
@@ -110,8 +110,8 @@ test('behavior lens distinguishes multiple FSMs and same-named states in one Lua
 		"local fsm<const> = require('cartlib/fsm/library')",
 		"fsm.register('player', { states = { idle = {}, active = {} } })",
 		"fsm.register('enemy', { states = { idle = {}, active = {} } })",
-	].join('\n'), { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: path });
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path };
+	].join('\n'), { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path });
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path };
 	const document = buildBehaviorSourceDocument(resource, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([analysis], API_MODULES)));
 	assert.deepEqual(document.definitions.map(node => node.behaviorKind), ['state_machine', 'state_machine']);
 	const states = document.definitions.map(definition => flatten([definition]).filter(node => node.kind === 'state'));
@@ -179,8 +179,8 @@ test('behavior registration discovery retains duplicates and leaves dynamic ids 
 		'effects.register_effect(build_id(), {})',
 	].join('\n');
 	const registrations = collectBehaviorRegistrations(
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path },
-		new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: path })], API_MODULES))),
+		{ contextId: TEST_CARTRIDGE_CONTEXT_ID, path },
+		new LuaSourceReader(buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path })], API_MODULES))),
 	).registrations;
 	assert.deepEqual(
 		registrations.map(registration => [

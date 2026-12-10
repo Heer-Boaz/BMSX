@@ -1,6 +1,6 @@
 import { valueTag, valuePayload } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -55,7 +55,7 @@ while true do
  halt_until_irq
 end`;
 
-async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameSource = GAME, sourceDomain: 0 | 1 = 0,
+async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameSource = GAME, sourceContextId: string = TEST_CARTRIDGE_CONTEXT_ID,
 	modules: readonly { path: string; source: string }[] = []) {
 	const directory = await mkdtemp(join(tmpdir(), 'bmsx-play-session-'));
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
@@ -64,10 +64,10 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameS
 		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }, ...COROUTINE_FIRMWARE_MODULES],
 		cartSource: gameSource, cartModules: [{ path: 'game', source: 'return {updates=0,down_samples=0}' }, ...modules],
 	});
-	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeSlots: [media.cartRom, null], sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS[sourceDomain], null], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source: scene });
+	const program = await buildFixtureProgram({ systemRom: media.systemRom, cartridgeRom: media.cartRom, sourceSelection: { kind: 'packaged' }, sourceContexts: [TEST_SYSTEM_CONTEXT_ID, sourceContextId], machineModel: PSX_MACHINE_SPEC, optLevel: optLevel }, { sourcePath: PATH, source: scene });
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
-	const target = new OffscreenMachine(media.systemRom, [program.layer.bytes, null], PSX_MACHINE_SPEC, new PlayInput(new InputChannel(input)));
-	const authoring = new OffscreenMachine(media.systemRom, sourceDomain === 0 ? [media.cartRom, null] : [null, media.cartRom], PSX_MACHINE_SPEC, input);
+	const target = new OffscreenMachine(media.systemRom, program.layer.bytes, PSX_MACHINE_SPEC, new PlayInput(new InputChannel(input)));
+	const authoring = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, input);
 	const logs: string[] = [], device = new HostAudioDevice(new DiscardingAudioSink());
 	const session = new PlayRuntimeSession(target, program, device, { log(_level, message) { logs.push(message); } });
 	afterTest(t, async () => { await session.dispose(); authoring.dispose(); input.dispose(); });
@@ -91,13 +91,13 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameS
 
 for (const optLevel of [3] as const) test(`O${optLevel}: Play inspection uses admitted physical code and original resource provenance`, async t => {
 	const gameSource = GAME.replace('function irq(flags)', 'inspect_probe=function() return game.marker end\nfunction irq(flags)');
-	const f = await fixture(t, optLevel, SCENE, gameSource, 1), code = f.session, guest = f.session.guest;
+	const f = await fixture(t, optLevel, SCENE, gameSource, TEST_OTHER_CARTRIDGE_CONTEXT_ID), code = f.session, guest = f.session.guest;
 	const before = captureRuntimeMachineState(f.target.runtime);
 	const exported = readRuntimeLuaModuleExport(code, guest, 0, 'game');
 	assert.ok(exported.kind === 'value'); assert.strictEqual(valuePayload(exported.value), f.game());
 	const callback = guest.global('inspect_probe'), source = runtimeLuaFunctionSource(code, guest, callback)!;
 	assert.equal(source.executionDomain, 0);
-	assert.deepEqual(source.resource, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'entry.lua' });
+	assert.deepEqual(source.resource, { contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' });
 	assert.equal(source.installedSource, gameSource);
 	const cache = new RuntimeLuaFunctionSourceCache(code, guest), cached = cache.update(callback);
 	for (let index = 0; index < 1000; index++) assert.strictEqual(cache.update(callback), cached);
@@ -122,7 +122,7 @@ return world`;
 for (const optLevel of [3] as const) for (const closeAtStop of [false, true]) test(`O${optLevel}: Play actor calls ${closeAtStop ? 'retire at close' : 'resume and settle'} on their own CPU plan`, async t => {
 	const gameSource = GAME.replace('local game<const>', "local world<const> = require('cartlib/world/world')\nlocal game<const>")
 		.replace('game.updates=game.updates+1', 'game.updates=game.updates+1\n if world.receipt ~= nil then world.receipt.reached=true end');
-	const f = await fixture(t, optLevel, SCENE, gameSource, 0, [{ path: 'cartlib/world/world', source: ACTOR_WORLD }]);
+	const f = await fixture(t, optLevel, SCENE, gameSource, TEST_CARTRIDGE_CONTEXT_ID, [{ path: 'cartlib/world/world', source: ACTOR_WORLD }]);
 	const session = f.session, guest = session.guest, world = runtimeWorld(session, guest, 0)!;
 	const actor = f.target.runtime.machine.cpu.gc.tables.getInteger(runtimeWorldObjects(session, guest, 0, world)!, 1);
 	assert.equal(readActorChoices(session, guest, 0)[0].hashId, guest.identityScalar(actor, ValueTag.Table));

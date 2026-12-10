@@ -4,6 +4,7 @@
 #include "machine/devices/cartridge/contracts.h"
 #include "spec/bmsx/model.h"
 #include <cstddef>
+#include <optional>
 #include <span>
 
 namespace bmsx {
@@ -13,7 +14,7 @@ namespace bmsx {
  */
 struct RuntimeOptions {
 	std::span<const u8> systemRomBytes;
-	CartridgeSocketMediaPair cartridgeSlots;
+	std::optional<CartridgeCardMedia> cartridge;
 	const MachineModelSpec& machineModel;
 };
 

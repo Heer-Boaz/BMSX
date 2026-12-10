@@ -84,7 +84,7 @@ export function advanceStudioFrame(
 	runtime.publishCpuBoundary();
 	workbench.microtasks.flush();
 	if (machineWillAdvance) {
-		syncRuntimeSourceActivity(workbench.sources, runtime.machine.cpu.activeCartridgeSlot());
+		syncRuntimeSourceActivity(workbench.sources, runtime.machine.cpu.activeExecutionDomain());
 	}
 	runBackgroundTasks(workbench.clock);
 	return action;

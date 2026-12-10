@@ -20,7 +20,7 @@ import { QuickInputController } from '../../ide/workbench/services/quick_input/c
 import { resolveLuaCodeEditorInput } from '../../ide/workbench/ui/code_tab/io';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntime, createTestRuntimeRomPayload, TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 const PROGRAM = "local progression = require('cartlib/progression')\nprogression.compile_program({ rules = {}, filters = {}, handlers = {} })";
@@ -32,10 +32,10 @@ function fixture(t: TestContext, source = PROGRAM, dependencies = [createScenari
 		createScenarioTestSourceRecord('program.lua', 1, source),
 		...dependencies,
 	]);
-	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_IDS[0], [{ type: 'aem', resid: 'events', source_path: 'events.aem.yaml' }]);
-	const audio = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'events.aem.yaml' })!;
+	sources.catalog.registerTextSources(TEST_CARTRIDGE_CONTEXT_ID, [{ type: 'aem', resid: 'events', source_path: 'events.aem.yaml' }]);
+	const audio = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'events.aem.yaml' })!;
 	const audioModel = editorTextModelService.retain(audio, 'aem', 'events: {}\n');
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'program.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'program.lua' })!;
 	const first = createTestEditorGroup(), second = createTestEditorGroup();
 	first.openEditor(resolveLuaCodeEditorInput(sources.catalog, resource));
 	second.openEditor(resolveLuaCodeEditorInput(sources.catalog, resource));
@@ -176,7 +176,7 @@ test('Lua program matching queries retain exact group, kind, resource and mapped
 	assert.equal(f.programs.findOccurrence(f.first, f.resource, 'progression', first.occurrenceRange), first);
 	assert.equal(f.programs.findOccurrence(f.second, f.resource, 'progression', first.occurrenceRange), undefined);
 	assert.equal(f.programs.findOccurrence(f.first, f.resource, 'input', first.occurrenceRange), undefined);
-	assert.equal(f.programs.findOccurrence(f.first, { ...f.resource, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1] }, 'progression', first.occurrenceRange), undefined);
+	assert.equal(f.programs.findOccurrence(f.first, { ...f.resource, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID }, 'progression', first.occurrenceRange), undefined);
 	assert.equal(f.programs.findOccurrence(f.first, { ...f.resource, path: 'unopened.lua' }, 'progression', first.occurrenceRange), undefined);
 	blocked.mock.restore();
 	assert.equal(f.programs.openOccurrence(f.first, occurrences[0]), first);
@@ -209,7 +209,7 @@ trees.register('same', { root = { type = 'wait', duration_ticks = 2 } })`;
 	assert.equal(controller.findDefinition(f.first, f.resource, 'behavior_tree', range), first);
 	assert.equal(controller.findDefinition(f.second, f.resource, 'behavior_tree', range), undefined);
 	assert.equal(controller.findDefinition(f.first, f.resource, 'state_machine', range), undefined);
-	assert.equal(controller.findDefinition(f.first, { ...f.resource, contextId: TEST_CARTRIDGE_CONTEXT_IDS[1] }, 'behavior_tree', range), undefined);
+	assert.equal(controller.findDefinition(f.first, { ...f.resource, contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID }, 'behavior_tree', range), undefined);
 	blocked.mock.restore();
 	assert.equal(controller.openDefinition(f.first, registrations[0]), first);
 	assert.equal(f.second.model.activeTab, second);
@@ -248,7 +248,7 @@ test('Animation matching queries distinguish owning table, semantic project and 
 	assert.equal(controller.findDefinition(f.first, f.resource.contextId, f.resource, range, consumerA.consumer!.file), first);
 	assert.equal(controller.findDefinition(f.second, f.resource.contextId, f.resource, range, consumerB.consumer!.file), second);
 	assert.equal(controller.findDefinition(f.first, f.resource.contextId, f.resource, range, consumerB.consumer!.file), undefined);
-	assert.equal(controller.findDefinition(f.first, TEST_CARTRIDGE_CONTEXT_IDS[1], f.resource, range, consumerA.consumer!.file), undefined);
+	assert.equal(controller.findDefinition(f.first, TEST_OTHER_CARTRIDGE_CONTEXT_ID, f.resource, range, consumerA.consumer!.file), undefined);
 	assert.equal(controller.findDefinition(f.first, f.resource.contextId, { ...f.resource, path: 'unopened.lua' }, range, consumerA.consumer!.file), undefined);
 	blocked.mock.restore();
 	assert.equal(controller.openDefinition(f.first, f.resource.contextId, consumerA), first);

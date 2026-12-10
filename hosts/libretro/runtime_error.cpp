@@ -50,7 +50,7 @@ void flushLibretroSystemOutput(
 void reportLibretroRuntimeError(
 	Runtime& runtime,
 	const RomImage& systemRom,
-	const std::array<std::optional<CartridgePackage>, CARTRIDGE_SLOT_COUNT>& cartridgePackages,
+	const std::optional<CartridgePackage>& cartridgePackage,
 	std::string_view message,
 	const retro_log_callback& logging
 ) {
@@ -66,13 +66,10 @@ void reportLibretroRuntimeError(
 		systemRom,
 		SYSTEM_ROM_BASE
 	);
-	for (u32 slot = 0u; slot < CARTRIDGE_SLOT_COUNT; ++slot) {
-		const std::optional<CartridgePackage>& package = cartridgePackages[slot];
-		if (!package) continue;
-		toolingMedia.cartridgeSlots[slot] =
-			loadBlua32ToolingImage(
-				RomImage{package->bytes, package->header},
-				CART_ROM_BASE);
+	if (cartridgePackage) {
+		toolingMedia.cartridge = loadBlua32ToolingImage(
+			RomImage{cartridgePackage->bytes, cartridgePackage->header},
+			CART_ROM_BASE);
 	}
 	const int frameDepth = cpu.getFrameDepth();
 	const int topFrameIndex = frameDepth - 1;

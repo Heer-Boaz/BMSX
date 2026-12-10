@@ -1,6 +1,0 @@
-title: Cartridge Hardware Conformance
-hardware:
-    - type: rom
-    - type: ram
-      bytes: 256
-    - type: mailbox

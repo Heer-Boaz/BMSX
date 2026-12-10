@@ -99,7 +99,7 @@ import {
 	WorkspaceAutosaveChange,
 	type WorkspaceAutosavePayload,
 } from '../../ide/workbench/workspace/models';
-import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resolveTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { TextFileSaveService } from '../../ide/workbench/services/working_copy/text_file_save';
 import { WORKBENCH_RESOURCE_VIEWER_ID } from '../../ide/workbench/contrib/resources/editor_input';
@@ -291,7 +291,7 @@ class MockWorkspaceServer {
 const ORIGINAL_FETCH = globalThis.fetch;
 let workspaceFiles: WorkspaceRecordProvider;
 const TEST_DOMAIN = 0;
-const TEST_CONTEXT_ID = TEST_CARTRIDGE_CONTEXT_IDS[0];
+const TEST_CONTEXT_ID = TEST_CARTRIDGE_CONTEXT_ID;
 const TEST_RECOVERY_SESSION = 'frontend-session';
 const TEST_SOURCE_CONTEXT: StudioSourceContext = { id: 'test-source-context', projectRoot: 'offline-cart' };
 const TEST_RECOVERY_IDENTITY = joinWorkspacePaths(TEST_SOURCE_CONTEXT.id, TEST_RECOVERY_SESSION);
@@ -489,7 +489,7 @@ function codeInputState(input: SerializedEditorInput): SerializedCodeEditorInput
 test('code-input persistence retains unwrapped fractional scroll with the exact source and selection', async t => {
 	installBrowserWorkspace(t, new MockStorage());
 	const source = '-- original source\nreturn 1';
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), [sourceRegistry(source), null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), sourceRegistry(source), TEST_DOMAIN);
 	const saved = codeInputState(codeInputSnapshot('entry.lua', source, TEST_CONTEXT_ID, 7, 2, 19.75));
 	assert.equal(saved.view.scrollLeft, 19.75);
 	assert.equal('scrollColumn' in saved.view, false);
@@ -537,7 +537,7 @@ function editorStub(
 async function startAutosaveSession(t: TestContext, storage: MockStorage, context: StudioSourceContext = TEST_SOURCE_CONTEXT, files: WorkspaceRecordProvider = workspaceFiles, recoverySessionId = TEST_RECOVERY_SESSION) {
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source', context.projectRoot), null],
+		sourceRegistry('-- cart source', context.projectRoot),
 		TEST_DOMAIN,
 	);
 	const restored = await initializeWorkspaceStorage(storage, workspaceEnvironment.clock, context, recoverySessionId, sources.catalog, files, testLogOutput);
@@ -562,8 +562,10 @@ test('resource identity keeps identical cartridge paths isolated by slot', (t) =
 	const slot1Sources = sourceRegistry('return "slot 1"');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('return "system"'),
-		[slot0Sources, slot1Sources],
+		slot0Sources,
 		0,
+		undefined,
+		slot1Sources,
 	);
 	afterTest(t, () => {
 		editorTextModelService.clear();
@@ -571,17 +573,17 @@ test('resource identity keeps identical cartridge paths isolated by slot', (t) =
 		clearWorkspaceSourceCaches();
 	});
 
-	assert.equal(sources.catalog.resolveLuaSource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua' })!.record.src, 'return "slot 0"');
-	assert.equal(sources.catalog.resolveLuaSource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'entry.lua' })!.record.src, 'return "slot 1"');
-	const slot0Model = installDirtyModel('entry.lua', 'return "slot 0"', TEST_CARTRIDGE_CONTEXT_IDS[0]);
-	const slot1Model = installDirtyModel('entry.lua', 'return "slot 1"', TEST_CARTRIDGE_CONTEXT_IDS[1]);
+	assert.equal(sources.catalog.resolveLuaSource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' })!.record.src, 'return "slot 0"');
+	assert.equal(sources.catalog.resolveLuaSource({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'entry.lua' })!.record.src, 'return "slot 1"');
+	const slot0Model = installDirtyModel('entry.lua', 'return "slot 0"', TEST_CARTRIDGE_CONTEXT_ID);
+	const slot1Model = installDirtyModel('entry.lua', 'return "slot 1"', TEST_OTHER_CARTRIDGE_CONTEXT_ID);
 	assert.notEqual(buildCodeTabId(slot0Model.resource), buildCodeTabId(slot1Model.resource));
 	assert.notEqual(
-		buildWorkspaceDirtyEntryPath('offline-cart', TEST_CARTRIDGE_CONTEXT_IDS[0], 'entry.lua'),
-		buildWorkspaceDirtyEntryPath('offline-cart', TEST_CARTRIDGE_CONTEXT_IDS[1], 'entry.lua'),
+		buildWorkspaceDirtyEntryPath('offline-cart', TEST_CARTRIDGE_CONTEXT_ID, 'entry.lua'),
+		buildWorkspaceDirtyEntryPath('offline-cart', TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'entry.lua'),
 	);
-	const slot0Project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]);
-	const slot1Project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+	const slot0Project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID);
+	const slot1Project = getOrCreateSemanticProject(editorTextModelService, TEST_OTHER_CARTRIDGE_CONTEXT_ID);
 	slot0Project.synchronizeSources(sources.catalog);
 	slot1Project.synchronizeSources(sources.catalog);
 	assert.notEqual(slot0Project, slot1Project);
@@ -604,10 +606,10 @@ test('workspace restore preserves explicit tab order and an active dirty system 
 	const cartridgePath = 'cart.lua';
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source', systemRoot, systemPath),
-		[sourceRegistry('-- cartridge source', cartridgeRoot, cartridgePath), null],
+		sourceRegistry('-- cartridge source', cartridgeRoot, cartridgePath),
 		SYSTEM_RESOURCE_DOMAIN,
 	);
-	sources.cartridgeSlots[0]!.rom.header.blua32ImageOffset = 64;
+	sources.cartridge!.rom.header.blua32ImageOffset = 64;
 	const dirtyPath = buildWorkspaceDirtyEntryPath(
 		systemRoot,
 		TEST_SYSTEM_CONTEXT_ID,
@@ -631,7 +633,7 @@ test('workspace restore preserves explicit tab order and an active dirty system 
 				savedSource: '-- system source', persistedBaseline: null,
 			}],
 			{ inputs: [
-				codeInputSnapshot(cartridgePath, '-- cartridge source', TEST_CARTRIDGE_CONTEXT_IDS[0]),
+				codeInputSnapshot(cartridgePath, '-- cartridge source', TEST_CARTRIDGE_CONTEXT_ID),
 				codeInputSnapshot(systemPath, '-- dirty system source', TEST_SYSTEM_CONTEXT_ID, 7, 2, 3),
 			], active: 1, preview: null },
 		),
@@ -682,7 +684,7 @@ test('remote record transport serializes operations for one resource', async (t)
 	const { server } = installWorkspaceServer(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 	await initializeWorkspaceStorage(workspaceEnvironment.storage, workspaceEnvironment.clock, TEST_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, sources.catalog, workspaceFiles, testLogOutput);
@@ -713,7 +715,7 @@ test('canonical reads are ordered before later writes and never reconcile recove
 	const { server } = installWorkspaceServer(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 	await initializeWorkspaceStorage(workspaceEnvironment.storage, workspaceEnvironment.clock, TEST_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, sources.catalog, workspaceFiles, testLogOutput);
@@ -769,7 +771,7 @@ test('browser workspace restores its local editor recovery without a server', as
 	writeRecord(storage, 'offline-cart', workspaceStatePath(TEST_SOURCE_CONTEXT), JSON.stringify(session), 30);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 
@@ -796,7 +798,7 @@ test('workspace state selects the newest exact local or remote record', async (t
 	server.files.set(statePath, { contents: JSON.stringify(payload()), updatedAt: 20 });
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 
@@ -913,7 +915,7 @@ test('incomplete recovery is reported and leaves the local generation intact', a
 	const { server } = installWorkspaceServer(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 	const localPayload = payload([{
@@ -974,7 +976,7 @@ test('cold boot uses one manifest-indexed dirty snapshot for source arbitration 
 	const registry = sourceRegistry('-- rom source');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[registry, null],
+		registry,
 		TEST_DOMAIN,
 	);
 	const session = payload([{
@@ -1023,7 +1025,7 @@ test('Lua model and code-view admission preserve effective overrides without mak
 	const storage = new MockStorage();
 	installBrowserWorkspace(t, storage);
 	const registry = sourceRegistry('-- saved source');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [registry, null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), registry, TEST_DOMAIN);
 	const resource = sources.catalog.resolveResource({ contextId: TEST_CONTEXT_ID, path: 'entry.lua' })!;
 	setWorkspaceLuaSourceOverride(registry, resource.path, '-- effective unsaved source');
 	const model = await resolveTextFileModel(editorTextModelService, sources.catalog, resource);
@@ -1046,7 +1048,7 @@ test('an uncommitted record cannot satisfy a different manifest version', async 
 	installBrowserWorkspace(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- rom source'), null],
+		sourceRegistry('-- rom source'),
 		TEST_DOMAIN,
 	);
 	const session = payload([{
@@ -1072,7 +1074,7 @@ test('a newer ROM may win compilation without discarding a recovered authoring d
 	registry.records[0].update_timestamp = 100;
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[registry, null],
+		registry,
 		TEST_DOMAIN,
 	);
 	const dirtyPath = buildWorkspaceDirtyEntryPath('offline-cart', TEST_CONTEXT_ID, 'entry.lua');
@@ -1118,13 +1120,15 @@ test('dirty records follow the physical project root owned by each resource cont
 	const recoveryIdentity = joinWorkspacePaths(context.id, TEST_RECOVERY_SESSION);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source', systemRoot),
-		[sourceRegistry('-- slot 0 source', slot0Root), sourceRegistry('-- slot 1 source', slot1Root)],
+		sourceRegistry('-- slot 0 source', slot0Root),
 		TEST_DOMAIN,
+		undefined,
+		sourceRegistry('-- slot 1 source', slot1Root),
 	);
 	const entries = [
 		{ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'entry.lua', root: systemRoot, source: '-- system edit' },
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua', root: slot0Root, source: '-- slot 0 edit' },
-		{ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'entry.lua', root: slot1Root, source: '-- slot 1 edit' },
+		{ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua', root: slot0Root, source: '-- slot 0 edit' },
+		{ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'entry.lua', root: slot1Root, source: '-- slot 1 edit' },
 	];
 	const session = payload(entries.map((entry, index) => ({
 		contextId: entry.contextId,
@@ -1463,7 +1467,7 @@ test('view metadata belongs to the emitting model even when a different tab is a
 	const storage = new MockStorage();
 	installWorkspaceServer(t, storage);
 	const { editor } = await startAutosaveSession(t, storage);
-	const firstInput = new CodeEditorInput(installDirtyModel('same.lua', '-- first', TEST_CARTRIDGE_CONTEXT_IDS[0]));
+	const firstInput = new CodeEditorInput(installDirtyModel('same.lua', '-- first', TEST_CARTRIDGE_CONTEXT_ID));
 	const first = firstInput.context;
 	const secondInput = new CodeEditorInput(installDirtyModel('same.lua', '-- second', TEST_SYSTEM_CONTEXT_ID));
 	const second = secondInput.context;
@@ -1479,7 +1483,7 @@ test('view metadata belongs to the emitting model even when a different tab is a
 	const layout = workspaceState.localGeneration!.payload.editorParts.main.layout;
 	assert.ok(layout.kind === 'group');
 	const views = layout.group.inputs.map(codeInputState);
-	assert.equal(views.find(view => view.source.resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[0])!.view.cursor, 2);
+	assert.equal(views.find(view => view.source.resource.contextId === TEST_CARTRIDGE_CONTEXT_ID)!.view.cursor, 2);
 	assert.equal(views.find(view => view.source.resource.contextId === TEST_SYSTEM_CONTEXT_ID)!.view.cursor, 5);
 });
 
@@ -1769,7 +1773,7 @@ test('failed dirty DELETE retries on an explicit checkpoint and stale orphan can
 	const rebootedRegistry = sourceRegistry('-- rom source');
 	const rebootedSources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[rebootedRegistry, null],
+		rebootedRegistry,
 		TEST_DOMAIN,
 	);
 	await initializeWorkspaceStorage(workspaceEnvironment.storage, workspaceEnvironment.clock, TEST_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, rebootedSources.catalog, workspaceFiles, testLogOutput);
@@ -1816,7 +1820,7 @@ test('workspace reconfiguration is not blocked by an old remote replica failure'
 
 	const rootBSources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source', 'root-b'), null],
+		sourceRegistry('-- cart source', 'root-b'),
 		TEST_DOMAIN,
 	);
 	await initializeWorkspaceStorage(workspaceEnvironment.storage, workspaceEnvironment.clock, ROOT_B_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, rootBSources.catalog, workspaceFiles, testLogOutput);
@@ -1845,7 +1849,7 @@ test('workspace reconfiguration commits a pending debounced edit locally', async
 test('dirty recovery admits its captured authority without reading canonical source or opening a view', async t => {
 	const storage = new MockStorage();
 	const { server } = installWorkspaceServer(t, storage);
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [sourceRegistry('-- current source'), null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), sourceRegistry('-- current source'), TEST_DOMAIN);
 	await initializeWorkspaceStorage(storage, workspaceEnvironment.clock, TEST_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, sources.catalog, workspaceFiles, testLogOutput);
 	const resource = sources.catalog.resolveResource({ contextId: TEST_CONTEXT_ID, path: 'entry.lua' })!;
 	const dirtyPath = buildWorkspaceDirtyEntryPath('offline-cart', resource.contextId, resource.path);
@@ -1874,7 +1878,7 @@ test('workspace restore resolves persisted identity to the retained runtime reso
 	installBrowserWorkspace(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 	const retained = sources.catalog.resolveResource({ contextId: TEST_CONTEXT_ID, path: 'entry.lua' })!;
@@ -1884,7 +1888,7 @@ test('workspace restore resolves persisted identity to the retained runtime reso
 	const debuggerState: RuntimeBreakpointState = {
 		breakpoints: new RuntimeBreakpoints(sources, () => {}),
 	};
-	debuggerState.breakpoints.set({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'stale.lua' }, [1]);
+	debuggerState.breakpoints.set({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'stale.lua' }, [1]);
 	const restoredPayload = payload([{
 		contextId: TEST_CONTEXT_ID,
 		path: retained.path,
@@ -1908,7 +1912,7 @@ test('workspace restore resolves persisted identity to the retained runtime reso
 	assert.equal(editor.editorParts.main.activeGroup.model.findById(buildCodeTabId(retained)), undefined);
 	assert.deepEqual(debuggerState.breakpoints.get({ contextId: TEST_SYSTEM_CONTEXT_ID, path: 'base.lua' }), new Set([4]));
 	assert.deepEqual(debuggerState.breakpoints.get(retained), new Set([3, 9]));
-	assert.equal(debuggerState.breakpoints.get({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], path: 'stale.lua' }).size, 0);
+	assert.equal(debuggerState.breakpoints.get({ contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, path: 'stale.lua' }).size, 0);
 });
 
 test('workspace recovery hydrates a dirty working copy without creating an editor input', async (t) => {
@@ -1916,7 +1920,7 @@ test('workspace recovery hydrates a dirty working copy without creating an edito
 	installBrowserWorkspace(t, storage);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[sourceRegistry('-- cart source'), null],
+		sourceRegistry('-- cart source'),
 		TEST_DOMAIN,
 	);
 	const resource = testResource('res/test_scene.aem', TEST_CONTEXT_ID, 'aem');
@@ -2028,7 +2032,7 @@ for (const type of ['lua', 'data', 'aem'] as const) for (const recoveryAuthority
 			const canonicalPath = resolveWorkspacePath(path, TEST_SOURCE_CONTEXT.projectRoot);
 			const createSources = () => {
 				const registry = sourceRegistry(type === 'lua' ? original : '-- cart source', 'offline-cart', type === 'lua' ? path : 'entry.lua');
-				const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [registry, null], TEST_DOMAIN);
+				const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), registry, TEST_DOMAIN);
 				if (type !== 'lua') sources.catalog.registerTextSources(TEST_CONTEXT_ID, [{
 					...testResource(path, TEST_CONTEXT_ID, type).source, type, source_path: path, sourcemeta: { text: original },
 				}]);
@@ -2156,7 +2160,7 @@ test('runtime source capture reads the resource model independently of the activ
 	const registry = sourceRegistry('-- packed source', 'offline-cart', 'src/foo.lua');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[registry, null],
+		registry,
 		TEST_DOMAIN,
 	);
 	const model = installDirtyModel('src/foo.lua', '-- tab buffer');
@@ -2175,8 +2179,8 @@ test('runtime source capture retains documents whose buffer differs from install
 	installBrowserWorkspace(t, storage);
 	const model = installDirtyModel('src/foo.lua', '-- revision 2');
 	const registry = sourceRegistry('-- revision 2', 'offline-cart', 'src/foo.lua');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [registry, null], TEST_DOMAIN);
-	sources.cartridgeSlots[TEST_DOMAIN]!.installedBlua32Sources = new Map([['src.foo', '-- revision 1']]);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), registry, TEST_DOMAIN);
+	sources.cartridge!.installedBlua32Sources = new Map([['src.foo', '-- revision 1']]);
 	assert.deepEqual(captureLuaTextModelSources(editorTextModelService, sources.catalog), [{
 		version: model.version,
 		contextId: TEST_CONTEXT_ID,
@@ -2189,7 +2193,7 @@ test('runtime source capture pins available library edits before their first imp
 	installBrowserWorkspace(t, new MockStorage());
 	installDirtyModel('cartlib/registry.lua', '-- edited library');
 	const registry = sourceRegistry('-- packed library', '', 'cartlib/registry.lua', 'library', false);
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [registry, null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), registry, TEST_DOMAIN);
 	assert.deepEqual(captureLuaTextModelSources(editorTextModelService, sources.catalog).map(source => [source.path, source.source]),
 		[['cartlib/registry.lua', '-- edited library']]);
 });
@@ -2201,7 +2205,7 @@ test('runtime source capture excludes source-only Lua documents', (t) => {
 	const registry = sourceRegistry('-- packed test', 'offline-cart', 'tests/example_assert.lua', 'source-only', false);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source'),
-		[registry, null],
+		registry,
 		TEST_DOMAIN,
 	);
 
@@ -2214,7 +2218,7 @@ test('captured program documents remain authoritative over a later workspace ref
 	installBrowserWorkspace(t, storage);
 	const model = installDirtyModel('src/foo.lua', '-- installed source');
 	const registry = sourceRegistry('-- installed source', 'offline-cart', 'src/foo.lua');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), [registry, null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source'), registry, TEST_DOMAIN);
 	const snapshots = captureLuaTextModelSources(editorTextModelService, sources.catalog);
 	assert.equal(snapshots.length, 1, 'unchanged open models must also pin the request source');
 	const context = sources.catalog.getContext(TEST_CONTEXT_ID), revision = context.programRevision;
@@ -2236,7 +2240,7 @@ test('browser canonical Save persists only to its configured file provider', asy
 	const storage = new MockStorage(); installBrowserWorkspace(t, storage);
 	await openWorkspaceRecords(workspaceFiles);
 	const registry = sourceRegistry('-- old source', 'offline-cart', 'src/foo.lua');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source', 'machine/bios'), [registry, null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system source', 'machine/bios'), registry, TEST_DOMAIN);
 	const result = await saveLuaResourceSource(workspaceEnvironment.clock, sources.catalog,
 		{ contextId: TEST_CONTEXT_ID, path: 'src/foo.lua' }, '-- saved in browser');
 	assert.equal(result.persistence.status, 'browser');
@@ -2250,7 +2254,7 @@ test('library source saves retain authored provenance without inventing installe
 	for (const installed of [false, true]) {
 		const path = installed ? 'cartlib/imported.lua' : 'cartlib/unused.lua';
 		const registry = sourceRegistry('-- library', '', path, 'library', false);
-		const sources = createTestRuntimeSourceState(sourceRegistry('-- system source', 'machine/bios'), [registry, null], TEST_DOMAIN);
+		const sources = createTestRuntimeSourceState(sourceRegistry('-- system source', 'machine/bios'), registry, TEST_DOMAIN);
 		const model = installDirtyModel(path, '-- library');
 		assert.equal(getTextFileRuntimeSourceStatus(sources, model), 'source_only');
 		await saveLuaResourceSource(workspaceEnvironment.clock, sources.catalog, { contextId: TEST_CONTEXT_ID, path }, '-- changed library');
@@ -2265,7 +2269,7 @@ test('source-only Lua saves without scheduling a BLua media rebuild', async (t) 
 	const registry = sourceRegistry('-- packed test', 'offline-cart', 'tests/example_assert.lua', 'source-only', false);
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('-- system source', 'machine/bios'),
-		[registry, null],
+		registry,
 		TEST_DOMAIN,
 	);
 
@@ -2279,7 +2283,7 @@ test('source-only Lua saves without scheduling a BLua media rebuild', async (t) 
 
 	assert.equal(result.persistence.status, 'browser');
 	assert.equal(result.record.contents, '-- saved test');
-	assert.equal(sources.cartridgeBlua32MediaDirty[TEST_DOMAIN], false);
+	assert.equal(sources.cartridgeBlua32MediaDirty, false);
 	assert.equal(registry.records[0].src, '-- saved test');
 });
 
@@ -2288,7 +2292,7 @@ test('explicit Lua save promotes one exact canonical record without deleting man
 	const { server } = installWorkspaceServer(t, storage);
 	const registry = sourceRegistry('-- old source', 'offline-cart', 'src/foo.lua');
 	const systemRegistry = sourceRegistry('-- system source', 'machine/ts');
-	const sources = createTestRuntimeSourceState(systemRegistry, [registry, null], TEST_DOMAIN);
+	const sources = createTestRuntimeSourceState(systemRegistry, registry, TEST_DOMAIN);
 	const dirtyRecordPath = workspaceRecoveryRecordPath(sources.catalog, { contextId: TEST_CONTEXT_ID, path: 'src/foo.lua', updatedAt: 2 }, TEST_RECOVERY_IDENTITY);
 	writeRecord(storage, 'offline-cart', dirtyRecordPath, '-- dirty source', 2);
 	await initializeWorkspaceStorage(workspaceEnvironment.storage, workspaceEnvironment.clock, TEST_SOURCE_CONTEXT, TEST_RECOVERY_SESSION, sources.catalog, workspaceFiles, testLogOutput);
@@ -2306,11 +2310,11 @@ test('explicit Lua save promotes one exact canonical record without deleting man
 
 test('built-in resolution admits source without opening tabs or stealing the preview', async t => {
 	const storage = new MockStorage(); installBrowserWorkspace(t, storage); installWorkspaceRestoreView();
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), [sourceRegistry('-- cart'), null], 0);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), sourceRegistry('-- cart'), 0);
 	const group = createTestEditorGroup(); afterTest(t, () => group.dispose());
 	group.openEditor(resolveLuaCodeEditorInput(sources.catalog, sources.catalog.resolveResource({ contextId: TEST_CONTEXT_ID, path: 'entry.lua' })!));
 	const entry = group.model.activeTab;
-	const aem = testResource('res/cue.aem.yaml', TEST_CARTRIDGE_CONTEXT_IDS[0], 'aem');
+	const aem = testResource('res/cue.aem.yaml', TEST_CARTRIDGE_CONTEXT_ID, 'aem');
 	workspaceCanonicalSourceCache.set('offline-cart/res/cue.aem.yaml', { contents: 'events: {}', updatedAt: 0 });
 	const resolver = createResourceEditorResolver(sources.catalog);
 	const revision = group.model.revision;
@@ -2356,8 +2360,8 @@ test('YAML data opens one authored working copy with shared edit history and no 
 	await openWorkspaceRecords(workspaceFiles);
 	afterTest(t, () => resetSemanticProjects(editorTextModelService));
 	const registry = sourceRegistry('-- cart');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), [registry, null], 0);
-	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), registry, 0);
+	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID);
 	project.synchronizeSources(sources.catalog);
 	const semanticSnapshot = project.getSnapshot();
 	const registryRevision = registry.revision;
@@ -2365,11 +2369,11 @@ test('YAML data opens one authored working copy with shared edit history and no 
 	const original = '# Authored map: keep comments and spacing\nmap_rows:\n  - "  pM/^^\\\\  " # actor and roof glyphs\nobjects:\n  - type: rock\n    x: 13\n    y: 17\n';
 
 	for (const path of ['res/data/room.yaml', 'res/data/stage.YML']) {
-		const resource = testResource(path, TEST_CARTRIDGE_CONTEXT_IDS[0], 'data');
+		const resource = testResource(path, TEST_CARTRIDGE_CONTEXT_ID, 'data');
 		server.files.set(`offline-cart/${path}`, { contents: original, updatedAt: 10 });
-		sources.cartridgeSlots[0]!.package.data[path] = { cooked: true };
+		sources.cartridge!.package.data[path] = { cooked: true };
 		const installed = [{ ...resource.source }]; finalizePackedRomAssets(installed);
-		sources.cartridgeSlots[0]!.rom.index.entries.push(...installed);
+		sources.cartridge!.rom.index.entries.push(...installed);
 		const [first, second] = await Promise.all([resolver.resolveEditorInput(resource), resolver.resolveEditorInput(resource)]);
 		assert.equal(first.kind, 'code_editor');
 		assert.equal(second.kind, 'code_editor');
@@ -2402,15 +2406,15 @@ test('YAML data opens one authored working copy with shared edit history and no 
 	assert.equal(registry.revision, registryRevision);
 	assert.equal(registry.records.length, 1);
 	assert.deepEqual(captureLuaTextModelSources(editorTextModelService, sources.catalog), []);
-	assert.equal(sources.cartridgeBlua32MediaDirty[0], false);
+	assert.equal(sources.cartridgeBlua32MediaDirty, false);
 });
 
 test('non-YAML data retains its cooked resource preview', async t => {
 	const storage = new MockStorage();
 	installBrowserWorkspace(t, storage);
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), [sourceRegistry('-- cart'), null], 0);
-	const resource = testResource('res/data/stage.json', TEST_CARTRIDGE_CONTEXT_IDS[0], 'data');
-	sources.cartridgeSlots[0]!.package.data[resource.source.resid] = { tile_size: 8 };
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), sourceRegistry('-- cart'), 0);
+	const resource = testResource('res/data/stage.json', TEST_CARTRIDGE_CONTEXT_ID, 'data');
+	sources.cartridge!.package.data[resource.source.resid] = { tile_size: 8 };
 	const input = await createResourceEditorResolver(sources.catalog).resolveEditorInput(resource);
 	assert.equal(input.kind, 'resource_view');
 	assert.equal(editorTextModelService.get(resource), undefined);
@@ -2421,9 +2425,9 @@ test('missing authored YAML fails rather than reconstructing source from cooked 
 	const storage = new MockStorage();
 	const { server } = installWorkspaceServer(t, storage);
 	await openWorkspaceRecords(workspaceFiles);
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), [sourceRegistry('-- cart'), null], 0);
-	const resource = testResource('res/data/missing.yaml', TEST_CARTRIDGE_CONTEXT_IDS[0], 'data');
-	sources.cartridgeSlots[0]!.package.data[resource.source.resid] = { objects: [{ type: 'rock', x: 13, y: 17 }] };
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- system'), sourceRegistry('-- cart'), 0);
+	const resource = testResource('res/data/missing.yaml', TEST_CARTRIDGE_CONTEXT_ID, 'data');
+	sources.cartridge!.package.data[resource.source.resid] = { objects: [{ type: 'rock', x: 13, y: 17 }] };
 	await assert.rejects(
 		async () => createResourceEditorResolver(sources.catalog).resolveEditorInput(resource),
 		/Source for 'res\/data\/missing\.yaml' is unavailable/,
@@ -2439,8 +2443,8 @@ test('new Lua files belong to their explicit project and are published only afte
 	const system = sourceRegistry('-- BIOS', 'machine/bios');
 	const first = sourceRegistry('-- cart A', 'carts/first');
 	const second = sourceRegistry('-- cart B', 'carts/second');
-	const sources = createTestRuntimeSourceState(system, [first, second], -1);
-	const request = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1], relativePath: 'experiments/actor.lua', contents: 'return {}' };
+	const sources = createTestRuntimeSourceState(system, first, -1, undefined, second);
+	const request = { contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID, relativePath: 'experiments/actor.lua', contents: 'return {}' };
 	const path = 'carts/second/experiments/actor.lua';
 	server.files.set(path, { contents: '-- existing unregistered file', updatedAt: 10 });
 	const revision = second.revision;
@@ -2450,7 +2454,7 @@ test('new Lua files belong to their explicit project and are published only afte
 	assert.equal(server.files.get(path)!.contents, '-- existing unregistered file');
 	server.files.delete(path);
 	const resource = await createTextResource(clock, sources.catalog, request);
-	assert.equal(resource.contextId, TEST_CARTRIDGE_CONTEXT_IDS[1], 'BIOS execution does not select the new file owner');
+	assert.equal(resource.contextId, TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'BIOS execution does not select the new file owner');
 	assert.equal(resource.path, 'experiments/actor.lua');
 	assert.equal(second.module2lua['experiments/actor'].normalized_source_path, path);
 	assert.equal(second.module2lua['experiments/actor'].src, 'return {}');
@@ -2458,7 +2462,7 @@ test('new Lua files belong to their explicit project and are published only afte
 	assert.equal(system.records.length, 1);
 	assert.deepEqual(server.requests.map(request => request.method), ['PUT', 'PUT'], 'exclusive create does not race a separate existence probe');
 	await assert.rejects(createTextResource(clock, sources.catalog, request), /Lua module already exists/);
-	const suite = await createTextResource(clock, sources.catalog, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[1],
+	const suite = await createTextResource(clock, sources.catalog, { contextId: TEST_OTHER_CARTRIDGE_CONTEXT_ID,
 		relativePath: 'experiments/simple_assert.lua', contents: "return { kind = 'unit', tests = { sample = function() end } }" });
 	assert.equal(second.path2lua[suite.path].program_module, false);
 	assert.equal(suite.source.resid, '__bmsx_scenario_test__/experiments/simple_assert.lua');
@@ -2474,7 +2478,7 @@ test('text resource preparation throws synchronously while creation rejects malf
 	const { clock, server } = installWorkspaceServer(t, storage);
 	await openWorkspaceRecords(workspaceFiles);
 	const registry = sourceRegistry('-- cart', 'carts/project');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- BIOS', 'machine/bios'), [registry, null], 0);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- BIOS', 'machine/bios'), registry, 0);
 	const revision = registry.revision, resources = sources.catalog.resourceByIdentity.size, cachedSources = workspaceCanonicalSourceCache.size;
 	for (const [relativePath, message] of [
 		['../outside.lua', /inside the project folder/],
@@ -2485,7 +2489,7 @@ test('text resource preparation throws synchronously while creation rejects malf
 		['', /Enter a file name/],
 		['folder/', /Enter a file name/],
 	] as const) {
-		const request = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], relativePath, contents: 'return {}' };
+		const request = { contextId: TEST_CARTRIDGE_CONTEXT_ID, relativePath, contents: 'return {}' };
 		assert.throws(() => prepareTextResourceCreation(request), message, 'review preparation remains synchronous');
 		const creation = createTextResource(clock, sources.catalog, request);
 		assert.ok(creation instanceof Promise, 'the public IO boundary reports failure through its declared Promise');
@@ -2508,18 +2512,18 @@ test('workspace opening discovers saved Lua files without depending on open-tab 
 	server.files.set('carts/project/.bmsx/dirty/old.lua', { contents: '-- not a source', updatedAt: 20 });
 	server.files.set('carts/project/test/fixture.lua', { contents: '-- excluded by source rules', updatedAt: 20 });
 	const registry = sourceRegistry('-- cart', 'carts/project');
-	const sources = createTestRuntimeSourceState(sourceRegistry('-- BIOS', 'machine/bios'), [registry, null], 0);
+	const sources = createTestRuntimeSourceState(sourceRegistry('-- BIOS', 'machine/bios'), registry, 0);
 	const observed = await discoverWorkspaceSources(sources.catalog);
 	await applyAllWorkspaceSourceOverrides(sources.catalog, new Map(), observed);
 	assert.equal(server.requests.filter(request => request.method === 'GET' && request.path === 'carts/project/experiments/actor.lua').length, 1,
 		'workspace opening reuses discovery reads rather than refetching newly admitted source');
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'experiments/actor.lua' })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'experiments/actor.lua' })!;
 	assert.equal(resource.source.type, 'lua');
 	assert.equal(registry.module2lua['experiments/actor'].src, 'return { enabled = true }');
 	assert.equal(registry.module2lua['experiments/actor'].sourceKind, 'project');
 	assert.equal(registry.module2lua['experiments/actor'].program_module, false);
 	assert.equal(registry.records.length, 2);
-	assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]).programRevision, 1);
+	assert.equal(sources.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID).programRevision, 1);
 	const revision = registry.revision;
 	await discoverWorkspaceSources(sources.catalog);
 	assert.equal(registry.revision, revision, 'existing packaged and admitted files are not re-registered');

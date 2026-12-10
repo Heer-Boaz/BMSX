@@ -37,7 +37,7 @@ void testXformReadsOnlyFittedRecords() {
 	const std::array<u8, GEO_XFORM2_RECORD_BYTES> bytes{};
 	for (const auto address : {SYSTEM_ROM_BASE, CART_ROM_BASE}) for (const bool fitted : {false, true}) {
 		const auto backing = std::span<const u8>(bytes).first(bytes.size() - (fitted ? 0u : 1u));
-		Memory memory({backing, test::cartridgeSlots(backing)}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory({backing, test::cartridge(backing)}, PSX_MACHINE_SPEC.ramBytes);
 		GeometryJobState job;
 		job.src0 = address;
 		job.stride0 = GEO_XFORM2_RECORD_BYTES;
@@ -54,7 +54,7 @@ void testXformReadsOnlyFittedRecords() {
 	}
 }
 void testController(u32 count, bool abort) {
-	Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IdleInput input;
 	Machine machine(memory, input, PSX_MACHINE_SPEC);
 	machine.resetDevices(); machine.scheduler.reset();
@@ -110,7 +110,7 @@ int main() {
 	testController(2u, false);
 	testController(2u, true);
 	testController(64u, false);
-	Memory memory({{}, test::cartridgeSlots()}, PSX_MACHINE_SPEC.ramBytes);
+	Memory memory({{}, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	auto job = prepare(memory, 2u);
 	GeometryXform2Unit unit(memory);
 	auto seed = unit.captureState(); seed.vertices[127] = 0xabcdef01u; unit.restoreState(seed);

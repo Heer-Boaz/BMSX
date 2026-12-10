@@ -363,7 +363,6 @@ void ApuOutputMixer::bindVoiceSource(
 		record.badpSeekTable.byteOffset = 0u;
 		record.badpSeekTable.entryCount = 0u;
 	}
-	record.sourceCartridgeSlot = sourceBytes.cartridgeSlot;
 	record.channels = source.channels;
 	record.bitsPerSample = source.bitsPerSample;
 	record.sourceBytes = sourceBytes.bytes.data();

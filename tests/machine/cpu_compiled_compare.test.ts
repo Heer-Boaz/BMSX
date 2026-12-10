@@ -260,7 +260,7 @@ test('both resolved comparison paths stay in one region and return their full cy
 	}
 	const observations = [0, 0];
 	for (const [index, { cpu }] of machines.entries()) {
-		cpu.setInstructionObserver({ points: [new Set([DYNAMIC_RAM_BASE + INSTRUCTION_BYTES]), new Set(), new Set()],
+		cpu.setInstructionObserver({ points: [new Set([DYNAMIC_RAM_BASE + INSTRUCTION_BYTES]), new Set()],
 			observe: () => { ++observations[index]; } });
 		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
 		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);

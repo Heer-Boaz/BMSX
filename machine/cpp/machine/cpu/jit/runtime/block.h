@@ -169,7 +169,7 @@ public:
 	void synchronizeInstructionStream() const;
 	void retire(NativeRetirement reason);
 #if defined(BMSX_NATIVE_PERF_MAP)
-	void recordPerfMap(ExecutionDomainId domain, u32 slot, u32 firstPc) const;
+	void recordPerfMap(ExecutionDomainId domain, u32 firstPc) const;
 #endif
 	~NativeCodeRegion();
 	NativeCodeRegion(const NativeCodeRegion&) = delete;

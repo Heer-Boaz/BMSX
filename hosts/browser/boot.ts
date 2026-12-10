@@ -31,7 +31,7 @@ let enableOnscreenGamepad = false;
 
 export interface BrowserStartup {
 	systemRom: Uint8Array;
-	cartridgeSlots: [Uint8Array | null, Uint8Array | null];
+	cartridgeRom: Uint8Array | null;
 	machineModel: typeof PSX_MACHINE_SPEC;
 	input: Input;
 	browserInput: BrowserInputHub;
@@ -47,23 +47,19 @@ export interface BrowserStartup {
 
 export type BrowserBootMedia = {
 	systemRom: Uint8Array;
-	cartridgeSlots: [Uint8Array | null, Uint8Array | null];
+	cartridgeRom: Uint8Array | null;
 };
 
 export async function loadBrowserMedia(systemRomPath: string, defaultRom: string): Promise<BrowserBootMedia> {
 	const romUrl = getRomFromUrlParameter() || defaultRom;
 	if (!romUrl) throw new Error('Missing required URL parameter: ?rom=<path-to-rom>');
-	const slot1Url = getRomFromUrlParameter(1);
-	const [systemRom, slot0Rom, slot1Rom] = await Promise.all([
-		fetchBuffer(systemRomPath), fetchBuffer(romUrl),
-		slot1Url ? fetchBuffer(slot1Url) : Promise.resolve(null),
-	]);
-	return { systemRom, cartridgeSlots: [slot0Rom, slot1Rom] };
+	const [systemRom, cartridgeRom] = await Promise.all([fetchBuffer(systemRomPath), fetchBuffer(romUrl)]);
+	return { systemRom, cartridgeRom };
 }
 
 /** Presentation and input startup consume selected media, independently of its storage or transport. */
 export async function prepareBrowserStartup(debug: boolean, media: BrowserBootMedia, screenFit: BrowserScreenFit): Promise<BrowserStartup> {
-	await showCartridgeBoot(media.cartridgeSlots[0], debug);
+	await showCartridgeBoot(media.cartridgeRom, debug);
 	createAudioContext(audioState);
 	const gamescreen = document.getElementById('gamescreen');
 	if (!(gamescreen instanceof HTMLCanvasElement)) {
@@ -113,7 +109,7 @@ export async function prepareBrowserStartup(debug: boolean, media: BrowserBootMe
 		PSX_MACHINE_SPEC.gxGpuVramBytes,
 	);
 	return {
-		cartridgeSlots: media.cartridgeSlots,
+		cartridgeRom: media.cartridgeRom,
 		systemRom: media.systemRom,
 		machineModel: PSX_MACHINE_SPEC,
 		input,
@@ -196,9 +192,8 @@ function resizeLoaderMessage(): void {
 	document.getElementById('extra-message').style.top = `${(loadingRect.bottom / window.innerHeight) * 100}vh`;
 }
 
-function getRomFromUrlParameter(slot: 0 | 1 = 0): string | null {
-	const parameter = slot === 0 ? 'rom' : 'slot1';
-	return new URL(window.location.href).searchParams.get(parameter);
+function getRomFromUrlParameter(): string | null {
+	return new URL(window.location.href).searchParams.get('rom');
 }
 
 function getImageUrlFromBuffer(buffer: Uint8Array): string {

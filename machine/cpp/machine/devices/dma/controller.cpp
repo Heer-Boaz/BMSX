@@ -23,10 +23,9 @@ constexpr u32 EndpointAddresses[] = {
 	IO_GX_GPU_GP0, IO_GX_GPU_GP0, IO_APU_TRANSFER_DATA, IO_APU_TRANSFER_DATA,
 	IO_IMGDEC_DATA, IO_IMGDEC_DATA,
 };
-DmaEndpoint capacityEndpoint(DmaEndpoint endpoint, u32 address, u32 control, bool read) {
+DmaEndpoint capacityEndpoint(DmaEndpoint endpoint, u32 address, bool read) {
 	if (endpoint != DmaEndpoint::Memory || address < CART_MMIO_BASE || address >= CART_MMIO_END) return endpoint;
-	if (read) return ((control >> DMA_CONTROL_READ_SLOT_SHIFT) & 1u) != 0u ? DmaEndpoint::Cartridge1Read : DmaEndpoint::Cartridge0Read;
-	return ((control >> DMA_CONTROL_WRITE_SLOT_SHIFT) & 1u) != 0u ? DmaEndpoint::Cartridge1Write : DmaEndpoint::Cartridge0Write;
+	return read ? DmaEndpoint::CartridgeRead : DmaEndpoint::CartridgeWrite;
 }
 } // namespace
 
@@ -170,16 +169,14 @@ void DmaController::reset() {
 void DmaController::onService(i64) {
 	const u32 channel = m_activeChannel;
 	auto& registers = m_registers.channels[channel];
-	const u32 control = registers.controlWord, route = control & DMA_CONTROL_ROUTE_MASK;
+	const u32 route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 	const auto read = ReadEndpoints[route], write = WriteEndpoints[route];
 	const u32 readStep = read == DmaEndpoint::Memory ? IO_WORD_SIZE : 0u;
 	const u32 writeStep = write == DmaEndpoint::Memory ? IO_WORD_SIZE : 0u;
 	const u32 readAddress = readStep != 0u ? registers.readAddressWord : EndpointAddresses[static_cast<u32>(read)];
 	const u32 writeAddress = writeStep != 0u ? registers.writeAddressWord : EndpointAddresses[static_cast<u32>(write)];
-	const MappedBusSignals readSignals = MAPPED_BUS_MASTER_DMA | (readStep != 0u ? MAPPED_BUS_DMA_MEMORY
-		| mappedBusSignalsForCartridgeSlot((control >> DMA_CONTROL_READ_SLOT_SHIFT) & 1u) : 0u);
-	const MappedBusSignals writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep != 0u ? MAPPED_BUS_DMA_MEMORY
-		| mappedBusSignalsForCartridgeSlot((control >> DMA_CONTROL_WRITE_SLOT_SHIFT) & 1u) : 0u);
+	const MappedBusSignals readSignals = MAPPED_BUS_MASTER_DMA | (readStep != 0u ? MAPPED_BUS_DMA_MEMORY : 0u);
+	const MappedBusSignals writeSignals = MAPPED_BUS_MASTER_DMA | (writeStep != 0u ? MAPPED_BUS_DMA_MEMORY : 0u);
 	const u32 words = m_scheduledBlockWords;
 	const i64 previousDeadline = m_serviceDeadline;
 	m_scheduler.cancelDeviceService(DEVICE_SERVICE_DMA);
@@ -326,13 +323,12 @@ void DmaController::arbitrate(i64 anchorCycle) {
 			continue;
 		}
 		const auto& registers = m_registers.channels[channel];
-		const u32 control = registers.controlWord;
-		const u32 route = control & DMA_CONTROL_ROUTE_MASK;
+		const u32 route = registers.controlWord & DMA_CONTROL_ROUTE_MASK;
 		const auto read = ReadEndpoints[route], write = WriteEndpoints[route];
 		const u32 readAddress = read == DmaEndpoint::Memory ? registers.readAddressWord : EndpointAddresses[static_cast<u32>(read)];
 		const u32 writeAddress = write == DmaEndpoint::Memory ? registers.writeAddressWord : EndpointAddresses[static_cast<u32>(write)];
-		const auto readCapacity = capacityEndpoint(read, readAddress, control, true);
-		const auto writeCapacity = capacityEndpoint(write, writeAddress, control, false);
+		const auto readCapacity = capacityEndpoint(read, readAddress, true);
+		const auto writeCapacity = capacityEndpoint(write, writeAddress, false);
 		u32 words = std::min({registers.transferCountWord, DMA_BURST_WORD_CAPACITY,
 			m_endpointCapacity[static_cast<u32>(readCapacity)], m_endpointCapacity[static_cast<u32>(writeCapacity)]});
 		if (words == 0u) continue;

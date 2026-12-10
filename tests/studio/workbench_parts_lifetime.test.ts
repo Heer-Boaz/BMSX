@@ -3,7 +3,7 @@ import { WorkbenchPreferences } from '../../ide/workbench/services/preferences/p
 import { OffscreenVideoOutput } from '../../hosts/common/offscreen_video_output';
 import { toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { SourceStackTraceFrame } from '../../ide/runtime/stack_trace';
-import { TEST_CARTRIDGE_CONTEXT_IDS, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { SceneEditorInput } from '../../ide/workbench/contrib/scene_editor/editor_input';
 import { CodeEditorPane } from '../../ide/workbench/contrib/code_editor/editor_pane';
 import { openGpuDebugger } from '../../ide/workbench/contrib/gpu_debugger/editor_input';
@@ -64,7 +64,7 @@ function fixture(t: TestContext, source = 'local value = 42\nreturn value') {
 	}
 	const sources = createTestSystemImageRuntimeSourceState(image.romBytes, registry);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports,
-		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] };
+		captureInstalledLuaSources(registry, image.symbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID), cartridge: null };
 	const unused = (): never => { throw new Error('Part lifetime does not request external domain work.'); };
 	const clipboard = new HeadlessClipboard();
 	const ide = new RuntimeIdeState(host.runtime, host.presenter, { capture: unused }, unused,
@@ -1119,7 +1119,7 @@ for (const interruption of ['none', 'resume', 'another-tab', 'typing', 'symbols-
 				new Map(), image.sourceContextId) } : f.sources.currentBlua32Media;
 		const pc = image.layout.header.textAddress + word * INSTRUCTION_BYTES;
 		if (interruption === 'none') {
-			f.ide.debugger.source.install(media, [new Map([[pc, 0]]), new Map(), new Map()]);
+			f.ide.debugger.source.install(media, [new Map([[pc, 0]]), new Map()]);
 			assert.equal(f.ide.debugger.source.shouldStop(-1, pc), true);
 		} else f.ide.debugger.source.stop = { id: 1, thread: f.host.runtime.machine.cpu.activeThread.address,
 			media, domain: -1, pc, inlineDepth: 0, reason: RuntimeDebuggerStopReason.Step };
@@ -1158,11 +1158,11 @@ for (const interruption of ['none', 'resume', 'another-tab', 'typing', 'symbols-
 }
 
 for (const mode of ['run', 'debug', 'play'] as const) {
-	test(`ordinary ${mode} starts directly; companion selection is a separate explicit command`, async t => {
+	test(`ordinary ${mode} starts directly from the selected test`, async t => {
 		const f = fixture(t);
 		const sourceState = createScenarioTestSourceState([createScenarioTestSourceRecord('fixture_assert.lua', 1,
 			"return { kind = 'integration', tests = { sample = function() end } }")]);
-		const primary = sourceState.catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]);
+		const primary = sourceState.catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID);
 		f.sources.catalog.admitContext(primary);
 		sourceState.catalog.dispose();
 		f.editor.scenarioLab.open(f.editor.editorParts.main.activeGroup);
@@ -1178,40 +1178,12 @@ for (const mode of ['run', 'debug', 'play'] as const) {
 			? t.mock.method(f.editor.play.service, 'start', () => { throw admitted; })
 			: t.mock.method(f.editor.scenarioLab.runs, 'start', () => { throw admitted; });
 		const ordinary = mode === 'play' ? 'scenarioLab.play' : mode === 'debug' ? 'scenarioLab.debug' : 'scenarioLab.run';
-		const explicit = mode === 'play' ? 'scenarioLab.playWithCompanion'
-			: mode === 'debug' ? 'scenarioLab.debugWithCompanion' : 'scenarioLab.runWithCompanion';
 		assert.equal(f.editor.commands.isEnabled(ordinary), true);
 		assert.throws(() => f.editor.commands.execute(ordinary), error => error === admitted);
 		assert.equal(start.mock.callCount(), 1);
 		assert.equal(f.editor.quickInput.visible, false);
 		const first = start.mock.calls[0].arguments;
 		assert.equal(first[0], mode === 'play' ? selected : originalScope);
-		assert.equal(first[mode === 'play' ? 1 : 2], null);
-		start.mock.resetCalls();
-		assert.equal(f.editor.commands.isEnabled(explicit), true);
-		f.editor.commands.execute(explicit);
-		const picker = f.editor.editorParts.main.quickInput;
-		assert.equal(picker.visible, true);
-		assert.equal(f.editor.quickInput.visible, false);
-		assert.equal(start.mock.callCount(), 0);
-		picker.model.list.selectionIndex = picker.model.list.rows.findIndex(row => 'contextId' in row.item && row.item.contextId === primary.id);
-		assert.ok(picker.model.list.selectionIndex >= 0);
-		assert.throws(() => picker.accept(), error => error === admitted);
-		assert.equal(start.mock.callCount(), 1);
-		const chosen = start.mock.calls[0].arguments;
-		assert.equal(chosen[0], mode === 'play' ? selected : originalScope);
-		assert.equal(chosen[mode === 'play' ? 1 : 2], primary.id);
-		assert.equal(f.editor.quickInput.visible, false);
-		start.mock.resetCalls();
-		f.editor.commands.execute(explicit);
-		assert.equal(picker.visible, true);
-		// An explicit newer test selection revokes the request, rather than
-		// admitting either the old case/module or the newly selected root.
-		selectScenarioLabTestRow(view, view.testPane.rows.findIndex(row => row.kind === 'root'));
-		picker.model.list.selectionIndex = picker.model.list.rows.findIndex(row => 'contextId' in row.item && row.item.contextId === primary.id);
-		assert.ok(picker.model.list.selectionIndex >= 0);
-		assert.doesNotThrow(() => picker.accept());
-		assert.equal(start.mock.callCount(), 0);
-		assert.equal(picker.visible, false);
+		if (mode !== 'play') assert.equal(first[1], mode);
 	});
 }

@@ -49,7 +49,7 @@ class BuildOutputFixture implements WorkspaceBuilds {
 /** Explicitly authorized offscreen Workbench UI, using a dedicated cartridge only as transport. */
 export async function runStudioBuildOutput(test: StudioFixture) {
 	const { ide, frame, press } = test, editor = ide.editor;
-	await test.until(() => ide.sources.activeCartridgeSlot === 0, 'build output: dedicated cartridge starts');
+	await test.until(() => ide.sources.activeDomain === 0, 'build output: dedicated cartridge starts');
 	await press('ControlRight', 'ShiftRight');
 	await test.runMenuCommand('pause');
 	const before = test.cycles(), media = ide.sources.currentBlua32Media;

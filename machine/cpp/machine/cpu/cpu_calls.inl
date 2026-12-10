@@ -2,7 +2,7 @@
 // dispatcher without duplicating their semantic owner.
 
 inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionAddress) {
-	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress, m_executionBusSignals)) {
+	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)) {
 		hardHalt();
 		return;
 	}

@@ -13,12 +13,12 @@ import { AemEditorInput } from '../../ide/workbench/contrib/aem/editor_input';
 import { projectAemSource } from '../../ide/workbench/contrib/aem/source';
 import { ResourceViewerInput } from '../../ide/workbench/contrib/resources/editor_input';
 import { captureWorkbenchTreeView, setWorkbenchTreeCollapsed } from '../../ide/workbench/ui/tree_view';
-import { createTestToolingPackage, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestToolingPackage, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createTestEditorGroup } from '../helpers/editor_panes';
 import { afterTest } from '../helpers/test_cleanup';
 
 const RESOURCE = {
-	contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], contextLabel: 'View fixture', sourceFilePath: 'view.lua', path: 'view.lua',
+	contextId: TEST_CARTRIDGE_CONTEXT_ID, contextLabel: 'View fixture', sourceFilePath: 'view.lua', path: 'view.lua',
 	location: { kind: 'workspace' as const, path: 'view.lua' }, source: { type: 'lua' as const, resid: 'view' },
 };
 
@@ -115,7 +115,7 @@ for (const format of ['yaml', 'json'] as const) test(`fresh AEM ${format} views 
 
 test('fresh Resource views share catalog/resource identity with independent reading and lazy content projections', t => {
 	const catalog = new WorkspaceSourceCatalog(), previewPackage = createTestToolingPackage('carts/view');
-	const context = catalog.admitContext({ admission: { id: TEST_CARTRIDGE_CONTEXT_IDS[0], projectRoot: 'carts/view' },
+	const context = catalog.admitContext({ admission: { id: TEST_CARTRIDGE_CONTEXT_ID, projectRoot: 'carts/view' },
 		programDomain: 'cart', systemContextId: null, luaSources: createLuaSourceRegistry('carts/view', ''), sourceRoots: [],
 		dependencyContextIds: [], previewPackage, previewRom: null,
 		assetSources: [{ type: 'data', resid: 'numbers', source_path: 'res/data/numbers.json' }] });

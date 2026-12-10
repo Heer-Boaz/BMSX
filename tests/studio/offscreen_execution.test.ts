@@ -13,10 +13,10 @@ import { afterTest } from '../helpers/test_cleanup';
 
 function execution(source: string, optLevel: 0 | 3) {
 	const image = linkTestSystemBlua32(compileLuaSource(source, 'offscreen_execution', optLevel));
-	return new OffscreenExecution({ systemRom: image.romBytes, cartridgeSlots: [null, null], machineModel: PSX_MACHINE_SPEC,
+	return new OffscreenExecution({ systemRom: image.romBytes, cartridgeRom: null, machineModel: PSX_MACHINE_SPEC,
 		currentBlua32Media: { system: createBlua32SystemSourceImage(image.image, image.symbols, image.biosImports,
 			new Map([['offscreen_execution', { displayPath: 'offscreen_execution.lua', content: { kind: 'text', text: source } }]]),
-			TEST_SYSTEM_CONTEXT_ID), cartridgeSlots: [null, null] } });
+			TEST_SYSTEM_CONTEXT_ID), cartridge: null } });
 }
 
 for (const optLevel of [3] as const) {

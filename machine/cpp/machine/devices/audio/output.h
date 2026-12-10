@@ -62,7 +62,6 @@ private:
 		bool active = false;
 		bool resident = false;
 		ApuAudioSlot slot = 0;
-		u32 sourceCartridgeSlot = 0;
 		u32 channels = 0;
 		u32 bitsPerSample = 0;
 		const u8* sourceBytes = nullptr;

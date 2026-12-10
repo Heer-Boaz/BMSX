@@ -10,7 +10,7 @@ import { WorkbenchMenu } from '../../ide/workbench/ui/menu/model';
 import { resolveLuaTextFileModel } from '../../ide/workbench/services/working_copy/text_file_model';
 import { createTestEditorWorkspace } from '../helpers/editor_panes';
 import { createScenarioTestSourceRecord, createScenarioTestSourceState } from '../helpers/scenario_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { afterTest } from '../helpers/test_cleanup';
 
 function fixture(t: TestContext) {
@@ -20,7 +20,7 @@ function fixture(t: TestContext) {
 		createScenarioTestSourceRecord('c.lua', 1, 'return 3'),
 	]);
 	const model = (path: string) => resolveLuaTextFileModel(editorTextModelService, sources.catalog,
-		sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!);
+		sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!);
 	const inputs = [new CodeEditorInput(model('a.lua')), new CodeEditorInput(model('b.lua')), new CodeEditorInput(model('c.lua'))];
 	const { editorParts, mainWorkspace: main } = createTestEditorWorkspace(t);
 	const group = editorParts.main.activeGroup;

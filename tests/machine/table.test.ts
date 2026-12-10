@@ -1,6 +1,5 @@
 import { publishedValue } from '../helpers/cpu_execution';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -24,7 +23,7 @@ import { runCompiledLua } from '../helpers/cpu_test_harness';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 
 test('runtime values expose distinct Integer and Float tags with equal payload words', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const stringValue = valueString(cpu.stringPool.intern('tagged'));
 	const table = cpu.createTable(0, 0);
@@ -48,7 +47,7 @@ test('runtime values expose distinct Integer and Float tags with equal payload w
 });
 
 test('Table stores sparse high-bit Integer words in the hash part', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(0, 0);
 	const highKey = valueInteger(0xffffffff);
@@ -65,7 +64,7 @@ test('Table stores sparse high-bit Integer words in the hash part', () => {
 
 for (const route of ['generic', 'float', 'encoded', 'integer', 'integer-array'] as const) {
 	test(`Table ${route} writes preserve sequence boundaries across the numeric hash tail`, () => {
-		const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+		const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 		const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 		const table = cpu.createTable(4, 8);
 		for (let key = 1; key <= 7; key += 1) {
@@ -135,7 +134,7 @@ function collectWeakValues(cpu: CPU, table: number): void {
 }
 
 test('length reflects a refilled sequence and then weak clearing', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(4096, 8);
 	const child = valueTable(cpu.createTable());
@@ -149,7 +148,7 @@ test('length reflects a refilled sequence and then weak clearing', () => {
 });
 
 test('sparse length returns an Integer border even with a larger Float key', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(0, 128);
 	for (let bit = 30; bit >= 0; --bit) tables.setInteger(table, 2 ** bit, valueBool(false));
@@ -165,7 +164,7 @@ test('sparse length returns an Integer border even with a larger Float key', () 
 });
 
 test('mixed table migration preserves a sparse raw array prefix and hash overflow', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(4, 0);
 	const prefix = valueFloatBits(0x7fc12345), tail = valueFloatBits(0xffc23456);
@@ -191,7 +190,7 @@ test('mixed table migration preserves a sparse raw array prefix and hash overflo
 });
 
 test('a full collision chain compacts and grows across both link widths', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables;
 	for (const capacity of [128, 256]) {
@@ -215,7 +214,7 @@ test('a full collision chain compacts and grows across both link widths', () => 
 });
 
 test('a copy retains resurrected keys but not weakly retired mappings', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, table = cpu.createTable(0, 128), weak = valueTable(cpu.createTable());
 	const keys: number[] = [];
@@ -234,7 +233,7 @@ test('a copy retains resurrected keys but not weakly retired mappings', () => {
 });
 
 test('resurrecting a weak integer key in a copy leaves the source unchanged', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const tables = cpu.gc.tables, t = cpu.createTable(0, 1024), weak = valueTable(cpu.createTable());
 	for (let k = 1; k <= 1024; ++k) tables.setInteger(t, k <= 512 ? k : -k, k === 512 ? weak : valueInteger(k));
@@ -248,7 +247,7 @@ test('resurrecting a weak integer key in a copy leaves the source unchanged', ()
 });
 
 test('negative Integer keys survive hash growth and signed zeros name one entry', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(), tables = cpu.gc.tables;
 	for (let key = -1; key >= -1024; --key) tables.setInteger(table, key, valueInteger(key));
@@ -258,7 +257,7 @@ test('negative Integer keys survive hash growth and signed zeros name one entry'
 });
 
 test('Table hashes runtime object keys from value-owned identity', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(0, 4);
 	const tableKey = valueTable(cpu.createTable(0, 0));
@@ -274,7 +273,7 @@ test('CPU modulus follows Lua floor-modulo semantics', () => {
 });
 
 test('physical table inspection returns the same mappings and tagged values as next without mutation', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(8, 16), child = valueTable(cpu.createTable(0, 0));
 	const removed = valueString(cpu.stringPool.intern('removed'));
@@ -303,7 +302,7 @@ test('physical table inspection returns the same mappings and tagged values as n
 });
 
 test('dense array growth preserves the tagged prefix', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const table = cpu.createTable(1, 0), tables = cpu.gc.tables;
 	tables.set(table, valueInteger(1), valueBool(false));
@@ -316,7 +315,7 @@ test('dense array growth preserves the tagged prefix', () => {
 });
 
 test('record admission charges both storage blocks together and frees unissued allocations on refusal', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const budget = cpu.gc.budget, arena = cpu.heapAllocator;
 	const used = budget.usedBytes(), occupied = arena.occupiedBytes();
@@ -340,7 +339,7 @@ test('record admission charges both storage blocks together and frees unissued a
 });
 
 test('a sparse array band and its overflow survive repartitioning', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)), tables = cpu.gc.tables;
 	for (const extra of [false, true]) {
 		const table = cpu.createTable(16383, 0);

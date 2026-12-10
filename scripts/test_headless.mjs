@@ -104,7 +104,6 @@ try {
 		])),
 		replay.then(() => conformance([
 			['terminal-parity', [], release],
-			['cartridge-conformance', [], debug],
 			['gc-pressure', [], release],
 		])),
 	]);

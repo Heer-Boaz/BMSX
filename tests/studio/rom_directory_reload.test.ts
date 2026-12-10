@@ -92,7 +92,7 @@ end`;
 	}
 	// Replace the physical media. The old directory addresses now contain zeros;
 	// only the existing annotated-init path may rebuild guest-owned indices.
-	memory.cartridgeController.installRom(0, directory(cartBase, 0x800, [
+	memory.cartridgeController.installRom(directory(cartBase, 0x800, [
 		{ type: 'image', resid: 'warm', start: 0x120, end: 0x128 },
 		{ type: 'image', resid: 'late', start: 0x130, end: 0x13c },
 		{ type: 'texture', resid: 'late', start: 0x140, end: 0x150 },

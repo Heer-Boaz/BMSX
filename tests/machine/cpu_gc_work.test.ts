@@ -34,7 +34,7 @@ import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
@@ -380,17 +380,15 @@ test('fixed admission distinguishes an impossible size from a recoverable shorta
 });
 
 
-test('globals from multiple resident images survive collection and own restore', () => {
+test('globals from the system and cartridge images survive collection and own restore', () => {
 	const system = source();
-	const first = linkRawTestBlua32Pair(system, { ...source(), constants: [null, integerConstant(1), integerConstant(2), 'card0'], globalNames: ['global', 'card0', 'card0'] });
-	const second = linkRawTestBlua32Pair(system, { ...source(), constants: ['card1'], globalNames: ['global', 'card1'] });
-	const memory = new Memory({ systemRom: first.systemRomBytes, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const pair = linkRawTestBlua32Pair(system, { ...source(), constants: [null, integerConstant(1), integerConstant(2), 'card'], globalNames: ['global', 'card', 'card'] });
+	const memory = new Memory({ systemRom: pair.systemRomBytes, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory)); cpu.reset();
 	cpu.gc.collect();
-	cpu.writeFrameExecution(0, 0, first.cartSymbols.functionAddresses[0], first.cartImage.functions[0].codeAddress);
-	cpu.writeFrameExecution(0, 1, second.cartSymbols.functionAddresses[0], second.cartImage.functions[0].codeAddress);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, first.systemSymbols.functionAddresses[0], first.systemImage.functions[0].codeAddress);
-	const key = cpu.stringPool.find('card1')!, child = cpu.createTable();
+	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
+	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemSymbols.functionAddresses[0], pair.systemImage.functions[0].codeAddress);
+	const key = cpu.stringPool.find('card')!, child = cpu.createTable();
 	cpu.gc.tables.setInteger(child, 1, valueInteger(73));
 	cpu.setGlobalByKey(key, valueTable(child)); cpu.instructionBudgetRemaining = 5;
 	cpu.gc.collect();
@@ -410,59 +408,53 @@ test('absolute ROM String references resolve even when backing and directory own
 	writeAD(text, 3, Bc.HALT, 0, 0);
 	writeAJ(text, 4, Bc.JMP, 0, -2);
 	const media = { text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 3 }],
-		constants: ['unused', 'slot-zero'], globalNames: ['unused'] };
-	const first = linkRawTestBlua32Pair(bios, media);
-	const second = linkRawTestBlua32Pair(bios, { ...media, constants: ['unused', 'slot-one!'] });
-	const biosHeader = first.systemImage.address;
-	const biosConstants = readLE32(first.systemRomBytes, biosHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
-	const shared = readLE32(first.systemRomBytes, biosConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	const bridge = readLE32(first.systemRomBytes, biosConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	const bridgeBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(first.systemRomBytes, bridge + BLUA32_STRING_LENGTH_OFFSET);
-	const cartHeader = second.cartImage.address - CART_ROM_BASE;
-	const cartConstants = readLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
-	const cartNames = readLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
-	const local = readLE32(second.cartRomBytes, cartConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
-	assert.equal(readLE32(first.cartRomBytes, cartConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET), local);
-	writeLE32(second.cartRomBytes, cartConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET, shared);
-	writeLE32(second.cartRomBytes, cartNames + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, shared);
+		constants: ['unused', 'cart-local'], globalNames: ['unused'] };
+	const pair = linkRawTestBlua32Pair(bios, media);
+	const biosHeader = pair.systemImage.address;
+	const biosConstants = readLE32(pair.systemRomBytes, biosHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET);
+	const shared = readLE32(pair.systemRomBytes, biosConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+	const bridge = readLE32(pair.systemRomBytes, biosConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+	const bridgeBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(pair.systemRomBytes, bridge + BLUA32_STRING_LENGTH_OFFSET);
+	const cartHeader = pair.cartImage.address - CART_ROM_BASE;
+	const cartConstants = readLE32(pair.cartRomBytes, cartHeader + BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
+	const cartNames = readLE32(pair.cartRomBytes, cartHeader + BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET) - CART_ROM_BASE;
+	const local = readLE32(pair.cartRomBytes, cartConstants + BLUA32_CONSTANT_RECORD_SIZE + BLUA32_CONSTANT_PAYLOAD_OFFSET);
+	writeLE32(pair.cartRomBytes, cartConstants + BLUA32_CONSTANT_PAYLOAD_OFFSET, shared);
+	writeLE32(pair.cartRomBytes, cartNames + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, shared);
 
-	const directory = (first.systemRomBytes.length + 7) & ~7, link = directory + 8;
+	const directory = (pair.systemRomBytes.length + 7) & ~7, link = directory + 8;
 	const shortDirectory = (link + bridgeBytes + 7) & ~7, shortRecord = shortDirectory + 8;
 	const localOffset = local - CART_ROM_BASE;
-	const localBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(second.cartRomBytes, localOffset + BLUA32_STRING_LENGTH_OFFSET);
+	const localBytes = BLUA32_STRING_RECORD_HEADER_SIZE + readLE32(pair.cartRomBytes, localOffset + BLUA32_STRING_LENGTH_OFFSET);
 	const systemRom = new Uint8Array(shortRecord + localBytes - 1);
-	systemRom.set(first.systemRomBytes);
+	systemRom.set(pair.systemRomBytes);
 	systemRom.copyWithin(link, bridge, bridge + bridgeBytes);
-	systemRom.set(second.cartRomBytes.subarray(localOffset, localOffset + localBytes - 1), shortRecord);
+	systemRom.set(pair.cartRomBytes.subarray(localOffset, localOffset + localBytes - 1), shortRecord);
 	writeLE32(systemRom, shortDirectory, shortRecord);
 	writeLE32(systemRom, directory, link);
 	writeLE32(systemRom, link + BLUA32_STRING_NEXT_OFFSET, local);
-	writeLE32(second.cartRomBytes, local - CART_ROM_BASE + BLUA32_STRING_NEXT_OFFSET, 0);
-	writeLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, directory);
-	writeLE32(second.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, 1);
+	writeLE32(pair.cartRomBytes, local - CART_ROM_BASE + BLUA32_STRING_NEXT_OFFSET, 0);
+	writeLE32(pair.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, directory);
+	writeLE32(pair.cartRomBytes, cartHeader + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, 1);
 
-	const memory = new Memory({ systemRom, cartridgeSlots: cartridgeSlots(first.cartRomBytes, second.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	cpu.reset();
 	cpu.setGlobalByKey(shared, valueInteger(19));
-	cpu.writeFrameExecution(0, 0, first.cartSymbols.functionAddresses[0], first.cartImage.functions[0].codeAddress);
-	const bank0 = cpu.rootThread.currentFrame!.executionImage!;
-	cpu.writeFrameExecution(0, 1, second.cartSymbols.functionAddresses[0], second.cartImage.functions[0].codeAddress);
+	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
 	runGuestToHalt(cpu, 100);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(19), 'the system-ROM name reuses the existing slot');
-	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'socket one does not retag a system-ROM String ID');
-	assert.equal(bank0.constSlots[2], local);
-	assert.equal(cpu.readFrameRegister(0, 2), valueString((local | 0x80000000) >>> 0));
-	assert.equal(cpu.stringPool.toString(local), 'slot-zero');
-	assert.equal(cpu.stringPool.toString((local | 0x80000000) >>> 0), 'slot-one!');
+	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'the cartridge keeps the system-ROM String ID');
+	assert.equal(cpu.readFrameRegister(0, 2), valueString(local));
+	assert.equal(cpu.stringPool.toString(local), 'cart-local');
 
 	const strings = cpu.stringPool;
-	assert.throws(() => strings.activateRomTable(1, RAM_BASE, 1), { message: 'BLua32 String bucket table is invalid.' });
-	assert.equal(strings.find('slot-one!'), (local | 0x80000000) >>> 0, 'failed directory admission leaves the index installed');
-	assert.throws(() => strings.resolveImageRecord(1, RAM_BASE), { message: 'BLua32 ROM String header is invalid.' });
-	assert.throws(() => strings.resolveImageRecord(1, shortRecord), { message: 'BLua32 ROM String is truncated.' });
-	strings.activateRomTable(1, shortDirectory, 1);
-	assert.throws(() => strings.find('slot-one!'), { message: 'BLua32 ROM String is truncated.' });
+	assert.throws(() => strings.activateRomTable(0, RAM_BASE, 1), { message: 'BLua32 String bucket table is invalid.' });
+	assert.equal(strings.find('cart-local'), local, 'failed directory admission leaves the index installed');
+	assert.throws(() => strings.resolveImageRecord(0, RAM_BASE), { message: 'BLua32 ROM String header is invalid.' });
+	assert.throws(() => strings.resolveImageRecord(0, shortRecord), { message: 'BLua32 ROM String is truncated.' });
+	strings.activateRomTable(0, shortDirectory, 1);
+	assert.throws(() => strings.find('cart-local'), { message: 'BLua32 ROM String is truncated.' });
 });
 
 test('image replacement rejects bank extents beyond main RAM before changing runtime records', () => {

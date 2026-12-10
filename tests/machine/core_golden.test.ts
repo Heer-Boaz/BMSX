@@ -1,5 +1,5 @@
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
+import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -70,7 +70,7 @@ function clearBusFault(memory: Memory): void {
 }
 
 test('core golden: memory RAM, ROM, and numeric I/O words stay observable', () => {
-	const memory = new Memory({ systemRom: new Uint8Array([0x11, 0x22, 0x33, 0x44]), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array([0x11, 0x22, 0x33, 0x44]), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	assert.equal(memory.readU8(SYSTEM_ROM_BASE), 0x11);
 	memory.writeU32(RAM_BASE, 0x12345678);
 	assert.equal(memory.readU32(RAM_BASE), 0x12345678);
@@ -102,7 +102,7 @@ test('core golden: memory RAM, ROM, and numeric I/O words stay observable', () =
 test('core golden: ROM reads require the requested bytes to be installed', () => {
 	const systemRom = new Uint8Array([0x11, 0x22, 0x33, 0x44, 0x55, 0x66]);
 	const cartRom = new Uint8Array([0x71, 0x72, 0x73, 0x74, 0x75, 0x76]);
-	const memory = new Memory({ systemRom, cartridgeSlots: cartridgeSlots(cartRom) }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom, cartridge: cartridgeCard(cartRom) }, PSX_MACHINE_SPEC.ramBytes);
 	const tailBytes = new Uint8Array(4).fill(0x77);
 
 	assert.equal(memory.readU32(SYSTEM_ROM_BASE), 0x44332211);
@@ -123,7 +123,7 @@ test('core golden: ROM reads require the requested bytes to be installed', () =>
 });
 
 test('core golden: raw memory byte paths latch bus faults instead of throwing', () => {
-	const memory = new Memory({ systemRom: new Uint8Array([0x11, 0x22, 0x33, 0x44]), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array([0x11, 0x22, 0x33, 0x44]), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	assert.equal(memory.readU8(0xffff_ffff), 0);
 	assertBusFault(memory, BUS_FAULT_UNMAPPED, 0xffff_ffff, BUS_FAULT_ACCESS_READ | BUS_FAULT_ACCESS_U8);
 	clearBusFault(memory);
@@ -148,7 +148,7 @@ test('core golden: budget and fixed16 datapaths match native integer semantics',
 });
 
 test('core golden: the GPU VBlank edge presents and completes the active runtime tick', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const scheduler = new DeviceScheduler(cpu);
 	const inputSampleEdges: number[] = [];

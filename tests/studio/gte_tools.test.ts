@@ -1,5 +1,5 @@
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
@@ -42,10 +42,8 @@ function fixture(t: TestContext, program = PROGRAM) {
 	const { images } = createCartlibProgramHarness(program);
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
 	// Exact input to the compiled entry, captured independently of any authored model.
-	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridgeSlots: [
-		createBlua32SourceImage(images.cartImage, images.cartSymbols, new Map([['entry',
-			{ displayPath: 'entry.lua', content: { kind: 'text', text: program } }]]), TEST_CARTRIDGE_CONTEXT_IDS[0]), null,
-	] };
+	sources.currentBlua32Media = { ...sources.currentBlua32Media, cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols, new Map([['entry',
+			{ displayPath: 'entry.lua', content: { kind: 'text', text: program } }]]), TEST_CARTRIDGE_CONTEXT_ID) };
 	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
 	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
@@ -121,7 +119,7 @@ test('GTE tools return detached actual raw words and source descriptors without 
 	assert.equal(first.source!.pc, captured.pc);
 	assert.equal(first.source!.symbols, true);
 	assert.equal(first.source!.location!.path, 'entry.lua');
-	assert.equal(first.source!.location!.contextId, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	assert.equal(first.source!.location!.contextId, TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(Object.hasOwn(first, 'image'), false);
 	assert.equal(Object.hasOwn(first.source!, 'layout'), false);
 	assert.equal(JSON.stringify(first).includes('textBytes'), false);

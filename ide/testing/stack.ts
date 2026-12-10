@@ -20,7 +20,7 @@ export class TestStack {
 		let childFlags = -1;
 		cpu.forEachThreadFrame(thread, (index, frame, pc) => {
 			const closure = frame.closure, domain = closureDomain(cpu.memory, closure);
-			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridgeSlots[domain])!;
+			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge)!;
 			const functionAddress = prototypeAddress(cpu.memory, closure);
 			// A caller is traced at its call site: the word before its resume position, or that
 			// position itself under an exception frame (CPU.readThreadFrameCallSitePc).

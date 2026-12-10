@@ -49,8 +49,8 @@ export class ActorRenderFrames implements GxGpuPresentationObserver, GameFrameOb
 		for (const release of this.releases) release();
 		this.releases.length = 0; this.observations.length = 0;
 		this.reset();
-		for (const domain of [-1, 0, 1] as const) {
-			const image = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridgeSlots[domain];
+		for (const domain of [-1, 0] as const) {
+			const image = domain === -1 ? this.sources.currentBlua32Media.system : this.sources.currentBlua32Media.cartridge;
 			if (image?.symbols == null) continue;
 			const observation = new ActorRenderObservation(this.runtime.machine.cpu, image, domain, this.guest, this.order);
 			this.observations.push(observation); this.releases.push(this.observers.add(observation));

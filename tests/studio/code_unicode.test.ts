@@ -6,7 +6,7 @@ import { CodeLineProjection } from '../../ide/editor/ui/code/line_projection';
 import { findMeasuredPrefixEnd, truncateMeasuredText, writeWrappedSourceLine } from '../../ide/common/text';
 import { createTestCodeDocuments } from '../helpers/code_documents';
 import { createTestCodeControl } from '../helpers/code_control';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createHostOverlayFixture } from '../helpers/host_overlay';
 import { forEachBatchBlitGlyph } from '../../machine/ts/render/shared/glyph_runs';
 import type { GlyphRenderSubmission } from '../../machine/ts/render/shared/submissions';
@@ -38,7 +38,7 @@ function fixture(t: TestContext, text: string, font = new EditorFont()) {
 	const { models, documents, clock } = createTestCodeDocuments(t);
 	const path = 'unicode.lua';
 	const model = models.retain({ contextLabel: 'Fixture project', sourceFilePath: path,
-		location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path,
+		location: { kind: 'workspace', path }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path,
 		source: { type: 'lua', resid: 'unicode' } }, 'lua', text);
 	const code = createTestCodeControl(t, model, documents, clock, undefined, font);
 	code.view.wordWrapEnabled = false;

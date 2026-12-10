@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { TAB_SPACES } from '../../ide/common/constants';
@@ -239,7 +239,7 @@ test('repeated source text keeps exact file/hunk/part identity and offsets withi
 	const models = new EditorTextModelService(), source = 'keep\nold\nkeep\nkeep\nold\nkeep';
 	const records = ['one.lua', 'two.lua'].map(path => createScenarioTestSourceRecord(path, 1, source));
 	const sources = createScenarioTestSourceState(records);
-	const retained = records.map(record => models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[0] && resource.path === record.source_path)!, 'lua', source));
+	const retained = records.map(record => models.retain(sources.catalog.luaResources.find(resource => resource.contextId === TEST_CARTRIDGE_CONTEXT_ID && resource.path === record.source_path)!, 'lua', source));
 	const proposal = new WorkspaceEditProposal('Repeated source', new WorkspaceSourceContext(models, sources.catalog), {
 		kind: 'edit', edits: new Map(retained.map(model => [model, { version: model.version, edits: [
 			{ offset: source.indexOf('old'), deleteLength: 3, text: 'longer' },

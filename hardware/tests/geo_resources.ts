@@ -36,7 +36,7 @@ class CountedMemory extends Memory {
 }
 
 const memory = new CountedMemory({ systemRom: new Uint8Array(0),
-    cartridgeSlots: [null, null] }, PSX_MACHINE_SPEC.ramBytes);
+    cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 const ram = memory.ramData();
 const count = GEO_XFORM2_MAX_VERTICES;
 const bufferBase = DYNAMIC_RAM_BASE + 0x10000;

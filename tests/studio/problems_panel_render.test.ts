@@ -1,5 +1,5 @@
 import { KeyModifier } from '../../hosts/common/input/text';
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { configureFontVariant } from '../../ide/editor/ui/view/configuration';
@@ -20,7 +20,7 @@ import { afterTest } from '../helpers/test_cleanup';
 
 const diagnostic: EditorDiagnostic = { row: 0, startColumn: 0, endColumn: 1,
 	message: 'The authored source contains an undefined name and remains editable.', severity: 'error',
-	model: new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'diagnostics.lua', location: { kind: 'workspace' as const, path: 'diagnostics.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'diagnostics.lua', source: { type: 'lua', resid: 'diagnostics' } }, 'lua', 'x'), version: 1 };
+	model: new EditorTextModel({ contextLabel: 'Fixture project', sourceFilePath: 'diagnostics.lua', location: { kind: 'workspace' as const, path: 'diagnostics.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'diagnostics.lua', source: { type: 'lua', resid: 'diagnostics' } }, 'lua', 'x'), version: 1 };
 
 for (const font of ['tiny', 'msx'] as const) for (const theme of ['light', 'dark'] as const) {
 	test(`Problems inactive selection preserves legible row geometry (${font}, ${theme})`, t => {

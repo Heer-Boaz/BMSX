@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { createLuaSourceRegistry } from '../../ide/runtime/source_registry';
 import { WorkspaceImageAssets } from '../../ide/workspace/image_assets';
-import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { createTestRuntimeSourceState, TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createPackedImageFixture } from '../helpers/packed_images';
 import { afterTest } from '../helpers/test_cleanup';
 
@@ -10,9 +10,9 @@ function fixture(t: TestContext) {
 	const packed = [new Uint8Array([255, 0, 0, 255]), new Uint8Array([0, 255, 0, 255])]
 		.map(pixels => createPackedImageFixture('shared-image', 1, 1, pixels, 'shared-atlas'));
 	const sources = createTestRuntimeSourceState(createLuaSourceRegistry('system', ''),
-		[createLuaSourceRegistry('project', ''), null], 0,
-		{ system: packed[0].entries, cartridgeSlots: [packed[1].entries, []] });
-	const catalog = sources.catalog, contexts = [catalog.getContext(sources.systemContextId), catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0])];
+		createLuaSourceRegistry('project', ''), 0,
+		{ system: packed[0].entries, cartridge: packed[1].entries });
+	const catalog = sources.catalog, contexts = [catalog.getContext(sources.systemContextId), catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID)];
 	for (let index = 0; index < contexts.length; index++) {
 		const context = contexts[index], image = packed[index];
 		context.previewRom!.bytes = image.bytes; context.previewRom!.index.entries.push(...image.entries);

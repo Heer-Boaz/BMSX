@@ -21,7 +21,7 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	source.pushEditOperations([{ offset: 0, deleteLength: source.buffer.length, text: ACTOR_EXECUTION_SOURCE }]);
 	await runPaletteCommand('Run: Reboot'); await press('Enter');
 	await test.tasks.join();
-	await until(() => test.runtime.machine.cpu.activeCartridgeSlot() === 0 && valueTag(guest.global('actor_tool_ready')) === ValueTag.True && test.tasks.ready,
+	await until(() => test.runtime.machine.cpu.activeExecutionDomain() === 0 && valueTag(guest.global('actor_tool_ready')) === ValueTag.True && test.tasks.ready,
 		'Actor execution: actual fixture constructs and resumes in the cartridge bank');
 	await press('ControlRight', 'ShiftRight'); await test.runMenuCommand('pause');
 	source.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- live tools must not install this dirty source\n' }]);
@@ -42,11 +42,11 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	const view = ide.editor.editorParts.activeGroup.model.activeTab; if (view.kind !== 'assistant') throw new Error('Assistant required');
 	const conversation = ide.editor.assistant;
 	const probeLine = ACTOR_EXECUTION_SOURCE.split('\n').findIndex(line => line.includes('return self.id, nil')) + 1;
-	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, [probeLine]);
+	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, [probeLine]);
 	await submitAssistantText(test, 'Discover and execute live actor actions and a stored method. Inspect their actual results; do not install source.');
 	await until(() => service.active?.status === 'paused' && ide.debugger.source.stop !== undefined, 'Actor execution: actual stored-method breakpoint');
 	check(service.active!.invoked && service.active!.result === undefined, 'a breakpoint retains the actual Actor call');
-	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, []);
+	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, []);
 	await until(() => conversation.state === 'ready', 'Actor execution: model continues and reads live state');
 	check(valueTag(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'inspected')) === ValueTag.True
 		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_second'), 'tags'), 'inspected')),
@@ -97,12 +97,12 @@ export async function runAssistantActorExecution(kind: StudioRendererKind, canva
 	check(valueTag(guest.readStringMember(guest.readStringMember(lab.runtime.roots[0].value, 'tags'), 'manual-tag')) === ValueTag.True
 		&& isNil(guest.readStringMember(guest.readStringMember(guest.global('actor_tool_first'), 'tags'), 'manual-tag')), 'ordinary action picker executes the shared catalog on its own target');
 	const eventLine = ACTOR_EXECUTION_SOURCE.split('\n').findIndex(line => line.includes('on_probe = function')) + 1;
-	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, [eventLine]);
+	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, [eventLine]);
 	await runPaletteCommand('Actor Lab: Emit Event');
 	await test.clipboard.writeText('probe_event'); await press('ControlLeft', 'KeyV'); await press('Enter');
 	await press('ControlLeft', 'KeyA'); await test.clipboard.writeText('{ value = 77 }'); await press('ControlLeft', 'KeyV'); await press('Enter');
 	await until(() => service.paused && ide.debugger.source.stop !== undefined, 'Actor execution: ordinary event reaches its breakpoint');
-	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridgeSlots[0]!.sourceContextId, path: 'cart.lua' }, []);
+	ide.debugger.breakpoints.set({ contextId: test.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, []);
 	await test.runMenuCommand('debugEvaluation');
 	check(ide.debugger.source.stop === undefined, 'Run > Continue Lua Call must resume an actual source stop, not just clear control suspension');
 	await until(() => service.active === undefined && test.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary event returns');

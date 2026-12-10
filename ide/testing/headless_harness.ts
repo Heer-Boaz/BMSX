@@ -157,7 +157,7 @@ export function createHeadlessIdeHarness(
 		},
 		debugStats: () => {
 			const cpu = runtime.machine.cpu;
-			const slot = cpu.activeCartridgeSlot();
+			const slot = cpu.activeExecutionDomain();
 			const sourceState = ide.sources;
 			const executable = blua32ToolingImageForDomain(sourceState.currentBlua32Media, slot)!;
 			cpu.collectTrackedHeapBytes();

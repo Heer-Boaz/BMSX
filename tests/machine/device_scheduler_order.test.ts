@@ -6,10 +6,9 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { DeviceScheduler, DEVICE_SERVICE_DMA, DEVICE_SERVICE_GEO, DEVICE_SERVICE_GPU, DEVICE_SERVICE_IMGDEC } from '../../machine/ts/machine/scheduler/device';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeSlots } from '../helpers/cartridge';
 
 test('device deadlines use fixed equal-cycle priority independently of insertion and cancellation', () => {
-	const memory = new Memory({ systemRom: new Uint8Array(0), cartridgeSlots: cartridgeSlots() }, PSX_MACHINE_SPEC.ramBytes);
+	const memory = new Memory({ systemRom: new Uint8Array(0), cartridge: null }, PSX_MACHINE_SPEC.ramBytes);
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory));
 	const scheduler = new DeviceScheduler(cpu);
 	const orders = [

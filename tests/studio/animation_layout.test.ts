@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { EditorFont } from '../../ide/editor/ui/view/font';
@@ -23,7 +23,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const source = "return {duration_frames=100,clock_scale=1,tracks={{kind='value',interpolation='linear',keys={{frame=0,value=1},{frame=100,value=2}}},{kind='event',keys={{frame=50,event='other'}}}}}";
 
 function fixture(t: TestContext, text = source) {
-	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'animation.lua' };
+	const resource = { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'animation.lua' };
 	const sources = createScenarioTestSourceState([createScenarioTestSourceRecord(resource.path, 1, text)]);
 	const model = editorTextModelService.retain(sources.catalog.resolveResource(resource)!, 'lua', text);
 	const controller = new AnimationEditorController(sources.catalog);

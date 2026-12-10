@@ -1,5 +1,5 @@
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
-import { TEST_CARTRIDGE_CONTEXT_IDS, createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
@@ -34,10 +34,10 @@ async function fixture(t: TestContext) {
 	const media = await buildScenarioMediaFixture(directory, [], {
 		systemSource: 'module<entry>\ncop0.exec = mem[0x10000028]', systemModules: [], cartSource: source,
 	});
-	const decoded = await loadRomToolingMedia(media.systemRom, [media.cartRom, null]);
-	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridgeSlots);
+	const decoded = await loadRomToolingMedia(media.systemRom, media.cartRom);
+	const sources = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	const input = new Input(new VirtualHeadlessClock(), new HeadlessInputHub(), -1);
-	const target = new OffscreenMachine(media.systemRom, [media.cartRom, null], PSX_MACHINE_SPEC, input);
+	const target = new OffscreenMachine(media.systemRom, media.cartRom, PSX_MACHINE_SPEC, input);
 	const runtime = target.runtime, cpu = runtime.machine.cpu;
 	const audio = { muteRuntimeTask() {}, mutePause() {}, muteSystem() {}, restart() {} } as unknown as HostAudioOutput;
 	const execution = new HostExecutionControl(audio);
@@ -48,7 +48,7 @@ async function fixture(t: TestContext) {
 		tasks, execution, audio, new Map());
 	let resets = 0;
 	runtime.onStateReset = () => { resets++; service.didReplaceMachine(); };
-	const model = models.retain({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'entry.lua', source: { resid: 'entry', type: 'lua' } }, 'lua', source);
+	const model = models.retain({ contextLabel: 'fixture-source', sourceFilePath: 'entry.lua', location: { kind: 'workspace' as const, path: 'entry.lua' }, contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'entry.lua', source: { resid: 'entry', type: 'lua' } }, 'lua', source);
 	// Same resource/version in a different document owner must not enter this build.
 	editorTextModelService.retain(model.resource, 'lua', 'end end -- foreign workspace');
 	afterTest(t, async () => {
@@ -68,23 +68,23 @@ test('rebuilt cart source layers support direct Scenario Lab forks as well as re
 	const fork = forkRuntimeSourceState(f.sources);
 	assert.notEqual(fork.systemRom, f.sources.systemRom);
 	assert.equal(fork.systemRom.bytes, f.sources.systemRom.bytes, 'forking does not duplicate ROM backing bytes');
-	assert.equal(fork.cartridgeSlots[0]!.rom.bytes, f.sources.cartridgeSlots[0]!.rom.bytes);
-	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, [f.sources.cartridgeSlots[0]!.rom.bytes, null]);
-	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridgeSlots);
+	assert.equal(fork.cartridge!.rom.bytes, f.sources.cartridge!.rom.bytes);
+	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, f.sources.cartridge!.rom.bytes);
+	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge);
 	for (const state of [fork, reopened]) {
 		assert.deepEqual(state.systemInstalledBlua32Sources, f.sources.systemInstalledBlua32Sources);
-		assert.deepEqual(state.cartridgeSlots[0]!.installedBlua32Sources, f.sources.cartridgeSlots[0]!.installedBlua32Sources);
+		assert.deepEqual(state.cartridge!.installedBlua32Sources, f.sources.cartridge!.installedBlua32Sources);
 		assert.notEqual(state.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources.records[0], registry.records[0]);
 	}
-	for (const layer of [f.sources.systemRom, f.sources.cartridgeSlots[0]!.rom]) {
+	for (const layer of [f.sources.systemRom, f.sources.cartridge!.rom]) {
 		assert.ok(layer.index.entries.every(entry => entry.payload_id === layer.id), 'each derived entry names its owning ROM bytes');
 	}
-	const capturedBytes = fork.cartridgeSlots[0]!.rom.bytes, capturedIndex = fork.cartridgeSlots[0]!.rom.index;
+	const capturedBytes = fork.cartridge!.rom.bytes, capturedIndex = fork.cartridge!.rom.index;
 	f.model.pushEditOperations([{ offset: f.model.buffer.length, deleteLength: 0, text: '-- later authoring install\n' }]);
 	assert.equal((await f.service.reboot().completion).status, 'reset');
-	assert.notEqual(f.sources.cartridgeSlots[0]!.rom.bytes, capturedBytes);
-	assert.equal(fork.cartridgeSlots[0]!.rom.bytes, capturedBytes, 'an in-flight test build retains its admitted ROM backing');
-	assert.equal(fork.cartridgeSlots[0]!.rom.index, capturedIndex);
+	assert.notEqual(f.sources.cartridge!.rom.bytes, capturedBytes);
+	assert.equal(fork.cartridge!.rom.bytes, capturedBytes, 'an in-flight test build retains its admitted ROM backing');
+	assert.equal(fork.cartridge!.rom.index, capturedIndex);
 });
 
 test('startup installs captured sources and performs one physical reset without executing guest code', async t => {
@@ -101,7 +101,7 @@ test('startup installs captured sources and performs one physical reset without 
 	assert.equal(f.execution.launchPending, false);
 	assert.equal(f.cpu.isCartridgeExecutionActive(), false);
 	assert.equal(f.runtime.machine.scheduler.currentNowCycles(), 0);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), operation.sourceSnapshots[0].source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), operation.sourceSnapshots[0].source);
 });
 
 test('opening published media boots installed code without compiling newer drafts; Reboot applies them explicitly', async t => {
@@ -110,7 +110,7 @@ test('opening published media boots installed code without compiling newer draft
 	assert.deepEqual(await f.service.start('installed').completion, { status: 'reset', installed: false, reset: true });
 	assert.equal(f.sources.currentBlua32Media, installed);
 	assert.equal(f.execution.launchPending, false);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), f.source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), f.source);
 	assert.equal((await f.service.reboot().completion).status, 'rejected');
 	assert.equal(f.resets(), 1);
 });
@@ -121,21 +121,21 @@ test('Reboot links a newly imported workspace library without compiling or packi
 	files.records.set('cartlib/new_module.lua', { contents: 'return { value = 37 }', updatedAt: 1 });
 	files.records.set('cartlib/unrelated.lua', { contents: 'end end', updatedAt: 1 });
 	await discoverWorkspaceSources(f.sources.catalog);
-	const cart = f.sources.cartridgeSlots[0]!;
+	const cart = f.sources.cartridge!;
 	const system = f.sources.catalog.getContext(TEST_SYSTEM_CONTEXT_ID).luaSources;
 	assert.equal(system.module2lua['cartlib/new_module'], undefined);
 	assert.equal(system.module2lua['cartlib/unrelated'], undefined);
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/new_module'].src, 'return { value = 37 }');
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/new_module'].sourceKind, 'library');
 	assert.equal(f.sources.catalog.getContext(cart.contextId).luaSources.module2lua['cartlib/unrelated'].sourceKind, 'library');
-	assert.equal(f.sources.cartridgeBlua32MediaDirty[0], false, 'catalog discovery does not change the installed program');
+	assert.equal(f.sources.cartridgeBlua32MediaDirty, false, 'catalog discovery does not change the installed program');
 	f.model.pushEditOperations([{ offset: f.source.indexOf('while'), deleteLength: 0,
 		text: "local dependency<const> = require('cartlib/new_module')\nresult = dependency.value\n" }]);
 	assert.equal((await f.service.reboot().completion).status, 'reset');
 	assert.equal(cart.installedBlua32Sources.get('cartlib/new_module'), 'return { value = 37 }');
 	assert.equal(cart.installedBlua32Sources.has('cartlib/unrelated'), false);
-	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, [cart.rom.bytes, null]);
-	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridgeSlots).catalog.getContext(TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const decoded = await loadRomToolingMedia(f.sources.systemRom.bytes, cart.rom.bytes);
+	const reopened = createLoadedTestRuntimeSourceState(decoded.system, decoded.cartridge).catalog.getContext(TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(reopened.luaSources.module2lua['cartlib/new_module'].src, 'return { value = 37 }');
 	assert.equal(reopened.luaSources.module2lua['cartlib/unrelated'], undefined);
 });
@@ -181,7 +181,7 @@ test('Reboot captures entry and text at admission, resets through the exclusive 
 	await f.tasks.join();
 	assert.deepEqual(operation.entry, { domain: 0, sourcePath: 'entry.lua' });
 	assert.equal(operation.sourceSnapshots[0].version, captured.version);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), captured.source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), captured.source);
 	assert.equal(f.model.dirty, true);
 	assert.equal(f.execution.userPaused, true, 'playback is an explicit command policy, not reset completion');
 	assert.equal(f.tasks.ready, true);
@@ -218,7 +218,7 @@ test('a newer Reboot supersedes queued preparation without installing the older 
 	assert.equal((await second.completion).status, 'reset');
 	assert.equal(f.service.latestOperation, second);
 	assert.equal(f.resets(), 1);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), second.sourceSnapshots[0].source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), second.sourceSnapshots[0].source);
 });
 
 test('pre-cancelled Reboot cannot supersede an already accepted operation', async t => {
@@ -243,7 +243,7 @@ test('cancelling queued Reboot prevents installation and cannot affect its repla
 	gate.resolve();
 	assert.equal((await next.completion).status, 'reset');
 	assert.equal(f.resets(), 1);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), next.sourceSnapshots[0].source);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), next.sourceSnapshots[0].source);
 });
 
 test('late cancellation preserves completed physical effects and a newer pending Reboot', async t => {
@@ -303,17 +303,7 @@ test('host transport failure after reset preserves actual effects rather than ro
 	assert.equal(f.tasks.ready, false);
 	assert.equal(f.execution.launchPending, true);
 	assert.equal(f.resets(), 1);
-	assert.equal(f.sources.cartridgeSlots[0]!.installedBlua32Sources.get('entry'), f.model.buffer.getText());
-});
-
-test('entry selection rejects an impossible second-socket launch before mutating the machine', async t => {
-	const f = await fixture(t);
-	const result = await f.service.reboot({ domain: 1 }).completion;
-	if (result.status !== 'rejected') assert.fail('expected entry rejection');
-	assert.match(String(result.error), /CART 0 first/);
-	assert.equal(result.reset, false);
-	assert.equal(result.installed, false);
-	assert.equal(f.resets(), 0);
+	assert.equal(f.sources.cartridge!.installedBlua32Sources.get('entry'), f.model.buffer.getText());
 });
 
 // Source-refresh operations use a real workspace owner, separate from recovery.

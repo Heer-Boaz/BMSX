@@ -15,7 +15,7 @@ import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machin
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { captureRuntimeSaveState, applyRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state';
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
-import type { CartridgeSocketMediaPair } from '../../machine/ts/machine/devices/cartridge/contracts';
+import type { CartridgeCardMedia } from '../../machine/ts/machine/devices/cartridge/contracts';
 import { readLE32 } from '../../machine/ts/common/endian';
 import { APU_SAMPLE_RAM_BYTES, APU_TRANSFER_MODE_MANUAL_WRITE } from '../../machine/ts/spec/audio/apu';
 import { HistoryMode, HistorySeekResult } from '../../machine/ts/machine/runtime/history/history';
@@ -24,7 +24,6 @@ import {
 	IO_APU_TRANSFER_ADDRESS,
 	IO_APU_TRANSFER_CONTROL,
 	IO_APU_TRANSFER_DATA,
-	IO_CART_SELECT,
 	IO_DMA0_READ_ADDR,
 	IO_DMA0_CONTROL,
 	IO_DMA0_TRANSFER_COUNT,
@@ -83,7 +82,6 @@ import {
 } from '../../machine/ts/spec/gx/display_presets';
 import { afterTest } from '../helpers/test_cleanup';
 import { linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { cartridgeSlots } from '../helpers/cartridge';
 import { createHostFrameFixture } from '../helpers/host_frame';
 import { HeadlessGPUBackend } from '../../machine/ts/render/headless/backend';
 
@@ -113,7 +111,7 @@ class TickInputSource implements InputControllerInputSource {
 	}
 }
 
-function createTickRuntime(input = new TickInputSource(), slots: CartridgeSocketMediaPair = cartridgeSlots()): {
+function createTickRuntime(input = new TickInputSource(), cartridge: CartridgeCardMedia | null = null): {
 	input: TickInputSource;
 	runtime: Runtime;
 } {
@@ -134,7 +132,7 @@ function createTickRuntime(input = new TickInputSource(), slots: CartridgeSocket
 	});
 	const runtime = new Runtime({
 		systemRomBytes: system.romBytes,
-		cartridgeSlots: slots,
+		cartridge,
 		machineModel: PSX_MACHINE_SPEC,
 	}, input);
 	runtime.boot();
@@ -396,7 +394,7 @@ test('busy CPU execution publishes consumed cycles before VBlank carries the rem
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0,
 	});
 	const runtime = new Runtime({
-		systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC,
+		systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC,
 	}, new TickInputSource());
 	runtime.boot();
 	const scheduler = runtime.frameScheduler;
@@ -427,7 +425,7 @@ test('shared-bus DMA stops instruction execution until serial read/write complet
 	const system = linkRawTestSystemBlua32({ text: code, functions: [{ firstWord: 0, wordCount: 3 }],
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 });
-	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(), machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
+	const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null, machineModel: PSX_MACHINE_SPEC }, new TickInputSource());
 	runtime.boot();
 	const { memory, cpu, dmaController } = runtime.machine;
 	const source = RAM_BASE + 0x20000, target = RAM_BASE + 0x21000;
@@ -464,7 +462,7 @@ test('warmed generated MMIO starts DMA, yields the bus, and resumes only after r
 		systemGlobalNames: LUA_BOOT_PRIMITIVES.map(primitive => primitive.name),
 		startupFunctionIndex: 0, irqFunctionIndex: 0, exceptionFunctionIndex: 0 });
 	const runtimes = [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter].map(cpuExecutionBackend => {
-		const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridgeSlots: cartridgeSlots(),
+		const runtime = new Runtime({ systemRomBytes: system.romBytes, cartridge: null,
 			machineModel: PSX_MACHINE_SPEC, cpuExecutionBackend }, new TickInputSource());
 		runtime.boot();
 		return runtime;
@@ -526,25 +524,18 @@ test('warmed generated MMIO starts DMA, yields the bus, and resumes only after r
 });
 
 test('runtime checkpoint storage reuses owner buffers without consuming independent snapshots', () => {
-	const { runtime } = createTickRuntime(new TickInputSource(), [
-		{ rom: null, ramByteCount: 12, mailboxPresent: true },
-		{ rom: null, ramByteCount: 20, mailboxPresent: true },
-	]);
+	const { runtime } = createTickRuntime(new TickInputSource(), { rom: null, ramByteCount: 12, mailboxPresent: true });
 	const { memory, gxGpu } = runtime.machine;
 	const anchor = captureRuntimeSaveState(runtime);
 	const anchorBytes = encodeRuntimeSaveState(anchor);
 	let storage = captureRuntimeSaveState(runtime);
 	const regions = [storage.ram, storage.machineState.machine.gxGpu.vramBytes,
-		storage.machineState.machine.audio.sampleRam, storage.machineState.machine.cartridge.slots[0]!.ram!,
-		storage.machineState.machine.cartridge.slots[1]!.ram!];
+		storage.machineState.machine.audio.sampleRam, storage.machineState.machine.cartridge.card!.ram!];
 	const vram = new Uint8Array(PSX_MACHINE_SPEC.gxGpuVramBytes);
 	for (let pass = 1; pass <= 4; pass += 1) {
 		const word = (0xfedcba00 | pass) >>> 0;
 		memory.writeRamRecordWord(PSX_MACHINE_SPEC.ramBytes - 4, word);
-		for (let slot = 0; slot < 2; slot += 1) {
-			memory.writeMappedU32LE(IO_CART_SELECT, (0x80000000 | slot) >>> 0);
-			memory.writeMappedU32LE(CART_RAM_BASE + regions[3 + slot].byteLength - 4, word ^ slot);
-		}
+		memory.writeMappedU32LE(CART_RAM_BASE + regions[3].byteLength - 4, word);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_ADDRESS, APU_SAMPLE_RAM_BYTES - 4);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_CONTROL, APU_TRANSFER_MODE_MANUAL_WRITE);
 		memory.writeMappedU32LE(IO_APU_TRANSFER_DATA, word);
@@ -558,11 +549,9 @@ test('runtime checkpoint storage reuses owner buffers without consuming independ
 		assert.equal(machine.gxGpu.vramBytes, regions[1]);
 		assert.equal(machine.audio.sampleRam, regions[2]);
 		assert.equal(readLE32(machine.audio.sampleRam, APU_SAMPLE_RAM_BYTES - 4), word);
-		for (let slot = 0; slot < 2; slot += 1) {
-			const ram = machine.cartridge.slots[slot]!.ram!;
-			assert.equal(ram, regions[3 + slot]);
-			assert.equal(readLE32(ram, ram.byteLength - 4), (word ^ slot) >>> 0);
-		}
+		const ram = machine.cartridge.card!.ram!;
+		assert.equal(ram, regions[3]);
+		assert.equal(readLE32(ram, ram.byteLength - 4), word);
 		assert.deepEqual(storage, expected);
 		assert.deepEqual(encodeRuntimeSaveState(anchor), anchorBytes);
 	}

@@ -1,4 +1,4 @@
-import { TEST_CARTRIDGE_CONTEXT_IDS } from '../helpers/runtime_sources';
+import { TEST_CARTRIDGE_CONTEXT_ID, TEST_OTHER_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { resourceIdentityKey } from '../../ide/common/resource';
 import { buildResourceLuaSemanticFixtureFile, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { TextQuickPickProvider } from '../../ide/workbench/services/quick_input/text_provider';
@@ -63,24 +63,24 @@ test('API-provider edits and Undo update the catalogue and open documents withou
 	const source = "local publish = require('bridge'); publish('one', { states = { idle = {} } }); publish('two', { states = {} })";
 	const bridge = "return require('cartlib/fsm/library').register";
 	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', [luaSource('system.lua', '')]),
-		[sourceRegistry('carts/fixture', [luaSource('actors.lua', source), luaSource('bridge.lua', bridge)]), null], 0);
+		sourceRegistry('carts/fixture', [luaSource('actors.lua', source), luaSource('bridge.lua', bridge)]), 0);
 	afterTest(t, () => { editorTextModelService.clear(); resetSemanticProjects(editorTextModelService); });
-	const main = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'actors.lua' })!, 'lua', source);
-	const provider = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'bridge.lua' })!, 'lua', bridge);
+	const main = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'actors.lua' })!, 'lua', source);
+	const provider = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'bridge.lua' })!, 'lua', bridge);
 	const index = new BehaviorRegistrationIndex(editorTextModelService, sources.catalog);
 	const documents = new BehaviorSourceDocuments(editorTextModelService, sources.catalog);
-	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]).map(entry => entry.semanticId), ['one', 'two']);
+	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID).map(entry => entry.semanticId), ['one', 'two']);
 	const document = documents.get(main);
 	assert.equal(document.definitions.length, 2);
-	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	const project = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID);
 	const analysis = project.getFileData(main.resource);
 	provider.pushEditOperations([{ offset: 0, deleteLength: provider.buffer.length, text: 'return replacement' }]);
-	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]), []);
+	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID), []);
 	assert.equal(documents.get(main).definitions.length, 0);
 	assert.equal(project.getFileData(main.resource), analysis);
 	assert.equal(main.dirty, false);
 	provider.undo();
-	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]).map(entry => entry.semanticId), ['one', 'two']);
+	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID).map(entry => entry.semanticId), ['one', 'two']);
 	assert.deepEqual(documents.get(main).definitions.map(entry => entry.rowKey), document.definitions.map(entry => entry.rowKey));
 	assert.equal(project.getFileData(main.resource), analysis);
 	assert.equal(provider.dirty, false);
@@ -102,33 +102,32 @@ test('behavior picks preserve registration occurrences, kinds, domains and unres
 	const slot1 = "local fsm<const> = require('cartlib/fsm/library')\nfsm.register('shared', {})";
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[
-			sourceRegistry('carts/game', [luaSource(path, source), luaSource('other.lua', 'return true')]),
-			sourceRegistry('carts/extension', [luaSource(path, slot1)]),
-		],
+		sourceRegistry('carts/game', [luaSource(path, source), luaSource('other.lua', 'return true')]),
 		0,
+		undefined,
+		sourceRegistry('carts/extension', [luaSource(path, slot1)]),
 	);
 	afterTest(t, () => {
 		editorTextModelService.clear();
 		resetSemanticProjects(editorTextModelService);
 	});
 	const index = new BehaviorRegistrationIndex(editorTextModelService, sources.catalog);
-	const registrations = index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]);
-	const definitionKeys = buildBehaviorSourceDocument({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path }, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: path })], API_MODULES)))
+	const registrations = index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID);
+	const definitionKeys = buildBehaviorSourceDocument({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path }, buildLuaSemanticWorkspaceSnapshot(...createResourceModuleProjectFixture([buildResourceLuaSemanticFixtureFile(source, { contextId: TEST_CARTRIDGE_CONTEXT_ID, path: path })], API_MODULES)))
 		.definitions.map(node => node.rowKey);
 	assert.deepEqual(registrations.map(registration => registration.rowKey), definitionKeys);
 	assert.equal(new Set(definitionKeys).size, 5);
 	assert.deepEqual(registrations.map(registration => registration.semanticId), ['shared', 'shared', 'shared', null, null]);
-	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'shared'), registrations.slice(0, 2));
-	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'behavior_tree', 'shared'), [registrations[2]]);
-	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'build_id()'), []);
-	assert.strictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]), registrations);
+	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'shared'), registrations.slice(0, 2));
+	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'behavior_tree', 'shared'), [registrations[2]]);
+	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'build_id()'), []);
+	assert.strictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID), registrations);
 	const items = buildBehaviorQuickPickItems(sources.catalog, index);
 	assert.equal(items.length, 6);
 	assert.ok(items.every(item => item.description === path));
 	const firstFsm = items.find(item => item.registration === registrations[0])!;
 	const secondFsm = items.find(item => item.registration === registrations[1])!;
-	const slot1Fsm = items.find(item => item.registration.resource.contextId === TEST_CARTRIDGE_CONTEXT_IDS[1])!;
+	const slot1Fsm = items.find(item => item.registration.resource.contextId === TEST_OTHER_CARTRIDGE_CONTEXT_ID)!;
 	assert.notEqual(firstFsm.detail, secondFsm.detail);
 	assert.notEqual(firstFsm.detail, slot1Fsm.detail);
 	const picker = new QuickPickModel();
@@ -144,24 +143,24 @@ test('behavior picks preserve registration occurrences, kinds, domains and unres
 	picker.filter('not_a_behavior');
 	assert.equal(picker.list.selectionIndex, -1);
 
-	const other = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'other.lua' })!, 'lua', 'return true');
+	const other = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'other.lua' })!, 'lua', 'return true');
 	other.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- unrelated\n' }]);
-	assert.notStrictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]), registrations);
-	assert.notStrictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0], registrations[0], 'workspace source queries include dependencies outside the registering file');
-	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!, 'lua', source);
+	assert.notStrictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID), registrations);
+	assert.notStrictEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0], registrations[0], 'workspace source queries include dependencies outside the registering file');
+	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!, 'lua', source);
 	model.pushEditOperations([{ offset: source.indexOf("'shared'"), deleteLength: 8, text: "'renamed'" }]);
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, 'renamed');
-	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'shared'), []);
-	assert.equal(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[1], 'state_machine', 'shared').length, 1);
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, 'renamed');
+	assert.deepEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'shared'), []);
+	assert.equal(index.resolve(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'state_machine', 'shared').length, 1);
 	resetSemanticProjects(editorTextModelService);
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, 'renamed', 'a new semantic project still consumes dirty retained models');
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, 'renamed', 'a new semantic project still consumes dirty retained models');
 	model.undo();
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, 'shared');
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, 'shared');
 	// Finish the deliberately incomplete call, then introduce a real binding write.
 	model.pushEditOperations([{ offset: model.buffer.length, deleteLength: 0, text: ")\nfsm = replacement\n" }]);
-	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]).map(registration => registration.behaviorKind), ['behavior_tree']);
+	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID).map(registration => registration.behaviorKind), ['behavior_tree']);
 	model.undo();
-	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0]).map(registration => registration.semanticId), ['shared', 'shared', 'shared', null, null]);
+	assert.deepEqual(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID).map(registration => registration.semanticId), ['shared', 'shared', 'shared', null, null]);
 });
 
 test('behavior registration index resolves separate FSM ids in the same Lua document', (t) => {
@@ -173,7 +172,7 @@ test('behavior registration index resolves separate FSM ids in the same Lua docu
 	].join('\n');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[sourceRegistry('carts/game', [luaSource(path, source)]), null],
+		sourceRegistry('carts/game', [luaSource(path, source)]),
 		0,
 	);
 	afterTest(t, () => {
@@ -181,15 +180,15 @@ test('behavior registration index resolves separate FSM ids in the same Lua docu
 		resetSemanticProjects(editorTextModelService);
 	});
 	const index = new BehaviorRegistrationIndex(editorTextModelService, sources.catalog);
-	const player = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'player');
-	const enemy = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'enemy');
+	const player = index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'player');
+	const enemy = index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'enemy');
 	assert.equal(player.length, 1);
 	assert.equal(enemy.length, 1);
 	assert.deepEqual(player[0].resource, enemy[0].resource);
 	assert.equal(player[0].range.start.line, 2);
 	assert.equal(enemy[0].range.start.line, 3);
-	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'player'), player);
-	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'state_machine', 'enemy'), enemy);
+	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'player'), player);
+	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'state_machine', 'enemy'), enemy);
 });
 
 test('kind-specific behavior picks select producer kinds, not names, files or query prefixes', (t) => {
@@ -206,7 +205,7 @@ test('kind-specific behavior picks select producer kinds, not names, files or qu
 	].join('\n');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[sourceRegistry('carts/game', [luaSource(path, source)]), null],
+		sourceRegistry('carts/game', [luaSource(path, source)]),
 		0,
 	);
 	afterTest(t, () => {
@@ -231,7 +230,7 @@ test('kind-specific behavior picks select producer kinds, not names, files or qu
 	const effects = buildBehaviorQuickPickItems(sources.catalog, index, 'action_effect');
 	assert.notEqual(effects[0].registration.rowKey, effects[1].registration.rowKey);
 	assert.ok(effects.some(pick => pick.registration.semanticId === null), 'dynamic ids remain available in the typed choice');
-	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!, 'lua', source);
+	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!, 'lua', source);
 	model.pushEditOperations([{ offset: 0, deleteLength: source.length, text: 'return true' }]);
 	assert.equal(buildBehaviorQuickPickItems(sources.catalog, index, 'action_effect').length, 0, 'no file or other-kind fallback after removing authored effects');
 	model.undo();
@@ -252,47 +251,46 @@ test('behavior registration index isolates domains and rebuilds on an authored d
 	].join('\n');
 	const sources = createTestRuntimeSourceState(
 		sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[
-			sourceRegistry('carts/slot0', [luaSource(slot0Path, slot0Source)]),
-			sourceRegistry('carts/slot1', [luaSource(slot1Path, slot1Source)]),
-		],
+		sourceRegistry('carts/slot0', [luaSource(slot0Path, slot0Source)]),
 		0,
+		undefined,
+		sourceRegistry('carts/slot1', [luaSource(slot1Path, slot1Source)]),
 	);
 	afterTest(t, () => {
 		editorTextModelService.clear();
 		resetSemanticProjects(editorTextModelService);
 	});
 	const index = new BehaviorRegistrationIndex(editorTextModelService, sources.catalog);
-	const slot0Initial = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'action_effect', 'shared');
-	const slot1Initial = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[1], 'action_effect', 'shared');
+	const slot0Initial = index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared');
+	const slot1Initial = index.resolve(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared');
 	assert.equal(slot0Initial.length, 1);
-	assert.equal(slot0Initial[0].resource.contextId, TEST_CARTRIDGE_CONTEXT_IDS[0]);
+	assert.equal(slot0Initial[0].resource.contextId, TEST_CARTRIDGE_CONTEXT_ID);
 	assert.equal(slot0Initial[0].range.start.line, 2);
 	assert.equal(slot1Initial.length, 1);
-	assert.equal(slot1Initial[0].resource.contextId, TEST_CARTRIDGE_CONTEXT_IDS[1]);
+	assert.equal(slot1Initial[0].resource.contextId, TEST_OTHER_CARTRIDGE_CONTEXT_ID);
 	assert.equal(slot1Initial[0].range.start.line, 3);
-	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'action_effect', 'shared'), slot0Initial);
-	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[1], 'action_effect', 'shared'), slot1Initial);
+	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared'), slot0Initial);
+	assert.strictEqual(index.resolve(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared'), slot1Initial);
 
-	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: slot0Path })!;
+	const resource = sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: slot0Path })!;
 	const model = resolveLuaTextFileModel(editorTextModelService, sources.catalog, resource);
 	model.pushEditOperations([{
 		offset: 0,
 		deleteLength: 0,
 		text: '-- authored edit\n',
 	}]);
-	const slot0Edited = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'action_effect', 'shared');
+	const slot0Edited = index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared');
 	assert.equal(slot0Edited.length, 1);
 	assert.equal(slot0Edited[0].range.start.line, 3);
 	assert.notStrictEqual(slot0Edited, slot0Initial);
-	assert.strictEqual(index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[1], 'action_effect', 'shared'), slot1Initial);
+	assert.strictEqual(index.resolve(TEST_OTHER_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared'), slot1Initial);
 
 	model.pushEditOperations([{
 		offset: model.buffer.length,
 		deleteLength: 0,
 		text: "\neffects.register_effect('shared', {})",
 	}]);
-	const duplicates = index.resolve(TEST_CARTRIDGE_CONTEXT_IDS[0], 'action_effect', 'shared');
+	const duplicates = index.resolve(TEST_CARTRIDGE_CONTEXT_ID, 'action_effect', 'shared');
 	assert.equal(duplicates.length, 2);
 	assert.deepEqual(
 		duplicates.map(candidate => candidate.range.start.line),
@@ -305,9 +303,9 @@ test('definition views share one lazy source generation and immutable FSM index 
 	const source = "local fsm<const> = require('cartlib/fsm/library')\n" +
 		"fsm.register('first', { states = { idle = {} } })\nfsm.register('second', { states = { idle = {} } })";
 	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[sourceRegistry('carts/fixture', [luaSource(path, source)]), null], 0);
+		sourceRegistry('carts/fixture', [luaSource(path, source)]), 0);
 	afterTest(t, () => { editorTextModelService.clear(); resetSemanticProjects(editorTextModelService); });
-	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!, 'lua', source);
+	const model = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!, 'lua', source);
 	const documents = new BehaviorSourceDocuments(editorTextModelService, sources.catalog);
 	const first = documents.get(model);
 	const fsm = indexStateMachineSource(first);
@@ -331,10 +329,10 @@ test('definition views share one lazy source generation and immutable FSM index 
 	resetSemanticProjects(editorTextModelService);
 	const replacement = documents.get(model);
 	assert.notEqual(replacement.files[0].revision, second.files[0].revision, 'binder revisions do not collide after resetting the project');
-	const generation = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]).getSnapshot();
+	const generation = getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID).getSnapshot();
 	resetSemanticProjects(editorTextModelService);
 	assert.notEqual(documents.get(model), replacement, 'equal workspace version numbers cannot reuse another project generation');
-	assert.equal(getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_IDS[0]).getSnapshot().version, generation.version);
+	assert.equal(getOrCreateSemanticProject(editorTextModelService, TEST_CARTRIDGE_CONTEXT_ID).getSnapshot().version, generation.version);
 });
 
 test('an added module export refreshes cached behavior ids and topology without editing the registration', t => {
@@ -342,24 +340,24 @@ test('an added module export refreshes cached behavior ids and topology without 
 	const source = "local fsm<const> = require('cartlib/fsm/library'); fsm.register(require('id'), require('definition'))";
 	const initial = 'local unpublished = {}';
 	const sources = createTestRuntimeSourceState(sourceRegistry('machine/bios', [luaSource('system.lua', 'return true')]),
-		[sourceRegistry('carts/fixture', [luaSource(path, source), luaSource('id.lua', initial), luaSource('definition.lua', initial)]), null], 0);
+		sourceRegistry('carts/fixture', [luaSource(path, source), luaSource('id.lua', initial), luaSource('definition.lua', initial)]), 0);
 	afterTest(t, () => { editorTextModelService.clear(); resetSemanticProjects(editorTextModelService); });
-	const main = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path })!, 'lua', source);
-	const id = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'id.lua' })!, 'lua', initial);
-	const provider = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'definition.lua' })!, 'lua', initial);
+	const main = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path })!, 'lua', source);
+	const id = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'id.lua' })!, 'lua', initial);
+	const provider = editorTextModelService.retain(sources.catalog.resolveResource({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'definition.lua' })!, 'lua', initial);
 	const documents = new BehaviorSourceDocuments(editorTextModelService, sources.catalog), index = new BehaviorRegistrationIndex(editorTextModelService, sources.catalog);
 	const before = documents.get(main);
 	assert.equal(before.definitions[0].resolution, 'unresolved');
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, null);
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, null);
 	id.pushEditOperations([{ offset: id.buffer.length, deleteLength: 0, text: "\nreturn 'new.export'" }]);
 	provider.pushEditOperations([{ offset: provider.buffer.length, deleteLength: 0, text: "\nreturn { initial = 'idle', states = { idle = {} } }" }]);
 	const after = documents.get(main);
 	assert.notEqual(after, before);
 	assert.equal(after.definitions[0].resolution, 'complete');
-	assert.equal(after.definitions[0].authoredRange.path, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_IDS[0], path: 'definition.lua' }));
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, 'new.export');
+	assert.equal(after.definitions[0].authoredRange.path, resourceIdentityKey({ contextId: TEST_CARTRIDGE_CONTEXT_ID, path: 'definition.lua' }));
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, 'new.export');
 	assert.equal(main.version, 1);
 	id.undo(); provider.undo();
-	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_IDS[0])[0].semanticId, null);
+	assert.equal(index.getRegistrations(TEST_CARTRIDGE_CONTEXT_ID)[0].semanticId, null);
 	assert.equal(documents.get(main).definitions[0].resolution, 'unresolved');
 });

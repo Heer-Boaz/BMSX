@@ -35,7 +35,6 @@ extern "C" {
  * guest tick after completing the first; a partial tick remains pending. */
 #define BMSX_ENVIRONMENT_GET_SINGLE_GUEST_TICK_V1 \
 	(RETRO_ENVIRONMENT_PRIVATE | 0x42d2u)
-#define BMSX_SUBSYSTEM_DUAL_CARTRIDGE 1u
 
 /* Sent immediately before RETRO_ENVIRONMENT_SHUTDOWN. EXIT_GAME asks the
  * frontend to exit without a suspend point; SUSPEND requests one. A frontend
@@ -104,7 +103,6 @@ typedef struct BmsxNativeCompilationProfileV1 {
 	uint64_t capacity_events;
 	uint64_t capacity_retired_code_bytes;
 	int32_t max_prepare_domain;
-	uint32_t max_prepare_cartridge_slot;
 	uint32_t max_prepare_root_pc;
 	uint32_t max_prepare_page_pc;
 } BmsxNativeCompilationProfileV1;
