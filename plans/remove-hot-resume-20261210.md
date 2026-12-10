@@ -65,22 +65,54 @@ Second commit (remaining Hot Resume-only code and text):
   Apply; `lua_capture_identity_design.md` and `studio_execution_operations.md`
   deleted (wholly about the removed model). `docs/pdf` was not regenerated.
 
+## Third commit: test-only CPU APIs (user decision)
+
+The four CPU functions that only tests called are gone in TS and C++:
+`writeFrameExecution`, `captureClosureBinding`, `abortCompletionCall`, `writeEpcWord`,
+with what only they used (`unwindToDepth`, `Thread.setFrameClosure`,
+`CallFrame::setClosure`, `frameSlotWithResume`, `frameSlotWithClosure`). Also removed:
+the dead `readThreadBase`/`readThreadFrameBase` and the constant `application` field of
+save results.
+
+Tests now reach their state through real paths only:
+
+- Fresh frame at its entry after `reset()`; registers are written there.
+- Whole loop iterations (`ceil(n / loop) * loop`), then a loop-head assert.
+- A guest JMP back to the entry after a HALT (`clearHaltUntilIrq` + run of the JMP).
+- RAM code: a startup that returns (`linkRamFunctionHostImage` /
+  `ramFunctionHostImage`), then `enterFunction`/`enterRamFunction` (host call).
+- A closure the test needs comes from guest code: a CLOSURE prefix, or a stub returning
+  it to a host call (`RunResult::Returned`, completion values).
+- An interior position is reached by a grant that ends there; generated code charges a
+  whole region on entry, so only region boundaries (entries, branch targets) are common
+  stop points of both backends.
+
+Changed shape: the `cpu_compiled_memory` continuation test enters at the entry and the
+JMPIF target only; `cpu_compiled_link` split into a sequential test and a real-branch
+test; the `editReturn=false` variant of `cpu_compiled_calls` is gone; the
+`cpu_exact_grant` rewrite test settles at the loop head through one-cycle grants after
+its short grant.
+
+Manual: `docs/book1/program-images.md` program header (100 bytes, templates at
+`5CH`/`60H`, reserved flags word), function records (40 bytes, 8-byte boundary, slot
+limits, constant range, VARARG/STATIC only), capture immutable bit, 8-byte constant
+Values, names, function-record placement, CLOSURE/CLOSUREREG operands. `docs/pdf` was
+not regenerated.
+
 ## Follow-ups
 
-- Test-only CPU APIs left from Hot Resume: `writeFrameExecution` (~45 test files,
-  TS and C++), `captureClosureBinding` (13 TS test files), `abortCompletionCall`
-  (7 tests, TS and C++), `writeEpcWord` (1 TS test, C++). Removing them needs the
-  tests to enter through a real path (startup function / `beginCompletionCall`);
-  overlaps the test rebuild. Needs a user decision.
-- The image header's init function address (offset 88) has only test readers now;
-  `<init>` stays by user decision.
-- `text_file_save`'s `application: { status: 'not-requested' }` is constant (already
-  on master).
-- `CPU.readThreadBase`/`readThreadFrameBase` were dead on master already.
+- `CPU.beginCompletionCallInExecutionDomain` (TS and C++) has only test callers (17
+  test files, including the new `enterFunction` helpers). The IDE calls
+  `beginCompletionCall(closure)`. Removing it needs the tests to get a closure from guest
+  code first; user decision.
+- The image header's init function address (offset 88) has only test and tooling
+  readers; `<init>` stays by user decision.
 - `scripts/core_parity_manifest.json` lists ~100 files that no longer exist (all
   pre-existing except `blua32_revision.ts`, removed here).
-- Manual program-header table (`docs/book1/program-images.md`) says 92 bytes and
-  32-byte records; the image header is 100 bytes with 40-byte records (pre-existing).
+- `docs/book1/program-images.md` cartridge selection still describes the BIOS checking
+  the program header; acceptance is now the machine's image validation at reset
+  (IO cartridge fault codes), the BIOS checks the ROM header and nonzero program and
+  startup words. Table templates have no manual section.
 - `plans/` keeps its Hot Resume history.
 
 ## Manuals

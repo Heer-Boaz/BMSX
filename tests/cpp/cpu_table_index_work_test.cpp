@@ -27,10 +27,12 @@ constexpr std::array forms{std::pair{OpCode::GETFIELD, KeyKind::String}, std::pa
 struct Program {
 	test::Blua32TestImage image;
 	std::array<u32, 4> starts;
-	Program(OpCode op, bool stringReceiver = false) {
+	// A handler prefix creates a closure of function 2 in r3 once, before the loop; the caller links
+	// function 2 and the prefix's relocation.
+	Program(OpCode op, bool handlerPrefix = false) {
 		image.text.resize(MAPPED_PAGE_BYTE_SIZE);
 		u32 word = 0;
-		if (stringReceiver) writeABC(image.text, word++, Bc::CALL, 20, 2, 1);
+		if (handlerPrefix) writeAD(image.text, word++, Bc::CLOSURE, 3, 0);
 		starts[0] = word;
 		writeAD(image.text, word++, Bc::MOV, 6, 0);
 		starts[1] = word;
@@ -87,18 +89,21 @@ TableRecord makeChain(CPU& cpu, TableRecord root, int depth, Value key, Value va
 	return current;
 }
 void integerStoreTariff() {
-	Program program(OpCode::SETT, false);
+	Program program(OpCode::SETT);
 	writeABC(program.image.text, 1, Bc::SETT, 6, 1, 2);
 	Machine generated(program.image, false), scalar(program.image, true);
 	for (const int capacity : {1, 8192}) for (const int spare : {0, 1}) {
 		for (auto* m : {&generated, &scalar}) {
 			auto& cpu = m->cpu;
+			// The previous offer ended after its store: the rest of that iteration returns to the loop head.
+			if (cpu.readFramePc(0) != m->rom.textAddress)
+				cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::MOV)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)]);
+			require(cpu.readFramePc(0) == m->rom.textAddress, "each offer starts at the loop head");
 			auto table = cpu.createTable(capacity, spare);
 			for (int i = 1; i <= capacity; ++i) table.setInteger(i, valueInteger(i));
 			auto r = cpu.activeThread()->currentFrame->registers;
 			r.set(0, valueTable(table.address())); r.set(1, valueFloat(capacity + 1));
 			r.set(2, valueBool(false)); r.set(8, valueInteger(91));
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		}
 		test::runFixedOffer(generated.cpu, scalar.cpu, 3);
 		auto table = asTable(generated.cpu.readFrameRegister(0, 0), generated.cpu.gcHeap());
@@ -111,19 +116,20 @@ void integerStoreTariff() {
 void callableIndexUsesARealDetachedActivation() {
 	constexpr u32 handlerWord = 72;
 	for (const auto op : {OpCode::GETFIELD, OpCode::GETI, OpCode::GETT, OpCode::SELF}) {
-		Program program(op);
+		Program program(op, true);
 		writeAD(program.image.text, handlerWord, Bc::RET, 0, 3);
 		program.image.functions.push_back({.firstWord=handlerWord, .wordCount=1, .numParams=2, .maxStack=8});
+		program.image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 2)}};
 		Machine generated(program.image, false), scalar(program.image, true);
 		const std::array machines{&generated, &scalar};
 		for (auto* m : machines) {
 			auto& cpu = m->cpu;
 			const Value key = op == OpCode::GETI ? valueInteger(1) : op == OpCode::GETT ? valueFloat(1.0f) : keyFor(cpu, KeyKind::String);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[2], m->rom.textAddress + handlerWord * INSTRUCTION_BYTES);
+			require(cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]) == RunResult::Yielded
+				&& cpu.readFramePc(0) == m->rom.textAddress + program.starts[0] * INSTRUCTION_BYTES,
+				"the prefix places the handler closure in r3");
 			auto* frame = cpu.activeThread()->currentFrame;
-			frame->registers.set(3, valueClosure(frame->closureAddress()));
 			frame->setTop(static_cast<bmsx::i32>(11u));
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 			auto root = cpu.createTable(0, 2);
 			frame->registers.set(0, valueTable(root.address())); frame->registers.set(1, key);
 			auto receiver = makeChain(cpu, root, 2, key, valueNil());
@@ -212,28 +218,29 @@ void protectedBuiltinIndexDoesNotUseLiveSlotsForTemporaries() {
 void yieldingBuiltinIndexRestoresItsPlacement() {
 	test::Blua32TestImage image;
 	image.text.resize(MAPPED_PAGE_BYTE_SIZE);
-	writeABC(image.text, 0, Bc::CALL, 0, 2, 2);
-	writeAD(image.text, 1, Bc::MOV, 3, 12); writeAD(image.text, 2, Bc::MOV, 4, 0); writeAD(image.text, 3, Bc::MOV, 5, 13);
-	writeABC(image.text, 4, Bc::CALL, 3, 3, 4); // resume(receiver) takes status, receiver, key
-	writeAD(image.text, 5, Bc::HALT, 0, 0);
-	writeAD(image.text, 6, Bc::MOV, 3, 12); writeAD(image.text, 7, Bc::MOV, 4, 0); writeASD(image.text, 8, Bc::KSMI, 5, 1);
-	writeABC(image.text, 9, Bc::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
-	writeAD(image.text, 10, Bc::HALT, 0, 0);
-	writeAJ(image.text, 11, Bc::JMP, 0, -2);
+	writeAD(image.text, 0, Bc::CLOSURE, 1, 0); // the coroutine body
+	writeABC(image.text, 1, Bc::CALL, 0, 2, 2);
+	writeAD(image.text, 2, Bc::MOV, 3, 12); writeAD(image.text, 3, Bc::MOV, 4, 0); writeAD(image.text, 4, Bc::MOV, 5, 13);
+	writeABC(image.text, 5, Bc::CALL, 3, 3, 4); // resume(receiver) takes status, receiver, key
+	writeAD(image.text, 6, Bc::HALT, 0, 0);
+	writeAD(image.text, 7, Bc::MOV, 3, 12); writeAD(image.text, 8, Bc::MOV, 4, 0); writeASD(image.text, 9, Bc::KSMI, 5, 1);
+	writeABC(image.text, 10, Bc::CALL, 3, 3, 3); // resume(1) supplies the result of the in-flight index
+	writeAD(image.text, 11, Bc::HALT, 0, 0);
+	writeAJ(image.text, 12, Bc::JMP, 0, -2);
 	writeASD(image.text, 64, Bc::KSMI, 10, 1);
 	writeABC(image.text, 65, Bc::GETFIELD, 0, 0, 0);
 	writeAD(image.text, 66, Bc::HALT, 0, 0);
 	writeAD(image.text, 67, Bc::RET, 0, 2);
 	image.constants = {std::string("field")};
-	image.functions = {{.firstWord=0, .wordCount=12, .maxStack=16}, {.firstWord=64, .wordCount=4, .numParams=1, .maxStack=12}};
+	image.functions = {{.firstWord=0, .wordCount=13, .maxStack=16}, {.firstWord=64, .wordCount=4, .numParams=1, .maxStack=12}};
+	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	Machine generated(image, false), scalar(image, true);
 	const std::array machines{&generated, &scalar};
 	for (auto* m : machines) {
 		auto& cpu = m->cpu;
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[1], m->rom.textAddress + 64 * INSTRUCTION_BYTES);
+		require(cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]) == RunResult::Yielded,
+			"the prefix places the coroutine body in r1");
 		auto* frame = cpu.activeThread()->currentFrame;
-		frame->registers.set(1, valueClosure(frame->closureAddress()));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
 		auto root = cpu.createTable(0, 1), meta = cpu.createTable(0, 1);
 		meta.setStringKey(INDEX_KEY, cpu.createBuiltinFunction(BuiltinFunctionId::CoroutineYield));
 		root.setMetatableAddress(meta.address());
@@ -245,7 +252,7 @@ void yieldingBuiltinIndexRestoresItsPlacement() {
 		auto& cpu = m->cpu;
 		const u32 rootThread = cpu.rootThread()->address;
 		require(test::runFixtureSchedule(cpu, {1, 1000}).result == RunResult::Halted
-			&& cpu.activeThread()->address == rootThread && cpu.readFramePc(0) == m->rom.textAddress + 6 * INSTRUCTION_BYTES,
+			&& cpu.activeThread()->address == rootThread && cpu.readFramePc(0) == m->rom.textAddress + 7 * INSTRUCTION_BYTES,
 			"the caller reaches its declared suspension checkpoint");
 		require(valueTag(cpu.readFrameRegister(0, 3)) == ValueTag::True
 			&& cpu.readFrameRegister(0, 4) == cpu.readFrameRegister(0, 13)
@@ -305,7 +312,7 @@ void fieldWritesDuringMarkingRetainTheirReferents() {
 			frame.setTop(3);
 			const int iteration = BASE_CYCLES[static_cast<u8>(OpCode::SETFIELD)] + BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
 			cpu.run(iteration);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], machine->rom.textAddress);
+			require(cpu.readFramePc(0) == machine->rom.textAddress, "a whole iteration ends at the loop head");
 			const u32 control = cpu.heapAllocator().managementOffset() + HEAP_GC_CONTROL_OFFSET;
 			const auto color = [&](u32 address) { return machine->memory.readRamRecordByte(address + GC_COLOR_OFFSET); };
 			const auto step = [&] { gc.step(valueNil(), valueNil(), valueNil(), 0u, false, 256u); };

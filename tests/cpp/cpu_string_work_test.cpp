@@ -32,8 +32,11 @@ struct CpuMachine {
 		cpu.reset();
 		if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	}
+	// A pass ends before a JMP back to the entry: the next pass funds that JMP first.
 	CallFrame& restart() {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
+		if (cpu.readFramePc(0) != rom.textAddress)
+			require(cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::JMP)]) == RunResult::Yielded && cpu.readFramePc(0) == rom.textAddress,
+				"the JMP after a pass returns to the entry");
 		return *cpu.activeThread()->currentFrame;
 	}
 };
@@ -42,7 +45,7 @@ void logicalStringWork(bool scalar, OpCode op, Bc bc) {
 	test::Blua32TestImage image;
 	image.text.resize(4 * INSTRUCTION_BYTES);
 	writeABC(image.text, 0, bc, 0, 1, 2);
-	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1);
+	for (int i = 1; i < 4; ++i) writeAJ(image.text, i, Bc::JMP, 0, -1 - i);
 	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 8}};
 	CpuMachine machine(image, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -73,7 +76,7 @@ void openSelectPlacesAliasedResults(bool scalar) {
 		test::Blua32TestImage image;
 		image.text.resize(2 * INSTRUCTION_BYTES);
 		writeABC(image.text, 0, Bc::CALL, 0, 0, wanted);
-		writeAJ(image.text, 1, Bc::JMP, 0, -1);
+		writeAJ(image.text, 1, Bc::JMP, 0, -2);
 		image.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 8}};
 		CpuMachine machine(image, scalar);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)

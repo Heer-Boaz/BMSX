@@ -2344,11 +2344,6 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 		: &CPU::runInstrumented;
 }
 
-// A depth names its frames by index: the frame below the first discarded one survives.
-void CPU::unwindToDepth(int targetDepth) {
-	unwindToBase(targetDepth > 0 ? activeFrame(targetDepth - 1).base : 0u);
-}
-
 // Discard every frame above the one with this base (0: every frame), and the protected
 // records they issued.
 void CPU::unwindToBase(u32 base) {
@@ -2461,8 +2456,7 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 // lj_obj.h): open values above that were consumed by the CALL. A detached
 // activation interrupted its caller at any instruction, possibly between an
 // open producer and its consumer, so it was placed above the caller's whole
-// extent and hands exactly that back; a function retargeted meanwhile
-// (writeFrameExecution) still gets its registers.
+// extent and hands exactly that back.
 CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	Thread& thread = *frame.thread;
 	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
@@ -2510,11 +2504,6 @@ bool CPU::completionCallPending() const {
 
 bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
 	return (activeFrame(frameIndex).flags() & FRAME_COMPLETION) != 0u;
-}
-
-void CPU::abortCompletionCall(int frameIndex) {
-	unwindToDepth(frameIndex);
-	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 }
 
 auto CPU::readCompletionValues() const -> ConstValueSpan {
@@ -2584,72 +2573,6 @@ u32 CPU::readLuaFaultReasonWord() const {
 
 u32 CPU::readExceptionDomainWord() const {
 	return m_exceptionDomainWord;
-}
-
-void CPU::writeEpcWord(u32 value) {
-	m_cop0Words[COP0_EPC] = value;
-}
-
-void CPU::writeFrameExecution(
-	int frameIndex,
-	ExecutionDomainId executionDomainId,
-	u32 functionAddress,
-	u32 pc
-) {
-	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
-	if (!readFunctionRecord(image, functionAddress)
-		|| (pc & (INSTRUCTION_BYTES - 1u)) != 0u || pc - m_functionRecordLatch.entry.codeAddress >= m_functionRecordLatch.entry.codeByteCount)
-		throw BMSX_RUNTIME_ERROR("Frame execution must enter an instruction of its published function.");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// An editor/host redirection is not an edge taken by the guest.
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
-	const Blua32FunctionRecordLatch& functionRecord = m_functionRecordLatch;
-	const auto prototype = decodePrototype(functionRecord);
-	const u32 registerCount = prototype.entry.registerCapacity();
-	if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-	Thread& thread = *m_activeThread;
-	const bool running = static_cast<size_t>(frameIndex) + 1u == thread.frameDepth();
-	const FrameCursor cursor = activeFrame(frameIndex);
-	const u32 base = cursor.base;
-	// A suspended frame gets its function's registers when a return resumes
-	// it (publishCaller); only their backing is reserved here.
-	if (running) {
-		abortStalledMemoryWrite();
-		ensureRegisterCapacity(*thread.currentFrame, static_cast<int>(registerCount) - 1);
-	} else if (const size_t end = static_cast<size_t>(base) + registerCount; end > thread.stackCapacity)
-		thread.resizeStack(nextPowerOfTwo(end));
-	// A frame's function and domain are its closure's. A closure of this
-	// function stays (image replacement rewrites closure records in place and
-	// keeps their identity); only a real retarget installs another closure.
-	// An address alone does not name the domain that executes it, so the domain is compared too.
-	const u32 closure = valuePayload(thread.stack.get(base - 1u));
-	if (ClosureRecord::prototype(m_memory, closure) == functionAddress && ClosureRecord::domain(m_memory, closure) == executionDomainId) {
-	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
-		&& functionRecord.upvalueCount == 0u) {
-		thread.setFrameClosure(base, staticClosureForRecord(prototype));
-	} else {
-		// The old closure stays rooted by its frame slot while the new one is allocated.
-		const u32 count = ClosureRecord::captureCount(m_memory, closure);
-		u32 replacement = allocateClosure(prototype, count, false);
-		for (u32 index = 0; index < count; ++index)
-			ClosureRecord::setCaptureAddress(m_memory, replacement, index,
-				m_memory.readRamRecordWord(ClosureRecord::captureWordAddress(closure, index)));
-		thread.setFrameClosure(base, replacement);
-	}
-	if (running) {
-		CallFrame& frame = *thread.currentFrame;
-		frame.executionImage = functionRecord.image;
-		latchActiveExecutionImage(executionDomainId, frame.executionImage);
-		frame.code = nullptr;
-		frame.hotCallEntry = pc == prototype.entry.codeAddress;
-		thread.setPc(pc);
-		return;
-	}
-	// A suspended frame keeps no translation state: its position is the link
-	// of the frame above it, and a return re-creates the rest from its closure.
-	const size_t slot = activeFrame(frameIndex + 1).linkIndex();
-	thread.stack.set(slot, frameSlotWithResume(thread.stack.get(slot), (pc - prototype.entry.codeAddress) / INSTRUCTION_BYTES));
 }
 
 u32 CPU::createClosure(CallFrame& frame) {

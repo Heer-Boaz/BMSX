@@ -73,10 +73,11 @@ test('warm RAM code is retired when the floor shrinks and can run again after re
 	writeAJ(code, 1, Bc.JMP, 0, -2);
 	assert.equal(cpu.heapAllocator.setFloor(pc + HEAP_PAGE_SIZE), true);
 	writeRamFunction(memory, prototypeAddress, pc, code, { maxStack: 2 });
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	// A host call above the unstarted startup frame: frame 1.
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress);
 	const loop = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	cpu.run(100 * loop);
-	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1));
+	assert.equal(cpu.readFrameRegister(1, 0), valueInteger(1));
 	const page = cpu.rootThread.currentFrame!.code!;
 	assert.ok(page.compiledBlocks?.entries[0], 'a warm executable page is translated');
 	const ram = memory.captureSaveState(), saved = cpu.captureRuntimeState();
@@ -91,5 +92,5 @@ test('warm RAM code is retired when the floor shrinks and can run again after re
 	writeAD(code, 0, Bc.KSMI, 0, 0);
 	memory.writeBytes(pc, code);
 	cpu.run(loop);
-	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(0));
+	assert.equal(cpu.readFrameRegister(1, 0), valueInteger(0));
 });

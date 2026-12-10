@@ -6,7 +6,6 @@ import { advanceRuntimeTime, runDueRuntimeTimers } from '../../machine/ts/machin
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import * as geo from '../../machine/ts/machine/devices/geometry/contracts';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -44,7 +43,9 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	const entry = frame.pc;
 	frame.registers.setInteger(0, DYNAMIC_RAM_BASE + 0x4000);
 	frame.registers.setInteger(1, 0);
-	runtime.frameScheduler.runCyclesToNextLogicalTick(512);
+	const loopCharge = BASE_CYCLES[OpCode.STORE_MEM_D] + BASE_CYCLES[OpCode.JMP];
+	runtime.frameScheduler.runCyclesToNextLogicalTick(Math.ceil(512 / loopCharge) * loopCharge);
+	assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
 	if (mode === CpuExecutionBackend.JavaScript) {
 		assert.ok(compiledEntryAt(frame, entry), 'the STORE loop has a warm generated entry before instruction stepping');
 	}
@@ -68,7 +69,6 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 		memory.writeMappedWord(io.IO_GEO_DST1, output);
 		memory.writeMappedWord(io.IO_GEO_COUNT, 0);
 		memory.writeMappedWord(io.IO_GEO_PARAM0, geo.GEO_OVERLAP2D_MODE_FULL_PASS);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
 		frame.registers.setInteger(0, io.IO_GEO_CMD);
 		frame.registers.setInteger(1, geo.IO_CMD_GEO_OVERLAP2D_PASS);
 		const state = { updateExecuted: false, cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0 };
@@ -91,7 +91,6 @@ function observe(mode: CpuExecutionBackend, crossing: boolean, doorbell = false)
 	const eventCycle = 6;
 	if (crossing) assert.equal(scheduler.nextDeadline(), scheduler.nowCycles + 1);
 	else assert.equal(geoController.captureState().xform.vertices[0], 0, 'non-crossing control samples before the write');
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, frame.functionAddress, entry);
 	frame.registers.setInteger(0, vertex); frame.registers.setInteger(1, 0x10000);
 	const state = { updateExecuted: false, cycleBudgetRemaining: 100, cycleBudgetGranted: 100, cycleCarryGranted: 0, activeCpuUsedCycles: 0 };
 	const start = scheduler.nowCycles;

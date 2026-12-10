@@ -280,7 +280,6 @@ public:
 	u32 readFrameCallSitePc(int childFrameIndex) const;
 	bool completionCallPending() const;
 	bool readFrameReturnsToCompletionLatch(int frameIndex) const;
-	void abortCompletionCall(int frameIndex);
 	auto readCompletionValues() const -> ConstValueSpan;
 	bool isExceptionFrame(int frameIndex) const;
 	int readExceptionReturnFrameDepth() const;
@@ -295,13 +294,6 @@ public:
 	u32 readBadAddressWord() const;
 	u32 readLuaFaultReasonWord() const;
 	u32 readExceptionDomainWord() const;
-	void writeEpcWord(u32 value);
-	void writeFrameExecution(
-		int frameIndex,
-		ExecutionDomainId executionDomainId,
-		u32 functionAddress,
-		u32 pc
-	);
 
 	// Current run grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
@@ -367,7 +359,6 @@ private:
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
 	bool handleProtectedCallError(u32 reason, Value error);
 	Value propagatedError(Value error) const;
-	void unwindToDepth(int targetDepth);
 	void unwindToBase(u32 base);
 	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
 	void registerNames(u32 address, u32 count, GlobalBank& bank);

@@ -15,7 +15,6 @@ import {
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { LUA_FAULT_REASON_METATABLE_LOOP } from '../../machine/ts/spec/blua32/cop0';
 import { INSTRUCTION_BYTES, instructionOp } from '../../machine/ts/spec/blua32/instruction_format';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
@@ -66,15 +65,17 @@ end
 });
 
 test('compiled ITERN resumes its physical table cursor and preserves its scalar fallback edge', () => {
-	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
+	const text = new Uint8Array(7 * INSTRUCTION_BYTES);
 	writeAJ(text, 0, Bc.ISNEXT, 0, 1);
 	writeAD(text, 1, Bc.HALT, 0, 0);
 	writeABC(text, 2, Bc.ITERN, 0, 4, 3);
 	writeASD(text, 3, Bc.KSMI, 7, 55);
 	writeAD(text, 4, Bc.HALT, 0, 0);
-	writeAJ(text, 5, Bc.JMP, 0, -2);
+	// After the HALT, r8 selects the ISNEXT entry or the ITERN.
+	writeAJ(text, 5, Bc.JMPIF, 8, -6);
+	writeAJ(text, 6, Bc.JMP, 0, -5);
 	const image = linkRawTestSystemBlua32({ text,
-		functions: [{ firstWord: 0, wordCount: 6, numParams: 2, maxStack: 8 }] });
+		functions: [{ firstWord: 0, wordCount: 7, numParams: 2, maxStack: 9 }] });
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
 		const frame = cpu.rootThread.currentFrame!, registers = frame.registers;
@@ -84,20 +85,16 @@ test('compiled ITERN resumes its physical table cursor and preserves its scalar 
 		registers.setTable(1, table);
 		registers.setInteger(7, -7);
 		frame.top = 8;
-		const step = (word: number) => {
+		const step = (word: 0 | 2) => {
 			cpu.clearHaltUntilIrq();
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc + word * INSTRUCTION_BYTES);
+			registers.setBoolean(8, word === 0);
 			assert.equal(cpu.run(100), RunResult.Halted);
 		};
-		// Warm the production function entry, not an arbitrary interior PC.
-		const args = [registers.get(0), registers.get(1)];
+		// Warm the function entry, not an arbitrary interior PC; each visit starts a fresh iteration.
 		for (let visit = 0; visit <= COMPILED_BLOCK_THRESHOLD; ++visit) {
-			cpu.beginCompletionCall(frame.closureAddress, args);
-			assert.equal(cpu.run(100), RunResult.Halted, "the entered function parks at its HALT");
-			cpu.abortCompletionCall(1);
-			cpu.clearHaltUntilIrq();
+			registers.setNil(2);
+			step(0);
 		}
-		step(0);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(compiledEntryAt(frame, pc + 2 * INSTRUCTION_BYTES));
 		cpu.gc.tables.setInteger(table, 1, valueBool(false));
@@ -184,14 +181,15 @@ test('negative integer keys use hash storage without disturbing the array', () =
 		cpu.gc.tables.setStringKey(meta, INDEX_KEY, valueTable(table));
 		cpu.gc.tables.setMetatableAddress(child, meta);
 		r.setTable(0, table); r.setInteger(1, 1); r.setInteger(2, 89); r.setTable(5, child); r.setInteger(7, 1);
-		cpu.run(1024);
+		const loopCycles = 3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
+		cpu.run(Math.ceil(1024 / loopCycles) * loopCycles);
 		if (backend === CpuExecutionBackend.JavaScript)
 			assert.ok(compiledEntryAt(frame, pc));
 		cpu.gc.tables.setInteger(table, 1, valueInteger(61));
 		cpu.gc.tables.setInteger(table, key, valueInteger(73));
 		r.setInteger(1, key);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-		cpu.run(3 * BASE_CYCLES[OpCode.GETT] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP]);
+		assert.equal(frame.pc, pc, 'whole loop iterations end at the loop head');
+		cpu.run(loopCycles);
 		assert.equal(r.getInteger(3), 73);
 		assert.equal(r.getInteger(4), 89);
 		assert.equal(cpu.gc.tables.getInteger(table, key), valueInteger(89));
@@ -211,7 +209,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 	writeAD(text, 5, Bc.MOV, 5, 9);
 	writeAJ(text, 6, Bc.JMPIFNOT, 10, -7);
 	writeAD(text, 7, Bc.HALT, 0, 0);
-	writeAJ(text, 8, Bc.JMP, 0, -2);
+	writeAJ(text, 8, Bc.JMP, 0, -9);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 9, maxStack: 12 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress;
@@ -233,8 +231,7 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 		for (const value of [valueNil(), valueBool(false), valueBool(true), valueFloat(-0), valueFloatBits(0xffc01234), valueFloat(Infinity), 'value'] as const) {
 			for (const cpu of [js, ref]) {
 				const r = cpu.rootThread.currentFrame!.registers;
-				cpu.clearHaltUntilIrq();
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+				assert.equal(cpu.readFramePc(0), pc, 'each case starts at the loop head');
 				r.set(1, key === 'field' ? valueString(cpu.stringPool.intern(key)) : key);
 				r.set(2, value === 'value' ? valueString(cpu.stringPool.intern(value)) : value);
 				r.setBoolean(10, true);
@@ -244,13 +241,15 @@ test('compiled generic arrays and string-cache probes retain all kinds across ke
 				assert.equal(publishedValue(r.get(3)), publishedValue(r.get(2)), `generic key ${key}, value ${value}`);
 				assert.equal(publishedValue(cpu.gc.tables.get(r.getPayload(0), r.get(1))), publishedValue(r.get(2)));
 				assert.equal(r.getInteger(5), 1, 'the array store forwards its pending numeric source');
+				// The JMP after the HALT returns to the loop head.
+				cpu.clearHaltUntilIrq();
+				cpu.run(BASE_CYCLES[OpCode.JMP]);
 			}
 		}
 	}
 	for (const cpu of [js, ref]) {
 		const r = cpu.rootThread.currentFrame!.registers;
-		cpu.clearHaltUntilIrq();
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		assert.equal(cpu.readFramePc(0), pc, 'each case starts at the loop head');
 		r.setTable(1, cpu.createTable()); r.setTable(2, cpu.createTable());
 		assert.equal(runFixtureSchedule(cpu, [9, 1, 2, 1, 2, 1, 1, 1, 100_000]).result, RunResult.Halted);
 		assert.equal(cpu.readLuaFaultReasonWord(), 0);
@@ -332,7 +331,7 @@ test('compiled array stores update the sequence and length searches preserve liv
 	writeABC(text, 3, Bc.ADDVV, 4, 8, 3);
 	writeAJ(text, 4, Bc.JMPIFNOT, 7, -5);
 	writeAD(text, 5, Bc.HALT, 0, 0);
-	writeAJ(text, 6, Bc.JMP, 0, -2);
+	writeAJ(text, 6, Bc.JMP, 0, -7);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 7, maxStack: 9 }] });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress;
@@ -347,8 +346,7 @@ test('compiled array stores update the sequence and length searches preserve liv
 	for (const value of [valueNil(), valueBool(false), valueNil(), valueInteger(2)]) {
 		for (const cpu of [js, ref]) {
 			const registers = cpu.rootThread.currentFrame!.registers;
-			cpu.clearHaltUntilIrq();
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+			assert.equal(cpu.readFramePc(0), pc, 'each case starts at the loop head');
 			registers.set(2, value); registers.setBoolean(7, true);
 			const charge = loopCycles + BASE_CYCLES[OpCode.HALT];
 			assert.deepEqual(runFixtureSchedule(cpu, [1, charge - 1]), { result: RunResult.Halted, consumed: charge });
@@ -358,6 +356,9 @@ test('compiled array stores update the sequence and length searches preserve liv
 			assert.equal(valueTag(cpu.gc.tables.get(table, valueInteger(boundary + 1))), ValueTag.Nil);
 			if (!isNil(value)) assert.equal(boundary, 5);
 			assert.equal(registers.get(4), valueInteger(boundary + 1), 'the live native definition survives the length helper');
+			// The JMP after the HALT returns to the loop head.
+			cpu.clearHaltUntilIrq();
+			cpu.run(BASE_CYCLES[OpCode.JMP]);
 		}
 	}
 });

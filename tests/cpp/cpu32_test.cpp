@@ -589,11 +589,13 @@ void installedForwardJoinChecksIndependentEntry() {
 		const bool direct = route == 2;
 		for (auto* machine : {&native, &scalar}) {
 			auto& cpu = machine->cpu;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine->rom.functionAddresses[0], direct ? join : start);
 			auto& frame = *cpu.activeThread()->currentFrame;
 			frame.registers.set(0, valueBool(route == 1));
-			frame.registers.set(7, valueFloat(3.25f));
 			frame.setTop(8);
+			// The direct route yields at the join after the false arm, then enters it with a Float.
+			if (direct) require(cpu.run(BC_CYCLES[u8(Bc::JMPIF)] + BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::JMP)]) == RunResult::Yielded
+				&& cpu.readFramePc(0) == join, "the false arm yields at the join");
+			frame.registers.set(7, valueFloat(3.25f));
 		}
 		auto& cpu = native.cpu;
 

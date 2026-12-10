@@ -1,3 +1,4 @@
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
@@ -338,7 +339,7 @@ return true`, { optLevel });
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION,
 			'event dispatch must not catch and rethrow a native fault as an explicit error');
 		const handler = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('faulty_handler')!));
-		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(cpu.captureClosureBinding(handler).functionAddress),
+		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(ClosureRecord.prototypeAddress(cpu.memory, handler)),
 			'original listener frame remains available to the fault debugger');
 	});
 

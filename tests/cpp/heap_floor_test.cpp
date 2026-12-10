@@ -109,10 +109,11 @@ void instructionFetchFollowsTheLiveFloor() {
 	writeAJ(text, 1, Bc::JMP, 0, -2);
 	require(cpu.heapAllocator().setFloor(pc + HEAP_PAGE_SIZE), "the test code occupies reserved static storage");
 	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	// A host call runs the RAM code above the unrun boot frame: it is frame 1.
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress);
 	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
 	cpu.run(300 * loop);
-	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");
+	require(cpu.readFrameRegister(1, 0) == valueInteger(1), "RAM below the floor supplies instructions");
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	test::waitForNativeEntry(cpu, *cpu.rootThread()->currentFrame->code, pc);
 #endif
@@ -127,7 +128,7 @@ void instructionFetchFollowsTheLiveFloor() {
 	writeAD(text, 0, Bc::KSMI, 0, 0);
 	memory.writeBytes(pc, text.data(), text.size());
 	cpu.run(loop);
-	require(cpu.readFrameRegister(0, 0) == valueInteger(0), "the restored boundary admits the new contents");
+	require(cpu.readFrameRegister(1, 0) == valueInteger(0), "the restored boundary admits the new contents");
 }
 
 void execRefusesLiveChunksBelowTheFloor() {

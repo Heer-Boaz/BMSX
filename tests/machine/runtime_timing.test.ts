@@ -78,7 +78,6 @@ import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../machine/ts
 import { encodeRuntimeSaveState } from '../../machine/ts/machine/runtime/save_state/codec';
 import { InstructionStepResult } from '../../machine/ts/machine/runtime/frame/state';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
@@ -359,7 +358,7 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 	writeABC(code, 0, Bc.NEWT, 0, 0, 2);
 	writeABC(code, 1, Bc.SETFIELD, 0, 0, 1);
 	writeABC(code, 2, Bc.SETFIELD, 0, 1, 2);
-	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAJ(code, 3, Bc.JMP, 0, -4);
 	const system = linkRawTestSystemBlua32({
 		text: code, functions: [{ firstWord: 0, wordCount: 4, maxStack: 3 }],
 		constants: ['x', 'y'],
@@ -385,18 +384,15 @@ test('a NEWT with refused backing recovers inside the instruction before VBlank,
 		applyRuntimeSaveState(runtime, initial);
 		samples = 0;
 		const frame = cpu.rootThread.currentFrame!;
-		const entry = cpu.readFramePc(0), functionAddress = frame.functionAddress;
+		const entry = cpu.readFramePc(0);
 		const keyX = cpu.stringPool.intern('x'), keyY = cpu.stringPool.intern('y');
 		const tables = cpu.gc.tables, arena = cpu.heapAllocator, budget = cpu.luaHeap;
 		budget.setCollectionTarget(budget.capacity());
 		const cycles = BASE_CYCLES[OpCode.NEWT];
 		if (mode === CpuExecutionBackend.JavaScript) {
-			for (let n = 0; n < 24; ++n) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.run(1);
-			}
+			cpu.run(24 * (BASE_CYCLES[OpCode.NEWT] + 2 * BASE_CYCLES[OpCode.SETFIELD] + BASE_CYCLES[OpCode.JMP]));
 			assert.ok(compiledEntryAt(frame, entry), 'actual JavaScript NEWT block');
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
+			assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
 		}
 		frame.registers.setInteger(0, 73);
 		frame.registers.setInteger(1, 31);
@@ -479,7 +475,6 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		applyRuntimeSaveState(runtime, initial);
 		samples = 0;
 		const frame = cpu.rootThread.currentFrame!;
-		const functionAddress = frame.functionAddress;
 		const entry = cpu.readFramePc(0);
 		const budget = cpu.luaHeap;
 		budget.setCollectionTarget(budget.capacity());
@@ -493,12 +488,10 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		frame.registers.set(2, valueTable(payload));
 		frame.top = 4;
 		if (mode === CpuExecutionBackend.JavaScript) {
-			for (let n = 0; n < 24; ++n) {
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
-				cpu.run(1);
-			}
+			cpu.run(24 * (BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP]));
 			assert.ok(compiledEntryAt(frame, entry), 'the SETT has generated code for a positive grant');
 		}
+		assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
 		tables.setInteger(owner, 1, valueInteger(1));
 		// This weak forwarding path does not itself retain the final receiver.
 		const receiver = cpu.createTable();
@@ -510,7 +503,6 @@ test('a physically refused SETT recovers before queued VBlank, even after a chec
 		tables.setMetatableAddress(receiver, forwarding);
 		frame.registers.set(0, valueTable(receiver));
 		frame.registers.set(1, valueInteger(513));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
 		frame.registers.set(3, valueTable(cpu.createTable(225_280, 0)));
 		cpu.createTable(1024, 0); // Unreachable backing that can admit the replacement after collection.
 		while (arena.allocate(TableRecords.storageBytes(1024, 0), true) !== 0) {}

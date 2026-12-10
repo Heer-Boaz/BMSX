@@ -1,3 +1,4 @@
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
 import { frameOnStack } from '../helpers/frame_view';
 import { assertPublishedCpuState, compiledEntryAt } from '../helpers/cpu_execution';
@@ -8,7 +9,6 @@ import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
@@ -30,9 +30,8 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	const pc = image.image.functions[0].codeAddress, entry = 0;
 	for (const cpu of [js, ref]) for (let warm = 0; warm < 12; ++warm) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		cpu.rootThread.currentFrame!.registers.setInteger(0, 1); cpu.rootThread.currentFrame!.registers.setInteger(1, 2);
-		cpu.run(4);
+		cpu.run(BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.CONCAT] + BASE_CYCLES[OpCode.JMP]);
 	}
 	const frame = js.rootThread.currentFrame!, block = frame.code!.compiledBlocks!.entries[entry]!;
 	assert.ok(block, 'the JS backend actually compiled the fixture');
@@ -41,8 +40,8 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 	for (let kind = 0; kind <= numbers.length; ++kind) {
 		const expected = kind < numbers.length ? numbers[kind][1] : 'λ\0🍻';
 		for (const cpu of [js, ref]) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const root = cpu.rootThread.currentFrame!, r = root.registers; root.top = 0;
+			assert.equal(root.pc, pc, 'the JMP returned to the loop head');
 			if (kind < numbers.length) r.set(0, numbers[kind][0]);
 			else r.setString(0, cpu.stringPool.intern(textToByteString(expected)));
 			r.setString(1, cpu.stringPool.intern('!'));
@@ -57,6 +56,7 @@ for (const destination of [0, 1, 2]) test(`compiled CONCAT joins numbers and byt
 				'each backend pays the fixed opcode cost once');
 		}
 		assertParity(js, ref);
+		for (const cpu of [js, ref]) cpu.run(BASE_CYCLES[OpCode.JMP]);
 	}
 });
 
@@ -72,8 +72,8 @@ for (const count of [0, 3, 128]) test(`compiled CONCATN reads exactly its regist
 	for (let i = 0; i < count; ++i) expected += i === 0 ? 'L' : i === 1 ? '-34' : String(i % 10);
 	for (let warm = 0; warm < 12; ++warm) {
 		for (const cpu of [js, ref]) {
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			const root = cpu.rootThread.currentFrame!, r = root.registers; root.top = 0;
+			assert.equal(root.pc, pc, 'the JMP returned to the loop head');
 			for (let i = 0; i < count; ++i) {
 				if (i === 0) r.setString(32, cpu.stringPool.intern('L'));
 				else if (i === 1) r.setInteger(33, -34); else r.setInteger(32 + i, i % 10);
@@ -91,6 +91,7 @@ for (const count of [0, 3, 128]) test(`compiled CONCATN reads exactly its regist
 			assert.equal(root.registers.getTag(33), ValueTag.String);
 			assert.equal(cpu.stringPool.toString(root.registers.getStringId(33)), expected);
 			assert.equal(root.pc, pc + 2 * INSTRUCTION_BYTES);
+			cpu.run(BASE_CYCLES[OpCode.JMP]);
 		}
 	}
 	const frame = js.rootThread.currentFrame!, entry = 0;
@@ -118,7 +119,7 @@ test('hot immediate CLOSURE resolves the function constant to a canonical static
 		const root = cpu.rootThread.currentFrame!;
 		assert.equal(root.registers.getTag(0), ValueTag.Closure);
 		assert.equal(root.registers.get(0), root.registers.get(1)); assert.equal(root.registers.get(0), root.registers.get(2));
-		assert.equal(cpu.captureClosureBinding(root.registers.getClosure(0)).functionAddress, target);
+		assert.equal(ClosureRecord.prototypeAddress(cpu.memory, root.registers.getClosure(0)), target);
 		assert.equal(root.pc, image.image.functions[0].codeAddress);
 		assert.equal(cpu.instructionBudgetRemaining, 0, 'each complete STATIC loop pays two closure bases and no captures');
 	}

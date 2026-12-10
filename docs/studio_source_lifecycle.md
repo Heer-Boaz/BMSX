@@ -18,7 +18,6 @@ ordinary source owner captures it before asynchronous IO. The reply names the
 source receipt, accepted version and Save operation ID and carries:
 
 - `saved` plus `workspace` or `browser` persistence after the canonical write;
-- `application: not-requested`: installing code/assets is a separate operation;
 - `failed` if canonical persistence failed. It does not clean the model or fabricate
   project acknowledgement. Error values become text at the tool wire boundary.
 

@@ -830,11 +830,6 @@ export class CPU implements MappedPageInvalidator {
 		return address;
 	}
 
-	/** Cold inspector snapshot. Execution uses the caller-owned latch. */
-	public captureClosureBinding(address: number, record: FunctionPrototype = { functionAddress: 0, codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID }): FunctionPrototype {
-		this.readClosureBinding(address, this.memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS), record);
-		return record;
-	}
 	private readClosureBinding(address: number, flags: number, target: FunctionPrototype): void {
 		const image = this.executionImageForDomain(Closure.executionDomain(flags))!;
 		Closure.readBinding(this.memory, address, flags, image.romFunctions, target);
@@ -1006,10 +1001,6 @@ export class CPU implements MappedPageInvalidator {
 	/** How many frames a thread has: a walk of its links (LuaJIT's lj_debug_frame), for the debugger
 	 * readers. The run loop keeps no count. */
 	public readThreadFrameDepth(address: number): number { return this.countedFrame.count(address); }
-	/** The base of frame `index` of a thread: what names a frame on its stack. */
-	public readThreadFrameBase(address: number, index: number): number { return this.threadFrame(address, index).base; }
-	/** A thread's running frame base (ThreadField.Base); 0 without a frame. */
-	public readThreadBase(address: number): number { return this.memory.readRamRecordWord(address + ThreadField.Base); }
 	/** One frame of a thread that need not be bound to frame nodes. No frame stores its base: the
 	 * read walks down from the running frame (FrameCursor; C++ ThreadRecord::frameAt). */
 	private threadFrame(address: number, index: number): FrameCursor {
@@ -1086,8 +1077,7 @@ export class CPU implements MappedPageInvalidator {
 	 * caller resumes with base + framesize (curr_topL, lj_obj.h): open values above that were
 	 * consumed by the CALL. A detached activation interrupted its caller at any instruction,
 	 * possibly between an open producer and its consumer, so it was placed above the caller's
-	 * whole extent and hands exactly that back; a function retargeted meanwhile
-	 * (writeFrameExecution) still gets its registers (C++ CPU::publishCaller). */
+	 * whole extent and hands exactly that back (C++ CPU::publishCaller). */
 	private publishCaller(frame: CallFrame): CallFrame | null {
 		const thread = frame.thread;
 		// The caller's base, as FrameCursor.toCaller reads it (LuaJIT frame_prevl and frame_prevd,
@@ -1672,11 +1662,6 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	/** A depth names its frames by index: the frame below the first discarded one survives. */
-	private unwindToDepth(targetDepth: number): void {
-		this.unwindToBase(targetDepth > 0 ? this.threadFrame(this.activeThread.address, targetDepth - 1).base : 0);
-	}
-
 	/** Discard every frame above the one with this base (0: every frame), and the protected
 	 * records they issued. */
 	private unwindToBase(base: number): void {
@@ -1765,11 +1750,6 @@ export class CPU implements MappedPageInvalidator {
 		return (this.readThreadFrameFlags(this.activeThread.address, frameIndex) & FRAME_COMPLETION) !== 0;
 	}
 
-	public abortCompletionCall(frameIndex: number): void {
-		this.unwindToDepth(frameIndex);
-		this.clearCompletionValues();
-	}
-
 	public readCompletionValues(target: Value[]): void {
 		this.completionValueSlots.copyTo(target, this.completionValueCount);
 	}
@@ -1836,66 +1816,6 @@ export class CPU implements MappedPageInvalidator {
 	public readExceptionDomainWord(): number {
 		return this.exceptionDomainWord;
 	}
-
-	public writeEpcWord(value: number): void {
-		this.cop0Words[COP0_EPC] = value;
-	}
-
-	public writeFrameExecution(
-		frameIndex: number,
-		executionDomainId: ExecutionDomainId,
-		functionAddress: number,
-		pc: number,
-	): void {
-		const image = this.executionImageForDomain(executionDomainId)!;
-		if (!this.readFunctionRecord(image, functionAddress)
-			|| (pc & (INSTRUCTION_BYTES - 1)) !== 0 || ((pc - this.functionRecordLatch.codeAddress) >>> 0) >= this.functionRecordLatch.codeByteCount)
-			throw new Error('Frame execution must enter an instruction of its published function.');
-		const thread = this.activeThread, address = thread.address;
-		const running = frameIndex + 1 === thread.frameDepth;
-		const cursor = this.threadFrame(address, frameIndex), base = cursor.base;
-		const registerCount = functionRegisterCapacity(this.functionRecordLatch.numParams, this.functionRecordLatch.maxStack);
-		if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		const slots = thread.stackRegisters;
-		// A suspended frame gets its function's registers when a return resumes it
-		// (publishCaller); only their backing is reserved here.
-		if (running) {
-			this.abortStalledMemoryWrite();
-			this.ensureRegisterCapacity(thread.currentFrame!, registerCount - 1);
-		} else this.ensureStackCapacity(base + registerCount, valueClosure(slots.getPayload(base - 1)));
-		const record = this.functionRecordLatch, closure = slots.getPayload(base - 1);
-		// A frame's function and domain are its closure's. A closure of this function stays (C++
-		// CPU::writeFrameExecution). An address alone does not name the domain that executes it, so
-		// the domain is compared too.
-		if (Closure.prototypeAddress(this.memory, closure) === functionAddress && Closure.domain(this.memory, closure) === executionDomainId) {
-		} else if ((record.flags & BLUA32_FUNCTION_STATIC) !== 0 && record.recordUpvalueCount === 0) thread.setFrameClosure(base, this.staticClosureFromLatch());
-		else {
-			// The old closure stays rooted by its frame slot while the new one is allocated.
-			const count = Closure.captureCount(this.memory, closure), latched = !record.romBacked;
-			const replacement = this.luaHeap.allocateRecord(Closure.closureRecordBytes(count, latched), true, 0, 0);
-			Closure.initializeRecord(this.memory, replacement, record, false, this.gc.white(), count, latched);
-			this.gc.publishObject(replacement);
-			for (let index = 0; index < count; ++index)
-				Closure.setCaptureAddress(this.memory, replacement, index, Closure.captureAddress(this.memory, closure, index));
-			thread.setFrameClosure(base, replacement);
-		}
-		if (running) {
-			const frame = thread.currentFrame!;
-			frame.executionImage = image;
-			this.latchActiveExecutionImage(executionDomainId, image);
-			frame.code = null;
-			frame.hotCallEntry = pc === record.codeAddress;
-			thread.pc = pc;
-			return;
-		}
-		// A suspended frame keeps no translation state: its position is the link of the frame
-		// above it, and a return re-creates the rest from its closure.
-		const slot = this.threadFrame(address, frameIndex + 1).linkIndex;
-		const index = ((pc - record.codeAddress) >>> 0) / INSTRUCTION_BYTES;
-		// The same frame resuming its caller elsewhere: type, register and kind stay.
-		slots.setEncoded(slot, ((slots.getTag(slot) & ((1 << FRAME_LINK_INDEX_SHIFT) - 1)) | (index << FRAME_LINK_INDEX_SHIFT)) >>> 0, slots.getPayload(slot));
-	}
-
 
 	public setGlobalByKey(
 		key: StringId, value: Value,

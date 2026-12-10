@@ -675,23 +675,6 @@ test('completion-call return routing survives save-state through the raw CPU lat
 	assert.equal(valuePayload(results[0]), borrowedTable);
 });
 
-test('CPU aborts a physical completion call at its marked root', () => {
-	const { cpu } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
-	assert.equal(cpu.run(1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
-	const completionFrameIndex = cpu.getFrameDepth();
-	cpu.beginCompletionCall(closure);
-	cpu.beginCompletionCall(closure);
-
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex), true);
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex + 1), true);
-	assert.equal(cpu.completionCallPending(), true);
-	cpu.abortCompletionCall(completionFrameIndex);
-	assert.equal(cpu.getFrameDepth(), completionFrameIndex, 'root and later completion frames are discarded');
-	assert.equal(cpu.completionCallPending(), false);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), []);
-});
-
 test('a host call leaves its completion frame pending when the driver hits a breakpoint', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);

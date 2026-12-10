@@ -25,6 +25,12 @@ void runToFrameCount(CPU& cpu, int frames) {
 	require(cpu.getFrameDepth() == frames, "the fixture reaches the frame it observes");
 }
 
+// Step one-cycle grants to the first instruction boundary where the root frame alone is at `pc`.
+void runToRootPc(CPU& cpu, u32 pc) {
+	for (int grants = 100; grants > 0 && (cpu.getFrameDepth() != 1 || cpu.readFramePc(0) != pc); --grants) cpu.run(1);
+	require(cpu.getFrameDepth() == 1 && cpu.readFramePc(0) == pc, "the fixture reaches the loop head");
+}
+
 void slidingFixedCall(bool interpreted) {
 	test::Blua32TestImage image;
 	image.text.resize(9 * INSTRUCTION_BYTES);
@@ -47,12 +53,10 @@ void slidingFixedCall(bool interpreted) {
 	cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	cpu.run(20000);
-	runToFrameCount(cpu, 1);
+	runToRootPc(cpu, rom.textAddress + INSTRUCTION_BYTES);
 	auto* thread = cpu.activeThread();
 	auto* parent = thread->currentFrame;
-	require(thread->frameDepth() == 1, "warm execution returns to the original frame");
 	require(parent->registers.get(0) == valueInteger(1), "the lower caller prefix survives calls");
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress + INSTRUCTION_BYTES);
 	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
 		+ BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	require(thread->frameDepth() == 2, "exhausted CALL grant leaves the callee before its first instruction");
@@ -91,8 +95,7 @@ void slidingVarargCall(bool interpreted, bool open) {
 	cpu.reset();
 	if (interpreted) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	cpu.run(20000);
-	runToFrameCount(cpu, 1);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress + INSTRUCTION_BYTES);
+	runToRootPc(cpu, rom.textAddress + INSTRUCTION_BYTES);
 	cpu.run(BASE_CYCLES[static_cast<u8>(OpCode::CLOSURE)]
 		+ 3 * BASE_CYCLES[static_cast<u8>(OpCode::LOADK)] + BASE_CYCLES[static_cast<u8>(OpCode::CALL)]);
 	auto* thread = cpu.activeThread();
@@ -363,7 +366,7 @@ void privatePhysicalStack() {
 	require(memory.readIoU32(IO_SYS_BUS_FAULT_CODE) == BUS_FAULT_UNMAPPED && regs.get(0) == valueInteger(41), "an ordinary bus store cannot alter the private register");
 	memory.writeRamRecordWord(slot, 73u);
 	require(regs.get(0) == valueInteger(73), "the bound Value plane is the physical RAM");
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
+	require(cpu.readFramePc(0) == rom.textAddress, "whole loop iterations end at the loop head");
 	cpu.run(cycles);
 	require(regs.get(1) == valueInteger(73), "warmed execution reads the private physical register");
 	const auto checkpoint = cpu.captureRuntimeState(); const auto ram = memory.captureSaveState();

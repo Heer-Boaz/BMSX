@@ -16,7 +16,7 @@ import {
 } from '../../machine/ts/machine/cpu/value';
 import { COP0_EXEC } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { SYSTEM_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
+import { SYSTEM_EXECUTION_DOMAIN_MASK } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, linkTestSystemBlua32, writeABC, writeAD } from '../helpers/blua32';
@@ -190,20 +190,21 @@ test('restore retains weak referents until the original allocation-triggered col
 });
 
 test('a materialized but unrooted canonical closure remains part of the checkpoint', () => {
-	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	const code = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeAD(code, 0, Bc.CLOSURE, 0, 0);
 	writeAD(code, 1, Bc.LOADNIL, 0, 1);
-	writeABC(code, 2, Bc.NEWT, 0, 0, 0);
-	writeAD(code, 3, Bc.RET, 0, 2);
-	writeAD(code, 4, Bc.RET, 0, 0);
+	// The same function again, after the first closure lost its only register.
+	writeAD(code, 2, Bc.CLOSURE, 0, 0);
+	writeABC(code, 3, Bc.NEWT, 0, 0, 0);
+	writeAD(code, 4, Bc.RET, 0, 2);
+	writeAD(code, 5, Bc.RET, 0, 0);
 	const image = linkRawTestSystemBlua32({
 		text: code,
-		functions: [{ firstWord: 0, wordCount: 4 }, { firstWord: 4, wordCount: 1 }],
-		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+		functions: [{ firstWord: 0, wordCount: 5 }, { firstWord: 5, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }, { wordIndex: 2, functionIndex: 1 }],
 	});
 	const address = image.symbols.functionAddresses[1];
 	const { cpu } = createTestSystemCpu(image);
-	const entry = cpu.readFramePc(0), functionAddress = cpu.rootThread.currentFrame!.functionAddress;
 	const cold = cpu.captureRuntimeState();
 	const coldRam = cpu.memory.captureSaveState();
 	assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.LOADNIL]), RunResult.Yielded);
@@ -234,7 +235,6 @@ test('a materialized but unrooted canonical closure remains part of the checkpoi
 	assert.equal(cpu.memory.readRamRecordByte(closureAddress + GC_COLOR_OFFSET), cpu.gc.white() ^ 1);
 	const sweep = cpu.captureRuntimeState(), sweepRam = cpu.memory.captureSaveState();
 	const build = () => {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, functionAddress, entry);
 		assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
 		return cpu.readFrameRegister(0, 0);
 	};

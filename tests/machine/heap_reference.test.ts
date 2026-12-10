@@ -10,20 +10,23 @@ import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { valueTable, valueBuiltinFunction } from '../../machine/ts/machine/cpu/value';
 import { ValueStorage } from '../../machine/ts/machine/cpu/value_storage';
-import { type CPU } from '../../machine/ts/machine/cpu/cpu';
+import { type CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
+import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ } from '../helpers/blua32';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 function machine(): CPU {
-	const text = new Uint8Array(16);
+	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.CLOSURE, 1, 0);
 	writeAD(text, 1, Bc.HALT, 0, 0);
-	writeAJ(text, 2, Bc.JMP, 0, -2);
+	// Resumed, the function leaves the scope of r0 (closing its capture, LuaJIT UCLO) and returns.
+	writeAJ(text, 2, Bc.JMP, 1, 0);
 	writeAD(text, 3, Bc.RET, 0, 1);
+	writeAD(text, 4, Bc.RET, 0, 1);
 	const { cpu } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [
-		{ firstWord: 0, wordCount: 3, maxStack: 8 },
-		{ firstWord: 3, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
+		{ firstWord: 0, wordCount: 4, maxStack: 8 },
+		{ firstWord: 4, wordCount: 1, maxStack: 1, staticClosure: false, upvalueDescs: [{ inStack: true, index: 0, immutable: false }] },
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }));
 	runGuestToHalt(cpu, 1000);
 	return cpu;
@@ -150,7 +153,9 @@ test('a closed capture is read from RAM, rewound with RAM and released by collec
 	store(cpu.gc, address, ValueTag.Float, 0x80000000);
 	assert.equal(frame.registers.get(0), valueFloatBits(0x80000000));
 	frame.registers.setFloatBits(0, 0xffa12345);
-	cpu.abortCompletionCall(0);
+	cpu.clearHaltUntilIrq();
+	assert.equal(cpu.run(100), RunResult.Halted);
+	assert.equal(cpu.getFrameDepth(), 0);
 	assert.equal(cpu.readClosureUpvalue(closure, 0), valueFloatBits(0xffa12345));
 	const checkpoint = captureCpuCheckpoint(cpu);
 	store(cpu.gc, address, ValueTag.Float, 0x80000000);

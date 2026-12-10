@@ -31,7 +31,8 @@ void loopChangesPath(bool scalar, bool inRam) {
 	writeABC(image.text, 6, Bc::SUBVV, 2, 2, 4);
 	writeAJ(image.text, 7, Bc::JMP, 0, -6);
 	image.functions = {{.firstWord=0, .wordCount=8, .maxStack=6}};
-	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, inRam ? test::RAM_CODE_FIXTURE_BYTES : 0);
+	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, inRam ? test::ramFunctionHostImage() : image,
+		inRam ? test::RAM_CODE_FIXTURE_BYTES : 0);
 	Memory memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 	IrqController irq(memory);
 	ExecutionAddressSpace addresses(memory);
@@ -40,8 +41,8 @@ void loopChangesPath(bool scalar, bool inRam) {
 	if (scalar) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, ALL_EXECUTION_DOMAINS_MASK, 0u});
 	const u32 pc = inRam ? DYNAMIC_RAM_BASE : rom.textAddress;
 	if (inRam) {
-		const u32 fn = test::installRamFunction(memory, image.text, 8, {.maxStack=6});
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, fn, pc);
+		test::installRamFunction(memory, image.text, 8, {.maxStack=6});
+		test::enterRamFunction(cpu);
 	}
 	const u32 head = pc + 2 * INSTRUCTION_BYTES;
 	auto regs = cpu.activeThread()->currentFrame->registers;

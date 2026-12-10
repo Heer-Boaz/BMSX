@@ -6,10 +6,9 @@ import * as Upvalue from '../../machine/ts/machine/cpu/upvalue';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
-import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { valueToString } from '../../machine/ts/machine/cpu/value';
 
-import { compiledEntryInImage } from './cpu_execution';
+import { closureCodeAddress, compiledEntryInImage } from './cpu_execution';
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
 nonce = 37
@@ -94,8 +93,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	const global = (name: string) => cpu.getGlobalByKey(cpu.stringPool.find(name)!);
 	runGcPressureStage(cpu);
 	if (compiled) for (const name of ['assign', 'change']) {
-		const fn = cpu.memory.readRamRecordWord(valuePayload(global(name)) + Closure.CLOSURE_PROTOTYPE_ADDRESS);
-		const pc = cpu.memory.readMappedU32LE(fn + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+		const pc = closureCodeAddress(cpu, valuePayload(global(name)));
 		assert.ok(compiledEntryInImage(cpu.rootThread.currentFrame!.executionImage, pc),
 			`${name} executes a real generated mutation entry`);
 	}

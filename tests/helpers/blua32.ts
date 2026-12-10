@@ -25,6 +25,7 @@ import {
 	RunResult,
 } from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
@@ -137,12 +138,24 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 /** The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end. */
 export const TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
 
-/** A system image whose startup frame hosts the standard RAM function. */
-export function linkRamFunctionHostImage(maxStack = 256): TestBlua32Image {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstructionWord(text, 0, instructionAD(Bc.HALT, 0, 0));
-	writeInstructionWord(text, 1, instructionAJ(Bc.JMP, 0, -2));
-	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack }] }, RAM_CODE_FIXTURE_BYTES);
+/** A system image whose startup function returns at once, leaving the root thread to a host call into RAM code. */
+export function linkRamFunctionHostImage(): TestBlua32Image {
+	const text = new Uint8Array(INSTRUCTION_BYTES);
+	writeInstructionWord(text, 0, instructionAD(Bc.RET, 0, 1));
+	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 1 }] }, RAM_CODE_FIXTURE_BYTES);
+}
+
+/** The image's startup function returns; then a host call enters a system function as the root thread's only
+ * frame, at its first instruction. */
+export function enterFunction(cpu: CPU, functionAddress: number): void {
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.equal(cpu.getFrameDepth(), 0, 'the startup function has returned');
+	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
+}
+
+/** Enters the standard RAM function on the RAM-function host image (enterFunction). */
+export function enterRamFunction(cpu: CPU): void {
+	enterFunction(cpu, TEST_RAM_FUNCTION);
 }
 
 /** Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE. */

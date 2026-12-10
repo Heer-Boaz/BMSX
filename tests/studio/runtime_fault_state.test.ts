@@ -24,6 +24,7 @@ import {
 } from '../helpers/runtime_sources';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 test('fault snapshots retain mapped runtime functions as instruction frames', () => {
 	const sourcePath = 'runtime_fault_state.lua';
 	const source = 'halt_until_irq()';
@@ -33,7 +34,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 		end: { line: 1, column: source.length + 1 },
 	};
 	const linkedCode = new Uint8Array(8 * INSTRUCTION_BYTES);
-	writeAJ(linkedCode, 0, Bc.JMP, 0, -1);
+	writeAD(linkedCode, 0, Bc.RET, 0, 1);
 	writeABC(linkedCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);
 	writeAD(linkedCode, 2, Bc.RET, 0, 1);
 	writeAD(linkedCode, 3, Bc.LOADK, 1, 0);
@@ -58,7 +59,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	const runtime = createTestRuntime(image.romBytes);
 	const cpu = runtime.machine.cpu;
 	cpu.reset();
-	cpu.abortCompletionCall(0);
+	assert.equal(cpu.run(100), RunResult.Halted, 'the startup function returns at once');
 
 	const functionAddress = image.image.header.bssAddress;
 	const codeAddress = functionAddress + 0x100;
@@ -123,7 +124,7 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	assert.match(messages.join('\n'), /op=CALL/);
 
 	cpu.reset();
-	cpu.abortCompletionCall(0);
+	assert.equal(cpu.run(100), RunResult.Halted, 'the startup function returns at once');
 	const mappedCallerCode = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeAD(mappedCallerCode, 0, Bc.CLOSUREREG, 0, 0);
 	writeABC(mappedCallerCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);

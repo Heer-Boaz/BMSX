@@ -19,13 +19,15 @@ void require(bool condition, const char* message) { if (!condition) throw std::r
 
 test::Blua32TestImage program() {
 	test::Blua32TestImage image;
-	image.text.resize(4 * INSTRUCTION_BYTES);
+	image.text.resize(5 * INSTRUCTION_BYTES);
 	writeAD(image.text, 0, Bc::CLOSURE, 1, 0);
 	writeAD(image.text, 1, Bc::HALT, 0, 0);
-	writeAJ(image.text, 2, Bc::JMP, 0, -2);
+	// Resumed, the function leaves the scope of r0 (closing its capture, LuaJIT UCLO) and returns.
+	writeAJ(image.text, 2, Bc::JMP, 1, 0);
 	writeAD(image.text, 3, Bc::RET, 0, 1);
-	image.functions = {{.firstWord=0, .wordCount=3, .maxStack=8},
-		{.firstWord=3, .wordCount=1, .maxStack=1, .staticClosure=false, .upvalues={{true, 0}}}};
+	writeAD(image.text, 4, Bc::RET, 0, 1);
+	image.functions = {{.firstWord=0, .wordCount=4, .maxStack=8},
+		{.firstWord=4, .wordCount=1, .maxStack=1, .staticClosure=false, .upvalues={{true, 0}}}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }
@@ -178,9 +180,10 @@ void escapedCaptureFollowsStackAndRewind() {
 	Upvalue::store(heap, address, valueFloatBits(0x80000000u));
 	require(frame.registers.get(0) == valueFloatBits(0x80000000u), "after shrinking the stack, writing the capture changes the local");
 	frame.registers.set(0, valueFloatBits(0xffa12345u));
-	cpu.abortCompletionCall(0);
+	cpu.clearHaltUntilIrq();
+	require(cpu.run(100) == RunResult::Halted && cpu.getFrameDepth() == 0, "the resumed function returns");
 	require(cpu.readClosureUpvalue(closure, 0) == valueFloatBits(0xffa12345u),
-		"the escaped variable keeps the exact Float bits after unwind");
+		"the escaped variable keeps the exact Float bits after its scope closes");
 	const auto saved = cpu.captureRuntimeState();
 	const auto ram = memory.captureSaveState();
 	Upvalue::store(heap, address, valueFloatBits(0x80000000u));

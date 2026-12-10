@@ -94,7 +94,7 @@ contain at least 52 bytes. It is accepted if:
 |---|---|
 | Magic (`00H`) | `58534D42H` |
 | Header size (`04H`) | At least 52 |
-| Program offset (`20H`) | At least 52, word-aligned, and all 92 bytes of the program header fit in ROM |
+| Program offset (`20H`) | At least 52, word-aligned, and all 100 bytes of the program header fit in ROM |
 | Startup function (`28H`) | Not 0 |
 
 The boot screen is updated at each VBlank. The BIOS starts the cartridge when
@@ -198,15 +198,15 @@ function addresses are absolute. The CPU uses `20H`–`30H`; the BIOS also check
 
 ## Program header {#sec-memory-blua32-executable-image}
 
-92 bytes; 32-bit little-endian words; all addresses absolute.
+100 bytes; 32-bit little-endian words; all addresses absolute.
 
 | Offset | Field |
 |---|---|
 | `00H` | Magic `32334C42H` |
 | `04H` | Program size |
-| `08H` | Flags: bit 0 mapped code; bit 1 heap descriptor (System ROM) |
-| `0CH`, `10H` | Function table: address, count |
-| `14H`, `18H` | Constant table: address, count (12-byte records) |
+| `08H` | Reserved; 0 |
+| `0CH`, `10H` | Function table: address, count (40-byte records) |
+| `14H`, `18H` | Constant table: address, count (8-byte records) |
 | `1CH`, `20H` | Global names: address, count (4-byte records) |
 | `24H`, `28H` | System global names: address, count (4-byte records) |
 | `2CH`, `30H` | String hash table: address, number of buckets |
@@ -215,29 +215,27 @@ function addresses are absolute. The CPU uses `20H`–`30H`; the BIOS also check
 | `48H`, `4CH` | BSS: address, size |
 | `50H`, `54H` | TEXT: address, size |
 | `58H` | Preparation function record; 0: none |
-| `5CH` | Heap descriptor (System ROM, flag bit 1); header then 96 bytes |
+| `5CH`, `60H` | Table templates: address, count |
 
-Cartridge programs have flag bit 1 clear. The section fields tell the BIOS
-which RAM range it must make available before cartridge startup. They do not
-change the memory map when a function is entered.
+The section fields tell the BIOS which RAM range it must make available
+before cartridge startup. They do not change the memory map when a function
+is entered.
 
-**Function table.** With flag bit 0 clear, the program has a function table:
-32-byte records, starting on a 16-byte boundary. TEXT address and size are
-multiples of 4. Each record gives a code area in TEXT, word-aligned, holding
+**Function table.** At least one 40-byte record, starting on an 8-byte
+boundary. TEXT address and size are multiples of 4. Each record gives a code area in TEXT, word-aligned, holding
 complete instructions; two functions may share the same area but may not
 partly overlap. Every branch and every continuation must reach an instruction
 of the same function; the last instruction is RET, RFE, an unconditional
 branch or a trap (a HALT that can resume needs a following instruction). A
 program that does not meet these rules is not started.
 
-**Mapped code.** With flag bit 0 set, instructions are fetched by address
-anywhere in executable memory. The function table may be empty; its code
-sizes do not limit fetching.
-
 **Preparation function.** An ordinary function that completes module
 initialization and runs the `<init>` functions, without touching DATA or BSS
 or calling the entry function. See
 [`<init>`](blua-programs.md#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup).
+
+**Table templates.** Tables in their storage layout, each on an 8-byte
+boundary; TDUP copies one.
 
 Tables and their Strings lie in ROM. A table with count 0 has no address. When
 the program starts, its String constants and names are bound in main RAM; a
@@ -245,25 +243,29 @@ program for which there is no room is not started.
 
 ### Constants and names {#sec-memory-constant-and-name-records}
 
-Constant i is the 12-byte record at table address + 12i:
+Constant i is the 8-byte record at table address + 8i, on an 8-byte
+boundary: the payload word (`00H`), then the tag word (`04H`).
 
-| Tag (`00H`) | Value | `04H` | `08H` |
-|---|---|---|---|
-| 0 | nil | — | — |
-| 1 | false | — | — |
-| 2 | true | — | — |
-| 3 | Integer | 32-bit value | — |
-| 4 | String | String-record address | — |
-| 5 | Float | 32-bit value | — |
-| 6 | Built-in function (System ROM only) | Function number | — |
+| Tag | Value | Payload |
+|---|---|---|
+| 0 | nil | 0 |
+| 1 | false | 0 |
+| 2 | true | 0 |
+| 3 | Integer | 32-bit value |
+| 4 | Float | 32-bit value |
+| 5 | String | String-record address |
 
-Integer 2 and Float 2.0 are different constants, although equal in value.
-Float constants keep all their bits. An unknown tag or function number
-prevents the program from starting.
+A function uses the constants from its record's first constant, for its
+number of constants. Integer 2 and Float 2.0 are different constants,
+although equal in value. Float constants keep all their bits. An unknown tag,
+a nonzero payload for nil, false or true, or a String outside the program's
+hash table prevents the program from starting; a cartridge constant may also
+name a System ROM String.
 
 Name i is the 4-byte word at table address + 4i: the address of a String
-record. Names in the two tables are separate. A new name starts as nil; a name
-that already exists keeps its value.
+record. The program appends the names of the first table to the globals and
+those of the second to the system globals. Each name occurs once, may not
+already be among those globals, and starts as nil.
 
 #### Strings {#sec-program-images-rom-string-records}
 
@@ -292,7 +294,7 @@ String by the BIOS. The whole record must lie in ROM.
 
 ### Function records {#sec-memory-function-and-upvalue-records}
 
-32 bytes; 32-bit little-endian words:
+40 bytes, on an 8-byte boundary; 32-bit little-endian words:
 
 | Offset | Field |
 |---|---|
@@ -300,17 +302,17 @@ String by the BIOS. The whole record must lie in ROM.
 | `04H` | Code size in bytes |
 | `08H` | Number of parameters |
 | `0CH` | Number of registers |
-| `10H` | Flags: bit 0 VARARG; bit 1 STATIC; bit 2 RESIDENT; bit 3 CODE (both System ROM) |
+| `10H` | Flags: bit 0 VARARG; bit 1 STATIC |
 | `14H` | Capture table address |
 | `18H` | Number of captures |
-| `1CH` | Reserved |
+| `1CH` | Number of slot limits |
+| `20H` | First constant (constant-table index) |
+| `24H` | Number of constants |
 
 | Flag | Meaning |
 |---|---|
 | VARARG | Extra arguments are kept |
 | STATIC | Static function binding; not required for program startup |
-| RESIDENT | System function on the system stack; STATIC, no varargs, no captures |
-| CODE | STATIC System ROM function-table entry without captures; the BIOS can bind a code reference without allocating a closure |
 
 Capture i is the word at capture-table address + 4i:
 
@@ -318,12 +320,19 @@ Capture i is the word at capture-table address + 4i:
 |---|---|
 | 31 = 1 | Register of the enclosing function |
 | 31 = 0 | Capture of the enclosing closure |
-| 30–0 | Number |
+| 30 = 1 | Not assigned after capture |
+| 29–0 | Number |
 
-The code address must lie in executable ROM or RAM. Function and capture
-records may lie in any memory; constant, name and String records must lie in
-ROM. With a function table, a function address must be one of its records.
-In CLOSURE with an immediate address, the address is given in 16-byte units.
+Slot limits follow the captures, sorted by instruction offset: each gives the
+number of registers live after the instruction at that offset. With at most
+65536 instructions and 65535 registers an entry is one word, offset in the
+high half; otherwise two words, offset then count.
+
+A function record is one of the function-table records, with its code in
+TEXT, or a record in main RAM on an 8-byte boundary, with its code in main RAM
+and no constants. Capture tables may lie in any memory; constant, name and
+String records must lie in ROM. CLOSURE takes the function-record address
+from an Integer constant, CLOSUREREG from a register.
 See [closures](cpu.md#sec-cpu-closures-and-captured-variables) and the
 [instruction format](cpu.md#sec-cpu-instruction-words-and-execution-resources).
 

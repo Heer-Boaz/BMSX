@@ -1,4 +1,4 @@
-import { preparedCodes } from '../helpers/cpu_execution';
+import { preparedCodes, closureCodeAddress } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -77,7 +77,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 						assert.equal(m.cpu.readExceptionReturnFrameDepth(), -1, 'warming must not retain an exception');
 					}
 				}
-				const js = machines[1], page = preparedCodes(js.owner).find(code => code.firstPc === js.cpu.captureClosureBinding(js.closure).codeAddress)!;
+				const js = machines[1], page = preparedCodes(js.owner).find(code => code.firstPc === closureCodeAddress(js.cpu, js.closure))!;
 				assert.ok(page.compiledBlocks, 'real CPU execution must install a generated region');
 				const regions = new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region));
 				for (const region of regions) {

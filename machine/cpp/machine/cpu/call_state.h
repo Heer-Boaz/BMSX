@@ -75,13 +75,6 @@ constexpr Value frameSlotValue(u32 closure, u32 callSlot, u32 resumeIndex) {
 }
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
 constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
-// The same frame resuming its caller elsewhere: type, register and kind stay.
-constexpr Value frameSlotWithResume(Value slot, u32 resumeIndex) {
-	const u32 header = (valueHeader(slot) & ((1u << FRAME_LINK_INDEX_SHIFT) - 1u)) | (resumeIndex << FRAME_LINK_INDEX_SHIFT);
-	return (static_cast<Value>(header) << VALUE_HEADER_SHIFT) | valuePayload(slot);
-}
-// The same link under another closure (a hot-reloaded function).
-constexpr Value frameSlotWithClosure(Value slot, u32 closure) { return (slot & ~static_cast<Value>(0xffffffffu)) | closure; }
 // A variadic window is relocated above its supplied arguments. The slot
 // directly below it is a copy of the function with type Varg and the distance
 // down to the frame's real slot, which lies below the arguments and carries
@@ -250,7 +243,6 @@ struct CallFrame {
 	}
 	// The frame slot directly below the bound window.
 	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
-	inline void setClosure(u32 closure);
 	// The frame's real slot: below a variadic window's supplied arguments.
 	const Value* linkSlot() const {
 		const Value* below = registers.slots() - 1;

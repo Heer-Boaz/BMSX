@@ -83,19 +83,14 @@ void invalidOperandTariff(bool scalar) {
 }
 
 void ramCodeWrite(bool scalar) {
-	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeAD(image.text, 0, Bc::HALT, 0, 0);
-	writeAJ(image.text, 1, Bc::JMP, 0, -2);
-	image.functions = {{.firstWord=0, .wordCount=2, .maxStack=2}};
-	Machine m(image, scalar, test::RAM_CODE_FIXTURE_BYTES);
+	Machine m(test::ramFunctionHostImage(), scalar, test::RAM_CODE_FIXTURE_BYTES);
 	std::array<u8, 3 * INSTRUCTION_BYTES> text;
 	writeASD(text, 0, Bc::KSMI, 1, 1);
 	writeABC(text, 1, Bc::ADDVV, 0, 0, 1);
 	writeAJ(text, 2, Bc::JMP, 0, -2);
-	const auto function = test::installRamFunction(m.memory, text, 3, {.maxStack=2});
+	test::installRamFunction(m.memory, text, 3, {.maxStack=2});
 	constexpr auto head = DYNAMIC_RAM_BASE + INSTRUCTION_BYTES;
-	m.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, DYNAMIC_RAM_BASE);
+	test::enterRamFunction(m.cpu);
 	auto& frame = *m.cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(0));
 	constexpr int loops = 256;
@@ -120,12 +115,7 @@ void ramCodeWrite(bool scalar) {
 // reads the CALL at PC-4): a frame entered by a CALL stores none. Guest RAM
 // code is writable, so the word in force at the return selects the receiver.
 void rewrittenCallWord(bool scalar) {
-	test::Blua32TestImage image;
-	image.text.resize(2 * INSTRUCTION_BYTES);
-	writeAD(image.text, 0, Bc::HALT, 0, 0);
-	writeAJ(image.text, 1, Bc::JMP, 0, -2);
-	image.functions = {{.firstWord=0, .wordCount=2, .maxStack=2}};
-	Machine m(image, scalar, test::RAM_CODE_FIXTURE_BYTES);
+	Machine m(test::ramFunctionHostImage(), scalar, test::RAM_CODE_FIXTURE_BYTES);
 	constexpr u32 record = DYNAMIC_RAM_BASE + 0x1800u, calleeCode = DYNAMIC_RAM_BASE + 0x2000u;
 	std::array<u8, 5 * INSTRUCTION_BYTES> text;
 	writeAD(text, 0, Bc::CLOSUREREG, 4, 5);
@@ -137,9 +127,9 @@ void rewrittenCallWord(bool scalar) {
 	writeASD(callee, 0, Bc::KSMI, 0, 7);
 	writeASD(callee, 1, Bc::KSMI, 1, 9);
 	writeAD(callee, 2, Bc::RET, 0, 3);
-	const auto function = test::installRamFunction(m.memory, text, 5, {.maxStack=8});
+	test::installRamFunction(m.memory, text, 5, {.maxStack=8});
 	test::writeRamFunction(m.memory, record, calleeCode, callee, {.maxStack=2});
-	m.cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, DYNAMIC_RAM_BASE);
+	test::enterRamFunction(m.cpu);
 	auto& caller = *m.cpu.activeThread()->currentFrame;
 	caller.registers.set(5, valueInteger(static_cast<i32>(record)));
 	const int entered = BC_CYCLES[u8(Bc::CLOSUREREG)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::CALL)];

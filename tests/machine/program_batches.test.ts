@@ -5,6 +5,8 @@ import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/executi
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { closureCodeAddress } from '../helpers/cpu_execution';
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { WORLD_CPU_SETUP } from '../helpers/world_cpu';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 
@@ -304,13 +306,14 @@ end
 	runGuestToHalt(cpu, 40_000_000);
 	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
 	const batched = closure('run_batched'), individual = closure('run_individual');
-	const evaluator = cpu.captureClosureBinding(closure('batch_evaluator'));
+	const evaluator = closure('batch_evaluator');
+	const evaluatorDomain = ClosureRecord.domain(cpu.memory, evaluator), evaluatorPc = closureCodeAddress(cpu, evaluator);
 	runCompletionClosure(cpu, batched, [valueInteger(2)]);
 	runCompletionClosure(cpu, individual, [valueInteger(2)]);
 	const heapBefore = cpu.collectTrackedHeapBytes();
 	let calls = 0;
 	cpu.setExecutionHook((domain, pc) => {
-		if (domain === evaluator.executionDomainId && pc === evaluator.codeAddress) calls++;
+		if (domain === evaluatorDomain && pc === evaluatorPc) calls++;
 		return false;
 	}, ALL_EXECUTION_DOMAINS_MASK, 0);
 	runCompletionClosure(cpu, batched, [valueInteger(1)]);

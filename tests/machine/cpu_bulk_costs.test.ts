@@ -15,7 +15,6 @@ import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
 import { compileTableIterationTest } from '../helpers/table_iteration';
 
@@ -51,13 +50,14 @@ return true`, 3);
    writeAJ(text, 1, Bc.JMP, 0, -2);
    const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 1 }] });
    const { cpu } = createTestSystemCpu(image, backend);
-   cpu.run(20000);
+   const loopCharge = BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.JMP];
+   cpu.run(Math.ceil(20000 / loopCharge) * loopCharge);
    const entry = image.image.functions[0].codeAddress;
    if (backend === CpuExecutionBackend.JavaScript) {
     const page = cpu.rootThread.currentFrame!.code!;
     assert.ok(page.compiledBlocks!.entries[0], 'the NEWT entry is compiled before its cycle check');
    }
-   cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
+   assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
    const grant = BASE_CYCLES[OpCode.NEWT];
    assert.equal(cpu.run(grant), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0);
@@ -133,7 +133,9 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
    const frame = cpu.rootThread.currentFrame!, r = frame.registers;
    const entry = image.image.functions[0].codeAddress;
    r.setTable(0, cpu.createTable(0, 1)); r.set(1, valueString(cpu.stringPool.intern('warm'))); r.setInteger(2, 73);
-   cpu.run(10000);
+   const loopCharge = BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
+   cpu.run(Math.ceil(10000 / loopCharge) * loopCharge);
+   assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
    if (backend === CpuExecutionBackend.JavaScript) {
     assert.ok(compiledEntryAt(frame, entry));
    }
@@ -175,7 +177,6 @@ for (const backend of [CpuExecutionBackend.Interpreter]) {
     while (cpu.heapAllocator.allocate(HEAP_PAGE_SIZE, true) !== 0) { /* fixture-owned RAM */ }
    }
    const key = r.get(1);
-   cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
    assert.equal(cpu.run(BASE_CYCLES[OpCode.SETT]), RunResult.Yielded);
    assert.equal(cpu.instructionBudgetRemaining, 0, 'SETT pays only its opcode tariff, including on OOM');
    assert.equal(cpu.readFramePc(0), scenario === 'failed-growth' ? entry : entry + INSTRUCTION_BYTES);

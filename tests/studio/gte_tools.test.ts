@@ -1,3 +1,4 @@
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
@@ -151,7 +152,7 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	const chunk = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('ram_issue')!));
 	// Firmware load accepts Lua syntax. Its genuine writable RAM closure can also
 	// execute raw memory instructions supplied through the central instruction ABI.
-	const codeAddress = cpu.memory.readMappedU32LE(cpu.captureClosureBinding(chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const codeAddress = cpu.memory.readMappedU32LE(ClosureRecord.prototypeAddress(cpu.memory, chunk) + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.STU32, 1, 0, 0);
 	writeAD(code, 1, Bc.RET, 0, 0);
@@ -160,8 +161,8 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	assert.equal(gteHistory.count, 1);
 	const record = gteHistory.at(gteHistory.firstSequence);
-	assert.equal(cpu.captureClosureBinding(chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
-	assert.equal(record.domain, cpu.captureClosureBinding(chunk).executionDomainId);
+	assert.equal(ClosureRecord.domain(cpu.memory, chunk), -1, 'the BIOS constructs this RAM closure');
+	assert.equal(record.domain, ClosureRecord.domain(cpu.memory, chunk));
 	assert.equal(record.pc, codeAddress);
 	assert.ok(record.pc! >= DYNAMIC_RAM_BASE && record.pc! < CART_ROM_BASE);
 	assert.equal(record.image, null, 'RAM execution does not borrow the installed cartridge image');
