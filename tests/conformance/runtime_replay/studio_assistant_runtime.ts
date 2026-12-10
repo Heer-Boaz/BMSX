@@ -16,6 +16,10 @@ export async function runAssistantRuntime(kind: StudioRendererKind, canvas: HTML
 	model.pushEditOperations([{ offset: 0, deleteLength: 0, text: '-- uninstalled source, not runtime state\n' }]);
 	await test.runPaletteCommand('View: Codex Assistant');
 	const view = ide.editor.editorParts.activeGroup.model.activeTab; if (view.kind !== 'assistant') throw new Error('Assistant pane required');
+	// A requested pause publishes its stopped frame at the active tick's video boundary. The tool
+	// pause keeps that stop, and every read below is measured from it.
+	await test.runMenuCommand('pause');
+	await until(() => ide.inspection.canInspect, 'runtime tools: the requested pause publishes its stopped frame');
 	const position = cycles(), videoTick = runtime.frameScheduler.lastTickSequence, heap = runtime.machine.cpu.luaHeap.usedBytes(), version = model.version;
 	const media = ide.sources.currentBlua32Media, conversation = ide.editor.assistant;
 	await test.click(view.composerBounds);
