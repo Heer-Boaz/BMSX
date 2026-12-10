@@ -162,9 +162,12 @@ export async function runAssistant(kind: StudioRendererKind, canvas: HTMLCanvasE
 	check(cycles() === returnedPosition && test.observations.suspended, 'assistant: reopening the retained assistant pane pauses again');
 	await test.runMenuCommand('pause');
 	check(test.execution.userPaused, 'assistant: independent user pause can be requested while Studio is open');
+	// A requested pause publishes its stopped frame at the active tick's video boundary.
+	await until(() => ide.inspection.canInspect, 'assistant: the requested pause publishes its stopped frame');
+	const pausedPosition = cycles();
 	await press('ControlRight', 'ShiftRight');
 	for (let index = 0; index < 12; index++) await frame();
-	check(cycles() === returnedPosition && test.execution.userPaused && test.observations.suspended,
+	check(cycles() === pausedPosition && test.execution.userPaused && test.observations.suspended,
 		'assistant: hiding Studio must not clear the independent user pause');
 	await renderer.finish();
 	await ide.editor.shutdown();
