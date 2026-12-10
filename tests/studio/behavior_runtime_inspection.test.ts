@@ -38,7 +38,7 @@ local state<const> = { id = 'root', current_id = 'a', states = {}, data = {
 answer = 42, nested = { value = 7, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 }, [1] = 'numeric', ['1'] = 'string', [true] = 'boolean' }, definition = { def_id = 'root', on = {}, id = 'test', state_ids = {} } }
 local owner<const> = { id = 2 }
 local component<const> = { id = 1, owner = owner, enabled = true, _started = true,
-_machines = { state }, _machines_by_id = { test = state } }
+_machines = { state } }
 owner._components = { component }
 setmetatable(component, type)
 objects[1] = owner

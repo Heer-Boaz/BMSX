@@ -93,8 +93,8 @@ function enemy_base.on_overlap(self, event_type, _emitter, event)
 		local sprite<const> = self.sprite_component
 		player:emit('enemy.contact_damage', {
 			amount = self.damage,
-			source_x = pose_x + (sprite.source_width // 2),
-			source_y = pose_y + (sprite.source_height // 2),
+			source_x = pose_x + (sprite:source_width() // 2),
+			source_y = pose_y + (sprite:source_height() // 2),
 			reason = self.enemy_kind,
 			enemy_id = self.id,
 			contact_kind = 'body',

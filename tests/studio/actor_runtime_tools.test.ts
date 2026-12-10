@@ -64,8 +64,8 @@ const WORLD_SOURCE = fakeWorldModules(`local fsm<const> = require('cartlib/fsm/f
 local state<const> = { definition = { on = {}, state_ids = {} }, states = {}, data = { answer = 42 } }
 local concurrent<const> = { definition = { on = {}, is_concurrent = true, state_ids = {} }, states = {} }
 local machine<const> = { definition = { on = {}, id = 'same', state_ids = { 'idle', 'concurrent' } }, states = { idle = state, concurrent = concurrent }, current_id = 'idle' }
-local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { same = machine } }
-local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_index = 2, _machines_by_id = {} }
+local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
+local impostor<const> = { id = 'FSM states', enabled = true, _owner_component_index = 2 }
 local actor<const> = { id = 1, definition_id = 'same', active = true, _components = { component, impostor } }
 __bmsx_setmetatable(component, fsm)
 local second<const> = { id = '1', definition_id = 'same', active = false, _components = {} }
@@ -696,13 +696,10 @@ return world`), true, WORLD_SOURCE, []);
 	});
 
 	test('FSM graph consumes actual activity and typed membership, retains geometry through restore, and retires renamed instances', t => {
-		const f = fixture(t, ENTRY.replace('return world', `function move() probe._components[1]._machines_by_id.same.current_id = nil end
+		const f = fixture(t, ENTRY.replace('return world', `function move() probe._components[1]._machines[1].current_id = nil end
 function disable() probe._components[1].enabled = false end
 function rename_machine()
-	local machines = probe._components[1]._machines_by_id
-	machines.renamed = machines.same
-	machines.renamed.definition.id = 'renamed'
-	machines.same = nil
+	probe._components[1]._machines[1].definition.id = 'renamed'
 end
 return world`));
 		resources.add(f.stop);
@@ -752,7 +749,7 @@ return world`));
 	});
 
 	test('FSM graph selection distinguishes two memberships of the same physical state table', t => {
-		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines_by_id.same
+		const f = fixture(t, ENTRY.replace('return world', `local machine = probe._components[1]._machines[1]
 machine.states.alias = machine.states.idle
 machine.definition.state_ids[3] = 'alias'
 return world`));
@@ -1260,7 +1257,7 @@ return world`), false), cpu = f.runtime.machine.cpu;
 	test('activity predicates consume guest truthiness, including zero and empty string, without Boolean-only normalization', t => {
 		const f = fixture(t, ENTRY.replace('return world', `probe.active = 0
 probe._components[1].enabled = ''
-probe._components[1]._machines_by_id.same.states.concurrent.definition.is_concurrent = 0
+probe._components[1]._machines[1].states.concurrent.definition.is_concurrent = 0
 return world`));
 		const actor = f.actors.list(0, 1).actors![0], tree = f.actors.tree(actor.reference, 0, 100);
 		assert.equal(actor.active, true); assert.equal(tree.nodes[1].activity.value, true);
@@ -1303,7 +1300,6 @@ local fsm<const>`).replace('actor.self = actor', `actor.self = actor
 local other<const> = { definition = { on = {}, id = 'alpha', state_ids = {} }, states = {} }
 machine.definition.id = 'zulu'
 component._machines = { machine, other }
-component._machines_by_id = { zulu = machine, alpha = other }
 local timeline<const> = { id = 'times', enabled = true, _owner_component_index = 3, _entries_by_id = {
 	zulu = { playing = false }, alpha = { playing = true }, [1] = { playing = false }, ['1'] = { playing = false },
 } }

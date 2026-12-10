@@ -43,8 +43,6 @@ function text_component._initialize(self, input, defaults)
 	self.glyph_lines = {}
 	self.layout_line_widths = {}
 	self.glyph_line_count = 0
-	self._page_width = gx_vram.page_size & 0xffff
-	self._page_height = gx_vram.page_size >> 16
 	self._layout_revision = 0
 	self._bounds_basis_revision = -1
 	self._bounds_layout_revision = -1
@@ -140,8 +138,9 @@ function text_component:_layout_visible()
 		self._bounds_basis_revision = self._visual_basis_revision
 		self._bounds_layout_revision = self._layout_revision
 	end
-	return self.wox + self._bounds_right > 0 and self.wox + self._bounds_left < self._page_width
-		and self.woy + self._bounds_bottom > 0 and self.woy + self._bounds_top < self._page_height
+	local page_size<const> = gx_vram.page_size
+	return self.wox + self._bounds_right > 0 and self.wox + self._bounds_left < (page_size & 0xffff)
+		and self.woy + self._bounds_bottom > 0 and self.woy + self._bounds_top < (page_size >> 16)
 end
 
 local write_lines<const> = function(self, lines, first_index, line_count)
@@ -264,7 +263,7 @@ function text_component:draw_visual(draw)
 	if not self:_layout_visible() then return end
 	local x<const>, y<const> = self.wox, self.woy
 	local glyphs<const> = self.glyph_lines
-	local page_height<const> = self._page_height
+	local page_height<const> = gx_vram.page_size >> 16
 	local first_line = 1
 	local last_line = self.glyph_line_count
 	local line_offsets<const> = self.line_offsets

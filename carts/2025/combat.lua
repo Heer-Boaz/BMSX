@@ -331,18 +331,18 @@ function combat.define_fsm()
 			monster.owner.visible = false
 			monster.color = p3_white_color
 			monster:set_presentation_order(0)
-			monster:set_presentation_affine(1, 0, 0, 1, -monster.source_width / 2, -monster.source_height / 3)
+			monster:set_presentation_affine(1, 0, 0, 1, -monster:source_width() / 2, -monster:source_height() / 3)
 
-			self.combat_monster_base_x = monster.attachment_ox - monster.source_width / 2
-			self.combat_monster_base_y = monster.attachment_oy - monster.source_height / 3
-			self.combat_monster_start_x = (screen_width * 0.2) - (monster.source_width / 2)
+			self.combat_monster_base_x = monster.attachment_ox - monster:source_width() / 2
+			self.combat_monster_base_y = monster.attachment_oy - monster:source_height() / 3
+			self.combat_monster_start_x = (screen_width * 0.2) - (monster:source_width() / 2)
 			self.combat_monster_start_y = self.combat_monster_base_y + combat_intro_monster_start_y_offset
-			self.combat_monster_start_scale = math.max(1, screen_width / monster.source_width, screen_height / monster.source_height)
+			self.combat_monster_start_scale = math.max(1, screen_width / monster:source_width(), screen_height / monster:source_height())
 
 			local maya_a<const> = self.maya_a
 			maya_a:set_imgid('maya_a')
 			maya_a.owner.visible = false
-			maya_a:set_presentation_origin(0, -maya_a.source_height)
+			maya_a:set_presentation_origin(0, -maya_a:source_height())
 			maya_a:set_presentation_order(0)
 			self.combat_maya_a_base_x = (maya_a.attachment_ox + maya_a.presentation_ox)
 			self.combat_maya_a_base_y = (maya_a.attachment_oy + maya_a.presentation_oy)
@@ -358,14 +358,14 @@ function combat.define_fsm()
 			maya_b:set_imgid('maya_b')
 			maya_b.owner.visible = true
 			maya_b.color = p3_white_color
-			maya_b:set_presentation_origin(-maya_b.source_width, -maya_b.source_height)
+			maya_b:set_presentation_origin(-maya_b:source_width(), -maya_b:source_height())
 			maya_b:set_presentation_order(0)
 			self.combat_maya_b_start_x = (maya_b.attachment_ox + maya_b.presentation_ox)
 			self.combat_maya_b_base_y = (maya_b.attachment_oy + maya_b.presentation_oy)
 			self.combat_maya_b_start_scale = combat_intro_maya_b_start_scale
 			self.combat_maya_b_end_scale = combat_intro_maya_b_end_scale
-			self.combat_maya_b_start_right_x = self.combat_maya_b_start_x + maya_b.source_width
-			self.combat_maya_b_exit_right_x = self.combat_maya_b_start_right_x + maya_b.source_width
+			self.combat_maya_b_start_right_x = self.combat_maya_b_start_x + maya_b:source_width()
+			self.combat_maya_b_exit_right_x = self.combat_maya_b_start_right_x + maya_b:source_width()
 
 			self.combat_parallax_momentum_steps = 0
 			self.combat_parallax_offset_base_y = 1.1
@@ -399,11 +399,11 @@ function combat.define_fsm()
 					hero_weight = (10 - self.combat_parallax_momentum_steps) / 15,
 					camera_y = self.combat_parallax_offset_base_y,
 
-					monster_width = monster.source_width,
-					monster_height = monster.source_height,
-					maya_a_height = maya_a.source_height,
-					maya_b_width = maya_b.source_width,
-					maya_b_height = maya_b.source_height,
+					monster_width = monster:source_width(),
+					monster_height = monster:source_height(),
+					maya_a_height = maya_a:source_height(),
+					maya_b_width = maya_b:source_width(),
+					maya_b_height = maya_b:source_height(),
 					monster_start_scale = self.combat_monster_start_scale,
 					monster_start_x = self.combat_monster_start_x,
 					monster_start_y = self.combat_monster_start_y,
@@ -576,8 +576,8 @@ function combat.define_fsm()
 
 					base_x = self.combat_monster_base_x,
 					base_y = self.combat_monster_base_y,
-					monster_width = monster.source_width,
-					monster_height = monster.source_height,
+					monster_width = monster:source_width(),
+					monster_height = monster:source_height(),
 				}),
 			})
 
@@ -833,14 +833,14 @@ function combat.define_fsm()
 			portrait:set_presentation_order(0)
 			portrait:set_presentation_affine(1, 0, 0, 1, portrait.presentation_ox, portrait.presentation_oy)
 			local target_x<const> = portrait.attachment_ox
-			local target_y<const> = portrait.attachment_oy - portrait.source_height
+			local target_y<const> = portrait.attachment_oy - portrait:source_height()
 			self.timelines:play(combat_all_out_prompt_timeline_id, {
 				rewind = true,
 				snap_to_start = true,
 				target = portrait,
 				params = {
 
-					from_x = -portrait.source_width * 0.6,
+					from_x = -portrait:source_width() * 0.6,
 					from_y = target_y + 20,
 					to_x = target_x,
 					to_y = target_y,
@@ -998,8 +998,8 @@ function combat.define_fsm()
 
 					base_x = self.combat_monster_base_x,
 					base_y = self.combat_monster_base_y,
-					monster_width = monster.source_width,
-					monster_height = monster.source_height,
+					monster_width = monster:source_width(),
+					monster_height = monster:source_height(),
 				}),
 			})
 		end,
@@ -1055,9 +1055,9 @@ function combat.define_fsm()
 			maya_b:set_imgid('maya_b')
 			maya_b.owner.visible = true
 			maya_b:set_presentation_order(combat_results_maya_order - maya_b.order)
-			self.combat_results_maya_target_x = maya_b.attachment_ox - maya_b.source_width
+			self.combat_results_maya_target_x = maya_b.attachment_ox - maya_b:source_width()
 			self.combat_results_maya_start_x = screen_width
-			maya_b:set_presentation_origin(self.combat_results_maya_start_x - maya_b.attachment_ox, -maya_b.source_height)
+			maya_b:set_presentation_origin(self.combat_results_maya_start_x - maya_b.attachment_ox, -maya_b:source_height())
 			maya_b.color = p3_black_color
 
 			local lines<const> = { 'Combat Results:' }

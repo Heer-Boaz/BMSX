@@ -40,11 +40,12 @@ algemene Lua-FSM-interpreter.
 
 ## Live owners en afbakening
 
-- `cartlib/registry.lua` indexeert `fsm_component`-instances. De IDE leest
-  die dense type-index. `runtime_components.ts` is de bijdrage-eigen reader
-  voor deze bestaande cartlib-representatie, gedeeld met ActionEffects.
-- `fsm_component._machines_by_id` bevat werkelijk gebonden machines, ook
-  meerdere per actor. De eerste kiezer leest uitsluitend deze roots.
+- `runtime_components.ts` leest de `_components`-lijst van elk toegelaten
+  World-object en selecteert `fsm_component`-instances via de metatable-keten;
+  ActionEffects gebruikt dezelfde reader.
+- `fsm_component._machines` bevat werkelijk gebonden machines, ook meerdere
+  per actor; `machine.definition.id` is hun naam. De eerste kiezer leest
+  uitsluitend deze roots.
 - `state.states` en `state.state_ids` bevatten de bestaande runtimehiërarchie.
   De tweede kiezer loopt alleen de gekozen machine. Zijn labels gebruiken de
   echte `state.id`; de identiteit blijft de geleende tabel, niet die tekst.

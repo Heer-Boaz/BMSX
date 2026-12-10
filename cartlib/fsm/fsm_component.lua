@@ -1,11 +1,9 @@
--- Studio reads _machines, _machines_by_id and _started, and each machine's
--- definition, states, state_ids, current_id and data, in place
+-- Studio reads _machines and _started, and each machine's definition (its id
+-- names the machine), states, state_ids, current_id and data, in place
 -- (ide/workbench/contrib/behavior_lens/state_machine_runtime.ts, actor_lab/runtime.ts).
 local base_component<const> = require('cartlib/component/base_component')
-local clock<const> = require('cartlib/clock')
 local event_emitter<const> = require('cartlib/event_emitter')
 local fsm<const> = require('cartlib/fsm/fsm')
-local frame_program<const> = require('cartlib/fsm/frame_program')
 local state<const> = fsm.state
 local bind_machine_state_path<const> = fsm.bind_state_path
 local machine_matches_state_path<const> = fsm.matches_state_path
@@ -28,26 +26,27 @@ end
 
 local unfiltered_emitter<const> = {}
 local default_emitter<const> = {}
+-- A clock lane stays enabled while any machine on that clock has frame work.
+-- Components hold few machines, so the change rescans them instead of keeping
+-- per-clock counts.
 function fsm_component:machine_frame_work_changed(machine, active)
 	local clock_source<const> = machine.definition.clock_source
-	local counts<const> = self._ticking_machine_counts
-	local count<const> = counts[clock_source] + (active and 1 or -1)
-	counts[clock_source] = count
-	self:set_tick_clock_enabled(clock_source, count ~= 0)
+	if not active then
+		local list<const> = self._machines
+		for i = 1, self._machine_count do
+			local other<const> = list[i]
+			if other.active_frame_work and other.definition.clock_source == clock_source then
+				return
+			end
+		end
+	end
+	self:set_tick_clock_enabled(clock_source, active)
 end
 
 function fsm_component.new(owner, machine_ids)
 	local self<const> = setmetatable(base_component.new(owner), fsm_component)
-	self._machines_by_id = {}
-	self._machines = {}
-	self._machines_by_clock = {
-		[clock.gameplay] = {},
-		[clock.frame] = {},
-	}
-	self._ticking_machine_counts = {
-		[clock.gameplay] = 0,
-		[clock.frame] = 0,
-	}
+	local machines<const> = {}
+	self._machines = machines
 	self._machine_count = 0
 	self._started = false
 	self._state_paths = nil
@@ -62,18 +61,30 @@ function fsm_component.new(owner, machine_ids)
 			fsm_component.machine_frame_work_changed
 		)
 		self._machine_count = i
-		self._machines[i] = machine
-		self._machines_by_id[machine_id] = machine
-		local clock_machines<const> = self._machines_by_clock[definition.clock_source]
-		clock_machines[#clock_machines + 1] = machine
+		machines[i] = machine
 	end
-	self.update_gameplay = frame_program.bind_component_runner(
-		self._machines_by_clock[clock.gameplay]
-	)
-	self.update_frame = frame_program.bind_component_runner(
-		self._machines_by_clock[clock.frame]
-	)
 	return self
+end
+
+-- Runs the frame work of this component's machines on one clock.
+function fsm_component:update_clock(clock_source)
+	local list<const> = self._machines
+	for i = 1, self._machine_count do
+		local machine<const> = list[i]
+		if machine.active_frame_work and machine.definition.clock_source == clock_source then
+			machine:update()
+		end
+	end
+end
+
+local find_machine<const> = function(self, machine_id)
+	local list<const> = self._machines
+	for i = 1, self._machine_count do
+		local machine<const> = list[i]
+		if machine.definition.id == machine_id then
+			return machine
+		end
+	end
 end
 
 function fsm_component.factory(machine_ids)
@@ -169,7 +180,7 @@ function fsm_component:on_bind()
 end
 
 function fsm_component:rebind_state_machine(id, definition)
-	local machine<const> = self._machines_by_id[id]
+	local machine<const> = find_machine(self, id)
 	if machine == nil then
 		return
 	end
@@ -218,7 +229,7 @@ end
 -- Concrete machine lookup for tooling and explicit cart-owned control. Runtime
 -- callers receive the retained root rather than reaching into component state.
 function fsm_component:get_machine(machine_id)
-	return self._machines_by_id[machine_id]
+	return find_machine(self, machine_id)
 end
 
 function fsm_component:bind_state_path(path)
@@ -241,7 +252,7 @@ function fsm_component:bind_state_path(path)
 	end
 	local bound<const> = { count = 0 }
 	if machine_id then
-		local machine<const> = self._machines_by_id[machine_id]
+		local machine<const> = find_machine(self, machine_id)
 		if not machine then
 			error('no machine with id "' .. machine_id .. '"')
 		end

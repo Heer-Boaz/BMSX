@@ -1,22 +1,4 @@
 local frame_program<const> = {}
-local dormant_runner<const> = function() end
-
-function frame_program.bind_component_runner(machines)
-	local machine_count<const> = #machines
-	if machine_count == 0 then return dormant_runner end
-	local first<const> = machines[1]
-	if machine_count == 1 then
-		return function()
-			if first.active_frame_work then first:update() end
-		end
-	end
-	return function()
-		for index = 1, machine_count do
-			local machine<const> = machines[index]
-			if machine.active_frame_work then machine:update() end
-		end
-	end
-end
 
 local current_only<const> = function(state)
 	local current<const> = state.current_state

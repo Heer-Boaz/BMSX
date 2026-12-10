@@ -18,7 +18,7 @@ local screen_height<const> = 192
 function portrait:set_image(imgid)
 	local visual<const> = self.sprite_component
 	visual:set_imgid(imgid)
-	self:set_position(screen_width - visual.source_width, screen_height - visual.source_height)
+	self:set_position(screen_width - visual:source_width(), screen_height - visual:source_height())
 end
 
 local define_fsm<const> = function()

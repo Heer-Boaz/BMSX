@@ -687,7 +687,7 @@ function actorFixture(t: TestContext) {
 	const modules = [...fakeWorldModules(`local fsm<const> = require('cartlib/fsm/fsm_component')
 local state<const> = { definition = { on = {}, state_ids = {} }, states = {}, data = { answer = 42 } }
 local machine<const> = { definition = { on = {}, id = 'flight', state_ids = { 'idle' } }, states = { idle = state }, current_id = 'idle' }
-local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine }, _machines_by_id = { flight = machine } }
+local component<const> = { id = 'states', enabled = true, _owner_component_index = 1, _started = true, _machines = { machine } }
 local actor<const> = { id = 1, active = true, _components = { component } }
 __bmsx_setmetatable(component, fsm)
 local other<const> = { id = 2, active = true, _components = {} }

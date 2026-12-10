@@ -160,7 +160,7 @@ prefab.define({def_id='visual.layered',
 local actor<const> = world.spawn('visual.layered',{})
 local part<const> = actor:get_component(sprite)
 part:set_imgid('other')
-assert(part.draw==layered.draw_visual and part.source_width==3 and part.source_height==2,
+assert(part.draw==layered.draw_visual and part:source_width()==3 and part:source_height()==2,
  'source admission discarded the concrete composite producer')
 bss words: word[32]
 local draw<const> = commands.new(words,32)
@@ -300,7 +300,7 @@ assert(draw.word_count==19 and output[1]==0x2d808080
 assert(output[11]==0x0018000a and output[13]==0x001c000a
  and output[15]==0x001b0001 and output[17]==0x001f0001,
  'surface batch reconstructed or ignored source offsets')
-assert(output[3]==source._quad_uv0 and output[5]==source._quad_uv1
+assert(output[3]==source._blit_uv_word and output[5]==source._quad_uv1
  and output[7]==source._quad_uv2 and output[9]==source._quad_uv3,
  'affine packet changed admitted image addressing')
 commands.begin(draw,0x100,0)

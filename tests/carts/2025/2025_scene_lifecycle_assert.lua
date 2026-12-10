@@ -18,11 +18,11 @@ return {
 			session.node_id = 'combat_wekker'
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster.source_width / 2,
+			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
 				'combat ignores the authored visual anchor')
 			combat:start_combat('combat_wekker', true)
 			combat.state_machines:transition_to('/combat_round')
-			assert(combat.combat_monster_base_x == monster.attachment_ox - monster.source_width / 2,
+			assert(combat.combat_monster_base_x == monster.attachment_ox - monster:source_width() / 2,
 				'combat reentry accumulated an animated offset into its baseline')
 			assert(monster.owner == old_owner and monster.attachment_ox == 208 and monster.attachment_oy == 60,
 				'combat mutated its retained spatial binding or immutable attachment')

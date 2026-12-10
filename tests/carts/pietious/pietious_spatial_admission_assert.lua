@@ -73,7 +73,7 @@ return {
 			-- A source selected by the animation factory historically left owner
 			-- sx/sy stale at zero. The damaging image center is explicit gameplay
 			-- geometry; side classification must consume its current source metadata.
-			local center<const> = cloud_x + (cloud.sprite_component.source_width // 2)
+			local center<const> = cloud_x + (cloud.sprite_component:source_width() // 2)
 			player:set_global_position(center - (player.width // 2) - 1, 88)
 			cloud:emit('overlap.begin', {
 				other_id = player.id, other_layer = collision_player_layer,
