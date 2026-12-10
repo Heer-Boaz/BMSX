@@ -1,5 +1,5 @@
 // Rebuilt Node Studio composition, using the same queued Reboot command as the GUI.
-// Run: npm test -- ide hot_resume_test tests/ide/boot_operations.idetest.js
+// Run: npm test -- ide edit_restart_test tests/ide/boot_operations.idetest.js
 await t.waitForCart();
 await t.frames(20);
 const runtime = t.runtime();

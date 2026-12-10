@@ -12,8 +12,7 @@ Programmatic debugger/agent evaluation remains at `RuntimeLuaEvaluation` and
 uses the same BIOS loader. `studio_evaluate_frame(target, frame, source)` consumes
 an opaque handle from the current `studio_read_runtime_stack` result. Its
 context records a source-stop ID and installed location, never a guest Thread,
-copied namespace or tooling image. Source install, Hot Resume and reset retire
-that stop. Returning evaluation cannot resurrect it. A host pause or rewind
+copied namespace or tooling image. Source install and reset retire that stop. Returning evaluation cannot resurrect it. A host pause or rewind
 position is not a source-frame stop.
 
 The records below describe successive prerequisite slices, including the
@@ -236,9 +235,8 @@ Implemented: required capture-slot metadata for physical and nested inline
 frames, exact call-chain mapping, final liveness, origin relocation and native
 symbol encoding/decoding. The ordinary inspector, hover and shared conversation
 frame/value tools consume these locations. Dead captures retain their names and
-constness without retaining cells. Removed functions have no current capture
-scopes, while their physical closure layout remains separately described for
-Hot Resume. Debug ROMs must be rebuilt; there is no old-symbol fallback.
+constness without retaining cells. Debug ROMs must be rebuilt; there is no
+old-symbol fallback.
 
 A regression also established that folding after inlining can remove the high
 end of the remapped register window. The liveness producer now leaves those
@@ -277,7 +275,7 @@ ROM directory and boot-primitive mechanism instead of adding another VM.
 | Frame header | Existing thread frame: function address, PC, call-site PC, completion-latch flag, execution domain | Same raw frame fields | One boot primitive, no metadata in CPU |
 | Scope descriptors | Firmware name -> index/upvalue/available/const | Same compiler external-scope records | No copied guest values or writeback |
 
-Affected callsites: ROM-builder and Hot Resume tail diagnostics production;
+Affected callsites: ROM-builder tail diagnostics production;
 `CPU.callBuiltinFunction` / `CPU::callBuiltinFunction` for one raw header read;
 BIOS scope resolution on explicit request. No opcode-loop branch, frame field,
 GC edge, snapshot field, scheduler work or renderer change. Boot retirement
@@ -300,7 +298,7 @@ The compiler publishes binder-selected outer local/parameter/receiver
 declarations at each function's definition, independently of its machine upvalue list. Existing
 capture-origin metadata becomes lexical-declaration metadata; outer-binding
 locations refer to it, while physical `upvalueBindings` still describe only
-actual cells and retained Hot Resume prefixes. This is a representation change,
+actual cells. This is a representation change,
 not an alias or a second name-denial table. Source mapping, inline lowering,
 relinking, firmware diagnostics and ordinary inspection consume that owner.
 
@@ -337,18 +335,17 @@ LLVM LLD resolves a relocation through its actual
 [symbol-table index](https://github.com/llvm/llvm-project/blob/main/lld/ELF/InputSection.cpp),
 not by searching for the first equal display name. BMSX's compiler now likewise
 retains each declaration's section-symbol ordinal through address lowering and
-constant relocation. A symbol's label is presentation/layout-token data, not a
+constant relocation. A symbol's label is presentation data, not a
 lookup key. Module export analysis already retains the binder's declaration
 identity and must keep doing so; no new name-mangling convention or fallback is
-needed. This does not migrate static memory during Hot Resume: static storage
-still follows the accepted physical section layout.
+needed.
 
 | Representation | TypeScript owner | Native C++ contract | Execution effect |
 | --- | --- | --- | --- |
 | Static declaration | Compiler binder handle and section-symbol index | No native source compiler / unlinked object consumer | Compilation only |
 | Address relocation | `ProgramConstValueReloc.symbolIndex`, indexed within the named section | Native consumes the already linked image | Constant-time direct lookup at link time |
 | Final address | Existing numeric constant and raw memory instruction | Identical ROM constant/address words | No new CPU branch, metadata, allocation or save-state field |
-| Static placement | Existing section offsets, extents, alignment and layout token | Existing RAM/ROM windows | No migration or runtime repair |
+| Static placement | Existing section offsets, extents and alignment | Existing RAM/ROM windows | No migration or runtime repair |
 
 Affected callsites are `recordBss`/`recordData`/`recordRodata`, the four static
 address emitters (including `.data` load address), and `resolveConstValues` at
@@ -643,8 +640,6 @@ Implementation contract, verified against the current owners before editing:
 | Selected frame | Installed `RuntimeStackTraceFrame`, physical index and inline depth, paired with the stop | Explicit physical index and inline depth within the exception-entry stack | Context picker / inspection handle / monitor command, never a copied namespace |
 | Execution | `LuaTerminalSession` admits shared `repl.evaluate_frame` at-stop | Monitor invokes the same firmware entry | Ordinary completion call or guest CALL; no alternate evaluator |
 | Active borrow | Firmware `debug/frame_scopes.active` weak-key table of guest records | Identical saved guest table | Completion and coroutine close already retire scopes |
-| Source replacement | IDE clears active scope threads before installing new locations | No native source installer | `installBlua32Revision`, including AEM installs |
-| Failed injected call unwind | Retire that thread's scopes at/above the removed physical frame | Firmware owns native protected return/close | `applyPreparedHotResume`, before `abortCompletionCall` |
 | Restore / reboot | Source selections expire; restored guest scopes remain ordinary saved state | Same guest save-state contract | Existing state replacement owners; no wholesale retirement on restore |
 
 There are no new CPU fields, opcodes, dispatch branches, per-access host lifetime
@@ -668,58 +663,3 @@ as its sixth guest result (TS `boolean` tag, C++ `Value` boolean). Both
 frame state, dispatch loop or save-state format changes. `monitor.enter` reads
 headers once, before enabling IRQs, and retains the nearest exception index.
 The physical monitor command accepts only ancestors below that boundary.
-
-## Public recovery workflow: relocation ownership
-
-The real browser frame-evaluation/restore/Hot Resume workflow exposed a wrong
-owner assumption: the relocator treated every frame in an edited execution
-domain as linked ROM code. Firmware `load` emits RAM function records in that
-same domain. The existing `blua32FunctionIndexAtAddress` distinguishes them;
-only linked records get a relocation entry. Child callsites, exception EPC and
-nested-NMI saved EPC follow that already classified parent entry. An unmapped
-continuation in a linked function remains a rejection before any writes.
-
-| Representation | TypeScript | C++ | Change |
-| --- | --- | --- | --- |
-| Function / PC / callsite / EPC | raw physical words | same raw words | none |
-| Linked image membership | toolchain function-table index, or -1 for RAM records | no IDE relocator | consume the existing index in IDE relocation |
-| Frame evaluation lifetime | BIOS scope records in guest heap | same firmware and saved heap | no new metadata |
-
-Callsites are `admitHotResume` and ActionEffect source installation's existing
-relocation preparation. This is explicit-install work, not instruction dispatch,
-frame rendering, inspection polling or a new per-frame scan. No mirrored machine
-change is required. References reviewed: [VS Code frame evaluator](https://github.com/microsoft/vscode-js-debug/blob/main/src/adapter/evaluator.ts)
-and [LLDB call-plan lifetime](https://github.com/llvm/llvm-project/blob/main/lldb/source/Target/ThreadPlanCallFunction.cpp).
-BMSX keeps its physical call/firmware-scope ownership; it does not adopt LLDB's
-saved-register restore mechanism.
-
-The second reproduced failure was an accepted Hot Resume leaving its retained
-Terminal control plan suspended. `applyRuntimeDebuggerHotResume` now releases
-that pause, like the source stop, without discarding the plan or its observer.
-Rejected edits never reach this transition.
-
-Recovery validation (2026-09-24):
-
-- The complete recovery workflow passes on software, WebGL2 and WebGPU:
-  `node tests/conformance/runtime_replay/browser.mjs --studio-frame-recovery dist/bmsx-bios.debug.rom dist/nemesis_s.debug.rom /tmp/frame-recovery-final.png`.
-  Inspected screenshots include the real BIOS fault, preserved write `73`,
-  expired accessor and successful evaluation after history branching.
-- `hot_resume_ram.test.ts` uses real BIOS `load` on O0/O3, two active RAM call
-  frames, an NMI and nested IRQ/NMI. Full CPU snapshots retain all raw RAM
-  continuation/callsite/EPC words through ROM relocation. Existing rejection
-  tests still require unmapped linked continuations to reject before writes.
-- Full Lua suite: 2778 passed, 1 skipped. Assistant suite: 48 passed through the
-  real native app-server with a deterministic model fixture, not live inference.
-- Existing `--studio-execution-operations` passes on all three renderers too:
-  build rejection, nested init, physical init faults, deferred repair and reset.
-- Frame evaluation TS/C++ parity: 42 O0/O3 cases with full snapshots. Actual
-  BIOS/HID Terminal parity also passes. No C++/CPU/firmware change in this slice.
-- IDE/browser/Node typechecks and release/debug browser/Node tooling builds
-  pass. Tests-project typecheck has the same 95 normalized baseline diagnostics.
-- Strict architecture audit: zero issues; core parity audit passes. Indentation
-  check retains its five pre-existing file warnings; `git diff --check` passes.
-
-Failure evidence before the fixes: `/tmp/frame-recovery-first.log` (RAM code
-misclassified as a replaced ROM continuation) and `/tmp/frame-recovery-second.log`
-(accepted installation retained the old evaluation pause). Final workflow log:
-`/tmp/frame-recovery-all-backends.log`.

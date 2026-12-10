@@ -61,7 +61,7 @@ de hieronder beschreven fout in de bestaande BT-compilatie.
 
 ## Gevonden compilerfout: absent reset is geen callback
 
-De eerste echte Studio-run stopte tijdens Hot Resume met `CALL r2(false)` in
+De eerste echte Studio-run stopte met `CALL r2(false)` in
 `bt_component.abort`. `compile_children` gebruikt `false` om ontbrekende
 resetters in zijn dichte interne lijst te markeren. Single-child sequence en
 selector retourneerden dat lijstitem rechtstreeks als de publieke, optionele

@@ -94,7 +94,7 @@ local end_demo_scene<const> = require('scenes/end_demo')
 local caption<const> = require('presentation/caption')
 local curtain<const> = require('presentation/curtain')
 
-local function init<init>()
+local init<const> = function()
 	print('nemesis_s.init.begin', os.clock())
 	nemesis_font.register()
 	intro_module.define_fsm()

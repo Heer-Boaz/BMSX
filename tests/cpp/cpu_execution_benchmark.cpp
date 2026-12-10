@@ -38,7 +38,8 @@ int main(int argc, char** argv) {
 		runtime.boot();
 		auto& cpu = runtime.machine.cpu;
 		const auto* image = cpu.rootThread()->currentFrame->executionImage;
-		const auto functionAddress = cpu.readFrameFunctionAddress(0);
+		// The reset frame's own closure: later passes call it again.
+		const bmsx::u32 closure = cpu.rootThread()->currentFrame->closureAddress();
 		auto result = bmsx::RunResult::Yielded;
 		bmsx::i64 cycles = 0, slices = 0;
 		int maxDeadlineOverrun = 0;
@@ -46,7 +47,7 @@ int main(int argc, char** argv) {
 		for (int pass = 0; pass <= warmupPasses; ++pass) {
 			// Retain the real runtime and its executable cache. Re-entry uses
 			// the ordinary call owner, not a checkpoint or a second CPU loop.
-			if (pass != 0) cpu.beginCompletionCallInExecutionDomain(image->executionDomainId, functionAddress);
+			if (pass != 0) cpu.beginCompletionCall(closure);
 			for (int index = 0; index < wordCount; ++index) {
 				cpu.rootThread()->currentFrame->registers.set(8 + index, bmsx::valueInteger(0x20000000u | (index & 65535u)));
 			}

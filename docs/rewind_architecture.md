@@ -58,8 +58,8 @@ see [current timeline ownership](studio_runtime_timeline.md).
    machine execution until the checkpoint is complete.
 6. Moving through retained history preserves its future. Resuming live control
    or a state-changing external operation creates a branch. Reboot, media
-   replacement, external state loading, debugger writes and Hot Resume need
-   explicit owner integration; they must not leave replay using unrelated
+   replacement, external state loading and debugger writes need explicit
+   owner integration; they must not leave replay using unrelated
    current bytes. There is no source revision, editor event or linker lineage
    in the CPU/device state. Cross-code-revision Studio history is a separate
    design and is not implied by generic gameplay rewind.
@@ -195,7 +195,7 @@ branching compare complete CPU state without grant filters, including TS/C++
 cross-core equality. The Nemesis case still explicitly requires active BADP
 playback; the independent cart has no audio workload. Existing host transport
 and actual libretro serialize/unserialize/playback coverage also pass.
-Both the full Studio workflow and the preload/Hot Resume/Reboot/rewind case
+Both the full Studio workflow and the preload/Reboot/rewind case
 pass on software, WebGL2 and WebGPU. Machine, toolchain and IDE typechecks,
 core-parity, architecture boundaries, indentation and `git diff --check` pass;
 the test-project typecheck retains its same 46 pre-existing diagnostics.
@@ -247,7 +247,7 @@ preserves future history, and pauses at its recorded end. A pause retains the
 actual suspended machine boundary, including a position between checkpoints;
 resuming does not charge paused wall time. Seek/Play/Takeover requests while a
 GPU fence is pending retain the latest accepted intent. Opening the IDE retains
-and pauses review before source editing/Hot Resume. Independent host pause
+and pauses review before source editing. Independent host pause
 reasons still govern execution; explicit Play/Takeover releases only Requested,
 not fullscreen/vibration initialization. The transport is not a second Studio
 pause owner. `HostFrameSession.syncMachineOutput` projects timing and supervisor
@@ -404,8 +404,7 @@ finish it before a subsequent restore or branch capture.
 Reboot, external full-runtime load and external `Runtime.callClosure` execution
 end history at their runtime owners. The explicit restore-origin enum keeps
 internal seeking distinct from external load without duplicating restore.
-The host queue serializes media replacement, AEM application and Hot Resume
-with snapshots. Direct machine mutation is not silently journalled; callers
+The host queue serializes media replacement with snapshots. Direct machine mutation is not silently journalled; callers
 must end the current history before an external write.
 Queue admission and source/build rejection do not end history. The accepted
 media, completion-call or supervisor-return owner does. Studio's pending
@@ -556,10 +555,8 @@ notification ends old inspector references without serializing debugger state.
 
 Source compilation is non-mutating preparation within the shared GPU-exclusive
 task queue. A compile rejection leaves installed media, position, history and
-the ability to resume intact. Actual Hot Resume installation or accepted
-supervisor-return execution invalidates the previous history. New collection
-waits for annotated init to complete, including debugger stops and fault repair. This does not
-retain a timeline across code revisions or introduce replay of tool commands.
+the ability to resume intact. An accepted Reboot ends the previous history.
+This does not retain a timeline across code revisions or introduce replay of tool commands.
 
 Validation on 2026-09-06:
 
@@ -577,7 +574,7 @@ Validation on 2026-09-06:
   deferred-readback callback lifetime. TS/native real-ROM replay/history,
   host-controller and libretro ABI tests pass. Native Retain preserves both
   the selected state and recorded future; post-restore observes installed state.
-- Live IDE Hot Resume: 92 assertions; Scenario Lab: 124. The separate unpaced
+- Scenario Lab: 124 assertions. The separate unpaced
   headless `nemesis_s_pause_assert.lua` scenario also passes. Lua tests: 851
   passed, one skipped; ROM/compiler/tooling tests: 119 passed; CTest: 28 passed.
 - Machine, IDE, common/browser/node host and Lua/ROM toolchain typechecks pass;

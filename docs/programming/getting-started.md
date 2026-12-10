@@ -222,24 +222,6 @@ copied words with `0x` because bare command counts are decimal. The BIOS-consume
 diagnostic directory supplies these names and availability intervals. Private
 host symbols are a different artifact.
 
-## Development invocation of `<init>`
-
-IDE Hot Resume explicitly prepares calls to the public executable header's
-`initFunctionAddress` vectors for selected cartridge or system images, omitting
-zero addresses. Linked tooling reads `linked.layout.header.initFunctionAddress`.
-When media was rebuilt,
-it installs the revision before beginning the prepared completion calls in their
-selected execution domains. Initial selection includes the active cartridge when
-source-edited or when resuming without rebuilt media, and the system for a system
-source edit. This is a specific development route, not automatic invocation on
-every image replacement. Normal startup still omits the participant vector;
-`<init>` declarations register closures without calling their bodies.
-
-See the [BLua participant reference](../book1/blua-programs.md#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup)
-for the declaration restrictions and explicit ordinary-startup call. This bounded
-route description is not a guarantee about every source edit, replacement,
-reset or IDE scheduling state.
-
 ## Trace selection in the supplied build routes
 
 The [BLua extension reference](../book1/blua-programs.md#sec-blua-programs-intrinsic-calls-blua32)

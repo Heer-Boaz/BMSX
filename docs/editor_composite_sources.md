@@ -52,7 +52,7 @@ syntax, text/history, persistence and focus keep their existing owners.
   Scope does not grow from query-only dependencies. A new/restored input builds
   its scope from its represented sources; history is not a session payload.
   Dirty working copies outside any input still belong to the workspace and its
-  global Hot Resume / Reboot save prompt.
+  global Reboot save prompt.
 - Lens Undo chooses the newest participating stack head, Redo the oldest next
   head. The shared service still admits **all** participants of a compound
   element; a blocking resource is not skipped. Selection/focus does not select

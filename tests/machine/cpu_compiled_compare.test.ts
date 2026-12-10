@@ -13,7 +13,6 @@ import { valueBool, valueFloat, valueFloatBits, valueInteger, valueNil } from '.
 import { integerConstant, numberConstantFromHost } from '../../toolchain/ts/lua/number';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
@@ -28,8 +27,8 @@ import {
 	writeAJ,
 	writeASD,
 	installRamFunction,
-	TEST_RAM_FUNCTION,
 	linkRamFunctionHostImage,
+	enterFunction,
 } from '../helpers/blua32';
 
 import { Bc, BC_COMPARE_FIRST_VK, BC_COMPARE_FIRST_KV, BC_COMPARE_FIRST_VV } from '../../machine/ts/spec/blua32/bytecode';
@@ -121,13 +120,15 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 		const pc = image.image.functions[0].codeAddress;
 		const entry = 0;
 		const grant = BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[op];
+		// Both paths finish with one MOV and two JMPs.
+		const finish = BASE_CYCLES[OpCode.MOV] + 2 * BASE_CYCLES[OpCode.JMP], loopCharge = grant + finish;
 		// Warm through both numeric outcomes before comparing Strings.
 		for (const left of [0, 2]) {
 			for (const cpu of [js, ref]) {
 				cpu.rootThread.currentFrame!.registers.setInteger(0, left);
 				cpu.rootThread.currentFrame!.registers.setInteger(1, 1);
 			}
-			runFixedOffer(js, ref, 256);
+			runFixedOffer(js, ref, Math.ceil(256 / loopCharge) * loopCharge);
 		}
 		const frame = js.rootThread.currentFrame!, page = frame.code!;
 		const block = page.compiledBlocks!.entries[entry]!;
@@ -140,7 +141,7 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 			const current = cpu.rootThread.currentFrame!;
 			current.registers.setString(0, cpu.stringPool.intern('mz'));
 			current.registers.setString(1, cpu.stringPool.intern('my'));
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+			assert.equal(cpu.readFramePc(0), pc, 'whole loop iterations end at the loop head');
 		}
 		countStores = 0;
 		assert.equal(runFixedOffer(js, ref, grant), RunResult.Yielded);
@@ -152,11 +153,12 @@ for (const op of [OpCode.LT, OpCode.LE]) test(`compiled ordering ${op} retains l
 		}
 		assert.equal(countStores, 1, 'the read-only comparison publishes the dirty resident value only once');
 		assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
+		assert.equal(runFixedOffer(js, ref, finish), RunResult.Yielded);
 		for (const cpu of [js, ref]) {
 			const current = cpu.rootThread.currentFrame!;
+			assert.equal(current.pc, pc, 'the finished path is back at the loop head');
 			current.registers.setInteger(3, 0);
 			current.registers.setInteger(4, 1);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 		}
 		const continuation = BASE_CYCLES[OpCode.MOV] + (expected ? 1 : 2) * BASE_CYCLES[OpCode.JMP];
 		assert.equal(runFixedOffer(js, ref, grant + continuation), RunResult.Yielded);
@@ -175,7 +177,11 @@ test('comparison constants preserve complete loop work under independently funde
 		const image = comparisonImage(op, true, selectors[0], selectors[1], constants);
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 		const entry = image.image.functions[0].codeAddress;
-		runFixedOffer(machines[0].cpu, machines[1].cpu, 800);
+		// Nil registers match the Nil selector and miss the False selector.
+		const warmCharge = 2 * BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]
+			- (selectors[0] === -1 ? 0 : BASE_CYCLES[OpCode.KSMI]);
+		for (const { cpu } of machines) { cpu.rootThread.currentFrame!.registers.set(0, valueNil()); cpu.rootThread.currentFrame!.registers.set(1, valueNil()); }
+		runFixedOffer(machines[0].cpu, machines[1].cpu, Math.ceil(800 / warmCharge) * warmCharge);
 		for (let grant = 1; grant <= 31; ++grant) for (const value of [valueNil(), valueBool(false), valueFloatBits(0xffc01234), valueFloat(-0), valueFloat(0.25), valueFloat(Infinity)]) {
 			// The fixed selectors compare against Nil or False. Price eight
 			// whole traversals before either CPU runs.
@@ -186,7 +192,7 @@ test('comparison constants preserve complete loop work under independently funde
 			for (const { cpu } of machines) {
 				const current = cpu.rootThread.currentFrame!; current.registers.set(0, value); current.registers.set(1, value);
 				current.registers.setInteger(3, 73); current.registers.setInteger(4, 91); current.top = 0;
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
+				assert.equal(current.pc, entry, 'whole loop iterations end at the loop head');
 				assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
 				assert.equal(current.pc, entry, `completed constant loops: op=${op}, selectors=${selectors}, quantum=${grant}, value=${value}`);
 				assert.equal(current.registers.get(0), value); assert.equal(current.registers.get(1), value);
@@ -202,14 +208,18 @@ test('EQ ignores unused Nil/boolean payloads without changing either Lua value',
 	const image = comparisonImage(OpCode.EQ, false);
 	for (const backend of [CpuExecutionBackend.JavaScript, CpuExecutionBackend.Interpreter]) {
 		const { cpu } = createTestSystemCpu(image, backend);
-		cpu.run(800);
+		const entry = image.image.functions[0].codeAddress, frame = cpu.rootThread.currentFrame!;
+		// Equal values skip the KSMI after the comparison.
+		const loopCharge = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
+		frame.registers.set(0, valueNil()); frame.registers.set(1, valueNil());
+		cpu.run(Math.ceil(800 / loopCharge) * loopCharge);
 		for (const kind of [ValueTag.Nil, ValueTag.False, ValueTag.True]) {
-			const frame = cpu.rootThread.currentFrame!;
+			assert.equal(frame.pc, entry, 'whole loop iterations end at the loop head');
 			frame.registers.setEncoded(0, kind, 1); frame.registers.setEncoded(1, kind, 2);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			cpu.run(BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.EQ]);
-			assert.equal(frame.pc, image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES);
+			assert.equal(frame.pc, entry + 3 * INSTRUCTION_BYTES);
 			assert.equal(frame.registers.getTag(0), kind); assert.equal(frame.registers.getTag(1), kind);
+			cpu.run(BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP]);
 		}
 	}
 });
@@ -225,15 +235,14 @@ test('both resolved comparison paths stay in one region and return their full cy
 	const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, 6, { maxStack: 5 });
+		enterFunction(cpu);
 		const registers = cpu.rootThread.currentFrame!.registers;
 		for (let i = 0; i < 5; ++i) registers.setInteger(i, i === 1 ? 1 : 0);
 	}
 	for (const value of [0, 1]) {
-		for (const { cpu } of machines) {
-			cpu.rootThread.currentFrame!.registers.setInteger(0, value);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-		}
-		runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
+		const loopCharge = BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.ADD] + (value === 0 ? 2 : 1) * BASE_CYCLES[OpCode.JMP];
+		for (const { cpu } of machines) cpu.rootThread.currentFrame!.registers.setInteger(0, value);
+		runFixedOffer(machines[0].cpu, machines[1].cpu, Math.ceil(2048 / loopCharge) * loopCharge);
 	}
 	const cache = machines[0].cpu.rootThread.currentFrame!.code!.compiledBlocks!, root = cache.entries[0]!;
 	assert.equal(root.sourceWords, 2);
@@ -250,8 +259,8 @@ test('both resolved comparison paths stay in one region and return their full cy
 		const total = 8 * loopCharge, funding = fundingFor(total, grant);
 		for (const { cpu } of machines) {
 			const frame = cpu.rootThread.currentFrame!;
+			assert.equal(frame.pc, DYNAMIC_RAM_BASE, 'whole loop iterations end at the loop head');
 			frame.registers.setInteger(0, value); frame.registers.setInteger(3, 0); frame.registers.setInteger(4, 0); frame.top = 0;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 			assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
 			assert.equal(frame.pc, DYNAMIC_RAM_BASE);
 			assert.equal(frame.registers.get(3), valueInteger(value === 0 ? 0 : 8));
@@ -264,7 +273,6 @@ test('both resolved comparison paths stay in one region and return their full cy
 		cpu.setInstructionObserver({ points: [new Set([DYNAMIC_RAM_BASE + INSTRUCTION_BYTES]), new Set()],
 			observe: () => { ++observations[index]; } });
 		cpu.rootThread.currentFrame!.registers.setInteger(0, 0);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 	}
 	assert.equal(cache.entries[0], null, 'adding an observer retires the region that consumed the JMP');
 	runFixedOffer(machines[0].cpu, machines[1].cpu,
@@ -290,16 +298,19 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 			const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 			for (const { cpu, memory } of machines) {
 				installRamFunction(memory, text, 25, { maxStack: 8 });
+				enterFunction(cpu);
 				const r = cpu.rootThread.currentFrame!.registers;
 				for (let reg = 0; reg < 8; ++reg) r.setInteger(reg, reg === 1 ? 1 : reg === 2 ? 7 : 0);
 			}
 			for (const value of [6, 7, 8]) {
-				for (const { cpu } of machines) {
-					cpu.rootThread.currentFrame!.registers.setInteger(0, value);
-					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-				}
-				runFixedOffer(machines[0].cpu, machines[1].cpu, 1024);
+				const loopCharge = BASE_CYCLES[op] + BASE_CYCLES[OpCode.ADD]
+					+ (numericPredicate(op, value, 7) === expected ? 2 : 1) * BASE_CYCLES[OpCode.JMP];
+				for (const { cpu } of machines) cpu.rootThread.currentFrame!.registers.setInteger(0, value);
+				runFixedOffer(machines[0].cpu, machines[1].cpu, Math.ceil(1024 / loopCharge) * loopCharge);
 			}
+			// Operands for which the comparison takes its paired JMP.
+			const jumpingLeft = op === OpCode.EQ ? (expected ? 7 : 6) : (expected ? 6 : 8);
+			const jumpedTail = BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.JMP];
 			const cache = machines[0].cpu.rootThread.currentFrame!.code!.compiledBlocks!;
 			const root = cache.entries[0]!, jumped = root.region.exits.find(exit => exit.currentPc === DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES)!;
 			assert.ok(jumped); assert.equal(jumped.nextPc, DYNAMIC_RAM_BASE + 16 * INSTRUCTION_BYTES);
@@ -307,19 +318,17 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 			assert.equal(root.terminal, jumped);
 			assert.equal(cache.entries[jumpWord], null, 'a JMP reached only through its fused comparison has no redundant body');
 			{
-				const entryWord = 0;
 				for (const strings of [false, true]) {
 					for (const { cpu } of machines) {
+						assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE, 'whole loop iterations end at the loop head');
 						const r = cpu.rootThread.currentFrame!.registers;
 						if (strings) {
 							r.setString(0, cpu.stringPool.intern(expected ? 'aaaaaa' : 'zzzzzz'));
 							r.setString(2, cpu.stringPool.intern(op === OpCode.EQ && expected ? 'aaaaaa' : 'mmmmmm'));
 						} else {
-							r.setInteger(0, op === OpCode.EQ ? (expected ? 7 : 6) : (expected ? 6 : 8));
+							r.setInteger(0, jumpingLeft);
 							r.setInteger(2, 7);
 						}
-						cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION,
-							DYNAMIC_RAM_BASE + entryWord * INSTRUCTION_BYTES);
 						assert.equal(cpu.run(BASE_CYCLES[op]), RunResult.Yielded);
 					}
 					const [js, scalar] = machines.map(machine => machine.cpu);
@@ -329,6 +338,7 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 					assert.equal(js.instructionBudgetRemaining, scalar.instructionBudgetRemaining);
 					assert.equal(js.instructionBudgetRemaining, 0,
 						'ordered strings cost the same opcode price as numbers');
+					runFixedOffer(js, scalar, jumpedTail);
 				}
 			}
 			for (const { cpu } of machines) cpu.rootThread.currentFrame!.registers.setInteger(2, 7);
@@ -339,8 +349,8 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 				const total = 8 * loopCharge, funding = fundingFor(total, grant);
 				for (const { cpu } of machines) {
 					const frame = cpu.rootThread.currentFrame!, r = frame.registers;
+					assert.equal(frame.pc, DYNAMIC_RAM_BASE, 'whole loop iterations end at the loop head');
 					r.setInteger(0, value); r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(6, 0); frame.top = 0;
-					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 					assert.deepEqual(runFixtureSchedule(cpu, funding), { result: RunResult.Yielded, consumed: total });
 					assert.equal(frame.pc, DYNAMIC_RAM_BASE);
 					assert.equal(r.get(3), valueInteger(jumps ? 0 : 8));
@@ -350,19 +360,20 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 				assert.equal(machines[0].cpu.readCurrentInstructionPc(), machines[1].cpu.readCurrentInstructionPc());
 				assert.equal(machines[0].cpu.lastPc, machines[1].cpu.lastPc);
 			}
-			for (const entered of [jumpWord]) {
+			{
+				// A run that stops after a jumping comparison enters the next run at its JMP.
 				for (let visit = 0; visit < 16; ++visit) {
 					const jumps = numericPredicate(op, 8, 7) === expected;
-					const entryCharge = BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.JMP];
 					const loopCharge = BASE_CYCLES[op] + BASE_CYCLES[OpCode.ADD]
 						+ (jumps ? 2 : 1) * BASE_CYCLES[OpCode.JMP];
+					for (const { cpu } of machines) cpu.rootThread.currentFrame!.registers.setInteger(0, jumpingLeft);
+					runFixedOffer(machines[0].cpu, machines[1].cpu, BASE_CYCLES[op]);
 					for (const { cpu } of machines) {
 						const frame = cpu.rootThread.currentFrame!, r = frame.registers;
-						r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(6, 0); frame.top = 0;
-						cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID,
-							TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE + entered * INSTRUCTION_BYTES);
+						assert.equal(frame.pc, DYNAMIC_RAM_BASE + jumpWord * INSTRUCTION_BYTES);
+						r.setInteger(0, 8); r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(6, 0); frame.top = 0;
 					}
-					runFixedOffer(machines[0].cpu, machines[1].cpu, entryCharge + 8 * loopCharge);
+					runFixedOffer(machines[0].cpu, machines[1].cpu, jumpedTail + 8 * loopCharge);
 					for (const { cpu } of machines) {
 						assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE); assert.equal(cpu.instructionBudgetRemaining, 0);
 						assert.equal(cpu.rootThread.currentFrame!.registers.get(3), valueInteger(jumps ? 0 : 8));
@@ -379,7 +390,6 @@ test('paired comparison/JMP retains per-path charges and mutable targets', () =>
 				const frame = cpu.rootThread.currentFrame!, r = frame.registers;
 				r.setInteger(0, op === OpCode.EQ ? (expected ? 7 : 6) : (expected ? 6 : 8));
 				r.setInteger(3, 0); r.setInteger(4, 0); r.setInteger(6, 0); frame.top = 0;
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 			}
 			assert.equal(cache.entries[0], null, 'changing the paired target retires the comparison');
 			runFixedOffer(machines[0].cpu, machines[1].cpu,
@@ -406,10 +416,12 @@ test('a paired JMP keeps a distant target in its region and retires when that ta
 	const machines = [createTestSystemCpu(ramHostImage, CpuExecutionBackend.JavaScript), createTestSystemCpu(ramHostImage, CpuExecutionBackend.Interpreter)];
 	for (const { cpu, memory } of machines) {
 		installRamFunction(memory, text, second + 2, { maxStack: 5 });
+		enterFunction(cpu);
 		for (let reg = 0; reg < 5; ++reg) cpu.rootThread.currentFrame!.registers.setInteger(reg, reg === 1 ? 1 : 0);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 	}
-	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
+	const loopCharge = BASE_CYCLES[OpCode.EQ] + BASE_CYCLES[OpCode.ADD] + 2 * BASE_CYCLES[OpCode.JMP];
+	const warmup = Math.ceil(2048 / loopCharge) * loopCharge;
+	runFixedOffer(machines[0].cpu, machines[1].cpu, warmup);
 	const cache = machines[0].cpu.rootThread.currentFrame!.code!.compiledBlocks!;
 	const root = cache.entries[0]!, jumped = root.region.exits.find(exit => exit.currentPc === DYNAMIC_RAM_BASE + INSTRUCTION_BYTES)!;
 	assert.equal(jumped.nextPc, DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE);
@@ -417,10 +429,8 @@ test('a paired JMP keeps a distant target in its region and retires when that ta
 	const replacement = new Uint8Array(INSTRUCTION_BYTES); writeABC(replacement, 0, Bc.SUBVV, 4, 4, 1);
 	for (const { memory } of machines) memory.writeBytes(DYNAMIC_RAM_BASE + MAPPED_PAGE_BYTE_SIZE, replacement);
 	assert.equal(cache.entries[0], null, 'writing the target retires the region that contains it');
-	for (const { cpu } of machines) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-	}
-	runFixedOffer(machines[0].cpu, machines[1].cpu, 2048);
+	for (const { cpu } of machines) assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE, 'whole loop iterations end at the loop head');
+	runFixedOffer(machines[0].cpu, machines[1].cpu, warmup);
 	assertPublishedCpuState(machines[0].cpu.captureRuntimeState(), machines[1].cpu.captureRuntimeState());
 	assert.ok(cache.entries[0]); assert.equal(cache.entries[second]!.region, cache.entries[0]!.region);
 });

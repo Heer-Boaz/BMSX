@@ -126,7 +126,7 @@ test('Studio assistant and Actor Lab inspect the same living behaviors', async t
 	await runPaletteCommand('Actor Lab: Call Lua Method');
 	await f.clipboard.writeText('set_vitals'); await press('ControlLeft', 'KeyV'); await press('Enter');
 	await f.clipboard.writeText('12, 34'); await press('ControlLeft', 'KeyV'); await press('Enter');
-	await until(() => f.tasks.ready && !runtime.completionCallPending() && !ide.debugger.plans.mutationActive,
+	await until(() => f.tasks.ready && !runtime.completionCallPending() && !ide.debugger.plans.controlActive,
 		'actor tools: ordinary method completes at the World mutation rendezvous');
 	check(guest.readStringMember(guest.global('actor_tool_first'), 'health') === valueInteger(12) && guest.readStringMember(guest.global('actor_tool_first'), 'energy') === valueInteger(34),
 		'ordinary Actor Lab reacquires its receiver after boundary execution');

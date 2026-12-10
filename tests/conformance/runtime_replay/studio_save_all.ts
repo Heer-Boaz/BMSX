@@ -55,7 +55,7 @@ export async function testStudioSaveAll(test: StudioFixture): Promise<void> {
 	check(panel.files.selectedNode?.element.kind === 'root',
 		'Save All: ordinary Files navigation establishes independent container-reading intent, not an edited declaration fingerprint');
 	const media = ide.sources.currentBlua32Media, cycles = test.cycles(), boot = ide.boots.latestOperation;
-	const hotResume = ide.hotResumes.latestOperation, target = ide.runTargets.selected;
+	const target = ide.runTargets.selected;
 	const activity = editor.mainWorkspace.activity, activityDisplayed = editor.mainWorkspace.activityDisplayed;
 	for (let font = 0; font < 2; font++) {
 		for (let theme = 0; theme < 2; theme++) {
@@ -124,7 +124,7 @@ export async function testStudioSaveAll(test: StudioFixture): Promise<void> {
 				'Save All: persistence keeps the independent activity presentation');
 			check(JSON.stringify(panel.serialize()) === files, 'Save All: persistence keeps Files selection and reading state');
 			check(ide.sources.currentBlua32Media === media && test.cycles() === cycles
-				&& ide.boots.latestOperation === boot && ide.hotResumes.latestOperation === hotResume && ide.runTargets.selected === target,
+				&& ide.boots.latestOperation === boot && ide.runTargets.selected === target,
 				'Save All: source persistence never boots, applies or executes guest code');
 			await test.capture?.(`save-all-${editor.fontVariant}-theme-${theme}-saved`);
 			await test.press('ControlLeft', 'AltLeft', 'KeyT');

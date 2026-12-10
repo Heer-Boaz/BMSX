@@ -61,7 +61,7 @@ releases targets. Cancelling during preparation cannot publish its late target.
   test. A subsequent explicit discovery admits a new source owner.
 - `studio_start_test_run {scope}`: start that current selection and return its
   admission snapshot plus case handles. One active workspace run; no implicit
-  queue, retries, Save, Hot Resume or authoring media installation.
+  queue, retries, Save or authoring media installation.
 - `studio_wait_test_run {run}`: await completion once, rather than repeatedly
   reading a running record. It can also observe a manually started run.
 - `studio_cancel_test_run {run}`: cancel only a run this prompt started, then

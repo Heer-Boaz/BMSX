@@ -478,8 +478,7 @@ target-binding slice: this change alone does not expose Play's Actor Lab.
 
 `Blua32CompiledSource` is the existing lazy source payload moved out of the
 test-specific builder into the central tooling owner. Image admission captures
-written paths and source content together; Hot Resume captures the compiler's
-diagnostic source map before installation. Source inspection no longer resolves
+written paths and source content together. Source inspection no longer resolves
 a live closure through a mutable working-copy filename. A rename/edit does not
 change the code's source provenance, and physical execution domain is kept
 separate from the original authoring resource domain.

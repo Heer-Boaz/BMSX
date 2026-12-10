@@ -160,7 +160,7 @@ export class LuaProgramController {
 			// Previously presented documents retain this view's Save / Undo ownership
 			// when an import is removed, including edits waiting to be saved or redone.
 			input.publishModels();
-			input.status = reader.syntaxComplete ? 'Authored Lua / Save and Hot Resume apply changes' : 'Incomplete syntax / source editing required';
+			input.status = reader.syntaxComplete ? 'Authored Lua / Reboot applies changes' : 'Incomplete syntax / source editing required';
 			return input.sourceGeneration === generation && project.getSnapshot().revision === snapshot.revision;
 		} finally { input.sourceProjecting = false; }
 	}

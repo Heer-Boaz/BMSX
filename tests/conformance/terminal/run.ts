@@ -19,7 +19,7 @@ function run(command: string, args: string[]): string {
 	return result.stdout;
 }
 run('npm', ['run', 'build:bios', '--', '--debug']);
-run('npm', ['run', 'build:cart', '--', 'hot_resume_test', '--debug']);
+run('npm', ['run', 'build:cart', '--', 'edit_restart_test', '--debug']);
 const nativeRunner = nativeConformanceRunner('bmsx_terminal_conformance_runner', { parallel: '2' });
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-terminal-parity-'));
 const events = ['200 0 0 0', '2 0 0 1', '20 0 0 0'];
@@ -39,10 +39,10 @@ const commands = [
 	'lua load("return counter+1")()',
 	'lua local x=;',
 	'lua print("GLOBALS-BEGIN")',
-	'lua getglobal("hot_resume_new_game_count")',
-	'lua setglobal("hot_resume_new_game_count",40)',
-	'lua getglobal("new_game")();return getglobal("hot_resume_new_game_count")',
-	'lua hot_resume_new_game_count',
+	'lua getglobal("edit_restart_new_game_count")',
+	'lua setglobal("edit_restart_new_game_count",40)',
+	'lua getglobal("new_game")();return getglobal("edit_restart_new_game_count")',
+	'lua edit_restart_new_game_count',
 	'lua object=table.pack(12);setglobal("shared",object)',
 	'lua local live=getglobal("shared");live.x=23;return object.x',
 	'lua setglobal("fresh",false);return getglobal("fresh")',
@@ -53,9 +53,9 @@ const commands = [
 	'lua setglobal(false,1)',
 	'lua print("CART-BEGIN")',
 	'lua counter',
-	'lua hot_resume_new_game_count',
-	'lua hot_resume_new_game_count=50;return hot_resume_new_game_count',
-	'lua new_game();return hot_resume_new_game_count',
+	'lua edit_restart_new_game_count',
+	'lua edit_restart_new_game_count=50;return edit_restart_new_game_count',
+	'lua new_game();return edit_restart_new_game_count',
 	'lua counter=80;return counter',
 	'lua --session counter',
 	'lua load("return counter+1")()',
@@ -91,7 +91,7 @@ const commands = [
 for (let index = 0; index < commands.indexOf('lua print("GLOBALS-BEGIN")'); index++) {
 	commands[index] = commands[index].replace('lua ', 'lua --session ');
 }
-commands[commands.indexOf('lua hot_resume_new_game_count')] = 'lua --session hot_resume_new_game_count';
+commands[commands.indexOf('lua edit_restart_new_game_count')] = 'lua --session edit_restart_new_game_count';
 const punctuation: Record<string, [string, boolean]> = {
 	' ': ['Space', false], '(': ['Digit9', true], ')': ['Digit0', true],
 	'"': ['Quote', true], '=': ['Equal', false], '+': ['Equal', true],
@@ -113,7 +113,7 @@ const input = join(directory, 'input.txt');
 const inputText = events.join('\n');
 writeFileSync(input, inputText);
 try {
-	const bios = 'dist/system/bmsx-bios.debug.rom', cart = 'dist/hot_resume_test.debug.rom';
+	const bios = 'dist/system/bmsx-bios.debug.rom', cart = 'dist/edit_restart_test.debug.rom';
 	const ts = runTerminalFixture(readFileSync(bios), readFileSync(cart), inputText);
 	writeFileSync(join(directory, 'typescript.txt'), ts);
 	const cpp = run(nativeRunner, [bios, cart, input]);

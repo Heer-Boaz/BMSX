@@ -27,7 +27,7 @@ export function advanceStudioFrame(
 	workbench.debuggerExecution.beforeHostFrame();
 	workbench.scenarioRuns.advance();
 	screen.beginHostFrame();
-	const collectHistory = !workbench.debugger.plans.mutationActive;
+	const collectHistory = !workbench.debugger.plans.controlActive;
 	workbench.frame.collectingHistory = collectHistory;
 	if (!menuPaused) {
 		// Seek and recorded-frame stepping can execute inside service(), before the ordinary update.
@@ -63,7 +63,6 @@ export function advanceStudioFrame(
 		if (supervisorFaultSequence !== workbench.fault.supervisorFaultSequence) {
 			session.execution.finishFrameStep();
 			workbench.fault.supervisorFaultSequence = supervisorFaultSequence;
-			workbench.debugger.plans.faultCompletionBatches(supervisorFaultSequence);
 			handleSupervisorFault(
 				logOutput,
 				workbench.fault,
@@ -76,12 +75,10 @@ export function advanceStudioFrame(
 			}
 		} else {
 			if (workbench.debugger.plans.controlActive) didExecuteRuntimeDebuggerPlan(workbench.debugger);
-			workbench.debugger.plans.pruneCompletedCompletionBatches();
 		}
 		if (workbench.debugger.stopPresentationPending) workbench.publishDebuggerStop();
 		action = HostFrameAction.PresentPending;
 	}
-	runtime.publishCpuBoundary();
 	workbench.microtasks.flush();
 	if (machineWillAdvance) {
 		syncRuntimeSourceActivity(workbench.sources, runtime.machine.cpu.activeExecutionDomain());
@@ -96,8 +93,8 @@ export function finishStudioFrame(
 	workbench: StudioWorkbench, menuPaused = false, presented = true,
 ): void {
 	if (presented && !menuPaused && workbench.runtimeTasks.ready && (runtime.history.checkpointPending
-		|| workbench.frame.collectingHistory !== !workbench.debugger.plans.mutationActive)) {
-		try { session.rewind.service(!workbench.debugger.plans.mutationActive); }
+		|| workbench.frame.collectingHistory !== !workbench.debugger.plans.controlActive)) {
+		try { session.rewind.service(!workbench.debugger.plans.controlActive); }
 		catch (error) { session.execution.finishFrameStep(); workbench.failHostFrame(error); }
 	}
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);

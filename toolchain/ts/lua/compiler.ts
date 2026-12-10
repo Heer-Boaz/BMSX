@@ -48,8 +48,6 @@ import {
 import { OpCode, ValueMoveKind, decodeValueCount, encodeFixedValueCount } from '../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantKey, numberConstantValue, numberConstantInteger, numberConstantText, type NumberConstant } from './number';
 import type { SourcePosition, SourceRange } from './source_range';
-import { sourceRangesEqual } from './source_range';
-import type { LuaCaptureLayout } from './compiler/capture_layout';
 import type {
 	LexicalDeclarationDebug,
 	InlineCallSite,
@@ -62,17 +60,15 @@ import type {
 	SlotLimit,
 	ProgramFunctionSymbol,
 	ProgramFunctionConstant,
-	ProgramInitParticipant,
 	ProgramMetadata,
 	ProgramModuleExport,
 	ProgramModuleProto,
-	ProgramResumePoint,
 	ProgramStatementPoint,
 	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
 } from './compiler/program';
-import { buildInitParticipantSlotName, programModuleExportKey } from './compiler/program';
+import { programModuleExportKey } from './compiler/program';
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { OPCODE_NAMES } from './opcode_metadata';
 import { optimizeInstructions, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
@@ -91,7 +87,6 @@ import { extractAssignmentPath } from './compiler/passes/expression_paths';
 import { appendModuleExportPathKey, buildModuleInitializedSlotName } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
 import { collectStaticFunctionExports } from './compiler/passes/static_functions';
-import { validateInitParticipantPlacement } from './compiler/passes/init_participants';
 import { assertStaticFunctionInstructionSet, staticLaneForbiddenOpcodeReason } from './compiler/passes/static_proto_contract';
 import { toLuaModulePath } from './module_path';
 import {
@@ -154,10 +149,6 @@ import {
 	type LuaSourceMap,
 } from './compiler/source_map';
 
-type InitParticipantBinding = ProgramInitParticipant & {
-	operand: number;
-};
-
 type CompiledProgramBase = {
 	program: Program;
 	metadata: ProgramMetadata;
@@ -166,7 +157,6 @@ type CompiledProgramBase = {
 	sectionInitProtoIndex: number;
 	irqProtoIndex: number;
 	exceptionProtoIndex: number;
-	initProtoIndex: number | null;
 	moduleProtoMap: Map<string, number>;
 	staticModulePaths: string[];
 	globalSlotRelocs: ProgramGlobalSlotReloc[];
@@ -198,7 +188,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 		sectionInitProtoIndex: compiled.sectionInitProtoIndex,
 		irqProtoIndex: compiled.irqProtoIndex,
 		exceptionProtoIndex: compiled.exceptionProtoIndex,
-		initProtoIndex: compiled.initProtoIndex,
 	};
 	const sections = encodeProgramObjectSections(
 		compiled.program,
@@ -222,7 +211,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 					globalNames: compiled.metadata.globalNames,
 					systemGlobalNames: compiled.metadata.systemGlobalNames,
 					exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
-					initParticipants: compiled.metadata.initParticipants,
 				},
 			},
 		};
@@ -240,7 +228,6 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 				globalNames: compiled.metadata.globalNames,
 				systemGlobalNames: compiled.metadata.systemGlobalNames,
 				exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
-				initParticipants: compiled.metadata.initParticipants,
 			},
 		},
 	};
@@ -261,7 +248,6 @@ type CompileOptionsBase = {
 	traceStatements?: TraceStatementSelection;
 	/** Initialize these source modules and their dependencies before entry dependencies. */
 	preloadModules?: readonly string[];
-	captureLayout?: LuaCaptureLayout;
 };
 
 type SystemCompileOptions = CompileOptionsBase & {
@@ -453,7 +439,6 @@ class ProgramBuilder {
 	public readonly protoInlineCallSites: ReadonlyArray<ReadonlyArray<InlineCallSite>>[] = [];
 	public readonly protoGlobalSlotRelocs: ReadonlyArray<ProgramGlobalSlotReloc>[] = [];
 	public readonly protoStatementPoints: ReadonlyArray<ProgramStatementPoint>[] = [];
-	public readonly protoResumePoints: ReadonlyArray<ProgramResumePoint>[] = [];
 	public readonly protoLocalSlots: ReadonlyArray<LocatedLocalSlotDebug>[] = [];
 	public readonly protoOuterBindings: ReadonlyArray<LocatedOuterBindingDebug>[] = [];
 	public readonly lexicalDeclarations: LexicalDeclarationDebug[] = [];
@@ -489,7 +474,6 @@ class ProgramBuilder {
 	private readonly modulePathSet = new Set<string>();
 	public readonly staticModulePaths: string[] = [];
 	private readonly staticModulePathSet: Set<string> = new Set();
-	private readonly initParticipantsByModule = new Map<string, InitParticipantBinding[]>();
 	private readonly programDomain: ProgramCompileDomain;
 	public readonly traceChannels: ReadonlySet<string> | undefined;
 
@@ -500,7 +484,6 @@ class ProgramBuilder {
 		public readonly preloadModules: readonly string[],
 		public readonly compiledModulePaths: readonly string[],
 		public readonly types: StructTypes,
-		public readonly captureLayout?: LuaCaptureLayout,
 	) {
 		this.constPool = [];
 		this.optLevel = optLevel;
@@ -523,16 +506,12 @@ class ProgramBuilder {
 	}
 
 	public functionProtoId(parentId: string, range: SourceRange, hint: string | null): string {
-		const previousId = hint === null ? this.captureLayout?.functionId(range) : undefined;
-		if (previousId !== undefined) {
-			return previousId;
-		}
 		const baseId = buildProtoId(parentId, hint ?? buildAnonymousHint(range));
 		let id = baseId;
-		if (this.protoIndexById.has(id) || (hint === null && this.captureLayout?.hasFunction(id))) {
+		if (this.protoIndexById.has(id)) {
 			let ordinal = this.duplicateProtoOrdinals.get(baseId) ?? 1;
 			do { id = `${baseId}#${++ordinal}`; }
-			while (this.protoIndexById.has(id) || (hint === null && this.captureLayout?.hasFunction(id)));
+			while (this.protoIndexById.has(id));
 			this.duplicateProtoOrdinals.set(baseId, ordinal);
 		}
 		return id;
@@ -792,7 +771,6 @@ class ProgramBuilder {
 		inlineCallSites: ReadonlyArray<ReadonlyArray<InlineCallSite>>,
 		globalSlotRelocs: ReadonlyArray<ProgramGlobalSlotReloc>,
 		statementPoints: ReadonlyArray<ProgramStatementPoint>,
-		resumePoints: ReadonlyArray<ProgramResumePoint>,
 		localSlots: ReadonlyArray<LocatedLocalSlotDebug>,
 		outerBindings: ReadonlyArray<LocatedOuterBindingDebug>,
 		upvalueBindings: ReadonlyArray<number>,
@@ -815,7 +793,6 @@ class ProgramBuilder {
 		this.protoInlineCallSites.push(inlineCallSites);
 		this.protoGlobalSlotRelocs.push(globalSlotRelocs);
 		this.protoStatementPoints.push(statementPoints);
-		this.protoResumePoints.push(resumePoints);
 		this.protoLocalSlots.push(localSlots);
 		this.protoOuterBindings.push(outerBindings);
 		this.protoUpvalueBindings.push(upvalueBindings);
@@ -902,48 +879,6 @@ class ProgramBuilder {
 		this.staticModulePaths.push(path);
 	}
 
-	public recordInitParticipant(moduleId: string, functionId: string): InitParticipantBinding {
-		const system = this.programDomain === 'system';
-		const slotName = buildInitParticipantSlotName(functionId);
-		const participant = {
-			functionId,
-			slotName,
-			system,
-			operand: this.resolveModuleStorageOperand(slotName),
-		};
-		let moduleParticipants = this.initParticipantsByModule.get(moduleId);
-		if (moduleParticipants === undefined) {
-			moduleParticipants = [];
-			this.initParticipantsByModule.set(moduleId, moduleParticipants);
-		}
-		moduleParticipants.push(participant);
-		return participant;
-	}
-
-	public orderedInitParticipants(entryModuleId: string): InitParticipantBinding[] {
-		for (const [moduleId] of this.initParticipantsByModule) {
-			if (moduleId !== entryModuleId && !this.staticModulePathSet.has(moduleId)) {
-				throw new Error(`Module '${moduleId}' declares <init> but is not statically required by the program.`);
-			}
-		}
-		const participants: InitParticipantBinding[] = [];
-		for (let index = 0; index < this.staticModulePaths.length; index += 1) {
-			const moduleParticipants = this.initParticipantsByModule.get(this.staticModulePaths[index]);
-			if (moduleParticipants !== undefined) {
-				for (let participantIndex = 0; participantIndex < moduleParticipants.length; participantIndex += 1) {
-					participants.push(moduleParticipants[participantIndex]);
-				}
-			}
-		}
-		const entryParticipants = this.initParticipantsByModule.get(entryModuleId);
-		if (entryParticipants !== undefined) {
-			for (let participantIndex = 0; participantIndex < entryParticipants.length; participantIndex += 1) {
-				participants.push(entryParticipants[participantIndex]);
-			}
-		}
-		return participants;
-	}
-
 	public markStaticClosureProto(protoIndex: number): void {
 		this.protos[protoIndex].staticClosure = true;
 	}
@@ -985,7 +920,7 @@ class ProgramBuilder {
 		return this.biosFunctionImportIndexBySymbol.get(programModuleExportKey(path, exportPathKey));
 	}
 
-	public buildProgram(initParticipants: ReadonlyArray<InitParticipantBinding>, frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
+	public buildProgram(frontend: LuaSemanticFrontend): { program: Program; metadata: ProgramMetadata; globalSlotRelocs: ProgramGlobalSlotReloc[]; constValueRelocs: ProgramConstValueReloc[]; rodataConstRelocs: ProgramRodataConstReloc[]; data: ProgramObjectDataSection; bss: ProgramObjectBssSection; rodataBytes: Uint8Array; rodataSymbols: ProgramRodataSymbol[]; staticModulePaths: string[] } {
 		let totalBytes = 0;
 		for (let i = 0; i < this.protoCode.length; i += 1) {
 			totalBytes += this.protos[i].codeLen;
@@ -1051,7 +986,6 @@ class ProgramBuilder {
 			protoIds: this.protoIds,
 			protoDisplayNames: this.protoDisplayNames,
 			statementPointsByProto: this.protoStatementPoints,
-			resumePointsByProto: this.protoResumePoints,
 			localSlotsByProto: this.protoLocalSlots,
 			outerBindingsByProto: this.protoOuterBindings,
 			lexicalDeclarations: this.lexicalDeclarations,
@@ -1059,11 +993,6 @@ class ProgramBuilder {
 			globalNames: this.globalNames,
 			systemGlobalNames: this.systemGlobalNames,
 			exportProtoIdBySlot: this.exportProtoIdBySlot,
-			initParticipants: initParticipants.map(({ functionId, slotName, system }) => ({
-				functionId,
-				slotName,
-				system,
-			})),
 		};
 		const moduleProtoMap = new Map<string, number>();
 		for (let index = 0; index < this.moduleProtoEntries.length; index += 1) {
@@ -1123,7 +1052,6 @@ const buildModuleProtoId = (moduleId: string): string => `${buildModuleRootId(mo
 
 const buildSectionInitProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/section_init`;
 const buildStartupProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/startup`;
-const buildInitProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/init`;
 const buildInterruptProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/irq`;
 const buildExceptionProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/exception`;
 
@@ -1156,7 +1084,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private finalizedGlobalSlotRelocs: ProgramGlobalSlotReloc[] | null = null;
 	private finalizedConstants: ProgramFunctionConstant[] | null = null;
 	private finalizedStatementPoints: ProgramStatementPoint[] | null = null;
-	private finalizedResumePoints: ProgramResumePoint[] | null = null;
 	private finalizedLocalSlots: LocatedLocalSlotDebug[] | null = null;
 	private finalizedOuterBindings: LocatedOuterBindingDebug[] | null = null;
 	private inlineFrame: InstructionSet['virtualFrame'];
@@ -1168,8 +1095,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private nextArgumentIndex = 0;
 	private readonly upvalueDescs: UpvalueDesc[] = [];
 	private readonly upvalueBindings: number[] = [];
-	private readonly retainedUpvalueCount: number;
-	private retainedCaptureSlots?: Set<number>;
 	private readonly upvalueSlotBySymbolHandle = new Map<string, number>();
 	private readonly outerDeclarations = new Map<string, number>();
 	private readonly loopStack: LoopContext[] = [];
@@ -1235,30 +1160,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.moduleCompileContext = this.moduleCompileContext || parent.moduleCompileContext;
 			this.staticCallTargetScope = this.staticCallTargetScope || parent.staticCallTargetScope;
 			this.moduleCompileInfo = this.moduleCompileInfo || parent.moduleCompileInfo;
-		}
-		const previousSlots = program.captureLayout?.slots(this.protoId);
-		this.retainedUpvalueCount = previousSlots === undefined ? 0 : previousSlots.length;
-		if (previousSlots !== undefined) {
-			for (const slot of previousSlots) {
-				const layout = program.captureLayout!;
-				const previous = layout.baseline.lexicalDeclarations[slot];
-				const definition = layout.definition(slot);
-				let defining = this.parent;
-				while (defining !== null && defining.protoId !== previous.functionId) defining = defining.parent;
-				let symbolHandle: string | undefined;
-				if (defining !== null) {
-					for (const binding of defining.localBindings.values()) {
-						if (sourceRangesEqual(defining.localDebugSlots[binding.debugSlotIndex].definition, definition)) {
-							symbolHandle = binding.symbolHandle;
-							break;
-						}
-					}
-				}
-				if (symbolHandle === undefined) {
-					throw new Error(`Hot resume cannot retain capture '${previous.name}' in '${this.protoId}': its defining local is not visible.`);
-				}
-				this.resolveUpvalue(symbolHandle);
-			}
 		}
 	}
 
@@ -1518,34 +1419,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABx(OpCode.CLOSURE, callReg, entryProtoIndex);
 			this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), 0);
 			this.emitABC(OpCode.RET, callReg, 0, 0);
-			const entryReturn = this.code[this.code.length - 1];
-			entryReturn.resumeRange = { ...range };
-			entryReturn.resumeId = 'startup.entry.return';
 		});
 	}
 
-	public compileInitVector(
-		range: LuaSourceRange,
-		participants: ReadonlyArray<InitParticipantBinding>,
-	): void {
-		this.withRange(range, () => {
-			const callReg = this.allocTemp();
-			this.emitStaticModuleInitializers(callReg);
-			for (let index = 0; index < participants.length; index += 1) {
-				const participant = participants[index];
-				this.emitABx(
-					OpCode.GETGL,
-					callReg,
-					participant.operand,
-				);
-				this.emitABC(OpCode.CALL, callReg, encodeFixedValueCount(0), encodeFixedValueCount(0));
-			}
-			this.emitLoadNil(callReg);
-			this.emitABC(OpCode.RET, callReg, encodeFixedValueCount(1), 0);
-		});
-	}
-
-	/** Startup and reload share the guest-owned, dependency-ordered module loader. */
+	/** The guest-owned, dependency-ordered module loader of the startup function. */
 	private emitStaticModuleInitializers(callReg: number): void {
 		for (const path of this.program.staticModulePaths) {
 			const operand = this.program.resolveModuleStorageOperand(buildModuleInitializedSlotName(path));
@@ -1581,9 +1458,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(1), encodeFixedValueCount(0));
 			this.patchJump(jumpOut, this.code.length);
 			this.emitABC(OpCode.RFE, 0, 0, 0);
-			// Hidden remap boundary for the last-executed RFE, even when linking
-			// changed this generated vector's other instruction words.
-			this.code[this.code.length - 1].resumeRange = { path: range.path, start: range.end, end: range.end };
 		});
 	}
 
@@ -1595,9 +1469,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.emitABC(OpCode.MOV, callBase + 1, 0, 0);
 			this.emitABC(OpCode.CALL, callBase, encodeFixedValueCount(1), encodeFixedValueCount(0));
 			this.emitABC(OpCode.RFE, 0, 0, 0);
-			// Hidden remap boundary for the last-executed RFE, even when linking
-			// changed this generated vector's other instruction words.
-			this.code[this.code.length - 1].resumeRange = { path: range.path, start: range.end, end: range.end };
 		});
 	}
 
@@ -1646,11 +1517,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	public getStatementPoints(): ReadonlyArray<ProgramStatementPoint> {
 		this.finalizeCode();
 		return this.finalizedStatementPoints!;
-	}
-
-	public getResumePoints(): ReadonlyArray<ProgramResumePoint> {
-		this.finalizeCode();
-		return this.finalizedResumePoints!;
 	}
 
 	public getInstructionSet(): InstructionSet {
@@ -1709,7 +1575,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				getProtoLocalSlots: (protoIndex: number) => this.program.protoLocalSlots[protoIndex],
 				getProtoOuterBindings: (protoIndex: number) => this.program.protoOuterBindings[protoIndex],
 				closureWrittenRegisters: this.closureWrittenRegisters,
-				retainedCaptureSlots: this.retainedCaptureSlots,
 			});
 			if (optimized.instructions !== this.code) {
 				this.code.length = 0;
@@ -1731,14 +1596,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.upvalueBindings,
 				outerBindings,
 				(protoIndex: number) => this.program.protos[protoIndex].upvalueDescs,
-				this.retainedUpvalueCount,
 			);
 		}
 		// Lower real (including indirect RAM) captures, not syntactic child functions.
 		// An early return can be reached after a later CLOSURE via a backwards goto.
-		let closesLocals = this.retainedCaptureSlots !== undefined;
+		let closesLocals = false;
 		let reservation = this.program.optLevel > 0 ? Math.max(this.nextArgumentIndex, computeMaxRegister(this.code) + 1) : this.maxStack;
-		if (this.retainedCaptureSlots) for (const slot of this.retainedCaptureSlots) reservation = Math.max(reservation, slot + 1);
 		for (const instruction of this.code) {
 			if (instruction.op === OpCode.TBC) closesLocals = true;
 			if (instruction.op !== OpCode.CLOSURE) continue;
@@ -1769,7 +1632,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const virtualMaxStack = this.maxStack;
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		const allocation = this.program.optLevel === 3 && this.reuseScopedRegisters
-			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure, this.retainedCaptureSlots)
+			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure)
 			: undefined;
 		if (allocation !== undefined) {
 			this.maxStack = allocation.maxStack;
@@ -1813,7 +1676,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			allocation,
 		);
 		this.slotLimits = slotMaps.slotLimits;
-		this.finalizedResumePoints = slotMaps.resumePoints;
 		this.finalizedLocalSlots = slotMaps.localSlots;
 		this.finalizedOuterBindings = slotMaps.outerBindings;
 	}
@@ -1853,18 +1715,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private popScope(close = true): ScopeFrame {
 		const scope = this.scopeStack.pop()!;
 		for (let i = scope.locals.length - 1; i >= 0; --i) {
-			const local = scope.locals[i];
-			if (this.program.captureLayout?.capturesLocal(this.protoId, this.localDebugSlots[local.debugSlotIndex].definition)) {
-				// An editor revision can enter after a now-deleted CLOSURE.
-				// Its existing cell still aliases the slot until this scope exits.
-				(this.retainedCaptureSlots ??= new Set()).add(local.reg);
-				if (!local.capture) {
-					local.capture = { inStack: true, index: local.reg, immutable: !local.written };
-					scope.firstCapture = Math.min(scope.firstCapture, local.reg);
-					this.closureWrittenRegisters.add(local.reg);
-				}
-			}
-			this.localBindings.delete(local.symbolHandle);
+			this.localBindings.delete(scope.locals[i].symbolHandle);
 		}
 		if (close && scope.firstCapture !== Infinity) this.emitAsBx(OpCode.JMP, scope.firstCapture + 1, 0);
 		if (this.reuseScopedRegisters) this.localCount = scope.localTop;
@@ -2789,7 +2640,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			rkMask,
 			target: null,
 			statementRange: this.currentStatementRange,
-			resumeRange: this.currentStatementRange,
 		});
 		this.ranges.push(this.currentRange);
 	}
@@ -2806,7 +2656,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			rkMask: 0,
 			target: null,
 			statementRange: this.currentStatementRange,
-			resumeRange: this.currentStatementRange,
 		});
 		this.ranges.push(this.currentRange);
 	}
@@ -2823,7 +2672,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			target: null,
 			symbolicReloc,
 			statementRange: this.currentStatementRange,
-			resumeRange: this.currentStatementRange,
 		});
 		this.ranges.push(this.currentRange);
 	}
@@ -2840,7 +2688,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			target: null,
 			closureAddressRegister: true,
 			statementRange: this.currentStatementRange,
-			resumeRange: this.currentStatementRange,
 		});
 		this.ranges.push(this.currentRange);
 	}
@@ -2857,7 +2704,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			rkMask: 0,
 			target,
 			statementRange: this.currentStatementRange,
-			resumeRange: this.currentStatementRange,
 		});
 		this.ranges.push(this.currentRange);
 	}
@@ -4307,10 +4153,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
-		if (statement.attribute === 'init') {
-			const participant = this.program.recordInitParticipant(this.moduleId, protoId);
-			this.emitABx(OpCode.SETGL, reg, participant.operand);
-		}
 	}
 
 	private compileFunctionDeclaration(statement: LuaFunctionDeclarationStatement): void {
@@ -5866,7 +5708,7 @@ function compileFunctionExpression(
 			upvalueDescs: builder.getUpvalueDescs(),
 			slotLimits: builder.slotLimits,
 			staticClosure: false,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, semantics, semantics.locations.range(expression.span));
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, semantics, semantics.locations.range(expression.span));
 	return protoIndex;
 }
 
@@ -5895,7 +5737,7 @@ function compileSectionInitProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
 	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
@@ -5931,38 +5773,7 @@ function compileStartupProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
-	return protoIndex;
-}
-
-function compileInitProto(
-	program: ProgramBuilder,
-	moduleId: string,
-	range: LuaSourceRange,
-	semantics: LuaSemanticFrontendFile,
-	frontend: LuaSemanticFrontend,
-	participants: ReadonlyArray<InitParticipantBinding>,
-): number {
-	const protoId = buildInitProtoId(moduleId);
-	const functionDisplayName = 'init';
-	const builder = new FunctionBuilder(program, null, { moduleId, protoId, functionDisplayName, semantics, frontend });
-	builder.compileInitVector(range, participants);
-	const code = builder.getCode();
-	const ranges = builder.getRanges();
-	const globalSlotRelocs = builder.getGlobalSlotRelocs();
-	const instructionSet = builder.getInstructionSet();
-	const protoIndex = program.addProto({
-		entryPC: 0,
-		codeLen: ranges.length * INSTRUCTION_BYTES,
-		numParams: 0,
-		isVararg: false,
-		maxStack: builder.getMaxStack(),
-		constants: builder.getConstants(),
-		slotLimits: builder.slotLimits,
-		upvalueDescs: [],
-		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
 	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
@@ -5992,7 +5803,7 @@ function compileInterruptProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
 	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
@@ -6022,7 +5833,7 @@ function compileExceptionProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		staticClosure: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
 	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
@@ -6067,26 +5878,6 @@ export function compileLuaChunkToProgram(
 	}
 	const moduleCompileContext = buildModuleCompileContext(canonicalModules, frontend);
 	const compileErrors: CompileError[] = [];
-	try {
-		validateInitParticipantPlacement(chunk);
-	} catch (error) {
-		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
-	}
-	for (let index = 0; index < canonicalModules.length; index += 1) {
-		const module = canonicalModules[index];
-		try {
-			const moduleInfo = moduleCompileContext.modulesByPath.get(module.path);
-			validateInitParticipantPlacement(
-				module.chunk,
-				module.chunk.constModule || (moduleInfo !== undefined && moduleInfo.constModule),
-			);
-		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
-		}
-	}
-	if (compileErrors.length > 0) {
-		throw new Error(buildCompileFailureMessage(compileErrors));
-	}
 	const programBuilder = new ProgramBuilder(
 		optLevel,
 		programDomain,
@@ -6094,7 +5885,6 @@ export function compileLuaChunkToProgram(
 		options.preloadModules ?? [],
 		compiledModulePaths,
 		new StructTypes(frontend.snapshot, createCompilerStaticBindings(frontend.snapshot, moduleCompileContext)),
-		options.captureLayout,
 	);
 	if (programDomain === 'cart') {
 		const biosFunctions = options.biosFunctions;
@@ -6163,8 +5953,7 @@ export function compileLuaChunkToProgram(
 				const fn = exports[exportIndex];
 				// Semantic handles contain parser-local span units. A physical
 				// function uses its exported linkage name, not those identities.
-				const protoId = options.captureLayout?.functionId(module.chunk.locations.range(fn.expression.span))
-					?? buildProtoId(moduleProtoId, `static:${fn.slotNames[0]}`);
+				const protoId = buildProtoId(moduleProtoId, `static:${fn.slotNames[0]}`);
 				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, false, protoId, fn.displayName, module.path, semantics, frontend);
 				if (!programBuilder.protoHasNoUpvalues(protoIndex)) {
 					const capturedLocal = programBuilder.lexicalDeclarations[programBuilder.protoUpvalueBindings[protoIndex][0]];
@@ -6190,7 +5979,6 @@ export function compileLuaChunkToProgram(
 	let sectionInitProtoIndex = -1;
 	let irqProtoIndex = -1;
 	let exceptionProtoIndex = -1;
-	let initProtoIndex: number | null = null;
 	const entryBuilder = new FunctionBuilder(programBuilder, null, {
 		moduleId,
 		protoId: entryProtoId,
@@ -6231,7 +6019,7 @@ export function compileLuaChunkToProgram(
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
 			slotLimits: entryBuilder.slotLimits,
 			staticClosure: false,
-		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryBuilder.getResumePoints(), entryLocalSlots, entryBuilder.getOuterBindingDebug(), entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
+		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getOuterBindingDebug(), entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
 	} catch (error) {
 		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
 	}
@@ -6270,7 +6058,7 @@ export function compileLuaChunkToProgram(
 				upvalueDescs: builder.getUpvalueDescs(),
 				slotLimits: builder.slotLimits,
 				staticClosure: false,
-			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getResumePoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
+			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
 			programBuilder.recordModuleProto(module.path, protoIndex);
 		} catch (error) {
 			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
@@ -6287,17 +6075,6 @@ export function compileLuaChunkToProgram(
 		for (let index = 0; index < canonicalModules.length; index += 1) {
 			entryBuilder.markStaticModulePath(canonicalModules[index].path);
 		}
-	}
-	const initParticipants = programBuilder.orderedInitParticipants(moduleId);
-	if (initParticipants.length !== 0 || programBuilder.staticModulePaths.length !== 0) {
-		initProtoIndex = compileInitProto(
-			programBuilder,
-			moduleId,
-			chunk.locations.range(chunk.span),
-			entrySemantics,
-			frontend,
-			initParticipants,
-		);
 	}
 	startupProtoIndex = compileStartupProto(
 		programBuilder,
@@ -6320,7 +6097,7 @@ export function compileLuaChunkToProgram(
 		rodataBytes,
 		rodataSymbols,
 		staticModulePaths,
-	} = programBuilder.buildProgram(initParticipants, frontend);
+	} = programBuilder.buildProgram(frontend);
 	const metadata = mapProgramMetadataSourceRanges(generatedMetadata, sourceMaps);
 	if (programDomain === 'system') {
 		return {
@@ -6332,7 +6109,6 @@ export function compileLuaChunkToProgram(
 			sectionInitProtoIndex,
 			irqProtoIndex,
 			exceptionProtoIndex,
-			initProtoIndex,
 			moduleProtoMap: program.moduleProtoMap,
 			staticModulePaths,
 			globalSlotRelocs,
@@ -6353,7 +6129,6 @@ export function compileLuaChunkToProgram(
 		sectionInitProtoIndex,
 		irqProtoIndex,
 		exceptionProtoIndex,
-		initProtoIndex,
 		moduleProtoMap: program.moduleProtoMap,
 		staticModulePaths,
 		globalSlotRelocs,

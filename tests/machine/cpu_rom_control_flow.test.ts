@@ -1,20 +1,11 @@
-import { type Value } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
 import { writeLE32 } from '../../machine/ts/common/endian';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-import {
-	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET,
-	BLUA32_FUNCTION_MAX_STACK_OFFSET,
-} from '../../machine/ts/spec/blua32/image_format';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
-import { compiledEntryInImage, runToFrameCount } from '../helpers/cpu_execution';
 
 function linkFunctions() {
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
@@ -43,35 +34,3 @@ test('ROM publication rejects a branch or skip leaving its function, a HALT tail
 		assert.throws(() => createTestSystemCpu({ romBytes }), undefined, label);
 	}
 });
-
-for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-	test(`same-layout ROM replacement republishes a retained activation (${backend})`, () => {
-		const image = linkFunctions();
-		const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image, backend);
-		const frame = cpu.rootThread.currentFrame!;
-		const oldImage = frame.executionImage;
-		const address = frame.functionAddress, entry = frame.pc;
-		for (let call = 0; call < 16; ++call) {
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, address);
-			assert.ok(runToFrameCount(cpu, 1, 200));
-		}
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(oldImage, entry));
-
-		const oldPc = frame.pc;
-		const incompatible = image.romBytes.slice();
-		writeLE32(incompatible, address + BLUA32_FUNCTION_MAX_STACK_OFFSET, 3);
-		memory.installSystemRom(incompatible);
-		assert.throws(() => cpu.run(200));
-		assert.equal(cpu.readFramePc(0), oldPc);
-		assert.equal(compiledEntryInImage(oldImage, entry), null);
-
-		const replacement = image.romBytes.slice();
-		writeAD(replacement, entry / INSTRUCTION_BYTES, Bc.KSMI, 0, 7);
-		memory.installSystemRom(replacement);
-		cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
-		assert.equal(cpu.run(200), RunResult.Halted);
-		const values: Value[] = [];
-		cpu.readCompletionValues(values);
-		assert.deepEqual(values, [valueInteger(7)]);
-	});
-}

@@ -77,7 +77,7 @@ diens oude bronselectie in de footer. Een geladen default krijgt dus niet
 alsnog de regel van de onderliggende, nooit uitgevoerde registratie als status.
 
 Beide kiezers lenen alleen zolang hun suspended read geldig is. Continue,
-Hot Resume, editor-deactivation en restore sluiten de read via de bestaande
+editor-deactivation en restore sluiten de read via de bestaande
 `SuspendedGuestSession`. De inspector bewaart daarna alleen tekst en exacte
 callback-navigatiemetadata; een bronedit verandert niet de runtimewaarden.
 

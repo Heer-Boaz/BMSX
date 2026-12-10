@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 108u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 96u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
 constexpr uint32_t BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4u;
@@ -29,13 +29,8 @@ constexpr uint32_t BLUA32_IMAGE_BSS_ADDRESS_OFFSET = 72u;
 constexpr uint32_t BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80u;
 constexpr uint32_t BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84u;
-constexpr uint32_t BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88u;
-constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92u;
-constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96u;
-// Sorted RAM String ids that the image's constants, templates and name tables
-// use. Only a Hot Resume link, made against the running machine, lists any.
-constexpr uint32_t BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET = 100u;
-constexpr uint32_t BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET = 104u;
+constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 88u;
+constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;
@@ -95,8 +90,6 @@ constexpr uint32_t BLUA32_CONSTANT_TAG_OFFSET = 4u;
 // bank, in slot order. GETGL/SETGL/GETSGL/SETSGL name the bank slot.
 constexpr uint32_t BLUA32_GLOBAL_NAME_RECORD_SIZE = 4u;
 constexpr uint32_t BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0u;
-
-constexpr uint32_t BLUA32_RAM_STRING_RECORD_SIZE = 4u;
 
 // A directory holds the image's own String records. Each bucket chain runs
 // toward lower record addresses and ends with 0.

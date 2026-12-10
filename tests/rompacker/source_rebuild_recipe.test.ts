@@ -30,14 +30,12 @@ for (const [system, cartridge] of [[2, 0], [1, 3]] as const) {
 		const media = await buildScenarioMediaFixture(root, [], { ...options, cartOptLevel: cartridge });
 		const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);
 		const sources = createLoadedTestRuntimeSourceState(loaded.system, loaded.cartridge);
-		for (const mode of ['boot', 'live'] as const) {
-			const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: 'workspace' }, mode);
-			assert.deepEqual([rebuilt.system!, rebuilt.cartridge!].map(image => image.linked.symbols.metadata.optLevel), [system, cartridge]);
-			const published = layoutBlua32MediaInstallation(sources, rebuilt);
-			const reloaded = await loadRomToolingMedia(published.systemLayer!.bytes, published.cartridgeLayer!.bytes);
-			const next = createLoadedTestRuntimeSourceState(reloaded.system, reloaded.cartridge).currentBlua32Media;
-			assert.deepEqual([next.system!, next.cartridge!].map(image => image.symbols!.metadata.optLevel), [system, cartridge]);
-		}
+		const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: 'workspace' });
+		assert.deepEqual([rebuilt.system!, rebuilt.cartridge!].map(image => image.linked.symbols.metadata.optLevel), [system, cartridge]);
+		const published = layoutBlua32MediaInstallation(sources, rebuilt);
+		const reloaded = await loadRomToolingMedia(published.systemLayer!.bytes, published.cartridgeLayer!.bytes);
+		const next = createLoadedTestRuntimeSourceState(reloaded.system, reloaded.cartridge).currentBlua32Media;
+		assert.deepEqual([next.system!, next.cartridge!].map(image => image.symbols!.metadata.optLevel), [system, cartridge]);
 	});
 }
 
@@ -63,7 +61,7 @@ test('BIOS-only relinking consumes the installed cartridge generation, not its a
 	const image = sources.currentBlua32Media.cartridge!;
 	assert.equal(image.symbols!.metadata.compiledModulePaths.includes(ROM_ASSET_SYMBOL_MODULE_PATH), false);
 	assert.equal(image.sources.has(ROM_ASSET_SYMBOL_MODULE_PATH), false, 'source capture does not invent a compiler input absent from the installed manifest');
-	const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: null }, 'boot');
+	const rebuilt = buildBlua32Media(sources, 0x00400000, { system: 'workspace', cartridge: null });
 	assert.equal(rebuilt.cartridge!.sourceSelection, 'installed');
 	assert.equal(rebuilt.cartridge!.sources.get('entry'), sourceB);
 	assert.equal(rebuilt.cartridge!.sources.get('generation_b'), 'return 29');

@@ -2,7 +2,7 @@
 local from_bytes<const> = __bmsx_string_from_bytes
 local scopes<const> = {}
 
-local directory_header_index<const> = 15
+local directory_header_index<const> = 13
 local function_count_index<const> = 8
 local function_table_index<const> = 9
 local frame_table_index<const> = 11

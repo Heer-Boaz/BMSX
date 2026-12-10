@@ -33,7 +33,7 @@ machines.register('profile',{${initial}states={${Array.from({ length: states }, 
 		assert.equal(model.canUndo, false);
 		console.log(JSON.stringify({ states, sourceUtf16: source.length, insertion: initial.length === 0,
 			indexMicroseconds, retainedLookupMicroseconds, editAndUndoMicroseconds,
-			boundary: 'retained source document; 10 warmups/median of 25; 100 indexes, 10000 lookups or 100 edits+Undo per sample. No parse/layout, focus routing, GPU, Hot Resume, complete frame or heap/GC measurement.' }));
+			boundary: 'retained source document; 10 warmups/median of 25; 100 indexes, 10000 lookups or 100 edits+Undo per sample. No parse/layout, focus routing, GPU, complete frame or heap/GC measurement.' }));
 		model.dispose();
 	}
 }

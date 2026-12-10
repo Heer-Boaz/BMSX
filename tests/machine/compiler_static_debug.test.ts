@@ -79,21 +79,6 @@ for (const optLevel of [3] as const) test(`O${optLevel}: static visibility is se
 		[['buffer', 'authored', 1], ['shape', 'authored', 2]]);
 });
 
-test('static diagnostic scopes do not survive removed functions or reuse an older declaration catalog', () => {
-	const before = compileLuaSource('function removed() data stored: word = 17; return stored end', 'entry', 3);
-	const after = compileLuaSource('function fresh() rodata stored: word = 23; return stored end', 'entry', 3);
-	const previous = linkSystemBlua32Image(encodeCompiledProgramObject(before), before.metadata, 0x00400000, []);
-	const linked = linkSystemBlua32Image(encodeCompiledProgramObject(after), after.metadata, 0x00400000, [],
-		{ image: previous.layout, symbols: previous.symbols });
-	const metadata = linked.symbols.metadata;
-	const removed = metadata.functionDisplayNames.indexOf('removed'), fresh = metadata.functionDisplayNames.indexOf('fresh');
-	assert.ok(removed >= 0 && fresh >= 0);
-	assert.deepEqual(metadata.staticScopes.bindingsByFunction[removed], []);
-	assert.equal(metadata.staticScopes.declarations.length, 1);
-	assert.equal(metadata.staticScopes.declarations[0].kind, StaticDeclarationKind.Rodata);
-	assert.equal(metadata.staticScopes.bindingsByFunction[fresh][0].declarationIndex, 0);
-});
-
 test('final static scopes retain the semantic owner, not a display-path guess', () => {
 	const source = 'local make = function(...) data buffer: word = 17; return buffer end\nreturn make';
 	const chunk = parseLuaChunk(source, 'shared-source.lua');

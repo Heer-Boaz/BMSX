@@ -11,7 +11,6 @@ import {
 } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
@@ -50,14 +49,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.setInteger(12, 91); frame.top = 13;
 			const readCycles = BASE_CYCLES[op];
 			cpu.run(BASE_CYCLES[OpCode.CLOSURE]);
-			cpu.run((readCycles + 6) * 68);
+			cpu.run((2 * BASE_CYCLES[OpCode.MOV] + readCycles + BASE_CYCLES[OpCode.JMP]) * 68);
+			assert.equal(cpu.readFramePc(0), loop, 'whole loop iterations end at the loop head');
 			if (backend === CpuExecutionBackend.JavaScript)
 				assert.ok(compiledEntryAt(frame, loop));
 			cpu.gc.tables.setStringKey(meta, indexKey, valueTable(forwarded));
 			cpu.gc.tables.setStringKey(forwardedMeta, indexKey, frame.registers.get(10));
 			cpu.gc.tables.setMetatableAddress(table, meta); cpu.gc.tables.setMetatableAddress(forwarded, forwardedMeta);
 			cpu.gc.tables.set(table, key, valueNil());
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			frame.registers.setInteger(8, 57);
 			const grant = BASE_CYCLES[OpCode.MOV] + 1;
 			assert.equal(cpu.run(grant), RunResult.Yielded);
@@ -151,14 +150,14 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, start = frame.pc;
 		const r = frame.registers, tables = cpu.gc.tables;
 		r.setTable(0, cpu.createTable(1, 0)); r.setInteger(1, 1); r.set(2, valueBool(false)); frame.top = 9;
-		cpu.run(2000);
+		const lap = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
+		cpu.run(Math.ceil(2000 / lap) * lap);
 		if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, start));
 		for (const capacity of [1, 8192]) for (const spare of [0, 1]) {
 			const table = cpu.createTable(capacity, spare);
 			for (let i = 1; i <= capacity; ++i) tables.setInteger(table, i, valueInteger(i));
+			assert.equal(frame.pc, start, 'whole loop iterations end at the loop head');
 			r.setTable(0, table); r.set(1, valueFloat(capacity + 1)); r.setInteger(8, 91);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], start);
-			const lap = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.SETT] + BASE_CYCLES[OpCode.JMP];
 			assert.equal(cpu.run(lap), RunResult.Yielded);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(frame.pc, start);

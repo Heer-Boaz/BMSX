@@ -12,7 +12,7 @@ function fixture(t: TestContext) {
 	const { images } = createCartlibProgramHarness('return true'), { runtime, sources } = eventHistoryRuntime(images);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
 	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
-		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+		f.debuggerExecution, f.actorExecution, f.boots, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	const triangle = (color = 0x123456) => {
 		runtime.machine.scheduler.setNowCycles(runtime.machine.scheduler.nowCycles + 10000);
 		for (const word of [0x20000000 | color, 0x00100010, 0x00100020, 0x00200010]) runtime.machine.gxGpu.writeGp0(word);

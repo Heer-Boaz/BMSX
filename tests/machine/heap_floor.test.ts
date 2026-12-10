@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CPU_CAUSE_CODE_INSTRUCTION_BUS_ERROR } from '../../machine/ts/spec/blua32/cop0';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
@@ -10,7 +9,7 @@ import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE, RUNTIME_MANAGEM
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { createTestBlua32PairCpu, linkTestBlua32Pair, writeAD, writeAJ, writeRamFunction } from '../helpers/blua32';
+import { createTestBlua32PairCpu, createTestSystemCpu, enterFunction, linkRawTestSystemBlua32, linkTestBlua32Pair, writeAD, writeAJ, writeRamFunction } from '../helpers/blua32';
 import { materializeCpuCompletionValues } from '../helpers/cpu_test_harness';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 
@@ -22,12 +21,12 @@ function pageRound(address: number): number {
 	return (address + HEAP_PAGE_SIZE - 1) & -HEAP_PAGE_SIZE;
 }
 
-function bootPair(executionBackend?: CpuExecutionBackend) {
+function bootPair() {
 	const bios = compileLuaChunkToProgram(parseLuaChunk(BOOT_SOURCE, 'boot.lua').chunk, [], {
 		entrySource: BOOT_SOURCE, optLevel: 0, programDomain: 'system',
 	});
 	const cart = compileLuaChunkToProgram(parseLuaChunk(CART_SOURCE, 'cart.lua').chunk, [], { entrySource: CART_SOURCE, optLevel: 0 });
-	const system = createTestBlua32PairCpu(linkTestBlua32Pair(bios, cart), executionBackend);
+	const system = createTestBlua32PairCpu(linkTestBlua32Pair(bios, cart));
 	const systemEnd = system.executionAddressSpace.resolveSystemDomain().staticEnd;
 	const cartEnd = system.executionAddressSpace.resolveDomain(0)!.staticEnd;
 	assert.ok(cartEnd > systemEnd + HEAP_PAGE_SIZE, 'the cartridge statics extend past the system floor');
@@ -65,7 +64,12 @@ test('EXEC refuses a cartridge whose statics overlap a live heap page before wri
 });
 
 test('warm RAM code is retired when the floor shrinks and can run again after restore', () => {
-	const { cpu, memory } = bootPair(CpuExecutionBackend.JavaScript);
+	// The startup returns a closure of the RAM record that R1 names.
+	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
+	writeAD(text, 0, Bc.CLOSUREREG, 0, 1);
+	writeAD(text, 1, Bc.RET, 0, 2);
+	const { cpu, memory } = createTestSystemCpu(linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }] }),
+		CpuExecutionBackend.JavaScript);
 	const pc = cpu.heapAllocator.floorAddress();
 	const prototypeAddress = pc - 128;
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
@@ -73,7 +77,8 @@ test('warm RAM code is retired when the floor shrinks and can run again after re
 	writeAJ(code, 1, Bc.JMP, 0, -2);
 	assert.equal(cpu.heapAllocator.setFloor(pc + HEAP_PAGE_SIZE), true);
 	writeRamFunction(memory, prototypeAddress, pc, code, { maxStack: 2 });
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	cpu.rootThread.currentFrame!.registers.setInteger(1, prototypeAddress);
+	enterFunction(cpu);
 	const loop = BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP];
 	cpu.run(100 * loop);
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1));

@@ -311,12 +311,4 @@ export class Thread {
 		this.retire();
 	}
 
-	/** Replace the function of the frame with this base: the closure in its frame slot, and in the
-	 * real slot below a variadic window's arguments (C++ Thread::setFrameClosure). */
-	public setFrameClosure(base: number, closure: number): void {
-		const slots = this.stackRegisters, below = base - 1, distance = frameVarargDistance(slots.getTag(below));
-		slots.setEncoded(below, slots.getTag(below), closure);
-		if (distance !== 0) slots.setEncoded(below - distance, slots.getTag(below - distance), closure);
-	}
-
 }

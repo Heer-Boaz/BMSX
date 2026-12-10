@@ -12,7 +12,6 @@ import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_pa
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { LUA_FAULT_REASON_ASSIGN_NON_TABLE, LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL,
 	LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
@@ -49,7 +48,8 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.set(12, valueInteger(87));
 			frame.top = 13;
 			cpu.run(BASE_CYCLES[OpCode.CLOSURE]);
-			cpu.run((BASE_CYCLES[op] + 6) * 68);
+			cpu.run((BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.JMP]) * 68);
+			assert.equal(cpu.readFramePc(0), loop, 'whole loop iterations end at the loop head');
 			if (backend === CpuExecutionBackend.JavaScript)
 				assert.ok(compiledEntryAt(frame, loop));
 			assert.equal(tables.get(source, initialKey), length ? valueBool(false) : valueInteger(91));
@@ -62,7 +62,6 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 			frame.registers.set(1, originalKey);
 			if (nilStore) frame.registers.setNil(2);
 			frame.registers.setInteger(8, 57);
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], loop);
 			const grant = BASE_CYCLES[OpCode.MOV] + 1;
 			assert.equal(cpu.run(grant), RunResult.Yielded);
 			assert.equal(grant - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[op]);
@@ -142,12 +141,17 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		cpu.run((BASE_CYCLES[OpCode.SETI] + BASE_CYCLES[OpCode.JMP]) * 68);
 		tables.setMetatableAddress(source, meta);
 		tables.setInteger(source, 1, valueNil());
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		assert.equal(frame.pc, pc, 'whole loop iterations end at the loop head');
+		// Generated code may run a raw store on through its JMP; the interpreter stops after the SETI.
+		const finishIteration = () => {
+			if (frame.pc !== pc) cpu.run(1);
+			assert.equal(frame.pc, pc);
+		};
 		const checkpoint = captureCpuCheckpoint(cpu);
 		cpu.run(1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(19));
 		tables.setStringKey(meta, newIndex, valueTable(forwarded));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		finishIteration();
 		frame.registers.setInteger(1, 31);
 		cpu.run(1);
 		assert.equal(tables.getInteger(source, 1), valueInteger(31), 'an own entry is assigned without looking at the hook');
@@ -155,7 +159,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setInteger(source, 1, valueNil());
 		const copy = tables.copyOwn(meta);
 		tables.setMetatableAddress(source, copy);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		finishIteration();
 		cpu.run(1);
 		assert.equal(1 - cpu.instructionBudgetRemaining, BASE_CYCLES[OpCode.SETI]);
 		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);
@@ -163,7 +167,7 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		tables.setMetatableAddress(source, meta);
 		tables.setStringKey(meta, newIndex, valueNil());
 		tables.setStringKey(meta, newIndex, valueBool(false));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		finishIteration();
 		cpu.run(1);
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_ASSIGN_NON_TABLE);
 		assert.equal(valueTag(tables.getInteger(source, 1)), ValueTag.Nil);

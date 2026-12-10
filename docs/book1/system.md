@@ -183,11 +183,12 @@ a new report is available.
 
 | Address | Register | Contents |
 |---|---|---|
-| `08010428H` | `SUPERVISOR_FAULT_SEQUENCE` | Report number |
-| `0801042CH` | `SUPERVISOR_FAULT_CAUSE` | CPU Cause register |
-| `08010430H` | `SUPERVISOR_FAULT_EPC` | CPU EPC register |
-| `08010434H` | `SUPERVISOR_FAULT_BAD_ADDRESS` | CPU BadAddress register |
-| `0801043CH` | `SUPERVISOR_FAULT_DOMAIN` | Program that was running: cartridge 0 or 1, or `FFFFFFFFH` for the system ROM |
+| `0801042CH` | `SUPERVISOR_FAULT_SEQUENCE` | Report number |
+| `08010430H` | `SUPERVISOR_FAULT_CAUSE` | CPU Cause register |
+| `08010434H` | `SUPERVISOR_FAULT_EPC` | CPU EPC register |
+| `08010438H` | `SUPERVISOR_FAULT_BAD_ADDRESS` | CPU BadAddress register |
+| `0801043CH` | `SUPERVISOR_FAULT_LUA_REASON` | CPU [LuaFaultReason](cpu.md#sec-cpu-lua-fault-reason) register |
+| `08010440H` | `SUPERVISOR_FAULT_DOMAIN` | Program that was running: 0 for the cartridge, `FFFFFFFFH` for the system ROM |
 
 The registers are read-only and 0 after reset.
 

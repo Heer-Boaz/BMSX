@@ -56,13 +56,13 @@ async function runBrowserProject(backend) {
 		if (studio) {
 			await copyFile('dist/graph-layout.worker.js', join(directory, 'graph-layout.worker.js'));
 			const sourceRoots = preload ? ['cartlib', 'machine/bios']
-				: ['carts/hot_resume_test', 'cartlib', 'machine/bios'];
+				: ['carts/edit_restart_test', 'cartlib', 'machine/bios'];
 			for (const root of sourceRoots) {
 				await cp(root, join(directory, root), { recursive: true,
 					filter: async path => (await stat(path)).isDirectory() || path.endsWith('.lua') || /\.ya?ml$/.test(path) });
 			}
 		}
-		if (session) await writeFile(join(directory, 'carts/hot_resume_test/session_assert.lua'),
+		if (session) await writeFile(join(directory, 'carts/edit_restart_test/session_assert.lua'),
 			"return { kind = 'unit', tests = { session = function() end } }\n");
 		// The actual product file API, rooted in an isolated workspace. No recovery
 		// fallback, API mock, or writes to the developer's cart sources.

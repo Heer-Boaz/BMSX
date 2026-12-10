@@ -1,6 +1,4 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { LexicalDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
-import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -8,10 +6,8 @@ import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../too
 import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
 import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
 import { replaceWithJump, replaceWithMov } from '../../toolchain/ts/lua/compiler/optimizer/values';
-import { BC_COUNT, Bc } from '../../machine/ts/spec/blua32/bytecode';
-import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { CPU_CAUSE_CODE_RESERVED_INSTRUCTION } from '../../machine/ts/spec/blua32/cop0';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type {
 	ProgramConstant,
@@ -19,10 +15,7 @@ import type {
 	ProgramRuntimeSymbols,
 	Proto,
 } from '../../toolchain/ts/lua/compiler/program';
-import {
-	BLUA32_FUNCTION_RECORD_SIZE,
-} from '../../machine/ts/spec/blua32/image_format';
-import { INSTRUCTION_BYTES, instructionAD, instructionAJ, instructionD, instructionJ, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
+import { INSTRUCTION_BYTES, instructionAD, instructionAJ, instructionD, instructionOp, readInstructionWord, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 import {
 	CART_ROM_BASE,
 	DYNAMIC_RAM_BASE,
@@ -34,19 +27,14 @@ import {
 	linkCartBlua32Image,
 	linkSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
-import {
-	buildBlua32ExecutionRevision,
-} from '../../toolchain/ts/rompack/blua32_revision';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
-import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { LuaBinaryOperator } from '../../toolchain/ts/lua/syntax/ast';
 
-const NO_SOURCES = new Map<string, string>();
 const LINK_TARGET_RAM_BYTES = 0x00400000;
 
 function buildCode(words: readonly number[]): Uint8Array {
@@ -81,7 +69,6 @@ function runtimeSymbols(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
-		initParticipants: [],
 	};
 }
 
@@ -102,7 +89,6 @@ function makeMetadata(
 		protoIds,
 		protoDisplayNames: protoIds.slice(),
 		statementPointsByProto: protoIds.map(() => []),
-		resumePointsByProto: protoIds.map(() => []),
 		localSlotsByProto: protoIds.map(() => []),
 		outerBindingsByProto: protoIds.map(() => []),
 		staticScopes: { declarations: [], globals: [], bindingsByProto: protoIds.map(() => []) },
@@ -112,7 +98,6 @@ function makeMetadata(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
-		initParticipants: [],
 	};
 }
 
@@ -133,7 +118,6 @@ function makeSystemObject(
 				sectionInitProtoIndex: 0,
 				irqProtoIndex: 0,
 				exceptionProtoIndex: 0,
-				initProtoIndex: null,
 			},
 			sections: {
 				text: { code, protos: [proto] },
@@ -182,7 +166,6 @@ function setFunctionIds(
 	metadata.protoIds = ids;
 	metadata.protoDisplayNames = displayNames.slice();
 	metadata.statementPointsByProto = ids.map(() => []);
-	metadata.resumePointsByProto = ids.map(() => []);
 	metadata.localSlotsByProto = ids.map(() => []);
 	metadata.outerBindingsByProto = ids.map(() => []);
 	metadata.staticScopes = { declarations: [], globals: [], bindingsByProto: ids.map(() => []) };
@@ -268,25 +251,6 @@ test('BLua32 linker structurally interns word-aligned inline call-site chains', 
 	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChains[1], metadata.debugInlineCallSites[0]);
 });
 
-test('BLua32 static layout token changes when an equal-sized storage symbol moves', () => {
-	const initial = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	initial.object.sections.data.bytes = new Uint8Array(8);
-	initial.object.sections.data.symbols = [
-		{ name: 'left', offset: 0, byteCount: 4, alignment: 4 },
-		{ name: 'right', offset: 4, byteCount: 4, alignment: 4 },
-	];
-	const changed = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	changed.object.sections.data.bytes = new Uint8Array(8);
-	changed.object.sections.data.symbols = [
-		{ name: 'right', offset: 0, byteCount: 4, alignment: 4 },
-		{ name: 'left', offset: 4, byteCount: 4, alignment: 4 },
-	];
-
-	const initialImage = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const changedImage = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-	assert.notDeepEqual(changedImage.symbols.staticLayoutToken, initialImage.symbols.staticLayoutToken);
-});
-
 test('compiler vectors become distinct physical BLua32 function addresses', () => {
 	const source = 'while true do halt_until_irq end';
 	const compiled = compileLuaChunkToProgram(parseLuaChunk(source), [], {
@@ -309,17 +273,7 @@ test('compiler vectors become distinct physical BLua32 function addresses', () =
 	assert.equal(linked.exceptionFunctionAddress, addresses[object.vectors.exceptionProtoIndex]);
 	assert.deepEqual(linked.symbols.metadata.functionIds, compiled.metadata.protoIds);
 	assert.equal(irqOps.at(-1), Bc.RFE);
-	for (const protoIndex of [object.vectors.irqProtoIndex, object.vectors.exceptionProtoIndex]) {
-		const points = compiled.metadata.resumePointsByProto[protoIndex];
-		assert.equal(points.length, 1, 'generated exception return owns a hidden remap point');
-		const point = points[0];
-		assert.equal(point.op, OpCode.RFE);
-		assert.equal(point.wordOffset * INSTRUCTION_BYTES, compiled.program.protos[protoIndex].codeLen - INSTRUCTION_BYTES);
-		assert.deepEqual(point.liveRegisters, []);
-		assert.deepEqual(point.uses, []);
-		assert.deepEqual(point.defs, []);
-		assert.deepEqual(compiled.metadata.statementPointsByProto[protoIndex], [], 'remap point is not a source breakpoint');
-	}
+
 });
 
 test('compiler object and physical BLua32 image ignore source registry enumeration order', () => {
@@ -467,29 +421,18 @@ test('BLua32 linker resolves local and explicit BIOS-import function constants',
 	);
 });
 
-test('system init vector pin follows public BIOS export pins without shifting their ABI', () => {
+test('public BIOS export pins lead the system function table', () => {
 	const system = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
 		instructionAD(Bc.RET, 0, 1),
 		instructionAD(Bc.RET, 0, 1),
 	]);
 	system.object.sections.text.protos = [
 		makeProto(0, 1),
 		makeProto(1, 1),
-		makeProto(2, 1),
-		makeProto(3, 1),
 	];
-	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export', 'system/participant', 'system/init']);
-	system.object.vectors.initProtoIndex = 3;
+	setFunctionIds(system.object, system.metadata, ['system/entry', 'system/export']);
 	system.object.link.symbols.exportProtoIdBySlot = { system__boot: 'system/export' };
 	system.metadata.exportProtoIdBySlot = { system__boot: 'system/export' };
-	system.object.link.symbols.initParticipants = [{
-		functionId: 'system/participant',
-		slotName: '@init:system/participant',
-		system: true,
-	}];
-	system.metadata.initParticipants = system.object.link.symbols.initParticipants;
 	system.object.sections.rodata.moduleExports.push({
 		path: 'system/boot',
 		exportPathKey: '',
@@ -502,12 +445,11 @@ test('system init vector pin follows public BIOS export pins without shifting th
 		[{ path: 'system/boot', exportPathKey: '' }],
 	);
 	assert.equal(linked.biosImports.functions[0].functionAddress, linked.symbols.functionAddresses[0]);
-	assert.equal(linked.layout.header.initFunctionAddress, linked.symbols.functionAddresses[1]);
 	assert.equal(linked.symbols.metadata.functionIds[0], 'system/export');
-	assert.equal(linked.symbols.metadata.functionIds[1], 'system/init');
+	assert.equal(linked.symbols.metadata.functionIds[1], 'system/entry');
 });
 
-test('cartridge global operands follow the BIOS slots and a revision appends after its previous names', () => {
+test('cartridge global operands follow the BIOS slots and append the cart names', () => {
 	const system = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
 	system.object.link.symbols = runtimeSymbols(['system'], ['system_private'], ['system_boot']);
 	system.metadata = makeMetadata(['system'], 1, ['system_private'], ['system_boot']);
@@ -541,49 +483,6 @@ test('cartridge global operands follow the BIOS slots and a revision appends aft
 	assert.deepEqual(linkedCart.layout.systemGlobalNames, ['system_boot', 'cart_boot']);
 	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 0)), 1);
 	assert.equal(instructionD(readInstructionWord(linkedCart.layout.textBytes, 1)), 0, 'a BIOS name keeps its slot');
-
-	const revisedCart = makeCartObject([
-		instructionAD(Bc.GETGL, 0, 0),
-		instructionAD(Bc.SETGL, 1, 1),
-		instructionAD(Bc.GETSGL, 2, 0),
-		instructionAD(Bc.SETSGL, 3, 1),
-		instructionAD(Bc.RET, 0, 1),
-	], [], [
-		{ wordIndex: 0, kind: 'gl', objectSlot: 0 },
-		{ wordIndex: 1, kind: 'gl', objectSlot: 1 },
-		{ wordIndex: 2, kind: 'sys', objectSlot: 0 },
-		{ wordIndex: 3, kind: 'sys', objectSlot: 1 },
-	]);
-	revisedCart.object.link.symbols = runtimeSymbols(
-		['cart'],
-		['inserted', 'cart_only'],
-		['new_cart_boot', 'cart_boot'],
-	);
-	revisedCart.metadata = makeMetadata(
-		['cart'],
-		5,
-		['inserted', 'cart_only'],
-		['new_cart_boot', 'cart_boot'],
-	);
-	const linkedRevision = linkCartBlua32Image(
-		linkedSystem.biosImports,
-		revisedCart.object,
-		revisedCart.metadata,
-		CART_ROM_BASE + 0x100,
-		LINK_TARGET_RAM_BYTES,
-		{ image: linkedCart.layout, symbols: linkedCart.symbols },
-	);
-
-	assert.deepEqual(linkedRevision.layout.globalNames, ['system_private', 'cart_only', 'inserted']);
-	assert.deepEqual(linkedRevision.layout.systemGlobalNames, ['system_boot', 'cart_boot', 'new_cart_boot']);
-	assert.deepEqual(linkedRevision.symbols.metadata.globalNames, linkedRevision.layout.globalNames);
-	assert.deepEqual(linkedRevision.symbols.metadata.systemGlobalNames, linkedRevision.layout.systemGlobalNames);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 0)), 2);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 1)), 1);
-	assert.equal(instructionOp(readInstructionWord(linkedRevision.layout.textBytes, 1)), Bc.SETGL);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 2)), 2);
-	assert.equal(instructionD(readInstructionWord(linkedRevision.layout.textBytes, 3)), 1);
-	assert.equal(instructionOp(readInstructionWord(linkedRevision.layout.textBytes, 3)), Bc.SETSGL);
 });
 
 test('system and cartridge storage relocations resolve against physical ROM and RAM sections', () => {
@@ -686,12 +585,15 @@ test('late link values update every use without overwriting an unrelated functio
 	const system = makeSystemObject([
 		instructionAD(Bc.LOADK, 0, 0),
 		instructionAD(Bc.LOADK, 1, 1),
-		instructionAD(Bc.RET, 0, 3),
+		instructionAD(Bc.CLOSURE, 2, 2),
+		instructionAD(Bc.RET, 0, 4),
 		instructionAD(Bc.LOADK, 0, 0),
 		instructionAD(Bc.RET, 0, 2),
 	], [integerConstant(0), integerConstant(73)]);
-	const root = makeProto(0, 3), child = makeProto(3, 2);
-	root.constants = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }];
+	const root = makeProto(0, 4), child = makeProto(4, 2);
+	root.maxStack = 3;
+	// The entry also returns the second function's closure for a host call.
+	root.constants = [{ kind: 'value', constIndex: 1 }, { kind: 'value', constIndex: 0 }, { kind: 'proto', protoIndex: 1 }];
 	child.constants = [{ kind: 'value', constIndex: 0 }];
 	system.object.sections.text.protos = [root, child];
 	setFunctionIds(system.object, system.metadata, ['entry', 'second']);
@@ -712,7 +614,7 @@ test('late link values update every use without overwriting an unrelated functio
 		LINK_TARGET_RAM_BYTES,
 		[],
 	);
-	assert.deepEqual(linked.layout.constants, [73, 1539, 1539].map(integerConstant));
+	assert.deepEqual(linked.layout.constants, [73, 1539, linked.symbols.functionAddresses[1], 1539].map(integerConstant));
 	applyBlua32LinkValues(
 		linked,
 		'assets',
@@ -720,711 +622,11 @@ test('late link values update every use without overwriting an unrelated functio
 	);
 	const { cpu } = createTestSystemCpu({ romBytes: writeTestBlua32Rom(linked) });
 	assert.equal(cpu.run(256), RunResult.Halted);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(73), valueInteger(2048)]);
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1]);
+	const results = materializeCpuCompletionValues(cpu);
+	assert.deepEqual(results.slice(0, 2), [valueInteger(73), valueInteger(2048)]);
+	cpu.beginCompletionCall(asClosure(results[2]));
 	assert.equal(cpu.run(256), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(2048)]);
-});
-
-test('BLua32 hot revision maps unchanged physical function code one word at a time', () => {
-	const initial = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const fresh = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const revision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		NO_SOURCES,
-		fresh,
-		NO_SOURCES,
-	);
-
-	assert.equal(revision.functionAddresses[0], fresh.symbols.functionAddresses[0]);
-	assert.deepEqual(Array.from(revision.pcAddresses), [
-		fresh.layout.functions[0].codeAddress,
-		fresh.layout.functions[0].codeAddress + INSTRUCTION_BYTES,
-	]);
-});
-
-test('BLua32 hot revision translates unchanged suffix sequence points into changed physical text', () => {
-	const firstRange: SourceRange = { path: 'entry', start: { line: 1, column: 1 }, end: { line: 1, column: 5 } };
-	const oldResumeRange: SourceRange = { path: 'entry', start: { line: 2, column: 1 }, end: { line: 2, column: 6 } };
-	const initial = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	initial.metadata.debugRanges = [firstRange, oldResumeRange];
-	initial.metadata.resumePointsByProto = [[
-		{ wordOffset: 0, range: firstRange, op: OpCode.KSMI, liveRegisters: [], uses: [], defs: [0], inlineCallSites: [] },
-		{ wordOffset: 1, range: oldResumeRange, op: OpCode.RET, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [] },
-	]];
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const freshRange: SourceRange = { path: 'entry', start: { line: 3, column: 1 }, end: { line: 3, column: 6 } };
-	const changed = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	changed.metadata.debugRanges = [
-		firstRange,
-		{ path: 'entry', start: { line: 2, column: 1 }, end: { line: 2, column: 8 } },
-		freshRange,
-	];
-	changed.metadata.resumePointsByProto = [[
-		{ wordOffset: 0, range: firstRange, op: OpCode.KSMI, liveRegisters: [], uses: [], defs: [0], inlineCallSites: [] },
-		{ wordOffset: 2, range: freshRange, op: OpCode.RET, liveRegisters: [0], uses: [0], defs: [], inlineCallSites: [] },
-	]];
-	const linked = linkSystemBlua32Image(
-		changed.object,
-		changed.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-	const revision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		new Map([['entry', 'first()\nresume()\n']]),
-		linked,
-		new Map([['entry', 'first()\ninserted()\nresume()\n']]),
-	);
-
-	assert.equal(revision.pcAddresses[0], linked.layout.functions[0].codeAddress);
-	assert.equal(
-		revision.pcAddresses[1],
-		linked.layout.functions[0].codeAddress + 2 * INSTRUCTION_BYTES,
-	);
-});
-
-test('BLua32 hot revision keeps distinct inlined call-site continuations distinct', () => {
-	const initialSource = [
-		'local transform<const> = function(value)',
-		'\tlocal shifted<const> = value << 1',
-		'\treturn shifted ~ 3',
-		'end',
-		'local run<const> = function(seed, ...)',
-		'\tlocal value = seed',
-		'\tlocal round = 0',
-		'\twhile round < 2 do',
-		'\t\tvalue = transform(value)',
-		'\t\tvalue = transform(value)',
-		'\t\tround = round + 1',
-		'\tend',
-		'\treturn value',
-		'end',
-		'return run(7)',
-	].join('\n');
-	const compile = (source: string) => compileLuaChunkToProgram(
-		parseLuaChunk(source, 'entry.lua'),
-		[],
-		{ entrySource: source, programDomain: 'system', optLevel: 3 },
-	);
-	const initialCompiled = compile(initialSource);
-	const previous = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initialCompiled),
-		initialCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-	);
-
-	const freshSource = [
-		'local transform<const> = function(value)',
-		'\tlocal shifted<const> = value << 1',
-		'\treturn shifted ~ 3',
-		'end',
-		'local run<const> = function(seed, ...)',
-		'\tlocal value = seed',
-		'\tlocal round = 0',
-		'\tvalue = transform(value)',
-		'\twhile round < 2 do',
-		'\t\tvalue = transform(value)',
-		'\t\tvalue = transform(value)',
-		'\t\tround = round + 1',
-		'\tend',
-		'\treturn value',
-		'end',
-		'return run(7)',
-	].join('\n');
-	const freshCompiled = compile(freshSource);
-	const fresh = linkSystemBlua32Image(
-		encodeCompiledProgramObject(freshCompiled),
-		freshCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-	const revision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		new Map([['entry.lua', initialSource]]),
-		fresh,
-		new Map([['entry.lua', freshSource]]),
-	);
-
-	const runFunctionId = initialCompiled.metadata.protoIds.find(id => id.endsWith('/local:run'))!;
-	const previousFunctionIndex = previous.symbols.metadata.functionIds.indexOf(runFunctionId);
-	const freshFunctionIndex = fresh.symbols.metadata.functionIds.indexOf(runFunctionId);
-	const previousPoints = previous.symbols.metadata.resumePointsByFunction[previousFunctionIndex];
-	const freshPoints = fresh.symbols.metadata.resumePointsByFunction[freshFunctionIndex];
-	const firstInlinePoint = previousPoints.find(point =>
-		point.inlineCallSites.length === 1
-		&& point.inlineCallSites[0].callRange.start.line === 9
-		&& point.range.start.line === 3
-	)!;
-	const secondInlinePoint = previousPoints.find(point =>
-		point.inlineCallSites.length === 1
-		&& point.inlineCallSites[0].callRange.start.line === 10
-		&& point.range.start.line === firstInlinePoint.range.start.line
-	)!;
-	const firstFreshPoint = freshPoints.find(point =>
-		point.inlineCallSites.length === 1
-		&& point.inlineCallSites[0].callRange.start.line === 10
-		&& point.range.start.line === firstInlinePoint.range.start.line
-	)!;
-	const secondFreshPoint = freshPoints.find(point =>
-		point.inlineCallSites.length === 1
-		&& point.inlineCallSites[0].callRange.start.line === 11
-		&& point.range.start.line === secondInlinePoint.range.start.line
-	)!;
-	const previousFunction = previous.layout.functions[previousFunctionIndex];
-	const freshFunction = fresh.layout.functions[freshFunctionIndex];
-	const relocatedPointPc = (point: typeof firstInlinePoint): number => revision.pcAddresses[
-		(previousFunction.codeAddress
-			+ point.wordOffset * INSTRUCTION_BYTES
-			- previous.layout.header.textAddress) / INSTRUCTION_BYTES
-	];
-
-	assert.equal(
-		relocatedPointPc(firstInlinePoint),
-		freshFunction.codeAddress + firstFreshPoint.wordOffset * INSTRUCTION_BYTES,
-	);
-	assert.equal(
-		relocatedPointPc(secondInlinePoint),
-		freshFunction.codeAddress + secondFreshPoint.wordOffset * INSTRUCTION_BYTES,
-	);
-	assert.notEqual(relocatedPointPc(firstInlinePoint), relocatedPointPc(secondInlinePoint));
-});
-
-test('BLua32 hot revision leaves a sequence point crossing an edit unmapped', () => {
-	const oldRange: SourceRange = { path: 'entry', start: { line: 1, column: 1 }, end: { line: 3, column: 4 } };
-	const initial = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	initial.metadata.debugRanges = [oldRange, oldRange];
-	initial.metadata.resumePointsByProto = [[
-		{ wordOffset: 0, range: oldRange, op: OpCode.KSMI, liveRegisters: [], uses: [], defs: [0], inlineCallSites: [] },
-	]];
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const freshRange: SourceRange = { path: 'entry', start: { line: 1, column: 1 }, end: { line: 4, column: 4 } };
-	const changed = makeSystemObject([
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.KSMI, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	changed.metadata.debugRanges = [freshRange, freshRange, freshRange];
-	changed.metadata.resumePointsByProto = [[
-		{ wordOffset: 0, range: freshRange, op: OpCode.KSMI, liveRegisters: [], uses: [], defs: [0], inlineCallSites: [] },
-	]];
-	const linked = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-	const revision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		new Map([['entry', 'do\nbody()\nend']]),
-		linked,
-		new Map([['entry', 'do\ninserted()\nbody()\nend']]),
-	);
-
-	assert.equal(revision.pcAddresses[0], -1);
-});
-
-test('BLua32 hot revision rejects captured-upvalue layout changes', () => {
-	const initial = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
-	const definition: SourceRange = { path: 'entry', start: { line: 1, column: 7 }, end: { line: 1, column: 11 } };
-	initial.metadata.lexicalDeclarations = [{ kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'state', definition }];
-	initial.metadata.upvalueBindingsByProto = [[0]];
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const changed = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 1, immutable: false }];
-	changed.metadata.lexicalDeclarations = [{ kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'replacement', definition }];
-	changed.metadata.upvalueBindingsByProto = [[0]];
-	const linked = linkSystemBlua32Image(
-		changed.object,
-		changed.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-
-	assert.throws(
-		() => buildBlua32ExecutionRevision(
-			previous.layout,
-			previous.symbols,
-			NO_SOURCES,
-			linked,
-			NO_SOURCES,
-		),
-		/Hot resume cannot change closure identity for 'entry'/,
-	);
-});
-
-test('BLua32 hot revision rejects a changed static storage layout', () => {
-	const initial = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const changed = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	changed.object.sections.bss.byteCount = 4;
-	const linked = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	assert.throws(
-		() => buildBlua32ExecutionRevision(
-			previous.layout,
-			previous.symbols,
-			NO_SOURCES,
-			linked,
-			NO_SOURCES,
-		),
-		/Hot resume cannot change the static storage layout/,
-	);
-});
-
-test('BLua32 hot revision preserves removed function records without a resumable source site', () => {
-	const initial = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	initial.object.sections.text.protos = [makeProto(0, 1), makeProto(1, 1)];
-	setFunctionIds(initial.object, initial.metadata, ['entry', 'removed']);
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const changed = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	const linked = linkSystemBlua32Image(
-		changed.object,
-		changed.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-	const revision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		NO_SOURCES,
-		linked,
-		NO_SOURCES,
-	);
-
-	assert.equal(revision.functionAddresses[1], linked.symbols.functionAddresses[1]);
-	assert.equal(revision.pcAddresses[1], -1);
-	assert.equal(linked.symbols.metadata.debugRanges.length, 3);
-	assert.deepEqual(linked.symbols.metadata.debugInlineCallSiteChainIds, [0, 0, 0]);
-
-	const romBytes = writeTestBlua32Rom(linked);
-	const retired = linked.layout.functions[1];
-	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
-		const { cpu } = createTestSystemCpu({ romBytes }, backend);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, linked.symbols.functionAddresses[1], retired.codeAddress);
-		cpu.run(BASE_CYCLES[OpCode.MOV]);
-		assert.equal(cpu.readCauseWord(), CPU_CAUSE_CODE_RESERVED_INSTRUCTION);
-		assert.equal(cpu.readEpcWord(), retired.codeAddress);
-	}
-});
-
-test('BLua32 relinks live and tombstoned captures from their own declaration generations', () => {
-	const sources = [
-		'local old = 10\nfunction removed() return old end',
-		'local value = 20\nfunction fresh() return value end',
-		'local unused = 0\n\nlocal value = 30\nfunction fresh() return value end',
-	];
-	const compile = (source: string) => compileLuaChunkToProgram(
-		parseLuaChunk(source, 'entry'), [], { entrySource: source, programDomain: 'system', optLevel: 3 },
-	);
-	const initial = compile(sources[0]);
-	let linked = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initial), initial.metadata, LINK_TARGET_RAM_BYTES, [],
-	);
-	const oldLocal = linked.symbols.metadata.lexicalDeclarations[0];
-	const removedId = linked.symbols.metadata.functionIds.find(id => id.endsWith('/decl:removed'))!;
-	for (const source of sources.slice(1)) {
-		const compiled = compile(source);
-		const previous = linked;
-		linked = linkSystemBlua32Image(
-			encodeCompiledProgramObject(compiled), compiled.metadata, LINK_TARGET_RAM_BYTES, [],
-			{ image: previous.layout, symbols: previous.symbols },
-		);
-		const metadata = linked.symbols.metadata;
-		const removedIndex = metadata.functionIds.indexOf(removedId);
-		const freshIndex = metadata.functionIds.findIndex(id => id.endsWith('/decl:fresh'));
-		assert.notEqual(removedIndex, -1);
-		assert.notEqual(freshIndex, -1);
-		const oldBinding = metadata.upvalueBindingsByFunction[removedIndex][0];
-		const freshBinding = metadata.upvalueBindingsByFunction[freshIndex][0];
-		assert.notEqual(oldBinding, freshBinding);
-		assert.equal(metadata.lexicalDeclarations.length, compiled.metadata.lexicalDeclarations.length + 1);
-		assert.deepEqual(metadata.lexicalDeclarations[oldBinding], { ...oldLocal, definition: null });
-		assert.deepEqual(metadata.lexicalDeclarations[freshBinding], compiled.metadata.lexicalDeclarations[0]);
-		assert.equal(metadata.lexicalDeclarations[oldBinding].functionId, metadata.lexicalDeclarations[freshBinding].functionId);
-		assert.equal(metadata.localSlotsByFunction[removedIndex].length, 0);
-		assert.deepEqual(metadata.outerBindingsByFunction[removedIndex], [], 'removed functions have no current capture scope');
-		assert.equal(metadata.outerBindingsByFunction[freshIndex][0].declarationIndex, freshBinding);
-		assert.deepEqual(metadata.outerBindingsByFunction[freshIndex][0].location, { inStack: false, index: 0 });
-	}
-	assert.equal(linked.symbols.metadata.lexicalDeclarations.find(local => local.name === 'value')!.definition!.start.line, 3);
-});
-
-test('BLua32 capture-table reindexing is not a closure identity change', () => {
-	const range: SourceRange = { path: 'entry', start: { line: 1, column: 7 }, end: { line: 1, column: 11 } };
-	const declarationSources = new Map([['entry', 'local state = 0']]);
-	const local = { kind: LexicalDeclarationKind.Local, isConst: false, functionId: 'parent', name: 'state', definition: range };
-	const initial = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	initial.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
-	initial.metadata.lexicalDeclarations = [local];
-	initial.metadata.upvalueBindingsByProto = [[0]];
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-	const changed = makeSystemObject([instructionAD(Bc.RET, 0, 1)]);
-	changed.object.sections.text.protos[0].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
-	changed.metadata.lexicalDeclarations = [{ ...local, name: 'unreferenced' }, local];
-	changed.metadata.upvalueBindingsByProto = [[1]];
-	const linked = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-	assert.deepEqual(linked.symbols.metadata.lexicalDeclarations, [local]);
-	assert.doesNotThrow(() => buildBlua32ExecutionRevision(previous.layout, previous.symbols, declarationSources, linked, declarationSources));
-
-	changed.metadata.lexicalDeclarations = [{ ...local, functionId: 'anotherParent' }];
-	changed.metadata.upvalueBindingsByProto = [[0]];
-	const replaced = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-	assert.throws(
-		() => buildBlua32ExecutionRevision(previous.layout, previous.symbols, declarationSources, replaced, declarationSources),
-		/Hot resume cannot change closure identity/,
-	);
-});
-
-test('BLua32 provenance does not admit a compacted closure over existing live cells', () => {
-	const before = 'local first = {}\nlocal second = {}\nfunction gather() return { first, second } end';
-	const after = before.replace('{ first, second }', '{ second }');
-	const compile = (source: string) => compileLuaChunkToProgram(
-		parseLuaChunk(source, 'entry'), [], { entrySource: source, programDomain: 'system', optLevel: 3 },
-	);
-	const initial = compile(before);
-	const previous = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initial), initial.metadata, LINK_TARGET_RAM_BYTES, [],
-	);
-	const changed = compile(after);
-	const linked = linkSystemBlua32Image(
-		encodeCompiledProgramObject(changed), changed.metadata, LINK_TARGET_RAM_BYTES, [],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-	const functionIndex = previous.symbols.metadata.functionIds.findIndex(id => id.endsWith('/decl:gather'));
-	assert.notEqual(functionIndex, -1);
-	assert.equal(previous.layout.functions[functionIndex].upvalues.length, 2);
-	assert.equal(linked.layout.functions[functionIndex].upvalues.length, 1);
-	assert.throws(
-		() => buildBlua32ExecutionRevision(
-			previous.layout, previous.symbols, new Map([['entry', before]]), linked, new Map([['entry', after]]),
-		),
-		/Hot resume cannot change closure identity for 'module:entry\/entry\/decl:gather'/,
-	);
-});
-
-test('BLua32 Hot Resume rejects a static-closure identity change at a stable function address', () => {
-	const initial = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	initial.object.sections.text.protos = [makeProto(0, 1), makeProto(1, 1)];
-	initial.object.sections.text.protos[1].staticClosure = false;
-	setFunctionIds(initial.object, initial.metadata, ['entry', 'target']);
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const changed = makeSystemObject([
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	changed.object.sections.text.protos = [makeProto(0, 1), makeProto(1, 1)];
-	setFunctionIds(changed.object, changed.metadata, ['entry', 'target']);
-	const linked = linkSystemBlua32Image(
-		changed.object,
-		changed.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols },
-	);
-
-	assert.equal(linked.symbols.functionAddresses[1], previous.symbols.functionAddresses[1]);
-	assert.throws(
-		() => buildBlua32ExecutionRevision(
-			previous.layout,
-			previous.symbols,
-			NO_SOURCES,
-			linked,
-			NO_SOURCES,
-		),
-		/Hot resume cannot change closure identity for 'target'/,
-	);
-});
-
-test('BLua32 Hot Resume preserves function-record addresses across reorder, removal, and reinsertion', () => {
-	const declarationSources = new Map([['entry', 'local captured<const> = 0']]);
-	const initial = makeSystemObject([
-
-		instructionAD(Bc.CLOSURE, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	initial.object.sections.text.protos = [
-		makeProto(0, 2),
-		makeProto(2, 1),
-		makeProto(3, 1),
-	];
-	initial.object.sections.text.protos[0].constants = [{ kind: 'proto', protoIndex: 2 }];
-	initial.object.sections.text.protos[1].staticClosure = false;
-	initial.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
-	setFunctionIds(
-		initial.object,
-		initial.metadata,
-		['entry', 'middle', 'tail'],
-		['entryName', 'middleName', 'tailName'],
-	);
-	const definition: SourceRange = { path: 'entry', start: { line: 1, column: 7 }, end: { line: 1, column: 14 } };
-	initial.metadata.lexicalDeclarations = [{ kind: LexicalDeclarationKind.Local, isConst: true, functionId: 'entry', name: 'captured', definition }];
-	initial.metadata.upvalueBindingsByProto = [[], [0], []];
-	const previous = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const changed = makeSystemObject([
-
-		instructionAD(Bc.CLOSURE, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	changed.object.sections.text.protos = [
-		makeProto(0, 2),
-		makeProto(2, 1),
-		makeProto(3, 1),
-	];
-	changed.object.sections.text.protos[0].constants = [{ kind: 'proto', protoIndex: 1 }];
-	setFunctionIds(
-		changed.object,
-		changed.metadata,
-		['entry', 'tail', 'new'],
-		['entryName', 'tailName', 'newName'],
-	);
-	const linked = linkSystemBlua32Image(
-		changed.object,
-		changed.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: previous.layout, symbols: previous.symbols, captureSources: new LuaSourceCorrespondence(declarationSources, declarationSources) },
-	);
-
-	assert.deepEqual(linked.symbols.metadata.functionIds, ['entry', 'middle', 'tail', 'new']);
-	assert.deepEqual(linked.symbols.metadata.functionDisplayNames, ['entryName', 'middleName', 'tailName', 'newName']);
-	assert.deepEqual(
-		linked.symbols.functionAddresses.slice(0, 3),
-		previous.symbols.functionAddresses,
-	);
-	assert.equal(
-		linked.symbols.functionAddresses[3],
-		previous.symbols.functionAddresses[2] + BLUA32_FUNCTION_RECORD_SIZE,
-	);
-	assert.deepEqual(
-		linked.layout.constants[linked.layout.functions[0].constantBase + instructionD(readInstructionWord(linked.layout.textBytes, 0))],
-		integerConstant(linked.symbols.functionAddresses[2]),
-	);
-	assert.equal(linked.layout.functions[1].staticClosure, false);
-	assert.deepEqual(linked.layout.functions[1].upvalues, [{ inStack: true, index: 0, immutable: false }]);
-	assert.deepEqual(linked.symbols.metadata.upvalueBindingsByFunction[1], [0]);
-	assert.deepEqual(linked.symbols.metadata.lexicalDeclarations, initial.metadata.lexicalDeclarations);
-	const retired = linked.layout.functions[1];
-	assert.equal(retired.codeByteCount, 2 * INSTRUCTION_BYTES);
-	const trap = (retired.codeAddress - linked.layout.header.textAddress) / INSTRUCTION_BYTES;
-	assert.equal(instructionOp(readInstructionWord(linked.layout.textBytes, trap)), BC_COUNT);
-	const jump = readInstructionWord(linked.layout.textBytes, trap + 1);
-	assert.equal(instructionOp(jump), Bc.JMP);
-	assert.equal(instructionJ(jump), -2);
-
-	const removalRevision = buildBlua32ExecutionRevision(
-		previous.layout,
-		previous.symbols,
-		declarationSources,
-		linked,
-		declarationSources,
-	);
-	assert.deepEqual(
-		Array.from(removalRevision.functionAddresses),
-		previous.symbols.functionAddresses,
-	);
-	assert.equal(
-		removalRevision.pcAddresses[
-			(previous.layout.functions[1].codeAddress - previous.layout.header.textAddress) / INSTRUCTION_BYTES
-		],
-		-1,
-	);
-
-	const reinserted = makeSystemObject([
-
-		instructionAD(Bc.CLOSURE, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-		instructionAD(Bc.RET, 0, 1),
-	]);
-	reinserted.object.sections.text.protos = [
-		makeProto(0, 2),
-		makeProto(2, 1),
-		makeProto(3, 1),
-		makeProto(4, 1),
-	];
-	reinserted.object.sections.text.protos[0].constants = [{ kind: 'proto', protoIndex: 2 }];
-	reinserted.object.sections.text.protos[1].staticClosure = false;
-	reinserted.object.sections.text.protos[1].upvalueDescs = [{ inStack: true, index: 0, immutable: false }];
-	setFunctionIds(
-		reinserted.object,
-		reinserted.metadata,
-		['entry', 'middle', 'tail', 'new'],
-		['entryName', 'middleName', 'tailName', 'newName'],
-	);
-	reinserted.metadata.lexicalDeclarations = initial.metadata.lexicalDeclarations;
-	reinserted.metadata.upvalueBindingsByProto = [[], [0], [], []];
-	const restored = linkSystemBlua32Image(
-		reinserted.object,
-		reinserted.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: linked.layout, symbols: linked.symbols, captureSources: new LuaSourceCorrespondence(declarationSources, declarationSources) },
-	);
-
-	assert.deepEqual(restored.symbols.metadata.functionIds, ['entry', 'middle', 'tail', 'new']);
-	assert.deepEqual(restored.symbols.metadata.functionDisplayNames, ['entryName', 'middleName', 'tailName', 'newName']);
-	assert.deepEqual(restored.symbols.functionAddresses, linked.symbols.functionAddresses);
-	assert.doesNotThrow(() => buildBlua32ExecutionRevision(
-		linked.layout,
-		linked.symbols,
-		declarationSources,
-		restored,
-		declarationSources,
-	));
-});
-
-test('BLua32 linker pins the init vector across body-only revisions', () => {
-	const initialSource = [
-		'local captured = 1',
-		'local function refresh<init>() marker = (marker or 0) + captured end',
-		'refresh()',
-		'return marker',
-	].join('\n');
-	const initialCompiled = compileLuaChunkToProgram(
-		parseLuaChunk(initialSource, 'entry.lua'),
-		[],
-		{ entrySource: initialSource, programDomain: 'system' },
-	);
-	const initial = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initialCompiled),
-		initialCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-	);
-	assert.notEqual(initial.layout.header.initFunctionAddress, 0);
-	assert.equal(initial.layout.header.initFunctionAddress, initial.symbols.functionAddresses[0]);
-
-	const changedSource = [
-		'',
-		'local captured = 1',
-		'local function refresh<init>()',
-		'\tmarker = (marker or 0) + captured + 1',
-		'end',
-		'refresh()',
-		'return marker',
-	].join('\n');
-	const changedCompiled = compileLuaChunkToProgram(
-		parseLuaChunk(changedSource, 'entry.lua'),
-		[],
-		{ entrySource: changedSource, programDomain: 'system' },
-	);
-	const changed = linkSystemBlua32Image(
-		encodeCompiledProgramObject(changedCompiled),
-		changedCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-		{ image: initial.layout, symbols: initial.symbols },
-	);
-	assert.equal(changed.layout.header.initFunctionAddress, initial.layout.header.initFunctionAddress);
-	assert.deepEqual(changed.symbols.initParticipants, initial.symbols.initParticipants);
-	assert.deepEqual(changed.symbols.staticLayoutToken, initial.symbols.staticLayoutToken);
-});
-
-test('BLua32 static layout rejects init participant add, remove, and reorder', () => {
-	const compile = (source: string) => compileLuaChunkToProgram(
-		parseLuaChunk(source, 'entry.lua'),
-		[],
-		{ entrySource: source, programDomain: 'system' },
-	);
-	const initialSource = [
-		'local function first<init>() end',
-		'local function second<init>() end',
-		'return 0',
-	].join('\n');
-	const initialCompiled = compile(initialSource);
-	const initial = linkSystemBlua32Image(
-		encodeCompiledProgramObject(initialCompiled),
-		initialCompiled.metadata,
-		LINK_TARGET_RAM_BYTES,
-		[],
-	);
-	for (const changedSource of [
-		'local function first<init>() end\nreturn 0',
-		'local function first<init>() end\nlocal function added<init>() end\nlocal function second<init>() end\nreturn 0',
-		'local function second<init>() end\nlocal function first<init>() end\nreturn 0',
-	]) {
-		const changedCompiled = compile(changedSource);
-		const changed = linkSystemBlua32Image(
-			encodeCompiledProgramObject(changedCompiled),
-			changedCompiled.metadata,
-			LINK_TARGET_RAM_BYTES,
-			[],
-			{ image: initial.layout, symbols: initial.symbols },
-		);
-		assert.notDeepEqual(changed.symbols.staticLayoutToken, initial.symbols.staticLayoutToken);
-		assert.throws(
-			() => buildBlua32ExecutionRevision(
-				initial.layout,
-				initial.symbols,
-				new Map([['entry.lua', initialSource]]),
-				changed,
-				new Map([['entry.lua', changedSource]]),
-			),
-			/Hot resume cannot change the static storage layout\./,
-		);
-	}
-});
-
-test('text-only BLua32 revisions keep physical rodata addresses stable', () => {
-	const initial = makeSystemObject([instructionAD(Bc.RET, 0, 1)], [integerConstant(0)]);
-	initial.object.sections.rodata.bytes = new Uint8Array([0x78, 0x56, 0x34, 0x12]);
-	initial.object.sections.rodata.symbols = [{ name: 'live_value', offset: 0, byteCount: 4, alignment: 4 }];
-	initial.object.link.constValueRelocs = [{
-		constIndex: 0,
-		kind: 'rodata_addr',
-		symbolIndex: 0,
-		addend: 0,
-	}];
-	const initialImage = linkSystemBlua32Image(initial.object, initial.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	const changed = makeSystemObject([
-		instructionAD(Bc.LOADNIL, 0, 0),
-		instructionAD(Bc.RET, 0, 1),
-	], [integerConstant(0)]);
-	changed.object.sections.rodata.bytes = initial.object.sections.rodata.bytes;
-	changed.object.sections.rodata.symbols = initial.object.sections.rodata.symbols;
-	changed.object.link.constValueRelocs = initial.object.link.constValueRelocs;
-	const changedImage = linkSystemBlua32Image(changed.object, changed.metadata, LINK_TARGET_RAM_BYTES, []);
-
-	assert.equal(initialImage.layout.header.rodataAddress, changedImage.layout.header.rodataAddress);
-	assert.deepEqual(initialImage.layout.constants, [initialImage.layout.header.rodataAddress].map(integerConstant));
-	assert.deepEqual(changedImage.layout.constants, [changedImage.layout.header.rodataAddress].map(integerConstant));
 });
 
 test('BLua32 linker preserves string literals that resemble obsolete relocation markers', () => {

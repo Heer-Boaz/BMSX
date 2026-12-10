@@ -58,13 +58,12 @@ The nearest function/path scope owns `...`, even inside nested blocks.
   subsequent candidate checks reuse its dependencies, not a second analysis tree.
 
 Graph-parent correspondence, target list/role/shared-constructor admission,
-selection through Undo and actual Save/Hot Resume of relocated callbacks remain
+selection through Undo and actual Save & Reboot of relocated callbacks remain
 separate gates. No reconnect UI is enabled by this slice.
 
 The subsequent [edit-bookmark slice](editor_edit_bookmarks_design.md) supplies
 explicit parent-changing selection through document Undo/Redo. It does not
-weaken or replace this lexical analysis, target-role admission or capture/Hot
-Resume correspondence.
+weaken or replace this lexical analysis or target-role admission.
 
 ## Measured owner cost
 
@@ -92,4 +91,4 @@ checks of the same retained single-dependency analysis. Collection visits
 ancestor/sibling bounds and prunes unrelated function bodies; it is not claimed
 constant-time in file size. Each analysis owns its dependency list/Set, and a
 query returns its binding-change evidence. These warmed microbenchmarks are not
-heap-allocation profiles or complete edit/render/Hot Resume/frame timings.
+heap-allocation profiles or complete edit/render/frame timings.

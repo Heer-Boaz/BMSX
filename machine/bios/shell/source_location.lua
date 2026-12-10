@@ -1,6 +1,6 @@
 local source_location<const> = {}
 
-local diagnostic_directory_header_index<const> = 15
+local diagnostic_directory_header_index<const> = 13
 local diagnostic_range_count_index<const> = 0
 local diagnostic_range_table_index<const> = 1
 local diagnostic_file_table_index<const> = 3

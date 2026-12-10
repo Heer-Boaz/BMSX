@@ -26,7 +26,7 @@ export function editableActionEffect(view: BehaviorLensViewState): ActionEffectS
 /** Inserts into the written definition, including imported tables; never reconstructs it. */
 export function addActionEffectProperty(view: BehaviorLensViewState, quickInput: QuickInputController,
 	resolveDefinition: () => ActionEffectSourceDefinition | undefined): void {
-	quickInput.pick('ADD EFFECT PROPERTY', 'Edits authored Lua; Save / Hot Resume applies it',
+	quickInput.pick('ADD EFFECT PROPERTY', 'Edits authored Lua; Reboot applies it',
 		(_origin, lifetime) => {
 			// The chooser's ordinary blur publishes a field before its source choices are read.
 			const definition = resolveDefinition();

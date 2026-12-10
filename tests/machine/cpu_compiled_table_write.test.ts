@@ -7,7 +7,6 @@ import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { BUS_FAULT_UNMAPPED, IO_SYS_BUS_FAULT_CODE } from '../../machine/ts/spec/bmsx/io';
 import { TableHeader, TableRecords } from '../../machine/ts/machine/cpu/table';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
@@ -79,7 +78,7 @@ test('ordinary bus writes cannot rebind an array or alter its private elements',
 		}
 		assert.equal(cpu.gc.tables.arrayAddress(table), storage);
 		assert.equal(cpu.gc.tables.getInteger(table, 1), valueInteger(71));
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+		assert.equal(cpu.readFramePc(0), pc, 'whole loop iterations end at the loop head');
 		r.setInteger(1, 89);
 	}
 	for (const { cpu } of [js, scalar]) {

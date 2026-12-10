@@ -51,17 +51,6 @@ test('portable inputs own their move capability without lending it to diagnostic
 	assert.equal(f.host.runtime.machine.scheduler.nowCycles, cycles);
 });
 
-test('AEM movement retains a busy input but cannot dispose its asynchronous operation through coalescing', t => {
-	const f = aemFixture(t), source = f.model.buffer.getText(), version = f.model.version;
-	f.input.applying = true; f.input.applyStatus = 'pending physical application';
-	assert.equal(f.input.canMove(), true, 'a noncolliding move retains the operation and its input owner');
-	assert.equal(f.input.canMove(f.receiver), false);
-	f.input.applying = false; f.receiver.applying = true; f.receiver.applyStatus = 'receiver application';
-	assert.equal(f.input.canMove(f.receiver), true, 'the receiver is retained, including its own pending application');
-	assert.equal(f.receiver.applying, true); assert.equal(f.receiver.applyStatus, 'receiver application');
-	assert.equal(f.model.buffer.getText(), source); assert.equal(f.model.version, version);
-});
-
 test('AEM navigation restores semantic property, disclosure and reading state through the actual pane and ordinary Back', async t => {
 	const f = aemFixture(t), selected = '["events","event_20","channel"]', folded = '["events","event_5"]';
 	f.input.tree.selectionIndex = f.input.tree.rows.findIndex(row => row.element.key === selected);
@@ -79,10 +68,8 @@ test('AEM navigation restores semantic property, disclosure and reading state th
 	assert.deepEqual(captureWorkbenchTreeView(f.input.tree, element => element.key), view);
 	assert.equal(f.model.buffer.getText(), f.authored); assert.equal(f.model.version, version);
 	const selection = f.firstGroup.panes.activePane.getSelection!(); afterTest(t, () => selection.dispose());
-	f.receiver.applyStatus = 'receiver status'; f.receiver.applying = true;
 	f.secondGroup.panes.activePane!.setOptions(undefined, selection);
 	assert.deepEqual(captureWorkbenchTreeView(f.receiver.tree, element => element.key), view);
-	assert.equal(f.receiver.applyStatus, 'receiver status'); assert.equal(f.receiver.applying, true);
 });
 
 test('AEM navigation identity follows authored keys across reparsing rather than retaining row or parser-node identity', t => {

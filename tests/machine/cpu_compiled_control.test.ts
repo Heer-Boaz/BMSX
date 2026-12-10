@@ -108,8 +108,8 @@ for (const op of [Bc.MFC0, Bc.MTC0] as const) {
 test('compiled NMI return samples active EPC then restores retained words without restoring Status wholesale', () => {
 	const text = new Uint8Array(MAPPED_PAGE_BYTE_SIZE);
 	writeAD(text, 0, Bc.KSMI, 0, 1); writeABC(text, 1, Bc.ADDVV, 1, 1, 0); writeAJ(text, 2, Bc.JMP, 0, -3);
-	writeAD(text, 16, Bc.MFC0, 0, COP0_CAUSE); writeAD(text, 17, Bc.RFE, 0, 0);
-	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }, { firstWord: 16, wordCount: 2 }], exceptionFunctionIndex: 1 });
+	writeAD(text, 16, Bc.MTC0, 1, COP0_EPC); writeAD(text, 17, Bc.MFC0, 0, COP0_CAUSE); writeAD(text, 18, Bc.RFE, 0, 0);
+	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }, { firstWord: 16, wordCount: 3, maxStack: 2 }], exceptionFunctionIndex: 1 });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
 	for (const cpu of [js, ref]) {
 		const state = cpu.captureRuntimeState(); state.statusWord = 0xa5a5a511; state.causeWord = 0xdeadbeef; state.epcWord = 0x12345679;
@@ -119,7 +119,9 @@ test('compiled NMI return samples active EPC then restores retained words withou
 	for (let iteration = 0; iteration < 12; ++iteration) {
 		for (const cpu of [js, ref]) {
 			const before = cpu.captureRuntimeState(); cpu.requestNonMaskableInterrupt(); assert.equal(cpu.enterPendingInterrupt(), true);
-			cpu.writeEpcWord(image.image.functions[0].codeAddress + INSTRUCTION_BYTES); assert.ok(runToFrameCount(cpu, 1, 100));
+			// The handler moves its own return point (MTC0 EPC).
+			cpu.rootThread.currentFrame!.registers.setInteger(1, image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
+			assert.ok(runToFrameCount(cpu, 1, 100));
 			const after = cpu.captureRuntimeState(), entered = ((before.statusWord & ~0x3f) | ((before.statusWord << 2) & 0x3f)) >>> 0;
 			assert.equal(after.statusWord, ((entered & ~0xf) | ((entered >>> 2) & 0xf)) >>> 0);
 			for (const key of ['causeWord', 'epcWord', 'badAddressWord', 'luaFaultReasonWord', 'exceptionDomainWord'] as const) assert.equal(after[key], before[key]);

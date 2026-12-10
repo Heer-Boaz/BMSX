@@ -36,7 +36,7 @@ local blackboard<const> = require('cartlib/behaviour_tree/blackboard')
 local behaviour_tree_component<const> = require('cartlib/behaviour_tree/bt_component')
 local behaviour_tree_library<const> = require('cartlib/behaviour_tree/library')
 
-fsm_library.register('hot_machine', {
+fsm_library.register('rebind_machine', {
 	initial = 'idle',
 	states = {
 		idle = {
@@ -50,7 +50,7 @@ fsm_library.register('hot_machine', {
 			data = { retained = 11 },
 			tags = { 'old_active' },
 			timelines = {
-				hot_timeline = {
+				rebind_timeline = {
 					def = {
 						phase = 'presentation',
 						frames = function(params)
@@ -76,16 +76,16 @@ fsm_library.register('hot_machine', {
 	},
 })
 
-local make_fsm<const> = state_machine_component.factory({ 'hot_machine' })
-local target<const> = fixture_spawn('hot.actor', { id = 'hot_target', value = 0 }, {
+local make_fsm<const> = state_machine_component.factory({ 'rebind_machine' })
+local target<const> = fixture_spawn('rebind.actor', { id = 'rebind_target', value = 0 }, {
 	function(owner)
 		local instance<const> = timeline_component.new(owner, { clock_mode = 'manual' })
-		instance.id = 'hot_target_timelines'
+		instance.id = 'rebind_target_timelines'
 		return instance
 	end,
 	function(owner)
 		local instance<const> = make_fsm(owner)
-		instance.id = 'hot_target_fsm'
+		instance.id = 'rebind_target_fsm'
 		return instance
 	end,
 })
@@ -93,7 +93,7 @@ local timelines<const> = target.timelines
 local state_machines<const> = target.state_machines
 fixture_world.start()
 
-local machine<const> = state_machines:get_machine('hot_machine')
+local machine<const> = state_machines:get_machine('rebind_machine')
 local idle<const> = machine.states.idle
 local active<const> = machine.states.active
 state_machines:update_clock(clock.gameplay)
@@ -103,7 +103,7 @@ assert(machine.current_id == 'active')
 assert(target:has_tag('old_active'))
 timelines:tick_gameplay(1)
 assert(target.timeline_value == 101)
-local timeline_before<const> = timelines:get('hot_timeline')
+local timeline_before<const> = timelines:get('rebind_timeline')
 local timeline_entry_before<const> = timelines._gameplay_tick_lane[1]
 local timeline_head_before<const> = timeline_before.head
 local timeline_position_before<const> = timeline_before.position_ms
@@ -114,7 +114,7 @@ local history_before<const> = machine:get_history_snapshot()
 assert(#history_before == 1 and history_before[1] == 'idle')
 local bound_before<const> = state_machines:bind_state_path('/active')
 
-fsm_library.register('hot_machine', {
+fsm_library.register('rebind_machine', {
 	initial = 'idle',
 	states = {
 		idle = {
@@ -127,7 +127,7 @@ fsm_library.register('hot_machine', {
 			data = { retained = 900 },
 			tags = { 'new_active' },
 			timelines = {
-				hot_timeline = {
+				rebind_timeline = {
 					def = {
 						phase = 'presentation',
 						frames = function(params)
@@ -160,7 +160,7 @@ fsm_library.register('hot_machine', {
 	},
 })
 
-assert(state_machines:get_machine('hot_machine') == machine)
+assert(state_machines:get_machine('rebind_machine') == machine)
 assert(machine.states.idle == idle and machine.states.active == active)
 assert(machine.states.bonus ~= nil)
 assert(active.data == active_data and active_data.retained == 73)
@@ -168,7 +168,7 @@ assert(machine.current_id == 'active')
 local history_after<const> = machine:get_history_snapshot()
 assert(#history_after == 1 and history_after[1] == 'idle')
 assert(not target:has_tag('old_active') and target:has_tag('new_active'))
-assert(timelines:get('hot_timeline') == timeline_before)
+assert(timelines:get('rebind_timeline') == timeline_before)
 assert(timelines._gameplay_tick_lane[1] == timeline_entry_before)
 assert(timeline_before.head == timeline_head_before and timeline_before.position_ms == timeline_position_before)
 timelines:tick_gameplay(1)
@@ -196,7 +196,7 @@ assert(machine.current_id == 'active')
 
 local published_definition<const> = machine.definition
 local concurrent_compatible<const> = pcall(function()
-	fsm_library.register('hot_machine', {
+	fsm_library.register('rebind_machine', {
 		initial = 'idle',
 		states = {
 			idle = {},
@@ -209,7 +209,7 @@ end)
 assert(concurrent_compatible == false)
 assert(machine.definition == published_definition)
 local compatible<const> = pcall(function()
-	fsm_library.register('hot_machine', {
+	fsm_library.register('rebind_machine', {
 		initial = 'idle',
 		states = {
 			idle = {},
@@ -220,7 +220,7 @@ end)
 assert(compatible == false)
 assert(machine.definition == published_definition)
 local future_state_machines<const> = make_fsm(target)
-assert(future_state_machines:get_machine('hot_machine').definition == published_definition)
+assert(future_state_machines:get_machine('rebind_machine').definition == published_definition)
 
 local ticks_key<const> = blackboard.key('ticks', 0)
 local retained_key<const> = blackboard.key('retained', 0)
@@ -232,7 +232,7 @@ end
 local old_task<const> = {
 	execute = old_action,
 }
-behaviour_tree_library.register('enemy_hot', {
+behaviour_tree_library.register('enemy_rebind', {
 	blackboard = {
 		ticks_key,
 		retained_key,
@@ -242,9 +242,9 @@ behaviour_tree_library.register('enemy_hot', {
 		task = old_task,
 	},
 })
-local make_old_tree<const> = behaviour_tree_component.factory('enemy_hot')
+local make_old_tree<const> = behaviour_tree_component.factory('enemy_rebind')
 local behaviour_tree_instance<const> = make_old_tree(target)
-behaviour_tree_instance.id = 'hot_target_bt'
+behaviour_tree_instance.id = 'rebind_target_bt'
 target:add_component(behaviour_tree_instance)
 behaviour_tree_instance.evaluate(target, behaviour_tree_instance, behaviour_tree_instance.operand)
 local blackboard_instance<const> = behaviour_tree_instance.blackboard
@@ -258,7 +258,7 @@ end
 local new_task<const> = {
 	execute = new_action,
 }
-behaviour_tree_library.register('enemy_hot', {
+behaviour_tree_library.register('enemy_rebind', {
 	blackboard = {
 		retained_key,
 		ticks_key,
@@ -577,7 +577,7 @@ return target.order, #children, #nested.children, children.note == 'metadata is 
 	}
 });
 
-test('cartlib FSM and behaviour-tree instances retain semantic state across program replacement', () => {
+test('cartlib FSM and behaviour-tree instances retain semantic state across definition re-registration', () => {
 	const { cpu } = createCartlibProgramHarness(CART_ENTRY_SOURCE);
 	runGuestToHalt(cpu, 10_000_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [

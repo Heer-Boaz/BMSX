@@ -7,20 +7,16 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { asClosure, asInteger, isNil, valueBool, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { asClosure, valueBool, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { hashAssetId } from '../../machine/ts/rompack/tokens';
-import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
-import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
-import { liveLinkBases } from '../../ide/runtime/hot_resume';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
-import { createTestBlua32PairCpu, linkTestSystemBlua32, writeTestBlua32Rom } from '../helpers/blua32';
+import { createTestBlua32PairCpu, linkTestSystemBlua32 } from '../helpers/blua32';
 import { createTestRuntimeRomPayload } from '../helpers/runtime_sources';
 import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure } from '../helpers/cpu_test_harness';
 
@@ -42,14 +38,9 @@ const modules = [
 	...['cartlib/memory', 'cartlib/bin', 'cartlib/rom_dir'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
 ].map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path) }));
 
-for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`raw token lookup and relocated ROM directories retain dependent init (O${optLevel}, ${backend})`, () => {
+for (const optLevel of [3] as const) for (const backend of [CpuExecutionBackend.Interpreter]) test(`raw token lookup resolves system and cartridge ROM directories (O${optLevel}, ${backend})`, () => {
 	const entrySource = `require('bootstrap')
 local rom_dir<const> = require('cartlib/rom_dir')
-local function init<init>()
-    preparations = (preparations or 0) + 1
-    ready_image = rom_dir.image('late')
-end
-init()
 return function(id, system)
     local record = system and rom_dir.system_image(id) or rom_dir.image(id)
     if record == nil then return nil end
@@ -72,7 +63,7 @@ end`;
 		return { type: 'image', resid, start: 0x200 + index * 4, end: 0x204 + index * 4 };
 	});
 	assert.equal(tokenSigns.size, 4, 'both token words exercise positive and negative Integer carriers');
-	const { cpu, memory, executionAddressSpace } = createTestBlua32PairCpu({
+	const { cpu } = createTestBlua32PairCpu({
 		systemRomBytes: directory(linked.romBytes, systemOffset, [{ type: 'image', resid: 'system', start: 0x80, end: 0x84 }]),
 		cartRomBytes: directory(cartBase, 0x400, [
 			{ type: 'image', resid: 'warm', start: 0x100, end: 0x104 },
@@ -94,30 +85,6 @@ end`;
 	for (let round = 0; round < 3; ++round) for (const entry of tokenEntries) {
 		assert.deepEqual(lookup(entry.resid), [valueInteger(CART_ROM_BASE + entry.start!), valueInteger(4)], entry.resid);
 	}
-	// Replace the physical media. The old directory addresses now contain zeros;
-	// only the existing annotated-init path may rebuild guest-owned indices.
-	memory.cartridgeController.installRom(directory(cartBase, 0x800, [
-		{ type: 'image', resid: 'warm', start: 0x120, end: 0x128 },
-		{ type: 'image', resid: 'late', start: 0x130, end: 0x13c },
-		{ type: 'texture', resid: 'late', start: 0x140, end: 0x150 },
-	]));
-	// The BIOS program is unchanged; the cartridge in this fixture is only a
-	// resource source. Relink the BIOS against the running machine, as Studio
-	// does, and publish it before re-running init.
-	const relinked = linkSystemBlua32Image(encodeCompiledProgramObject(compiled), compiled.metadata, PSX_MACHINE_SPEC.ramBytes, [],
-		{ image: linked.image, symbols: linked.symbols }, liveLinkBases(cpu).system);
-	memory.installSystemRom(directory(writeTestBlua32Rom(relinked), systemOffset + 512, [
-		{ type: 'image', resid: 'system', start: 0x90, end: 0x98 },
-	]));
-	cpu.replaceExecutionImages([executionAddressSpace.resolveSystemDomain()]);
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, linked.vectors.initFunctionAddress);
-	assert.equal(cpu.run(10_000_000), RunResult.Halted);
-	assert.equal(asInteger(cpu.getGlobalByKey(cpu.stringPool.intern('preparations'))), 2, 'preparation retains the live program');
-	assert.equal(isNil(cpu.getGlobalByKey(cpu.stringPool.intern('ready_image'))), false, 'directory refresh precedes dependent init');
-	assert.deepEqual(lookup('warm'), [valueInteger(CART_ROM_BASE + 0x120), valueInteger(8)]);
-	assert.deepEqual(lookup('late'), [valueInteger(CART_ROM_BASE + 0x130), valueInteger(12)]);
-	assert.deepEqual(lookup('removed'), [valueNil()]);
-	assert.deepEqual(lookup('system', true), [valueInteger(0x90), valueInteger(8)]);
 });
 
 const nativeRunner = process.env.BMSX_CPU32_RUNNER;

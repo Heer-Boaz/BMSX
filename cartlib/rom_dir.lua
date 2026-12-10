@@ -8,8 +8,8 @@ local toc_header_size<const> = 48
 local toc_entry_size<const> = 84
 local toc_invalid_u32<const> = 0xffffffff
 local rom_header_toc_index<const> = 4
-local rom_header_metadata_index<const> = 16
-local rom_header_metadata_length_index<const> = 17
+local rom_header_metadata_index<const> = 14
+local rom_header_metadata_length_index<const> = 15
 local toc_header_entry_count_index<const> = 3
 local toc_entry_token_lo_index<const> = 0
 local toc_entry_token_hi_index<const> = 1
@@ -321,7 +321,7 @@ function rom_dir.reload_cartridge_directory()
 	active_plus_system_roms[1] = cart_rom
 end
 
-local function init<init>()
+local init<const> = function()
 	-- Source reload moves the TOC. Renew its address indices and decoded records
 	-- before dependent modules prepare, while retaining their live game objects.
 	local system_rom<const> = parse_rom(read_header(0x00000000))

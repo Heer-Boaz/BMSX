@@ -7,7 +7,6 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueBool, valueFloat, valueNil, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
@@ -31,21 +30,21 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 				writeAD(text, 4, Bc.KBOOL, 0, 0);
 			}
 			writeAD(text, halt, Bc.HALT, 0, 0);
-			writeAJ(text, halt + 1, Bc.JMP, 0, -2);
+			// Resumed, the HALT continues with the next operation.
+			writeAJ(text, halt + 1, Bc.JMP, 0, -(halt + 2));
 			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: halt + 2, maxStack: 8 }] });
 			const { cpu } = createTestSystemCpu(image, backend), entry = image.image.functions[0].codeAddress;
 			const grant = BASE_CYCLES[op] + BASE_CYCLES[OpCode.HALT]
 				+ (comparison ? BASE_CYCLES[OpCode.JMP] + BASE_CYCLES[OpCode.KBOOL] : 0);
 			for (let repeat = 0; repeat < 24; ++repeat) {
 				cpu.clearHaltUntilIrq();
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 				const frame = cpu.rootThread.currentFrame!;
 				const prefix = repeat % 2 ? 'x'.repeat(1024) : '';
 				const right = prefix + textToByteString('a😀雪\0');
 				const left = repeat % 3 === 2 ? right : prefix + textToByteString(repeat % 3 === 1 ? 'a😀雪' : 'z😀雪');
 				frame.registers.setString(1, cpu.stringPool.intern(left));
 				frame.registers.setString(2, cpu.stringPool.intern(right));
-				assert.equal(cpu.run(grant), RunResult.Halted);
+				assert.equal(cpu.run(grant + (repeat === 0 ? 0 : BASE_CYCLES[OpCode.JMP])), RunResult.Halted);
 				assert.equal(cpu.instructionBudgetRemaining, 0);
 				if (!comparison) assert.equal(cpu.stringPool.bytes(frame.registers.getStringId(0)), left + right);
 				else {

@@ -5,7 +5,7 @@ import type { EditorTextSelection } from '../../../editor/navigation/text_select
 import { inputFocus, InputFocusScope } from '../../../input/focus';
 import { EditorPane } from '../../services/editor/editor_pane';
 import type { EditorGroupView } from '../../services/editor/editor_group';
-import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_ERROR, type WorkbenchStatusItem } from '../../common/status_bar';
+import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
 import { getTextFileRuntimeSourceStatus } from '../../services/working_copy/runtime_source_status';
 import { WorkbenchMenu } from '../../ui/menu/model';
 import { WorkbenchViewMessageControl } from '../../ui/view_panel/message';
@@ -126,8 +126,8 @@ export class SceneEditorPane extends EditorPane<SceneEditorInput | UnavailableSc
 		}
 		const status = getTextFileRuntimeSourceStatus(this.options.sources, this.input.workingCopy);
 		this.statusItem.text = SCENE_SOURCE_STATUS[status];
-		this.statusItem.tone = status === 'failed' ? 'error' : 'normal';
-		this.statusItem.priority = status === 'failed' ? STATUS_PRIORITY_ERROR : STATUS_PRIORITY_CONTENT;
+		this.statusItem.tone = 'normal';
+		this.statusItem.priority = STATUS_PRIORITY_CONTENT;
 	}
 	public override dispose(): void { this.clearInput(); }
 }

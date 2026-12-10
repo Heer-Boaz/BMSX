@@ -15,8 +15,8 @@ import {
 } from '../../ide/runtime/source_registry';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { encodeFixedValueCount } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
-import { RAM_CODE_FIXTURE_BYTES, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction } from '../helpers/blua32';
+import { valueNil } from '../../machine/ts/machine/cpu/value';
+import { RAM_CODE_FIXTURE_BYTES, enterFunction, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction } from '../helpers/blua32';
 import { readBlua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
 import {
 	createTestRuntime,
@@ -32,25 +32,27 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 		start: { line: 1, column: 1 },
 		end: { line: 1, column: source.length + 1 },
 	};
-	const linkedCode = new Uint8Array(8 * INSTRUCTION_BYTES);
-	writeAJ(linkedCode, 0, Bc.JMP, 0, -1);
-	writeABC(linkedCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);
-	writeAD(linkedCode, 2, Bc.RET, 0, 1);
-	writeAD(linkedCode, 3, Bc.LOADK, 1, 0);
-	writeAD(linkedCode, 4, Bc.LOADK, 2, 1);
-	writeABC(linkedCode, 5, Bc.STW, 2, 1, 0);
-	writeAD(linkedCode, 6, Bc.HALT, 0, 0);
-	writeAJ(linkedCode, 7, Bc.JMP, 0, -2);
+	const linkedCode = new Uint8Array(9 * INSTRUCTION_BYTES);
+	// The startup returns a closure of the RAM record that R1 names.
+	writeAD(linkedCode, 0, Bc.CLOSUREREG, 0, 1);
+	writeAD(linkedCode, 1, Bc.RET, 0, 2);
+	writeABC(linkedCode, 2, Bc.CALL, 0, encodeFixedValueCount(0), 0);
+	writeAD(linkedCode, 3, Bc.RET, 0, 1);
+	writeAD(linkedCode, 4, Bc.LOADK, 1, 0);
+	writeAD(linkedCode, 5, Bc.LOADK, 2, 1);
+	writeABC(linkedCode, 6, Bc.STW, 2, 1, 0);
+	writeAD(linkedCode, 7, Bc.HALT, 0, 0);
+	writeAJ(linkedCode, 8, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({
 		text: linkedCode,
 		functions: [
-			{ firstWord: 0, wordCount: 1, maxStack: 1 },
-			{ firstWord: 1, wordCount: 2, maxStack: 1 },
-			{ firstWord: 3, wordCount: 5, maxStack: 3, numParams: 1 },
+			{ firstWord: 0, wordCount: 2, maxStack: 2 },
+			{ firstWord: 2, wordCount: 2, maxStack: 1 },
+			{ firstWord: 4, wordCount: 5, maxStack: 3, numParams: 1 },
 		],
 		constants: [integerConstant(IO_SYS_CONTROL), integerConstant(SYS_CONTROL_SUPERVISOR_FAULT | SYS_CONTROL_SUPERVISOR_FAULT_PUBLISH)],
 		functionIds: ['startup', 'source_target', 'exception'],
-		debugRanges: [sourceRange, sourceRange, null, null, null, null, null, null],
+		debugRanges: [sourceRange, sourceRange, sourceRange, null, null, null, null, null, null],
 		startupFunctionIndex: 0,
 		irqFunctionIndex: 2,
 		exceptionFunctionIndex: 2,
@@ -58,7 +60,6 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	const runtime = createTestRuntime(image.romBytes);
 	const cpu = runtime.machine.cpu;
 	cpu.reset();
-	cpu.abortCompletionCall(0);
 
 	const functionAddress = image.image.header.bssAddress;
 	const codeAddress = functionAddress + 0x100;
@@ -67,7 +68,10 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	writeABC(mappedCode, 0, Bc.CALL, 0, encodeFixedValueCount(0), 0);
 	writeAD(mappedCode, 1, Bc.RET, 0, 0);
 	writeRamFunction(memory, functionAddress, codeAddress, mappedCode);
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
+	cpu.rootThread.currentFrame!.registers.setInteger(1, functionAddress);
+	enterFunction(cpu);
+	// The RAM function calls R0: nil.
+	cpu.rootThread.currentFrame!.registers.set(0, valueNil());
 	runToSupervisorFault(runtime);
 
 	const luaSources: LuaSourceRegistry = {
@@ -123,13 +127,13 @@ test('fault snapshots retain mapped runtime functions as instruction frames', ()
 	assert.match(messages.join('\n'), /op=CALL/);
 
 	cpu.reset();
-	cpu.abortCompletionCall(0);
 	const mappedCallerCode = new Uint8Array(3 * INSTRUCTION_BYTES);
 	writeAD(mappedCallerCode, 0, Bc.CLOSUREREG, 0, 0);
 	writeABC(mappedCallerCode, 1, Bc.CALL, 0, encodeFixedValueCount(0), 0);
 	writeAD(mappedCallerCode, 2, Bc.RET, 0, 0);
 	writeRamFunction(memory, functionAddress, codeAddress, mappedCallerCode, { numParams: 1 });
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, functionAddress);
+	cpu.rootThread.currentFrame!.registers.setInteger(1, functionAddress);
+	enterFunction(cpu);
 	cpu.activeThread.currentFrame!.registers.setInteger(0, image.symbols.functionAddresses[1]);
 	runToSupervisorFault(runtime);
 

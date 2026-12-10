@@ -11,7 +11,6 @@ import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { createTestSystemCpu, linkRawTestSystemBlua32, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -150,7 +149,7 @@ test(`an active stack stays private to the physical record port (${backend})`, (
 	assert.equal(regs.getInteger(0), 41, 'ordinary bus stores cannot alter a private register');
 	memory.writeRamRecordWord(slot, 73);
 	assert.equal(regs.getInteger(0), 73, 'the already bound Value plane is physical RAM');
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, fn.address, fn.codeAddress);
+	assert.equal(cpu.readFramePc(0), fn.codeAddress, 'whole loop iterations end at the loop head');
 	cpu.run(cycles);
 	assert.equal(regs.getInteger(1), 73, 'warmed execution reads the private physical register');
 	const checkpoint = cpu.captureRuntimeState(), ram = memory.captureSaveState();

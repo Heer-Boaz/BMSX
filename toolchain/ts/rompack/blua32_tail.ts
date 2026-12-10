@@ -337,8 +337,6 @@ export function buildBlua32Tail(
 		blua32StartupFunctionAddress: linked.startupFunctionAddress,
 		blua32IrqFunctionAddress: linked.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
-		blua32StaticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-		blua32StaticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
 	});
 	// Layout emits domain-independent packed entries; this producer publishes

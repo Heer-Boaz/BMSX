@@ -4,7 +4,7 @@
 
 Een recorder die pas bij `entry` wordt gekoppeld mist registraties in normale
 module-initializers. De buildproducer bewaart daarom geselecteerde tracekanalen
-en vooraf geladen modules voor bronherbouw en Hot Resume. Deze configuratie hoort bij de
+en vooraf geladen modules voor bronherbouw. Deze configuratie hoort bij de
 uitvoerproducer, niet bij BIOS, de CPU of een hostaanroep naar cartlib.
 
 Lua 5.4.8 voert de expliciete [`-l`-modules][lua] vóór het script uit.
@@ -20,11 +20,10 @@ gelezen; BMSX neemt hun ownergrens over, niet hun dynamic loader of native ABI.
   initialisatie en cyclusdiagnostiek. Preloads komen vóór entry-afhankelijkheden,
   maar nooit vóór hun eigen afhankelijkheden. Geen tweede loader of prioriteiten.
 - De normale startup voert eerst section-init uit, daarna dezelfde modulelijst
-  en tenslotte entry. `<init>` houdt zijn bestaande betekenis; een Hot Resume
-  voert moduleconstructors niet opnieuw uit om een recorder te resetten.
+  en tenslotte entry.
 - Compiler- en gelinkte debugmetadata bewaren `preloadModules` en
-  `traceStatements`. De IDE neemt beide rechtstreeks over voor boot-herbouw
-  en Hot Resume, afzonderlijk voor SYSTEM en iedere cart. De actuele instelling
+  `traceStatements`. De IDE neemt beide rechtstreeks over voor boot-herbouw,
+  afzonderlijk voor SYSTEM en iedere cart. De actuele instelling
   is niet afgeleid uit constants, bronspelling of aanwezige tabellen.
 - De transportrepresentatie van exacte kanaalselectie is een stringlijst;
   de compiler bouwt daar één lookup-set van. Geen Set/array-conversies in
@@ -40,7 +39,6 @@ gelezen; BMSX neemt hun ownergrens over, niet hun dynamic loader of native ABI.
 | `traceStatements` | `'erase' \| 'emit' \| readonly string[]` | string/vector-variant in toolingmetadata | Alleen compiler en symbols-codec; geen machinewaarde. |
 | `preloadModules` | `readonly string[]` | `vector<string>` met dezelfde naam | Alleen compiler-startupplanning en toolingmetadata. |
 | Compilatie | Bestaande `FunctionBuilder.markStaticModulePath`, `compileStartup`, `compileBlua32TraceStatement` | Geen C++ broncompiler | Bestaande CALL/CLOSURE/GET/SET; geen nieuwe opcode. |
-| Hot Resume | `buildBlua32Media` leest geïnstalleerde metadata | Geen host-Lua-hercompiler in libretro | Geen nieuwe guestcall of herinitialisatie. |
 | Symbols | `Blua32DebugMetadata`, linker, actuele symbolstructuur zonder schemaversie | Dezelfde metadata/codec | Koude toolinglaag; geen header-, MMIO- of deviceveld. |
 | Hot paths | CPU-dispatch, BT-evaluate, services, FSM/AE-ticks | Dezelfde ongewijzigde datapaden | Geen nieuwe callsite of werk per tick. |
 
@@ -53,7 +51,7 @@ toolingproducer; deze compiler kent geen BT/FSM/Studio-modulenamen.
 O0/O3: preload plus afhankelijke modules vóór module-scope registratie,
 gedeelde dependencies éénmaal, meerdere roots, constmodules, cycli, uitgeschakelde
 kanalen en initvolgorde. Gewiste/default uitvoer blijft bytegelijk.
-Symbols-codecs behouden beide instellingen; de echte IDE Save/Reboot/Hot Resume
+Symbols-codecs behouden beide instellingen; de echte IDE Save/Reboot
 mag de listener of zijn heap niet vervangen of stilzwijgend traces wissen.
 
 Compacte BT-opslag, automatische Studio-toelating, authored-sourcecorrespondentie

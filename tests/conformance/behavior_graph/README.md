@@ -63,8 +63,8 @@ a JavaScript zero-allocation proof or a speed guarantee for another host.
 
 The profiler measures cold indexing, a retained target-map lookup and explicit
 edit+Undo separately. It consumes the results and checks exact source/history
-restoration. It excludes parse, layout, focus routing, GPU, Hot Resume, complete
-frames and heap/GC. See the [initial-state authoring design](../../../docs/state_machine_authoring_design.md)
+restoration. It excludes parse, layout, focus routing, GPU, complete frames and
+heap/GC. See the [initial-state authoring design](../../../docs/state_machine_authoring_design.md)
 for pinned production references, measured costs and the distinction between
 definition installation and entering/resetting a living state machine.
 
@@ -76,7 +76,7 @@ an exposed command or endpoint-drag gesture:
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
   tests/studio/state_machine_retarget.test.ts tests/studio/state_machine_source.test.ts \
-  tests/studio/state_machine_selection.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/state_machine_selection.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_retarget.ts
 ```
@@ -88,12 +88,12 @@ across registrations, incomplete consumers, and byte-exact edit/Undo through
 the ordinary Lua string edit owner. The real BLua/cartlib oracle compiles each
 proposed descriptor and executes a retargeted callback with guards and exit/
 entry handlers after ordinary definition rebind. This is not an end-to-end
-retarget gesture or a new host Hot Resume proof.
+retarget gesture.
 
 The profiler separates retained-source projection, analysis+first candidate
 and repeated current-candidate queries. Only current evidence is retained;
 visited targets do not accumulate a plan cache. It excludes parser, layout,
-pointer routing, GPU, guest execution, Hot Resume, complete frames and heap/GC.
+pointer routing, GPU, guest execution, complete frames and heap/GC.
 
 ### Retarget edit / exact proof history
 
@@ -119,7 +119,7 @@ are excluded; these are not idle-frame operations.
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/state_machine_source.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/state_machine_source.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_fsm.ts
 ```
@@ -268,7 +268,7 @@ GPU raster/upload timing, full-frame timing or target-hardware certification.
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
   tests/studio/behavior_tree_removal.test.ts tests/studio/lua_table_removal.test.ts \
-  tests/studio/editor_focus.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/editor_focus.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_edit.ts
 ```
@@ -278,7 +278,7 @@ PieceTree apply/Undo and the concrete source-removal entrypoint plus Undo at
 24/1,024 siblings. Each timing uses batches of 1,000, ten warmups and the median
 of 25. The last timing includes source snapshot/cache access after each Undo,
 but no semantic refresh or graph rebuild. It is not a full edit-to-visible-frame,
-heap-allocation, GPU or Hot Resume benchmark. Run measurements without other tests.
+heap-allocation or GPU benchmark. Run measurements without other tests.
 
 ## BT source duplication
 
@@ -286,7 +286,7 @@ heap-allocation, GPU or Hot Resume benchmark. Run measurements without other tes
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
   tests/studio/behavior_tree_duplicate.test.ts tests/studio/lua_table_insertion.test.ts \
   tests/studio/behavior_tree_removal.test.ts tests/studio/editor_focus.test.ts \
-  tests/studio/fsm_hot_resume.test.ts
+  tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_edit.ts
 ```
@@ -303,13 +303,13 @@ The additional `profile_edit.ts` results measure duplicate construction and the
 entrypoint+Undo in batches of 100, and preconstructed PieceTree apply+Undo in
 batches of 1,000, converted to microseconds per operation. All use ten warmups
 and the median of 25 samples. The existing insertion owner's lexing is included;
-semantic reprojection, graph layout/render, autosave and Hot Resume are not.
+semantic reprojection, graph layout/render and autosave are not.
 
 ## BT cross-parent transfer admission
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/behavior_tree_transfer.test.ts tests/studio/fsm_hot_resume.test.ts
+  tests/studio/behavior_tree_transfer.test.ts tests/studio/behavior_definition_rebind.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_transfer_admission.ts
 ```
@@ -319,7 +319,6 @@ child/choice/service/decorator roles, same-list reorder, overlapping syntax,
 alias-descendant cycles, unresolved topology and actual lexical binding changes.
 The compiled BLua/cartlib oracle performs admitted inward/outward transfers and
 observes task order, list sizes and metadata, followed by exact source Undo.
-This is not a transferred-callback Hot Resume test.
 
 `profile_transfer_admission.ts` varies shared destination registrations from 32 to
 1,024. It separates analysis plus first query, retained cache hits and source
@@ -336,4 +335,4 @@ and remaining command/fold/live-install gates are in
 It separates capability, first candidate, movement within the same header and
 construction of the exact edit proposal and recognized-use evidence. Run in
 isolation after tests/builds. It does not measure the retained review pane,
-pointer dispatch, GPU raster, guest/Hot Resume, heap/GC or complete-frame cost.
+pointer dispatch, GPU raster, guest, heap/GC or complete-frame cost.

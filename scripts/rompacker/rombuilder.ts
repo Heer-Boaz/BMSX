@@ -1006,8 +1006,6 @@ export function buildRomBlua32Tail(
 				startupFunctionAddress: linked.startupFunctionAddress,
 				irqFunctionAddress: linked.irqFunctionAddress,
 				exceptionFunctionAddress: linked.exceptionFunctionAddress,
-				staticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-				staticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 			},
 			layout: {
 				entries: imageLayout.entries.concat(tailLayout.entries),
@@ -1064,8 +1062,6 @@ export function buildRomBlua32Tail(
 			startupFunctionAddress: linked.startupFunctionAddress,
 			irqFunctionAddress: linked.irqFunctionAddress,
 			exceptionFunctionAddress: linked.exceptionFunctionAddress,
-			staticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-			staticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 		},
 		layout: layoutRomAssetPayloads(executableAssets, true, options.imageOffset),
 		diagnostics: options.includeDiagnostics ? {
@@ -1237,8 +1233,6 @@ export async function finalizeRompack(
 		blua32StartupFunctionAddress: blua32 === null ? 0 : blua32.boot.startupFunctionAddress,
 		blua32IrqFunctionAddress: blua32 === null ? 0 : blua32.boot.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: blua32 === null ? 0 : blua32.boot.exceptionFunctionAddress,
-		blua32StaticLayoutTokenLo: blua32 === null ? 0 : blua32.boot.staticLayoutTokenLo,
-		blua32StaticLayoutTokenHi: blua32 === null ? 0 : blua32.boot.staticLayoutTokenHi,
 		blua32DiagnosticDirectoryOffset: diagnosticDirectoryOffset,
 		metadataOffset: layout.metadataOffset,
 		metadataLength: layout.metadataLength,

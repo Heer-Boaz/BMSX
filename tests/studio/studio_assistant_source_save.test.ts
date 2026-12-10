@@ -106,7 +106,6 @@ test('Studio assistant: reviewed source Save has real, separate persistence and 
 	assert.equal(beforeYaml.runtime, 'applied'); assert.equal(beforeYaml.dirty, false);
 	assert.equal(appliedYaml.runtime, 'pending'); assert.equal(appliedYaml.dirty, true);
 	assert.equal(r.saveYaml.status, 'saved'); assert.deepEqual(r.saveYaml.persistence, { status: 'workspace' });
-	assert.deepEqual(r.saveYaml.application, { status: 'not-requested' });
 	assert.equal(r.yamlSaved.dirty, false); assert.equal(r.yamlSaved.runtime, 'pending');
 	const retired = r['status-retired'][0], manual = r['status-manual'][0];
 	assert.equal(retired.dirty, true); assert.equal(retired.latestSave.matchesCurrentSource, false);

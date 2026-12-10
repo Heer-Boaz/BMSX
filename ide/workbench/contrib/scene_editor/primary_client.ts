@@ -1,4 +1,4 @@
-import { STATUS_PRIORITY_CONTENT, STATUS_PRIORITY_ERROR, type WorkbenchStatusItem } from '../../common/status_bar';
+import { STATUS_PRIORITY_CONTENT, type WorkbenchStatusItem } from '../../common/status_bar';
 import type { RectBounds } from '../../../../machine/ts/common/rect';
 import type { EditorCommandRunner } from '../../../common/commands';
 import type { DisposableStore } from '../../../common/lifecycle';
@@ -203,8 +203,8 @@ export class ScenePrimaryClient implements MainWorkspaceClient {
 	public updateStatus(): void {
 		const status = getTextFileRuntimeSourceStatus(this.options.sources, this.authoring.workingCopy);
 		this.statusItem.text = SCENE_SOURCE_STATUS[status];
-		this.statusItem.tone = status === 'failed' ? 'error' : 'normal';
-		this.statusItem.priority = status === 'failed' ? STATUS_PRIORITY_ERROR : STATUS_PRIORITY_CONTENT;
+		this.statusItem.tone = 'normal';
+		this.statusItem.priority = STATUS_PRIORITY_CONTENT;
 	}
 	public dispose(): void {
 		this.disposed = true; this.authoringCommands.dispose(); this.liveCommands.dispose(); this.unbindInteraction();

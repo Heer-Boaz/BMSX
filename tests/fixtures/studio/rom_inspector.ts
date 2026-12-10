@@ -31,7 +31,7 @@ export function createRomInspectorImageSnapshot(domain: ResourceDomain, sourceCo
 		headerSize: 72, manifestOffset: 72, manifestLength: 0, dataOffset: 72, dataLength: metadata - 72,
 		metadataOffset: metadata, metadataLength: 32, tocOffset: metadata + 32, tocLength: 32,
 		blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
-		blua32ExceptionFunctionAddress: 0, blua32StaticLayoutTokenLo: 0, blua32StaticLayoutTokenHi: 0, blua32DiagnosticDirectoryOffset: 0,
+		blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0,
 	}, code: null };
 }
 

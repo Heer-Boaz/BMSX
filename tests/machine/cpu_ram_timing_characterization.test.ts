@@ -2,11 +2,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { valueFloat, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { MemoryAccessKind } from '../../machine/ts/spec/blua32/memory_access_kind';
 import { OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ } from '../helpers/blua32';
+import { createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAJ } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 import { compiledEntryAt } from '../helpers/cpu_execution';
@@ -24,11 +23,10 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 	};
 	for (const backend of [CpuExecutionBackend.Interpreter]) {
 		for (const count of [0, 1, 4, 16, 242]) {
-			const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+			const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 			writeABC(text, 0, Bc.STWORDS, 8, 0, count);
-			writeAD(text, 1, Bc.HALT, 0, 0);
-			writeAJ(text, 2, Bc.JMP, 0, -2);
-			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 8 + count }] }, 4 * Math.max(count, 1));
+			writeAJ(text, 1, Bc.JMP, 0, -2);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 8 + count }] }, 4 * Math.max(count, 1));
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			const address = image.image.header.bssAddress;
 			const registers = cpu.rootThread.currentFrame!.registers;
@@ -37,11 +35,12 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			let cycles = 0;
 			for (let i = 0; i < 12; ++i) {
 				for (let word = 0; word < Math.max(count, 1); ++word) memory.writeMappedU32LE(address + 4 * word, 0xa5a5a5a5);
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 				cpu.run(1);
 				cycles = 1 - cpu.instructionBudgetRemaining;
 				for (let word = 0; word < count; ++word) assert.equal(memory.readMappedU32LE(address + 4 * word), 0xcafe0000 + word);
 				if (count === 0) assert.equal(memory.readMappedU32LE(address), 0xa5a5a5a5);
+				// The JMP returns to the access.
+				cpu.run(1);
 			}
 			if (backend === CpuExecutionBackend.JavaScript) {
 				const pc = image.image.functions[0].codeAddress;
@@ -50,11 +49,10 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 			report(backend, `workload=cpu_counted_u32_write words=${count}`, cycles);
 		}
 		for (const op of [OpCode.STORE_MEM_D, OpCode.LOAD_MEM_D]) for (const [kind, load, store] of [[MemoryAccessKind.U8, Bc.LDU8, Bc.STU8], [MemoryAccessKind.U16LE, Bc.LDU16, Bc.STU16], [MemoryAccessKind.U32LE, Bc.LDU32, Bc.STU32], [MemoryAccessKind.F64LE, Bc.LDF64, Bc.STF64]] as const) {
-			const text = new Uint8Array(3 * INSTRUCTION_BYTES);
+			const text = new Uint8Array(2 * INSTRUCTION_BYTES);
 			writeABC(text, 0, op === OpCode.LOAD_MEM_D ? load : store, 1, 0, 0);
-			writeAD(text, 1, Bc.HALT, 0, 0);
-			writeAJ(text, 2, Bc.JMP, 0, -2);
-			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 3, maxStack: 2 }] }, 8);
+			writeAJ(text, 1, Bc.JMP, 0, -2);
+			const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack: 2 }] }, 8);
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			const address = image.image.header.bssAddress;
 			const registers = cpu.rootThread.currentFrame!.registers;
@@ -70,7 +68,6 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 					memory.writeMappedU32LE(address, 0xa5a5a5a5);
 					memory.writeMappedU32LE(address + 4, 0xa5a5a5a5);
 				}
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 				cpu.run(1);
 				cycles = 1 - cpu.instructionBudgetRemaining;
 				if (op === OpCode.LOAD_MEM_D) assert.equal(registers.get(1), kind === MemoryAccessKind.F64LE ? valueFloat(17) : valueInteger(17));
@@ -83,6 +80,7 @@ test('characterize current public RAM charges for scalar and counted accesses', 
 					assert.equal(memory.readMappedU32LE(address), expected);
 					assert.equal(memory.readMappedU32LE(address + 4), 0xa5a5a5a5);
 				}
+				cpu.run(1);
 			}
 			if (backend === CpuExecutionBackend.JavaScript) {
 				const pc = image.image.functions[0].codeAddress;

@@ -39,7 +39,7 @@ uit een literal denkt te kunnen reconstrueren.
    de registerwrite terwijl de oude symbolen nog de oorspronkelijke localslot
    noemden. Een debugger mag dat register niet als actuele `value` lezen.
 3. PC en framediepte kunnen zich herhalen. Zij zijn geen volledige cachekey
-   voor een waarde die tijdens uitvoering of `<init>` verandert.
+   voor een waarde die tijdens uitvoering verandert.
 4. De bestaande memberpad-reader gaf ook `nil` terug bij dereferencing van een
    niet-tabel. De read-owner onderscheidt nu een echt nil-member van een pad
    dat niet gelezen kan worden, zonder iets in de guest uit te voeren.
@@ -82,7 +82,7 @@ bron/snapshot, PC/diepte, scheduler-cycles, geïnstalleerd mediaobject en de
 faultsnapshot. De bestaande view-deactivation en `Runtime.onStateRestored`
 beëindigen de query. Geen per-feature stopcounter, heapcopy of retained gast-
 tabellen. De verwijderde native-membercache heeft ook geen clear-facade meer
-op `CartEditor`, AEM-installatie of Hot Resume nodig.
+op `CartEditor` of AEM-installatie nodig.
 
 De vervolgreader consumeert ook compiler-owned module-exportslots en kan
 opgeslagen tabelentries bezoeken zonder numerieke/referencekeys naar strings
@@ -107,11 +107,10 @@ De compiler reserveert named registers zonder lokale recycling; de inliner
 remapt registers en scopes voordat de definitieve locaties berekend worden.
 Een scope of declaratie alleen bewijst geen registerbeschikbaarheid.
 
-`buildProgramDebugPoints` consumeert de bestaande CFG-livenesspass ook voor
+`buildProgramSlotMaps` consumeert de bestaande CFG-livenesspass ook voor
 locaties. De streaming visitor leent het actuele bitmap; alleen aaneengesloten
 wordintervallen blijven behouden, geen bitmap per instructie en geen tweede
-fixed-point-run naast resume-points. De bestaande resume-points houden hun
-betekenis voor Hot Resume. Dit verandert geen instructies of registertoewijzing.
+fixed-point-run. Dit verandert geen instructies of registertoewijzing.
 
 Callsites: compilerfinalisatie, sourcemapping/linker, symbolcodec en hover/member-
 query. CPU dispatch, MMIO, scheduler, GC, cartlib-register/rebind/tick, snapshots

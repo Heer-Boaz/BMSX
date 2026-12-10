@@ -211,7 +211,11 @@ test::Blua32TestImage program(Workload workload) {
 
 void measure(Workload workload, const char* name, int grant, int round, bool fullyBacked, int fieldNodes = 0) {
 	const auto image = program(workload);
-	auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image);
+	// Code writes run in RAM: the startup returns the RAM function's closure for a host call.
+	const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
+	const u32 codeRecord = codeAddress + static_cast<u32>(image.text.size());
+	auto rom = test::encodeBlua32TestRom(RomImageDomain::System,
+		workload == Workload::CodeWrites ? test::ramFunctionHostImage(codeRecord) : image);
 	if (fullyBacked || workload == Workload::CallsBacked || workload == Workload::CallsRamRecord) {
 		// The same program with a fully backed final page complements the ROM-tail case.
 		rom.bytes.resize((rom.bytes.size() + MAPPED_PAGE_BYTE_MASK) & ~static_cast<size_t>(MAPPED_PAGE_BYTE_MASK));
@@ -320,14 +324,14 @@ void measure(Workload workload, const char* name, int grant, int round, bool ful
 		test::writeRamFunction(memory, RAM_RECORD_ADDRESS, RAM_RECORD_ADDRESS + BLUA32_FUNCTION_RECORD_SIZE,
 			std::span<const u8>(image.text).subspan(callee.firstWord * INSTRUCTION_BYTES, callee.wordCount * INSTRUCTION_BYTES));
 	} else if (workload == Workload::CodeWrites) {
-		const u32 codeAddress = DYNAMIC_RAM_BASE + 0x1000;
+		test::writeRamFunction(memory, codeRecord, codeAddress, image.text, {.maxStack = 8});
+		test::enterFunction(cpu);
+		registers = cpu.activeThread()->currentFrame->registers;
 		registers.set(0, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)));
 		registers.set(1, valueInteger(codeAddress + INSTRUCTION_BYTES));
+		registers.set(2, valueInteger(7));
 		registers.set(4, valueInteger(readLE32(image.text.data() + INSTRUCTION_BYTES)
 			^ readLE32(image.text.data() + 8 * INSTRUCTION_BYTES)));
-		const u32 record = codeAddress + static_cast<u32>(image.text.size());
-		test::writeRamFunction(memory, record, codeAddress, image.text, {.maxStack = 8});
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, record, codeAddress);
 	} else if (workload == Workload::Fractions) {
 		registers.set(0, valueFloat(0.125));
 		registers.set(1, valueFloat(0.125));

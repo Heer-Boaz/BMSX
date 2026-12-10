@@ -1,3 +1,4 @@
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
@@ -328,7 +329,7 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 			const kernels = [];
 			for (const name of ['clean', 'motion', 'compose', 'traverse']) {
 				const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
-				const emitted = linked.image.functions.find(fn => fn.address === cpu.captureClosureBinding(kernel).functionAddress)!;
+				const emitted = linked.image.functions.find(fn => fn.address === ClosureRecord.prototypeAddress(cpu.memory, kernel))!;
 				let f64Accesses = 0;
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);

@@ -28,7 +28,7 @@ export const STUDIO_SOURCE_TOOLS = [
 		inputSchema: { type: 'object', properties: { title: { type: 'string', minLength: 1 }, contextId: { type: 'string', minLength: 1 }, path: { type: 'string', minLength: 1 }, source: { type: 'string' } }, required: CREATE_FIELDS, additionalProperties: false } },
 	{ name: 'studio_read_source_status', description: 'Read current working-copy dirty state, its relation to installed code/assets and the latest ordinary Studio Save acknowledgement for a current source receipt. Save status is historical: workspace acknowledges the project filesystem, browser acknowledges the browser-owned workspace. A pending Save is not success. Runtime applied only compares source with the installed revision, not successful initialization. YAML compares exact packaged source metadata, not live guest objects; changed source requires an asset rebuild and missing metadata is untracked. Source-only Lua tests are not installed program modules. This does not save, build, execute or refresh expired source authority.',
 		inputSchema: { type: 'object', properties: { receipt: { type: 'string' } }, required: RECEIPT_FIELDS, additionalProperties: false } },
-	{ name: 'studio_save_source', description: 'Explicitly Save the exact working-copy revision read in this tool context, using the same service as Ctrl+S. Requires a current source receipt, not a review ID or path. Does not accept edits or approve a proposal. Save persists authored text without building or installing code or assets. Asset application is a separate explicit target operation. Waits for the actual persistence outcome, not provider polling. Once admitted, the Save finishes even if its tool context retires; no writes are rolled back. Later edits stay dirty. Read fresh source/status in a new tool context after retirement. A failed write leaves the document unsaved; recovery checkpoints never count as saved source.',
+	{ name: 'studio_save_source', description: 'Explicitly Save the exact working-copy revision read in this tool context, using the same service as Ctrl+S. Requires a current source receipt, not a review ID or path. Does not accept edits or approve a proposal. Save persists authored text without building or installing code or assets; they reach the machine through a ROM build. Waits for the actual persistence outcome, not provider polling. Once admitted, the Save finishes even if its tool context retires; no writes are rolled back. Later edits stay dirty. Read fresh source/status in a new tool context after retirement. A failed write leaves the document unsaved; recovery checkpoints never count as saved source.',
 		inputSchema: { type: 'object', properties: { receipt: { type: 'string' } }, required: RECEIPT_FIELDS, additionalProperties: false } },
 	{ name: 'studio_list_sources', description: 'List source resources in this captured Studio workspace. Handles belong only to this tool context; paths are labels, not filesystem access.',
 		inputSchema: { type: 'object', properties: {}, required: NO_FIELDS, additionalProperties: false } },
@@ -100,11 +100,8 @@ export function decodeSourceToolRequest(name: string, input: unknown): SourceToo
 	}
 }
 
-/** Error objects cross the tool wire as text; persistence/application remain separate owner outcomes. */
+/** Error objects cross the tool wire as text. */
 export function encodeSourceSaveResult(result: TextFileSaveResult) {
 	if (result.status === 'failed') return { status: result.status, version: result.snapshot.version, error: String(result.error) };
-	const { persistence, application } = result;
-	return { status: result.status, version: result.snapshot.version,
-		persistence,
-		application };
+	return { status: result.status, version: result.snapshot.version, persistence: result.persistence };
 }

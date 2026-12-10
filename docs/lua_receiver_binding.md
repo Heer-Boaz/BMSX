@@ -45,7 +45,7 @@ value and dispatch, not transplanting WALA's Java IR into the Lua binder.
 | Summary | Binding-write references classify both named and implicit parameters. A written receiver has an ordinary local binding initialized from its immutable entry value; an unmodeled RHS still counts as a write. |
 | Scope queries | `implicitSelfValue` belongs to the declaring method only. Lookup follows lexical shadowing instead of returning an inherited cached receiver value. |
 | Prototype query | Match an owner once and consume its existing `TermRelation` adjacency list, rather than repeating the same location walk for each outgoing prototype edge. No new cache or truncated search. |
-| Compiler / Hot Resume | Existing `implicit_self` references, receiver locals, captured cells and capture-layout correspondence consume the corrected binding. No new register representation, runtime metadata, cell migration or compatibility path. |
+| Compiler | Existing `implicit_self` references, receiver locals and captured cells consume the corrected binding. No new register representation, runtime metadata, cell migration or compatibility path. |
 
 The three receiver/path/scope stacks and the second identifier-write resolver
 are removed. Source annotation ranges still refer to actual written uses.

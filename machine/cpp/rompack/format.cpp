@@ -44,14 +44,6 @@ void writeCartRomHeader(u8* data, const CartRomHeader& header) {
 		header.blua32ExceptionFunctionAddress
 	);
 	writeLE32(
-		data + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET,
-		header.blua32StaticLayoutTokenLo
-	);
-	writeLE32(
-		data + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET,
-		header.blua32StaticLayoutTokenHi
-	);
-	writeLE32(
 		data + CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET,
 		header.blua32DiagnosticDirectoryOffset
 	);
@@ -89,12 +81,6 @@ CartRomHeader parseCartHeader(const u8* data, size_t size) {
 	);
 	header.blua32ExceptionFunctionAddress = readLE32(
 		data + BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET
-	);
-	header.blua32StaticLayoutTokenLo = readLE32(
-		data + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET
-	);
-	header.blua32StaticLayoutTokenHi = readLE32(
-		data + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET
 	);
 	header.blua32DiagnosticDirectoryOffset = readLE32(
 		data + CART_ROM_HEADER_BLUA32_DIAGNOSTIC_DIRECTORY_OFFSET

@@ -1,3 +1,4 @@
+import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
@@ -47,7 +48,7 @@ function fixture(t: TestContext, program = PROGRAM) {
 	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	const f = createRuntimeInspectionFixture(runtime, sources), lifetime = new AbortController();
 	const tools = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
-		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
+		f.debuggerExecution, f.actorExecution, f.boots, f.events, f.gteHistory, f.gpuHistory, lifetime.signal);
 	const issue = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('issue')!));
 	afterTest(t, () => { lifetime.abort(); f.events.dispose(); f.gteHistory.dispose(); f.presenter.dispose(); });
 	return { ...f, tools, lifetime, cpu, issue, target: f.inspection.target };
@@ -68,7 +69,7 @@ test('GTE tool leases are explicit, idempotent and prompt-local without stopping
 	assert.equal(gteHistory.generation, generation, 'repeated start does not acquire or reset again');
 	const secondLifetime = new AbortController();
 	const second = new WorkspaceRuntimeTools(f.inspection, f.frameNavigation, f.gameCapture, f.luaEvaluation,
-		f.debuggerExecution, f.actorExecution, f.boots, f.hotResumes, f.events, gteHistory, f.gpuHistory, secondLifetime.signal);
+		f.debuggerExecution, f.actorExecution, f.boots, f.events, gteHistory, f.gpuHistory, secondLifetime.signal);
 	afterTest(t, () => secondLifetime.abort());
 	await second.execute('studio_gte_history', { target, action: 'start' });
 	assert.equal(gteHistory.generation, generation, 'another context joins the same active session');
@@ -151,7 +152,7 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	const chunk = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('ram_issue')!));
 	// Firmware load accepts Lua syntax. Its genuine writable RAM closure can also
 	// execute raw memory instructions supplied through the central instruction ABI.
-	const codeAddress = cpu.memory.readMappedU32LE(cpu.captureClosureBinding(chunk).functionAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
+	const codeAddress = cpu.memory.readMappedU32LE(ClosureRecord.prototypeAddress(cpu.memory, chunk) + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const code = new Uint8Array(2 * INSTRUCTION_BYTES);
 	writeABC(code, 0, Bc.STU32, 1, 0, 0);
 	writeAD(code, 1, Bc.RET, 0, 0);
@@ -160,8 +161,8 @@ test('GTE commands issued by an actual loaded RAM closure retain instruction ide
 	assert.equal(runtime.machine.scheduler.runCpuSlice(BUDGET), RunResult.Halted);
 	assert.equal(gteHistory.count, 1);
 	const record = gteHistory.at(gteHistory.firstSequence);
-	assert.equal(cpu.captureClosureBinding(chunk).executionDomainId, -1, 'the BIOS constructs this RAM closure');
-	assert.equal(record.domain, cpu.captureClosureBinding(chunk).executionDomainId);
+	assert.equal(ClosureRecord.domain(cpu.memory, chunk), -1, 'the BIOS constructs this RAM closure');
+	assert.equal(record.domain, ClosureRecord.domain(cpu.memory, chunk));
 	assert.equal(record.pc, codeAddress);
 	assert.ok(record.pc! >= DYNAMIC_RAM_BASE && record.pc! < CART_ROM_BASE);
 	assert.equal(record.image, null, 'RAM execution does not borrow the installed cartridge image');

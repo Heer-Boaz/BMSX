@@ -81,7 +81,7 @@ test('CartMap move to Main retains selected authored marker and grid intent, and
 	assert.equal(f.host.runtime.machine.scheduler.nowCycles, cycles);
 });
 
-test('busy AEM refuses collision disposal but moves its same operation to a new window with destination-local Add', async t => {
+test('AEM moves its input to a new window with destination-local Add', async t => {
 	const f = createActualSourcePanes(t), path = 'events.aem.yaml';
 	const source = `events:\n${Array.from({ length: 24 }, (_, index) => `  event_${index}: { channel: sfx, rules: [] }\n`).join('')}`;
 	f.sources.catalog.registerTextSources(f.sources.systemContextId, [{ type: 'aem', resid: 'events', source_path: path }]);
@@ -91,16 +91,11 @@ test('busy AEM refuses collision disposal but moves its same operation to a new 
 	f.firstGroup.openEditor(input); f.secondGroup.openEditor(receiver); f.firstGroup.activate(input.id); f.update();
 	input.tree.selectionIndex = input.tree.rows.findIndex(row => row.element.key === '["events"]');
 	input.sourceSelection.select(input.tree.rows[input.tree.selectionIndex].element.sourceIdentity);
-	input.applying = true;
 	const view = captureWorkbenchTreeView(input.tree, element => element.key), version = model.version;
-	const originPane = f.firstGroup.panes.activePane!, count = f.editor.editorParts.documents.length;
-	assert.equal(f.editor.editorParts.moveEditor(f.firstPart.activeGroup, input, { kind: 'group', group: f.secondPart.activeGroup }), false);
-	assert.ok(f.firstGroup.model.activeTab === input && f.firstGroup.panes.activePane === originPane);
-	assert.ok(f.secondGroup.model.activeTab === receiver); assert.equal(f.editor.editorParts.documents.length, count);
 	assert.equal(f.editor.editorParts.moveEditor(f.firstPart.activeGroup, input, { kind: 'window' }), true); f.update();
 	const destination = f.editor.editorParts.activePart;
 	assert.ok(destination !== f.firstPart && destination !== f.secondPart && destination.activeGroup.model.activeTab === input);
-	assert.equal(input.applying, true); assert.deepEqual(captureWorkbenchTreeView(input.tree, element => element.key), view);
+	assert.deepEqual(captureWorkbenchTreeView(input.tree, element => element.key), view);
 	assert.ok(input.workingCopy === model && model.canUndo); assert.equal(model.version, version);
 	f.editor.commands.execute('aem.add', destination.activeGroup.panes.activePane!.commandTarget.commandContext);
 	assert.equal(destination.quickInput.visible, true); assert.equal(f.firstPart.quickInput.visible, false);

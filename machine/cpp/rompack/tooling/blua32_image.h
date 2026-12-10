@@ -20,8 +20,6 @@ struct Blua32BootHeader {
 	u32 startupFunctionAddress = 0;
 	u32 irqFunctionAddress = 0;
 	u32 exceptionFunctionAddress = 0;
-	u32 staticLayoutTokenLo = 0;
-	u32 staticLayoutTokenHi = 0;
 };
 
 struct Blua32ImageHeader {
@@ -46,11 +44,8 @@ struct Blua32ImageHeader {
 	u32 bssByteCount = 0;
 	u32 textAddress = 0;
 	u32 textByteCount = 0;
-	u32 initFunctionAddress = 0;
 	u32 tableTemplateAddress = 0;
 	u32 tableTemplateCount = 0;
-	u32 ramStringTableAddress = 0;
-	u32 ramStringCount = 0;
 };
 
 struct Blua32UpvalueRecord {
@@ -95,8 +90,6 @@ struct Blua32ImageLayout {
 	// Bank names by slot, those of the image's base first.
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
-	// RAM String ids the image uses (Hot Resume links only).
-	std::vector<u32> ramStrings;
 	std::span<const u8> rodataBytes;
 	std::span<const u8> dataLoadBytes;
 	std::span<const u8> textBytes;

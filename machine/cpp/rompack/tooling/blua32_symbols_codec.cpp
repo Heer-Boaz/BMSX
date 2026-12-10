@@ -70,15 +70,13 @@ class SymbolTables {
 	std::map<std::array<u32, 5>, u32> m_rangeIds;
 	std::map<std::vector<u32>, u32> m_chainIds;
 	std::map<std::vector<u32>, u32> m_intervalIds;
-	std::map<std::vector<i32>, u32> m_registerIds;
 	std::unordered_map<const SourceRange*, u32> m_rangeIdentity;
 	std::unordered_map<const std::vector<Blua32InlineCallSite>*, u32> m_chainIdentity;
 	std::unordered_map<const std::vector<ProgramWordRange>*, u32> m_intervalIdentity;
-	std::unordered_map<const std::vector<i32>*, u32> m_registerIdentity;
 
 public:
 	std::vector<std::string> strings;
-	SymbolWords ranges, chains, intervals, registers;
+	SymbolWords ranges, chains, intervals;
 
 	auto text(const std::string& value) -> u32 {
 		const auto [entry, inserted] = m_textIds.try_emplace(value, static_cast<u32>(strings.size()));
@@ -134,15 +132,6 @@ public:
 		return entry->second;
 	}
 
-	auto registerList(const Blua32RegisterList& value) -> u32 {
-		const auto known = m_registerIdentity.find(value.get());
-		if (known != m_registerIdentity.end()) return known->second;
-		const auto [entry, inserted] = m_registerIds.try_emplace(*value, static_cast<u32>(m_registerIds.size()));
-		if (inserted) registers.numbers(*value);
-		m_registerIdentity.emplace(value.get(), entry->second);
-		return entry->second;
-	}
-
 	template<class Sink>
 	void write(Sink& sink, const SymbolWords& records) const {
 		sink.u32(SYMBOL_MAGIC);
@@ -151,7 +140,6 @@ public:
 		ranges.write(sink);
 		chains.write(sink);
 		intervals.write(sink);
-		registers.write(sink);
 		records.write(sink);
 	}
 };
@@ -164,12 +152,9 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	auto& words = record.words;
 	const auto& metadata = symbols.metadata;
 	const auto text = [&](const std::string& value) { words.push_back(tables.text(value)); };
-	words.insert(words.end(), {symbols.imageAddress, symbols.staticLayoutToken.lo, symbols.staticLayoutToken.hi});
+	words.push_back(symbols.imageAddress);
 	record.numbers(symbols.functionAddresses);
 	record.vector(symbols.moduleFunctions, [&](const auto& fn) { words.insert(words.end(), {tables.text(fn.path), fn.address}); });
-	record.vector(symbols.initParticipants, [&](const auto& fn) {
-		words.insert(words.end(), {tables.text(fn.functionId), tables.text(fn.slotName), static_cast<u32>(fn.system)});
-	});
 	words.push_back(metadata.optLevel);
 	if (const auto* selection = std::get_if<std::string>(&metadata.traceStatements)) {
 		words.push_back(*selection == "erase" ? 0 : 1);
@@ -204,11 +189,6 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	}
 	record.vector(metadata.statementPointsByFunction, [&](const auto& points) { record.vector(points, [&](const auto& point) {
 		words.insert(words.end(), {static_cast<u32>(point.wordOffset), tables.range(point.range), tables.chain(point.inlineCallSites)});
-	}); });
-	record.vector(metadata.resumePointsByFunction, [&](const auto& points) { record.vector(points, [&](const auto& point) {
-		words.insert(words.end(), {static_cast<u32>(point.wordOffset), tables.range(point.range), static_cast<u32>(point.op),
-			tables.chain(point.inlineCallSites), point.resumeId ? tables.text(*point.resumeId) + 1 : 0});
-		words.insert(words.end(), {tables.registerList(point.liveRegisters), tables.registerList(point.uses), tables.registerList(point.defs)});
 	}); });
 	record.vector(metadata.localSlotsByFunction, [&](const auto& slots) { record.vector(slots, [&](const auto& slot) {
 		words.insert(words.end(), {static_cast<u32>(slot.argumentIndex), tables.text(slot.name), static_cast<u32>(slot.isConst),
@@ -272,19 +252,12 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 			return ProgramWordRange{static_cast<i32>(intervalReader.word()), static_cast<i32>(intervalReader.word())};
 		})));
 	}
-	SymbolWordReader registerReader(reader);
-	std::vector<Blua32RegisterList> registers;
-	while (registerReader.position() < registerReader.length()) {
-		registers.push_back(std::make_shared<const std::vector<i32>>(registerReader.numbers<i32>()));
-	}
 	SymbolWordReader record(reader);
 	const auto text = [&]() -> const std::string& { return strings[record.word()]; };
 	Blua32SymbolsImage symbols;
 	symbols.imageAddress = record.word();
-	symbols.staticLayoutToken = {record.word(), record.word()};
 	symbols.functionAddresses = record.numbers();
 	symbols.moduleFunctions = record.vector([&] { return Blua32ModuleFunction{text(), record.word()}; });
-	symbols.initParticipants = record.vector([&] { return Blua32InitParticipant{text(), text(), record.word() != 0}; });
 	auto& metadata = symbols.metadata;
 	metadata.optLevel = record.word();
 	const u32 traceKind = record.word();
@@ -318,19 +291,6 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	}
 	metadata.statementPointsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32StatementPoint{static_cast<i32>(record.word()), ranges[record.word()], chains[record.word()]};
-	}); });
-	metadata.resumePointsByFunction = record.vector([&] { return record.vector([&] {
-		Blua32ResumePoint point;
-		point.wordOffset = static_cast<i32>(record.word());
-		point.range = ranges[record.word()];
-		point.op = static_cast<OpCode>(record.word());
-		point.inlineCallSites = chains[record.word()];
-		const u32 resumeId = record.word();
-		if (resumeId != 0) point.resumeId = strings[resumeId - 1];
-		point.liveRegisters = registers[record.word()];
-		point.uses = registers[record.word()];
-		point.defs = registers[record.word()];
-		return point;
 	}); });
 	metadata.localSlotsByFunction = record.vector([&] { return record.vector([&] {
 		return Blua32LocalSlotDebug{static_cast<i32>(record.word()), text(), record.word() != 0, static_cast<i32>(record.word()),

@@ -46,5 +46,5 @@ for (const [declarationStyle, functions] of [['function', 32], ['function', 1024
 	assert.ok(retainedCount > 0);
 	console.log(JSON.stringify({ declarationStyle, functions, sharedField, sourceUtf16: source.length, binderMilliseconds, summaryMilliseconds,
 		queryMilliseconds, retainedQueryMicroseconds, metrics: snapshot.symbolResolver.getSemanticQueryMetrics(),
-		boundary: 'retained parse; ten binds per sample; fresh identities+summaries or fresh workspace+first member query per sample; 10000 retained lookups per sample; no parsing, rendering, guest execution or Hot Resume' }));
+		boundary: 'retained parse; ten binds per sample; fresh identities+summaries or fresh workspace+first member query per sample; 10000 retained lookups per sample; no parsing, rendering or guest execution' }));
 }

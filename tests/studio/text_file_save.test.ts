@@ -340,14 +340,12 @@ test('AEM Save persists malformed authored text without entering an installation
 	setSource(model, '[');
 	const result = await f.saves.save(model).completion;
 	if (result.status !== 'saved') assert.fail('expected source Save acknowledgement');
-	assert.equal(result.application.status, 'not-requested');
 	assert.deepEqual(result.persistence, { status: 'workspace' });
 	assert.equal(f.files.records.get(`${f.root}/${model.resource.path}`)!.contents, '[');
 	assert.equal(model.lastSavedSource, '[');
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
 	assert.equal(cartridge.package.audioevents.cue, installedEventMap);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 });
 
 for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
@@ -365,14 +363,12 @@ for (const reason of ['module-not-installed', 'asset-not-installed'] as const) {
 		const installedEventMap = cartridge.package.audioevents.cue;
 		const result = await f.saves.save(model).completion;
 		if (result.status !== 'saved') assert.fail('expected saved source');
-		assert.deepEqual(result.application, { status: 'not-requested' });
 		assert.deepEqual(result.persistence, { status: 'workspace' });
 		assert.equal(f.files.records.get(`${f.root}/${model.resource.path}`)!.contents, '[');
 		assert.equal(model.lastSavedSource, '[');
 		assert.equal(model.dirty, false);
 		assert.equal(f.sources.currentBlua32Media, media);
 		assert.equal(cartridge.package.audioevents.cue, installedEventMap);
-		assert.equal(f.sources.aemSourceApplications.size, 0);
 	});
 }
 
@@ -385,11 +381,9 @@ test('inactive AEM saves source without attempting another domain\'s build or gu
 	const result = await f.saves.save(model).completion;
 	assert.equal(result.status, 'saved');
 	if (result.status !== 'saved') assert.fail();
-	assert.deepEqual(result.application, { status: 'not-requested' });
 	assert.equal(f.files.records.get(`${f.root}/${model.resource.path}`)!.contents, '[');
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 });
 
 

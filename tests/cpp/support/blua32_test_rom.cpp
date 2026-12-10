@@ -104,8 +104,6 @@ auto encodeImage(
 	const u32 systemGlobalNameTableOffset = alignOffset(offset, imageAddress, 4u);
 	offset = systemGlobalNameTableOffset
 		+ static_cast<u32>(source.systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-	// A test image links against no running machine: no RAM String references.
-	const u32 ramStringTableOffset = offset;
 
 	// A record's place: an address for a String the image's base holds (the
 	// machine strings at their spec places, else the BIOS's), else an offset
@@ -209,8 +207,6 @@ auto encodeImage(
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, static_cast<u32>(source.tableTemplates.size()));
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET, imageAddress + stringBucketOffset);
 	writeLE32(bytes.data() + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, stringBucketCount);
-	writeLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET, imageAddress + ramStringTableOffset);
-	writeLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET, 0u);
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_ADDRESS_OFFSET, textAddress);
 	writeLE32(bytes.data() + BLUA32_IMAGE_RODATA_BYTE_COUNT_OFFSET, 0u);
 	writeLE32(bytes.data() + BLUA32_IMAGE_DATA_LOAD_ADDRESS_OFFSET, textAddress);
@@ -387,8 +383,6 @@ auto encodeRom(
 	header.blua32StartupFunctionAddress = boot.startupFunctionAddress;
 	header.blua32IrqFunctionAddress = boot.irqFunctionAddress;
 	header.blua32ExceptionFunctionAddress = boot.exceptionFunctionAddress;
-	header.blua32StaticLayoutTokenLo = boot.staticLayoutTokenLo;
-	header.blua32StaticLayoutTokenHi = boot.staticLayoutTokenHi;
 	writeCartRomHeader(rom.data(), header);
 	return rom;
 }

@@ -294,7 +294,7 @@ reuse that core and the Debug SDL host without running a second C++ build.
 Install Chromium with `npx playwright install chromium` and have the `codex`
 CLI on PATH for the local Studio transport checks. The suite runs the headless
 groups, the platform tests (including Studio, Chromium and SNES Mini tooling),
-the headless authoring and Hot Resume workflows, and native renderer parity.
+the headless authoring workflow, and native renderer parity.
 The standalone renderer parity entrypoint still prepares its own products.
 This is not a physical SNES Mini, a Windows Job Object, an
 external desktop clipboard (`tests/platform/studio_external_clipboard.test.ts`), or a run of the manually
@@ -460,9 +460,8 @@ Options:
 - `--ui` / `--ui-native` open the interactive native inspector UI
 
 The header line printed on every run shows header/manifest/toc/data/metadata
-offsets and lengths plus the BLua32 image range, physical startup/IRQ/exception
-function addresses, and static-layout token, so the section layout is visible
-at a glance.
+offsets and lengths plus the BLua32 image range and physical startup/IRQ/exception
+function addresses, so the section layout is visible at a glance.
 
 ## Notes
 

@@ -180,7 +180,7 @@ test('cart lua linter allows const module imports without member copies', async 
 	);
 });
 
-test('cart lua linter reserves local function declarations for init participants', async () => {
+test('cart lua linter rejects local function declarations', async () => {
 	await withCartLintFixture(
 		'cart_lua_linter_plain_local_function',
 		'local function prepare() end',
@@ -189,13 +189,6 @@ test('cart lua linter reserves local function declarations for init participants
 				lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile: 'cart' }),
 				/Local function "prepare" is forbidden/,
 			);
-		},
-	);
-	await withCartLintFixture(
-		'cart_lua_linter_init_function',
-		'local function prepare<init>() print("prepared") end',
-		async root => {
-			await lintCartSources({ sources: [...(await prepareRomInputs([], collectCartSourceFiles([root]), { kind: 'filesystem' })).files.values()], profile: 'cart' });
 		},
 	);
 });

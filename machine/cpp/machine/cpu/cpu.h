@@ -209,10 +209,6 @@ public:
 	TableRecord createTable(int arraySize = 0, int hashSize = 0);
 
 	void beginCompletionCall(u32 closure, BuiltinArgsView args = {});
-	void beginCompletionCallInExecutionDomain(
-		ExecutionDomainId executionDomainId,
-		u32 functionAddress
-	);
 	void requirePublishedState() const;
 	// Move an evicted snapshot here to reuse its storage without copying it.
 	CpuRuntimeState captureRuntimeState(std::vector<Value> completionStorage = {}) const;
@@ -280,7 +276,6 @@ public:
 	u32 readFrameCallSitePc(int childFrameIndex) const;
 	bool completionCallPending() const;
 	bool readFrameReturnsToCompletionLatch(int frameIndex) const;
-	void abortCompletionCall(int frameIndex);
 	auto readCompletionValues() const -> ConstValueSpan;
 	bool isExceptionFrame(int frameIndex) const;
 	int readExceptionReturnFrameDepth() const;
@@ -295,15 +290,6 @@ public:
 	u32 readBadAddressWord() const;
 	u32 readLuaFaultReasonWord() const;
 	u32 readExceptionDomainWord() const;
-	void writeEpcWord(u32 value);
-	u32 readNmiReturnEpcWord() const;
-	void writeNmiReturnEpcWord(u32 value);
-	void writeFrameExecution(
-		int frameIndex,
-		ExecutionDomainId executionDomainId,
-		u32 functionAddress,
-		u32 pc
-	);
 
 	// Current run grant; consumed by the caller, not checkpoint state.
 	int instructionBudgetRemaining = 0;
@@ -369,7 +355,6 @@ private:
 	void finishProtectedContinuation(u32 continuationIndex, int resultCount, bool inIssuer = false);
 	bool handleProtectedCallError(u32 reason, Value error);
 	Value propagatedError(Value error) const;
-	void unwindToDepth(int targetDepth);
 	void unwindToBase(u32 base);
 	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
 	void registerNames(u32 address, u32 count, GlobalBank& bank);
@@ -498,7 +483,6 @@ private:
 	void hotNativeRoot(CallFrame&, NativeTraceAnchor);
 	void abortNativeRecording(NativeTraceHotCounts::Abort);
 	void retireNativeInstructionUsers(PreparedCode&, u32 first, u32 end, NativeRetirement);
-	void retainOpenCaptures(ExecutionDomainId domain, u32 functionAddress, u32 prefix);
 	NativeCodeSource discoverNativeSource(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&, u32 limit);
 	void captureNativeTrace(NativeTraceRecording&, NativeSourceWorkspace&, std::vector<NativeCodeSource>&);
 	void compileNativeSources(Blua32ExecutionImage&, PreparedCode&, NativeSourceWorkspace&,

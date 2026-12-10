@@ -88,7 +88,7 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 	public observe(_domain: ResourceDomain, pc: number, registers: ValueSlots): void {
 		const building = this.buildingPage;
 		if (this.completions.has(pc)) {
-			// Restore or Hot Resume can reach this RET without having observed
+			// Restore can reach this RET without having observed
 			// the command-list begin. Only publish pages observed from the start.
 			if (building !== undefined) building.ready = true;
 			this.buildingPage = undefined;

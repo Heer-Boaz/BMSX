@@ -154,18 +154,6 @@ u32 StringPool::lookup(u32 hash, std::string_view bytes) const {
 	return lookupRom(1u, hash, bytes);
 }
 
-// The language heap lies in RAM past the bus range: the record only has to
-// lie in physical RAM.
-bool StringPool::isInternedRamString(StringId id) const {
-	const u64 ramEnd = u64(RAM_BASE) + m_memory.ramByteCount();
-	if (!isRamStringId(id) || (id & (BLUA32_STRING_RECORD_ALIGNMENT - 1u)) != 0u
-		|| u64(id) + BLUA32_STRING_RECORD_HEADER_SIZE > ramEnd
-		|| m_memory.readRamRecordByte(id) != BLUA32_STRING_RECORD_KIND) return false;
-	const u32 length = m_memory.readRamRecordWord(id + BLUA32_STRING_LENGTH_OFFSET);
-	if (u64(id) + BLUA32_STRING_RECORD_HEADER_SIZE + length > ramEnd) return false;
-	return lookupRam(m_memory.readRamRecordWord(id + BLUA32_STRING_HASH_OFFSET), readBytes(id, 0, length)) == id;
-}
-
 std::optional<StringId> StringPool::find(std::string_view value) const {
 	const u32 id = lookup(fnv1a32(value), value);
 	return id == 0 ? std::nullopt : std::optional<StringId>(id);

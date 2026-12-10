@@ -31,7 +31,7 @@ import { afterTest } from '../helpers/test_cleanup';
 const header: CartRomHeader = { headerSize: 72, manifestOffset: 72, manifestLength: 0,
 	dataOffset: 72, dataLength: 256, metadataOffset: 328, metadataLength: 0, tocOffset: 328, tocLength: 0,
 	blua32ImageOffset: 0, blua32ImageByteCount: 0, blua32StartupFunctionAddress: 0, blua32IrqFunctionAddress: 0,
-	blua32ExceptionFunctionAddress: 0, blua32StaticLayoutTokenLo: 0, blua32StaticLayoutTokenHi: 0, blua32DiagnosticDirectoryOffset: 0 };
+	blua32ExceptionFunctionAddress: 0, blua32DiagnosticDirectoryOffset: 0 };
 
 function frame(draw: () => void, fixture = createHostOverlayFixture(64, 48)) {
 	fixture.renderer.beginFrame(); api.beginFrame(fixture.renderer); draw(); fixture.renderer.endFrame();

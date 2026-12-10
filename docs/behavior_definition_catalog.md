@@ -31,8 +31,7 @@ instruction-busmapping en geïnstalleerde capturesymbolen. De gevraagde local
 wordt gekwalificeerd door haar defining modulefunctie, niet door een globale
 zoekactie op alleen de naam. Geen vaste upvalue-index, hardcoded compiler-id,
 heapscan, closure-decompiler of evaluatie van `set_definition`.
-Hot Resume kan oude captureslots behouden; een ambigue naam kiest daarom
-niet zomaar de eerste binding. Ontbrekende/verwijderde bindings worden evenmin
+Een ambigue naam kiest niet zomaar de eerste binding. Ontbrekende/verwijderde bindings worden evenmin
 met een gelijknamige factorylocal of een vroeger bronbereik ingevuld.
 Niet geladen/geïnitialiseerde exports en ontbrekende debuglocaties blijven
 onderscheiden van een geldige lege registry. Onopgeslagen bron verandert de

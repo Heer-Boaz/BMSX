@@ -34,7 +34,7 @@ export async function buildExecutionMedia(authoring: RuntimeSourceState, dirtyRe
 	try {
 		const sources = snapshot.sources;
 		const installation = blua32MediaRequiresRebuild(sources) ? layoutBlua32MediaInstallation(sources,
-			buildBlua32Media(sources, machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources), 'boot')) : undefined;
+			buildBlua32Media(sources, machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources))) : undefined;
 		return { systemRom: installation?.systemLayer?.bytes ?? sources.systemRom.bytes,
 			cartridgeRom: installation?.cartridgeLayer?.bytes ?? sources.cartridge!.rom.bytes,
 			currentBlua32Media: installation === undefined ? sources.currentBlua32Media : installation.sourceMedia, machineModel };
@@ -85,7 +85,7 @@ export async function buildFixtureMedia(
 		let systemRom = sources.systemRom.bytes;
 		if (blua32MediaRequiresRebuild(sources)) {
 			const media = layoutBlua32MediaInstallation(sources, buildBlua32Media(sources,
-				machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources), 'boot'));
+				machineModel.ramBytes, prepareBlua32SourceBuildRequest(sources)));
 			if (media.systemLayer !== null) systemRom = media.systemLayer.bytes;
 		}
 		const registry = sources.catalog.getContext(contextId).luaSources;

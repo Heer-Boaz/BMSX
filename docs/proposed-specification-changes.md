@@ -2163,8 +2163,7 @@ concrete geval is `load`: zodra een oud codeblok vrij is, kan de BIOS-arena
 hetzelfde RAM-adres voor een nieuwe functie gebruiken. De volgende constructie
 ziet dan het nieuwe prototype. Daarvoor volstaat de algemene melding van het
 werkelijk geschreven RAM-bereik aan de schrijfwatches (O1). Voor records in ROM
-speelt dit niet. Hot Resume blijft de expliciete bewerking die levende closures
-aan een nieuwe revisie koppelt.
+speelt dit niet.
 
 Waar de garantie vandaan kwam:
 
@@ -2178,8 +2177,7 @@ Waar de garantie vandaan kwam:
 |---|---|
 | Runtime en JIT | Closures van dezelfde functiedefinitie delen één stabiel prototype. De JIT mag prototypegegevens per aanroepplek inbouwen; voor een prototype in RAM vervalt die code via de schrijfwatches |
 | Toolchain en BIOS-`load` | Het bestaande functierecord is het prototype. Er is geen nieuw ROM-formaat of nieuwe instructie nodig. De BIOS-linker vult het RAM-blok vóór de eerste closure wordt gemaakt, en een levende closure houdt dat blok al in leven. Een nieuwe functiedefinitie krijgt een nieuw prototype |
-| Studio en Hot Resume | Studio herschrijft nu afzonderlijke functievelden in levende ROM-closures. Voortaan koppelt de expliciete revisieovergang de betrokken closures aan het nieuwe prototype, met behoud van hun identiteit en captures. Actieve frames gaan via de bestaande relocatie |
-| Tests en snapshots | De assertions die een uitkomst eisen na het overschrijven van een levend record (`tests/machine/cpu_compiled_calls.test.ts`) worden vervangen. Dekking voor `CALL`/`RET`, stackgroei, gedeelde captures, `load` en Hot Resume blijft. Snapshot en restore herstellen gedeelde prototypes en cellen als gedeelde objecten |
+| Tests en snapshots | De assertions die een uitkomst eisen na het overschrijven van een levend record (`tests/machine/cpu_compiled_calls.test.ts`) worden vervangen. Dekking voor `CALL`/`RET`, stackgroei, gedeelde captures en `load` blijft. Snapshot en restore herstellen gedeelde prototypes en cellen als gedeelde objecten |
 
 In §11 verandert de rij "Gebonden `CALL` en `RET`" mee: CALL leest de gegevens
 van het gedeelde prototype. Het tarief van `CLOSURE` wordt in de fase van
@@ -2198,7 +2196,7 @@ ruimte één keer mee. Een aparte boekhoudkundige heffing op host-arrays vervalt
 | Oorspronkelijke constantrecords, namen en ROM-stringtekst | Blijven in het ROM-beeld. Een verwijzing naar een ROM-string kost in de gedecodeerde pool alleen de ruimte van het slot |
 | Gedecodeerde constanten en de koppeling van naamindices aan globale slots | Per geactiveerd programmabeeld in gast-RAM |
 | Gewone globals en systeemglobals | Hun actuele waarden staan in twee afzonderlijke banken in gast-RAM. Bij EXEC behoudt een bestaande naam binnen dezelfde bank zijn waarde |
-| Compilatie, symbolen en revisiegegevens | Studio mag eigen pools en indices in hostgeheugen houden. Bij inspectie of wijziging van een live global leest of schrijft Studio het echte gastslot. Bij Hot Resume installeert de runtime de nieuwe uitvoeringspool en koppelt de nieuwe naamindices aan de bestaande globale waarden |
+| Compilatie, symbolen en revisiegegevens | Studio mag eigen pools en indices in hostgeheugen houden. Bij inspectie of wijziging van een live global leest of schrijft Studio het echte gastslot |
 
 De slots bevatten gastreferenties: recordadressen voor tabellen, closures en
 threads. Numbers houden de geldende semantiek: Integer is int32 en Float is
@@ -2206,8 +2204,8 @@ binary32. De review noemde binary64, maar sinds de int32/float32-merge op
 master geldt dat niet meer.
 
 Interpreter, JIT en GC gebruiken dezelfde RAM-opslag. Bouwt de JIT een
-constante in native code in, dan vernieuwt vervanging van de pool, bijvoorbeeld
-bij Hot Resume, ook de code die ervan afhangt.
+constante in native code in, dan vernieuwt vervanging van de pool ook de
+code die ervan afhangt.
 
 ### 12.9 ROM-strings en internering (B7, O3)
 

@@ -39,30 +39,6 @@ namespace bmsx {
 
 // start repeated-sequence-acceptable -- CPU interpreter hot paths keep duplicated opcode/register statements inline.
 
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-namespace {
-// Both the frames and the thread's open list are visited from high to low.
-// A fixed callee may borrow a slot still captured in its caller. Do not
-// assign that cell exclusively to the first frame that sees it.
-struct OpenCaptureWindows {
-	u32 next, stackOffset, lowest = UINT32_MAX, highestTop = 0;
-
-	u32 prefix(const Memory& memory, u32 base, u32 end) {
-		u32 top = lowest < end ? std::min(end, highestTop) : base;
-		while (next) {
-			const u32 slot = (memory.readRamRecordWord(next + UPVALUE_REF) - stackOffset) / sizeof(Value);
-			if (slot < base) break;
-			highestTop = std::max(highestTop, slot + 1);
-			if (slot < end && top == base) top = slot + 1;
-			lowest = slot;
-			next = memory.readRamRecordWord(next + UPVALUE_NEXT);
-		}
-		return top - base;
-	}
-};
-} // namespace
-#endif
-
 BuiltinResultsScratchScope::BuiltinResultsScratchScope(CPU& cpu, BuiltinResults& out) noexcept
 	: m_cpu(&cpu)
 	, m_out(&out) {
@@ -236,15 +212,12 @@ void CPU::installBootPrimitives() {
 
 /**
  * Publish the image the validator accepted, then register its String
- * directory and append its names to the banks. Its RAM Strings are a root
- * bank from publication on; marking them keeps them through a sweep in
- * progress.
+ * directory and append its names to the banks.
  */
 Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 	auto& validator = m_imageValidator;
 	auto& image = publishImage(boot, m_globalBank.count() + validator.globalNameCount,
 		m_systemGlobalBank.count() + validator.systemGlobalNameCount);
-	for (const StringId id : image.ramStrings) m_stringPool.markReachable(id);
 	m_stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
 	registerNames(validator.globalNameTableAddress, validator.globalNameCount, m_globalBank);
 	registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, m_systemGlobalBank);
@@ -268,7 +241,6 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->tableTemplates = std::move(validator.templates);
 	image->globalSlotCount = globalSlotCount;
 	image->systemGlobalSlotCount = systemGlobalSlotCount;
-	image->ramStrings = Span<const u32>(validator.romWords(validator.ramStringTableAddress), validator.ramStringCount);
 	image->romFunctions = std::move(*validator.romFunctions);
 	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
 	slot = std::move(image);
@@ -631,18 +603,6 @@ void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
 	pushFrame(closure, args, {}, FRAME_COMPLETION);
 }
 
-void CPU::beginCompletionCallInExecutionDomain(
-	ExecutionDomainId executionDomainId,
-	u32 functionAddress
-) {
-	m_heap.finishFinalMark();
-	if (!readFunctionRecord(*executionImageForDomain(executionDomainId), functionAddress)) {
-		hardHalt();
-		return;
-	}
-	beginCompletionCall(staticClosureForRecord(decodePrototype(m_functionRecordLatch)));
-}
-
 void CPU::requirePublishedState() const {
 	if (m_grantActive)
 		throw BMSX_RUNTIME_ERROR("CPU state is not published during an active execution grant.");
@@ -723,19 +683,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
 		auto& cpu = *static_cast<CPU*>(context);
 		const auto kind = cpu.m_memory.readRamRecordByte(address);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (kind == THREAD_RECORD_KIND && !cpu.m_heap.sweepGarbage(address)) {
-			const u32 head = ThreadRecord::read(cpu.m_memory, address, ThreadField::OpenHead);
-			if (!head) return;
-			OpenCaptureWindows open{head, ThreadRecord::read(cpu.m_memory, address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK};
-			ThreadRecord::forEachFrame(cpu.m_memory, address, [&](const FrameCursor& frame) {
-				const u32 closure = frame.closure();
-				cpu.retainOpenCaptures(ClosureRecord::domain(cpu.m_memory, closure), ClosureRecord::prototype(cpu.m_memory, closure),
-					open.prefix(cpu.m_memory, frame.base, frame.end));
-			});
-			return;
-		}
-#endif
 		if (kind != static_cast<u8>(ValueTag::Closure)) return;
 		const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
 		const bool canonical = binding.bits & CLOSURE_CANONICAL;
@@ -2385,11 +2332,6 @@ void CPU::setExecutionHook(ExecutionHookBinding binding) {
 		: &CPU::runInstrumented;
 }
 
-// A depth names its frames by index: the frame below the first discarded one survives.
-void CPU::unwindToDepth(int targetDepth) {
-	unwindToBase(targetDepth > 0 ? activeFrame(targetDepth - 1).base : 0u);
-}
-
 // Discard every frame above the one with this base (0: every frame), and the protected
 // records they issued.
 void CPU::unwindToBase(u32 base) {
@@ -2502,8 +2444,7 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 // lj_obj.h): open values above that were consumed by the CALL. A detached
 // activation interrupted its caller at any instruction, possibly between an
 // open producer and its consumer, so it was placed above the caller's whole
-// extent and hands exactly that back; a function retargeted meanwhile
-// (writeFrameExecution) still gets its registers.
+// extent and hands exactly that back.
 CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 	Thread& thread = *frame.thread;
 	// The caller's base, as FrameCursor::toCaller reads it (LuaJIT frame_prevl
@@ -2551,11 +2492,6 @@ bool CPU::completionCallPending() const {
 
 bool CPU::readFrameReturnsToCompletionLatch(int frameIndex) const {
 	return (activeFrame(frameIndex).flags() & FRAME_COMPLETION) != 0u;
-}
-
-void CPU::abortCompletionCall(int frameIndex) {
-	unwindToDepth(frameIndex);
-	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
 }
 
 auto CPU::readCompletionValues() const -> ConstValueSpan {
@@ -2626,96 +2562,6 @@ u32 CPU::readLuaFaultReasonWord() const {
 u32 CPU::readExceptionDomainWord() const {
 	return m_exceptionDomainWord;
 }
-
-void CPU::writeEpcWord(u32 value) {
-	m_cop0Words[COP0_EPC] = value;
-}
-
-u32 CPU::readNmiReturnEpcWord() const {
-	return m_nmiReturnEpcWord;
-}
-
-void CPU::writeNmiReturnEpcWord(u32 value) {
-	m_nmiReturnEpcWord = value;
-}
-
-void CPU::writeFrameExecution(
-	int frameIndex,
-	ExecutionDomainId executionDomainId,
-	u32 functionAddress,
-	u32 pc
-) {
-	Blua32ExecutionImage& image = *executionImageForDomain(executionDomainId);
-	if (!readFunctionRecord(image, functionAddress)
-		|| (pc & (INSTRUCTION_BYTES - 1u)) != 0u || pc - m_functionRecordLatch.entry.codeAddress >= m_functionRecordLatch.entry.codeByteCount)
-		throw BMSX_RUNTIME_ERROR("Frame execution must enter an instruction of its published function.");
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// An editor/host redirection is not an edge taken by the guest.
-	if (m_nativeTrace.phase == NativeTraceRecording::Recording) m_nativeTrace.cancel();
-#endif
-	const Blua32FunctionRecordLatch& functionRecord = m_functionRecordLatch;
-	const auto prototype = decodePrototype(functionRecord);
-	const u32 registerCount = prototype.entry.registerCapacity();
-	if (registerCount > MAX_THREAD_VALUE_SLOTS) throw LuaOutOfMemorySignal{};
-	Thread& thread = *m_activeThread;
-	const bool running = static_cast<size_t>(frameIndex) + 1u == thread.frameDepth();
-	const FrameCursor cursor = activeFrame(frameIndex);
-	const u32 base = cursor.base;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-	// The frame's open captures stay live in the function it now runs.
-	if (const u32 head = ThreadRecord::read(m_memory, thread.address, ThreadField::OpenHead))
-		retainOpenCaptures(executionDomainId, functionAddress, OpenCaptureWindows{head,
-			ThreadRecord::read(m_memory, thread.address, ThreadField::StackBlock) & RAM_RECORD_WORD_MASK}.prefix(m_memory, base, cursor.end));
-#endif
-	// A suspended frame gets its function's registers when a return resumes
-	// it (publishCaller); only their backing is reserved here.
-	if (running) {
-		abortStalledMemoryWrite();
-		ensureRegisterCapacity(*thread.currentFrame, static_cast<int>(registerCount) - 1);
-	} else if (const size_t end = static_cast<size_t>(base) + registerCount; end > thread.stackCapacity)
-		thread.resizeStack(nextPowerOfTwo(end));
-	// A frame's function and domain are its closure's. A closure of this
-	// function stays (image replacement rewrites closure records in place and
-	// keeps their identity); only a real retarget installs another closure.
-	// An address alone does not name the domain that executes it, so the domain is compared too.
-	const u32 closure = valuePayload(thread.stack.get(base - 1u));
-	if (ClosureRecord::prototype(m_memory, closure) == functionAddress && ClosureRecord::domain(m_memory, closure) == executionDomainId) {
-	} else if ((functionRecord.entry.flags & BLUA32_FUNCTION_STATIC) != 0u
-		&& functionRecord.upvalueCount == 0u) {
-		thread.setFrameClosure(base, staticClosureForRecord(prototype));
-	} else {
-		// The old closure stays rooted by its frame slot while the new one is allocated.
-		const u32 count = ClosureRecord::captureCount(m_memory, closure);
-		u32 replacement = allocateClosure(prototype, count, false);
-		for (u32 index = 0; index < count; ++index)
-			ClosureRecord::setCaptureAddress(m_memory, replacement, index,
-				m_memory.readRamRecordWord(ClosureRecord::captureWordAddress(closure, index)));
-		thread.setFrameClosure(base, replacement);
-	}
-	if (running) {
-		CallFrame& frame = *thread.currentFrame;
-		frame.executionImage = functionRecord.image;
-		latchActiveExecutionImage(executionDomainId, frame.executionImage);
-		frame.code = nullptr;
-		frame.hotCallEntry = pc == prototype.entry.codeAddress;
-		thread.setPc(pc);
-		return;
-	}
-	// A suspended frame keeps no translation state: its position is the link
-	// of the frame above it, and a return re-creates the rest from its closure.
-	const size_t slot = activeFrame(frameIndex + 1).linkIndex();
-	thread.stack.set(slot, frameSlotWithResume(thread.stack.get(slot), (pc - prototype.entry.codeAddress) / INSTRUCTION_BYTES));
-}
-
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-// A retained frame's open captures stay live in its function's liveness (liveSlotsAfter).
-void CPU::retainOpenCaptures(ExecutionDomainId domain, u32 functionAddress, u32 prefix) {
-	const auto& image = m_executionImagesByDomain[domain + 1];
-	if (prefix == 0u || !image) return;
-	if (const auto* version = image->romFunctions.find(functionAddress))
-		version->retainedOpenSlots = std::max(version->retainedOpenSlots, prefix);
-}
-#endif
 
 u32 CPU::createClosure(CallFrame& frame) {
 	const auto& record = m_functionRecordLatch;
@@ -2983,9 +2829,7 @@ size_t CPU::rootBankSlots(GcRootBank bank) const {
 		return 0;
 #endif
 	}
-	if (bank == GcRootBank::Completion) return m_completionValueCount;
-	const auto& image = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemImageStrings)];
-	return image ? image->ramStrings.size() : 0u;
+	return m_completionValueCount;
 }
 
 void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) {
@@ -3004,13 +2848,7 @@ void CPU::markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end) 
 		return;
 	}
 #endif
-	if (bank == GcRootBank::Completion) {
-		for (size_t slot = first; slot < end; ++slot) heap.markValue(m_completionValues.get(slot));
-		return;
-	}
-
-	const auto& roots = m_executionImagesByDomain[static_cast<u32>(bank) - static_cast<u32>(GcRootBank::SystemImageStrings)]->ramStrings;
-	for (size_t slot = first; slot < end; ++slot) heap.markString(roots[slot]);
+	for (size_t slot = first; slot < end; ++slot) heap.markValue(m_completionValues.get(slot));
 }
 
 void CPU::markRootThreads(GcHeap& heap) {

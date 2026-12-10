@@ -36,7 +36,7 @@ local sint_font<const> = require('sint_font')
 
 world.configure(world_module)
 
-local function init<init>()
+local init<const> = function()
 	sint_font.register()
 	quiz.define_fsm()
 	sint.define_fsm()

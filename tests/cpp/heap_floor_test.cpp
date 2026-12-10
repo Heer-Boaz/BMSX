@@ -60,14 +60,7 @@ struct Machine {
 	}
 };
 
-Machine bootPair() {
-	test::Blua32TestImage boot;
-	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
-	boot.text.resize(3u * INSTRUCTION_BYTES);
-	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
-	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
-	writeAD(boot.text, 2, Bc::RET, 0, 1);
-	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
+Machine machineWith(const test::Blua32TestImage& boot) {
 	test::Blua32TestImage cart;
 	cart.text.resize(2u * INSTRUCTION_BYTES);
 	writeAD(cart.text, 0, Bc::HALT, 0, 0);
@@ -78,6 +71,17 @@ Machine bootPair() {
 	setBss(systemRom, SYSTEM_BSS, 0x100u);
 	setBss(cartRom, CART_BSS, CART_BSS_BYTES);
 	return Machine(std::move(systemRom), std::move(cartRom));
+}
+
+Machine bootPair() {
+	test::Blua32TestImage boot;
+	boot.constants = {static_cast<i32>(test::blua32TestFunctionAddress(RomImageDomain::Cartridge, 0))};
+	boot.text.resize(3u * INSTRUCTION_BYTES);
+	writeAD(boot.text, 0, Bc::LOADK, 0, 0);
+	writeAD(boot.text, 1, Bc::MTC0, 0, COP0_EXEC);
+	writeAD(boot.text, 2, Bc::RET, 0, 1);
+	boot.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 1}};
+	return machineWith(boot);
 }
 
 void capacityFollowsTheFloorAcrossResetExecAndRestore() {
@@ -99,7 +103,13 @@ void capacityFollowsTheFloorAcrossResetExecAndRestore() {
 }
 
 void instructionFetchFollowsTheLiveFloor() {
-	Machine machine = bootPair();
+	// The startup returns a closure of the RAM record that R1 names.
+	test::Blua32TestImage boot;
+	boot.text.resize(2u * INSTRUCTION_BYTES);
+	writeAD(boot.text, 0, Bc::CLOSUREREG, 0, 1);
+	writeAD(boot.text, 1, Bc::RET, 0, 2);
+	boot.functions = {{.firstWord = 0, .wordCount = 2, .maxStack = 2}};
+	Machine machine = machineWith(boot);
 	auto& cpu = machine.cpu;
 	auto& memory = machine.memory;
 	const u32 pc = cpu.heapAllocator().floorAddress();
@@ -109,7 +119,8 @@ void instructionFetchFollowsTheLiveFloor() {
 	writeAJ(text, 1, Bc::JMP, 0, -2);
 	require(cpu.heapAllocator().setFloor(pc + HEAP_PAGE_SIZE), "the test code occupies reserved static storage");
 	test::writeRamFunction(memory, prototypeAddress, pc, text, {.maxStack = 2});
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, prototypeAddress, pc);
+	cpu.rootThread()->currentFrame->registers.set(1, valueInteger(prototypeAddress));
+	test::enterFunction(cpu);
 	const int loop = BC_CYCLES[static_cast<u8>(Bc::KSMI)] + BC_CYCLES[static_cast<u8>(Bc::JMP)];
 	cpu.run(300 * loop);
 	require(cpu.readFrameRegister(0, 0) == valueInteger(1), "RAM below the floor supplies instructions");

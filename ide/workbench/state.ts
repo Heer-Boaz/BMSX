@@ -69,9 +69,6 @@ export class RuntimeIdeState extends StudioWorkbench {
 			connectAssistant, observeConversation,
 		);
 		this.editor.updateViewport(viewport);
-		this.hotResumes.onDidApply(() => {
-			for (const group of this.editor.editorParts.groups) clearAllRuntimeErrorOverlays(group);
-		});
 		this.onDidReplaceMachine(() => {
 			this.editor.terminal.discard();
 			for (const group of this.editor.editorParts.groups) clearAllRuntimeErrorOverlays(group);

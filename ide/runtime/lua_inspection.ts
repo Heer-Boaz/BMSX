@@ -197,8 +197,8 @@ function resolveModuleCaptureSlot(image: Blua32SourceImage, modulePath: string, 
 	for (let index = 0; index < bindings.length; index += 1) {
 		const local = symbols.metadata.lexicalDeclarations[bindings[index]];
 		if (local.functionId !== moduleId || local.name !== name || local.definition === null) continue;
-		// Preserved capture slots can outlive their use after Hot Resume. A name
-		// query cannot choose between distinct bindings in the defining function.
+		// A name query cannot choose between distinct same-name bindings of the
+		// defining function.
 		if (upvalueIndex !== CAPTURE_NOT_IN_SCOPE) return CAPTURE_NOT_IN_SCOPE;
 		upvalueIndex = index;
 	}

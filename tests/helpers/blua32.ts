@@ -25,6 +25,8 @@ import {
 	RunResult,
 } from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
+import { asClosure } from '../../machine/ts/machine/cpu/value';
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
 import {
@@ -78,7 +80,6 @@ type TestBlua32Vectors = {
 	sectionInitFunctionAddress: number;
 	irqFunctionAddress: number;
 	exceptionFunctionAddress: number;
-	initFunctionAddress: number;
 };
 
 export type TestBlua32Image = {
@@ -137,12 +138,41 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 /** The function record of the standard RAM-code fixture: code at DYNAMIC_RAM_BASE, record at the fixture's end. */
 export const TEST_RAM_FUNCTION = DYNAMIC_RAM_BASE + RAM_CODE_FIXTURE_BYTES - 0x40;
 
-/** A system image whose startup frame hosts the standard RAM function. */
-export function linkRamFunctionHostImage(maxStack = 256): TestBlua32Image {
-	const text = new Uint8Array(2 * INSTRUCTION_BYTES);
-	writeInstructionWord(text, 0, instructionAD(Bc.HALT, 0, 0));
-	writeInstructionWord(text, 1, instructionAJ(Bc.JMP, 0, -2));
-	return linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 2, maxStack }] }, RAM_CODE_FIXTURE_BYTES);
+/** Words of a startup function that returns a closure to the host (enterFunction): CLOSURE r0, whose closure
+ * relocation names the target, then RET r0. */
+export const HOST_ENTRY_WORD_COUNT = 2;
+
+export function writeHostEntry(text: Uint8Array, wordIndex = 0): void {
+	writeInstructionWord(text, wordIndex, instructionAD(Bc.CLOSURE, 0, 0));
+	writeInstructionWord(text, wordIndex + 1, instructionAD(Bc.RET, 0, 2));
+}
+
+/** A system image whose startup function hands the host the closure of a RAM function (enterFunction). */
+export function linkRamFunctionHostImage(functionAddress = TEST_RAM_FUNCTION): TestBlua32Image {
+	const text = new Uint8Array(HOST_ENTRY_WORD_COUNT * INSTRUCTION_BYTES);
+	writeHostEntry(text);
+	return linkRawTestSystemBlua32({
+		text,
+		functions: [{ firstWord: 0, wordCount: HOST_ENTRY_WORD_COUNT }],
+		closureRelocations: [{ wordIndex: 0, functionAddress }],
+	}, RAM_CODE_FIXTURE_BYTES);
+}
+
+/** Runs the startup function (writeHostEntry) and takes the closure it returns; then a host call enters the closure
+ * as the root thread's only frame, at its first instruction. Returns the closure. */
+export function enterFunction(cpu: CPU): number {
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	assert.equal(cpu.getFrameDepth(), 0, 'the startup function has returned');
+	const closure = asClosure(startupResult(cpu));
+	cpu.beginCompletionCall(closure);
+	return closure;
+}
+
+function startupResult(cpu: CPU): Value {
+	const values: Value[] = [];
+	cpu.readCompletionValues(values);
+	assert.equal(values.length, 1);
+	return values[0];
 }
 
 /** Installs `wordCount` words of `code` as the standard RAM function at DYNAMIC_RAM_BASE. */
@@ -213,8 +243,6 @@ export function writeTestBlua32Rom(linked: LinkedBlua32Image, diagnosticSources:
 		blua32StartupFunctionAddress: linked.startupFunctionAddress,
 		blua32IrqFunctionAddress: linked.irqFunctionAddress,
 		blua32ExceptionFunctionAddress: linked.exceptionFunctionAddress,
-		blua32StaticLayoutTokenLo: linked.symbols.staticLayoutToken.lo,
-		blua32StaticLayoutTokenHi: linked.symbols.staticLayoutToken.hi,
 		blua32DiagnosticDirectoryOffset: 0,
 		metadataOffset: 0,
 		metadataLength: 0,
@@ -237,7 +265,6 @@ function testVectors(compiled: CompiledProgram, linked: LinkedBlua32Image): Test
 		sectionInitFunctionAddress: functionAddresses[compiled.sectionInitProtoIndex],
 		irqFunctionAddress: linked.irqFunctionAddress,
 		exceptionFunctionAddress: linked.exceptionFunctionAddress,
-		initFunctionAddress: linked.layout.header.initFunctionAddress,
 	};
 }
 
@@ -337,11 +364,9 @@ function createRawTestBlua32Object(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot: {},
-		initParticipants: [],
 		debugRanges,
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),
-		resumePointsByProto: functions.map(() => []),
 		localSlotsByProto: functions.map(() => []),
 		outerBindingsByProto: functions.map(() => []),
 		staticScopes: { declarations: [], globals: [], bindingsByProto: functions.map(() => []) },
@@ -355,7 +380,6 @@ function createRawTestBlua32Object(
 			sectionInitProtoIndex: source.startupFunctionIndex ?? 0,
 			irqProtoIndex: source.irqFunctionIndex ?? 0,
 			exceptionProtoIndex: source.exceptionFunctionIndex ?? 0,
-			initProtoIndex: null,
 		},
 		sections: {
 			text: {
@@ -411,7 +435,6 @@ function rawTestVectors(source: TestBlua32Source, linked: LinkedBlua32Image): Te
 		sectionInitFunctionAddress: linked.symbols.functionAddresses[startupFunctionIndex],
 		irqFunctionAddress: linked.irqFunctionAddress,
 		exceptionFunctionAddress: linked.exceptionFunctionAddress,
-		initFunctionAddress: linked.layout.header.initFunctionAddress,
 	};
 }
 

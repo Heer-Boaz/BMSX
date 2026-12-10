@@ -66,14 +66,6 @@ struct Thread {
 		installHandover();
 		publishFrame(m_running.stackBase() + static_cast<i32>(m_running.registers.size()), m_running.stackBase());
 	}
-	// Replace the function of the frame with this base: the closure in its
-	// frame slot, and in the real slot below a variadic window's arguments.
-	void setFrameClosure(u32 base, u32 closure) {
-		const size_t below = static_cast<size_t>(base) - 1u;
-		const u32 distance = frameVarargDistance(stack.get(below));
-		if (distance != 0u) stack.set(below, frameVarargSlotValue(closure, distance));
-		stack.set(below - distance, frameSlotWithClosure(stack.get(below - distance), closure));
-	}
 	// Discard `count` frames whose results nobody takes: their frame slots
 	// become plain closures, and the hand-over view (the survivor, or none
 	// when every frame goes) becomes the running one.
@@ -255,7 +247,6 @@ inline u32 CallFrame::pc() const { return thread->pc(); }
 inline void CallFrame::setPc(u32 pc) { thread->setPc(pc); }
 inline void CallFrame::setTop(i32 top) { thread->setMultres(top); }
 inline i32 CallFrame::top() const { return thread->multres(); }
-inline void CallFrame::setClosure(u32 closure) { thread->setFrameClosure(static_cast<u32>(stackBase()), closure); }
 inline void CallFrame::enterProtected(u32 continuation) {
 	const size_t slot = static_cast<size_t>(stackBase()) - 1u - varargDistance();
 	const Value link = thread->stack.get(slot);

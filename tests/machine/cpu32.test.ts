@@ -1,4 +1,4 @@
-import { compiledEntryInImage, preparedCodes } from '../helpers/cpu_execution';
+import { compiledEntryInImage, preparedCodes, closureCodeAddress } from '../helpers/cpu_execution';
 import { OPCODE_NAMES } from '../../toolchain/ts/lua/opcode_metadata';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -51,7 +51,7 @@ test(`${backend}: real scalar CPU opcodes transport Integer/Float words through 
 			const result: Value[]=[]; cpu.readCompletionValues(result);
 			assert.deepEqual(result,[expected],`${OPCODE_NAMES[op]} ${valueTag(a)}:${valuePayload(a)} ${valueTag(b)}:${valuePayload(b)}`);
 		}
-		if(backend===CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(owner, cpu.captureClosureBinding(closure).codeAddress), 'numeric cases must exercise installed generated regions');
+		if(backend===CpuExecutionBackend.JavaScript) assert.ok(compiledEntryInImage(owner, closureCodeAddress(cpu, closure)), 'numeric cases must exercise installed generated regions');
 	}
 });
 test(`${backend}: operand faults do not publish a destination`, { skip: !runner }, () => {
@@ -110,7 +110,7 @@ test(`${backend}: F64 transfers fault on an invalid address operand without publ
 			}
 			let generated = 0;
 			if (backend === CpuExecutionBackend.JavaScript) {
-				const page = preparedCodes(owner).find(code => code.firstPc === cpu.captureClosureBinding(closure).codeAddress)!;
+				const page = preparedCodes(owner).find(code => code.firstPc === closureCodeAddress(cpu, closure))!;
 				assert.ok(page.compiledBlocks);
 				for (const region of new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region))) {
 					const execute = region.execute;

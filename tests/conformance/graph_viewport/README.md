@@ -135,7 +135,7 @@ new wire is visible, only the dragged old route disappears (parallel routes stay
 and opaque header interiors/text stay unchanged even where the wire crosses
 another node. Software/WebGL2/WebGPU use the same control, not backend-specific
 test admission. The concrete FSM pane now consumes these controls; its separate
-source-review/Save/Hot Resume proof is in the behavior-graph suite.
+source-review/Save proof is in the behavior-graph suite.
 
 ```sh
 npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \

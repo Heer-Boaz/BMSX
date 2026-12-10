@@ -63,7 +63,7 @@ unknown/compound/nil assignments, parallel lanes, surplus RHS, table and logical
 contributions, nested-closure ownership and immutable snapshot lifetimes. Use
 compiled BLua results as the oracle for assignment behavior at O0/O3. Measure
 real workspace and synthetic bind/query costs against the baseline, and run the
-actual Studio Source/Back, Undo and Save/Hot Resume routes on all renderers.
+actual Studio Source/Back, Undo and Save/Reboot routes on all renderers.
 
 This remains a flow-insensitive may relation: no reaching-definition proof,
 call-context correlation, alias-clobber completeness or cross-file editable

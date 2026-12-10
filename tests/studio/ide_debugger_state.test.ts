@@ -407,7 +407,7 @@ while true do counters[1] = counters[1] + 1 end
 	assert.equal(readbacks, 2, 'IRQ-submitted GPU work precedes call admission');
 	if (cancel) {
 		assert.equal(prepared, 0); assert.equal(started, 1);
-		assert.equal(completed, false); assert.equal(state.plans.mutationActive, false);
+		assert.equal(completed, false); assert.equal(state.plans.controlActive, false);
 		assert.equal(cpu.getFrameDepth(), depth); assert.equal(cpu.readFramePc(depth - 1), pc);
 		assert.equal(memory.readMappedU32LE(gameCount), gameBefore);
 		return;
@@ -422,7 +422,7 @@ while true do counters[1] = counters[1] + 1 end
 	state.plans.didExecute();
 	assert.deepEqual(result, [valueInteger(1), valueInteger(2)]);
 	assert.equal(completed, true);
-	assert.equal(state.plans.mutationActive, false);
+	assert.equal(state.plans.controlActive, false);
 	assert.equal(cpu.getFrameDepth(), depth);
 	assert.equal(cpu.readFramePc(depth - 1), pc, 'no ordinary game instruction runs between the IRQ and evaluation');
 	assert.equal(memory.readMappedU32LE(gameCount), gameBefore);
@@ -465,7 +465,7 @@ return actor, advance
 	runThroughReturns(cpu, DEBUG_RUN_CYCLE_BUDGET);
 	state.plans.didExecute();
 	assert.equal(completed, true);
-	assert.equal(state.plans.mutationActive, false);
+	assert.equal(state.plans.controlActive, false);
 	assert.equal(cpu.gc.tables.getStringKey(actor, key), valueInteger(100));
 	assert.equal(cpu.getFrameDepth(), depth);
 });
@@ -552,14 +552,14 @@ end
 	if (cancel !== 'never') {
 		assert.equal(completed, false); assert.equal(prepared, 0); assert.equal(entered, 0);
 		assert.equal(guest.global('calls'), valueInteger(0), 'a revoked request leaves no queued edit in the guest');
-		assert.equal(state.plans.mutationActive, false);
+		assert.equal(state.plans.controlActive, false);
 		return;
 	}
 	assert.equal(prepared, 1); assert.equal(entered, 1);
 	assert.equal(readbacks, 4, 'synchronize GPU work after IRQ, receipt submission and boundary');
 	await execute();
 	assert.equal(completed, true); assert.deepEqual(results, [valueInteger(101)]);
-	assert.equal(guest.global('calls'), valueInteger(1)); assert.equal(state.plans.mutationActive, false);
+	assert.equal(guest.global('calls'), valueInteger(1)); assert.equal(state.plans.controlActive, false);
 });
 
 for (const optLevel of [3] as const) test(`guest boundary works in RAM code without linked symbols (O${optLevel})`, async () => {
@@ -644,7 +644,7 @@ test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user brea
 		assert.equal(result, RunResult.ExecutionStopped);
 		assert.equal(state.source.stop !== undefined, true);
 		assert.equal(state.plans.controlSuspended, true);
-		assert.equal(state.plans.mutationActive, true);
+		assert.equal(state.plans.controlActive, true);
 		assert.equal(runtimeDebuggerExecutionRequested(state), false);
 		state.plans.didExecute();
 		assert.equal(finished, 0, 'a source breakpoint does not complete or discard the call');
@@ -658,7 +658,7 @@ test(`scheduled evaluation ${honorUserStops ? 'honors' : 'suppresses'} user brea
 	state.plans.didExecute();
 	cpu.readCompletionValues(values);
 	assert.equal(finished, 1);
-	assert.equal(state.plans.mutationActive, false);
+	assert.equal(state.plans.controlActive, false);
 	assert.deepEqual(values, [valueInteger(2)]);
 });
 
@@ -793,7 +793,7 @@ while true do halt_until_irq end
 	const values: Value[] = []; cpu.readCompletionValues(values); assert.deepEqual(values, [valueInteger(42)]);
 });
 
-for (const level of [3] as const) for (const transition of ['source-install', 'hot-resume', 'reset'] as const) test(`O${level}: an evaluation cannot republish a source stop after ${transition}`, async () => {
+for (const level of [3] as const) for (const transition of ['source-install', 'reset'] as const) test(`O${level}: an evaluation cannot republish a source stop after ${transition}`, async () => {
 	const { runtime, state } = createDebuggerHarness(`operation = function() return 42 end\nlocal value = 17\nresult = value\nreturn value`, level);
 	state.breakpoints.set({ contextId: TEST_SYSTEM_CONTEXT_ID, path: DEBUG_SOURCE_PATH }, [3]);
 	const cpu = runtime.machine.cpu;
@@ -810,8 +810,7 @@ for (const level of [3] as const) for (const transition of ['source-install', 'h
 	if (transition === 'source-install') {
 		state.sources.currentBlua32Media = { ...state.sources.currentBlua32Media };
 		state.source.install(state.sources.currentBlua32Media, state.breakpoints.bindings.pcs);
-	} else if (transition === 'hot-resume') state.source.resumeAfterRecompile(false);
-	else state.source.reset();
+	} else state.source.reset();
 	assert.equal(runThroughReturns(cpu, 100_000), RunResult.ExecutionStopped);
 	didExecuteRuntimeDebuggerPlan(state);
 	assert.equal(completed, true);

@@ -27,7 +27,7 @@ local irq_mask<const>: *word = 0x08000008
 local input_control<const>: *word = 0x08000064
 
 local cart_rom_magic<const> = 0x58534d42
-local cart_rom_boot_header_size<const> = 60
+local cart_rom_boot_header_size<const> = 52
 local cart_rom_magic_index<const> = 0
 local cart_rom_header_size_index<const> = 1
 local cart_blua32_image_index<const> = 8
@@ -46,8 +46,8 @@ local ascii_zero<const> = 0x30
 
 -- The checks of reset's cart validation, by IO_CART_FAULT code.
 local cart_fault_names<const> = {
-	'IMAGE HEADER', 'STRING DIRECTORY', 'RAM STRING REFERENCE', 'GLOBAL NAME',
-	'FUNCTION DIRECTORY', 'CONSTANT', 'TEMPLATE',
+	'IMAGE HEADER', 'STRING DIRECTORY', 'GLOBAL NAME', 'FUNCTION DIRECTORY',
+	'CONSTANT', 'TEMPLATE',
 }
 
 bss boot_startup: word

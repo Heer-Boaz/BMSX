@@ -1,7 +1,7 @@
 import { INSTRUCTION_BYTES } from './instruction_format';
 
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 108;
+export const BLUA32_IMAGE_HEADER_SIZE = 96;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -25,13 +25,8 @@ export const BLUA32_IMAGE_BSS_ADDRESS_OFFSET = 72;
 export const BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET = 76;
 export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
-export const BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET = 88;
-export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 92;
-export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 96;
-// Sorted RAM String ids that the image's constants, templates and name tables
-// use. Only a Hot Resume link, made against the running machine, lists any.
-export const BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET = 100;
-export const BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET = 104;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 88;
+export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 40;
 export const BLUA32_FUNCTION_ALIGNMENT = 8;
@@ -94,8 +89,6 @@ export const BLUA32_CONSTANT_TAG_OFFSET = 4;
 // bank, in slot order. GETGL/SETGL/GETSGL/SETSGL name the bank slot.
 export const BLUA32_GLOBAL_NAME_RECORD_SIZE = 4;
 export const BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0;
-
-export const BLUA32_RAM_STRING_RECORD_SIZE = 4;
 
 // A directory holds the image's own String records. Each bucket chain runs
 // toward lower record addresses and ends with 0.

@@ -2,7 +2,7 @@
 
 `__blua32_symbols__` contains the private tooling graph embedded in a debug ROM.
 The compiler/linker produces it; the symbol codec owns its wire
-representation. Debuggers, source inspection and Hot Resume consume it. Neither
+representation. Debuggers and source inspection consume it. Neither
 the CPU nor the cartridge linker consumes these symbols. BIOS public targets
 are resolved from the ROM's executable header and published function slots;
 see [Named BIOS function imports](book1/blua-programs.md#sec-blua-programs-named-bios-function-imports).
@@ -60,9 +60,9 @@ compression alone would retain the repeated decoded object tree.
 
 ## Wire layout
 
-The existing binary container carries six fields. `strings` is an array of
-unique UTF-8 strings. `ranges`, `chains`, `intervals`, `registers` and `records`
-are little-endian u32 sections. A list is a count followed by its items; nested
+The existing binary container carries five fields. `strings` is an array of
+unique UTF-8 strings. `ranges`, `chains`, `intervals` and `records` are
+little-endian u32 sections. A list is a count followed by its items; nested
 lists each carry their own count. IDs are zero-based except range IDs, where
 zero means absent and the first range is one.
 
@@ -71,16 +71,15 @@ zero means absent and the first range is one.
 | `ranges` | path string ID, start line, start column, end line, end column |
 | `chains` | list of (callee function string ID, call-range ID) |
 | `intervals` | list of (start word, exclusive end word) |
-| `registers` | list of register indices |
 
 Each pool deduplicates equal values as well as repeated object references.
-Chain/interval/register IDs index lists, not individual words. The empty list is
+Chain/interval IDs index lists, not individual words. The empty list is
 an ordinary pooled value. The original `debugInlineCallSiteChainIds` still index
 `debugInlineCallSiteChains`; that declared table in turn references the pool.
 
 `records` contains these fields in order (`text` means string-table ID):
 
-1. Image address, static-layout token low/high words.
+1. Image address.
 2. Function-address list; module-function list of (path text, address);
    init-participant list of (function text, slot text, system boolean).
 3. Optimization level; trace selector (0 erase, 1 emit, 2 selected channels,
@@ -91,21 +90,18 @@ an ordinary pooled value. The original `debugInlineCallSiteChainIds` still index
 5. Static-function map as a list of (slot text, function text), ordered by slot.
 6. PC range-ID list; declared inline-chain pool-ID list; PC declared-chain-ID list.
 7. Statement lists per function: (word offset, range ID, chain ID).
-8. Resume-point lists per function: (word offset, range ID, opcode, chain ID,
-   resume identity, live-register-list ID, uses-list ID, defs-list ID).
-   Resume identity is zero when absent, otherwise string ID plus one.
-9. Local-slot lists per function: (argument index, name text, const boolean,
+8. Local-slot lists per function: (argument index, name text, const boolean,
    register index, definition range ID, scope range ID, chain ID, interval ID).
    Argument index is signed i32 represented by its raw u32 bits; -1 is a local.
-10. Outer-binding lists per function: declaration index, location selector
-    (0 absent, 1 stack, 2 upvalue), location index if present, chain ID, interval ID.
-11. Lexical-declaration list: (function text, name text, kind, const boolean,
+9. Outer-binding lists per function: declaration index, location selector
+   (0 absent, 1 stack, 2 upvalue), location index if present, chain ID, interval ID.
+10. Lexical-declaration list: (function text, name text, kind, const boolean,
     nullable definition range ID); upvalue-binding index lists per function.
-12. Static-declaration list: (name text, definition range ID, kind), followed by
+11. Static-declaration list: (name text, definition range ID, kind), followed by
     an address for storage kinds only; static-global index list; static-binding
     lists per function: (declaration index, inline depth, interval ID).
 
-Booleans are 0/1. Kinds and opcodes retain their existing enum values. There is
+Booleans are 0/1. Kinds retain their existing enum values. There is
 no schema version, negotiation or legacy reader: this is generated internal
 data, and both producers and readers change together. Rebuild debug ROMs
 after a format change. The rompacker hashes the tooling sources into

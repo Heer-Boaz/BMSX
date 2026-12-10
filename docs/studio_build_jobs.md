@@ -45,7 +45,7 @@ full-media replacement inside a running emulator or change embedded chat lifetim
   media even if newer saved files or recovered drafts exist. They remain visible
   as pending source changes; explicit **Reboot** applies them. The original window
   and its machine/drafts remain untouched. This is cold startup, not in-place
-  full-media replacement or Hot Resume. The build URL contains no credential.
+  full-media replacement. The build URL contains no credential.
   Artifact-only historical receipts remain inspectable, but do not authorize
   an authoring Studio; create a new project build before opening one.
 - External agents use the same server's MCP tools: `studio_build_targets`,

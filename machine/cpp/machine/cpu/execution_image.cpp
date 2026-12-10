@@ -157,7 +157,7 @@ std::optional<u32> Blua32RomFunctionVersion::liveSlotsAfter(u32 pc) const {
 		const auto* row = slotLimits.data() + mid * stride;
 		const auto key = readLE32(row);
 		const auto offset = stride == 4 ? key >> 16 : key;
-		if (offset == word) return std::max(retainedOpenSlots, stride == 4 ? key & 0xffffu : readLE32(row + sizeof(u32)));
+		if (offset == word) return stride == 4 ? key & 0xffffu : readLE32(row + sizeof(u32));
 		if (offset < word) lo = mid + 1;
 		else hi = mid;
 	}

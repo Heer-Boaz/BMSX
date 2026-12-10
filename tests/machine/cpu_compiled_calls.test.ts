@@ -8,7 +8,6 @@ import { CpuExecutionBackend, CompiledBlockExit } from '../../machine/ts/machine
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { valueBool, valueFloatBits, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { writeLE32 } from '../../machine/ts/common/endian';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import {
 	BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET,
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
@@ -18,7 +17,7 @@ import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_form
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
 import { LUA_FAULT_REASON_CALL_NON_FUNCTION, LUA_FAULT_REASON_INVALID_ARGUMENT, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { DYNAMIC_RAM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction, installRamFunction, TEST_RAM_FUNCTION, linkRamFunctionHostImage } from '../helpers/blua32';
+import { RAM_CODE_FIXTURE_BYTES, createTestSystemCpu, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeRamFunction, installRamFunction, linkRamFunctionHostImage, enterFunction } from '../helpers/blua32';
 
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
 
@@ -36,10 +35,16 @@ test('CALL shares supplied argument slots without clearing them', () => {
 		{ firstWord: 5, wordCount: 2, numParams: 1, maxStack: 8 },
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }, RAM_CODE_FIXTURE_BYTES);
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-	runFixedOffer(machines[0].cpu, machines[1].cpu, 20000);
-	runBothToFrameCount(machines[0].cpu, machines[1].cpu, 1, 100);
+	// The CLOSURE, then whole loop iterations.
+	const loopCycles = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.RET]
+		+ BASE_CYCLES[OpCode.JMP];
+	runFixedOffer(machines[0].cpu, machines[1].cpu, BASE_CYCLES[OpCode.CLOSURE] + Math.ceil(20000 / loopCycles) * loopCycles);
 	const entry = image.image.functions[0].codeAddress + INSTRUCTION_BYTES;
 	const calleeEntry = image.image.functions[1].codeAddress;
+	for (const { cpu } of machines) {
+		assert.equal(cpu.getFrameDepth(), 1);
+		assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
+	}
 	const executionImage = machines[0].cpu.rootThread.currentFrame!.executionImage;
 	for (const pc of [entry, calleeEntry]) assert.ok(compiledEntryInImage(executionImage, pc),
 		'the caller and callee are both generated before exercising retained storage');
@@ -53,7 +58,6 @@ test('CALL shares supplied argument slots without clearing them', () => {
 		// window, which is also the next callee window. No frame expansion or
 		// active-slot write occurs.
 		thread.stackRegisters.setInteger(top, 63);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 3);
 	for (const { cpu } of machines) {
@@ -97,10 +101,16 @@ for (const { numParams, maxStack, argCount } of [
 		] }, RAM_CODE_FIXTURE_BYTES);
 		const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
 		// The first guest call retains backing storage before the raw function
-		// record with parameters beyond maxStack is ever entered.
-		runFixedOffer(machines[0].cpu, machines[1].cpu, 20000);
-		runBothToFrameCount(machines[0].cpu, machines[1].cpu, 1, 100);
+		// record with parameters beyond maxStack is ever entered. Both CLOSUREs and the
+		// first call precede whole loop iterations.
+		const prefixCycles = 2 * BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.RET];
+		const loopCycles = BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.RET] + BASE_CYCLES[OpCode.JMP];
+		runFixedOffer(machines[0].cpu, machines[1].cpu, prefixCycles + Math.ceil(20000 / loopCycles) * loopCycles);
 		const entry = image.image.functions[0].codeAddress + 3 * INSTRUCTION_BYTES;
+		for (const { cpu } of machines) {
+			assert.equal(cpu.getFrameDepth(), 1);
+			assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
+		}
 		const calleeEntry = image.image.functions[1].codeAddress;
 		const executionImage = machines[0].cpu.rootThread.currentFrame!.executionImage;
 		for (const pc of [entry, calleeEntry]) assert.ok(compiledEntryInImage(executionImage, pc),
@@ -118,10 +128,7 @@ for (const { numParams, maxStack, argCount } of [
 				assert.ok(thread.stackRegisters.capacity() >= 32);
 				for (let index = thread.stackTop; index < 32; ++index) thread.stackRegisters.set(index, closureValue);
 				if (completion) cpu.beginCompletionCall(closure, args);
-				else {
-					for (let index = 0; index < args.length; ++index) caller.registers.set(index + 1, args[index]);
-					cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
-				}
+				else for (let index = 0; index < args.length; ++index) caller.registers.set(index + 1, args[index]);
 				return args;
 			});
 			if (!completion) runFixedOffer(machines[0].cpu, machines[1].cpu, 2);
@@ -172,10 +179,16 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		{ firstWord: 4, wordCount: 2, numParams: 1, maxStack: 4, isVararg: true },
 	], closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }, RAM_CODE_FIXTURE_BYTES);
 	const machines = [createTestSystemCpu(image, CpuExecutionBackend.JavaScript), createTestSystemCpu(image, CpuExecutionBackend.Interpreter)];
-	runFixedOffer(machines[0].cpu, machines[1].cpu, 20000);
-	runBothToFrameCount(machines[0].cpu, machines[1].cpu, 1, 100);
+	// The CLOSURE, then whole loop iterations.
+	const loopCycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.VARARG] + BASE_CYCLES[OpCode.RET]
+		+ BASE_CYCLES[OpCode.JMP];
+	runFixedOffer(machines[0].cpu, machines[1].cpu, BASE_CYCLES[OpCode.CLOSURE] + Math.ceil(20000 / loopCycles) * loopCycles);
 	const entry = image.image.functions[0].codeAddress + INSTRUCTION_BYTES;
 	const calleeEntry = image.image.functions[1].codeAddress;
+	for (const { cpu } of machines) {
+		assert.equal(cpu.getFrameDepth(), 1);
+		assert.equal(cpu.readFramePc(0), entry, 'whole loop iterations end at the loop head');
+	}
 	const executionImage = machines[0].cpu.rootThread.currentFrame!.executionImage;
 	for (const pc of [entry, calleeEntry]) assert.ok(compiledEntryInImage(executionImage, pc),
 		'the caller and callee are generated before the vararg alias probe');
@@ -188,7 +201,6 @@ test('CALL retains varargs below the relocated fixed-parameter window', () => {
 		thread.stackRegisters.setInteger(top, 71);
 		thread.stackRegisters.setInteger(top + 1, 72);
 		thread.stackRegisters.setInteger(top + 2, 73);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], entry);
 	}
 	runFixedOffer(machines[0].cpu, machines[1].cpu, 3);
 	for (const { cpu } of machines) {
@@ -297,14 +309,16 @@ test('generated CALL/RET preserve full state and fault boundaries', () => {
 	], exceptionFunctionIndex: 2, closureRelocations: [{ wordIndex: 0, functionIndex: 1 }] }, RAM_CODE_FIXTURE_BYTES);
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu;
 	const ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
-	assert.equal(runFixedOffer(js, ref, 10001), RunResult.Yielded);
+	// The CLOSURE, then whole loop iterations.
+	const loopCycles = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.RET]
+		+ BASE_CYCLES[OpCode.JMP];
+	assert.equal(runFixedOffer(js, ref, BASE_CYCLES[OpCode.CLOSURE] + Math.ceil(10001 / loopCycles) * loopCycles), RunResult.Yielded);
 	assertPublishedCpuState(js.captureRuntimeState(), ref.captureRuntimeState());
 	const executionImage = js.rootThread.currentFrame!.executionImage;
 	const exits = new Set(preparedCodes(executionImage).flatMap(page => page.compiledBlocks?.entries.filter(block => block !== null).map(block => block!.terminal.exit) ?? []));
 	assert.ok(exits.has(CompiledBlockExit.Call) && exits.has(CompiledBlockExit.Return), 'both sides of the call use generated exits');
 	for (const cpu of [js, ref]) {
-		runToFrameCount(cpu, 1, 100);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + INSTRUCTION_BYTES);
+		assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress + INSTRUCTION_BYTES, 'whole loop iterations end at the loop head');
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.run(3), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 2);
@@ -341,9 +355,8 @@ test('RET delivers through the caller\'s current, verified CALL word', () => {
 		const { cpu, memory } = createTestSystemCpu(image, backend);
 		installRamFunction(memory, text, 5, { maxStack: 8 });
 		writeRamFunction(memory, recordAddress, calleeCode, callee, { maxStack: 2 });
-		const caller = cpu.rootThread.currentFrame!;
-		caller.registers.setInteger(5, recordAddress);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
+		enterFunction(cpu);
+		cpu.rootThread.currentFrame!.registers.setInteger(5, recordAddress);
 		assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]), RunResult.Yielded);
 		assert.equal(cpu.getFrameDepth(), 2, 'the funded CALL enters its callee');
 		const closure = cpu.readFrameRegister(0, 0);
@@ -361,7 +374,7 @@ test('RET delivers through the caller\'s current, verified CALL word', () => {
 	assertPublishedCpuState(states[1], states[0]);
 });
 
-for (const editReturn of [false, true]) test(`CALL keeps its bound record when the suspended caller's ${editReturn ? 'return address' : 'call instruction'} is rewritten`, () => {
+test('CALL keeps its bound record when the suspended caller\'s return address is rewritten', () => {
 	const recordAddress = DYNAMIC_RAM_BASE + 0x1800, calleeCode = DYNAMIC_RAM_BASE + 0x2000;
 	const text = new Uint8Array(5 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.CLOSUREREG, 4, 5);
@@ -378,15 +391,18 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		const { cpu, memory } = createTestSystemCpu(image, backend);
 		installRamFunction(memory, text, 5, { maxStack: 8 });
 		writeRamFunction(memory, recordAddress, calleeCode, callee);
+		enterFunction(cpu);
 		cpu.rootThread.currentFrame!.registers.setInteger(5, recordAddress);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
 		const replacement = new Uint8Array(INSTRUCTION_BYTES);
 		writeAD(replacement, 0, Bc.HALT, 0, 0);
-		assert.equal(cpu.run(10001), RunResult.Yielded);
-		runToFrameCount(cpu, 1, 100);
+		// The CLOSUREREG, then whole loop iterations.
+		const loopCycles = 2 * BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.RET]
+			+ BASE_CYCLES[OpCode.JMP];
+		assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE] + Math.ceil(10001 / loopCycles) * loopCycles), RunResult.Yielded);
+		assert.equal(cpu.getFrameDepth(), 1);
+		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, 'whole loop iterations end at the loop head');
 		const page = cpu.rootThread.currentFrame!.code!;
 		if (backend === CpuExecutionBackend.JavaScript) assert.equal(page.compiledBlocks!.entries[1]!.terminal.exit, CompiledBlockExit.Call);
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
 		memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET, calleeCode + INSTRUCTION_BYTES);
 		memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, INSTRUCTION_BYTES);
 		assert.equal(cpu.run(3), RunResult.Yielded);
@@ -394,19 +410,15 @@ for (const editReturn of [false, true]) test(`CALL keeps its bound record when t
 		const caller = frameOnStack(cpu, cpu.rootThread, 0), returnPc = DYNAMIC_RAM_BASE + 3 * INSTRUCTION_BYTES;
 		assert.equal(cpu.readFramePc(0), returnPc);
 		caller.registers.setInteger(3, 73);
-		const edit = editReturn ? 3 : 2;
-		if (backend === CpuExecutionBackend.JavaScript) assert.ok(page.compiledBlocks!.entries[editReturn ? 3 : 1]);
+		const edit = 3;
+		if (backend === CpuExecutionBackend.JavaScript) assert.ok(page.compiledBlocks!.entries[edit]);
 		memory.writeBytes(DYNAMIC_RAM_BASE + edit * INSTRUCTION_BYTES, replacement);
-		if (backend === CpuExecutionBackend.JavaScript) assert.equal(page.compiledBlocks!.entries[editReturn ? 3 : 1], null);
-		if (!editReturn) cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE + INSTRUCTION_BYTES);
+		if (backend === CpuExecutionBackend.JavaScript) assert.equal(page.compiledBlocks!.entries[edit], null);
 		assert.equal(cpu.run(100), RunResult.Halted);
 		assert.equal(cpu.getFrameDepth(), 1);
 		assert.equal(cpu.readFramePc(0), DYNAMIC_RAM_BASE + (edit + 1) * INSTRUCTION_BYTES);
 		assert.equal(cpu.readFrameRegister(0, 3), valueInteger(73), 'the obsolete MOV must not run');
-		// RET reads its receiver from the word before the caller's Pc (LuaJIT BC_RET), not from
-		// the CALL that was issued: the retargeted caller receives through CLOSUREREG's A and C.
-		if (!editReturn) assert.equal(cpu.readFrameRegister(0, 4), valueInteger(1), 'a retargeted caller receives through the word before its new Pc');
-		if (editReturn) assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1), 'RET delivers its result before fetching the new instruction');
+		assert.equal(cpu.readFrameRegister(0, 0), valueInteger(1), 'RET delivers its result before fetching the new instruction');
 		const state = cpu.captureRuntimeState();
 		const ram = memory.captureSaveState();
 		memory.restoreSaveState(ram);

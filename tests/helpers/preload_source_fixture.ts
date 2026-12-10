@@ -11,7 +11,7 @@ ${WORLD_ACTOR_FIXTURE}
 local result<const> = require('cartlib/behaviour_tree/result')
 local game<const> = { registrations = 0, ticks = 0, packet = string.char(0, 255, 192, 128, 65) }
 local task<const> = { execute = function(target) target.executions = target.executions + 1; return result.success end }
-local function configure<init>()
+local configure<const> = function()
 	game.registrations = game.registrations + 1
 	library.register('preload.tree', { root = { type = 'sequence', children = {
 		{ type = 'task', task = task },

@@ -65,7 +65,7 @@ test('Save All persists canonical Main, floating, composite and unpresented mode
 	const documents = [...parts.documents], foreground = parts.activePart, focus = inputFocus.target;
 	const back = [...navigationState.back], forward = [...navigationState.forward];
 	const media = f.sources.currentBlua32Media, rom = f.sources.systemRom.bytes, execution = f.host.execution.revision;
-	const boot = f.ide.boots.latestOperation, resume = f.ide.hotResumes.latestOperation;
+	const boot = f.ide.boots.latestOperation;
 	const write = t.mock.method(f.files, 'write');
 	f.editor.commands.execute('saveAll', f.primary.commandTarget);
 	const operations = models.map(model => {
@@ -83,7 +83,7 @@ test('Save All persists canonical Main, floating, composite and unpresented mode
 	assert.ok(f.editor.mainWorkspace.primary === f.primary && animationPart.activeGroup.model.activeTab === animation);
 	assert.deepEqual(navigationState.back, back); assert.deepEqual(navigationState.forward, forward);
 	assert.ok(f.sources.currentBlua32Media === media && f.sources.systemRom.bytes === rom); assert.equal(f.host.execution.revision, execution);
-	assert.ok(f.ide.boots.latestOperation === boot && f.ide.hotResumes.latestOperation === resume);
+	assert.ok(f.ide.boots.latestOperation === boot);
 	assert.equal(f.editor.actionPrompt.visible, false); assert.equal(f.editor.quickInput.visible, false);
 });
 

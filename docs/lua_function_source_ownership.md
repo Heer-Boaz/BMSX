@@ -47,7 +47,7 @@ The existing value solver models only the **first return lane**. Retaining the
 full statement preserves the distinction between no return statement, bare
 return, explicit nil and an unmodeled expression; it does not make those values
 fully modeled. Value-term equality still is not written-occurrence identity.
-Expression-value keys are not editor bookmarks or Hot Resume prototype IDs.
+Expression-value keys are not editor bookmarks or prototype IDs.
 
 ## Measured host cost
 
@@ -76,7 +76,7 @@ Distinct function values require the ordinary storage/value edges that were
 previously absent for named bodies. Removing the file-wide return scan reduces
 summary work, but other file-wide scans remain; the whole summary builder is
 not claimed to be linear. No per-frame or guest work is added. These measurements
-exclude parsing, rendering, Hot Resume, guest execution and heap profiling.
+exclude parsing, rendering, guest execution and heap profiling.
 Raw runs and browser captures are local artifacts under
 `/tmp/bmsx-source-origins`; fixtures and the profiler are checked in.
 
@@ -99,8 +99,7 @@ The binder fix covers these two source bodies; this **compiler limitation is
 not fixed**. The successful CPU fixture above has distinct enclosing compiler
 paths, while preserving the same shared-binding semantic regression.
 
-Prototype allocation, source correspondence, capture layout and Hot Resume
-matching must be considered together before changing this owner. Appending a
+Prototype allocation must be considered before changing this owner. Appending a
 suffix after a collision or removing the uniqueness check is not the fix.
 This finding does not authorize a new Lens source restriction or compatibility
 path. The broader source-origin/completeness/callcontext queries and multi-file

@@ -5,6 +5,7 @@
 #include "support/cartridge_fixture.h"
 #include "support/cpu_execution_parity.h"
 #include "support/bytecode_writer.h"
+#include "support/ram_function.h"
 
 #include <array>
 #include <iostream>
@@ -46,6 +47,28 @@ struct Program {
 		image.functions = {{.firstWord=0, .wordCount=4, .maxStack=16}, {.firstWord=64, .wordCount=2}};
 		image.exceptionFunctionIndex = 1;
 	}
+	// Function 2 is the handler.
+	void addHandler(test::Blua32TestFunction handler) {
+		image.functions.push_back(std::move(handler));
+	}
+	// The image with its startup stub at word 80: the stub stores the handler's closure in the global
+	// 'handler' (Machine::bindHandler) and returns the closure of function 0 (test::enterFunction).
+	test::Blua32TestImage startupImage() const {
+		test::Blua32TestImage linked = image;
+		u32 word = 80;
+		if (linked.functions.size() == 3) {
+			writeAD(linked.text, word, Bc::CLOSURE, 0, 0);
+			linked.closureRelocations.push_back({word++, test::blua32TestFunctionAddress(RomImageDomain::System, 2)});
+			writeAD(linked.text, word++, Bc::SETGL, 0, 0);
+			linked.globalNames = {"handler"};
+		}
+		writeAD(linked.text, word, Bc::CLOSURE, 0, 0);
+		linked.closureRelocations.push_back({word++, test::blua32TestFunctionAddress(RomImageDomain::System, 0)});
+		writeAD(linked.text, word++, Bc::RET, 0, 2);
+		linked.startupFunctionIndex = static_cast<u32>(linked.functions.size());
+		linked.functions.push_back({.firstWord=80, .wordCount=word - 80});
+		return linked;
+	}
 };
 
 struct Machine {
@@ -55,7 +78,7 @@ struct Machine {
 	ExecutionAddressSpace addresses;
 	CPU cpu;
 	Machine(const Program& program, bool scalar)
-		: rom(test::encodeBlua32TestRom(RomImageDomain::System, program.image)),
+		: rom(test::encodeBlua32TestRom(RomImageDomain::System, program.startupImage())),
 		memory(MemoryInit{rom.bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes),
 		irq(memory), addresses(memory), cpu(memory, irq, addresses) {
 		cpu.reset();
@@ -63,12 +86,12 @@ struct Machine {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		else cpu.prepareSystemNativeCode();
 #endif
+		// Function 0 is frame 0, at its entry.
+		test::enterFunction(cpu);
 	}
-	Value bindHandler(u32 word) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[2], rom.textAddress + word * INSTRUCTION_BYTES);
-		const auto closure = valueClosure(cpu.activeThread()->currentFrame->closureAddress());
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, rom.functionAddresses[0], rom.textAddress);
-		return closure;
+	// The handler closure the startup stub stored (Program::startupImage).
+	Value bindHandler() {
+		return cpu.getGlobalByKey(*cpu.stringPool().find("handler"));
 	}
 };
 
@@ -158,7 +181,7 @@ void tableValuedNewIndexAndOwnOverwrite() {
 			auto own = asTable(m->cpu.readFrameRegister(0, 0), m->cpu.gcHeap());
 			own.set(m->cpu.readFrameRegister(0, 1), valueNil());
 			m->cpu.activeThread()->currentFrame->registers.set(8, valueInteger(57));
-			m->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+			require(m->cpu.readFramePc(0) == m->rom.textAddress, "a whole iteration ends at the loop head");
 		}
 		parity(generated, scalar, 1);
 		require(isNil(read(0)) && read(3) == valueInteger(37) && generated.cpu.instructionBudgetRemaining == 1 - cycles(op)
@@ -198,7 +221,7 @@ void fixedFieldAssignmentReusesTheTerminalProof() {
 	const auto assign = [&](Value value) {
 		for (auto* m : {&generated, &scalar}) {
 			auto& cpu = m->cpu;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, m->rom.functionAddresses[0], m->rom.textAddress);
+			// Each assignment is a whole iteration: it starts and ends at the loop head.
 			auto registers = cpu.activeThread()->currentFrame->registers;
 			registers.set(2, value); registers.set(8, valueInteger(57));
 		}
@@ -252,16 +275,16 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	writeABC(program.image.text, 1, Bc::SETFIELD, 0, 0, 2);
 	writeAD(program.image.text, 2, Bc::MOV, 8, 0);
 	writeAD(program.image.text, 3, Bc::HALT, 0, 0);
-	writeAJ(program.image.text, 4, Bc::JMP, 0, -2);
+	writeAJ(program.image.text, 4, Bc::JMP, 0, -5);
 	program.image.functions[0].wordCount = 5;
 	writeABC(program.image.text, handler, Bc::SETI, 0, 1, 2);
 	writeAD(program.image.text, handler + 1, Bc::RET, 0, 1);
-	program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
+	program.addHandler({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
 	Machine machine(program, true); // Skip precompilation; enter ordinary scalar dispatch.
 	auto& cpu = machine.cpu;
 	cpu.setExecutionHook({});
 	cpu.luaHeap().setCollectionTarget(static_cast<u32>(cpu.luaHeap().capacity()));
-	const Value method = machine.bindHandler(handler);
+	const Value method = machine.bindHandler();
 	auto root = cpu.createTable(1, 0);
 	root.setInteger(1, valueInteger(17));
 	const auto field = *cpu.stringPool().find("field");
@@ -269,7 +292,13 @@ void coldFieldAssignmentPublishesItsFrontierOnce() {
 	const unsigned successor = machine.rom.textAddress + program.next * INSTRUCTION_BYTES;
 	const int throughStore = cycles(OpCode::KSMI) + cycles(OpCode::SETFIELD);
 	const auto start = [&](Value value) {
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
+		// After an earlier store: the successor halts, and the JMP after the HALT returns to the entry.
+		if (cpu.readFramePc(0) != machine.rom.textAddress) {
+			require(cpu.run(cycles(OpCode::MOV) + cycles(OpCode::HALT)) == RunResult::Halted, "the successor halts");
+			cpu.clearHaltUntilIrq();
+			require(cpu.run(cycles(OpCode::JMP)) == RunResult::Yielded && cpu.readFramePc(0) == machine.rom.textAddress,
+				"the JMP after the HALT returns to the entry");
+		}
 		auto* frame = cpu.activeThread()->currentFrame;
 		frame->registers.set(0, valueTable(root.address()));
 		frame->registers.set(2, value);
@@ -317,10 +346,10 @@ void callableNewIndexDiscardsAllResults() {
 		Program program(OpCode::SETT);
 		writeABC(program.image.text, handler, Bc::SETFIELD, 0, 0, 2);
 		writeAD(program.image.text, handler+1, Bc::RET, 0, 3);
-		program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
+		program.addHandler({.firstWord=handler, .wordCount=2, .numParams=3, .maxStack=8});
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
-			const Value method = m->bindHandler(handler);
+			const Value method = m->bindHandler();
 			auto root = m->cpu.createTable(0, 1), meta = m->cpu.createTable(0, 1);
 			const auto field = m->cpu.stringPool().intern("field");
 			root.setStringKey(field, valueBool(false));
@@ -352,10 +381,10 @@ void tableLengthAllowsOrdinaryMetamethodResult() {
 	Program program(OpCode::LEN);
 	writeAD(program.image.text, handler, Bc::LOADK, 0, 1);
 	writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
-	program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
+	program.addHandler({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
 	Machine generated(program, false), scalar(program, true);
 	for (auto* m : {&generated, &scalar}) {
-		const Value method = m->bindHandler(handler);
+		const Value method = m->bindHandler();
 		auto root = m->cpu.createTable(4, 0), meta = m->cpu.createTable(0, 1);
 		meta.setStringKey(LENGTH_KEY, method);
 		root.setInteger(1, valueInteger(27)); root.setMetatableAddress(meta.address());
@@ -384,10 +413,10 @@ void comparisonMethodSelectsTheCallersArm() {
 		writeAD(program.image.text, 1, Bc::KBOOL, 8, 1);
 		writeAD(program.image.text, handler, Bc::KBOOL, 0, answer ? 1 : 0);
 		writeAD(program.image.text, handler+1, Bc::RET, 0, 2);
-		program.image.functions.push_back({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
+		program.addHandler({.firstWord=handler, .wordCount=2, .numParams=2, .maxStack=4});
 		Machine generated(program, false), scalar(program, true);
 		for (auto* m : {&generated, &scalar}) {
-			const Value method = m->bindHandler(handler);
+			const Value method = m->bindHandler();
 			auto left = m->cpu.createTable(0, 0), right = m->cpu.createTable(0, 0), meta = m->cpu.createTable(0, 1);
 			meta.setStringKey(LESS_KEY, method);
 			left.setMetatableAddress(meta.address()); right.setMetatableAddress(meta.address());

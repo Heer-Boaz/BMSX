@@ -349,14 +349,15 @@ void rewriteAndObserveAfterShortGrant() {
 	writeAD(image.text, 1, Bc::MOV, 1, 0);
 	writeAD(image.text, 2, Bc::MOV, 2, 1);
 	writeAJ(image.text, 3, Bc::JMP, 0, -4);
-	image.functions = {{.firstWord = 0, .wordCount = 4, .maxStack = 4}};
+	const int loopCycles = 2 * BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::JMP)];
+	const auto host = test::ramFunctionHostImage();
 	for (const bool restore : {false, true}) {
-		Machine native(image, false), scalar(image, true);
+		Machine native(host, false), scalar(host, true);
 		int seenNative = 0, seenScalar = 0;
 		for (auto* machine : {&native, &scalar}) {
 			test::installRamFunction(machine->memory, image.text, 4, {.maxStack = 4});
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
-			for (int n = 0; n < 30; ++n) machine->cpu.run(128);
+			test::enterFunction(machine->cpu);
+			for (int n = 0; n < 30; ++n) machine->cpu.run(25 * loopCycles);
 			[[maybe_unused]] auto* frame = machine->cpu.activeThread()->currentFrame;
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 			if (machine == &native) {
@@ -365,16 +366,16 @@ void rewriteAndObserveAfterShortGrant() {
 					"short rewrite test begins in published RAM code");
 			}
 #endif
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
+			require(machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE, "whole loop iterations end at the loop head");
 		}
 		require(test::runFixedOffer(native.cpu, scalar.cpu, 1) == RunResult::Yielded,
 			"the first bounded grant publishes a settled frontier");
 		for (auto* machine : {&native, &scalar}) {
 			if (restore) machine->cpu.restoreRuntimeState(machine->cpu.captureRuntimeState());
-			// An explicit restart is a published CPU mutation. Rewriting and
-			// adding an observer must see this state regardless of where a
-			// previous optimized group ended.
-			machine->cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, test::TEST_RAM_FUNCTION, DYNAMIC_RAM_BASE);
+			// A short grant ends wherever its optimized group ended; one-cycle grants finish that
+			// iteration. Rewriting and adding an observer must then see this state.
+			for (int grants = 8; grants > 0 && machine->cpu.readFramePc(0) != DYNAMIC_RAM_BASE; --grants) machine->cpu.run(1);
+			require(machine->cpu.readFramePc(0) == DYNAMIC_RAM_BASE, "the rest of the iteration returns to the loop head");
 			std::array<u8, INSTRUCTION_BYTES> replacement{};
 			writeAD(replacement, 0, Bc::KSMI, 1, 1);
 			machine->memory.writeBytes(DYNAMIC_RAM_BASE + INSTRUCTION_BYTES, replacement.data(), replacement.size());
@@ -395,7 +396,6 @@ void rewriteAndObserveAfterShortGrant() {
 			};
 			machine->cpu.setInstructionObserver(std::move(observer));
 		}
-		const int loopCycles = 2 * BC_CYCLES[u8(Bc::KSMI)] + BC_CYCLES[u8(Bc::MOV)] + BC_CYCLES[u8(Bc::JMP)];
 		const auto result = test::runFixedOffer(native.cpu, scalar.cpu, loopCycles);
 		const auto left = native.cpu.captureRuntimeState(), right = scalar.cpu.captureRuntimeState();
 		require(result == RunResult::Yielded && native.cpu.instructionBudgetRemaining == scalar.cpu.instructionBudgetRemaining

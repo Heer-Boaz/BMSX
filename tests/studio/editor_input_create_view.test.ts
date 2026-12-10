@@ -97,13 +97,13 @@ for (const format of ['yaml', 'json'] as const) test(`fresh AEM ${format} views 
 	projectAemSource(input);
 	input.tree.selectionIndex = input.tree.rows.findIndex(row => row.element.key === '["events","story","channel"]');
 	setWorkbenchTreeCollapsed(input.tree, input.tree.rows.findIndex(row => row.element.key === '["events","impact"]'), true);
-	input.tree.scroll = 1.5; input.status = 'origin status'; input.applyStatus = 'origin installation'; input.applying = true;
+	input.tree.scroll = 1.5; input.status = 'origin status';
 	const view = captureWorkbenchTreeView(input.tree, element => element.key), copy = input.createView();
 	afterTest(t, () => copy.dispose());
 	assert.ok(copy !== input && copy.workingCopy === model && copy.tree !== input.tree);
 	assert.ok(copy.document !== input.document && copy.tree.roots[0] !== input.tree.roots[0]);
 	assert.deepEqual(captureWorkbenchTreeView(copy.tree, element => element.key), view);
-	assert.equal(copy.status, ''); assert.equal(copy.applyStatus, ''); assert.equal(copy.applying, false);
+	assert.equal(copy.status, '');
 	copy.tree.scroll = 0; copy.tree.selectionIndex = 0;
 	assert.deepEqual(captureWorkbenchTreeView(input.tree, element => element.key), view);
 	const at = source.indexOf('music'); model.pushEditOperations([{ offset: at, deleteLength: 'music'.length, text: 'audiofx' }]);

@@ -49,10 +49,9 @@ import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { RuntimeTransport } from '../../ide/runtime/transport';
 import { PlayHandle } from '../../ide/workbench/services/play/service';
 import { PlayEditorInput } from '../../ide/workbench/contrib/play/editor_input';
-import { captureEditorActionPresentation, performHotResume, performReboot } from '../../ide/commands/actions';
+import { captureEditorActionPresentation, performReboot } from '../../ide/commands/actions';
 import type { EditorActionRequest } from '../../ide/commands/action_request';
 import type { BootOperation, BootResult } from '../../ide/workbench/services/execution/boot';
-import type { HotResumeAdmissionResult, HotResumeOperation, HotResumeResult } from '../../ide/workbench/services/execution/hot_resume';
 import { RenderPassLibrary } from '../../machine/ts/render/backend/pass/library';
 import { ImagePreviewCache } from '../../ide/workbench/ui/image_preview';
 import { ImagePreviewOverlay } from '../../ide/workbench/ui/image_preview_overlay';
@@ -1465,14 +1464,14 @@ test('a preparing Play client cannot redirect its unavailable local transport or
 	assert.equal(primaryPause.mock.callCount(), 1, 'the separate global invocation still addresses the selected primary');
 });
 
-for (const action of ['run', 'reboot', 'hot-resume'] as const) for (const newer of ['none', 'selection', 'editor'] as const) {
+for (const action of ['run', 'reboot'] as const) for (const newer of ['none', 'selection', 'editor'] as const) {
 	test(`${action} receipt admits only its retained run intent and editor presentation after newer ${newer}`, async t => {
 		const { ide, editor, host, sources } = actorFixture(t), group = editor.editorParts.main.activeGroup;
 		host.presenter.initialize(new RenderPassLibrary(host.backend, host.presenter));
 		afterTest(t, () => host.presenter.dispose());
 		group.focus();
 		const presentation = captureEditorActionPresentation(inputFocus.target)!;
-		const request: Extract<EditorActionRequest, { action: 'run' | 'reboot' | 'hot-resume' }> = action === 'run'
+		const request: Extract<EditorActionRequest, { action: 'run' | 'reboot' }> = action === 'run'
 			? { action, entry: {}, expectedImage: sources.currentBlua32Media.system!,
 				selectionRequest: ide.runTargets.request(), presentation }
 			: { action, presentation };
@@ -1481,13 +1480,8 @@ for (const action of ['run', 'reboot', 'hot-resume'] as const) for (const newer 
 		const bootDone = Promise.withResolvers<BootResult>();
 		const boot: BootOperation = { id: 1, kind: 'reboot', sourceSnapshots: [], entry: undefined,
 			status: 'queued', result: null, completion: bootDone.promise };
-		const admission = Promise.withResolvers<HotResumeAdmissionResult>(), applyDone = Promise.withResolvers<HotResumeResult>();
-		const hot: HotResumeOperation = { id: 1, sourceSnapshots: [], status: 'queued', applied: false, result: null,
-			admission: admission.promise, completion: applyDone.promise };
 		t.mock.method(ide.boots, 'reboot', () => boot);
 		t.mock.getter(ide.boots, 'latestOperation', () => boot);
-		t.mock.method(ide.hotResumes, 'resume', () => hot);
-		t.mock.getter(ide.hotResumes, 'latestOperation', () => hot);
 		if (newer === 'none') {
 			const prompt = editor.actionPrompt.show({ title: 'Source decision', message: '', primary: 'Apply',
 				secondary: 'Keep working', primaryEnabled: true, defaultChoice: 'primary' });
@@ -1495,18 +1489,11 @@ for (const action of ['run', 'reboot', 'hot-resume'] as const) for (const newer 
 			assert.equal(presentation.isCurrent(), true,
 				'the command\'s own prompt returns to its retained attachment');
 		}
-		if (request.action === 'hot-resume')
-			performHotResume(ide.hotResumes, editor, host.execution, ide.overlayRenderer, ide.logOutput, ide.runTargets, request);
-		else performReboot(ide.boots, editor, host.execution, ide.overlayRenderer, ide.logOutput, ide.runTargets, request);
+		performReboot(ide.boots, editor, host.execution, ide.overlayRenderer, ide.logOutput, ide.runTargets, request);
 		if (newer === 'selection') ide.runTargets.select(undefined);
 		if (newer === 'editor') group.openEditor(new TerminalInput());
 		const revision = host.execution.revision, pane = group.panes.activePane;
-		if (action === 'hot-resume') {
-			admission.resolve({ status: 'accepted', mode: 'applied' }); await admission.promise;
-			applyDone.resolve({ status: 'completed', applied: true }); await applyDone.promise;
-		} else {
-			bootDone.resolve({ status: 'reset', installed: true, reset: true }); await bootDone.promise;
-		}
+		bootDone.resolve({ status: 'reset', installed: true, reset: true }); await bootDone.promise;
 		await Promise.resolve();
 		if (newer === 'none') {
 			assert.ok(host.execution.revision > revision);

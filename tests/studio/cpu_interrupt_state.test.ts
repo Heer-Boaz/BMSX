@@ -49,14 +49,9 @@ import { Machine } from '../../machine/ts/machine/machine';
 import { captureMachineSaveState, captureMachineState, restoreMachineSaveState, restoreMachineState } from '../../machine/ts/machine/save_state';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { CART_ROM_BASE, IO_WORD_SIZE, DYNAMIC_RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { identityHotResumeRevision } from '../helpers/hot_resume';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import {
-	applyHotResumeRelocation,
-	buildHotResumeRelocation,
-} from '../../ide/runtime/hot_resume_relocation';
 import {
 	CpuExecutionResult,
 	CpuExecutionState,
@@ -68,7 +63,6 @@ import { RAM_CODE_FIXTURE_BYTES, createTestBlua32PairCpu, createTestSystemCpu, l
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
 import {
 	executionDomainBit,
-	SYSTEM_EXECUTION_DOMAIN_ID,
 	SYSTEM_EXECUTION_DOMAIN_MASK,
 } from '../../machine/ts/spec/blua32/execution_domain';
 
@@ -279,6 +273,12 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 	return { cpu, cpuExecution: runtime.cpuExecution, images, runtime };
 }
 
+/** Runs the cart entry's CLOSURE: R0 then holds the closure of the system leaf. */
+function systemLeafClosure(cpu: CPU): number {
+	assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
+	return asClosure(cpu.readFrameRegister(0, 0));
+}
+
 function makeFrameState(): FrameState {
 	return {
 		updateExecuted: false,
@@ -349,9 +349,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 	const sliceStats = { begin: 0, end: 0 };
 	const { cpu, runtime, images } = makeCrossDomainHookRuntime(sliceStats);
 	const baseDepth = cpu.getFrameDepth();
-	const systemLeafAddress = images.systemSymbols.functionAddresses[2];
 	const systemLeafPc = images.systemImage.functions[2].codeAddress;
-	cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, systemLeafAddress);
+	cpu.beginCompletionCall(systemLeafClosure(cpu));
 	cpu.setExecutionHook(
 		(executionDomainId, pc) => executionDomainId === -1 && pc === systemLeafPc,
 		SYSTEM_EXECUTION_DOMAIN_MASK,
@@ -378,11 +377,8 @@ test('the guest advance keeps an address-based completion call pending at a debu
 
 test('the guest advance observes CPU hook reconfiguration at the next burst', () => {
 	const sliceStats = { begin: 0, end: 0 };
-	const { cpu, images, runtime } = makeCrossDomainHookRuntime(sliceStats);
-	cpu.beginCompletionCallInExecutionDomain(
-		SYSTEM_EXECUTION_DOMAIN_ID,
-		images.systemSymbols.functionAddresses[2],
-	);
+	const { cpu, runtime } = makeCrossDomainHookRuntime(sliceStats);
+	cpu.beginCompletionCall(systemLeafClosure(cpu));
 	runtime.machine.scheduler.nextDeadline = () => runtime.machine.scheduler.nowCycles + 1;
 	let hookCalls = 0;
 	cpu.setExecutionHook(
@@ -406,16 +402,15 @@ test('the guest advance observes CPU hook reconfiguration at the next burst', ()
 
 test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
+	assert.equal(cpu.run(1000), RunResult.Halted);
+	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
 	const baseDepth = cpu.getFrameDepth();
 	const startCycle = runtime.machine.scheduler.nowCycles;
 	runtime.machine.systemController.cpuHeld = () => true;
 	runtime.machine.scheduler.nextDeadline = () => startCycle + 7;
-	cpu.beginCompletionCallInExecutionDomain(
-		SYSTEM_EXECUTION_DOMAIN_ID,
-		COMPLETION_LATCH_TEST_IMAGE.symbols.functionAddresses[1],
-	);
+	cpu.beginCompletionCall(closure);
 
 	assert.equal(
 		advanceGuest(runtime, createGuestGrant(), MAX_CPU_SLICE_CYCLES),
@@ -601,13 +596,27 @@ while true do end
 });
 
 test('a host call ends the wait of the frame it runs above', () => {
-	const { cpu, irqController } = makeHaltCpu();
+	// The waiting frame keeps a closure of 'idle' in R0 for the host call above it.
+	const code = new Uint8Array(5 * INSTRUCTION_BYTES);
+	writeAD(code, 0, Bc.CLOSURE, 0, 0);
+	writeAD(code, 1, Bc.HALT, 0, 0);
+	writeAD(code, 2, Bc.RET, 0, 0);
+	writeAD(code, 3, Bc.RET, 0, 0);
+	writeAD(code, 4, Bc.RFE, 0, 0);
+	const images = linkRawTestBlua32Pair(CART_LAUNCHER_SYSTEM_IMAGE_SOURCE, {
+		text: code,
+		functions: [{ firstWord: 0, wordCount: 3, maxStack: 1 }, { firstWord: 3, wordCount: 1 }, { firstWord: 4, wordCount: 1 }],
+		closureRelocations: [{ wordIndex: 0, functionIndex: 1 }],
+		irqFunctionIndex: 2,
+		exceptionFunctionIndex: 2,
+	}, RAM_CODE_FIXTURE_BYTES);
+	const { cpu, irqController } = createTestBlua32PairCpu(images);
+	assert.equal(cpu.run(1000), RunResult.Halted);
 	const runtime = makeRuntime(cpu, irqController);
 	const baseDepth = cpu.getFrameDepth();
-	const completionFunctionAddress = HALT_TEST_IMAGES.cartSymbols.functionAddresses[1];
-	const completionPc = HALT_TEST_IMAGES.cartImage.functions[1].codeAddress;
+	const completionPc = images.cartImage.functions[1].codeAddress;
 
-	cpu.beginCompletionCallInExecutionDomain(0, completionFunctionAddress);
+	cpu.beginCompletionCall(asClosure(cpu.readFrameRegister(baseDepth - 1, 0)));
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 	const suspendedState = cpu.captureRuntimeState();
 	assert.equal(suspendedState.waitingForInterrupt, false);
@@ -678,23 +687,6 @@ test('completion-call return routing survives save-state through the raw CPU lat
 	const borrowedTable = valuePayload(results[0]);
 	cpu.collectTrackedHeapBytes();
 	assert.equal(valuePayload(results[0]), borrowedTable);
-});
-
-test('CPU aborts a physical completion call at its marked root', () => {
-	const { cpu } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
-	assert.equal(cpu.run(1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
-	const completionFrameIndex = cpu.getFrameDepth();
-	cpu.beginCompletionCall(closure);
-	cpu.beginCompletionCall(closure);
-
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex), true);
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(completionFrameIndex + 1), true);
-	assert.equal(cpu.completionCallPending(), true);
-	cpu.abortCompletionCall(completionFrameIndex);
-	assert.equal(cpu.getFrameDepth(), completionFrameIndex, 'root and later completion frames are discarded');
-	assert.equal(cpu.completionCallPending(), false);
-	assert.deepEqual(materializeCpuCompletionValues(cpu), []);
 });
 
 test('a host call leaves its completion frame pending when the driver hits a breakpoint', () => {
@@ -858,84 +850,6 @@ test('CPU save-state captured inside an interrupt frame restores and returns to 
 	returnFromInterruptFrame(runtime, state, cpu, irqController);
 	irqController.raise(IRQ_VBLANK);
 	assert.equal(cpu.canAcceptMaskableInterruptLine(), true);
-});
-
-test('Hot Resume relocates exception callsites and EPC as interrupted continuation words', () => {
-	const { cpu } = makeHaltCpu();
-	cpu.requestNonMaskableInterrupt();
-	assert.equal(cpu.enterPendingInterrupt(), true);
-	assert.equal(cpu.getFrameDepth(), 2);
-	assert.equal(cpu.isExceptionFrame(1), true);
-
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	const epcWord = cpu.readEpcWord();
-	const epcWordIndex = (epcWord - HALT_TEST_IMAGES.cartImage.header.textAddress) / INSTRUCTION_BYTES;
-	const relocatedEpcWord = HALT_TEST_IMAGES.cartImage.functions[0].codeAddress;
-	target.revision.pcAddresses[epcWordIndex] = relocatedEpcWord;
-
-	applyHotResumeRelocation(
-		cpu,
-		buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-	);
-	assert.equal(cpu.readEpcWord(), relocatedEpcWord);
-	assert.equal(cpu.readFrameCallSitePc(1), relocatedEpcWord);
-});
-
-test('Hot Resume relocates past an external completion root, which has no guest call site', () => {
-	const { cpu } = makeHaltCpu();
-	const baseDepth = cpu.getFrameDepth();
-	cpu.beginCompletionCallInExecutionDomain(-1, HALT_TEST_IMAGES.systemSymbols.functionAddresses[1]);
-	const relocation = buildHotResumeRelocation(cpu, [
-		identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-		identityHotResumeRevision(HALT_TEST_IMAGES.cartImage),
-	], cpu.getFrameDepth());
-	applyHotResumeRelocation(cpu, relocation);
-	assert.equal(cpu.readFrameReturnsToCompletionLatch(baseDepth), true);
-});
-
-test('Hot Resume rejects an unmapped continuation before any physical state write', () => {
-	const { cpu } = makeHaltCpu();
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	target.revision.pcAddresses.fill(-1);
-	const functionAddress = cpu.readFrameFunctionAddress(0);
-	const framePc = cpu.readFramePc(0);
-	const lastPc = cpu.lastPc;
-
-	assert.throws(
-		() => buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-		/Hot Resume could not map/,
-	);
-	assert.equal(cpu.readFrameFunctionAddress(0), functionAddress);
-	assert.equal(cpu.readFramePc(0), framePc);
-	assert.equal(cpu.lastPc, lastPc);
-});
-
-test('Hot Resume leaves the physical last-fetch latches untouched', () => {
-	const { cpu } = makeHaltCpu();
-	const lastWordIndex = (
-		cpu.lastPc - HALT_TEST_IMAGES.cartImage.header.textAddress
-	) / INSTRUCTION_BYTES;
-	const target = identityHotResumeRevision(HALT_TEST_IMAGES.cartImage);
-	const lastPc = cpu.lastPc;
-	const lastDomain = cpu.readLastExecutionDomain();
-	const relocatedPc = lastPc + INSTRUCTION_BYTES;
-	target.revision.pcAddresses[lastWordIndex] = relocatedPc;
-
-	applyHotResumeRelocation(
-		cpu,
-		buildHotResumeRelocation(cpu, [
-			identityHotResumeRevision(HALT_TEST_IMAGES.systemImage),
-			target,
-		], cpu.getFrameDepth()),
-	);
-	assert.equal(cpu.lastPc, lastPc);
-	assert.equal(cpu.readLastExecutionDomain(), lastDomain);
 });
 
 test('unmapped CLOSURE records hard-halt without entering host error handling', () => {

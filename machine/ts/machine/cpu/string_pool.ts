@@ -5,7 +5,7 @@ import { hashBytes, hashText } from '../../common/hash';
 import type { ExecutionDomainId } from '../../spec/blua32/execution_domain';
 import {
 	BLUA32_STRING_HASH_OFFSET, BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET,
-	BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
+	BLUA32_STRING_RECORD_HEADER_SIZE, BLUA32_STRING_RECORD_KIND,
 } from '../../spec/blua32/image_format';
 import { CART_ROM_BASE, HEAP_PAGE_SIZE, MAIN_RAM_SIZE, RAM_BASE } from '../../spec/bmsx/memory_map';
 import type { Memory, MemoryByteView } from '../memory/memory';
@@ -183,22 +183,6 @@ export class StringPool {
 	public find(value: string): StringId | undefined {
 		const id = this.lookup(hashText(value), value, 0, value.length);
 		return id === 0 ? undefined : id;
-	}
-
-	/**
-	 * A String record of the RAM intern table, as an image's RAM String
-	 * reference names one. The language heap lies in RAM past the bus range:
-	 * the record only has to lie in physical RAM.
-	 */
-	public isInternedRamString(id: StringId): boolean {
-		const memory = this.memory, ramEnd = RAM_BASE + memory.ramByteCount();
-		if (!isRamStringId(id) || (id & (BLUA32_STRING_RECORD_ALIGNMENT - 1)) !== 0
-			|| id + BLUA32_STRING_RECORD_HEADER_SIZE > ramEnd
-			|| memory.readRamRecordByte(id) !== BLUA32_STRING_RECORD_KIND) return false;
-		const length = memory.readRamRecordWord(id + BLUA32_STRING_LENGTH_OFFSET);
-		if (length > ramEnd - id - BLUA32_STRING_RECORD_HEADER_SIZE) return false;
-		const ram = memory.ramData();
-		return this.lookupRam(memory.readRamRecordWord(id + BLUA32_STRING_HASH_OFFSET), ram, storageOffset(id) + BLUA32_STRING_RECORD_HEADER_SIZE, length) === id;
 	}
 
 	private rehashStep(oldCount: number, nextBase: number, allowance: number): number {

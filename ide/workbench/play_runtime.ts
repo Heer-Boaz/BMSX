@@ -153,7 +153,7 @@ export class PlayRuntimeSession implements PlaySession {
 		}
 		presentation.beginHostFrame();
 		if (this.rewind.seeking || this.rewind.playing) this.guest.invalidate();
-		const collectHistory = !this.debugger.plans.mutationActive;
+		const collectHistory = !this.debugger.plans.controlActive;
 		this.rewind.service(collectHistory);
 		let executed = false;
 		if (this.rewind.playing && !this.execution.executionBlocked()) {
@@ -174,8 +174,8 @@ export class PlayRuntimeSession implements PlaySession {
 		} else if (executed && this.debugger.plans.controlActive) didExecuteRuntimeDebuggerPlan(this.debugger);
 		this.target.present();
 		if (!this.rewind.active) this.evidence.drain();
-		if (this.tasks.ready && (runtime.history.checkpointPending || collectHistory !== !this.debugger.plans.mutationActive)) {
-			this.rewind.service(!this.debugger.plans.mutationActive);
+		if (this.tasks.ready && (runtime.history.checkpointPending || collectHistory !== !this.debugger.plans.controlActive)) {
+			this.rewind.service(!this.debugger.plans.controlActive);
 		}
 	}
 	private quarantine(failure: PlaySessionFailure): void {

@@ -253,13 +253,19 @@ void replayWeakCollectionSchedule() {
 
 void restoreUnrootedCanonicalClosure() {
 	auto image = allocationImage();
+	image.text.assign(7u * bmsx::INSTRUCTION_BYTES, 0u);
 	std::span<bmsx::u8> code(image.text);
 	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
 	bmsx::writeAD(code, 1, bmsx::Bc::LOADNIL, 0, 1);
-	bmsx::writeABC(code, 2, bmsx::Bc::NEWT, 0, 0, 0);
-	bmsx::writeAD(code, 3, bmsx::Bc::RET, 0, 2);
+	// The same function again, after the first closure lost its only register.
+	bmsx::writeAD(code, 2, bmsx::Bc::CLOSURE, 0, 0);
+	bmsx::writeABC(code, 3, bmsx::Bc::NEWT, 0, 0, 0);
+	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 2);
+	bmsx::writeAD(code, 5, bmsx::Bc::RET, 0, 0);
+	bmsx::writeAD(code, 6, bmsx::Bc::RET, 0, 0);
+	image.functions[0].wordCount = 5u; image.functions[1].firstWord = 5u; image.functions[2].firstWord = 6u;
 	const auto address = bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u);
-	image.closureRelocations = {{0u, address}};
+	image.closureRelocations = {{0u, address}, {2u, address}};
 	SnapshotMachine machine(image);
 	auto& cpu = machine.runtime.machine.cpu;
 	const auto cold = cpu.captureRuntimeState();
@@ -296,8 +302,8 @@ void restoreUnrootedCanonicalClosure() {
 		"fixture has a physically allocated but retired canonical closure");
 	const auto sweep = cpu.captureRuntimeState();
 	const auto sweepRam = cpu.memory().captureSaveState();
+	// The warm checkpoint stands before the second CLOSURE.
 	const auto build = [&] {
-		cpu.writeFrameExecution(0, bmsx::SYSTEM_EXECUTION_DOMAIN_ID, machine.rom.functionAddresses[0], machine.rom.textAddress);
 		cpu.run(bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]);
 		return bmsx::valuePayload(cpu.readFrameRegister(0, 0));
 	};

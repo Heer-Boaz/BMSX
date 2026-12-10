@@ -1,5 +1,5 @@
 local get<const> = function()
-	-- hot-resume-module-edit-point
+	-- edit-restart-module-edit-point
 	return 0
 end
 

@@ -41,6 +41,5 @@ ran first. A model is not a tab and closing a source view does not discard it.
 Independent tests must cover models before/after project creation, hidden
 dependency edits, Undo, source/model removal, registry replacement, SYSTEM/cart
 shadowing, domain separation, disposal and retained warm queries. Real Studio
-Source/Back, graph Undo, workspace restore and Hot Resume remain regression
-gates. This alone does not make a source projection depend on every imported
+Source/Back, graph Undo and workspace restore remain regression gates. This alone does not make a source projection depend on every imported
 file; that later query dependency must still be explicit.

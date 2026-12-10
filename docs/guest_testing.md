@@ -182,8 +182,8 @@ identity do not depend on the authoring CPU or current editor contents.
 
 **Current limitations:** live breakpoint/step/debug-rerun attachment to the
 separate test target is not implemented. Failed Lua threads cannot be resumed. The former command that debugged the authoring Runtime was
-removed rather than preserved through a facade. No mid-case Hot Resume or test
-session checkpoint restore is offered. Ordinary cartridge coroutine save-state
+removed rather than preserved through a facade. No test session checkpoint
+restore is offered. Ordinary cartridge coroutine save-state
 and TS/C++ replay are supported. Native guest execution
 of the test library is covered; the CLI/Studio test adapter itself is TypeScript.
 

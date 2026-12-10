@@ -60,10 +60,10 @@ Capture and preview detach before the contribution is allowed to edit/navigate.
 BT sibling insertion retains its existing node ghost, marker and source edit;
 it does not gain reconnect semantics. A domain-free contribution exercises the
 new connection protocol through the real editor pane, pointer capture and
-384×288 renderer. That is not evidence of an FSM retarget UI or Hot Resume.
+384×288 renderer. That is not evidence of an FSM retarget UI.
 
 The concrete FSM slice now connects current-source/read-only capability,
 proven literal/return selection, shared-consumer review and existing edit/history.
-Its physical drag, Source, Undo/Redo and Save/Hot Resume workflow is separate
+Its physical drag, Source, Undo/Redo and Save workflow is separate
 from this domain-free control proof; see the executable workflows in
 [`../tests/conformance/behavior_graph/README.md`](../tests/conformance/behavior_graph/README.md#fsm-endpoint-authoring-and-impact-review).

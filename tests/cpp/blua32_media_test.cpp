@@ -1,4 +1,3 @@
-#include "common/endian.h"
 #include "rompack/image.h"
 #include "rompack/toc.h"
 #include "rompack/tooling/blua32_media.h"
@@ -51,7 +50,6 @@ test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	metadata.debugInlineCallSiteChains = {noInlineCalls};
 	metadata.debugInlineCallSiteChainIds = {0};
 	metadata.statementPointsByFunction = {{{0, range, noInlineCalls}}};
-	metadata.resumePointsByFunction.resize(source.functions.size());
 	metadata.localSlotsByFunction.resize(source.functions.size());
 	metadata.outerBindingsByFunction.resize(source.functions.size());
 	metadata.upvalueBindingsByFunction.resize(source.functions.size());
@@ -65,9 +63,7 @@ void testDirectorySourcesForBothDomains() {
 		const u32 base = domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE;
 		for (bool includeSymbols : {false, true}) {
 			const auto source = makeImage(domain, includeSymbols);
-			auto rom = test::encodeBlua32TestRom(domain, source);
-			writeLE32(rom.bytes.data() + test::BLUA32_TEST_IMAGE_OFFSET + BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET,
-				rom.functionAddresses[0]);
+			const auto rom = test::encodeBlua32TestRom(domain, source);
 			RomImage image;
 			if (domain == RomImageDomain::System) image = parseSystemRomImage(rom.bytes.data(), rom.bytes.size());
 			else {
@@ -84,8 +80,6 @@ void testDirectorySourcesForBothDomains() {
 			require(!empty->symbols.has_value(), "a supplied empty directory is authoritative, even when the ROM embeds symbols");
 			for (const auto* loaded : {&*decoded, &*predecoded, &*empty}) {
 				const auto& layout = loaded->layout;
-				require(layout.header.initFunctionAddress == rom.functionAddresses[0],
-					"the public init address is decoded independently of tooling symbols and directory selection");
 				require(layout.address == base + image.header.blua32ImageOffset && layout.bytes.size() == image.header.blua32ImageByteCount,
 					"tooling layout uses the admitted domain base and executable range");
 				require(layout.bytes.data() == image.bytes.data() + image.header.blua32ImageOffset,
@@ -116,7 +110,6 @@ void testSuppliedDirectoryIsNotRetained() {
 			loaded = loadBlua32ToolingImage(image, base, std::span<const RomTocEntry>(toc.entries));
 		}
 		require(loaded.has_value() && loaded->symbols.has_value(), "a supplied directory produces an independent decoded tooling image");
-		require(loaded->layout.header.initFunctionAddress == 0, "a zero public init address means no preparation sequence");
 		require(encodeBlua32SymbolsImage(*loaded->symbols) == source.toolingSymbols,
 			"decoded symbols remain owned after the supplied directory has been destroyed");
 		require(blua32StartupSourcePath(&*loaded, rom.boot.startupFunctionAddress) == "fixture/entry.lua",

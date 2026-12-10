@@ -3,7 +3,7 @@ import { frameOnStack } from '../helpers/frame_view';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { assertPublishedCpuState, compiledEntryInImage, runFixedOffer, runFixtureSchedule, runToFrameCount, runBothToFrameCount } from '../helpers/cpu_execution';
+import { assertPublishedCpuState, compiledEntryInImage, runFixedOffer, runFixtureSchedule, runBothToFrameCount } from '../helpers/cpu_execution';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { COMPILED_BLOCK_THRESHOLD, CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
@@ -15,7 +15,6 @@ import {
 import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/gc_object';
 import { GcPhase } from '../../machine/ts/machine/cpu/gc_heap';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES, instructionABC, instructionAD, instructionOp, writeInstructionWord } from '../../machine/ts/spec/blua32/instruction_format';
 import { CPU_CAUSE_CODE_TRAP, LUA_FAULT_REASON_INVALID_ARGUMENT } from '../../machine/ts/spec/blua32/cop0';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
@@ -145,7 +144,7 @@ test(`writes to both global banks retain generated execution in ${phaseName} and
 		++generatedCalls;
 		return execute(...args);
 	} });
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+	assert.equal(frame.pc, pc, 'whole loop iterations end at the loop head');
 	cpu.run(loopCycles);
 	assert.ok(generatedCalls > 0, 'marking admits generated stores with their root barriers');
 	assert.equal(frame.pc, pc);
@@ -171,13 +170,13 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 	writeAD(text, 4, Bc.LOADKR, destination, 2);
 	writeAD(text, 5, Bc.MOV, 3, destination);
 	writeAD(text, 6, Bc.HALT, 0, 0);
-	writeAJ(text, 7, Bc.JMP, 0, -2);
+	writeAJ(text, 7, Bc.JMP, 0, -8);
 	const constants = [null, false, true, 'literal', numberConstantFromHost(-0), numberConstantFromHost(NaN), numberConstantFromHost(Infinity), integerConstant(7)];
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 8, maxStack: 16 }], constants });
 	const js = createTestSystemCpu(image, CpuExecutionBackend.JavaScript).cpu, ref = createTestSystemCpu(image, CpuExecutionBackend.Interpreter).cpu;
+	// Each visit resumes at the JMP after the HALT, which returns to the entry.
 	for (const cpu of [js, ref]) for (let visit = 0; visit < 24; ++visit) {
 		cpu.clearHaltUntilIrq();
-		cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 		cpu.rootThread.currentFrame!.registers.setInteger(2, 7);
 		assert.equal(cpu.run(100), RunResult.Halted);
 	}
@@ -193,7 +192,6 @@ for (const alias of [false, true]) test(`compiled LOADNIL and LOADKR preserve ki
 	] as const) {
 		for (const cpu of [js, ref]) {
 			cpu.clearHaltUntilIrq();
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			cpu.rootThread.currentFrame!.registers.set(2, input);
 		}
 		assert.equal(runFixedOffer(js, ref, 100), RunResult.Halted);
@@ -461,6 +459,7 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 	writeAD(text, 20, Bc.MOV, 1, 2);
 	writeAD(text, 21, Bc.VARARG, 0, 0);
 	writeAD(text, 22, Bc.HALT, 0, 0);
+	writeAJ(text, 23, Bc.JMP, 0, -8);
 	writeAD(text, 24, Bc.RET, 0, 2);
 	const image = linkRawTestSystemBlua32({ text, functions: [{ firstWord: 0, wordCount: 5, maxStack: 160 },
 		{ firstWord: 16, wordCount: 9, maxStack: 16, isVararg: true }],
@@ -470,9 +469,9 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 		cpu.run(2);
 		cpu.rootThread.currentFrame!.top = 1;
 		assert.equal(cpu.run(1000), RunResult.Halted);
+		// Each visit resumes at the JMP after the HALT, which returns to the callee's entry.
 		for (let visit = 0; visit < 24; ++visit) {
 			cpu.clearHaltUntilIrq();
-			cpu.writeFrameExecution(1, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1], image.image.functions[1].codeAddress);
 			assert.equal(cpu.run(1000), RunResult.Halted);
 		}
 	}
@@ -481,17 +480,10 @@ for (const fixed of [0, 5]) test(`hot VARARG handles exact top resets, nil paddi
 	const block = page.compiledBlocks!.entries[entry]!;
 	assert.ok(block.sourceWords >= 7, 'varargs and their consumers stay in generated code');
 	for (const count of [0, 2, 63]) {
+		// A host call enters the halted callee's function again with `count` arguments.
+		const args = Array.from({ length: count }, (_, i) => i === 0 ? valueBool(false) : i === 1 ? valueNil() : valueInteger(i));
 		for (const cpu of [js, ref]) {
-			cpu.clearHaltUntilIrq();
-			const closure = cpu.rootThread.currentFrame!.closure;
-			cpu.writeFrameExecution(1, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[1], image.image.functions[1].codeAddress + 8 * INSTRUCTION_BYTES);
-			assert.ok(runToFrameCount(cpu, 1, 2));
-			const root = cpu.rootThread.currentFrame!;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress + 2 * INSTRUCTION_BYTES);
-			root.registers.setClosure(0, closure);
-			for (let i = 0; i < count; ++i) root.registers.set(i + 1, i === 0 ? valueBool(false) : i === 1 ? valueNil() : valueInteger(i));
-			root.top = count + 1;
-			assert.equal(cpu.run(2), RunResult.Yielded);
+			cpu.beginCompletionCall(cpu.rootThread.currentFrame!.closure, args);
 			assert.equal(cpu.rootThread.currentFrame!.varargCount, count);
 		}
 		for (const cpu of [js, ref]) {

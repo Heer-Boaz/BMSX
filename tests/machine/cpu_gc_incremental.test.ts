@@ -3,7 +3,7 @@ import { VALUE_BYTES, ValueTag, valueTag, hashCanonicalTableKey, valuePayload, t
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { compileCoroutineTest } from '../helpers/coroutine';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
-import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
+import { allocatedObjectRecords, captureCpuCheckpoint, closureBinding, restoreCpuCheckpoint } from '../helpers/cpu_execution';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { MAIN_RAM_SIZE } from '../../machine/ts/spec/bmsx/memory_map';
 import assert from 'node:assert/strict';
@@ -96,7 +96,7 @@ test('the second mark traces newly inserted edges and does not retain weak value
 	const meta = cpu.createTable(0, 1);
 	tables.setStringKey(meta, MODE_KEY, valueString(cpu.stringPool.intern('v')));
 	tables.setMetatableAddress(weak, meta);
-	const prototype = cpu.captureClosureBinding(frame.closureAddress);
+	const prototype = closureBinding(cpu, frame.closureAddress, frame.executionImage);
 	const holder = frame.registers.getClosure(2), cell = Closure.captureAddress(memory, holder, 0);
 	frame.registers.setTable(0, strong);
 	frame.registers.setTable(1, weak);

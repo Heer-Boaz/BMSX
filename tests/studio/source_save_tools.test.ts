@@ -61,7 +61,6 @@ test('source Save uses the ordinary owner and reports local persistence separate
 		if (saved.kind !== 'source-save' || saved.data.status !== 'saved') assert.fail();
 		assert.equal(saved.data.version, receipt.version);
 		assert.deepEqual(saved.data.persistence, { status: 'browser' });
-		assert.equal(saved.data.application.status, 'not-requested');
 	}
 	assert.equal(f.model.dirty, false); assert.equal(f.data.dirty, false);
 	assert.equal(f.files.records.get('carts/nemesis_s/res/data/probe.yaml')!.contents, data.source);
@@ -157,18 +156,15 @@ test('project write failure and AEM build failure remain distinct textual wire o
 	assert.equal(model.dirty, true);
 	assert.equal(model.lastSavedSource, '{}');
 	assert.equal(persisted.has(`carts/nemesis_s/${resource.path}`), false);
-	assert.equal(f.sources.aemSourceApplications.size, 0);
 	rejectWrite = false;
 	const retry = await tools.execute('studio_save_source', { receipt: read.receipt });
 	if (retry.kind !== 'source-save' || retry.data.status !== 'saved') assert.fail('expected source Save acknowledgement');
 	assert.equal(retry.data.persistence.status, 'workspace');
-	assert.equal(retry.data.application.status, 'not-requested');
 	assert.equal(persisted.get(`carts/nemesis_s/${resource.path}`), read.source);
 	assert.equal(model.lastSavedSource, read.source);
 	assert.equal(model.dirty, false);
 	assert.equal(f.sources.currentBlua32Media, media);
 	assert.equal(cartridge.package.audioevents.probe, installedEventMap);
-	assert.equal(f.sources.aemSourceApplications.size, 0, 'Save does not compile or apply malformed AEM source');
 	assert.equal(f.tasks.failure, undefined);
 });
 

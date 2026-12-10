@@ -60,7 +60,7 @@ export class RuntimeFrameNavigation {
 	public get available(): boolean {
 		return !this.closing && this.active === undefined && this.tasks.ready && !this.execution.frameStepBlocked
 			&& !this.execution.frameStepPending
-			&& this.fault.hostFrameFailure === undefined && !this.debuggerState.plans.mutationActive
+			&& this.fault.hostFrameFailure === undefined && !this.debuggerState.plans.controlActive
 			&& !runtimeDebuggerExecutionRequested(this.debuggerState) && !this.rewind.seeking && !this.rewind.playing;
 	}
 	public canStep(direction: -1 | 1): boolean {

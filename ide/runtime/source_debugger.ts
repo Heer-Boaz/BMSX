@@ -149,28 +149,6 @@ export class SourceDebugger {
 		this.stop = undefined; this.suppression.length = 0;
 		this.changed();
 	}
-	/** Hot Resume has installed new code; suppression must refer to the relocated activation. */
-	public resumeAfterRecompile(wasStopped: boolean): void {
-		this.retiredStopId = this.stopSerial;
-		this.mode = RuntimeDebuggerResumeMode.Continue; this.stepThread = undefined;
-		this.stop = undefined;
-		// Relocation preserves actual activations. Pending parent suppressions survive nested init calls.
-		this.didExecute();
-		const depth = this.cpu.getFrameDepth();
-		if (wasStopped && this.breakpoints[this.cpu.readFrameExecutionDomain(depth - 1) + 1].has(this.cpu.readFramePc(depth - 1))) {
-			this.suppressCurrentInstruction();
-		}
-		this.changed();
-	}
-	public discardFrames(thread: number, firstFrame: number): void {
-		for (let index = this.suppression.length - 1; index >= 0; index--) {
-			const entry = this.suppression[index];
-			if (entry.thread === thread && entry.depth > firstFrame) {
-				this.suppression.copyWithin(index, index + 1); this.suppression.length--;
-			}
-		}
-		this.changed();
-	}
 	/** Closed/unwound activations cannot keep the instrumentation port enabled indefinitely. */
 	public didExecute(): void {
 		let changed = false;

@@ -50,7 +50,7 @@ de geïndexeerde componenten. Bij een compilefout wordt geen voltooid programma
 gemeld. Er is geen rollback of vervangende definitie.
 
 `cartlib/testing/behaviour_tree/compile_recorder.lua` is de expliciete proefconsument.
-Hij wordt niet automatisch in gewone cartridges, Studio of Hot Resume geladen.
+Hij wordt niet automatisch in gewone cartridges of Studio geladen.
 De eerste versie bewaart uitsluitend de laatste voltooide opname; loskoppelen
 stopt nieuwe opnames, maar wist niet de opname die de proef nog inspecteert.
 De actuele lifetimeversie bewaart geen sterke `latest`-latch meer; zie hierboven.

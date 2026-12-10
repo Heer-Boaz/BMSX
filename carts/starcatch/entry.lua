@@ -31,7 +31,7 @@ world.configure({
 		timeline_system.frame_tick,
 	},
 })
-local function init<init>()
+local init<const> = function()
 	irq.register(0x0004, function() vblank_pending = vblank_pending + 1 end)
 	game.install()
 	renderer.setup()

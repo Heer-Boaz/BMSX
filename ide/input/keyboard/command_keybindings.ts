@@ -109,7 +109,6 @@ const workbenchContribKeybindings: readonly EditorCommandKeybinding[] = [
 	{ code: 'F10', command: 'debugStepOver', modifiers: NO_MODIFIERS },
 	{ code: 'F11', command: 'debugStepInto', modifiers: NO_MODIFIERS },
 	{ code: 'F11', command: 'debugStepOut', modifiers: { required: KeyModifier.shift, forbidden: PRIMARY_ALT_MODIFIERS } },
-	{ code: 'KeyS', command: 'hot-resume', modifiers: { any: PRIMARY_MODIFIER, required: KeyModifier.shift } },
 	{ code: 'KeyR', command: 'reboot', modifiers: { any: PRIMARY_MODIFIER, required: KeyModifier.shift } },
 	{ code: 'KeyT', command: 'theme-toggle', modifiers: { any: PRIMARY_MODIFIER, required: KeyModifier.alt } },
 	{ code: 'KeyL', command: 'filter', modifiers: { any: PRIMARY_MODIFIER, required: KeyModifier.shift } },

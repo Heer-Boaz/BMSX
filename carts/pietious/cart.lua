@@ -157,7 +157,7 @@ function new_game()
 	create_world('room')
 end
 
-local function init<init>()
+local init<const> = function()
 	pietious_font.register_fonts()
 	presentation.register()
 

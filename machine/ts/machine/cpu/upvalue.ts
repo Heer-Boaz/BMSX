@@ -24,26 +24,6 @@ export const UPVALUE_NEXT = 12;
 export const UPVALUE_VALUE = 16; // the closed Value (record-aligned)
 export const UPVALUE_PREV_LINK_BEFORE = GC_OBJECT_PREFIX;
 
-/** Cold image replacement/restore. Descending frames can overlap: a fixed
- * callee borrows caller slots, including cells encountered in a younger frame. */
-export class OpenCaptureWindows {
-	private lowest = 0xffffffff;
-	private highestTop = 0;
-	public constructor(private next: number, private readonly stackOffset: number) {}
-	public prefix(memory: Memory, base: number, end: number): number {
-		let top = this.lowest < end ? Math.min(end, this.highestTop) : base;
-		while (this.next) {
-			const slot = (memory.readRamRecordWord(this.next + UPVALUE_REF) - this.stackOffset) / VALUE_SLOT_BYTES;
-			if (slot < base) break;
-			this.highestTop = Math.max(this.highestTop, slot + 1);
-			if (slot < end && top === base) top = slot + 1;
-			this.lowest = slot;
-			this.next = memory.readRamRecordWord(this.next + UPVALUE_NEXT);
-		}
-		return top - base;
-	}
-}
-
 export function capture(heap: GcHeap, thread: number, slot: number, immutable: boolean, closure: number): number {
 	const memory = heap.memory;
 	let recovery = LuaAllocationRecovery.CurrentOrFresh;
@@ -85,12 +65,6 @@ export function unlinkOpen(memory: Memory, cell: number): void {
 
 export function isOpen(memory: Memory, address: number): boolean {
 	return (memory.readRamRecordByte((address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS) & UPVALUE_OPEN) !== 0;
-}
-
-export function forgetImmutable(memory: Memory, address: number): void {
-	const field = (address & UPVALUE_ADDRESS_MASK) + UPVALUE_FLAGS;
-	const flags = memory.readRamRecordByte(field);
-	if (flags & UPVALUE_IMMUTABLE) memory.writeRamRecordByte(field, flags & ~UPVALUE_IMMUTABLE);
 }
 
 export function close(heap: GcHeap, address: number): void {

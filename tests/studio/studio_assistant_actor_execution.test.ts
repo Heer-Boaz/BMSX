@@ -95,7 +95,7 @@ test('Studio assistant executes shared Actor operations without owning the pane'
 	await runPaletteCommand('Actor Lab: Spawn Registered Prefab'); await press('Enter');
 	await press('ControlLeft', 'KeyA'); await f.clipboard.writeText("{ id = 'manual', health = 123, energy = 456, x = 64, y = 96 }");
 	await press('ControlLeft', 'KeyV'); await press('Enter');
-	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary spawn finishes');
+	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.controlActive, 'Actor execution: ordinary spawn finishes');
 	await frame();
 	check(lab.runtime.roots[0].label === 'manual' && asInteger(guest.readStringMember(lab.runtime.roots[0].value, 'health')) === 123
 		&& numberToHost(guest.readStringMember(lab.runtime.roots[0].value, 'ox')) === 64
@@ -103,7 +103,7 @@ test('Studio assistant executes shared Actor operations without owning the pane'
 		'ordinary spawn uses the selected definition and returns the actual World member');
 	await runPaletteCommand('Actor Lab: Instance Actions'); await press('Enter');
 	await press('ControlLeft', 'KeyA'); await f.clipboard.writeText("'manual-tag'"); await press('ControlLeft', 'KeyV'); await press('Enter');
-	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary action returns');
+	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.controlActive, 'Actor execution: ordinary action returns');
 	await frame();
 	check(!isNil(tag(lab.runtime.roots[0].value, 'manual-tag')) && isNil(tag(guest.global('actor_tool_first'), 'manual-tag')),
 		'ordinary action picker executes the shared catalog on its own target');
@@ -116,7 +116,7 @@ test('Studio assistant executes shared Actor operations without owning the pane'
 	ide.debugger.breakpoints.set({ contextId: f.ide.sources.currentBlua32Media.cartridge!.sourceContextId, path: 'cart.lua' }, []);
 	await f.runMenuCommand('debugEvaluation');
 	check(ide.debugger.source.stop === undefined, 'Run > Continue Lua Call must resume an actual source stop, not just clear control suspension');
-	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.mutationActive, 'Actor execution: ordinary event returns');
+	await until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.controlActive, 'Actor execution: ordinary event returns');
 	await f.clickTab(lab.id); await frame();
 	check(asInteger(guest.readStringMember(lab.runtime.roots[0].value, 'event_value')) === 77
 		&& isNil(guest.readStringMember(guest.global('actor_tool_first'), 'event_value')), 'event emission uses the selected actor port and payload');
@@ -128,7 +128,7 @@ test('Studio assistant executes shared Actor operations without owning the pane'
 		const node = actors.tree(selected.reference, 0, 1).nodes[0];
 		const request = actors.invocation(node.reference, kind, method, args); stop.dispose(); return request;
 	};
-	const settle = (label: string) => until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.mutationActive && ide.inspection.canInspect, label);
+	const settle = (label: string) => until(() => service.active === undefined && f.tasks.ready && !ide.debugger.plans.controlActive && ide.inspection.canInspect, label);
 	const before = asInteger(guest.readStringMember(guest.global('actor_tool_first'), 'probe_count'));
 	const queuedLifetime = new AbortController(), queued = service.start(invocation('first', 'method', 'probe', '99'), { signal: queuedLifetime.signal });
 	const queuedWait = service.waitForStop(queued, queuedLifetime.signal); queuedLifetime.abort();

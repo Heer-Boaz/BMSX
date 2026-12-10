@@ -33,7 +33,7 @@ test('program entry selection is prepared without mutation and survives admissio
 	registerLuaSourceRecord(registry, {
 		resid: 'actor', type: 'lua', source_path: 'experiments/actor.lua',
 		normalized_source_path: 'carts/example/experiments/actor.lua', module_path: 'experiments/actor',
-		src: 'local function init<init>() end\ninit()\nreturn 42', base_src: '', base_update_timestamp: 0, update_timestamp: 0,
+		src: 'local init<const> = function() end\ninit()\nreturn 42', base_src: '', base_update_timestamp: 0, update_timestamp: 0,
 		generated: false, sourceKind: 'project', program_module: true,
 	});
 	const originalRom = cartridge.rom;

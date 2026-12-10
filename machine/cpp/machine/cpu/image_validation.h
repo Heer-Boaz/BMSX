@@ -36,7 +36,6 @@ public:
 	u32 globalNameTableAddress = 0, globalNameCount = 0;
 	u32 systemGlobalNameTableAddress = 0, systemGlobalNameCount = 0;
 	u32 stringBucketAddress = 0, stringBucketCount = 0;
-	u32 ramStringTableAddress = 0, ramStringCount = 0;
 	std::optional<Blua32RomFunctionDirectory> romFunctions;
 	std::vector<TableTemplate> templates;
 
@@ -47,14 +46,12 @@ private:
 	bool table(u32 address, u32 count, u32 recordSize, u32 alignment) const;
 	bool readHeader(u32 address);
 	bool checkDirectory();
-	bool checkRamStrings();
 	bool checkNames(u32 address, u32 count, const GlobalBank& bank, bool registered);
 	bool checkConstants();
 	bool checkTemplates();
 	int checkNodes(u32 nodes, u32 arraySize, u32 hashSize);
 	bool isValue(u32 tag, u32 payload) const;
 	bool isImageString(u32 id) const;
-	bool isRamReference(u32 id) const;
 
 	Memory& m_memory;
 	StringPool& m_strings;

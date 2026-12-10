@@ -1,8 +1,7 @@
 import { MODE_KEY, NEW_INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
 import { HASH_NODE_BYTES } from '../../machine/ts/spec/blua32/table_format';
 import { VALUE_BYTES, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { VALUE_SLOT_BYTES } from '../../machine/ts/machine/cpu/value_storage';
-import { LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
+import { COP0_EXEC, LUA_FAULT_REASON_OUT_OF_MEMORY } from '../../machine/ts/spec/blua32/cop0';
 import { textToByteString } from '../../machine/ts/common/byte_string';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -16,18 +15,16 @@ import { GC_COLOR_OFFSET, GC_OBJECT_PREFIX } from '../../machine/ts/machine/cpu/
 import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET } from '../../machine/ts/machine/cpu/heap_allocator';
 import { TableRecords } from '../../machine/ts/machine/cpu/table';
 import { integerConstant } from '../../toolchain/ts/lua/number';
-import { writeLE32 } from '../../machine/ts/common/endian';
 import { isNil, valueNil, valueInteger, valueTable, valueString } from '../../machine/ts/machine/cpu/value';
 import { Memory } from '../../machine/ts/machine/memory/memory';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { MAPPED_PAGE_BYTE_SIZE } from '../../machine/ts/machine/memory/mapped_page';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
-import { BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET } from '../../machine/ts/spec/blua32/image_format';
 import { BASE_CYCLES, OpCode } from '../../machine/ts/spec/blua32/opcode';
-import { CART_ROM_BASE, MAIN_RAM_SIZE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
+import { CART_ROM_BASE, SYSTEM_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
+import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { createTestSystemCpu, linkRawTestBlua32Pair, linkRawTestSystemBlua32, writeABC, writeAD, writeAJ, writeASD } from '../helpers/blua32';
 import { cartridgeCard } from '../helpers/cartridge';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -40,7 +37,7 @@ function source(operation: Bc.HALT | Bc.NEWT | Bc.SETT | Bc.CONCAT = Bc.HALT) {
 	else writeABC(text, 0, operation, 0, operation === Bc.NEWT ? 2 : 1, 1);
 	writeASD(text, 1, Bc.KSMI, 7, 37);
 	writeAD(text, 2, Bc.HALT, 0, 0);
-	writeAJ(text, 3, Bc.JMP, 0, -2);
+	writeAJ(text, 3, Bc.JMP, 0, -4);
 	return { text, functions: [{ firstWord: 0, wordCount: 4, maxStack: 8 }], constants: [null, integerConstant(12), 'ROM text does not own guest text bytes'],
 		systemGlobalNames: ['system', 'system'], globalNames: ['global', 'global'] };
 }
@@ -287,17 +284,17 @@ for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.Java
 		const image = linkRawTestSystemBlua32(source(Bc.NEWT));
 		for (const pressure of [false, true]) {
 			const { cpu } = createTestSystemCpu(image, backend), frame = cpu.rootThread.currentFrame!, pc = frame.pc;
+			const grant = BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
 			for (let warm = 0; warm < COMPILED_BLOCK_THRESHOLD + 2; ++warm) {
+				assert.equal(cpu.run(grant), RunResult.Halted);
 				cpu.clearHaltUntilIrq();
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
-				cpu.run(1);
+				// The JMP after the HALT returns to the entry.
+				cpu.run(BASE_CYCLES[OpCode.JMP]);
 			}
 			if (backend === CpuExecutionBackend.JavaScript) assert.ok(compiledEntryAt(frame, pc));
-			cpu.clearHaltUntilIrq();
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
+			assert.equal(frame.pc, pc);
 			frame.registers.setNil(0); frame.registers.setNil(7); frame.top = 0;
 			cpu.gc.collect(); cpu.luaHeap.setCollectionTarget(pressure ? 0 : cpu.luaHeap.capacity());
-			const grant = BASE_CYCLES[OpCode.NEWT] + BASE_CYCLES[OpCode.KSMI] + BASE_CYCLES[OpCode.HALT];
 			assert.equal(cpu.run(grant), RunResult.Halted);
 			assert.equal(cpu.instructionBudgetRemaining, 0);
 			assert.equal(frame.registers.getTag(0), ValueTag.Table);
@@ -381,8 +378,6 @@ test('globals from the system and cartridge images survive collection and own re
 	const memory = new Memory({ systemRom: pair.systemRomBytes, cartridge: cartridgeCard(pair.cartRomBytes) }, PSX_MACHINE_SPEC.ramBytes);
 	const irq = new IrqController(memory), cpu = new CPU(memory, irq, new ExecutionAddressSpace(memory)); cpu.reset();
 	cpu.gc.collect();
-	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemSymbols.functionAddresses[0], pair.systemImage.functions[0].codeAddress);
 	const key = cpu.stringPool.find('card')!, child = cpu.createTable();
 	cpu.gc.tables.setInteger(child, 1, valueInteger(73));
 	cpu.setGlobalByKey(key, valueTable(child)); cpu.instructionBudgetRemaining = 5;
@@ -395,7 +390,15 @@ test('globals from the system and cartridge images survive collection and own re
 });
 
 test('a cart shares the BIOS Strings and global slots and appends its own', () => {
-	const bios = { ...source(), constants: ['system-shared'], globalNames: ['system-shared'], systemGlobalNames: [] };
+	// The BIOS starts the cart through its header's startup vector.
+	const biosText = new Uint8Array(4 * INSTRUCTION_BYTES);
+	writeAD(biosText, 0, Bc.LOADK, 0, 1);
+	writeABC(biosText, 1, Bc.LDW, 0, 0, 0);
+	writeAD(biosText, 2, Bc.MTC0, 0, COP0_EXEC);
+	writeAD(biosText, 3, Bc.RET, 0, 1);
+	const bios = { text: biosText, functions: [{ firstWord: 0, wordCount: 4, maxStack: 1 }],
+		constants: ['system-shared', integerConstant(CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET)],
+		globalNames: ['system-shared'], systemGlobalNames: [] };
 	const text = new Uint8Array(6 * INSTRUCTION_BYTES);
 	writeAD(text, 0, Bc.GETGL, 0, 0);
 	writeAD(text, 1, Bc.GETGL, 3, 1);
@@ -420,32 +423,12 @@ test('a cart shares the BIOS Strings and global slots and appends its own', () =
 	assert.ok(local >= CART_ROM_BASE, 'the cart owns its own text');
 	cpu.setGlobalByKey(shared, valueInteger(19));
 	cpu.setGlobalByKey(local, valueInteger(23));
-	cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], pair.cartImage.functions[0].codeAddress);
 	runGuestToHalt(cpu, 100);
+	assert.equal(cpu.readFrameExecutionDomain(0), 0, 'EXEC runs the cart startup');
 	assert.equal(cpu.readFrameRegister(0, 0), valueInteger(19), 'the BIOS name keeps its slot');
 	assert.equal(cpu.readFrameRegister(0, 3), valueInteger(23), 'the cart name follows the BIOS names');
 	assert.equal(cpu.readFrameRegister(0, 1), valueString(shared), 'the cart constant is the BIOS String');
 	assert.equal(cpu.readFrameRegister(0, 2), valueString(local));
-});
-
-test('image replacement rejects an image whose tables leave its ROM before changing runtime records', () => {
-	const image = linkRawTestSystemBlua32(source());
-	for (const constants of [false, true]) {
-		const { cpu, memory, executionAddressSpace } = createTestSystemCpu(image);
-		const rom = image.romBytes.slice();
-		const header = image.image.address - SYSTEM_ROM_BASE;
-		if (constants) {
-			writeLE32(rom, header + BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, MAIN_RAM_SIZE / VALUE_SLOT_BYTES + 1);
-		} else {
-			writeLE32(rom, header + BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET, MAIN_RAM_SIZE / 4);
-		}
-		memory.installSystemRom(rom);
-		const boot = executionAddressSpace.resolveSystemDomain();
-		const before = cpu.captureRuntimeState(), ram = memory.captureSaveState();
-		assert.throws(() => cpu.replaceExecutionImages([boot]), { message: 'BLua32 image tables are not backed by its ROM.' });
-		assert.deepEqual(cpu.captureRuntimeState(), before);
-		assert.deepEqual(memory.captureSaveState(), ram);
-	}
 });
 
 test('ROM constants take no heap', () => {

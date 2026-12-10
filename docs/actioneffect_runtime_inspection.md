@@ -35,8 +35,7 @@ instancevelden en de tabel waarnaar
 `effect.definition` **nu** wijst in de bestaande property inspector. Dezelfde
 id in geschreven registraties bewijst geen koppeling aan die geladen tabel.
 
-De bronnencatalogus, visuele bronbewerkingen, Undo, Save en Hot Resume blijven
-ongewijzigd. Deze slice biedt geen catalogus van geregistreerde maar nog niet
+De bronnencatalogus, visuele bronbewerkingen, Undo en Save blijven ongewijzigd. Deze slice biedt geen catalogus van geregistreerde maar nog niet
 toegekende definities, algemene actorselectie, definitie-allocationherkomst,
 runtime-mutatie of BT-topologieopname.
 

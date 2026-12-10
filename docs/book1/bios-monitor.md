@@ -186,7 +186,7 @@ Reading CP0 in an interrupt handler is shown in
 
 ## Diagnostic directory {#sec-memory-optional-bios-diagnostic-directory}
 
-The ROM word at offset `3CH` gives the offset of a diagnostic directory in the
+The ROM word at offset `34H` gives the offset of a diagnostic directory in the
 ROM, or 0 if there is none. The directory gives the BIOS the source lines and
 variable names of the program. Without it, the program runs normally, but the
 monitor cannot show source or variables.

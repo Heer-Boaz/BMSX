@@ -224,12 +224,12 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	require(reference.runtime.frameScheduler.runToNextLogicalTick(reference.runtime), "fixture reaches its first real display edge");
 	const i64 edge = reference.runtime.machine.scheduler.nowCycles();
 
-	test::Blua32TestImage image;
-	image.text.resize(3u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::SETT, 0, 1, 2);
-	writeAD(image.text, 1, Bc::KSMI, 3, 1);
-	writeAJ(image.text, 2, Bc::JMP, 0, -3);
-	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 4}};
+	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
+	test::Blua32TestImage image = test::ramFunctionHostImage(function);
+	std::array<u8, 3u * INSTRUCTION_BYTES> loop{};
+	writeABC(loop, 0, Bc::SETT, 0, 1, 2);
+	writeAD(loop, 1, Bc::KSMI, 3, 1);
+	writeAJ(loop, 2, Bc::JMP, 0, -3);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, 0x10000u);
 	TickInputSource input;
@@ -242,8 +242,8 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
-	const u32 function = DYNAMIC_RAM_BASE + 0x9000u, entry = function + 0x40u;
-	test::writeRamFunction(machine.memory, function, entry, image.text, {.maxStack = 4});
+	test::writeRamFunction(machine.memory, function, entry, loop, {.maxStack = 4});
+	test::enterFunction(cpu);
 	auto& frame = *cpu.rootThread()->currentFrame;
 	auto& budget = cpu.luaHeap();
 	budget.setCollectionTarget(budget.capacity());
@@ -255,10 +255,11 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	frame.registers.set(1, valueInteger(1));
 	frame.registers.set(2, valueTable(payload.address()));
 	frame.setTop(4);
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (native) {
-		cpu.run(4096);
+		const int loopCycles = BASE_CYCLES[static_cast<u8>(OpCode::SETT)] + BASE_CYCLES[static_cast<u8>(OpCode::KSMI)]
+			+ BASE_CYCLES[static_cast<u8>(OpCode::JMP)];
+		cpu.run((4096 + loopCycles - 1) / loopCycles * loopCycles);
 		test::waitForNativeEntry(cpu, *frame.code, entry);
 	}
 #endif
@@ -273,7 +274,7 @@ void testRefusedTableWriteRecoversBeforeVblank(bool native) {
 	receiver.setMetatableAddress(forwarding.address());
 	frame.registers.set(0, valueTable(receiver.address()));
 	frame.registers.set(1, valueInteger(513));
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entry);
+	require(frame.pc() == entry, "whole loop iterations end at the loop head");
 
 	frame.registers.set(3, valueTable(cpu.createTable(225280, 0).address()));
 	cpu.createTable(1024, 0); // Unreachable, with room for the replacement backing.

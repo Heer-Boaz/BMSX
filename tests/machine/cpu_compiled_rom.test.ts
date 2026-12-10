@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { assertPublishedCpuState, captureCpuCheckpoint, restoreCpuCheckpoint, runFixedOffer, runFixtureSchedule, compiledEntryAt, compiledEntryInImage, runToFrameCount } from '../helpers/cpu_execution';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { CPU, RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -61,7 +61,7 @@ function machine(systemRom: Uint8Array, cartridge: CartridgeCardMedia | null, ba
 }
 
 test('one cold RET does not compile its caller, repeated actual transfers do', () => {
-	const text = new Uint8Array(12 * 4);
+	const text = new Uint8Array(17 * 4);
 	for (const first of [0, 5]) {
 		writeAD(text, first, Bc.CLOSURE, 0, 0);
 		writeABC(text, first + 1, Bc.CALL, 0, 1, 2);
@@ -71,14 +71,22 @@ test('one cold RET does not compile its caller, repeated actual transfers do', (
 	}
 	writeAD(text, 10, Bc.KSMI, 0, 1);
 	writeAD(text, 11, Bc.RET, 0, 2);
+	// The startup keeps a closure of each function in R0-R2 and waits under the host calls.
+	for (const func of [0, 1, 2]) writeAD(text, 12 + func, Bc.CLOSURE, func, 0);
+	writeAD(text, 15, Bc.HALT, 0, 0);
+	writeAJ(text, 16, Bc.JMP, 0, -2);
 	const image = linkRawTestSystemBlua32({ text,
 		functions: [{ firstWord: 0, wordCount: 5, maxStack: 2 }, { firstWord: 5, wordCount: 5, maxStack: 2 },
-			{ firstWord: 10, wordCount: 2, maxStack: 1 }],
-		closureRelocations: [{ wordIndex: 0, functionIndex: 2 }, { wordIndex: 5, functionIndex: 2 }] });
+			{ firstWord: 10, wordCount: 2, maxStack: 1 }, { firstWord: 12, wordCount: 5, maxStack: 3 }],
+		startupFunctionIndex: 3,
+		closureRelocations: [{ wordIndex: 0, functionIndex: 2 }, { wordIndex: 5, functionIndex: 2 },
+			{ wordIndex: 12, functionIndex: 0 }, { wordIndex: 13, functionIndex: 1 }, { wordIndex: 14, functionIndex: 2 }] });
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		const { cpu } = machine(image.romBytes, null, backend);
+		assert.equal(cpu.run(1000), RunResult.Halted);
+		const closures = [0, 1, 2].map(func => asClosure(cpu.readFrameRegister(0, func)));
 		const call = (func: number, expected: number) => {
-			cpu.beginCompletionCallInExecutionDomain(SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[func]);
+			cpu.beginCompletionCall(closures[func]);
 			assert.ok(runToFrameCount(cpu, 1, 256));
 			const values: Value[] = [];
 			cpu.readCompletionValues(values);
@@ -197,10 +205,12 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const card = new Uint8Array([0xff, 0x55, 0x33, 0x11]).subarray(1);
 		const machines = [machine(bytes, cartridgeCard(card), CpuExecutionBackend.JavaScript),
 			machine(bytes, cartridgeCard(card), CpuExecutionBackend.Interpreter)];
+		const loadCycles = BC_CYCLES[BC_LOAD_FIRST + format];
+		const loopCycles = loadCycles + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		for (const { cpu } of machines) {
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE + 0x1000 - (displaced ? 1020 : 0));
-			frame.registers.setInteger(2, 1); cpu.run(999);
+			frame.registers.setInteger(2, 1); cpu.run(Math.ceil(999 / loopCycles) * loopCycles);
 		}
 		const frame = machines[0].cpu.rootThread.currentFrame!, code = frame.code!;
 		const block = compiledEntryAt(frame, image.image.functions[0].codeAddress)!;
@@ -208,8 +218,6 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 		const probe = new ValueSlots(frame.registers.capacity());
 		probe.setInteger(1, 4 - (displaced ? 1020 : 0));
 		probe.setInteger(2, 1);
-		const loadCycles = BC_CYCLES[BC_LOAD_FIRST + format];
-		const loopCycles = loadCycles + BASE_CYCLES[OpCode.ADD] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		const run = { remainingCycles: loopCycles, registerTop: frame.top, memoryAddress: 0 };
 		const exit = block.region.execute(probe, frame.executionImage.constSlots, code, frame, block.entry, run);
 		assert.equal(block.region.exits[exit].nextPc, image.image.functions[0].codeAddress,
@@ -224,10 +232,10 @@ for (let format = 0; format <= 5; ++format) for (const displaced of [false, true
 			const offers = backed ? Array.from({ length: 17 }, (_value, index) => index + 1) : [loadCycles];
 			for (const grant of offers) {
 			for (const { cpu } of machines) {
+				assert.equal(cpu.readFramePc(0), image.image.functions[0].codeAddress, 'each offer leaves the loop at its head');
 				const registers = cpu.rootThread.currentFrame!.registers;
 				registers.setInteger(0, 73); registers.setInteger(3, 79); registers.setInteger(5, 83);
 				registers.setInteger(1, address - (displaced ? 1020 : 0));
-				cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], image.image.functions[0].codeAddress);
 			}
 			for (const { cpu, memory } of machines) {
 				const beforeFaults = memory.readBusFaultSequence();
@@ -266,6 +274,8 @@ test('F64 on physical storage reports the first unbacked word without committing
 	const bytes = new Uint8Array(data + 7); bytes.set(image.romBytes); writeLE32(bytes, data, 0x12345678);
 	const card: CartridgeCardMedia = { rom: Uint8Array.of(1, 2, 3, 4, 5, 6, 7), ramByteCount: 7, mailboxPresent: false };
 	const pc = image.image.functions[0].codeAddress;
+	const loopCycles = BC_CYCLES[BC_LOAD_FIRST + MemoryAccessKind.F64LE] + BASE_CYCLES[OpCode.ADD]
+		+ BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 	for (const [address, cartridge, failingWord] of [
 		[data, card, data + 4], [data + 4, card, data + 4],
 		[CART_ROM_BASE, card, CART_ROM_BASE + 4], [CART_ROM_BASE, null, CART_ROM_BASE],
@@ -276,10 +286,10 @@ test('F64 on physical storage reports the first unbacked word without committing
 			const frame = cpu.rootThread.currentFrame!;
 			frame.registers.setInteger(1, DYNAMIC_RAM_BASE);
 			frame.registers.setInteger(2, 1);
-			cpu.run(1000);
+			cpu.run(Math.ceil(1000 / loopCycles) * loopCycles);
 			if (index === 0) assert.ok(compiledEntryAt(frame, pc));
+			assert.equal(frame.pc, pc, 'whole loop iterations end at the loop head');
 			frame.registers.setInteger(0, 73); frame.registers.setInteger(1, address); frame.top = 0;
-			cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, image.symbols.functionAddresses[0], pc);
 			runGuestToHalt(cpu, 20);
 			assert.equal(frameOnStack(cpu, cpu.activeThread, 0).registers.get(0), valueInteger(73));
 			assert.equal(cpu.activeThread.multres, 0);
@@ -338,10 +348,6 @@ for (const ramRecord of [false, true]) {
 			assert.equal(cpu.run(7), RunResult.Yielded);
 			assert.equal(cpu.readFrameExecutionDomain(0), 0, 'EXEC establishes the cartridge domain');
 		}
-		for (const { cpu } of machines) {
-			cpu.run(20000);
-			runToFrameCount(cpu, 1, 100);
-		}
 		const entry = pair.cartImage.functions[0].codeAddress + INSTRUCTION_BYTES;
 		const calleeCycles = BASE_CYCLES[ramRecord ? OpCode.KSMI : OpCode.LOADK] + BASE_CYCLES[OpCode.RET];
 		const relayCycles = BASE_CYCLES[OpCode.CLOSURE] + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL]
@@ -349,8 +355,11 @@ for (const ramRecord of [false, true]) {
 		const loopCycles = BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.CALL] + calleeCycles
 			+ (ramRecord ? relayCycles : 0) + BASE_CYCLES[OpCode.MOV] + BASE_CYCLES[OpCode.JMP];
 		for (const { cpu } of machines) {
+			assert.equal(cpu.readFramePc(0), entry, 'the cart startup has created its closure');
+			assert.equal(cpu.run(Math.ceil(20000 / loopCycles) * loopCycles), RunResult.Yielded);
+			assert.equal(cpu.getFrameDepth(), 1);
+			assert.equal(cpu.readFramePc(0), entry);
 			assert.equal(cpu.rootThread.currentFrame!.registers.get(3), valueInteger(ramRecord ? 11 : 22));
-			cpu.writeFrameExecution(0, 0, pair.cartSymbols.functionAddresses[0], entry);
 		}
 		const root = machines[0].cpu.rootThread.currentFrame!;
 		assert.ok(compiledEntryInImage(root.executionImage, entry),

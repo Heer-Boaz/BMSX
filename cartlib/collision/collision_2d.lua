@@ -223,7 +223,7 @@ local on_geo_irq<const> = function(source)
 	*geo_completion_irq_flags = *geo_completion_irq_flags | source
 end
 
-local function init_geo_irq<init>()
+local init_geo_irq<const> = function()
 	irq.register(irq_source.geo_done, on_geo_irq)
 	irq.register(irq_source.geo_error, on_geo_irq)
 end

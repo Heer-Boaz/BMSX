@@ -1,6 +1,5 @@
 import assert from 'node:assert/strict';
 import test, { afterEach, type TestContext } from 'node:test';
-import { resourceIdentityKey } from '../../ide/common/resource';
 import type { EditorCommandId } from '../../ide/common/commands';
 import { editorTextModelService } from '../../ide/editor/model/model_service';
 import { resetSemanticProjects } from '../../ide/editor/contrib/intellisense/semantic/workspace/state';
@@ -11,6 +10,7 @@ import { projectAemSource } from '../../ide/workbench/contrib/aem/source';
 import { createStructuredValueEdit } from '../../ide/language/yaml/structured_edits';
 import { getTextFileRuntimeSourceStatus } from '../../ide/workbench/services/working_copy/runtime_source_status';
 import { createActualSourcePanes } from '../helpers/source_panes';
+import { finalizePackedRomAssets } from '../../toolchain/ts/rompack/assets';
 import { afterTest } from '../helpers/test_cleanup';
 
 const SOURCE = '# authored audio\nevents:\n  first: { channel: sfx, rules: [] }\n  second: { channel: music, rules: [] }\nvalues: [first, second]\n';
@@ -44,9 +44,10 @@ test.describe('AEM source commands', () => {
 			return focused;
 		};
 		const installed = () => {
-			f.sources.aemSourceApplications.set(`-1\0${resourceIdentityKey(resource)}`, {
-				image: f.sources.currentBlua32Media.system!, rom: f.sources.systemRom.bytes, installedSource: source, failed: false,
-			});
+			// The system ROM carries this source as a ROM built from it does.
+			const asset = [{ ...model.resource.source, sourcemeta: { text: source } }]; finalizePackedRomAssets(asset);
+			const rom = f.sources.systemRom;
+			f.sources.systemRom = { ...rom, bytes: rom.bytes.slice(), index: { ...rom.index, entries: [...rom.index.entries, ...asset] } };
 			t.mock.method(f.editor.actorLab, 'canInteract', () => true);
 			const audition = t.mock.method(f.editor.actorLab, 'auditionEvent', () => undefined);
 			assert.equal(getTextFileRuntimeSourceStatus(f.sources, model), 'applied');
@@ -129,15 +130,6 @@ test.describe('AEM source commands', () => {
 		f.editor.aemEditor.applyPropertyEdit(f.input, property, createStructuredValueEdit(SOURCE, 'yaml', property.node, '"replacement"'));
 		assert.equal(f.input.sourceSelection.selected!.property!.value, 'second');
 	});
-
-	for (const application of [false, true]) for (const valid of [false, true])
-		test(`AEM ${application ? 'application' : 'native'} Apply opens its chooser through ordinary ${valid ? 'valid' : 'invalid'} blur`, t => {
-			const f = fixture(t), draft = f.draft(valid ? 'music' : '[');
-			f.execute('aem.apply', application);
-			assert.equal(draft.edit!.pending, false);
-			assert.equal(f.model.buffer.getText(), valid ? SOURCE.replace('channel: sfx', 'channel: music') : SOURCE);
-			assert.equal(f.firstPart.quickInput.visible, true); assert.equal(f.input.applying, false);
-		});
 
 	for (const application of [false, true]) for (const valid of [false, true])
 		test(`AEM ${application ? 'application' : 'native'} auditions the captured installed event after ordinary ${valid ? 'valid' : 'invalid'} blur`, async t => {

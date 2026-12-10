@@ -37,5 +37,5 @@ ${Array.from({ length: registrations }, (_, index) => `machines.register('fixtur
 	assert.ok(observed > 0);
 	console.log(JSON.stringify({ registrations, sourceUtf16: source.length, uses: result.uses.length,
 		constructionAndFirstCheckMicroseconds, retainedCheckMicroseconds, projectionMilliseconds,
-		boundary: 'retained semantic source; 10 warmups/median of 25, batches of 100 construction+first check, 10000 cached checks, 10 projections. No parser, layout, pointer routing, GPU, guest, Hot Resume, total frame or heap/GC profiling.' }));
+		boundary: 'retained semantic source; 10 warmups/median of 25, batches of 100 construction+first check, 10000 cached checks, 10 projections. No parser, layout, pointer routing, GPU, guest, total frame or heap/GC profiling.' }));
 }

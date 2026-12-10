@@ -427,12 +427,10 @@ test('activation interns matching bytes across RAM, system ROM and cartridge ROM
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory)), pool = cpu.stringPool;
 	cpu.reset();
 	const bios = pool.find('system key'), ram = pool.intern('existing RAM');
-	cpu.writeFrameExecution(0, 0, pair.cartImage.functions[0].address, pair.cartImage.header.textAddress);
 	const cart = pool.find('cart only')!;
 	assert.ok(cart >= CART_ROM_BASE, 'a cartridge-only String is its cartridge ROM record');
 	assert.equal(pool.find('existing RAM'), ram, 'an existing RAM String keeps its address');
 	assert.equal(pool.intern('system key'), bios, 'a system ROM String keeps its address');
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, pair.systemImage.functions[0].address, pair.systemImage.header.textAddress);
 
 	// Restoring a checkpoint during collection must not publish a new table
 	// or mark a RAM record merely by rebuilding the decoded image.

@@ -9,7 +9,6 @@ import type { RunTargetSelection } from '../workbench/services/execution/run_tar
 import { navigationState } from '../navigation/navigation_history';
 import { HostPauseReason, type HostExecutionControl } from '../../hosts/common/execution_control';
 import type { BootService } from '../workbench/services/execution/boot';
-import type { HotResumeService } from '../workbench/services/execution/hot_resume';
 import type { HostClock } from '../../hosts/common/clock';
 import type { LogOutput } from '../../hosts/common/log';
 import type { CartEditor } from '../cart_editor';
@@ -50,8 +49,6 @@ import type { ActionPromptRequest } from '../workbench/contrib/modal/action_prom
 import { showMainScenePicker } from '../workbench/contrib/scene_editor/quick_access';
 
 const ACTION_PROMPTS: Readonly<Record<Exclude<EditorActionRequest['action'], 'theme-toggle'>, ActionPromptRequest>> = {
-	'hot-resume': { title: 'UNSAVED CHANGES DETECTED.', message: 'SAVE CHANGES BEFORE HOT-RESUME?',
-		primary: 'SAVE & RESUME', secondary: 'RESUME WITHOUT SAVING', primaryEnabled: true, defaultChoice: 'primary' },
 	reboot: { title: 'UNSAVED CHANGES DETECTED.', message: 'SAVE CHANGES BEFORE REBOOT?',
 		primary: 'SAVE & REBOOT', secondary: 'REBOOT WITHOUT SAVING', primaryEnabled: true, defaultChoice: 'primary' },
 	run: { title: 'UNSAVED CHANGES DETECTED.', message: 'SAVE CHANGES BEFORE RUNNING?',
@@ -67,7 +64,6 @@ export class IdeCommandController {
 		private readonly sources: RuntimeSourceState,
 		private readonly fault: RuntimeFaultState,
 		private readonly debuggerState: RuntimeDebuggerState,
-		private readonly hotResumes: HotResumeService,
 		private readonly boots: BootService,
 		private readonly runtimeTasks: RuntimeTaskQueue,
 		private readonly execution: HostExecutionControl,
@@ -103,7 +99,7 @@ export class IdeCommandController {
 			let invocation: FocusCommandInvocation | undefined;
 			if (implementation !== undefined) invocation = implementation.capture === undefined ? implementation : implementation.capture();
 			else {
-				invocation = captureEditorWorkspaceCommand(this.editor, this.sources, this.hotResumes, this.boots, this.execution,
+				invocation = captureEditorWorkspaceCommand(this.editor, this.sources, this.boots,
 						this.clock, this.textFileSaves, workspaceCommand!, group, documentGroup === undefined ? undefined
 							: { group: documentGroup, input: input === undefined ? documentGroup.model.activeTab : input },
 						this.runTargets, this.runtimeTasks, target);
@@ -391,7 +387,6 @@ export class IdeCommandController {
 		if (request.action === 'run' && this.sources.currentBlua32Media.cartridge !== request.expectedImage) return false;
 		return performEditorAction(
 			this.editor,
-			this.hotResumes,
 			this.boots,
 			this.execution,
 			this.overlayRenderer,
@@ -428,7 +423,7 @@ export class IdeCommandController {
 			const documentGroup = resolveEditorCommandGroup(this.editor, focus, input);
 			if (documentGroup === null || input !== undefined && documentGroup === undefined) return false;
 			return isEditorWorkspaceCommandEnabled(command, documentGroup, input === undefined ? documentGroup?.model.activeTab : input,
-				this.sources, this.textFileSaves, this.hotResumes, this.boots, this.execution, this.runtimeTasks, focus);
+				this.sources, this.textFileSaves, this.boots, this.runtimeTasks, focus);
 		}
 		if (command === 'editor.source' || command === 'editor.sourceToSide') {
 			const owner = resolveEditorCommandGroup(this.editor, focus, input);

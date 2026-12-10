@@ -26,9 +26,9 @@ instruction. Example:
 | Word at record + `00H` | `10002000H` | First instruction of the function |
 | Word at program header + `14H` | `10000300H` | Constant table |
 
-The BIOS reads the record at `10001230H` and places `10002000H` in EPC.
-Execution begins at that instruction, not at the record. Both addresses are
-in the selected cartridge’s ROM window.
+The BIOS writes `10001230H` to [`cop0.exec`](#sec-memory-cartridge-entry);
+the CPU reads that record and begins at `10002000H`, not at the record. Both
+addresses are in the cartridge’s ROM window.
 
 ## Sections {#sec-memory-rom-contents-ram-sections-and-startup}
 
@@ -77,69 +77,84 @@ initial values of DATA and BSS.
 
 ### Reset {#sec-memory-from-reset-to-the-system-program}
 
-At reset the CPU starts the function named by the System ROM header
-in the [fixed reset bank](cpu.md#sec-cpu-cpu-reset-and-program-replacement).
-The BIOS makes its DATA and BSS range available, prepares the System
-program's global names and String operands, and enters the initial thread through
-[RFE](cpu.md#sec-cpu-exception-return). The ordinary System
-startup then initializes DATA and BSS, runs the modules and starts the
-boot program. None of those section writes is an effect of reset itself.
+Reset abandons the running program: it clears the globals, the threads and
+the call stack and frees every heap object. Retention of physical RAM is not
+retention of Lua objects.
+
+Reset then checks the System ROM image and, if a cartridge is inserted, the
+cartridge image (see [Cartridge selection](#sec-memory-bios-cartridge-selection)),
+and binds the String directories and global names of the images that pass.
+It sets [`RAM_END`](cpu.md#sec-cpu-ram-end) for the System program's DATA and
+BSS (see [Starting a program](#sec-memory-cartridge-entry)) and enters the
+startup function named by the System ROM header, without arguments, in
+supervisor mode with interrupts enabled. The System startup routine then
+initializes DATA and BSS, runs the modules and starts the boot program. None
+of those section writes is an effect of reset itself.
 
 ### Cartridge selection {#sec-memory-bios-cartridge-selection}
 
-The BIOS examines slot 0, then slot 1, if a cartridge is present. Its ROM must
-contain at least 60 bytes. It is accepted if:
+Reset checks the image of an inserted cartridge in this order: the
+[program header](#sec-memory-blua32-executable-image), the String directory,
+the global names, the function table, the constants and the
+[table templates](#sec-program-images-table-templates). A cartridge that fails
+a check is not installed. The cartridge controller then holds the number of
+the first failing check in FAULT (`08010424H`) and the ROM address of the
+failing record in FAULT_ADDRESS (`08010428H`); both are 0 for a valid image
+and without a cartridge.
+
+| FAULT | Failing check |
+|---|---|
+| 0 | None |
+| 1 | Program header |
+| 2 | String directory |
+| 3 | Global names |
+| 4 | Function table |
+| 5 | Constants |
+| 6 | Table templates |
+
+The BIOS reads the verdict once, when its boot program starts. It accepts a
+cartridge that is present (STATUS bit 0), has FAULT 0, and whose
+[ROM header](#sec-memory-rom-header-fields) passes:
 
 | Field | Required |
 |---|---|
+| ROM size | At least 52 bytes |
 | Magic (`00H`) | `58534D42H` |
-| Header size (`04H`) | At least 60 |
-| Program offset (`20H`) | At least 60, word-aligned, and all 92 bytes of the program header fit in ROM |
+| Header size (`04H`) | At least 52 |
+| Program offset (`20H`) | Not 0 |
 | Startup function (`28H`) | Not 0 |
 
-The boot screen is updated at each VBlank. The BIOS starts the cartridge when
-one has been accepted and at least 50 frames of the boot screen have been
-shown; the count restarts when the cartridge state changes (none, invalid,
-ready). Before starting it, the BIOS clears the terminal status and masks all
-interrupt sources.
+Otherwise the boot screen shows NO CARTRIDGE, or CARTRIDGE NOT BOOTABLE with
+the failing check and its address.
 
-At handoff the BIOS reads the selected cartridge's DATA run address and byte
-count, and its BSS address and byte count. For sections that fit in RAM, it
-rounds the larger exclusive end up to a 4 KiB boundary, using at least
-`08040000H` even when the cartridge has no mapped sections. It makes the range available and writes
-[`RAM_END`](cpu.md#sec-cpu-ram-end). The BIOS also prepares the selected
-program's global-name and String operands.
-If the range or operands cannot be prepared, the BIOS does not start the
-cartridge. Otherwise the BIOS prepares the cartridge register backing and returns from
-its startup supervisor call at the startup function’s code address.
-The section contents are copied or cleared by the cartridge's own startup
-instructions, not by RFE.
-
-RESET abandons the running program. From its fixed reset bank the BIOS
-initializes a new heap, globals, image bindings and initial thread. It does
-not traverse the abandoned heap: RESET can interrupt even an allocation or
-a table resize. Retention of physical RAM is not retention of Lua objects.
+The boot screen is updated at each VBlank. After 50 frames with an accepted
+cartridge, the BIOS clears the terminal status, masks all interrupt sources
+and writes the startup function-record address to `cop0.exec`.
 
 ### Starting a program {#sec-memory-cartridge-entry}
 
-The System ROM launcher issues a supervisor call with three consecutive
-registers: the BIOS start token (`0001000CH`), the startup function-record
-address, and the execution bank (0 or 1 for a cartridge, −1 for System ROM).
-This is a BIOS request, not a cartridge entry point. The BIOS accepts it
-from System ROM in supervisor mode.
+A supervisor write of a function-record address to `cop0.exec` (CP0
+register 15) starts a program. A user-mode write raises Coprocessor Unusable.
+Reading `cop0.exec` gives 0.
 
-On the exception backing the BIOS reads the function record, reserves its
-register requirement, and sets EBACKING and ECAPACITY to the initial
-thread’s backing and capacity. It sets EBASIS to zero, EDOMAIN to the
-requested bank and EPC to the record’s code address. RFE installs these
-values together. Cartridge startup begins without arguments, in user mode
-with interrupts enabled; its instructions initialize the program sections.
+The CPU sets [`RAM_END`](cpu.md#sec-cpu-ram-end), the end of the main RAM the
+program can address, to the larger end of the program's DATA and BSS, rounded
+up to a 4 KiB boundary and at least `08040000H`. The Lua heap lies above
+`RAM_END`; the CPU collects garbage first if live objects lie below the new
+end. Reset and `cop0.exec` are the only writers of `RAM_END`. The CPU then
+reads the function record, which must be marked STATIC, discards the call
+stack, and enters the function without arguments: in user mode with interrupts
+enabled for a cartridge, in supervisor mode with interrupts enabled for System
+ROM. If the range cannot be freed or
+the record is not a STATIC function record, the CPU hard-halts.
+
+The startup routine's own instructions then copy DATA and clear BSS.
 
 ### Globals {#sec-blua-programs-fresh-system-boot-and-execution-transfer}
 
-During startup the BIOS clears the global-name banks and installs its globals.
-Changing the register backing does not clear the global-name banks. A
-cartridge should initialize its own globals.
+Reset clears the globals of both global-name banks; the BIOS then installs
+its own. Starting a program does not clear them. A cartridge should initialize
+its own globals.
 
 ### State at cartridge start {#sec-memory-taking-ownership-after-the-bios}
 
@@ -173,25 +188,24 @@ with RFE does not reinitialize devices.
 
 ## ROM header {#sec-memory-rom-header-fields}
 
-At the ROM base, at least 60 bytes; 32-bit little-endian words:
+At the ROM base, at least 52 bytes; 32-bit little-endian words:
 
 | Offset | Field | Contents |
 |---|---|---|
 | `00H` | Magic | `58534D42H` (bytes `42 4D 53 58`, "BMSX") |
-| `04H` | Header size | At least 60 |
+| `04H` | Header size | At least 52 |
 | `08H`–`1FH` | — | Not used |
 | `20H` | Program offset | Program-header address − ROM base; 0: no program |
 | `24H` | Program size | Bytes |
 | `28H` | Startup function | Function-record address |
 | `2CH` | Interrupt function | Function-record address |
 | `30H` | Exception function | Function-record address |
-| `34H`, `38H` | — | Not used |
-| `3CH` | Diagnostic records | Offset from ROM base; 0: none. See [BIOS diagnostics](bios-monitor.md#sec-memory-optional-bios-diagnostic-directory) |
+| `34H` | Diagnostic records | Offset from ROM base; 0: none. See [BIOS diagnostics](bios-monitor.md#sec-memory-optional-bios-diagnostic-directory) |
 
 | ROM | Base |
 |---|---|
 | System ROM | `00000000H` |
-| Cartridge, either slot | `10000000H` |
+| Cartridge | `10000000H` |
 
 The program-header address (base + offset, 32 bits) must lie in ROM. The
 function addresses are absolute. The CPU uses `20H`–`30H`; the BIOS also checks
@@ -199,15 +213,15 @@ function addresses are absolute. The CPU uses `20H`–`30H`; the BIOS also check
 
 ## Program header {#sec-memory-blua32-executable-image}
 
-92 bytes; 32-bit little-endian words; all addresses absolute.
+96 bytes; 32-bit little-endian words; all addresses absolute.
 
 | Offset | Field |
 |---|---|
 | `00H` | Magic `32334C42H` |
 | `04H` | Program size |
-| `08H` | Flags: bit 0 mapped code; bit 1 heap descriptor (System ROM) |
-| `0CH`, `10H` | Function table: address, count |
-| `14H`, `18H` | Constant table: address, count (12-byte records) |
+| `08H` | Reserved; 0 |
+| `0CH`, `10H` | Function table: address, count (40-byte records) |
+| `14H`, `18H` | Constant table: address, count (8-byte records) |
 | `1CH`, `20H` | Global names: address, count (4-byte records) |
 | `24H`, `28H` | System global names: address, count (4-byte records) |
 | `2CH`, `30H` | String hash table: address, number of buckets |
@@ -215,56 +229,49 @@ function addresses are absolute. The CPU uses `20H`–`30H`; the BIOS also check
 | `3CH`, `40H`, `44H` | DATA: load address, size, run address |
 | `48H`, `4CH` | BSS: address, size |
 | `50H`, `54H` | TEXT: address, size |
-| `58H` | Preparation function record; 0: none |
-| `5CH` | Heap descriptor (System ROM, flag bit 1); header then 96 bytes |
+| `58H`, `5CH` | Table templates: address, count |
 
-Cartridge programs have flag bit 1 clear. The section fields tell the BIOS
-which RAM range it must make available before cartridge startup. They do not
-change the memory map when a function is entered.
+The section fields give the RAM range that
+[starting the program](#sec-memory-cartridge-entry) makes available. They do
+not change the memory map when a function is entered.
 
-**Function table.** With flag bit 0 clear, the program has a function table:
-32-byte records, starting on a 16-byte boundary. TEXT address and size are
-multiples of 4. Each record gives a code area in TEXT, word-aligned, holding
+**Function table.** At least one 40-byte record, starting on an 8-byte
+boundary. TEXT address and size are multiples of 4. Each record gives a code area in TEXT, word-aligned, holding
 complete instructions; two functions may share the same area but may not
 partly overlap. Every branch and every continuation must reach an instruction
 of the same function; the last instruction is RET, RFE, an unconditional
 branch or a trap (a HALT that can resume needs a following instruction). A
 program that does not meet these rules is not started.
 
-**Mapped code.** With flag bit 0 set, instructions are fetched by address
-anywhere in executable memory. The function table may be empty; its code
-sizes do not limit fetching.
-
-**Preparation function.** An ordinary function that completes module
-initialization and runs the `<init>` functions, without touching DATA or BSS
-or calling the entry function. See
-[`<init>`](blua-programs.md#sec-blua-programs-init-registers-a-participant-it-does-not-call-it-at-startup).
-
-Tables and their Strings lie in ROM. A table with count 0 has no address. When
-the program starts, its String constants and names are bound in main RAM; a
-program for which there is no room is not started.
+Tables and their Strings lie in ROM. A table with count 0 has no address. At
+reset, its String constants and names are bound in main RAM; a program for
+which there is no room is not started.
 
 ### Constants and names {#sec-memory-constant-and-name-records}
 
-Constant i is the 12-byte record at table address + 12i:
+Constant i is the 8-byte record at table address + 8i, on an 8-byte
+boundary: the payload word (`00H`), then the tag word (`04H`).
 
-| Tag (`00H`) | Value | `04H` | `08H` |
-|---|---|---|---|
-| 0 | nil | — | — |
-| 1 | false | — | — |
-| 2 | true | — | — |
-| 3 | Integer | 32-bit value | — |
-| 4 | String | String-record address | — |
-| 5 | Float | 32-bit value | — |
-| 6 | Built-in function (System ROM only) | Function number | — |
+| Tag | Value | Payload |
+|---|---|---|
+| 0 | nil | 0 |
+| 1 | false | 0 |
+| 2 | true | 0 |
+| 3 | Integer | 32-bit value |
+| 4 | Float | 32-bit value |
+| 5 | String | String-record address |
 
-Integer 2 and Float 2.0 are different constants, although equal in value.
-Float constants keep all their bits. An unknown tag or function number
-prevents the program from starting.
+A function uses the constants from its record's first constant, for its
+number of constants. Integer 2 and Float 2.0 are different constants,
+although equal in value. Float constants keep all their bits. An unknown tag,
+a nonzero payload for nil, false or true, or a String outside the program's
+hash table prevents the program from starting; a cartridge constant may also
+name a System ROM String.
 
 Name i is the 4-byte word at table address + 4i: the address of a String
-record. Names in the two tables are separate. A new name starts as nil; a name
-that already exists keeps its value.
+record. The program appends the names of the first table to the globals and
+those of the second to the system globals. Each name occurs once, may not
+already be among those globals, and starts as nil.
 
 #### Strings {#sec-program-images-rom-string-records}
 
@@ -293,7 +300,7 @@ String by the BIOS. The whole record must lie in ROM.
 
 ### Function records {#sec-memory-function-and-upvalue-records}
 
-32 bytes; 32-bit little-endian words:
+40 bytes, on an 8-byte boundary; 32-bit little-endian words:
 
 | Offset | Field |
 |---|---|
@@ -301,17 +308,17 @@ String by the BIOS. The whole record must lie in ROM.
 | `04H` | Code size in bytes |
 | `08H` | Number of parameters |
 | `0CH` | Number of registers |
-| `10H` | Flags: bit 0 VARARG; bit 1 STATIC; bit 2 RESIDENT; bit 3 CODE (both System ROM) |
+| `10H` | Flags: bit 0 VARARG; bit 1 STATIC |
 | `14H` | Capture table address |
 | `18H` | Number of captures |
-| `1CH` | Reserved |
+| `1CH` | Number of slot limits |
+| `20H` | First constant (constant-table index) |
+| `24H` | Number of constants |
 
 | Flag | Meaning |
 |---|---|
 | VARARG | Extra arguments are kept |
-| STATIC | Static function binding; not required for program startup |
-| RESIDENT | System function on the system stack; STATIC, no varargs, no captures |
-| CODE | STATIC System ROM function-table entry without captures; the BIOS can bind a code reference without allocating a closure |
+| STATIC | Static function binding; required by [`cop0.exec`](#sec-memory-cartridge-entry) |
 
 Capture i is the word at capture-table address + 4i:
 
@@ -319,14 +326,62 @@ Capture i is the word at capture-table address + 4i:
 |---|---|
 | 31 = 1 | Register of the enclosing function |
 | 31 = 0 | Capture of the enclosing closure |
-| 30–0 | Number |
+| 30 = 1 | Not assigned after capture |
+| 29–0 | Number |
 
-The code address must lie in executable ROM or RAM. Function and capture
-records may lie in any memory; constant, name and String records must lie in
-ROM. With a function table, a function address must be one of its records.
-In CLOSURE with an immediate address, the address is given in 16-byte units.
+Slot limits follow the captures, sorted by instruction offset: each gives the
+number of registers live after the instruction at that offset. With at most
+65536 instructions and 65535 registers an entry is one word, offset in the
+high half; otherwise two words, offset then count.
+
+A function record is one of the function-table records, with its code in
+TEXT, or a record in main RAM on an 8-byte boundary, with its code in main RAM
+and no constants. Capture tables may lie in any memory; constant, name and
+String records must lie in ROM. CLOSURE takes the function-record address
+from an Integer constant, CLOSUREREG from a register.
 See [closures](cpu.md#sec-cpu-closures-and-captured-variables) and the
 [instruction format](cpu.md#sec-cpu-instruction-words-and-execution-resources).
+
+### Table templates {#sec-program-images-table-templates}
+
+A table template is a table in its storage layout. TDUP *n* creates a table
+with a copy of template *n*. The templates follow each other from the table
+address, which lies on an 8-byte boundary; each takes 16 + 8 × array size +
+24 × node count bytes:
+
+| Offset | Field |
+|---|---|
+| `00H` | Array size |
+| `04H` | Node count: 0, or a power of two from 2 |
+| `08H` | Free-node cursor: −1 to node count − 1 |
+| `0CH` | 1: no `__newindex` key with a non-nil value; otherwise 0 |
+| `10H` | Array values, 8 bytes each |
+| then | Nodes, 24 bytes each |
+
+Values have the form and tags of [constants](#sec-memory-constant-and-name-records).
+A node:
+
+| Offset | Field |
+|---|---|
+| `00H` | Value |
+| `08H` | Key; nil: free node |
+| `10H` | Next node in the chain; −1: last |
+| `14H` | Not used |
+
+A free node has a nil value and no next node. Keys are distinct; an Integer
+key from 1 to the array size belongs in the array part, a Float key with an
+integer value is stored as an Integer, and NaN is not a key. Each node is the
+next node of at most one other node, and chains do not loop. Each key lies on
+the chain from its main node, node (hash AND (node count − 1)):
+
+| Key | Hash |
+|---|---|
+| false, true | `85EBCA6BH`, `9E3779B9H` |
+| String | Record address ÷ 8 |
+| Integer, Float | Payload p: h = (p XOR (p ROL 14)) × `85EBCA6BH`, low 32 bits; hash = h XOR (h SHR 13) |
+
+A String key whose value is nil keeps its node. A template that breaks a rule
+prevents the program from starting (FAULT 6).
 
 ## BIOS functions {#sec-blua-programs-locating-bios-call-targets}
 
@@ -357,4 +412,4 @@ The [table constructor](bios-table.md#sec-bios-table-construction) is a direct
 entry. Jump to the address in the first word of its record instead of making
 a callable value from the record. Use the register width at offset `0CH` to
 prepare its window. Jumping between cartridge code and System ROM does not
-change the selected cartridge or the current execution mode.
+change the current execution mode.

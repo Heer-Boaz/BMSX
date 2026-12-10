@@ -45,6 +45,6 @@ for (const lines of [64, 4096]) {
 	assert.equal(copiedUtf16, 3);
 	console.log(JSON.stringify({ sourceUtf16: source.length, gapUtf16: gap.length, constructMicroseconds, applyUndoMicroseconds,
 		transferUndoMicroseconds, editCount: result.edits.length, copiedUtf16,
-		boundary: '100-operation construction/transfer batches; 1000-operation apply+Undo batches; 10 warmups, median of 25. One explicit lossless scan; no parsing, semantics, layout, render, autosave, Hot Resume or full frame; not heap allocation profiling' }));
+		boundary: '100-operation construction/transfer batches; 1000-operation apply+Undo batches; 10 warmups, median of 25. One explicit lossless scan; no parsing, semantics, layout, render, autosave or full frame; not heap allocation profiling' }));
 	model.dispose();
 }

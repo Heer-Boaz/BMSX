@@ -36,14 +36,13 @@ struct Result {
 };
 Result runCase(bool native, bool crossing, bool doorbell = false) {
 	constexpr u32 record = (DYNAMIC_RAM_BASE + 0x10000u) + 0x1000u, vertex = (DYNAMIC_RAM_BASE + 0x10000u) + 0x2000u, matrix = (DYNAMIC_RAM_BASE + 0x10000u) + 0x3000u, output = (DYNAMIC_RAM_BASE + 0x10000u) + 0x4000u;
-	test::Blua32TestImage image;
-	image.text.resize(2u * INSTRUCTION_BYTES);
-	writeABC(image.text, 0, Bc::STU32, 1, 0, 0);
-	writeAJ(image.text, 1, Bc::JMP, 0, -2);
-	image.functions = {{.firstWord = 0u, .wordCount = 2u, .maxStack = 2u}};
+	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
+	test::Blua32TestImage image = test::ramFunctionHostImage(function);
+	std::array<u8, 2u * INSTRUCTION_BYTES> loop{};
+	writeABC(loop, 0, Bc::STU32, 1, 0, 0);
+	writeAJ(loop, 1, Bc::JMP, 0, -2);
 	for (const auto& primitive : LUA_BOOT_PRIMITIVES) image.systemGlobalNames.emplace_back(primitive.name);
 	const auto rom = test::encodeBlua32TestRom(RomImageDomain::System, image, output + GEO_OVERLAP2D_SUMMARY_BYTES - DYNAMIC_RAM_BASE);
-	const u32 function = DYNAMIC_RAM_BASE + 0x8000u, entryPc = function + 0x40u;
 	IdleInput input;
 	Runtime runtime({rom.bytes, std::nullopt, PSX_MACHINE_SPEC}, input);
 	runtime.boot();
@@ -53,10 +52,10 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 	if (native) cpu.setNativeCompilationProfiling(true);
 #endif
 	if (!native) cpu.setExecutionHook({[](void*, ExecutionDomainId, u32) { return false; }, nullptr, SYSTEM_EXECUTION_DOMAIN_MASK, 0u});
-	auto& frame = *cpu.activeThread()->currentFrame;
 	auto& memory = machine.memory;
-	test::writeRamFunction(memory, function, entryPc, image.text, {.maxStack = 2});
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);
+	test::writeRamFunction(memory, function, entryPc, loop, {.maxStack = 2});
+	test::enterFunction(cpu);
+	auto& frame = *cpu.activeThread()->currentFrame;
 	frame.registers.set(0, valueInteger(DYNAMIC_RAM_BASE + 0x4000u));
 	frame.registers.set(1, valueInteger(0u));
 	for (int i = 0; i < 30; ++i) cpu.run(128);
@@ -69,7 +68,7 @@ Result runCase(bool native, bool crossing, bool doorbell = false) {
 		require(frame.code->compiledEntry(entryPc), "the watched RAM loop ran with native code");
 	}
 #endif
-	cpu.writeFrameExecution(0, SYSTEM_EXECUTION_DOMAIN_ID, function, entryPc);
+	require(frame.pc() == entryPc, "whole loop iterations end at the loop head");
 	frame.registers.set(0, valueInteger(vertex)); frame.registers.set(1, valueInteger(0x10000u));
 	memory.writeU32(vertex, 0u); memory.writeU32(vertex + 4u, 0u);
 	for (u32 i = 0; i < 12u; ++i) memory.writeU32(record + i * 4u, 0u);

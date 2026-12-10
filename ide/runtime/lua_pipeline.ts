@@ -1,15 +1,9 @@
-import { LuaCaptureLayout } from '../../toolchain/ts/lua/compiler/capture_layout';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
-import { LuaSourceCorrespondence } from '../../toolchain/ts/lua/semantic/source_correspondence';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { collectProgramSources, collectInstalledProgramSources, type ProgramSourceModule, type ProgramSources } from './program_sources';
 import { readWorkspaceLuaSourceText } from '../workspace/files';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { extendBlua32ImageBase, type Blua32ImageBase, type Blua32ImageLayout } from '../../toolchain/ts/rompack/blua32_image';
-import type { ProgramMetadata } from '../../toolchain/ts/lua/compiler/program';
-import type { ProgramCartObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
-import type { Blua32SymbolsImage } from '../../toolchain/ts/rompack/blua32_symbols';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io';
 import {
@@ -66,10 +60,7 @@ export type RebuiltBlua32Image<
 	linked: TLinkedImage;
 	sourceSelection: 'workspace' | 'installed';
 	sourceRevision: number;
-	previousImage: Blua32ImageLayout;
-	previousSymbols: Blua32SymbolsImage;
 	sources: ReadonlyMap<string, string>;
-	sourceCorrespondence: LuaSourceCorrespondence;
 	diagnosticSources: Blua32DiagnosticSourceMap;
 	entrySourcePath: string;
 	assetChanges: Blua32PublicAssetChanges;
@@ -78,8 +69,6 @@ export type RebuiltBlua32Image<
 export type RebuiltBlua32Media = {
 	system: RebuiltBlua32Image<LinkedSystemBlua32Image> | null;
 	cartridge: RebuiltBlua32Image<LinkedCartBlua32Image> | null;
-	/** Linked against the running machine: valid for this session only. */
-	liveLinked: boolean;
 };
 
 export type Blua32MediaInstallation = {
@@ -124,21 +113,6 @@ export function blua32MediaRequiresRebuild(sources: RuntimeSourceState): boolean
 export function prepareBlua32SourceBuildRequest(sources: RuntimeSourceState): Blua32BuildRequest {
 	return { system: blua32InstallationNeedsRebuild(sources, -1) ? 'workspace' : null,
 		cartridge: blua32InstallationNeedsRebuild(sources, 0) ? 'workspace' : null };
-}
-
-// A Hot Resume image links against the running machine, so reset would refuse
-// it: a boot links its installed sources again.
-function blua32BootRequest(sources: RuntimeSourceState): Blua32BuildRequest {
-	const request = prepareBlua32SourceBuildRequest(sources);
-	return {
-		system: request.system ?? (sources.systemBlua32MediaLiveLinked ? 'installed' : null),
-		cartridge: request.cartridge ?? (sources.cartridgeBlua32MediaLiveLinked ? 'installed' : null),
-	};
-}
-
-/** Whether a boot must build or link media before reset. */
-export function blua32MediaRequiresBootLink(sources: RuntimeSourceState): boolean {
-	return blua32MediaRequiresRebuild(sources) || sources.systemBlua32MediaLiveLinked || sources.cartridgeBlua32MediaLiveLinked;
 }
 
 function prepareBlua32ProgramSources(
@@ -213,39 +187,22 @@ function applyLinkedAssetModule(
 	});
 }
 
-type PreparedBlua32ProgramSources = ReturnType<typeof prepareBlua32ProgramSources>;
-
-/** One image compiled for a link: a boot links it against its BIOS, a Hot Resume against the machine. */
-type CompiledBlua32Image<TObject> = {
-	readonly object: TObject;
-	readonly metadata: ProgramMetadata;
-	readonly programSources: PreparedBlua32ProgramSources;
-	readonly sourceCorrespondence: LuaSourceCorrespondence;
-	readonly sourceSelection: 'workspace' | 'installed';
-	readonly sourceRevision: number;
-	readonly previousImage: Blua32ImageLayout;
-	readonly previousSymbols: Blua32SymbolsImage;
-	readonly assetChanges: Blua32PublicAssetChanges;
-	readonly imageOffset: number;
-};
-
-export type CompiledBlua32Media = {
-	readonly mode: 'live' | 'boot';
-	readonly system: CompiledBlua32Image<ProgramSystemObjectImage> | null;
-	readonly cartridge: CompiledBlua32Image<ProgramCartObjectImage> | null;
-};
-
-export function compileBlua32Media(
+/**
+ * Compile and link the requested images. The BIOS links against nothing and
+ * the cart against the BIOS: the rebuilt one, or else the installed one.
+ */
+export function buildBlua32Media(
 	sources: RuntimeSourceState,
+	ramByteCount: number,
 	request: Blua32BuildRequest,
-	mode: 'live' | 'boot',
 	assetEdits?: RuntimeRomAssetEditBatch,
 	entry?: Blua32CartridgeEntry,
-): CompiledBlua32Media {
+): RebuiltBlua32Media {
 	const systemContext = sources.catalog.getContext(sources.systemContextId);
 	const systemRegistry = systemContext.luaSources;
 	const installedSystem = sources.currentBlua32Media.system!;
-	let system: CompiledBlua32Media['system'] = null;
+	let biosImports = installedSystem.biosImports;
+	let rebuiltSystem: RebuiltBlua32Image<LinkedSystemBlua32Image> | null = null;
 	if (request.system !== null) {
 		const imageOffset = sources.systemRom.header.blua32ImageOffset;
 		const metadata = installedSystem.symbols!.metadata;
@@ -271,8 +228,7 @@ export function compileBlua32Media(
 				imageOffset,
 			),
 		);
-		const sourceCorrespondence = new LuaSourceCorrespondence(sources.systemInstalledBlua32Sources, programSources.sources);
-		const compiledSystem = compileLuaChunkToProgram(
+		const compiled = compileLuaChunkToProgram(
 			programSources.entry.chunk,
 			programSources.modules,
 			{
@@ -281,27 +237,39 @@ export function compileBlua32Media(
 				programDomain: 'system',
 				traceStatements: metadata.traceStatements,
 				preloadModules: metadata.preloadModules,
-				captureLayout: mode === 'live' ? new LuaCaptureLayout(metadata, sourceCorrespondence) : undefined,
 			},
 		);
-		system = {
-			object: encodeCompiledProgramObject(compiledSystem),
-			metadata: compiledSystem.metadata,
-			programSources,
-			sourceCorrespondence,
+		const linked = linkSystemBlua32Image(
+			encodeCompiledProgramObject(compiled),
+			compiled.metadata,
+			ramByteCount,
+			BIOS_FUNCTION_EXPORTS,
+		);
+		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
+		applyLinkedAssetModule(
+			programSources.modules,
+			programSources.sources,
+			programSources.diagnosticSources,
+			linked,
+			SYSTEM_ASSET_SYMBOL_MODULE_PATH,
+			buildRelocatableRomAssetSymbolModule(finalAssets.entries, 'system', imageOffset),
+		);
+		biosImports = linked.biosImports;
+		rebuiltSystem = {
+			linked,
 			sourceSelection: request.system,
 			sourceRevision: request.system === 'workspace' ? systemContext.programRevision : sources.systemSourceRevision,
-			previousImage: installedSystem.layout,
-			previousSymbols: installedSystem.symbols!,
+			sources: programSources.sources,
+			diagnosticSources: programSources.diagnosticSources,
+			entrySourcePath: programSources.entrySourcePath,
 			assetChanges,
-			imageOffset,
 		};
 	}
 
-	let cartridgeImage: CompiledBlua32Media['cartridge'] = null;
+	let rebuiltCartridge: RebuiltBlua32Image<LinkedCartBlua32Image> | null = null;
 	const cartridge = sources.cartridge;
-	const cartridgeImageOffset = cartridge === null ? 0 : cartridge.rom.header.blua32ImageOffset;
-	if (cartridge !== null && cartridgeImageOffset !== 0 && (request.system !== null || request.cartridge !== null)) {
+	const imageOffset = cartridge === null ? 0 : cartridge.rom.header.blua32ImageOffset;
+	if (cartridge !== null && imageOffset !== 0 && (request.system !== null || request.cartridge !== null)) {
 		const installed = sources.currentBlua32Media.cartridge!;
 		// A BIOS relink must not admit pending cart edits merely because its imports changed.
 		const sourceSelection = request.cartridge ?? 'installed';
@@ -309,10 +277,10 @@ export function compileBlua32Media(
 		const metadata = installed.symbols!.metadata;
 		let selected: ProgramSources;
 		if (sourceSelection === 'workspace') {
-			// Reboot and Hot Resume keep the installed program's root. Only an
-			// explicit boot entry selection changes it.
+			// Reboot keeps the installed program's root. Only an explicit boot
+			// entry selection changes it.
 			const registry = context.luaSources;
-			const entryModule = mode === 'boot' && entry !== undefined
+			const entryModule = entry !== undefined
 				? entry.sourcePath === undefined ? undefined : registry.path2lua[entry.sourcePath].module_path
 				: metadata.compiledModulePaths[0];
 			selected = collectProgramSources(registry, entryModule, metadata.preloadModules);
@@ -332,10 +300,9 @@ export function compileBlua32Media(
 			buildRelocatableRomAssetSymbolModule(
 				compileAssets.entries,
 				cartridge.rom.id,
-				cartridgeImageOffset,
+				imageOffset,
 			),
 		);
-		const sourceCorrespondence = new LuaSourceCorrespondence(cartridge.installedBlua32Sources, programSources.sources);
 		// The BIOS export slots are fixed: the installed BIOS names them for a rebuilt one too.
 		const compiled = compileLuaChunkToProgram(
 			programSources.entry.chunk,
@@ -347,102 +314,19 @@ export function compileBlua32Media(
 				programDomain: 'cart',
 				traceStatements: metadata.traceStatements,
 				preloadModules: metadata.preloadModules,
-				captureLayout: mode === 'live' ? new LuaCaptureLayout(metadata, sourceCorrespondence) : undefined,
 			},
 		);
-		cartridgeImage = {
-			object: encodeCompiledProgramObject(compiled),
-			metadata: compiled.metadata,
-			programSources,
-			sourceCorrespondence,
-			sourceSelection,
-			sourceRevision: sourceSelection === 'workspace' ? context.programRevision : cartridge.installedSourceRevision,
-			previousImage: installed.layout,
-			previousSymbols: installed.symbols!,
-			assetChanges,
-			imageOffset: cartridgeImageOffset,
-		};
-	}
-	return { mode, system, cartridge: cartridgeImage };
-}
-
-/** The running machine as each image of a Hot Resume links against it. */
-export type LiveBlua32LinkBase = {
-	readonly system: Blua32ImageBase;
-	readonly cartridge: Blua32ImageBase;
-};
-
-/**
- * Link compiled media. A Hot Resume links the BIOS against the running
- * machine, and the cart against the machine extended by a relinked BIOS. A
- * boot links the BIOS against nothing and the cart against the BIOS.
- */
-export function linkBlua32Media(
-	sources: RuntimeSourceState,
-	ramByteCount: number,
-	compiled: CompiledBlua32Media,
-	live: LiveBlua32LinkBase | null,
-): RebuiltBlua32Media {
-	let biosImports = sources.currentBlua32Media.system!.biosImports;
-	let cartBase = live === null ? undefined : live.cartridge;
-	let rebuiltSystem: RebuiltBlua32Image<LinkedSystemBlua32Image> | null = null;
-	const system = compiled.system;
-	if (system !== null) {
-		const { programSources, sourceCorrespondence } = system;
-		const linked = linkSystemBlua32Image(
-			system.object,
-			system.metadata,
-			ramByteCount,
-			BIOS_FUNCTION_EXPORTS,
-			compiled.mode === 'live'
-				? { image: system.previousImage, symbols: system.previousSymbols, captureSources: sourceCorrespondence }
-				: undefined,
-			live === null ? undefined : live.system,
-		);
-		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, system.assetChanges);
-		applyLinkedAssetModule(
-			programSources.modules,
-			programSources.sources,
-			programSources.diagnosticSources,
-			linked,
-			SYSTEM_ASSET_SYMBOL_MODULE_PATH,
-			buildRelocatableRomAssetSymbolModule(finalAssets.entries, 'system', system.imageOffset),
-		);
-		sourceCorrespondence.invalidate(SYSTEM_ASSET_SYMBOL_MODULE_PATH);
-		biosImports = linked.biosImports;
-		if (live !== null) cartBase = extendBlua32ImageBase(live.cartridge, linked.layout);
-		rebuiltSystem = {
-			linked,
-			sourceSelection: system.sourceSelection,
-			sourceRevision: system.sourceRevision,
-			previousImage: system.previousImage,
-			previousSymbols: system.previousSymbols,
-			sources: programSources.sources,
-			sourceCorrespondence,
-			diagnosticSources: programSources.diagnosticSources,
-			entrySourcePath: programSources.entrySourcePath,
-			assetChanges: system.assetChanges,
-		};
-	}
-
-	let rebuiltCartridge: RebuiltBlua32Image<LinkedCartBlua32Image> | null = null;
-	const cartridge = compiled.cartridge;
-	if (cartridge !== null) {
-		const rom = sources.cartridge!.rom;
-		const { programSources, sourceCorrespondence } = cartridge;
 		const linked = linkCartBlua32Image(
 			biosImports,
-			cartridge.object,
-			cartridge.metadata,
-			CART_ROM_BASE + cartridge.imageOffset,
+			encodeCompiledProgramObject(compiled),
+			compiled.metadata,
+			CART_ROM_BASE + imageOffset,
 			ramByteCount,
-			{ image: cartridge.previousImage, symbols: cartridge.previousSymbols, captureSources: sourceCorrespondence },
-			cartBase,
 		);
 		const publicAssets = layoutBlua32PublicAssets(
-			rom,
+			cartridge.rom,
 			linked.bytes.byteLength,
-			cartridge.assetChanges,
+			assetChanges,
 		);
 		applyLinkedAssetModule(
 			programSources.modules,
@@ -452,41 +336,21 @@ export function linkBlua32Media(
 			ROM_ASSET_SYMBOL_MODULE_PATH,
 			buildRelocatableRomAssetSymbolModule(
 				publicAssets.entries,
-				rom.id,
-				cartridge.imageOffset,
+				cartridge.rom.id,
+				imageOffset,
 			),
 		);
-		sourceCorrespondence.invalidate(ROM_ASSET_SYMBOL_MODULE_PATH);
 		rebuiltCartridge = {
 			linked,
-			sourceSelection: cartridge.sourceSelection,
-			sourceRevision: cartridge.sourceRevision,
-			previousImage: cartridge.previousImage,
-			previousSymbols: cartridge.previousSymbols,
+			sourceSelection,
+			sourceRevision: sourceSelection === 'workspace' ? context.programRevision : cartridge.installedSourceRevision,
 			sources: programSources.sources,
-			sourceCorrespondence,
 			diagnosticSources: programSources.diagnosticSources,
 			entrySourcePath: programSources.entrySourcePath,
-			assetChanges: cartridge.assetChanges,
+			assetChanges,
 		};
 	}
-	return {
-		system: rebuiltSystem,
-		cartridge: rebuiltCartridge,
-		liveLinked: live !== null,
-	};
-}
-
-/** Compile and link media for a boot, or for tooling that has no running machine. */
-export function buildBlua32Media(
-	sources: RuntimeSourceState,
-	ramByteCount: number,
-	request: Blua32BuildRequest,
-	mode: 'live' | 'boot',
-	assetEdits?: RuntimeRomAssetEditBatch,
-	entry?: Blua32CartridgeEntry,
-): RebuiltBlua32Media {
-	return linkBlua32Media(sources, ramByteCount, compileBlua32Media(sources, request, mode, assetEdits, entry), null);
+	return { system: rebuiltSystem, cartridge: rebuiltCartridge };
 }
 
 export function layoutBlua32MediaInstallation(
@@ -555,7 +419,6 @@ export function installBlua32Media(
 		sources.systemSourceRevision = rebuilt.system!.sourceRevision;
 		sources.systemInstalledBlua32Sources = rebuilt.system!.sources;
 		if (rebuilt.system!.sourceSelection === 'workspace') sources.systemBlua32MediaDirty = false;
-		sources.systemBlua32MediaLiveLinked = rebuilt.liveLinked;
 	}
 	if (cartridgeLayer !== null) {
 		const cartridge = sources.cartridge!;
@@ -563,7 +426,6 @@ export function installBlua32Media(
 		cartridge.installedSourceRevision = rebuilt.cartridge.sourceRevision;
 		cartridge.installedBlua32Sources = rebuilt.cartridge.sources;
 		if (rebuilt.cartridge.sourceSelection === 'workspace') sources.cartridgeBlua32MediaDirty = false;
-		sources.cartridgeBlua32MediaLiveLinked = rebuilt.liveLinked;
 	}
 	sources.currentBlua32Media = installation.sourceMedia;
 }
@@ -577,12 +439,11 @@ export function prepareBlua32MediaBoot(
 ): Blua32MediaInstallation | null {
 	let installation: Blua32MediaInstallation | null = null;
 	if (rebuildBlua32Media || entry !== undefined) {
-		const request = blua32BootRequest(sources);
+		const request = prepareBlua32SourceBuildRequest(sources);
 		const rebuilt = buildBlua32Media(
 			sources,
 			runtime.machine.memory.ramByteCount(),
 			entry === undefined ? request : { ...request, cartridge: 'workspace' },
-			'boot',
 			undefined,
 			entry,
 		);

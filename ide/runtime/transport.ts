@@ -14,8 +14,7 @@ export class RuntimeTransport {
 	public get state(): 'SEEKING' | 'PAUSED' | 'REPLAY' | 'LIVE' {
 		if (this.rewind.seeking) return 'SEEKING';
 		if (this.stoppedFrame()) return 'PAUSED';
-		const completingTick = !this.runtime.admitVideoBoundaryMutation()
-			&& (this.execution.userPaused || this.runtime.videoBoundaryPending);
+		const completingTick = this.execution.userPaused && !this.runtime.admitVideoBoundaryMutation();
 		if (this.execution.executionBlocked(HostExecutionIntent.None, completingTick) || this.rewind.active && !this.rewind.playing) return 'PAUSED';
 		return this.rewind.active ? 'REPLAY' : 'LIVE';
 	}

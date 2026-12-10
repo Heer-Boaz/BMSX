@@ -44,12 +44,6 @@ auto decodeBlua32BootHeader(std::span<const u8> bytes) -> Blua32BootHeader {
 	header.exceptionFunctionAddress = readLE32(
 		bytes.data() + BMSX_ROM_HEADER_BLUA32_EXCEPTION_FUNCTION_ADDRESS_OFFSET
 	);
-	header.staticLayoutTokenLo = readLE32(
-		bytes.data() + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_LO_OFFSET
-	);
-	header.staticLayoutTokenHi = readLE32(
-		bytes.data() + BMSX_ROM_HEADER_BLUA32_STATIC_LAYOUT_TOKEN_HI_OFFSET
-	);
 	return header;
 }
 
@@ -117,11 +111,8 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	header.bssByteCount = readLE32(bytes.data() + BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET);
 	header.textAddress = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_ADDRESS_OFFSET);
 	header.textByteCount = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
-	header.initFunctionAddress = readLE32(bytes.data() + BLUA32_IMAGE_INIT_FUNCTION_ADDRESS_OFFSET);
 	header.tableTemplateAddress = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	header.tableTemplateCount = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
-	header.ramStringTableAddress = readLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_TABLE_ADDRESS_OFFSET);
-	header.ramStringCount = readLE32(bytes.data() + BLUA32_IMAGE_RAM_STRING_COUNT_OFFSET);
 
 	if (header.imageByteCount != bytes.size()) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image byte count does not match its ROM record.");
@@ -287,12 +278,6 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	}
 	decodeNames(header.globalNameTableAddress, header.globalNameCount, image.globalNames);
 	decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount, image.systemGlobalNames);
-	const u32 ramStringOffset = imageOffset(header.ramStringTableAddress,
-		u64(header.ramStringCount) * BLUA32_RAM_STRING_RECORD_SIZE, imageAddress, header.imageByteCount);
-	image.ramStrings.resize(header.ramStringCount);
-	for (u32 index = 0; index < header.ramStringCount; ++index) {
-		image.ramStrings[index] = readLE32(bytes.data() + ramStringOffset + index * BLUA32_RAM_STRING_RECORD_SIZE);
-	}
 	return image;
 }
 

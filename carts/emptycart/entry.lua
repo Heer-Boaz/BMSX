@@ -9,7 +9,7 @@ local irq_vblank<const> = 0x0004
 local framebuffer_size<const> = 320 | (240 << 16)
 local vblank_count = 0
 
-local function init<init>()
+local init<const> = function()
 	irq_module.register(irq_vblank, function()
 		vblank_count = vblank_count + 1
 	end)
