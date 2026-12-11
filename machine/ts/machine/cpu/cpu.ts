@@ -4,7 +4,7 @@ import {
 } from '../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
 import {
-	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, valueTagIsFunction, valueTagIsLuaFunction, type Value,
+	VALUE_BYTES, ValueTag, canonicalTableKey, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, valueTagIsFunction, valueTagIsLuaFunction, type Value,
 } from '../../spec/blua32/value';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { formatFloatLiteral } from '../../common/number_format';
@@ -59,6 +59,7 @@ import {
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_GLOBAL_DEFINED,
 	LUA_FAULT_REASON_ASSIGN_CONST,
+	LUA_FAULT_REASON_READ_ONLY_TABLE,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
@@ -114,7 +115,7 @@ import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../sp
 import {
 	EMPTY_CALL_ARGS, valueTable, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
 	valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool,
-	valueThread, isNil, isTruthy, valueToInteger, valueTypeNameForLuaTag,
+	valueThread, isNil, isTruthy, valueIsNaN, valueToInteger, valueTypeNameForLuaTag,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
@@ -228,6 +229,11 @@ export type ExecutionHook = (
 	pc: number,
 ) => boolean;
 
+
+// A store into a value that is no RAM table: a RomTable is read-only, anything else no table.
+function nonTableStoreError(base: Value): LuaExecutionError {
+	return new LuaExecutionError(valueTag(base) === ValueTag.RomTable ? LUA_FAULT_REASON_READ_ONLY_TABLE : LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+}
 
 export class CPU implements MappedPageInvalidator {
 	/** Current run grant; consumed by the caller, not checkpoint state. */
@@ -559,7 +565,7 @@ export class CPU implements MappedPageInvalidator {
 		return this.finishTableRead(frame, targetIndex, key, result);
 	}
 	private storeTableIndex(frame: CallFrame, base: Value, key: Value, value: Value): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+		if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
 		const tables = this.gc.tables;
 		const integerKey = valueToInteger(key);
 		if (integerKey !== null && tables.storeIntegerArrayKey(valuePayload(base), integerKey, valueTag(value), valuePayload(value))) return false;
@@ -598,7 +604,7 @@ export class CPU implements MappedPageInvalidator {
 		return true;
 	}
 	private storeTableFieldIndex(frame: CallFrame, base: Value, key: StringId, value: Value, ownSlot = TABLE_HASH_UNPROBED): boolean {
-		if (valueTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+		if (valueTag(base) !== ValueTag.Table) throw nonTableStoreError(base);
 		const tables = this.gc.tables;
 		const tag = valueTag(value), word = valuePayload(value);
 		const assignment = this.gc.tables.lookup, field = valueString(key);
@@ -673,6 +679,9 @@ export class CPU implements MappedPageInvalidator {
 				registers.setInteger(destination, boundary);
 				return false;
 			}
+			case ValueTag.RomTable:
+				registers.setInteger(destination, this.gc.tables.rom.length(registers.getPayload(source)));
+				return false;
 			default: throw new LuaExecutionError(LUA_FAULT_REASON_UNKNOWN);
 		}
 	}
@@ -819,7 +828,11 @@ export class CPU implements MappedPageInvalidator {
 			ramCode: new Map(),
 		};
 		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
-		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) validator.systemRomFunctions = image.romFunctions;
+		this.gc.tables.rom.bind(boot.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID, validator.rom);
+		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
+			validator.systemRomFunctions = image.romFunctions;
+			validator.systemTableAddresses = validator.tableAddresses;
+		}
 		return image;
 	}
 
@@ -2519,7 +2532,8 @@ export class CPU implements MappedPageInvalidator {
 					case Bc.ERRNNIL: if (registers.getTag(a) !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED); break;
 					case Bc.ISNEXT:
 						if (registers.get(a) === valueBuiltinFunction(BuiltinFunctionId.Next)
-							&& registers.getTag(a + 1) === ValueTag.Table && registers.getTag(a + 2) === ValueTag.Nil) {
+							&& (registers.getTag(a + 1) === ValueTag.Table || registers.getTag(a + 1) === ValueTag.RomTable)
+							&& registers.getTag(a + 2) === ValueTag.Nil) {
 							registers.setEncoded(a + 2, ValueTag.KeyIndex, 0);
 							nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
 						}
@@ -3039,6 +3053,7 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case BuiltinFunctionId.SetMetatable: {
 				const { registers, base, length } = args;
+				if (length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 				if (length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				const tag = registers.getTag(base + 1);
 				if (tag !== ValueTag.Table && tag !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -3096,9 +3111,12 @@ export class CPU implements MappedPageInvalidator {
 			}
 			case BuiltinFunctionId.TableCopy: {
 				const { registers, base } = args;
-				if (args.length === 0 || registers.getTag(base) !== ValueTag.Table) {
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const tag = args.length === 0 ? ValueTag.Nil : registers.getTag(base);
+				if (tag === ValueTag.RomTable) {
+					out.push(valueTable(this.allocateTemplateTable(this.gc.tables.rom.template(registers.getPayload(base)), LuaAllocationMode.Direct)));
+					break;
 				}
+				if (tag !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				out.push(valueTable(this.gc.tables.copyOwn(registers.getPayload(base))));
 				break;
 			}
@@ -3181,6 +3199,7 @@ export class CPU implements MappedPageInvalidator {
 				const tag = args.length ? args.registers.getTag(args.base) : ValueTag.Nil;
 				if (tag === ValueTag.String) out.push(valueInteger(this.stringPool.byteLength(args.registers.getStringId(args.base))));
 				else if (tag === ValueTag.Table) out.push(valueInteger(this.gc.tables.length(args.registers.getPayload(args.base))));
+				else if (tag === ValueTag.RomTable) out.push(valueInteger(this.gc.tables.rom.length(args.registers.getPayload(args.base))));
 				else throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				break;
 			}
@@ -3204,7 +3223,7 @@ export class CPU implements MappedPageInvalidator {
 			case BuiltinFunctionId.StringReplacement: {
 				const repl = args.length ? args.registers.get(args.base) : valueNil();
 				const tag = valueTag(repl);
-				if (tag === ValueTag.Table) {
+				if (tag === ValueTag.Table || tag === ValueTag.RomTable) {
 					out.push(valueNil());
 					out.push(repl);
 				} else if (!valueTagIsFunction(tag)) {
@@ -3725,16 +3744,21 @@ export class CPU implements MappedPageInvalidator {
 
 	private runBuiltinNextValue(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers, base = args.base;
-		if (args.length === 0 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
-		const address = registers.getPayload(base);
-		this.gc.tables.next(address, args.length > 1 ? registers.get(base + 1) : valueNil(), out, 0);
+		const tag = args.length === 0 ? ValueTag.Nil : registers.getTag(base);
+		const after = args.length > 1 ? registers.get(base + 1) : valueNil();
+		if (tag === ValueTag.RomTable) this.gc.tables.rom.next(registers.getPayload(base), after, out, 0);
+		else if (tag === ValueTag.Table) this.gc.tables.next(registers.getPayload(base), after, out, 0);
+		else throw new LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
 	}
 
 	private stepTableIterator(registers: ValueSlots, base: number, destination: number, count: number): boolean {
 		const table = base + 1, cursor = base + 2;
-		if (registers.getTag(cursor) !== ValueTag.KeyIndex || registers.getTag(table) !== ValueTag.Table) return false;
-		const position = this.gc.tables.nextStoredEntry(registers.getPayload(table),
-			registers.getPayload(cursor), registers, destination, count > 1);
+		const tag = registers.getTag(table);
+		if (registers.getTag(cursor) !== ValueTag.KeyIndex || (tag !== ValueTag.Table && tag !== ValueTag.RomTable)) return false;
+		const tables = this.gc.tables;
+		const position = tag === ValueTag.Table
+			? tables.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1)
+			: tables.rom.nextStoredEntry(registers.getPayload(table), registers.getPayload(cursor), registers, destination, count > 1);
 		const placed = count > 1 && position !== 0 ? 2 : 1;
 		if (count > placed) registers.clear(count - placed, destination + placed);
 		registers.setEncoded(cursor, ValueTag.KeyIndex, position);
@@ -3747,12 +3771,18 @@ export class CPU implements MappedPageInvalidator {
 
 	private runBuiltinRawGet(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers, base = args.base;
+		if (args.length >= 2 && registers.getTag(base) === ValueTag.RomTable) {
+			const key = canonicalTableKey(registers.get(base + 1));
+			out.push(isNil(key) || valueIsNaN(key) ? valueNil() : this.gc.tables.rom.get(registers.getPayload(base), key));
+			return;
+		}
 		if (args.length < 2 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const address = registers.getPayload(base);
 		this.gc.tables.load(address, registers.getTag(base + 1), registers.getPayload(base + 1), out, 0);
 	}
 	private runBuiltinRawSet(args: BuiltinArgsView, out: BuiltinResults): void {
 		const registers = args.registers, base = args.base;
+		if (args.length !== 0 && registers.getTag(base) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 		if (args.length < 3 || registers.getTag(base) !== ValueTag.Table) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const receiver = registers.getPayload(base);
 		this.gc.tables.set(receiver, registers.get(base + 1), registers.get(base + 2));

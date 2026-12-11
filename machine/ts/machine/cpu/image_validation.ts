@@ -19,7 +19,7 @@ import {
 	BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_TABLE_TEMPLATE_ALIGNMENT,
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_FREE_OFFSET, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
-	BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET, BLUA32_TABLE_TEMPLATE_NODE_SIZE,
+	BLUA32_TABLE_TEMPLATE_BORDER_OFFSET, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_NODE_SIZE,
 	BLUA32_TABLE_TEMPLATE_VALUE_SIZE, blua32TableTemplateBytes,
 } from '../../spec/blua32/image_format';
 import { NEW_INDEX_KEY } from '../../spec/blua32/machine_strings';
@@ -27,6 +27,7 @@ import {
 	HASH_NODE_BYTES, HASH_NODE_KEY_TAG, HASH_NODE_KEY_WORD, HASH_NODE_LINK, HASH_NODE_VALUE_TAG, HASH_NODE_VALUE_WORD,
 } from '../../spec/blua32/table_format';
 import { VALUE_BYTES, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag } from '../../spec/blua32/value';
+import { staticTableBorder } from '../../spec/blua32/static_table';
 import {
 	CARTRIDGE_FAULT_CONSTANT, CARTRIDGE_FAULT_FUNCTION_DIRECTORY, CARTRIDGE_FAULT_GLOBAL_NAME, CARTRIDGE_FAULT_IMAGE_HEADER,
 	CARTRIDGE_FAULT_NONE, CARTRIDGE_FAULT_STRING_DIRECTORY, CARTRIDGE_FAULT_TEMPLATE,
@@ -71,9 +72,14 @@ export class ExecutionImageValidator {
 	// The published system image's directory: a cart constant may name its functions.
 	public systemRomFunctions: Blua32RomFunctionDirectory | null = null;
 	public templates: TableTemplate[] = [];
+	// Every static table record of the image, ascending: what a RomTable value may name.
+	public tableAddresses: Uint32Array = EMPTY_WORDS;
+	// The published system image's records: a cart RomTable may name them.
+	public systemTableAddresses: Uint32Array = EMPTY_WORDS;
 	private templateAddress = 0;
 	private templateCount = 0;
-	private rom: Uint8Array = new Uint8Array(0);
+	/** The validated image's ROM. */
+	public rom: Uint8Array = new Uint8Array(0);
 	private romBase = 0;
 	private system = true;
 	private readonly headerView: MemoryByteView = { bytes: new Uint8Array(0), byteOffset: 0, byteLength: 0 };
@@ -107,6 +113,7 @@ export class ExecutionImageValidator {
 		this.romFunctions = readRomFunctionDirectory(this.memory, boot.executionDomainId, this.headerView,
 			this.constantCount, boot.imageAddress, this.fault);
 		if (this.romFunctions === null) return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
+		if (!this.readTables()) return CARTRIDGE_FAULT_TEMPLATE;
 		if (!this.checkConstants() || !this.checkLinkedValues(this.globalNameTableAddress, this.globalNameCount)
 			|| !this.checkLinkedValues(this.systemGlobalNameTableAddress, this.systemGlobalNameCount)) {
 			return CARTRIDGE_FAULT_CONSTANT;
@@ -239,24 +246,38 @@ export class ExecutionImageValidator {
 		return true;
 	}
 
-	// A template is a table storage image that the runtime could have built:
-	// valid values, canonical distinct keys outside the array part, acyclic
-	// chains without merges, every key reachable from its main node, and the
-	// __newindex absence byte of its live keys.
-	private checkTemplates(): boolean {
+	// The record bounds, before any value may name a record.
+	private readTables(): boolean {
+		const addresses = new Uint32Array(this.templateCount);
 		let address = this.templateAddress;
 		for (let index = 0; index < this.templateCount; ++index) {
 			if (!this.inRom(address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE)) return this.fail(address, 'BLua32 table template is not backed by its ROM.');
 			const arraySize = this.word(address + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
 			const hashSize = this.word(address + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
 			const free = this.word(address + BLUA32_TABLE_TEMPLATE_FREE_OFFSET) | 0;
-			const newIndexAbsent = this.word(address + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET);
-			const bytes = blua32TableTemplateBytes(arraySize, hashSize);
 			if (arraySize > MAIN_RAM_SIZE / VALUE_BYTES || hashSize > MAIN_RAM_SIZE / HASH_NODE_BYTES
 				|| (hashSize !== 0 && (hashSize < 2 || (hashSize & (hashSize - 1)) !== 0))
-				|| free < NO_LINK || free >= hashSize || !this.inRom(address, bytes)) {
+				|| free < NO_LINK || free >= hashSize || !this.inRom(address, blua32TableTemplateBytes(arraySize, hashSize))) {
 				return this.fail(address, 'BLua32 table template is invalid.');
 			}
+			addresses[index] = address;
+			address += blua32TableTemplateBytes(arraySize, hashSize);
+		}
+		this.tableAddresses = addresses;
+		return true;
+	}
+
+	// A template is a table storage image that the runtime could have built:
+	// valid values, canonical distinct keys outside the array part, acyclic
+	// chains without merges, every key reachable from its main node, and the
+	// border that `#` gives it. A copy's __newindex absence byte follows from
+	// the live keys.
+	private checkTemplates(): boolean {
+		for (let index = 0; index < this.templateCount; ++index) {
+			const address = this.tableAddresses[index];
+			const arraySize = this.word(address + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
+			const hashSize = this.word(address + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
+			const free = this.word(address + BLUA32_TABLE_TEMPLATE_FREE_OFFSET) | 0;
 			const array = address + BLUA32_TABLE_TEMPLATE_HEADER_SIZE, nodes = array + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * arraySize;
 			for (let slot = 0; slot < arraySize; ++slot) {
 				const at = array + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * slot;
@@ -264,15 +285,17 @@ export class ExecutionImageValidator {
 					return this.fail(address, 'BLua32 table template value is invalid.');
 				}
 			}
-			const absent = this.checkNodes(nodes, arraySize, hashSize);
-			if (absent < 0) return this.fail(address, 'BLua32 table template node is invalid.');
-			if (absent !== newIndexAbsent) return this.fail(address, 'BLua32 table template __newindex byte is invalid.');
-			this.templates.push({
+			const newIndexAbsent = this.checkNodes(nodes, arraySize, hashSize);
+			if (newIndexAbsent < 0) return this.fail(address, 'BLua32 table template node is invalid.');
+			const template: TableTemplate = {
 				array: this.romWords(array, 2 * arraySize),
 				nodes: this.romWords(nodes, (BLUA32_TABLE_TEMPLATE_NODE_SIZE >>> 2) * hashSize),
 				arraySize, hashSize, free, newIndexAbsent,
-			});
-			address += bytes;
+			};
+			if (this.word(address + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET) !== staticTableBorder(template.array, 0, arraySize, template.nodes, 0, hashSize)) {
+				return this.fail(address, 'BLua32 table template border is invalid.');
+			}
+			this.templates.push(template);
 		}
 		return true;
 	}
@@ -336,6 +359,7 @@ export class ExecutionImageValidator {
 			case ValueTag.String: return this.isImageString(payload);
 			case ValueTag.BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
 			case ValueTag.RomFunction: return this.isRomFunction(payload);
+			case ValueTag.RomTable: return this.isRomTable(payload);
 			default: return false;
 		}
 	}
@@ -347,6 +371,17 @@ export class ExecutionImageValidator {
 		const directory = this.system || record >= CART_ROM_BASE ? this.romFunctions! : this.systemRomFunctions!;
 		const lane = romFunctionVersionLane(directory, record);
 		return lane >= 0 && directory.versions[lane + RomFunctionLane.UpvalueCount] === 0;
+	}
+
+	// A static table record of this image or, for a cart, of the system image.
+	private isRomTable(record: number): boolean {
+		const addresses = this.system || record >= CART_ROM_BASE ? this.tableAddresses : this.systemTableAddresses;
+		let low = 0, high = addresses.length;
+		while (low < high) {
+			const mid = (low + high) >>> 1;
+			if (addresses[mid] < record) low = mid + 1; else high = mid;
+		}
+		return low < addresses.length && addresses[low] === record;
 	}
 
 	// A String of this image's directory or of the system directory. A system

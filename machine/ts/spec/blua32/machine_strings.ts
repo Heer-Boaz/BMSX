@@ -18,7 +18,7 @@ export const enum MachineString {
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
-	TypeNil = LuaFault + 15, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
+	TypeNil = LuaFault + 16, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
 	TypeInteger, TypeFloat,
 	ResumeAcrossException, ResumeNonSuspended,
 	Empty,
@@ -45,6 +45,7 @@ export const MACHINE_STRING_TEXTS: readonly string[] = [
 	'Table index is NaN.',
 	'global already defined',
 	'attempt to assign to const variable',
+	'attempt to modify a read-only table',
 	'nil', 'boolean', 'number', 'string', 'table', 'function', 'thread', 'userdata',
 	'integer', 'float',
 	'cannot resume coroutine across a hardware exception',
@@ -107,7 +108,7 @@ export function luaTypeName(tag: ValueTag): MachineString {
 		case ValueTag.False: case ValueTag.True: return MachineString.TypeBoolean;
 		case ValueTag.Integer: case ValueTag.Float: return MachineString.TypeNumber;
 		case ValueTag.String: return MachineString.TypeString;
-		case ValueTag.Table: return MachineString.TypeTable;
+		case ValueTag.Table: case ValueTag.RomTable: return MachineString.TypeTable;
 		case ValueTag.Thread: return MachineString.TypeThread;
 		case ValueTag.Buffer: case ValueTag.KeyIndex: return MachineString.TypeUserdata;
 		case ValueTag.Closure: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: return MachineString.TypeFunction;

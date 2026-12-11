@@ -15,6 +15,9 @@ export const enum ValueTag {
 	// a value, not an object (Lua's light C function, LUA_VLCF): no allocation and no GC, and
 	// its identity is its record however often its expression is evaluated.
 	RomFunction = 12,
+	// A table published in ROM: its payload is its static table record. A value, not an
+	// object: no allocation and no GC. Reads find its entries in place; every write faults.
+	RomTable = 13,
 }
 /** Closure, BuiltinFunction and RomFunction: a value that CALL runs. */
 export function valueTagIsFunction(tag: ValueTag): boolean {
@@ -59,7 +62,7 @@ export function hashCanonicalTableKey(value: Value): number {
 			return (bits ^ (bits >>> 13)) >>> 0;
 		}
 		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Buffer: case ValueTag.Thread:
-		case ValueTag.RomFunction: return hashTableIdentity(valuePayload(value));
+		case ValueTag.RomFunction: case ValueTag.RomTable: return hashTableIdentity(valuePayload(value));
 		case ValueTag.Nil: return 0x27d4eb2d;
 		case ValueTag.False: return 0x85ebca6b;
 		case ValueTag.True: return 0x9e3779b9;

@@ -153,9 +153,9 @@ emitters[OpCode.JMP] = () => '';
 emitters[OpCode.ITERN] = emitters[OpCode.JMP];
 emitters[OpCode.ISNEXT] = (p, w, r) => {
 	const a = p.a[w], cursor = a + 2;
-	const check = `${r.tagOperand(a)}===${ValueTag.BuiltinFunction}&&${r.wordOperand(a)}===${BuiltinFunctionId.Next}&&${r.tagOperand(a + 1)}===${ValueTag.Table}&&kt===${ValueTag.Nil}`;
+	const check = `${r.tagOperand(a)}===${ValueTag.BuiltinFunction}&&${r.wordOperand(a)}===${BuiltinFunctionId.Next}&&(st===${ValueTag.Table}||st===${ValueTag.RomTable})&&kt===${ValueTag.Nil}`;
 	const tag = r.tagOperand(cursor), word = r.wordOperand(cursor);
-	return `const kt=${tag},forTaken=${check};${r.writeEncoded(cursor, `forTaken?${ValueTag.KeyIndex}:kt`, `forTaken?0:${word}`)}`;
+	return `const kt=${tag},st=${r.tagOperand(a + 1)},forTaken=${check};${r.writeEncoded(cursor, `forTaken?${ValueTag.KeyIndex}:kt`, `forTaken?0:${word}`)}`;
 };
 // Read normalized slots. JS can compare the unwrapped sum of two int32s.
 emitters[OpCode.FORLOOP] = (p, w, r) => {

@@ -255,7 +255,11 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->globalNameBase = globalNameBase;
 	image->globalNameCount = validator.globalNameCount;
 	image->romFunctions = std::move(*validator.romFunctions);
-	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) validator.systemRomFunctions = &image->romFunctions;
+	m_heap.romTables.bind(boot.executionDomainId != SYSTEM_EXECUTION_DOMAIN_ID, validator.rom());
+	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) {
+		validator.systemRomFunctions = &image->romFunctions;
+		validator.systemTableAddresses = validator.tableAddresses;
+	}
 	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
 	slot = std::move(image);
 	return *slot;
@@ -768,6 +772,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		}
 		case BuiltinFunctionId::SetMetatable: {
 			const Value target = args[0], metatable = args[1];
+			if (valueTag(target) == ValueTag::RomTable) throw LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 			if (args.size() < 2 || !valueIsTable(target) || (!valueIsTable(metatable) && !isNil(metatable)))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			TableRecord table(m_heap, valuePayload(target));
@@ -816,6 +821,10 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		}
 		case BuiltinFunctionId::TableCopy: {
 			const Value source = args[0];
+			if (valueTag(source) == ValueTag::RomTable) {
+				out.push_back(valueTable(allocateTemplateTable(m_heap.romTables.tableTemplate(valuePayload(source)), LuaAllocationMode::Direct)));
+				break;
+			}
 			if (!valueIsTable(source)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueTable(asTable(source, m_heap).copyOwn().address()));
 			break;
@@ -926,7 +935,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 		}
 		case BuiltinFunctionId::StringReplacement: {
 			const Value repl = args[0];
-			if (valueIsTable(repl)) {
+			if (valueIsTable(repl) || valueTag(repl) == ValueTag::RomTable) {
 				out.push_back(valueNil());
 				out.push_back(repl);
 			} else if (!valueTagIsFunction(valueTag(repl))) {
@@ -1307,21 +1316,22 @@ void CPU::finishProtectedContinuation(u32 continuationIndex, int resultCount, bo
 }
 
 void CPU::runBuiltinNextValue(Value target, Value key, BuiltinResults& out) {
-	if (!valueIsTable(target)) {
-		throw LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
-	}
 	Value nextKey;
 	Value nextValue;
-	TableRecord(m_heap, valuePayload(target)).nextEntry(key, nextKey, nextValue);
+	if (valueTag(target) == ValueTag::RomTable) m_heap.romTables.nextEntry(valuePayload(target), key, nextKey, nextValue);
+	else if (valueIsTable(target)) TableRecord(m_heap, valuePayload(target)).nextEntry(key, nextKey, nextValue);
+	else throw LuaExecutionError(LUA_FAULT_REASON_ITERATE_NON_TABLE);
 	out.push_back(nextKey);
 	if (!isNil(nextKey)) out.push_back(nextValue);
 }
 
 bool CPU::stepTableIterator(ValueSpan& registers, int base, int destination, int count) {
-	if (registers.tag(base + 2) != ValueTag::KeyIndex || registers.tag(base + 1) != ValueTag::Table) return false;
+	const ValueTag tag = registers.tag(base + 1);
+	if (registers.tag(base + 2) != ValueTag::KeyIndex || (tag != ValueTag::Table && tag != ValueTag::RomTable)) return false;
 	Value key, value;
-	const u32 cursor = TableRecord(m_heap, registers.payload(base + 1)).nextStoredEntry(
-		registers.payload(base + 2), key, value);
+	const u32 cursor = tag == ValueTag::Table
+		? TableRecord(m_heap, registers.payload(base + 1)).nextStoredEntry(registers.payload(base + 2), key, value)
+		: m_heap.romTables.nextStoredEntry(registers.payload(base + 1), registers.payload(base + 2), key, value);
 	registers.set(destination, key);
 	const int placed = count > 1 && cursor != 0 ? 2 : 1;
 	if (placed == 2) registers.set(destination + 1, value);
@@ -1332,6 +1342,7 @@ bool CPU::stepTableIterator(ValueSpan& registers, int base, int destination, int
 
 void CPU::runBuiltinRawSet(BuiltinArgsView args, BuiltinResults& out) {
 	const Value target = args[0];
+	if (valueTag(target) == ValueTag::RomTable) throw LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 	if (!valueIsTable(target) || args.size() < 3) {
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	}

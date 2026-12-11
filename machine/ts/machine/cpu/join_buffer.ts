@@ -61,8 +61,8 @@ function finishJoinBuffer(heap: GcHeap, strings: StringPool, box: number, tail: 
 
 export function putTable(heap: GcHeap, strings: StringPool, tail: ConcatBuffer, args: BuiltinArgsView, out: BuiltinResults): void {
 	const { registers: slots, base, length } = args;
-	const source = length ? slots.get(base) : valueNil(), table = valueTag(source) === ValueTag.Table;
-	if (!table && !(valueTag(source) === ValueTag.String && !isNil(heap.stringIndexTable)))
+	const source = length ? slots.get(base) : valueNil(), table = valueTag(source) === ValueTag.Table, rom = valueTag(source) === ValueTag.RomTable;
+	if (!table && !rom && !(valueTag(source) === ValueTag.String && !isNil(heap.stringIndexTable)))
 		throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const sepArg = length > 1 ? slots.get(base + 1) : valueNil();
 	const sep = isNil(sepArg) ? 0 : libraryString(sepArg, strings), sepLength = sep ? strings.byteLength(sep) : 0;
@@ -81,7 +81,8 @@ export function putTable(heap: GcHeap, strings: StringPool, tail: ConcatBuffer, 
 		if (returned) { v = slots.get(base + 5); returned = false; }
 		else {
 			const slot = (i - 1) >>> 0;
-			v = slot < capacity ? heap.tables.readValue(array + slot * VALUE_BYTES) : table ? heap.tables.getHash(record, valueInteger(i)) : valueNil();
+			v = slot < capacity ? heap.tables.readValue(array + slot * VALUE_BYTES) : table ? heap.tables.getHash(record, valueInteger(i))
+				: rom ? heap.tables.rom.get(record, valueInteger(i)) : valueNil();
 			if (isNil(v)) {
 				const lookup = heap.tables.lookup;
 				heap.tables.finishIndex(source, valueInteger(i), lookup);

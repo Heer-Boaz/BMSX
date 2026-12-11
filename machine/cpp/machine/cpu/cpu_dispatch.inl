@@ -235,7 +235,7 @@ DISPATCH_LABEL(ERRNNIL) {
 DISPATCH_LABEL(ISNEXT) {
 	const int a = OP_A;
 	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)
-		&& REGS.tag(a + 1) == ValueTag::Table && REGS.tag(a + 2) == ValueTag::Nil) {
+		&& (REGS.tag(a + 1) == ValueTag::Table || REGS.tag(a + 1) == ValueTag::RomTable) && REGS.tag(a + 2) == ValueTag::Nil) {
 		STORE_REGISTER(a + 2, valueFromTag(ValueTag::KeyIndex, 0));
 		DISPATCH_JUMP();
 	}

@@ -7,6 +7,7 @@
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
+#include "spec/blua32/static_table.h"
 #include "spec/blua32/table_format.h"
 #include "spec/blua32/value.h"
 #include "machine/cpu/value.h"
@@ -436,7 +437,8 @@ void LinkedTableTemplate::write(u8* record) const {
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, static_cast<u32>(m_array.size()));
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, static_cast<u32>(m_nodes.size()));
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_FREE_OFFSET, static_cast<u32>(m_free));
-	writeLE32(record + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET, m_newIndexAbsent);
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET,
+		staticTableBorder(m_array.data(), static_cast<u32>(m_array.size()), m_nodes.data(), static_cast<u32>(m_nodes.size())));
 	u8* at = record + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 	for (const Value value : m_array) {
 		writeValue(at, value);

@@ -565,6 +565,12 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 				result = {valueNil(), -1, TableLookupStatus::Resolved, address};
 				return;
 			}
+		} else if (valueTag(receiver) == ValueTag::RomTable) {
+			// No metatable: its own entry or nil.
+			const RomTables& rom = heap.romTables;
+			result = {string ? rom.getString(address, asStringId(key)) : valid ? rom.get(address, canonical) : valueNil(), -1,
+				TableLookupStatus::Resolved, address};
+			return;
 		} else if (valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
 		else { result = {receiver, -1, TableLookupStatus::NonTable}; return; }
 		if (valueTagIsFunction(valueTag(method))) {
@@ -577,6 +583,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 			const Value own = string ? table.getStringKey(asStringId(key)) : valid ? table.getCanonical(canonical) : valueNil();
 			if (!isNil(own)) { result = {own, -1, TableLookupStatus::Resolved, table.address()}; return; }
 		}
+		// A RomTable __index resolves on the next turn, with its own entry or nil.
 	}
 	result = {valueNil(), -1, TableLookupStatus::ChainExhausted};
 }
@@ -585,6 +592,7 @@ template <typename Lookup>
 void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLookupResult& result, i32 slot, Lookup&& lookup) {
 	for (unsigned depth = 0;; ++depth) {
 		if (!valueIsTable(receiver)) {
+			if (valueTag(receiver) == ValueTag::RomTable) throw LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 			if (depth == maxTagLoop) break;
 			result = {receiver, -1, TableLookupStatus::NonTable}; return;
 		}

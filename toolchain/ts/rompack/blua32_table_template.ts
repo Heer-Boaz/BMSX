@@ -3,11 +3,11 @@ import {
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_FREE_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
+	BLUA32_TABLE_TEMPLATE_BORDER_OFFSET,
 	BLUA32_TABLE_TEMPLATE_HEADER_SIZE,
-	BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET,
 	blua32TableTemplateBytes,
 } from '../../../machine/ts/spec/blua32/image_format';
-import { NEW_INDEX_KEY } from '../../../machine/ts/spec/blua32/machine_strings';
+import { staticTableBorder, staticTableNode } from '../../../machine/ts/spec/blua32/static_table';
 import {
 	HASH_NODE_BYTES,
 	HASH_NODE_KEY_TAG,
@@ -44,7 +44,6 @@ export class TableTemplateBuilder {
 	public readonly nodes: Uint32Array;
 	public readonly hashSize: number;
 	private free: number;
-	private newIndexAbsent = 1;
 
 	public constructor(public readonly arraySize: number, keyedFields: number) {
 		this.hashSize = tableHashCapacity(keyedFields);
@@ -72,12 +71,7 @@ export class TableTemplateBuilder {
 		}
 		if (valueTag(value) === ValueTag.Nil && valueTag(key) === ValueTag.String) value = valueFromTag(NIL_MARKER_TAG);
 		const nodes = this.nodes;
-		let slot = hashCanonicalTableKey(key) & (this.hashSize - 1);
-		do {
-			const n = slot * NODE_WORDS;
-			if (nodes[n + NODE_KEY_TAG] === valueTag(key) && nodes[n + NODE_KEY_WORD] === valuePayload(key)) break;
-			slot = nodes[n + NODE_LINK] | 0;
-		} while (slot >= 0);
+		let slot = staticTableNode(nodes, 0, this.hashSize, key);
 		if (slot < 0) slot = this.insertKey(hashCanonicalTableKey(key) & (this.hashSize - 1), key);
 		nodes[slot * NODE_WORDS] = valuePayload(value);
 		nodes[slot * NODE_WORDS + NODE_VALUE_TAG] = valueTag(value);
@@ -142,9 +136,7 @@ export class TableTemplateBuilder {
 	public finish(): void {
 		const nodes = this.nodes;
 		for (let n = 0; n < nodes.length; n += NODE_WORDS) {
-			const tag = nodes[n + NODE_VALUE_TAG];
-			if (tag === NIL_MARKER_TAG) { nodes[n] = 0; nodes[n + NODE_VALUE_TAG] = ValueTag.Nil; }
-			else if (tag !== ValueTag.Nil && nodes[n + NODE_KEY_TAG] === ValueTag.String && nodes[n + NODE_KEY_WORD] === NEW_INDEX_KEY) this.newIndexAbsent = 0;
+			if (nodes[n + NODE_VALUE_TAG] === NIL_MARKER_TAG) { nodes[n] = 0; nodes[n + NODE_VALUE_TAG] = ValueTag.Nil; }
 		}
 	}
 
@@ -152,7 +144,7 @@ export class TableTemplateBuilder {
 		writeLE32(bytes, offset + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, this.arraySize);
 		writeLE32(bytes, offset + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, this.hashSize);
 		writeLE32(bytes, offset + BLUA32_TABLE_TEMPLATE_FREE_OFFSET, this.free >>> 0);
-		writeLE32(bytes, offset + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET, this.newIndexAbsent);
+		writeLE32(bytes, offset + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET, staticTableBorder(this.array, 0, this.arraySize, this.nodes, 0, this.hashSize));
 		let word = offset + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 		for (const parts of [this.array, this.nodes]) {
 			for (let index = 0; index < parts.length; index += 1, word += 4) writeLE32(bytes, word, parts[index]);

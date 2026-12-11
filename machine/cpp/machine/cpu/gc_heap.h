@@ -6,6 +6,7 @@
 #include "machine/cpu/thread.h"
 #include "machine/cpu/closure.h"
 #include "machine/cpu/lua_heap.h"
+#include "machine/cpu/rom_table.h"
 
 namespace bmsx {
 class CPU;
@@ -67,6 +68,7 @@ public:
 	Memory& memory;
 	HeapAllocator& arena;
 	Value stringIndexTable = valueNil();
+	RomTables romTables;
 	void trackOpenThread(u32 address);
 	void publishObject(u32 address);
 	using ObjectVisitor = void (*)(void*, u32);
