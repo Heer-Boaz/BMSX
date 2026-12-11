@@ -50,6 +50,7 @@ export function luaSourcePositionMatchesTextRange(buffer: TextBuffer, position: 
 
 /**
  * Removes a field and its following separator, retaining all exterior trivia.
+ * A field that stands alone on its lines takes those lines with it.
  * The field and tokens belong to a complete parse of the current buffer version.
  */
 export function createLuaTableFieldRemovalEdits(
@@ -58,14 +59,26 @@ export function createLuaTableFieldRemovalEdits(
 	tokens: LuaTokenSequence,
 	field: LuaTableField,
 ): EditorTextEdit[] {
-	const start = buffer.offsetAt(locations.range(field.span).start.line - 1, locations.range(field.span).start.column - 1);
-	const end = buffer.offsetAt(locations.range(field.span).end.line - 1, locations.range(field.span).end.column);
-	const edits: EditorTextEdit[] = [{ offset: start, deleteLength: end - start, text: '' }];
+	let start = buffer.offsetAt(locations.range(field.span).start.line - 1, locations.range(field.span).start.column - 1);
+	let end = buffer.offsetAt(locations.range(field.span).end.line - 1, locations.range(field.span).end.column);
 	const separator = findLuaTableFieldSeparator(locations, tokens, field);
-	if (separator !== null) {
-		edits.push({ offset: locations.offset(separator.unit, separator.start), deleteLength: separator.lexeme.length, text: '' });
+	const separatorStart = separator === null ? end : locations.offset(separator.unit, separator.start);
+	if (separatorStart !== end) {
+		// Trivia between the field and its separator stays where it is.
+		return [{ offset: start, deleteLength: end - start, text: '' }, { offset: separatorStart, deleteLength: separator!.lexeme.length, text: '' }];
 	}
-	return edits;
+	if (separator !== null) end += separator.lexeme.length;
+	let lineStart = start, lineEnd = end;
+	while (lineStart > 0 && isInlineSpace(buffer.charCodeAt(lineStart - 1))) lineStart -= 1;
+	while (lineEnd < buffer.length && isInlineSpace(buffer.charCodeAt(lineEnd))) lineEnd += 1;
+	if ((lineStart === 0 || buffer.charCodeAt(lineStart - 1) === 10) && lineEnd < buffer.length && buffer.charCodeAt(lineEnd) === 10) {
+		start = lineStart; end = lineEnd + 1;
+	}
+	return [{ offset: start, deleteLength: end - start, text: '' }];
+}
+
+function isInlineSpace(code: number): boolean {
+	return code === 32 || code === 9 || code === 13;
 }
 
 export function readLuaSourceRange(buffer: TextBuffer, range: LuaSourceRange): string {

@@ -15,7 +15,7 @@ import type { Ref, SymbolID } from './model';
 import { SemanticDependencyIndex, SemanticQueryEvaluation, SemanticQueryResults } from './query_dependencies';
 import { SemanticQueryWorklist } from './query_worklist';
 import type { BidirectionalTermRelation, TermRelation } from './term_relation';
-import { declarationValueSource, type CallValueEntry } from './value_graph';
+import { declarationValueSource, type CallValueEntry, type SemanticValueSource } from './value_graph';
 
 export type CallFact = {
 	readonly site: CallValueEntry;
@@ -317,13 +317,20 @@ export class SemanticCallGraph {
 		}
 	}
 
-	public incoming(symbol: SymbolID, name: SemanticNameID): readonly CallFact[] {
+	/** publication is the global a function declaration is stored in: its callers name that global, not the declaration. */
+	public incoming(symbol: SymbolID, name: SemanticNameID, publication: SemanticValueSource | undefined): readonly CallFact[] {
 		if (this.summaries.summaryIdsForDeclaration(symbol).length === 0) {
 			return this.incomingByFunction.get(symbol) || EMPTY_CALL_FACTS;
 		}
 		const candidates = this.demand.candidateCalls(name);
 		for (let candidateIndex = 0; candidateIndex < candidates.length; candidateIndex += 1) {
 			this.callee(candidates[candidateIndex].site);
+		}
+		if (publication !== undefined) {
+			const published = this.demand.calleeCallsForTerm(this.summaries.terms.compileSource(publication));
+			for (let callIndex = 0; callIndex < published.length; callIndex += 1) {
+				this.callee(published[callIndex].site);
+			}
 		}
 		return this.incomingByFunction.get(symbol) || EMPTY_CALL_FACTS;
 	}
