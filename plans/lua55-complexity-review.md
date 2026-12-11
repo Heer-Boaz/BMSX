@@ -2198,6 +2198,133 @@ guards, mapped address selection, credit exits and cold branches. Generated
 JS also executes guest blocks; it does not have a compiled pattern fast
 function. These counts include callees; they do not predict a Mini frametime.
 
+### Arithmetic events: a non-Number operand leaves the fast path
+
+Lua 5.5 coerces a String numeral for arithmetic (lstrlib `arith`, not for
+bitwise operators) and otherwise calls the first operand's event metamethod,
+then the second's (`luaT_trybinTM`, LuaJIT `lj_meta_arith`).
+
+- **Actual interpreter cost.** Each arithmetic handler first tests that both
+  operands are Numbers (C++ one combined compare of the adjacent tags,
+  `valuesAreNumbers`), then runs the unchanged numeric body; the numeric
+  helpers no longer test or throw for non-Numbers. Everything else goes to one
+  cold `executeArithmetic` (coercion, event lookup, `invokeImplicit`), behind
+  the published scalar frontier. The fused SHL/ADD/SHR pairs test each half.
+- **Actual JIT cost.** No new native code: a kernel, dynamic-number or
+  dynamic-word miss that was a throwing `InvalidOperand` exit is now a scalar
+  replay of the instruction; a proven non-Number operand turns the row into
+  `NativeReplay`. The interpreter then owns the event. Metamethod calls are not
+  recorded into a trace (LuaJIT does record them).
+- **Actual compiler cost.** The SSA optimizer proves Numbers and Strings
+  (constants, numeric `for` control registers, copies, phis, and arithmetic
+  or `..` on proven operands) and hoists only arithmetic and concatenation
+  with proven operands out of loops. Integer `//`, `%` and the bitwise
+  operations stay in place, since they can fault. Arithmetic on a parameter,
+  field or call result is unproven and stays in the loop; only a JIT can
+  speculate there (LuaJIT's parser does no CSE or LICM either). CSE was never
+  lost: value-numbering copies only ever resolved constants and branches.
+  Value-flow facts give an operator a Number result only for Number/String
+  operands, and a possible event degrades closure-written locals, as `..`
+  already did. Constant folding is unchanged.
+- **LICM fixed alongside.** A single-block loop (most numeric `for` bodies)
+  was never optimized: the loop walk pulled the blocks before a self loop into
+  it, FORPREP was refused as a preheader, and the first body instruction was
+  pinned as a jump target. A numeric `for` now hoists into its FORPREP block,
+  where a hoisted operation also runs for a skipped loop.
+
+### `error` positions from debug ROMs
+
+`error` is a BIOS function (`luaB_error`/`luaL_where`): it walks the running
+thread with `__bmsx_frame_header` (which now also reports the protected-call
+flag, so a `pcall`/`xpcall` target's C caller counts as a level without a
+line) and reads the line from the ROM diagnostics directory through
+`debug/lines` (shared with the monitor). Release ROMs, RAM chunks from `load`
+and BIOS frames (Lua's C library) give no position. Cost: a frame walk only
+when a String message is raised with level > 0; nothing on the success path.
+The BIOS's own `error` calls stay level 1, so unlike `luaL_error` they do not
+name the caller's line.
+
+### `global` declarations: scope at compile time, one check per initialization
+
+Lua 5.5 `global` (§3.3.7, lparser.c `globalstatflag`) is implemented in both
+compilers as Lua defines it. Every rule is decided at compile time:
+
+- `global` is contextual: it starts a declaration only before `<`, a Name, `*`
+  or `function`. The BIOS lexer gets a one-token `lookahead`, which only a
+  statement that starts with that name asks for.
+- A free name in the scope of a global declaration is "not declared" unless a
+  collective declaration is in scope, and the innermost collective declaration
+  decides whether the name is `<const>`. The scope chain crosses enclosing
+  functions.
+- Writes to a `<const>` global are compile errors. Jumps into a declaration's
+  scope follow the rule for locals.
+- `local` also takes a prefix attribute.
+
+The one run-time cost is `ERRNNIL A`, a new instruction. An initialization
+(`global x = v`, `global function f`) reads each global back after the values
+are evaluated and faults with `global already defined` unless it is still nil.
+It checks and stores from the last name to the first, as `initglobal` does.
+Fault messages are fixed reason strings, so the name is not in the message.
+A declaration without values emits nothing.
+
+Neither compiler gives a declared global storage of its own: it is the same
+GETGL/SETGL slot, or the environment table in `load`. BLua's link-time
+`require`, the memory maps and the reserved intrinsics are language forms,
+not globals, so declarations do not govern them. Generated JS leaves the
+block through a `GlobalDefined` exit when the check fails. The C++ JIT hands
+the instruction back to the interpreter (`NativeReplay`): it runs once per
+declaration, so it gets no native lowering.
+
+The BIOS declares the library it defines as `global<const>` in `base.lua` and
+`library.lua`, so the BIOS cannot assign these names itself. Lua scopes such
+a declaration to its chunk. Carts still see ordinary globals: they can
+assign them, and initializing one again with `global` faults. Making a BIOS
+`global<const>` a ROM symbol that no program can write is a separate step.
+It would let the compiler resolve the value at link time.
+
+### Function identity: a capture-free ROM function is its record
+
+Lua 5.5 (§3.4.4) leaves open whether two evaluations of a function
+expression give the same function. PUC 5.2-5.3 cached closures, and 5.4
+dropped the cache. BLua32 fixes it: a published ROM record with no upvalues
+is a light value, `ValueTag.RomFunction` (12), whose payload is the record
+address. It is Lua's `LUA_VLCF` for Lua code.
+
+- `CLOSURE` on such a record writes the value and allocates nothing. Every
+  evaluation gives the same function: `==`, `rawequal` and table keys compare
+  the address. It has no GC edge.
+- A record with upvalues, or one in RAM (`load`), still gets a closure. Program
+  and exception entries enter a RomFunction when the record is ROM-backed,
+  and a closure with no captures otherwise.
+- A frame slot holds a Closure or a RomFunction. The tag byte selects how to
+  read the domain, prototype and capture count (`functionDomain`,
+  `functionPrototype`, `functionCaptureCount`). A RomFunction's domain follows
+  from the ROM range. A coroutine's entry is a full Value: a thread record
+  gained an `EntryTag` word (84 bytes).
+- JIT: a fixed call plan or an inline target records whether its callee was a
+  RomFunction. The guard is then tag + payload == prototype: no closure
+  record read, no captured-closure snapshot word. The fixed-call gate and the
+  return gate carry the callee as a Value (`pendingNativeFunction`).
+
+Cost: one extra tag in function predicates (`valueTagIsFunction`,
+`valueTagIsLuaFunction`) and one tag test where a frame's function is read.
+Deleted in exchange: the canonical static-closure index, its sweep/retire and
+restore re-indexing, and one closure allocation per evaluation of a
+capture-free function expression.
+
+Constant folding (phase B of `plans/bios-rom-symbols-20261211.md`) adds no
+machine cost. A local that is never written and holds a capture-free function
+or a builtin is read by nested functions as a pool constant (LOADK of a
+RomFunction or BuiltinFunction) instead of a GETUP. This is transitive, so a
+function that only uses such locals becomes capture-free in turn. The
+validators accept the two function tags in the constant pool.
+
+BIOS `global<const>` across images (phase C) is a BLua32 extension: in Lua 5.5
+`global<const>` is per chunk. Cost: global name records grow from 4 to 16
+bytes (flags and a linked value), and `setglobal` does one ROM read for the
+const flag. The interpreter and the JIT pay nothing: SETGL has no check because
+the compiler refuses the write, and a linked read is a LOADK instead of a GETGL.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

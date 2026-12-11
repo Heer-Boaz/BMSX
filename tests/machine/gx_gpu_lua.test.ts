@@ -111,6 +111,9 @@ const SYSTEM_MODULE_FILES = [
 	['math/random', 'machine/bios/math/random.lua'],
 	['math/trig', 'machine/bios/math/trig.lua'],
 	['math/trig/reduce', 'machine/bios/math/trig/reduce.lua'],
+	['math/sqrt', 'machine/bios/math/sqrt.lua'],
+	['debug/lines', 'machine/bios/debug/lines.lua'],
+	['math/inverse_trig', 'machine/bios/math/inverse_trig.lua'],
 ] as const;
 const CART_MODULE_FILES = [
 	['cartlib/gx/display', 'cartlib/gx/display.lua'],

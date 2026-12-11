@@ -20,19 +20,18 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 		trackLocalRoot(target);
 		target = TableRecord(m_heap, valuePayload(target)).metatableField(CALL_KEY);
 	} while (valueIsTable(target));
-	if (!valueIsClosure(target) && !valueIsBuiltinFunction(target)) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+	if (!valueTagIsFunction(valueTag(target))) throw LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 	const size_t depth = m_localRoots.size() - first;
 	trackLocalRoot(target);
 	const auto invoke = [&](const CallValueSource& source) {
 		if (continuation >= 0) { invokeProtectedTarget(continuation, target, source); return false; }
-		if (valueIsClosure(target)) {
-			const auto closure = asClosure(target);
+		if (!valueIsBuiltinFunction(target)) {
 			if (source.frame) {
 				// The caller-relative push is the ordinary CALL path: its receiver
 				// is the CALL word. An implicit invocation never borrows registers.
-				return pushFrame(*source.frame, closure, source.base, source.count) != nullptr;
+				return pushFrame(*source.frame, target, source.base, source.count) != nullptr;
 			}
-			return pushFrame(closure, source.values(), result) != nullptr;
+			return pushFrame(target, source.values(), result) != nullptr;
 		}
 		if (runBuiltinFunction(asBuiltinFunctionId(target), frame, result, source)) finishConcatReturns();
 		return false;
@@ -40,7 +39,7 @@ bool CPU::invokeCallableTable(CallFrame& frame, CallResultPlacement result, Valu
 	if (arguments.frame && !arguments.frame->thread->stack.containsRange(arguments.frame->stackBase() + arguments.base, arguments.count))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	if (adjacent && depth == 1) {
-		if (!valueIsClosure(target)) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
+		if (valueIsBuiltinFunction(target)) return invoke({&frame, nullptr, arguments.base - 1, arguments.count + 1});
 		// The moved arguments stay inside the caller's window: the collector
 		// scans the running frame to its capacity until the callee is entered.
 		ValueSpan& registers = ensureRegisterCapacity(frame, arguments.base + arguments.count, target);
@@ -60,8 +59,8 @@ bool CPU::invokeImplicit(CallFrame& frame, CallResultPlacement placement, Value 
 	auto roots = acquireLocalRoots();
 	trackLocalRoot(method);
 	for (const Value arg : args) trackLocalRoot(arg);
-	if (valueIsClosure(method)) {
-		pushFrame(asClosure(method), BuiltinArgsView(args.data(), args.size()), placement);
+	if (valueTagIsLuaFunction(valueTag(method))) {
+		pushFrame(method, BuiltinArgsView(args.data(), args.size()), placement);
 		return false;
 	} else if (valueIsBuiltinFunction(method)) {
 		return runBuiltinFunction(asBuiltinFunctionId(method), frame, placement,

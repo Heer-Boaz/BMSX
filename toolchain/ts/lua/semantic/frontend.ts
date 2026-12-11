@@ -586,9 +586,11 @@ function classifyReference(
 	snapshot: LuaSemanticWorkspaceSnapshot,
 	knownGlobalNames: ReadonlySet<string>,
 ): LuaBoundReference {
+	// Inside a global declaration a free name is global only by a collective one (Lua 5.5 §2.2).
+	const undeclared = ref.freeAccess === 'undeclared';
 	const target = snapshot.symbolResolver.resolveReference(ref);
 	const decl = target ? snapshot.symbolResolver.getDeclaration(target) : null;
-	if (decl && isReferenceInsideDeclScope(ref, decl, source)) {
+	if (decl && !undeclared && isReferenceInsideDeclScope(ref, decl, source)) {
 		return {
 			kind: decl.isGlobal ? 'global' : 'lexical',
 			ref,
@@ -621,7 +623,7 @@ function classifyReference(
 				isImplicitGlobal: false,
 			};
 		}
-		if (ref.isWrite || knownGlobalNames.has(ref.name)) {
+		if (!undeclared && (ref.isWrite || knownGlobalNames.has(ref.name) || ref.freeAccess === 'declared' || ref.freeAccess === 'const')) {
 			return {
 				kind: 'global',
 				ref,

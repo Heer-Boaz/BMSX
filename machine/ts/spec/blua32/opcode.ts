@@ -2,6 +2,8 @@
 // at zero-based array offset Bx, then closes the open results at top = A+1.
 // ISNEXT A,sBx seeds A+2 and branches only for (builtin next, table, nil).
 // ITERN A,B,C advances that cursor and skips the next instruction after placing C results at B.
+// ERRNNIL A faults unless A is nil: a global declaration's initialization
+// meets a defined global (Lua 5.5 OP_ERRNNIL).
 export const enum ValueMoveKind { Copy = 0, FloatBits = 1, FloatFromBits = 2 }
 
 // Semantic operations: the compiler IR and the native compiler's operand model.
@@ -68,9 +70,10 @@ export const enum OpCode {
 	SELF,
 	HALT,
 	TDUP,
+	ERRNNIL,
 }
 
-export const OPCODE_COUNT = 60;
+export const OPCODE_COUNT = 61;
 
 // These AsBx operands name an instruction relative to the successor PC.
 export function opcodeHasBranchTarget(op: OpCode): boolean {
@@ -93,7 +96,7 @@ export const BASE_CYCLES = new Uint8Array([
 	2, 2, 2, 1, 1, 2, 2, 2,
 	120, 3, 8, 12, 12, 12, 2, 1,
 	1, 4, 3, 2, 3, 8, 16, 8,
-	16, 8, 1, 187,
+	16, 8, 1, 187, 2,
 ]);
 
 // Scalar register operands only; register/count ranges are interpreted by their operation.
@@ -108,7 +111,7 @@ export const OPCODE_SCALAR_REGISTER_READS = new Uint8Array([
 	6, 6, 6, 0, 1, 0, 1, 1,
 	0, 0, 1, 0, 1, 0, 2, 0,
 	2, 0, 0, 0, 1, 2, 5, 2,
-	5, 2, 0, 0,
+	5, 2, 0, 0, 1,
 ]);
 
 export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
@@ -119,5 +122,5 @@ export const OPCODE_WRITES_REGISTER_A = new Uint8Array([
 	0, 0, 0, 1, 0, 0, 0, 0,
 	1, 1, 0, 0, 0, 0, 0, 0,
 	1, 0, 0, 1, 0, 1, 0, 1,
-	0, 1, 0, 1,
+	0, 1, 0, 1, 0,
 ]);

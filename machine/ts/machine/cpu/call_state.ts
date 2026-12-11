@@ -1,6 +1,6 @@
 import { ValueTag } from '../../spec/blua32/value';
 import type { Thread } from './thread';
-import { CLOSURE_CAPTURE_WORDS, captureCount, domain as closureDomain, prototypeAddress } from './closure';
+import { CLOSURE_CAPTURE_WORDS, functionCaptureCount, functionDomain, functionPrototype } from './closure';
 import type { Blua32ExecutionImage, PreparedCode } from './execution_image';
 import { ValueSlots } from './value_slots';
 
@@ -19,7 +19,7 @@ export const enum ProtectedCallKind {
 	ClosingSlot,
 }
 
-// A frame's function is its closure's prototype (Closure.prototypeAddress).
+// A frame's function is its function value's prototype: a closure's, or a RomFunction's own record.
 // EntryMultres: written only by an activation that can start between a MULTRES producer and its
 // consumer: host- or exception-entered, implicit, protected (C++ call_state.h, Lua 5.5 ci->u2.nres).
 // A frame's call site is not stored: the word before its caller's resume position, or that position
@@ -28,15 +28,15 @@ export const enum ProtectedCallKind {
 // copy of the function with type Varg and the distance down to the frame's real slot, which lies
 // below the arguments and carries the link (C++ call_state.h; LuaJIT BC_IFUNCV and BC_RETV2_Z).
 // The extras lie between: a frame stores neither their base nor their count.
-// A frame's function is not a control word: it is the closure in the frame slot below its window
-// (CallFrame.closureAddress; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
+// A frame's function is not a control word: it is the function value in the frame slot below its
+// window (CallFrame.functionWord, its tag in the slot's tag byte; C++ call_state.h, LuaJIT frame_func). A CALL refuses a frame slot that
 // is an open capture, so guest code cannot store to a live frame slot.
 // A frame's position is not a control word either: the running frame publishes it in its thread
 // (ThreadField.Pc); a suspended frame resumes at the link of the activation above it (CPU.readThreadFramePc;
 // C++ call_state.h, LuaJIT frame_pc).
 // How an activation was entered, where its results go and which MULTRES it interrupted are in
 // its frame link and the slots below it (FRAME_TYPE_*; C++ call_state.h).
-// A live frame slot is its function's closure with a link in the tag word above the tag byte: two
+// A live frame slot is its function value with a link in the tag word above the tag byte: two
 // type bits, the slot's register in the caller's window (the A operand of the caller's CALL word; 0
 // for a frame that no CALL word entered) and the caller's resume position as a word index in the
 // caller's function, which MAX_FUNCTION_INSTRUCTIONS bounds (C++ call_state.h). A Value number
@@ -63,9 +63,9 @@ export const FRAME_SLOT_RECEIVER_BASE = 3, FRAME_SLOT_RECEIVER_WORD = 2, FRAME_S
 export const FRAME_SLOT_CALLER_BASE = 4;
 // Below a FRAME_TYPE_PROTECTED slot.
 export const FRAME_SLOT_PROTECTED_INDEX = 1;
-/** The tag word of a linked frame slot (C++ frameSlotValue). */
-export function frameLinkWord(callSlot: number, resumeIndex: number): number {
-	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | ValueTag.Closure) >>> 0;
+/** The tag word of a linked frame slot for a function value's tag (C++ frameSlotValue). */
+export function frameLinkWord(callSlot: number, resumeIndex: number, tag: ValueTag): number {
+	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | tag) >>> 0;
 }
 /** 0 for the tag word of the slot below a fixed window (C++ frameVarargDistance). The distance takes
  * every bit above the type: a call can supply more arguments than a window holds. */
@@ -101,8 +101,8 @@ export const FRAME_PROTECTED = 1 << 4;
 // Kinds that put the interrupted MULTRES back (C++ FRAME_SPECIAL_RETURN).
 export const FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
 /** The tag word of a detached frame's slot (C++ frameDetachedSlotValue). */
-export function frameDetachedWord(flags: number, resumeIndex: number): number {
-	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | ValueTag.Closure) >>> 0;
+export function frameDetachedWord(flags: number, resumeIndex: number, tag: ValueTag): number {
+	return ((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | tag) >>> 0;
 }
 /** The FRAME_* kind of the frame whose real slot has this tag word (C++ frameLinkFlags). */
 export function frameLinkFlags(tagWord: number): number {
@@ -130,8 +130,8 @@ export class CallFrame {
 		this.controlMemory = heap.memory;
 	}
 
-	/** A frame executes in its closure's domain: the record keeps no copy (C++ CallFrame::executionDomain). */
-	public get executionDomain(): ExecutionDomainId { return closureDomain(this.controlMemory, this.closureAddress); }
+	/** A frame executes in its function's domain: the record keeps no copy (C++ CallFrame::executionDomain). */
+	public get executionDomain(): ExecutionDomainId { return functionDomain(this.controlMemory, this.functionTag, this.functionWord); }
 
 	public bindWindow(base: number, capacity: number): void {
 		this.hotCallEntry = true;
@@ -143,8 +143,9 @@ export class CallFrame {
 		this.registers.rebind(this.thread.stackRegisters, base, capacity);
 		if (this === this.thread.currentFrame) this.thread.stackTop = base + capacity;
 	}
-	/** The frame slot directly below the bound window. */
-	public get closureAddress(): number { return this.registers.getPayload(-1); }
+	/** The function value in the frame slot directly below the bound window: its payload and tag. */
+	public get functionWord(): number { return this.registers.getPayload(-1); }
+	public get functionTag(): ValueTag { return this.registers.getTag(-1) & FRAME_SLOT_TAG_MASK; }
 	/** The tag word of the frame's real slot: below a variadic window's supplied arguments. */
 	public get linkWord(): number { return this.registers.getTag(-1 - this.varargDistance); }
 	/** The caller's resume position, from this frame's link. */
@@ -152,10 +153,10 @@ export class CallFrame {
 	public get controlFlags(): number { return frameLinkFlags(this.linkWord); }
 	public get isDetached(): boolean { return (this.linkWord & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED; }
 	public get varargDistance(): number { return frameVarargDistance(this.registers.getTag(-1)); }
-	public get closure(): number { return this.closureAddress; }
-	public get captureCount(): number { return captureCount(this.controlMemory, this.closureAddress); }
+	public get captureCount(): number { return functionCaptureCount(this.controlMemory, this.functionTag, this.functionWord); }
+	/** Below captureCount, so the function is a closure. */
 	public captureAddress(index: number): number {
-		return this.controlMemory.readRamRecordWord(this.closureAddress + CLOSURE_CAPTURE_WORDS + index * 4);
+		return this.controlMemory.readRamRecordWord(this.functionWord + CLOSURE_CAPTURE_WORDS + index * 4);
 	}
 	// The extras start numParams above the real frame slot (LuaJIT BC_VARG reads numparams from
 	// the prototype). The frame's code is bound: an executing VARARG belongs to it.
@@ -188,7 +189,7 @@ export class CallFrame {
 	// position is CPU.readThreadFramePc.
 	public get pc(): number { return this.thread.pc; }
 	public set pc(word: number) { this.thread.pc = word; }
-	public get functionAddress(): number { return prototypeAddress(this.controlMemory, this.closureAddress); }
+	public get functionAddress(): number { return functionPrototype(this.controlMemory, this.functionTag, this.functionWord); }
 	/** The record of a protected target, or -1 (C++ CallFrame::protectedIndex). */
 	public get protectedContinuationIndex(): number {
 		const link = this.linkWord, type = link & FRAME_TYPE_MASK, slot = -1 - this.varargDistance;

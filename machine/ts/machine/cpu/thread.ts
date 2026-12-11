@@ -58,8 +58,9 @@ export class Thread {
 		return address === 0 ? 0 : this.heap.threadRecordAddress(address);
 	}
 	public set resumer(address: number) { this.write(ThreadField.Resumer, address); }
-	public get entry(): number { return this.read(ThreadField.Entry); }
-	public set entry(closure: number) { this.write(ThreadField.Entry, closure); }
+	/** A new coroutine's function, nil once it runs. */
+	public get entry(): Value { return valueFromTag(this.read(ThreadField.EntryTag), this.read(ThreadField.Entry)); }
+	public set entry(value: Value) { this.write(ThreadField.Entry, valuePayload(value)); this.write(ThreadField.EntryTag, valueTag(value)); }
 	public get callBase(): number { return this.read(ThreadField.CallBase) | 0; }
 	public get returnCount(): number { return this.read(ThreadField.ReturnCount); }
 	public setReturnWindow(base: number, count: number): void {

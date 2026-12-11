@@ -2,7 +2,6 @@ import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { asClosure } from '../../machine/ts/machine/cpu/value';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -266,7 +265,7 @@ for (const optLevel of [3] as const) {
 		if (optLevel === 3) {
 			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			for (const lane of ['run_candidates', 'run', 'run_callbacks']) {
-				const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!));
+				const run = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(lane)!);
 				const profile = profileWarmGuestKernel(cpu, run, 512);
 				t.diagnostic(JSON.stringify({ lane, ...profile }));
 				assert.equal(profile.reservations, 0);

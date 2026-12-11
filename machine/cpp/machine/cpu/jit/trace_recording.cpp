@@ -62,7 +62,7 @@ void NativeTraceRecording::recordFunctionSlots(const NativeSourceInstruction& ro
 		return; // The next recorded frame admits the argument window.
 	}
 	const auto* k = at.observation.literal(literals);
-	const bool kfunc = k && valueIsClosure(*k);
+	const bool kfunc = k && valueTagIsLuaFunction(valueTag(*k));
 	if (functionSlots.empty() && !kfunc) return;
 	if (const auto slot = at.observation.openSlot()) {
 		const bool load = row.op == u8(OpCode::GETUP);
@@ -101,7 +101,7 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, NativeSideOrigin origin
 		NativeSnapshotMap::each(trace.origin.exit->snapshot.map, [&](u32 lane, auto from, u32 bits) {
 			if (from == NativeSnapshotMap::Immediate) {
 				if (!(lane & 1u)) wordLane = lane;
-				else if (lane - 1 == wordLane && bits == u8(ValueTag::Closure)) trace.functionSlots.push_back(lane >> 1);
+				else if (lane - 1 == wordLane && valueTagIsLuaFunction(static_cast<ValueTag>(bits))) trace.functionSlots.push_back(lane >> 1);
 			} else if (!trace.functionSlots.empty()) trace.setFunctionRange(lane >> 1, (lane >> 1) + 1, false);
 		});
 	}
@@ -131,8 +131,9 @@ void CPU::startNativeRecording(CallFrame& frame, u32 pc, NativeSideOrigin origin
 		// from the stack. Inlined calls stay in one image.
 		FrameCursor root = ThreadRecord::runningFrame(m_memory, m_activeThread->address);
 		for (u32 above = trace.inheritedFrames; above != 0u; --above) root.toCaller();
-		trace.prototype = ClosureRecord::prototype(m_memory, root.closure());
-		trace.rootCode = &codeForClosure(*frame.executionImage, root.closure());
+		const Value function = root.function();
+		trace.prototype = functionPrototype(m_memory, valueTag(function), valuePayload(function));
+		trace.rootCode = &codeForFunction(*frame.executionImage, function);
 		trace.rootBase = root.base;
 	}
 	trace.thread = m_activeThread->address;
@@ -332,11 +333,13 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		const auto requested = decodeValueCount(call.c, -1);
 		const int argc = decodeValueCount(call.b, -1);
 		const int supplied = argc < 0 ? std::max(frame.top() - call.a - 1, 0) : argc;
-		const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(frame.closureAddress() + CLOSURE_BINDING_FLAGS)};
-		if (binding.latched() || binding.domain() != trace.image->executionDomainId
+		const bool rom = frame.functionTag() == ValueTag::RomFunction;
+		const ClosureRecord::BindingFlags binding{rom ? u8{0} : m_memory.readRamRecordByte(frame.functionWord() + CLOSURE_BINDING_FLAGS)};
+		const ExecutionDomainId domain = rom ? romFunctionDomain(frame.functionWord()) : binding.domain();
+		if (binding.latched() || domain != trace.image->executionDomainId
 			|| pc != code.firstPc || prototype == trace.prototype
 			|| (id && call.a + 1u + supplied > trace.frames[id - 1].target.capacity)) {
-			BMSX_TRACE_ONLY(m_recordingWitnessReason = binding.latched() ? "latched-closure" : binding.domain() != trace.image->executionDomainId
+			BMSX_TRACE_ONLY(m_recordingWitnessReason = binding.latched() ? "latched-closure" : domain != trace.image->executionDomainId
 				? "closure-domain"
 				: pc != code.firstPc ? "non-entry-callee" : prototype == trace.prototype ? "recursive-root" : "caller-slot-window";)
 			return stop();
@@ -346,7 +349,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 				BMSX_TRACE_ONLY(m_recordingWitnessReason = "recursive-inline";)
 				return stop();
 			}
-		const auto plan = captureNativeFixedCall(*trace.image, prototype, supplied);
+		const auto plan = captureNativeFixedCall(*trace.image, frame.function(), prototype, supplied);
 		if (!plan || base > INT16_MAX || plan->capacity > INT16_MAX - base) {
 			BMSX_TRACE_ONLY(m_recordingWitnessReason = !plan ? "no-fixed-call-plan" : "inline-slot-limit";)
 			return stop();
@@ -354,8 +357,9 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 		trace.frames.push_back({*plan, callPc, callPc + INSTRUCTION_BYTES, id, static_cast<u16>(base),
 			static_cast<u16>(depth), static_cast<i16>(requested)});
 		if (!trace.functionSlots.empty()) trace.setFunctionRange(base + plan->copied, UINT32_MAX, false);
-		if (trace.constantCall || (version && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES)) {
-			const u32 address = frame.closureAddress();
+		// A RomFunction has no captures to specialize: its plan is its identity.
+		if (!rom && (trace.constantCall || (version && version->nativeClosuresCreated < NATIVE_POLYMORPHIC_CLOSURES))) {
+			const u32 address = frame.functionWord();
 			m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(address));
 			trace.frames.back().closure = {address, frame.captureCount()};
 		}
@@ -391,7 +395,7 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 				// rec_upvalue_constify: do not pin a graph or a userdata's backing.
 				if (tag != ValueTag::Table && tag != ValueTag::Thread && tag != ValueTag::Buffer) {
 					if (!known) {
-						trace.rootClosure = {frame.closureAddress(), frame.captureCount()};
+						trace.rootClosure = {frame.functionWord(), frame.captureCount()};
 						m_nativeTraceRoots.intern(trace.constants, m_heap, valueClosure(trace.rootClosure.address));
 					}
 					if (valueTagHasGcEdge(tag)) m_nativeTraceRoots.intern(trace.constants, m_heap, value);

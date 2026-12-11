@@ -1,4 +1,4 @@
-import { valueTag, ValueTag } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valueTagIsFunction, valueTagIsLuaFunction } from '../../../../machine/ts/spec/blua32/value';
 import { runtimeLuaFunctionSource, RuntimeLuaFunctionSourceCache, type RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession, SuspendedGuestValue, SuspendedValueIdentity } from '../../../runtime/suspended_guest';
@@ -198,7 +198,7 @@ export class BehaviorRuntimeProperties {
 			let label = presentation?.label;
 			if (label === undefined) {
 				const tag = valueTag(labelKey), text = this.guest.formatValue(labelKey);
-				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Closure || tag === ValueTag.Thread || tag === ValueTag.BuiltinFunction)
+				const keyText = owner.depth !== 0 && (tag === ValueTag.Table || tag === ValueTag.Thread || valueTagIsFunction(tag))
 					? `${text} #${this.guest.identityScalar(labelKey, tag)}` : text;
 				label = `${presentation?.prefix ?? ''}${keyText}${presentation?.suffix ?? ''}`;
 			}
@@ -213,7 +213,7 @@ export class BehaviorRuntimeProperties {
 	private value(row: PropertyRow, value: SuspendedGuestValue, description: string, descriptionValue: SuspendedGuestValue | undefined): void {
 		const tag = valueTag(value);
 		row.element.valueTag = tag;
-		const source = tag === ValueTag.Closure
+		const source = valueTagIsLuaFunction(tag)
 			? (row.source ??= new RuntimeLuaFunctionSourceCache(this.sources, this.guest)).update(value) : undefined;
 		const format = row.owner.depth === 0 ? this.presentation : 'summary';
 		let text = source === undefined ? (row.value ??= new SuspendedValuePresentation(this.guest, format, row.presentation?.referenceType)).update(value)

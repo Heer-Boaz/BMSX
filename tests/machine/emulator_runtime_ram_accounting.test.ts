@@ -134,7 +134,7 @@ test('non-capturing const functions materialize as static proto references', () 
 		logicalThreadBytes(cpu) - backingBefore);
 });
 
-test('restored static closures reuse the static proto cache', () => {
+test('a function without captures is the same value after a restore and allocates nothing', () => {
 	const cpu = createCpuWithProgram([
 		'local f<const> = function()',
 		'	return 7',
@@ -151,7 +151,7 @@ test('restored static closures reuse the static proto cache', () => {
 	assert.equal(cpu.collectTrackedHeapBytes(), before);
 });
 
-test('non-const function materialization allocates a runtime closure', () => {
+test('a function without captures is its function record and allocates no closure', () => {
 	const heap = collectHeapDeltaAfterRun([
 		'local f = function()',
 		'	return 7',
@@ -159,7 +159,7 @@ test('non-const function materialization allocates a runtime closure', () => {
 		'saved = f',
 	].join('\n'));
 
-	assert.ok(heap.after > heap.before);
+	assert.equal(heap.after, heap.before);
 });
 
 test('captured closures allocate tracked closure and upvalue state', () => {

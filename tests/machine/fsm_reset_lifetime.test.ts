@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, valueInteger, asStringId } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, asStringId } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -45,9 +45,9 @@ end
 `, { optLevel });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!));
-	const resetLocal = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_local')!));
-	const resetTree = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_tree')!));
+	const seed = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!);
+	const resetLocal = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_local')!);
+	const resetTree = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('reset_tree')!);
 	const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak')!));
 	const data = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('data')!));
 	const childData = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('child_data')!));

@@ -16,7 +16,7 @@ namespace bmsx::test {
 struct TestRamFunction {
 	u32 numParams = 0;
 	u32 maxStack = 1;
-	u32 flags = BLUA32_FUNCTION_STATIC;
+	u32 flags = BLUA32_FUNCTION_PROGRAM_ENTRY;
 };
 
 // Writes a function record and its code to main RAM. A RAM function owns no constants.
@@ -59,12 +59,12 @@ inline Blua32TestImage ramFunctionHostImage(u32 functionAddress = TEST_RAM_FUNCT
 
 // Runs the startup function (writeHostEntry) and takes the closure it returns; then a host call enters the
 // closure as the root thread's only frame, at its first instruction. Returns the closure.
-inline u32 enterFunction(CPU& cpu) {
+inline Value enterFunction(CPU& cpu) {
 	if (cpu.run(1000) != RunResult::Halted || cpu.getFrameDepth() != 0)
 		throw std::runtime_error("the startup function has returned");
 	const auto results = cpu.readCompletionValues();
 	if (results.size() != 1) throw std::runtime_error("the startup function returns one closure");
-	const u32 closure = asClosure(results.get(0));
+	const Value closure = results.get(0);
 	cpu.beginCompletionCall(closure);
 	return closure;
 }

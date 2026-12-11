@@ -24,7 +24,7 @@ static void exerciseCompletionBoundary(bmsx::CPU& cpu, bool fault) {
 	const bmsx::u32 thread = cpu.activeThread()->address;
 	const int depth = cpu.getFrameDepth();
 	const auto protectedDepth = bmsx::ThreadRecord::count(cpu.memory(), thread, bmsx::ThreadField::ProtectedDepth);
-	cpu.beginCompletionCall(bmsx::asClosure(cpu.getGlobalByKey(cpu.stringPool().intern("probe"))));
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool().intern("probe")));
 	for (int grant = 0; grant < 10000 && cpu.completionCallPending() && cpu.readExceptionReturnFrameDepth() == -1; ++grant) {
 		cpu.run(1);
 	}
@@ -143,7 +143,7 @@ int main(int argc, char** argv) {
 				if (cpu.run(100000) != RunResult::Halted || !cpu.isHaltedUntilIrq()) throw std::runtime_error("root did not HALT");
 				const int depth = cpu.getFrameDepth();
 				const auto pc = cpu.readFramePc(depth - 1);
-				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(*cpu.stringPool().find("probe"))));
+				cpu.beginCompletionCall(cpu.getGlobalByKey(*cpu.stringPool().find("probe")));
 				// A host call ends the root's wait: the root re-tests its condition afterwards.
 				if (cpu.run(100000) != RunResult::Returned || cpu.readLuaFaultReasonWord() != 0
 					|| cpu.isHaltedUntilIrq() || cpu.activeThread() != cpu.rootThread() || cpu.getFrameDepth() != depth

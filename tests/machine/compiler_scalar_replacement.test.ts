@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
@@ -113,7 +113,7 @@ for (const kernel of kernels) test(`O3 scalar replacement removes runtime alloca
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100_000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
+			const closure = materializeCpuCompletionValues(cpu)[0];
 			for (const count of [0, 1, 2, 19]) {
 				runCompletionClosure(cpu, closure, [valueInteger(count)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(kernel.expected(count))], `O${opt}, backend ${backend}, count ${count}`);

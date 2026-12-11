@@ -9,12 +9,14 @@ namespace bmsx {
 
 namespace {
 
-// The already prepared code of a closure's function, as CPU::codeForFrame
-// selects it. Null leaves the return to the semantic owner, which prepares it.
-PreparedCode* residentCode(Memory& memory, Blua32ExecutionImage& image, u32 closure) {
-	const u32 function = ClosureRecord::prototype(memory, closure);
+// The already prepared code of a function, as CPU::codeForFunction selects
+// it. Null leaves the return to the semantic owner, which prepares it.
+PreparedCode* residentCode(Memory& memory, Blua32ExecutionImage& image, ValueTag tag, u32 word) {
+	const u32 function = functionPrototype(memory, tag, word);
 	if (const i32 version = image.romFunctions.versionIndex(function); version >= 0)
 		return image.romFunctions.prepared[version].get();
+	if (tag != ValueTag::Closure) return nullptr;
+	const u32 closure = word;
 	const ClosureRecord::BindingFlags binding{memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
 	if (!binding.latched()) return nullptr;
 	const auto versions = image.ramCode.find(function);
@@ -58,13 +60,15 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 			return nullptr;
 		}
 		callerBase = static_cast<i32>(slot - thread.stack.slots()) - static_cast<i32>(frameLinkRegister(link));
-		const u32 closure = thread.stack.admittedPayload(static_cast<size_t>(callerBase) - 1u);
+		const Value callerSlot = thread.stack.slots()[callerBase - 1];
+		const auto tag = static_cast<ValueTag>(valueHeader(callerSlot) & FRAME_SLOT_TAG_MASK);
+		const u32 word = valuePayload(callerSlot);
 		auto& image = *leaving.executionImage;
-		if (ClosureRecord::domain(run->cpu->m_memory, closure) != image.executionDomainId) {
+		if (functionDomain(run->cpu->m_memory, tag, word) != image.executionDomainId) {
 			BMSX_TRACE_ONLY(run->returnCheck = NativeReturnCheck::Image;)
 			return nullptr;
 		}
-		code = residentCode(run->cpu->m_memory, image, closure);
+		code = residentCode(run->cpu->m_memory, image, tag, word);
 		resume = frameLinkIndex(link);
 	}
 
@@ -112,12 +116,13 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 		caller->registers.placeAdmitted(result.base, leaving.registers, source, placement.copied, placement.padded);
 		--run->nextPendingFrame;
 	} else {
-		// A published frame slot becomes the plain closure before a result
+		// A published frame slot becomes the plain function before a result
 		// can be placed on it (Thread::leaveFrame).
 		const size_t slot = static_cast<size_t>(state.stackBase) - 1u;
 		const u32 distance = leaving.varargDistance();
-		thread.stack.setAdmitted(slot, valueClosure(thread.stack.admittedPayload(slot)));
-		if (distance != 0u) thread.stack.setAdmitted(slot - distance, valueClosure(thread.stack.admittedPayload(slot)));
+		const Value function = frameSlotFunction(thread.stack.slots()[slot]);
+		thread.stack.setAdmitted(slot, function);
+		if (distance != 0u) thread.stack.setAdmitted(slot - distance, function);
 		// The running view becomes the caller's: the leaving window is read
 		// through its own copy.
 		const ValueSpan results = leaving.registers;
@@ -132,7 +137,7 @@ void* CPU::tryReturnNativeFrame(NativeCpuRunState* run, const NativeBlockExitSit
 	// implicit request it is dead, and the same unconditional store is
 	// cheaper than a test (same rule as the sljit return gate).
 	state.registerTop = extent;
-	state.closure = caller->pendingNativeCall ? caller->pendingNativeClosure : caller->closureAddress();
+	state.closure = caller->pendingNativeCall ? valuePayload(caller->pendingNativeFunction) : caller->functionWord();
 	state.stackBase = caller->stackBase();
 	return target ? target : resumeScalarAfterNativeTransfer(*run, *exit, pc);
 }

@@ -2,7 +2,7 @@ import { logicalThreadBytes } from '../helpers/guest_kernel';
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { valueToString } from '../../machine/ts/machine/cpu/value';
 import { createTestSystemCpu } from '../helpers/blua32';
 import { compileFrameEvaluationTest } from '../helpers/frame_evaluation';
@@ -27,14 +27,14 @@ return exercise(0)
 	runGuestToHalt(cpu, 30_000_000);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), name = cpu.stringPool.find('advance')!;
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(name)));
+	cpu.beginCompletionCall(cpu.getGlobalByKey(name));
 	assert.equal(cpu.run(30_000_000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(10000)]);
 	const heap = cpu.collectTrackedHeapBytes(), globals = cpu.globalSlotCount;
 	const ram = cpu.memory.captureSaveState(), saved = cpu.captureRuntimeState();
 	for (let iteration = 0; iteration < 2; iteration++) {
 		cpu.memory.restoreSaveState(ram); cpu.restoreRuntimeState(saved);
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(name)));
+		cpu.beginCompletionCall(cpu.getGlobalByKey(name));
 		assert.equal(cpu.run(30_000_000), RunResult.Returned);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(20000)]);
 		assert.equal(cpu.getFrameDepth(), depth);
@@ -72,7 +72,7 @@ return park(42)
 	runGuestToHalt(cpu, 30_000_000);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('named_completion_probe')!)), [valueInteger(depth - 1)]);
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('named_completion_probe')!), [valueInteger(depth - 1)]);
 	assert.equal(cpu.run(30_000_000), RunResult.Returned);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
 	assert.equal(cpu.getFrameDepth(), depth);
@@ -128,7 +128,7 @@ return exercise(42)
 	runGuestToHalt(cpu, 30_000_000);
 	assert.equal(cpu.isHaltedUntilIrq(), true);
 	const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-	cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('discover_stopped_scope')!)), [valueInteger(depth - 1)]);
+	cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('discover_stopped_scope')!), [valueInteger(depth - 1)]);
 	assert.equal(cpu.run(30_000_000), RunResult.Returned);
 	const values = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(values, [valueBool(true), valueBool(true)], values.map(value => valueToString(value, cpu.stringPool)).join('\t'));

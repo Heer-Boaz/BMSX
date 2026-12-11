@@ -57,7 +57,7 @@ export function runWithHostCollections(cpu: CPU, budget: number): number {
 }
 
 /** Complete one actual guest call and report its machine-cycle charge. */
-export function runCompletionClosure(cpu: CPU, closure: number, args: Value[], budget = 10_000_000): number {
+export function runCompletionClosure(cpu: CPU, closure: Value, args: Value[], budget = 10_000_000): number {
 	cpu.beginCompletionCall(closure, args);
 	runGuestToHalt(cpu, budget);
 	return budget - cpu.instructionBudgetRemaining;

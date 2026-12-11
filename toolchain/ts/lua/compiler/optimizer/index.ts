@@ -7,6 +7,7 @@ import type {
 	LocalSlotDebug,
 	ProgramConstant,
 	ProgramFunctionSymbol,
+	ProgramFunctionValue,
 	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
@@ -58,7 +59,9 @@ export type Instruction = {
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }
 		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
-		| { kind: 'bios_function'; importIndex: number };
+		| { kind: 'bios_function'; importIndex: number }
+		// A function value, not a CLOSURE: the linker writes it into the constant pool.
+		| ProgramFunctionValue;
 	statementRange?: SourceRange;
 	inlineCallSites?: ReadonlyArray<InlineCallSite>;
 };
@@ -937,6 +940,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 
 				case OpCode.SETGL:
+				case OpCode.ERRNNIL:
 				case OpCode.SETUP:
 				case OpCode.MTC0: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
@@ -1769,6 +1773,7 @@ const buildInlineExpansion = (
 				break;
 
 			case OpCode.SETGL:
+			case OpCode.ERRNNIL:
 			case OpCode.MTC0:
 				mapped.a = mapRegister(mapped.a);
 				break;

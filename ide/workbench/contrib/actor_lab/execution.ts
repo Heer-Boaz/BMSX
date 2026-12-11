@@ -1,6 +1,6 @@
-import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../../../machine/ts/machine/runtime/runtime';
-import { asClosure, isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/value';
+import { isNil, numberToHost, valueFloat, valueNil, valueString } from '../../../../machine/ts/machine/cpu/value';
 import { IO_SYS_STATUS, SYS_STATUS_SUPERVISOR_ACTIVE } from '../../../../machine/ts/spec/bmsx/io';
 import type { HostExecutionControl } from '../../../../hosts/common/execution_control';
 import type { HostRewind } from '../../../../hosts/common/rewind';
@@ -107,7 +107,7 @@ export class ActorExecutionService {
 				if (world === undefined) {
 					this.finish(operation, { status: 'rejected', values: [], tags: [], reason: 'World changed before actor invocation.' }); return;
 				}
-				return { request: { domain, closure: asClosure(this.guest.readStringMember(world, 'request_mutation_boundary')), args: () => [] },
+				return { request: { domain, closure: this.guest.readStringMember(world, 'request_mutation_boundary'), args: () => [] },
 					condition: values => {
 						const receipt = values[0];
 						return () => this.guest.isTruthy(this.guest.readStringMember(receipt, 'reached'));
@@ -159,7 +159,7 @@ export class ActorExecutionService {
 			prepare: () => {
 				const world = this.world(domain, worldHashId);
 				if (world === undefined) return;
-				return { domain, closure: asClosure(this.guest.readStringMember(world, 'render')), args: () => [] };
+				return { domain, closure: this.guest.readStringMember(world, 'render'), args: () => [] };
 			},
 		}, () => {}, completed => {
 			if (!completed) { finished(false); return; }
@@ -184,7 +184,7 @@ export class ActorExecutionService {
 			if (object.kind !== 'value') return;
 			const setter = guest.readStringMember(actor, 'set_position');
 			if (setter !== guest.readStringMember(object.value, 'set_position')) return;
-			return { domain: request.target.domain, closure: asClosure(setter), args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
+			return { domain: request.target.domain, closure: setter, args: () => [actor, valueFloat(request.x), valueFloat(request.y)] };
 		}
 		if (request.kind === 'spawn') {
 			const definitions = readRuntimeLuaModuleCapture(this.sources, guest, request.domain, 'cartlib/world/world', guest.readStringMember(world, 'definition'), 'definitions');
@@ -194,7 +194,7 @@ export class ActorExecutionService {
 				if (guest.matchesIdentity(key, request.definitionId) && guest.matchesIdentity(definition, request.definition)) id = key;
 			});
 			if (isNil(id)) return;
-			return { domain: request.domain, closure: asClosure(guest.readStringMember(world, 'spawn')),
+			return { domain: request.domain, closure: guest.readStringMember(world, 'spawn'),
 				args: () => {
 					const args: Value[] = [id];
 					for (const literal of request.args) args.push(literal(cpu));
@@ -222,8 +222,8 @@ export class ActorExecutionService {
 			method = 'emit'; leading.push(valueString(cpu.stringPool.intern(request.name)));
 		} else method = request.method;
 		const closure = guest.readStringMember(receiver, method);
-		if (valueTag(closure) !== ValueTag.Closure || request.kind === 'method' && !guest.matchesIdentity(closure, request.identity)) return;
-		return { domain: target.domain, closure: asClosure(closure), args: () => {
+		if (!valueTagIsLuaFunction(valueTag(closure)) || request.kind === 'method' && !guest.matchesIdentity(closure, request.identity)) return;
+		return { domain: target.domain, closure: closure, args: () => {
 			const args: Value[] = [receiver, ...leading];
 			if (request.kind === 'action' || request.kind === 'method') for (const literal of request.args) args.push(literal(cpu));
 			else if (request.kind === 'event') args.push(request.payload(cpu));

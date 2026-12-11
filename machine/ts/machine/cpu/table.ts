@@ -3,7 +3,7 @@ import {
 } from '../../spec/blua32/table_format';
 import { INDEX_KEY, NEW_INDEX_KEY } from '../../spec/blua32/machine_strings';
 import {
-	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag,
+	VALUE_BYTES, VALUE_TAG_OFFSET, ValueTag, canonicalTableKey, hashCanonicalTableKey, valueFromTag, valuePayload, valueTag, valueTagIsFunction,
 	type Value,
 } from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
@@ -383,7 +383,7 @@ export class TableRecords {
 			} else if (valueTag(receiver) === ValueTag.String && !isNil(this.heap.stringIndexTable)) method = this.heap.stringIndexTable;
 			else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
 			const tag = valueTag(method);
-			if (tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
+			if (valueTagIsFunction(tag)) {
 				result.value = method; result.receiver = record; result.status = TableLookupStatus.Invoke; return;
 			}
 			receiver = method;
@@ -423,7 +423,7 @@ export class TableRecords {
 			if (!present && depth === TABLE_INDEX_CHAIN_LIMIT) break;
 			const method = present ? valueNil() : this.getStringKey(meta, NEW_INDEX_KEY);
 			const tag = valueTag(method);
-			if (tag === ValueTag.Nil || tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction) {
+			if (tag === ValueTag.Nil || valueTagIsFunction(tag)) {
 				result.receiver = record; result.value = method;
 				result.status = tag === ValueTag.Nil ? TableLookupStatus.Store : TableLookupStatus.Invoke;
 				result.slot = tag === ValueTag.Nil ? slot : -1;

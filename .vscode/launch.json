@@ -36,14 +36,14 @@
 			},
 			"smartStep": true,
 			"disableNetworkCache": true,
-			"timeout": 30000
+			"timeout": 3000
 		},
 		{
 			"type": "msedge",
 			"request": "launch",
-			"name": "PLAYER · WSL Edge · file",
+			"name": "PLAYER · WSL Edge · server",
 			"preLaunchTask": "PRELAUNCH · cart (remembered cart + mode)",
-			"url": "file://${workspaceFolder}/dist/index.html?rom=${input:romtobuild}${input:mode}.rom",
+			"url": "http://localhost:8080/index.html?rom=${input:romtobuild}${input:mode}.rom",
 			"runtimeExecutable": "/usr/bin/microsoft-edge",
 			"browserLaunchLocation": "workspace",
 			"runtimeArgs": [
@@ -61,7 +61,7 @@
 			},
 			"smartStep": true,
 			"disableNetworkCache": true,
-			"timeout": 30000
+			"timeout": 3000
 		},
 		{
 			"type": "msedge",
@@ -84,7 +84,7 @@
 			},
 			"smartStep": true,
 			"disableNetworkCache": true,
-			"timeout": 30000
+			"timeout": 3000
 		},
 		{
 			// Manual attach: start Edge yourself with --remote-debugging-port=9222 first.

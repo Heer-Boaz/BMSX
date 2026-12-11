@@ -20,7 +20,7 @@ std::string valueToString(Value value, const StringPool& strings) {
 		case ValueTag::Table: return "table";
 		case ValueTag::Thread: return "thread";
 		case ValueTag::Buffer: case ValueTag::KeyIndex: return "userdata";
-		case ValueTag::Closure: case ValueTag::BuiltinFunction: return "function";
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: case ValueTag::RomFunction: return "function";
 		default: BMSX_UNREACHABLE();
 	}
 }
@@ -36,6 +36,7 @@ const char* valueTypeName(Value value) {
 		case ValueTag::Table: return "table";
 		case ValueTag::Closure: return "closure";
 		case ValueTag::BuiltinFunction: return "builtin_function";
+		case ValueTag::RomFunction: return "rom_function";
 		default: BMSX_UNREACHABLE();
 	}
 }

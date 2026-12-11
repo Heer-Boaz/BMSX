@@ -59,6 +59,7 @@ export const BLUA32_FIRMWARE_MODULE_SOURCE = [
 	`\top_movfi = ${Bc.MOVFI},`,
 	`\top_movif = ${Bc.MOVIF},`,
 	`\top_tbc = ${Bc.TBC},`,
+	`\top_errnnil = ${Bc.ERRNNIL},`,
 	`\top_kbool = ${Bc.KBOOL},`,
 	`\top_setlist = ${Bc.SETLIST},`,
 	`\top_isnext = ${Bc.ISNEXT},`,

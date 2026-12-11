@@ -28,15 +28,17 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	switch (id) {
 		case BuiltinFunctionId::FrameHeader: {
 			const u32 flags = frame.flags();
-			out.push_back(valueInteger(ClosureRecord::prototype(memory, frame.closure())));
+			const Value function = frame.function();
+			out.push_back(valueInteger(functionPrototype(memory, valueTag(function), valuePayload(function))));
 			out.push_back(valueInteger(positions.read(positions.owner, thread, index)));
 			// The call site is the word before the caller's saved Pc; an exception
 			// frame interrupted that Pc itself (CPU::readFrameCallSitePc).
 			const u32 callerPc = index ? positions.read(positions.owner, thread, index - 1u) : 0u;
 			out.push_back(valueInteger(!index || (flags & FRAME_EXCEPTION) != 0u ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
-			out.push_back(valueInteger(static_cast<u32>(ClosureRecord::domain(memory, frame.closure()))));
+			out.push_back(valueInteger(static_cast<u32>(functionDomain(memory, valueTag(function), valuePayload(function)))));
 			out.push_back(valueBool((flags & FRAME_EXCEPTION) != 0u));
+			out.push_back(valueBool((flags & FRAME_PROTECTED) != 0u));
 			return;
 		}
 		case BuiltinFunctionId::GetFrameRegister:
@@ -59,10 +61,10 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 		case BuiltinFunctionId::GetFrameUpvalue:
 		case BuiltinFunctionId::SetFrameUpvalue: {
 			const u32 capture = static_cast<u32>(integerOperand(args[2]));
-			const u32 closure = frame.closure();
-			if (capture >= ClosureRecord::captureCount(memory, closure))
+			const Value function = frame.function();
+			if (capture >= functionCaptureCount(memory, valueTag(function), valuePayload(function)))
 				throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const u32 cell = ClosureRecord::captureAddress(memory, closure, capture);
+			const u32 cell = ClosureRecord::captureAddress(memory, valuePayload(function), capture);
 			if (id == BuiltinFunctionId::GetFrameUpvalue) out.push_back(Upvalue::load(memory, cell));
 			else {
 				if (args.size() < 4) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
@@ -74,13 +76,14 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 	}
 }
 
-void initialize(GcHeap& heap, u32 address, u32 valueBlock, u32 entry) {
+void initialize(GcHeap& heap, u32 address, u32 valueBlock, Value entry) {
 	auto& memory = heap.memory;
 	const u32 offset = address & RAM_RECORD_WORD_MASK;
 	auto* record = memory.ramData() + offset;
 	std::fill_n(record, THREAD_HEAP_BYTES, u8{0});
 	writeLE32(record, THREAD_RECORD_KIND | (static_cast<u32>(heap.white()) << 8u));
-	writeLE32(record + static_cast<u32>(ThreadField::Entry), entry);
+	writeLE32(record + static_cast<u32>(ThreadField::Entry), valuePayload(entry));
+	writeLE32(record + static_cast<u32>(ThreadField::EntryTag), static_cast<u32>(valueTag(entry)));
 	writeLE32(record + static_cast<u32>(ThreadField::OpenThreadsNext), address);
 	writeLE32(record + static_cast<u32>(ThreadField::StackBlock), valueBlock);
 	writeLE32(record + static_cast<u32>(ThreadField::StackCapacity), THREAD_INITIAL_VALUES);
@@ -161,7 +164,7 @@ u32 shrinkStack(GcHeap& heap, u32 address, const ThreadStorageLayout& layout, Fr
 		if (read(memory, address, ThreadField::Base)) {
 			FrameCursor frame = runningFrame(memory, address);
 			for (frame.toCaller(); frame.base != 0u && static_cast<u64>(used) * 3 < layout.valueCapacity; frame.toCaller())
-				used = std::max(used, frame.base + capacities.read(capacities.owner, frame.closure()));
+				used = std::max(used, frame.base + capacities.read(capacities.owner, frame.function()));
 		}
 		if (static_cast<u64>(used) * 3 < layout.valueCapacity && openSlotTop(memory, address) <= layout.valueCapacity / 2) {
 			const u32 next = layout.valueCapacity / 2, bytes = next * THREAD_STACK_SLOT_BYTES;

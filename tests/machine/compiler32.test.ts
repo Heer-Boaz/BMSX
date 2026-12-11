@@ -163,3 +163,22 @@ test('constructor and assignment lists consume the adjusted Lua result tuple', (
 	for (const opt of [0, 3] as const) for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript])
 		assert.deepEqual(execute(source, opt, backend).results, [v.valueBool(true)]);
 });
+
+test('a local that holds a machine builtin is a constant to the functions that use it', () => {
+	const moduleSource = `local kind<const> = __bmsx_type
+local alias = __bmsx_select
+local function make() return function(v) return kind(v), alias('#', v, v) end end
+return { make = make, same = kind == __bmsx_type }`;
+	const source = "local kinds<const> = require('kinds')\nlocal f = kinds.make()\nlocal _, n = f(1)\nreturn f == kinds.make(), kinds.same, n";
+	const compiled = compileLuaChunkToProgram(parseLuaChunk(source, 'entry.lua').chunk, [{ path: 'kinds', source: moduleSource, chunk: parseLuaChunk(moduleSource, 'kinds.lua').chunk }], { entrySource: source, programDomain: 'system', optLevel: 3 });
+	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
+		const { cpu } = createTestSystemCpu(linkTestSystemBlua32(compiled), backend);
+		assert.equal(cpu.run(100000), RunResult.Halted);
+		assert.deepEqual(materializeCpuCompletionValues(cpu), [v.valueBool(true), v.valueBool(true), v.valueInteger(2)]);
+	}
+});
+
+test('a system program cannot assign a machine builtin', () => {
+	assert.throws(() => compile('__bmsx_type = nil', 0), /machine builtin/);
+	assert.throws(() => compile('local function f() __bmsx_error = f end', 0), /machine builtin/);
+});

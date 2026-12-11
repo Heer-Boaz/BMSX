@@ -123,6 +123,8 @@ enum class NativeBlockExit : u8 {
 struct NativeFixedCallPlan {
 	u32 prototype, entryPc, capacity;
 	int copied, padded;
+	// The callee is the RomFunction of `prototype` (its identity), not a closure of it.
+	bool romFunction;
 };
 
 // A rooted exact closure is a constant operand in guards and frame snapshots.

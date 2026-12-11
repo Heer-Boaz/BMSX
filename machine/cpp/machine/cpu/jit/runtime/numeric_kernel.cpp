@@ -6,41 +6,17 @@ namespace bmsx {
 namespace {
 // Unknown operand subtypes use a nonallocating C++ leaf, not a VM exit. The
 // leaf owns the exception boundary: generated frames have no unwind metadata.
-// Complete Values are confined to these temporary C++ arguments/results.
+// Complete Values are confined to these temporary C++ arguments/results. A
+// non-Number operand or a numeric fault replays the instruction in the CPU,
+// which owns coercion, event metamethods and the fault.
 template <OpCode op> NativeNumericCompletion numericKernel(const Value* args, Value* out) noexcept {
+	const Value left = args[0], right = op == OpCode::UNM || op == OpCode::BNOT ? left : args[1];
+	if (!valuesAreNumbers(left, right)) return NativeNumericCompletion::Replay;
 	try {
-		if constexpr (op == OpCode::ADD)
-			*out = valueAdd(args[0], args[1]);
-		else if constexpr (op == OpCode::SUB)
-			*out = valueSubtract(args[0], args[1]);
-		else if constexpr (op == OpCode::MUL)
-			*out = valueMultiply(args[0], args[1]);
-		else if constexpr (op == OpCode::DIV)
-			*out = valueDivide(args[0], args[1]);
-		else if constexpr (op == OpCode::MOD)
-			*out = valueModulo(args[0], args[1]);
-		else if constexpr (op == OpCode::FLOORDIV)
-			*out = valueFloorDivide(args[0], args[1]);
-		else if constexpr (op == OpCode::UNM)
-			*out = valueNegate(args[0]);
-		else if constexpr (op == OpCode::BNOT)
-			*out = valueInteger(~integerOperand(args[0]));
-		else {
-			const i32 left = integerOperand(args[0]), right = integerOperand(args[1]);
-			if constexpr (op == OpCode::BAND)
-				*out = valueInteger(left & right);
-			if constexpr (op == OpCode::BOR)
-				*out = valueInteger(left | right);
-			if constexpr (op == OpCode::BXOR)
-				*out = valueInteger(left ^ right);
-			if constexpr (op == OpCode::SHL)
-				*out = valueInteger(luaShiftLeft(left, right));
-			if constexpr (op == OpCode::SHR)
-				*out = valueInteger(luaShiftRight(left, right));
-		}
+		*out = valueArithmetic(op, left, right);
 		return NativeNumericCompletion::Completed;
 	} catch (const LuaExecutionError&) {
-		return NativeNumericCompletion::InvalidOperand;
+		return NativeNumericCompletion::Replay;
 	}
 }
 

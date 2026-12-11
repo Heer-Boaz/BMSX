@@ -159,12 +159,11 @@ u32 LuaHeap::reserveBacking(u32 bytes, u32 logicalBytes, Value root0, Value root
 	}
 }
 
-u32 LuaHeap::allocateThreadRecord(u32 entry) {
+u32 LuaHeap::allocateThreadRecord(Value entry) {
 	constexpr u32 valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
 	const u32 charged = THREAD_HEAP_BYTES + valueBytes;
-	const Value root = entry != 0u ? valueClosure(entry) : valueNil();
-	auto recovery = admit(charged, root);
-	assistBeforeReservation(charged + GC_OBJECT_PREFIX, root);
+	auto recovery = admit(charged, entry);
+	assistBeforeReservation(charged + GC_OBJECT_PREFIX, entry);
 	auto& arena = m_cpu.heapAllocator();
 	for (;;) {
 		if (const u32 block = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false)) {
@@ -178,7 +177,7 @@ u32 LuaHeap::allocateThreadRecord(u32 entry) {
 			}
 			arena.free(block);
 		}
-		recovery = m_cpu.gcHeap().recoverAllocation(recovery, root);
+		recovery = m_cpu.gcHeap().recoverAllocation(recovery, entry);
 	}
 }
 

@@ -1,4 +1,4 @@
-import { preparedCodes, closureCodeAddress } from '../helpers/cpu_execution';
+import { preparedCodes, functionCodeAddress } from '../helpers/cpu_execution';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
@@ -19,7 +19,7 @@ function machine(rom: Uint8Array, backend: CpuExecutionBackend) {
 	const cpu = new CPU(memory, new IrqController(memory), new ExecutionAddressSpace(memory), backend);
 	cpu.reset();
 	const firstFrame = cpu.activeThread.currentFrame!, owner = firstFrame.executionImage;
-	const closure = firstFrame.closureAddress;
+	const closure = valueFromTag(firstFrame.functionTag, firstFrame.functionWord);
 	const table = cpu.createTable(1, 1), field = cpu.stringPool.find('field')!;
 	function setup(scenario: Scenario, value = v.valueInteger(3), source = 'normal') {
 		const frame = cpu.activeThread.currentFrame!, r = frame.registers;
@@ -77,7 +77,7 @@ for (const scenario of ['chain', 'table', 'memory', 'words', 'control', 'loop'] 
 						assert.equal(m.cpu.readExceptionReturnFrameDepth(), -1, 'warming must not retain an exception');
 					}
 				}
-				const js = machines[1], page = preparedCodes(js.owner).find(code => code.firstPc === closureCodeAddress(js.cpu, js.closure))!;
+				const js = machines[1], page = preparedCodes(js.owner).find(code => code.firstPc === functionCodeAddress(js.cpu, js.closure))!;
 				assert.ok(page.compiledBlocks, 'real CPU execution must install a generated region');
 				const regions = new Set(page.compiledBlocks.entries.filter(block => block !== null).map(block => block.region));
 				for (const region of regions) {

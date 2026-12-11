@@ -137,7 +137,7 @@ sljit_label* emitNativeReturn(sljit_compiler* c, sljit_label* bindWindow, sljit_
 		SLJIT_MEM1(target), offsetof(CallFrame, stackBaseSlot));
 	auto* published = sljit_emit_cmp(c, SLJIT_EQUAL, SLJIT_MEM1(target), pending, SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), offsetof(NativeBlockRunState, closure),
-		SLJIT_MEM1(target), offsetof(CallFrame, pendingNativeClosure));
+		SLJIT_MEM1(target), offsetof(CallFrame, pendingNativeFunction) + VALUE_LOW_WORD_BYTE_OFFSET);
 	auto* rebind = sljit_emit_jump(c, SLJIT_JUMP);
 	sljit_set_label(published, sljit_emit_label(c));
 	// The caller's function: the payload word of its frame slot (base - 1).

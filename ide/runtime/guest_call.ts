@@ -11,7 +11,7 @@ import type { RuntimeDebuggerSourceStop } from './source_debugger';
 
 export type RuntimeGuestCall = {
 	readonly domain: ExecutionDomainId;
-	readonly closure: number;
+	readonly closure: Value;
 	/** Materialize new guest values only after the mutation has been admitted. */
 	readonly args: () => readonly Value[];
 };

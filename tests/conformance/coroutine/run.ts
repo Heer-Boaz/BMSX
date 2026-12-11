@@ -1,5 +1,4 @@
 import { valueTag, ValueTag } from '../../../machine/ts/spec/blua32/value';
-import { asClosure } from '../../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -55,7 +54,7 @@ try {
 			runGuestToHalt(cpu, 100_000);
 			assert.ok(cpu.isHaltedUntilIrq());
 			const depth = cpu.getFrameDepth(), pc = cpu.readFramePc(depth - 1);
-			cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('probe')!)));
+			cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			// A host call ends the root's wait: the root re-tests its condition afterwards.
 			assert.equal(cpu.run(100_000), RunResult.Returned);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);

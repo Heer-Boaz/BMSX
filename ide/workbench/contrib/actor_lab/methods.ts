@@ -1,4 +1,4 @@
-import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import { runtimeLuaFunctionSource, type RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { RuntimeInstalledSourceState } from '../../../runtime/sources';
 import type { SuspendedGuestSession } from '../../../runtime/suspended_guest';
@@ -9,7 +9,7 @@ export type ActorMethod = { readonly name: string; readonly source: RuntimeLuaFu
 export function readActorMethods(sources: RuntimeInstalledSourceState, guest: SuspendedGuestSession, receiver: Value): ActorMethod[] {
 	const methods: ActorMethod[] = [];
 	guest.visitTableStringMembers(receiver, (name, value) => {
-		if (valueTag(value) !== ValueTag.Closure) return;
+		if (!valueTagIsLuaFunction(valueTag(value))) return;
 		const source = runtimeLuaFunctionSource(sources, guest, value);
 		methods.push({ name, source });
 	});

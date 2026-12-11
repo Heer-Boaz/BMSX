@@ -23,7 +23,7 @@ function(addr)
 end, fixture_bytes`;
 	const modules = [
 		{ path: 'bootstrap', source: "require('base')\ntable = require('table')\nstring = require('string/base')" },
-		...['base', 'number/parse', 'table', 'string/base', 'string/float/decode'].map(path => ({
+		...['base', 'debug/lines', 'number/parse', 'table', 'string/base', 'string/float/decode'].map(path => ({
 			path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 		})),
 		...['cartlib/memory', 'cartlib/bin'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
@@ -35,7 +35,7 @@ end, fixture_bytes`;
 	cpu.installBootPrimitives();
 	runGuestToHalt(cpu, 1_000_000);
 	const [decodeValue, decodeMetadataValue, buffer] = materializeCpuCompletionValues(cpu);
-	const decode = v.asClosure(decodeValue), decodeMetadata = v.asClosure(decodeMetadataValue);
+	const decode = decodeValue, decodeMetadata = decodeMetadataValue;
 	const address = valuePayload(buffer);
 	const read = (bytes: Uint8Array) => {
 		memory.writeBytes(address, bytes);

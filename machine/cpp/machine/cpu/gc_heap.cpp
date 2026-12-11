@@ -306,7 +306,7 @@ size_t GcHeap::traceThread(u32 address, bool atomic, size_t limit, u32 cursor, b
 		if (!atomic) linkVisit(GC_THREAD_VISITS, address);
 		else if (ThreadRecord::read(memory, address, ThreadField::OpenHead)) trackOpenThread(address);
 		markThread(ThreadRecord::read(memory, address, ThreadField::Resumer));
-		markClosure(ThreadRecord::read(memory, address, ThreadField::Entry));
+		markValue(ThreadRecord::entry(memory, address));
 		markValue(ThreadRecord::error(memory, address));
 		work = THREAD_HEAP_BYTES / sizeof(u32) + m_stringPool.takeMarkWork();
 	}
@@ -869,7 +869,7 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		if (kind != THREAD_RECORD_KIND || !compactThreads || address == growingThread) return 1;
 		const auto layout = ThreadRecord::storageLayout(memory, address);
 		const u32 retained = ThreadRecord::shrinkStack(*this, address, layout,
-			{&m_cpu, [](const void* cpu, u32 closure) { return static_cast<const CPU*>(cpu)->closureRegisterCapacity(closure); }});
+			{&m_cpu, [](const void* cpu, Value function) { return static_cast<const CPU*>(cpu)->functionValueRegisterCapacity(function); }});
 		if (retained != 0u) m_cpu.rebindRelocatedThread(address);
 		return 1 + 2 * ceilDiv4(retained);
 	}
@@ -883,9 +883,6 @@ size_t GcHeap::sweepRecord(u32 address, u32 header, bool garbage, u8 currentWhit
 		return 1;
 	}
 	if (kind != THREAD_RECORD_KIND) {
-		if (kind == static_cast<u8>(ValueTag::Closure)
-			&& (header & (CLOSURE_CANONICAL << (8u * CLOSURE_BINDING_FLAGS))) != 0u)
-			m_cpu.retireStaticClosure(address);
 		const u32 bytes = kind == UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 			: closureRecordBytes(ClosureRecord::captureCount(memory, address),
 				(header & (CLOSURE_LATCHED_PROTOTYPE << (8u * CLOSURE_BINDING_FLAGS))) != 0u);

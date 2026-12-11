@@ -6,6 +6,12 @@ inline void CPU::executeClosure(CallFrame& frame, int destination, u32 functionA
 		hardHalt();
 		return;
 	}
+	// A published record without captures is its own value: every evaluation of the
+	// expression gives the same function (Lua 5.5 leaves closure identity open).
+	if (m_functionRecordLatch.romBacked && m_functionRecordLatch.upvalueCount == 0u) {
+		frame.registers.set(destination, valueRomFunction(m_functionRecordLatch.address));
+		return;
+	}
 	const u32 closure = createClosure(frame);
 	if (!closure) return;
 	frame.registers.set(destination, valueClosure(closure));
@@ -16,8 +22,8 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 	if (static_cast<size_t>(a) >= frame.registers.size()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto result = CallResultPlacement::call(a, requested);
 	const Value callee = frame.registers.get(a);
-	if (valueIsClosure(callee)) {
-		CallFrame* pushed = pushFrame(frame, asClosure(callee), a + 1, argCount);
+	if (valueTagIsLuaFunction(valueTag(callee))) {
+		CallFrame* pushed = pushFrame(frame, callee, a + 1, argCount);
 		return pushed != nullptr;
 	}
 	if (valueIsBuiltinFunction(callee)) {
@@ -45,37 +51,45 @@ inline bool CPU::executeCall(CallFrame& frame, int a, int supplied, int requeste
 // publishing a frontier, and return null for everything else (the general
 // executeCall/executeReturn, LuaJIT's vmeta_call, vm_growstack, BC_IFUNCV and
 // vm_return). Departures, each a BMSX requirement:
-//  - the callee's code is found through its closure's function record (a
-//    guest record cannot hold a host pointer), and a closure of another
-//    execution domain or with a latched RAM prototype leaves the path;
+//  - the callee's code is found through its function record (a guest record
+//    cannot hold a host pointer): a RomFunction is its record, a closure names
+//    it; a function of another execution domain or a closure with a latched
+//    RAM prototype leaves the path;
 //  - the running window is also stored in the thread's view and record
 //    (base, top), because helpers, the collector and the debugger read the
 //    record at any publish, where LuaJIT stores L->base before each C call;
 //  - a frame slot must not be an open capture (CPU::pushFrame), so the
 //    highest open capture is compared;
-//  - the left frame slot becomes the plain closure again: a register holds
+//  - the left frame slot becomes the plain function again: a register holds
 //    a value, never link bits.
-BMSX_ALWAYS_INLINE PreparedCode* CPU::activeRomCode(u32 closure) {
-	// One compare for both: the latched domain's bits, and no latched prototype.
-	const u32 binding = m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) & (CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE);
-	if (binding != ClosureRecord::domainBits(m_activeExecutionDomainId)) [[unlikely]] return nullptr;
+// `function` is a plain Closure or RomFunction Value.
+BMSX_ALWAYS_INLINE PreparedCode* CPU::activeRomCode(Value function) {
+	const u32 word = valuePayload(function);
+	u32 prototype = word;
+	if (valueTag(function) == ValueTag::RomFunction) {
+		if (romFunctionDomain(word) != m_activeExecutionDomainId) [[unlikely]] return nullptr;
+	} else {
+		// One compare for both: the latched domain's bits, and no latched prototype.
+		const u32 binding = m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & (CLOSURE_BINDING_DOMAIN_MASK | CLOSURE_LATCHED_PROTOTYPE);
+		if (binding != ClosureRecord::domainBits(m_activeExecutionDomainId)) [[unlikely]] return nullptr;
+		prototype = m_memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
+	}
 	const auto& functions = m_activeExecutionImage->romFunctions;
-	return functions.prepared[functions.closureVersion(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS))].get();
+	return functions.prepared[functions.closureVersion(prototype)].get();
 }
 
 // `resume` is the caller's word after the CALL. The entered code is the running view's.
 BMSX_ALWAYS_INLINE bool CPU::enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume) {
 	const Value function = base[a];
-	if (!valueIsClosure(function)) [[unlikely]] return false;
-	const u32 closure = asClosure(function);
-	PreparedCode* const code = activeRomCode(closure);
+	if (!valueTagIsLuaFunction(valueTag(function))) [[unlikely]] return false;
+	PreparedCode* const code = activeRomCode(function);
 	if (!code || (code->entry.flags & BLUA32_FUNCTION_VARARG) != 0u) [[unlikely]] return false;
 	Value* const window = base + a + 1u;
 	const u32 calleeBase = static_cast<u32>(window - thread.stack.slots());
 	if (calleeBase + code->capacity > thread.stackCapacity || (thread.hasOpenCaptures() && thread.openSlotTop() >= calleeBase)) [[unlikely]] return false;
 	const u32 b = instructionB(word);
 	const u32 supplied = b != 0u ? b - 1u : static_cast<u32>(std::max(thread.multres() - static_cast<i32>(a) - 1, 0));
-	window[-1] = frameSlotValue(closure, a, resume);
+	window[-1] = frameSlotValue(function, a, resume);
 	for (u32 index = supplied; index < code->entry.numParams; ++index) window[index] = valueNil();
 	thread.enterAdmittedWindow(calleeBase, code->capacity, code, true);
 	return true;
@@ -87,7 +101,7 @@ BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, Value* base, size_t cap
 	const Value link = base[-1];
 	if ((valueHeader(link) & FRAME_TYPE_MASK) != 0u) [[unlikely]] return 0u;
 	Value* const callerWindow = base - 1 - frameLinkRegister(link);
-	PreparedCode* const code = activeRomCode(valuePayload(callerWindow[-1]));
+	PreparedCode* const code = activeRomCode(frameSlotFunction(callerWindow[-1]));
 	if (!code) [[unlikely]] return 0u;
 	const u32 resume = frameLinkIndex(link);
 	const u32 call = code->words[resume - 1u];
@@ -99,7 +113,7 @@ BMSX_ALWAYS_INLINE u32 CPU::leaveLuaCall(Thread& thread, Value* base, size_t cap
 	const u32 copied = std::min(count, placed);
 	const u32 receiver = instructionA(call);
 	if (a + copied > capacity || receiver + placed > code->capacity) [[unlikely]] return 0u;
-	base[-1] = valueClosure(valuePayload(link));
+	base[-1] = frameSlotFunction(link);
 	Value* const results = callerWindow + receiver;
 	const Value* const produced = base + a;
 	for (u32 index = 0; index < copied; ++index) results[index] = produced[index];
@@ -138,8 +152,10 @@ inline bool CPU::executeReturn(CallFrame& frame, int a, int produced) {
 	Thread& thread = *m_activeThread;
 	// The link is on the frame's real slot: below a variadic window's arguments.
 	const i32 callerBase = static_cast<i32>(linkSlot - thread.stack.slots()) - static_cast<i32>(frameLinkRegister(link));
-	const u32 closure = valuePayload(thread.stack.slots()[callerBase - 1]);
-	CallFrame* caller = &thread.bindHandover(callerBase, 0u, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
+	const Value callerSlot = thread.stack.slots()[callerBase - 1];
+	const auto callerTag = static_cast<ValueTag>(valueHeader(callerSlot) & FRAME_SLOT_TAG_MASK);
+	CallFrame* caller = &thread.bindHandover(callerBase, 0u,
+		executionImageForDomain(functionDomain(m_memory, callerTag, valuePayload(callerSlot))));
 	const u32 resume = frameLinkIndex(link);
 	PreparedCode& code = codeForFrame(*caller);
 	thread.setPc(code.firstPc + resume * INSTRUCTION_BYTES);

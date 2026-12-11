@@ -150,6 +150,7 @@ export class ValueSlots implements ValueWriteTarget {
 	public setString(index: number, id: StringId): void { this.setEncoded(index, ValueTag.String, id); }
 	public setTable(index: number, reference: number): void { this.setEncoded(index, ValueTag.Table, reference); }
 	public setClosure(index: number, reference: number): void { this.setEncoded(index, ValueTag.Closure, reference); }
+	public setRomFunction(index: number, record: number): void { this.setEncoded(index, ValueTag.RomFunction, record); }
 	public setThread(index: number, reference: number): void { this.setEncoded(index, ValueTag.Thread, reference); }
 	public setBuiltinFunction(index: number, id: BuiltinFunctionId): void { this.setEncoded(index, ValueTag.BuiltinFunction, id); }
 }

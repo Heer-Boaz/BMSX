@@ -1,9 +1,9 @@
-import { ValueTag } from '../../spec/blua32/value';
+import { ValueTag, valuePayload, valueTag, type Value } from '../../spec/blua32/value';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
-import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
+import { CART_ROM_BASE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import type { Memory } from '../memory/memory';
 import { readPublishedPrototype, romFunctionVersionLane, type Blua32RomFunctionDirectory } from './execution_image';
-import type { ExecutionDomainId } from '../../spec/blua32/execution_domain';
+import { CART_EXECUTION_DOMAIN_ID, SYSTEM_EXECUTION_DOMAIN_ID, type ExecutionDomainId } from '../../spec/blua32/execution_domain';
 
 export type FunctionEntry = {
 	codeAddress: number;
@@ -20,16 +20,8 @@ export type FunctionPrototype = FunctionEntry & {
 	executionDomainId: ExecutionDomainId;
 };
 
-export function sameFunctionPrototype(a: Readonly<FunctionPrototype>, b: Readonly<FunctionPrototype>): boolean {
-	return a.functionAddress === b.functionAddress && a.executionDomainId === b.executionDomainId
-		&& a.codeAddress === b.codeAddress && a.codeByteCount === b.codeByteCount && a.numParams === b.numParams && a.maxStack === b.maxStack
-		&& a.flags === b.flags && a.upvalueTableAddress === b.upvalueTableAddress
-		&& a.recordUpvalueCount === b.recordUpvalueCount;
-}
-
 export const CLOSURE_BINDING_FLAGS = 2;
 export const CLOSURE_BINDING_DOMAIN_MASK = 3;
-export const CLOSURE_CANONICAL = 4;
 export const CLOSURE_LATCHED_PROTOTYPE = 8;
 const CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 export const CLOSURE_PROTOTYPE_ADDRESS = 8;
@@ -48,6 +40,28 @@ export function executionDomain(flags: number): ExecutionDomainId {
 export function domain(memory: Memory, address: number): ExecutionDomainId {
 	return executionDomain(memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS));
 }
+// A Lua function value is a Closure record in RAM or a RomFunction: the published record of a
+// function without captures (C++ closure.h functionDomain).
+/** A RomFunction runs in the domain of the ROM its record lies in. */
+export function romFunctionDomain(record: number): ExecutionDomainId {
+	return record >= CART_ROM_BASE ? CART_EXECUTION_DOMAIN_ID : SYSTEM_EXECUTION_DOMAIN_ID;
+}
+export function functionDomain(memory: Memory, tag: ValueTag, word: number): ExecutionDomainId {
+	return tag === ValueTag.RomFunction ? romFunctionDomain(word) : domain(memory, word);
+}
+export function functionPrototype(memory: Memory, tag: ValueTag, word: number): number {
+	return tag === ValueTag.RomFunction ? word : prototypeAddress(memory, word);
+}
+/** The function record of a Lua function value (host inspection). */
+export function functionValuePrototype(memory: Memory, value: Value): number {
+	return functionPrototype(memory, valueTag(value), valuePayload(value));
+}
+export function functionValueDomain(memory: Memory, value: Value): ExecutionDomainId {
+	return functionDomain(memory, valueTag(value), valuePayload(value));
+}
+export function functionCaptureCount(memory: Memory, tag: ValueTag, word: number): number {
+	return tag === ValueTag.RomFunction ? 0 : captureCount(memory, word);
+}
 export function prototypeAddress(memory: Memory, address: number): number {
 	return memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 }
@@ -60,8 +74,8 @@ export function captureAddress(memory: Memory, address: number, index: number): 
 export function setCaptureAddress(memory: Memory, address: number, index: number, reference: number): void {
 	memory.writeRamRecordWord(address + CLOSURE_CAPTURE_WORDS + index * 4, reference);
 }
-export function initializeRecord(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>, canonical: boolean, white: number, count: number, latched = false): void {
-	const flags = (prototype.executionDomainId + 1) | (canonical ? CLOSURE_CANONICAL : 0) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0);
+export function initializeRecord(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>, white: number, count: number, latched: boolean): void {
+	const flags = (prototype.executionDomainId + 1) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0);
 	memory.writeRamRecordWord(address, ValueTag.Closure | (white << 8) | (flags << 16));
 	memory.writeRamRecordWord(address + GC_RECORD_LINK, 0);
 	memory.writeRamRecordWord(address - CLOSURE_COUNT_BEFORE, count);
@@ -72,11 +86,6 @@ export function initializeRecord(memory: Memory, address: number, prototype: Rea
 		memory.ramData().fill(0, slots, slots + count * 4);
 		memory.invalidateRamWrite(slots, count * 4);
 	}
-}
-export function writeBinding(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>): void {
-	const flags = memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS);
-	memory.writeRamRecordByte(address + CLOSURE_BINDING_FLAGS, (flags & ~CLOSURE_BINDING_DOMAIN_MASK) | (prototype.executionDomainId + 1));
-	writePrototypeWords(memory, address, prototype, (flags & CLOSURE_LATCHED_PROTOTYPE) !== 0, captureCount(memory, address));
 }
 function writePrototypeWords(memory: Memory, address: number, prototype: Readonly<FunctionPrototype>, latched: boolean, count: number): void {
 	memory.writeRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS, prototype.functionAddress);
@@ -101,7 +110,7 @@ export function readLatchedEntry(memory: Memory, address: number, target: Functi
 	return tail;
 }
 
-// Inspection and canonicalization also consume the upvalue descriptor words.
+// Inspection also consumes the upvalue descriptor words.
 export function readBinding(memory: Memory, address: number, flags: number, directory: Blua32RomFunctionDirectory, target: FunctionPrototype): void {
 	target.functionAddress = memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
 	target.executionDomainId = executionDomain(flags);

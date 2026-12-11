@@ -1,6 +1,6 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
-import { valuePayload, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { asClosure, valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valuePayload, ValueTag, type Value } from '../../machine/ts/spec/blua32/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -114,8 +114,8 @@ probe = {
 }
 `;
 
-function inspectInstalledKernel(cpu: CPU, image: Blua32ImageLayout, closure: number, owner: string) {
-	const address = ClosureRecord.prototypeAddress(cpu.memory, closure);
+function inspectInstalledKernel(cpu: CPU, image: Blua32ImageLayout, closure: Value, owner: string) {
+	const address = ClosureRecord.functionValuePrototype(cpu.memory, closure);
 	const codeAddress = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 	const codeBytes = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET);
 	const maxStackSlots = cpu.memory.readMappedU32LE(address + BLUA32_FUNCTION_MAX_STACK_OFFSET);
@@ -147,13 +147,13 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	const exports = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('kernels')!));
 	const kernels: ReturnType<typeof inspectInstalledKernel>[] = [];
 	for (const name of ['resolve','write_origin2','write_origin3','write_local2','write_local3','evaluate2','evaluate3','visual']) {
-		const closure = asClosure(cpu.gc.tables.getStringKey(exports, cpu.stringPool.find(name)!));
+		const closure = cpu.gc.tables.getStringKey(exports, cpu.stringPool.find(name)!);
 		const inspected = inspectInstalledKernel(cpu, images.cartImage, closure, name);
 		assert.equal(inspected.methodLookups, 0, `${name}: coefficient work uses direct fields, not method dispatch`);
 		assert.ok(inspected.calls.length <= (name.startsWith('evaluate') ? 0 : 1), `${name}: only one coarse invalidate/evaluate/resolve boundary`);
 		kernels.push(inspected);
 	}
-	const compile = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!));
+	const compile = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!);
 	const compileBefore = cpu.collectTrackedHeapBytes();
 	cpu.beginCompletionCall(compile);
 	runGuestToHalt(cpu, 100_000_000);
@@ -167,8 +167,8 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 		const program = valuePayload(cpu.gc.tables.getStringKey(entry, cpu.stringPool.find('program')!));
 		const tracks = valuePayload(cpu.gc.tables.getStringKey(program, cpu.stringPool.find('tracks')!));
 		const runners = valuePayload(cpu.gc.tables.getStringKey(tracks, cpu.stringPool.find('spatial_runners')!));
-		const closure = asClosure(cpu.gc.tables.getInteger(runners, 1));
-		assert.ok(!images.cartImage.functions.some(fn => fn.address === ClosureRecord.prototypeAddress(cpu.memory, closure)), 'inspect actual RAM firmware output, not an AOT stand-in');
+		const closure = cpu.gc.tables.getInteger(runners, 1);
+		assert.ok(!images.cartImage.functions.some(fn => fn.address === ClosureRecord.functionValuePrototype(cpu.memory, closure)), 'inspect actual RAM firmware output, not an AOT stand-in');
 		const group = inspectInstalledKernel(cpu, images.cartImage, closure, `spatial-group-${index}`);
 		assert.equal(group.calls.length, 1, 'one publication per group, independent of two/six/twelve coefficient width');
 		assert.equal(group.methodLookups, 0);
@@ -176,12 +176,12 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 		kernels.push(group);
 		for (const [owner, callback] of [[`values-${index}`, cpu.gc.tables.getStringKey(tracks, cpu.stringPool.find('play_value_runner')!)],
 			['timeline.evaluate_play', cpu.gc.tables.getStringKey(program, cpu.stringPool.find('evaluate_play')!)]] as const) {
-			const inspected = inspectInstalledKernel(cpu, images.cartImage, asClosure(callback), owner);
+			const inspected = inspectInstalledKernel(cpu, images.cartImage, callback, owner);
 			assert.equal(inspected.calls.length, 1, `${owner}: one group/values boundary, not one call per coefficient`);
 			assert.equal(inspected.methodLookups, 0);
 			// The production evaluation factory shares one shape-specialized
 			// evaluator between these entries; it is one installed code owner.
-			if (!kernels.some(kernel => ClosureRecord.prototypeAddress(cpu.memory, kernel.closure) === ClosureRecord.prototypeAddress(cpu.memory, inspected.closure))) kernels.push(inspected);
+			if (!kernels.some(kernel => ClosureRecord.functionValuePrototype(cpu.memory, kernel.closure) === ClosureRecord.functionValuePrototype(cpu.memory, inspected.closure))) kernels.push(inspected);
 		}
 	}
 	const sites = new Map(kernels.flatMap(kernel => kernel.calls.map(call => [call.pc, { ...call, owner: kernel.owner }] as const)));
@@ -196,7 +196,7 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 	// firmware compiler's bus; register observations belong to that domain.
 	const points = [new Set<number>(), new Set<number>()] as const;
 	for (const kernel of kernels) {
-		const domainPoints = points[ClosureRecord.domain(cpu.memory, kernel.closure) + 1];
+		const domainPoints = points[ClosureRecord.functionValueDomain(cpu.memory, kernel.closure) + 1];
 		for (const { pc } of kernel.calls) domainPoints.add(pc);
 		for (const { pc } of kernel.reads) domainPoints.add(pc);
 	}
@@ -217,35 +217,34 @@ for (const optLevel of [3] as const) test(`actual spatial AOT and firmware kerne
 			return;
 		}
 		const site = sites.get(pc)!;
-		assert.equal(registers.getTag(site.calleeSlot), ValueTag.Closure);
-		const callee = ClosureRecord.prototypeAddress(cpu.memory, registers.getClosure(site.calleeSlot));
+		const callee = ClosureRecord.functionValuePrototype(cpu.memory, registers.get(site.calleeSlot));
 		let callees = observed.get(site.owner);
 		if (callees === undefined) { callees = new Map(); observed.set(site.owner, callees); }
 		callees.set(callee, (callees.get(callee) || 0) + 1);
 	} });
 	try {
-		for (const name of ['run2','run3','visual','tick']) runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!)), [valueInteger(8)]);
-		for (let index = 1; index <= 4; index += 1) runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('sample')!)), [valueInteger(8), valueInteger(index)]);
+		for (const name of ['run2','run3','visual','tick']) runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!), [valueInteger(8)]);
+		for (let index = 1; index <= 4; index += 1) runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('sample')!), [valueInteger(8), valueInteger(index)]);
 	} finally { cpu.setInstructionObserver(null); }
 	for (const owner of ['evaluate2','evaluate3','visual','spatial-group-1']) assert.ok(directReads.get(owner)! > 0, `${owner}: exercise real flat coefficient reads`);
 	for (let index = 1; index <= 4; index += 1) {
 		const entry = valuePayload(cpu.gc.tables.getInteger(entries, index));
-		const writer = asClosure(cpu.gc.tables.getInteger(valuePayload(cpu.gc.tables.getStringKey(entry, cpu.stringPool.find('channel_writers')!)), 1));
+		const writer = cpu.gc.tables.getInteger(valuePayload(cpu.gc.tables.getStringKey(entry, cpu.stringPool.find('channel_writers')!)), 1);
 		const calls = observed.get(`spatial-group-${index}`)!;
 		assert.equal(calls.size, 1);
-		assert.ok(calls.has(ClosureRecord.prototypeAddress(cpu.memory, writer)), 'the sole group call must be its admitted substantive writer');
+		assert.ok(calls.has(ClosureRecord.functionValuePrototype(cpu.memory, writer)), 'the sole group call must be its admitted substantive writer');
 	}
 	const measurements = [];
 	for (const name of ['run2','run3','visual','tick']) {
-		const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!)), 256);
+		const profile = profileWarmGuestKernel(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!), 256);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);
 		assert.equal(profile.retainedAfter, profile.retainedBefore);
 		measurements.push({ owner: name, ...profile });
 	}
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true)]);
-	const addressOwners = new Map(kernels.map(kernel => [ClosureRecord.prototypeAddress(cpu.memory, kernel.closure), kernel.owner]));
+	const addressOwners = new Map(kernels.map(kernel => [ClosureRecord.functionValuePrototype(cpu.memory, kernel.closure), kernel.owner]));
 	const callOwners = [...observed].map(([owner, targets]) => ({ owner, targets: [...targets].map(([address, calls]) => {
 		const index = images.cartImage.functions.findIndex(fn => fn.address === address);
 		return { callee: addressOwners.get(address) || images.cartSymbols.metadata.functionDisplayNames[index], calls };

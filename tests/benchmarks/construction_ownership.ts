@@ -6,7 +6,6 @@ import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runGuestToHalt } from '../helpers/cpu_test_harness';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import { WORLD_CPU_MODULES, WORLD_CPU_SETUP } from '../helpers/world_cpu';
-import { asClosure } from '../../machine/ts/machine/cpu/value';
 
 // Invoke through npm run test:exec. Only the named Lua owners vary; the
 // compiler/CPU and all other dependencies are identical in both measurements.
@@ -57,7 +56,7 @@ for (const [workload, code] of Object.entries(workloads)) {
 		const modules = [...WORLD_CPU_MODULES, ...owners.map(path => ({ path, source: source(path, previous) }))];
 		const { cpu } = createCartlibProgramHarness(code, { optLevel: 3, modules });
 		runGuestToHalt(cpu, 30_000_000);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
+		const kernel = cpu.getGlobalByKey(cpu.stringPool.find('kernel')!);
 		const result = profileWarmGuestKernel(cpu, kernel, iterations, 30_000_000);
 		console.log(JSON.stringify({ workload, owners: previous ? baseline : 'working-tree',
 			scope: 'O3 guest work and successful heap reservations; not physical A7 timing', ...result }));

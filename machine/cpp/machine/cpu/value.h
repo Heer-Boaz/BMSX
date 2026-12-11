@@ -25,6 +25,7 @@ inline Value valueFloat(float value) { return valueFloatBits(luaFloatResultBits(
 inline constexpr Value valueString(StringId id) { return valueFromTag(ValueTag::String, id); }
 inline constexpr Value valueTable(uint32_t address) { return valueFromTag(ValueTag::Table, address); }
 inline constexpr Value valueClosure(uint32_t reference) { return valueFromTag(ValueTag::Closure, reference); }
+inline constexpr Value valueRomFunction(uint32_t record) { return valueFromTag(ValueTag::RomFunction, record); }
 inline constexpr Value valueThread(uint32_t reference) { return valueFromTag(ValueTag::Thread, reference); }
 inline constexpr Value valueBuiltinFunction(BuiltinFunctionId id) {
 	return valueFromTag(ValueTag::BuiltinFunction, static_cast<uint32_t>(id));
@@ -38,6 +39,12 @@ inline constexpr bool valueIsNaN(Value value) {
 	return valueIsFloat(value) && (valuePayload(value) & 0x7fffffffu) > 0x7f800000u;
 }
 inline constexpr bool valueIsNumber(Value value) { return valueIsInteger(value) || valueIsFloat(value); }
+// Both operands are Numbers: one test of the adjacent Integer/Float tags.
+static_assert(static_cast<uint32_t>(ValueTag::Float) == static_cast<uint32_t>(ValueTag::Integer) + 1u);
+inline constexpr bool valuesAreNumbers(Value a, Value b) {
+	constexpr uint32_t integer = static_cast<uint32_t>(ValueTag::Integer);
+	return ((static_cast<uint32_t>(valueTag(a)) - integer) | (static_cast<uint32_t>(valueTag(b)) - integer)) <= 1u;
+}
 inline constexpr bool isNil(Value value) { return valueTag(value) == ValueTag::Nil; }
 inline constexpr bool isTruthy(Value value) { return valueTag(value) != ValueTag::Nil && valueTag(value) != ValueTag::False; }
 inline constexpr bool valueIsString(Value value) { return valueTag(value) == ValueTag::String; }
@@ -85,9 +92,6 @@ inline bool valuesEqual(Value left, Value right) {
 struct ValueEq {
 	bool operator()(Value left, Value right) const { return canonicalTableKey(left) == canonicalTableKey(right); }
 };
-// A Closure tag is proof: only the VM makes one, from the record it allocated
-// (LuaJIT funcV). The payload is that record's address.
-inline uint32_t asClosure(Value value) { return valuePayload(value); }
 uint32_t asThread(Value value, const GcHeap& heap);
 
 // The caller owns MAX_NUMBER_TEXT_BYTES writable bytes.

@@ -57,10 +57,36 @@ local end_scope<const> = function(state, scope)
 	for index = #bindings, 1, -1 do
 		local binding<const> = bindings[index]
 		state.local_binding_by_key[binding.key] = binding.previous
-		if binding.captured then first_capture = binding.slot end
+		if binding.captured or binding.closes then first_capture = binding.slot end
 	end
 	state.scope = scope.previous
 	return first_capture
+end
+
+-- lparser.c searchvar: the innermost collective declaration decides; without
+-- one, any global declaration in scope leaves free names undeclared. The scope
+-- chain continues into the enclosing functions.
+local free_name_access<const> = function(state)
+	local declared = false
+	local scope = state.scope
+	while scope ~= nil do
+		local collective<const> = scope.collective
+		if collective ~= nil then return collective end
+		if scope.declares_globals then declared = true end
+		scope = scope.previous
+	end
+	return declared and 'undeclared' or 'implicit'
+end
+
+-- The innermost visible declaration of a name, in this function or an enclosing one.
+local find_declaration<const> = function(state, key)
+	local current = state
+	repeat
+		local binding<const> = current.local_binding_by_key[key] or current.parameter_binding_by_key[key]
+		if binding ~= nil then return binding end
+		current = current.parent
+	until current == nil
+	return nil
 end
 
 local reserve_local_slot<const> = function(state)
@@ -83,6 +109,21 @@ local bind_local_identifier<const> = function(state, identifier, is_const)
 	local bindings<const> = state.scope.bindings
 	bindings[#bindings + 1] = binding
 	identifier.binding = binding
+end
+
+-- A declared global names the global itself: it has no storage of its own.
+local bind_global_identifier<const> = function(state, identifier)
+	local key<const> = identifier.name
+	local binding<const> = {
+		key = key,
+		function_state = state,
+		kind = 'global',
+		is_const = identifier.is_const,
+		previous = state.local_binding_by_key[key],
+	}
+	state.local_binding_by_key[key] = binding
+	local bindings<const> = state.scope.bindings
+	bindings[#bindings + 1] = binding
 end
 
 local bind_parameters<const> = function(state)
@@ -156,14 +197,13 @@ end
 
 local bind_identifier<const> = function(state, expression)
 	local key<const> = expression.name
-	local binding<const> = state.local_binding_by_key[key]
-		or state.parameter_binding_by_key[key]
-	if binding ~= nil then
-		expression.binding = binding
-		return
-	end
-	local upvalue<const> = resolve_upvalue(state, key)
-	if upvalue ~= nil then
+	local declaration<const> = find_declaration(state, key)
+	if declaration ~= nil and declaration.kind ~= 'global' then
+		if declaration.function_state == state then
+			expression.binding = declaration
+			return
+		end
+		local upvalue<const> = resolve_upvalue(state, key)
 		upvalue.direct_use_count = upvalue.direct_use_count + 1
 		if state.loop_depth > 0 then
 			upvalue.used_in_loop = true
@@ -172,7 +212,7 @@ local bind_identifier<const> = function(state, expression)
 		return
 	end
 	if type(key) == 'string' then
-		if state.external_names ~= nil then
+		if declaration == nil and state.external_names ~= nil then
 			local external<const> = state.external_names[key]
 			if external ~= nil then
 				if external.is_type then
@@ -184,6 +224,15 @@ local bind_identifier<const> = function(state, expression)
 				expression.external_binding = external
 				return
 			end
+		end
+		if declaration ~= nil then
+			expression.global_const = declaration.is_const
+		else
+			local access<const> = free_name_access(state)
+			if access == 'undeclared' then
+				fail(state.chunk_name, "variable '" .. key .. "' not declared", expression)
+			end
+			expression.global_const = access == 'const'
 		end
 		if state.has_environment then
 			expression.environment_key = key
@@ -315,11 +364,40 @@ local bind_target<const> = function(state, target)
 				target
 			)
 		end
+		if target.global_const then
+			fail(state.chunk_name, "attempt to assign to const variable '" .. identifier_display_name(target) .. "'", target)
+		end
 	end
 end
 
 local bind_expressions<const> = function(state, statement)
 	for i = 1, #statement.expressions do bind_value(state, statement.expressions[i]) end
+end
+
+-- lparser.c globalstatflag: the values see the scope before the names; each
+-- initialized global is read back first, to fault unless it is still nil.
+local bind_global_statement<const> = function(state, statement)
+	local scope<const> = state.scope
+	local collective<const> = statement.collective
+	if collective ~= nil then
+		scope.collective = collective.is_const and 'const' or 'declared'
+		return
+	end
+	local targets<const> = statement.targets
+	if not statement.recursive then bind_expressions(state, statement) end
+	for i = 1, #targets do bind_global_identifier(state, targets[i]) end
+	scope.declares_globals = true
+	if #statement.expressions == 0 then return end
+	local checks<const> = {}
+	for i = 1, #targets do
+		local target<const> = targets[i]
+		bind_identifier(state, target)
+		local check<const> = {kind = syntax.identifier_expression, name = target.name, line = target.line, column = target.column}
+		bind_identifier(state, check)
+		checks[i] = check
+	end
+	statement.checks = checks
+	if statement.recursive then bind_expressions(state, statement) end
 end
 
 local bind_if_statement<const> = function(state, statement)
@@ -390,7 +468,13 @@ bind_statement = function(state, statement)
 			local name<const> = statement.names[i]
 			bind_local_identifier(state, name, name.is_const)
 		end
+		if statement.closing ~= nil then
+			statement.closing.binding.closes = true
+			state.needs_close = true
+		end
 		if statement.recursive then bind_expressions(state, statement) end
+	elseif kind == syntax.global_statement then
+		bind_global_statement(state, statement)
 	elseif kind == syntax.return_statement then
 		bind_expressions(state, statement)
 	elseif kind == syntax.block then
@@ -434,7 +518,8 @@ bind_function = function(parent, function_expression)
 		parameter_binding_by_key = {},
 		local_binding_by_key = {},
 		local_count = 0,
-		scope = nil,
+		-- Global declarations stay in scope inside nested functions.
+		scope = parent.scope,
 		has_environment = parent.has_environment,
 		external_names = parent.external_names,
 		loop_depth = 0,

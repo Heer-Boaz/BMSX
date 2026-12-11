@@ -1,4 +1,5 @@
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import type { Value } from '../../machine/ts/spec/blua32/value';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { PROTECTED_CALL_BYTES } from '../../machine/ts/machine/cpu/call_state';
 import { THREAD_HEAP_BYTES, THREAD_STACK_SLOT_BYTES, ThreadLayout } from '../../machine/ts/machine/cpu/thread_record';
@@ -13,7 +14,7 @@ export function logicalThreadBytes(cpu: CPU, address = cpu.rootThread.address): 
 }
 
 /** Count successful heap reservations, including allocate-then-collect churn. */
-export function profileWarmGuestKernel(cpu: CPU, kernel: number, iterations: number, budget = 10_000_000) {
+export function profileWarmGuestKernel(cpu: CPU, kernel: Value, iterations: number, budget = 10_000_000) {
 	runCompletionClosure(cpu, kernel, [valueInteger(64)], budget);
 	const heap = cpu.luaHeap;
 	cpu.collectTrackedHeapBytes();

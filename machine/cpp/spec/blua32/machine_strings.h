@@ -7,6 +7,7 @@
 #include "common/compiler.h"
 #include "spec/blua32/cop0.h"
 #include "spec/blua32/image_format.h"
+#include "spec/blua32/opcode.h"
 #include "spec/blua32/value.h"
 #include "spec/bmsx/memory_map.h"
 
@@ -20,10 +21,12 @@ namespace bmsx {
 enum class MachineString : uint32_t {
 	IndexKey, NewIndexKey, LengthKey, CallKey, CloseKey, ConcatKey, EqualKey, LessKey, LessEqualKey,
 	MetatableKey, ToStringKey, NameKey, ModeKey, PackCountKey,
+	// Arithmetic events in OpCode order ADD..SHR, then the unary events.
+	AddKey, SubKey, MulKey, DivKey, ModKey, IdivKey, PowKey, BandKey, BorKey, BxorKey, ShlKey, ShrKey, UnmKey, BnotKey,
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
-	TypeNil = LuaFault + LUA_FAULT_REASON_INDEX_NAN + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
+	TypeNil = LuaFault + LUA_FAULT_REASON_ASSIGN_CONST + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
 	TypeInteger, TypeFloat,
 	ResumeAcrossException, ResumeNonSuspended,
 	Empty,
@@ -34,6 +37,7 @@ inline constexpr size_t MACHINE_STRING_COUNT = static_cast<size_t>(MachineString
 inline constexpr std::array<std::string_view, MACHINE_STRING_COUNT> MACHINE_STRING_TEXTS = {
 	"__index", "__newindex", "__len", "__call", "__close", "__concat", "__eq", "__lt", "__le",
 	"__metatable", "__tostring", "__name", "__mode", "n",
+	"__add", "__sub", "__mul", "__div", "__mod", "__idiv", "__pow", "__band", "__bor", "__bxor", "__shl", "__shr", "__unm", "__bnot",
 	"error in error handling",
 	"Attempted to get length of an unsupported value.",
 	"Attempted to call a non-function value.",
@@ -48,6 +52,8 @@ inline constexpr std::array<std::string_view, MACHINE_STRING_COUNT> MACHINE_STRI
 	"Invalid argument.",
 	"invalid key to 'next'",
 	"Table index is NaN.",
+	"global already defined",
+	"attempt to assign to const variable",
 	"nil", "boolean", "number", "string", "table", "function", "thread", "userdata",
 	"integer", "float",
 	"cannot resume coroutine across a hardware exception",
@@ -96,6 +102,16 @@ inline constexpr uint32_t PACK_COUNT_KEY = machineString(MachineString::PackCoun
 inline constexpr uint32_t ERROR_IN_ERROR_HANDLING_STRING = machineString(MachineString::ErrorInErrorHandling);
 inline constexpr uint32_t EMPTY_STRING = machineString(MachineString::Empty);
 
+// lua_Event of an arithmetic or bitwise operation (ltm.h TM_ADD..TM_BNOT).
+inline constexpr uint32_t arithmeticEventKey(OpCode operation) {
+	switch (operation) {
+		case OpCode::UNM: return machineString(MachineString::UnmKey);
+		case OpCode::BNOT: return machineString(MachineString::BnotKey);
+		default: return MACHINE_STRING_ADDRESSES[static_cast<size_t>(MachineString::AddKey)
+			+ (static_cast<size_t>(operation) - static_cast<size_t>(OpCode::ADD))];
+	}
+}
+
 inline constexpr uint32_t luaFaultMessageString(uint32_t reason) {
 	return MACHINE_STRING_ADDRESSES[static_cast<size_t>(MachineString::LuaFault) + reason];
 }
@@ -111,7 +127,7 @@ inline constexpr MachineString luaTypeName(ValueTag tag) {
 		case ValueTag::Table: return MachineString::TypeTable;
 		case ValueTag::Thread: return MachineString::TypeThread;
 		case ValueTag::Buffer: case ValueTag::KeyIndex: return MachineString::TypeUserdata;
-		case ValueTag::Closure: case ValueTag::BuiltinFunction: return MachineString::TypeFunction;
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: case ValueTag::RomFunction: return MachineString::TypeFunction;
 		default: BMSX_UNREACHABLE();
 	}
 }

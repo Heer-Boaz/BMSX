@@ -8,6 +8,7 @@
 #include "machine/cpu/numeric_for.h"
 #include "machine/cpu/string_library.h"
 #include "machine/cpu/value_comparison.h"
+#include "machine/cpu/value_length.h"
 #include "common/number_format.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
@@ -99,7 +100,7 @@ CPU::CPU(
 	m_builtinResultScratch.reserve(1);
 	m_builtinResultScratch.get(0).ensureCapacity(8);
 	m_builtinResultScratch.clear();
-	m_rootView.select(createThread(0u));
+	m_rootView.select(createThread(valueNil()));
 	m_rootView.bindStack();
 	m_rootView.setStatus(ThreadStatus::Running);
 	m_activeThread = &m_rootView;
@@ -125,10 +126,11 @@ TableRecord CPU::createTable(int arraySize, int hashSize) {
 	return TableRecord(m_heap, allocateTable(arraySize, hashSize, LuaAllocationMode::Direct));
 }
 
-u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count, bool canonical) {
+// A closure record of `count` captures, still unbound; a RAM record's entry is latched in it.
+u32 CPU::allocateClosure(const FunctionPrototype& prototype, u32 count) {
 	const bool latched = !m_functionRecordLatch.romBacked;
 	const u32 address = m_luaHeap.allocateRecord(closureRecordBytes(count, latched), true, 0, 0);
-	ClosureRecord::initialize(m_memory, address, prototype, m_heap.white(), count, canonical, latched);
+	ClosureRecord::initialize(m_memory, address, prototype, m_heap.white(), count, latched);
 	m_heap.publishObject(address);
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 	if (!latched) {
@@ -168,7 +170,6 @@ void CPU::reset() {
 	m_nmiReturnBadAddressWord = 0u;
 	m_nmiReturnLuaFaultReasonWord = 0u;
 	m_nmiReturnExceptionDomainWord = 0u;
-	m_staticClosuresByAddress.clear();
 	m_memory.clearMappedPageWriteWatches();
 	if (!setProgramHeapFloor(systemBoot.staticEnd)) { hardHalt(); return; }
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -197,8 +198,7 @@ void CPU::reset() {
 		hardHalt();
 		return;
 	}
-	u32 systemResetClosure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
-	pushFrame(systemResetClosure, {}, {});
+	pushLatchedEntry(0u);
 }
 
 void CPU::installBootPrimitives() {
@@ -216,7 +216,7 @@ void CPU::installBootPrimitives() {
  */
 Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 	auto& validator = m_imageValidator;
-	auto& image = publishImage(boot, m_globalBank.count() + validator.globalNameCount,
+	auto& image = publishImage(boot, m_globalBank.count(), m_globalBank.count() + validator.globalNameCount,
 		m_systemGlobalBank.count() + validator.systemGlobalNameCount);
 	m_stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
 	registerNames(validator.globalNameTableAddress, validator.globalNameCount, m_globalBank);
@@ -226,12 +226,22 @@ Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 
 // Validation proved the names new and distinct: each appends one slot.
 void CPU::registerNames(u32 address, u32 count, GlobalBank& bank) {
-	const u32* names = m_imageValidator.romWords(address);
-	for (u32 index = 0; index < count; ++index) bank.registerName(names[index]);
+	const u32* records = m_imageValidator.romWords(address);
+	for (u32 index = 0; index < count; ++index) bank.registerName(records[index * (BLUA32_GLOBAL_NAME_RECORD_SIZE / 4u)]);
+}
+
+// A const name is assigned only by its declaration in its own image.
+bool CPU::isConstGlobalSlot(u32 slot) const {
+	for (const auto& image : m_executionImagesByDomain) {
+		if (!image || slot < image->globalNameBase || slot - image->globalNameBase >= image->globalNameCount) continue;
+		const u8* record = image->globalNames + (slot - image->globalNameBase) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		return (readLE32(record + BLUA32_GLOBAL_NAME_FLAGS_OFFSET) & BLUA32_GLOBAL_CONST) != 0u;
+	}
+	return false;
 }
 
 // Views of the validated ROM tables: publishing copies and resolves nothing.
-Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalSlotCount, u32 systemGlobalSlotCount) {
+Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase, u32 globalSlotCount, u32 systemGlobalSlotCount) {
 	auto& validator = m_imageValidator;
 	auto image = std::make_unique<Blua32ExecutionImage>();
 	image->executionDomainId = boot.executionDomainId;
@@ -241,7 +251,11 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->tableTemplates = std::move(validator.templates);
 	image->globalSlotCount = globalSlotCount;
 	image->systemGlobalSlotCount = systemGlobalSlotCount;
+	image->globalNames = reinterpret_cast<const u8*>(validator.romWords(validator.globalNameTableAddress));
+	image->globalNameBase = globalNameBase;
+	image->globalNameCount = validator.globalNameCount;
 	image->romFunctions = std::move(*validator.romFunctions);
+	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) validator.systemRomFunctions = &image->romFunctions;
 	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
 	slot = std::move(image);
 	return *slot;
@@ -282,27 +296,13 @@ FunctionPrototype CPU::decodePrototype(const Blua32FunctionRecordLatch& record) 
 	return result;
 }
 
-FunctionPrototype CPU::readClosureBinding(u32 closure) {
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	return ClosureRecord::readBinding(m_memory, closure, binding, executionImageForDomain(binding.domain())->romFunctions);
-}
-
-u32 CPU::staticClosureForRecord(const FunctionPrototype& record) {
-	u32 first = 0u;
-	for (const u32 closure : m_staticClosuresByAddress.find(record.functionAddress)) {
-		if ((first == 0u || closure < first) && !m_heap.sweepGarbage(closure)
-			&& readClosureBinding(closure) == record)
-			first = closure;
-	}
-	if (first != 0u) return first;
-	const u32 closure = allocateClosure(record, 0, true);
-	m_staticClosuresByAddress.insert(record.functionAddress, closure);
-	return closure;
-}
-
-void CPU::retireStaticClosure(u32 address) {
-	const u32 prototype = m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-	m_staticClosuresByAddress.retire(prototype, address);
+// Enter the latched record as a program or exception entry: it captures nothing. A published
+// ROM record is its own function value; a RAM record gets a closure that latches its entry.
+CallFrame* CPU::pushLatchedEntry(u32 flags) {
+	const auto& record = m_functionRecordLatch;
+	const Value function = record.romBacked ? valueRomFunction(record.address)
+		: valueClosure(allocateClosure(decodePrototype(record), 0u));
+	return pushFrame(function, {}, {}, flags);
 }
 
 void CPU::setGlobalByKey(StringId key, const Value& value) {
@@ -401,23 +401,24 @@ PreparedCode& CPU::ramCode(Blua32ExecutionImage& image, u32 functionAddress, con
 	return *list.back();
 }
 
-// The frame's prepared code, bound once per activation or image change. The
-// frame's function is its closure's prototype; a RAM function uses the
-// closure's latched record, else the published function record.
+// The frame's prepared code, bound once per activation or image change. A ROM
+// function is its published record; a closure runs its prototype: a RAM
+// function uses the closure's latched record, else the published function record.
 PreparedCode& CPU::codeForFrame(CallFrame& frame) {
-	PreparedCode& code = codeForClosure(*frame.executionImage, frame.closureAddress());
+	PreparedCode& code = codeForFunction(*frame.executionImage, frame.function());
 	frame.code = &code;
 	return code;
 }
 
-PreparedCode& CPU::codeForClosure(Blua32ExecutionImage& image, u32 closure) {
-	const u32 functionAddress = ClosureRecord::prototype(m_memory, closure);
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
+PreparedCode& CPU::codeForFunction(Blua32ExecutionImage& image, Value function) {
+	const ValueTag tag = valueTag(function);
+	const u32 word = valuePayload(function);
+	const u32 functionAddress = functionPrototype(m_memory, tag, word);
 	PreparedCode* code;
 	if (const i32 version = image.romFunctions.versionIndex(functionAddress); version >= 0)
 		code = &romCode(image, static_cast<u32>(version));
-	else if (binding.latched())
-		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, closure));
+	else if (tag == ValueTag::Closure && ClosureRecord::BindingFlags{m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS)}.latched())
+		code = &ramCode(image, functionAddress, ClosureRecord::readLatchedEntry(m_memory, word));
 	else {
 		if (!readFunctionRecord(image, functionAddress))
 			throw BMSX_RUNTIME_ERROR("A frame names a function record that is no longer published.");
@@ -566,7 +567,7 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 		return;
 	}
 	if (!readFunctionRecordOnBus(*m_activeExecutionImage, functionAddress)
-		|| (m_functionRecordLatch.entry.flags & BLUA32_FUNCTION_STATIC) == 0u) {
+		|| (m_functionRecordLatch.entry.flags & BLUA32_FUNCTION_PROGRAM_ENTRY) == 0u) {
 		hardHalt();
 		return;
 	}
@@ -580,15 +581,14 @@ void CPU::executeFunctionAddress(u32 functionAddress) {
 	m_runSignals &= ~(RunMemoryBlocked | RunHardHalted | RunYield | RunWaitingInterrupt);
 	m_memoryWriteBlockedAddress = 0u;
 	m_pendingMemory.kind = PendingMemoryKind::None;
-	u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
-	pushFrame(closure, {}, {});
+	pushLatchedEntry(0u);
 }
 
-void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
+void CPU::beginCompletionCall(Value callee, BuiltinArgsView args) {
 	if (m_unpublishedRomMask != 0u)
 		throw BMSX_RUNTIME_ERROR("Installed ROM must be published before CPU execution.");
 	auto roots = acquireLocalRoots();
-	trackLocalRoot(valueClosure(closure));
+	trackLocalRoot(callee);
 	for (size_t index = 0; index < args.size(); ++index) trackLocalRoot(args[index]);
 	m_heap.finishFinalMark();
 	// Call injection takes over the physical instruction stream. The suspended
@@ -600,7 +600,7 @@ void CPU::beginCompletionCall(u32 closure, BuiltinArgsView args) {
 	m_completionThreadAddress = m_activeThread->address;
 	// A host call runs the CPU: it ends a wait, as an exception entry does.
 	m_runSignals &= ~(RunYield | RunWaitingInterrupt);
-	pushFrame(closure, args, {}, FRAME_COMPLETION);
+	pushFrame(callee, args, {}, FRAME_COMPLETION);
 }
 
 void CPU::requirePublishedState() const {
@@ -659,7 +659,6 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	clearNativeContinuationBindings();
 #endif
 	m_completionValues.clear(0, m_completionValueCount); m_completionValueCount = 0;
-	m_staticClosuresByAddress.clear();
 	m_rootView.select(state.rootThreadAddress);
 	for (auto& view : m_transferViews) view.select(0u);
 	m_activeThread = &m_rootView;
@@ -669,38 +668,31 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	}
 	m_systemGlobalBank.bind(state.systemGlobals);
 	m_globalBank.bind(state.globals);
-	// The saved RAM holds the registered directories and bank names.
+	// The saved RAM holds the registered directories and bank names, in
+	// image order.
+	u32 globalNameBase = 0u;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if ((state.executionResidencyMask & (1u << index)) != 0u) {
 			const auto boot = m_executionAddressSpace.resolveDomain(static_cast<ExecutionDomainId>(index) - 1);
 			if (m_imageValidator.validate(*boot, m_globalBank, m_systemGlobalBank, true) != CARTRIDGE_FAULT_NONE)
 				throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
-			publishImage(*boot, m_globalBank.count(), m_systemGlobalBank.count());
+			publishImage(*boot, globalNameBase, m_globalBank.count(), m_systemGlobalBank.count());
+			globalNameBase += m_imageValidator.globalNameCount;
 		}
 	}
-	// Rebuild the weak index and seed the new image's closure profile in
-	// the same inventory pass, independently of the restored sweep cursor.
+#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
+	// Seed the new image's closure profile, independently of the restored sweep cursor.
 	m_heap.visitObjectRecords(this, [](void* context, u32 address) {
 		auto& cpu = *static_cast<CPU*>(context);
 		const auto kind = cpu.m_memory.readRamRecordByte(address);
 		if (kind != static_cast<u8>(ValueTag::Closure)) return;
 		const ClosureRecord::BindingFlags binding{cpu.m_memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS)};
-		const bool canonical = binding.bits & CLOSURE_CANONICAL;
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (!canonical && binding.latched()) return;
-#else
-		if (!canonical) return;
-#endif
-		if (cpu.m_heap.sweepGarbage(address)) return;
+		if (binding.latched() || cpu.m_heap.sweepGarbage(address)) return;
 		const u32 function = cpu.m_memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-		if (canonical) cpu.m_staticClosuresByAddress.insert(function, address);
-#if defined(BMSX_ENABLE_NATIVE_BLOCKS)
-		if (!binding.latched()) {
-			const auto& image = cpu.m_executionImagesByDomain[binding.domain() + 1];
-			if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->countNativeClosure();
-		}
-#endif
+		const auto& image = cpu.m_executionImagesByDomain[binding.domain() + 1];
+		if (const auto* v = image ? image->romFunctions.find(function) : nullptr) v->countNativeClosure();
 	});
+#endif
 	m_systemImage = m_executionImagesByDomain[static_cast<size_t>(SYSTEM_EXECUTION_DOMAIN_ID + 1)].get();
 	Blua32ExecutionImage* executionImage = m_executionImagesByDomain[static_cast<size_t>(state.activeExecutionDomainId + 1)].get();
 	latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
@@ -763,6 +755,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueString(machineString(luaTypeName(valueTag(args[0])))));
 			break;
 		case BuiltinFunctionId::NumberType:
+			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueIsNumber(args[0])
 				? valueString(machineString(valueIsInteger(args[0]) ? MachineString::TypeInteger : MachineString::TypeFloat))
 				: valueNil());
@@ -831,10 +824,13 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(getGlobalByKey(asStringId(args[0])));
 			break;
-		case BuiltinFunctionId::SetGlobal:
+		case BuiltinFunctionId::SetGlobal: {
 			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const auto slot = m_globalBank.find(asStringId(args[0]));
+			if (slot && isConstGlobalSlot(*slot)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_CONST);
 			setGlobalByKey(asStringId(args[0]), args[1]);
 			break;
+		}
 		case BuiltinFunctionId::Select:
 			runBuiltinSelect(args, out, resultLimit);
 			break;
@@ -900,6 +896,12 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueBool(valuesEqual(args[0], args[1])));
 			break;
+		case BuiltinFunctionId::RawLen: {
+			const auto length = args.size() == 0 ? std::nullopt : measureValueLength(args[0], m_stringPool, &m_heap);
+			if (!length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueInteger(*length));
+			break;
+		}
 		case BuiltinFunctionId::AsString: {
 			const auto v = args[0];
 			out.push_back(valueIsString(v) ? v : valueNil());
@@ -927,7 +929,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (valueIsTable(repl)) {
 				out.push_back(valueNil());
 				out.push_back(repl);
-			} else if (!valueIsClosure(repl) && !valueIsBuiltinFunction(repl)) {
+			} else if (!valueTagIsFunction(valueTag(repl))) {
 				out.push_back(valueString(libraryString(repl, m_stringPool)));
 			}
 			break;
@@ -960,8 +962,8 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			m_heap.stringIndexTable = args[0];
 			break;
 		case BuiltinFunctionId::CoroutineCreate: {
-			if (args.empty() || !valueIsClosure(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			out.push_back(valueThread(createThread(asClosure(args[0]))));
+			if (args.empty() || !valueTagIsLuaFunction(valueTag(args[0]))) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueThread(createThread(args[0])));
 			break;
 		}
 		case BuiltinFunctionId::CoroutineRunning:
@@ -990,7 +992,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 	}
 }
 
-u32 CPU::createThread(u32 entry) {
+u32 CPU::createThread(Value entry) {
 	const u32 address = m_luaHeap.allocateThreadRecord(entry);
 	trackLocalRoot(valueThread(address));
 	return address;
@@ -1086,10 +1088,10 @@ void CPU::runCoroutineTransfer(BuiltinFunctionId id, CallFrame& caller, CallResu
 	m_activeThread = target;
 	const auto supplied = arguments.tail(1);
 	if (fresh) {
-		const u32 closure = target->entry();
-		if (supplied.frame) pushFrame(*supplied.frame, closure, supplied.base, supplied.count);
-		else pushFrame(closure, supplied.values(), {});
-		target->setEntry(0u);
+		const Value entry = target->entry();
+		if (supplied.frame) pushFrame(*supplied.frame, entry, supplied.base, supplied.count);
+		else pushFrame(entry, supplied.values(), {});
+		target->setEntry(valueNil());
 	} else {
 		resumeFrameBank();
 		CallFrame& frame = *target->currentFrame;
@@ -1164,7 +1166,7 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 	Value handler = valueNil();
 	if (id == BuiltinFunctionId::XPCall) {
 		handler = arguments.values()[1];
-		if (!valueIsClosure(handler) && !valueIsBuiltinFunction(handler)) {
+		if (!valueTagIsFunction(valueTag(handler))) {
 			throw LuaExecutionError(LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION);
 		}
 	}
@@ -1176,11 +1178,10 @@ void CPU::startProtectedCall(BuiltinFunctionId id, CallResultPlacement result,
 }
 
 void CPU::invokeProtectedTarget(u32 continuationIndex, Value target, const CallValueSource& arguments) {
-	if (valueIsClosure(target)) {
-		const u32 closure = asClosure(target);
+	if (valueTagIsLuaFunction(valueTag(target))) {
 		auto* frame = arguments.frame
-			? pushFrame(*arguments.frame, closure, arguments.base, arguments.count)
-			: pushFrame(closure, arguments.values(), {});
+			? pushFrame(*arguments.frame, target, arguments.base, arguments.count)
+			: pushFrame(target, arguments.values(), {});
 		if (frame) frame->enterProtected(continuationIndex);
 		return;
 	}
@@ -1511,8 +1512,7 @@ CallFrame* CPU::enterException(
 		return nullptr;
 	}
 	try {
-		u32 closure = staticClosureForRecord(decodePrototype(m_functionRecordLatch));
-		return pushFrame(closure, {}, {}, FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
+		return pushLatchedEntry(FRAME_EXCEPTION | (causeWord == CPU_CAUSE_NMI ? FRAME_NMI : 0));
 	} catch (const LuaOutOfMemorySignal&) {
 		// Failure to admit an exception vector cannot recursively trap.
 		hardHalt();
@@ -2357,11 +2357,12 @@ void CPU::unwindToBase(u32 base) {
 		else {
 			const Value* slot = first.linkSlot();
 			const bool detached = (valueHeader(*slot) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED;
-			const u32 closure = survivor.closure();
-			thread.setPc(closureCodeAddress(closure) + frameLinkIndex(*slot) * INSTRUCTION_BYTES);
-			size_t extent = closureRegisterCapacity(closure);
+			const Value function = survivor.function();
+			thread.setPc(functionCodeAddress(function) + frameLinkIndex(*slot) * INSTRUCTION_BYTES);
+			size_t extent = functionValueRegisterCapacity(function);
 			if (detached) extent = std::max(extent, static_cast<size_t>(survivor.end - survivor.base));
-			thread.bindHandover(static_cast<i32>(survivor.base), extent, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
+			thread.bindHandover(static_cast<i32>(survivor.base), extent,
+				executionImageForDomain(functionDomain(m_memory, valueTag(function), valuePayload(function))));
 		}
 		thread.discardFrames(static_cast<u32>(count));
 		resumeFrameBank();
@@ -2386,7 +2387,8 @@ FrameCursor CPU::activeFrame(int frameIndex) const {
 }
 
 ExecutionDomainId CPU::readFrameExecutionDomain(int frameIndex) const {
-	return ClosureRecord::domain(m_memory, activeFrame(frameIndex).closure());
+	const Value function = activeFrame(frameIndex).function();
+	return functionDomain(m_memory, valueTag(function), valuePayload(function));
 }
 
 ExecutionDomainId CPU::readLastExecutionDomain() const {
@@ -2398,26 +2400,39 @@ u32 CPU::readCurrentInstructionPc() const {
 }
 
 u32 CPU::readFrameFunctionAddress(int frameIndex) const {
-	return ClosureRecord::prototype(m_memory, activeFrame(frameIndex).closure());
+	const Value function = activeFrame(frameIndex).function();
+	return functionPrototype(m_memory, valueTag(function), valuePayload(function));
 }
 
-// The first word of a closure's function: its latched entry, or the published
+namespace {
+// True when a function runs from a closure's latched entry rather than a published record.
+bool latchesEntry(const Memory& memory, Value function) {
+	return valueTag(function) == ValueTag::Closure
+		&& ClosureRecord::BindingFlags{memory.readRamRecordByte(valuePayload(function) + CLOSURE_BINDING_FLAGS)}.latched();
+}
+}
+
+// The published version of a function, null when no image publishes it any more.
+const Blua32RomFunctionVersion* CPU::publishedFunction(Value function) const {
+	const ValueTag tag = valueTag(function);
+	const u32 word = valuePayload(function);
+	const auto& image = m_executionImagesByDomain[static_cast<size_t>(functionDomain(m_memory, tag, word) + 1)];
+	return image ? image->romFunctions.find(functionPrototype(m_memory, tag, word)) : nullptr;
+}
+
+// The first word of a function: a closure's latched entry, or the published
 // ROM record of its domain. 0 when that record is no longer published.
-u32 CPU::closureCodeAddress(u32 closure) const {
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	if (binding.latched()) return ClosureRecord::readLatchedEntry(m_memory, closure).codeAddress;
-	const auto& image = m_executionImagesByDomain[static_cast<size_t>(binding.domain() + 1)];
-	const auto* version = image ? image->romFunctions.find(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS)) : nullptr;
+u32 CPU::functionCodeAddress(Value function) const {
+	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).codeAddress;
+	const auto* version = publishedFunction(function);
 	return version ? version->entry.codeAddress : 0u;
 }
 
-// The registers a closure's function runs in (FunctionEntry::registerCapacity),
-// without preparing its code; 0 for a function no image publishes any more.
-u32 CPU::closureRegisterCapacity(u32 closure) const {
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	if (binding.latched()) return ClosureRecord::readLatchedEntry(m_memory, closure).registerCapacity();
-	const auto& image = m_executionImagesByDomain[static_cast<size_t>(binding.domain() + 1)];
-	const auto* version = image ? image->romFunctions.find(m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS)) : nullptr;
+// The registers a function runs in (FunctionEntry::registerCapacity), without
+// preparing its code; 0 for a function no image publishes any more.
+u32 CPU::functionValueRegisterCapacity(Value function) const {
+	if (latchesEntry(m_memory, function)) return ClosureRecord::readLatchedEntry(m_memory, valuePayload(function)).registerCapacity();
+	const auto* version = publishedFunction(function);
 	return version ? version->entry.registerCapacity() : 0u;
 }
 
@@ -2431,7 +2446,7 @@ u32 CPU::readThreadFramePc(u32 thread, u32 index) const {
 	FrameCursor frame = ThreadRecord::frameAt(m_memory, thread, index + 1u, depth);
 	const u32 resume = frame.callerResumeIndex();
 	frame.toCaller();
-	return closureCodeAddress(frame.closure()) + resume * INSTRUCTION_BYTES;
+	return functionCodeAddress(frame.function()) + resume * INSTRUCTION_BYTES;
 }
 
 // A leaving frame first hands the thread's position back to its caller, from
@@ -2456,11 +2471,11 @@ CallFrame* CPU::publishCaller(CallFrame& frame, Value link) {
 		: linkIndex - static_cast<i32>(frameLinkRegister(link));
 	// A thread's first frame: nothing to hand over to.
 	if (base == 0) { thread.releaseHandover(); return nullptr; }
-	const u32 closure = valuePayload(thread.stack.slots()[base - 1]);
-	thread.setPc(closureCodeAddress(closure) + frameLinkIndex(link) * INSTRUCTION_BYTES);
-	size_t extent = closureRegisterCapacity(closure);
+	const Value function = frameSlotFunction(thread.stack.slots()[base - 1]);
+	thread.setPc(functionCodeAddress(function) + frameLinkIndex(link) * INSTRUCTION_BYTES);
+	size_t extent = functionValueRegisterCapacity(function);
 	if (detached) extent = std::max(extent, static_cast<size_t>(linkIndex - static_cast<i32>(FRAME_DETACHED_SLOTS) - base));
-	return &thread.bindHandover(base, extent, executionImageForDomain(ClosureRecord::domain(m_memory, closure)));
+	return &thread.bindHandover(base, extent, executionImageForDomain(functionDomain(m_memory, valueTag(function), valuePayload(function))));
 }
 
 // Leave the running frame without results.
@@ -2479,7 +2494,7 @@ u32 CPU::readFrameCallSitePc(int childFrameIndex) const {
 	const bool exception = (frame.flags() & FRAME_EXCEPTION) != 0u;
 	const u32 resume = frame.callerResumeIndex();
 	frame.toCaller();
-	const u32 callerPc = closureCodeAddress(frame.closure()) + resume * INSTRUCTION_BYTES;
+	const u32 callerPc = functionCodeAddress(frame.function()) + resume * INSTRUCTION_BYTES;
 	return exception ? callerPc : callerPc - INSTRUCTION_BYTES;
 }
 
@@ -2531,16 +2546,17 @@ Value CPU::readFrameRegister(int frameIndex, int registerIndex) const {
 }
 
 int CPU::getFrameUpvalueCount(int frameIndex) const {
-	return static_cast<int>(ClosureRecord::captureCount(m_memory, activeFrame(frameIndex).closure()));
+	const Value function = activeFrame(frameIndex).function();
+	return static_cast<int>(functionCaptureCount(m_memory, valueTag(function), valuePayload(function)));
 }
 
 Value CPU::readFrameUpvalue(int frameIndex, int upvalueIndex) const {
-	const u32 closure = activeFrame(frameIndex).closure();
+	const u32 closure = valuePayload(activeFrame(frameIndex).function());
 	return Upvalue::load(m_memory, m_memory.readRamRecordWord(ClosureRecord::captureWordAddress(closure, static_cast<u32>(upvalueIndex))));
 }
 
-Value CPU::readClosureUpvalue(u32 closure, int upvalueIndex) const {
-	return Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, closure, static_cast<u32>(upvalueIndex)));
+Value CPU::readClosureUpvalue(Value closure, int upvalueIndex) const {
+	return Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, valuePayload(closure), static_cast<u32>(upvalueIndex)));
 }
 
 u32 CPU::readEpcWord() const {
@@ -2566,10 +2582,7 @@ u32 CPU::readExceptionDomainWord() const {
 u32 CPU::createClosure(CallFrame& frame) {
 	const auto& record = m_functionRecordLatch;
 	const u32 count = record.upvalueCount;
-	if (count == 0u) {
-		const auto prototype = decodePrototype(record);
-		return (record.entry.flags & BLUA32_FUNCTION_STATIC) ? staticClosureForRecord(prototype) : allocateClosure(prototype, 0, false);
-	}
+	if (count == 0u) return allocateClosure(decodePrototype(record), 0u);
 	const bool latched = !record.romBacked;
 	if (count > maxClosureCaptures(latched))
 		throw LuaOutOfMemorySignal{};
@@ -2578,9 +2591,9 @@ u32 CPU::createClosure(CallFrame& frame) {
 	if (!m_memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
 		hardHalt(); return 0u;
 	}
-	const u32 closure = allocateClosure(decodePrototype(record), count, false);
-	const u32 parent = frame.closureAddress(), base = frame.stackBase(), thread = frame.thread->address;
-	const u32 inherited = ClosureRecord::captureCount(m_memory, parent);
+	const u32 closure = allocateClosure(decodePrototype(record), count);
+	const u32 parent = frame.functionWord(), base = frame.stackBase(), thread = frame.thread->address;
+	const u32 inherited = frame.captureCount();
 	for (u32 i = 0; i < count; ++i) {
 		const u32 word = readLE32(view.data() + i * BLUA32_UPVALUE_RECORD_SIZE);
 		const u32 index = word & BLUA32_UPVALUE_INDEX_MASK;
@@ -2595,15 +2608,25 @@ u32 CPU::createClosure(CallFrame& frame) {
 }
 
 // LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
-// Here the closure names a domain and a prototype record: a call inside the
-// latched domain reuses its image, and a ROM prototype is a direct index
-// into that image's prepared code. Only a domain switch or first use of a
-// function leaves this path.
-BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(u32 closure) {
-	const ClosureRecord::BindingFlags binding{m_memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS)};
-	auto* image = binding.domain() == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(binding.domain());
-	const u32 prototype = m_memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, closure))};
+// Here the function names a domain and a prototype record (a RomFunction is
+// its record): a call inside the latched domain reuses its image, and a ROM
+// prototype is a direct index into that image's prepared code. Only a domain
+// switch or first use of a function leaves this path.
+BMSX_ALWAYS_INLINE CPU::ClosureActivation CPU::resolveClosureActivation(Value function) {
+	const u32 word = valuePayload(function);
+	ExecutionDomainId domain;
+	u32 prototype;
+	ClosureRecord::BindingFlags binding{0u};
+	if (valueTag(function) == ValueTag::RomFunction) {
+		domain = romFunctionDomain(word);
+		prototype = word;
+	} else {
+		binding.bits = m_memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS);
+		domain = binding.domain();
+		prototype = m_memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
+	}
+	auto* image = domain == m_activeExecutionDomainId ? m_activeExecutionImage : executionImageForDomain(domain);
+	if (binding.latched()) return {image, &ramCode(*image, prototype, ClosureRecord::readLatchedEntry(m_memory, word))};
 	return {image, &romCode(*image, image->romFunctions.closureVersion(prototype))};
 }
 
@@ -2617,14 +2640,14 @@ u32 CPU::callerResumeIndex() {
 }
 
 // A detached activation's link and the slots below it (FRAME_TYPE_DETACHED).
-void CPU::writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags) {
+void CPU::writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags) {
 	auto& stack = m_activeThread->stack;
 	const CallFrame* caller = m_activeThread->currentFrame;
 	stack.set(slot - FrameControlSlot::CallerBase, valueInteger(caller ? caller->stackBase() : 0));
 	stack.set(slot - FrameControlSlot::ReceiverBase, valueInteger(result.base));
 	stack.set(slot - FrameControlSlot::ReceiverWord, valueInteger(static_cast<i32>(result.countWord())));
 	stack.set(slot - FrameControlSlot::EntryMultres, valueInteger(m_activeThread->multres()));
-	stack.set(slot, frameDetachedSlotValue(closure, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
+	stack.set(slot, frameDetachedSlotValue(function, flags | (result.implicit() ? FRAME_IMPLICIT_RESULT : 0u), callerResumeIndex()));
 }
 
 // The MULTRES a detached activation interrupted is put back when it is left.
@@ -2634,8 +2657,8 @@ void CPU::restoreEntryMultres(const Value* slot) {
 		m_activeThread->setMultres(static_cast<i32>(valuePayload(slot[-FrameControlSlot::EntryMultres])));
 }
 
-CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount) {
-	const auto [image, code] = resolveClosureActivation(closure);
+CallFrame* CPU::pushFrame(CallFrame& caller, Value function, int argBase, int argCount) {
+	const auto [image, code] = resolveClosureActivation(function);
 	const int callerArgBase = caller.stackBase() + argBase;
 	const bool sharedStack = caller.thread == m_activeThread;
 	// A thread's first frame has no callee register: it is detached.
@@ -2651,12 +2674,12 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	if (sharedStack && m_activeThread->capturesFrameSlot(placement.argumentBase, placement.frameSlot())) [[unlikely]]
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	auto* frame = m_activeThread->acquireFrame();
-	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
+	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// The link belongs to the slot below the window. Below a variadic
-	// window's arguments the callee register holds the plain closure.
-	if (sharedStack) m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(closure, static_cast<u32>(argBase - 1), callerResumeIndex()));
-	else writeDetachedFrameSlots(placement.argumentBase - 1, closure, {}, 0u);
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
+	// window's arguments the callee register holds the plain function.
+	if (sharedStack) m_activeThread->stack.set(placement.argumentBase - 1, frameSlotValue(function, static_cast<u32>(argBase - 1), callerResumeIndex()));
+	else writeDetachedFrameSlots(placement.argumentBase - 1, function, {}, 0u);
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	frame->executionImage = image;
 	frame->code = code;
 	m_activeThread->setPc(code->firstPc);
@@ -2676,9 +2699,9 @@ CallFrame* CPU::pushFrame(CallFrame& caller, u32 closure, int argBase, int argCo
 	return frame;
 }
 
-CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
+CallFrame* CPU::pushFrame(Value function, BuiltinArgsView args,
 	CallResultPlacement result, u32 flags) {
-	const auto [image, code] = resolveClosureActivation(closure);
+	const auto [image, code] = resolveClosureActivation(function);
 	const size_t argCount = args.size();
 	auto* frame = m_activeThread->acquireFrame();
 	// Detached arguments have no callee register: the control slots and the
@@ -2687,14 +2710,14 @@ CallFrame* CPU::pushFrame(u32 closure, BuiltinArgsView args,
 	const auto admitted = ArgumentPlacement::forEntry(argumentBase, static_cast<int>(argCount), code->entry);
 	if (!admitted) throw LuaOutOfMemorySignal{};
 	const auto& placement = *admitted;
-	m_activeThread->reserveFrame(placement.stackEnd(), valueClosure(closure));
+	m_activeThread->reserveFrame(placement.stackEnd(), function);
 	// The link reads the caller's base and position from the running view,
 	// which the callee's window then takes over in place.
-	writeDetachedFrameSlots(placement.argumentBase - 1, closure, result, flags);
+	writeDetachedFrameSlots(placement.argumentBase - 1, function, result, flags);
 	frame->executionImage = image;
 	frame->code = code;
 	frame->bindWindow(placement.stackBase, placement.capacity);
-	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(closure, placement.varargDistance()));
+	if (placement.relocatesFormals) m_activeThread->stack.set(placement.frameSlot(), frameVarargSlotValue(function, placement.varargDistance()));
 	m_activeThread->setPc(code->firstPc);
 	const auto [copied, padded] = placement.formals;
 	for (int i = 0; i < copied; ++i) frame->registers.set(i, args[i]);
@@ -2768,7 +2791,7 @@ void CPU::clearCallStack() {
 		m_activeThread->setStackTop(0);
 		Thread* thread = m_activeThread;
 		thread->setStatus(ThreadStatus::Dead);
-		thread->setEntry(0u);
+		thread->setEntry(valueNil());
 		thread->setError(valueNil());
 		if (thread == &m_rootView) break;
 		const u32 resumer = thread->resumer();

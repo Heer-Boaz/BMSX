@@ -1,5 +1,5 @@
 import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
-import type { ProgramConstant } from '../lua/compiler/program';
+import type { ProgramConstant, ProgramFunctionValueConstant } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value';
@@ -18,12 +18,16 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
+	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
@@ -194,11 +198,11 @@ export type Blua32FunctionRecord = {
 	constantBase: number;
 	constantCount: number;
 	isVararg: boolean;
-	staticClosure: boolean;
+	programEntry: boolean;
 	upvalues: UpvalueDesc[];
 };
 
-export type Blua32EncodedConstant = ProgramConstant;
+export type Blua32EncodedConstant = ProgramConstant | ProgramFunctionValueConstant;
 
 /** A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order. */
 export type Blua32TableTemplate = {
@@ -206,6 +210,8 @@ export type Blua32TableTemplate = {
 	entries: Blua32EncodedConstant[];
 	hashSize: number;
 };
+
+export type Blua32ConstGlobal = { name: string; linked: boolean; value: Blua32EncodedConstant };
 
 export type Blua32ImageLayout = {
 	address: number;
@@ -219,6 +225,8 @@ export type Blua32ImageLayout = {
 	/** Bank names by slot, those of the image's base first. */
 	globalNames: string[];
 	systemGlobalNames: string[];
+	/** The image's own const global names, with their value when it is linked. */
+	constGlobals: Blua32ConstGlobal[];
 	rodataBytes: Uint8Array;
 	dataLoadBytes: Uint8Array;
 	textBytes: Uint8Array;
@@ -358,7 +366,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			constantBase,
 			constantCount,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
-			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,
+			programEntry: (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) !== 0,
 			upvalues,
 		};
 	}
@@ -391,6 +399,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			case ValueTag.Integer: return integerConstant(payload);
 			case ValueTag.Float: return { kind: 'float', word: payload };
 			case ValueTag.String: return decodeString(payload);
+			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: payload };
+			case ValueTag.RomFunction: return { kind: 'rom_function', address: payload };
 		}
 		throw new Error('BLua32 constant tag is invalid.');
 	};
@@ -430,6 +440,19 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		return names;
 	};
 
+	const globalTableOffset = imageOffset(header.globalNameTableAddress, header.globalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
+	const constGlobals: Blua32ConstGlobal[] = [];
+	for (let index = 0; index < header.globalNameCount; index += 1) {
+		const offset = globalTableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		const flags = view.getUint32(offset + BLUA32_GLOBAL_NAME_FLAGS_OFFSET, true);
+		if ((flags & BLUA32_GLOBAL_CONST) === 0) continue;
+		constGlobals.push({
+			name: byteStringToText(decodeString(view.getUint32(offset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, true))),
+			linked: (flags & BLUA32_GLOBAL_LINKED) !== 0,
+			value: decodeConstant(offset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET),
+		});
+	}
+
 	return {
 		address: imageAddress,
 		bytes,
@@ -440,6 +463,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		strings,
 		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount, base.globalNames),
 		systemGlobalNames: decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount, base.systemGlobalNames),
+		constGlobals,
 		rodataBytes: bytes.subarray(rodataOffset, rodataOffset + header.rodataByteCount),
 		dataLoadBytes: bytes.subarray(dataLoadOffset, dataLoadOffset + header.dataByteCount),
 		textBytes: bytes.subarray(textOffset, textOffset + header.textByteCount),

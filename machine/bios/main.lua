@@ -71,7 +71,7 @@ local scan_cartridge<const> = function()
 	end
 	local fault<const> = *cart_fault
 	if fault ~= 0 then
-		return cart_not_bootable(string.format('%s FAULT AT %08X', cart_fault_names[fault], *cart_fault_address))
+		return cart_not_bootable(string.format('%s FAULT AT 0x%08X', cart_fault_names[fault], *cart_fault_address))
 	end
 	if *cart_rom_byte_count < cart_rom_boot_header_size
 		or cart_rom[cart_rom_magic_index] ~= cart_rom_magic

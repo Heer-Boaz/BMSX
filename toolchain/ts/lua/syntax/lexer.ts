@@ -364,6 +364,8 @@ export class LuaLexer {
 				const value = Number.parseInt(hexDigits, 16);
 				return String.fromCharCode(value);
 			}
+			case 'u':
+				return LuaLexer.utf8EscapeBytes(this.readUtf8EscapeValue());
 			default:
 				if (LuaLexer.isDigit(code)) {
 					let digits = code;
@@ -435,6 +437,32 @@ export class LuaLexer {
 		while (!this.isAtEnd() && LuaLexer.isWhitespace(this.currentChar())) {
 			this.advance();
 		}
+	}
+
+	/** llex.c readutf8esc: \u{X...}, at least one digit, at most 0x7FFFFFFF. */
+	private readUtf8EscapeValue(): number {
+		if (!this.match('{')) throw new LuaLexicalError("[LuaLexer] Missing '{' in \\u{xxxx}.");
+		if (!LuaLexer.isHexDigit(this.currentChar())) throw new LuaLexicalError('[LuaLexer] Hexadecimal digit expected in \\u{xxxx}.');
+		let value = 0;
+		while (LuaLexer.isHexDigit(this.currentChar())) {
+			if (value > 0x7ffffff) throw new LuaLexicalError('[LuaLexer] UTF-8 value too large.');
+			value = value * 16 + Number.parseInt(this.advance(), 16);
+		}
+		if (!this.match('}')) throw new LuaLexicalError("[LuaLexer] Missing '}' in \\u{xxxx}.");
+		return value;
+	}
+
+	/** lobject.c luaO_utf8esc: one to six bytes, as a byte string. */
+	private static utf8EscapeBytes(value: number): string {
+		if (value < 0x80) return String.fromCharCode(value);
+		let bytes = '';
+		let firstByteLimit = 0x3f;
+		do {
+			bytes = String.fromCharCode(0x80 | (value & 0x3f)) + bytes;
+			value = Math.floor(value / 64);
+			firstByteLimit >>= 1;
+		} while (value > firstByteLimit);
+		return String.fromCharCode(((~firstByteLimit << 1) | value) & 0xff) + bytes;
 	}
 
 	private readHexEscapeDigits(required: number): string {

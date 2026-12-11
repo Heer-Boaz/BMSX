@@ -43,7 +43,8 @@ export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32;
 export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36;
 
 export const BLUA32_FUNCTION_VARARG = 1 << 0;
-export const BLUA32_FUNCTION_STATIC = 1 << 1;
+// A program entry: the only kind of function cop0.exec starts.
+export const BLUA32_FUNCTION_PROGRAM_ENTRY = 1 << 1;
 
 // Sorted (word offset, live slot count) pairs follow the upvalues. A
 // compact record keeps the word offset in the high half, the count below.
@@ -85,10 +86,20 @@ export const BLUA32_CONSTANT_ALIGNMENT = 8;
 export const BLUA32_CONSTANT_PAYLOAD_OFFSET = 0;
 export const BLUA32_CONSTANT_TAG_OFFSET = 4;
 
-// A name table lists the String ids of the names the image appends to its
-// bank, in slot order. GETGL/SETGL/GETSGL/SETSGL name the bank slot.
-export const BLUA32_GLOBAL_NAME_RECORD_SIZE = 4;
+// A name table lists the names the image appends to its bank, in slot order.
+// GETGL/SETGL/GETSGL/SETSGL name the bank slot. A record holds the name's
+// String id, its flags and, for a linked name, the Value its slot holds from
+// the end of the image's initialization on (payload, then tag; nil otherwise).
+// A const name is assigned only by its declaration: setglobal faults on it.
+export const BLUA32_GLOBAL_NAME_RECORD_SIZE = 16;
+export const BLUA32_GLOBAL_NAME_ALIGNMENT = 8;
 export const BLUA32_GLOBAL_NAME_ADDRESS_OFFSET = 0;
+export const BLUA32_GLOBAL_NAME_FLAGS_OFFSET = 4;
+export const BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET = 8;
+export const BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET = 12;
+export const BLUA32_GLOBAL_CONST = 1;
+/** A const name whose value is known at link time: another image may load it as a constant. */
+export const BLUA32_GLOBAL_LINKED = 2;
 
 // A directory holds the image's own String records. Each bucket chain runs
 // toward lower record addresses and ends with 0.

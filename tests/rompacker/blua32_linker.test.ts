@@ -28,7 +28,7 @@ import {
 	linkSystemBlua32Image,
 } from '../../toolchain/ts/rompack/blua32_linker';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { INDEX_KEY, MACHINE_STRING_TEXTS, MachineString, SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS, machineString } from '../../machine/ts/spec/blua32/machine_strings';
 import { materializeCpuCompletionValues, parseLuaChunk } from '../helpers/cpu_test_harness';
@@ -54,7 +54,7 @@ function makeProto(firstWord: number, wordCount: number): Proto {
 		maxStack: 2,
 		upvalueDescs: [],
 		constants: [],
-		staticClosure: true,
+		programEntry: true,
 	};
 }
 
@@ -69,6 +69,7 @@ function runtimeSymbols(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
+		constGlobals: {},
 	};
 }
 
@@ -98,6 +99,7 @@ function makeMetadata(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
+		constGlobals: {},
 	};
 }
 
@@ -624,7 +626,7 @@ test('late link values update every use without overwriting an unrelated functio
 	assert.equal(cpu.run(256), RunResult.Halted);
 	const results = materializeCpuCompletionValues(cpu);
 	assert.deepEqual(results.slice(0, 2), [valueInteger(73), valueInteger(2048)]);
-	cpu.beginCompletionCall(asClosure(results[2]));
+	cpu.beginCompletionCall(results[2]);
 	assert.equal(cpu.run(256), RunResult.Halted);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(2048)]);
 });

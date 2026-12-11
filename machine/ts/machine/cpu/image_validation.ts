@@ -3,7 +3,13 @@ import { hashBytes } from '../../common/hash';
 import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../spec/blua32/execution_domain';
 import {
 	BLUA32_CONSTANT_ALIGNMENT, BLUA32_CONSTANT_PAYLOAD_OFFSET, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_TAG_OFFSET,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_LINKED,
+	BLUA32_GLOBAL_NAME_ALIGNMENT,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
+	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
+	BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET,
 	BLUA32_IMAGE_CONSTANT_COUNT_OFFSET, BLUA32_IMAGE_CONSTANT_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_HEADER_SIZE, BLUA32_IMAGE_MAGIC, BLUA32_IMAGE_MAGIC_OFFSET,
 	BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET,
@@ -28,7 +34,8 @@ import {
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../spec/bmsx/memory_map';
 import type { Blua32ExecutionBoot } from '../execution_address_space';
 import type { Memory, MemoryByteView } from '../memory/memory';
-import { readRomFunctionDirectory, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
+import { RomFunctionLane, readRomFunctionDirectory, romFunctionVersionLane, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
+import { BUILTIN_FUNCTION_COUNT } from '../../spec/blua32/builtin';
 import type { GlobalBank } from './global_bank';
 import type { StringPool } from './string_pool';
 import type { TableTemplate } from './table';
@@ -61,6 +68,8 @@ export class ExecutionImageValidator {
 	public stringBucketAddress = 0;
 	public stringBucketCount = 0;
 	public romFunctions: Blua32RomFunctionDirectory | null = null;
+	// The published system image's directory: a cart constant may name its functions.
+	public systemRomFunctions: Blua32RomFunctionDirectory | null = null;
 	public templates: TableTemplate[] = [];
 	private templateAddress = 0;
 	private templateCount = 0;
@@ -98,7 +107,10 @@ export class ExecutionImageValidator {
 		this.romFunctions = readRomFunctionDirectory(this.memory, boot.executionDomainId, this.headerView,
 			this.constantCount, boot.imageAddress, this.fault);
 		if (this.romFunctions === null) return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
-		if (!this.checkConstants()) return CARTRIDGE_FAULT_CONSTANT;
+		if (!this.checkConstants() || !this.checkLinkedValues(this.globalNameTableAddress, this.globalNameCount)
+			|| !this.checkLinkedValues(this.systemGlobalNameTableAddress, this.systemGlobalNameCount)) {
+			return CARTRIDGE_FAULT_CONSTANT;
+		}
 		if (!this.checkTemplates()) return CARTRIDGE_FAULT_TEMPLATE;
 		return CARTRIDGE_FAULT_NONE;
 	}
@@ -142,8 +154,8 @@ export class ExecutionImageValidator {
 		const buckets = this.stringBucketCount;
 		if (buckets === 0 || (buckets & (buckets - 1)) !== 0 || !this.table(this.stringBucketAddress, buckets, 4, 4)
 			|| !this.table(this.constantTableAddress, this.constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
-			|| !this.table(this.globalNameTableAddress, this.globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
-			|| !this.table(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
+			|| !this.table(this.globalNameTableAddress, this.globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)
+			|| !this.table(this.systemGlobalNameTableAddress, this.systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)
 			|| !this.table(this.templateAddress, this.templateCount, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_ALIGNMENT)) {
 			return this.fail(address, 'BLua32 image tables are not backed by its ROM.');
 		}
@@ -189,7 +201,12 @@ export class ExecutionImageValidator {
 		const ids = this.names.subarray(0, count);
 		for (let index = 0; index < count; ++index) {
 			const at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index, id = this.word(at);
-			if (!this.isImageString(id) || (!registered && bank.find(id) !== undefined)) return this.fail(at, 'BLua32 global name is invalid.');
+			const flags = this.word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET);
+			if (!this.isImageString(id) || (!registered && bank.find(id) !== undefined)
+				|| (flags & ~(BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED)) !== 0
+				|| (flags === BLUA32_GLOBAL_LINKED)) {
+				return this.fail(at, 'BLua32 global name is invalid.');
+			}
 			ids[index] = id;
 		}
 		ids.sort();
@@ -205,6 +222,19 @@ export class ExecutionImageValidator {
 			if (!this.isValue(this.word(at + BLUA32_CONSTANT_TAG_OFFSET), this.word(at + BLUA32_CONSTANT_PAYLOAD_OFFSET))) {
 				return this.fail(at, 'BLua32 constant is invalid.');
 			}
+		}
+		return true;
+	}
+
+	// A linked name's value is a constant; any other name's is nil.
+	private checkLinkedValues(address: number, count: number): boolean {
+		for (let index = 0; index < count; ++index) {
+			const at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index;
+			const tag = this.word(at + BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET), payload = this.word(at + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET);
+			const valid = (this.word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET) & BLUA32_GLOBAL_LINKED) !== 0
+				? this.isValue(tag, payload)
+				: tag === ValueTag.Nil && payload === 0;
+			if (!valid) return this.fail(at, 'BLua32 linked global value is invalid.');
 		}
 		return true;
 	}
@@ -304,8 +334,19 @@ export class ExecutionImageValidator {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return payload === 0;
 			case ValueTag.Integer: case ValueTag.Float: return true;
 			case ValueTag.String: return this.isImageString(payload);
+			case ValueTag.BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
+			case ValueTag.RomFunction: return this.isRomFunction(payload);
 			default: return false;
 		}
+	}
+
+	// A function value the machine would make: a record without captures
+	// (CPU.executeClosure) of this image's directory or, for a cart, of the
+	// system directory.
+	private isRomFunction(record: number): boolean {
+		const directory = this.system || record >= CART_ROM_BASE ? this.romFunctions! : this.systemRomFunctions!;
+		const lane = romFunctionVersionLane(directory, record);
+		return lane >= 0 && directory.versions[lane + RomFunctionLane.UpvalueCount] === 0;
 	}
 
 	// A String of this image's directory or of the system directory. A system

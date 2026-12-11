@@ -10,7 +10,7 @@ import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../h
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 
-const check = (title: string, cases: readonly Case[], options: { todo?: boolean } = {}) => test(title, options, async t => {
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
 	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(cartOutcome(name, source), { values }));
 });
 
@@ -26,9 +26,10 @@ check('integers and rounding', [
 	['modf splits a number into its whole part and its fraction', `local whole, fraction = math.modf(3.75)
 local negative, negative_fraction = math.modf(-3.75)
 local infinite, rest = math.modf(math.huge)
-return whole == 3, fraction, negative == -3, negative_fraction, infinite, rest, math.modf(5)`, [true, float(0.75), true, float(-0.75), float(Infinity), float(0), 5, float(0)]],
-	['tointeger, type and ult', `return math.tointeger(3.0), math.tointeger(3.5), math.tointeger(7), math.tointeger(1e20), math.tointeger({}), math.type(1), math.type(1.0), math.type('1'), math.ult(1, -1), math.ult(-1, 1)`,
-		[3, null, 7, null, null, 'integer', 'float', null, true, false]],
+local large = math.modf(3e9)
+return whole, fraction, negative, negative_fraction, infinite, rest, math.type(large), math.modf(5)`, [3, float(0.75), -3, float(-0.75), float(Infinity), float(0), 'float', 5, float(0)]],
+	['tointeger, type and ult', `return math.tointeger(3.0), math.tointeger(3.5), math.tointeger(7), math.tointeger(1e20), math.tointeger({}), math.type(1), math.type(1.0), math.type('1'), math.ult(1, -1), math.ult(-1, 1), math.type(nil), (pcall(math.type))`,
+		[3, null, 7, null, null, 'integer', 'float', null, true, false, null, false]],
 	['the limits', `return math.maxinteger, math.mininteger, math.maxinteger + 1 == math.mininteger, math.huge, -math.huge < math.mininteger, math.pi > 3.14159 and math.pi < 3.1416`,
 		[2147483647, -2147483648, true, float(Infinity), true, true]],
 ]);
@@ -59,7 +60,7 @@ const ACCURACY: readonly [name: string, host: (x: number) => number, at: readonl
 	['log', Math.log, [0.001, 0.1, 0.5, 0.9, 1.1, 2, 10, 1000, 1e10]],
 	['sqrt', Math.sqrt, [0.001, 0.5, 2, 3, 10, 12345, 1e10]],
 ];
-const accurate = (names: readonly string[], options: { todo?: boolean } = {}) => test(`accuracy of ${names.join(', ')}`, options, async t => {
+const accurate = (names: readonly string[]) => test(`accuracy of ${names.join(', ')}`, async t => {
 	for (const [name, host, at] of ACCURACY.filter(([name]) => names.includes(name))) await t.test(name, () => {
 		const result = cartOutcome(`accuracy of ${name}`, `return ${at.map(x => `math.${name}(${x})`).join(', ')}`);
 		assert.ok('values' in result);
@@ -69,9 +70,18 @@ const accurate = (names: readonly string[], options: { todo?: boolean } = {}) =>
 		});
 	});
 });
-accurate(['sin', 'cos', 'tan', 'exp', 'log', 'sqrt']);
-// The inverse functions are off in the third digit.
-accurate(['asin', 'acos', 'atan'], { todo: true });
+accurate(['sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'exp', 'log', 'sqrt']);
+
+test('atan with two arguments gives the angle in the right quadrant', () => {
+	const at: readonly [number, number][] = [[1, 1], [1, -1], [-1, -1], [-1, 1], [0.5, -2], [3, 0.25], [1e-9, -1]];
+	const result = cartOutcome('atan with two arguments', `return ${at.map(([y, x]) => `math.atan(${y}, ${x})`).join(', ')}, math.atan(0, -1), math.atan(-0.0, -1), math.atan(1, 0), math.atan(-1, 0)`);
+	assert.ok('values' in result);
+	const want = [...at.map(([y, x]) => Math.atan2(y, x)), Math.PI, -Math.PI, Math.PI / 2, -Math.PI / 2];
+	want.forEach((value, index) => {
+		const got = (result.values[index] as { float: number }).float;
+		assert.ok(Math.abs(got - value) <= 2e-6 * Math.max(1, Math.abs(value)), `case ${index} is ${got}, expected ${value}`);
+	});
+});
 
 check('random', [
 	['random gives a Float in [0, 1), or an Integer in the given range', `local ok = true
@@ -99,11 +109,5 @@ return t.year, t.month, t.day, t.hour, t.min, t.sec, t.wday, t.yday, t.isdst`, [
 	['time without arguments, clock and difftime', `local now, clock = os.time(), os.clock()
 return math.type(now), type(clock), clock >= 0, os.difftime(10, 4), (pcall(os.date, '%Ez'))`, ['integer', 'number', true, float(6), false]],
 ]);
-
-// Lua 5.5 behaviour the BIOS does not have. Each case states what Lua does.
-check('Lua 5.5 behaviour that is not implemented', [
-	['modf gives the whole part of a Float as a Float', `return (math.modf(3.75)), (math.modf(-3.75))`, [float(3), float(-3)]],
-	['math.type without an argument is an error', `return (pcall(math.type))`, [false]],
-], { todo: true });
 
 sameOnNativeMachine();

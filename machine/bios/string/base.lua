@@ -1,5 +1,7 @@
 local byte<const> = __bmsx_string_byte
 local char<const> = __bmsx_string_char
+local check_string<const> = __bmsx_checkstring
+local check_integer<const> = require('number/parse').checkinteger
 local table<const> = require('table')
 local concat<const> = table.concat
 local string<const> = {}
@@ -12,7 +14,8 @@ local ascii_lower_a<const> = 97
 local ascii_lower_z<const> = 122
 local ascii_case_delta<const> = ascii_lower_a - ascii_upper_a
 
-local map_ascii_case<const> = function(value, first, last, delta)
+local map_ascii_case<const> = function(argument, first, last, delta)
+	local value<const> = check_string(argument)
 	local mapped<const> = {}
 	for index = 1, #value do
 		local code = byte(value, index)
@@ -29,7 +32,7 @@ string.char = char
 
 
 string.len = function(value)
-	return #value
+	return #check_string(value)
 end
 
 
@@ -46,7 +49,8 @@ end
 string.sub = __bmsx_string_sub
 
 
-string.reverse = function(value)
+string.reverse = function(argument)
+	local value<const> = check_string(argument)
 	local length<const> = #value
 	if length <= 1 then
 		return value
@@ -58,8 +62,11 @@ string.reverse = function(value)
 	return concat(output)
 end
 
-string.rep = function(value, count_arg, separator)
-	local count<const> = count_arg == nil and 1 or count_arg // 1
+string.rep = function(argument, count_arg, separator_arg)
+	local value<const> = check_string(argument)
+	local count<const> = check_integer(count_arg)
+	local separator = separator_arg
+	if separator ~= nil then separator = check_string(separator) end
 	if count <= 0 then
 		return ''
 	end

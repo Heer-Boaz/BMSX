@@ -216,6 +216,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			entrySource: entry.source,
 			entrySourceMap: entry.sourceMap,
 			biosFunctions: options.biosImports.functions,
+			biosConstGlobals: options.biosImports.constGlobals,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,
 			preloadModules: options.preloadModules,

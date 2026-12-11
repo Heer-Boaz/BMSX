@@ -11,7 +11,7 @@ class BuiltinArgsView;
 class BuiltinResults;
 
 enum class ThreadStatus : u32 { New, Running, Normal, Suspended, Dead, Failed };
-constexpr size_t THREAD_HEAP_BYTES = 80;
+constexpr size_t THREAD_HEAP_BYTES = 84;
 constexpr size_t THREAD_STACK_SLOT_BYTES = sizeof(Value);
 constexpr u32 MAX_THREAD_VALUE_SLOTS = MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES;
 constexpr u32 THREAD_INITIAL_VALUES = 8;
@@ -32,6 +32,8 @@ enum class ThreadField : u32 {
 	// LuaJIT's MULTRES: the end of the open values of the last open producer
 	// (call_state.h, CallFrame::setTop), one word per thread, not per frame.
 	Multres = 76,
+	// The tag of Entry: a coroutine's function is a Closure or a RomFunction.
+	EntryTag = 80,
 };
 
 // Eighteen count bits span the largest control reservation in the RAM bank.
@@ -81,8 +83,8 @@ struct FrameCursor {
 	// The frame's real slot: below a variadic window's supplied arguments.
 	u32 linkIndex() const { return base - 1u - varargDistance(); }
 	const Value* linkSlot() const { return stack + linkIndex(); }
-	// The frame's function: the closure in the slot below its window.
-	u32 closure() const { return valuePayload(stack[base - 1u]); }
+	// The frame's function: the value in the slot below its window, without the link.
+	Value function() const { return frameSlotFunction(stack[base - 1u]); }
 	// The FRAME_* kind, from the link.
 	u32 flags() const { return frameLinkFlags(*linkSlot()); }
 	// Where the frame below resumes, a word index in its function.
@@ -141,6 +143,10 @@ inline FrameCursor frameAt(const Memory& memory, u32 address, u32 index, u32 dep
 	for (u32 above = depth - 1u; above > index; --above) frame.toCaller();
 	return frame;
 }
+// A new coroutine's function, nil once it runs.
+inline Value entry(const Memory& memory, u32 address) {
+	return valueFromTag(static_cast<ValueTag>(read(memory, address, ThreadField::EntryTag)), read(memory, address, ThreadField::Entry));
+}
 inline Value error(const Memory& memory, u32 address) {
 	return valueFromTag(static_cast<ValueTag>(memory.readRamRecordByte(address + static_cast<u32>(ThreadField::ErrorKind))),
 		read(memory, address, ThreadField::ErrorWord));
@@ -152,16 +158,16 @@ struct FramePositions {
 	u32 (*read)(const void* owner, u32 thread, u32 index);
 };
 void invokeDiagnostic(GcHeap&, FramePositions, BuiltinFunctionId, BuiltinArgsView, BuiltinResults&);
-void initialize(GcHeap&, u32 address, u32 valueBlock, u32 entry);
+void initialize(GcHeap&, u32 address, u32 valueBlock, Value entry);
 bool resizeStackBacking(GcHeap&, u32 address, u32 capacity);
 // The protected-call records: the only control block a thread still has.
 u32 growProtected(GcHeap&, u32 address, u32 capacity);
 // A return gives a suspended frame its function's registers again
 // (CPU::publishCaller), so the stack keeps room for them. The function record
-// belongs to the CPU's published images (CPU::closureRegisterCapacity).
+// belongs to the CPU's published images (CPU::functionValueRegisterCapacity).
 struct FrameCapacities {
 	const void* owner;
-	u32 (*read)(const void* owner, u32 closure);
+	u32 (*read)(const void* owner, Value function);
 };
 u32 shrinkStack(GcHeap&, u32 address, const ThreadStorageLayout& layout, FrameCapacities);
 }

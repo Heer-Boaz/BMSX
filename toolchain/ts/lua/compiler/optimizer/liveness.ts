@@ -64,6 +64,7 @@ export function visitInstructionUses<T>(
 			break;
 
 		case OpCode.SETGL:
+		case OpCode.ERRNNIL:
 		case OpCode.SETUP:
 		case OpCode.JMPIF:
 		case OpCode.JMPIFNOT:

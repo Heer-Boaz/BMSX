@@ -1,7 +1,7 @@
 import { type Value, valuePayload } from '../../machine/ts/spec/blua32/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 
-import { asClosure, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -104,7 +104,7 @@ export class GuestFixture {
 		const cpu = this.runtime.machine.cpu, pool = cpu.stringPool;
 		// Resolve the current guest module, not closures borrowed from an older heap.
 		const execution = valuePayload(cpu.getGlobalByKey(pool.intern(EXECUTION_SLOT)));
-		cpu.beginCompletionCall(asClosure(cpu.gc.tables.getStringKey(execution, pool.intern(method))), args);
+		cpu.beginCompletionCall(cpu.gc.tables.getStringKey(execution, pool.intern(method)), args);
 		this.callPending = true;
 	}
 }

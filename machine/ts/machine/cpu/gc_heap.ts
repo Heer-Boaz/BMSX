@@ -331,7 +331,7 @@ export class GcHeap {
 			if (!atomic) this.linkVisit(GC_THREAD_VISITS, address);
 			else if (memory.readRamRecordWord(address + ThreadField.OpenHead)) this.trackOpenThread(address);
 			this.markThread(memory.readRamRecordWord(address + ThreadField.Resumer));
-			this.markClosure(memory.readRamRecordWord(address + ThreadField.Entry));
+			this.markValue(valueFromTag(memory.readRamRecordWord(address + ThreadField.EntryTag), memory.readRamRecordWord(address + ThreadField.Entry)));
 			this.markValue(valueFromTag(memory.readRamRecordByte(address + ThreadField.ErrorKind), memory.readRamRecordWord(address + ThreadField.ErrorWord)));
 			work = (THREAD_HEAP_BYTES >>> 2) + strings.takeMarkWork();
 		}
@@ -824,8 +824,6 @@ export class GcHeap {
 			return 1;
 		}
 		if (kind !== THREAD_RECORD_KIND) {
-			if (kind === ValueTag.Closure && (header & (Closure.CLOSURE_CANONICAL << (8 * Closure.CLOSURE_BINDING_FLAGS))) !== 0)
-				this.cpu.retireStaticClosure(address);
 			const bytes = kind === UPVALUE_RECORD_KIND ? UPVALUE_HEAP_BYTES
 				: Closure.closureRecordBytes(Closure.captureCount(this.memory, address),
 					(header & (Closure.CLOSURE_LATCHED_PROTOTYPE << (8 * Closure.CLOSURE_BINDING_FLAGS))) !== 0);

@@ -200,7 +200,7 @@ test::Blua32TestImage program(Workload workload) {
 			writeAD(text, callee + 3, Bc::RET, 0, 2);
 		}
 		image.functions = {{.firstWord = 0, .wordCount = call + 2, .maxStack = 8},
-			{.firstWord = callee, .wordCount = captures ? 6u : 4u, .maxStack = 5, .isVararg = !captures, .staticClosure = !captures,
+			{.firstWord = callee, .wordCount = captures ? 6u : 4u, .maxStack = 5, .isVararg = !captures, .programEntry = !captures,
 				.upvalues = captures ? std::vector<Blua32UpvalueRecord>{{true, 1}} : std::vector<Blua32UpvalueRecord>{}}};
 		image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 		break;

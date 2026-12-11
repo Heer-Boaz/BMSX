@@ -117,8 +117,8 @@ auto makeExternalClosureSystemImage() -> bmsx::test::Blua32TestImage {
 	bmsx::writeAD(code, 11, bmsx::Bc::RFE, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = 5u, .maxStack = 2u},
-		{.firstWord = 5u, .wordCount = 5u, .maxStack = 2u, .staticClosure = true},
-		{.firstWord = 10u, .wordCount = 1u, .staticClosure = true},
+		{.firstWord = 5u, .wordCount = 5u, .maxStack = 2u, .programEntry = true},
+		{.firstWord = 10u, .wordCount = 1u, .programEntry = true},
 		{.firstWord = 11u, .wordCount = 1u},
 	};
 	image.constants = {
@@ -195,7 +195,7 @@ struct ExternalClosureFixture {
 	SystemRuntimeFixture system;
 	bmsx::Runtime& runtime;
 	bmsx::CPU& cpu;
-	std::array<bmsx::u32, 2> closures{};
+	std::array<bmsx::Value, 2> closures{};
 
 	ExternalClosureFixture()
 		: system(
@@ -210,7 +210,7 @@ struct ExternalClosureFixture {
 		for (size_t index = 0; index < closures.size(); ++index) {
 			const bmsx::StringId name =
 				cpu.stringPool().intern(TEST_EXTERNAL_CLOSURE_GLOBALS[index]);
-			closures[index] = bmsx::asClosure(cpu.getGlobalByKey(name));
+			closures[index] = cpu.getGlobalByKey(name);
 		}
 	}
 };

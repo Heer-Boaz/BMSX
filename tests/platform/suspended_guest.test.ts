@@ -1,4 +1,3 @@
-import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { SuspendedGuestSession, SuspendedGuestValueKind } from '../../ide/runtime/suspended_guest';
@@ -75,8 +74,8 @@ test('suspended classification and inspection distinguish machine numeric subtyp
 	assert.equal(guest.isTruthy(v.valueNil()), false);
 	assert.equal(guest.isTruthy(v.valueBool(false)), false);
 	const frame = cpu.activeThread.currentFrame!;
-	assert.deepEqual(guest.functionLocation(v.valueClosure(frame.closure)),
-		{ domain: ClosureRecord.domain(cpu.memory, frame.closure), address: ClosureRecord.prototypeAddress(cpu.memory, frame.closure) });
+	assert.deepEqual(guest.functionLocation(valueFromTag(frame.functionTag, frame.functionWord)),
+		{ domain: frame.executionDomain, address: frame.functionAddress });
 	assert.deepEqual(cpu.captureRuntimeState(), before);
 	inspection.dispose();
 });

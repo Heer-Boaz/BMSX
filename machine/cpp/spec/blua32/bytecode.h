@@ -119,6 +119,7 @@ constexpr BytecodeRows makeRows() {
 	row(Bc::RET, OpCode::RET, BcFormat::AD);
 	row(Bc::VARARG, OpCode::VARARG, BcFormat::AD);
 	row(Bc::TBC, OpCode::TBC, BcFormat::AD);
+	row(Bc::ERRNNIL, OpCode::ERRNNIL, BcFormat::AD);
 	row(Bc::CLOSURE, OpCode::CLOSURE, BcFormat::AD);
 	row(Bc::CLOSUREREG, OpCode::CLOSURE, BcFormat::AD);
 	for (uint8_t i = 0; i < BC_MEMORY_KIND_COUNT; ++i) {

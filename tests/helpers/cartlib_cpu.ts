@@ -14,7 +14,8 @@ import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, ru
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from './cpu_execution';
 import { WORLD_CPU_MODULES } from './world_cpu';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import type { Value } from '../../machine/ts/spec/blua32/value';
 
 /** Real cartlib/compiler/CPU and BIOS math; no host, ICU or world scheduler. */
 type CartlibProgramOptions = {
@@ -31,6 +32,8 @@ const SYSTEM_MODULE_FILES = [
 	['table', 'machine/bios/table.lua'],
 	['string/base', 'machine/bios/string/base.lua'],
 	['utf8', 'machine/bios/utf8.lua'],
+	['utf8/read', 'machine/bios/utf8/read.lua'],
+	['debug/lines', 'machine/bios/debug/lines.lua'],
 	['string/pattern', 'machine/bios/string/pattern.lua'],
 	['string/pattern_match', 'machine/bios/string/pattern_match.lua'],
 	['compiler/api', 'machine/bios/compiler/api.lua'],
@@ -149,7 +152,7 @@ function compileCartlibSystem(optLevel: 0 | 3) {
 	for (const module of BASE_FIRMWARE_MODULES) systemSources.set(module.path, module.source);
 	for (const module of SYSTEM_STUB_MODULES) systemSources.set(module.path, module.source);
 	for (const module of COROUTINE_FIRMWARE_MODULES) systemSources.set(module.path, module.source);
-	for (const path of ['math', 'math/random', 'math/trig', 'math/trig/reduce']) systemSources.set(path, readFileSync(`machine/bios/${path}.lua`, 'utf8'));
+	for (const path of ['math', 'math/random', 'math/sqrt', 'math/trig', 'math/trig/reduce', 'math/inverse_trig']) systemSources.set(path, readFileSync(`machine/bios/${path}.lua`, 'utf8'));
 	const systemModules = Array.from(systemSources, ([path, source]) => ({
 		path, source, chunk: parseLuaChunk(source, `${path}.lua`),
 	}));
@@ -231,7 +234,7 @@ export function createCartlibProgramHarness(cartEntrySource: string, options: Ca
  */
 export function createCartlibCaseRom(prelude: string, options: CartlibProgramOptions = {}) {
 	const bodies: string[] = [];
-	let booted: { cpu: CPU; runner: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
+	let booted: { cpu: CPU; runner: Value; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
 	const rom = {
 		add(body: string): number {
 			assert.equal(booted, undefined, 'cases are added before the first case runs');
@@ -253,7 +256,7 @@ return function(index) return test_cases[index]() end
 `, options);
 				if (options.frameMillisecondsQ16 !== undefined) cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, options.frameMillisecondsQ16);
 				runGuestToHalt(cpu, budget);
-				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0]), checkpoint: captureCpuCheckpoint(cpu) };
+				booted = { cpu, runner: materializeCpuCompletionValues(cpu)[0], checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);
 			runCompletionClosure(booted.cpu, booted.runner, [valueInteger(index)], budget);
 			assert.equal(booted.cpu.completionCallPending(), false, 'the guest case returned to its runner');

@@ -4,7 +4,7 @@ import { HEAP_COLLECTION_TARGET_OFFSET, HEAP_GC_CONTROL_OFFSET, HEAP_LOGICAL_OCC
 import { gcPacedPhase, GcPhase } from './gc_heap';
 import { GC_OBJECT_PREFIX } from './gc_object';
 import type { CPU } from './cpu';
-import { valueClosure, valueNil } from './value';
+import { valueNil } from './value';
 import { PROTECTED_CALL_BYTES } from './call_state';
 import { THREAD_HEAP_BYTES, THREAD_INITIAL_VALUES, THREAD_STACK_SLOT_BYTES, ThreadField } from './thread_record';
 
@@ -150,12 +150,11 @@ export class LuaHeap {
 		}
 	}
 
-	public allocateThreadRecord(entry: number): number {
+	public allocateThreadRecord(entry: Value): number {
 		const valueBytes = THREAD_INITIAL_VALUES * THREAD_STACK_SLOT_BYTES;
 		const charged = THREAD_HEAP_BYTES + valueBytes;
-		const root = entry === 0 ? valueNil() : valueClosure(entry);
-		let recovery = this.admit(charged, root);
-		this.assistBeforeReservation(charged + GC_OBJECT_PREFIX, root);
+		let recovery = this.admit(charged, entry);
+		this.assistBeforeReservation(charged + GC_OBJECT_PREFIX, entry);
 		const arena = this.cpu.heapAllocator;
 		for (;;) {
 			const base = arena.allocate(THREAD_HEAP_BYTES + GC_OBJECT_PREFIX, false);
@@ -170,7 +169,7 @@ export class LuaHeap {
 				}
 				arena.free(base);
 			}
-			recovery = this.cpu.gc.recoverAllocation(recovery, root);
+			recovery = this.cpu.gc.recoverAllocation(recovery, entry);
 		}
 	}
 

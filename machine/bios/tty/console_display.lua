@@ -4,7 +4,7 @@ local console<const> = require('tty/console')
 local terminal<const> = require('tty/terminal')
 
 local byte<const> = __bmsx_string_byte
-local read_utf8<const> = require('utf8').read
+local read_utf8<const> = require('utf8/read').read
 local display<const> = {}
 
 local system_print_char<const>: *word = 0x08010230

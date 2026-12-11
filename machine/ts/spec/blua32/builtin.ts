@@ -45,9 +45,10 @@ export const enum BuiltinFunctionId {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
+	RawLen = 46,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 46;
+export const BUILTIN_FUNCTION_COUNT = 47;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
@@ -55,7 +56,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160,
+	128, 128, 48, 255, 128, 160, 48,
 ]);
 
 export interface LuaBootPrimitive {
@@ -106,6 +107,7 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_randomseed', id: BuiltinFunctionId.RandomSeed },
 	{ name: '__bmsx_asstring', id: BuiltinFunctionId.AsString },
 	{ name: '__bmsx_rawequal', id: BuiltinFunctionId.RawEqual },
+	{ name: '__bmsx_rawlen', id: BuiltinFunctionId.RawLen },
 	{ name: '__bmsx_presentation', id: BuiltinFunctionId.Presentation },
 	{ name: '__bmsx_metafield', id: BuiltinFunctionId.Metafield },
 	{ name: '__bmsx_parsenumber', id: BuiltinFunctionId.ParseNumber },

@@ -82,6 +82,7 @@ export const computeMaxRegister = (instructions: Instruction[]): number => {
 				break;
 
 			case OpCode.SETGL:
+			case OpCode.ERRNNIL:
 			case OpCode.SETUP:
 			case OpCode.MTC0:
 			case OpCode.JMPIF:

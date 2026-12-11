@@ -23,6 +23,8 @@ import {
 	type LuaIndexExpression,
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
+	type LuaGlobalDeclarationStatement,
+	type LuaGlobalFunctionStatement,
 	type LuaRepeatStatement,
 	type LuaReturnStatement,
 	type LuaStatement,
@@ -200,7 +202,14 @@ function evaluateCallArgumentsState(
 //  Expression facts (state-aware, short-circuit-aware)
 // ---------------------------------------------------------------------------
 
-function evaluateBinaryOperatorFact(operator: Exclude<LuaBinaryOperator, LuaBinaryOperator.Concat>): CompileValueFact {
+// An operator whose operands are Numbers or Strings has no event. Any other
+// operand may carry a metamethod (lvm.c luaT_trybinTM): the result is then
+// unknown, and the event may write a local that a closure captured.
+function operandHasNoEvent(fact: CompileValueFact): boolean {
+	return fact.kind === 'number' || fact.kind === 'string';
+}
+
+function evaluateBinaryOperatorFact(operator: Exclude<LuaBinaryOperator, LuaBinaryOperator.Concat>, noEvent: boolean): CompileValueFact {
 	switch (operator) {
 		case LuaBinaryOperator.Equal:
 		case LuaBinaryOperator.NotEqual:
@@ -221,7 +230,7 @@ function evaluateBinaryOperatorFact(operator: Exclude<LuaBinaryOperator, LuaBina
 		case LuaBinaryOperator.FloorDivide:
 		case LuaBinaryOperator.Modulus:
 		case LuaBinaryOperator.Exponent:
-			return NUMBER_VALUE_FACT;
+			return noEvent ? NUMBER_VALUE_FACT : UNKNOWN_VALUE_FACT;
 		case LuaBinaryOperator.And:
 		case LuaBinaryOperator.Or:
 			return UNKNOWN_VALUE_FACT;
@@ -334,7 +343,12 @@ function evaluateExpressionFact(
 				case LuaUnaryOperator.Length:
 				case LuaUnaryOperator.Negate:
 				case LuaUnaryOperator.BitwiseNot:
-					return { fact: NUMBER_VALUE_FACT, state: operand.state };
+					// A String's length has no event; a table's may (__len).
+					if (unary.operator === LuaUnaryOperator.Length ? operand.fact.kind === 'string' : operandHasNoEvent(operand.fact)) {
+						return { fact: NUMBER_VALUE_FACT, state: operand.state };
+					}
+					degradeClosureWrittenSymbolsInState(operand.state, closureWrittenSymbols);
+					return { fact: UNKNOWN_VALUE_FACT, state: operand.state };
 				case LuaUnaryOperator.Dereference:
 					return { fact: UNKNOWN_VALUE_FACT, state: operand.state };
 				case LuaUnaryOperator.StringId:
@@ -392,8 +406,10 @@ function evaluateExpressionFact(
 				degradeClosureWrittenSymbolsInState(right.state, closureWrittenSymbols);
 				return { fact: UNKNOWN_VALUE_FACT, state: right.state };
 			}
+			const noEvent = operandHasNoEvent(left.fact) && operandHasNoEvent(right.fact);
+			if (!noEvent) degradeClosureWrittenSymbolsInState(right.state, closureWrittenSymbols);
 			return {
-				fact: evaluateBinaryOperatorFact(binary.operator),
+				fact: evaluateBinaryOperatorFact(binary.operator, noEvent),
 				state: right.state,
 			};
 		}
@@ -470,6 +486,16 @@ function collectNestedClosureWritesFromStatement(
 		}
 		case LuaSyntaxKind.LocalFunctionStatement:
 			collectLexicalWritesInFunctionBody((statement as LuaLocalFunctionStatement).functionExpression.body.body, semantics, out);
+			return;
+		case LuaSyntaxKind.GlobalDeclarationStatement: {
+			const values = (statement as LuaGlobalDeclarationStatement).values;
+			for (let index = 0; index < values.length; index += 1) {
+				collectNestedClosureWritesFromExpression(values[index], semantics, out);
+			}
+			return;
+		}
+		case LuaSyntaxKind.GlobalFunctionStatement:
+			collectLexicalWritesInFunctionBody((statement as LuaGlobalFunctionStatement).functionExpression.body.body, semantics, out);
 			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement:
 			collectLexicalWritesInFunctionBody((statement as LuaFunctionDeclarationStatement).functionExpression.body.body, semantics, out);
@@ -606,6 +632,17 @@ function collectLexicalWritesInStatement(
 			collectLexicalWritesInFunctionBody(localFunction.functionExpression.body.body, semantics, out);
 			return;
 		}
+		// A global declaration writes the global, not a lexical slot.
+		case LuaSyntaxKind.GlobalDeclarationStatement: {
+			const values = (statement as LuaGlobalDeclarationStatement).values;
+			for (let index = 0; index < values.length; index += 1) {
+				collectNestedClosureWritesFromExpression(values[index], semantics, out);
+			}
+			return;
+		}
+		case LuaSyntaxKind.GlobalFunctionStatement:
+			collectLexicalWritesInFunctionBody((statement as LuaGlobalFunctionStatement).functionExpression.body.body, semantics, out);
+			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement: {
 			const declaration = statement as LuaFunctionDeclarationStatement;
 			const target = classifyFunctionDeclarationTarget(semantics, declaration);
@@ -856,6 +893,11 @@ export class ValueKindFlowAnalyzer {
 			case LuaSyntaxKind.LocalFunctionStatement:
 				this.analyzeLocalFunction(statement as LuaLocalFunctionStatement);
 				return;
+			case LuaSyntaxKind.GlobalDeclarationStatement:
+				this.evalExpressionList((statement as LuaGlobalDeclarationStatement).values);
+				return;
+			case LuaSyntaxKind.GlobalFunctionStatement:
+				return;
 			case LuaSyntaxKind.FunctionDeclarationStatement:
 				this.analyzeFunctionDeclaration(statement as LuaFunctionDeclarationStatement);
 				return;
@@ -963,6 +1005,8 @@ export class ValueKindFlowAnalyzer {
 		}
 		const facts = this.evalExpressionList(statement.right);
 		if (statement.operator !== LuaAssignmentOperator.Assign) {
+			// The compound operator may run an event metamethod.
+			degradeClosureWrittenSymbolsInState(this.state, this.closureWrittenSymbols);
 			for (let index = 0; index < statement.left.length; index += 1) {
 				this.degradeLocalTarget(statement.left[index]);
 			}

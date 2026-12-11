@@ -67,17 +67,18 @@ test('test tools run, inspect and debug the cases of a suite', async t => {
 		assert.deepEqual([failed.state, failed.failedCount], ['failed', 1]);
 		failedCase = failed.cases[0].result;
 		const failure = (await tool('studio_read_test_result', { result: failedCase })).failures;
-		assert.deepEqual(failure.map((item: any) => [item.phase, item.message, item.location.resource.path, item.location.line]), [['body', 'probe failed at 4', 'probe_assert.lua', ERROR]]);
+		assert.deepEqual(failure.map((item: any) => [item.phase, item.message, item.location.resource.path, item.location.line]), [['body', `probe_assert.lua:${ERROR}: probe failed at 4`, 'probe_assert.lua', ERROR]]);
 
 		assert.deepEqual([asInteger(f.guest.global('edit_restart_init_count')), asInteger(f.guest.global('edit_restart_new_game_count'))], [1, 1], 'the game in the Studio did not restart');
 	});
 
 	await t.test('studio_inspect_test_target, studio_read_test_stack, studio_read_test_frame_source and studio_read_test_values read the failed case', async () => {
 		const inspection = await tool('studio_inspect_test_target', { result: failedCase });
-		assert.deepEqual([inspection.mode, inspection.canResume, inspection.failures.map((item: any) => item.message)], ['post-mortem', false, ['probe failed at 4']]);
+		assert.deepEqual([inspection.mode, inspection.canResume, inspection.failures.map((item: any) => item.message)], ['post-mortem', false, [`probe_assert.lua:${ERROR}: probe failed at 4`]]);
 		const { frames } = await tool('studio_read_test_stack', { stack: inspection.failures[0].reference, start: 0, count: 10 });
-		assert.deepEqual(position(frames), [['descend', ERROR], ['descend', DEEPER], ['fails', CALL]]);
-		const source = await tool('studio_read_test_frame_source', { frame: frames[0].reference });
+		// error is a BIOS function: its frame is on top, as in Lua's traceback.
+		assert.deepEqual([position(frames)[0][0], ...position(frames).slice(1)], ['error', ['descend', ERROR], ['descend', DEEPER], ['fails', CALL]]);
+		const source = await tool('studio_read_test_frame_source', { frame: frames[1].reference });
 		assert.deepEqual([source.path, source.text], ['probe_assert.lua', SUITE], 'the frame shows the suite as it ran');
 		const globals = inspection.globals.find((item: any) => item.domain === 0);
 		const { entries } = await tool('studio_read_test_values', { reference: globals.reference, start: 0, count: globals.count });

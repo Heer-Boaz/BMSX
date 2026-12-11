@@ -1,4 +1,4 @@
-import { valueTag, ValueTag, type Value } from '../../../../machine/ts/spec/blua32/value';
+import { valueTag, ValueTag, valueTagIsLuaFunction, type Value } from '../../../../machine/ts/spec/blua32/value';
 import type { RuntimeInspection } from '../../../runtime/inspection';
 import type { RuntimeLuaFunctionSource } from '../../../runtime/lua_inspection';
 import type { BehaviorInspectionProperty } from '../behavior_lens/inspection';
@@ -97,7 +97,7 @@ export class ActorRuntimeInspection {
 			return { kind, target, method, args };
 		}
 		const closure = guest.readStringMember(row.node.value!, method);
-		if (valueTag(closure) !== ValueTag.Closure) throw new Error('Selected member is not a stored Lua method.');
+		if (!valueTagIsLuaFunction(valueTag(closure))) throw new Error('Selected member is not a stored Lua method.');
 		return { kind, target, method, args, identity: guest.identity(closure) };
 	}
 

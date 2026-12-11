@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, asStringId, numberToHost, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asStringId, numberToHost, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -394,9 +394,9 @@ probe={
 test(`external-clock phases retain unconsumed elapsed time across a schedule abort and freeze inactive Spaces (O${optLevel})`, () => {
 	const cpu = scheduledRom.run(externalClock);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const step = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('step')!));
-	const space = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('space')!));
-	const restart = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('restart')!));
+	const step = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('step')!);
+	const space = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('space')!);
+	const restart = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('restart')!);
 	// This CPU fixture drives the published clock words directly; it tests
 	// timeline consumption, not peripheral service timing or audio playback.
 	const advance = (milliseconds: number, samples: number, abort: boolean, expected: readonly number[]) => {
@@ -431,7 +431,7 @@ probe={run=function(count) for index=1,count do owner.timelines:tick_gameplay(1)
 test('warmed grouped curve sampling makes no guest heap reservations', t => {
 	const cpu = manualRom.run(warmSampling);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!));
+	const run = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!);
 	runCompletionClosure(cpu, run, [valueInteger(64)]);
 	const heap = cpu.luaHeap;
 	const before = cpu.collectTrackedHeapBytes();

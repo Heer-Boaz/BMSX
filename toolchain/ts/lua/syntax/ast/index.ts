@@ -26,6 +26,8 @@ export const enum LuaSyntaxKind {
 	AssignmentStatement,
 	LocalAssignmentStatement,
 	LocalFunctionStatement,
+	GlobalDeclarationStatement,
+	GlobalFunctionStatement,
 	FunctionDeclarationStatement,
 	ReturnStatement,
 	BreakStatement,
@@ -71,6 +73,8 @@ export type LuaStatement =
 	| LuaAssignmentStatement
 	| LuaLocalAssignmentStatement
 	| LuaLocalFunctionStatement
+	| LuaGlobalDeclarationStatement
+	| LuaGlobalFunctionStatement
 	| LuaFunctionDeclarationStatement
 	| LuaReturnStatement
 	| LuaBreakStatement
@@ -151,7 +155,7 @@ export type LuaAssignmentStatement = LuaNode & {
 	readonly operator: LuaAssignmentOperator;
 };
 
-export type LuaLocalAttribute = 'const';
+export type LuaLocalAttribute = 'const' | 'close';
 
 export type LuaLocalAssignmentStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.LocalAssignmentStatement;
@@ -163,6 +167,25 @@ export type LuaLocalAssignmentStatement = LuaNode & {
 
 export type LuaLocalFunctionStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.LocalFunctionStatement;
+	readonly name: LuaIdentifierExpression;
+	readonly functionExpression: LuaFunctionExpression;
+};
+
+export type LuaGlobalAttribute = 'const';
+
+/** Lua 5.5 `global [attrib] names [= values]` or the collective `global [attrib] *`.
+ * Each name's attribute already merges its postfix attribute over the prefix one. */
+export type LuaGlobalDeclarationStatement = LuaNode & {
+	readonly kind: LuaSyntaxKind.GlobalDeclarationStatement;
+	readonly names: ReadonlyArray<LuaIdentifierExpression>;
+	readonly attributes: ReadonlyArray<LuaGlobalAttribute | null>;
+	readonly values: ReadonlyArray<LuaExpression>;
+	/** Present for `global [attrib] *`, which declares every other free name. */
+	readonly collective: { readonly attribute: LuaGlobalAttribute | null } | null;
+};
+
+export type LuaGlobalFunctionStatement = LuaNode & {
+	readonly kind: LuaSyntaxKind.GlobalFunctionStatement;
 	readonly name: LuaIdentifierExpression;
 	readonly functionExpression: LuaFunctionExpression;
 };

@@ -522,7 +522,7 @@ test::Blua32TestImage externalCallImage() {
 	writeAD(image.text, 0, Bc::CLOSURE, 0, 0);
 	writeAD(image.text, 1, Bc::RET, 0, 2);
 	writeAD(image.text, 2, Bc::RET, 0, 2);
-	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = 512, .staticClosure = false}};
+	image.functions = {{.firstWord = 0, .wordCount = 2}, {.firstWord = 2, .wordCount = 1, .numParams = 1, .maxStack = 512, .programEntry = false}};
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
 	return image;
 }
@@ -536,8 +536,8 @@ void admitExternalArgumentsAcrossStackGrowth(bool finalPending) {
 		cpu.reset();
 		require(cpu.run(1000) == RunResult::Halted, "the real image returns a dynamic callee");
 		const auto completion = cpu.readCompletionValues();
-		require(valueIsClosure(completion.get(0)), "call admission receives an actual guest closure");
-		auto closure = asClosure(completion.get(0));
+		require(valueTagIsLuaFunction(valueTag(completion.get(0))), "call admission receives an actual guest closure");
+		auto closure = completion.get(0);
 		const std::string text(4096, 'a');
 		const auto id = cpu.stringPool().intern(text);
 		const std::array args{valueString(id)};

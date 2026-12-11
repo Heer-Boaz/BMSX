@@ -10,6 +10,7 @@
 #include "common/hash_fnv.h"
 #include "machine/cpu/global_bank.h"
 #include "machine/cpu/string_pool.h"
+#include "spec/blua32/builtin.h"
 #include "machine/cpu/value.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/image_format.h"
@@ -59,7 +60,10 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 	romFunctions = Blua32RomFunctionDirectory::read(m_memory, boot.executionDomainId,
 		m_rom + (boot.imageAddress - m_romBase), constantCount, boot.imageAddress, fault);
 	if (!romFunctions) return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
-	if (!checkConstants()) return CARTRIDGE_FAULT_CONSTANT;
+	if (!checkConstants() || !checkLinkedValues(globalNameTableAddress, globalNameCount)
+		|| !checkLinkedValues(systemGlobalNameTableAddress, systemGlobalNameCount)) {
+		return CARTRIDGE_FAULT_CONSTANT;
+	}
 	if (!checkTemplates()) return CARTRIDGE_FAULT_TEMPLATE;
 	return CARTRIDGE_FAULT_NONE;
 }
@@ -95,8 +99,8 @@ bool ExecutionImageValidator::readHeader(u32 address) {
 	m_templateCount = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
 	if (!std::has_single_bit(stringBucketCount) || !table(stringBucketAddress, stringBucketCount, 4u, 4u)
 		|| !table(constantTableAddress, constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
-		|| !table(globalNameTableAddress, globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
-		|| !table(systemGlobalNameTableAddress, systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_RECORD_SIZE)
+		|| !table(globalNameTableAddress, globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)
+		|| !table(systemGlobalNameTableAddress, systemGlobalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)
 		|| !table(m_templateAddress, m_templateCount, BLUA32_TABLE_TEMPLATE_HEADER_SIZE, BLUA32_TABLE_TEMPLATE_ALIGNMENT)) {
 		return fail(address, "BLua32 image tables are not backed by its ROM.");
 	}
@@ -141,11 +145,29 @@ bool ExecutionImageValidator::checkNames(u32 address, u32 count, const GlobalBan
 	m_names.resize(count);
 	for (u32 index = 0; index < count; ++index) {
 		const u32 at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index, id = word(at);
-		if (!isImageString(id) || (!registered && bank.find(id))) return fail(at, "BLua32 global name is invalid.");
+		const u32 flags = word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET);
+		if (!isImageString(id) || (!registered && bank.find(id))
+			|| (flags & ~(BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED)) != 0u
+			|| flags == BLUA32_GLOBAL_LINKED) {
+			return fail(at, "BLua32 global name is invalid.");
+		}
 		m_names[index] = id;
 	}
 	std::ranges::sort(m_names);
 	if (std::ranges::adjacent_find(m_names) != m_names.end()) return fail(address, "BLua32 global name table names a String twice.");
+	return true;
+}
+
+// A linked name's value is a constant; any other name's is nil.
+bool ExecutionImageValidator::checkLinkedValues(u32 address, u32 count) {
+	for (u32 index = 0; index < count; ++index) {
+		const u32 at = address + BLUA32_GLOBAL_NAME_RECORD_SIZE * index;
+		const u32 tag = word(at + BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET), payload = word(at + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET);
+		const bool valid = (word(at + BLUA32_GLOBAL_NAME_FLAGS_OFFSET) & BLUA32_GLOBAL_LINKED) != 0u
+			? isValue(tag, payload)
+			: tag == static_cast<u32>(ValueTag::Nil) && payload == 0u;
+		if (!valid) return fail(at, "BLua32 linked global value is invalid.");
+	}
 	return true;
 }
 
@@ -255,7 +277,18 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 	// Nil, False and True carry no payload; Integer and Float any bits.
 	if (tag <= static_cast<u32>(ValueTag::True)) return payload == 0u;
 	if (tag <= static_cast<u32>(ValueTag::Float)) return true;
-	return tag == static_cast<u32>(ValueTag::String) && isImageString(payload);
+	switch (static_cast<ValueTag>(tag)) {
+		case ValueTag::String: return isImageString(payload);
+		case ValueTag::BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
+		// A function value the machine would make: a record without captures
+		// (CPU::executeClosure) of this image's directory or, for a cart, of
+		// the system directory.
+		case ValueTag::RomFunction: {
+			const auto* version = (m_system || payload >= CART_ROM_BASE ? &*romFunctions : systemRomFunctions)->find(payload);
+			return version && version->upvalueCount == 0u;
+		}
+		default: return false;
+	}
 }
 
 // A String of this image's directory or of the system directory. A system

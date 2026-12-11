@@ -27,7 +27,8 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	constexpr auto callTarget = NativeBlockAbi::helperResultOffset;
 	constexpr auto callStack = callTarget + sizeof(void*);
 	constexpr auto callClosure = callStack + sizeof(u32);
-	static_assert(callClosure + sizeof(u32) <= NativeBlockAbi::stackBytes);
+	constexpr auto callTag = callClosure + sizeof(u32);
+	static_assert(callTag + sizeof(u32) <= NativeBlockAbi::stackBytes);
 
 	auto* label = sljit_emit_label(c);
 	NativeBlockAbi::loadState(c, state);
@@ -46,6 +47,17 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	emitThreadRecord(c, state, SLJIT_R2);
 	sljit_set_label(emitOpenCaptureAtOrAbove(c, SLJIT_R2, SLJIT_R3, 0), semanticCall);
 	sljit_emit_op1(c, SLJIT_MOV32_U8, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), VALUE_TAG_BYTE_OFFSET);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callTag, SLJIT_R2, 0);
+	// A RomFunction is its prototype: the plan's prototype is its identity,
+	// and that prototype belongs to this image.
+	auto* closureCallee = sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM,
+		static_cast<sljit_sw>(ValueTag::RomFunction));
+	sljit_emit_op1(c, SLJIT_MOV_U32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R3), VALUE_LOW_WORD_BYTE_OFFSET);
+	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0),
+		plan + offsetof(NativeFixedCallPlan, prototype)), semanticCall);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), callClosure, SLJIT_R2, 0);
+	auto* identified = sljit_emit_jump(c, SLJIT_JUMP);
+	sljit_set_label(closureCallee, sljit_emit_label(c));
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM,
 		static_cast<sljit_sw>(ValueTag::Closure)), semanticCall);
 	// The live Closure supplies its own captures. The fixed plan only
@@ -60,6 +72,7 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	emitClosurePrototype(c, saved, SLJIT_R2);
 	sljit_set_label(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0),
 		plan + offsetof(NativeFixedCallPlan, prototype)), semanticCall);
+	sljit_set_label(identified, sljit_emit_label(c));
 
 	// Only already-resident code and already admitted frame/stack storage.
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R2, 0, SLJIT_MEM1(SLJIT_R0), cell);
@@ -125,7 +138,9 @@ sljit_label* emitFixedResidentCall(sljit_compiler* c, sljit_label* bindWindow, s
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeVarargDistance), SLJIT_IMM, 0);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callClosure);
 	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(state), closure, SLJIT_R1, 0);
-	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeClosure), SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeFunction) + VALUE_LOW_WORD_BYTE_OFFSET, SLJIT_R1, 0);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_MEM1(SLJIT_SP), callTag);
+	sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(saved), offsetof(CallFrame, pendingNativeFunction) + VALUE_HEADER_BYTE_OFFSET, SLJIT_R1, 0);
 	sljit_emit_op2(c, SLJIT_ADD, SLJIT_MEM1(state), nextPending, saved, 0, SLJIT_IMM, sizeof(CallFrame));
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_MEM1(state), frame, saved, 0);
 	sljit_emit_op1(c, SLJIT_MOV_P, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_SP), callTarget);

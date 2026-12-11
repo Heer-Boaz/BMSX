@@ -77,7 +77,7 @@ void NativeLowering::callNumericKernel(
 	sljit_emit_icall(m_compiler, SLJIT_CALL, SLJIT_ARGS2(32, P, P), SLJIT_IMM, SLJIT_FUNC_ADDR(nativeNumericKernel(op)));
 	m_cache.spillCall(true, 0, NativeRegisterCache::FrameSlots::Unchanged);
 	fault(sljit_emit_cmp(m_compiler, SLJIT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM,
-		static_cast<u32>(NativeNumericCompletion::InvalidOperand)), invalid, prefix);
+		static_cast<u32>(NativeNumericCompletion::Replay)), invalid, prefix);
 }
 
 void NativeLowering::emitNumericKernel(

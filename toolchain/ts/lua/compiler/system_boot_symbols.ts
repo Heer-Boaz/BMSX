@@ -4,6 +4,9 @@ export type ProgramCompileDomain = 'cart' | 'system';
 
 export const SYSTEM_ROM_BOOT_PRIMITIVE_NAMES: ReadonlyArray<string> = LUA_BOOT_PRIMITIVES.map(primitive => primitive.name);
 
+/** The builtin each boot primitive name holds: the machine installs it at reset and nothing assigns it. */
+export const SYSTEM_ROM_BOOT_PRIMITIVE_IDS: ReadonlyMap<string, number> = new Map(LUA_BOOT_PRIMITIVES.map(primitive => [primitive.name, primitive.id]));
+
 /** Ambient names supplied by the machine at system initialization, not cart globals. */
 export const PROGRAM_BOOT_GLOBAL_NAMES: Readonly<Record<ProgramCompileDomain, readonly string[]>> = {
 	system: SYSTEM_ROM_BOOT_PRIMITIVE_NAMES,

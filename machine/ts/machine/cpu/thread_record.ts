@@ -1,7 +1,7 @@
-import { ValueTag, valueFromTag } from '../../spec/blua32/value';
+import { ValueTag, valueFromTag, valuePayload, valueTag, type Value } from '../../spec/blua32/value';
 import type { Memory } from '../memory/memory';
 import type { HeapAllocator } from './heap_allocator';
-import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
+import { FRAME_COMPLETION, FRAME_DETACHED_SLOTS, FRAME_EXCEPTION, FRAME_PROTECTED, FRAME_TYPE_DETACHED, FRAME_TYPE_MASK, FRAME_LINK_INDEX_SHIFT, FRAME_LINK_SLOT_SHIFT, FRAME_SLOT_CALLER_BASE, FRAME_SLOT_TAG_MASK, PROTECTED_CALL_BYTES, frameLinkFlags, frameVarargDistance } from './call_state';
 import { MAIN_RAM_SIZE, RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { writeLE32 } from '../../common/endian';
 import { ValueSlots } from './value_slots';
@@ -33,16 +33,18 @@ export const enum ThreadField {
 	ProtectedBlock = 64, OpenHead = 68, OpenThreadsNext = 72,
 	// LuaJIT's MULTRES (C++ ThreadField::Multres): one word per thread, not per frame.
 	Multres = 76,
+	// The tag of Entry: a coroutine's function is a Closure or a RomFunction (C++ ThreadField::EntryTag).
+	EntryTag = 80,
 }
 
 export const enum ThreadStatus { New, Running, Normal, Suspended, Dead, Failed }
-export const THREAD_HEAP_BYTES = 80;
+export const THREAD_HEAP_BYTES = 84;
 export const THREAD_STACK_SLOT_BYTES = VALUE_SLOT_BYTES;
 export const MAX_THREAD_VALUE_SLOTS = (MAIN_RAM_SIZE / THREAD_STACK_SLOT_BYTES) | 0;
 export const THREAD_INITIAL_VALUES = 8;
 export const THREAD_RECORD_KIND = 4;
 export const THREAD_CONTROL_COUNT_MASK = (1 << 18) - 1;
-export interface FrameCapacities { closureRegisterCapacity(closure: number): number; }
+export interface FrameCapacities { functionValueRegisterCapacity(tag: number, word: number): number; }
 export class ThreadLayout {
 	public block = 0;
 	public offset = 0;
@@ -100,8 +102,9 @@ export class FrameCursor {
 	/** The frame's real slot: below a variadic window's supplied arguments. */
 	public get linkIndex(): number { return this.base - 1 - this.varargDistance; }
 	public get linkWord(): number { return this.tag(this.linkIndex); }
-	/** The frame's function: the closure in the slot below its window. */
-	public get closure(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
+	/** The frame's function: the value in the slot below its window. */
+	public get functionWord(): number { return this.memory.readRamRecordWord(this.stack + (this.base - 1) * THREAD_STACK_SLOT_BYTES); }
+	public get functionTag(): number { return this.tag(this.base - 1) & FRAME_SLOT_TAG_MASK; }
 	/** The FRAME_* kind, from the link. */
 	public get flags(): number { return frameLinkFlags(this.linkWord); }
 	/** Where the frame below resumes, a word index in its function. */
@@ -144,15 +147,16 @@ export class ThreadRecords {
 		this.readLayout(thread, layout);
 		const frame = this.cursor.toFrame(thread, index, depth);
 		if (id === BuiltinFunctionId.FrameHeader) {
-			const flags = frame.flags, closure = frame.closure;
-			out.push(valueInteger(Closure.prototypeAddress(memory, closure)));
+			const flags = frame.flags, tag = frame.functionTag, word = frame.functionWord;
+			out.push(valueInteger(Closure.functionPrototype(memory, tag, word)));
 			out.push(valueInteger(positions(thread, index)));
 			// Derived as CPU.readFrameCallSitePc (C++ thread_record.cpp).
 			const callerPc = index ? positions(thread, index - 1) : 0;
 			out.push(valueInteger(!index || (flags & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES));
 			out.push(valueBool((flags & FRAME_COMPLETION) !== 0));
-			out.push(valueInteger(Closure.domain(memory, closure) >>> 0));
+			out.push(valueInteger(Closure.functionDomain(memory, tag, word) >>> 0));
 			out.push(valueBool((flags & FRAME_EXCEPTION) !== 0));
+			out.push(valueBool((flags & FRAME_PROTECTED) !== 0));
 			return;
 		}
 
@@ -169,19 +173,19 @@ export class ThreadRecords {
 			// A live frame slot reads as its function, without the link.
 			else out.push(valueFromTag(this.values.getTag(slot) & FRAME_SLOT_TAG_MASK, this.values.getPayload(slot)));
 		} else {
-			const closure = frame.closure;
-			if (operand >= Closure.captureCount(memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-			const cell = Closure.captureAddress(memory, closure, operand);
+			if (operand >= Closure.functionCaptureCount(memory, frame.functionTag, frame.functionWord)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const cell = Closure.captureAddress(memory, frame.functionWord, operand);
 			if (writing) Upvalue.store(heap, cell, registers.getTag(base + 3), registers.getPayload(base + 3));
 			else out.push(Upvalue.load(memory, cell));
 		}
 	}
-	public initializeRecord(address: number, block: number, entry: number, white: number): void {
+	public initializeRecord(address: number, block: number, entry: Value, white: number): void {
 		const memory = this.memory, ram = memory.ramData(), offset = address & RAM_RECORD_WORD_MASK;
 		const start = block & RAM_RECORD_WORD_MASK;
 		ram.fill(0, offset, offset + THREAD_HEAP_BYTES);
 		writeLE32(ram, offset + ThreadField.Header, THREAD_RECORD_KIND | (white << 8));
-		writeLE32(ram, offset + ThreadField.Entry, entry);
+		writeLE32(ram, offset + ThreadField.Entry, valuePayload(entry));
+		writeLE32(ram, offset + ThreadField.EntryTag, valueTag(entry));
 		writeLE32(ram, offset + ThreadField.OpenThreadsNext, address);
 		writeLE32(ram, offset + ThreadField.StackBlock, block);
 		writeLE32(ram, offset + ThreadField.StackCapacity, THREAD_INITIAL_VALUES);
@@ -296,7 +300,7 @@ export class ThreadRecords {
 			if (layout.base !== 0) {
 				const frame = this.cursor.toRunning(address);
 				for (frame.toCaller(); frame.base !== 0 && used * 3 < layout.capacity; frame.toCaller())
-					used = Math.max(used, frame.base + capacities.closureRegisterCapacity(frame.closure));
+					used = Math.max(used, frame.base + capacities.functionValueRegisterCapacity(frame.functionTag, frame.functionWord));
 			}
 			if (used * 3 < layout.capacity && this.openSlotTop(address) <= (layout.capacity >>> 1)) {
 				const next = layout.capacity >>> 1, bytes = next * THREAD_STACK_SLOT_BYTES;

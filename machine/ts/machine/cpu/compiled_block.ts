@@ -61,7 +61,9 @@ export const enum CompiledBlockExit {
 	InvalidOperand,
 	IterateTable,
 	DeferredComparison,
+	Arithmetic,
 	RegisterClosingSlot, CloseJump, PrepareFor, ReservedInstruction, HardHalt,
+	GlobalDefined,
 }
 
 const sideExitKinds: (CompiledBlockExit | undefined)[] = [];
@@ -77,13 +79,13 @@ for (const [op, exit] of [
 	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.FORPREP, CompiledBlockExit.PrepareFor],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant], [OpCode.NEWT, CompiledBlockExit.AllocateTable],
-	[OpCode.TDUP, CompiledBlockExit.CopyTemplate],
+	[OpCode.TDUP, CompiledBlockExit.CopyTemplate], [OpCode.ERRNNIL, CompiledBlockExit.GlobalDefined],
 ] as const) sideExitKinds[op] = exit;
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
 	switch (exit) {
 		case CompiledBlockExit.ReadField: case CompiledBlockExit.ReadIndex:
-		case CompiledBlockExit.ReadInteger: case CompiledBlockExit.Length:
+		case CompiledBlockExit.ReadInteger: case CompiledBlockExit.Length: case CompiledBlockExit.Arithmetic:
 		case CompiledBlockExit.WriteUpvalue: case CompiledBlockExit.Vararg:
 		case CompiledBlockExit.RegisterClosingSlot: case CompiledBlockExit.CloseJump:
 		case CompiledBlockExit.AllocateTable: case CompiledBlockExit.CopyTemplate:
@@ -290,7 +292,11 @@ export function emitJavaScriptBlock(
 		let numericFault = '';
 		if (needsOperandFault) {
 			const faultIndex = exits.length;
-			exits.push({ exit: CompiledBlockExit.InvalidOperand, resumesFrame: false,
+			// A non-Number operand, an integer division by zero or a Float
+			// without an Integer value leaves through the CPU's arithmetic
+			// operation: coercion, its event metamethod or the fault.
+			const operandExit = arithmetic ? CompiledBlockExit.Arithmetic : CompiledBlockExit.InvalidOperand;
+			exits.push({ exit: operandExit, resumesFrame: compiledBlockExitResumesFrame(operandExit),
 				exitA: decoded.a[word], exitB: decoded.b[word], exitC: decoded.c[word], exitBx: decoded.bx[word], exitWord: word, decoded,
 				skippedInstructionWidth: 0,
 				cycles, nextPc, currentPc, lastPc,
@@ -299,6 +305,8 @@ export function emitJavaScriptBlock(
 		}
 		if (imported !== undefined && privateLap) {
 			source.push(registers.writeEncoded(decoded.a[word], `it${imported}`, `iw${imported}`));
+		} else if (op === OpCode.ERRNNIL) {
+			source.push(`if(${registers.tagOperand(decoded.a[word])}!==${ValueTag.Nil}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.TBC) {
 			source.push(`if(${registers.tagOperand(decoded.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.JMP && decoded.a[word]) {

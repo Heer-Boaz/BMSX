@@ -464,6 +464,10 @@ export type Blua32ExecutionImage = {
 	readonly tableTemplates: readonly TableTemplate[];
 	readonly globalSlotCount: number;
 	readonly systemGlobalSlotCount: number;
+	// The image's own global name records (BLUA32_GLOBAL_NAME_RECORD_SIZE bytes
+	// each), naming the slots from globalNameBase on.
+	readonly globalNames: Uint32Array;
+	readonly globalNameBase: number;
 	readonly romFunctions: Blua32RomFunctionDirectory;
 	// Latched RAM code versions by function record address. Their words stay writable.
 	readonly ramCode: Map<number, PreparedCode[]>;

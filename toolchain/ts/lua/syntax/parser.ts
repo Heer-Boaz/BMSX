@@ -45,6 +45,9 @@ import type {
 	LuaLabelStatement,
 	LuaLocalAssignmentStatement,
 	LuaLocalFunctionStatement,
+	LuaGlobalAttribute,
+	LuaGlobalDeclarationStatement,
+	LuaGlobalFunctionStatement,
 	LuaMissingIdentifier,
 	LuaNilLiteralExpression,
 	LuaNode,
@@ -406,6 +409,9 @@ export class LuaParser {
 		if (bluaDeclaration !== null) {
 			return bluaDeclaration;
 		}
+		if (this.atGlobalStatement()) {
+			return this.parseGlobalStatement();
+		}
 		switch (token.type) {
 			case LuaTokenType.Local:
 				return this.parseLocalStatement();
@@ -595,19 +601,96 @@ export class LuaParser {
 		};
 	}
 
+	// `global` is a name unless a declaration follows (Lua 5.5, LUA_COMPAT_GLOBAL).
+	private atGlobalStatement(): boolean {
+		const token = this.current();
+		if (token.type !== LuaTokenType.Identifier || token.lexeme !== 'global') return false;
+		const next = this.peekType(1);
+		return next === LuaTokenType.Less || next === LuaTokenType.Identifier
+			|| next === LuaTokenType.Star || next === LuaTokenType.Function;
+	}
+
+	private parseGlobalStatement(): LuaGlobalDeclarationStatement | LuaGlobalFunctionStatement {
+		const globalToken = this.advance();
+		if (this.match(LuaTokenType.Function)) {
+			const functionToken = this.previous();
+			const name = this.createIdentifierExpression(this.consume(LuaTokenType.Identifier, 'Expected function name after global function declaration.'));
+			const functionExpression = this.parseFunctionExpression(functionToken);
+			return {
+				kind: LuaSyntaxKind.GlobalFunctionStatement,
+				span: this.spanFromTokenAndNode(globalToken, functionExpression),
+				name,
+				functionExpression,
+			};
+		}
+		const prefix = this.parseGlobalAttribute();
+		if (this.match(LuaTokenType.Star)) {
+			return {
+				kind: LuaSyntaxKind.GlobalDeclarationStatement,
+				span: this.createSpan(this.spanStart(globalToken), this.tokenEndOffset(this.previous())),
+				names: [],
+				attributes: [],
+				values: [],
+				collective: { attribute: prefix },
+			};
+		}
+		const names: LuaIdentifierExpression[] = [];
+		const attributes: (LuaGlobalAttribute | null)[] = [];
+		let endPosition = this.tokenEndOffset(globalToken);
+		do {
+			const nameToken = this.consume(LuaTokenType.Identifier, 'Expected global variable name.');
+			names.push(this.createIdentifierExpression(nameToken));
+			const postfix = this.parseGlobalAttribute();
+			attributes.push(postfix ?? prefix);
+			endPosition = this.tokenEndOffset(this.previous());
+		} while (this.match(LuaTokenType.Comma));
+		const values: LuaExpression[] = [];
+		if (this.match(LuaTokenType.Equal)) {
+			values.push(...this.parseExpressionList());
+			endPosition = this.spanEnd(values[values.length - 1].span);
+		}
+		return {
+			kind: LuaSyntaxKind.GlobalDeclarationStatement,
+			span: this.createSpan(this.spanStart(globalToken), endPosition),
+			names,
+			attributes,
+			values,
+			collective: null,
+		};
+	}
+
+	private parseGlobalAttribute(): LuaGlobalAttribute | null {
+		if (!this.match(LuaTokenType.Less)) {
+			return null;
+		}
+		const attributeToken = this.consume(LuaTokenType.Identifier, 'Expected global attribute name.');
+		const attribute = this.parseLocalAttributeName(attributeToken);
+		if (attribute === 'close') throw this.error(attributeToken, 'global variables cannot be to-be-closed');
+		this.consume(LuaTokenType.Greater, 'Expected ">" after global attribute name.');
+		return attribute;
+	}
+
 	private parseLocalAssignment(localToken: LuaToken): LuaLocalAssignmentStatement {
 		const names: LuaIdentifierExpression[] = [];
 		const attributes: (LuaLocalAttribute | null)[] = [];
 		const pointerTypeRefs: (LuaTypeReference | null)[] = [];
 		let endPosition = this.tokenEndOffset(localToken);
+		let closes = false;
+		// Lua 5.5: a prefixed attribute applies to every name without its own.
+		const prefix = this.parseLocalAttribute();
 		do {
 			const nameToken = this.consume(LuaTokenType.Identifier, 'Expected local variable name.');
 			names.push(this.createIdentifierExpression(nameToken));
 			endPosition = this.tokenEndOffset(nameToken);
-			const attribute = this.parseLocalAttribute();
+			const postfix = this.parseLocalAttribute();
+			const attribute = postfix ?? prefix;
 			attributes.push(attribute);
-			if (attribute !== null) {
+			if (postfix !== null) {
 				endPosition = this.tokenEndOffset(this.previous());
+			}
+			if (attribute === 'close') {
+				if (closes) throw this.error(this.previous(), 'Multiple to-be-closed variables in local list.');
+				closes = true;
 			}
 			const pointerTypeRef = this.parseLocalPointerTypeReference();
 			pointerTypeRefs.push(pointerTypeRef);
@@ -641,12 +724,9 @@ export class LuaParser {
 	}
 
 	private parseLocalAttributeName(attributeToken: LuaToken): LuaLocalAttribute {
-		const attribute = attributeToken.lexeme.toLowerCase();
-		if (attribute === 'const') {
-			return 'const';
-		}
-		if (attribute === 'close') {
-			throw this.error(attributeToken, 'To-be-closed locals are not supported.');
+		const attribute = attributeToken.lexeme;
+		if (attribute === 'const' || attribute === 'close') {
+			return attribute;
 		}
 		throw this.error(attributeToken, `Unsupported local attribute '${attributeToken.lexeme}'.`);
 	}

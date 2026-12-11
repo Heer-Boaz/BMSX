@@ -215,7 +215,8 @@ test('a capture describes writes to its declaration, not writes to a field or an
 	end
 	local x = 1
 	local y = 2
-	local read = function() return x, y, factory end
+	local t = { factory }
+	local read = function() return x, y, t end
 	local later = function() return function(v) x = v end end
 	y = y + 3
 	later()(8)
@@ -230,7 +231,7 @@ test('a capture describes writes to its declaration, not writes to a field or an
 		});
 	});
 	assert.deepEqual(direct.get('arg'), [true]);
-	assert.deepEqual(direct.get('factory'), [true]);
+	assert.deepEqual(direct.get('t'), [true]);
 	assert.ok(direct.get('x')!.length >= 1 && direct.get('x')!.every(proof => !proof));
 	assert.deepEqual(direct.get('y'), [false]);
 	assert.deepEqual(runCompiledLua(source, PATH, 3).slice(0, 2), [valueInteger(8), valueInteger(5)]);

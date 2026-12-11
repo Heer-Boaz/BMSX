@@ -63,12 +63,17 @@ struct Blua32FunctionRecord {
 	u32 constantBase = 0;
 	u32 constantCount = 0;
 	bool isVararg = false;
-	bool staticClosure = false;
+	bool programEntry = false;
 	std::vector<Blua32UpvalueRecord> upvalues;
 };
 
 struct Blua32FloatConstant { u32 bits; };
-using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string>;
+// A function value: a builtin by its id, or a function without captures by its
+// record address (ValueTag::RomFunction).
+struct Blua32BuiltinConstant { u32 id; };
+struct Blua32RomFunctionConstant { u32 address; };
+using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string,
+	Blua32BuiltinConstant, Blua32RomFunctionConstant>;
 
 // A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order.
 struct Blua32TableTemplate {

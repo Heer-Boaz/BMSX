@@ -1,7 +1,7 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { type CPU } from '../../machine/ts/machine/cpu/cpu';
@@ -167,26 +167,26 @@ for (const optLevel of [3] as const) {
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		const before = cpu.collectTrackedHeapBytes();
 		const beforeObjects = heapObjects(cpu);
-		const admissionCycles = runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!)), []);
+		const admissionCycles = runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!), []);
 		const admittedAllocated = cpu.luaHeap.usedBytes() - before;
 		const admittedRetained = cpu.collectTrackedHeapBytes() - before;
 		const admittedObjects = heapObjects(cpu);
 		const rows = [];
 		for (const unrelated of [0, 256]) {
-			if (unrelated !== 0) runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('unrelated')!)), [valueInteger(unrelated)]);
+			if (unrelated !== 0) runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('unrelated')!), [valueInteger(unrelated)]);
 			const leafCycles = [];
 			const branchCycles: number[][] = [];
 			for (const dimension of [2, 3]) {
-				const leaf = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`leaf${dimension}`)!));
+				const leaf = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`leaf${dimension}`)!);
 				const leafProfile = profileWarmGuestKernel(cpu, leaf, 128);
 				assert.equal(leafProfile.reservations, 0);
 				assert.equal(leafProfile.reservedBytes, 0);
 				assert.equal(leafProfile.retainedAfter, leafProfile.retainedBefore);
 				leafCycles.push(leafProfile.cycles);
-				const branch = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`branch${dimension}`)!));
+				const branch = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`branch${dimension}`)!);
 				const widths = [];
 				for (let index = 1; index <= 3; index += 1) {
-					runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('select_width')!)), [valueInteger(index)]);
+					runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('select_width')!), [valueInteger(index)]);
 					const branchProfile = profileWarmGuestKernel(cpu, branch, 128);
 					widths.push(branchProfile.cycles);
 					assert.equal(branchProfile.reservations, 0);
@@ -203,7 +203,7 @@ for (const optLevel of [3] as const) {
 		}
 		assert.deepEqual(rows[1].leafCycles, rows[0].leafCycles);
 		assert.deepEqual(rows[1].branchCycles, rows[0].branchCycles);
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), []);
 		t.diagnostic(JSON.stringify({ optLevel, iterations: 128, widths: [1, 8, 32], rows,
 			bootCycles, bootAllocatedBytes, bootRetainedBytes: before - initialHeap, admissionCycles, admittedAllocated, admittedRetained,
 			admittedObjects: admittedObjects.objects - beforeObjects.objects,
@@ -215,8 +215,8 @@ for (const optLevel of [3] as const) {
 		const { cpu, images } = newWorldCpu();
 		runGuestToHalt(cpu, 20_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!)), []);
-		const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!));
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('admit')!), []);
+		const churn = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!);
 		// Warm the actual measurement shape, including managed queues and the
 		// event-port weak-key cache's rehash/collection cycle. A shorter warmup
 		// can leave that cache at a different capacity despite equal live keys.
@@ -232,10 +232,10 @@ for (const optLevel of [3] as const) {
 			assert.deepEqual(heapObjects(cpu), objects);
 			const retired = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('retired')!));
 			for (let index = 1; index <= 2; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(retired, index)), ValueTag.Nil);
-			runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
+			runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), []);
 			measurements.push({ ...profile, collectedRetained: retained });
 		}
-		const steady = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')!)), 512);
+		const steady = profileWarmGuestKernel(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')!), 512);
 		assert.equal(steady.reservations, 0);
 		assert.equal(steady.reservedBytes, 0);
 		assert.equal(steady.retainedAfter, steady.retainedBefore);
@@ -328,8 +328,8 @@ for (const optLevel of [3] as const) for (const dimension of [2, 3] as const) {
 			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			const kernels = [];
 			for (const name of ['clean', 'motion', 'compose', 'traverse']) {
-				const kernel = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
-				const emitted = linked.image.functions.find(fn => fn.address === ClosureRecord.prototypeAddress(cpu.memory, kernel))!;
+				const kernel = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!);
+				const emitted = linked.image.functions.find(fn => fn.address === ClosureRecord.functionValuePrototype(cpu.memory, kernel))!;
 				let f64Accesses = 0;
 				for (let pc = emitted.codeAddress; pc < emitted.codeAddress + emitted.codeByteCount; pc += INSTRUCTION_BYTES) {
 					const instruction = describeBlua32InstructionAtPc(linked.image, null, pc);

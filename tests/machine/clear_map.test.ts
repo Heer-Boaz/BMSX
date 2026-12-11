@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, numberToHost } from '../../machine/ts/machine/cpu/value';
+import { numberToHost } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
@@ -24,7 +24,7 @@ function probe.clear() clear(map) end
 		runGuestToHalt(cpu, 10_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		const map = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
-		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!));
+		const clear = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!);
 		const next = cpu.gc.tables.nextStoredEntry;
 		let starts = 0, steps = 0;
 		// A destructive clear must advance one physical traversal. Restarting
@@ -62,8 +62,8 @@ function probe.clear() clear(map) end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
 		const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-		const seed = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!));
-		const clear = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!));
+		const seed = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!);
+		const clear = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('clear')!);
 		// One integer repartition may move map keys into its array part once;
 		// while the map keeps its shape, historical keys must not grow storage.
 		const mapRecord = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('map')!));
@@ -99,7 +99,7 @@ kernel = function(count)
 end
 `, { optLevel });
 		runGuestToHalt(cpu, 10_000_000);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('kernel')!));
+		const kernel = cpu.getGlobalByKey(cpu.stringPool.find('kernel')!);
 		const profile = profileWarmGuestKernel(cpu, kernel, 128);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

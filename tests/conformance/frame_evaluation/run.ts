@@ -5,7 +5,7 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { asClosure, valueBool, valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueNil } from '../../../machine/ts/machine/cpu/value';
 import { applyRuntimeSaveState, captureRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state';
 import { decodeRuntimeSaveState, encodeRuntimeSaveState } from '../../../machine/ts/machine/runtime/save_state/codec';
 import { PSX_MACHINE_SPEC } from '../../../machine/ts/spec/bmsx/model';
@@ -42,7 +42,7 @@ try {
 			assert.equal(cpu.getFrameDepth(), depth);
 			assert.equal(cpu.readFramePc(depth - 1), pc);
 			if (valueTag(cpu.getGlobalByKey(cpu.stringPool.find('fixture_inject_completion')!)) === ValueTag.True) {
-				cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!)), [valueInteger(depth - 1)]);
+				cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('stopped_probe')!), [valueInteger(depth - 1)]);
 				// The completion frame returns to the parked activation below it.
 				assert.equal(cpu.run(1_000_000), RunResult.Returned);
 				assert.equal(cpu.readLuaFaultReasonWord(), 0);
