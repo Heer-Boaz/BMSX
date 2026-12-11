@@ -599,13 +599,25 @@ static void set_crt_option_values(bool enabled) {
 	set_toggle(7, allow_crt);
 	set_toggle(8, allow_crt);
 
-	set_default(1, kCrtPostprocessingOff);
-	set_default(2, kToggleOff);
+#if defined(BMSX_PLATFORM_SNESMINI)
+	// The SNES Mini shows CRT noise by default; the other effects stay off.
+	set_default(1, kCrtPostprocessingOn);
+	set_default(2, kToggleOn);
 	set_default(3, kToggleOff);
 	set_default(4, kToggleOff);
 	set_default(5, kToggleOff);
 	set_default(6, kToggleOff);
 	set_default(7, kToggleOff);
+#else
+	// Every CRT effect except the aperture mask.
+	set_default(1, kCrtPostprocessingOn);
+	set_default(2, kToggleOn);
+	set_default(3, kToggleOn);
+	set_default(4, kToggleOn);
+	set_default(5, kToggleOn);
+	set_default(6, kToggleOn);
+	set_default(7, kToggleOn);
+#endif
 	set_default(8, kToggleOff);
 }
 
