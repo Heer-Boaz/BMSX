@@ -30,8 +30,14 @@ import {
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
+	BLUA32_GLOBAL_NAME_ALIGNMENT,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
+	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
+	BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET,
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
@@ -107,6 +113,7 @@ import type {
 	Blua32BiosFunctionImport,
 	Blua32BiosImports,
 } from './blua32_bios_imports';
+import { readConstGlobals } from './blua32_bios_imports';
 import { SYSTEM_BLUA32_FUNCTION_TABLE_ADDRESS } from '../../../machine/ts/spec/blua32/machine_strings';
 import { evaluateProgramLinkValueExpression } from '../lua/compiler/compile_time_number';
 
@@ -484,11 +491,15 @@ function resolveFunctionConstant(
 			return { kind: 'rom_function', address: addresses.functionAddressByProtoId.get(constant.protoId)! };
 		case 'builtin':
 			return constant;
+		case 'system_function':
+			return { kind: 'rom_function', address: constant.address };
 	}
 }
 
 // A name the base has keeps its slot; the image appends its other names after
 // the base's.
+const NO_CONST_GLOBALS: ProgramRuntimeSymbols['constGlobals'] = {};
+
 function layoutGlobalNames(
 	objectNames: ReadonlyArray<string>,
 	baseNames: ReadonlyArray<string>,
@@ -639,9 +650,9 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	offset = constantTableOffset + poolEntries.length * BLUA32_CONSTANT_RECORD_SIZE;
 	const tableTemplateOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_TABLE_TEMPLATE_ALIGNMENT);
 	offset = tableTemplateOffset + templateByteCount;
-	const globalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
+	const globalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = globalNameTableOffset + ownGlobalNames.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-	const systemGlobalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
+	const systemGlobalNameTableOffset = alignBlua32ImageOffset(offset, input.loadAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = systemGlobalNameTableOffset + ownSystemGlobalNames.length * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 	const stringBucketOffset = alignBlua32ImageOffset(offset, input.loadAddress, 4);
 	const stringBucketCount = strings.bucketCount();
@@ -796,14 +807,22 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		templateRecordOffset += template.byteCount;
 	}
 
-	const writeNames = (tableOffset: number, names: ReadonlyArray<string>): void => {
+	const constGlobals = object.link.symbols.constGlobals;
+	const writeNames = (tableOffset: number, names: ReadonlyArray<string>, consts: ProgramRuntimeSymbols['constGlobals']): void => {
 		for (let index = 0; index < names.length; index += 1) {
-			const recordOffset = tableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, strings.addressOf(textToByteString(names[index])));
+			const recordOffset = tableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE, name = names[index];
+			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, strings.addressOf(textToByteString(name)));
+			if (!Object.hasOwn(consts, name)) continue;
+			const linked = consts[name];
+			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_FLAGS_OFFSET, linked === null ? BLUA32_GLOBAL_CONST : BLUA32_GLOBAL_CONST | BLUA32_GLOBAL_LINKED);
+			if (linked === null) continue;
+			const value = constantValue(resolveFunctionConstant(linked, objectConstants, functionConstantAddresses));
+			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET, value >>> 0);
+			writeLE32(bytes, recordOffset + BLUA32_GLOBAL_NAME_VALUE_TAG_OFFSET, (value - (value >>> 0)) / 0x1_0000_0000);
 		}
 	};
-	writeNames(globalNameTableOffset, ownGlobalNames);
-	writeNames(systemGlobalNameTableOffset, ownSystemGlobalNames);
+	writeNames(globalNameTableOffset, ownGlobalNames, constGlobals);
+	writeNames(systemGlobalNameTableOffset, ownSystemGlobalNames, NO_CONST_GLOBALS);
 	strings.write(bytes, input.loadAddress, stringBucketOffset, stringBucketCount);
 	bytes.set(rodataBytes, rodataOffset);
 	bytes.set(data.bytes, dataLoadOffset);
@@ -890,6 +909,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 					exportPathKey: entry.exportPathKey,
 					functionAddress: functionAddresses[index],
 				})),
+				constGlobals: readConstGlobals(layout.constGlobals),
 				base: extendBlua32ImageBase(input.base, layout),
 			},
 			startupFunctionAddress: functionAddressByProtoIndex[object.vectors.resetProtoIndex],

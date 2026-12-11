@@ -69,6 +69,7 @@ function runtimeSymbols(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
+		constGlobals: {},
 	};
 }
 
@@ -98,6 +99,7 @@ function makeMetadata(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot,
+		constGlobals: {},
 	};
 }
 

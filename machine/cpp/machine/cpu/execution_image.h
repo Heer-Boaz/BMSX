@@ -179,6 +179,9 @@ struct Blua32ExecutionImage {
 	std::vector<TableTemplate> tableTemplates;
 	// Global operands name a bank slot below these counts.
 	u32 globalSlotCount = 0, systemGlobalSlotCount = 0;
+	// The image's own global name records, naming the slots from globalNameBase on.
+	const u8* globalNames = nullptr;
+	u32 globalNameBase = 0, globalNameCount = 0;
 	Blua32RomFunctionDirectory romFunctions{};
 	// Latched RAM code versions by function record address. Their words stay writable.
 	std::unordered_map<u32, std::vector<std::unique_ptr<PreparedCode>>> ramCode;

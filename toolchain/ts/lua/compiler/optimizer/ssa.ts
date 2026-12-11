@@ -1200,7 +1200,7 @@ const isHoistableInstruction = (instruction: Instruction, pure: boolean): boolea
 		case OpCode.KSMI:
 		case OpCode.LOADK: {
 			const reloc = instruction.symbolicReloc;
-			return reloc === undefined || reloc.kind === 'rom_function' || reloc.kind === 'builtin';
+			return reloc === undefined || reloc.kind === 'rom_function' || reloc.kind === 'builtin' || reloc.kind === 'system_function';
 		}
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:

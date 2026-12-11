@@ -98,10 +98,10 @@ auto encodeImage(
 	const u32 constantTableOffset = alignOffset(offset, imageAddress, BLUA32_CONSTANT_ALIGNMENT);
 	offset = constantTableOffset
 		+ static_cast<u32>(constants.size()) * BLUA32_CONSTANT_RECORD_SIZE;
-	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, 4u);
+	const u32 globalNameTableOffset = alignOffset(offset, imageAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = globalNameTableOffset
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
-	const u32 systemGlobalNameTableOffset = alignOffset(offset, imageAddress, 4u);
+	const u32 systemGlobalNameTableOffset = alignOffset(offset, imageAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = systemGlobalNameTableOffset
 		+ static_cast<u32>(source.systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 

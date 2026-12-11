@@ -1,6 +1,6 @@
 # Proposal: BIOS `global<const>` as ROM symbols (step 2 of `global`)
 
-Status: accepted 2026-12-11 with three sharpenings from review. Step 1 (Lua 5.5
+Status: implemented 2026-12-11 (phases A-C) with three sharpenings from review. Step 1 (Lua 5.5
 `global`, BIOS library declared `global<const>`) is in 96c9e22f4.
 
 Sharpenings:
@@ -49,7 +49,36 @@ Phases:
     local is not folded: that local is assigned.
   - B4: boot primitives (`__bmsx_*`) cannot be assigned in a system program
     (compile error). The startup's own clearing is not an assignment.
-- **C:** BIOS `global<const>` protection and link-time symbols (point 3 below).
+- **C, done:** BIOS `global<const>` protection and link-time symbols (point 3
+  below). As built:
+  - Image format: a global name record is 16 bytes: String id, flags
+    (`BLUA32_GLOBAL_CONST`, `BLUA32_GLOBAL_LINKED`), and for a linked name
+    the Value its slot holds once the image has initialized (nil otherwise).
+    Both validators check the flags, and check a linked value with the
+    constants (a cart constant may now be a RomFunction of a system record).
+  - Runtime: `setglobal` faults with `LUA_FAULT_REASON_ASSIGN_CONST`
+    ("attempt to assign to const variable") on a const name. It reads the flag
+    from the ROM record of the image that registered the slot (images register
+    their names in slot order; each published image keeps its first slot and a
+    view of its records). `load`ed code writes globals only through
+    `setglobal`, so it is covered. SETGL itself has no check: the compiler
+    refuses the write.
+  - System compile: every name declared `global<const>` is recorded
+    (`ProgramRuntimeSymbols.constGlobals`). A declaration directly in a
+    module body (it runs at startup, before any cart) whose value the
+    compiler knows as a function value gets a link value: a capture-free
+    function expression, an alias of a constant local, or a boot primitive.
+  - Cart compile: `readBlua32BiosImports` decodes the records. Assigning a
+    BIOS const name is a compile error. A read of a linked name is a LOADK of
+    the BuiltinFunction or RomFunction (system record address), and a local
+    alias folds to it. The global slot keeps the same value, so
+    `getglobal('print') == print`.
+  - Result on the current BIOS: 20 of the 28 `global<const>` names are
+    linked. The rest are the namespace tables and `load = lua_compiler.load`
+    (a field read). 225 of 380 BIOS prototypes are capture-free. The phase B
+    fold for single-name `local f<const> = function` was missing (that
+    statement takes its own path); it is fixed here, which made `print` and
+    `ipairs` capture-free.
 
 ## What a BIOS call costs today
 

@@ -363,6 +363,7 @@ function createRawTestBlua32Object(
 		globalNames,
 		systemGlobalNames,
 		exportProtoIdBySlot: {},
+		constGlobals: {},
 		debugRanges,
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),
@@ -539,11 +540,7 @@ export function disassembleTestBlua32Functions(
 const linkedSystems = new WeakMap<CompiledSystemProgram, { linked: ReturnType<typeof linkSystemBlua32Image>; romBytes: Uint8Array }>();
 
 /** `cartDiagnostics` gives the cart a debug build's diagnostics directory. */
-export function linkTestBlua32Pair(
-	systemCompiled: CompiledSystemProgram,
-	cartCompiled: CompiledCartProgram,
-	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
-): TestBlua32ImagePair {
+function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
 	let linkedSystem = linkedSystems.get(systemCompiled);
 	if (linkedSystem === undefined) {
 		const linked = linkSystemBlua32Image(
@@ -555,6 +552,20 @@ export function linkTestBlua32Pair(
 		linkedSystem = { linked, romBytes: writeTestBlua32Rom(linked) };
 		linkedSystems.set(systemCompiled, linkedSystem);
 	}
+	return linkedSystem;
+}
+
+/** What a cart compiles and links against: the BIOS imports of the linked system program. */
+export function testBiosImports(systemCompiled: CompiledSystemProgram): Blua32BiosImports {
+	return linkTestSystemOnce(systemCompiled).linked.biosImports;
+}
+
+export function linkTestBlua32Pair(
+	systemCompiled: CompiledSystemProgram,
+	cartCompiled: CompiledCartProgram,
+	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
+): TestBlua32ImagePair {
+	const linkedSystem = linkTestSystemOnce(systemCompiled);
 	const system = linkedSystem.linked;
 	const cart = linkCartBlua32Image(
 		system.biosImports,

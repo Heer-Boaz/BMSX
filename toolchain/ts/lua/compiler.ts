@@ -61,6 +61,8 @@ import type {
 	ProgramConstant,
 	SlotLimit,
 	ProgramFunctionSymbol,
+	ProgramFunctionValue,
+	ProgramRuntimeSymbols,
 	ProgramFunctionConstant,
 	ProgramMetadata,
 	ProgramModuleExport,
@@ -214,6 +216,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 					globalNames: compiled.metadata.globalNames,
 					systemGlobalNames: compiled.metadata.systemGlobalNames,
 					exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
+					constGlobals: compiled.metadata.constGlobals,
 				},
 			},
 		};
@@ -231,6 +234,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 				globalNames: compiled.metadata.globalNames,
 				systemGlobalNames: compiled.metadata.systemGlobalNames,
 				exportProtoIdBySlot: compiled.metadata.exportProtoIdBySlot,
+				constGlobals: compiled.metadata.constGlobals,
 			},
 		},
 	};
@@ -256,11 +260,14 @@ type CompileOptionsBase = {
 type SystemCompileOptions = CompileOptionsBase & {
 	programDomain: 'system';
 	biosFunctions?: never;
+	biosConstGlobals?: never;
 };
 
 type CartCompileOptions = CompileOptionsBase & {
 	programDomain?: 'cart';
 	biosFunctions?: ReadonlyArray<ProgramFunctionSymbol>;
+	/** The BIOS `global<const>` names, with the function value each holds when the cart starts. */
+	biosConstGlobals?: ProgramRuntimeSymbols['constGlobals'];
 };
 
 type CompileOptions =
@@ -317,11 +324,9 @@ type LocalBinding = {
 	hasConstBooleanValue: boolean;
 	constRelocValue: RelocatableConstExportValue | null;
 	constClosureProtoIndex: number | null;
-	/** A local that always holds the function of a prototype without captures: a nested
-	 * function reads it as a constant (LOADK) instead of capturing it. */
-	constFunctionProtoId: string | null;
-	/** A local that always holds this builtin, or -1. */
-	builtinId: number;
+	/** The function value a local always holds, when known: a nested function reads
+	 * it as a constant (LOADK) instead of capturing it. */
+	constFunction: ProgramFunctionValue | null;
 	moduleBinding: ModuleBinding | null;
 	structView: StructView | null;
 	/** A to-be-closed variable: its scope exit closes it like a captured cell. */
@@ -459,6 +464,8 @@ class ProgramBuilder {
 	// These facts only guide same-program optimization; neither enters Proto nor the linked image.
 	private readonly protoReturnsOneValue: boolean[] = [];
 	private readonly exportProtoIdBySlot: { [slotName: string]: string } = {};
+	private readonly constGlobals: ProgramRuntimeSymbols['constGlobals'] = {};
+	public biosConstGlobals: ProgramRuntimeSymbols['constGlobals'] = {};
 	private readonly biosFunctionImportIndexBySymbol = new Map<string, number>();
 	public readonly bssBindingsBySymbolHandle = new Map<string, BssBinding>();
 	public readonly dataBindingsBySymbolHandle = new Map<string, DataBinding>();
@@ -932,6 +939,21 @@ class ProgramBuilder {
 		this.recordModuleExportPathContract(path, exportPathKey);
 	}
 
+	// A declaration without a value keeps a value another declaration links.
+	public recordConstGlobal(name: string, linked: ProgramFunctionValue | null): void {
+		this.resolveGlobalSlot(name);
+		if (linked !== null || !Object.hasOwn(this.constGlobals, name)) this.constGlobals[name] = linked;
+	}
+
+	public isBiosConstGlobal(name: string): boolean {
+		return Object.hasOwn(this.biosConstGlobals, name);
+	}
+
+	/** The function value a BIOS global holds when the cart starts, when the BIOS links it. */
+	public linkedGlobal(name: string): ProgramFunctionValue | null {
+		return Object.hasOwn(this.biosConstGlobals, name) ? this.biosConstGlobals[name] : null;
+	}
+
 	public biosFunctionImportIndex(path: string, exportPathKey: string): number | undefined {
 		return this.biosFunctionImportIndexBySymbol.get(programModuleExportKey(path, exportPathKey));
 	}
@@ -1009,6 +1031,7 @@ class ProgramBuilder {
 			globalNames: this.globalNames,
 			systemGlobalNames: this.systemGlobalNames,
 			exportProtoIdBySlot: this.exportProtoIdBySlot,
+			constGlobals: this.constGlobals,
 		};
 		const moduleProtoMap = new Map<string, number>();
 		for (let index = 0; index < this.moduleProtoEntries.length; index += 1) {
@@ -1814,8 +1837,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			hasConstBooleanValue,
 			constRelocValue,
 			constClosureProtoIndex,
-			constFunctionProtoId: null,
-			builtinId: -1,
+			constFunction: null,
 			moduleBinding,
 			structView: null,
 			closes: false,
@@ -2469,16 +2491,21 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return;
 		}
-		if (binding !== null && (binding.constFunctionProtoId !== null || binding.builtinId >= 0)) {
+		if (binding !== null && binding.constFunction !== null) {
 			const localReg = this.resolveReferenceLocal(reference);
 			if (localReg !== null) {
 				if (localReg !== target) this.emitABC(OpCode.MOV, target, localReg, 0);
 			} else {
-				this.emitABx(OpCode.LOADK, target, 0, binding.constFunctionProtoId !== null
-					? { kind: 'rom_function', protoId: binding.constFunctionProtoId }
-					: { kind: 'builtin', id: binding.builtinId });
+				this.emitABx(OpCode.LOADK, target, 0, binding.constFunction);
 			}
 			return;
+		}
+		if (reference.kind === 'global') {
+			const linked = this.program.linkedGlobal(name);
+			if (linked !== null) {
+				this.emitABx(OpCode.LOADK, target, 0, linked);
+				return;
+			}
 		}
 		const bssBinding = this.resolveReferenceBssBinding(reference);
 		if (bssBinding) {
@@ -2568,6 +2595,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		if (this.program.programDomain === 'system' && SYSTEM_ROM_BOOT_PRIMITIVE_IDS.has(name)) {
 			throw new Error(`'${name}' is a machine builtin and cannot be assigned.`);
+		}
+		if (this.program.isBiosConstGlobal(name)) {
+			throw new Error(`attempt to assign to const variable '${name}'`);
 		}
 	}
 
@@ -3386,9 +3416,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const decl = getResolvedDeclaration(this.semantics, names[0]);
 			const name = decl.name;
 			const target = this.declareLocalFromDecl(decl, this.semantics.locations.range(names[0].span));
-			const hint = `local:${name}`;
-			const closureProtoIndex = this.compileExpressionWithClosureProto(values[0], target, 1, hint, name);
-			(this.localBindings.get(decl.id) as LocalBinding).constClosureProtoIndex = closureProtoIndex;
+			const binding = this.localBindings.get(decl.id) as LocalBinding;
+			const expression = values[0] as LuaFunctionExpression;
+			const range = this.semantics.locations.range(expression.span);
+			this.withRange(range, () => {
+				const protoId = this.program.functionProtoId(this.protoId, range, `local:${name}`);
+				const recursive = this.beginRecursiveConstantFunction(binding, expression, protoId);
+				const protoIndex = compileFunctionExpression(this.program, expression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
+				this.finishConstantFunction(binding, protoIndex, protoId, recursive);
+				this.emitABx(OpCode.CLOSURE, target, protoIndex);
+				binding.constClosureProtoIndex = protoIndex;
+			});
 			this.tempTop = Math.max(this.tempTop, tempsBase);
 			return;
 		}
@@ -3717,7 +3755,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		return targets;
 	}
 
-	private compileAssignmentValues(expressions: ReadonlyArray<LuaExpression>, targetCount: number, targetPaths: ReadonlyArray<ReadonlyArray<string> | null>): number[] {
+	private compileAssignmentValues(
+		expressions: ReadonlyArray<LuaExpression>,
+		targetCount: number,
+		targetPaths: ReadonlyArray<ReadonlyArray<string> | null>,
+		closureProtoIndices: Array<number | null> | null = null,
+	): number[] {
 		const values: number[] = [];
 		if (expressions.length === 0) {
 			return values;
@@ -3733,7 +3776,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				displayName = buildNamePath(path);
 			}
 			const reg = this.allocTemp();
-			this.compileExpressionInto(expr, reg, 1, hint, displayName);
+			if (closureProtoIndices !== null) closureProtoIndices[i] = this.compileExpressionWithClosureProto(expr, reg, 1, hint, displayName);
+			else this.compileExpressionInto(expr, reg, 1, hint, displayName);
 			values.push(reg);
 		}
 		const remaining = targetCount - lastIndex;
@@ -3748,13 +3792,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			lastHint = buildAssignmentHint(lastPath);
 			lastDisplayName = buildNamePath(lastPath);
 		}
-		this.compileExpressionInto(
-			lastExpr,
-			baseReg,
-			resultCount,
-			lastHint,
-			lastDisplayName,
-		);
+		if (closureProtoIndices !== null) {
+			closureProtoIndices[lastIndex] = this.compileExpressionWithClosureProto(lastExpr, baseReg, resultCount, lastHint, lastDisplayName);
+		} else {
+			this.compileExpressionInto(lastExpr, baseReg, resultCount, lastHint, lastDisplayName);
+		}
 		values.push(baseReg);
 		if (wantsMulti) {
 			this.reserveTempRange(baseReg, remaining);
@@ -4235,7 +4277,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		for (const handle of outer) {
 			if (handle !== binding.symbolHandle && !this.nestedReadCapturesNothing(handle)) return false;
 		}
-		binding.constFunctionProtoId = protoId;
+		binding.constFunction = { kind: 'rom_function', protoId };
 		return true;
 	}
 
@@ -4247,24 +4289,29 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return;
 		}
 		if (!this.constantBindings.isWritten(binding.symbolHandle) && this.program.protoHasNoUpvalues(protoIndex)) {
-			binding.constFunctionProtoId = protoId;
+			binding.constFunction = { kind: 'rom_function', protoId };
 		}
 	}
 
-	// A local declared without a function body: an alias of a constant local, or a
-	// boot primitive, keeps that constant while it is never written.
+	// A local declared without a function body: an alias of a constant local, a
+	// boot primitive or a linked global keeps that constant while it is never written.
 	private foldConstantLocal(binding: LocalBinding, value: LuaExpression): void {
-		if (value.kind !== LuaSyntaxKind.IdentifierExpression || this.constantBindings.isWritten(binding.symbolHandle)) return;
+		if (this.constantBindings.isWritten(binding.symbolHandle)) return;
+		binding.constFunction = this.knownFunctionValue(value);
+	}
+
+	// The function value an initializer always yields, when the compiler knows it.
+	private knownFunctionValue(value: LuaExpression): ProgramFunctionValue | null {
+		if (value.kind !== LuaSyntaxKind.IdentifierExpression) return null;
 		const reference = getResolvedIdentifierReference(this.semantics, value as LuaIdentifierExpression);
 		const source = this.resolveReferenceVisibleBinding(reference);
-		if (source !== null) {
-			binding.constFunctionProtoId = source.constFunctionProtoId;
-			binding.builtinId = source.builtinId;
-			return;
+		if (source !== null) return source.constFunction;
+		if (reference.kind !== 'global') return null;
+		if (this.program.programDomain === 'system') {
+			const id = SYSTEM_ROM_BOOT_PRIMITIVE_IDS.get(reference.ref.name);
+			if (id !== undefined) return { kind: 'builtin', id };
 		}
-		if (reference.kind === 'global' && this.program.programDomain === 'system') {
-			binding.builtinId = SYSTEM_ROM_BOOT_PRIMITIVE_IDS.get(reference.ref.name) ?? -1;
-		}
+		return this.program.linkedGlobal(reference.ref.name);
 	}
 
 	// What emitReferenceLoad does for a read from a nested function: true when it
@@ -4273,7 +4320,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const binding = this.resolveVisibleBinding(symbolHandle);
 		if (binding === null) return true;
 		if (binding.kind === 'const' && binding.hasConstValue) return true;
-		if (binding.constFunctionProtoId !== null || binding.builtinId >= 0) return true;
+		if (binding.constFunction !== null) return true;
 		return binding.moduleBinding?.kind === 'source' && binding.moduleBinding.exportDepth === 0;
 	}
 
@@ -4282,16 +4329,39 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// declaration only changes scope.
 	private compileGlobalDeclaration(statement: LuaGlobalDeclarationStatement): void {
 		const names = statement.names;
-		if (statement.values.length === 0) return;
+		if (statement.values.length === 0) {
+			this.recordConstGlobals(statement, null);
+			return;
+		}
 		const paths = new Array<ReadonlyArray<string>>(names.length);
 		for (let index = 0; index < names.length; index += 1) paths[index] = [names[index].name];
-		const values = this.compileAssignmentValues(statement.values, names.length, paths);
+		const closureProtoIndices = new Array<number | null>(statement.values.length).fill(null);
+		const values = this.compileAssignmentValues(statement.values, names.length, paths, closureProtoIndices);
+		this.recordConstGlobals(statement, closureProtoIndices);
 		const check = this.allocTemp();
 		for (let index = names.length - 1; index >= 0; index -= 1) {
 			const operand = this.program.resolveGlobalOperand(names[index].name);
 			this.emitABx(OpCode.GETGL, check, operand);
 			this.emitABC(OpCode.ERRNNIL, check, 0, 0);
 			this.emitABx(OpCode.SETGL, values[index] ?? this.emitNilTemp(), operand);
+		}
+	}
+
+	// A system program publishes its `global<const>` names. A declaration in a module
+	// body runs at startup, before any cart, so the function value it stores is
+	// linked: the cart loads it as a constant.
+	private recordConstGlobals(statement: LuaGlobalDeclarationStatement, closureProtoIndices: ReadonlyArray<number | null> | null): void {
+		if (this.program.programDomain !== 'system') return;
+		const moduleBody = this.parent === null && this.scopeStack.length === 1;
+		for (let index = 0; index < statement.names.length; index += 1) {
+			if (statement.attributes[index] !== 'const') continue;
+			let linked: ProgramFunctionValue | null = null;
+			if (moduleBody && closureProtoIndices !== null && index < statement.values.length) {
+				const protoIndex = closureProtoIndices[index];
+				if (protoIndex === null) linked = this.knownFunctionValue(statement.values[index]);
+				else if (this.program.protoHasNoUpvalues(protoIndex)) linked = { kind: 'rom_function', protoId: this.program.protoIds[protoIndex] };
+			}
+			this.program.recordConstGlobal(statement.names[index].name, linked);
 		}
 	}
 
@@ -6042,6 +6112,7 @@ export function compileLuaChunkToProgram(
 		new StructTypes(frontend.snapshot, createCompilerStaticBindings(frontend.snapshot, moduleCompileContext)),
 	);
 	if (programDomain === 'cart') {
+		if (options.biosConstGlobals) programBuilder.biosConstGlobals = options.biosConstGlobals;
 		const biosFunctions = options.biosFunctions;
 		if (biosFunctions) {
 			for (let index = 0; index < biosFunctions.length; index += 1) {

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, debugCartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, compileCart, debugCartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 4, the basic functions and table: as Lua 5.5 defines them. A case is a cart
 // program on the BIOS library and the values it returns; the wording of an error
@@ -106,6 +106,26 @@ table.insert(proxy, 'c')
 return table.concat(proxy), rawget(proxy, 3), table.remove(proxy), #store, table.unpack(proxy)`, ['abc', null, 'c', 2, 'a', 'b']],
 	['create gives an empty table', `local t = table.create(8, 2) return #t, next(t), (pcall(table.create, -1))`, [0, null, false]],
 ]);
+
+// The BIOS declares its library global<const>; a BLua32 program is linked against it as
+// against a C library, so no program assigns those names (plans/bios-rom-symbols-20261211.md).
+check('the BIOS globals', [
+	['a BIOS function is the value its global holds', `local p = print
+local function f() return p, type end
+local a, b = f()
+return print == getglobal('print'), a == getglobal('print'), b == getglobal('type'), rawequal(pairs, getglobal('pairs')), tostring == getglobal('tostring')`,
+		[true, true, true, true, true]],
+	['setglobal and loaded code cannot assign a BIOS global<const>, but a namespace field stays a field', `local ok = pcall(setglobal, 'print', 1)
+local loaded = pcall(load('tostring = 1'))
+math.answer = 42
+return ok, loaded, print == getglobal('print'), type(tostring), math.answer`, [false, false, true, 'function', 42]],
+]);
+
+test('a cart that assigns a BIOS global<const> does not compile', () => {
+	for (const source of ['print = 1', 'local function f() type = nil end', 'math = {}', 'pairs, x = nil, 1']) {
+		assert.throws(() => compileCart(source, 0), /const variable/, source);
+	}
+});
 
 // A debug build carries the source positions that error names (luaL_where). Code that
 // load placed in RAM has none.

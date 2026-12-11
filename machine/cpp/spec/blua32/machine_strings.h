@@ -26,7 +26,7 @@ enum class MachineString : uint32_t {
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
-	TypeNil = LuaFault + LUA_FAULT_REASON_GLOBAL_DEFINED + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
+	TypeNil = LuaFault + LUA_FAULT_REASON_ASSIGN_CONST + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
 	TypeInteger, TypeFloat,
 	ResumeAcrossException, ResumeNonSuspended,
 	Empty,
@@ -53,6 +53,7 @@ inline constexpr std::array<std::string_view, MACHINE_STRING_COUNT> MACHINE_STRI
 	"invalid key to 'next'",
 	"Table index is NaN.",
 	"global already defined",
+	"attempt to assign to const variable",
 	"nil", "boolean", "number", "string", "table", "function", "thread", "userdata",
 	"integer", "float",
 	"cannot resume coroutine across a hardware exception",

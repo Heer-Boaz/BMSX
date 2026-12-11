@@ -18,7 +18,7 @@ import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compil
 import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
-import { linkTestBlua32Pair, linkTestSystemBlua32 } from './blua32';
+import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports } from './blua32';
 import { cartridgeCard } from './cartridge';
 
 /** What a program hands back, in host terms. A Float is written `{ float }` so that 1 and 1.0 stay apart. */
@@ -82,7 +82,10 @@ function biosLibrary(): CompiledSystemProgram {
 /** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
 export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, debug = false): Program {
 	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, linked, { entrySource: source, optLevel, programDomain: 'cart' });
+	const bios = testBiosImports(biosLibrary());
+	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, linked, {
+		entrySource: source, optLevel, programDomain: 'cart', biosFunctions: bios.functions, biosConstGlobals: bios.constGlobals,
+	});
 	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
 		...linked.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
 	const images = linkTestBlua32Pair(biosLibrary(), cart, diagnostics);

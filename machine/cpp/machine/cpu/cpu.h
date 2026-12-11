@@ -356,7 +356,8 @@ private:
 	void unwindToBase(u32 base);
 	Blua32ExecutionImage& installImage(const Blua32ExecutionBoot& boot);
 	void registerNames(u32 address, u32 count, GlobalBank& bank);
-	Blua32ExecutionImage& publishImage(const Blua32ExecutionBoot& boot, u32 globalSlotCount, u32 systemGlobalSlotCount);
+	bool isConstGlobalSlot(u32 slot) const;
+	Blua32ExecutionImage& publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase, u32 globalSlotCount, u32 systemGlobalSlotCount);
 	Blua32ExecutionImage* executionImageForDomain(ExecutionDomainId executionDomainId);
 	void latchActiveExecutionImage(ExecutionDomainId domain, Blua32ExecutionImage* image);
 	void resumeFrameBank() {

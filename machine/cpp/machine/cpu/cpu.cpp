@@ -216,7 +216,7 @@ void CPU::installBootPrimitives() {
  */
 Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 	auto& validator = m_imageValidator;
-	auto& image = publishImage(boot, m_globalBank.count() + validator.globalNameCount,
+	auto& image = publishImage(boot, m_globalBank.count(), m_globalBank.count() + validator.globalNameCount,
 		m_systemGlobalBank.count() + validator.systemGlobalNameCount);
 	m_stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
 	registerNames(validator.globalNameTableAddress, validator.globalNameCount, m_globalBank);
@@ -226,12 +226,22 @@ Blua32ExecutionImage& CPU::installImage(const Blua32ExecutionBoot& boot) {
 
 // Validation proved the names new and distinct: each appends one slot.
 void CPU::registerNames(u32 address, u32 count, GlobalBank& bank) {
-	const u32* names = m_imageValidator.romWords(address);
-	for (u32 index = 0; index < count; ++index) bank.registerName(names[index]);
+	const u32* records = m_imageValidator.romWords(address);
+	for (u32 index = 0; index < count; ++index) bank.registerName(records[index * (BLUA32_GLOBAL_NAME_RECORD_SIZE / 4u)]);
+}
+
+// A const name is assigned only by its declaration in its own image.
+bool CPU::isConstGlobalSlot(u32 slot) const {
+	for (const auto& image : m_executionImagesByDomain) {
+		if (!image || slot < image->globalNameBase || slot - image->globalNameBase >= image->globalNameCount) continue;
+		const u8* record = image->globalNames + (slot - image->globalNameBase) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		return (readLE32(record + BLUA32_GLOBAL_NAME_FLAGS_OFFSET) & BLUA32_GLOBAL_CONST) != 0u;
+	}
+	return false;
 }
 
 // Views of the validated ROM tables: publishing copies and resolves nothing.
-Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalSlotCount, u32 systemGlobalSlotCount) {
+Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 globalNameBase, u32 globalSlotCount, u32 systemGlobalSlotCount) {
 	auto& validator = m_imageValidator;
 	auto image = std::make_unique<Blua32ExecutionImage>();
 	image->executionDomainId = boot.executionDomainId;
@@ -241,7 +251,11 @@ Blua32ExecutionImage& CPU::publishImage(const Blua32ExecutionBoot& boot, u32 glo
 	image->tableTemplates = std::move(validator.templates);
 	image->globalSlotCount = globalSlotCount;
 	image->systemGlobalSlotCount = systemGlobalSlotCount;
+	image->globalNames = reinterpret_cast<const u8*>(validator.romWords(validator.globalNameTableAddress));
+	image->globalNameBase = globalNameBase;
+	image->globalNameCount = validator.globalNameCount;
 	image->romFunctions = std::move(*validator.romFunctions);
+	if (boot.executionDomainId == SYSTEM_EXECUTION_DOMAIN_ID) validator.systemRomFunctions = &image->romFunctions;
 	auto& slot = m_executionImagesByDomain[static_cast<size_t>(boot.executionDomainId + 1)];
 	slot = std::move(image);
 	return *slot;
@@ -654,13 +668,16 @@ void CPU::restoreRuntimeState(const CpuRuntimeState& state) {
 	}
 	m_systemGlobalBank.bind(state.systemGlobals);
 	m_globalBank.bind(state.globals);
-	// The saved RAM holds the registered directories and bank names.
+	// The saved RAM holds the registered directories and bank names, in
+	// image order.
+	u32 globalNameBase = 0u;
 	for (size_t index = 0; index < m_executionImagesByDomain.size(); ++index) {
 		if ((state.executionResidencyMask & (1u << index)) != 0u) {
 			const auto boot = m_executionAddressSpace.resolveDomain(static_cast<ExecutionDomainId>(index) - 1);
 			if (m_imageValidator.validate(*boot, m_globalBank, m_systemGlobalBank, true) != CARTRIDGE_FAULT_NONE)
 				throw BMSX_RUNTIME_ERROR(m_imageValidator.fault.reason);
-			publishImage(*boot, m_globalBank.count(), m_systemGlobalBank.count());
+			publishImage(*boot, globalNameBase, m_globalBank.count(), m_systemGlobalBank.count());
+			globalNameBase += m_imageValidator.globalNameCount;
 		}
 	}
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
@@ -807,10 +824,13 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(getGlobalByKey(asStringId(args[0])));
 			break;
-		case BuiltinFunctionId::SetGlobal:
+		case BuiltinFunctionId::SetGlobal: {
 			if (!valueIsString(args[0])) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			const auto slot = m_globalBank.find(asStringId(args[0]));
+			if (slot && isConstGlobalSlot(*slot)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_CONST);
 			setGlobalByKey(asStringId(args[0]), args[1]);
 			break;
+		}
 		case BuiltinFunctionId::Select:
 			runBuiltinSelect(args, out, resultLimit);
 			break;

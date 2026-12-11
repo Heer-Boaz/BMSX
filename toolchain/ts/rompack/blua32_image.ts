@@ -22,8 +22,12 @@ import {
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_LINKED,
 	BLUA32_GLOBAL_NAME_ADDRESS_OFFSET,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
 	BLUA32_GLOBAL_NAME_RECORD_SIZE,
+	BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET,
 	BLUA32_IMAGE_BSS_ADDRESS_OFFSET,
 	BLUA32_IMAGE_BSS_BYTE_COUNT_OFFSET,
 	BLUA32_IMAGE_BYTE_COUNT_OFFSET,
@@ -207,6 +211,8 @@ export type Blua32TableTemplate = {
 	hashSize: number;
 };
 
+export type Blua32ConstGlobal = { name: string; linked: boolean; value: Blua32EncodedConstant };
+
 export type Blua32ImageLayout = {
 	address: number;
 	bytes: Uint8Array;
@@ -219,6 +225,8 @@ export type Blua32ImageLayout = {
 	/** Bank names by slot, those of the image's base first. */
 	globalNames: string[];
 	systemGlobalNames: string[];
+	/** The image's own const global names, with their value when it is linked. */
+	constGlobals: Blua32ConstGlobal[];
 	rodataBytes: Uint8Array;
 	dataLoadBytes: Uint8Array;
 	textBytes: Uint8Array;
@@ -432,6 +440,19 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		return names;
 	};
 
+	const globalTableOffset = imageOffset(header.globalNameTableAddress, header.globalNameCount * BLUA32_GLOBAL_NAME_RECORD_SIZE, imageAddress, header.imageByteCount);
+	const constGlobals: Blua32ConstGlobal[] = [];
+	for (let index = 0; index < header.globalNameCount; index += 1) {
+		const offset = globalTableOffset + index * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		const flags = view.getUint32(offset + BLUA32_GLOBAL_NAME_FLAGS_OFFSET, true);
+		if ((flags & BLUA32_GLOBAL_CONST) === 0) continue;
+		constGlobals.push({
+			name: byteStringToText(decodeString(view.getUint32(offset + BLUA32_GLOBAL_NAME_ADDRESS_OFFSET, true))),
+			linked: (flags & BLUA32_GLOBAL_LINKED) !== 0,
+			value: decodeConstant(offset + BLUA32_GLOBAL_NAME_VALUE_PAYLOAD_OFFSET),
+		});
+	}
+
 	return {
 		address: imageAddress,
 		bytes,
@@ -442,6 +463,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		strings,
 		globalNames: decodeNames(header.globalNameTableAddress, header.globalNameCount, base.globalNames),
 		systemGlobalNames: decodeNames(header.systemGlobalNameTableAddress, header.systemGlobalNameCount, base.systemGlobalNames),
+		constGlobals,
 		rodataBytes: bytes.subarray(rodataOffset, rodataOffset + header.rodataByteCount),
 		dataLoadBytes: bytes.subarray(dataLoadOffset, dataLoadOffset + header.dataByteCount),
 		textBytes: bytes.subarray(textOffset, textOffset + header.textByteCount),

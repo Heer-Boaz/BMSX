@@ -14,11 +14,23 @@ export type ProgramConstant = null | boolean | NumberConstant | string;
  * without captures by its record address (ValueTag.RomFunction). */
 export type ProgramFunctionValueConstant = { kind: 'builtin'; id: number } | { kind: 'rom_function'; address: number };
 
+/** A function value the compiler knows before linking: the function of a prototype
+ * without captures, named by its id (a recursive function names itself before its
+ * index exists), a builtin, or a system function by its record address (a cart's
+ * linked BIOS global). */
+export type ProgramFunctionValue =
+	| { kind: 'rom_function'; protoId: string }
+	| { kind: 'builtin'; id: number }
+	| { kind: 'system_function'; address: number };
+
 export type ProgramRuntimeSymbols = {
 	protoIds: string[];
 	globalNames: string[];
 	systemGlobalNames: string[];
 	exportProtoIdBySlot: { [slotName: string]: string };
+	/** The program's `global<const>` names, each with the function value its slot holds
+	 * once the program has initialized, when the compiler knows it. */
+	constGlobals: { [name: string]: ProgramFunctionValue | null };
 };
 
 export type InlineCallSite = {
@@ -147,10 +159,8 @@ export type ProgramFunctionConstant =
 	| { kind: 'module_init'; symbol: string }
 	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
 	| { kind: 'bios_function'; importIndex: number }
-	// LOADK of a function value: the function of a prototype without captures, named by its
-	// id (a recursive function names itself before its index exists), or a builtin.
-	| { kind: 'rom_function'; protoId: string }
-	| { kind: 'builtin'; id: number };
+	// LOADK of a function value.
+	| ProgramFunctionValue;
 
 export type Proto = {
 	entryPC: number;

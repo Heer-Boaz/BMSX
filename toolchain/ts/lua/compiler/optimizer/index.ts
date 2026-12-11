@@ -7,6 +7,7 @@ import type {
 	LocalSlotDebug,
 	ProgramConstant,
 	ProgramFunctionSymbol,
+	ProgramFunctionValue,
 	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
@@ -60,8 +61,7 @@ export type Instruction = {
 		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
 		| { kind: 'bios_function'; importIndex: number }
 		// A function value, not a CLOSURE: the linker writes it into the constant pool.
-		| { kind: 'rom_function'; protoId: string }
-		| { kind: 'builtin'; id: number };
+		| ProgramFunctionValue;
 	statementRange?: SourceRange;
 	inlineCallSites?: ReadonlyArray<InlineCallSite>;
 };

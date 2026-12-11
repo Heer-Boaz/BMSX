@@ -72,6 +72,7 @@ function functionConstantKey(constant: ProgramFunctionConstant): string {
 		case 'bios_function': return `b${constant.importIndex}`;
 		case 'rom_function': return `f${constant.protoId}`;
 		case 'builtin': return `n${constant.id}`;
+		case 'system_function': return `s${constant.address}`;
 	}
 }
 
@@ -82,14 +83,14 @@ function closureConstant(instruction: Instruction): ProgramFunctionConstant {
 		case 'module_init': return { kind: 'module_init', symbol: reloc.symbol };
 		case 'export_proto': return { kind: 'export_proto', path: reloc.path, exportPathKey: reloc.exportPathKey };
 		case 'bios_function': return { kind: 'bios_function', importIndex: reloc.importIndex };
-		case 'rom_function': case 'builtin': return reloc;
+		case 'rom_function': case 'builtin': case 'system_function': return reloc;
 	}
 }
 
 // A function value: LOADK of the linked constant itself.
 function isFunctionValueLoad(instruction: Instruction): boolean {
 	const kind = instruction.symbolicReloc?.kind;
-	return kind === 'rom_function' || kind === 'builtin';
+	return kind === 'rom_function' || kind === 'builtin' || kind === 'system_function';
 }
 
 // LOADK with another symbolic target is the IR's static function load (a CLOSURE).

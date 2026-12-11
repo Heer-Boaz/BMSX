@@ -58,6 +58,7 @@ import {
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
 	LUA_FAULT_REASON_GLOBAL_DEFINED,
+	LUA_FAULT_REASON_ASSIGN_CONST,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
@@ -80,7 +81,13 @@ import {
 	BLUA32_UPVALUE_IN_STACK_MASK,
 	BLUA32_UPVALUE_IMMUTABLE_MASK,
 	BLUA32_UPVALUE_RECORD_SIZE,
+	BLUA32_GLOBAL_CONST,
+	BLUA32_GLOBAL_NAME_FLAGS_OFFSET,
+	BLUA32_GLOBAL_NAME_RECORD_SIZE,
 } from '../../spec/blua32/image_format';
+
+const GLOBAL_NAME_RECORD_WORDS = BLUA32_GLOBAL_NAME_RECORD_SIZE / 4;
+const GLOBAL_NAME_FLAGS_WORD = BLUA32_GLOBAL_NAME_FLAGS_OFFSET / 4;
 import { CARTRIDGE_FAULT_NONE } from '../../spec/bmsx/cartridge';
 import { ExecutionImageValidator } from './image_validation';
 import {
@@ -769,22 +776,34 @@ export class CPU implements MappedPageInvalidator {
 	 */
 	private installImage(boot: Blua32ExecutionBoot): Blua32ExecutionImage {
 		const validator = this.imageValidator;
-		const image = this.publishImage(boot, this.globalBank.count + validator.globalNameCount,
+		const image = this.publishImage(boot, this.globalBank.count, this.globalBank.count + validator.globalNameCount,
 			this.systemGlobalBank.count + validator.systemGlobalNameCount);
 		this.stringPool.registerRomDirectory(boot.executionDomainId, validator.stringBucketAddress, validator.stringBucketCount);
-		this.registerNames(validator.globalNameTableAddress, validator.globalNameCount, this.globalBank);
-		this.registerNames(validator.systemGlobalNameTableAddress, validator.systemGlobalNameCount, this.systemGlobalBank);
+		this.registerNames(image.globalNames, this.globalBank);
+		this.registerNames(this.imageValidator.romWords(validator.systemGlobalNameTableAddress, GLOBAL_NAME_RECORD_WORDS * validator.systemGlobalNameCount), this.systemGlobalBank);
 		return image;
 	}
 
 	// Validation proved the names new and distinct: each appends one slot.
-	private registerNames(address: number, count: number, bank: GlobalBank): void {
-		const names = this.imageValidator.romWords(address, count);
-		for (let index = 0; index < count; ++index) bank.registerName(names[index]);
+	private registerNames(records: Uint32Array, bank: GlobalBank): void {
+		for (let index = 0; index < records.length; index += GLOBAL_NAME_RECORD_WORDS) bank.registerName(records[index]);
+	}
+
+	// A const name is assigned only by its declaration in its own image.
+	private isConstGlobalSlot(slot: number): boolean {
+		for (let index = 0; index < this.executionImagesByDomain.length; ++index) {
+			const image = this.executionImagesByDomain[index];
+			if (image === null) continue;
+			const record = GLOBAL_NAME_RECORD_WORDS * (slot - image.globalNameBase);
+			if (record >= 0 && record < image.globalNames.length) {
+				return (image.globalNames[record + GLOBAL_NAME_FLAGS_WORD] & BLUA32_GLOBAL_CONST) !== 0;
+			}
+		}
+		return false;
 	}
 
 	// Views of the validated ROM tables: publishing copies and resolves nothing.
-	private publishImage(boot: Blua32ExecutionBoot, globalSlotCount: number, systemGlobalSlotCount: number): Blua32ExecutionImage {
+	private publishImage(boot: Blua32ExecutionBoot, globalNameBase: number, globalSlotCount: number, systemGlobalSlotCount: number): Blua32ExecutionImage {
 		const validator = this.imageValidator;
 		const image: Blua32ExecutionImage = {
 			executionDomainId: boot.executionDomainId,
@@ -794,10 +813,13 @@ export class CPU implements MappedPageInvalidator {
 			tableTemplates: validator.templates,
 			globalSlotCount,
 			systemGlobalSlotCount,
+			globalNames: validator.romWords(validator.globalNameTableAddress, GLOBAL_NAME_RECORD_WORDS * validator.globalNameCount),
+			globalNameBase,
 			romFunctions: validator.romFunctions!,
 			ramCode: new Map(),
 		};
 		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
+		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) validator.systemRomFunctions = image.romFunctions;
 		return image;
 	}
 
@@ -3094,6 +3116,8 @@ export class CPU implements MappedPageInvalidator {
 					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				}
 				const key = args.registers.getPayload(args.base);
+				const slot = this.globalBank.find(key);
+				if (slot !== undefined && this.isConstGlobalSlot(slot)) throw new LuaExecutionError(LUA_FAULT_REASON_ASSIGN_CONST);
 				if (args.length < 2) this.setGlobalByKey(key, valueNil());
 				else this.setGlobalByKey(key, args.registers.get(args.base + 1));
 				break;
@@ -3833,14 +3857,17 @@ export class CPU implements MappedPageInvalidator {
 		this.executionImagesByDomain.fill(null);
 		this.systemGlobalBank.bind(state.systemGlobals);
 		this.globalBank.bind(state.globals);
-		// The saved RAM holds the registered directories and bank names.
+		// The saved RAM holds the registered directories and bank names, in
+		// image order.
+		let globalNameBase = 0;
 		for (let index = 0; index < this.executionImagesByDomain.length; index += 1) {
 			if ((state.executionResidencyMask & (1 << index)) !== 0) {
 				const boot = this.executionAddressSpace.resolveDomain((index - 1) as ExecutionDomainId)!;
 				if (this.imageValidator.validate(boot, this.globalBank, this.systemGlobalBank, true) !== CARTRIDGE_FAULT_NONE) {
 					throw new Error(this.imageValidator.fault.reason);
 				}
-				this.publishImage(boot, this.globalBank.count, this.systemGlobalBank.count);
+				this.publishImage(boot, globalNameBase, this.globalBank.count, this.systemGlobalBank.count);
+				globalNameBase += this.imageValidator.globalNameCount;
 			}
 		}
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;

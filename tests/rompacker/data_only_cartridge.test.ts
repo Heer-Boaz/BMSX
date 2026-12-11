@@ -203,6 +203,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			biosImports: {
 				cartridgeStaticRamBase: 0,
 				functions: [],
+				constGlobals: {},
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		});
@@ -240,6 +241,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			biosImports: {
 				cartridgeStaticRamBase: 0,
 				functions: [],
+				constGlobals: {},
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		}),

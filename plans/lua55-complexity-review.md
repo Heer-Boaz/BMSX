@@ -2319,6 +2319,12 @@ RomFunction or BuiltinFunction) instead of a GETUP. This is transitive, so a
 function that only uses such locals becomes capture-free in turn. The
 validators accept the two function tags in the constant pool.
 
+BIOS `global<const>` across images (phase C) is a BLua32 extension: in Lua 5.5
+`global<const>` is per chunk. Cost: global name records grow from 4 to 16
+bytes (flags and a linked value), and `setglobal` does one ROM read for the
+const flag. The interpreter and the JIT pay nothing: SETGL has no check because
+the compiler refuses the write, and a linked read is a LOADK instead of a GETGL.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the
