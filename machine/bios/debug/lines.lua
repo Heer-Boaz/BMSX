@@ -23,10 +23,8 @@ local system_rom_end<const> = 0x01000000
 local cartridge_rom_base<const> = 0x10000000
 local cartridge_rom_end<const> = 0x30000000
 
--- The position of the instruction at pc: the path's address and byte count,
--- the line and column, and the address and byte count of the line's text
--- without its line break. Nothing when the ROM has no position for it.
-function lines.find(domain, pc)
+-- The ROM of a domain's code, when pc lies in it.
+function lines.rom_base(domain, pc)
 	local rom_base = cartridge_rom_base
 	local rom_end = cartridge_rom_end
 	if domain == system_execution_domain then
@@ -34,6 +32,46 @@ function lines.find(domain, pc)
 		rom_end = system_rom_end
 	end
 	if pc < rom_base or pc >= rom_end then
+		return nil
+	end
+	return rom_base
+end
+
+-- A position record (line/file, column) as find gives it.
+local position<const> = function(rom_base, directory_base, line_file, column)
+	if line_file == diagnostic_no_source then
+		return nil
+	end
+	local directory<const>: *word = directory_base
+	local line<const> = line_file >> 16
+	local file_table<const>: *word = directory_base + directory[diagnostic_file_table_index]
+	local file_record_index<const> = (line_file & 0xffff) * diagnostic_file_record_words
+	local source_address<const> = rom_base + file_table[file_record_index + diagnostic_file_source_index]
+	local line_offsets<const>: *word = directory_base + directory[diagnostic_line_offset_table_index]
+	local line_offset_index<const> = file_table[file_record_index + diagnostic_file_line_offset_start_index] + line - 1
+	local line_start<const> = line_offsets[line_offset_index]
+	local line_end = line_offsets[line_offset_index + 1]
+	local source<const>: *u8 = source_address
+	while line_end > line_start and (source[line_end - 1] == 10 or source[line_end - 1] == 13) do
+		line_end = line_end - 1
+	end
+	return directory_base + file_table[file_record_index + diagnostic_file_path_index],
+		file_table[file_record_index + diagnostic_file_path_bytes_index],
+		line, column, source_address + line_start, line_end - line_start
+end
+
+-- The position a line/file record of rom_base's diagnostics names, as find gives it.
+function lines.at(rom_base, line_file, column)
+	local rom_header<const>: *word = rom_base
+	return position(rom_base, rom_base + rom_header[diagnostic_directory_header_index], line_file, column)
+end
+
+-- The position of the instruction at pc: the path's address and byte count,
+-- the line and column, and the address and byte count of the line's text
+-- without its line break. Nothing when the ROM has no position for it.
+function lines.find(domain, pc)
+	local rom_base<const> = lines.rom_base(domain, pc)
+	if rom_base == nil then
 		return nil
 	end
 	local rom_header<const>: *word = rom_base
@@ -59,26 +97,8 @@ function lines.find(domain, pc)
 		return nil
 	end
 	local range_index<const> = (first - 1) * diagnostic_range_record_words
-	local line_file<const> = range_table[range_index + diagnostic_range_line_file_index]
-	if line_file == diagnostic_no_source then
-		return nil
-	end
-	local line<const> = line_file >> 16
-	local file_table<const>: *word = directory_base + directory[diagnostic_file_table_index]
-	local file_record_index<const> = (line_file & 0xffff) * diagnostic_file_record_words
-	local source_address<const> = rom_base + file_table[file_record_index + diagnostic_file_source_index]
-	local line_offsets<const>: *word = directory_base + directory[diagnostic_line_offset_table_index]
-	local line_offset_index<const> = file_table[file_record_index + diagnostic_file_line_offset_start_index] + line - 1
-	local line_start<const> = line_offsets[line_offset_index]
-	local line_end = line_offsets[line_offset_index + 1]
-	local source<const>: *u8 = source_address
-	while line_end > line_start and (source[line_end - 1] == 10 or source[line_end - 1] == 13) do
-		line_end = line_end - 1
-	end
-	return directory_base + file_table[file_record_index + diagnostic_file_path_index],
-		file_table[file_record_index + diagnostic_file_path_bytes_index],
-		line, range_table[range_index + diagnostic_range_column_index],
-		source_address + line_start, line_end - line_start
+	return position(rom_base, directory_base, range_table[range_index + diagnostic_range_line_file_index],
+		range_table[range_index + diagnostic_range_column_index])
 end
 
 return lines

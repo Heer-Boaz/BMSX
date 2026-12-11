@@ -10,7 +10,9 @@ local binding_table_index<const> = 13
 local interval_table_index<const> = 15
 local static_global_count_index<const> = 18
 local function_words<const> = 4
-local frame_words<const> = 7
+local frame_words<const> = 9
+local frame_call_line_file<const> = 7
+local frame_call_column<const> = 8
 local binding_words<const> = 8
 local binding_upvalue<const> = 1
 local binding_const<const> = 2
@@ -96,6 +98,44 @@ function scopes.list(rom_base, function_address, pc)
 		return nil, 'Frame source scope is unavailable at this PC.'
 	end
 	return list
+end
+
+-- The deepest inlined call active at pc: 0 outside inlined code or without symbols.
+function scopes.inline_depth(rom_base, function_address, pc)
+	local base<const>, scope_function_address<const>, word<const> = locate_function(rom_base, function_address, pc)
+	if base == nil then
+		return 0
+	end
+	local directory<const>: *word = base
+	local scope_function<const>: *word = scope_function_address
+	local frames<const>: *word = base + directory[frame_table_index]
+	local intervals<const> = base + directory[interval_table_index]
+	local depth = 0
+	local first<const> = scope_function[2]
+	for frame_index = first, first + scope_function[3] - 1 do
+		local at<const> = frame_index * frame_words
+		if frames[at] > depth and contains(intervals, frames[at + 3], frames[at + 4], word) then
+			depth = frames[at]
+		end
+	end
+	return depth
+end
+
+-- Where the frame at inline depth (> 0) active at pc was called: the line/file
+-- and column of that call in the frame one depth out.
+function scopes.inline_call(rom_base, function_address, pc, inline_depth)
+	local base<const>, scope_function_address<const>, word<const> = locate_function(rom_base, function_address, pc)
+	local directory<const>: *word = base
+	local scope_function<const>: *word = scope_function_address
+	local frames<const>: *word = base + directory[frame_table_index]
+	local intervals<const> = base + directory[interval_table_index]
+	local first<const> = scope_function[2]
+	for frame_index = first, first + scope_function[3] - 1 do
+		local at<const> = frame_index * frame_words
+		if frames[at] == inline_depth and contains(intervals, frames[at + 3], frames[at + 4], word) then
+			return frames[at + frame_call_line_file], frames[at + frame_call_column]
+		end
+	end
 end
 
 function scopes.resolve(rom_base, function_address, pc, inline_depth)

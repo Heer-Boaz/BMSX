@@ -34,6 +34,7 @@ const SYSTEM_MODULE_FILES = [
 	['utf8', 'machine/bios/utf8.lua'],
 	['utf8/read', 'machine/bios/utf8/read.lua'],
 	['debug/lines', 'machine/bios/debug/lines.lua'],
+	['debug/scopes', 'machine/bios/debug/scopes.lua'],
 	['string/pattern', 'machine/bios/string/pattern.lua'],
 	['string/pattern_match', 'machine/bios/string/pattern_match.lua'],
 	['compiler/api', 'machine/bios/compiler/api.lua'],

@@ -14,6 +14,7 @@ local string_from_bytes<const> = __bmsx_string_from_bytes
 local presentation<const> = __bmsx_presentation
 local check_string<const> = __bmsx_checkstring
 local lines<const> = require('debug/lines')
+local scopes<const> = require('debug/scopes')
 
 local system_execution_domain<const> = 0xffffffff
 
@@ -38,19 +39,39 @@ global<const> error = function(message, level)
 	end
 	local thread<const> = running()
 	local index = frame_count(thread) - 1
+	-- An inlined call has no frame of its own, and Lua counts it as a level all
+	-- the same: inner is the depth of inlined calls open where frame index
+	-- stands, depth the one the walk has reached.
+	local inner = 0
+	local depth = 0
 	-- Lua's C functions have no current line. A pcall or xpcall target sits
 	-- on such a function, and the BIOS is Lua's C library.
 	local protected_caller = false
 	while level > 0 and index >= 0 do
-		if protected_caller then
-			protected_caller = false
-			index = index - 1
+		if depth > 0 then
+			depth = depth - 1
 		else
-			local _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, protected<const> = frame_header(thread, index)
-			if protected then
-				protected_caller = true
-			else
+			local entered = true
+			if protected_caller then
+				protected_caller = false
 				index = index - 1
+			else
+				local _<const>, _<const>, _<const>, _<const>, _<const>, _<const>, protected<const> = frame_header(thread, index)
+				protected_caller = protected
+				entered = not protected
+				if entered then
+					index = index - 1
+				end
+			end
+			if entered and index >= 0 then
+				local function_address<const>, _<const>, _<const>, _<const>, domain<const> = frame_header(thread, index)
+				local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
+				local rom_base<const> = lines.rom_base(domain, call_site)
+				inner = 0
+				if rom_base ~= nil then
+					inner = scopes.inline_depth(rom_base, function_address, call_site)
+				end
+				depth = inner
 			end
 		end
 		level = level - 1
@@ -58,12 +79,19 @@ global<const> error = function(message, level)
 	if protected_caller or index < 0 then
 		raise(message)
 	end
-	local _<const>, _<const>, _<const>, _<const>, domain<const> = frame_header(thread, index)
+	local function_address<const>, _<const>, _<const>, _<const>, domain<const> = frame_header(thread, index)
 	if domain == system_execution_domain then
 		raise(message)
 	end
 	local _<const>, _<const>, call_site<const> = frame_header(thread, index + 1)
-	local path_address<const>, path_bytes<const>, line<const> = lines.find(domain, call_site)
+	local path_address, path_bytes, line
+	if depth == inner then
+		path_address, path_bytes, line = lines.find(domain, call_site)
+	else
+		-- Where the call one depth in was inlined.
+		local rom_base<const> = lines.rom_base(domain, call_site)
+		path_address, path_bytes, line = lines.at(rom_base, scopes.inline_call(rom_base, function_address, call_site, depth + 1))
+	end
 	if path_address == nil then
 		raise(message)
 	end
