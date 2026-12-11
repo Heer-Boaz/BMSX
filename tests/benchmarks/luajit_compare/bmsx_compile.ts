@@ -24,7 +24,7 @@ const entrySource = libraries ? `require('base')\ntable = require('table')\nstri
 // CPU-only benchmarks do not boot a console. Library benchmarks must run
 // the real library; keep its setup outside the measured guest function.
 const modules = libraries ? [
-	...['base', 'debug/lines', 'number/parse', 'table', ...STRING_FIRMWARE_PATHS].map(path => ({
+	...['base', 'debug/lines', 'debug/scopes', 'number/parse', 'table', ...STRING_FIRMWARE_PATHS].map(path => ({
 		path, displayPath: `machine/bios/${path}.lua`, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 	})),
 	{ path: 'tty/console', displayPath: 'tty/console', source: 'return {write=function() end,end_line=function() end}' },

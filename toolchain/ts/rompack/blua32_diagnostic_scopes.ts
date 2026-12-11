@@ -26,7 +26,12 @@ type Frame = {
 };
 
 /** Compile lexical/inline visibility once; firmware never walks source text or host symbols. */
-export function encodeBlua32DiagnosticScopes(image: Blua32ImageLayout, symbols: Blua32SymbolsImage, offset: number) {
+export function encodeBlua32DiagnosticScopes(
+	image: Blua32ImageLayout,
+	symbols: Blua32SymbolsImage,
+	offset: number,
+	lineFile: (range: SourceRange) => number,
+) {
 	const metadata = symbols.metadata;
 	const staticScopes = metadata.staticScopes;
 	const noIntervals: ProgramWordRange[] = [];
@@ -190,6 +195,9 @@ export function encodeBlua32DiagnosticScopes(image: Blua32ImageLayout, symbols: 
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FRAME_ACTIVE_COUNT_OFFSET, frame.active.length);
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FRAME_BINDING_START_OFFSET, bindingIndex);
 		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FRAME_BINDING_COUNT_OFFSET, frame.bindings.length);
+		const call = frame.chain.length === 0 ? null : frame.chain[frame.chain.length - 1].callRange;
+		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FRAME_CALL_LINE_FILE_OFFSET, call === null ? D.BLUA32_DIAGNOSTIC_NO_SOURCE : lineFile(call));
+		writeLE32(bytes, base + D.BLUA32_DIAGNOSTIC_FRAME_CALL_COLUMN_OFFSET, call === null ? 0 : call.start.column);
 		for (const binding of frame.bindings) {
 			writeBinding(binding, bindingIndex++);
 		}

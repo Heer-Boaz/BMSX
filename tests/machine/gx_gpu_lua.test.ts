@@ -113,6 +113,7 @@ const SYSTEM_MODULE_FILES = [
 	['math/trig/reduce', 'machine/bios/math/trig/reduce.lua'],
 	['math/sqrt', 'machine/bios/math/sqrt.lua'],
 	['debug/lines', 'machine/bios/debug/lines.lua'],
+	['debug/scopes', 'machine/bios/debug/scopes.lua'],
 	['math/inverse_trig', 'machine/bios/math/inverse_trig.lua'],
 ] as const;
 const CART_MODULE_FILES = [

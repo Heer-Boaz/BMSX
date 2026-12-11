@@ -12,7 +12,7 @@ import { runSystemCaseRom, SINGLE_SYSTEM_CASE_GRANTS } from '../../helpers/syste
 
 const nativeRunner = nativeConformanceRunner('bmsx_frame_evaluation_runner', { parallel: '2' });
 
-const modules = ['base', 'debug/lines', 'number/parse', 'table', 'string/base', 'string/pack', 'string/float/encode', 'string/float/decode'].map(path => {
+const modules = ['base', 'debug/lines', 'debug/scopes', 'number/parse', 'table', 'string/base', 'string/pack', 'string/float/encode', 'string/float/decode'].map(path => {
 	const source = readFileSync(`machine/bios/${path}.lua`, 'utf8');
 	return { path, source, chunk: parseLuaChunk(source, `${path}.lua`) };
 });

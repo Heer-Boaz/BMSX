@@ -128,7 +128,7 @@ test('a cart that assigns a BIOS global<const> does not compile', () => {
 });
 
 // A debug build carries the source positions that error names (luaL_where). Code that
-// load placed in RAM has none.
+// load placed in RAM has none. A call the compiler inlined still counts as a level.
 test('error puts the position of the function at its level before a String message', () => {
 	assert.deepEqual(debugCartOutcome('error positions', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
 local first = select(2, pcall(function() error('boom') end))
@@ -141,8 +141,20 @@ local _, above = pcall(error, 'above', 2)
 local _, number = pcall(function() error(7) end)
 local _, tbl = pcall(function() error({}, 1) end)
 local _, ram = pcall(load("error('ram')"))
-return message(0), first, second, plain, above, number, type(tbl), ram`), {
-		values: ['boom', 'program.lua:2: boom', 'program.lua:5: deep', 'plain', 'program.lua:8: above', 7, 'table', 'ram'],
+local inlined<const> = function() error('inlined', 2) end
+local third = select(2, pcall(function()
+	inlined()
+end))
+local inner<const> = function() error('two', 3) end
+local middle<const> = function()
+	inner()
+end
+local fourth = select(2, pcall(function()
+	middle()
+end))
+return message(0), first, second, plain, above, number, type(tbl), ram, third, fourth`), {
+		values: ['boom', 'program.lua:2: boom', 'program.lua:5: deep', 'plain', 'program.lua:8: above', 7, 'table', 'ram',
+			'program.lua:14: inlined', 'program.lua:21: two'],
 	});
 });
 

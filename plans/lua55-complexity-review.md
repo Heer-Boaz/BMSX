@@ -2325,6 +2325,16 @@ bytes (flags and a linked value), and `setglobal` does one ROM read for the
 const flag. The interpreter and the JIT pay nothing: SETGL has no check because
 the compiler refuses the write, and a linked read is a LOADK instead of a GETGL.
 
+`error(msg, level)` counts inlined calls as levels (Lua 5.5 §6.1, luaL_where;
+LuaJIT also keeps inlining invisible to levels). Before this fix an inlined
+`<const>` closure had no frame, so level 2 named the wrong function at O3.
+Cost: debug-ROM frame records grow from 28 to 36 bytes (the inlined call's
+line/file and column), and the BIOS error walk does a scope lookup (binary
+search for the function plus a scan of its frame records) per physical frame
+it passes. All of this is on the error path. Release ROMs have no diagnostics
+directory, so the depth is 0 and positions are absent as before. The
+interpreter and the JIT pay nothing.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

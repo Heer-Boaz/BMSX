@@ -23,7 +23,7 @@ function(addr)
 end, fixture_bytes`;
 	const modules = [
 		{ path: 'bootstrap', source: "require('base')\ntable = require('table')\nstring = require('string/base')" },
-		...['base', 'debug/lines', 'number/parse', 'table', 'string/base', 'string/float/decode'].map(path => ({
+		...['base', 'debug/lines', 'debug/scopes', 'number/parse', 'table', 'string/base', 'string/float/decode'].map(path => ({
 			path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 		})),
 		...['cartlib/memory', 'cartlib/bin'].map(path => ({ path, source: readFileSync(`${path}.lua`, 'utf8') })),
