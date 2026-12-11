@@ -57,7 +57,7 @@ local end_scope<const> = function(state, scope)
 	for index = #bindings, 1, -1 do
 		local binding<const> = bindings[index]
 		state.local_binding_by_key[binding.key] = binding.previous
-		if binding.captured then first_capture = binding.slot end
+		if binding.captured or binding.closes then first_capture = binding.slot end
 	end
 	state.scope = scope.previous
 	return first_capture
@@ -389,6 +389,10 @@ bind_statement = function(state, statement)
 		for i = 1, #statement.names do
 			local name<const> = statement.names[i]
 			bind_local_identifier(state, name, name.is_const)
+		end
+		if statement.closing ~= nil then
+			statement.closing.binding.closes = true
+			state.needs_close = true
 		end
 		if statement.recursive then bind_expressions(state, statement) end
 	elseif kind == syntax.return_statement then

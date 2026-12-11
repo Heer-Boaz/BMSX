@@ -410,6 +410,7 @@ local parse_local_statement<const> = function(state)
 	expect(state, token.keyword_local)
 	local recursive<const> = match(state, token.keyword_function)
 	local names<const> = {}
+	local closing
 	repeat
 		local name<const>, row<const>, col<const> = consume_identifier(state)
 		local identifier<const> = identifier_expression(name, row, col)
@@ -420,13 +421,18 @@ local parse_local_statement<const> = function(state)
 		end
 		if match(state, token.less) then
 			local attribute<const>, al<const>, ac<const> = consume_identifier(state)
-			if attribute ~= 'const' then fail(state, "unsupported local attribute '" .. attribute .. "'", al, ac) end
+			if attribute == 'close' then
+				if closing ~= nil then fail(state, 'multiple to-be-closed variables in local list', al, ac) end
+				closing = identifier
+			elseif attribute ~= 'const' then
+				fail(state, "unsupported local attribute '" .. attribute .. "'", al, ac)
+			end
 			expect(state, token.greater)
 			identifier.is_const = true
 		end
 	until not match(state, token.comma)
 	return {kind = syntax.local_statement, names = names, expressions = match(state, token.equal) and parse_expression_list(state) or {},
-		line = line, column = column}
+		closing = closing, line = line, column = column}
 end
 
 local parse_return_statement<const> = function(state)

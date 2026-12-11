@@ -43,6 +43,7 @@ check('strings', [
 	['escapes, long brackets and comments', "--[[ block\ncomment ]] local a = '\\65\\x42' -- line\nreturn a, 'a\\z\n   b', [[x\ny]], [==[p]]q]==], #[[\nab]], #'a\\0b'",
 		['AB', 'ab', 'x\ny', 'p]]q', 2, 3]],
 	['length counts bytes', "return #'', #'abc', #'h\\195\\169'", [0, 3, 3]],
+	['the \\u{...} escape writes a code point as UTF-8, up to 0x7FFFFFFF', "local u = '\\u{48}\\u{20AC}\\u{7FFFFFFF}' return u == 'H\\226\\130\\172\\253\\191\\191\\191\\191\\191', #u, '\\u{0}' == '\\0'", [true, 10, true]],
 	['concatenation joins Strings and Numbers', "return 'a' .. 'b', 1 .. 2, 1.5 .. '', 1.0 .. '', -0.0 .. '', 1e20 .. ''", ['ab', '12', '1.5', '1.0', '-0.0', '1e+20']],
 	['concatenating another value is an error', "local unset return (pcall(function() return 'a' .. unset end)), (pcall(function() return 'a' .. true end))", [false, false]],
 	['ordering compares bytes', "return 'a' < 'b', 'abc' < 'abd', 'Z' < 'a', '' < 'a', 'a' <= 'a', 'b' > 'a', 'a' == 'a'", [true, true, true, true, true, true, true]],
@@ -63,6 +64,16 @@ check('locals, assignment and scope', [
 	['a block local shadows and ends with its block', 'local x = 1 do local x = 2 x = x + 1 end local function f() return x end local x = 10 return f(), x', [1, 10]],
 	['multiple assignment evaluates every expression first', "local a, b = 1, 2 a, b = b, a local t = {} local i = 1 i, t[i] = i + 1, 'x' return a, b, i, t[1], t[2]", [2, 1, 2, 'x', null]],
 	['a const local', 'local limit<const> = 3 local n = 0 for i = 1, limit do n = n + i end return n', [6]],
+	['a to-be-closed local is closed when its block ends, however it ends', `local log = ''
+local function closer(name) return setmetatable({}, { __close = function(_, err) log = log .. name .. (err ~= nil and '!' or '') .. ' ' end }) end
+do local a <close> = closer('a') local b <close> = closer('b') log = log .. 'body ' end
+for i = 1, 3 do local c <close> = closer('c' .. i) if i == 2 then break end end
+local function early() local d <close> = closer('d') return 'r1', 'r2' end
+local r1, r2 = early()
+do local e <close> = closer('e') goto out end ::out::
+local ok = pcall(function() local f <close> = closer('f') error('boom') end)
+local g <close>, h = nil, false
+return log, r1, r2, ok, (pcall(function() local x <close> = 1 end))`, ['body b a c1 c2 d e f! ', 'r1', 'r2', false, false]],
 	['augmented assignment evaluates its target once', `local a = 5 a += 2 a -= 1 a *= 3 a /= 2 a %= 5 a ^= 2
 local t = { n = 1 } local calls = 0
 local function pick() calls = calls + 1 return t end
@@ -147,15 +158,11 @@ return a + 1, 1 + a, a - 1, a * 1, a / 1, a % 1, a ^ 1, a // 1, -a`, ['__add', '
 local mt = {} for _, name in next, names do mt[name] = function() return name end end
 local a = setmetatable({}, mt)
 return a & 1, 1 | a, a ~ 1, a << 1, a >> 1, ~a`, ['__band', '__bor', '__bxor', '__shl', '__shr', '__bnot']],
-		['a to-be-closed local is closed when its block ends', `local log = ''
-do local x<close> = setmetatable({}, { __close = function() log = log .. 'closed' end }) log = log .. 'body ' end
-return log`, ['body closed']],
 		['error puts the position of its caller before a String message, unless the level is 0', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
 local first = select(2, pcall(function() error('boom') end))
 local second = select(2, pcall(function() error('boom') end))
 return message(0), first == 'boom', first == second, select(2, pcall(function() error({}, 1) end)) ~= nil, type(select(2, pcall(function() error(7) end)))`,
 			['boom', false, false, true, 'number']],
-		['the \\u{...} escape writes a code point as UTF-8', "return '\\u{48}\\u{20AC}'", ['H\u20ac']],
 	];
 	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(outcome(name, source), { values }));
 });

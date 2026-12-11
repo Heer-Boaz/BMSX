@@ -316,6 +316,8 @@ type LocalBinding = {
 	constClosureProtoIndex: number | null;
 	moduleBinding: ModuleBinding | null;
 	structView: StructView | null;
+	/** A to-be-closed variable: its scope exit closes it like a captured cell. */
+	closes: boolean;
 };
 
 type ModuleBindingBase = {
@@ -1742,7 +1744,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				firstCapture = Math.min(firstCapture, scope.closingSlot);
 			if (scope.firstCapture < cutoff) {
 				for (const local of scope.locals) {
-					if (local.capture && local.reg >= targetTop && local.reg < cutoff) {
+					if ((local.capture || local.closes) && local.reg >= targetTop && local.reg < cutoff) {
 						firstCapture = Math.min(firstCapture, local.reg);
 					}
 				}
@@ -1798,6 +1800,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			constClosureProtoIndex,
 			moduleBinding,
 			structView: null,
+			closes: false,
 		};
 		this.localBindings.set(symbolHandle, binding);
 		if (this.flowAnalysis?.isWrittenByNestedClosure(symbolHandle)) {
@@ -3450,6 +3453,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 		}
 		let firstMissing = -1;
+		let closing: LocalBinding | null = null;
 		for (let i = 0; i < names.length; i += 1) {
 			const decl = getResolvedDeclaration(this.semantics, names[i]);
 			const name = decl.name;
@@ -3491,7 +3495,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				this.semantics.locations.range(names[i].span),
 				this.semantics.locations.position(decl.visibleFrom.unit, decl.visibleFrom.offset + 1),
 				undefined,
-				attribute === 'const' ? 'const' : 'local',
+				attribute === null ? 'local' : 'const',
 				constValue,
 				!!hasInitializerValue && attribute === 'const',
 				initializerClosureProtoIndex,
@@ -3502,6 +3506,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				initializerHasBooleanValue,
 				attribute === 'const' ? initializerRelocValue : null,
 			);
+			if (attribute === 'close') closing = this.localBindings.get(decl.id) as LocalBinding;
 			const pointerTypeRef = pointerTypeRefs[i];
 			if (pointerTypeRef) {
 				(this.localBindings.get(decl.id) as LocalBinding).structView = {
@@ -3530,6 +3535,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		// Result adjustment initializes the missing suffix of this declaration.
 		if (firstMissing !== -1) this.emitLoadNil(firstMissing, this.localCount - firstMissing);
+		// lparser.c checktoclose: the variable is marked once all values are in place.
+		if (closing !== null) {
+			this.emitABC(OpCode.TBC, closing.reg, 0, 0);
+			closing.closes = true;
+			closing.scope.firstCapture = Math.min(closing.scope.firstCapture, closing.reg);
+		}
 		this.tempTop = Math.max(this.tempTop, tempsBase);
 	}
 

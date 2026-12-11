@@ -151,7 +151,7 @@ export type LuaAssignmentStatement = LuaNode & {
 	readonly operator: LuaAssignmentOperator;
 };
 
-export type LuaLocalAttribute = 'const';
+export type LuaLocalAttribute = 'const' | 'close';
 
 export type LuaLocalAssignmentStatement = LuaNode & {
 	readonly kind: LuaSyntaxKind.LocalAssignmentStatement;

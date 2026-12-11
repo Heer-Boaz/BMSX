@@ -43,10 +43,13 @@ local ascii_lower_f<const> = 102
 local ascii_lower_n<const> = 110
 local ascii_lower_r<const> = 114
 local ascii_lower_t<const> = 116
+local ascii_lower_u<const> = 117
 local ascii_lower_v<const> = 118
 local ascii_lower_x<const> = 120
 local ascii_lower_z<const> = 122
 local ascii_tilde<const> = 126
+local ascii_left_brace<const> = 123
+local ascii_right_brace<const> = 125
 
 local is_digit<const> = function(code)
 	return code >= ascii_digit_0 and code <= ascii_digit_9
@@ -214,6 +217,36 @@ local scan_hex_escape<const> = function(state, line, column)
 	return value
 end
 
+-- llex.c readutf8esc and lobject.c luaO_utf8esc: \u{X...} up to 0x7FFFFFFF,
+-- written as one to six bytes.
+local scan_utf8_escape<const> = function(state, line, column)
+	if state.index > state.length or state.current_code ~= ascii_left_brace then
+		fail(state, "missing '{' in \\u{xxxx}", line, column)
+	end
+	advance(state)
+	if state.index > state.length or not is_hex_digit(state.current_code) then
+		fail(state, 'hexadecimal digit expected', line, column)
+	end
+	local value = 0
+	while state.index <= state.length and is_hex_digit(state.current_code) do
+		if value > 0x7ffffff then fail(state, 'UTF-8 value too large', line, column) end
+		value = value * 16 + hex_digit_value(advance(state))
+	end
+	if state.index > state.length or state.current_code ~= ascii_right_brace then
+		fail(state, "missing '}' in \\u{xxxx}", line, column)
+	end
+	advance(state)
+	if value < 0x80 then return char(value) end
+	local bytes = ''
+	local first_byte_limit = 0x3f
+	repeat
+		bytes = char(0x80 | (value & 0x3f)) .. bytes
+		value = value >> 6
+		first_byte_limit = first_byte_limit >> 1
+	until value <= first_byte_limit
+	return char(((~first_byte_limit << 1) | value) & 0xff) .. bytes
+end
+
 local scan_string<const> = function(state, quote, line, column)
 	local parts
 	local segment_start = state.index
@@ -267,6 +300,8 @@ local scan_string<const> = function(state, quote, line, column)
 				parts[#parts + 1] = '\n'
 			elseif escape == ascii_lower_x then
 				parts[#parts + 1] = char(scan_hex_escape(state, line, column))
+			elseif escape == ascii_lower_u then
+				parts[#parts + 1] = scan_utf8_escape(state, line, column)
 			elseif escape == ascii_lower_z then
 				while state.index <= state.length and is_space(state.current_code) do
 					advance(state)

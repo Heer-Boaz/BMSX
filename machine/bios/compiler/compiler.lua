@@ -1501,6 +1501,10 @@ emit_statement = function(state, instruction_words, statement, break_level)
 		)
 	elseif kind == syntax.local_statement then
 		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
+		-- lparser.c checktoclose: the variable is marked once all values are in place.
+		if statement.closing ~= nil then
+			bytecode.emit_ad(instruction_words, isa.op_tbc, identifier_register(state, statement.closing), 0)
+		end
 	elseif kind == syntax.block then
 		local close<const> = emit_block(state, instruction_words, statement, break_level)
 		if close ~= 0 then bytecode.emit_jump(instruction_words, isa.op_jmp, close, 0) end

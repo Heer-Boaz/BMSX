@@ -9,7 +9,7 @@ import { cartOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 
-const check = (title: string, cases: readonly Case[], options: { todo?: boolean } = {}) => test(title, options, async t => {
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
 	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(cartOutcome(name, source), { values }));
 });
 
@@ -28,6 +28,18 @@ local chunk = load('total = total + step return total', 'counter', 't', environm
 local first = chunk()
 environment.step = 5
 return first, chunk(), environment.total, getglobal('to' .. 'tal')`, [3, 8, 8, null]],
+	['loaded code closes its to-be-closed locals and reads \\u{...} escapes', `local chunk = load([[
+local log = ''
+local function closer(name) return setmetatable({}, { __close = function(_, err) log = log .. name .. (err ~= nil and '!' or '') .. ' ' end }) end
+do local a <close> = closer('a') local b <close> = closer('b') log = log .. 'body ' end
+for i = 1, 3 do local c <close> = closer('c' .. i) if i == 2 then break end end
+local function early() local d <close> = closer('d') return 'r1', 'r2' end
+local r1, r2 = early()
+local ok = pcall(function() local f <close> = closer('f') error('boom') end)
+local u = '\\u{48}\\u{20AC}\\u{7FFFFFFF}'
+return log, r1, r2, ok, (pcall(function() local x <close> = 1 end)), u == 'H\\226\\130\\172\\253\\191\\191\\191\\191\\191']])
+return chunk()`, ['body b a c1 c2 d f! ', 'r1', 'r2', false, false, true]],
+	['a local list with two to-be-closed variables does not compile', `return load('local a <close>, b <close> = nil, nil'), (load('local a <close> = nil a = 1'))`, [null, null]],
 	['loaded code has the language of a program: closures, loops, tables, methods and errors', `local chunk = load([[
 local function counter() local n = 0 return function() n = n + 1 return n end end
 local next_value, list = counter(), {}

@@ -600,6 +600,7 @@ export class LuaParser {
 		const attributes: (LuaLocalAttribute | null)[] = [];
 		const pointerTypeRefs: (LuaTypeReference | null)[] = [];
 		let endPosition = this.tokenEndOffset(localToken);
+		let closes = false;
 		do {
 			const nameToken = this.consume(LuaTokenType.Identifier, 'Expected local variable name.');
 			names.push(this.createIdentifierExpression(nameToken));
@@ -608,6 +609,10 @@ export class LuaParser {
 			attributes.push(attribute);
 			if (attribute !== null) {
 				endPosition = this.tokenEndOffset(this.previous());
+			}
+			if (attribute === 'close') {
+				if (closes) throw this.error(this.previous(), 'Multiple to-be-closed variables in local list.');
+				closes = true;
 			}
 			const pointerTypeRef = this.parseLocalPointerTypeReference();
 			pointerTypeRefs.push(pointerTypeRef);
@@ -641,12 +646,9 @@ export class LuaParser {
 	}
 
 	private parseLocalAttributeName(attributeToken: LuaToken): LuaLocalAttribute {
-		const attribute = attributeToken.lexeme.toLowerCase();
-		if (attribute === 'const') {
-			return 'const';
-		}
-		if (attribute === 'close') {
-			throw this.error(attributeToken, 'To-be-closed locals are not supported.');
+		const attribute = attributeToken.lexeme;
+		if (attribute === 'const' || attribute === 'close') {
+			return attribute;
 		}
 		throw this.error(attributeToken, `Unsupported local attribute '${attributeToken.lexeme}'.`);
 	}
