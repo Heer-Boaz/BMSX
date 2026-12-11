@@ -118,8 +118,8 @@ Compiled BIOS at O3 (scratch script; capture lists are declaration names):
      Remedy: a ROM table (see compiler phase, non-escaping const tables).
   4. **A local declared first and assigned later, for recursion.** Examples:
      `match_at` and `results` in `string/pattern_match`, `unpack_range` in
-     `table`. Remedy: `local function`, which phase B folds, recursion
-     included.
+     `table`. Remedy: the compiler recognises a single direct assignment
+     after the declaration as a known function (phase 3).
 - The imperative builders (`table.insert = function ...`,
   `string.find = pattern.find`, `coroutine.close = close_thread`) become one
   return constructor per namespace.
@@ -139,8 +139,9 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
   in ROM. A nested RomTable value must name a ROM table record. A
   RomFunction value must name a function record (system records allowed from
   a cart, as with constants today).
-- To decide: store the border (`#t`) in the header. The table never changes,
-  so the linker can compute it once instead of scanning at every `#t`.
+- The header stores the border (`#t`), decided 2026-12-11. The linker picks
+  a valid Lua border once (deterministic, also for tables with holes). The
+  runtime never computes it.
 - `ValueTag.RomTable` in `spec/blua32/value` (TS and C++) and the new fault
   reason with its machine string.
 
@@ -165,8 +166,9 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
 - The string index becomes a property of the system image (the address of the
   `string` ROM table, written by the system link). That removes the
   `stringIndexTable` root, its save-state field and the
-  `__bmsx_set_string_index` builtin. Verify that no other code sets or reads
-  it.
+  `__bmsx_set_string_index` builtin. The string-method paths (interpreter,
+  generated JS, JIT) use the invariant directly: the string index is always a
+  ROM table, and they keep no RAM-table case.
 
 ### 3. Compiler and linker: one static table model
 
@@ -183,12 +185,22 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
   `failStaticFunctionExportRuntimeValue` go. Export slots disappear for const
   modules. Modules that are not const keep their slots: they are runtime
   state.
+- Recursion without source rituals: `local f; f = function ... end` (and
+  `local a, b; a = function ... end; b = function ... end` for mutual
+  recursion) binds a statically known function when the assignments follow
+  the declaration directly and the names are never written again. Nothing
+  can read the names before their assignment (creating a closure runs no
+  code), so this is what `local function` means. The compiler recognises it
+  generically; the BIOS source is not rewritten to please it.
 - Folding is transitive: `m.a.b`, `m[1]`, and reads through never-written
   locals that hold a ROM table. `LocalBinding.constFunction` generalises to a
   static value covering functions and ROM tables.
 - Non-escaping const tables: a `local t<const> = { ... }` whose contents are
   storable in ROM, whose binding is never written, and whose every use is an
-  index read is placed in ROM. That covers `status_names` and
+  index read (`t[k]`, `t.k` as a value, `#t`) is placed in ROM. The proof is
+  static and conservative: any other use disqualifies, including
+  `local alias = t`, passing `t` to any function, using it as a key, and
+  comparing it. No runtime guard, no deoptimization. That covers `status_names` and
   `literal_factory_by_type`. A use that passes it, stores it, calls a method
   on it or returns it keeps it a heap table. Placement cannot be observed:
   the table never escapes, so its identity and mutability are never seen. The
@@ -209,10 +221,13 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
   slot-pinning tests (`tests/rompacker/bios_linkage.test.ts` asserts and the
   `static_assert`s in `tests/cpp/blua32_media_test.cpp`). Rewrite those as
   contract tests.
-- Open decision: which BIOS const modules are public. Making every const
-  module public turns BIOS internals (`number/parse`, `string/format`) into
-  API. The alternative is the library namespaces plus the modules carts
-  require today.
+- Public modules, decided 2026-12-11: the library namespaces plus the
+  modules carts require today (`string/float/decode`,
+  `gpu/system_vram_region`, `math/sin`). The BIOS image build designates
+  them explicitly, as a list of paths: no syntax, no slots, no runtime
+  permission check. Being const, being in ROM and being public are three
+  independent properties: `number/parse` lives in ROM but only BIOS code can
+  require it.
 
 ### 5. BIOS conversion
 
@@ -220,7 +235,8 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
   `utf8`, `coroutine`, `os` and `compiler/api` become `module<const>` with one
   return constructor each. So do the dependencies the capture inventory names
   (`number/parse`, `utf8/projection`, `debug/frame_scopes` as far as
-  exported). Forward-declared recursive locals become `local function`.
+  exported). Forward-declared recursive locals are handled by the compiler
+  (phase 3), not rewritten.
 - `library.lua` keeps `global<const> math = require('math')`. After this
   phase the name record links a RomTable, so all 28 BIOS globals are linked.
 - Record the deviation (immutable library, no patching) and its cost in
