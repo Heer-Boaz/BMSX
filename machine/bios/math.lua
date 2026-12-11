@@ -1,10 +1,11 @@
 local trig<const> = require('math/trig')
+local inverse_trig<const> = require('math/inverse_trig')
+local sqrt<const> = require('math/sqrt')
 local tointeger<const> = __bmsx_tointeger
 local type_name<const> = __bmsx_number_type
 local random<const> = require('math/random')
 
 local pi<const> = 3.141592653589793238462643383279502884
-local half_pi<const> = pi * 0.5
 local deg_per_rad<const> = 180.0 / pi
 local rad_per_deg<const> = pi / 180.0
 local maxinteger<const> = 0x7fffffff
@@ -113,80 +114,6 @@ local rad<const> = function(value)
 	return value * rad_per_deg
 end
 
-local sqrt<const> = function(value)
-	if value < 0 then
-		return nan
-	end
-	if value == 0 or value == huge then
-		return value * 1.0
-	end
-	local normalized = value + 0.0
-	local scale = 1.0
-	while normalized >= 4.0 do
-		normalized = normalized * 0.25
-		scale = scale * 2.0
-	end
-	while normalized < 1.0 do
-		normalized = normalized * 4.0
-		scale = scale * 0.5
-	end
-	local estimate = normalized
-	for _ = 1, 8 do
-		estimate = (estimate + (normalized / estimate)) * 0.5
-	end
-	return estimate * scale
-end
-
-local atan_unit<const> = function(value)
-	local magnitude<const> = abs(value)
-	return (pi * 0.25 * value) + (0.273 * value * (1.0 - magnitude))
-end
-
-local atan_one_arg<const> = function(value)
-	if value > 1 then
-		return half_pi - atan_unit(1 / value)
-	end
-	if value < -1 then
-		return -half_pi - atan_unit(1 / value)
-	end
-	return atan_unit(value)
-end
-
-local atan<const> = function(y, x)
-	y = y * 1.0
-	if x == nil then
-		return atan_one_arg(y)
-	end
-	x = x * 1.0
-	if y ~= y or x ~= x then
-		return nan
-	end
-	if x > 0 then
-		return atan_one_arg(y / x)
-	end
-	if x < 0 then
-		if y >= 0 then
-			return atan_one_arg(y / x) + pi
-		end
-		return atan_one_arg(y / x) - pi
-	end
-	if y > 0 then
-		return half_pi
-	end
-	if y < 0 then
-		return -half_pi
-	end
-	return 0.0
-end
-
-local asin<const> = function(value)
-	return atan(value, sqrt(1.0 - (value * value)))
-end
-
-local acos<const> = function(value)
-	return half_pi - asin(value)
-end
-
 local exp_series<const> = function(value)
 	local term = 1.0
 	local sum = 1.0
@@ -292,9 +219,9 @@ end
 
 return {
 	abs = abs,
-	acos = acos,
-	asin = asin,
-	atan = atan,
+	acos = inverse_trig.acos,
+	asin = inverse_trig.asin,
+	atan = inverse_trig.atan,
 	ceil = ceil,
 	cos = trig.cos,
 	deg = deg,

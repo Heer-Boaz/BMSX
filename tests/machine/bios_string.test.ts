@@ -9,7 +9,7 @@ import { cartOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 
-const check = (title: string, cases: readonly Case[], options: { todo?: boolean } = {}) => test(title, options, async t => {
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
 	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(cartOutcome(name, source), { values }));
 });
 
@@ -23,7 +23,10 @@ return string.sub(s, 2, 4), string.sub(s, 2), string.sub(s, -3), string.sub(s, -
 return string.byte('A'), a, b, c, string.byte('ABC', -1), select('#', string.byte('ABC', 5)), string.char(), string.char(72, 105), #string.char(0, 255), (pcall(string.char, 256)), (pcall(string.char, -1))`,
 		[65, 65, 66, 67, 67, 0, '', 'Hi', 2, false, false]],
 	['a String has the string functions as methods', `local s = 'abc' return s:upper(), s:len(), ('x'):rep(3), s.sub == string.sub, #s`, ['ABC', 3, 'xxx', true, 3]],
-	['a Number argument is read as its text', `return string.rep(5, 2), string.sub(12345, 2, 3), (string.find(123, 2))`, ['55', '23', 2]],
+	['a Number argument is read as its text', `return string.rep(5, 2), string.sub(12345, 2, 3), (string.find(123, 2)), string.len(123), string.upper(1.5), string.lower(12), string.reverse(123), string.rep('ab', 2, 0)`,
+		['55', '23', 2, 3, '1.5', '12', '321', 'ab0ab']],
+	['a missing argument or an argument of the wrong type is an error', `return (pcall(string.len)), (pcall(string.len, {})), (pcall(string.upper, {})), (pcall(string.rep)), (pcall(string.rep, 'x')), (pcall(string.sub))`,
+		[false, false, false, false, false, false]],
 ]);
 
 check('find and match', [
@@ -46,7 +49,7 @@ local from, to = string.match('hello', '()ll()')
 local quote, quoted = string.match('say "hi" now', '(["\\'])(.-)%1')
 return year, month, from, to, quote, quoted, string.match('abc', '((a)(b))')`, ['2026', '12', 3, 5, '"', 'hi', 'ab', 'a', 'b']],
 	['%b matches a balanced pair and %f a frontier', `return string.match('f(a(b)c) d', '%b()'), string.match('THE (quick) fox', '%f[%a]%a+', 4), (string.gsub('hello world', '%f[%w]%w+', string.upper))`, ['(a(b)c)', 'quick', 'HELLO WORLD']],
-	['a pattern that is not well formed is an error', `return (pcall(string.find, 'a', '[a')), (pcall(string.find, 'a', '(a')), (pcall(string.find, 'a', '%')), (pcall(string.match, 'a', '%1'))`, [false, false, false, false]],
+	['a pattern that is not well formed is an error', `return (pcall(string.find, 'a', '[a')), (pcall(string.find, 'a', '(a')), (pcall(string.find, 'a', '%')), (pcall(string.match, 'a', '%1')), (pcall(string.match, 'a', 'a)')), string.find('a)', 'a)')`, [false, false, false, false, false, 1, 2]],
 ]);
 
 check('gmatch and gsub', [
@@ -97,16 +100,22 @@ return string.packsize('<i4i2b'), second, after, (pcall(string.unpack, '<i4', 'a
 
 check('utf8', [
 	['char writes code points as UTF-8', `local s = utf8.char(72, 0xe9, 0x20ac, 0x1f600) return #s, s == 'H\\195\\169\\226\\130\\172\\240\\159\\152\\128', utf8.char()`, [10, true, '']],
+	['char goes up to 0x7FFFFFFF, surrogates included', `return #utf8.char(0x7fffffff), utf8.char(0xd800) == '\\237\\160\\128', (pcall(utf8.char, -1)), utf8.codepoint(utf8.char(0x7fffffff), 1, 1, true)`,
+		[6, true, false, 0x7fffffff]],
+	['len counts characters in a range, or gives nil and the position of a bad byte', `local s = 'h\\195\\169!'
+local bad, at = utf8.len('a\\255')
+return utf8.len(s), utf8.len(s, 2), utf8.len(s, -1), bad, at, utf8.len('\\237\\160\\128'), utf8.len('\\237\\160\\128', 1, -1, true), (pcall(utf8.len, s, 6))`,
+		[3, 2, 1, null, 2, null, 1, false]],
+	['codepoint gives the code points that start in a range', `local s = 'h\\195\\169!'
+return utf8.codepoint(s), utf8.codepoint(s, 2), (pcall(utf8.codepoint, s, 3)), (pcall(utf8.codepoint, '\\255')), select('#', utf8.codepoint(s, 4, 3)), utf8.codepoint(s, 1, -1)`,
+		[104, 0xe9, false, false, 0, 104, 0xe9, 33]],
+	['offset gives the first and last byte of the n-th character', `local s = 'h\\195\\169!'
+local first, last = utf8.offset(s, 2)
+return first, last, utf8.offset(s, -1), utf8.offset(s, 0, 3), utf8.offset(s, 5), utf8.offset(s, 4), (pcall(utf8.offset, s, 1, 3))`,
+		[2, 3, 4, 2, null, 5, false]],
+	['codes walks the characters and faults on a bad byte', `local seen = '' for position, code in utf8.codes('h\\195\\169!') do seen = seen .. position .. ':' .. code .. ' ' end
+return seen, (pcall(function() for _ in utf8.codes('a\\255') do end end))`, ['1:104 2:233 4:33 ', false]],
+	['charpattern matches one character', `local n = 0 for _ in string.gmatch('h\\195\\169!', utf8.charpattern) do n = n + 1 end return n, #utf8.charpattern`, [3, 14]],
 ]);
-
-// Lua 5.5 behaviour the BIOS does not have. Each case states what Lua does.
-check('Lua 5.5 behaviour that is not implemented', [
-	['len and upper read a Number argument as its text', `return string.len(123), string.upper(1.5)`, [3, '1.5']],
-	['a missing argument or an argument of the wrong type is an error', `return (pcall(string.len)), (pcall(string.upper, {})), (pcall(string.rep)), (pcall(string.sub))`, [false, false, false, false]],
-	['a pattern that closes a capture it did not open is an error', `return (pcall(string.find, 'a', 'a)'))`, [false]],
-	['utf8.len and utf8.codepoint', `local s = 'h\\195\\169!' return utf8.len(s), utf8.codepoint(s, 2), utf8.len('\\255')`, [3, 0xe9, null, 1]],
-	['utf8.offset and utf8.codes', `local s = 'h\\195\\169!' local seen = '' for position, code in utf8.codes(s) do seen = seen .. position .. ':' .. code .. ' ' end return utf8.offset(s, 3), seen`, [4, '1:104 2:233 4:33 ']],
-	['utf8.charpattern', `local n = 0 for _ in string.gmatch('h\\195\\169!', utf8.charpattern) do n = n + 1 end return n`, [3]],
-], { todo: true });
 
 sameOnNativeMachine();

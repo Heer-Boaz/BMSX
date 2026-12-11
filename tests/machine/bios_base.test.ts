@@ -9,7 +9,7 @@ import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../h
 
 type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
 
-const check = (title: string, cases: readonly Case[], options: { todo?: boolean } = {}) => test(title, options, async t => {
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
 	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(cartOutcome(name, source), { values }));
 });
 
@@ -21,18 +21,20 @@ return a, b, c, select('#', assert(true)), ok, message.code, (pcall(assert, nil)
 		['nil', 'true', '12', '-16', '1.5', '2.0', 's', 'inf']],
 	['tostring asks __tostring and __name', `local named = setmetatable({}, { __name = 'probe' })
 local shown = setmetatable({}, { __tostring = function() return 'shown' end })
-return tostring(shown), tostring(named) ~= tostring({}), (pcall(tostring))`, ['shown', true, false]],
+local counted = setmetatable({}, { __tostring = function() return 1 end })
+local wrong = setmetatable({}, { __tostring = function() return {} end })
+return tostring(shown), tostring(named) ~= tostring({}), (pcall(tostring)), tostring(counted), (pcall(tostring, wrong))`, ['shown', true, false, '1', false]],
 	['tonumber reads Lua numerals', `return tonumber(7), tonumber(1.5), tonumber('10'), tonumber('  -0x10  '), tonumber('1e2'), tonumber('.5'), tonumber('0x.8'), tonumber('5.'), tonumber('2147483648')`,
 		[7, float(1.5), 10, -16, float(100), float(0.5), float(0.5), float(5), float(2147483648)]],
-	['tonumber gives nil for what is no numeral', `return tonumber(''), tonumber('abc'), tonumber('1 2'), tonumber('0x'), tonumber('1e'), tonumber(nil), tonumber({}), tonumber(true)`,
-		[null, null, null, null, null, null, null, null]],
+	['tonumber gives nil for what is no numeral, and needs an argument', `return tonumber(''), tonumber('abc'), tonumber('1 2'), tonumber('0x'), tonumber('1e'), tonumber(nil), tonumber({}), tonumber(true), (pcall(tonumber))`,
+		[null, null, null, null, null, null, null, null, false]],
 	['tonumber with a base', `return tonumber('ff', 16), tonumber('-ZZ', 36), tonumber(' 101 ', 2), tonumber('8', 8), tonumber('1.5', 10), (pcall(tonumber, 10, 10)), (pcall(tonumber, '1', 1)), (pcall(tonumber, '1', 37))`,
 		[255, -1295, 5, null, null, false, false, false]],
 	['ipairs stops at the first nil and respects __index', `local seen = ''
 for index, value in ipairs({ 'a', 'b', nil, 'd' }) do seen = seen .. index .. value end
 local proxy = setmetatable({}, { __index = function(_, index) if index <= 3 then return index * 10 end end })
 local sum = 0 for _, value in ipairs(proxy) do sum = sum + value end
-return seen, sum`, ['1a2b', 60]],
+return seen, sum, (pcall(ipairs)), (pcall(ipairs, nil))`, ['1a2b', 60, false, true]],
 	['pairs visits every entry once', `local t = { 10, 20, x = 'x', [2.5] = 'f', [true] = 'b' }
 local count, sum, names = 0, 0, {}
 for key, value in pairs(t) do count = count + 1 if type(value) == 'number' then sum = sum + value else names[value] = key end end
@@ -46,6 +48,8 @@ return key, value, next(t, key), next({}), (pcall(next, t, 'absent'))`, [1, 'a',
 local a, b = setmetatable({}, mt), setmetatable({}, mt)
 rawset(a, 'k', 1)
 return a.missing, rawget(a, 'missing'), rawget(a, 'k'), a == b, rawequal(a, b), rawset(a, 'j', 2) == a, (pcall(rawset, 1, 1, 1))`, ['meta', null, 1, true, false, true, false]],
+	['rawlen ignores __len', `local t = setmetatable({ 1, 2 }, { __len = function() return 9 end })
+return rawlen(t), rawlen('abc'), #t, (pcall(rawlen, 1)), (pcall(rawlen))`, [2, 3, 9, false, false]],
 	['setmetatable and getmetatable', `local mt = {}
 local t = setmetatable({}, mt)
 local locked = setmetatable({}, { __metatable = 'locked' })
@@ -76,6 +80,14 @@ return table.concat(t), table.concat(t, ', '), table.concat(t, '-', 2, 3), table
 	['unpack returns a range of elements', `local function count(...) return select('#', ...) end
 local a, b, c = table.unpack({ 1, 2, 3 })
 return a, b, c, count(table.unpack({})), count(table.unpack({ 1, nil, 3 }, 1, 3)), table.unpack({ 'x', 'y', 'z' }, 2, 3)`, [1, 2, 3, 0, 3, 'y', 'z']],
+	['move copies a range, also overlapping and into another table', `local up = table.move({ 1, 2, 3 }, 1, 3, 2)
+local down = table.move({ 1, 2, 3, 4 }, 2, 4, 1)
+local other = table.move({ 'a', 'b' }, 1, 2, 3, { 'x', 'y' })
+local log, store = {}, {}
+local proxy = setmetatable({}, { __index = function(_, i) return i * 10 end, __newindex = function(_, i, v) log[#log + 1] = i .. '=' .. v end })
+table.move(proxy, 1, 2, 5, proxy)
+return table.concat(up), table.concat(down), table.concat(other), table.move(store, 3, 2, 1) == store, table.concat(log, ' '),
+	(pcall(table.move, {}, 1, 2)), (pcall(table.move, {}, 1, 0x7fffffff, 2))`, ['1123', '2344', 'xyab', true, '5=10 6=20', false, false]],
 	['pack keeps the count in n', `local t = table.pack('a', nil, 'c', nil) return t.n, t[1], t[2], t[3], table.pack().n`, [4, 'a', null, 'c', 0]],
 	['sort orders in place, by < or by the given function', `local numbers = { 5, 2, 8, 1, 9, 3, 7, 4, 6, 10, 2 }
 table.sort(numbers)
@@ -94,14 +106,5 @@ table.insert(proxy, 'c')
 return table.concat(proxy), rawget(proxy, 3), table.remove(proxy), #store, table.unpack(proxy)`, ['abc', null, 'c', 2, 'a', 'b']],
 	['create gives an empty table', `local t = table.create(8, 2) return #t, next(t), (pcall(table.create, -1))`, [0, null, false]],
 ]);
-
-// Lua 5.5 behaviour the BIOS does not have. Each case states what Lua does.
-check('Lua 5.5 behaviour that is not implemented', [
-	['tonumber without an argument is an error', 'return (pcall(tonumber))', [false]],
-	['ipairs without an argument is an error', 'return (pcall(ipairs))', [false]],
-	['a __tostring that returns no String is an error', 'return (pcall(tostring, setmetatable({}, { __tostring = function() return 1 end })))', [false]],
-	['rawlen', `local t = setmetatable({ 1, 2 }, { __len = function() return 9 end }) return rawlen(t), rawlen('abc'), #t`, [2, 3, 9]],
-	['table.move', `local t = table.move({ 1, 2, 3 }, 1, 3, 2) return table.concat(t), table.concat(table.move({ 'a', 'b' }, 1, 2, 1, {}))`, ['1123', 'ab']],
-], { todo: true });
 
 sameOnNativeMachine();

@@ -33,6 +33,7 @@ end
 
 
 rawequal = __bmsx_rawequal
+rawlen = __bmsx_rawlen
 
 
 local presentation<const> = __bmsx_presentation
@@ -47,13 +48,15 @@ end
 tostring = stringify
 
 
-tonumber = function(value, base)
+tonumber = function(...)
+	local value<const>, base<const> = ...
 	local value_type<const> = type(value)
 	if base == nil then
 		if value_type == 'number' then
 			return value
 		end
 		if value_type ~= 'string' then
+			if value == nil and select_args('#', ...) == 0 then raise("bad argument #1 to 'tonumber' (value expected)") end
 			return nil
 		end
 		return numeric_parse.number(value)
@@ -96,8 +99,9 @@ local ipairs_iterator<const> = function(target, index)
 end
 
 
-ipairs = function(target)
-	return ipairs_iterator, target, 0
+ipairs = function(...)
+	if select_args('#', ...) == 0 then raise("bad argument #1 to 'ipairs' (value expected)") end
+	return ipairs_iterator, (...), 0
 end
 
 

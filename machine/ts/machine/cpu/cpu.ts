@@ -2983,7 +2983,8 @@ export class CPU implements MappedPageInvalidator {
 				);
 				break;
 			case BuiltinFunctionId.NumberType: {
-				const tag = args.length > 0 ? args.registers.getTag(args.base) : ValueTag.Nil;
+				if (!args.length) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				const tag = args.registers.getTag(args.base);
 				out.push(tag === ValueTag.Integer || tag === ValueTag.Float
 					? valueString(machineString(tag === ValueTag.Integer ? MachineString.TypeInteger : MachineString.TypeFloat)) : valueNil());
 				break;
@@ -3133,6 +3134,13 @@ export class CPU implements MappedPageInvalidator {
 				if (args.length < 2) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				out.push(valueBool(valuesEqual(args.registers.get(args.base), args.registers.get(args.base + 1))));
 				break;
+			case BuiltinFunctionId.RawLen: {
+				const tag = args.length ? args.registers.getTag(args.base) : ValueTag.Nil;
+				if (tag === ValueTag.String) out.push(valueInteger(this.stringPool.byteLength(args.registers.getStringId(args.base))));
+				else if (tag === ValueTag.Table) out.push(valueInteger(this.gc.tables.length(args.registers.getPayload(args.base))));
+				else throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				break;
+			}
 			case BuiltinFunctionId.AsString:
 				out.push(args.length && args.registers.getTag(args.base) === ValueTag.String ? args.registers.get(args.base) : valueNil());
 				break;

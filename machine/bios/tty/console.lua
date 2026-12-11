@@ -1,7 +1,7 @@
 -- The console device: what print writes to. Text goes to the system print port
 -- and into a history ring; a display drains the ring when it is ready to show it.
 local byte<const> = __bmsx_string_byte
-local read_utf8<const> = require('utf8').read
+local read_utf8<const> = require('utf8/read').read
 local console<const> = {}
 
 local system_print_char<const>: *word = 0x08010230

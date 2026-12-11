@@ -8,6 +8,7 @@
 #include "machine/cpu/numeric_for.h"
 #include "machine/cpu/string_library.h"
 #include "machine/cpu/value_comparison.h"
+#include "machine/cpu/value_length.h"
 #include "common/number_format.h"
 #if defined(BMSX_NATIVE_COMPILER_WORKER)
 #include "machine/cpu/jit/worker.h"
@@ -763,6 +764,7 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			out.push_back(valueString(machineString(luaTypeName(valueTag(args[0])))));
 			break;
 		case BuiltinFunctionId::NumberType:
+			if (args.size() == 0) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueIsNumber(args[0])
 				? valueString(machineString(valueIsInteger(args[0]) ? MachineString::TypeInteger : MachineString::TypeFloat))
 				: valueNil());
@@ -900,6 +902,12 @@ void CPU::callBuiltinFunction(BuiltinFunctionId id, BuiltinArgsView args, Builti
 			if (args.size() < 2) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			out.push_back(valueBool(valuesEqual(args[0], args[1])));
 			break;
+		case BuiltinFunctionId::RawLen: {
+			const auto length = args.size() == 0 ? std::nullopt : measureValueLength(args[0], m_stringPool, &m_heap);
+			if (!length) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+			out.push_back(valueInteger(*length));
+			break;
+		}
 		case BuiltinFunctionId::AsString: {
 			const auto v = args[0];
 			out.push_back(valueIsString(v) ? v : valueNil());

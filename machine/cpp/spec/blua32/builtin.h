@@ -56,9 +56,10 @@ enum class BuiltinFunctionId : uint8_t {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
+	RawLen = 46,
 };
 
-constexpr size_t BUILTIN_FUNCTION_COUNT = 46u;
+constexpr size_t BUILTIN_FUNCTION_COUNT = 47u;
 
 inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	52, 39, 48, 66, 66, 67, 75, 118,
@@ -66,7 +67,7 @@ inline constexpr std::array<uint8_t, BUILTIN_FUNCTION_COUNT> BUILTIN_CYCLES{{
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160,
+	128, 128, 48, 255, 128, 160, 48,
 }};
 
 struct LuaBootPrimitive {
@@ -117,6 +118,7 @@ inline constexpr std::array<LuaBootPrimitive, BUILTIN_FUNCTION_COUNT> LUA_BOOT_P
 	{ "__bmsx_randomseed", BuiltinFunctionId::RandomSeed },
 	{ "__bmsx_asstring", BuiltinFunctionId::AsString },
 	{ "__bmsx_rawequal", BuiltinFunctionId::RawEqual },
+	{ "__bmsx_rawlen", BuiltinFunctionId::RawLen },
 	{ "__bmsx_presentation", BuiltinFunctionId::Presentation },
 	{ "__bmsx_metafield", BuiltinFunctionId::Metafield },
 	{ "__bmsx_parsenumber", BuiltinFunctionId::ParseNumber },

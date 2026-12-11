@@ -126,4 +126,4 @@ end)
 `;
 
 export const FORMAT32_MODULES = ['base', 'number/parse', 'number/format',
-	'table', 'math', 'math/random', 'math/trig', 'math/trig/reduce', 'string/base', 'string/format'];
+	'table', 'math', 'math/random', 'math/trig', 'math/trig/reduce', 'math/sqrt', 'math/inverse_trig', 'string/base', 'string/format'];
