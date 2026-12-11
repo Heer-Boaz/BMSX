@@ -38,6 +38,12 @@ inline constexpr bool valueIsNaN(Value value) {
 	return valueIsFloat(value) && (valuePayload(value) & 0x7fffffffu) > 0x7f800000u;
 }
 inline constexpr bool valueIsNumber(Value value) { return valueIsInteger(value) || valueIsFloat(value); }
+// Both operands are Numbers: one test of the adjacent Integer/Float tags.
+static_assert(static_cast<uint32_t>(ValueTag::Float) == static_cast<uint32_t>(ValueTag::Integer) + 1u);
+inline constexpr bool valuesAreNumbers(Value a, Value b) {
+	constexpr uint32_t integer = static_cast<uint32_t>(ValueTag::Integer);
+	return ((static_cast<uint32_t>(valueTag(a)) - integer) | (static_cast<uint32_t>(valueTag(b)) - integer)) <= 1u;
+}
 inline constexpr bool isNil(Value value) { return valueTag(value) == ValueTag::Nil; }
 inline constexpr bool isTruthy(Value value) { return valueTag(value) != ValueTag::Nil && valueTag(value) != ValueTag::False; }
 inline constexpr bool valueIsString(Value value) { return valueTag(value) == ValueTag::String; }

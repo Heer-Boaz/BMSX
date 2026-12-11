@@ -1,6 +1,6 @@
 import {
 	CALL_KEY, CLOSE_KEY, CONCAT_KEY, EMPTY_STRING, EQUAL_KEY, ERROR_IN_ERROR_HANDLING_STRING, LENGTH_KEY, LESS_EQUAL_KEY, LESS_KEY, METATABLE_KEY,
-	MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, luaFaultMessageString, luaTypeName, machineString,
+	MachineString, NAME_KEY, PACK_COUNT_KEY, TO_STRING_KEY, arithmeticEventKey, luaFaultMessageString, luaTypeName, machineString,
 } from '../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
 import {
@@ -12,7 +12,7 @@ import { GcHeap, GcRootBank } from './gc_heap';
 import { ConcatBuffer } from './concat_buffer';
 import { drawRandom, seedRandom, LUA_RANDOM_STATE_BYTES } from './lua_random';
 import { PendingMemoryKind, type PendingMemoryOperation } from './memory_operation';
-import { valueAdd, valueSubtract, valueMultiply, valueDivide, valueFloorDivide, valueModulo, valuePower, valueNegate, integerOperand, wordOperand, } from './value_arithmetic';
+import { valueAdd, valueArithmetic, integerOperand, wordOperand } from './value_arithmetic';
 import { numberToF32Bits } from '../../common/float32';
 import { CART_ROM_BASE, CART_ROM_END, MAIN_RAM_SIZE, RAM_BASE, RAM_RECORD_WORD_MASK, SYSTEM_ROM_BASE, SYSTEM_ROM_SIZE } from '../../spec/bmsx/memory_map';
 import { libraryString, libraryInteger, libraryToInteger, StringRange } from './string_library';
@@ -628,6 +628,28 @@ export class CPU implements MappedPageInvalidator {
 		}
 		if (op !== OpCode.EQ) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		if (expected) this.skipNextInstruction(frame);
+	}
+
+	// lvm.c luaT_trybinTM with lstrlib.c arith: a String that reads as a numeral
+	// is an arithmetic operand, never a bitwise one. Otherwise the first
+	// operand's event metamethod, then the second's (lj_meta_arith). A unary
+	// event passes its operand twice. True when control moved to a call.
+	private executeArithmetic(frame: CallFrame, operation: OpCode, destination: number, left: Value, right: Value): boolean {
+		if ((operation >= OpCode.ADD && operation <= OpCode.POW) || operation === OpCode.UNM) {
+			const strings = this.stringPool;
+			const l = valueTag(left) === ValueTag.String ? strings.number(valuePayload(left)) : left;
+			const r = valueTag(right) === ValueTag.String ? strings.number(valuePayload(right)) : right;
+			if (valueIsNumber(l) && valueIsNumber(r)) { frame.registers.set(destination, valueArithmetic(operation, l, r)); return false; }
+		} else if (valueIsNumber(left) && valueIsNumber(right)) {
+			frame.registers.set(destination, valueArithmetic(operation, left, right));
+			return false;
+		}
+		const key = arithmeticEventKey(operation);
+		let method = valueTag(left) === ValueTag.Table ? this.gc.tables.metafield(valuePayload(left), key) : valueNil();
+		if (isNil(method) && valueTag(right) === ValueTag.Table) method = this.gc.tables.metafield(valuePayload(right), key);
+		if (isNil(method)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+		if (this.invokeImplicit(frame, method, destination, SINGLE_CALL_RESULT, left, right)) this.finishConcatReturns();
+		return true;
 	}
 
 	private executeLength(frame: CallFrame, destination: number, source: number): boolean {
@@ -2322,6 +2344,12 @@ export class CPU implements MappedPageInvalidator {
 					this.executeDeferredComparison(frame, exit.decoded.ops[exit.exitWord], exit.exitA !== 0,
 						this.readRKValue(frame, exit.exitB), this.readRKValue(frame, exit.exitC));
 					return;
+				case CompiledBlockExit.Arithmetic: {
+					const operation = exit.decoded.ops[exit.exitWord], left = this.readRKValue(frame, exit.exitB);
+					const right = operation === OpCode.UNM || operation === OpCode.BNOT ? left : this.readRKValue(frame, exit.exitC);
+					redispatch = this.executeArithmetic(frame, operation, exit.exitA, left, right);
+					break;
+				}
 				case CompiledBlockExit.SkipInstruction: this.skipNextInstruction(frame); redispatch = true; break;
 				case CompiledBlockExit.IterateTable:
 					if (this.stepTableIterator(registers, exit.exitA, exit.exitB, exit.exitC)) {
@@ -2432,23 +2460,6 @@ export class CPU implements MappedPageInvalidator {
 		return op < BC_ARITH_FIRST_KV ? this.constantValue(image, code.constantBase + instructionC(word)) : registers.get(instructionC(word));
 	}
 
-	private arithmeticValue(operation: number, left: Value, right: Value): Value {
-		switch (operation) {
-			case OpCode.ADD: return valueAdd(left, right);
-			case OpCode.SUB: return valueSubtract(left, right);
-			case OpCode.MUL: return valueMultiply(left, right);
-			case OpCode.DIV: return valueDivide(left, right);
-			case OpCode.MOD: return valueModulo(left, right);
-			case OpCode.FLOORDIV: return valueFloorDivide(left, right);
-			case OpCode.POW: return valuePower(left, right);
-			case OpCode.BAND: return valueInteger(integerOperand(left) & integerOperand(right));
-			case OpCode.BOR: return valueInteger(integerOperand(left) | integerOperand(right));
-			case OpCode.BXOR: return valueInteger(integerOperand(left) ^ integerOperand(right));
-			case OpCode.SHL: return valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right)));
-			default: return valueInteger(luaShiftRight(integerOperand(left), integerOperand(right)));
-		}
-	}
-
 	// A debug step executes the guest opcode; only observation and preparation stay dispatch state.
 	private static singleStepOp(code: PreparedCode, index: number, op: number): number {
 		return op === DispatchOp.Observe || op === DispatchOp.Refresh ? op : code.base[index] & 0xff;
@@ -2544,12 +2555,19 @@ export class CPU implements MappedPageInvalidator {
 					case Bc.BANDKV: case Bc.BORKV: case Bc.BXORKV: case Bc.SHLKV: case Bc.SHRKV:
 					case Bc.ADDVV: case Bc.SUBVV: case Bc.MULVV: case Bc.DIVVV: case Bc.MODVV: case Bc.IDIVVV: case Bc.POWVV:
 					case Bc.BANDVV: case Bc.BORVV: case Bc.BXORVV: case Bc.SHLVV: case Bc.SHRVV:
-						registers.set(a, this.arithmeticValue(arithmeticOperation(op),
-							this.arithmeticLeft(registers, image, code, op, word), this.arithmeticRight(registers, image, code, op, word)));
-						break;
-					case Bc.UNM: registers.set(a, valueNegate(registers.get(word >>> 16))); break;
+					{
+						const left = this.arithmeticLeft(registers, image, code, op, word), right = this.arithmeticRight(registers, image, code, op, word);
+						if (valueIsNumber(left) && valueIsNumber(right)) { registers.set(a, valueArithmetic(arithmeticOperation(op), left, right)); break; }
+						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+						this.executeArithmetic(frame, arithmeticOperation(op), a, left, right); return;
+					}
+					case Bc.UNM: case Bc.BNOT: {
+						const operand = registers.get(word >>> 16), operation = op === Bc.UNM ? OpCode.UNM : OpCode.BNOT;
+						if (valueIsNumber(operand)) { registers.set(a, valueArithmetic(operation, operand, operand)); break; }
+						this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+						this.executeArithmetic(frame, operation, a, operand, operand); return;
+					}
 					case Bc.NOT: registers.setBoolean(a, !registers.isTruthy(word >>> 16)); break;
-					case Bc.BNOT: registers.setInteger(a, ~integerOperand(registers.get(word >>> 16))); break;
 					case Bc.GETI: case Bc.GETT: {
 						const base = registers.get(word >>> 24), c = (word >>> 16) & 0xff;
 						const key = op === Bc.GETI ? valueInteger(c) : registers.get(c);
@@ -2715,15 +2733,25 @@ export class CPU implements MappedPageInvalidator {
 						const add = op === DispatchOp.FusedAddShl, first = code.base[index] & 0xff;
 						this.instructionBudgetRemaining -= BC_CYCLES[first];
 						const left = this.arithmeticLeft(registers, image, code, first, word), right = this.arithmeticRight(registers, image, code, first, word);
+						if (!valueIsNumber(left) || !valueIsNumber(right)) {
+							// The successor then dispatches on its own.
+							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+							this.executeArithmetic(frame, arithmeticOperation(first), a, left, right); return;
+						}
 						registers.set(a, add ? valueAdd(left, right) : valueInteger(op === DispatchOp.FusedShlBxor
 							? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
 						// The successor is prepared and executes as part of this dispatch.
 						const second = code.base[index + 1], secondOp = second & 0xff;
 						pc = nextPc; issuedEnd = nextPc = (pc + INSTRUCTION_BYTES) >>> 0; pending = true;
 						this.instructionBudgetRemaining -= BC_CYCLES[secondOp];
-						const x = integerOperand(this.arithmeticLeft(registers, image, code, secondOp, second));
-						const y = integerOperand(this.arithmeticRight(registers, image, code, secondOp, second));
+						const secondLeft = this.arithmeticLeft(registers, image, code, secondOp, second);
+						const secondRight = this.arithmeticRight(registers, image, code, secondOp, second);
 						const destination = (second >>> 8) & 0xff;
+						if (!valueIsNumber(secondLeft) || !valueIsNumber(secondRight)) {
+							this.publishScalarFrontier(frame, pc, issuedEnd, nextPc); pending = false;
+							this.executeArithmetic(frame, arithmeticOperation(secondOp), destination, secondLeft, secondRight); return;
+						}
+						const x = integerOperand(secondLeft), y = integerOperand(secondRight);
 						registers.setInteger(destination, add ? luaShiftLeft(x, y) : x ^ y);
 						break;
 					}

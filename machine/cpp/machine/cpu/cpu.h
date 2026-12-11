@@ -453,6 +453,7 @@ private:
 	void finishOperatorResult(CallFrame& caller, CallResultPlacement result, Value first);
 	void executeDeferredComparison(CallFrame& frame, OpCode op, bool expected, const Value (&operands)[2]);
 	bool executeLength(CallFrame& frame, int destination, Value operand);
+	bool executeArithmetic(CallFrame& frame, OpCode operation, int destination, Value left, Value right);
 
 	void clearCallStack();
 	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };

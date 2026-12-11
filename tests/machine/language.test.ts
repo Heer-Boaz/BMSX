@@ -145,19 +145,68 @@ check('errors', [
 	['recursion without end is an error the program can catch', 'return (pcall(function() local function down(n) return 1 + down(n + 1) end return down(1) end))', [false]],
 ]);
 
+check('arithmetic events', [
+	['a String that reads as a number is an arithmetic operand', "local a, b, c = '10', '0x10', '1.5' return a + 1, b * 2, c * 2, -a, '7' // 2, ' 7 ' % 4, 2 ^ '3'",
+		[11, 32, float(3), -10, 3, 3, float(8)]],
+	['a String is no bitwise operand, and a String that is no numeral is no arithmetic operand',
+		"local a = '10' return (pcall(function() return a | 4 end)), (pcall(function() return ~a end)), (pcall(function() return 'x' + 1 end))",
+		[false, false, false]],
+	['__add, __sub, __mul, __div, __mod, __pow, __idiv and __unm', `local names = { '__add', '__sub', '__mul', '__div', '__mod', '__pow', '__idiv', '__unm' }
+local mt = {} for _, name in next, names do mt[name] = function() return name end end
+local a = setmetatable({}, mt)
+return a + 1, 1 + a, a - 1, a * 1, a / 1, a % 1, a ^ 1, a // 1, -a`, ['__add', '__add', '__sub', '__mul', '__div', '__mod', '__pow', '__idiv', '__unm']],
+	['__band, __bor, __bxor, __shl, __shr and __bnot', `local names = { '__band', '__bor', '__bxor', '__shl', '__shr', '__bnot' }
+local mt = {} for _, name in next, names do mt[name] = function() return name end end
+local a = setmetatable({}, mt)
+return a & 1, 1 | a, a ~ 1, a << 1, a >> 1, ~a`, ['__band', '__bor', '__bxor', '__shl', '__shr', '__bnot']],
+	['a metamethod receives the operands in order, a unary one its operand twice', `local mt = {}
+local a = setmetatable({}, mt)
+local function name(v) if v == a then return 'a' end return v .. '' end
+mt.__sub = function(x, y) return name(x) .. '-' .. name(y) end
+mt.__unm = function(x, y) return name(x) .. name(y) end
+return a - 1, 1 - a, -a`, ['a-1', '1-a', 'aa']],
+	['the first operand selects the metamethod, then the second', `local a = setmetatable({}, { __add = function() return 'a' end })
+local b = setmetatable({}, { __add = function() return 'b' end })
+local c = setmetatable({}, { __band = function() return 'c' end })
+return a + b, b + a, '10' + a, a + 'x', 1.5 & c, '3' & c`, ['a', 'b', 'a', 'a', 'c', 'c']],
+	['every operation calls its metamethod, also when the optimizer sees the same expression', `local count = 0
+local v = setmetatable({}, { __add = function() count = count + 1 return count end })
+local first, second = v + 1, v + 1
+local sum = 0
+for i = 1, 3 do sum = sum + (v + 1) end
+return first, second, sum, count`, [1, 2, 12, 5]],
+	['a metamethod result keeps its own truthiness', `local f = setmetatable({}, { __add = function() return false end, __unm = function() return nil end })
+local results = {}
+if f + 1 then results[1] = 'yes' else results[1] = 'no' end
+if -f then results[2] = 'yes' else results[2] = 'no' end
+return results[1], results[2]`, ['no', 'no']],
+	['a metamethod may assign a captured local', `local x = 1
+local t = setmetatable({}, { __add = function() x = nil return 0 end })
+local _ = t + 1
+if x then return 'stale' end
+return 'fresh'`, ['fresh']],
+	['a pair of shift and arithmetic operations takes events on either operation', `local t = setmetatable({}, { __add = function() return 3 end, __shl = function() return 4 end })
+local u = setmetatable({}, { __bxor = function() return 'x' end })
+local function f(a, b) return (a + b) << 2 end
+local function g(a, b, c) return (a << b) ~ c end
+return f(t, 1), f(1, 2), f('1', 1), g(t, 1, 1), g(1, 2, 1), g(1, 2, u)`, [12, 12, 8, 5, 5, 'x']],
+	['a hot operation meets Numbers, Strings and tables', `local vector = {}
+vector.__add = function(p, q) return setmetatable({ x = p.x + q.x }, vector) end
+local acc, one = setmetatable({ x = 0 }, vector), setmetatable({ x = 1 }, vector)
+local function add(p, q) return p + q end
+local s = 0
+for i = 1, 300 do s = add(s, i) acc = acc + one end
+local t = setmetatable({}, { __add = function() return 'mm' end })
+local w = setmetatable({}, { __add = function(p) return p + 1000 end })
+local r = 0
+for i = 1, 300 do if i < 200 then r = add(r, i) else r = add(r, w) end end
+return s, acc.x, add('2', 3), add(t, 1), add(1.5, '0.5'), (pcall(add, {}, 1)), r`, [45150, 300, 5, 'mm', float(2), false, 120900]],
+]);
+
 // Lua 5.5 behaviour the machine does not have. Each case states what Lua does; it is
 // reported as open work until the machine does the same.
 test('Lua 5.5 behaviour that is not implemented', { todo: true }, async t => {
 	const cases: readonly Case[] = [
-		['a String that reads as a number is an arithmetic operand', "local a, b, c = '10', '0x10', '1.5' return a + 1, b * 2, c * 2, -a, a | 4", [11, 32, float(3), -10, 14]],
-		['__add, __sub, __mul, __div, __mod, __pow, __idiv and __unm', `local names = { '__add', '__sub', '__mul', '__div', '__mod', '__pow', '__idiv', '__unm' }
-local mt = {} for _, name in next, names do mt[name] = function() return name end end
-local a = setmetatable({}, mt)
-return a + 1, 1 + a, a - 1, a * 1, a / 1, a % 1, a ^ 1, a // 1, -a`, ['__add', '__add', '__sub', '__mul', '__div', '__mod', '__pow', '__idiv', '__unm']],
-		['__band, __bor, __bxor, __shl, __shr and __bnot', `local names = { '__band', '__bor', '__bxor', '__shl', '__shr', '__bnot' }
-local mt = {} for _, name in next, names do mt[name] = function() return name end end
-local a = setmetatable({}, mt)
-return a & 1, 1 | a, a ~ 1, a << 1, a >> 1, ~a`, ['__band', '__bor', '__bxor', '__shl', '__shr', '__bnot']],
 		['error puts the position of its caller before a String message, unless the level is 0', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
 local first = select(2, pcall(function() error('boom') end))
 local second = select(2, pcall(function() error('boom') end))

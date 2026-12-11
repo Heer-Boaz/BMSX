@@ -38,19 +38,6 @@ struct NativeCheckedExit {
 			? NativeExitPlan{NativeBlockExit::InvalidOperand} : NativeExitPlan{};
 	}
 
-	NativeExitPlan operator()(const NativeArithmetic& op) const {
-		switch (std::get<NativeNumericPlan>(op.strategy).action) {
-		case NativeNumericAction::Fault: BMSX_UNREACHABLE();
-		case NativeNumericAction::Power: {
-			const auto& plan = std::get<NativeNumericPlan>(op.strategy);
-			return plan.left && plan.right ? NativeExitPlan{} : NativeExitPlan{NativeBlockExit::InvalidOperand};
-		}
-		case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
-		case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return {NativeBlockExit::InvalidOperand};
-		case NativeNumericAction::Word: case NativeNumericAction::Float: return {};
-		}
-		BMSX_UNREACHABLE();
-	}
 	NativeExitPlan operator()(const NativePoolRead&) const { return {NativeBlockExit::InvalidConstant}; }
 	NativeExitPlan operator()(const NativeTableAllocation& table) const { return {NativeBlockExit::AllocateTable, {.allocation = table}}; }
 	NativeExitPlan operator()(const NativeTemplateCopy& copy) const { return {NativeBlockExit::CopyTemplate, {.templateCopy = copy}}; }
@@ -163,6 +150,20 @@ struct NativeResumePoint {
 	std::optional<CompletedInstruction> completed{};
 };
 
+// A specialization that can meet a non-Number operand, an integer division
+// by zero or a Float without an Integer value replays the instruction: the
+// CPU owns coercion, event metamethods and the fault (lj_meta_arith).
+bool nativeNumericHasSlowPath(const NativeNumericPlan& plan) {
+	switch (plan.action) {
+	case NativeNumericAction::Fault: BMSX_UNREACHABLE();
+	case NativeNumericAction::Power: return !plan.left || !plan.right;
+	case NativeNumericAction::Kernel: case NativeNumericAction::DynamicNumber:
+	case NativeNumericAction::IntegerDivMod: case NativeNumericAction::DynamicWord: return true;
+	case NativeNumericAction::Word: case NativeNumericAction::Float: return false;
+	}
+	BMSX_UNREACHABLE();
+}
+
 NativeIrExit scalarReplay(const NativeResumePoint& before, std::optional<NativeArithmeticFeedback> arithmetic = {}) {
 	NativeIrExit exit{
 		.exit = NativeBlockExit::ScalarBoundary,
@@ -225,7 +226,8 @@ void NativeIrRegion::buildBlock(std::span<NativeInstruction> operations, bool cp
 }
 
 void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const NativeImageConstant> constants, bool recorded) {
-	if (block.terminal.exit == NativeBlockExit::InvalidOperand) truncateOwnFieldAddresses(block);
+	if (block.terminal.exit == NativeBlockExit::InvalidOperand || std::holds_alternative<NativeReplay>(block.instructions.back().operation))
+		truncateOwnFieldAddresses(block);
 	block.firstSideExit = static_cast<u16>(m_sideExits.size());
 	const auto appendExit = [&](const NativeIrExit& exit, NativeIrSideExit& id) -> NativeIrExit& {
 		if (m_sideExits.capacity() == 0) m_sideExits.reserve(m_instructions.size());
@@ -276,6 +278,7 @@ void NativeIrRegion::finalizeBlockExits(NativeIrBlock& block, std::span<const Na
 			auto& plan = *numeric;
 			if (plan.guardLeft || plan.guardRight)
 				appendExit(scalarReplay(before, std::exchange(plan.feedbackAssumption, {})), instruction.replay);
+			if (nativeNumericHasSlowPath(plan)) appendExit(scalarReplay(before), instruction.slow);
 		} else if (move && move->capture && move->capture->guard) {
 			appendExit(scalarReplay(before), instruction.replay);
 		} else if (const auto* loop = std::get_if<NativeForLoop>(&instruction.operation); loop && (!loop->proved || loop->lap != NativeForLoop::Steady)) {

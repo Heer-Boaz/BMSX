@@ -2,6 +2,7 @@ import { SYSTEM_BLUA32_IMAGE_ADDRESS } from '../bmsx/memory_map';
 import {
 	BLUA32_FUNCTION_ALIGNMENT, BLUA32_IMAGE_HEADER_SIZE, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
 } from './image_format';
+import { OpCode } from './opcode';
 import { ValueTag } from './value';
 
 // The strings the machine itself names: metamethod and protocol keys, fault
@@ -12,6 +13,8 @@ import { ValueTag } from './value';
 export const enum MachineString {
 	IndexKey, NewIndexKey, LengthKey, CallKey, CloseKey, ConcatKey, EqualKey, LessKey, LessEqualKey,
 	MetatableKey, ToStringKey, NameKey, ModeKey, PackCountKey,
+	// Arithmetic events in OpCode order ADD..SHR, then the unary events.
+	AddKey, SubKey, MulKey, DivKey, ModKey, IdivKey, PowKey, BandKey, BorKey, BxorKey, ShlKey, ShrKey, UnmKey, BnotKey,
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
@@ -25,6 +28,7 @@ export const enum MachineString {
 export const MACHINE_STRING_TEXTS: readonly string[] = [
 	'__index', '__newindex', '__len', '__call', '__close', '__concat', '__eq', '__lt', '__le',
 	'__metatable', '__tostring', '__name', '__mode', 'n',
+	'__add', '__sub', '__mul', '__div', '__mod', '__idiv', '__pow', '__band', '__bor', '__bxor', '__shl', '__shr', '__unm', '__bnot',
 	'error in error handling',
 	'Attempted to get length of an unsupported value.',
 	'Attempted to call a non-function value.',
@@ -81,6 +85,15 @@ export const MODE_KEY = machineString(MachineString.ModeKey);
 export const PACK_COUNT_KEY = machineString(MachineString.PackCountKey);
 export const ERROR_IN_ERROR_HANDLING_STRING = machineString(MachineString.ErrorInErrorHandling);
 export const EMPTY_STRING = machineString(MachineString.Empty);
+
+// lua_Event of an arithmetic or bitwise operation (ltm.h TM_ADD..TM_BNOT).
+export function arithmeticEventKey(operation: OpCode): number {
+	switch (operation) {
+		case OpCode.UNM: return machineStringAddresses[MachineString.UnmKey];
+		case OpCode.BNOT: return machineStringAddresses[MachineString.BnotKey];
+		default: return machineStringAddresses[MachineString.AddKey + operation - OpCode.ADD];
+	}
+}
 
 export function luaFaultMessageString(reason: number): number { return machineStringAddresses[MachineString.LuaFault + reason]; }
 

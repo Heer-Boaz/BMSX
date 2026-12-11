@@ -29,6 +29,14 @@
 #define ARITH_LEFT(bc, w) ((bc) >= BC_ARITH_FIRST_KV && (bc) < BC_ARITH_FIRST_VV \
 	? KVALUE(instructionB(w)) : REG(instructionB(w)))
 #define ARITH_RIGHT(bc, w) ((bc) < BC_ARITH_FIRST_KV ? KVALUE(instructionC(w)) : REG(instructionC(w)))
+// A non-Number operand takes the CPU's arithmetic operation: string
+// coercion, the event metamethod or the fault (lvm.c luaT_trybinTM).
+#define DISPATCH_ARITHMETIC_SLOW(operation, destination, left, right) do { \
+	PUBLISH_SCALAR_FRONTIER(); \
+	if (executeArithmetic(FRAME, operation, destination, left, right)) DISPATCH_CONTINUE(); \
+	RESUME_SCALAR_FRONTIER(); \
+	DISPATCH_NEXT(); \
+} while (0)
 
 DISPATCH_INTERNAL(Refresh) {
 	// The word was never prepared or its guest word changed (lj_dispatch_update:
@@ -131,6 +139,8 @@ DISPATCH_INTERNAL(FusedAddShl) {
 	const u8 first = instructionOp(CODE.base[WORD_INDEX]);
 	CHARGE_BUDGET(BC_CYCLES[first]);
 	const Value left = ARITH_LEFT(first, word), right = ARITH_RIGHT(first, word);
+	// The successor then dispatches on its own.
+	if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(first), OP_A, left, right);
 	SET_REGISTER_FAST(OP_A, op == dispatchByte(DispatchOp::FusedAddShl) ? valueAdd(left, right)
 		: valueInteger(op == dispatchByte(DispatchOp::FusedShlBxor)
 			? luaShiftLeft(integerOperand(left), integerOperand(right)) : luaShiftRight(integerOperand(left), integerOperand(right))));
@@ -145,7 +155,10 @@ DISPATCH_INTERNAL(FusedAddShl) {
 	++ip;
 	BMSX_TRACE_ONLY(traceScalarIssue(WORD_INDEX, secondOp);)
 	CHARGE_BUDGET(BC_CYCLES[secondOp]);
-	const i32 x = integerOperand(ARITH_LEFT(secondOp, second)), y = integerOperand(ARITH_RIGHT(secondOp, second));
+	const Value secondLeft = ARITH_LEFT(secondOp, second), secondRight = ARITH_RIGHT(secondOp, second);
+	if (!valuesAreNumbers(secondLeft, secondRight))
+		DISPATCH_ARITHMETIC_SLOW(arithmeticOperation(secondOp), static_cast<int>(instructionA(second)), secondLeft, secondRight);
+	const i32 x = integerOperand(secondLeft), y = integerOperand(secondRight);
 	SET_REGISTER_FAST(static_cast<int>(instructionA(second)), valueInteger(op == dispatchByte(DispatchOp::FusedAddShl)
 		? luaShiftLeft(x, y) : static_cast<i32>(static_cast<u32>(x) ^ static_cast<u32>(y))));
 	DISPATCH_NEXT();
@@ -457,25 +470,33 @@ DISPATCH_LABEL(TDUP) {
 }
 
 // Arithmetic in its three operand kinds (lj_bc.h ADDVN/ADDNV/ADDVV).
-#define DISPATCH_ARITHMETIC(name, expression) \
-	DISPATCH_LABEL(name##VK) { const Value left = REG(OP_B), right = KVALUE(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); } \
-	DISPATCH_LABEL(name##KV) { const Value left = KVALUE(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); } \
-	DISPATCH_LABEL(name##VV) { const Value left = REG(OP_B), right = REG(OP_C); SET_REGISTER_FAST(OP_A, expression); DISPATCH_NEXT(); }
+#define DISPATCH_ARITHMETIC_KIND(label, operation, leftExpr, rightExpr, expression) \
+	DISPATCH_LABEL(label) { \
+		const Value left = leftExpr, right = rightExpr; \
+		if (!valuesAreNumbers(left, right)) DISPATCH_ARITHMETIC_SLOW(OpCode::operation, OP_A, left, right); \
+		SET_REGISTER_FAST(OP_A, expression); \
+		DISPATCH_NEXT(); \
+	}
+#define DISPATCH_ARITHMETIC(name, operation, expression) \
+	DISPATCH_ARITHMETIC_KIND(name##VK, operation, REG(OP_B), KVALUE(OP_C), expression) \
+	DISPATCH_ARITHMETIC_KIND(name##KV, operation, KVALUE(OP_B), REG(OP_C), expression) \
+	DISPATCH_ARITHMETIC_KIND(name##VV, operation, REG(OP_B), REG(OP_C), expression)
 
-DISPATCH_ARITHMETIC(ADD, valueAdd(left, right))
-DISPATCH_ARITHMETIC(SUB, valueSubtract(left, right))
-DISPATCH_ARITHMETIC(MUL, valueMultiply(left, right))
-DISPATCH_ARITHMETIC(DIV, valueDivide(left, right))
-DISPATCH_ARITHMETIC(MOD, valueModulo(left, right))
-DISPATCH_ARITHMETIC(IDIV, valueFloorDivide(left, right))
-DISPATCH_ARITHMETIC(POW, valuePower(left, right))
-DISPATCH_ARITHMETIC(BAND, valueInteger(integerOperand(left) & integerOperand(right)))
-DISPATCH_ARITHMETIC(BOR, valueInteger(integerOperand(left) | integerOperand(right)))
-DISPATCH_ARITHMETIC(BXOR, valueInteger(integerOperand(left) ^ integerOperand(right)))
-DISPATCH_ARITHMETIC(SHL, valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right))))
-DISPATCH_ARITHMETIC(SHR, valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC(ADD, ADD, valueAdd(left, right))
+DISPATCH_ARITHMETIC(SUB, SUB, valueSubtract(left, right))
+DISPATCH_ARITHMETIC(MUL, MUL, valueMultiply(left, right))
+DISPATCH_ARITHMETIC(DIV, DIV, valueDivide(left, right))
+DISPATCH_ARITHMETIC(MOD, MOD, valueModulo(left, right))
+DISPATCH_ARITHMETIC(IDIV, FLOORDIV, valueFloorDivide(left, right))
+DISPATCH_ARITHMETIC(POW, POW, valuePower(left, right))
+DISPATCH_ARITHMETIC(BAND, BAND, valueInteger(integerOperand(left) & integerOperand(right)))
+DISPATCH_ARITHMETIC(BOR, BOR, valueInteger(integerOperand(left) | integerOperand(right)))
+DISPATCH_ARITHMETIC(BXOR, BXOR, valueInteger(integerOperand(left) ^ integerOperand(right)))
+DISPATCH_ARITHMETIC(SHL, SHL, valueInteger(luaShiftLeft(integerOperand(left), integerOperand(right))))
+DISPATCH_ARITHMETIC(SHR, SHR, valueInteger(luaShiftRight(integerOperand(left), integerOperand(right))))
 
 #undef DISPATCH_ARITHMETIC
+#undef DISPATCH_ARITHMETIC_KIND
 
 DISPATCH_LABEL(CONCAT) {
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)
@@ -498,7 +519,9 @@ DISPATCH_LABEL(CONCATN) {
 }
 
 DISPATCH_LABEL(UNM) {
-	SET_REGISTER_FAST(OP_A, valueNegate(REG(OP_D)));
+	const Value operand = REG(OP_D);
+	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(OpCode::UNM, OP_A, operand, operand);
+	SET_REGISTER_FAST(OP_A, valueNegate(operand));
 	DISPATCH_NEXT();
 }
 
@@ -516,7 +539,9 @@ DISPATCH_LABEL(LEN) {
 }
 
 DISPATCH_LABEL(BNOT) {
-	SET_REGISTER_FAST(OP_A, valueInteger(static_cast<i32>(~static_cast<u32>(integerOperand(REG(OP_D))))));
+	const Value operand = REG(OP_D);
+	if (!valueIsNumber(operand)) DISPATCH_ARITHMETIC_SLOW(OpCode::BNOT, OP_A, operand, operand);
+	SET_REGISTER_FAST(OP_A, valueInteger(static_cast<i32>(~static_cast<u32>(integerOperand(operand)))));
 	DISPATCH_NEXT();
 }
 

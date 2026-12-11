@@ -109,15 +109,13 @@ const supportsRkC = (op: OpCode): boolean => {
 	}
 };
 
-const isCommutative = (op: OpCode): boolean =>
-	op === OpCode.ADD
-		|| op === OpCode.MUL
-		|| op === OpCode.BAND
-		|| op === OpCode.BOR
-		|| op === OpCode.BXOR
-		|| op === OpCode.EQ;
+// A common subexpression needs an operation without an event: an arithmetic,
+// bitwise or length operand may have a metamethod that runs guest code
+// (lvm.c luaT_trybinTM), and this pass has no Number proof for an operand.
+// Constant operands fold instead (isConstantFoldable).
+const isValueNumberable = (op: OpCode): boolean => op === OpCode.NOT;
 
-const isValueNumberable = (op: OpCode): boolean => {
+const isConstantFoldable = (op: OpCode): boolean => {
 	switch (op) {
 		case OpCode.ADD:
 		case OpCode.SUB:
@@ -884,10 +882,7 @@ const computeValueNumbers = (
 						next = valueNumber[root];
 						break;
 					}
-					case OpCode.UNM:
-					case OpCode.BNOT:
-					case OpCode.NOT:
-					case OpCode.LEN: {
+					case OpCode.NOT: {
 						const uses = usesForInstruction(def.index);
 						if (uses.length === 0) {
 							throw new Error('[ProgramOptimizer] Missing unary operand.');
@@ -899,32 +894,7 @@ const computeValueNumbers = (
 						break;
 					}
 					default:
-						if (isValueNumberable(instruction.op)) {
-							const uses = usesForInstruction(def.index);
-							let slotB: UseSlot | null = null;
-							let slotC: UseSlot | null = null;
-							for (let s = 0; s < uses.length; s += 1) {
-								if (uses[s].field === 'b') {
-									slotB = uses[s];
-								} else if (uses[s].field === 'c') {
-									slotC = uses[s];
-								}
-							}
-							const left = getOperandVN(instruction, 'b', slotB);
-							const right = getOperandVN(instruction, 'c', slotC);
-							if (left >= 0 && right >= 0) {
-								let leftKey = left;
-								let rightKey = right;
-								if (isCommutative(instruction.op) && leftKey > rightKey) {
-									const temp = leftKey;
-									leftKey = rightKey;
-									rightKey = temp;
-								}
-								next = getMapVN(exprVN, `${instruction.op}|${leftKey}|${rightKey}`);
-							}
-						} else {
-							next = getUniqueVN(valueId);
-						}
+						next = getUniqueVN(valueId);
 						break;
 				}
 			}
@@ -1070,25 +1040,11 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 		case OpCode.KSMI:
 		case OpCode.LOADK:
 			return instruction.symbolicReloc === undefined;
+		// Arithmetic, bitwise and concatenation operands may have an event
+		// metamethod: hoisting would change how often guest code runs.
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
-		case OpCode.ADD:
-		case OpCode.SUB:
-		case OpCode.MUL:
-		case OpCode.DIV:
-		case OpCode.MOD:
-		case OpCode.FLOORDIV:
-		case OpCode.POW:
-		case OpCode.BAND:
-		case OpCode.BOR:
-		case OpCode.BXOR:
-		case OpCode.SHL:
-		case OpCode.SHR:
-		case OpCode.CONCAT:
-		case OpCode.CONCATN:
-		case OpCode.UNM:
 		case OpCode.NOT:
-		case OpCode.BNOT:
 			return true;
 		default:
 			return false;
@@ -1777,36 +1733,10 @@ export const applyGlobalOptimizations = (
 				}
 				return `v${resolveCopyRoot(slot.valueId, valueCopy)}`;
 			};
-			if (instruction.op === OpCode.UNM
-				|| instruction.op === OpCode.BNOT
-				|| instruction.op === OpCode.NOT
-				|| instruction.op === OpCode.LEN) {
-				if (uses.length === 0) {
-					throw new Error('[ProgramOptimizer] Missing unary operand.');
-				}
-				key = `${key}|${operandKey('b', uses[0])}`;
-			} else {
-				if (uses.length < 2) {
-					continue;
-				}
-				let slotB: UseSlot | null = null;
-				let slotC: UseSlot | null = null;
-				for (let s = 0; s < uses.length; s += 1) {
-					if (uses[s].field === 'b') {
-						slotB = uses[s];
-					} else if (uses[s].field === 'c') {
-						slotC = uses[s];
-					}
-				}
-				let left = operandKey('b', slotB);
-				let right = operandKey('c', slotC);
-				if (isCommutative(instruction.op) && left > right) {
-					const temp = left;
-					left = right;
-					right = temp;
-				}
-				key = `${key}|${left}|${right}`;
+			if (uses.length === 0) {
+				throw new Error('[ProgramOptimizer] Missing unary operand.');
 			}
+			key = `${key}|${operandKey('b', uses[0])}`;
 			const existingSlot = exprSlotByKey.get(key);
 			if (existingSlot) {
 				valueCopy[defValue] = existingSlot - 1;
@@ -1846,7 +1776,7 @@ export const applyGlobalOptimizations = (
 		const instruction = instructions[i];
 		const defValue = instrPrimaryDef[i];
 		let replacedWithConst = false;
-		if (defValue !== null && isValueNumberable(instruction.op)) {
+		if (defValue !== null && isConstantFoldable(instruction.op)) {
 			const constVal = resolveConst(defValue, valueConst, valueCopy);
 			// CONCAT is currently the only value-numberable string-producing op in this pass.
 			// If we add new string-producing opcodes, extend this exclusion so we don't

@@ -190,6 +190,8 @@ struct NativeTypePropagation::Transfer {
 	bool inlineBuiltin;
 	std::optional<Value> rightConstant;
 	bool invalidOperand = false;
+	// A proven non-Number operand: the CPU executes the instruction.
+	bool replayOperation = false;
 
 	Type input(size_t ordinal) const { return facts.type(values.inputs[ordinal]); }
 	void result(ValueTag tag) const { facts.define(values.result, tag); }
@@ -205,7 +207,9 @@ struct NativeTypePropagation::Transfer {
 		auto plan = planNativeNumeric(op.operation, tag(left), tag(right), hint.feedback, values.inputs[0] == values.inputs[1], hint.mode, rightConstant);
 		bool needsLeft = true, needsRight = !op.unary();
 		if (plan.action == NativeNumericAction::Fault) {
-			invalidOperand = true;
+			// Coercion, the event metamethod or the fault belongs to the CPU
+			// (lj_meta_arith). The admitted proof selects that replay.
+			replayOperation = true;
 			const auto nonnumeric = [](Type type) {
 				return type && type->tag != ValueTag::Integer && type->tag != ValueTag::Float;
 			};
@@ -498,15 +502,21 @@ bool NativeTypePropagation::transferBlock(NativeIrBlock& block,
 			auto operation = instruction.operation;
 			std::visit(transfer, operation);
 		}
-		if (!transfer.invalidOperand) continue;
+		if (!transfer.invalidOperand && !transfer.replayOperation) continue;
 		if (!commit) return false;
 		// A proven guest fault pays for the attempted instruction, but no
-		// result or native successor exists. Other public entries stay intact.
-		instruction.operation = NativeInvalidOperand{};
+		// result or native successor exists. A proven replay leaves native
+		// code before the instruction. Other public entries stay intact.
 		instruction.slots = {};
 		block.instructions = block.instructions.first(row + 1u);
-		block.terminal = {.exit = NativeInvalidOperand::terminalExit,
-			.nextPc = instruction.pc + u32{instruction.width} * INSTRUCTION_BYTES};
+		if (transfer.replayOperation) {
+			instruction.operation = NativeReplay{};
+			block.terminal = {.nextPc = instruction.pc + u32{instruction.width} * INSTRUCTION_BYTES};
+		} else {
+			instruction.operation = NativeInvalidOperand{};
+			block.terminal = {.exit = NativeInvalidOperand::terminalExit,
+				.nextPc = instruction.pc + u32{instruction.width} * INSTRUCTION_BYTES};
+		}
 		block.nativeSuccessor = false;
 		block.inlineBuiltin = false;
 		block.hasFusedJump = false;
