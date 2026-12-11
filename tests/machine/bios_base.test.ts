@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { cartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { cartOutcome, debugCartOutcome, float, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 4, the basic functions and table: as Lua 5.5 defines them. A case is a cart
 // program on the BIOS library and the values it returns; the wording of an error
@@ -106,5 +106,24 @@ table.insert(proxy, 'c')
 return table.concat(proxy), rawget(proxy, 3), table.remove(proxy), #store, table.unpack(proxy)`, ['abc', null, 'c', 2, 'a', 'b']],
 	['create gives an empty table', `local t = table.create(8, 2) return #t, next(t), (pcall(table.create, -1))`, [0, null, false]],
 ]);
+
+// A debug build carries the source positions that error names (luaL_where). Code that
+// load placed in RAM has none.
+test('error puts the position of the function at its level before a String message', () => {
+	assert.deepEqual(debugCartOutcome('error positions', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
+local first = select(2, pcall(function() error('boom') end))
+local function caller() error('deep', 2) end
+local second = select(2, pcall(function()
+	caller()
+end))
+local _, plain = pcall(error, 'plain')
+local _, above = pcall(error, 'above', 2)
+local _, number = pcall(function() error(7) end)
+local _, tbl = pcall(function() error({}, 1) end)
+local _, ram = pcall(load("error('ram')"))
+return message(0), first, second, plain, above, number, type(tbl), ram`), {
+		values: ['boom', 'program.lua:2: boom', 'program.lua:5: deep', 'plain', 'program.lua:8: above', 7, 'table', 'ram'],
+	});
+});
 
 sameOnNativeMachine();

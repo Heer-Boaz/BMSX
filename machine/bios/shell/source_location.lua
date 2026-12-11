@@ -1,22 +1,6 @@
 local source_location<const> = {}
 
-local diagnostic_directory_header_index<const> = 13
-local diagnostic_range_count_index<const> = 0
-local diagnostic_range_table_index<const> = 1
-local diagnostic_file_table_index<const> = 3
-local diagnostic_line_offset_table_index<const> = 5
-local diagnostic_range_record_words<const> = 3
-local diagnostic_range_line_file_index<const> = 1
-local diagnostic_range_column_index<const> = 2
-local diagnostic_file_record_words<const> = 5
-local diagnostic_file_path_index<const> = 0
-local diagnostic_file_path_bytes_index<const> = 1
-local diagnostic_file_source_index<const> = 2
-local diagnostic_file_line_offset_start_index<const> = 4
-local diagnostic_no_source<const> = 0xffffffff
-local system_execution_domain<const> = 0xffffffff
-local system_rom_base<const> = 0
-local cartridge_rom_base<const> = 0x10000000
+local lines<const> = require('debug/lines')
 
 local output_path<const> = 0
 local output_line<const> = 1
@@ -49,57 +33,17 @@ local decimal_divisor<const> = function(value)
 end
 
 function source_location.resolve(domain, pc)
-	local rom_base = cartridge_rom_base
-	if domain == system_execution_domain then
-		rom_base = system_rom_base
-	end
-	local rom_header<const>: *word = rom_base
-	local directory_offset<const> = rom_header[diagnostic_directory_header_index]
-	if directory_offset == 0 then
+	local path_address<const>, path_bytes<const>, line<const>, column<const>, source_address<const>, source_bytes<const> = lines.find(domain, pc)
+	if path_address == nil then
 		*source_location_valid = 0
 		return
 	end
-
-	local directory_base<const> = rom_base + directory_offset
-	local directory<const>: *word = directory_base
-	local range_count<const> = directory[diagnostic_range_count_index]
-	local range_table<const>: *word = directory_base + directory[diagnostic_range_table_index]
-	local first = 0
-	local last = range_count
-	while first < last do
-		local middle<const> = (first + last) >> 1
-		if range_table[middle * diagnostic_range_record_words] <= pc then
-			first = middle + 1
-		else
-			last = middle
-		end
-	end
-	local range_index<const> = (first - 1) * diagnostic_range_record_words
-	local line_file<const> = range_table[range_index + diagnostic_range_line_file_index]
-	if line_file == diagnostic_no_source then
-		*source_location_valid = 0
-		return
-	end
-	local line<const> = line_file >> 16
-	local file_index<const> = line_file & 0xffff
-	local file_table<const>: *word = directory_base + directory[diagnostic_file_table_index]
-	local file_record_index<const> = file_index * diagnostic_file_record_words
-	local source_address<const> = rom_base + file_table[file_record_index + diagnostic_file_source_index]
-	local line_offsets<const>: *word = directory_base + directory[diagnostic_line_offset_table_index]
-	local line_offset_index<const> = file_table[file_record_index + diagnostic_file_line_offset_start_index] + line - 1
-	local line_start<const> = line_offsets[line_offset_index]
-	local line_end = line_offsets[line_offset_index + 1]
-	local source<const>: *u8 = source_address
-	while line_end > line_start and (source[line_end - 1] == 10 or source[line_end - 1] == 13) do
-		line_end = line_end - 1
-	end
-
-	*source_location_path_address = directory_base + file_table[file_record_index + diagnostic_file_path_index]
-	*source_location_path_bytes = file_table[file_record_index + diagnostic_file_path_bytes_index]
-	*source_location_source_address = source_address + line_start
-	*source_location_source_bytes = line_end - line_start
+	*source_location_path_address = path_address
+	*source_location_path_bytes = path_bytes
+	*source_location_source_address = source_address
+	*source_location_source_bytes = source_bytes
 	*source_location_line = line
-	*source_location_column = range_table[range_index + diagnostic_range_column_index]
+	*source_location_column = column
 	*source_location_valid = 1
 end
 

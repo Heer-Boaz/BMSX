@@ -37,6 +37,7 @@ void invokeDiagnostic(GcHeap& heap, FramePositions positions, BuiltinFunctionId 
 			out.push_back(valueBool((flags & FRAME_COMPLETION) != 0u));
 			out.push_back(valueInteger(static_cast<u32>(ClosureRecord::domain(memory, frame.closure()))));
 			out.push_back(valueBool((flags & FRAME_EXCEPTION) != 0u));
+			out.push_back(valueBool((flags & FRAME_PROTECTED) != 0u));
 			return;
 		}
 		case BuiltinFunctionId::GetFrameRegister:

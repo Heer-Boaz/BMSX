@@ -2198,6 +2198,45 @@ guards, mapped address selection, credit exits and cold branches. Generated
 JS also executes guest blocks; it does not have a compiled pattern fast
 function. These counts include callees; they do not predict a Mini frametime.
 
+### Arithmetic events: a non-Number operand leaves the fast path
+
+Lua 5.5 coerces a String numeral for arithmetic (lstrlib `arith`, not for
+bitwise operators) and otherwise calls the first operand's event metamethod,
+then the second's (`luaT_trybinTM`, LuaJIT `lj_meta_arith`).
+
+- **Actual interpreter cost.** Each arithmetic handler first tests that both
+  operands are Numbers (C++ one combined compare of the adjacent tags,
+  `valuesAreNumbers`), then runs the unchanged numeric body; the numeric
+  helpers no longer test or throw for non-Numbers. Everything else goes to one
+  cold `executeArithmetic` (coercion, event lookup, `invokeImplicit`), behind
+  the published scalar frontier. The fused SHL/ADD/SHR pairs test each half.
+- **Actual JIT cost.** No new native code: a kernel, dynamic-number or
+  dynamic-word miss that was a throwing `InvalidOperand` exit is now a scalar
+  replay of the instruction; a proven non-Number operand turns the row into
+  `NativeReplay`. The interpreter then owns the event. Metamethod calls are not
+  recorded into a trace (LuaJIT does record them).
+- **Actual compiler cost.** Without Number proofs in the SSA optimizer,
+  arithmetic, bitwise, unary minus, `#` and concatenation are no longer common
+  subexpressions or loop-invariant code (CSE kept for `not`). Value-flow facts
+  give an operator a Number result only for Number/String operands, and a
+  possible event degrades closure-written locals, as `..` already did.
+  Constant folding is unchanged (numeric constants only).
+- **Open:** arithmetic CSE/LICM can return with an operand-type proof in the
+  SSA (numeric constants, numeric-for indices, Number-only producers); none
+  exists today. Measure on the Mini interpreter before adding one.
+
+### `error` positions from debug ROMs
+
+`error` is a BIOS function (`luaB_error`/`luaL_where`): it walks the running
+thread with `__bmsx_frame_header` (which now also reports the protected-call
+flag, so a `pcall`/`xpcall` target's C caller counts as a level without a
+line) and reads the line from the ROM diagnostics directory through
+`debug/lines` (shared with the monitor). Release ROMs, RAM chunks from `load`
+and BIOS frames (Lua's C library) give no position. Cost: a frame walk only
+when a String message is raised with level > 0; nothing on the success path.
+The BIOS's own `error` calls stay level 1, so unlike `luaL_error` they do not
+name the caller's line.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

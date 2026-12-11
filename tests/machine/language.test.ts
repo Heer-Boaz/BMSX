@@ -203,17 +203,4 @@ for i = 1, 300 do if i < 200 then r = add(r, i) else r = add(r, w) end end
 return s, acc.x, add('2', 3), add(t, 1), add(1.5, '0.5'), (pcall(add, {}, 1)), r`, [45150, 300, 5, 'mm', float(2), false, 120900]],
 ]);
 
-// Lua 5.5 behaviour the machine does not have. Each case states what Lua does; it is
-// reported as open work until the machine does the same.
-test('Lua 5.5 behaviour that is not implemented', { todo: true }, async t => {
-	const cases: readonly Case[] = [
-		['error puts the position of its caller before a String message, unless the level is 0', `local function message(level) return select(2, pcall(function() error('boom', level) end)) end
-local first = select(2, pcall(function() error('boom') end))
-local second = select(2, pcall(function() error('boom') end))
-return message(0), first == 'boom', first == second, select(2, pcall(function() error({}, 1) end)) ~= nil, type(select(2, pcall(function() error(7) end)))`,
-			['boom', false, false, true, 'number']],
-	];
-	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(outcome(name, source), { values }));
-});
-
 sameOnNativeMachine();

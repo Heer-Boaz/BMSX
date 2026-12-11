@@ -539,9 +539,11 @@ export function disassembleTestBlua32Functions(
 // A system program links the same way for every cart it is paired with.
 const linkedSystems = new WeakMap<CompiledSystemProgram, { linked: ReturnType<typeof linkSystemBlua32Image>; romBytes: Uint8Array }>();
 
+/** `cartDiagnostics` gives the cart a debug build's diagnostics directory. */
 export function linkTestBlua32Pair(
 	systemCompiled: CompiledSystemProgram,
 	cartCompiled: CompiledCartProgram,
+	cartDiagnostics: Blua32DiagnosticSourceMap | null = null,
 ): TestBlua32ImagePair {
 	let linkedSystem = linkedSystems.get(systemCompiled);
 	if (linkedSystem === undefined) {
@@ -573,7 +575,7 @@ export function linkTestBlua32Pair(
 		cartVectors: testVectors(cartCompiled, cart),
 		cartStaticModulePaths: cartCompiled.staticModulePaths,
 		systemRomBytes: linkedSystem.romBytes,
-		cartRomBytes: writeTestBlua32Rom(cart),
+		cartRomBytes: writeTestBlua32Rom(cart, cartDiagnostics),
 	};
 }
 

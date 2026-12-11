@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 
 /** Numeric parser and decimal conversion linked by the production base library. */
-export const BASE_FIRMWARE_MODULES = ['base', 'number/parse'].map(path => ({
+export const BASE_FIRMWARE_MODULES = ['base', 'debug/lines', 'number/parse'].map(path => ({
 	path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
 }));
 
