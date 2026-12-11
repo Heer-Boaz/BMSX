@@ -921,6 +921,10 @@ class ProgramBuilder {
 		this.exportProtoIdBySlot[slotName] = protoId;
 	}
 
+	public protoIndexOf(protoId: string): number {
+		return this.protoIndexById.get(protoId)!;
+	}
+
 	public exportProtoIndex(path: string, exportPathKey: string): number | undefined {
 		const entrySlot = this.moduleExportEntrySlotByKey.get(programModuleExportKey(path, exportPathKey));
 		if (entrySlot === undefined) {
@@ -2438,11 +2442,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			return null;
 		}
 		if (expression.callee.kind === LuaSyntaxKind.IdentifierExpression) {
-			const binding = this.resolveReferenceConstClosureBinding(
-				getResolvedIdentifierReference(this.semantics, expression.callee as LuaIdentifierExpression),
-			);
+			const reference = getResolvedIdentifierReference(this.semantics, expression.callee as LuaIdentifierExpression);
+			const binding = this.resolveReferenceConstClosureBinding(reference);
 			if (binding !== null) {
 				return binding.constClosureProtoIndex;
+			}
+			const constant = this.resolveReferenceVisibleBinding(reference)?.constFunction;
+			if (constant?.kind === 'rom_function') {
+				return this.program.protoIndexOf(constant.protoId);
 			}
 		}
 		const target = this.resolveModuleExportCallTarget(expression.callee)
