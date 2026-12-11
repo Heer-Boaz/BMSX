@@ -305,7 +305,7 @@ Progress notes, newest last. Each entry names the commit.
 - 95557f873: phases 1 and 2. `ValueTag.RomTable`, the border in the record
   header, shared lookup/border code in `spec/blua32/static_table`, in-place
   reads and the read-only fault in TS and C++ (interpreter and generated code).
-- (this commit) phase 3 core and phase 4:
+- ad14781ee: phase 3 core and phase 4:
   - `static_value.ts` holds the one static value model (`StaticValue`,
     `ProgramStaticTable`, `SystemStaticTable`). `passes/const_module.ts`
     evaluates a const module's top level without running it: local
@@ -339,6 +339,18 @@ Progress notes, newest last. Each entry names the commit.
       the load is dead when every read folds.
     - The `__bmsx_*` boot primitives stay readable only until the startup
       clears them, as before: test programs bind them in a module.
-  - Not done yet in phase 3: generic `local f; f = function` in ordinary
-    function bodies (only the const module evaluator handles it), and ROM
-    placement of non-escaping const local tables.
+- (this commit) the rest of phase 3:
+  - `matchForwardFunction` (constant_bindings) recognises `local a, b`
+    followed directly by `a = function ... end` or `function a() ... end`,
+    one statement per name. The const module evaluator and ordinary function
+    bodies use it. The defining assignment is not a write. When no body of
+    the group captures anything outside the group, every name is a constant
+    before any body compiles, so the group folds like one recursive
+    `local function`; otherwise each assignment is a `local function` of its
+    own.
+  - `local t<const> = { ... }` is a ROM table when every use of `t` reads an
+    entry (`t.k`, `t[k]` as a value, `#t`, nested functions included) and
+    every key and value is known. A nested constructor or function entry
+    disqualifies, since it would be a value of its own that could escape.
+    Known-key reads fold; the register holds the RomTable for the others, and
+    a nested function loads it with LOADK instead of capturing it.

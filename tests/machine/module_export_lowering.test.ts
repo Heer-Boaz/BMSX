@@ -562,6 +562,15 @@ return absent, api["missing"], api.added`;
 	}
 });
 
+test('a const local table whose entries are only read builds no table at run time', () => {
+	const moduleSource = `local names<const> = { [0] = 'zero', 'one', 'two' }
+local scale<const> = { x = 2, y = 3 }
+return function(index, value) return names[index], value * scale.x + scale.y end`;
+	const { compiled, disasm } = compileWithModule('local name<const> = require("names")\nreturn name(1, 4)', 'names', moduleSource, [], 3);
+	assert.doesNotMatch(disasm, TABLE_CONSTRUCTION);
+	assert.deepEqual(materializeCpuCompletionValues(runCompiledTestSystem(compiled, 100000)).slice(1), [valueInteger(11)]);
+});
+
 test('a global require assignment does not replace compiler module syntax', () => {
 	const source = [
 		'local called = false',

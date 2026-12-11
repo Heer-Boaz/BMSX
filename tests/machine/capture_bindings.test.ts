@@ -1,4 +1,4 @@
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -235,4 +235,24 @@ test('a capture describes writes to its declaration, not writes to a field or an
 	assert.ok(direct.get('x')!.length >= 1 && direct.get('x')!.every(proof => !proof));
 	assert.deepEqual(direct.get('y'), [false]);
 	assert.deepEqual(runCompiledLua(source, PATH, 3).slice(0, 2), [valueInteger(8), valueInteger(5)]);
+});
+
+test('functions assigned directly after `local` capture nothing, as `local function` does', () => {
+	const source = `local is_even, is_odd
+is_even = function(n) if n == 0 then return true end return is_odd(n - 1) end
+function is_odd(n) if n == 0 then return false end return is_even(n - 1) end
+local fact
+fact = function(n) if n <= 1 then return 1 end return n * fact(n - 1) end
+return is_even(10), is_odd(7), fact(5)`;
+	const mutable = `local count = 0
+local tick, tock
+tick = function(n) count = count + 1 if n > 0 then return tock(n - 1) end return count end
+tock = function(n) return tick(n) end
+return tick(3)`;
+	for (const level of [0, 3] as const) {
+		const { program } = compileLuaSource(source, PATH, level);
+		assert.ok(program.protos.every(proto => proto.upvalueDescs.length === 0), `O${level}`);
+		assert.deepEqual(runCompiledLua(source, PATH, level), [valueBool(true), valueBool(true), valueInteger(120)]);
+		assert.deepEqual(runCompiledLua(mutable, PATH, level), [valueInteger(4)]);
+	}
 });

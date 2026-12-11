@@ -124,7 +124,7 @@ import { findLuaLexicalBindingAt } from './semantic/scope_query';
 import { ValueKindFlowAnalyzer, type SymbolFlowState } from './compiler/compile_value_flow';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
 import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BOOT_PRIMITIVE_NAMES, SYSTEM_ROM_VECTOR_HANDLER_NAME_SET, type ProgramCompileDomain } from './compiler/system_boot_symbols';
-import { ConstantBindingFacts } from './compiler/constant_bindings';
+import { ConstantBindingFacts, type ForwardFunction } from './compiler/constant_bindings';
 import { getLuaJumpBindings } from './analysis/jumps';
 import { LuaSyntaxError } from './errors';
 import { stringLiteralValue } from './syntax/literals';
@@ -1120,6 +1120,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
 	private registerLifetimes!: FileRegisterLifetimes;
 	private constantBindings!: ConstantBindingFacts;
+	private readonly forwardProtoIds = new Map<LuaFunctionExpression, string>();
 	private currentRange: SourceRange | null = null;
 	private currentStatementRange: SourceRange | undefined;
 	private localCount = 0;
@@ -2971,12 +2972,18 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.currentStatementRange = this.semantics.locations.range(statement.span);
 		this.withRange(this.semantics.locations.range(statement.span), () => {
 			switch (statement.kind) {
-				case LuaSyntaxKind.LocalAssignmentStatement:
+				case LuaSyntaxKind.LocalAssignmentStatement: {
 					this.compileLocalAssignment(statement as LuaLocalAssignmentStatement);
+					const group = this.constantBindings.forwardGroup(statement as LuaLocalAssignmentStatement);
+					if (group !== undefined) this.beginForwardFunctions(group);
 					return;
-				case LuaSyntaxKind.AssignmentStatement:
-					this.compileAssignment(statement as LuaAssignmentStatement);
+				}
+				case LuaSyntaxKind.AssignmentStatement: {
+					const forward = this.constantBindings.forwardDefinition(statement);
+					if (forward !== undefined) this.compileForwardFunction(forward);
+					else this.compileAssignment(statement as LuaAssignmentStatement);
 					return;
+				}
 				case LuaSyntaxKind.CallStatement:
 					this.compileCallStatement(statement.expression);
 					return;
@@ -3021,9 +3028,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				case LuaSyntaxKind.GlobalFunctionStatement:
 					this.compileGlobalFunction(statement);
 					return;
-				case LuaSyntaxKind.FunctionDeclarationStatement:
-					this.compileFunctionDeclaration(statement);
+				case LuaSyntaxKind.FunctionDeclarationStatement: {
+					const forward = this.constantBindings.forwardDefinition(statement);
+					if (forward !== undefined) this.compileForwardFunction(forward);
+					else this.compileFunctionDeclaration(statement);
 					return;
+				}
 				case LuaSyntaxKind.GotoStatement:
 					this.compileGoto(statement as LuaGotoStatement);
 					return;
@@ -3153,6 +3163,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.tempTop = Math.max(this.tempTop, tempsBase);
 			return;
 		}
+		if (this.compileRomTableLocal(statement)) return;
 		this.resetInitializerScratch(names.length);
 		if (values.length > 0) {
 			const lastIndex = values.length - 1;
@@ -3989,6 +4000,98 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		binding.staticValue = { kind: 'function', value: { kind: 'rom_function', protoId } };
 		return true;
+	}
+
+	// `local t<const> = { ... }` whose every use reads an entry and whose
+	// entries are all known: the table is a ROM table. Placement cannot be
+	// observed, since the table never escapes; reads with a known key fold, and
+	// the register holds the RomTable for the others.
+	private compileRomTableLocal(statement: LuaLocalAssignmentStatement): boolean {
+		if (statement.names.length !== 1 || statement.values.length !== 1 || statement.attributes[0] !== 'const'
+			|| statement.pointerTypeRefs[0] || statement.values[0].kind !== LuaSyntaxKind.TableConstructorExpression) return false;
+		const decl = getResolvedDeclaration(this.semantics, statement.names[0]);
+		if (!this.constantBindings.onlyReadsEntries(decl.id)) return false;
+		const table = this.staticTableOf(statement.values[0] as LuaTableConstructorExpression);
+		if (table === undefined) return false;
+		const target = this.declareLocalFromDecl(decl, this.semantics.locations.range(statement.names[0].span));
+		this.localBindings.get(decl.id)!.staticValue = { kind: 'table', table };
+		this.emitABx(OpCode.LOADK, target, 0, this.program.romTableValue(table));
+		return true;
+	}
+
+	// A constructor whose keys and values are all known. A nested constructor or
+	// function would be a value of its own that could escape, so neither is.
+	private staticTableOf(expression: LuaTableConstructorExpression): ProgramStaticTable | undefined {
+		const table = new ProgramStaticTable();
+		for (const field of expression.fields) {
+			if (field.kind !== LuaTableFieldKind.Array) continue;
+			const value = this.staticEntryValue(field.value);
+			if (value === undefined) return undefined;
+			table.array.push(value);
+		}
+		for (const field of expression.fields) {
+			if (field.kind === LuaTableFieldKind.Array) continue;
+			const rawKey = field.kind === LuaTableFieldKind.IdentifierKey ? { kind: 'string' as const, value: field.name } : this.resolveStaticKey(field.key);
+			const key = rawKey === undefined ? undefined : canonicalStaticKey(rawKey);
+			const value = this.staticEntryValue(field.value);
+			if (key === undefined || value === undefined) return undefined;
+			table.set(key, value);
+		}
+		return table;
+	}
+
+	private staticEntryValue(expression: LuaExpression): StaticValue | undefined {
+		if (expression.kind === LuaSyntaxKind.TableConstructorExpression || expression.kind === LuaSyntaxKind.FunctionExpression) return undefined;
+		const known = this.resolveStaticValue(expression);
+		if (known !== undefined) return known;
+		if (!this.evaluateCompileTimeExpression(expression)) return undefined;
+		if (this.compileTimeRelocValue !== null) return this.compileTimeRelocValue;
+		const value = this.compileTimeValue;
+		if (value === null) return STATIC_NIL;
+		if (typeof value === 'boolean') return { kind: 'boolean', value };
+		if (typeof value === 'string') return { kind: 'string', value };
+		return { kind: 'number', value };
+	}
+
+	// `local a, b` whose functions the next statements assign: when no body
+	// captures anything but the group itself, every name is a constant before
+	// any body compiles, so the bodies call each other with LOADK and the group
+	// folds like one recursive `local function`. Otherwise each assignment is a
+	// `local function` of its own.
+	private beginForwardFunctions(group: readonly ForwardFunction[]): void {
+		let folds = true;
+		for (let index = 0; index < group.length; index += 1) {
+			const forward = group[index];
+			this.forwardProtoIds.set(forward.expression, this.program.functionProtoId(this.protoId,
+				this.semantics.locations.range(forward.expression.span), `local:${forward.name}`));
+			if (!folds) continue;
+			if (this.constantBindings.isWritten(forward.symbolHandle)) {
+				folds = false;
+				continue;
+			}
+			for (const handle of this.constantBindings.outerReferences(forward.expression)) {
+				if (!group.some(member => member.symbolHandle === handle) && !this.nestedReadCapturesNothing(handle)) {
+					folds = false;
+					break;
+				}
+			}
+		}
+		if (!folds) return;
+		for (let index = 0; index < group.length; index += 1) {
+			const forward = group[index];
+			this.localBindings.get(forward.symbolHandle)!.staticValue = {
+				kind: 'function', value: { kind: 'rom_function', protoId: this.forwardProtoIds.get(forward.expression)! },
+			};
+		}
+	}
+
+	private compileForwardFunction(forward: ForwardFunction): void {
+		const binding = this.localBindings.get(forward.symbolHandle) as LocalBinding;
+		const protoId = this.forwardProtoIds.get(forward.expression)!;
+		const recursive = binding.staticValue !== null || this.beginRecursiveConstantFunction(binding, forward.expression, protoId);
+		const protoIndex = compileFunctionExpression(this.program, forward.expression, this, false, protoId, forward.name, this.moduleId, this.semantics, this.frontend);
+		this.finishConstantFunction(binding, protoIndex, protoId, recursive);
+		this.emitABx(OpCode.CLOSURE, binding.reg, protoIndex);
 	}
 
 	private finishConstantFunction(binding: LocalBinding, protoIndex: number, protoId: string, recursive: boolean): void {

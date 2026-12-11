@@ -69,6 +69,20 @@ local object = setmetatable({}, { __index = api })
 return keyed[require('api')], holder[1].answer, object.answer, object.math.clamp(3, 0, 2)`, [1, 7, 7, 2]],
 ]);
 
+check('const local tables', [
+	['a table whose entries are only read reads the same', `local names<const> = { [0] = 'zero', 'one', 'two', three = 3 }
+local function name(index) return names[index] end
+return names[1], name(0), name(2), #names, names.three, names.missing`, ['one', 'zero', 'two', 2, 3, null]],
+	['a table that is written, aliased or passed stays a table of its own', `local written<const> = { 1 }
+written[1] = 5
+local aliased<const> = { 1 }
+local alias = aliased
+alias[1] = 9
+local passed<const> = { 1 }
+rawset(passed, 1, 7)
+return written[1], aliased[1], passed[1]`, [5, 9, 7]],
+]);
+
 check('ROM table writes', [
 	['assignment, rawset and setmetatable are errors; there is no metatable', `local api = require('api')
 return (pcall(function() api.answer = 8 end)), (pcall(function() api.sizes[4] = 64 end)), (pcall(rawset, api, 'x', 1)),

@@ -1,8 +1,6 @@
 import {
-	LuaAssignmentOperator,
 	LuaSyntaxKind,
 	LuaTableFieldKind,
-	type LuaAssignmentStatement,
 	type LuaCallExpression,
 	type LuaChunk,
 	type LuaExpression,
@@ -17,6 +15,7 @@ import {
 } from '../../syntax/ast';
 import type { LuaSemanticFrontendFile } from '../../semantic/frontend';
 import { getBoundDeclaration, getBoundIdentifierReference } from '../bound_reference';
+import { matchForwardFunction } from '../constant_bindings';
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../../static/scalar';
 import { integerConstant } from '../../number';
 import {
@@ -144,27 +143,16 @@ class ConstModuleEvaluator {
 		}
 	}
 
-	// `local a, b` directly followed by `a = function ... end` and
-	// `b = function ... end`: what `local function` means for mutual recursion.
-	// Nothing reads the names before their assignment, since creating a
-	// function runs no code; no later statement may write them.
+	// `local a, b` whose functions the next statements assign (matchForwardFunction).
 	private forwardDeclaredFunctions(local: LuaLocalAssignmentStatement, cursor: ReturnType<LuaChunk['body']['cursor']>): void {
-		for (const name of local.names) {
+		for (let index = 0; index < local.names.length; index += 1) {
 			cursor.advance();
 			const statement = cursor.statement;
-			const declaration = getBoundDeclaration(this.semantics, name);
-			if (statement === undefined || statement.kind !== LuaSyntaxKind.AssignmentStatement) {
-				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' needs a value; the module body never runs.`);
+			const forward = statement === undefined ? undefined : matchForwardFunction(this.semantics, local, index, statement);
+			if (forward === undefined) {
+				throw new Error(`Const module '${this.modulePath}' local '${getBoundDeclaration(this.semantics, local.names[index]).name}' must be assigned a function directly after its declaration.`);
 			}
-			const assignment = statement as LuaAssignmentStatement;
-			const target = assignment.left[0];
-			if (assignment.operator !== LuaAssignmentOperator.Assign || assignment.left.length !== 1 || assignment.right.length !== 1
-				|| target.kind !== LuaSyntaxKind.IdentifierExpression
-				|| getBoundIdentifierReference(this.semantics, target as LuaIdentifierExpression).decl?.id !== declaration.id
-				|| assignment.right[0].kind !== LuaSyntaxKind.FunctionExpression) {
-				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' must be assigned a function directly after its declaration.`);
-			}
-			this.symbols.set(declaration.id, this.functionValue(assignment.right[0] as LuaFunctionExpression, `local:${declaration.name}`, declaration.name));
+			this.symbols.set(forward.symbolHandle, this.functionValue(forward.expression, `local:${forward.name}`, forward.name));
 		}
 	}
 
