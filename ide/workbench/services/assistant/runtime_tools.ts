@@ -242,14 +242,13 @@ export class WorkspaceRuntimeTools {
 			case 'studio_capture_game':
 			case 'studio_inspect_runtime': {
 				if (request.target !== this.owner.target) throw new StudioToolInputError('Target is not this Studio authoring runtime');
+				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 				if (request.name === 'studio_capture_game') {
-					const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
 					return this.owner.capture(this.gameCapture, signal).then(image => ({ kind: 'image' as const, images: [image.imageUrl],
 						data: { observation: image.observation, published: image.published, width: image.width, height: image.height,
 							view: 'completed-game-before-crt-and-host-overlays' as const } }));
 				}
-				if (request.name === 'studio_pause_runtime') return { kind: 'runtime' as const, data: this.owner.pause() };
-				const signal = requestSignal === undefined ? this.lifetime.signal : AbortSignal.any([this.lifetime.signal, requestSignal]);
+				if (request.name === 'studio_pause_runtime') return this.owner.pause(signal).then(data => ({ kind: 'runtime' as const, data }));
 				return this.owner.openAfterTasks(signal).then(inspection => {
 					// Cancellation can race the acquisition promise before this owner publishes it.
 					if (signal.aborted) { inspection.dispose(); signal.throwIfAborted(); }
