@@ -76,9 +76,28 @@ or a heap table is never storable, so a ROM table cannot reach a GC object.
     at compile time.
   - Using a const module as a value is a compile error, "Module root is
     compile-time only" (`failCompileTimeModuleRootRuntimeUse`).
-  - Const module bodies still run once, as static initializers
-    (`markStaticModulePath`), so side effects such as seeding the RNG keep
-    working.
+  - Const module bodies never run: "const modules are compile-time symbol
+    tables ... carry no runtime proto and are never statically initialized"
+    (`compileLuaChunkToProgram`). A module with a run-time side effect
+    cannot be const. `math/random` seeds its state in its body
+    (`set_seed(random_state, *time_ms, 0)`). That seed moves to the BIOS
+    start-up (`math.randomseed()` once, as Lua seeds at state creation).
+  - The export values come from a syntactic pre-pass
+    (`const_module_exports.ts`, `static_functions.ts`, `module_shape.ts`) that
+    accepts literals, literal const locals, top-level functions, storage
+    addresses and link values only. It does not accept another module's
+    export (`cos = trig.cos`), a builtin (`copy = __bmsx_table_copy`) or a
+    positional field.
+  - Function exports must pass `assertStaticFunctionInstructionSet` (the June
+    "systems lane": no tables, strings, globals, closures, varargs or
+    concatenation; 19d204667). The model of that time (static protos without
+    a heap) is gone: a capture-free function is a ROM function whatever it
+    executes. The gate and `staticCallTargetScope` go, as agreed: no
+    artificial limits on what an exported function does.
+  - `StructTypes` (`static/constants.ts`) asks for exported constants lazily
+    through `StaticBindings.value`, so it can read the new model. Const
+    modules compile first, in dependency order (`orderLuaModuleBodies`
+    exists), so an importer always sees a finished static table.
 - **The export model has three parallel stores** per module:
   `exportConstValueByPathKey` (constants), `staticFunctionExportByPathKey`
   together with `exportProtoIdBySlot` (functions), and the export slots
@@ -276,3 +295,9 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
 - Boot no longer builds the namespace tables and their converted dependencies,
   and the GC marks fewer objects. Both are small; they will be measured, not
   assumed.
+
+## As built
+
+Progress notes, newest last. Each entry names the commit.
+
+- 8cdf02a3e, 0159aeb7e: plan and decisions.
