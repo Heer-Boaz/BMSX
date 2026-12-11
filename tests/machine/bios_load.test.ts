@@ -1,0 +1,63 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { cartOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+
+// Contract 4, runtime compilation and the BIOS's own additions to the library
+// (docs/book1, "BIOS runtime compilation"). A case is a cart program on the BIOS
+// library and the values it returns. Every case runs at O0 and O3, interpreted and as
+// generated code, on the TypeScript and on the C++ machine, and must agree.
+
+type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
+
+const check = (title: string, cases: readonly Case[], options: { todo?: boolean } = {}) => test(title, options, async t => {
+	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(cartOutcome(name, source), { values }));
+});
+
+check('load', [
+	['load compiles text into a function and does not run it', `ran = 0
+local chunk = load('ran = ran + 1 return ran * 10')
+local before = ran
+return type(chunk), before, chunk(), chunk(), ran`, ['function', 0, 10, 20, 2]],
+	['a chunk takes its arguments as ... and returns any number of values', `local chunk = load('local a, b = ... return b, a, select("#", ...)')
+return chunk(1, 2, 3)`, [2, 1, 3]],
+	['text that does not compile gives nil and a message', `local chunk, message = load('return +')
+local other = load('x = = 1')
+return chunk, type(message), other`, [null, 'string', null]],
+	['an environment table holds the globals of the chunk', `local environment = { total = 0, step = 3 }
+local chunk = load('total = total + step return total', 'counter', 't', environment)
+local first = chunk()
+environment.step = 5
+return first, chunk(), environment.total, getglobal('to' .. 'tal')`, [3, 8, 8, null]],
+	['loaded code has the language of a program: closures, loops, tables, methods and errors', `local chunk = load([[
+local function counter() local n = 0 return function() n = n + 1 return n end end
+local next_value, list = counter(), {}
+for index = 1, 3 do list[#list + 1] = next_value() * 2 end
+local object = { scale = 10 } function object:apply(value) return value * self.scale end
+local total = 0 for _, value in ipairs(list) do total = total + object:apply(value) end
+local ok, raised = pcall(error, 'inner', 0)
+local n = 0 while n < 5 do n = n + 1 if n == 3 then break end end
+return total, table.concat(list, ','), ok, raised, n, ('x'):rep(2) .. #list]])
+return chunk()`, [120, '2,4,6', false, 'inner', 3, 'xx3']],
+	['an error raised in loaded code is caught like any other', `local chunk = load('local unset return unset.field')
+return (pcall(chunk)), (pcall(load('error({ code = 2 })')))`, [false, false]],
+	['compile_syntax compiles a tree built with the factory', `local factory = lua_compiler.syntax_factory
+local syntax = factory.syntax
+local chunk = lua_compiler.compile_syntax(factory.chunk(factory.block({
+	factory.return_statement({ factory.binary_expression(syntax.binary_multiply, factory.number_literal(6), factory.number_literal(7)) }),
+})), 'syntax')
+return chunk()`, [42]],
+]);
+
+check('additions to the library', [
+	['table.copy copies the entries of a table, not its metatable', `local inner = {}
+local source = setmetatable({ 1, 2, key = inner }, { __index = function() return 'meta' end })
+local copy = table.copy(source)
+copy[1] = 9
+return copy ~= source, copy[2], copy.key == inner, source[1], getmetatable(copy), rawget(copy, 'absent'), (pcall(table.copy, 1))`, [true, 2, true, 1, null, null, false]],
+	['string.from_bytes copies bytes from memory into a String', `data bytes: u8[] = { 72, 0, 255, 105 }
+local text = string.from_bytes(bytes, #bytes)
+return #text, string.byte(text, 1), string.byte(text, 2), string.byte(text, 3), string.from_bytes(bytes + 3, 1), string.from_bytes(bytes, 0)`, [4, 72, 0, 255, 'i', '']],
+	['math.sign', `return math.sign(-3), math.sign(0), math.sign(2.5)`, [-1, 0, 1]],
+]);
+
+sameOnNativeMachine();

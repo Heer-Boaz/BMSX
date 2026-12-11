@@ -125,8 +125,11 @@ public:
 constexpr u32 INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE = static_cast<u32>(FIX16_ONE);
 constexpr u32 INP_OUTPUT_CTRL_APPLY = 1u;
 
+// The motor drive from 0 to 1: a register value above full drives at full.
 inline f64 decodeInputOutputIntensityQ16(u32 value) {
-	return static_cast<f64>(value) / static_cast<f64>(INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE);
+	return value >= INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE
+		? 1.0
+		: static_cast<f64>(value) / static_cast<f64>(INPUT_CONTROLLER_OUTPUT_INTENSITY_Q16_ONE);
 }
 
 } // namespace bmsx
