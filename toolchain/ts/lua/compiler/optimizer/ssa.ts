@@ -109,11 +109,19 @@ const supportsRkC = (op: OpCode): boolean => {
 	}
 };
 
-// A common subexpression needs an operation without an event: an arithmetic,
-// bitwise or length operand may have a metamethod that runs guest code
-// (lvm.c luaT_trybinTM), and this pass has no Number proof for an operand.
-// Constant operands fold instead (isConstantFoldable).
+// Value numbers and copies only resolve constants and branches; no rewrite
+// turns a copy into a MOV, so arithmetic needs no value number (constant
+// operands fold instead, isConstantFoldable). NOT never has an event.
 const isValueNumberable = (op: OpCode): boolean => op === OpCode.NOT;
+
+// What this pass proves about a value: an arithmetic or concatenation
+// operation whose operands are proven Numbers (or Strings for `..`) has no
+// event (lvm.c luaT_trybinTM), so it is pure and may move. Optimistic: Unproven
+// is the starting point for every instruction or phi result and only falls.
+const VALUE_UNPROVEN = 0;
+const VALUE_NUMBER = 1;
+const VALUE_STRING = 2;
+const VALUE_ANY = 3;
 
 const isConstantFoldable = (op: OpCode): boolean => {
 	switch (op) {
@@ -908,6 +916,154 @@ const computeValueNumbers = (
 	return valueNumber;
 };
 
+const meetValueClass = (a: number, b: number): number => a === VALUE_UNPROVEN ? b : b === VALUE_UNPROVEN || a === b ? a : VALUE_ANY;
+
+const constValueClass = (constant: ConstValue | null): number => constant === null ? VALUE_ANY
+	: constant.kind === ConstValueKind.Number ? VALUE_NUMBER
+		: constant.kind === ConstValueKind.String ? VALUE_STRING : VALUE_ANY;
+
+const isArithmeticOperation = (op: OpCode): boolean => {
+	switch (op) {
+		case OpCode.ADD:
+		case OpCode.SUB:
+		case OpCode.MUL:
+		case OpCode.DIV:
+		case OpCode.MOD:
+		case OpCode.FLOORDIV:
+		case OpCode.POW:
+		case OpCode.BAND:
+		case OpCode.BOR:
+		case OpCode.BXOR:
+		case OpCode.SHL:
+		case OpCode.SHR:
+			return true;
+		default:
+			return false;
+	}
+};
+
+const operandValueClass = (
+	instruction: Instruction,
+	field: 'b' | 'c',
+	uses: readonly UseSlot[],
+	valueClass: Uint8Array,
+	context: OptimizationContext,
+	valueConst: Array<ConstValue | null>,
+	valueCopy: Array<number | null>,
+): number => {
+	let slot: UseSlot | null = null;
+	for (let u = 0; u < uses.length; u += 1) {
+		if (uses[u].field === field) {
+			slot = uses[u];
+			break;
+		}
+	}
+	const constant = getOperandConst(instruction, field, slot, context, valueConst, valueCopy);
+	if (constant !== null) {
+		return constValueClass(constant);
+	}
+	return slot === null ? VALUE_ANY : valueClass[slot.valueId];
+};
+
+/** The class of the value an operation produces, from its operand classes. */
+const operationValueClass = (
+	instruction: Instruction,
+	uses: readonly UseSlot[],
+	valueClass: Uint8Array,
+	context: OptimizationContext,
+	valueConst: Array<ConstValue | null>,
+	valueCopy: Array<number | null>,
+): number => {
+	const op = instruction.op;
+	if (op === OpCode.UNM || op === OpCode.BNOT) {
+		const operand = operandValueClass(instruction, 'b', uses, valueClass, context, valueConst, valueCopy);
+		return operand === VALUE_UNPROVEN || operand === VALUE_NUMBER ? operand : VALUE_ANY;
+	}
+	const concat = op === OpCode.CONCAT;
+	if (!concat && !isArithmeticOperation(op)) {
+		return VALUE_ANY;
+	}
+	const left = operandValueClass(instruction, 'b', uses, valueClass, context, valueConst, valueCopy);
+	const right = operandValueClass(instruction, 'c', uses, valueClass, context, valueConst, valueCopy);
+	if (left === VALUE_ANY || right === VALUE_ANY || (!concat && (left === VALUE_STRING || right === VALUE_STRING))) {
+		return VALUE_ANY;
+	}
+	if (left === VALUE_UNPROVEN || right === VALUE_UNPROVEN) {
+		return VALUE_UNPROVEN;
+	}
+	return concat ? VALUE_STRING : VALUE_NUMBER;
+};
+
+// Integer `//` and `%` fault on a zero divisor and the bitwise operations on a
+// Float without an Integer value: moving one ahead of a call would raise a
+// fault the program never reaches.
+const cannotFault = (op: OpCode): boolean => op === OpCode.ADD || op === OpCode.SUB || op === OpCode.MUL
+	|| op === OpCode.DIV || op === OpCode.POW || op === OpCode.UNM || op === OpCode.CONCAT;
+
+/** Prove Numbers and Strings over the SSA graph and mark each non-faulting
+ * arithmetic or concatenation instruction whose operands carry no event. A
+ * numeric `for` faults on a non-Number control value (lvm.c forprep), so its
+ * control registers are Numbers wherever the loop reads them; its skip edge
+ * leaves them to a scope that never reads them again. */
+const computePureOperations = (
+	instructions: Instruction[],
+	instrUses: UseSlot[][],
+	phiByBlock: Array<Map<number, Phi>>,
+	valueDef: ValueDef[],
+	valueReg: number[],
+	context: OptimizationContext,
+	valueConst: Array<ConstValue | null>,
+	valueCopy: Array<number | null>,
+): Uint8Array => {
+	const valueClass = new Uint8Array(valueReg.length);
+	let updated = true;
+	while (updated) {
+		updated = false;
+		for (let valueId = 0; valueId < valueReg.length; valueId += 1) {
+			const def = valueDef[valueId];
+			let next: number;
+			if (def.kind === 'phi') {
+				const phi = phiByBlock[def.index].get(valueReg[valueId])!;
+				next = VALUE_UNPROVEN;
+				for (let a = 0; a < phi.args.length && next !== VALUE_ANY; a += 1) {
+					const arg = phi.args[a];
+					next = meetValueClass(next, arg < 0 ? VALUE_ANY : valueClass[arg]);
+				}
+			} else if (def.index < 0) {
+				next = VALUE_ANY;
+			} else if (valueConst[valueId] !== null) {
+				next = constValueClass(valueConst[valueId]);
+			} else {
+				const instruction = instructions[def.index];
+				const uses = instrUses[def.index] ?? EMPTY_USE_SLOTS;
+				switch (instruction.op) {
+					case OpCode.FORPREP:
+					case OpCode.FORLOOP:
+						next = VALUE_NUMBER;
+						break;
+					case OpCode.MOV:
+						next = instruction.c === ValueMoveKind.Copy ? valueClass[uses[0].valueId] : VALUE_ANY;
+						break;
+					default:
+						next = operationValueClass(instruction, uses, valueClass, context, valueConst, valueCopy);
+						break;
+				}
+			}
+			if (valueClass[valueId] !== next) {
+				valueClass[valueId] = next;
+				updated = true;
+			}
+		}
+	}
+	const pure = new Uint8Array(instructions.length);
+	for (let i = 0; i < instructions.length; i += 1) {
+		if (!cannotFault(instructions[i].op)) continue;
+		const result = operationValueClass(instructions[i], instrUses[i] ?? EMPTY_USE_SLOTS, valueClass, context, valueConst, valueCopy);
+		pure[i] = result === VALUE_NUMBER || result === VALUE_STRING ? 1 : 0;
+	}
+	return pure;
+};
+
 /** Walk without borrowing the host call stack from a deeply nested CFG. */
 function visitDominatorTree(domChildren: readonly number[][], enter: (block: number) => void, leave: (block: number) => void): void {
 	if (domChildren.length === 0) return;
@@ -1031,7 +1187,10 @@ const isControlFlowInstruction = (instruction: Instruction): boolean => {
 		|| isJump(instruction) || isSkipInstruction(instruction);
 };
 
-const isHoistableInstruction = (instruction: Instruction): boolean => {
+// An arithmetic or concatenation operation moves only when its
+// operands are proven to carry no event (computePureOperations): a metamethod
+// would otherwise run once instead of on every iteration.
+const isHoistableInstruction = (instruction: Instruction, pure: boolean): boolean => {
 	if (instruction.op === OpCode.MOV && instruction.c !== ValueMoveKind.Copy) return false;
 	switch (instruction.op) {
 		case OpCode.MOV:
@@ -1040,14 +1199,12 @@ const isHoistableInstruction = (instruction: Instruction): boolean => {
 		case OpCode.KSMI:
 		case OpCode.LOADK:
 			return instruction.symbolicReloc === undefined;
-		// Arithmetic, bitwise and concatenation operands may have an event
-		// metamethod: hoisting would change how often guest code runs.
 		case OpCode.LOADKR:
 		case OpCode.LOADNIL:
 		case OpCode.NOT:
 			return true;
 		default:
-			return false;
+			return pure;
 	}
 };
 
@@ -1120,7 +1277,7 @@ const computeDominators = (
 	return { rpo, idom };
 };
 
-const applyLoopInvariantCodeMotion = (set: InstructionSet, context: OptimizationContext): InstructionSet => {
+const applyLoopInvariantCodeMotion = (set: InstructionSet, pure: Uint8Array, context: OptimizationContext): InstructionSet => {
 	const { instructions, ranges } = set;
 	if (instructions.length === 0) {
 		return set;
@@ -1141,27 +1298,15 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 		maxRegister,
 		resolveClosureUpvalues,
 	);
+	// A skip instruction steps over exactly the next one, so neither may move.
+	// A jump into the header instead lands after the hoisted operations, which
+	// already ran in the preheader.
 	const pinnedTargets = new Set<number>();
 	for (let i = 0; i < instructions.length; i += 1) {
 		const instruction = instructions[i];
 		const nextIndex = i + 1;
 		const hasNext = nextIndex < instructions.length;
-		if (isJump(instruction)) {
-			const target = getJumpTarget(instruction);
-			if (target >= 0 && target < instructions.length) {
-				pinnedTargets.add(target);
-			}
-		}
 		switch (instruction.op) {
-			case OpCode.JMPIF:
-			case OpCode.JMPIFNOT:
-			case OpCode.ISNEXT:
-			case OpCode.FORPREP:
-			case OpCode.FORLOOP:
-				if (hasNext) {
-					pinnedTargets.add(nextIndex);
-				}
-				break;
 			case OpCode.EQ:
 			case OpCode.LT:
 			case OpCode.LE:
@@ -1203,8 +1348,10 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			if (!dominates(succ, b)) {
 				continue;
 			}
+			// A self loop is complete; walking from its header would pull the
+			// blocks before it into the loop.
 			const loop = new Set<number>([succ, b]);
-			const stack: number[] = [b];
+			const stack: number[] = b === succ ? [] : [b];
 			while (stack.length > 0) {
 				const node = stack.pop()!;
 				const preds = predecessors[node];
@@ -1237,7 +1384,12 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			continue;
 		}
 		const preheader = preds[0];
-		if (successors[preheader].length !== 1 || successors[preheader][0] !== header) {
+		// A numeric `for` enters its body from FORPREP, whose other edge skips
+		// the loop: a hoisted operation then also runs for a skipped loop, so
+		// only pure, non-faulting operations into loop temporaries move there.
+		const preheaderLast = instructions[blocks[preheader].end - 1];
+		const enteredByForPrep = preheaderLast.op === OpCode.FORPREP && blocks[header].start === blocks[preheader].end;
+		if (!enteredByForPrep && (successors[preheader].length !== 1 || successors[preheader][0] !== header)) {
 			continue;
 		}
 
@@ -1312,7 +1464,7 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			const block = blocks[blockIndex];
 			for (let i = block.start; i < block.end; i += 1) {
 				const instruction = instructions[i];
-				if (!isHoistableInstruction(instruction)) {
+				if (!isHoistableInstruction(instruction, pure[i] !== 0)) {
 					continue;
 				}
 				if (pinnedTargets.has(i)) {
@@ -1330,6 +1482,9 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 					continue;
 				}
 				if (loopLiveOut.has(dest)) {
+					continue;
+				}
+				if (enteredByForPrep && dest >= preheaderLast.a && dest < preheaderLast.a + 3) {
 					continue;
 				}
 				const uses = collectInstructionUses(
@@ -1419,11 +1574,11 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, context: Optimization
 			instruction.target = nextInstructions.length;
 			continue;
 		}
-		const mapped = indexMap[target];
-		if (mapped < 0) {
-			throw new Error(`[ProgramOptimizer] Jump target ${target} was removed.`);
+		let kept = target;
+		while (kept < count && remove[kept]) {
+			kept += 1;
 		}
-		instruction.target = mapped;
+		instruction.target = kept === count ? nextInstructions.length : indexMap[kept];
 	}
 
 	return { instructions: nextInstructions, ranges: nextRanges };
@@ -1771,6 +1926,7 @@ export const applyGlobalOptimizations = (
 		propagateCopies();
 	}
 	simplifyBranches(instructions, instrUses, valueConst, valueCopy, context);
+	const pure = computePureOperations(instructions, instrUses, phiByBlock, valueDef, valueReg, context, valueConst, valueCopy);
 
 	for (let i = 0; i < instructions.length; i += 1) {
 		const instruction = instructions[i];
@@ -1825,7 +1981,7 @@ export const applyGlobalOptimizations = (
 	let current: InstructionSet = { instructions, ranges };
 	const enableLoopOptimizations = true;
 	if (enableLoopOptimizations) {
-		current = applyLoopInvariantCodeMotion(current, context);
+		current = applyLoopInvariantCodeMotion(current, pure, context);
 	}
 	current = eliminateDeadStores(current, context);
 	return current;

@@ -201,6 +201,13 @@ local w = setmetatable({}, { __add = function(p) return p + 1000 end })
 local r = 0
 for i = 1, 300 do if i < 200 then r = add(r, i) else r = add(r, w) end end
 return s, acc.x, add('2', 3), add(t, 1), add(1.5, '0.5'), (pcall(add, {}, 1)), r`, [45150, 300, 5, 'mm', float(2), false, 120900]],
+	['a loop keeps the values and fault order of its invariant Number operations', `local n, z, base = 7, 0, 3
+local function stop() error('stop', 0) end
+local function run() local i = 0 while true do stop() local q = n // z i = i + q end end
+local _, message = pcall(run)
+local out = {}
+for i = 1, 3 do local k = base * 2 + 1 out[i] = i * k .. ':' .. (base .. 'x') .. -base end
+return message, out[1], out[3]`, ['stop', '7:3x-3', '21:3x-3']],
 ]);
 
 sameOnNativeMachine();

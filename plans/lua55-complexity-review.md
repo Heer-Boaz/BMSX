@@ -2215,15 +2215,22 @@ then the second's (`luaT_trybinTM`, LuaJIT `lj_meta_arith`).
   replay of the instruction; a proven non-Number operand turns the row into
   `NativeReplay`. The interpreter then owns the event. Metamethod calls are not
   recorded into a trace (LuaJIT does record them).
-- **Actual compiler cost.** Without Number proofs in the SSA optimizer,
-  arithmetic, bitwise, unary minus, `#` and concatenation are no longer common
-  subexpressions or loop-invariant code (CSE kept for `not`). Value-flow facts
-  give an operator a Number result only for Number/String operands, and a
-  possible event degrades closure-written locals, as `..` already did.
-  Constant folding is unchanged (numeric constants only).
-- **Open:** arithmetic CSE/LICM can return with an operand-type proof in the
-  SSA (numeric constants, numeric-for indices, Number-only producers); none
-  exists today. Measure on the Mini interpreter before adding one.
+- **Actual compiler cost.** The SSA optimizer proves Numbers and Strings
+  (constants, numeric `for` control registers, copies, phis, and arithmetic
+  or `..` on proven operands) and hoists only arithmetic and concatenation
+  with proven operands out of loops. Integer `//`, `%` and the bitwise
+  operations stay in place, since they can fault. Arithmetic on a parameter,
+  field or call result is unproven and stays in the loop; only a JIT can
+  speculate there (LuaJIT's parser does no CSE or LICM either). CSE was never
+  lost: value-numbering copies only ever resolved constants and branches.
+  Value-flow facts give an operator a Number result only for Number/String
+  operands, and a possible event degrades closure-written locals, as `..`
+  already did. Constant folding is unchanged.
+- **LICM fixed alongside.** A single-block loop (most numeric `for` bodies)
+  was never optimized: the loop walk pulled the blocks before a self loop into
+  it, FORPREP was refused as a preheader, and the first body instruction was
+  pinned as a jump target. A numeric `for` now hoists into its FORPREP block,
+  where a hoisted operation also runs for a skipped loop.
 
 ### `error` positions from debug ROMs
 
