@@ -74,6 +74,8 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 	auto& gpu = m_runtime.machine.gxGpu;
 	publishSnapshot();
 	auto& scheduler = m_runtime.frameScheduler;
+	i64 presentedTickSequence = scheduler.lastTickSequence;
+	bool framePublished = false;
 	bool tickCompleted = false;
 	if (m_singleGuestTick) tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, hostDeltaMs);
 	else scheduler.run(m_runtime, hostDeltaMs);
@@ -81,6 +83,14 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 		publishSnapshot();
 		if (!gpu.backendServicePending()) break;
 		const auto& output = gpu.readDeviceOutput();
+		// The guest may already be drawing the next frame. The frame sealed at
+		// the completed tick is presented before those commands reach VRAM; its
+		// retirement can satisfy the drain that stopped the guest.
+		if (scheduler.lastTickSequence != presentedTickSequence && !gpu.backendSubmissionFencePending()) {
+			publishPresentation(presentedTickSequence);
+			presentedTickSequence = scheduler.lastTickSequence;
+			framePublished = true;
+		}
 		if (gpu.backendSubmissionFencePending()) {
 			waitConsumed(m_writeSequence);
 			gpu.completePublishedCommands();
@@ -92,7 +102,7 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 			// Publication owns the bytes now. Retiring the producer is independent
 			// of driver submission, allowing the next guest work to overlap it.
 			gpu.retirePublishedCommands();
-		} else {
+		} else if (output.commandBuffer.readback.phase() == GX_GPU_READBACK_PENDING) {
 			Batch& batch = acquireBatch();
 			auto& readback = output.readbackPort;
 			batch.operation = Operation::Readback;
@@ -109,6 +119,7 @@ void GlesFrameWorker::executeFrame(f64 hostDeltaMs) {
 		if (!m_singleGuestTick) scheduler.run(m_runtime, 0.0);
 		else if (!tickCompleted) tickCompleted = scheduler.runScheduledToNextLogicalTick(m_runtime, 0.0);
 	}
+	if (!framePublished || scheduler.lastTickSequence != presentedTickSequence) publishPresentation(presentedTickSequence);
 }
 
 void GlesFrameWorker::publishPresentation(i64 previousTickSequence) {
@@ -152,9 +163,7 @@ void GlesFrameWorker::workerMain() {
 		m_runtime.machine.gxGpu.setBackendSubmissionCommandLimit(SubmissionCommandLimit);
 		std::exception_ptr error;
 		try {
-			const i64 previousTickSequence = m_runtime.frameScheduler.lastTickSequence;
 			executeFrame(delta);
-			publishPresentation(previousTickSequence);
 		} catch (...) {
 			error = std::current_exception();
 		}
