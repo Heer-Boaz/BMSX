@@ -100,6 +100,7 @@ export function finishStudioFrame(
 	input.setFrameDurationMs(runtime.timing.frameDurationMs);
 	workbench.frameNavigation.afterHostFrame();
 	workbench.debuggerExecution.afterHostFrame();
+	workbench.inspection.afterHostFrame();
 	if (!workbench.frame.outputDrained) systemOutput.flush(runtime, workbench.logOutput, workbench.luaEvaluation.receiveOutput);
 	workbench.luaEvaluation.afterHostFrame();
 	workbench.actorExecution.afterHostFrame();

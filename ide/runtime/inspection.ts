@@ -28,6 +28,7 @@ export type InspectionScope = {
 /** A physical authoring target, not the currently visible pane or selected source. */
 export class RuntimeInspectionService {
 	public readonly target = generateUuid();
+	private readonly pauseWaiters = new Set<() => void>();
 	public constructor(
 		private readonly runtime: Runtime,
 		private readonly sources: RuntimeSourceState,
@@ -86,9 +87,26 @@ export class RuntimeInspectionService {
 			|| this.rewind.active || this.debuggerState.plans.controlActive || runtimeDebuggerExecutionRequested(this.debuggerState)) {
 			throw new Error('Finish or interrupt the active machine operation before pausing for inspection.');
 		}
+		signal.throwIfAborted();
 		this.execution.setPauseReason(HostPauseReason.Requested, true);
-		await this.runtime.waitForVideoBoundary(signal, () => this.stoppedFrame);
+		if (!this.pauseSettled) await new Promise<void>((resolve, reject) => {
+			const settle = () => { if (this.pauseSettled) { detach(); resolve(); } };
+			const abort = () => { detach(); reject(signal.reason); };
+			const detach = () => { this.pauseWaiters.delete(settle); signal.removeEventListener('abort', abort); };
+			this.pauseWaiters.add(settle);
+			signal.addEventListener('abort', abort, { once: true });
+		});
 		return this.status();
+	}
+
+	/** The requested pause holds at a completed video tick or an earlier published stop; a resume also ends the wait. */
+	private get pauseSettled(): boolean {
+		return !this.execution.userPaused || this.stoppedFrame || this.runtime.admitVideoBoundaryMutation();
+	}
+
+	/** Settles pause requests once the host frame has published its stop. */
+	public afterHostFrame(): void {
+		for (const settle of this.pauseWaiters) settle();
 	}
 
 	/** Observe the same stopped target after its pending history readback, without borrowing its heap. */
