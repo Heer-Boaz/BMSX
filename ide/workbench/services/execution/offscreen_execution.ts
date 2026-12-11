@@ -50,7 +50,7 @@ export class OffscreenExecution {
 		});
 	}
 
-	public async call(closure: number, args: readonly Value[]): Promise<readonly Value[]> {
+	public async call(closure: Value, args: readonly Value[]): Promise<readonly Value[]> {
 		const values: Value[] = [];
 		await this.execute(async () => {
 			const runtime = this.runtime;

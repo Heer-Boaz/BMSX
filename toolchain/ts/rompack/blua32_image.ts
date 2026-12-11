@@ -18,7 +18,7 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
@@ -194,7 +194,7 @@ export type Blua32FunctionRecord = {
 	constantBase: number;
 	constantCount: number;
 	isVararg: boolean;
-	staticClosure: boolean;
+	programEntry: boolean;
 	upvalues: UpvalueDesc[];
 };
 
@@ -358,7 +358,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			constantBase,
 			constantCount,
 			isVararg: (flags & BLUA32_FUNCTION_VARARG) !== 0,
-			staticClosure: (flags & BLUA32_FUNCTION_STATIC) !== 0,
+			programEntry: (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) !== 0,
 			upvalues,
 		};
 	}

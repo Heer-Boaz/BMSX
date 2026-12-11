@@ -883,10 +883,6 @@ class ProgramBuilder {
 		this.staticModulePaths.push(path);
 	}
 
-	public markStaticClosureProto(protoIndex: number): void {
-		this.protos[protoIndex].staticClosure = true;
-	}
-
 	public protoHasNoUpvalues(protoIndex: number): boolean {
 		return this.protos[protoIndex].upvalueDescs.length === 0;
 	}
@@ -960,7 +956,7 @@ class ProgramBuilder {
 				upvalueDescs: proto.upvalueDescs,
 				constants: proto.constants,
 				slotLimits: proto.slotLimits,
-				staticClosure: proto.staticClosure,
+				programEntry: proto.programEntry,
 			};
 			fullCode.set(chunk, targetOffsetBytes);
 			for (let j = 0; j < ranges.length; j += 1) {
@@ -2831,7 +2827,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABx(OpCode.LOADK, target, index);
 	}
 
-	private compileExpressionWithStaticClosureProto(
+	private compileExpressionWithClosureProto(
 		expression: LuaExpression,
 		target: number,
 		resultCount: number,
@@ -3349,11 +3345,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const name = decl.name;
 			const target = this.declareLocalFromDecl(decl, this.semantics.locations.range(names[0].span));
 			const hint = `local:${name}`;
-			const closureProtoIndex = this.compileExpressionWithStaticClosureProto(values[0], target, 1, hint, name);
+			const closureProtoIndex = this.compileExpressionWithClosureProto(values[0], target, 1, hint, name);
 			(this.localBindings.get(decl.id) as LocalBinding).constClosureProtoIndex = closureProtoIndex;
-			if (closureProtoIndex || closureProtoIndex === 0) {
-				this.program.markStaticClosureProto(closureProtoIndex);
-			}
 			this.tempTop = Math.max(this.tempTop, tempsBase);
 			return;
 		}
@@ -3389,7 +3382,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const hint = namedFunction
 					? `local:${name}`
 					: null;
-				const closureProtoIndex = this.compileExpressionWithStaticClosureProto(
+				const closureProtoIndex = this.compileExpressionWithClosureProto(
 					expr,
 					reg,
 					1,
@@ -3402,7 +3395,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					if (attributes[i] === 'const' && (closureProtoIndex || closureProtoIndex === 0)) {
 						this.initializerFlags[i] |= INIT_HAS_CLOSURE_PROTO;
 						this.initializerClosureProtoIndices[i] = closureProtoIndex;
-						this.program.markStaticClosureProto(closureProtoIndex);
 					}
 				}
 			}
@@ -3435,7 +3427,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					const lastHint = lastIsNamedFunction
 						? `local:${lastName}`
 						: null;
-					const closureProtoIndex = this.compileExpressionWithStaticClosureProto(
+					const closureProtoIndex = this.compileExpressionWithClosureProto(
 						lastExpr,
 						lastReg,
 						resultCount,
@@ -3448,7 +3440,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 						if (attributes[lastIndex] === 'const' && (closureProtoIndex || closureProtoIndex === 0)) {
 							this.initializerFlags[lastIndex] |= INIT_HAS_CLOSURE_PROTO;
 							this.initializerClosureProtoIndices[lastIndex] = closureProtoIndex;
-							this.program.markStaticClosureProto(closureProtoIndex);
 						}
 					}
 					if (wantsMulti) {
@@ -5771,7 +5762,7 @@ function compileFunctionExpression(
 			constants: builder.getConstants(),
 			upvalueDescs: builder.getUpvalueDescs(),
 			slotLimits: builder.slotLimits,
-			staticClosure: false,
+			programEntry: false,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, semantics, semantics.locations.range(expression.span));
 	return protoIndex;
 }
@@ -5800,9 +5791,8 @@ function compileSectionInitProto(
 		constants: builder.getConstants(),
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
-		staticClosure: true,
+		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
 
@@ -5836,9 +5826,8 @@ function compileStartupProto(
 		constants: builder.getConstants(),
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
-		staticClosure: true,
+		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
 
@@ -5866,9 +5855,8 @@ function compileInterruptProto(
 		constants: builder.getConstants(),
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
-		staticClosure: true,
+		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
 
@@ -5896,9 +5884,8 @@ function compileExceptionProto(
 		constants: builder.getConstants(),
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
-		staticClosure: true,
+		programEntry: true,
 	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), builder.getOuterBindingDebug(), [], protoId, functionDisplayName, instructionSet, semantics);
-	program.markStaticClosureProto(protoIndex);
 	return protoIndex;
 }
 
@@ -6024,7 +6011,6 @@ export function compileLuaChunkToProgram(
 					throw new Error(`Const module '${module.path}' function export '${fn.symbolHandle}' captures runtime local '${capturedLocal.name}'; function exports may use compile-time constants, parameters, function-local declarations, static calls, and static storage only.`);
 				}
 				assertStaticFunctionInstructionSet(module.path, fn.symbolHandle, programBuilder.protoInstructionSets[protoIndex], programBuilder.constPool);
-				programBuilder.markStaticClosureProto(protoIndex);
 				for (let slotIndex = 0; slotIndex < fn.slotNames.length; slotIndex += 1) {
 					programBuilder.recordExportProto(fn.slotNames[slotIndex], protoId);
 				}
@@ -6082,7 +6068,7 @@ export function compileLuaChunkToProgram(
 			constants: entryBuilder.getConstants(),
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
 			slotLimits: entryBuilder.slotLimits,
-			staticClosure: false,
+			programEntry: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getOuterBindingDebug(), entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
 	} catch (error) {
 		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
@@ -6121,7 +6107,7 @@ export function compileLuaChunkToProgram(
 				constants: builder.getConstants(),
 				upvalueDescs: builder.getUpvalueDescs(),
 				slotLimits: builder.slotLimits,
-				staticClosure: false,
+				programEntry: false,
 			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getOuterBindingDebug(), builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
 			programBuilder.recordModuleProto(module.path, protoIndex);
 		} catch (error) {

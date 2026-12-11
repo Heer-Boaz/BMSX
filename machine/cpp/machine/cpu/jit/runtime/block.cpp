@@ -70,7 +70,7 @@ const NativeBlockExitSite* NativeBlock::run(const ValueSpan& registers, NativeBl
 	state.exitCode = m_gate->exit;
 	state.ram = region->ram;
 	if (state.frame) {
-		state.closure = state.frame->closureAddress();
+		state.closure = state.frame->functionWord();
 		state.stackBase = state.frame->stackBase();
 	}
 	return reinterpret_cast<NativeBlockGate::Entry>(m_gate->entry)(&state, m_body, &registers);

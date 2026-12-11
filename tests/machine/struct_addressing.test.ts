@@ -5,7 +5,7 @@ import { test } from 'node:test';
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { asClosure, valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueFloat, valueFloatBits, valueInteger } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { RAM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
@@ -52,7 +52,7 @@ end`;
 			const { cpu } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
 			const [pointer, arithmetic] = materializeCpuCompletionValues(cpu);
-			const closure = asClosure(pointer), reference = asClosure(arithmetic);
+			const closure = pointer, reference = arithmetic;
 			for (const index of [valueInteger(1), valueFloat(1), valueInteger(0x40000001), valueInteger(-1),
 				valueFloatBits(0x80000000), valueFloatBits(1), valueFloatBits(0x80000001), valueFloatBits(0x7f7fffff),
 				valueFloat(Infinity), valueFloat(-Infinity), valueFloatBits(0xffc00001)]) {
@@ -100,7 +100,7 @@ end`;
 		for (const backend of [CpuExecutionBackend.Interpreter]) {
 			const { cpu, memory } = createTestSystemCpu(image, backend);
 			runGuestToHalt(cpu, 100000);
-			const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
+			const closure = materializeCpuCompletionValues(cpu)[0];
 			for (const index of [0, 2 ** 30, -(2 ** 30)]) {
 				runCompletionClosure(cpu, closure, [valueInteger(index)]);
 				assert.deepEqual(materializeCpuCompletionValues(cpu), [4660].map(valueInteger));

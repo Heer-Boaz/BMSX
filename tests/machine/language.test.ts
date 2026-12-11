@@ -224,6 +224,26 @@ return ok, x, y`, [false, 1, 20]],
 	['a collective declaration admits every free name again', 'global x = 1 global * y = x + 1 return y', [2]],
 ]);
 
+// Lua 5.5 leaves open whether two evaluations of a function expression give the same
+// function. BLua32 defines it: a function without captures is its function record, so
+// every evaluation gives the same function; one with captures is a new closure.
+check('function values', [
+	['a function without captures is the same function every time it is made', `local function make() return function(x) return x + 1 end end
+local a, b = make(), make()
+local t = {} t[a] = 'a'
+return a == b, rawequal(a, b), t[b], type(a), a(1)`, [true, true, 'a', 'function', 2]],
+	['a function with captures is a new closure every time it is made', `local function make(k) return function(x) return x + k end end
+local a, b = make(1), make(1)
+local t = {} t[a] = 'a'
+return a == b, t[b], a(1), b(2)`, [false, null, 2, 3]],
+	['a function without captures runs as a protected call, a handler and a metamethod', `local function fail() error('no', 0) end
+local function handler(m) return m .. '!' end
+local ok1, m1 = pcall(fail)
+local ok2, m2 = xpcall(fail, handler)
+local proxy = setmetatable({}, { __index = function(_, k) return k .. '?' end, __call = function(_, v) return v * 3 end })
+return ok1, m1, ok2, m2, proxy.x, proxy(4)`, [false, 'no', false, 'no!', 'x?', 12]],
+]);
+
 test('a program that breaks a global declaration does not compile', () => {
 	for (const source of ['global a\nb = 1', 'global a return b', 'global a local function f() return b end',
 		'global<const> c c = 1', 'global<const> * c = 1', 'global<const> f function f() end', 'global <close> a',

@@ -26,7 +26,7 @@ import {
 	BLUA32_FUNCTION_RECORD_SIZE,
 	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
 	blua32SlotLimitRecordBytes,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 	BLUA32_FUNCTION_VARARG,
@@ -746,7 +746,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 			bytes,
 			recordOffset + BLUA32_FUNCTION_FLAGS_OFFSET,
 			(proto.isVararg ? BLUA32_FUNCTION_VARARG : 0)
-				| (proto.staticClosure ? BLUA32_FUNCTION_STATIC : 0),
+				| (proto.programEntry ? BLUA32_FUNCTION_PROGRAM_ENTRY : 0),
 		);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, input.loadAddress + protoDataOffset);
 		writeLE32(bytes, recordOffset + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, upvalues.length);

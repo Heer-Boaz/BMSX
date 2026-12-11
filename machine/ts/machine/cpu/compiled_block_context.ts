@@ -37,7 +37,7 @@ export function emitContext(op: ContextOpCode, decoded: DecodedCode, word: numbe
 		case OpCode.GETUP:
 		case OpCode.SETUP: {
 			const load = op === OpCode.GETUP;
-			const base = `const m=h.memory,cap=(F.closureAddress+${CLOSURE_CAPTURE_WORDS + b * 4})&${RAM_RECORD_WORD_MASK};
+			const base = `const m=h.memory,cap=(F.functionWord+${CLOSURE_CAPTURE_WORDS + b * 4})&${RAM_RECORD_WORD_MASK};
 				const c=m.rd(cap)&${UPVALUE_ADDRESS_MASK},w=m.rd(c+${UPVALUE_REF});`;
 			const aliasesFrame = `((w-r.ramOffset())>>>0)<r.capacity()*${VALUE_SLOT_BYTES}`;
 			if (load) {

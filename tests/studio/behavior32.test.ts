@@ -3,7 +3,7 @@ import { WORLD_ACTOR_FIXTURE } from '../helpers/world_actor_fixture';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
-import { asClosure, asInteger, isNil } from '../../machine/ts/machine/cpu/value';
+import { asInteger, isNil } from '../../machine/ts/machine/cpu/value';
 import { SuspendedGuestSession } from '../../ide/runtime/suspended_guest';
 import { createBlua32SourceImage } from '../../ide/runtime/sources';
 import { compiledBlua32Sources } from '../../toolchain/ts/rompack/blua32_sources';
@@ -144,14 +144,14 @@ for (const optLevel of [3] as const) test(`behavior32 O${optLevel}: real cartlib
 		'inspection neither allocates guest storage nor executes the guest');
 
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('unbuild')), []);
+	runCompletionClosure(cpu, guest.global('unbuild'), []);
 	const rebound = readBehaviorTreeInstances(sources, guest, 0).items.find(item => item.label === 'board')!;
 	const unbound = inspectBehaviorTreeInstance(sources, guest, rebound.component);
 	for (const field of ['_layout', '_values'])
 		assert.equal(unbound.find(item => item.identity?.section === 'blackboard' && item.identity.field === field)!.value, 'nil',
 			'an actual unbound blackboard exposes its stored Nil values, not invented named slots');
 	guest.invalidate();
-	runCompletionClosure(cpu, asClosure(guest.global('drop')), []);
+	runCompletionClosure(cpu, guest.global('drop'), []);
 	assert.equal(readStateMachineInstances(sources, guest, 0).items.length, 0);
 	assert.equal(findStateMachineState(sources, guest, 0, componentId, machineId, machineId), undefined);
 	assert.equal(readBehaviorTreeInstances(sources, guest, 0).items.length, 0);

@@ -53,7 +53,6 @@ struct FunctionPrototype {
 
 inline constexpr u32 CLOSURE_BINDING_FLAGS = 2;
 inline constexpr u32 CLOSURE_BINDING_DOMAIN_MASK = 3;
-inline constexpr u32 CLOSURE_CANONICAL = 4;
 inline constexpr u32 CLOSURE_LATCHED_PROTOTYPE = 8;
 inline constexpr u32 CLOSURE_COUNT_BEFORE = GC_OBJECT_PREFIX;
 inline constexpr u32 CLOSURE_PROTOTYPE_ADDRESS = 8;
@@ -79,7 +78,7 @@ struct BindingFlags {
 	}
 	constexpr bool latched() const { return (bits & CLOSURE_LATCHED_PROTOTYPE) != 0u; }
 };
-void initialize(Memory&, u32 address, const FunctionPrototype&, u8 white, u32 count, bool canonical, bool latched);
+void initialize(Memory&, u32 address, const FunctionPrototype&, u8 white, u32 count, bool latched);
 FunctionPrototype readBinding(const Memory&, u32 address, BindingFlags, const Blua32RomFunctionDirectory&);
 FunctionEntry readLatchedEntry(const Memory&, u32 address);
 inline u32 captureCount(const Memory& memory, u32 address) { return memory.readRamRecordWord(address - CLOSURE_COUNT_BEFORE); }
@@ -94,5 +93,20 @@ inline u32 captureAddress(const Memory& memory, u32 address, u32 index) {
 	return memory.readRamRecordWord(captureWordAddress(address, index));
 }
 void setCaptureAddress(Memory&, u32 address, u32 index, u32 reference);
+}
+// A Lua function value is a Closure record in RAM or a RomFunction: the published record of a
+// function without captures (TS closure.ts functionDomain).
+// A RomFunction runs in the domain of the ROM its record lies in.
+constexpr ExecutionDomainId romFunctionDomain(u32 record) {
+	return record >= CART_ROM_BASE ? CART_EXECUTION_DOMAIN_ID : SYSTEM_EXECUTION_DOMAIN_ID;
+}
+inline ExecutionDomainId functionDomain(const Memory& memory, ValueTag tag, u32 word) {
+	return tag == ValueTag::RomFunction ? romFunctionDomain(word) : ClosureRecord::domain(memory, word);
+}
+inline u32 functionPrototype(const Memory& memory, ValueTag tag, u32 word) {
+	return tag == ValueTag::RomFunction ? word : ClosureRecord::prototype(memory, word);
+}
+inline u32 functionCaptureCount(const Memory& memory, ValueTag tag, u32 word) {
+	return tag == ValueTag::RomFunction ? 0u : ClosureRecord::captureCount(memory, word);
 }
 } // namespace bmsx

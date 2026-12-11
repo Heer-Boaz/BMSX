@@ -43,7 +43,8 @@ export const BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32;
 export const BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36;
 
 export const BLUA32_FUNCTION_VARARG = 1 << 0;
-export const BLUA32_FUNCTION_STATIC = 1 << 1;
+// A program entry: the only kind of function cop0.exec starts.
+export const BLUA32_FUNCTION_PROGRAM_ENTRY = 1 << 1;
 
 // Sorted (word offset, live slot count) pairs follow the upvalues. A
 // compact record keeps the word offset in the high half, the count below.

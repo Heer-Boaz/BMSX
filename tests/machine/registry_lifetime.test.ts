@@ -1,6 +1,6 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 
@@ -38,7 +38,7 @@ end
 `, { optLevel: 3 });
 	runGuestToHalt(cpu, 20_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const churn = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!));
+	const churn = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('churn')!);
 	let warmed = 0;
 	for (let cycle = 0; cycle < 3; cycle++) {
 		runCompletionClosure(cpu, churn, [valueInteger(128)]);

@@ -8,7 +8,7 @@ import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { RamHistory } from '../../machine/ts/machine/runtime/history/ram_history';
 import { valueToString } from '../../machine/ts/machine/cpu/value';
 
-import { closureCodeAddress, compiledEntryInImage } from './cpu_execution';
+import { functionCodeAddress, compiledEntryInImage } from './cpu_execution';
 /** Real allocation admission: no forced-major stress hook or artificial debt. */
 export const gcPressureBody = `
 nonce = 37
@@ -93,7 +93,7 @@ export function exerciseGcPressure(cpu: CPU, compiled = false): void {
 	const global = (name: string) => cpu.getGlobalByKey(cpu.stringPool.find(name)!);
 	runGcPressureStage(cpu);
 	if (compiled) for (const name of ['assign', 'change']) {
-		const pc = closureCodeAddress(cpu, valuePayload(global(name)));
+		const pc = functionCodeAddress(cpu, global(name));
 		assert.ok(compiledEntryInImage(cpu.rootThread.currentFrame!.executionImage, pc),
 			`${name} executes a real generated mutation entry`);
 	}

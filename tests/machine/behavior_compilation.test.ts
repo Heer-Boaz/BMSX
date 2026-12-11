@@ -1,7 +1,7 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
 import { logicalThreadBytes } from '../helpers/guest_kernel';
 import { allocatedObjectRecords, captureCpuCheckpoint, restoreCpuCheckpoint } from '../helpers/cpu_execution';
-import { isNil, asClosure, valueInteger, valueBool } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueInteger, valueBool } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -40,28 +40,28 @@ probe.drop_definition()
 	const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
 	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 1)), ValueTag.Nil, 'capture does not retain the mutable declaration');
 	assert.equal(valueTag(cpu.gc.tables.getInteger(weak, 2)), ValueTag.Nil, 'declaration identity map dies with the compilation layout');
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!)), []);
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), []);
 	cpu.collectTrackedHeapBytes();
 	const displaced = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('displaced')!));
 	for (let index = 1; index <= 3; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(displaced, index)), ValueTag.Nil);
 	const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu);
 	for (let replacement = 0; replacement < 32; replacement += 1) {
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!)), []);
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check_replaced')!), []);
 		assert.equal(cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu), retained, 're-registration must not grow retained observation history');
 	}
 	const anchor = captureCpuCheckpoint(cpu);
 
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!)), [valueInteger(32)]);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!), [valueInteger(32)]);
 	const expected = cpu.captureRuntimeState();
 	for (let replay = 0; replay < 2; replay += 1) {
 
 		restoreCpuCheckpoint(cpu, anchor);
 		const restored = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 		assert.equal(restored, probe, "the unmodified probe occupies the same guest address");
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('run')!)), [valueInteger(32)]);
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('run')!), [valueInteger(32)]);
 		assert.deepEqual(cpu.captureRuntimeState(), expected);
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('check')!)), []);
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(restored, cpu.stringPool.find('check')!), []);
 	}
 });
 
@@ -222,7 +222,7 @@ function probe.drop_first() probe.first = nil end
 		const references = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(name)!));
 		for (let index = 1; index <= count; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(references, index)), ValueTag.Nil, name);
 	}
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('drop_first')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('drop_first')!), []);
 	cpu.collectTrackedHeapBytes();
 	const old = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('old')!));
 	for (let index = 1; index <= 3; index += 1) assert.equal(valueTag(cpu.gc.tables.getInteger(old, index)), ValueTag.Nil);
@@ -289,7 +289,7 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 			const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 			const ready = cpu.collectTrackedHeapBytes();
 			if (mode === 'captured' || mode === 'cold-only') {
-				runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('observe')!)), []);
+				runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('observe')!), []);
 			}
 			const before = cpu.collectTrackedHeapBytes();
 			const beforeRetained = before - logicalThreadBytes(cpu);
@@ -317,14 +317,14 @@ test('BT capture costs are cold; retained aliases are not a compiled definition 
 					return false;
 				}, ALL_EXECUTION_DOMAINS_MASK, 0);
 			}
-			const compileCycles = runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!)), [valueInteger(32), valueBool(mode === 'retained')]);
+			const compileCycles = runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile')!), [valueInteger(32), valueBool(mode === 'retained')]);
 			cpu.setExecutionHook(null, 0, 0);
 			const allocation = cpu.luaHeap.usedBytes() - before;
 			const retained = cpu.collectTrackedHeapBytes() - logicalThreadBytes(cpu) - beforeRetained;
 			const objects = allocatedObjectRecords(cpu).length - beforeObjects;
 			const weak = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('weak_inputs')!));
 			assert.equal(isNil(cpu.gc.tables.getInteger(weak, 1)), mode !== 'retained');
-			const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!));
+			const run = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!);
 			runCompletionClosure(cpu, run, [valueInteger(384)]);
 			const warmBytes = cpu.luaHeap.usedBytes();
 			const tickCycles = runCompletionClosure(cpu, run, [valueInteger(9984)], 50_000_000);

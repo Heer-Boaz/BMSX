@@ -54,8 +54,8 @@ bmsx::test::Blua32TestImage allocationImage(bool capture = false) {
 	bmsx::writeAD(code, end + 1, bmsx::Bc::RET, 0, 0);
 	image.functions = {
 		{.firstWord = 0u, .wordCount = end, .maxStack = 3u},
-		{.firstWord = end, .wordCount = 1u, .numParams = 1u, .staticClosure = !capture},
-		{.firstWord = end + 1, .wordCount = 1u, .staticClosure = false},
+		{.firstWord = end, .wordCount = 1u, .numParams = 1u, .programEntry = !capture},
+		{.firstWord = end + 1, .wordCount = 1u, .programEntry = false},
 	};
 	if (capture) image.functions[1].upvalues = {{true, 0u}};
 	image.closureRelocations = {
@@ -123,7 +123,7 @@ void replayAllocationIdentities() {
 		require(cpu.run(budget) == bmsx::RunResult::Halted, "replay completes with a fresh grant");
 		const auto replay = cpu.readCompletionValues();
 		require(bmsx::valuePayload(replay.get(0)) == expectedIds[0], "table identity must replay");
-		require(bmsx::valuePayload(replay.get(1)) == expectedIds[1], "cold canonical closure identity must replay");
+		require(bmsx::valuePayload(replay.get(1)) == expectedIds[1], "a function without captures replays as the same value");
 		require(bmsx::valuePayload(replay.get(2)) == expectedIds[2], "dynamic closure identity must replay");
 		require(bmsx::encodeRuntimeSaveState(bmsx::captureRuntimeSaveState(machine.runtime)) == expected, "replay reproduces every state field without normalizing a grant");
 	}
@@ -191,20 +191,20 @@ void inspectOpenAndClosedClosure() {
 	require(cpu.run(1000) == bmsx::RunResult::ExecutionStopped, "stop after capture, before the defining frame returns");
 	const auto open = cpu.captureRuntimeState();
 	const auto openRam = cpu.memory().captureSaveState();
-	auto closure = bmsx::asClosure(cpu.readFrameRegister(0, 1));
+	auto closure = cpu.readFrameRegister(0, 1);
 
 	const auto table = cpu.readFrameRegister(0, 0);
 	require(cpu.readClosureUpvalue(closure, 0) == table, "read the live defining register without calling the closure");
 	cpu.setExecutionHook({});
 	require(cpu.run(1000) == bmsx::RunResult::Halted, "defining frame returns normally");
-	closure = bmsx::asClosure(cpu.readCompletionValues().get(1));
+	closure = cpu.readCompletionValues().get(1);
 	const std::array args{bmsx::valueInteger(99)};
 	cpu.beginCompletionCall(closure, {args.data(), args.size()});
 	require(cpu.run(1000) == bmsx::RunResult::Halted && cpu.readClosureUpvalue(closure, 0) == table,
 		"reusing the defining slot does not change the returned closure");
 	cpu.memory().restoreSaveState(openRam);
 	cpu.restoreRuntimeState(open);
-	closure = bmsx::asClosure(cpu.readFrameRegister(0, 1));
+	closure = cpu.readFrameRegister(0, 1);
 	cpu.activeThread()->currentFrame->registers.set(0, bmsx::valueInteger(73));
 	require(cpu.readClosureUpvalue(closure, 0) == bmsx::valueInteger(73), "restoring before scope exit restores the live binding");
 }
@@ -249,69 +249,6 @@ void replayWeakCollectionSchedule() {
 		require(cpu.luaHeap().usedBytes() == expectedBytes, "GC recomputes actual live bytes after restore");
 		require(cpu.luaHeap().collectionTarget() == expectedTarget, "next GC threshold matches");
 	}
-}
-
-void restoreUnrootedCanonicalClosure() {
-	auto image = allocationImage();
-	image.text.assign(7u * bmsx::INSTRUCTION_BYTES, 0u);
-	std::span<bmsx::u8> code(image.text);
-	bmsx::writeAD(code, 0, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeAD(code, 1, bmsx::Bc::LOADNIL, 0, 1);
-	// The same function again, after the first closure lost its only register.
-	bmsx::writeAD(code, 2, bmsx::Bc::CLOSURE, 0, 0);
-	bmsx::writeABC(code, 3, bmsx::Bc::NEWT, 0, 0, 0);
-	bmsx::writeAD(code, 4, bmsx::Bc::RET, 0, 2);
-	bmsx::writeAD(code, 5, bmsx::Bc::RET, 0, 0);
-	bmsx::writeAD(code, 6, bmsx::Bc::RET, 0, 0);
-	image.functions[0].wordCount = 5u; image.functions[1].firstWord = 5u; image.functions[2].firstWord = 6u;
-	const auto address = bmsx::test::blua32TestFunctionAddress(bmsx::RomImageDomain::System, 1u);
-	image.closureRelocations = {{0u, address}, {2u, address}};
-	SnapshotMachine machine(image);
-	auto& cpu = machine.runtime.machine.cpu;
-	const auto cold = cpu.captureRuntimeState();
-	const auto coldRam = cpu.memory().captureSaveState();
-	cpu.run(bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]
-		+ bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::LOADNIL)]);
-	const auto warm = cpu.captureRuntimeState();
-	const auto warmRam = cpu.memory().captureSaveState();
-	require(bmsx::isNil(cpu.readFrameRegister(0, 0)), "static closure is no longer a guest root");
-	struct Probe { bmsx::Memory& memory; bmsx::u32 function; bmsx::u32 record = 0; } probe{cpu.memory(), address};
-	cpu.gcHeap().visitObjectRecords(&probe, [](void* context, bmsx::u32 record) {
-		auto& probe = *static_cast<Probe*>(context);
-		if (probe.memory.readRamRecordByte(record) == static_cast<bmsx::u8>(bmsx::ValueTag::Closure)
-			&& probe.memory.readRamRecordWord(record + bmsx::CLOSURE_PROTOTYPE_ADDRESS) == probe.function)
-			probe.record = record;
-	});
-	require(probe.record != 0u, "unrooted canonical closure is still physically allocated");
-	cpu.run(1000);
-	const auto expectedId = bmsx::valuePayload(cpu.readCompletionValues().get(0));
-	cpu.memory().restoreSaveState(coldRam);
-	cpu.restoreRuntimeState(cold);
-	cpu.memory().restoreSaveState(warmRam);
-	cpu.restoreRuntimeState(warm);
-	require(cpu.gcHeap().closureRecordAddress(probe.record) == probe.record, "restore retains the physical canonical record without a host object list");
-	cpu.run(1000);
-	require(bmsx::valuePayload(cpu.readCompletionValues().get(0)) == expectedId, "warm cache restore must preserve the next guest allocation identity");
-
-	cpu.memory().restoreSaveState(warmRam);
-	cpu.restoreRuntimeState(warm);
-	// Newer garbage keeps the retired closure pending past one allocation's assist.
-	for (int i = 0; i < 64; ++i) cpu.createTable();
-	while (cpu.gcHeap().phase() != bmsx::GcPhase::Sweep) cpu.stepHeap(bmsx::valueNil(), bmsx::valueNil(), bmsx::valueNil());
-	require(cpu.gcHeap().sweepGarbage(probe.record),
-		"fixture has a physically allocated but retired canonical closure");
-	const auto sweep = cpu.captureRuntimeState();
-	const auto sweepRam = cpu.memory().captureSaveState();
-	// The warm checkpoint stands before the second CLOSURE.
-	const auto build = [&] {
-		cpu.run(bmsx::BASE_CYCLES[static_cast<bmsx::u8>(bmsx::OpCode::CLOSURE)]);
-		return bmsx::valuePayload(cpu.readFrameRegister(0, 0));
-	};
-	const auto replacement = build();
-	require(replacement != probe.record, "interrupted sweep does not reuse a retired closure before freeing its storage");
-	cpu.memory().restoreSaveState(sweepRam);
-	cpu.restoreRuntimeState(sweep);
-	require(build() == replacement, "restoring the in-flight sweep does not republish an already retired closure");
 }
 
 void capturePreservesGlobalRegisters() {
@@ -541,7 +478,6 @@ int main() {
 		preserveCallerPrefixAcrossOpenResultCall();
 		inspectOpenAndClosedClosure();
 		replayWeakCollectionSchedule();
-		restoreUnrootedCanonicalClosure();
 		capturePreservesGlobalRegisters();
 		restoreHardHalt();
 		saveLayoutDoesNotScaleWithHeapObjects();

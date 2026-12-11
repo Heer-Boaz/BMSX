@@ -1,6 +1,6 @@
 import { valuePayload } from '../../machine/ts/spec/blua32/value';
 import { allocatedObjectRecords } from '../helpers/cpu_execution';
-import { asClosure, valueBool } from '../../machine/ts/machine/cpu/value';
+import { valueBool } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { IO_SYS_FRAME_MS_Q16 } from '../../machine/ts/spec/bmsx/io';
@@ -226,7 +226,7 @@ end
 	cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, 20 * 0x10000);
 	runGuestToHalt(cpu, 25_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const repeat = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('repeat_start')!));
+	const repeat = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('repeat_start')!);
 	runCompletionClosure(cpu, repeat, []);
 	const before = allocatedObjectRecords(cpu).length;
 	const bytes = cpu.luaHeap.usedBytes();

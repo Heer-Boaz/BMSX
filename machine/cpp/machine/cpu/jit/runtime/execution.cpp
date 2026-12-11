@@ -26,7 +26,7 @@ void NativeCpuRunState::enterFrame(CallFrame& frame, int budget) {
 	state.frame = &frame;
 	state.remainingCycles = budget;
 	state.registerTop = frame.top();
-	state.closure = frame.closureAddress();
+	state.closure = frame.functionWord();
 	state.stackBase = frame.stackBase();
 	state.exitCode = nativeBlockGate().dispatch;
 #if defined(BMSX_DIAGNOSTIC_CPU_SLICES)

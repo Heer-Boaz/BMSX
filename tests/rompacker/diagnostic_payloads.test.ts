@@ -1,6 +1,6 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
 import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { asClosure, asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
+import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
@@ -74,11 +74,11 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 		const metadata = tail.diagnostics!.symbols.metadata;
 		const target = image.layout.functions[metadata.functionDisplayNames.indexOf('probe_target')];
 		assert.ok(target, 'the fixture contains the named diagnostic target');
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope'))),
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_scope')),
 			[valueInteger(target.address), valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueString(cpu.stringPool.intern('probe_target')), valueBool(true), valueBool(true)]);
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location'))), [valueInteger(target.codeAddress)]);
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.intern('inspect_location')), [valueInteger(target.codeAddress)]);
 		runGuestToHalt(cpu, 100_000);
 		const [complete, locationAddress, sourceAddress] = materializeCpuCompletionValues(cpu);
 		assert.equal(valueTag(complete), ValueTag.True);

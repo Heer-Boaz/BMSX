@@ -8,7 +8,7 @@ namespace bmsx::test {
 
 // A host call run to its return, composed from the frame owner's two drivers
 // (the IDE's advanceGuest, ide/runtime/guest_advance.ts).
-inline ConstValueSpan callGuestClosure(Runtime& runtime, u32 closure, BuiltinArgsView args = {}) {
+inline ConstValueSpan callGuestClosure(Runtime& runtime, Value closure, BuiltinArgsView args = {}) {
 	auto& machine = runtime.machine;
 	auto& cpu = machine.cpu;
 	auto& scheduler = machine.scheduler;

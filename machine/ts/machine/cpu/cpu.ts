@@ -4,7 +4,7 @@ import {
 } from '../../spec/blua32/machine_strings';
 import { HASH_NODE_BYTES, tableHashCapacity } from '../../spec/blua32/table_format';
 import {
-	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, type Value,
+	VALUE_BYTES, ValueTag, valuePayload, valueFromTag, tableKeyIsGcIdentity, valueTag, valueTagIsFunction, valueTagIsLuaFunction, type Value,
 } from '../../spec/blua32/value';
 import { prepareNumericFor, advanceNumericFor } from './numeric_for';
 import { formatFloatLiteral } from '../../common/number_format';
@@ -74,7 +74,7 @@ import {
 	BLUA32_FUNCTION_ALIGNMENT,
 	BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET,
 	BLUA32_FUNCTION_RECORD_SIZE,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_VARARG,
 	BLUA32_UPVALUE_INDEX_MASK,
 	BLUA32_UPVALUE_IN_STACK_MASK,
@@ -105,15 +105,14 @@ import {
 } from '../memory/mapped_page';
 import { BuiltinFunctionId, BUILTIN_CYCLES, LUA_BOOT_PRIMITIVES } from '../../spec/blua32/builtin';
 import {
-	EMPTY_CALL_ARGS, valueTable, valueClosure, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
+	EMPTY_CALL_ARGS, valueTable, valueNil, valueInteger, valueToByteString, isConcatOperand, valueIsInteger,
 	valueIsFloat, valueIsNumber, asInteger, asFloat, compareNumbers, valuesEqual, valueBuiltinFunction, valueString, valueBool,
 	valueThread, isNil, isTruthy, valueToInteger, valueTypeNameForLuaTag,
 } from './value';
 import { LUA_OUT_OF_MEMORY_SIGNAL, LuaExecutionError, LuaThrownValueError } from './errors';
 import { TableRecords, TableHeader, TABLE_HASH_UNPROBED, TableLookupStatus, type TableLookupResult, type TableTemplate } from './table';
 import * as Closure from './closure';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_CANONICAL, CLOSURE_PROTOTYPE_ADDRESS, sameFunctionPrototype, type FunctionPrototype } from './closure';
-import { StaticClosureIndex } from './static_closure_index';
+import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS } from './closure';
 import * as Upvalue from './upvalue';
 import { ValueSlots } from './value_slots';
 import { GlobalBank, type GlobalBankState } from './global_bank';
@@ -323,8 +322,6 @@ export class CPU implements MappedPageInvalidator {
 	private readonly framePositions = (thread: number, index: number): number => this.readThreadFramePc(thread, index);
 	// Operands decoded on demand for native compilation.
 	private readonly decodedOperation: DecodedOperation = { op: OpCode.MOV, a: 0, b: 0, c: 0, bx: 0 };
-	private readonly canonicalBinding: FunctionPrototype = { functionAddress: 0, codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0, upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID };
-	private readonly staticClosures = new StaticClosureIndex();
 	private readonly systemGlobalBank: GlobalBank;
 	private readonly globalBank: GlobalBank;
 	private completionValueSlots = new ValueSlots(8);
@@ -353,7 +350,7 @@ export class CPU implements MappedPageInvalidator {
 		this.globalBank = new GlobalBank(memory, this.gc);
 		this.rootThread = new Thread(this.gc);
 		this.threadBanks = [this.rootThread, new Thread(this.gc), new Thread(this.gc)];
-		this.rootThread.bindAddress(this.createThread(0));
+		this.rootThread.bindAddress(this.createThread(valueNil()));
 		this.rootThread.bindStack();
 		this.rootThread.status = ThreadStatus.Running;
 		this.activeThread = this.rootThread;
@@ -486,17 +483,17 @@ export class CPU implements MappedPageInvalidator {
 				target = this.gc.tables.metafield(valuePayload(target), CALL_KEY);
 			} while (valueTag(target) === ValueTag.Table);
 			const tag = valueTag(target);
-			if (tag !== ValueTag.Closure && tag !== ValueTag.BuiltinFunction) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
+			if (!valueTagIsFunction(tag)) throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
 			const depth = this.localRoots.length - first;
 			this.localRoots.push(target);
 			if (!detached && frame.stackBase + base + count > frame.thread.stackRegisters.capacity())
 				throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 			if (adjacent && depth === 1) {
 				// f(...) already has f before its arguments. A builtin handler borrows
-				// [f,args] as they lie. A closure handler needs its frame slot below
+				// [f,args] as they lie. A Lua function handler needs its frame slot below
 				// its first argument, which is f itself: the arguments move up by one
 				// inside the caller's window (LuaJIT lj_meta_call).
-				if (tag === ValueTag.Closure) {
+				if (tag !== ValueTag.BuiltinFunction) {
 					const registers = this.ensureRegisterCapacity(frame, base + count, target);
 					registers.copyRangeTo(registers, base, base - 1, count + 1);
 				} else --base;
@@ -510,10 +507,10 @@ export class CPU implements MappedPageInvalidator {
 				detached = slots; base = 0; count += depth;
 			}
 			if (continuation >= 0) { this.invokeProtectedTarget(continuation, target, base, count, detached); return false; }
-			if (tag === ValueTag.Closure) {
+			if (tag !== ValueTag.BuiltinFunction) {
 				// A push on the caller's registers is the ordinary CALL path: its receiver
 				// is the CALL word. An implicit invocation never borrows registers.
-				this.pushFrame(valuePayload(target), detached ?? frame, 0, base, count, dest, result);
+				this.pushFrame(tag, valuePayload(target), detached ?? frame, 0, base, count, dest, result);
 				return true;
 			}
 			if (this.runBuiltinFunction(valuePayload(target), frame, dest, result, count, detached, base)) this.finishConcatReturns();
@@ -534,11 +531,9 @@ export class CPU implements MappedPageInvalidator {
 		args.bindDetached(receiver, operand, assignment);
 		try {
 			switch (valueTag(method)) {
-				case ValueTag.Closure: {
-					const closure = valuePayload(method);
-					this.pushFrame(closure, args.registers, 0, 0, args.length, destination, result);
+				case ValueTag.Closure: case ValueTag.RomFunction:
+					this.pushFrame(valueTag(method), valuePayload(method), args.registers, 0, 0, args.length, destination, result);
 					return false;
-				}
 				case ValueTag.BuiltinFunction:
 					return this.runBuiltinFunction(valuePayload(method), frame, destination, result, args.length, args.registers, 0);
 				case ValueTag.Table:
@@ -685,7 +680,7 @@ export class CPU implements MappedPageInvalidator {
 			this.activeThread.stackTop = 0;
 			const thread = this.activeThread;
 			thread.status = ThreadStatus.Dead;
-			thread.entry = 0;
+			thread.entry = valueNil();
 			thread.error = valueNil();
 			if (thread === this.rootThread) break;
 			const resumer = thread.resumer;
@@ -727,7 +722,6 @@ export class CPU implements MappedPageInvalidator {
 		this.nmiReturnExceptionDomainWord = 0;
 		this.nonMaskableInterruptPending = false;
 		this.yieldRequested = false;
-		this.staticClosures.clear();
 		this.memory.clearMappedPageWriteWatches();
 		if (!this.setProgramHeapFloor(systemBoot.staticEnd)) { this.hardHalt(); return; }
 		this.executionImagesByDomain.fill(null);
@@ -756,11 +750,7 @@ export class CPU implements MappedPageInvalidator {
 			this.hardHalt();
 			return;
 		}
-		this.pushFrame(
-			this.staticClosureFromLatch(),
-			EMPTY_CALL_ARGS,
-			0,
-		);
+		this.pushLatchedEntry(0);
 	}
 
 	public installBootPrimitives(): void {
@@ -833,42 +823,12 @@ export class CPU implements MappedPageInvalidator {
 		this.latchActiveExecutionImage(domain, image);
 	}
 
-	private staticClosureFromLatch(): number {
+	/** Enter the latched record as a program or exception entry: it captures nothing. A published
+	 * ROM record is its own function value; a RAM record gets a closure that latches its entry. */
+	private pushLatchedEntry(kind: number): CallFrame {
 		const record = this.functionRecordLatch;
-		const closures = this.staticClosures.find(record.functionAddress);
-		if (closures !== undefined) {
-			let match = 0;
-			for (const address of closures) {
-				if ((match !== 0 && address >= match) || this.gc.sweepGarbage(address)) continue;
-				this.readClosureBinding(address, this.memory.readRamRecordByte(address + CLOSURE_BINDING_FLAGS), this.canonicalBinding);
-				if (sameFunctionPrototype(this.canonicalBinding, record)) match = address;
-			}
-			if (match !== 0) return match;
-		}
-		const latched = !record.romBacked;
-		const address = this.luaHeap.allocateRecord(Closure.closureRecordBytes(0, latched), true, 0, 0);
-		Closure.initializeRecord(this.memory, address, record, true, this.gc.white(), 0, latched);
-		this.gc.publishObject(address);
-		this.staticClosures.insert(record.functionAddress, address);
-		return address;
-	}
-
-	private readClosureBinding(address: number, flags: number, target: FunctionPrototype): void {
-		const image = this.executionImageForDomain(Closure.executionDomain(flags))!;
-		Closure.readBinding(this.memory, address, flags, image.romFunctions, target);
-	}
-	private reindexExecutionRecords(): void {
-		this.staticClosures.clear();
-		// Inventory does not advance a saved in-flight sweep.
-		this.gc.visitObjectRecords(this, (cpu, address) => {
-			const header = cpu.memory.readRamRecordWord(address);
-			if ((header & 0xff) === ValueTag.Closure
-				&& (header & (CLOSURE_CANONICAL << (8 * CLOSURE_BINDING_FLAGS))) !== 0
-				&& !cpu.gc.sweepGarbage(address)) {
-				const functionAddress = cpu.memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-				cpu.staticClosures.insert(functionAddress, address);
-			}
-		});
+		if (record.romBacked) return this.pushFrame(ValueTag.RomFunction, record.functionAddress, EMPTY_CALL_ARGS, kind);
+		return this.pushFrame(ValueTag.Closure, this.allocateClosure(record, 0), EMPTY_CALL_ARGS, kind);
 	}
 
 	public isExecutionDomainResident(executionDomainId: ExecutionDomainId): boolean {
@@ -910,26 +870,24 @@ export class CPU implements MappedPageInvalidator {
 
 	/**
 	 * The frame's prepared code, bound once per activation or image change.
-	 * The frame's function is its closure's prototype; a RAM function uses
+	 * A ROM function is its published record; a closure runs its prototype: a RAM function uses
 	 * the closure's latched record, else the published function record.
 	 */
 	private codeForFrame(frame: CallFrame): PreparedCode {
-		return frame.code = this.codeForClosure(frame.executionImage, frame.closureAddress);
-	}
-	private codeForClosure(image: Blua32ExecutionImage, closure: number): PreparedCode {
-		const functionAddress = Closure.prototypeAddress(this.memory, closure);
+		const image = frame.executionImage, tag = frame.functionTag, word = frame.functionWord;
+		const functionAddress = Closure.functionPrototype(this.memory, tag, word);
 		const lane = romFunctionVersionLane(image.romFunctions, functionAddress);
 		let code: PreparedCode;
 		if (lane >= 0) code = this.romCode(image, lane);
-		else if ((this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
+		else if (tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
+			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = this.ramCode(image, functionAddress, this.latchedCallEntry);
 		} else {
 			if (!this.readFunctionRecord(image, functionAddress))
 				throw new Error('A frame names a function record that is no longer published.');
 			code = this.ramCode(image, functionAddress, this.functionRecordLatch);
 		}
-		return code;
+		return frame.code = code;
 	}
 
 	/**
@@ -1041,7 +999,7 @@ export class CPU implements MappedPageInvalidator {
 			if (index === 0) return;
 			const resume = frame.callerResumeIndex;
 			frame.toCaller();
-			pc = (this.closureCodeAddress(frame.closure) + resume * INSTRUCTION_BYTES) >>> 0;
+			pc = (this.functionCodeAddress(frame.functionTag, frame.functionWord) + resume * INSTRUCTION_BYTES) >>> 0;
 		}
 	}
 	/** The FRAME_* kind of a frame, from the link on its real slot. */
@@ -1053,34 +1011,48 @@ export class CPU implements MappedPageInvalidator {
 		// A live frame slot reads as its function, without the link.
 		return valueFromTag(this.memory.readRamRecordWord(at + 4) & FRAME_SLOT_TAG_MASK, this.memory.readRamRecordWord(at));
 	}
-	/** A frame's function: the closure in the slot below its window. */
-	public readThreadFrameClosure(address: number, index: number): number { return this.threadFrame(address, index).closure; }
-	public readThreadFrameFunctionAddress(address: number, index: number): number {
-		return Closure.prototypeAddress(this.memory, this.readThreadFrameClosure(address, index));
+	/** A frame's function: the value in the slot below its window. */
+	public readThreadFrameFunction(address: number, index: number): Value {
+		const frame = this.threadFrame(address, index);
+		return valueFromTag(frame.functionTag, frame.functionWord);
 	}
-	/** The first word of a closure's function: its latched entry, or the published ROM record of
-	 * its domain. 0 when that record is no longer published (C++ CPU::closureCodeAddress). */
-	private closureCodeAddress(closure: number): number {
-		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, closure, this.positionEntry);
+	public readThreadFrameFunctionAddress(address: number, index: number): number {
+		const frame = this.threadFrame(address, index);
+		return Closure.functionPrototype(this.memory, frame.functionTag, frame.functionWord);
+	}
+	/** True when a function runs from a closure's latched entry rather than a published record. */
+	private latchesEntry(tag: number, word: number): boolean {
+		return tag === ValueTag.Closure && (this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS) & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0;
+	}
+	/** The published record lane of a function, -1 when no image publishes it any more. */
+	private publishedLane(tag: number, word: number): number {
+		const directory = this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]?.romFunctions;
+		return directory === undefined ? -1 : romFunctionVersionLane(directory, Closure.functionPrototype(this.memory, tag, word));
+	}
+	private publishedVersions(tag: number, word: number): Uint32Array {
+		return this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!.romFunctions.versions;
+	}
+	/** The first word of a function: a closure's latched entry, or the published ROM record of its
+	 * domain. 0 when that record is no longer published (C++ CPU::functionCodeAddress). */
+	private functionCodeAddress(tag: number, word: number): number {
+		if (this.latchesEntry(tag, word)) {
+			Closure.readLatchedEntry(this.memory, word, this.positionEntry);
 			return this.positionEntry.codeAddress;
 		}
-		const directory = this.executionImagesByDomain[Closure.executionDomain(flags) + 1]?.romFunctions;
-		const lane = directory === undefined ? -1 : romFunctionVersionLane(directory, this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS));
-		return lane < 0 ? 0 : directory!.versions[lane + RomFunctionLane.FirstPc];
+		const lane = this.publishedLane(tag, word);
+		return lane < 0 ? 0 : this.publishedVersions(tag, word)[lane + RomFunctionLane.FirstPc];
 	}
-	/** The registers a closure's function runs in, without preparing its code; 0 for a function no
-	 * image publishes any more (C++ CPU::closureRegisterCapacity). */
-	public closureRegisterCapacity(closure: number): number {
-		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, closure, this.positionEntry);
+	/** The registers a function runs in, without preparing its code; 0 for a function no image
+	 * publishes any more (C++ CPU::functionValueRegisterCapacity). */
+	public functionValueRegisterCapacity(tag: number, word: number): number {
+		if (this.latchesEntry(tag, word)) {
+			Closure.readLatchedEntry(this.memory, word, this.positionEntry);
 			return functionRegisterCapacity(this.positionEntry.numParams, this.positionEntry.maxStack);
 		}
-		const directory = this.executionImagesByDomain[Closure.executionDomain(flags) + 1]?.romFunctions;
-		const lane = directory === undefined ? -1 : romFunctionVersionLane(directory, this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS));
-		return lane < 0 ? 0 : functionRegisterCapacity(directory!.versions[lane + RomFunctionLane.NumParams], directory!.versions[lane + RomFunctionLane.MaxStack]);
+		const lane = this.publishedLane(tag, word);
+		if (lane < 0) return 0;
+		const versions = this.publishedVersions(tag, word);
+		return functionRegisterCapacity(versions[lane + RomFunctionLane.NumParams], versions[lane + RomFunctionLane.MaxStack]);
 	}
 	/** A frame's position. The running frame publishes it in its thread; a suspended frame resumes
 	 * at the link of the activation above it, a word index inside its own function (LuaJIT reads a
@@ -1090,7 +1062,7 @@ export class CPU implements MappedPageInvalidator {
 		if (index + 1 === depth) return this.memory.readRamRecordWord(address + ThreadField.Pc);
 		const frame = this.indexedFrame.toFrame(address, index + 1, depth), resume = frame.callerResumeIndex;
 		frame.toCaller();
-		return (this.closureCodeAddress(frame.closure) + resume * INSTRUCTION_BYTES) >>> 0;
+		return (this.functionCodeAddress(frame.functionTag, frame.functionWord) + resume * INSTRUCTION_BYTES) >>> 0;
 	}
 	/** A leaving frame first hands the thread's position back to its caller, from its link, before
 	 * any result is placed (LuaJIT's BC_RET loads PC from the frame slot before it copies
@@ -1110,11 +1082,11 @@ export class CPU implements MappedPageInvalidator {
 		const base = detached ? slots.getPayload(linkIndex - FRAME_SLOT_CALLER_BASE) : linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
 		// A thread's first frame: nothing to hand over to.
 		if (base === 0) { thread.releaseHandover(); return null; }
-		const closure = slots.getPayload(base - 1);
-		thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
-		let extent = this.closureRegisterCapacity(closure);
+		const tag = slots.getTag(base - 1) & FRAME_SLOT_TAG_MASK, word = slots.getPayload(base - 1);
+		thread.pc = (this.functionCodeAddress(tag, word) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+		let extent = this.functionValueRegisterCapacity(tag, word);
 		if (detached) extent = Math.max(extent, linkIndex - FRAME_DETACHED_SLOTS - base);
-		return thread.bindHandover(base, extent, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
+		return thread.bindHandover(base, extent, this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!);
 	}
 	/** Leave the running frame without results. */
 	private leaveFrame(thread: Thread): void {
@@ -1127,7 +1099,8 @@ export class CPU implements MappedPageInvalidator {
 		return (this.readThreadFrameFlags(address, childIndex) & FRAME_EXCEPTION) !== 0 ? callerPc : callerPc - INSTRUCTION_BYTES;
 	}
 	public readThreadFrameExecutionDomain(address: number, index: number): ExecutionDomainId {
-		return Closure.domain(this.memory, this.readThreadFrameClosure(address, index));
+		const frame = this.threadFrame(address, index);
+		return Closure.functionDomain(this.memory, frame.functionTag, frame.functionWord);
 	}
 	public bindPhysicalFrames(thread: Thread): void {
 		thread.bindFrameViews();
@@ -1206,7 +1179,7 @@ export class CPU implements MappedPageInvalidator {
 			return;
 		}
 		if (!this.readFunctionRecordOnBus(this.activeExecutionImage, functionAddress)
-			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_STATIC) === 0) {
+			|| (this.functionRecordLatch.flags & BLUA32_FUNCTION_PROGRAM_ENTRY) === 0) {
 			this.hardHalt();
 			return;
 		}
@@ -1223,8 +1196,7 @@ export class CPU implements MappedPageInvalidator {
 		this.pendingMemory.kind = PendingMemoryKind.None;
 		this.hardHalted = false;
 		this.yieldRequested = false;
-		const closure = this.staticClosureFromLatch();
-		this.pushFrame(closure, EMPTY_CALL_ARGS, 0);
+		this.pushLatchedEntry(0);
 	}
 
 	private setProgramHeapFloor(staticEnd: number): boolean {
@@ -1235,10 +1207,10 @@ export class CPU implements MappedPageInvalidator {
 		return this.heapAllocator.setFloor(staticEnd);
 	}
 
-	public beginCompletionCall(closure: number, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
+	public beginCompletionCall(callee: Value, args: ReadonlyArray<Value> = EMPTY_CALL_ARGS): void {
 		if (this.unpublishedRomMask !== 0) throw new Error('Installed ROM must be published before CPU execution.');
 		const roots = this.acquireLocalRoots();
-		this.localRoots.push(valueClosure(closure));
+		this.localRoots.push(callee);
 		for (const arg of args) this.localRoots.push(arg);
 		try {
 			this.gc.finishFinalMark();
@@ -1250,7 +1222,7 @@ export class CPU implements MappedPageInvalidator {
 			// A host call runs the CPU: it ends a wait, as an exception entry does.
 			this.waitingForInterrupt = false;
 			this.yieldRequested = false;
-			this.pushFrame(closure, args, FRAME_COMPLETION);
+			this.pushFrame(valueTag(callee), valuePayload(callee), args, FRAME_COMPLETION);
 		} finally {
 			this.releaseLocalRoots(roots);
 		}
@@ -1487,8 +1459,7 @@ export class CPU implements MappedPageInvalidator {
 			return null;
 		}
 		try {
-			const closure = this.staticClosureFromLatch();
-			return this.pushFrame(closure, EMPTY_CALL_ARGS, causeWord === CPU_CAUSE_NMI ? FRAME_EXCEPTION | FRAME_NMI : FRAME_EXCEPTION);
+			return this.pushLatchedEntry(causeWord === CPU_CAUSE_NMI ? FRAME_EXCEPTION | FRAME_NMI : FRAME_EXCEPTION);
 		} catch (error) {
 			if (error !== LUA_OUT_OF_MEMORY_SIGNAL) throw error;
 			this.hardHalt();
@@ -1698,11 +1669,11 @@ export class CPU implements MappedPageInvalidator {
 			// Its view comes from the link of the lowest discarded frame.
 			if (survivor.base === 0) thread.releaseHandover();
 			else {
-				const closure = survivor.closure;
-				thread.pc = (this.closureCodeAddress(closure) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
-				let extent = this.closureRegisterCapacity(closure);
+				const tag = survivor.functionTag, word = survivor.functionWord;
+				thread.pc = (this.functionCodeAddress(tag, word) + (link >>> FRAME_LINK_INDEX_SHIFT) * INSTRUCTION_BYTES) >>> 0;
+				let extent = this.functionValueRegisterCapacity(tag, word);
 				if ((link & FRAME_TYPE_MASK) === FRAME_TYPE_DETACHED) extent = Math.max(extent, survivor.end - survivor.base);
-				thread.bindHandover(survivor.base, extent, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
+				thread.bindHandover(survivor.base, extent, this.executionImagesByDomain[Closure.functionDomain(this.memory, tag, word) + 1]!);
 			}
 			thread.discardFrames(count);
 			this.resumeFrameBank();
@@ -1796,16 +1767,17 @@ export class CPU implements MappedPageInvalidator {
 	}
 
 	public getFrameUpvalueCount(frameIndex: number): number {
-		return Closure.captureCount(this.memory, this.readThreadFrameClosure(this.activeThread.address, frameIndex));
+		const frame = this.threadFrame(this.activeThread.address, frameIndex);
+		return Closure.functionCaptureCount(this.memory, frame.functionTag, frame.functionWord);
 	}
 
 	public readFrameUpvalue(frameIndex: number, upvalueIndex: number): Value {
-		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, this.readThreadFrameClosure(this.activeThread.address, frameIndex), upvalueIndex));
+		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, this.threadFrame(this.activeThread.address, frameIndex).functionWord, upvalueIndex));
 	}
 
 	/** Read a retained closure without calling it or requiring an active frame. */
-	public readClosureUpvalue(closure: number, index: number): Value {
-		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, closure, index));
+	public readClosureUpvalue(closure: Value, index: number): Value {
+		return Upvalue.load(this.memory, Closure.captureAddress(this.memory, valuePayload(closure), index));
 	}
 
 	public readEpcWord(): number {
@@ -1932,6 +1904,13 @@ export class CPU implements MappedPageInvalidator {
 			this.hardHalt();
 			return;
 		}
+		// A published record without captures is its own value: every evaluation of the
+		// expression gives the same function (Lua 5.5 leaves closure identity open).
+		const record = this.functionRecordLatch;
+		if (record.romBacked && record.recordUpvalueCount === 0) {
+			frame.registers.setRomFunction(a, record.functionAddress);
+			return;
+		}
 		const closure = this.createClosure(frame);
 		if (closure === 0) {
 			return;
@@ -1955,11 +1934,9 @@ export class CPU implements MappedPageInvalidator {
 				if (this.runBuiltinFunction(registers.getBuiltinFunctionId(a), frame, a, c, argCount)) this.finishConcatReturns();
 				return false;
 			}
-			case ValueTag.Closure: {
-				const closure = registers.getPayload(a);
-				this.pushFrame(closure, frame, 0, a + 1, argCount);
+			case ValueTag.Closure: case ValueTag.RomFunction:
+				this.pushFrame(registers.getTag(a), registers.getPayload(a), frame, 0, a + 1, argCount);
 				return true;
-			}
 			case ValueTag.Table: return this.invokeCallableTable(frame, a, c, registers.get(a), a + 1, argCount, -1, true);
 			default:
 				throw new LuaExecutionError(LUA_FAULT_REASON_CALL_NON_FUNCTION);
@@ -1977,10 +1954,11 @@ export class CPU implements MappedPageInvalidator {
 		const linkIndex = frame.stackBase - 1 - frame.varargDistance, link = slots.getTag(linkIndex);
 		if ((link & FRAME_TYPE_MASK) !== 0) return this.executeSpecialReturn(frame, a, total);
 		// The caller is re-created from its frame slot, as ->BC_RET_Z does: its base lies
-		// `register` slots below this frame's slot, its code is its closure's, and it resumes
+		// `register` slots below this frame's slot, its code is its function's, and it resumes
 		// with its function's registers (LuaJIT: base + framesize).
-		const callerBase = linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff), closure = slots.getPayload(callerBase - 1);
-		const caller = thread.bindHandover(callerBase, 0, this.executionImagesByDomain[Closure.domain(this.memory, closure) + 1]!);
+		const callerBase = linkIndex - ((link >>> FRAME_LINK_SLOT_SHIFT) & 0xff);
+		const caller = thread.bindHandover(callerBase, 0, this.executionImagesByDomain[
+			Closure.functionDomain(this.memory, slots.getTag(callerBase - 1) & FRAME_SLOT_TAG_MASK, slots.getPayload(callerBase - 1)) + 1]!);
 		const code = this.codeForFrame(caller), resume = link >>> FRAME_LINK_INDEX_SHIFT;
 		caller.registers.setSize(code.capacity);
 		// LuaJIT's BC_RET reads the caller's CALL at PC-4 for the result base and the wanted count.
@@ -2544,8 +2522,8 @@ export class CPU implements MappedPageInvalidator {
 						if (advanceNumericFor(registers, a)) nextPc = (nextPc + instructionJ(word) * INSTRUCTION_BYTES) >>> 0;
 						break;
 					case Bc.GETUP: case Bc.SETUP: {
-						const index = word >>> 16, closure = frame.closureAddress;
-						if (index >= Closure.captureCount(this.memory, closure)) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+						const index = word >>> 16, closure = frame.functionWord;
+						if (index >= frame.captureCount) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 						const cell = Closure.captureAddress(this.memory, closure, index);
 						if (op === Bc.GETUP) {
 							Upvalue.loadInto(this.memory, cell, registers, a);
@@ -2854,20 +2832,25 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
+	/** `tag` is ValueTag.Closure or ValueTag.RomFunction, `word` its payload. */
 	private pushFrame(
-		closure: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
+		tag: number, word: number, args: CallFrame | ValueSlots | ReadonlyArray<Value>,
 		kind: number, argBase = 0, supplied = 0, receiverBase = 0, receiverWord = 0,
 	): CallFrame {
 		// LuaJIT's ins_callt reaches the callee's code in one load (LFUNC->pc).
 		// A call inside the latched domain reuses its image, and a ROM
 		// prototype is a direct index into that image's prepared code.
-		const flags = this.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS);
-		const domain = Closure.executionDomain(flags);
+		let domain: ExecutionDomainId, prototype: number, flags = 0;
+		if (tag === ValueTag.RomFunction) { domain = Closure.romFunctionDomain(word); prototype = word; }
+		else {
+			flags = this.memory.readRamRecordByte(word + CLOSURE_BINDING_FLAGS);
+			domain = Closure.executionDomain(flags);
+			prototype = this.memory.readRamRecordWord(word + CLOSURE_PROTOTYPE_ADDRESS);
+		}
 		const image = domain === this.activeExecutionDomainId ? this.activeExecutionImage : this.executionImageForDomain(domain)!;
-		const prototype = this.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
 		let code: PreparedCode;
 		if ((flags & Closure.CLOSURE_LATCHED_PROTOTYPE) !== 0) {
-			Closure.readLatchedEntry(this.memory, closure, this.latchedCallEntry);
+			Closure.readLatchedEntry(this.memory, word, this.latchedCallEntry);
 			code = this.ramCode(image, prototype, this.latchedCallEntry);
 		} else code = this.romCode(image, closureVersionLane(image.romFunctions, prototype));
 		const { firstPc: codeAddress, numParams, capacity, flags: functionFlags } = code;
@@ -2896,7 +2879,7 @@ export class CPU implements MappedPageInvalidator {
 			throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		const frame = thread.acquireFrame();
 		if (stackBase + capacity > MAX_THREAD_VALUE_SLOTS) throw LUA_OUT_OF_MEMORY_SIGNAL;
-		this.ensureStackCapacity(stackBase + capacity, valueClosure(closure));
+		this.ensureStackCapacity(stackBase + capacity, valueFromTag(tag, word));
 		frame.executionImage = image;
 		frame.code = code;
 		const varargBase = argumentBase + numParams;
@@ -2915,7 +2898,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 		// The link belongs to the slot below the arguments; a variadic window has a second
 		// slot directly below it with the distance down to that one (LuaJIT BC_IFUNCV).
-		if (shared) thread.stackRegisters.setEncoded(argumentBase - 1, frameLinkWord(argBase - 1, resume), closure);
+		if (shared) thread.stackRegisters.setEncoded(argumentBase - 1, frameLinkWord(argBase - 1, resume, tag), word);
 		else {
 			// A detached activation: its receiver and the MULTRES it interrupts lie below its
 			// frame slot, its kind in the link (C++ CPU::writeDetachedFrameSlots).
@@ -2924,9 +2907,9 @@ export class CPU implements MappedPageInvalidator {
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_BASE, receiverBase);
 			slots.setInteger(slot - FRAME_SLOT_RECEIVER_WORD, receiverWord & ~CALL_RESULT_IMPLICIT);
 			slots.setInteger(slot - FRAME_SLOT_ENTRY_MULTRES, thread.multres);
-			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, resume), closure);
+			slots.setEncoded(slot, frameDetachedWord((receiverWord & CALL_RESULT_IMPLICIT) !== 0 ? kind | FRAME_IMPLICIT_RESULT : kind, resume, tag), word);
 		}
-		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | ValueTag.Closure) >>> 0, closure);
+		if (vararg) thread.stackRegisters.setEncoded(stackBase - 1, (((stackBase - argumentBase) << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | tag) >>> 0, word);
 		thread.pc = codeAddress;
 		thread.stackTop = stackBase + capacity;
 		thread.enterFrame(frame);
@@ -2934,21 +2917,26 @@ export class CPU implements MappedPageInvalidator {
 		return frame;
 	}
 
-	private createClosure(frame: CallFrame): number {
-		const record = this.functionRecordLatch, count = record.recordUpvalueCount;
-		if (count === 0 && (record.flags & BLUA32_FUNCTION_STATIC) !== 0) return this.staticClosureFromLatch();
+	/** A closure record of `count` captures, still unbound; a RAM record's entry is latched in it. */
+	private allocateClosure(record: Readonly<Blua32FunctionRecordLatch>, count: number): number {
 		const latched = !record.romBacked, bytes = Closure.closureRecordBytes(count, latched);
 		if (bytes > MAIN_RAM_SIZE) throw LUA_OUT_OF_MEMORY_SIGNAL;
+		const closure = this.luaHeap.allocateRecord(bytes, true, 0, 0);
+		Closure.initializeRecord(this.memory, closure, record, this.gc.white(), count, latched);
+		this.gc.publishObject(closure);
+		return closure;
+	}
+
+	private createClosure(frame: CallFrame): number {
+		const record = this.functionRecordLatch, count = record.recordUpvalueCount;
 		const view = this.executionReadView;
 		if (count && !this.memory.bindMappedReadView(record.upvalueTableAddress, count * BLUA32_UPVALUE_RECORD_SIZE, view)) {
 			this.hardHalt(); return 0;
 		}
 		const { bytes: descriptors, byteOffset } = view;
-		const closure = this.luaHeap.allocateRecord(bytes, true, 0, 0);
-		Closure.initializeRecord(this.memory, closure, record, false, this.gc.white(), count, latched);
-		this.gc.publishObject(closure);
+		const closure = this.allocateClosure(record, count);
 		if (count !== 0) {
-			const parent = frame.closureAddress, inherited = Closure.captureCount(this.memory, parent);
+			const parent = frame.functionWord, inherited = frame.captureCount;
 			const capacity = frame.registers.capacity(), base = frame.stackBase, thread = frame.thread.address;
 			for (let i = 0; i < count; ++i) {
 				const word = readLE32(descriptors, byteOffset + i * BLUA32_UPVALUE_RECORD_SIZE);
@@ -2983,7 +2971,7 @@ export class CPU implements MappedPageInvalidator {
 			const needed = index + 1;
 			let capacity = 1 << (32 - Math.clz32(needed - 1));
 			if (capacity < 8) capacity = 8;
-			this.ensureStackCapacity(frame.stackBase + capacity, root === undefined ? valueClosure(frame.closureAddress) : root);
+			this.ensureStackCapacity(frame.stackBase + capacity, root === undefined ? valueFromTag(frame.functionTag, frame.functionWord) : root);
 			frame.growRegisterWindow(capacity);
 		}
 		return registers;
@@ -3195,7 +3183,7 @@ export class CPU implements MappedPageInvalidator {
 				if (tag === ValueTag.Table) {
 					out.push(valueNil());
 					out.push(repl);
-				} else if (tag !== ValueTag.Closure && tag !== ValueTag.BuiltinFunction) {
+				} else if (!valueTagIsFunction(tag)) {
 					out.push(valueString(libraryString(repl, this.stringPool)));
 				}
 				break;
@@ -3235,8 +3223,8 @@ export class CPU implements MappedPageInvalidator {
 				this.gc.writeRoot(ValueTag.Table, valuePayload(this.gc.stringIndexTable));
 				break;
 			case BuiltinFunctionId.CoroutineCreate: {
-				if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Closure) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				out.push(valueThread(this.createThread(args.registers.getPayload(args.base))));
+				if (args.length === 0 || !valueTagIsLuaFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				out.push(valueThread(this.createThread(args.registers.get(args.base))));
 				break;
 			}
 			case BuiltinFunctionId.CoroutineRunning:
@@ -3264,7 +3252,7 @@ export class CPU implements MappedPageInvalidator {
 		}
 	}
 
-	public createThread(entry: number): number {
+	public createThread(entry: Value): number {
 		const address = this.luaHeap.allocateThreadRecord(entry);
 		if (this.localRootScopeDepth > 0) this.localRoots.push(valueThread(address));
 		return address;
@@ -3366,9 +3354,9 @@ export class CPU implements MappedPageInvalidator {
 		target.status = ThreadStatus.Running;
 		this.activeThread = target;
 		if (fresh) {
-			const closure = target.entry;
-			this.pushFrame(closure, detached ?? caller, 0, argumentBase + 1, argCount - 1);
-			target.entry = 0;
+			const entry = target.entry;
+			this.pushFrame(valueTag(entry), valuePayload(entry), detached ?? caller, 0, argumentBase + 1, argCount - 1);
+			target.entry = valueNil();
 		} else {
 			this.resumeFrameBank();
 			const frame = target.currentFrame!;
@@ -3440,8 +3428,7 @@ export class CPU implements MappedPageInvalidator {
 		if (id === BuiltinFunctionId.XPCall) {
 			if (argumentCount > 1) handler = (detached ?? caller.registers).get(argumentBase + 1);
 			const handlerTag = valueTag(handler);
-			if (handlerTag !== ValueTag.Closure
-				&& handlerTag !== ValueTag.BuiltinFunction) {
+			if (!valueTagIsFunction(handlerTag)) {
 				throw new LuaExecutionError(LUA_FAULT_REASON_XPCALL_HANDLER_NOT_FUNCTION);
 			}
 		}
@@ -3472,9 +3459,8 @@ export class CPU implements MappedPageInvalidator {
 		const caller = this.activeThread.currentFrame;
 		if (caller === null) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 		switch (valueTag(target)) {
-			case ValueTag.Closure: {
-				const closure = valuePayload(target);
-				const frame = this.pushFrame(closure, detached ?? caller, 0, argumentBase, argumentCount);
+			case ValueTag.Closure: case ValueTag.RomFunction: {
+				const frame = this.pushFrame(valueTag(target), valuePayload(target), detached ?? caller, 0, argumentBase, argumentCount);
 				frame.enterProtected(continuationIndex);
 				return;
 			}
@@ -3672,7 +3658,7 @@ export class CPU implements MappedPageInvalidator {
 		this.unwindToBase(keep);
 		if (target >= 0) { this.finishProtectedCallWithError(target, error); return; }
 		thread.status = ThreadStatus.Dead;
-		thread.entry = 0;
+		thread.entry = valueNil();
 		thread.stackTop = 0;
 		thread.error = error;
 		const success = isNil(error);
@@ -3857,7 +3843,6 @@ export class CPU implements MappedPageInvalidator {
 				this.publishImage(boot, this.globalBank.count, this.systemGlobalBank.count);
 			}
 		}
-		this.reindexExecutionRecords();
 		this.systemImage = this.executionImagesByDomain[SYSTEM_EXECUTION_DOMAIN_ID + 1]!;
 		const executionImage = this.executionImagesByDomain[state.activeExecutionDomainId + 1];
 		this.latchActiveExecutionImage(state.activeExecutionDomainId, executionImage);
@@ -3939,11 +3924,6 @@ export class CPU implements MappedPageInvalidator {
 
 	public markRootThreads(heap: GcHeap): void {
 		heap.markThread(this.rootThread.address); heap.markThread(this.activeThread.address); heap.markThread(this.completionThread);
-	}
-
-	public retireStaticClosure(address: number): void {
-		const prototype = this.memory.readRamRecordWord(address + CLOSURE_PROTOTYPE_ADDRESS);
-		this.staticClosures.retire(prototype, address);
 	}
 
 }

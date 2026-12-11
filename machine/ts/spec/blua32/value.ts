@@ -11,6 +11,18 @@ export const enum ValueTag {
 	Nil = 0, False = 1, True = 2, Integer = 3, Float = 4, String = 5, Table = 6, Closure = 7, BuiltinFunction = 8, Thread = 9,
 	Buffer = 10, // Library-owned bytes live across a real Lua call.
 	KeyIndex = 11, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
+	// A function without captures, published in ROM: its payload is its function record. It is
+	// a value, not an object (Lua's light C function, LUA_VLCF): no allocation and no GC, and
+	// its identity is its record however often its expression is evaluated.
+	RomFunction = 12,
+}
+/** Closure, BuiltinFunction and RomFunction: a value that CALL runs. */
+export function valueTagIsFunction(tag: ValueTag): boolean {
+	return tag === ValueTag.Closure || tag === ValueTag.BuiltinFunction || tag === ValueTag.RomFunction;
+}
+/** Closure and RomFunction: a function with a BLua32 function record, which runs in a frame. */
+export function valueTagIsLuaFunction(tag: ValueTag): boolean {
+	return tag === ValueTag.Closure || tag === ValueTag.RomFunction;
 }
 declare const valueBrand: unique symbol;
 // Guest Numbers themselves remain int32 or binary32, not binary64.
@@ -46,7 +58,8 @@ export function hashCanonicalTableKey(value: Value): number {
 			bits = Math.imul(bits ^ ((bits << 14) | (bits >>> 18)), 0x85ebca6b) >>> 0;
 			return (bits ^ (bits >>> 13)) >>> 0;
 		}
-		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Buffer: case ValueTag.Thread: return hashTableIdentity(valuePayload(value));
+		case ValueTag.Table: case ValueTag.Closure: case ValueTag.Buffer: case ValueTag.Thread:
+		case ValueTag.RomFunction: return hashTableIdentity(valuePayload(value));
 		case ValueTag.Nil: return 0x27d4eb2d;
 		case ValueTag.False: return 0x85ebca6b;
 		case ValueTag.True: return 0x9e3779b9;

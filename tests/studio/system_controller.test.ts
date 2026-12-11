@@ -98,7 +98,7 @@ function makeExecutionSelectorSystemSource(): TestBlua32Source {
 	};
 }
 
-function makeClosureCartSource(value: number, path: string, staticClosure: boolean): TestBlua32Source {
+function makeClosureCartSource(value: number, path: string, programEntry: boolean): TestBlua32Source {
 	const text = new Uint8Array(9 * INSTRUCTION_BYTES);
 	const range = {
 		path,
@@ -118,7 +118,7 @@ function makeClosureCartSource(value: number, path: string, staticClosure: boole
 		text,
 		functions: [
 			{ firstWord: 0, wordCount: 6 },
-			{ firstWord: 6, wordCount: 2, staticClosure },
+			{ firstWord: 6, wordCount: 2, programEntry },
 			{ firstWord: 8, wordCount: 1 },
 		],
 		constants: [integerConstant(value)],

@@ -416,7 +416,7 @@ struct NativeTypePropagation::Transfer {
 			switch (key->tag) {
 			case ValueTag::Integer: op.indexType = NativeTableIndexType::Integer; break;
 			case ValueTag::String: op.indexType = NativeTableIndexType::String; break;
-			case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread:
+			case ValueTag::Table: case ValueTag::Closure: case ValueTag::Thread: case ValueTag::RomFunction:
 				op.indexType = NativeTableIndexType::Identity;
 				op.identityTag = key->tag;
 				break;

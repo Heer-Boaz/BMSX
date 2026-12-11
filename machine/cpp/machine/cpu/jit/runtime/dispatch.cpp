@@ -586,7 +586,7 @@ void* CPU::dispatchNativeExit(NativeCpuRunState* run, const NativeBlockExitSite*
 		run->closureDomain = ClosureRecord::domainBits(frame->executionImage->executionDomainId);
 		if (!sameFrame) {
 			state.constants = frame->executionImage->constPool;
-			state.closure = frame->closureAddress();
+			state.closure = frame->functionWord();
 			state.stackBase = frame->stackBase();
 		}
 		state.remainingCycles = cpu.instructionBudgetRemaining;

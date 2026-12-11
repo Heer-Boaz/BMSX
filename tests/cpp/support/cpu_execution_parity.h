@@ -187,9 +187,10 @@ private:
 			if ((flags & (FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION | FRAME_PROTECTED)) != 0u && (valueHeader(*al) & FRAME_TYPE_MASK) == FRAME_TYPE_DETACHED
 				&& (al[-FrameControlSlot::ReceiverBase] != bl[-FrameControlSlot::ReceiverBase]
 					|| ((flags & FRAME_PROTECTED) == 0u && al[-FrameControlSlot::ReceiverWord] != bl[-FrameControlSlot::ReceiverWord]))) return false;
-			const u32 ac = fa.closure(), bc = fb.closure();
-			if (!reference(ValueTag::Closure, ac, bc) || ClosureRecord::prototype(a, ac) != ClosureRecord::prototype(b, bc)
-				|| ClosureRecord::domain(a, ac) != ClosureRecord::domain(b, bc)) return false;
+			const Value af = fa.function(), bf = fb.function();
+			if (af != bf || !value(af, bf)
+				|| functionPrototype(a, valueTag(af), valuePayload(af)) != functionPrototype(b, valueTag(bf), valuePayload(bf))
+				|| functionDomain(a, valueTag(af), valuePayload(af)) != functionDomain(b, valueTag(bf), valuePayload(bf))) return false;
 			// A frame's register roots are its whole window, as the GC scans them
 			// (gc_heap.cpp). MULTRES is not an extent and is not compared:
 			// outside an open producer/consumer pair its value is unspecified.

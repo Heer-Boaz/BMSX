@@ -1,6 +1,6 @@
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import { FRAME_COMPLETION, FRAME_EXCEPTION } from '../../machine/ts/machine/cpu/call_state';
-import { domain as closureDomain, prototypeAddress } from '../../machine/ts/machine/cpu/closure';
+import { functionDomain, functionPrototype } from '../../machine/ts/machine/cpu/closure';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import type { BuiltFixtureProgram } from './fixture_media';
 import type { Blua32CompiledSource } from '../../toolchain/ts/rompack/blua32_sources';
@@ -19,9 +19,9 @@ export class TestStack {
 		// One walk from the running frame down; -1 stands for "no child".
 		let childFlags = -1;
 		cpu.forEachThreadFrame(thread, (index, frame, pc) => {
-			const closure = frame.closure, domain = closureDomain(cpu.memory, closure);
+			const tag = frame.functionTag, word = frame.functionWord, domain = functionDomain(cpu.memory, tag, word);
 			const image = (domain === -1 ? program.sourceMedia.system : program.sourceMedia.cartridge)!;
-			const functionAddress = prototypeAddress(cpu.memory, closure);
+			const functionAddress = functionPrototype(cpu.memory, tag, word);
 			// A caller is traced at its call site: the word before its resume position, or that
 			// position itself under an exception frame (CPU.readThreadFrameCallSitePc).
 			const tracePc = childFlags === -1 ? pc - (origin === 'failed-thread' ? INSTRUCTION_BYTES : 0)

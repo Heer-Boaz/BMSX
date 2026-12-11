@@ -18,7 +18,17 @@ enum class ValueTag : uint8_t {
 	Nil = 0, False = 1, True = 2, Integer = 3, Float = 4, String = 5, Table = 6, Closure = 7, BuiltinFunction = 8, Thread = 9,
 	Buffer = 10, // Library-owned bytes live across a real Lua call.
 	KeyIndex = 11, // Opaque non-GC cursor in the hidden generic-for control slot (LuaJIT LJ_KEYINDEX).
+	// A function without captures, published in ROM: its payload is its function record. It is
+	// a value, not an object (Lua's light C function, LUA_VLCF): no allocation and no GC, and
+	// its identity is its record however often its expression is evaluated.
+	RomFunction = 12,
 };
+// Closure, BuiltinFunction and RomFunction: a value that CALL runs.
+inline constexpr bool valueTagIsFunction(ValueTag tag) {
+	return tag == ValueTag::Closure || tag == ValueTag::BuiltinFunction || tag == ValueTag::RomFunction;
+}
+// Closure and RomFunction: a function with a BLua32 function record, which runs in a frame.
+inline constexpr bool valueTagIsLuaFunction(ValueTag tag) { return tag == ValueTag::Closure || tag == ValueTag::RomFunction; }
 inline constexpr uint32_t VALUE_BYTES = sizeof(Value);
 inline constexpr unsigned VALUE_HEADER_SHIFT = 32;
 inline constexpr std::ptrdiff_t VALUE_HEADER_BYTE_OFFSET = std::endian::native == std::endian::little ? 4 : 0;
@@ -64,7 +74,8 @@ inline constexpr uint32_t hashCanonicalTableKey(Value value) {
 			bits ^= std::rotl(bits, TABLE_HASH_ROTATE); bits *= TABLE_HASH_MULTIPLIER; bits ^= bits >> TABLE_HASH_SHIFT;
 			return bits;
 		}
-		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Buffer: case ValueTag::Thread: return hashTableIdentity(valuePayload(value));
+		case ValueTag::Table: case ValueTag::Closure: case ValueTag::Buffer: case ValueTag::Thread: case ValueTag::RomFunction:
+			return hashTableIdentity(valuePayload(value));
 		case ValueTag::Nil: return 0x27d4eb2du;
 		case ValueTag::False: return 0x85ebca6bu;
 		case ValueTag::True: return 0x9e3779b9u;

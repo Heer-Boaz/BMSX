@@ -78,7 +78,7 @@ void CPU::unwindLuaScopes(i32 target, Value error) {
 	unwindToBase(keep);
 	if (target >= 0) { finishProtectedCallWithError(target, error); return; }
 	thread.setStatus(ThreadStatus::Dead);
-	thread.setEntry(0u);
+	thread.setEntry(valueNil());
 	thread.setStackTop(0);
 	thread.setError(error);
 	const bool success = isNil(error);

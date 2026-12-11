@@ -28,7 +28,6 @@
 #include "machine/cpu/run_result.h"
 #include "machine/cpu/thread.h"
 #include "machine/cpu/closure.h"
-#include "machine/cpu/static_closure_index.h"
 #include "machine/execution_address_space.h"
 #include "machine/cpu/errors.h"
 #include "machine/cpu/global_bank.h"
@@ -176,7 +175,6 @@ public:
 
 	void reset();
 	void installBootPrimitives();
-	FunctionPrototype readClosureBinding(u32 closure);
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
 	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
 	ExecutionDomainId activeExecutionDomain() const { return m_activeExecutionDomainId; }
@@ -208,7 +206,7 @@ public:
 	Value createBuiltinFunction(BuiltinFunctionId id);
 	TableRecord createTable(int arraySize = 0, int hashSize = 0);
 
-	void beginCompletionCall(u32 closure, BuiltinArgsView args = {});
+	void beginCompletionCall(Value callee, BuiltinArgsView args = {});
 	void requirePublishedState() const;
 	// Move an evicted snapshot here to reuse its storage without copying it.
 	CpuRuntimeState captureRuntimeState(std::vector<Value> completionStorage = {}) const;
@@ -284,7 +282,7 @@ public:
 	Value readFrameRegister(int frameIndex, int registerIndex) const;
 	int getFrameUpvalueCount(int frameIndex) const;
 	Value readFrameUpvalue(int frameIndex, int upvalueIndex) const;
-	Value readClosureUpvalue(u32 closure, int upvalueIndex) const;
+	Value readClosureUpvalue(Value closure, int upvalueIndex) const;
 	u32 readEpcWord() const;
 	u32 readCauseWord() const;
 	u32 readBadAddressWord() const;
@@ -381,7 +379,7 @@ private:
 	PreparedCode& prepareRomCode(Blua32ExecutionImage& image, u32 version);
 	PreparedCode& ramCode(Blua32ExecutionImage& image, u32 functionAddress, const FunctionEntry& entry);
 	PreparedCode& codeForFrame(CallFrame& frame);
-	PreparedCode& codeForClosure(Blua32ExecutionImage& image, u32 closure);
+	PreparedCode& codeForFunction(Blua32ExecutionImage& image, Value function);
 	bool refreshWord(Blua32ExecutionImage& image, PreparedCode& code, u32 index, bool fuse);
 	CallResultPlacement callReceiver(CallFrame& caller, PreparedCode& code, u32 resume);
 	u32 refreshCallWord(CallFrame& caller, PreparedCode& code, u32 index);
@@ -390,7 +388,7 @@ private:
 	void refreshAllCode(Blua32ExecutionImage& image);
 	void invalidateRamCode(u32 address, u32 end);
 	bool frameAdmitsPc(CallFrame& frame, u32 pc);
-	u32 staticClosureForRecord(const FunctionPrototype& record);
+	CallFrame* pushLatchedEntry(u32 flags);
 	FunctionPrototype decodePrototype(const Blua32FunctionRecordLatch& record) const;
 	bool readFunctionRecord(Blua32ExecutionImage& image, u32 address);
 	bool readFunctionRecordOnBus(Blua32ExecutionImage& ambientExecutionImage, u32 address);
@@ -398,17 +396,19 @@ private:
 	bool setProgramHeapFloor(u32 staticEnd);
 	void executeControlWrite(CallFrame& frame, int source, int field);
 	u32 callerResumeIndex();
-	u32 closureCodeAddress(u32 closure) const;
+	u32 functionCodeAddress(Value function) const;
+	const Blua32RomFunctionVersion* publishedFunction(Value function) const;
 	u32 readThreadFramePc(u32 thread, u32 index) const;
 	FrameCursor activeFrame(int frameIndex) const;
 	CallFrame* publishCaller(CallFrame& frame, Value link);
 	void leaveFrame(Thread& thread);
-	void writeDetachedFrameSlots(size_t slot, u32 closure, CallResultPlacement result, u32 flags);
+	void writeDetachedFrameSlots(size_t slot, Value function, CallResultPlacement result, u32 flags);
 	void restoreEntryMultres(const Value* linkSlot);
-	CallFrame* pushFrame(CallFrame& caller, u32 closure, int argBase, int argCount);
-	CallFrame* pushFrame(u32 closure, BuiltinArgsView args,
+	// `function` is a Closure or a RomFunction.
+	CallFrame* pushFrame(CallFrame& caller, Value function, int argBase, int argCount);
+	CallFrame* pushFrame(Value function, BuiltinArgsView args,
 		CallResultPlacement result, u32 flags = 0u);
-	u32 allocateClosure(const FunctionPrototype&, u32 count, bool canonical);
+	u32 allocateClosure(const FunctionPrototype&, u32 count);
 	u32 createClosure(CallFrame& frame);
 	void executeClosure(CallFrame& frame, int destination, u32 functionAddress);
 	void finishConcatReturns();
@@ -417,7 +417,7 @@ private:
 	bool executeConcatRange(CallFrame& frame, int destination, int base, int count);
 	bool executeCall(CallFrame& frame, int callee, int supplied, int requested);
 	bool executeReturn(CallFrame& frame, int first, int produced);
-	PreparedCode* activeRomCode(u32 closure);
+	PreparedCode* activeRomCode(Value function);
 	bool enterLuaCall(Thread& thread, Value* base, u32 a, u32 word, u32 resume);
 	u32 leaveLuaCall(Thread& thread, Value* base, size_t capacity, u32 a, u32 d);
 	bool executeSpecialReturn(CallFrame& frame, int first, int count, u32 flags);
@@ -457,7 +457,7 @@ private:
 
 	void clearCallStack();
 	struct ClosureActivation { Blua32ExecutionImage* image; PreparedCode* code; };
-	ClosureActivation resolveClosureActivation(u32 closure);
+	ClosureActivation resolveClosureActivation(Value function);
 	BuiltinResultsScratchScope acquireBuiltinResultScratch();
 	void releaseLocalRoots(size_t base);
 	void trackLocalRoot(Value value);
@@ -470,7 +470,7 @@ private:
 	static void* tryCallNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static void* tryCallNativeFixedFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static void* resumeScalarAfterNativeTransfer(NativeCpuRunState&, const NativeBlockExitSite&, u32 pc) noexcept;
-	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, u32 prototype, int supplied) const;
+	std::optional<NativeFixedCallPlan> captureNativeFixedCall(Blua32ExecutionImage&, Value function, u32 prototype, int supplied) const;
 	static void* tryReturnNativeFrame(NativeCpuRunState*, const NativeBlockExitSite*) noexcept;
 	static u32 allocateNativeTable(CPU*, u32 array, u32 hash);
 	static u32 allocateNativeTemplate(CPU*, const TableTemplate*);
@@ -533,7 +533,6 @@ private:
 	void markRootThreads(GcHeap& heap);
 	size_t rootBankSlots(GcRootBank bank) const;
 	void markRootBank(GcHeap& heap, GcRootBank bank, size_t first, size_t end);
-	void retireStaticClosure(u32 address);
 
 	std::array<
 		std::unique_ptr<Blua32ExecutionImage>,
@@ -573,11 +572,11 @@ private:
 	u32 m_systemExceptionFunctionAddress = 0;
 	Thread* m_activeThread = nullptr;
 	u32 m_completionThreadAddress = 0u;
-	u32 createThread(u32 entry);
+	u32 createThread(Value entry);
 	Thread& bindThread(u32 address);
 	void retireThreadView(u32 address);
 	void rebindRelocatedThread(u32 address);
-	u32 closureRegisterCapacity(u32 closure) const;
+	u32 functionValueRegisterCapacity(Value function) const;
 	template<class Visitor> void visitThreadViews(Visitor&& visitor) {
 		if (m_rootView.address != 0u) visitor(m_rootView);
 		for (auto& view : m_transferViews) if (view.address != 0u) visitor(view);
@@ -607,7 +606,6 @@ private:
 	GcHeap m_heap;
 	Thread m_rootView;
 	std::array<Thread, 2> m_transferViews;
-	StaticClosureIndex m_staticClosuresByAddress;
 
 	ScratchBuffer<BuiltinResults> m_builtinResultScratch;
 	size_t m_builtinResultScratchIndex = 0;

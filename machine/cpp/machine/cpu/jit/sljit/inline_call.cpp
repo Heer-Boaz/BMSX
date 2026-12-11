@@ -39,6 +39,14 @@ void NativeLowering::emitCallSpecialization(const NativeInlineEnter& enter, Nati
 		NativeBlockExitSite& changed, NativeBlockExitSite& insufficient) {
 	auto* c = m_compiler;
 	const auto prefix = m_cache.state();
+	const auto& child = *m_blocks[m_current]->terminal.activation;
+	if (child.target.romFunction) {
+		// A RomFunction is its prototype: tag and payload are its identity.
+		fault(guardTag(slot, ValueTag::RomFunction, SLJIT_R0), changed, prefix);
+		emitPayload(slot, SLJIT_R0);
+		fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_IMM, child.target.prototype), changed, prefix);
+		return;
+	}
 	fault(guardTag(slot, ValueTag::Closure, SLJIT_R0), changed, prefix);
 	if (enter.closure) {
 		const auto ref = m_workspace.recipes.get(prefix.recovery, NativeSlotRecovery::lane(slot, false));
@@ -51,7 +59,6 @@ void NativeLowering::emitCallSpecialization(const NativeInlineEnter& enter, Nati
 		}
 		return;
 	}
-	const auto& child = *m_blocks[m_current]->terminal.activation;
 	emitPayload(slot, SLJIT_R0);
 	NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);
 	NativeBlockAbi::loadState(c, SLJIT_R3);
@@ -117,8 +124,9 @@ void NativeLowering::lowerOperation(const NativeInlineEnter& enter, const Native
 	if (enter.closure) {
 		if (m_ir[m_ir[m_current].successors[0]].requiredCaptures > child.closure.captures)
 			fault(sljit_emit_jump(c, SLJIT_JUMP), slow, m_cache.state());
-	} else if (enter.guardSlot != NativeInlineEnter::Retained) {
-		// The guarded closure, not just its prototype, is a snapshot operand.
+	} else if (enter.guardSlot != NativeInlineEnter::Retained && !child.target.romFunction) {
+		// The guarded closure, not just its prototype, is a snapshot operand;
+		// a RomFunction is rebuilt from the prototype (materializeInline).
 		if (enter.guardSlot != NativeInlineEnter::AtCall) {
 			emitPayload(enter.call.callee, SLJIT_R0);
 			NativeBlockAbi::emitRamMask(c, SLJIT_R0, SLJIT_R0, GC_RECORD_MASK);

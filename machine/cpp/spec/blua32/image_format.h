@@ -47,7 +47,8 @@ constexpr uint32_t BLUA32_FUNCTION_CONSTANT_BASE_OFFSET = 32u;
 constexpr uint32_t BLUA32_FUNCTION_CONSTANT_COUNT_OFFSET = 36u;
 
 constexpr uint32_t BLUA32_FUNCTION_VARARG = 1u << 0u;
-constexpr uint32_t BLUA32_FUNCTION_STATIC = 1u << 1u;
+// A program entry: the only kind of function cop0.exec starts.
+constexpr uint32_t BLUA32_FUNCTION_PROGRAM_ENTRY = 1u << 1u;
 
 // Sorted (word offset, live slot count) pairs follow the upvalues. A
 // compact record keeps the word offset in the high half, the count below.

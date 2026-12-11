@@ -1,6 +1,6 @@
 import { INDEX_KEY } from '../../machine/ts/spec/blua32/machine_strings';
-import { type Value, valuePayload, valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { CLOSURE_BINDING_FLAGS, CLOSURE_PROTOTYPE_ADDRESS, executionDomain } from '../../machine/ts/machine/cpu/closure';
+import { type Value, valuePayload, valueTag, ValueTag, valueTagIsLuaFunction } from '../../machine/ts/spec/blua32/value';
+import { functionValueDomain, functionValuePrototype } from '../../machine/ts/machine/cpu/closure';
 import { ScratchBuffer } from '../../machine/ts/common/scratchbuffer';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
 import type { StringId, StringPool } from '../../machine/ts/machine/cpu/string_pool';
@@ -11,7 +11,7 @@ import {
 } from '../../machine/ts/machine/cpu/table';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import {
-	EMPTY_CALL_ARGS, asInteger, asStringId, asClosure, isTruthy, valueNil, valueString, valueIsTable, valueToString,
+	EMPTY_CALL_ARGS, asInteger, asStringId, isTruthy, valueNil, valueString, valueIsTable, valueToString,
 } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -135,7 +135,7 @@ export class SuspendedGuestSession {
 		switch (tag) {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
 			case ValueTag.Integer: return asInteger(value);
-			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.KeyIndex: return valuePayload(value);
+			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: case ValueTag.KeyIndex: return valuePayload(value);
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
 			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
@@ -163,7 +163,7 @@ export class SuspendedGuestSession {
 			throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 		}
 		runtime.history.stop();
-		runtime.machine.cpu.beginCompletionCall(asClosure(value), args);
+		runtime.machine.cpu.beginCompletionCall(value, args);
 		advanceGuest(runtime, this.callGrant, MAX_CPU_SLICE_CYCLES);
 		return runtime.readCompletionValues();
 	}
@@ -188,6 +188,7 @@ export class SuspendedGuestSession {
 			case ValueTag.Table:
 				return SuspendedGuestValueKind.Table;
 			case ValueTag.Closure:
+			case ValueTag.RomFunction:
 			case ValueTag.BuiltinFunction:
 				return SuspendedGuestValueKind.Function;
 			default: throw new Error('Internal table metadata is not a language value.');
@@ -215,10 +216,8 @@ export class SuspendedGuestSession {
 
 	/** A closure carries the execution domain in which its function record was bound. */
 	public functionLocation(value: SuspendedGuestValue, target?: RuntimeFunctionLocationBuffer): RuntimeFunctionLocation | undefined {
-		if (valueTag(value) !== ValueTag.Closure) return undefined;
-		const closure = asClosure(value);
-		const address = this.cpu.memory.readRamRecordWord(closure + CLOSURE_PROTOTYPE_ADDRESS);
-		const domain = executionDomain(this.cpu.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS));
+		if (!valueTagIsLuaFunction(valueTag(value))) return undefined;
+		const address = functionValuePrototype(this.cpu.memory, value), domain = functionValueDomain(this.cpu.memory, value);
 		if (target === undefined) return { domain, address };
 		target.domain = domain; target.address = address;
 		return target;

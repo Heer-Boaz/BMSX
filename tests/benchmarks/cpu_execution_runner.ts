@@ -1,3 +1,4 @@
+import { valueFromTag } from '../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
@@ -19,8 +20,8 @@ const runtime = new Runtime({ systemRomBytes: readFileSync(romPath), cartridge: 
 });
 runtime.boot();
 const cpu = runtime.machine.cpu, image = cpu.rootThread.currentFrame!.executionImage;
-// The reset frame's own closure: later passes call it again.
-const closure = cpu.rootThread.currentFrame!.closure;
+// The reset frame's own function: later passes call it again.
+const closure = valueFromTag(cpu.rootThread.currentFrame!.functionTag, cpu.rootThread.currentFrame!.functionWord);
 let result = RunResult.Yielded, cycles = 0, milliseconds = 0, firstPassMilliseconds = 0, slices = 0, maxDeadlineOverrunCycles = 0;
 for (let pass = 0; pass <= warmupPasses; ++pass) {
 	// Re-enter through the ordinary call owner; never restore guest state or

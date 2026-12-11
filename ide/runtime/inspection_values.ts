@@ -94,7 +94,7 @@ export class InspectionValues {
 						: binding.kind === 'address' ? { kind: 'address', address: binding.address, display: `0x${binding.address.toString(16).padStart(8, '0')}` }
 						: binding.location !== null
 						? this.describe(binding.location.inStack ? guest.cpu.readThreadRegister(container.thread, container.frameIndex, binding.location.index)
-							: guest.cpu.readClosureUpvalue(guest.cpu.readThreadFrameClosure(container.thread, container.frameIndex), binding.location.index))
+							: guest.cpu.readClosureUpvalue(guest.cpu.readThreadFrameFunction(container.thread, container.frameIndex), binding.location.index))
 						: { kind: 'unavailable', reason: 'no-live-location', display: '<no live location>' } });
 			}
 		}

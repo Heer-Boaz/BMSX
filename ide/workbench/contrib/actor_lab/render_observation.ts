@@ -1,5 +1,5 @@
-import { ValueTag } from '../../../../machine/ts/spec/blua32/value';
-import { CLOSURE_PROTOTYPE_ADDRESS } from '../../../../machine/ts/machine/cpu/closure';
+import { valueTagIsLuaFunction } from '../../../../machine/ts/spec/blua32/value';
+import { functionPrototype } from '../../../../machine/ts/machine/cpu/closure';
 import { ScratchBuffer } from '../../../../machine/ts/common/scratchbuffer';
 import type { CPU, InstructionObserverBinding } from '../../../../machine/ts/machine/cpu/cpu';
 import { numberToHost } from '../../../../machine/ts/machine/cpu/value';
@@ -102,8 +102,9 @@ export class ActorRenderObservation implements InstructionObserverBinding {
 			}
 			const call = this.calls.get(pc);
 			if (call !== undefined) {
-				if (registers.getTag(call.a) !== ValueTag.Closure) return;
-				pending.kind = this.visualKinds.get(this.cpu.memory.readRamRecordWord(registers.getClosure(call.a) + CLOSURE_PROTOTYPE_ADDRESS));
+				const tag = registers.getTag(call.a);
+				if (!valueTagIsLuaFunction(tag)) return;
+				pending.kind = this.visualKinds.get(functionPrototype(this.cpu.memory, tag, registers.getPayload(call.a)));
 				pending.pc = call.pc + INSTRUCTION_BYTES; pending.thread = this.cpu.activeThread.address; pending.register = call.a + 1;
 				return;
 			}

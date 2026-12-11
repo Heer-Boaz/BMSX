@@ -27,7 +27,7 @@ struct Blua32TestFunction {
 	u32 numParams = 0;
 	u32 maxStack = 1;
 	bool isVararg = false;
-	bool staticClosure = true;
+	bool programEntry = true;
 	std::vector<Blua32UpvalueRecord> upvalues{};
 	std::optional<std::vector<Blua32EncodedConstant>> constants{};
 };

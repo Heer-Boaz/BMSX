@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { isNil, asClosure, valueInteger, asStringId } from '../../machine/ts/machine/cpu/value';
+import { isNil, valueInteger, asStringId } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -92,7 +92,7 @@ return failed
 	const [failure] = materializeCpuCompletionValues(cpu);
 	assert.equal(valueTag(failure), ValueTag.Nil, isNil(failure) ? undefined : cpu.stringPool.toString(asStringId(failure)));
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')));
-	const profile = profileWarmGuestKernel(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady'))), 128);
+	const profile = profileWarmGuestKernel(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('steady')), 128);
 	assert.equal(profile.reservations, 0, 'warm clipping/order/residency paths allocate no guest heap');
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(4)]);
 	t.diagnostic(JSON.stringify(profile));

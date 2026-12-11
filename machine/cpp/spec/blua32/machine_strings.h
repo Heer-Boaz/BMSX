@@ -126,7 +126,7 @@ inline constexpr MachineString luaTypeName(ValueTag tag) {
 		case ValueTag::Table: return MachineString::TypeTable;
 		case ValueTag::Thread: return MachineString::TypeThread;
 		case ValueTag::Buffer: case ValueTag::KeyIndex: return MachineString::TypeUserdata;
-		case ValueTag::Closure: case ValueTag::BuiltinFunction: return MachineString::TypeFunction;
+		case ValueTag::Closure: case ValueTag::BuiltinFunction: case ValueTag::RomFunction: return MachineString::TypeFunction;
 		default: BMSX_UNREACHABLE();
 	}
 }

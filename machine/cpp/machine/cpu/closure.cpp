@@ -18,9 +18,8 @@ FunctionEntry readEntryTail(const Memory& memory, u32 tail) {
 }
 } // namespace
 
-void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype, u8 white, u32 count, bool canonical, bool latched) {
-	const u32 flags = domainBits(prototype.executionDomainId)
-		| (canonical ? CLOSURE_CANONICAL : 0u) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0u);
+void initialize(Memory& memory, u32 address, const FunctionPrototype& prototype, u8 white, u32 count, bool latched) {
+	const u32 flags = domainBits(prototype.executionDomainId) | (latched ? CLOSURE_LATCHED_PROTOTYPE : 0u);
 	memory.writeRamRecordWord(address, static_cast<u32>(ValueTag::Closure) | (static_cast<u32>(white) << 8)
 		| (flags << 16));
 	memory.writeRamRecordWord(address + GC_RECORD_LINK, 0);

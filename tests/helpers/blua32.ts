@@ -25,7 +25,6 @@ import {
 	RunResult,
 } from '../../machine/ts/machine/cpu/cpu';
 import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
-import { asClosure } from '../../machine/ts/machine/cpu/value';
 import type { Value } from '../../machine/ts/spec/blua32/value';
 import type { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { describeBlua32InstructionAtPc } from '../../toolchain/ts/rompack/disassembler';
@@ -64,7 +63,7 @@ import {
 	BLUA32_FUNCTION_MAX_STACK_OFFSET,
 	BLUA32_FUNCTION_NUM_PARAMS_OFFSET,
 	BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET,
-	BLUA32_FUNCTION_STATIC,
+	BLUA32_FUNCTION_PROGRAM_ENTRY,
 	BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET,
 	BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET,
 } from '../../machine/ts/spec/blua32/image_format';
@@ -112,7 +111,7 @@ export type TestBlua32Function = {
 	numParams?: number;
 	maxStack?: number;
 	isVararg?: boolean;
-	staticClosure?: boolean;
+	programEntry?: boolean;
 	upvalueDescs?: ReadonlyArray<UpvalueDesc>;
 	/** The function's own constant table; defaults to every source constant in pool order. */
 	constants?: ReadonlyArray<ProgramFunctionConstant>;
@@ -126,7 +125,7 @@ export function writeRamFunction(memory: Memory, recordAddress: number, codeAddr
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_CODE_BYTE_COUNT_OFFSET, code.byteLength);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_NUM_PARAMS_OFFSET, shape.numParams ?? 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_MAX_STACK_OFFSET, shape.maxStack ?? 1);
-	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_STATIC);
+	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_FLAGS_OFFSET, shape.flags ?? BLUA32_FUNCTION_PROGRAM_ENTRY);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_UPVALUE_COUNT_OFFSET, 0);
 	memory.writeMappedU32LE(recordAddress + BLUA32_FUNCTION_SLOT_LIMIT_COUNT_OFFSET, 0);
@@ -160,10 +159,10 @@ export function linkRamFunctionHostImage(functionAddress = TEST_RAM_FUNCTION): T
 
 /** Runs the startup function (writeHostEntry) and takes the closure it returns; then a host call enters the closure
  * as the root thread's only frame, at its first instruction. Returns the closure. */
-export function enterFunction(cpu: CPU): number {
+export function enterFunction(cpu: CPU): Value {
 	assert.equal(cpu.run(1000), RunResult.Halted);
 	assert.equal(cpu.getFrameDepth(), 0, 'the startup function has returned');
-	const closure = asClosure(startupResult(cpu));
+	const closure = startupResult(cpu);
 	cpu.beginCompletionCall(closure);
 	return closure;
 }
@@ -340,7 +339,7 @@ function createRawTestBlua32Object(
 			numParams: functionSource.numParams ?? 0,
 			maxStack: functionSource.maxStack ?? 1,
 			isVararg: functionSource.isVararg ?? false,
-			staticClosure: functionSource.staticClosure ?? true,
+			programEntry: functionSource.programEntry ?? true,
 			upvalueDescs: functionSource.upvalueDescs
 				? Array.from(functionSource.upvalueDescs)
 				: [],

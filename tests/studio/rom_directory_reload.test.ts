@@ -7,7 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
-import { asClosure, valueBool, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger, valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { hashAssetId } from '../../machine/ts/rompack/tokens';
@@ -73,7 +73,7 @@ end`;
 	}, backend);
 	cpu.installBootPrimitives();
 	assert.equal(cpu.run(10_000_000), RunResult.Halted, 'cold boot');
-	const read = asClosure(materializeCpuCompletionValues(cpu)[0]);
+	const read = materializeCpuCompletionValues(cpu)[0];
 	const lookup = (id: string, system = false) => {
 		runCompletionClosure(cpu, read, [valueString(cpu.stringPool.intern(id)), valueBool(system)]);
 		return materializeCpuCompletionValues(cpu);

@@ -19,6 +19,7 @@ export function valueFloat(value: number): Value { return valueFloatBits(luaFloa
 export function valueString(id: StringId): Value { return valueFromTag(ValueTag.String, id); }
 export function valueTable(reference: number): Value { return valueFromTag(ValueTag.Table, reference); }
 export function valueClosure(reference: number): Value { return valueFromTag(ValueTag.Closure, reference); }
+export function valueRomFunction(record: number): Value { return valueFromTag(ValueTag.RomFunction, record); }
 export function valueThread(reference: number): Value { return valueFromTag(ValueTag.Thread, reference); }
 export function valueBuiltinFunction(id: BuiltinFunctionId): Value { return valueFromTag(ValueTag.BuiltinFunction, id); }
 export function valueIsInteger(value: Value): boolean { return valueTag(value) === ValueTag.Integer; }
@@ -45,7 +46,6 @@ export function asStringId(value: Value): StringId { return valuePayload(value);
 export function asBuiltinFunctionId(value: Value): BuiltinFunctionId { return valuePayload(value); }
 // A Closure tag is proof: only the VM makes one, from the record it allocated
 // (LuaJIT funcV). The payload is that record's address.
-export function asClosure(value: Value): number { return valuePayload(value); }
 export function asThread(value: Value, heap: GcHeap): number { return heap.threadRecordAddress(valuePayload(value)); }
 export function numberAsFloat(value: Value): number { return valueIsInteger(value) ? Math.fround(asInteger(value)) : asFloat(value); }
 export function valueToWord(value: Value): number | null {
@@ -88,7 +88,7 @@ export function valueToByteString(value: Value, strings: StringPool): string {
 		case ValueTag.Table: return 'table';
 		case ValueTag.Thread: return 'thread';
 		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
-		case ValueTag.Closure: case ValueTag.BuiltinFunction: return 'function';
+		case ValueTag.Closure: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: return 'function';
 		default: throw new Error('Internal table metadata is not a language value.');
 	}
 }

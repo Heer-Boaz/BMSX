@@ -105,7 +105,7 @@ void scalarNumbers() {
 	for (OpCode op : {OpCode::ADD, OpCode::SUB, OpCode::MUL, OpCode::DIV, OpCode::MOD, OpCode::FLOORDIV, OpCode::POW,
 			 OpCode::BAND, OpCode::BOR, OpCode::BXOR, OpCode::SHL, OpCode::SHR}) {
 		Number32Machine m(operation(op));
-		u32 closure = m.cpu.activeThread()->currentFrame->closureAddress();
+		const Value closure = m.cpu.activeThread()->currentFrame->function();
 		bool first = true;
 		for (Value a : values)
 			for (Value b : values) {

@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { ALL_EXECUTION_DOMAINS_MASK } from '../../machine/ts/spec/blua32/execution_domain';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { createCartlibCaseRom, createCartlibProgramHarness } from '../helpers/cartlib_cpu';
 import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
-import { closureCodeAddress } from '../helpers/cpu_execution';
+import { functionCodeAddress } from '../helpers/cpu_execution';
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { WORLD_CPU_SETUP } from '../helpers/world_cpu';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
@@ -304,10 +304,10 @@ function run_individual(count)
 end
 `, { modules });
 	runGuestToHalt(cpu, 40_000_000);
-	const closure = (name: string) => asClosure(cpu.getGlobalByKey(cpu.stringPool.find(name)!));
+	const closure = (name: string) => cpu.getGlobalByKey(cpu.stringPool.find(name)!);
 	const batched = closure('run_batched'), individual = closure('run_individual');
 	const evaluator = closure('batch_evaluator');
-	const evaluatorDomain = ClosureRecord.domain(cpu.memory, evaluator), evaluatorPc = closureCodeAddress(cpu, evaluator);
+	const evaluatorDomain = ClosureRecord.functionValueDomain(cpu.memory, evaluator), evaluatorPc = functionCodeAddress(cpu, evaluator);
 	runCompletionClosure(cpu, batched, [valueInteger(2)]);
 	runCompletionClosure(cpu, individual, [valueInteger(2)]);
 	const heapBefore = cpu.collectTrackedHeapBytes();

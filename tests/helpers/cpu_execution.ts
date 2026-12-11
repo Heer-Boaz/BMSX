@@ -11,8 +11,7 @@ import type { CompiledBlock } from '../../machine/ts/machine/cpu/compiled_block'
 import type { Blua32ExecutionImage, PreparedCode } from '../../machine/ts/machine/cpu/execution_image';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import { BLUA32_FUNCTION_CODE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
-import { CLOSURE_BINDING_FLAGS, type FunctionPrototype, prototypeAddress, readBinding } from '../../machine/ts/machine/cpu/closure';
-import { SYSTEM_EXECUTION_DOMAIN_ID } from '../../machine/ts/spec/blua32/execution_domain';
+import { functionValuePrototype } from '../../machine/ts/machine/cpu/closure';
 
 /** The compiled entry installed at pc in the frame's prepared function code. */
 export function compiledEntryAt(frame: CallFrame, pc: number): CompiledBlock | null {
@@ -28,17 +27,9 @@ export function compiledEntryInImage(image: Blua32ExecutionImage, pc: number): C
 	return null;
 }
 
-/** A closure's first instruction, read from its function record. */
-export function closureCodeAddress(cpu: CPU, closure: number): number {
-	return cpu.memory.readMappedU32LE(prototypeAddress(cpu.memory, closure) + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
-}
-
-/** A closure's function binding, read from its record (a ROM binding through the image's directory). */
-export function closureBinding(cpu: CPU, closure: number, image: Blua32ExecutionImage): FunctionPrototype {
-	const binding: FunctionPrototype = { functionAddress: 0, codeAddress: 0, codeByteCount: 0, numParams: 0, maxStack: 0, flags: 0,
-		upvalueTableAddress: 0, recordUpvalueCount: 0, executionDomainId: SYSTEM_EXECUTION_DOMAIN_ID };
-	readBinding(cpu.memory, closure, cpu.memory.readRamRecordByte(closure + CLOSURE_BINDING_FLAGS), image.romFunctions, binding);
-	return binding;
+/** A function's first instruction, read from its function record. */
+export function functionCodeAddress(cpu: CPU, fn: Value): number {
+	return cpu.memory.readMappedU32LE(functionValuePrototype(cpu.memory, fn) + BLUA32_FUNCTION_CODE_ADDRESS_OFFSET);
 }
 
 /** Every function code an image has prepared so far, ROM and RAM. */
@@ -177,7 +168,7 @@ export function runThroughReturns(cpu: CPU, budget: number): RunResult {
 }
 
 /** A host call run to its return: what an IDE consumer does (SuspendedGuestSession.callClosure). */
-export function callGuestClosure(runtime: Runtime, closure: number, args: ReadonlyArray<Value> = []): ReadonlyArray<Value> {
+export function callGuestClosure(runtime: Runtime, closure: Value, args: ReadonlyArray<Value> = []): ReadonlyArray<Value> {
 	if (!runtime.admitExternalCpuMutation()) throw new Error('External Lua closure execution requires a settled CPU and device frontier.');
 	runtime.history.stop();
 	runtime.machine.cpu.beginCompletionCall(closure, args);

@@ -1,5 +1,5 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
@@ -223,7 +223,7 @@ export function readRuntimeLuaModuleCapture(
 	if (upvalueIndex === undefined) names.set(name, upvalueIndex = resolveModuleCaptureSlot(image, modulePath, location.address, name));
 	if (upvalueIndex === CAPTURE_NOT_LOADED) return NOT_LOADED;
 	return upvalueIndex === CAPTURE_NOT_IN_SCOPE ? NOT_IN_SCOPE : {
-		kind: 'value', value: guest.cpu.readClosureUpvalue(asClosure(closure), upvalueIndex),
+		kind: 'value', value: guest.cpu.readClosureUpvalue(closure, upvalueIndex),
 	};
 }
 

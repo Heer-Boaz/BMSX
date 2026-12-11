@@ -115,7 +115,7 @@ for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, 
 	const oldActor = valuePayload(actor), saved = encodeRuntimeSaveState(captureRuntimeSaveState(runtime));
 	tree.release();
 	assert.equal(root.value, null); assert.equal(valueTag(root.key), ValueTag.Nil);
-	runCompletionClosure(cpu, v.asClosure(guest.readStringMember(world, 'mutate')), [world]);
+	runCompletionClosure(cpu, guest.readStringMember(world, 'mutate'), [world]);
 	tree.update(sources, guest, 0, findRuntimeActor(sources, guest, 0, actorHash));
 	transport.refresh(tree.roots[0].children[1].children[0], false, guest, true, true);
 	assert.equal(transport.slider.enabled, false, 'an unbuilt duration is guest Nil');

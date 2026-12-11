@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
+import { numberToHost, valueInteger, valueNil } from '../../machine/ts/machine/cpu/value';
 import { TEST_SYSTEM_CONTEXT_ID, createTestRuntime, createTestRuntimeRomPayload, createTestSystemImageRuntimeSourceState } from '../helpers/runtime_sources';
 import { buildResourceLuaSemanticFixtureFile, createPathModuleProjectFixture, createResourceModuleProjectFixture } from '../helpers/lua_semantic_project';
 import { createTestCodeControl } from '../helpers/code_control';
@@ -198,7 +198,7 @@ end
 		transport.executePending(node, !checkpointPending && call === undefined, (selected, time, program, current, finished) => {
 			assert.equal(call, undefined, 'one admitted evaluation, not an input queue');
 			assert.equal(current(), true); assert.equal(program, valuePayload(guest.readStringMember(target, 'program')));
-			call = { domain: -1, closure: asClosure(guest.readStringMember(selected.receiver, 'scrub_time')),
+			call = { domain: -1, closure: guest.readStringMember(selected.receiver, 'scrub_time'),
 				args: () => [component, selected.key, valueInteger(time)] };
 			observer = finished;
 		});
@@ -513,7 +513,7 @@ halt_until_irq`;
 		assert.equal(guest.global('index_calls'), valueInteger(0));
 		assert.equal(cpu.luaHeap.usedBytes(), bytes);
 		assert.equal(cpu.readFramePc(depth - 1), pc);
-		cpu.beginCompletionCall(asClosure(guest.readStringMember(subject, 'inherited')), [subject, valueInteger(5)]);
+		cpu.beginCompletionCall(guest.readStringMember(subject, 'inherited'), [subject, valueInteger(5)]);
 		assert.equal(cpu.run(1000), RunResult.Returned);
 		assert.equal(guest.readStringMember(subject, 'value'), valueInteger(15), 'the receiver is the instance, not its prototype');
 	});

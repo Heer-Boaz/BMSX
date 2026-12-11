@@ -63,7 +63,7 @@ struct Blua32FunctionRecord {
 	u32 constantBase = 0;
 	u32 constantCount = 0;
 	bool isVararg = false;
-	bool staticClosure = false;
+	bool programEntry = false;
 	std::vector<Blua32UpvalueRecord> upvalues;
 };
 

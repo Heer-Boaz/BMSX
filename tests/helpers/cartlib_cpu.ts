@@ -14,7 +14,8 @@ import { materializeCpuCompletionValues, parseLuaChunk, runCompletionClosure, ru
 import { captureCpuCheckpoint, restoreCpuCheckpoint } from './cpu_execution';
 import { WORLD_CPU_MODULES } from './world_cpu';
 import type { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
+import type { Value } from '../../machine/ts/spec/blua32/value';
 
 /** Real cartlib/compiler/CPU and BIOS math; no host, ICU or world scheduler. */
 type CartlibProgramOptions = {
@@ -233,7 +234,7 @@ export function createCartlibProgramHarness(cartEntrySource: string, options: Ca
  */
 export function createCartlibCaseRom(prelude: string, options: CartlibProgramOptions = {}) {
 	const bodies: string[] = [];
-	let booted: { cpu: CPU; runner: number; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
+	let booted: { cpu: CPU; runner: Value; checkpoint: ReturnType<typeof captureCpuCheckpoint> } | undefined;
 	const rom = {
 		add(body: string): number {
 			assert.equal(booted, undefined, 'cases are added before the first case runs');
@@ -255,7 +256,7 @@ return function(index) return test_cases[index]() end
 `, options);
 				if (options.frameMillisecondsQ16 !== undefined) cpu.memory.writeIoU32(IO_SYS_FRAME_MS_Q16, options.frameMillisecondsQ16);
 				runGuestToHalt(cpu, budget);
-				booted = { cpu, runner: asClosure(materializeCpuCompletionValues(cpu)[0]), checkpoint: captureCpuCheckpoint(cpu) };
+				booted = { cpu, runner: materializeCpuCompletionValues(cpu)[0], checkpoint: captureCpuCheckpoint(cpu) };
 			} else restoreCpuCheckpoint(booted.cpu, booted.checkpoint);
 			runCompletionClosure(booted.cpu, booted.runner, [valueInteger(index)], budget);
 			assert.equal(booted.cpu.completionCallPending(), false, 'the guest case returned to its runner');

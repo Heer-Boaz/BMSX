@@ -39,7 +39,7 @@ int main(int argc, char** argv) {
 		auto& cpu = runtime.machine.cpu;
 		const auto* image = cpu.rootThread()->currentFrame->executionImage;
 		// The reset frame's own closure: later passes call it again.
-		const bmsx::u32 closure = cpu.rootThread()->currentFrame->closureAddress();
+		const bmsx::Value closure = cpu.rootThread()->currentFrame->function();
 		auto result = bmsx::RunResult::Yielded;
 		bmsx::i64 cycles = 0, slices = 0;
 		int maxDeadlineOverrun = 0;

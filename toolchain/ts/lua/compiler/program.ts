@@ -154,5 +154,5 @@ export type Proto = {
 	constants: ProgramFunctionConstant[];
 	/** Sparse proofs after completed control transfers, relative to this prototype. */
 	slotLimits?: ReadonlyArray<SlotLimit>;
-	staticClosure: boolean;
+	programEntry: boolean;
 };

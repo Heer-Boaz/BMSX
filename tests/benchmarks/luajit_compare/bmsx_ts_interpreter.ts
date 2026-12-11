@@ -1,4 +1,4 @@
-import { type Value, valuePayload } from '../../../machine/ts/spec/blua32/value';
+import { type Value } from '../../../machine/ts/spec/blua32/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { CallFrame } from '../../../machine/ts/machine/cpu/call_state';
@@ -19,7 +19,7 @@ const cpu = runtime.machine.cpu, results: Value[] = [], grant = 100_000_000;
 runtime.boot();
 assert.equal(cpu.run(grant), RunResult.Halted);
 cpu.readCompletionValues(results);
-const closure = valuePayload(results[0]);
+const closure = results[0];
 cpu.setGlobalByKey(cpu.stringPool.intern('__bmsx_compare_benchmark'), results[0]);
 
 function call(): number {

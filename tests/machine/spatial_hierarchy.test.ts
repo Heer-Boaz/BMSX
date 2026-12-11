@@ -1,5 +1,5 @@
-import { valuePayload } from '../../machine/ts/spec/blua32/value';
-import { valueInteger, asClosure } from '../../machine/ts/machine/cpu/value';
+import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { profileWarmGuestKernel } from '../helpers/guest_kernel';
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -29,7 +29,7 @@ return first_failed_assertion`;
 	return { cpu, codeBytes: images.cartImage.textBytes.byteLength, allocated, retained };
 }
 
-function measureWarmKernel(cpu: CPU, run: number, iterations: number) {
+function measureWarmKernel(cpu: CPU, run: Value, iterations: number) {
 	const profile = profileWarmGuestKernel(cpu, run, iterations, 50_000_000);
 	assert.equal(profile.reservations, 0, 'successful reservations expose transient allocation even if collection hides it');
 	assert.equal(profile.reservedBytes, 0);
@@ -555,9 +555,9 @@ probe = {
 }
 `, 3);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!));
+	const run = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('run')!);
 	const measured = measureWarmKernel(cpu, run, 2048);
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('check')!), []);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0)]);
 	t.diagnostic(JSON.stringify({ ...measured, codeBytes, allocated, retained }));
 });
@@ -584,7 +584,7 @@ probe = {
 }
 `, 3);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	const read = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('read')!));
+	const read = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('read')!);
 	const shallow = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('shallow')!);
 	const deep = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('deep')!);
 	runCompletionClosure(cpu, read, [shallow, valueInteger(32)]);
@@ -647,9 +647,9 @@ probe = {
 `, 3);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	for (const lane of ['root', 'basis'] as const) {
-		const run = asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`run_${lane}`)!));
+		const run = cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`run_${lane}`)!);
 		const measured = measureWarmKernel(cpu, run, 2048);
-		runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`check_${lane}`)!)), []);
+		runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find(`check_${lane}`)!), []);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0)]);
 		t.diagnostic(JSON.stringify({ lane, ...measured, codeBytes, allocated, retained }));
 	}

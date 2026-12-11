@@ -1,5 +1,5 @@
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
@@ -68,7 +68,7 @@ end
 `, { optLevel });
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('exercise')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('exercise')!), []);
 	const refs = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('refs')!));
 	assert.notEqual(valueTag(cpu.gc.tables.getInteger(refs, 1)), ValueTag.Nil);
 	assert.notEqual(valueTag(cpu.gc.tables.getInteger(refs, 2)), ValueTag.Nil);
@@ -146,10 +146,10 @@ end
 	runGuestToHalt(cpu, 10_000_000);
 	const probe = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('probe')!));
 	const refs = valuePayload(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('refs')!));
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('seed')!), []);
 	cpu.collectTrackedHeapBytes();
 	for (let index = 1; index <= 3; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(refs, index)), ValueTag.Nil);
-	runCompletionClosure(cpu, asClosure(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('recreate')!)), []);
+	runCompletionClosure(cpu, cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('recreate')!), []);
 	assert.equal(cpu.gc.tables.getStringKey(probe, cpu.stringPool.find('compile_count')!), valueInteger(3),
 		'an abandoned generated factory must be collected, then compiled on demand');
 });

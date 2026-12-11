@@ -656,16 +656,16 @@ DISPATCH_LABEL(CLOSUREREG) {
 
 DISPATCH_LABEL(GETUP) {
 	const u32 index = OP_D;
-	const u32 closure = FRAME.closureAddress();
-	if (index >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 closure = FRAME.functionWord();
+	if (index >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	SET_REGISTER_FAST(OP_A, Upvalue::load(m_memory, ClosureRecord::captureAddress(m_memory, closure, index)));
 	DISPATCH_NEXT();
 }
 
 DISPATCH_LABEL(SETUP) {
 	const u32 index = OP_D;
-	const u32 closure = FRAME.closureAddress();
-	if (index >= ClosureRecord::captureCount(m_memory, closure)) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+	const u32 closure = FRAME.functionWord();
+	if (index >= FRAME.captureCount()) throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	Upvalue::store(m_heap, ClosureRecord::captureAddress(m_memory, closure, index), REG(OP_A));
 	DISPATCH_NEXT();
 }

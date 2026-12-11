@@ -567,7 +567,7 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 			}
 		} else if (valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
 		else { result = {receiver, -1, TableLookupStatus::NonTable}; return; }
-		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
+		if (valueTagIsFunction(valueTag(method))) {
 			result = {method, -1, TableLookupStatus::Invoke, address};
 			return;
 		}
@@ -597,7 +597,7 @@ void TableRecord::resolveAssignmentChain(GcHeap& heap, Value receiver, TableLook
 		if (depth == maxTagLoop) break;
 		const Value method = TableRecord(heap, meta).getStringKey(NEW_INDEX_KEY);
 		if (isNil(method)) { result = {valueNil(), slot, TableLookupStatus::Store, address}; return; }
-		if (valueIsClosure(method) || valueIsBuiltinFunction(method)) {
+		if (valueTagIsFunction(valueTag(method))) {
 			result = {method, -1, TableLookupStatus::Invoke, address}; return;
 		}
 		receiver = method;

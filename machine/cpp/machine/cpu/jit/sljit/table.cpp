@@ -387,7 +387,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 			break;
 		}
 		const bool dynamic = access.indexType == NativeTableIndexType::Dynamic;
-		sljit_jump *string = nullptr, *identity = nullptr, *closure = nullptr, *thread = nullptr;
+		sljit_jump *string = nullptr, *identity = nullptr, *closure = nullptr, *thread = nullptr, *romFunction = nullptr;
 		if (dynamic) {
 			emitRawLoad(key, SLJIT_R3, SLJIT_R2);
 			string = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0,
@@ -395,6 +395,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 			identity = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Table));
 			closure = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Closure));
 			thread = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::Thread));
+			romFunction = sljit_emit_cmp(c, SLJIT_EQUAL | SLJIT_32, SLJIT_R2, 0, SLJIT_IMM, u8(ValueTag::RomFunction));
 			fault(sljit_emit_cmp(c, SLJIT_NOT_EQUAL | SLJIT_32, SLJIT_R2, 0,
 				SLJIT_IMM, static_cast<u8>(ValueTag::Integer)), exit, m_cache.state());
 		} else {
@@ -414,7 +415,7 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 			emitStringSlot(load, value, exit, std::nullopt, std::nullopt, access.store);
 			auto* stringDone = sljit_emit_jump(c, SLJIT_JUMP);
 			auto* object = sljit_emit_label(c);
-			for (auto* j : {identity, closure, thread}) sljit_set_label(j, object);
+			for (auto* j : {identity, closure, thread, romFunction}) sljit_set_label(j, object);
 			emitIdentityAccess(access, exit);
 			auto* end = sljit_emit_label(c);
 			sljit_set_label(joined, end); sljit_set_label(stringDone, end);

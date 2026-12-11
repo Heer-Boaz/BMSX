@@ -1,4 +1,4 @@
-import { valuePayload } from '../../machine/ts/spec/blua32/value';
+import { valuePayload, type Value } from '../../machine/ts/spec/blua32/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { MAX_CPU_SLICE_CYCLES } from '../../machine/ts/machine/runtime/cpu_executor';
 import { callGuestClosure } from '../helpers/cpu_execution';
@@ -18,7 +18,7 @@ import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_addres
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import { BuiltinFunctionId, LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import {
-	valueBuiltinFunction, EMPTY_CALL_ARGS, asClosure, valueTable, valueClosure, valueInteger, valueFloat,
+	valueBuiltinFunction, EMPTY_CALL_ARGS, valueTable, valueInteger, valueFloat,
 } from '../../machine/ts/machine/cpu/value';
 import { INSTRUCTION_BYTES } from '../../machine/ts/spec/blua32/instruction_format';
 import {
@@ -274,9 +274,9 @@ function makeCrossDomainHookRuntime(sliceStats: { begin: number; end: number }, 
 }
 
 /** Runs the cart entry's CLOSURE: R0 then holds the closure of the system leaf. */
-function systemLeafClosure(cpu: CPU): number {
+function systemLeafClosure(cpu: CPU): Value {
 	assert.equal(cpu.run(BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
-	return asClosure(cpu.readFrameRegister(0, 0));
+	return cpu.readFrameRegister(0, 0);
 }
 
 function makeFrameState(): FrameState {
@@ -403,7 +403,7 @@ test('the guest advance observes CPU hook reconfiguration at the next burst', ()
 test('the guest advance returns control without advancing hardware while the system controller holds the CPU', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
+	const closure = materializeCpuCompletionValues(cpu)[0];
 	const sliceStats = { begin: 0, end: 0 };
 	const runtime = makeRuntime(cpu, irqController, sliceStats);
 	const baseDepth = cpu.getFrameDepth();
@@ -547,7 +547,7 @@ function returnFromInterruptFrame(runtime: Runtime, state: FrameState, cpu: CPU,
 test('CPU closure calls that execute HALT without a scheduled interrupt park without host exception', () => {
 	const { cpu, irqController } = createTestBlua32PairCpu(HALT_CLOSURE_TEST_IMAGES);
 	assert.equal(cpu.run(BASE_CYCLES[OpCode.LOADK] + BASE_CYCLES[OpCode.LOAD_MEM_D] + BASE_CYCLES[OpCode.MTC0] + BASE_CYCLES[OpCode.CLOSURE]), RunResult.Yielded);
-	const haltClosure = asClosure(cpu.readFrameRegister(0, 0));
+	const haltClosure = cpu.readFrameRegister(0, 0);
 	const runtime = makeRuntime(cpu, irqController);
 
 	const out = callGuestClosure(runtime, haltClosure, EMPTY_CALL_ARGS);
@@ -586,7 +586,7 @@ while true do end
 	assert.equal(cpu.run(2000), RunResult.Yielded);
 	const baseDepth = cpu.getFrameDepth();
 	const pc = cpu.readFramePc(baseDepth - 1);
-	const closure = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('operation')!));
+	const closure = cpu.getGlobalByKey(cpu.stringPool.find('operation')!);
 	for (const [argument, expected] of [[3, 10], [5, 15]]) {
 		cpu.beginCompletionCall(closure, [valueInteger(argument)]);
 		assert.equal(cpu.run(2000), RunResult.Returned, 'the run ends where the call returns to the parked cart');
@@ -616,7 +616,7 @@ test('a host call ends the wait of the frame it runs above', () => {
 	const baseDepth = cpu.getFrameDepth();
 	const completionPc = images.cartImage.functions[1].codeAddress;
 
-	cpu.beginCompletionCall(asClosure(cpu.readFrameRegister(baseDepth - 1, 0)));
+	cpu.beginCompletionCall(cpu.readFrameRegister(baseDepth - 1, 0));
 	assert.equal(cpu.isHaltedUntilIrq(), false);
 	const suspendedState = cpu.captureRuntimeState();
 	assert.equal(suspendedState.waitingForInterrupt, false);
@@ -664,9 +664,9 @@ test('IRQ mask starts closed and gates pending maskable IRQs', () => {
 test('completion-call return routing survives save-state through the raw CPU latch', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
+	const closure = materializeCpuCompletionValues(cpu)[0];
 	const closureKey = cpu.stringPool.intern('completion_call');
-	cpu.setGlobalByKey(closureKey, valueClosure(closure));
+	cpu.setGlobalByKey(closureKey, closure);
 
 	cpu.beginCompletionCall(closure);
 	assert.equal(cpu.run(1), RunResult.Yielded);
@@ -680,7 +680,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 	cpu.collectTrackedHeapBytes();
 	assert.equal(valuePayload(materializeCpuCompletionValues(cpu)[0]), restoredTable);
 
-	const restoredClosure = asClosure(cpu.getGlobalByKey(closureKey));
+	const restoredClosure = cpu.getGlobalByKey(closureKey);
 	const runtime = makeRuntime(cpu, irqController);
 	const results = callGuestClosure(runtime, restoredClosure);
 	assert.equal(results, runtime.readCompletionValues());
@@ -692,7 +692,7 @@ test('completion-call return routing survives save-state through the raw CPU lat
 test('a host call leaves its completion frame pending when the driver hits a breakpoint', () => {
 	const { cpu, irqController } = createTestSystemCpu(COMPLETION_LATCH_TEST_IMAGE);
 	assert.equal(cpu.run(1000), RunResult.Halted);
-	const closure = asClosure(materializeCpuCompletionValues(cpu)[0]);
+	const closure = materializeCpuCompletionValues(cpu)[0];
 	const runtime = makeRuntime(cpu, irqController);
 	const closurePc = COMPLETION_LATCH_TEST_IMAGE.image.functions[1].codeAddress;
 	runtime.machine.cpu.setExecutionHook(

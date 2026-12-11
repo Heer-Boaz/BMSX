@@ -190,7 +190,7 @@ void capturedCalleeRegister(bool interpreted, u32 captured) {
 	writeAD(image.text, 3, Bc::RET, 0, 1);
 	writeAJ(image.text, 4, Bc::JMP, 0, -1);
 	image.functions = {{.firstWord = 0, .wordCount = 3, .maxStack = 8},
-		{.firstWord = 3, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, captured}}},
+		{.firstWord = 3, .wordCount = 1, .maxStack = 1, .programEntry = false, .upvalues = {{true, captured}}},
 		{.firstWord = 4, .wordCount = 1, .maxStack = 8}};
 	image.exceptionFunctionIndex = 2;
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 1)}};
@@ -234,8 +234,8 @@ void capturedCalleeRegisterInWarmLoop(bool interpreted, u32 late) {
 	writeAJ(image.text, 10, Bc::JMP, 0, -1);
 	image.functions = {{.firstWord = 0, .wordCount = 7, .maxStack = 8},
 		{.firstWord = 7, .wordCount = 1, .maxStack = 1},
-		{.firstWord = 8, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, 2}}},
-		{.firstWord = 9, .wordCount = 1, .maxStack = 1, .staticClosure = false, .upvalues = {{true, late}}},
+		{.firstWord = 8, .wordCount = 1, .maxStack = 1, .programEntry = false, .upvalues = {{true, 2}}},
+		{.firstWord = 9, .wordCount = 1, .maxStack = 1, .programEntry = false, .upvalues = {{true, late}}},
 		{.firstWord = 10, .wordCount = 1, .maxStack = 8}};
 	image.exceptionFunctionIndex = 4;
 	image.closureRelocations = {{0, test::blua32TestFunctionAddress(RomImageDomain::System, 2)},
@@ -289,7 +289,7 @@ void frameSlotLink(bool interpreted) {
 		&& (valueHeader(*callee->linkSlot()) & FRAME_TYPE_MASK) == 0u,
 		"no CALL word entered the thread's first frame; the callee's link is an ordinary one");
 	const Value during = cpu.readFrameRegister(0, 2);
-	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure), "a host reader sees the function without the link");
+	require(valueHeader(during) == static_cast<u32>(ValueTag::RomFunction), "a host reader sees the function without the link");
 	runToFrameCount(cpu, 1);
 	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 2) == during, "the register holds the plain function again after the call");
 }
@@ -319,7 +319,7 @@ void variadicFrameSlots(bool interpreted) {
 		&& callee->registers.get(0) == valueInteger(5),
 		"the window lies above the supplied arguments, its lower slot points down to the callee register, which links to the word after the CALL");
 	const Value during = cpu.readFrameRegister(0, 0);
-	require(valueIsClosure(during) && valueHeader(during) == static_cast<u32>(ValueTag::Closure) && cpu.readFrameRegister(0, 3) == during,
+	require(valueHeader(during) == static_cast<u32>(ValueTag::RomFunction) && cpu.readFrameRegister(0, 3) == during,
 		"a host reader sees the function on both slots");
 	runToFrameCount(cpu, 1);
 	require(thread->frameDepth() == 1 && cpu.readFrameRegister(0, 0) == during && cpu.readFrameRegister(0, 3) == during

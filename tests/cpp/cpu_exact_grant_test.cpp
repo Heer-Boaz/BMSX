@@ -437,8 +437,8 @@ void exactCallVarargSweep() {
 			auto& cpu = machine->cpu;
 			cpu.luaHeap().setCollectionTarget(cpu.luaHeap().capacity());
 			require(cpu.run(BC_CYCLES[u8(Bc::CLOSURE)]) == RunResult::Yielded
-				&& cpu.instructionBudgetRemaining == 0 && valueIsClosure(cpu.readFrameRegister(0, 10)),
-				"the setup creates exactly one closure and stops before the caller");
+				&& cpu.instructionBudgetRemaining == 0 && valueTagIsLuaFunction(valueTag(cpu.readFrameRegister(0, 10))),
+				"the setup makes the function and stops before the caller");
 			int supplied = 0, remaining = 0;
 			RunResult result = RunResult::Yielded;
 			while (result == RunResult::Yielded && supplied <= work + grant) {

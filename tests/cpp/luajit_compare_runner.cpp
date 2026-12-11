@@ -295,13 +295,13 @@ int main(int argc, char** argv) {
 		requireCompletion(cpu, cpu.run(grant));
 		const auto setupCycles = static_cast<i64>(grant) - cpu.instructionBudgetRemaining;
 		const auto returned = cpu.readCompletionValues();
-		require(returned.size() == 1 && valueIsClosure(returned.get(0)), "Lua source chunk must return one benchmark function");
+		require(returned.size() == 1 && valueTagIsLuaFunction(valueTag(returned.get(0))), "Lua source chunk must return one benchmark function");
 		const Value benchmark = returned.get(0);
 		// Keep the returned closure reachable across completion-latch replacement.
 		// This host root is outside the measurement and never read by the fixture.
 		cpu.setGlobalByKey(cpu.stringPool().intern("__bmsx_compare_benchmark"), benchmark);
-		const u32 closure = asClosure(benchmark);
-		const auto binding = cpu.readClosureBinding(closure);
+		const Value closure = benchmark;
+		const u32 benchmarkFunction = functionPrototype(cpu.memory(), valueTag(benchmark), valuePayload(benchmark));
 		std::vector<i64> warmupCycles(static_cast<size_t>(warmups));
 		Value expected = valueNil();
 		for (size_t warmup = 0; warmup < warmupCycles.size(); ++warmup) {
@@ -342,7 +342,7 @@ int main(int argc, char** argv) {
 		std::ostringstream report;
 		report << std::setprecision(17) << "{\"architecture\":\"" << architecture()
 			<< "\",\"history\":false,\"compilerWorker\":false,\"warmups\":" << warmups << ",\"cycleGrant\":" << grant
-			<< ",\"benchmarkFunction\":" << binding.functionAddress
+			<< ",\"benchmarkFunction\":" << benchmarkFunction
 			<< ",\"checksum\":" << (valueIsInteger(actual) ? static_cast<double>(asInteger(actual)) : static_cast<double>(asFloat(actual)))
 			<< ",\"checksumTag\":\"" << (valueIsInteger(actual) ? "integer" : "float32") << "\",\"checksumPayload\":" << valuePayload(actual)
 			<< ",\"setupGuestCycles\":" << setupCycles << ",\"warmupGuestCycles\":[";

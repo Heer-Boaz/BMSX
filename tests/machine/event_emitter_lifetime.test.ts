@@ -1,6 +1,6 @@
 import * as ClosureRecord from '../../machine/ts/machine/cpu/closure';
 import { valueTag, ValueTag, valuePayload } from '../../machine/ts/spec/blua32/value';
-import { asClosure, valueInteger } from '../../machine/ts/machine/cpu/value';
+import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { RunResult } from '../../machine/ts/machine/cpu/cpu';
@@ -213,7 +213,7 @@ return true`, { optLevel });
 		cpu.restoreRuntimeState(snapshot);
 		assert.deepEqual(cpu.captureRuntimeState(), snapshot);
 		cpu.collectTrackedHeapBytes();
-		const resume = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('resume_emission')!));
+		const resume = cpu.getGlobalByKey(cpu.stringPool.find('resume_emission')!);
 		cpu.beginCompletionCall(resume);
 		let result = RunResult.Yielded;
 		for (let grant = 0; grant < 10000 && result === RunResult.Yielded; grant++) {
@@ -240,7 +240,7 @@ function failure_kernel(count)
 end
 return true`, { optLevel });
 		assert.equal(cpu.run(10_000_000), RunResult.Halted);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('failure_kernel')!));
+		const kernel = cpu.getGlobalByKey(cpu.stringPool.find('failure_kernel')!);
 		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
 		let first = 0;
 		for (let batch = 0; batch < 128; batch++) {
@@ -291,7 +291,7 @@ return true`, { optLevel });
 		const weak = valuePayload(cpu.getGlobalByKey(cpu.stringPool.find('weak')!));
 		for (let index = 1; index <= 3; index++) assert.equal(valueTag(cpu.gc.tables.getInteger(weak, index)), ValueTag.Nil,
 			'retired traversal nodes do not own subscribers or handler captures');
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('finish_traversal')!)));
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('finish_traversal')!));
 		assert.equal(cpu.run(100000), RunResult.Halted);
 		assert.equal(cpu.readExceptionReturnFrameDepth(), -1);
 	});
@@ -332,14 +332,14 @@ source:on({ event = 'fault', handler = faulty_handler })
 function emit_fault() source:emit('fault'); error('faulty handler returned normally') end
 return true`, { optLevel });
 		assert.equal(cpu.run(10_000_000), RunResult.Halted);
-		cpu.beginCompletionCall(asClosure(cpu.getGlobalByKey(cpu.stringPool.find('emit_fault')!)));
+		cpu.beginCompletionCall(cpu.getGlobalByKey(cpu.stringPool.find('emit_fault')!));
 		for (let grant = 0; grant < 10000 && cpu.readExceptionReturnFrameDepth() === -1; grant++) {
 			cpu.run(1);
 		}
 		assert.equal(cpu.readLuaFaultReasonWord(), LUA_FAULT_REASON_CALL_NON_FUNCTION,
 			'event dispatch must not catch and rethrow a native fault as an explicit error');
-		const handler = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('faulty_handler')!));
-		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(ClosureRecord.prototypeAddress(cpu.memory, handler)),
+		const handler = cpu.getGlobalByKey(cpu.stringPool.find('faulty_handler')!);
+		assert.ok(Array.from({ length: cpu.getFrameDepth() }, (_, index) => cpu.readFrameFunctionAddress(index)).includes(ClosureRecord.functionValuePrototype(cpu.memory, handler)),
 			'original listener frame remains available to the fault debugger');
 	});
 
@@ -356,7 +356,7 @@ function success_kernel(rounds)
 end
 return true`, { optLevel });
 		assert.equal(cpu.run(10_000_000), RunResult.Halted);
-		const kernel = asClosure(cpu.getGlobalByKey(cpu.stringPool.find('success_kernel')!));
+		const kernel = cpu.getGlobalByKey(cpu.stringPool.find('success_kernel')!);
 		const profile = profileWarmGuestKernel(cpu, kernel, 1024);
 		assert.equal(profile.reservations, 0);
 		assert.equal(profile.reservedBytes, 0);

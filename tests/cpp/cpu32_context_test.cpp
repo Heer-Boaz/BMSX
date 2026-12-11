@@ -232,7 +232,7 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 	const std::array store{instructionAD(u32(Bc::SETUP), 0, 0),
 		instructionAD(u32(Bc::RET), 0, 1)};
 	auto image = onlyStore ? chunk(store) : chunk(readWrite, {Blua32FloatConstant{0xffa12345}});
-	image.functions[0].staticClosure = false;
+	image.functions[0].programEntry = false;
 	image.functions[0].upvalues = {{true, 8}};
 	const u32 first = image.text.size() / INSTRUCTION_BYTES;
 	image.text.resize((first + 3 + suspendFactory) * INSTRUCTION_BYTES);
@@ -249,12 +249,11 @@ test::Blua32TestImage capturedChunk(bool onlyStore = false, bool suspendFactory 
 }
 u32 beginCaptured(Number32Machine& machine, bool suspended = false) {
 	require(machine.cpu.run(1000) == RunResult::Halted, "factory returns a real captured closure");
-	auto closure = asClosure(suspended ? machine.cpu.activeThread()->currentFrame->registers.get(9)
-										: machine.cpu.readCompletionValues().get(0));
-	machine.cpu.setGlobalByKey(
-		*machine.cpu.stringPool().find("saved"), valueClosure(closure));
+	const Value closure = suspended ? machine.cpu.activeThread()->currentFrame->registers.get(9)
+										: machine.cpu.readCompletionValues().get(0);
+	machine.cpu.setGlobalByKey(*machine.cpu.stringPool().find("saved"), closure);
 	machine.cpu.beginCompletionCall(closure);
-	return closure;
+	return valuePayload(closure);
 }
 void captures() {
 	for (bool open : {false,true})

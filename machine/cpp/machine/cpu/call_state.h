@@ -41,8 +41,8 @@ constexpr u32 PROTECTED_CALL_PARENT = 1u << 8;
 constexpr u32 PROTECTED_NO_CALLER = 0xffffffffu;
 constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 
-// A frame's function is not a control word: it is the closure in the frame
-// slot below its window (CallFrame::closureAddress), as LuaJIT's frame_func
+// A frame's function is not a control word: it is the function value in the
+// frame slot below its window (CallFrame::function), as LuaJIT's frame_func
 // reads base-1 (lj_frame.h). A CALL refuses a frame slot that is an open
 // capture (Thread::capturesFrameSlot), so guest code cannot store to a live
 // frame slot.
@@ -56,7 +56,7 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // Nor is its base: the running frame's is ThreadField::Base, and the frame
 // below is found from the link (FrameCursor, thread_record.h). A thread keeps
 // no frame record at all.
-// A live frame slot is its function's closure Value with a link in the header
+// A live frame slot is its function value (a Closure or a RomFunction) with a link in the header
 // bits above the tag byte: two type bits, the slot's register in the
 // caller's window (the A operand of the caller's CALL word; 0 for a frame
 // that no CALL word entered) and the caller's resume position as a word index
@@ -65,13 +65,19 @@ constexpr u32 PROTECTED_VALUE_TAG_SHIFT = 9;
 // frame_pc, frame_prevl). A guest code address does not fit beside the tag,
 // so the link carries both facts itself: the compiler and the image verifier
 // bound a function to MAX_FUNCTION_INSTRUCTIONS, which the index field
-// holds. Leaving the frame turns the slot back into the plain closure before
+// holds. Leaving the frame turns the slot back into the plain function before
 // a result can be placed on it.
 constexpr u32 FRAME_LINK_SHIFT = 8u, FRAME_LINK_SLOT_SHIFT = 10u, FRAME_LINK_INDEX_SHIFT = 18u;
 static_assert(MAX_FUNCTION_INSTRUCTIONS == 1u << (32u - FRAME_LINK_INDEX_SHIFT));
 static_assert(MAX_FUNCTION_SLOTS <= 1u << (FRAME_LINK_INDEX_SHIFT - FRAME_LINK_SLOT_SHIFT));
-constexpr Value frameSlotValue(u32 closure, u32 callSlot, u32 resumeIndex) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT) | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+// `function` is a plain Closure or RomFunction Value: its header is its tag.
+constexpr Value frameSlotValue(Value function, u32 callSlot, u32 resumeIndex) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (callSlot << FRAME_LINK_SLOT_SHIFT)) << VALUE_HEADER_SHIFT) | function;
+}
+// A live frame slot read as its function, without the link.
+constexpr u32 FRAME_SLOT_TAG_MASK = 0xffu;
+constexpr Value frameSlotFunction(Value slot) {
+	return (static_cast<Value>(valueHeader(slot) & FRAME_SLOT_TAG_MASK) << VALUE_HEADER_SHIFT) | valuePayload(slot);
 }
 constexpr u32 frameLinkIndex(Value slot) { return valueHeader(slot) >> FRAME_LINK_INDEX_SHIFT; }
 constexpr u32 frameLinkRegister(Value slot) { return (valueHeader(slot) >> FRAME_LINK_SLOT_SHIFT) & 0xffu; }
@@ -122,8 +128,8 @@ constexpr ptrdiff_t EntryMultres = 1;
 // Below a FRAME_TYPE_PROTECTED slot.
 constexpr ptrdiff_t ProtectedIndex = 1;
 }
-constexpr Value frameVarargSlotValue(u32 closure, u32 distance) {
-	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+constexpr Value frameVarargSlotValue(Value function, u32 distance) {
+	return (static_cast<Value>((distance << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_VARG) << VALUE_HEADER_SHIFT) | function;
 }
 // 0 for the slot below a fixed window.
 constexpr u32 frameVarargDistance(Value slot) {
@@ -147,8 +153,8 @@ constexpr u32 FRAME_PROTECTED = 1u << 4;
 // `ands CARG1, PC, #FRAME_TYPE; bne`); the ordinary RET reads its receiver
 // from the caller's CALL word (CPU::callReceiver).
 constexpr u32 FRAME_SPECIAL_RETURN = FRAME_COMPLETION | FRAME_PROTECTED | FRAME_IMPLICIT_RESULT | FRAME_EXCEPTION;
-constexpr Value frameDetachedSlotValue(u32 closure, u32 flags, u32 resumeIndex) {
-	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED | static_cast<u32>(ValueTag::Closure)) << VALUE_HEADER_SHIFT) | closure;
+constexpr Value frameDetachedSlotValue(Value function, u32 flags, u32 resumeIndex) {
+	return (static_cast<Value>((resumeIndex << FRAME_LINK_INDEX_SHIFT) | (flags << FRAME_LINK_SLOT_SHIFT) | FRAME_TYPE_DETACHED) << VALUE_HEADER_SHIFT) | function;
 }
 // The FRAME_* kind of the frame whose real slot holds `link`.
 constexpr u32 frameLinkFlags(Value link) {
@@ -241,8 +247,10 @@ struct CallFrame {
 	void placeResultTop(CallResultPlacement result, int count) {
 		if (result.open()) setTop(result.base + count);
 	}
-	// The frame slot directly below the bound window.
-	u32 closureAddress() const { return valuePayload(registers.slots()[-1]); }
+	// The function value in the frame slot directly below the bound window: its payload and tag.
+	u32 functionWord() const { return valuePayload(registers.slots()[-1]); }
+	ValueTag functionTag() const { return static_cast<ValueTag>(valueHeader(registers.slots()[-1]) & FRAME_SLOT_TAG_MASK); }
+	Value function() const { return frameSlotFunction(registers.slots()[-1]); }
 	// The frame's real slot: below a variadic window's supplied arguments.
 	const Value* linkSlot() const {
 		const Value* below = registers.slots() - 1;
@@ -267,16 +275,15 @@ struct CallFrame {
 	}
 	inline void enterProtected(u32 continuation);
 	u32 varargDistance() const { return frameVarargDistance(registers.slots()[-1]); }
-	u32 functionAddress() const { return ClosureRecord::prototype(*controlMemory, closureAddress()); }
+	u32 functionAddress() const { return functionPrototype(*controlMemory, functionTag(), functionWord()); }
+	// Below captureCount, so the function is a closure.
 	u32 captureAddress(u32 index) const {
-		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(closureAddress(), index));
+		return controlMemory->readRamRecordWord(ClosureRecord::captureWordAddress(functionWord(), index));
 	}
-	u32 captureCount() const {
-		return ClosureRecord::captureCount(*controlMemory, closureAddress());
-	}
-	// A frame executes in its closure's domain (ClosureRecord binding): the
+	u32 captureCount() const { return functionCaptureCount(*controlMemory, functionTag(), functionWord()); }
+	// A frame executes in its function's domain (a closure's binding, a RomFunction's ROM): the
 	// record keeps no copy.
-	ExecutionDomainId executionDomain() const { return ClosureRecord::domain(*controlMemory, closureAddress()); }
+	ExecutionDomainId executionDomain() const { return functionDomain(*controlMemory, functionTag(), functionWord()); }
 	// Bind the view to a new activation's window.
 	void bindWindow(i32 base, size_t capacity);
 	i32 stackBase() const { return stackBaseSlot; }
@@ -296,7 +303,8 @@ struct CallFrame {
 	// (NativeCpuRunState::pendingFrames): entered in the grant, not yet
 	// published. Its call site stays live until return or publication.
 	const NativeBlockExitSite* pendingNativeCall = nullptr;
-	u32 pendingNativeClosure;
+	// The activation's function: a Closure or a RomFunction.
+	Value pendingNativeFunction;
 	// 0, or a variadic window's distance to its real frame slot.
 	u32 pendingNativeVarargDistance;
 #endif

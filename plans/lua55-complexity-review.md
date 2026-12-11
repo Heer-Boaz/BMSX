@@ -2282,6 +2282,36 @@ assign them, and initializing one again with `global` faults. Making a BIOS
 `global<const>` a ROM symbol that no program can write is a separate step.
 It would let the compiler resolve the value at link time.
 
+### Function identity: a capture-free ROM function is its record
+
+Lua 5.5 (§3.4.4) leaves open whether two evaluations of a function
+expression give the same function. PUC 5.2-5.3 cached closures, and 5.4
+dropped the cache. BLua32 fixes it: a published ROM record with no upvalues
+is a light value, `ValueTag.RomFunction` (12), whose payload is the record
+address. It is Lua's `LUA_VLCF` for Lua code.
+
+- `CLOSURE` on such a record writes the value and allocates nothing. Every
+  evaluation gives the same function: `==`, `rawequal` and table keys compare
+  the address. It has no GC edge.
+- A record with upvalues, or one in RAM (`load`), still gets a closure. Program
+  and exception entries enter a RomFunction when the record is ROM-backed,
+  and a closure with no captures otherwise.
+- A frame slot holds a Closure or a RomFunction. The tag byte selects how to
+  read the domain, prototype and capture count (`functionDomain`,
+  `functionPrototype`, `functionCaptureCount`). A RomFunction's domain follows
+  from the ROM range. A coroutine's entry is a full Value: a thread record
+  gained an `EntryTag` word (84 bytes).
+- JIT: a fixed call plan or an inline target records whether its callee was a
+  RomFunction. The guard is then tag + payload == prototype: no closure
+  record read, no captured-closure snapshot word. The fixed-call gate and the
+  return gate carry the callee as a Value (`pendingNativeFunction`).
+
+Cost: one extra tag in function predicates (`valueTagIsFunction`,
+`valueTagIsLuaFunction`) and one tag test where a frame's function is read.
+Deleted in exchange: the canonical static-closure index, its sweep/retire and
+restore re-indexing, and one closure allocation per evaluation of a
+capture-free function expression.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

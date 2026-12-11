@@ -163,7 +163,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 		}
 		const u32 flags = readLE32(record + BLUA32_FUNCTION_FLAGS_OFFSET);
 		function.isVararg = (flags & BLUA32_FUNCTION_VARARG) != 0u;
-		function.staticClosure = (flags & BLUA32_FUNCTION_STATIC) != 0u;
+		function.programEntry = (flags & BLUA32_FUNCTION_PROGRAM_ENTRY) != 0u;
 		const u32 upvalueTableAddress = readLE32(
 			record + BLUA32_FUNCTION_UPVALUE_TABLE_ADDRESS_OFFSET
 		);

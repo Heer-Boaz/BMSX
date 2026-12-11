@@ -168,8 +168,9 @@ struct Thread {
 	void setStatus(ThreadStatus status);
 	u32 resumer() const;
 	void setResumer(u32 thread);
-	u32 entry() const { return read(ThreadField::Entry); }
-	void setEntry(u32 closure) { write(ThreadField::Entry, closure); }
+	// A new coroutine's function, nil once it runs.
+	Value entry() const { return valueFromTag(static_cast<ValueTag>(read(ThreadField::EntryTag)), read(ThreadField::Entry)); }
+	void setEntry(Value function) { write(ThreadField::Entry, valuePayload(function)); write(ThreadField::EntryTag, static_cast<u32>(valueTag(function))); }
 	CallResultPlacement transferResult() const;
 	void setTransferResult(CallResultPlacement);
 	Value error() const;
