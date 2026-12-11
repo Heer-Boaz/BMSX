@@ -159,6 +159,8 @@ std::vector<InstructionOperandDebugInfo> buildInstructionOperands(const DecodedD
 			return {registerOperand("dst", decoded.a), registerOperand("src", decoded.b)};
 		case OpCode::TBC:
 			return {registerOperand("closing value", decoded.a)};
+		case OpCode::ERRNNIL:
+			return {registerOperand("global value", decoded.a)};
 		case OpCode::KBOOL:
 			return {registerOperand("dst", decoded.a), plainOperand("value", decoded.b ? "true" : "false")};
 		case OpCode::SETLIST:

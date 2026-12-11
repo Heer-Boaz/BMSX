@@ -29,6 +29,8 @@ import {
 	type LuaLabelStatement,
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
+	type LuaGlobalDeclarationStatement,
+	type LuaGlobalFunctionStatement,
 	type LuaMemberExpression,
 	type LuaNumericLiteralExpression,
 	type LuaOffsetOfExpression,
@@ -2500,7 +2502,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			throw new Error(`'${name}' is a reserved intrinsic.`);
 		}
 		if (reference.kind === 'unresolved') {
-			throw new Error(`'${name}' is not defined.`);
+			throw unresolvedReferenceError(reference, name);
 		}
 		this.emitABx(OpCode.GETGL, target, this.program.resolveGlobalOperand(name));
 	}
@@ -2554,8 +2556,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			throw new Error(`'${name}' is a reserved intrinsic.`);
 		}
 		if (reference.kind === 'unresolved') {
-			throw new Error(`'${name}' is not defined.`);
+			throw unresolvedReferenceError(reference, name);
 		}
+		assertGlobalWritable(reference, name);
 		this.emitABx(OpCode.SETGL, valueReg, this.program.resolveGlobalOperand(name));
 	}
 
@@ -3221,6 +3224,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				case LuaSyntaxKind.LocalFunctionStatement:
 					this.compileLocalFunction(statement);
 					return;
+				case LuaSyntaxKind.GlobalDeclarationStatement:
+					this.compileGlobalDeclaration(statement);
+					return;
+				case LuaSyntaxKind.GlobalFunctionStatement:
+					this.compileGlobalFunction(statement);
+					return;
 				case LuaSyntaxKind.FunctionDeclarationStatement:
 					this.compileFunctionDeclaration(statement);
 					return;
@@ -3629,8 +3638,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					throw new Error(`'${name}' is a reserved intrinsic.`);
 				}
 				if (reference.kind === 'unresolved') {
-					throw new Error(`'${name}' is not defined.`);
+					throw unresolvedReferenceError(reference, name);
 				}
+				assertGlobalWritable(reference, name);
 				targets.push({ kind: 'global', operand: this.program.resolveGlobalOperand(name) });
 				continue;
 			}
@@ -4164,6 +4174,38 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
+	}
+
+	// lparser.c initglobal: the values first, then from the last name to the first
+	// a check that the global is still nil and the store. Without values a
+	// declaration only changes scope.
+	private compileGlobalDeclaration(statement: LuaGlobalDeclarationStatement): void {
+		const names = statement.names;
+		if (statement.values.length === 0) return;
+		const paths = new Array<ReadonlyArray<string>>(names.length);
+		for (let index = 0; index < names.length; index += 1) paths[index] = [names[index].name];
+		const values = this.compileAssignmentValues(statement.values, names.length, paths);
+		const check = this.allocTemp();
+		for (let index = names.length - 1; index >= 0; index -= 1) {
+			const operand = this.program.resolveGlobalOperand(names[index].name);
+			this.emitABx(OpCode.GETGL, check, operand);
+			this.emitABC(OpCode.ERRNNIL, check, 0, 0);
+			this.emitABx(OpCode.SETGL, values[index] ?? this.emitNilTemp(), operand);
+		}
+	}
+
+	// lparser.c globalfunc: the name is in scope in the body; the store checks it.
+	private compileGlobalFunction(statement: LuaGlobalFunctionStatement): void {
+		const name = statement.name.name;
+		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), buildDeclarationHint([name], null));
+		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
+		const closureReg = this.allocTemp();
+		this.emitABx(OpCode.CLOSURE, closureReg, protoIndex);
+		const check = this.allocTemp();
+		const operand = this.program.resolveGlobalOperand(name);
+		this.emitABx(OpCode.GETGL, check, operand);
+		this.emitABC(OpCode.ERRNNIL, check, 0, 0);
+		this.emitABx(OpCode.SETGL, closureReg, operand);
 	}
 
 	private compileFunctionDeclaration(statement: LuaFunctionDeclarationStatement): void {
@@ -5483,6 +5525,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 
 
+}
+
+function unresolvedReferenceError(reference: LuaBoundReference, name: string): Error {
+	return new Error(reference.ref.freeAccess === 'undeclared' ? `variable '${name}' not declared` : `'${name}' is not defined.`);
+}
+
+/** A `global<const>` name, declared or by a collective declaration, is read-only (Lua 5.5 §3.3.7). */
+function assertGlobalWritable(reference: LuaBoundReference, name: string): void {
+	if (reference.decl?.readOnly || reference.ref.freeAccess === 'const') {
+		throw new Error(`attempt to assign to const variable '${name}'`);
+	}
 }
 
 function opForAssignment(operator: LuaAssignmentOperator): OpCode {

@@ -163,6 +163,7 @@ export function findCallExpressionInStatements(
 		const statement = cursor.statement;
 		switch (statement.kind) {
 			case LuaSyntaxKind.LocalAssignmentStatement:
+			case LuaSyntaxKind.GlobalDeclarationStatement:
 				for (const value of statement.values) {
 					const fromValue = findCallExpressionInExpression(value, predicate);
 					if (fromValue) {
@@ -184,6 +185,7 @@ export function findCallExpressionInStatements(
 					}
 				}
 				break;
+			case LuaSyntaxKind.GlobalFunctionStatement:
 			case LuaSyntaxKind.LocalFunctionStatement: {
 				const fromFunction = findCallExpressionInStatements(statement.functionExpression.body.body, predicate);
 				if (fromFunction) {
@@ -306,6 +308,7 @@ export function visitCallExpressionsInStatements(
 		const statement = cursor.statement;
 		switch (statement.kind) {
 			case LuaSyntaxKind.LocalAssignmentStatement:
+			case LuaSyntaxKind.GlobalDeclarationStatement:
 				for (const value of statement.values) {
 					visitCallExpressionsInExpression(value, visitor);
 				}
@@ -318,6 +321,7 @@ export function visitCallExpressionsInStatements(
 					visitCallExpressionsInExpression(right, visitor);
 				}
 				break;
+			case LuaSyntaxKind.GlobalFunctionStatement:
 			case LuaSyntaxKind.LocalFunctionStatement:
 				visitCallExpressionsInStatements(statement.functionExpression.body.body, visitor);
 				break;

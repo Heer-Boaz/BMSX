@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { float, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { compileProgram, float, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 1: the language is Lua 5.5 with 32-bit Integers and single-precision
 // Floats, plus the BLua extensions. A case is a program and the values it returns. An
@@ -209,5 +209,27 @@ local out = {}
 for i = 1, 3 do local k = base * 2 + 1 out[i] = i * k .. ':' .. (base .. 'x') .. -base end
 return message, out[1], out[3]`, ['stop', '7:3x-3', '21:3x-3']],
 ]);
+
+check('global declarations', [
+	['a declared global is the global variable, and global stays a name elsewhere', `global pcall
+global x, y = 10, 20
+global function sum() return x + y end
+local global = 5
+return x, y, sum(), global`, [10, 20, 30, 5]],
+	['initializing a global that is not nil is an error, checked from the last name to the first', `x = 1
+local ok = pcall(function() global x, y = 10, 20 end)
+return ok, x, y`, [false, 1, 20]],
+	['a global function is in scope in its own body', 'global function count(n) if n == 0 then return 0 end return 1 + count(n - 1) end return count(3)', [3]],
+	['a declaration without values keeps the value; missing values are nil', 'g = 4 do global g end local before = g global a, b = 1 return before, a, b', [4, 1, null]],
+	['a collective declaration admits every free name again', 'global x = 1 global * y = x + 1 return y', [2]],
+]);
+
+test('a program that breaks a global declaration does not compile', () => {
+	for (const source of ['global a\nb = 1', 'global a return b', 'global a local function f() return b end',
+		'global<const> c c = 1', 'global<const> * c = 1', 'global<const> f function f() end', 'global <close> a',
+		'goto l global * ::l:: x = 1', 'local <const> a, b = 1, 2 b = 3']) {
+		assert.throws(() => compileProgram(source, 0), undefined, source);
+	}
+});
 
 sameOnNativeMachine();

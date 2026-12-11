@@ -23,6 +23,8 @@ import {
 	type LuaIndexExpression,
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
+	type LuaGlobalDeclarationStatement,
+	type LuaGlobalFunctionStatement,
 	type LuaRepeatStatement,
 	type LuaReturnStatement,
 	type LuaStatement,
@@ -485,6 +487,16 @@ function collectNestedClosureWritesFromStatement(
 		case LuaSyntaxKind.LocalFunctionStatement:
 			collectLexicalWritesInFunctionBody((statement as LuaLocalFunctionStatement).functionExpression.body.body, semantics, out);
 			return;
+		case LuaSyntaxKind.GlobalDeclarationStatement: {
+			const values = (statement as LuaGlobalDeclarationStatement).values;
+			for (let index = 0; index < values.length; index += 1) {
+				collectNestedClosureWritesFromExpression(values[index], semantics, out);
+			}
+			return;
+		}
+		case LuaSyntaxKind.GlobalFunctionStatement:
+			collectLexicalWritesInFunctionBody((statement as LuaGlobalFunctionStatement).functionExpression.body.body, semantics, out);
+			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement:
 			collectLexicalWritesInFunctionBody((statement as LuaFunctionDeclarationStatement).functionExpression.body.body, semantics, out);
 			return;
@@ -620,6 +632,17 @@ function collectLexicalWritesInStatement(
 			collectLexicalWritesInFunctionBody(localFunction.functionExpression.body.body, semantics, out);
 			return;
 		}
+		// A global declaration writes the global, not a lexical slot.
+		case LuaSyntaxKind.GlobalDeclarationStatement: {
+			const values = (statement as LuaGlobalDeclarationStatement).values;
+			for (let index = 0; index < values.length; index += 1) {
+				collectNestedClosureWritesFromExpression(values[index], semantics, out);
+			}
+			return;
+		}
+		case LuaSyntaxKind.GlobalFunctionStatement:
+			collectLexicalWritesInFunctionBody((statement as LuaGlobalFunctionStatement).functionExpression.body.body, semantics, out);
+			return;
 		case LuaSyntaxKind.FunctionDeclarationStatement: {
 			const declaration = statement as LuaFunctionDeclarationStatement;
 			const target = classifyFunctionDeclarationTarget(semantics, declaration);
@@ -869,6 +892,11 @@ export class ValueKindFlowAnalyzer {
 				return;
 			case LuaSyntaxKind.LocalFunctionStatement:
 				this.analyzeLocalFunction(statement as LuaLocalFunctionStatement);
+				return;
+			case LuaSyntaxKind.GlobalDeclarationStatement:
+				this.evalExpressionList((statement as LuaGlobalDeclarationStatement).values);
+				return;
+			case LuaSyntaxKind.GlobalFunctionStatement:
 				return;
 			case LuaSyntaxKind.FunctionDeclarationStatement:
 				this.analyzeFunctionDeclaration(statement as LuaFunctionDeclarationStatement);

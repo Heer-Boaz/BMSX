@@ -63,6 +63,7 @@ export const enum CompiledBlockExit {
 	DeferredComparison,
 	Arithmetic,
 	RegisterClosingSlot, CloseJump, PrepareFor, ReservedInstruction, HardHalt,
+	GlobalDefined,
 }
 
 const sideExitKinds: (CompiledBlockExit | undefined)[] = [];
@@ -78,7 +79,7 @@ for (const [op, exit] of [
 	[OpCode.TBC, CompiledBlockExit.RegisterClosingSlot], [OpCode.FORPREP, CompiledBlockExit.PrepareFor],
 	[OpCode.VARARG, CompiledBlockExit.Vararg], [OpCode.SETUP, CompiledBlockExit.WriteUpvalue],
 	[OpCode.LOADKR, CompiledBlockExit.InvalidConstant], [OpCode.NEWT, CompiledBlockExit.AllocateTable],
-	[OpCode.TDUP, CompiledBlockExit.CopyTemplate],
+	[OpCode.TDUP, CompiledBlockExit.CopyTemplate], [OpCode.ERRNNIL, CompiledBlockExit.GlobalDefined],
 ] as const) sideExitKinds[op] = exit;
 
 function compiledBlockExitResumesFrame(exit: CompiledBlockExit): boolean {
@@ -304,6 +305,8 @@ export function emitJavaScriptBlock(
 		}
 		if (imported !== undefined && privateLap) {
 			source.push(registers.writeEncoded(decoded.a[word], `it${imported}`, `iw${imported}`));
+		} else if (op === OpCode.ERRNNIL) {
+			source.push(`if(${registers.tagOperand(decoded.a[word])}!==${ValueTag.Nil}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.TBC) {
 			source.push(`if(${registers.tagOperand(decoded.a[word])}>${ValueTag.False}) ${registers.exit(exitIndex)}`);
 		} else if (op === OpCode.JMP && decoded.a[word]) {

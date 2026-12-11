@@ -11,27 +11,23 @@ local running<const> = __bmsx_coroutine_running
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local string_from_bytes<const> = __bmsx_string_from_bytes
+local presentation<const> = __bmsx_presentation
+local check_string<const> = __bmsx_checkstring
 local lines<const> = require('debug/lines')
 
 local system_execution_domain<const> = 0xffffffff
 
-next = next_entry
-type = __bmsx_type
-setmetatable = __bmsx_setmetatable
-getmetatable = __bmsx_getmetatable
-rawget = __bmsx_rawget
-rawset = __bmsx_rawset
-getglobal = __bmsx_getglobal
-setglobal = __bmsx_setglobal
-select = select_args
-pcall = __bmsx_pcall
-xpcall = __bmsx_xpcall
+-- The base library (Lua 5.5 §6.1): globals the BIOS defines and never assigns.
+global<const> next, type, setmetatable, getmetatable, rawget, rawset, getglobal, setglobal,
+	select, pcall, xpcall, rawequal, rawlen
+	= next_entry, value_type, __bmsx_setmetatable, __bmsx_getmetatable, __bmsx_rawget, __bmsx_rawset,
+	__bmsx_getglobal, __bmsx_setglobal, select_args, __bmsx_pcall, __bmsx_xpcall, __bmsx_rawequal, __bmsx_rawlen
 
 
 -- lbaselib.c luaB_error: a String message gets the position of the function
 -- at level (1, its caller, by default) unless the level is 0 (luaL_where).
 -- The walk stays in this body: a call would add a frame.
-error = function(message, level)
+global<const> error = function(message, level)
 	if level == nil then
 		level = 1
 	else
@@ -74,7 +70,7 @@ error = function(message, level)
 	raise(string_from_bytes(path_address, path_bytes) .. ':' .. line .. ': ' .. message)
 end
 
-assert = function(condition, ...)
+global<const> assert = function(condition, ...)
 	if condition then
 		return condition, ...
 	end
@@ -85,12 +81,6 @@ assert = function(condition, ...)
 end
 
 
-rawequal = __bmsx_rawequal
-rawlen = __bmsx_rawlen
-
-
-local presentation<const> = __bmsx_presentation
-local check_string<const> = __bmsx_checkstring
 local stringify<const> = function(...)
 	local text<const>, detail<const> = presentation(...)
 	if text == nil then return check_string((detail((...)))) end
@@ -98,10 +88,10 @@ local stringify<const> = function(...)
 	return text
 end
 
-tostring = stringify
+global<const> tostring = stringify
 
 
-tonumber = function(...)
+global<const> tonumber = function(...)
 	local value<const>, base<const> = ...
 	local value_type<const> = type(value)
 	if base == nil then
@@ -128,7 +118,7 @@ tonumber = function(...)
 end
 
 
-print = function(...)
+global<const> print = function(...)
 	local count<const> = select_args('#', ...)
 	for value_index = 1, count do
 		if value_index > 1 then
@@ -152,13 +142,13 @@ local ipairs_iterator<const> = function(target, index)
 end
 
 
-ipairs = function(...)
+global<const> ipairs = function(...)
 	if select_args('#', ...) == 0 then raise("bad argument #1 to 'ipairs' (value expected)") end
 	return ipairs_iterator, (...), 0
 end
 
 
-pairs = function(...)
+global<const> pairs = function(...)
 	local method<const> = metafield('__pairs', ...)
 	local target<const> = (...)
 	if method == nil then return next_entry, target, nil, nil end

@@ -15,6 +15,8 @@ import {
 	type LuaFunctionExpression,
 	type LuaLocalAssignmentStatement,
 	type LuaLocalFunctionStatement,
+	type LuaGlobalDeclarationStatement,
+	type LuaGlobalFunctionStatement,
 	type LuaNilLiteralExpression,
 	type LuaNumericLiteralExpression,
 	type LuaReturnStatement,
@@ -85,6 +87,7 @@ export type DeclarationValueEntry = {
 	readonly source: SemanticValueSource;
 	readonly relation: DeclarationValueRelation;
 	readonly syntax: LuaLocalAssignmentStatement | LuaAssignmentStatement | LuaLocalFunctionStatement
+		| LuaGlobalDeclarationStatement | LuaGlobalFunctionStatement
 		| LuaFunctionDeclarationStatement | LuaTableConstructorExpression | LuaForGenericStatement | LuaForNumericStatement;
 	/** Target/field/iteration-variable index in the actual syntax, including implicit result lanes. */
 	readonly index: number;

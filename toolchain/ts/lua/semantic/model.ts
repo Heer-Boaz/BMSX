@@ -34,6 +34,7 @@ import {
 	type LuaRodataDeclarationStatement,
 	type LuaFunctionDeclarationStatement,
 	type LuaFunctionName,
+	type LuaGlobalAttribute,
 	type LuaStringLiteralExpression,
 	type LuaReturnStatement,
 	type LuaTypeReference,
@@ -76,6 +77,7 @@ import {
 	type ValueAssignmentEntry,
 } from './value_graph';
 import { WorkspaceSymbolResolver } from './workspace_symbol_resolver';
+import { isLanguageFormName } from './common';
 import {
 	resolveStaticLuaExpressionPath,
 	resolveStaticLuaNamePath,
@@ -98,6 +100,8 @@ export type Decl = {
 	scope: ScopeID;
 	visibleFrom: LuaSyntaxPoint;
 	isGlobal: boolean;
+	/** `global<const>`: a read-only declaration of the global (Lua 5.5 §3.3.7). */
+	readOnly?: true;
 	/** Only explicitly annotated locals carry a typed address view. */
 	pointerType?: LuaTypeReference;
 };
@@ -118,7 +122,13 @@ export type Ref = {
 	receiverSymbolKey?: string;
 	receiverValue?: SemanticValueSource;
 	call?: CallValueEntry;
+	/** How a name without a binding reaches its global (Lua 5.5 §2.2). */
+	freeAccess?: LuaFreeNameAccess;
 };
+
+/** A free name is global by the implicit `global *` while no global declaration
+ * is in scope; inside one, only a collective declaration admits it. */
+export type LuaFreeNameAccess = 'implicit' | 'declared' | 'const' | 'undeclared';
 
 export type LuaCallSite = {
 	readonly expression: LuaCallExpression;
@@ -276,6 +286,10 @@ type Scope = {
 	bindings: Map<string, InternalBinding>;
 	declarations: InternalDecl[];
 	implicitSelfValue?: OwnedSemanticValueSource;
+	/** The innermost `global [<const>] *` of this block. */
+	globalCollective?: 'declared' | 'const';
+	/** A global declaration voids the implicit `global *` in this block. */
+	declaresGlobals?: true;
 };
 
 type InternalDecl = Decl & {
@@ -286,6 +300,8 @@ type InternalDecl = Decl & {
 	valueSource: DeclarationSemanticValueSource;
 	/** Publication destination, not lexical storage or declaration identity. */
 	globalPublication?: SemanticValueSource;
+	/** A `global` declaration: the name is the global itself, not storage of its own. */
+	globalDeclaration?: true;
 };
 
 type ImplicitReceiverBinding = {
@@ -295,6 +311,22 @@ type ImplicitReceiverBinding = {
 };
 
 type InternalBinding = InternalDecl | ImplicitReceiverBinding;
+
+// lparser.c searchvar/buildvar: the innermost collective declaration decides;
+// without one, any global declaration in scope leaves free names undeclared.
+function freeNameAccessFrom(start: Scope | null): LuaFreeNameAccess {
+	let declared = false;
+	for (let scope = start; scope; scope = scope.parent) {
+		if (scope.globalCollective !== undefined) return scope.globalCollective;
+		if (scope.declaresGlobals) declared = true;
+	}
+	return declared ? 'undeclared' : 'implicit';
+}
+
+/** An implicit global: the model's record of a free name's global, not a declaration in scope. */
+function isFreeBinding(binding: InternalBinding): boolean {
+	return binding.kind !== 'receiver' && binding.isGlobal && binding.globalDeclaration !== true;
+}
 
 type ResolvedNamePath = {
 	readonly namePath: string[] | null;
@@ -617,8 +649,9 @@ class LuaProjectIndex {
 }
 
 type CapturedBinding =
+	| { readonly kind: 'free'; readonly access: LuaFreeNameAccess }
 	| { readonly kind: 'receiver'; readonly value: OwnedSemanticValueSource }
-	| { readonly kind: 'declaration'; readonly id: SymbolID; readonly scope: ScopeID; readonly global: boolean; readonly unknownRead: boolean };
+	| { readonly kind: 'declaration'; readonly id: SymbolID; readonly scope: ScopeID; readonly global: boolean; readonly unknownRead: boolean; readonly access: LuaFreeNameAccess | undefined };
 
 type CachedBody = {
 	readonly file: string;
@@ -628,7 +661,7 @@ type CachedBody = {
 	readonly scopeKind: 'function' | 'method';
 	readonly receiverKey: string | undefined;
 	readonly functionValue: OwnedSemanticValueSource;
-	readonly inputs: ReadonlyMap<string, CapturedBinding | undefined>;
+	readonly inputs: ReadonlyMap<string, CapturedBinding>;
 	readonly contribution: LuaBindingContribution;
 };
 
@@ -639,7 +672,7 @@ const bodyFacts = new WeakMap<LuaFunctionExpression, CachedBody>();
 class SemanticBuilder {
 	public readonly work: LuaBindingWork = { boundFunctions: 0, reusedFunctions: 0, visitedStatements: 0, visitedExpressions: 0 };
 	private readonly parent: SemanticBuilder | undefined;
-	private readonly externalInputs: Map<string, CapturedBinding | undefined> | undefined;
+	private readonly externalInputs: Map<string, CapturedBinding> | undefined;
 	private readonly bodyInsertions: LuaBodyInsertion[] = [];
 	private readonly chunk: LuaChunk;
 	private readonly path: string;
@@ -787,6 +820,46 @@ class SemanticBuilder {
 					}
 					this.activateDecl(pending[index], { unit: localAssignment.span.unit, offset: localAssignment.span.end });
 				}
+				break;
+			}
+			case LuaSyntaxKind.GlobalDeclarationStatement: {
+				const scope = this.currentScope();
+				if (statement.collective !== null) {
+					scope.globalCollective = statement.collective.attribute === 'const' ? 'const' : 'declared';
+					break;
+				}
+				const pending: InternalDecl[] = [];
+				for (let index = 0; index < statement.names.length; index += 1) {
+					pending.push(this.declareGlobalName(statement.names[index], statement.attributes[index]));
+				}
+				// The initialization still sees the scope before these names (lparser.c globalnames).
+				for (let index = 0; index < statement.values.length; index += 1) {
+					const targetDecl = pending[index];
+					const context: ExpressionContext = { tableBaseDecl: targetDecl, tableBasePath: targetDecl?.namePath };
+					if (targetDecl) context.tableOwner = targetDecl.valueSource;
+					const valueInfo = this.visitExpression(statement.values[index], context);
+					if (targetDecl) this.setDeclarationValue(targetDecl, valueInfo.valueSource, statement, index);
+				}
+				const valueLimit = statement.values.length;
+				for (let index = 0; index < pending.length; index += 1) {
+					// Without an initialization the global keeps its value.
+					if (valueLimit !== 0 && index >= valueLimit) {
+						this.setDeclarationValue(pending[index], isMultiReturnExpression(statement.values[valueLimit - 1])
+							? unknownValueSource() : NIL_VALUE_SOURCE, statement, index);
+					}
+					this.activateDecl(pending[index], { unit: statement.span.unit, offset: statement.span.end });
+				}
+				scope.declaresGlobals = true;
+				break;
+			}
+			case LuaSyntaxKind.GlobalFunctionStatement: {
+				// lparser.c globalfunc: the name is in scope in its own body.
+				const decl = this.declareGlobalName(statement.name, null);
+				this.activateDecl(decl, decl.visibleFrom);
+				this.currentScope().declaresGlobals = true;
+				const functionValue = this.createExpressionValueSource(statement.functionExpression);
+				this.setDeclarationValue(decl, functionValue, statement, 0);
+				this.bindRetainedBody(statement.functionExpression, undefined, functionValue, decl.id, 'function');
 				break;
 			}
 			case LuaSyntaxKind.LocalFunctionStatement: {
@@ -1459,18 +1532,19 @@ class SemanticBuilder {
 		} });
 	}
 
-	private matchesInputs(inputs: ReadonlyMap<string, CapturedBinding | undefined>, previousFileScope: ScopeID): boolean {
+	private matchesInputs(inputs: ReadonlyMap<string, CapturedBinding>, previousFileScope: ScopeID): boolean {
 		for (const [name, expected] of inputs) {
 			const binding = this.resolveName(name);
-			if (expected === undefined) {
-				if (binding) return false;
+			if (expected.kind === 'free') {
+				if (binding || freeNameAccessFrom(this.currentScope()) !== expected.access) return false;
 			} else if (expected.kind === 'receiver') {
 				if (binding?.kind !== 'receiver' || binding.valueSource.root.id !== expected.value.root.id) return false;
 			} else {
 				if (!binding || binding.kind === 'receiver' || binding.id !== expected.id
 					|| binding.scope !== (expected.scope === previousFileScope ? this.fileScope.id : expected.scope)
 					|| binding.isGlobal !== expected.global
-					|| this.hasUnknownRead(binding.id) !== expected.unknownRead) return false;
+					|| this.hasUnknownRead(binding.id) !== expected.unknownRead
+					|| (expected.access !== undefined && freeNameAccessFrom(this.currentScope()) !== expected.access)) return false;
 			}
 		}
 		return true;
@@ -1478,9 +1552,11 @@ class SemanticBuilder {
 
 	private captureInput(name: string, binding: InternalBinding | undefined): void {
 		if (this.externalInputs === undefined || this.externalInputs.has(name)) return;
-		this.externalInputs.set(name, !binding ? undefined : binding.kind === 'receiver'
+		// A free name depends on the global declarations around this body.
+		this.externalInputs.set(name, !binding ? { kind: 'free', access: freeNameAccessFrom(this.scopeStack[0]) } : binding.kind === 'receiver'
 			? { kind: 'receiver', value: binding.valueSource }
-			: { kind: 'declaration', id: binding.id, scope: binding.scope, global: binding.isGlobal, unknownRead: this.hasUnknownRead(binding.id) });
+			: { kind: 'declaration', id: binding.id, scope: binding.scope, global: binding.isGlobal, unknownRead: this.hasUnknownRead(binding.id),
+				access: isFreeBinding(binding) ? freeNameAccessFrom(this.scopeStack[0]) : undefined });
 	}
 
 	private findDeclaration(id: SymbolID): InternalDecl | undefined {
@@ -1636,24 +1712,29 @@ class SemanticBuilder {
 		const binding = this.resolveName(identifier.name);
 		const decl = binding?.kind === 'receiver' ? undefined
 			: binding ?? (isWrite ? this.declareGlobal(identifier, declarationKind) : undefined);
+		// A declared global names the global variable, not storage of its own.
+		const storage = binding?.kind === 'receiver' || !binding?.globalDeclaration ? binding : null;
 		const namePath = [identifier.name];
-		this.recordReference({
+		const reference = this.recordReference({
 			syntax: identifier,
 			namePath,
 			name: identifier.name,
 			target: decl?.id,
 			isWrite,
 			referenceKind: binding?.kind === 'receiver' ? 'self' : 'identifier',
-			binding: binding?.valueSource,
+			binding: storage?.valueSource,
 			staticExpressionPath: identifier.name,
 			isCall,
 		});
+		if ((!binding || isFreeBinding(binding)) && !isLanguageFormName(identifier.name)) {
+			reference.freeAccess = freeNameAccessFrom(this.currentScope());
+		}
 		return {
 			namePath,
 			decl,
 			valueSource: !isWrite && decl && this.hasUnknownRead(decl.id)
 				? unknownValueSource()
-				: binding ? binding.valueSource : globalValueSource(identifier.name),
+				: storage ? storage.valueSource : globalValueSource(identifier.name),
 		};
 	}
 
@@ -1822,6 +1903,23 @@ class SemanticBuilder {
 			lexical: true,
 		});
 		scope.bindings.set(decl.name, decl);
+		this.recordDefinitionAnnotation(decl);
+		return decl;
+	}
+
+	private declareGlobalName(name: LuaIdentifierExpression, attribute: LuaGlobalAttribute | null): InternalDecl {
+		const decl = this.createDecl({
+			syntax: name,
+			namePath: [name.name],
+			name: name.name,
+			kind: 'global',
+			scopeRef: this.currentScope(),
+			isGlobal: true,
+			active: false,
+			lexical: true,
+		});
+		decl.globalDeclaration = true;
+		if (attribute === 'const') decl.readOnly = true;
 		this.recordDefinitionAnnotation(decl);
 		return decl;
 	}
@@ -2208,6 +2306,7 @@ function toDecl(internal: InternalDecl): Decl {
 		scope: internal.scope,
 		visibleFrom: internal.visibleFrom,
 		isGlobal: internal.isGlobal,
+		readOnly: internal.readOnly,
 		pointerType: internal.pointerType,
 	};
 }

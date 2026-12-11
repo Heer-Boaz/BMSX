@@ -23,6 +23,7 @@ local syntax<const> = {
 	table_expression = 22,
 	vararg_expression = 23,
 	generic_for_statement = 24,
+	global_statement = 25,
 
 	unary_negate = 1,
 	unary_string_id = 2,

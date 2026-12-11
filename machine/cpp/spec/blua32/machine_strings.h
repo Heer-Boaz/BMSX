@@ -26,7 +26,7 @@ enum class MachineString : uint32_t {
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
-	TypeNil = LuaFault + LUA_FAULT_REASON_INDEX_NAN + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
+	TypeNil = LuaFault + LUA_FAULT_REASON_GLOBAL_DEFINED + 1, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
 	TypeInteger, TypeFloat,
 	ResumeAcrossException, ResumeNonSuspended,
 	Empty,
@@ -52,6 +52,7 @@ inline constexpr std::array<std::string_view, MACHINE_STRING_COUNT> MACHINE_STRI
 	"Invalid argument.",
 	"invalid key to 'next'",
 	"Table index is NaN.",
+	"global already defined",
 	"nil", "boolean", "number", "string", "table", "function", "thread", "userdata",
 	"integer", "float",
 	"cannot resume coroutine across a hardware exception",

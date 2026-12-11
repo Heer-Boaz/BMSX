@@ -18,7 +18,7 @@ export const enum MachineString {
 	ErrorInErrorHandling,
 	// One message per LUA_FAULT_REASON, in reason order.
 	LuaFault,
-	TypeNil = LuaFault + 13, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
+	TypeNil = LuaFault + 14, TypeBoolean, TypeNumber, TypeString, TypeTable, TypeFunction, TypeThread, TypeUserdata,
 	TypeInteger, TypeFloat,
 	ResumeAcrossException, ResumeNonSuspended,
 	Empty,
@@ -43,6 +43,7 @@ export const MACHINE_STRING_TEXTS: readonly string[] = [
 	'Invalid argument.',
 	"invalid key to 'next'",
 	'Table index is NaN.',
+	'global already defined',
 	'nil', 'boolean', 'number', 'string', 'table', 'function', 'thread', 'userdata',
 	'integer', 'float',
 	'cannot resume coroutine across a hardware exception',

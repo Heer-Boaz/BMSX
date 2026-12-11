@@ -57,6 +57,7 @@ import {
 	CPU_STATUS_USER_MODE_CURRENT,
 	LUA_FAULT_REASON_ASSIGN_NON_TABLE,
 	LUA_FAULT_REASON_CALL_NON_FUNCTION,
+	LUA_FAULT_REASON_GLOBAL_DEFINED,
 	LUA_FAULT_REASON_EXPLICIT_ERROR,
 	LUA_FAULT_REASON_INDEX_NON_TABLE,
 	LUA_FAULT_REASON_INVALID_ARGUMENT,
@@ -2362,6 +2363,7 @@ export class CPU implements MappedPageInvalidator {
 					Upvalue.store(this.gc, frame.captureAddress(exit.exitB), registers.getTag(exit.exitA), registers.getPayload(exit.exitA)); break;
 				case CompiledBlockExit.InvalidOperand:
 				case CompiledBlockExit.InvalidConstant: throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
+				case CompiledBlockExit.GlobalDefined: throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED);
 				case CompiledBlockExit.Length:
 					redispatch = this.executeLength(frame, exit.exitA, exit.exitB);
 					break;
@@ -2514,6 +2516,7 @@ export class CPU implements MappedPageInvalidator {
 					case Bc.GETSGL: registers.set(a, this.systemGlobalBank.readSlot(word >>> 16)); break;
 					case Bc.SETGL: this.globalBank.writeSlot(word >>> 16, registers.get(a)); break;
 					case Bc.SETSGL: this.systemGlobalBank.writeSlot(word >>> 16, registers.get(a)); break;
+					case Bc.ERRNNIL: if (registers.getTag(a) !== ValueTag.Nil) throw new LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED); break;
 					case Bc.ISNEXT:
 						if (registers.get(a) === valueBuiltinFunction(BuiltinFunctionId.Next)
 							&& registers.getTag(a + 1) === ValueTag.Table && registers.getTag(a + 2) === ValueTag.Nil) {

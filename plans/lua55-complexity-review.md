@@ -2244,6 +2244,44 @@ when a String message is raised with level > 0; nothing on the success path.
 The BIOS's own `error` calls stay level 1, so unlike `luaL_error` they do not
 name the caller's line.
 
+### `global` declarations: scope at compile time, one check per initialization
+
+Lua 5.5 `global` (§3.3.7, lparser.c `globalstatflag`) is implemented in both
+compilers as Lua defines it. Every rule is decided at compile time:
+
+- `global` is contextual: it starts a declaration only before `<`, a Name, `*`
+  or `function`. The BIOS lexer gets a one-token `lookahead`, which only a
+  statement that starts with that name asks for.
+- A free name in the scope of a global declaration is "not declared" unless a
+  collective declaration is in scope, and the innermost collective declaration
+  decides whether the name is `<const>`. The scope chain crosses enclosing
+  functions.
+- Writes to a `<const>` global are compile errors. Jumps into a declaration's
+  scope follow the rule for locals.
+- `local` also takes a prefix attribute.
+
+The one run-time cost is `ERRNNIL A`, a new instruction. An initialization
+(`global x = v`, `global function f`) reads each global back after the values
+are evaluated and faults with `global already defined` unless it is still nil.
+It checks and stores from the last name to the first, as `initglobal` does.
+Fault messages are fixed reason strings, so the name is not in the message.
+A declaration without values emits nothing.
+
+Neither compiler gives a declared global storage of its own: it is the same
+GETGL/SETGL slot, or the environment table in `load`. BLua's link-time
+`require`, the memory maps and the reserved intrinsics are language forms,
+not globals, so declarations do not govern them. Generated JS leaves the
+block through a `GlobalDefined` exit when the check fails. The C++ JIT hands
+the instruction back to the interpreter (`NativeReplay`): it runs once per
+declaration, so it gets no native lowering.
+
+The BIOS declares the library it defines as `global<const>` in `base.lua` and
+`library.lua`, so the BIOS cannot assign these names itself. Lua scopes such
+a declaration to its chunk. Carts still see ordinary globals: they can
+assign them, and initializing one again with `global` faults. Making a BIOS
+`global<const>` a ROM symbol that no program can write is a separate step.
+It would let the compiler resolve the value at link time.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

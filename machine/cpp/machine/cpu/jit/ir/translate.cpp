@@ -88,6 +88,8 @@ NativeOperation translateNativeOperation(const NativeSourceInstruction& instruct
 	case OpCode::CONCATN: return NativeConcatRange{{a, static_cast<u16>(b), static_cast<u16>(c)}};
 	case OpCode::CLOSURE: return NativeClosure{{instruction.operand, a, c != 0}};
 	case OpCode::RFE: return NativeExceptionReturn{};
+	// Only a global declaration's initialization runs it: the interpreter faults.
+	case OpCode::ERRNNIL: return NativeReplay{};
 	}
 	BMSX_UNREACHABLE();
 }

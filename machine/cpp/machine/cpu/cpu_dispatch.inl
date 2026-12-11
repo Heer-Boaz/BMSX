@@ -226,6 +226,12 @@ DISPATCH_LABEL(TBC) {
 	DISPATCH_NEXT();
 }
 
+// Lua 5.5 OP_ERRNNIL: a global declaration's initialization meets a defined global.
+DISPATCH_LABEL(ERRNNIL) {
+	if (REGS.tag(OP_A) != ValueTag::Nil) throw LuaExecutionError(LUA_FAULT_REASON_GLOBAL_DEFINED);
+	DISPATCH_NEXT();
+}
+
 DISPATCH_LABEL(ISNEXT) {
 	const int a = OP_A;
 	if (REG(a) == valueBuiltinFunction(BuiltinFunctionId::Next)

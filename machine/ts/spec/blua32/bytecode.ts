@@ -26,7 +26,7 @@ export const enum Bc {
 	EQKV, NEKV, LTKV, NLTKV, LEKV, NLEKV,
 	EQVV, NEVV, LTVV, NLTVV, LEVV, NLEVV,
 	JMP, JMPIF, JMPIFNOT, FORPREP, FORLOOP, ISNEXT, ITERN,
-	CALL, RET, VARARG, TBC,
+	CALL, RET, VARARG, TBC, ERRNNIL,
 	CLOSURE, CLOSUREREG,
 	LDW, LDU8, LDU16, LDU32, LDF32, LDF64,
 	STW, STU8, STU16, STU32, STF32, STF64,
@@ -119,6 +119,7 @@ row(Bc.CALL, OpCode.CALL, BcFormat.ABC);
 row(Bc.RET, OpCode.RET, BcFormat.AD);
 row(Bc.VARARG, OpCode.VARARG, BcFormat.AD);
 row(Bc.TBC, OpCode.TBC, BcFormat.AD);
+row(Bc.ERRNNIL, OpCode.ERRNNIL, BcFormat.AD);
 row(Bc.CLOSURE, OpCode.CLOSURE, BcFormat.AD);
 row(Bc.CLOSUREREG, OpCode.CLOSURE, BcFormat.AD);
 for (let i = 0; i < BC_MEMORY_KINDS.length; i += 1) {

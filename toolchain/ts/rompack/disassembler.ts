@@ -268,6 +268,8 @@ const buildInstructionOperands = (
 			return [registerOperand('a', 'dst', a), registerOperand('b', 'src', b)];
 		case OpCode.TBC:
 			return [registerOperand('a', 'closing value', a)];
+		case OpCode.ERRNNIL:
+			return [registerOperand('a', 'global value', a)];
 		case OpCode.KBOOL:
 			return [registerOperand('a', 'dst', a), plainOperand('b', 'value', String(b !== 0))];
 		case OpCode.SETLIST:

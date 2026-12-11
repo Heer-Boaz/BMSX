@@ -435,4 +435,18 @@ function lexer.next(state)
 	fail(state, 'unexpected character', line, column)
 end
 
+-- The kind of the token after the current one, for the contextual 'global'
+-- (lparser.c luaX_lookahead). Only a statement that starts with that name asks.
+function lexer.lookahead(state)
+	local index<const>, current_code<const>, line<const>, column<const> = state.index, state.current_code, state.line, state.column
+	local kind<const>, lexeme<const>, literal<const> = state.token_kind, state.token_lexeme, state.token_literal
+	local token_line<const>, token_column<const> = state.token_line, state.token_column
+	lexer.next(state)
+	local next_kind<const> = state.token_kind
+	state.index, state.current_code, state.line, state.column = index, current_code, line, column
+	state.token_kind, state.token_lexeme, state.token_literal = kind, lexeme, literal
+	state.token_line, state.token_column = token_line, token_column
+	return next_kind
+end
+
 return lexer

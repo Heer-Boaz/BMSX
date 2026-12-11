@@ -937,6 +937,7 @@ const propagateValues = (set: InstructionSet, context: OptimizationContext): Ins
 					}
 
 				case OpCode.SETGL:
+				case OpCode.ERRNNIL:
 				case OpCode.SETUP:
 				case OpCode.MTC0: {
 						rewriteCopyInstructionOperand(instruction, 'a', copies);
@@ -1769,6 +1770,7 @@ const buildInlineExpansion = (
 				break;
 
 			case OpCode.SETGL:
+			case OpCode.ERRNNIL:
 			case OpCode.MTC0:
 				mapped.a = mapRegister(mapped.a);
 				break;

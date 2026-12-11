@@ -405,10 +405,22 @@ local parse_assignment_or_call_statement<const> = function(state)
 	fail(state, 'expected assignment or function call', expression.line, expression.column)
 end
 
+-- '<' Name '>' after the '<'; a name's own attribute overrides the one before
+-- the list (Lua 5.5 §3.3.7).
+local parse_attribute<const> = function(state)
+	local attribute<const>, line<const>, column<const> = consume_identifier(state)
+	if attribute ~= 'const' and attribute ~= 'close' then
+		fail(state, "unknown attribute '" .. attribute .. "'", line, column)
+	end
+	expect(state, token.greater)
+	return attribute
+end
+
 local parse_local_statement<const> = function(state)
 	local line<const>, column<const> = state.token_line, state.token_column
 	expect(state, token.keyword_local)
 	local recursive<const> = match(state, token.keyword_function)
+	local default<const> = not recursive and match(state, token.less) and parse_attribute(state)
 	local names<const> = {}
 	local closing
 	repeat
@@ -419,21 +431,55 @@ local parse_local_statement<const> = function(state)
 			return {kind = syntax.local_statement, names = names, expressions = {parse_function_expression(state)},
 				recursive = true, line = line, column = column}
 		end
-		if match(state, token.less) then
-			local attribute<const>, al<const>, ac<const> = consume_identifier(state)
-			if attribute == 'close' then
-				if closing ~= nil then fail(state, 'multiple to-be-closed variables in local list', al, ac) end
-				closing = identifier
-			elseif attribute ~= 'const' then
-				fail(state, "unsupported local attribute '" .. attribute .. "'", al, ac)
-			end
-			expect(state, token.greater)
-			identifier.is_const = true
+		local attribute<const> = match(state, token.less) and parse_attribute(state) or default
+		if attribute == 'close' then
+			if closing ~= nil then fail(state, 'multiple to-be-closed variables in local list', row, col) end
+			closing = identifier
 		end
+		if attribute then identifier.is_const = true end
 	until not match(state, token.comma)
 	return {kind = syntax.local_statement, names = names, expressions = match(state, token.equal) and parse_expression_list(state) or {},
 		closing = closing, line = line, column = column}
 end
+
+local parse_global_attribute<const> = function(state)
+	local line<const>, column<const> = state.token_line, state.token_column
+	if parse_attribute(state) == 'close' then fail(state, 'global variables cannot be to-be-closed', line, column) end
+	return true
+end
+
+-- global [attrib] Name [attrib] {',' Name [attrib]} ['=' explist], global [attrib] '*',
+-- global function Name body (lparser.c globalstatflag).
+local parse_global_statement<const> = function(state)
+	local line<const>, column<const> = state.token_line, state.token_column
+	lexer.next(state)
+	if match(state, token.keyword_function) then
+		local identifier<const> = identifier_expression(consume_identifier(state))
+		return {kind = syntax.global_statement, targets = {identifier}, expressions = {parse_function_expression(state)},
+			recursive = true, line = line, column = column}
+	end
+	local default<const> = match(state, token.less) and parse_global_attribute(state) or false
+	if match(state, token.star) then
+		return {kind = syntax.global_statement, targets = {}, expressions = {}, collective = {is_const = default},
+			line = line, column = column}
+	end
+	local targets<const> = {}
+	repeat
+		local identifier<const> = identifier_expression(consume_identifier(state))
+		identifier.is_const = match(state, token.less) and parse_global_attribute(state) or default
+		targets[#targets + 1] = identifier
+	until not match(state, token.comma)
+	return {kind = syntax.global_statement, targets = targets, expressions = match(state, token.equal) and parse_expression_list(state) or {},
+		line = line, column = column}
+end
+
+-- 'global' is a declaration only before '<', a Name, '*' or 'function'.
+local global_statement_starts<const> = {
+	[token.less] = true,
+	[token.identifier] = true,
+	[token.star] = true,
+	[token.keyword_function] = true,
+}
 
 local parse_return_statement<const> = function(state)
 	local line<const>, column<const> = state.token_line, state.token_column
@@ -575,6 +621,10 @@ parse_statement = function(state)
 	end
 	if state.token_kind == token.keyword_return then
 		return parse_return_statement(state)
+	end
+	if state.token_kind == token.identifier and state.token_lexeme == 'global'
+		and global_statement_starts[lexer.lookahead(state)] then
+		return parse_global_statement(state)
 	end
 	return parse_assignment_or_call_statement(state)
 end

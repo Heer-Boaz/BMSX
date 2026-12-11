@@ -265,6 +265,12 @@ prepare_statement_operands = function(state, statement)
 	if kind == syntax.assignment_statement then
 		for i = 1, #statement.targets do prepare_path_operands(state, statement.targets[i], true) end
 	end
+	if kind == syntax.global_statement and statement.checks ~= nil then
+		for i = 1, #statement.targets do
+			prepare_path_operands(state, statement.targets[i], true)
+			prepare_path_operands(state, statement.checks[i], false)
+		end
+	end
 	if kind == syntax.call_statement then
 		prepare_value_operands(state, statement.expression)
 		return
@@ -1086,8 +1092,16 @@ local emit_assignment<const> = function(state, words, statement)
 		values = state.free_register
 		emit_adjusted(state, words, exprs, n, values)
 	end
+	-- A global declaration's initialization (lparser.c initglobal) faults unless
+	-- the global is still nil, checked name by name as it stores, last name first.
+	local checks<const> = statement.checks
 	for i = n, 1, -1 do
 		local t<const>, value<const> = targets[i], values + i - 1
+		if checks ~= nil then
+			local free<const> = state.free_register
+			bytecode.emit_ad(words, isa.op_errnnil, emit_value_register(state, words, checks[i]), 0)
+			state.free_register = free
+		end
 		if t.binding then
 			bytecode.emit_ad(words, isa.op_mov, identifier_register(state, t), value)
 		elseif t.upvalue then
@@ -1499,6 +1513,8 @@ emit_statement = function(state, instruction_words, statement, break_level)
 			true,
 			isa.fixed_value_count_bias
 		)
+	elseif kind == syntax.global_statement then
+		if statement.checks ~= nil then emit_assignment(state, instruction_words, statement) end
 	elseif kind == syntax.local_statement then
 		emit_adjusted(state, instruction_words, statement.expressions, #statement.names, identifier_register(state, statement.names[1]))
 		-- lparser.c checktoclose: the variable is marked once all values are in place.

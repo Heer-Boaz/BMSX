@@ -763,6 +763,7 @@ function collectUsesForSsa(instruction: Instruction, state: SsaUseState): void {
 		case OpCode.JMPIFNOT:
 
 		case OpCode.SETGL:
+		case OpCode.ERRNNIL:
 		case OpCode.SETUP:
 		case OpCode.MTC0:
 			appendSsaUse(state, 'a', instruction.a, null, false);

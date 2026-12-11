@@ -327,6 +327,7 @@ export function encodeFunctionBytecode(
 				case OpCode.RET: emit(index, instructionAD(Bc.RET, register(a), b)); break;
 				case OpCode.VARARG: emit(index, instructionAD(Bc.VARARG, register(a), b)); break;
 				case OpCode.TBC: emit(index, instructionAD(Bc.TBC, register(a), 0)); break;
+				case OpCode.ERRNNIL: emit(index, instructionAD(Bc.ERRNNIL, register(a), 0)); break;
 				case OpCode.CLOSURE:
 					emit(index, instructionAD(Bc.CLOSUREREG, register(a), register(b)));
 					break;

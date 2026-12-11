@@ -70,7 +70,13 @@ export function getLuaJumpBindings(body: LuaStatementSequence): JumpBindings {
 					for (const name of statement.names) block.locals.push(name.name);
 					break;
 				case LuaSyntaxKind.LocalFunctionStatement:
+				case LuaSyntaxKind.GlobalFunctionStatement:
 					block.locals.push(statement.name.name);
+					break;
+				// Lua 5.5: a global declaration also opens a scope a goto may not enter.
+				case LuaSyntaxKind.GlobalDeclarationStatement:
+					if (statement.collective !== null) block.locals.push('*');
+					for (const name of statement.names) block.locals.push(name.name);
 					break;
 				case LuaSyntaxKind.DoStatement:
 				case LuaSyntaxKind.WhileStatement:
