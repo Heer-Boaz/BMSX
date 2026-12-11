@@ -1,0 +1,112 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { PNG } from 'pngjs';
+import { asInteger } from '../../machine/ts/machine/cpu/value';
+import { startStudio } from '../helpers/studio_flow';
+
+// Contract 16, runtime and Terminal tools: each tool is called directly on one running
+// cart, and answers with what the machine shows. The debugger tools and the Terminal in
+// a stopped frame are in debugger.test.ts.
+
+test('runtime and Terminal tools on a running cart', async t => {
+	const f = await startStudio(t, { cart: 'edit_restart_test' });
+	const { tool, toolResult, until, frame, cycles } = f;
+	const cart = (name: string) => asInteger(f.guest.global(name));
+	await until(() => f.tasks.ready && cart('edit_restart_new_game_count') === 1, 'the cart reaches its main loop');
+	const { target } = await tool('studio_runtime_status');
+	const stands = async (message: string) => { const at = cycles(); for (let index = 0; index < 4; index++) await frame(); assert.equal(cycles(), at, message); };
+
+	await t.test('studio_runtime_status and studio_pause_runtime', async () => {
+		const running = await tool('studio_runtime_status');
+		assert.deepEqual([running.target, running.paused, running.userPaused], [target, false, false]);
+		const paused = await tool('studio_pause_runtime', { target });
+		assert.deepEqual([paused.paused, paused.userPaused, paused.debuggerStopped], [true, true, false]);
+		await stands('a paused cart does not run');
+		assert.equal((await tool('studio_runtime_status')).cycles, cycles(), 'status reports the machine position');
+	});
+
+	await t.test('studio_evaluate_lua and studio_terminal_status', async () => {
+		assert.equal((await tool('studio_terminal_status', { target })).canEvaluate, true);
+		const values = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'return edit_restart_init_count + 41, "text", nil' });
+		assert.deepEqual([values.status, values.values], ['completed', ['42', 'text', 'nil']], 'cart context reads cart globals');
+		await tool('studio_evaluate_lua', { target, context: 'session', source: 'tool_session_value = 5' });
+		assert.deepEqual((await tool('studio_evaluate_lua', { target, context: 'session', source: 'return tool_session_value' })).values, ['5'], 'the session keeps its own globals');
+		const failed = await tool('studio_evaluate_lua', { target, context: 'cart', source: 'error("boom")' });
+		assert.deepEqual([failed.status, failed.values], ['lua-error', ['boom']]);
+		const status = await tool('studio_terminal_status', { target });
+		assert.deepEqual([status.lastResult.id, status.lastResult.status], [failed.id, 'lua-error'], 'the Terminal remembers its last evaluation');
+		await stands('an evaluation leaves the cart paused');
+	});
+
+	await t.test('studio_control_lua pauses and continues a running evaluation', async () => {
+		// Long enough to run past one frame at any instruction price.
+		const evaluation = tool('studio_evaluate_lua', { target, context: 'cart', source: 'local n = 0 for i = 1, 400000 do n = n + 1 end return n' });
+		const { active } = await tool('studio_terminal_status', { target });
+		const paused = await tool('studio_control_lua', { target, evaluation: active.id, action: 'pause' });
+		assert.deepEqual([paused.id, paused.status, paused.values], [active.id, 'paused', []]);
+		assert.equal((await evaluation).status, 'paused', 'the evaluation answers with its pause');
+		await stands('a paused evaluation does not run');
+		await assert.rejects(tool('studio_evaluate_lua', { target, context: 'cart', source: 'return 1' }), 'a paused evaluation is not replaced');
+		const finished = await tool('studio_control_lua', { target, evaluation: active.id, action: 'continue' });
+		assert.deepEqual([finished.status, finished.values], ['completed', ['400000']]);
+		await assert.rejects(tool('studio_control_lua', { target, evaluation: active.id, action: 'pause' }), 'a finished evaluation cannot be controlled');
+	});
+
+	await t.test('studio_inspect_runtime and studio_read_runtime_values read globals without running the cart', async () => {
+		const at = cycles();
+		const inspection = await tool('studio_inspect_runtime', { target });
+		const globals = inspection.scopes.find((scope: any) => scope.domain === 0);
+		const { entries } = await tool('studio_read_runtime_values', { reference: globals.reference, start: 0, count: 200 });
+		const shown = Object.fromEntries(entries.map((entry: any) => [entry.key.display, entry.value.display]));
+		assert.deepEqual([shown.edit_restart_init_count, shown.edit_restart_module_probe], ['1', '0']);
+		assert.equal(cycles(), at);
+	});
+
+	await t.test('studio_capture_game returns the game picture', async () => {
+		const capture = await toolResult('studio_capture_game', { target });
+		assert.equal(capture.kind, 'image');
+		const images = (capture as { images: readonly string[] }).images;
+		assert.equal(images.length, 1);
+		const png = PNG.sync.read(Buffer.from(images[0].slice(images[0].indexOf(',') + 1), 'base64'));
+		assert.deepEqual([png.width, png.height], [320, 240], 'the cart set a 320x240 display');
+	});
+
+	await t.test('studio_step_frames, studio_seek_history and studio_finish_history_review move through recorded frames', async () => {
+		const stale = await tool('studio_inspect_runtime', { target });
+		const forward = await tool('studio_step_frames', { target, direction: 'forward', count: 2 });
+		assert.deepEqual([forward.status, forward.completedFrames, forward.after.videoTick - forward.before.videoTick], ['completed', 2, 2]);
+		assert.ok(forward.after.cycles > forward.before.cycles);
+		await assert.rejects(tool('studio_read_runtime_stack', { inspection: stale.inspection, start: 0, count: 1 }), /expired/, 'an inspection ends when the cart runs');
+
+		const back = await tool('studio_step_frames', { target, direction: 'backward', count: 1 });
+		assert.deepEqual([back.completedFrames, back.after.videoTick, back.history.reviewing], [1, forward.after.videoTick - 1, true]);
+		const sought = await tool('studio_seek_history', { target, cycles: forward.before.cycles });
+		assert.deepEqual([sought.after.cycles, sought.after.videoTick], [forward.before.cycles, forward.before.videoTick]);
+		const finished = await tool('studio_finish_history_review', { target, destination: 'present' });
+		assert.deepEqual([finished.after.cycles, finished.history.reviewing], [forward.after.cycles, false], 'the review ends at the newest frame');
+		await stands('frame stepping leaves the cart paused');
+	});
+
+	await t.test('studio_reboot_runtime installs saved source', async () => {
+		f.execution.requestExecution(true);
+		await until(() => !f.execution.userPaused, 'the user lets the cart run again');
+		f.harness.openLuaSource('value.lua'); await frame();
+		const model = f.harness.getActiveEditorDocument().model;
+		model.pushEditOperations([{ offset: model.buffer.getText().indexOf('return 0'), deleteLength: 'return 0'.length, text: 'return 7' }]);
+		await f.press('ControlLeft', 'KeyS');
+		await until(() => !model.dirty, 'Save finishes');
+		assert.equal(cart('edit_restart_module_probe'), 0, 'saving does not change the running cart');
+
+		const rebooted = await tool('studio_reboot_runtime', { target });
+		assert.equal(rebooted.kind, 'reboot'); assert.equal(rebooted.result.reset, true);
+		assert.equal(cycles(), 0, 'the reset machine waits at its first instruction');
+		// The BIOS counts down 50 frames before it starts the cart.
+		await tool('studio_step_frames', { target, direction: 'forward', count: 60 });
+		assert.deepEqual([cart('edit_restart_module_probe'), cart('edit_restart_init_count'), cart('edit_restart_new_game_count')], [7, 1, 1], 'the cart started again from the saved source');
+	});
+
+	await t.test('a tool refuses another target and an unknown tool', async () => {
+		await assert.rejects(tool('studio_pause_runtime', { target: 'not-this-target' }));
+		await assert.rejects(tool('studio_no_such_tool'), /Unknown Studio tool/);
+	});
+});

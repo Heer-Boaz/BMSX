@@ -47,8 +47,8 @@ Form: a small number of flows in the Node host.
 
 12. No lost work: save, undo, and the workspace after a restart. Opening a
     document, saving it unchanged and opening it again keeps its meaning; the
-    bytes may differ. The visual editors write valid source that gives the
-    intended result.
+    bytes may differ. A visual editor shows what the source says, and writes
+    valid source that gives the intended result.
 13. Edit, build, restart: the new code runs. One flow.
 14. Debugger: a few representative cases of breakpoint, step, stack and locals.
 15. Commands and navigation: the functional result, with a small set of cases.

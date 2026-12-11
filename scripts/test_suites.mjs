@@ -30,11 +30,11 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), areas('all')] },
+	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('all')] },
 	machine: { about: 'tests/machine', steps: [areas('machine')] },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
-	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), areas('studio')] },
+	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')] },
 	rompacker: { about: 'tests/rompacker', steps: [areas('rompacker')] },
 	'browser-platform': { about: 'tests/platform/browser_*', steps: [areas('browser-platform')] },
 
