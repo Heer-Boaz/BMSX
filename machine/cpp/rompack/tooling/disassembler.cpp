@@ -58,6 +58,10 @@ void appendConstant(std::ostringstream& text, const Blua32EncodedConstant& value
 		text << formatInteger(*number);
 	} else if (const auto* number = std::get_if<Blua32FloatConstant>(&value)) {
 		text << formatFloatBits(number->bits);
+	} else if (const auto* builtin = std::get_if<Blua32BuiltinConstant>(&value)) {
+		text << "builtin#" << builtin->id;
+	} else if (const auto* function = std::get_if<Blua32RomFunctionConstant>(&value)) {
+		text << "function@" << std::hex << std::setw(8) << std::setfill('0') << function->address << std::dec;
 	} else {
 		text << std::quoted(std::get<std::string>(value));
 	}

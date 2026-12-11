@@ -92,6 +92,7 @@ import type {
 } from '../lua/compiler/program_object';
 import type {
 	ProgramFunctionConstant,
+	ProgramFunctionValueConstant,
 	ProgramMetadata,
 	ProgramRuntimeSymbols,
 	ProgramTableTemplate,
@@ -134,7 +135,7 @@ export type LinkedSystemBlua32Image = LinkedBlua32ImageBase & {
 
 export type LinkedBlua32Image = LinkedCartBlua32Image | LinkedSystemBlua32Image;
 
-type ObjectConstant = ProgramConstant;
+type ObjectConstant = ProgramConstant | ProgramFunctionValueConstant;
 
 type FunctionRecordLayout = {
 	protoIndexBySlot: number[];
@@ -442,6 +443,7 @@ function rewriteGlobalSlotRelocations(
 
 type FunctionConstantAddresses = {
 	functionAddressByProtoIndex: ReadonlyArray<number>;
+	functionAddressByProtoId: ReadonlyMap<string, number>;
 	localFunctionAddressBySymbol: ReadonlyMap<string, number>;
 	localModuleAddressByPath: ReadonlyMap<string, number>;
 	biosImports: ReadonlyArray<Blua32BiosFunctionImport> | null;
@@ -478,6 +480,10 @@ function resolveFunctionConstant(
 			return integerConstant(addresses.biosImports![constant.importIndex].functionAddress);
 		case 'template':
 			return integerConstant(addresses.templateOrdinalByIndex.get(constant.templateIndex)!);
+		case 'rom_function':
+			return { kind: 'rom_function', address: addresses.functionAddressByProtoId.get(constant.protoId)! };
+		case 'builtin':
+			return constant;
 	}
 }
 
@@ -597,7 +603,12 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		if (value === false) return valueFromTag(ValueTag.False);
 		if (value === true) return valueFromTag(ValueTag.True);
 		if (typeof value === 'string') return valueFromTag(ValueTag.String, strings.addressOf(value));
-		return valueFromTag(value.kind === 'integer' ? ValueTag.Integer : ValueTag.Float, value.word);
+		switch (value.kind) {
+			case 'builtin': return valueFromTag(ValueTag.BuiltinFunction, value.id);
+			case 'rom_function': return valueFromTag(ValueTag.RomFunction, value.address);
+			case 'integer': return valueFromTag(ValueTag.Integer, value.word);
+			case 'float': return valueFromTag(ValueTag.Float, value.word);
+		}
 	};
 	let templateByteCount = 0;
 	const linkedTemplates = templates.map(template => {
@@ -685,6 +696,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	);
 	const functionConstantAddresses: FunctionConstantAddresses = {
 		functionAddressByProtoIndex,
+		functionAddressByProtoId: localFunctionAddressById,
 		localFunctionAddressBySymbol,
 		localModuleAddressByPath,
 		biosImports: input.domain === 'cart' ? input.biosImports : null,

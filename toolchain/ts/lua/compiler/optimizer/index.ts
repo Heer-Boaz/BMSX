@@ -58,7 +58,10 @@ export type Instruction = {
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }
 		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
-		| { kind: 'bios_function'; importIndex: number };
+		| { kind: 'bios_function'; importIndex: number }
+		// A function value, not a CLOSURE: the linker writes it into the constant pool.
+		| { kind: 'rom_function'; protoId: string }
+		| { kind: 'builtin'; id: number };
 	statementRange?: SourceRange;
 	inlineCallSites?: ReadonlyArray<InlineCallSite>;
 };

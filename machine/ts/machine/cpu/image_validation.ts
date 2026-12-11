@@ -28,7 +28,8 @@ import {
 import { CART_ROM_BASE, MAIN_RAM_SIZE, RAM_BASE, SYSTEM_ROM_BASE } from '../../spec/bmsx/memory_map';
 import type { Blua32ExecutionBoot } from '../execution_address_space';
 import type { Memory, MemoryByteView } from '../memory/memory';
-import { readRomFunctionDirectory, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
+import { RomFunctionLane, readRomFunctionDirectory, romFunctionVersionLane, type Blua32RomFunctionDirectory, type ExecutionImageFault } from './execution_image';
+import { BUILTIN_FUNCTION_COUNT } from '../../spec/blua32/builtin';
 import type { GlobalBank } from './global_bank';
 import type { StringPool } from './string_pool';
 import type { TableTemplate } from './table';
@@ -304,8 +305,18 @@ export class ExecutionImageValidator {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return payload === 0;
 			case ValueTag.Integer: case ValueTag.Float: return true;
 			case ValueTag.String: return this.isImageString(payload);
+			case ValueTag.BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
+			case ValueTag.RomFunction: return this.isRomFunction(payload);
 			default: return false;
 		}
+	}
+
+	// A function value the machine would make: a record of this image's
+	// directory without captures (CPU.executeClosure).
+	private isRomFunction(record: number): boolean {
+		const directory = this.romFunctions!;
+		const lane = romFunctionVersionLane(directory, record);
+		return lane >= 0 && directory.versions[lane + RomFunctionLane.UpvalueCount] === 0;
 	}
 
 	// A String of this image's directory or of the system directory. A system

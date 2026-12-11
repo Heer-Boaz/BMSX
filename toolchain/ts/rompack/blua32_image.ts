@@ -1,5 +1,5 @@
 import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
-import type { ProgramConstant } from '../lua/compiler/program';
+import type { ProgramConstant, ProgramFunctionValueConstant } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value';
@@ -198,7 +198,7 @@ export type Blua32FunctionRecord = {
 	upvalues: UpvalueDesc[];
 };
 
-export type Blua32EncodedConstant = ProgramConstant;
+export type Blua32EncodedConstant = ProgramConstant | ProgramFunctionValueConstant;
 
 /** A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order. */
 export type Blua32TableTemplate = {
@@ -391,6 +391,8 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			case ValueTag.Integer: return integerConstant(payload);
 			case ValueTag.Float: return { kind: 'float', word: payload };
 			case ValueTag.String: return decodeString(payload);
+			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: payload };
+			case ValueTag.RomFunction: return { kind: 'rom_function', address: payload };
 		}
 		throw new Error('BLua32 constant tag is invalid.');
 	};

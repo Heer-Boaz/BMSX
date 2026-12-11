@@ -23,7 +23,32 @@ Phases:
   `BLUA32_FUNCTION_STATIC` is renamed `BLUA32_FUNCTION_PROGRAM_ENTRY`: its
   only remaining meaning is "cop0.exec may start this". The compiler no longer
   sets it on `<const>` locals or const-module exports.
-- **B:** transitive constant folding in the compiler (point 1 below).
+- **B, done:** transitive constant folding in the compiler (point 1 below).
+  As built:
+  - B1, machine: a pool constant may be a BuiltinFunction (payload < builtin
+    count) or a RomFunction (payload = a published capture-free function
+    record of the same image). Both validators (TS `image_validation.ts`,
+    C++ `image_validation.cpp`) accept them. A cart constant naming a system
+    record is phase C.
+  - B2, toolchain: function constants are pool entries the linker writes,
+    `{ kind: 'rom_function', protoId }` and `{ kind: 'builtin', id }`, loaded
+    with LOADK. The proto is named by id, so a recursive function can name
+    itself before its index exists. The optimizer treats these loads as
+    opaque but hoistable. LOADK, not CLOSURE: CLOSURE reads the record on
+    every evaluation, and the Mini runs the interpreter.
+  - B3, compiler (`compiler/constant_bindings.ts` + `compiler.ts`): exact
+    facts in declaration order, no fixpoint. A local is constant when it is
+    never written (semantic `Ref.isWrite`) and holds a function without
+    upvalues, a builtin, or an alias of either. Locals a body reaches are
+    declared before it, so all are known when it is compiled. The exception is
+    the function itself: a `local function f` is folded before its body only when every
+    other outer reference captures nothing, and the compiler asserts zero
+    upvalues afterwards. A nested read of a constant local is LOADK, so the
+    nested function loses that capture and can fold in turn. The declaring
+    function keeps its register. Mutual recursion through a forward-declared
+    local is not folded: that local is assigned.
+  - B4: boot primitives (`__bmsx_*`) cannot be assigned in a system program
+    (compile error). The startup's own clearing is not an assignment.
 - **C:** BIOS `global<const>` protection and link-time symbols (point 3 below).
 
 ## What a BIOS call costs today

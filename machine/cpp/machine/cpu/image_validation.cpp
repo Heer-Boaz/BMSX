@@ -10,6 +10,7 @@
 #include "common/hash_fnv.h"
 #include "machine/cpu/global_bank.h"
 #include "machine/cpu/string_pool.h"
+#include "spec/blua32/builtin.h"
 #include "machine/cpu/value.h"
 #include "machine/memory/memory.h"
 #include "spec/blua32/image_format.h"
@@ -255,7 +256,17 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 	// Nil, False and True carry no payload; Integer and Float any bits.
 	if (tag <= static_cast<u32>(ValueTag::True)) return payload == 0u;
 	if (tag <= static_cast<u32>(ValueTag::Float)) return true;
-	return tag == static_cast<u32>(ValueTag::String) && isImageString(payload);
+	switch (static_cast<ValueTag>(tag)) {
+		case ValueTag::String: return isImageString(payload);
+		case ValueTag::BuiltinFunction: return payload < BUILTIN_FUNCTION_COUNT;
+		// A function value the machine would make: a record of this image's
+		// directory without captures (CPU::executeClosure).
+		case ValueTag::RomFunction: {
+			const auto* version = romFunctions->find(payload);
+			return version && version->upvalueCount == 0u;
+		}
+		default: return false;
+	}
 }
 
 // A String of this image's directory or of the system directory. A system

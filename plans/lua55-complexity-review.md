@@ -2312,6 +2312,13 @@ Deleted in exchange: the canonical static-closure index, its sweep/retire and
 restore re-indexing, and one closure allocation per evaluation of a
 capture-free function expression.
 
+Constant folding (phase B of `plans/bios-rom-symbols-20261211.md`) adds no
+machine cost. A local that is never written and holds a capture-free function
+or a builtin is read by nested functions as a pool constant (LOADK of a
+RomFunction or BuiltinFunction) instead of a GETUP. This is transitive, so a
+function that only uses such locals becomes capture-free in turn. The
+validators accept the two function tags in the constant pool.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

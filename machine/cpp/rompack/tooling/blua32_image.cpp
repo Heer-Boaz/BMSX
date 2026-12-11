@@ -235,6 +235,8 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 			case static_cast<u32>(ValueTag::Integer): return static_cast<i32>(payload);
 			case static_cast<u32>(ValueTag::Float): return Blua32FloatConstant{payload};
 			case static_cast<u32>(ValueTag::String): return decodeString(payload);
+			case static_cast<u32>(ValueTag::BuiltinFunction): return Blua32BuiltinConstant{payload};
+			case static_cast<u32>(ValueTag::RomFunction): return Blua32RomFunctionConstant{payload};
 		}
 		throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
 	};

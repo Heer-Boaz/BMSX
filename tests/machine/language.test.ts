@@ -242,6 +242,25 @@ local ok1, m1 = pcall(fail)
 local ok2, m2 = xpcall(fail, handler)
 local proxy = setmetatable({}, { __index = function(_, k) return k .. '?' end, __call = function(_, v) return v * 3 end })
 return ok1, m1, ok2, m2, proxy.x, proxy(4)`, [false, 'no', false, 'no!', 'x?', 12]],
+	['a function that only uses functions without captures has no captures itself', `local function double(x) return x * 2 end
+local twice = double
+local function make() return function(x) return twice(double(x)) + 1 end end
+return make() == make(), make()(3)`, [true, 13]],
+	['a recursive function without other captures has no captures', `local function make()
+	local function fact(n) if n <= 1 then return 1 end return n * fact(n - 1) end
+	return fact
+end
+return make() == make(), make()(5)`, [true, 120]],
+	['a function that uses an assigned local captures it', `local function one() return 1 end
+local f = one
+local function make() return function() return f() end end
+local a, b = make(), make()
+f = function() return 2 end
+return a == b, a(), b()`, [false, 2, 2]],
+	['mutually recursive functions through a forward declared local still call each other', `local odd
+local function even(n) if n == 0 then return true end return odd(n - 1) end
+odd = function(n) if n == 0 then return false end return even(n - 1) end
+return even(10), odd(7), even(3)`, [true, true, false]],
 ]);
 
 test('a program that breaks a global declaration does not compile', () => {

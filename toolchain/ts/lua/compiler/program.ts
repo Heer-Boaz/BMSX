@@ -10,6 +10,10 @@ import type { ProgramStaticScopes } from './static_debug';
 
 export type ProgramConstant = null | boolean | NumberConstant | string;
 
+/** A function value in a linked constant pool: a builtin by its id, or a function
+ * without captures by its record address (ValueTag.RomFunction). */
+export type ProgramFunctionValueConstant = { kind: 'builtin'; id: number } | { kind: 'rom_function'; address: number };
+
 export type ProgramRuntimeSymbols = {
 	protoIds: string[];
 	globalNames: string[];
@@ -142,7 +146,11 @@ export type ProgramFunctionConstant =
 	| { kind: 'template'; templateIndex: number }
 	| { kind: 'module_init'; symbol: string }
 	| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
-	| { kind: 'bios_function'; importIndex: number };
+	| { kind: 'bios_function'; importIndex: number }
+	// LOADK of a function value: the function of a prototype without captures, named by its
+	// id (a recursive function names itself before its index exists), or a builtin.
+	| { kind: 'rom_function'; protoId: string }
+	| { kind: 'builtin'; id: number };
 
 export type Proto = {
 	entryPC: number;

@@ -90,7 +90,12 @@ const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 		case true:
 			return 'true';
 	}
-	return typeof constant === 'string' ? JSON.stringify(constant) : numberConstantText(constant);
+	if (typeof constant === 'string') return JSON.stringify(constant);
+	switch (constant.kind) {
+		case 'builtin': return `builtin#${constant.id}`;
+		case 'rom_function': return `function@${constant.address.toString(16).padStart(8, '0')}`;
+		default: return numberConstantText(constant);
+	}
 };
 
 const formatSourceConst = (
@@ -224,7 +229,7 @@ const formatSourceGlobalSlotOperand = (
 
 const formatSourceFunctionOperand = (source: Blua32DisassemblySource, constantIndex: number, options: DisassemblyOptions): string => {
 	const constant = source.image.constants[constantIndex];
-	if (typeof constant !== 'object' || constant === null) {
+	if (typeof constant !== 'object' || constant === null || constant.kind !== 'integer') {
 		return formatSourceConst(source, constantIndex, options);
 	}
 	const address = constant.word >>> 0;

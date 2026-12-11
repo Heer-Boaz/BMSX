@@ -70,6 +70,8 @@ function functionConstantKey(constant: ProgramFunctionConstant): string {
 		case 'module_init': return `m${constant.symbol}`;
 		case 'export_proto': return `e${constant.path}\0${constant.exportPathKey}`;
 		case 'bios_function': return `b${constant.importIndex}`;
+		case 'rom_function': return `f${constant.protoId}`;
+		case 'builtin': return `n${constant.id}`;
 	}
 }
 
@@ -80,14 +82,21 @@ function closureConstant(instruction: Instruction): ProgramFunctionConstant {
 		case 'module_init': return { kind: 'module_init', symbol: reloc.symbol };
 		case 'export_proto': return { kind: 'export_proto', path: reloc.path, exportPathKey: reloc.exportPathKey };
 		case 'bios_function': return { kind: 'bios_function', importIndex: reloc.importIndex };
+		case 'rom_function': case 'builtin': return reloc;
 	}
 }
 
-// LOADK with a symbolic target is the IR's static function load (a CLOSURE).
+// A function value: LOADK of the linked constant itself.
+function isFunctionValueLoad(instruction: Instruction): boolean {
+	const kind = instruction.symbolicReloc?.kind;
+	return kind === 'rom_function' || kind === 'builtin';
+}
+
+// LOADK with another symbolic target is the IR's static function load (a CLOSURE).
 function isClosureLoad(instruction: Instruction): boolean {
 	return instruction.op === OpCode.CLOSURE
 		? instruction.closureAddressRegister !== true
-		: instruction.op === OpCode.LOADK && instruction.symbolicReloc !== undefined;
+		: instruction.op === OpCode.LOADK && instruction.symbolicReloc !== undefined && !isFunctionValueLoad(instruction);
 }
 
 function isRkConstant(instruction: Instruction, operand: number): boolean {
@@ -220,7 +229,7 @@ export function encodeFunctionBytecode(
 					break;
 				}
 				case OpCode.LOADK:
-					emit(index, instructionAD(Bc.LOADK, register(a), value(b)));
+					emit(index, instructionAD(Bc.LOADK, register(a), isFunctionValueLoad(instruction) ? local(closureConstant(instruction)) : value(b)));
 					break;
 				case OpCode.KSMI:
 					if (b < MIN_INSTRUCTION_SD || b > MAX_INSTRUCTION_SD) {
