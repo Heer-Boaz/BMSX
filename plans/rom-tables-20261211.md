@@ -1,0 +1,262 @@
+# ROM tables: the runtime value of `module<const>` (2026-12-11)
+
+Decision, agreed by the user on 2026-12-11 after a review round with ChatGPT:
+
+- `module<const>` is the existing construct for "this module's exports are
+  immutable". No new syntax (a proposed `rom` keyword was dropped).
+- The runtime value of a const module, and of every nested table in its
+  exports, is a ROM table: a new `ValueTag.RomTable` whose payload is the
+  address of a table record in ROM, in the same way as `RomFunction`.
+- All BIOS namespaces become const modules, so they are immutable: `math`,
+  `string`, `table`, `utf8`, `coroutine`, `os` and `lua_compiler`. This is a
+  deliberate BLua32 deviation from Lua 5.5. Carts can no longer patch the
+  library (`string.trim = ...`).
+- Const module constructors may use any key and value that can be stored in
+  ROM, transitively: positional fields, integer, boolean and string keys.
+- One data model with two evaluation times. Compile-time resolution of module
+  exports, BIOS namespaces and nested ROM tables is one operation; a dynamic
+  read of a ROM table is the same lookup at run time. Mechanisms that only
+  exist because a const module had no runtime value are deleted (list below).
+- Out of scope: inlining across images. A cart calling a BIOS function gets a
+  known callee (LOADK + CALL), not an inlined body.
+- Mutable singleton state of a module moves to `.bss`/`.data` where that is
+  semantically right (as `math/random` already does). An exported function
+  may still create objects and closures when it runs. Only the exported values
+  themselves must be storable in ROM.
+
+## The contract
+
+| Operation | ROM table |
+|---|---|
+| `type(t)` | `"table"` |
+| `t[k]`, `t.k`, `rawget`, `next`/`pairs`/`ipairs`, `#t`, `rawlen` | allowed |
+| `t[k] = v`, `rawset`, `table.insert/remove/move/sort` on it | fault |
+| `setmetatable(t, mt)` | fault; `getmetatable(t)` is nil |
+| as `__index` of another table or of strings | allowed |
+| equality, `rawequal`, as a table key | by ROM address |
+| GC | no traversal, no marking |
+| iteration order | the stored layout, as for any table (not specified) |
+
+The write fault uses a new reason, "attempt to modify a read-only table". Reason
+14 says "attempt to assign to const variable", which names a variable.
+
+Storable in ROM: nil, booleans, numbers, Strings (final ids),
+`RomFunction`, `BuiltinFunction`, system functions (cart side), nested ROM
+tables, link values (asset addresses) and static storage addresses. A closure
+or a heap table is never storable, so a ROM table cannot reach a GC object.
+
+## What exists today (verified on master afb0f9e7e)
+
+- **TDUP templates** (`toolchain/ts/rompack/blua32_table_template.ts`,
+  `TableTemplate` in `machine/ts/machine/cpu/table.ts`) already hold a table's
+  array part and hash nodes in ROM. They use the RAM storage layout, with chain
+  links and final String ids, and `templateStringNode` looks a key up in them.
+  The header holds `free` and `newIndexAbsent`, which are mutable-table
+  bookkeeping. A ROM table keeps the node layout and the lookup, without those
+  two fields. `NIL_MARKER_TAG = ValueTag.Table` stays valid, since RomTable
+  is a different tag.
+- **Table storage is RAM-only.** Every accessor reads through
+  `readRamRecordWord` and `RAM_RECORD_WORD_MASK`. A ROM table therefore needs
+  its own read path over the ROM view. It cannot pass through `TableRecords`.
+- **Fast paths test the tag first.** For example GETFIELD/SELF test
+  `valueTag(base) === ValueTag.Table` before the own-key probe, SETFIELD runs
+  `tryOverwriteString` only for `Table`, and the generated JS in
+  `compiled_block_table.ts` also guards on the tag. A RomTable never takes a
+  RAM table fast path, so stores fault from the slow path with no new check on
+  RAM tables.
+- **String methods** go through a dedicated root, `gc.stringIndexTable`. The
+  BIOS sets it with `__bmsx_set_string_index(string)`. It is a GC root and is
+  saved in the save state. `table.ts:383` (`finishIndex`) and the generated-JS
+  fast path (`compiled_block_table.ts:62`, which requires
+  `vt(root) === Table`) read it.
+- **`module<const>`** exists. Four BIOS modules use it: `math/sin`,
+  `string/float/decode`, `gpu/system_vram_region` and `tty/layout`.
+  - Its exports must be static: `assertConstModuleExportsAreStatic`.
+  - Nested named fields are namespaces, and a member read resolves to the leaf
+    at compile time.
+  - Using a const module as a value is a compile error, "Module root is
+    compile-time only" (`failCompileTimeModuleRootRuntimeUse`).
+  - Const module bodies still run once, as static initializers
+    (`markStaticModulePath`), so side effects such as seeding the RNG keep
+    working.
+- **The export model has three parallel stores** per module:
+  `exportConstValueByPathKey` (constants), `staticFunctionExportByPathKey`
+  together with `exportProtoIdBySlot` (functions), and the export slots
+  (`exportSlotsByPathKey`, `moduleExportEntries`). Export shapes are
+  string-keyed only (`ModuleExportShape`, `visitNamedTableFields`).
+- **BIOS function imports.** `BIOS_FUNCTION_MODULE_PATHS` (TS `spec/bmsx/bios.ts`,
+  C++ `bios.h`) pins three BIOS modules to slots in the function table. The
+  related code: `BiosFunction`, `BIOS_FUNCTION_EXPORTS`,
+  `Blua32BiosFunctionExport/Import`, `biosImports.functions`,
+  `resolvePinnedBiosFunctionIds`, `recordBiosFunctionImport` and
+  `biosFunctionImportIndex`. Carts and the cartlib use it via
+  `require('string/float/decode')` and `require('gpu/system_vram_region')`.
+- **BIOS `global<const>` names** (phase C) are name records with a linked
+  value. `readConstGlobals` reads them from the BIOS image. The 8 unlinked
+  names are exactly the namespace tables and `load`.
+
+### What the BIOS namespace functions capture today
+
+Compiled BIOS at O3 (scratch script; capture lists are declaration names):
+
+- Capture-free already: all of `math` except `random`/`randomseed`,
+  `coroutine` except `status`, `compiler_api.load`, `os.clock` and most of
+  the `os` helpers. `compiler/load.compile_chunk` and most of
+  `syntax_factory` are capture-free too.
+- Every capture falls into one of four kinds, each with a fixed remedy:
+  1. **A `<const>` local holding an export of a module that is not const.**
+     Examples: `check_integer = require('number/parse').checkinteger`, used
+     by `table.insert/remove/move/unpack`, `string.rep` and `utf8.*`;
+     `integer` in `math/random`; `concat` in `string.reverse`.
+     Remedy: make the dependency a const module. The export becomes a link-time
+     constant, which phase B folds.
+  2. **A self-reference to the module's own table.** Example:
+     `syntax_factory.index_path` uses `syntax_factory`. Remedy: in a const
+     module the table is its ROM table constant.
+  3. **A private constant data table.** Examples: `status_names` in
+     `coroutine.status`, `literal_factory_by_type` in `syntax_factory.literal`.
+     Remedy: a ROM table (see compiler phase, non-escaping const tables).
+  4. **A local declared first and assigned later, for recursion.** Examples:
+     `match_at` and `results` in `string/pattern_match`, `unpack_range` in
+     `table`. Remedy: `local function`, which phase B folds, recursion
+     included.
+- The imperative builders (`table.insert = function ...`,
+  `string.find = pattern.find`, `coroutine.close = close_thread`) become one
+  return constructor per namespace.
+
+## Phases
+
+Each phase is in both machines (TS and C++), the interpreter and generated
+code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
+`RomFunction` touched 148 files. This feature is of the same order.
+
+### 1. Image format and validation
+
+- ROM table record in `.rodata` (system and cart images): header with the
+  array size and hash size (no `free`, no `newIndexAbsent`), then the array
+  values, then the hash nodes in the RAM node layout. The validator checks the
+  bounds, the chain links, valid String ids, and that every value is storable
+  in ROM. A nested RomTable value must name a ROM table record. A
+  RomFunction value must name a function record (system records allowed from
+  a cart, as with constants today).
+- To decide: store the border (`#t`) in the header. The table never changes,
+  so the linker can compute it once instead of scanning at every `#t`.
+- `ValueTag.RomTable` in `spec/blua32/value` (TS and C++) and the new fault
+  reason with its machine string.
+
+### 2. Runtime
+
+- Read paths:
+  - GETFIELD/SELF/GETTABLE/GETINDEX: a RomTable branch after the RAM table
+    test, so RAM tables pay nothing. Non-table receivers pay one compare, on
+    a path that is already slow.
+  - the `__index` chain in `finishIndex`, with a RomTable as an `__index`
+    target, including `stringIndexTable`;
+  - `rawget`, `next`, LEN/`rawlen`, `table.copy`, `table.unpack`,
+    `table.concat` and `ipairs`. `table.copy` of a ROM table is a template
+    copy (as TDUP).
+- Write paths: SETFIELD/SETTABLE/SETINDEX slow paths, `rawset`,
+  `setmetatable` and the table library raise the new fault.
+- Value plumbing: `type`, `rawequal`, canonical key and hash (address), GC
+  marking skips the tag, value snapshots in the Studio/IDE.
+- Generated JS (`compiled_block_table.ts`) and the C++ JIT: tag guards, plus
+  the string-method fast path accepting a RomTable root. Possible later in the
+  JIT: a load from a RomTable with a constant key is a constant.
+- The string index becomes a property of the system image (the address of the
+  `string` ROM table, written by the system link). That removes the
+  `stringIndexTable` root, its save-state field and the
+  `__bmsx_set_string_index` builtin. Verify that no other code sets or reads
+  it.
+
+### 3. Compiler and linker: one static table model
+
+- Replace `ModuleExportShape`, `exportConstValueByPathKey`,
+  `staticFunctionExportByPathKey` and `exportProtoIdBySlot` for const modules
+  with one static table value. Its keys are any storable key, and its values
+  are a constant, a ROM function (proto), a builtin, a system function, a link
+  value, a static storage address or a nested static table.
+- The linker writes each static table as a ROM table record in `.rodata`. It
+  writes function records, nested tables, link values and storage addresses
+  as relocations. Strings get their final ids.
+- A const module used as a value is a LOADK of its RomTable, and
+  `failCompileTimeModuleRootRuntimeUse` /
+  `failStaticFunctionExportRuntimeValue` go. Export slots disappear for const
+  modules. Modules that are not const keep their slots: they are runtime
+  state.
+- Folding is transitive: `m.a.b`, `m[1]`, and reads through never-written
+  locals that hold a ROM table. `LocalBinding.constFunction` generalises to a
+  static value covering functions and ROM tables.
+- Non-escaping const tables: a `local t<const> = { ... }` whose contents are
+  storable in ROM, whose binding is never written, and whose every use is an
+  index read is placed in ROM. That covers `status_names` and
+  `literal_factory_by_type`. A use that passes it, stores it, calls a method
+  on it or returns it keeps it a heap table. Placement cannot be observed:
+  the table never escapes, so its identity and mutability are never seen. The
+  compiler owns this storage choice, so no syntax is needed.
+
+### 4. BIOS symbols across images
+
+- The BIOS image publishes its public const modules by path, next to the
+  global names, as name records whose value is the RomTable or RomFunction.
+- A cart's `require('<BIOS module>')` and BIOS globals holding a RomTable
+  resolve by reading the ROM table records from the BIOS ROM. No table
+  contents are copied into import metadata. `Blua32BiosImports` gains a ROM
+  reader, and `readConstGlobals` gains the RomTable value.
+- Delete: `BIOS_FUNCTION_MODULE_PATHS`, `BiosFunction`,
+  `BIOS_FUNCTION_EXPORTS`, `Blua32BiosFunctionExport/Import`,
+  `biosImports.functions`, `resolvePinnedBiosFunctionIds`,
+  `recordBiosFunctionImport` and `biosFunctionImportIndex`, together with the
+  slot-pinning tests (`tests/rompacker/bios_linkage.test.ts` asserts and the
+  `static_assert`s in `tests/cpp/blua32_media_test.cpp`). Rewrite those as
+  contract tests.
+- Open decision: which BIOS const modules are public. Making every const
+  module public turns BIOS internals (`number/parse`, `string/format`) into
+  API. The alternative is the library namespaces plus the modules carts
+  require today.
+
+### 5. BIOS conversion
+
+- `math`, `string` (with `string/base`, `pattern`, `format`, `pack`), `table`,
+  `utf8`, `coroutine`, `os` and `compiler/api` become `module<const>` with one
+  return constructor each. So do the dependencies the capture inventory names
+  (`number/parse`, `utf8/projection`, `debug/frame_scopes` as far as
+  exported). Forward-declared recursive locals become `local function`.
+- `library.lua` keeps `global<const> math = require('math')`. After this
+  phase the name record links a RomTable, so all 28 BIOS globals are linked.
+- Record the deviation (immutable library, no patching) and its cost in
+  `plans/lua55-complexity-review.md`.
+
+### 6. Measurement and completion
+
+- TS and C++ interpreters, small programs:
+  - a string-method loop (`s:byte(i)`, `s:sub(...)`), which is the risk path;
+  - dynamic ROM reads (`t[k]` and `pairs`) against the same data in a heap
+    table;
+  - a `math.floor` call loop, which is folded.
+- Instructions from reset to cart start (namespace tables are no longer built
+  at boot) and objects marked per GC cycle.
+- Suites: `lua`, `machine`, `rompacker`, `studio`, both ctest builds. Then a
+  Mini B-test of Pietious, Nemesis S and 2025 with the installed build.
+- The save-state codec is updated once, at the end (string index root gone,
+  new tag).
+
+## Expected effect
+
+- RAM table loads and stores are unchanged: every fast path tests
+  `tag === Table` first.
+- Static namespace reads fold. Today `math.random(...)` is GETGL + GETFIELD
+  (a hash probe) + CALL; afterwards it is LOADK + CALL. Counts in the source,
+  shown as cartlib / Pietious / Nemesis S / 2025:
+  - namespace reads: 138 / 76 / 70 / 19;
+  - of which `local x<const> = math.x`-style caches: 48 / 19 / 20 / 8;
+  - most frequent: `math.random` 55, `string.format` 29, `string.byte` 27,
+    `table.sort` 19, `table.copy` 18.
+- The cached locals fold to constants, so the functions that use them stop
+  capturing them. Those functions become capture-free (RomFunction, no closure
+  allocation at module load) and candidates for inlining within the cart.
+- Dynamic reads of a ROM table cost a hash probe like a RAM table, over the
+  ROM view. String-method calls keep the same lookup, provided the generated
+  code and the JIT accept a RomTable root. That is the measurement gate.
+- Boot no longer builds the namespace tables and their converted dependencies,
+  and the GC marks fewer objects. Both are small; they will be measured, not
+  assumed.
