@@ -8,7 +8,7 @@ replaced their approach.
 
 ## Where it stands
 
-Branch `feature/studio-test-rebuild-20261210`, not pushed.
+On master since the merge `65e4896ea`; the work branch is deleted.
 
 | | Test files (`*.test.ts`) |
 |---|---:|
@@ -17,7 +17,7 @@ Branch `feature/studio-test-rebuild-20261210`, not pushed.
 
 - **Studio (contracts 12–16): done and committed** (`4f68a2ef5`, `5b5548a8d`).
   13 flow files replaced 540 old files; about 120,000 lines removed.
-- **Machine (contracts 1–7): partly done, uncommitted.** 20 new files in
+- **Machine (contracts 1–7): partly done, committed (`2300331f7`).** 20 new files in
   `tests/machine/`, 80 old files removed (about 24,500 lines), plus the helper,
   the native runner and three product changes listed below. `npm test -- machine`
   is green on both machines: 1019 passed, 16.7 s wall.
@@ -44,7 +44,7 @@ O0 and O3, interpreted and as generated code, through the production frame loop;
 - Emit command words as hexadecimal literals: a decimal of 2^31 or more is a
   Float and loses its low bits.
 
-## Uncommitted product changes
+## Product changes that came with the machine tests
 
 - `machine/bios/library.lua` installs all library globals; `main.lua` requires it.
 - `machine/bios/tty/console.lua` is the console device only; the on-screen part
