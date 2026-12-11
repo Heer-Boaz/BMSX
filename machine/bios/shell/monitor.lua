@@ -2,7 +2,7 @@ local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local running<const> = __bmsx_coroutine_running
 local terminal<const> = require('tty/terminal')
-local console<const> = require('tty/console')
+local console_display<const> = require('tty/console_display')
 local layout<const> = require('tty/layout')
 local monitor_editor<const> = require('shell/editor')
 local monitor_commands<const> = require('shell/commands')
@@ -145,7 +145,7 @@ local pump_output<const> = function(line_limit)
 	terminal.follow_output()
 	for line = 1, line_limit do
 		local result<const> = monitor_commands.next_row(monitor_output_row)
-		console.write_row(monitor_output_row)
+		console_display.write_row(monitor_output_row)
 		if result == monitor_commands.row_done then
 			finish_output()
 			return
@@ -159,8 +159,8 @@ local print_evaluation<const> = function(succeeded, ...)
 	if succeeded then
 		if select('#', ...) ~= 0 then print(...) end
 	else
-		console.flush()
-		console.write_line(tostring((...)), terminal.palette_error)
+		console_display.flush()
+		console_display.write_line(tostring((...)), terminal.palette_error)
 	end
 end
 
@@ -178,7 +178,7 @@ local handle_command_action<const> = function(action, source_first, context, fra
 		else
 			print_evaluation(repl.evaluate(monitor_editor.source(source_first), '=terminal:monitor', context))
 		end
-		console.flush()
+		console_display.flush()
 		write_prompt()
 	else
 		write_prompt()
@@ -463,8 +463,8 @@ function monitor.enter(error_value)
 		terminal.columns,
 		retained_frames)
 	dma_transfer.copy_to_gp0(assets.bin_gx_system_texture_addr, assets.bin_gx_system_texture_len >> 2)
-	console.write_line('BMSX BIOS MONITOR', palette_prompt)
-	console.flush()
+	console_display.write_line('BMSX BIOS MONITOR', palette_prompt)
+	console_display.flush()
 	if monitor_commands.start_fault() == monitor_commands.action_output then
 		pump_output(terminal.page_rows)
 	else

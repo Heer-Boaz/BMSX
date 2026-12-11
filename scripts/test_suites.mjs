@@ -12,6 +12,7 @@ const product = (target, ...flags) => ['npm', 'run', 'build:product', '--', '--t
 const bios = ['npm', 'run', 'build:bios', '--', '--debug'];
 const cart = (name, ...flags) => ['npm', 'run', 'build:cart', '--', name, ...flags];
 const debugCart = name => cart(name, '--debug');
+const nativeRunners = [node, 'scripts/build_native_test_runner.mjs', 'bmsx_program_runner'];
 const areas = area => ['bash', 'scripts/test_node_areas.sh', area];
 const selected = files => ['bash', 'scripts/test_node_areas.sh', 'selected', ...files];
 const source = entry => [join(root, 'node_modules/.bin/tsx'), '--tsconfig', 'tsconfig.base.json', entry];
@@ -30,8 +31,8 @@ function operands(usage, count, args) {
 // last step, unless the suite places them itself.
 const suites = {
 	// Node test areas
-	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('all')] },
-	machine: { about: 'tests/machine', steps: [areas('machine')] },
+	lua: { about: 'all four Node test areas', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), nativeRunners, areas('all')] },
+	machine: { about: 'tests/machine', steps: [nativeRunners, areas('machine')] },
 	toolchain: { about: 'tests/toolchain', steps: [areas('toolchain')] },
 	hosts: { about: 'tests/hosts', steps: [areas('hosts')] },
 	studio: { about: 'tests/studio', steps: [bios, debugCart('studio_test'), debugCart('edit_restart_test'), areas('studio')] },

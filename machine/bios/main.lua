@@ -1,16 +1,7 @@
 module<entry>
 -- BMSX system boot firmware
 
-require('base')
-table = require('table')
-string = require('string')
-utf8 = require('utf8')
-coroutine = require('coroutine')
-lua_compiler = require('compiler/api')
-load = lua_compiler.load
-os = require('os')
-
-math = require('math')
+require('library')
 
 local dma_transfer<const> = require('kernel/dma')
 local gx_gpu<const> = require('gpu/gpu')
@@ -19,7 +10,7 @@ local interrupts<const> = require('kernel/interrupts')
 local monitor<const> = require('shell/monitor')
 require('shell/repl')
 local terminal<const> = require('tty/terminal')
-local console<const> = require('tty/console')
+local console_display<const> = require('tty/console_display')
 local terminal_layout<const> = require('tty/layout')
 local vblank<const> = require('kernel/vblank')
 
@@ -101,7 +92,7 @@ local initialize_boot_output<const> = function()
 	print('VIDEO     320X240 50HZ')
 	*boot_startup = scan_cartridge()
 	*boot_frame = 0
-	console.flush()
+	console_display.flush()
 end
 
 local update_boot_screen<const> = function()

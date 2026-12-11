@@ -549,7 +549,6 @@ with the Lua error value of a Trap, and returns with RFE. The handler reads
 
 | Form | Function |
 | --- | --- |
-| `blua32.numeric_lt(a, b)`, `blua32.numeric_le(a, b)` | Numeric ordering; false for nonnumeric operands. Neither reads string data. |
 | `blua32.closure(address)` | Closure of a function record |
 | `blua32.float_bits(f)` | The 32 bits of a Float, as an Integer |
 | `blua32.float_from_bits(w)` | The Float with bits w |

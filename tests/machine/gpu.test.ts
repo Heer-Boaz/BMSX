@@ -1,0 +1,226 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { outcome, sameOnNativeMachine } from '../helpers/machine_program';
+
+// Contract 5, GPU: what a command stream leaves in VRAM and in the status ports
+// (docs/book1, "GPU"). A case is a system program that sends words to GP0 and GP1 and
+// returns the VRAM words it reads back through GPUREAD, with the port values it read.
+// Every case runs at O0 and O3, interpreted and as generated code, on the TypeScript and
+// on the C++ machine, and must agree.
+
+const SETUP = `local gp0<const>: *word = 0x0801023c
+local gp1<const>: *word = 0x08010240
+local irq_flags<const>: *word = 0x08000000
+local irq_ack<const>: *word = 0x08000004
+-- One VRAM word, written with a 1 x 1 upload.
+local function poke(x, y, word)
+	*gp0 = 0xa0000000
+	*gp0 = x | (y << 16)
+	*gp0 = 0x00010001
+	*gp0 = word
+end
+-- One VRAM word, read with a 1 x 1 readback.
+local function peek(x, y)
+	*gp0 = 0xc0000000
+	*gp0 = x | (y << 16)
+	*gp0 = 0x00010001
+	while (*gp1 & 0x08000000) == 0 do end
+	return *gp0
+end
+local function ready()
+	while (*gp1 & 0x08000000) == 0 do end
+end
+local function idle()
+	while (*gp1 & 0x04000000) == 0 do end
+end
+`;
+
+/** Builds one program: the lines it runs, and the values it returns in the order they were read. */
+class Stream {
+	readonly lines: string[] = [];
+	private count = 0;
+	lua(line: string) { this.lines.push(line); return this; }
+	gp0(...words: number[]) { for (const word of words) this.lines.push(`*gp0 = 0x${(word >>> 0).toString(16)}`); return this; }
+	gp1(word: number) { return this.lua(`*gp1 = 0x${(word >>> 0).toString(16)}`); }
+	poke(x: number, y: number, word: number) { return this.lua(`poke(${x}, ${y}, ${word})`); }
+	/** Fill takes X and the width in steps of 16. */
+	fill(red: number, green: number, blue: number, x: number, y: number, width: number, height: number) {
+		return this.gp0(0x02000000 | red | green << 8 | blue << 16, x | y << 16, width | height << 16);
+	}
+	area(left: number, top: number, right: number, bottom: number) { return this.gp0(0xe3000000 | left | top << 10, 0xe4000000 | right | bottom << 10); }
+	read(expression: string) { return this.lua(`local r${this.count++}<const> = ${expression}`); }
+	peek(...points: (readonly [number, number])[]) { for (const [x, y] of points) this.read(`peek(${x}, ${y})`); return this; }
+	/** GPUSTAT without the displayed-line bit, which follows the beam. */
+	status(mask = 0x7fffffff) { return this.read(`*gp1 & ${mask}`); }
+	source() { return `${SETUP}${this.lines.join('\n')}\nreturn ${Array.from({ length: this.count }, (_, index) => `r${index}`).join(', ')}`; }
+}
+
+type Case = readonly [name: string, build: (s: Stream) => unknown, values: readonly number[]];
+
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
+	for (const [name, build, values] of cases) await t.test(name, () => {
+		const stream = new Stream();
+		build(stream);
+		assert.deepEqual(outcome(name, stream.source()), { values: values.map(value => value | 0) });
+	});
+});
+
+const at = (x: number, y: number) => x | y << 16;
+const row = (y: number, ...xs: number[]) => xs.map(x => [x, y] as const);
+const QUAD = [at(40, 24), at(46, 24), at(40, 26), at(46, 26)];
+
+/** The textured triangle of the manual: an 8-bit texture at the edge of VRAM, its palette wrapping in X. */
+const texturedTriangle = (s: Stream, command: number) => {
+	s.gp1(0x09000001).fill(8, 16, 24, 32, 16, 32, 16);
+	for (let y = 773; y <= 776; y++) s.poke(61, y, 0x1514).poke(62, y, 0x1716);
+	s.poke(61, 772, 0x1415).poke(4, 500, 0x6208).poke(5, 500, 0xe208).poke(6, 500, 0x0000).poke(7, 500, 0x8000);
+	return s.gp0(0xe1003742).area(0, 0, 63, 31).gp0(command << 24 | 0xc08040, at(40, 24), 0x7d3f05fa, at(44, 24), 0x08bf05fe, at(40, 28), 0xe10009fa);
+};
+
+/** The Gouraud textured triangle of the manual, over a background with the mask bit set. */
+const shadedTexturedTriangle = (s: Stream) => s.gp0(0xe1003709).area(0, 0, 255, 191)
+	.lua('for y = 5, 23 do for x = 192, 200 do poke(x, y, 0x2525) end end').poke(229, 100, 0xf194);
+const SHADED = [at(40, 24), 0x190c0503, 0xe18040c0, at(47, 24), 0x00a30711, 0xe240c080, at(40, 30), 0xbeef1709];
+
+check('polygons', [
+	['a quadrilateral of one colour covers its pixels without the right and bottom edge', s => s
+		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0xe5000000, 0xe6000000, 0x28a0647c, ...QUAD)
+		.peek([40, 24], [45, 25], [46, 24], [40, 26], [39, 25])
+		.fill(16, 32, 48, 32, 16, 16, 16).gp0(0x2aa0647c, ...QUAD).peek([40, 24])
+		.gp0(0xe6000001, 0x28a0647c, ...QUAD).peek([45, 25]),
+		[0x518f, 0x518f, 0x1882, 0x1882, 0x1882, 0x6a11, 0xd18f]],
+	['a Gouraud triangle interpolates its corner colours; a colour word is not a command', s => s
+		.gp0(0xe1000400).area(40, 24, 44, 28).gp0(0x30c8280a, at(40, 24), 0xe12878fa, at(44, 24), 0xe250c832, at(40, 28)).peek([41, 25]).status(0x7ff),
+		[0x418a, 0x400]],
+	['a textured triangle looks its texels up through the palette and blends where they ask for it', s => texturedTriangle(s, 0x26)
+		.peek(...row(24, 40, 41, 42, 43), ...row(25, 40, 41, 42), ...row(26, 40, 41), [40, 27]).status(0x87ff)
+		// A textured rectangle sent next uses the page the triangle selected, and the flips of E1.
+		.gp0(0x66c08040, at(48, 24), 0x7d3f05fb, at(2, 2)).peek([48, 24], [49, 24], [48, 25], [49, 25]),
+		[0x7de3, 0xfe45, 0x0c41, 0x8c41, 0x7e04, 0xfe24, 0x0c41, 0x7de3, 0xfe45, 0x7e04, 0x86bf, 0xfe45, 0x7e04, 0x7e04, 0xfe45]],
+	['a raw texture is not modulated by the command colour', s => texturedTriangle(s, 0x27).peek([40, 24], [41, 24]), [0x6208, 0xee49]],
+	['a Gouraud textured triangle modulates, dithers and blends', s => shadedTexturedTriangle(s)
+		.poke(42, 26, 0xa505).poke(43, 26, 0xa505).gp0(0x36c08040, ...SHADED).peek([42, 26], [43, 26]).status(0x87ff)
+		.poke(42, 26, 0xa505).gp0(0x34c08040, ...SHADED).peek([42, 26])
+		.poke(42, 26, 0xa505).gp0(0x37c08040, ...SHADED).peek([42, 26])
+		.poke(42, 26, 0xa505).poke(229, 100, 0x7194).gp0(0x36c08040, ...SHADED).peek([42, 26]),
+		[0xfe77, 0xfe7a, 0x06a3, 0xf172, 0xfe99, 0x7172]],
+	['a triangle wider than 1024 pixels is not drawn', s => s
+		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400).area(0, 0, 1023, 511).gp0(0x20ffffff, 0x000007ff & -1024, at(1023, 0), at(0, 10)).peek([0, 3])
+		.gp0(0x20ffffff, at(0, 0), at(8, 0), at(0, 10)).peek([0, 3]),
+		[0, 0x7fff]],
+]);
+
+check('lines and rectangles', [
+	['a line of one colour is dithered when dithering is on', s => s
+		.gp0(0xe1000600).area(0, 0, 63, 31).gp0(0x450f0807, at(16, 20), at(19, 20)).peek(...row(20, 16, 17, 18, 19)),
+		[0x0400, 0x0420, 0x0400, 0x0821]],
+	['a polyline draws the point two lines share twice', s => s
+		.fill(0, 0, 0, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31).gp0(0x4a000020, at(40, 30), at(43, 30), at(46, 30), 0x5abc5def)
+		.peek(...row(30, 40, 41, 42, 43, 44, 45, 46)),
+		[4, 4, 4, 8, 4, 4, 4]],
+	['a Gouraud polyline ends at a terminator in the place of a colour', s => s
+		.fill(0, 0, 0, 32, 16, 16, 16).gp0(0xe1000420).area(0, 0, 63, 31)
+		.gp0(0x58000020, at(40, 24), 0xe10000ff, at(46, 24), 0x0000ff00, at(46, 26), 0x5abc5def, 0xe1000000).peek([40, 24]).status(0x7ff),
+		[4, 0]],
+	['a rectangle is cut to the drawing area, which includes its right and bottom edge', s => s
+		.fill(208, 208, 208, 0, 16, 32, 16).gp0(0xe1000400).area(13, 22, 17, 25).gp0(0x70a0647c, at(10, 20))
+		.peek([13, 22], [17, 25], [12, 22], [18, 25], [13, 21], [13, 26]),
+		[0x518f, 0x518f, 0x6b5a, 0x6b5a, 0x6b5a, 0x6b5a]],
+	['a textured rectangle follows the flips, the texture window and the palette', s => s
+		.fill(208, 208, 208, 0, 16, 32, 16).poke(187, 495, 0xa512).poke(187, 493, 0x3612).poke(133, 300, 0x25ab).poke(22, 300, 0x8000).poke(1010, 300, 0)
+		.gp0(0xe1003491, 0xe2008061).area(13, 22, 17, 25).gp0(0x64808080, at(10, 20), 0x4b3e0102, at(8, 6)).peek([13, 22], [14, 22], [13, 24]),
+		[0x25ab, 0x6b5a, 0x8000]],
+	['the drawing offset moves a position; the settings read back through the status query', s => s
+		.fill(0, 0, 0, 0, 16, 32, 16).gp0(0xe1000400, 0xe2f08061, 0xe3f8580d, 0xe4f86411, 0xe5ffeffe, 0xe6ffff03, 0x68ffffff, at(16, 27)).peek([14, 24]).status(0x1800)
+		.gp1(0x10000002).read('*gp0').gp1(0x10000003).read('*gp0').gp1(0x10000004).read('*gp0').gp1(0x10000005).read('*gp0')
+		.gp1(0x10000007).read('*gp0').gp1(0x10000008).read('*gp0'),
+		[0xffff, 0x1800, 0x00008061, 0x0008580d, 0x00086411, 0x003feffe, 2, 0]],
+	['commands without a function are skipped', s => s
+		.fill(0, 0, 0, 0, 0, 16, 16).gp0(0xe1000400).area(0, 0, 63, 31).gp0(0x00ffffff, 0x01ffffff, 0x03ffffff, 0x04ffffff, 0x1effffff, 0xe0ffffff, 0xe7ffffff, 0xffffffff, 0x68ffffff, at(3, 3))
+		.peek([3, 3]),
+		[0x7fff]],
+]);
+
+const blend = (s: Stream, selection: number) => s.poke(8, 8, 0x7445).gp0(0xe1000400 | selection << 5, 0x6a383818, at(8, 8)).peek([8, 8]);
+/** A 1 x 1 rectangle with a raw 16-bit texel, over 7445H. */
+const texel = (s: Stream, word: number, command: number, setMask = 0) => s.gp0(0xe6000000).poke(8, 8, 0x7445).poke(0, 64, word).gp0(0xe6000000 | setMask, command << 24, at(8, 8), 64 << 8).peek([8, 8]);
+
+check('blending and mask bits', [
+	['the four blending selections', s => { s.area(0, 0, 63, 31); for (let selection = 0; selection < 4; selection++) blend(s, selection); },
+		[0x4884, 0x7d28, 0x5802, 0x7865]],
+	['a texel is blended only where its bit 15 is set, and 0000H is not drawn', s => {
+		s.area(0, 0, 63, 31).gp0(0xe1000500);
+		texel(s, 0x8000, 0x6f); texel(s, 0x8000, 0x6d); texel(s, 0x1ce3, 0x6f); texel(s, 0x9ce3, 0x6d); texel(s, 0x9ce3, 0x6f);
+		texel(s, 0x0000, 0x6f, 1); texel(s, 0x1ce3, 0x6f, 1);
+	}, [0xb822, 0x8000, 0x1ce3, 0x9ce3, 0xc884, 0x7445, 0x9ce3]],
+	['check mask protects a pixel with bit 15 set; set mask sets bit 15 in what is written', s => s
+		.area(0, 0, 63, 31).gp0(0xe1000400).poke(8, 8, 0xf445).poke(9, 8, 0x7445)
+		.gp0(0xe6000002, 0x68383818, at(8, 8), 0x68383818, at(9, 8)).peek([8, 8], [9, 8]).gp0(0xe6000001, 0x68383818, at(9, 8)).peek([9, 8]),
+		[0xf445, 0x1ce3, 0x9ce3]],
+]);
+
+check('fill, upload, readback and copy', [
+	['fill rounds X and the width to 16, wraps at both edges and ignores the mask bits', s => s
+		.poke(1007, 0, 0x1111).poke(16, 0, 0x2222).poke(0, 3, 0x3333).poke(1008, 510, 0x4444).poke(5, 1, 0xffff)
+		.gp0(0xe6000002, 0x024964f1, 0x03ff03ff, 0x00040011).peek([1008, 511], [1023, 0], [5, 1], [15, 2], [1007, 0], [16, 0], [0, 3], [1008, 510]),
+		[0x259e, 0x259e, 0x259e, 0x259e, 0x1111, 0x2222, 0x3333, 0x4444]],
+	['an upload wraps at both edges and follows the mask bits', s => {
+		const before = [0x001f, 0x03e0, 0x8001, 0x1111, 0x2222, 0x8333, 0x4444, 0x8555, 0x6666];
+		const points = [...row(511, 1022, 1023, 0), ...row(0, 1022, 1023, 0), ...row(1, 1022, 1023, 0)];
+		points.forEach(([x, y], index) => s.poke(x, y, before[index]));
+		s.gp0(0xe6000003, 0xbf123456, 0x01ff03fe, 0x00030003, 0xe1800000, 0x5abc5def, 0x00008000, 0xa0007c00, 0xe1001234).peek(...points);
+	}, [0x8000, 0xe180, 0x8001, 0xdabc, 0x8000, 0x8333, 0xfc00, 0x8555, 0x9234]],
+	['a readback returns two pixels per word, and its last word again afterwards', s => {
+		[0x0011, 0x8022, 0x0033].forEach((word, index) => s.poke((1023 + index) & 1023, 511, word));
+		[0x0044, 0x8055, 0x0066].forEach((word, index) => s.poke((1023 + index) & 1023, 0, word));
+		[0x0077, 0x8088, 0x0099].forEach((word, index) => s.poke((1023 + index) & 1023, 1, word));
+		s.gp0(0xd9abcdef, 0x03ff03ff, 0x00030003).lua('ready()');
+		for (let word = 0; word < 5; word++) s.read('*gp0').status(0x08000000);
+		s.read('*gp0');
+	}, [0x80220011, 0x08000000, 0x00440033, 0x08000000, 0x00668055, 0x08000000, 0x80880077, 0x08000000, 0x00000099, 0, 0x00000099]],
+	['a status query answers through GPUREAD until readback data is ready', s => s
+		.poke(100, 100, 0x001f).poke(101, 100, 0x03e0).poke(102, 100, 0x7c00).gp0(0xe2010c62).lua('idle()')
+		.gp1(0x1f345672).read('*gp0').gp1(0x10000006).read('*gp0')
+		.gp0(0xc0000000, at(100, 100), at(3, 1)).lua('ready()').gp1(0x10000007).read('*gp0').read('*gp0').read('*gp0'),
+		[0x00010c62, 0x00010c62, 0x03e0001f, 0x00007c00, 0x00007c00]],
+	['a command sent after a readback waits for its last word', s => s
+		.poke(100, 100, 0x1234).gp0(0xc0000000, at(100, 100), at(1, 1), 0x1f000000).lua('ready()').status(0x01000000)
+		.read('*gp0').lua('while (*gp1 & 0x01000000) == 0 do end').read('*irq_flags & 0x40')
+		// The request is cleared in the GPU and in the interrupt controller separately.
+		.gp1(0x02000000).status(0x01000000).read('*irq_flags & 0x40').lua('*irq_ack = 0x40').read('*irq_flags & 0x40'),
+		[0, 0x1234, 0x40, 0, 0x40, 0]],
+	['an overlapping copy to the right runs from right to left', s => s
+		.poke(1022, 20, 0x0011).poke(1023, 20, 0x0022).poke(0, 20, 0x0033).poke(1, 20, 0x0044)
+		.gp0(0x9f123456, 0x001403fe, 0x001403ff, 0x00010003).peek([1022, 20], [1023, 20], [0, 20], [1, 20]),
+		[0x0011, 0x0011, 0x0022, 0x0033]],
+	['a copy one line down repeats its first line, and keeps a word the mask protects', s => {
+		for (const y of [511, 0, 1]) for (const x of [1023, 0, 1]) s.poke(x, y, 0);
+		s.poke(1023, 510, 0x0011).poke(0, 510, 0x0022).poke(1, 510, 0x0033).poke(0, 511, 0x8055)
+			.gp0(0xe6000002, 0x80000000, 0x01fe03ff, 0x01ff03ff, 0x00030003).peek(...row(511, 1023, 0, 1), ...row(0, 1023, 0, 1), ...row(1, 1023, 0, 1));
+	}, [0x0011, 0x8055, 0x0033, 0x0011, 0x8055, 0x0033, 0x0011, 0x8055, 0x0033]],
+]);
+
+check('control commands', [
+	['GPUSTAT after reset, and the fields GP1 sets', s => s
+		.status().gp1(0x08000045).status(0x007f0000).gp1(0x03000000).status(0x00800000).gp1(0x03000001).status(0x00800000)
+		.gp1(0x04000001).status(0x62000000).gp1(0x04000002).status(0x62000000).gp1(0x04000003).status(0x62000000).gp1(0x04000000).status(0x62000000),
+		[0x14922000, 0x000b0000, 0, 0x00800000, 0x22000000, 0x42000000, 0x60000000, 0]],
+	['the drawing mode shows in GPUSTAT; a texture page word replaces only the page bits', s => s
+		.gp0(0xe1abdbdf).lua('idle()').status(0x87ff)
+		.area(0, 0, 0, 0).gp0(0x24000000, at(0, 0), 0, at(1, 0), 0xe4a2078c, at(0, 1), 0).lua('idle()').status(0x87ff),
+		[0x83df, 0x02a2]],
+	['GP1(00h) restores the settings and switches the display off, and keeps GPUREAD', s => s
+		.gp0(0xe1000fff, 0xe3012345, 0xe4054321, 0xe5001234, 0xe6000003).lua('idle()').gp1(0x08000077).gp1(0x04000002).gp1(0x03000000).gp1(0x10000007)
+		.gp1(0x00000000).status().read('*gp0').gp1(0x10000003).read('*gp0').gp1(0x10000004).read('*gp0').gp1(0x10000005).read('*gp0'),
+		[0x14922000, 2, 0, 0, 0]],
+	['GP1(01h) ends an upload with the pixels received so far', s => s
+		.poke(60, 60, 0).poke(61, 60, 0).poke(60, 61, 0).poke(61, 61, 0).gp0(0xa0000000, at(60, 60), at(2, 2), 0x22221111).gp1(0x01000000)
+		.peek([60, 60], [61, 60], [60, 61], [61, 61]),
+		[0x1111, 0x2222, 0, 0]],
+	['GP1(01h) discards a partly received command and stops a readback', s => s
+		.poke(60, 60, 0x1234).gp0(0x28ffffff, at(40, 24)).gp1(0x01000000).lua('idle()')
+		.gp0(0xc0000000, at(60, 60), at(4, 4)).lua('ready()').gp1(0x01000000).status(0x0c000000).peek([60, 60]),
+		[0x04000000, 0x1234]],
+]);
+
+sameOnNativeMachine();

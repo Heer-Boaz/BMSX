@@ -1,0 +1,282 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { outcome, pictureOutcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+
+// Contract 5, PCRTC: the registers, events and timing as a program sees them, and the
+// picture the screen receives (docs/book1, "PCRTC Display Controller"). A case is a
+// system program with the values it returns; a picture case also looks at the picture the
+// host has when the program has ended. Every case runs at O0 and O3, interpreted and as
+// generated code, on the TypeScript and on the C++ machine, and must agree.
+
+const SETUP = `local irq_flags<const>: *word = 0x08000000
+local irq_ack<const>: *word = 0x08000004
+local irq_mask<const>: *word = 0x08000008
+local time_ms<const>: *word = 0x08010228
+local gp0<const>: *word = 0x0801023c
+local gp1<const>: *word = 0x08010240
+local pmode<const>: *word = 0x08010354
+local dispfb1<const>: *word = 0x0801035c
+local display1<const>: *word = 0x08010364
+local dispfb2<const>: *word = 0x0801036c
+local display2<const>: *word = 0x08010374
+local bgcolor<const>: *word = 0x0801037c
+local smode1<const>: *word = 0x080103ac
+local smode2<const>: *word = 0x080103b4
+local synch1<const>: *word = 0x080103bc
+local synch2<const>: *word = 0x080103c4
+local syncv<const>: *word = 0x080103cc
+local csr<const>: *word = 0x080103d4
+local imr<const>: *word = 0x080103dc
+bss vblanks: word
+bss pcrtc_requests: word
+function irq(flags)
+	if (flags & 4) ~= 0 then *vblanks = *vblanks + 1 end
+	if (flags & 2) ~= 0 then *pcrtc_requests = *pcrtc_requests + 1 end
+	*irq_ack = flags
+end
+local function wait_vblanks(count)
+	local target<const> = *vblanks + count
+	*irq_mask = *irq_mask | 4
+	while *vblanks < target do halt_until_irq end
+end
+local function poke(x, y, word)
+	*gp0 = 0xa0000000
+	*gp0 = x | (y << 16)
+	*gp0 = 0x00010001
+	*gp0 = word
+end
+local function peek(x, y)
+	*gp0 = 0xc0000000
+	*gp0 = x | (y << 16)
+	*gp0 = 0x00010001
+	while (*gp1 & 0x08000000) == 0 do end
+	return *gp0
+end
+`;
+
+type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
+	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(outcome(name, SETUP + source), { values: values.map(value => typeof value === 'number' ? value | 0 : value) }));
+});
+
+check('registers', [
+	['the values after reset: both circuits off, circuit 1 on VRAM word 0 as GX16, all events masked', `
+return *pmode, dispfb1[0], dispfb1[1], display1[0], *csr & ~0x1f, csr[1], imr[0], imr[1]`,
+		[0, 0x000fa000, 0, 0x018252a8, 0x551b4000, 0, 0x00007f00, 0]],
+	['a display register reads back at once, also its bits without a function', `
+pmode[0] = 0xffffffff
+pmode[1] = 0x12345678
+dispfb1[1] = 0xffffffff
+bgcolor[0] = 0x00abcdef
+return pmode[0], pmode[1], dispfb1[1], bgcolor[0]`,
+		[0xffffffff, 0x12345678, 0xffffffff, 0x00abcdef]],
+	['IMR keeps only its five masks; the high words of CSR and IMR are zero', `
+imr[0] = 0xffffffff
+local all<const> = imr[0]
+imr[0] = 0
+csr[1] = 0xffffffff
+imr[1] = 0xffffffff
+return all, imr[0], csr[1], imr[1]`,
+		[0x00007f00, 0x00006000, 0, 0]],
+]);
+
+check('events and interrupts', [
+	['HSINT and VSINT are set in CSR; a masked event requests no interrupt; writing 1 clears an event', `
+wait_vblanks(2)
+local events<const> = *csr & 0x0c
+*csr = 0x08
+return events, *csr & 0x0c, *pcrtc_requests, *irq_flags & 2`,
+		[0x0c, 0x04, 0, 0]],
+	['FIELD is 0 at reset and 1 after the first VSync', `
+local before<const> = *csr & 0x2000
+wait_vblanks(2)
+return before, *csr & 0x2000`,
+		[0, 0x2000]],
+	['an event that is still pending requests nothing more; once cleared it requests again', `
+*irq_mask = 2
+*csr = 0x1f
+*imr = 0x7700
+wait_vblanks(4)
+local pending<const> = *pcrtc_requests
+*csr = 0x08
+wait_vblanks(2)
+local again<const> = *pcrtc_requests
+return pending, again`,
+		[1, 2]],
+	['enabling the mask of a pending event requests the interrupt at once', `
+wait_vblanks(2)
+*irq_mask = 0
+local before<const> = *irq_flags & 2
+*imr = 0x7700
+return before, *irq_flags & 2`,
+		[0, 2]],
+]);
+
+check('timing', [
+	['the reset timing gives fields of 20.096 ms', `
+wait_vblanks(1)
+local start<const> = *time_ms
+wait_vblanks(10)
+local elapsed<const> = *time_ms - start
+return elapsed >= 200 and elapsed <= 202`,
+		[true]],
+	['new timing registers take effect at once: the 60 Hz interlaced setting gives fields of 16.683 ms, and FIELD alternates', `
+smode1[0] = 0x40834504
+smode1[1] = 0x00000007
+synch1[0] = 0x1f06f040
+synch1[1] = 0x0007f5b6
+synch2[0] = 0x0033a4d8
+synch2[1] = 0
+syncv[0] = 0x01a01801
+syncv[1] = 0x00c78006
+smode2[0] = 1
+smode2[1] = 0
+smode1[0] = 0x40804504
+wait_vblanks(2)
+local start<const> = *time_ms
+local first<const> = *csr & 0x2000
+wait_vblanks(1)
+local second<const> = *csr & 0x2000
+wait_vblanks(1)
+local third<const> = *csr & 0x2000
+wait_vblanks(10)
+local elapsed<const> = *time_ms - start
+return elapsed >= 199 and elapsed <= 202, first ~= second, first == third`,
+		[true, true, true]],
+]);
+
+check('RESET and FLUSH', [
+	['RESET restores the PCRTC registers and the GPU drawing settings, and keeps the VRAM Y extension', `
+*gp1 = 0x09000001
+*gp0 = 0xe3012345
+*pmode = 0x0000ff21
+dispfb1[1] = 0x00008020
+*imr = 0x7700
+*csr = 0x200
+*gp1 = 0x10000003
+local area<const> = *gp0
+poke(0, 600, 0x1234)
+poke(0, 88, 0x4321)
+return *pmode, dispfb1[1], *imr, area, peek(0, 600), *csr & 0x2000`,
+		[0, 0, 0x7f00, 0, 0x1234, 0]],
+	['FLUSH ends an upload with the pixels received so far, and changes no settings', `
+poke(60, 60, 0)
+poke(61, 60, 0)
+poke(60, 61, 0)
+*gp0 = 0xe3012345
+*pmode = 0x0000ff21
+*gp0 = 0xa0000000
+*gp0 = 60 | (60 << 16)
+*gp0 = 2 | (2 << 16)
+*gp0 = 0x22221111
+*csr = 0x100
+local first<const>, second<const>, third<const> = peek(60, 60), peek(61, 60), peek(60, 61)
+*gp1 = 0x10000003
+return first, second, third, *gp0, *pmode`,
+		[0x1111, 0x2222, 0, 0x00012345, 0x0000ff21]],
+]);
+
+/** Show what was set up: the display registers are taken over at the next VBlank. */
+const SHOW = `
+*irq_ack = 4
+wait_vblanks(1)
+return 0`;
+const picture = (name: string, source: string) => {
+	const { outcome: ended, picture: shown } = pictureOutcome(name, SETUP + source + SHOW);
+	assert.deepEqual(ended, { values: [0] });
+	return { size: [shown.width, shown.height], at: (x: number, y: number) => shown.pixels[y * shown.width + x] };
+};
+/** A pixel as the screen receives it. */
+const rgba = (red: number, green: number, blue: number, alpha: number) => (red | green << 8 | blue << 16 | alpha << 24) >>> 0;
+
+test('the picture', async t => {
+	await t.test('a 256 x 192 window shows the image from its start position', () => {
+		const shown = picture('window', `
+poke(32, 16, 0x801f)
+poke(33, 16, 0x0000)
+poke(287, 207, 0x83e0)
+dispfb1[1] = 0x00008020
+display1[1] = 0x000bf3ff
+*pmode = 0x0000ff21`);
+		assert.deepEqual(shown.size, [256, 192]);
+		assert.deepEqual([shown.at(0, 0), shown.at(1, 0), shown.at(255, 191)], [rgba(255, 0, 0, 128), rgba(0, 0, 0, 0), rgba(0, 255, 0, 128)]);
+	});
+
+	await t.test('with a pixel step other than the magnification, image pixels are skipped', () => {
+		const shown = picture('strip', `
+for index = 0, 15 do poke(32 + index, 16, 0x8000 + index) end
+dispfb1[0] = 0x000fa000
+dispfb1[1] = 0x00008020
+display1[0] = 0x010252aa
+display1[1] = 0x0000001f
+*pmode = 0x0000ff21`);
+		assert.deepEqual(shown.size, [8, 1]);
+		assert.deepEqual(Array.from({ length: 8 }, (_, x) => shown.at(x, 0)), [0, 16, 24, 33, 49, 57, 66, 82].map(red => rgba(red, 0, 0, 128)));
+	});
+
+	// Circuit 1 shows red, its left half with alpha 0 and its right half with alpha 128;
+	// circuit 2 shows blue with alpha 128; the background is green.
+	const MIX = `
+*gp1 = 0x09000000
+*gp0 = 0xe1000400
+*gp0 = 0xe2000000
+*gp0 = 0xe3000000
+*gp0 = 0xe402fcff
+*gp0 = 0xe5000000
+*gp0 = 0xe6000000
+*gp0 = 0x600000ff
+*gp0 = 0
+*gp0 = 128 | (192 << 16)
+*gp0 = 0xe6000001
+*gp0 = 0x600000ff
+*gp0 = 128
+*gp0 = 128 | (192 << 16)
+*gp0 = 0xe3040000
+*gp0 = 0xe406fcff
+*gp0 = 0xe5080000
+*gp0 = 0x60ff0000
+*gp0 = 0
+*gp0 = 256 | (192 << 16)
+dispfb1[0] = 0x000fa000
+dispfb1[1] = 0
+display1[0] = 0x018252a8
+display1[1] = 0x000bf3ff
+dispfb2[0] = 0x000fa040
+dispfb2[1] = 0
+display2[0] = 0x018252a8
+display2[1] = 0x000bf3ff
+bgcolor[0] = 0x0000ff00
+`;
+	for (const [name, word, left, right] of [
+		['MMOD = 1 mixes with ALP whatever the pixel alpha', 0x8023, rgba(128, 0, 127, 0), rgba(128, 0, 127, 128)],
+		['MMOD = 0 mixes with the pixel alpha of circuit 1', 0x8003, rgba(0, 0, 255, 0), rgba(255, 0, 0, 128)],
+		['SLBG puts the background in the place of circuit 2', 0x8083, rgba(0, 255, 0, 0), rgba(255, 0, 0, 128)],
+		['AMOD takes the output alpha from circuit 2', 0x8043, rgba(0, 0, 255, 128), rgba(255, 0, 0, 128)],
+	] as const) await t.test(name, () => {
+		const shown = picture(name, `${MIX}*pmode = ${word}`);
+		assert.deepEqual([shown.size, shown.at(0, 0), shown.at(127, 191), shown.at(128, 0), shown.at(255, 191)], [[256, 192], left, left, right, right]);
+	});
+
+	await t.test('CT32 and CT16 images lie in VRAM in blocks', () => {
+		// CT32: pixel (1, 0) at word 2, pixel (8, 0) at word 128; R, G in the first word, B, alpha in the second.
+		const ct32 = picture('CT32', `
+poke(2, 0, 0x2010)
+poke(3, 0, 0x4030)
+poke(128, 0, 0x6050)
+poke(129, 0, 0x8070)
+dispfb1[0] = 0x00002000
+display1[1] = 0x00000023
+*pmode = 0x0000ff21`);
+		assert.deepEqual([ct32.size, ct32.at(1, 0), ct32.at(8, 0)], [[9, 1], rgba(0x10, 0x20, 0x30, 0x40), rgba(0x50, 0x60, 0x70, 0x80)]);
+		// CT16: pixel (1, 0) at word 2, pixel (16, 0) at word 256.
+		const ct16 = picture('CT16', `
+poke(2, 0, 0x801f)
+poke(256, 0, 0x7c00)
+dispfb1[0] = 0x00012000
+display1[1] = 0x00000043
+*pmode = 0x0000ff21`);
+		assert.deepEqual([ct16.size, ct16.at(1, 0), ct16.at(16, 0)], [[17, 1], rgba(255, 0, 0, 128), rgba(0, 0, 255, 0)]);
+	});
+});
+
+sameOnNativeMachine();

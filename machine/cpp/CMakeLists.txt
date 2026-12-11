@@ -1271,6 +1271,11 @@ if(BMSX_BUILD_TESTS)
 	)
 	target_link_libraries(bmsx_coroutine_runner PRIVATE bmsx_core)
 
+	add_executable(bmsx_program_runner
+		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/program_runner.cpp
+	)
+	target_link_libraries(bmsx_program_runner PRIVATE bmsx_host_support)
+
 	add_executable(bmsx_frame_evaluation_runner
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/frame_evaluation_runner.cpp
 	)

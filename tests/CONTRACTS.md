@@ -10,11 +10,15 @@ does not check how the product produces that result.
 
 ## Machine
 
-Form: test carts. Every cart runs on the TypeScript and the C++ machine and
-must give the same outcome on both: values, faults, picture and the order of
-events that a cart can observe.
+Form: unit tests. A test gives a unit its input through the interface a cart
+or a host uses, and checks the result: values, faults, picture, and the order
+of events a cart can observe. It does not check how the unit produces that
+result. Where a case is a program, it must give the same result on the
+TypeScript and the C++ machine, on the interpreter and in generated code.
 
-1. Language: every construct does what the language manual says.
+1. Language: Lua 5.5 with 32-bit Integers and single-precision Floats, plus
+   the BLua extensions of the language manual. A difference from Lua that is
+   not an extension is a defect: its test states what Lua does.
 2. CPU: instructions and interrupts; a fault is raised synchronously, in the
    instruction that causes it.
 3. Memory, as far as a cart can see it: allocation works, live objects stay
