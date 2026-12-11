@@ -40,7 +40,9 @@ local function point_sum(x, y)
 	local p = {x = x, y = y}
 	return p.x + p.y
 end
-local function use(t)
+-- Assigned after its declaration, so no call to it is inlined and t escapes.
+local use
+use = function(t)
 	t[3] = 8
 end
 local function escaped()
