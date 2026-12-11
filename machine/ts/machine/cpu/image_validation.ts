@@ -15,7 +15,7 @@ import {
 	BLUA32_IMAGE_STRING_BUCKET_ADDRESS_OFFSET,
 	BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET, BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
-	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, BLUA32_STRING_HASH_OFFSET,
+	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET, BLUA32_STRING_HASH_OFFSET,
 	BLUA32_STRING_LENGTH_OFFSET, BLUA32_STRING_NEXT_OFFSET, BLUA32_STRING_RECORD_ALIGNMENT, BLUA32_STRING_RECORD_HEADER_SIZE,
 	BLUA32_STRING_RECORD_KIND, BLUA32_STRING_RECORD_ROM_FLAG, BLUA32_TABLE_TEMPLATE_ALIGNMENT,
 	BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, BLUA32_TABLE_TEMPLATE_FREE_OFFSET, BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET,
@@ -74,6 +74,7 @@ export class ExecutionImageValidator {
 	public templates: TableTemplate[] = [];
 	// Every static table record of the image, ascending: what a RomTable value may name.
 	public tableAddresses: Uint32Array = EMPTY_WORDS;
+	private moduleTableAddress = 0;
 	// The published system image's records: a cart RomTable may name them.
 	public systemTableAddresses: Uint32Array = EMPTY_WORDS;
 	private templateAddress = 0;
@@ -114,6 +115,10 @@ export class ExecutionImageValidator {
 			this.constantCount, boot.imageAddress, this.fault);
 		if (this.romFunctions === null) return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
 		if (!this.readTables()) return CARTRIDGE_FAULT_TEMPLATE;
+		if (this.moduleTableAddress !== 0 && !((this.system || this.moduleTableAddress >= CART_ROM_BASE) && this.isRomTable(this.moduleTableAddress))) {
+			this.fail(this.moduleTableAddress, 'BLua32 module table is not a table record of its image.');
+			return CARTRIDGE_FAULT_TEMPLATE;
+		}
 		if (!this.checkConstants() || !this.checkLinkedValues(this.globalNameTableAddress, this.globalNameCount)
 			|| !this.checkLinkedValues(this.systemGlobalNameTableAddress, this.systemGlobalNameCount)) {
 			return CARTRIDGE_FAULT_CONSTANT;
@@ -158,6 +163,7 @@ export class ExecutionImageValidator {
 		this.stringBucketCount = this.word(address + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET);
 		this.templateAddress = this.word(address + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 		this.templateCount = this.word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
+		this.moduleTableAddress = this.word(address + BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET);
 		const buckets = this.stringBucketCount;
 		if (buckets === 0 || (buckets & (buckets - 1)) !== 0 || !this.table(this.stringBucketAddress, buckets, 4, 4)
 			|| !this.table(this.constantTableAddress, this.constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)

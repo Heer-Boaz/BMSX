@@ -42,7 +42,7 @@ import {
 	SYSTEM_ASSET_SYMBOL_MODULE_PATH,
 	SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
@@ -208,7 +208,7 @@ export function buildBlua32Media(
 		const metadata = installedSystem.symbols!.metadata;
 		const selected = request.system === 'workspace'
 			? collectProgramSources(systemRegistry, metadata.compiledModulePaths[0],
-				[...metadata.preloadModules, ...BIOS_FUNCTION_EXPORTS.map(exported => exported.path)])
+				[...metadata.preloadModules, ...BIOS_PUBLIC_MODULES])
 			: collectInstalledProgramSources(installedSystem.sources, metadata.compiledModulePaths);
 		const assetChanges: Blua32PublicAssetChanges = request.system === 'workspace'
 			? buildLuaSourceAssetChanges(sources.systemRom, systemRegistry, sources.systemInstalledBlua32Sources, selected.parsed, assetEdits?.[0])
@@ -235,6 +235,7 @@ export function buildBlua32Media(
 				optLevel: metadata.optLevel,
 				entrySource: programSources.entry.source,
 				programDomain: 'system',
+				publicModules: BIOS_PUBLIC_MODULES,
 				traceStatements: metadata.traceStatements,
 				preloadModules: metadata.preloadModules,
 			},
@@ -243,7 +244,6 @@ export function buildBlua32Media(
 			encodeCompiledProgramObject(compiled),
 			compiled.metadata,
 			ramByteCount,
-			BIOS_FUNCTION_EXPORTS,
 		);
 		const finalAssets = layoutBlua32PublicAssets(sources.systemRom, linked.bytes.byteLength, assetChanges);
 		applyLinkedAssetModule(
@@ -303,14 +303,13 @@ export function buildBlua32Media(
 				imageOffset,
 			),
 		);
-		// The BIOS export slots are fixed: the installed BIOS names them for a rebuilt one too.
 		const compiled = compileLuaChunkToProgram(
 			programSources.entry.chunk,
 			programSources.modules,
 			{
 				optLevel: metadata.optLevel,
 				entrySource: programSources.entry.source,
-				biosFunctions: installedSystem.biosImports.functions,
+				system: biosImports.system,
 				programDomain: 'cart',
 				traceStatements: metadata.traceStatements,
 				preloadModules: metadata.preloadModules,

@@ -9,7 +9,6 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 
 import { buildBlua32Media, layoutBlua32MediaInstallation } from '../../ide/runtime/lua_pipeline';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
@@ -24,7 +23,7 @@ for (const [system, cartridge] of [[2, 0], [1, 3]] as const) {
 		const options = {
 			systemOptLevel: system,
 			systemSource: 'module<entry>\nreturn 1',
-			systemModules: BIOS_FUNCTION_EXPORTS.map(exported => ({ path: exported.path, source: 'module<const>\nreturn function(value) return value end' })),
+			systemModules: [],
 			cartSource: 'module<entry>\nlocal value = 2\nreturn value ^ 0.5',
 		};
 		const media = await buildScenarioMediaFixture(root, [], { ...options, cartOptLevel: cartridge });

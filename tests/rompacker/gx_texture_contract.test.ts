@@ -45,7 +45,7 @@ import {
 } from '../../scripts/rompacker/rombuilder';
 import type { ImageResource, Resource, TextureAtlasResource } from '../../scripts/rompacker/rompacker.rompack';
 import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../scripts/rompacker/texture_atlas_contract';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 
@@ -275,7 +275,7 @@ cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRES
 			includeSources: false,
 			domain: 'system',
 			ramByteCount: 0x00400000,
-			biosExports: BIOS_FUNCTION_EXPORTS,
+			publicModules: BIOS_PUBLIC_MODULES,
 		});
 		await finalizeRompack('texture-contract-system', {
 			debug: false,

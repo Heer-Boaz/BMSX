@@ -1,13 +1,17 @@
-import type { Blua32BiosFunctionExport } from './blua32_bios_imports';
-import { BIOS_FUNCTION_MODULE_PATHS } from '../../../machine/ts/spec/bmsx/bios';
 
 export const SYSTEM_ROM_NAME = 'bmsx-bios';
 
 /** Build-time program budget, not a file offset at which assets must begin. */
 export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
 
-export const BIOS_FUNCTION_EXPORTS: ReadonlyArray<Blua32BiosFunctionExport> =
-	BIOS_FUNCTION_MODULE_PATHS.map(path => ({ path, exportPathKey: '' }));
+/** The const modules a cart may require from the BIOS, published by path in the
+ * system image's module table. Being const, in ROM and public are independent:
+ * any other BIOS module stays private to BIOS code. */
+export const BIOS_PUBLIC_MODULES: readonly string[] = [
+	'math/sin',
+	'string/float/decode',
+	'gpu/system_vram_region',
+];
 
 export function assertSystemBlua32ImageFits(imageEndOffset: number): void {
 	if (imageEndOffset > SYSTEM_BLUA32_IMAGE_LIMIT) {

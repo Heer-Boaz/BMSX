@@ -25,7 +25,7 @@ import { IO_SYS_SUPERVISOR_FAULT_SEQUENCE } from '../../machine/ts/spec/bmsx/io'
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
 import { buildFixtureProgram } from '../../ide/testing/fixture_media';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { readRuntimeLuaModuleExport, runtimeLuaFunctionSource, RuntimeLuaFunctionSourceCache } from '../../ide/runtime/lua_inspection';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { ActorRuntimeTree, runtimeWorld, runtimeWorldObjects } from '../../ide/workbench/contrib/actor_lab/runtime';
@@ -78,7 +78,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, scene = SCENE, gameS
 	};
 	const game = (): number => {
 		const cpu = target.runtime.machine.cpu;
-		return valuePayload(cpu.getGlobalByKey(cpu.stringPool.intern(buildModuleExportSlotName('game', []))));
+		return valuePayload(cpu.getGlobalByKey(cpu.stringPool.intern(buildModuleSlotName('game'))));
 	};
 	const field = (name: string) => {
 		const table = game();

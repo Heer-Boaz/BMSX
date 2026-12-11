@@ -46,6 +46,7 @@ struct Blua32ImageHeader {
 	u32 textByteCount = 0;
 	u32 tableTemplateAddress = 0;
 	u32 tableTemplateCount = 0;
+	u32 moduleTableAddress = 0;
 };
 
 struct Blua32UpvalueRecord {
@@ -69,11 +70,13 @@ struct Blua32FunctionRecord {
 
 struct Blua32FloatConstant { u32 bits; };
 // A function value: a builtin by its id, or a function without captures by its
-// record address (ValueTag::RomFunction).
+// record address (ValueTag::RomFunction). A ROM table by its static table record
+// address (ValueTag::RomTable).
 struct Blua32BuiltinConstant { u32 id; };
 struct Blua32RomFunctionConstant { u32 address; };
+struct Blua32RomTableConstant { u32 address; };
 using Blua32EncodedConstant = std::variant<std::monostate, bool, i32, Blua32FloatConstant, std::string,
-	Blua32BuiltinConstant, Blua32RomFunctionConstant>;
+	Blua32BuiltinConstant, Blua32RomFunctionConstant, Blua32RomTableConstant>;
 
 // A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order.
 struct Blua32TableTemplate {

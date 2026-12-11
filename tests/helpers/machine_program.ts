@@ -84,7 +84,7 @@ export function compileCart(source: string, optLevel: OptimizationLevel, modules
 	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
 	const bios = testBiosImports(biosLibrary());
 	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, linked, {
-		entrySource: source, optLevel, programDomain: 'cart', biosFunctions: bios.functions, biosConstGlobals: bios.constGlobals,
+		entrySource: source, optLevel, programDomain: 'cart', system: bios.system,
 	});
 	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
 		...linked.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;

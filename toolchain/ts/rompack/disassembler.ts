@@ -94,6 +94,7 @@ const formatBlua32Value = (constant: Blua32EncodedConstant): string => {
 	switch (constant.kind) {
 		case 'builtin': return `builtin#${constant.id}`;
 		case 'rom_function': return `function@${constant.address.toString(16).padStart(8, '0')}`;
+		case 'rom_table': return `table@${constant.address.toString(16).padStart(8, '0')}`;
 		default: return numberConstantText(constant);
 	}
 };

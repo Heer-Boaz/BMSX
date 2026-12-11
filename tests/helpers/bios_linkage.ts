@@ -1,9 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { writeLE32 } from '../../machine/ts/common/endian';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
-import { BiosFunction } from '../../machine/ts/spec/bmsx/bios';
-import { BLUA32_FUNCTION_RECORD_SIZE, BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET } from '../../machine/ts/spec/blua32/image_format';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { CART_ROM_MAGIC } from '../../machine/ts/spec/bmsx/rom_package';
 import {
@@ -19,16 +17,14 @@ import { parseLuaChunk } from './cpu_test_harness';
 export const PUBLIC_BIOS_PROBE_SOURCE = `module<entry>
 data firmware_value: word = 11
 bss firmware_buffer: word[7]
-local image<const> = mem32le[${BMSX_ROM_HEADER_BLUA32_IMAGE_OFFSET}]
-local functions<const> = mem32le[image + ${BLUA32_IMAGE_FUNCTION_TABLE_ADDRESS_OFFSET}]
-local sine<const> = blua32.closure(functions)
-local decode<const> = blua32.closure(functions + ${BiosFunction.DecodeFloat * BLUA32_FUNCTION_RECORD_SIZE})
-local region<const> = blua32.closure(functions + ${BiosFunction.SystemVramRegion * BLUA32_FUNCTION_RECORD_SIZE})
+local sine<const> = require('math/sin')
+local decode<const> = require('string/float/decode')
+local region<const> = require('gpu/system_vram_region')
 local origin<const>, extent<const> = region()
 return sine(0x40000000) == 65536 and decode(0x3fa00000, 0, 4) == 1.25,
     origin == 0x02d002c0 and extent == 0x00fc0140`;
 
-/** Real exported firmware bodies with a small, valid texture upload record. */
+/** The real public firmware modules with a small, valid texture upload record. */
 export function buildPublicBiosFixture(source: string, optLevel: 0 | 3) {
 	const sources = [
 		{ path: 'entry', source },
@@ -48,7 +44,7 @@ return { bin_gx_system_texture_addr = texture }` },
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		optLevel,
 		traceStatements: 'erase',
-		biosExports: BIOS_FUNCTION_EXPORTS,
+		publicModules: BIOS_PUBLIC_MODULES,
 	});
 	// Only the public boot prefix and executable: no package index or symbols.
 	const rom = new Uint8Array(0x100 + built.linked.bytes.byteLength);

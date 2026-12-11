@@ -70,7 +70,7 @@ private:
 	size_t m_romSize = 0;
 	u32 m_romBase = 0;
 	bool m_system = true;
-	u32 m_templateAddress = 0, m_templateCount = 0;
+	u32 m_templateAddress = 0, m_templateCount = 0, m_moduleTableAddress = 0;
 	// Scratch of the node and name checks, kept across images.
 	std::vector<i32> m_link, m_path, m_depth;
 	std::vector<u8> m_linked;

@@ -301,3 +301,44 @@ code (generated JS, C++ JIT), as with `RomFunction`. Phase A of
 Progress notes, newest last. Each entry names the commit.
 
 - 8cdf02a3e, 0159aeb7e: plan and decisions.
+- e0ab81a1c: const module bodies never run; the systems-lane opcode gate goes.
+- 95557f873: phases 1 and 2. `ValueTag.RomTable`, the border in the record
+  header, shared lookup/border code in `spec/blua32/static_table`, in-place
+  reads and the read-only fault in TS and C++ (interpreter and generated code).
+- (this commit) phase 3 core and phase 4:
+  - `static_value.ts` holds the one static value model (`StaticValue`,
+    `ProgramStaticTable`, `SystemStaticTable`). `passes/const_module.ts`
+    evaluates a const module's top level without running it: local
+    functions, `<const>` locals with static values, `local a, b` followed
+    directly by `a = function`/`b = function`, storage declarations and the
+    return. Anything else is a compile error that names the module and, for
+    a table, the field.
+  - Deleted: `const_module_exports`, `static_functions`, `module_shape`,
+    `static_proto_contract`, `spec/bmsx/bios.{ts,h}`, export slots,
+    `exportProtoIdBySlot`, `moduleExports`, `staticFunctionIdBySlot`,
+    pinned BIOS function slots, `export_proto` and `bios_function` constants.
+  - Public modules: the image header gains word 96, the address of a static
+    table record that maps each public module path to its value (0 when
+    there is none), instead of the name records phase 4 described. A table
+    keyed by path needs no new record kind, and the validator's table-record
+    check covers it. The header is 100 bytes.
+  - A cart compiles against `ProgramSystemView`, which reads the BIOS ROM
+    tables in place with `staticTableGet`. Nothing is copied into import
+    metadata.
+  - The linker collects static table records transitively from live
+    constants, TDUP templates, linked globals and the module table, so a
+    ROM table that dead-code elimination dropped is not written. Link values
+    inside ROM tables are patched by `applyBlua32LinkValues` like constants.
+  - Decisions made while building, open for review:
+    - A compile-time read of an absent key folds to nil, as the run-time
+      read does. The old "Module 'x' has no export 'y'" compile error is
+      gone, so a typo in an asset name now reads nil instead of failing the
+      build.
+    - A `<const>` local bound to a const module holds the value in a register
+      (LOADK), as every constant local does, so the debugger shows it; at O3
+      the load is dead when every read folds.
+    - The `__bmsx_*` boot primitives stay readable only until the startup
+      clears them, as before: test programs bind them in a module.
+  - Not done yet in phase 3: generic `local f; f = function` in ordinary
+    function bodies (only the const module evaluator handles it), and ROM
+    placement of non-escaping const local tables.

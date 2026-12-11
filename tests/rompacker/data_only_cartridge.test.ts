@@ -20,6 +20,7 @@ import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { writeCartRomHeader } from '../../toolchain/ts/rompack/header_encode';
 import { parseCartridgeIndex } from '../../toolchain/ts/rompack/loader';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 import { BLUA32_SYSTEM_IMAGE_BASE } from '../../toolchain/ts/rompack/blua32_image';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import {
@@ -130,7 +131,8 @@ test('the CLI links a debug cartridge named bmsx-bios to a separate BIOS ROM', a
 	const cart = parseCartridgePackage(await readFile(join(outputRoot, filename)));
 	assert.ok(cart.header.blua32ImageByteCount > 0);
 	const systemRom = await readFile(join(outputRoot, 'system', filename));
-	assert.equal(readBlua32BiosImports(systemRom).functions.length, 3);
+	const imports = readBlua32BiosImports(systemRom);
+	for (const path of BIOS_PUBLIC_MODULES) assert.notEqual(imports.system.module(path), undefined, path);
 	assert.deepEqual(await readdir(join(outputRoot, 'system')), [filename]);
 });
 
@@ -202,8 +204,7 @@ test('package producer rejects BLua32 program metadata without a ROM device', as
 			domain: 'cart',
 			biosImports: {
 				cartridgeStaticRamBase: 0,
-				functions: [],
-				constGlobals: {},
+				system: { constGlobals: new Map(), module: () => undefined },
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		});
@@ -240,8 +241,7 @@ test('a cart with Lua source still requires a module entry', () => {
 			domain: 'cart',
 			biosImports: {
 				cartridgeStaticRamBase: 0,
-				functions: [],
-				constGlobals: {},
+				system: { constGlobals: new Map(), module: () => undefined },
 				base: BLUA32_SYSTEM_IMAGE_BASE,
 			},
 		}),

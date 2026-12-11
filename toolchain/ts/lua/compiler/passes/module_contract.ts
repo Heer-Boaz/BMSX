@@ -1,27 +1,12 @@
-import { integerConstant } from '../../number';
 import type { LuaChunk, LuaExpression } from '../../syntax/ast';
-import type { LuaSemanticFrontend, LuaSemanticFrontendFile } from '../../semantic/frontend';
+import type { LuaSemanticFrontend } from '../../semantic/frontend';
 import { findLuaModuleExport } from '../../semantic/module_bindings';
-import {
-	assertConstModuleExportsAreStatic,
-	collectConstModuleExportValues,
-	type ConstExportValue,
-} from './const_module_exports';
-import {
-	collectStaticFunctionExportSymbolsByPathKey,
-	type StaticFunctionExportSymbol,
-} from './static_functions';
 import { collectStaticStorageDeclarations } from './static_storage';
-import { buildModuleExportPathKey, buildModuleExportSlotName } from '../../module_path';
-import {
-	buildModuleShapeFromExpression,
-	buildTopLevelLocalModuleShapes,
-	type ModuleExportShape,
-} from './module_shape';
+import { buildModuleSlotName, toLuaModulePath } from '../../module_path';
 import { collectLuaModuleDependencies } from '../module_graph';
 import type { LuaSourceMap } from '../source_map';
-
-export type { ConstExportValue } from './const_module_exports';
+import type { StaticReference, StaticValue } from '../static_value';
+import { evaluateConstModule, type ConstModule } from './const_module';
 
 export type ProgramModule = {
 	path: string;
@@ -33,13 +18,12 @@ export type ProgramModule = {
 
 export type ModuleCompileInfo = {
 	path: string;
-	constModule: boolean;
 	returnExpression: LuaExpression;
-	exportSlotsByPathKey: Map<string, string>;
-	exportConstValueByPathKey: Map<string, ConstExportValue>;
-	staticFunctionExportByPathKey: Map<string, StaticFunctionExportSymbol>;
-	staticFunctionExportPathBySymbolHandle: Map<string, string>;
 	staticStorage: boolean;
+	/** The evaluated `module<const>`; null for a module whose body runs. */
+	constModule: ConstModule | null;
+	/** The global slot that holds the export of a module whose body runs. */
+	rootSlot: string;
 };
 
 export type ModuleCompileContext = {
@@ -48,134 +32,77 @@ export type ModuleCompileContext = {
 	modulesByPath: Map<string, ModuleCompileInfo>;
 };
 
-const buildModuleExportSlots = (
-	modulePath: string,
-	exportRoot: ModuleExportShape,
-	includeRootExport: boolean,
-): Map<string, string> => {
-	const exportSlotsByPathKey = new Map<string, string>();
-	if (includeRootExport) {
-		exportSlotsByPathKey.set('', buildModuleExportSlotName(modulePath, []));
-	}
-	const assignSlots = (shape: ModuleExportShape, path: string[], visiting: WeakSet<ModuleExportShape>): void => {
-		if (visiting.has(shape)) {
-			return;
-		}
-		visiting.add(shape);
-		for (const [key, child] of shape) {
-			path.push(key);
-			exportSlotsByPathKey.set(buildModuleExportPathKey(path), buildModuleExportSlotName(modulePath, path));
-			assignSlots(child, path, visiting);
-			path.pop();
-		}
-		visiting.delete(shape);
-	};
-	assignSlots(exportRoot, [], new WeakSet());
-	return exportSlotsByPathKey;
+/** What a program's const modules may name outside the program's own modules. */
+export type ModuleCompileEnvironment = {
+	/** A global that holds a known function or ROM table from reset. */
+	globalValue(name: string): StaticReference | undefined;
+	/** The value of a public const module of the system image (cart programs). */
+	externalModuleValue(path: string): StaticValue | undefined;
 };
 
-const buildConstModuleExportValues = (
-	chunk: LuaChunk,
-	returnExpression: LuaExpression,
-	staticStorage: boolean,
-	semantics: LuaSemanticFrontendFile,
-): Map<string, ConstExportValue> =>
-	collectConstModuleExportValues(chunk, returnExpression, semantics, staticStorage);
+export const buildModuleRootId = (moduleId: string): string => `module:${moduleId}`;
+export const buildModuleProtoId = (moduleId: string): string => `${buildModuleRootId(moduleId)}/module`;
 
-const buildStaticFunctionExportPathBySymbolHandle = (
-	staticFunctionExportByPathKey: ReadonlyMap<string, StaticFunctionExportSymbol>,
-): Map<string, string> => {
-	const out = new Map<string, string>();
-	for (const [path, value] of staticFunctionExportByPathKey) {
-		if (!out.has(value.symbolHandle)) {
-			out.set(value.symbolHandle, path);
-		}
-	}
-	return out;
-};
-
-const buildModuleCompileInfo = (
-	module: ProgramModule,
-	constModule: boolean,
-	staticStorage: boolean,
-	semantics: LuaSemanticFrontendFile,
-): ModuleCompileInfo | null => {
-	const modulePath = module.path;
-	const chunk = module.chunk;
-	const returnStatement = findLuaModuleExport(chunk);
-	if (returnStatement === undefined) return null;
-	const returnExpression = returnStatement.expressions[0];
-	const staticStorageDeclarations = collectStaticStorageDeclarations(chunk, semantics);
-	const moduleOwnsStaticStorage = staticStorage || staticStorageDeclarations.length !== 0;
-	const staticFunctionExportByPathKey = constModule
-		? collectStaticFunctionExportSymbolsByPathKey(modulePath, chunk, returnExpression, semantics)
-		: new Map<string, StaticFunctionExportSymbol>();
-	const rootStaticFunctionExport = staticFunctionExportByPathKey.has('');
-	let exportRoot: ModuleExportShape | undefined;
-	if (constModule) {
-		exportRoot = buildModuleShapeFromExpression(returnExpression, buildTopLevelLocalModuleShapes(chunk)) ?? new Map<string, ModuleExportShape>();
-		if (!rootStaticFunctionExport && exportRoot.size === 0) {
-			return null;
-		}
-	}
-	const exportConstValueByPathKey = constModule
-		? buildConstModuleExportValues(chunk, returnExpression, moduleOwnsStaticStorage, semantics)
-		: new Map<string, ConstExportValue>();
-	if (module.linkValues) {
-		for (const [exportPath, value] of module.linkValues) {
-			exportConstValueByPathKey.set(exportPath, {
-				kind: 'link_value',
-				modulePath,
-				expression: {
-					kind: 'export',
-					exportPath,
-					value: integerConstant(value),
-				},
-			});
-		}
-	}
-	if (exportRoot) {
-		assertConstModuleExportsAreStatic(modulePath, exportRoot, exportConstValueByPathKey, staticFunctionExportByPathKey);
-	}
-	const exportSlotsByPathKey = exportRoot
-		? buildModuleExportSlots(modulePath, exportRoot, rootStaticFunctionExport)
-		: new Map<string, string>([['', buildModuleExportSlotName(modulePath, [])]]);
-	return {
-		path: modulePath,
-		constModule,
-		returnExpression,
-		exportSlotsByPathKey,
-		exportConstValueByPathKey,
-		staticFunctionExportByPathKey,
-		staticFunctionExportPathBySymbolHandle: buildStaticFunctionExportPathBySymbolHandle(staticFunctionExportByPathKey),
-		staticStorage: moduleOwnsStaticStorage,
-	};
-};
+/** A module name as `require` gives it: the program's module of that path, or undefined. */
+export function resolveProgramModulePath(modulePaths: ReadonlySet<string>, name: string): string | undefined {
+	if (modulePaths.has(name)) return name;
+	const canonical = toLuaModulePath(name);
+	return modulePaths.has(canonical) ? canonical : undefined;
+}
 
 export const buildModuleCompileContext = (
 	modules: ReadonlyArray<ProgramModule>,
 	frontend: LuaSemanticFrontend,
+	environment: ModuleCompileEnvironment,
 ): ModuleCompileContext => {
 	const modulesByPath = new Map<string, ModuleCompileInfo>();
 	const modulePaths = new Set<string>();
-	for (let index = 0; index < modules.length; index += 1) {
-		modulePaths.add(modules[index].path);
+	const moduleByPath = new Map<string, ProgramModule>();
+	for (const module of modules) {
+		modulePaths.add(module.path);
+		moduleByPath.set(module.path, module);
 	}
 	const moduleDependenciesByPath = new Map<string, ReadonlyArray<string>>();
-	for (let index = 0; index < modules.length; index += 1) {
-		const module = modules[index];
-		moduleDependenciesByPath.set(module.path, collectLuaModuleDependencies(module.chunk, modulePaths));
-		const constModule = module.chunk.constModule;
-		const info = buildModuleCompileInfo(
-			module,
-			constModule,
-			constModule,
-			frontend.getFile(module.path),
-		);
-		if (info) {
-			modulesByPath.set(module.path, info);
-			continue;
+	const evaluating = new Set<string>();
+	// A const module is evaluated before its first importer reads it, so a
+	// cycle between const modules has no static value.
+	const info = (module: ProgramModule): ModuleCompileInfo | undefined => {
+		const known = modulesByPath.get(module.path);
+		if (known !== undefined) return known;
+		const returnStatement = findLuaModuleExport(module.chunk);
+		if (returnStatement === undefined) return undefined;
+		const semantics = frontend.getFile(module.path);
+		const constant = module.chunk.constModule;
+		const staticStorage = constant || collectStaticStorageDeclarations(module.chunk, semantics).length !== 0;
+		let constModule: ConstModule | null = null;
+		if (constant) {
+			if (evaluating.has(module.path)) throw new Error(`Const module '${module.path}' requires itself through its imports.`);
+			evaluating.add(module.path);
+			constModule = evaluateConstModule(module.path, buildModuleProtoId(module.path), module.chunk,
+				returnStatement.expressions[0], module.linkValues, semantics, staticStorage, scope);
+			evaluating.delete(module.path);
 		}
+		const result: ModuleCompileInfo = {
+			path: module.path,
+			returnExpression: returnStatement.expressions[0],
+			staticStorage,
+			constModule,
+			rootSlot: buildModuleSlotName(module.path),
+		};
+		modulesByPath.set(module.path, result);
+		return result;
+	};
+	const scope = {
+		moduleValue(name: string): StaticValue | undefined {
+			const path = resolveProgramModulePath(modulePaths, name);
+			if (path === undefined) return environment.externalModuleValue(toLuaModulePath(name));
+			return info(moduleByPath.get(path)!)?.constModule?.value;
+		},
+		globalValue: environment.globalValue,
+	};
+	for (const module of modules) {
+		moduleDependenciesByPath.set(module.path, collectLuaModuleDependencies(module.chunk, modulePaths));
+		info(module);
 	}
 	return { modulePaths, moduleDependenciesByPath, modulesByPath };
 };

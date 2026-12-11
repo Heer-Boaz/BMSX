@@ -1,7 +1,7 @@
 import { INSTRUCTION_BYTES } from './instruction_format';
 
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 96;
+export const BLUA32_IMAGE_HEADER_SIZE = 100;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -27,6 +27,9 @@ export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 88;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92;
+// The image's module table: a static table record mapping each public const
+// module's path to its value, or 0. A cart's compiler reads its BIOS's.
+export const BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 40;
 export const BLUA32_FUNCTION_ALIGNMENT = 8;

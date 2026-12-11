@@ -15,7 +15,7 @@ import type { FixtureOutput } from '../../ide/testing/fixture_operations';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/machine_state';
 import { asInteger, valueInteger, valueToString } from '../../machine/ts/machine/cpu/value';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { Input } from '../../hosts/common/input/manager';
 import { InputChannel } from '../../hosts/common/input/channel';
 import { VirtualHeadlessClock } from '../../hosts/node/headless/clock';
@@ -87,7 +87,7 @@ test('physical viewport routing reaches only the selected independent machine th
 	};
 	const samples = (target: typeof primary | typeof secondary) => {
 		const cpu = target.runtime.machine.cpu;
-		const game = valuePayload(cpu.getGlobalByKey(cpu.stringPool.intern(buildModuleExportSlotName('game', []))));
+		const game = valuePayload(cpu.getGlobalByKey(cpu.stringPool.intern(buildModuleSlotName('game'))));
 		return asInteger(cpu.gc.tables.getStringKey(game, cpu.stringPool.intern('down_samples')));
 	};
 	input.guestInputRecipient = channel;
@@ -132,7 +132,7 @@ return {kind='integration',
 		for (let grant = 0; play.admitting && grant < 10000; grant++) play.advance();
 		assert.equal(play.state, 'ready'); assert.equal(input.fixture.samples, 3);
 		const cpu = target.runtime.machine.cpu, pool = cpu.stringPool;
-		const game = valuePayload(cpu.getGlobalByKey(pool.intern(buildModuleExportSlotName('game', []))));
+		const game = valuePayload(cpu.getGlobalByKey(pool.intern(buildModuleSlotName('game'))));
 		const down = pool.intern('down_samples'), scriptedSamples = input.fixture.samples;
 		input.interactive = true;
 		const until = target.runtime.frameScheduler.lastTickSequence + 4;
@@ -220,7 +220,7 @@ return {kind='integration',
 }`, optLevel);
 		f.drain(); assert.equal(f.play.state, 'ready');
 		const cpu = f.target.runtime.machine.cpu, pool = cpu.stringPool;
-		const slot = pool.intern(buildModuleExportSlotName('game', []));
+		const slot = pool.intern(buildModuleSlotName('game'));
 		const priorGame = valuePayload(cpu.getGlobalByKey(slot));
 		const marker = pool.intern('marker'), closed = pool.intern('closed');
 		const history = f.target.runtime.history;

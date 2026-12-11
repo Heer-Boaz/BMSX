@@ -27,7 +27,7 @@ cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRES
 		optLevel: 3,
 		traceStatements: ['boot'],
 		domain: 'system',
-		biosExports: [],
+		publicModules: [],
 	});
 	const cartSource = `module<entry>
 local producer<const> = require('fixture/producer')

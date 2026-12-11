@@ -47,7 +47,6 @@ import { applyBlua32LinkValues, type LinkedBlua32Image } from '../../toolchain/t
 import { SYSTEM_ASSET_SYMBOL_MODULE_PATH, SYSTEM_ASSET_SYMBOL_SOURCE_PATH } from '../../toolchain/ts/rompack/generated_modules';
 import { encodeRomToc } from '../../toolchain/ts/rompack/toc_encode';
 import {
-	type Blua32BiosFunctionExport,
 	type Blua32BiosImports,
 } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { assertSystemBlua32ImageFits } from '../../toolchain/ts/rompack/system';
@@ -897,7 +896,7 @@ type BuildRomBlua32TailOptions = {
 	| {
 		domain: 'system';
 		includeSources: boolean;
-		biosExports: ReadonlyArray<Blua32BiosFunctionExport>;
+		publicModules: readonly string[];
 	}
 	| {
 		domain: 'cart';
@@ -958,7 +957,7 @@ export function buildRomBlua32Tail(
 			traceStatements: options.traceStatements ?? 'erase',
 			preloadModules: options.preloadModules,
 			domain: 'system',
-			biosExports: options.biosExports,
+			publicModules: options.publicModules,
 		});
 		const linked = built.linked;
 		const imageEndOffset = imageOffset + linked.bytes.byteLength;

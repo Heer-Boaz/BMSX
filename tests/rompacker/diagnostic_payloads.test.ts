@@ -55,7 +55,7 @@ test('public BIOS diagnostics and embedded host symbols are independently select
 	afterTest(t, () => rm(directory, { recursive: true, force: true }));
 	const executables: Uint8Array[] = [];
 	for (const includeDiagnostics of [false, true]) for (const includeSymbols of [false, true]) {
-		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], biosExports: [],
+		const tail = buildRomBlua32Tail(assets, { domain: 'system', generatedLuaModules: [], publicModules: [],
 			ramByteCount: 0x00400000, optLevel: 0, includeDiagnostics, includeSymbols, includeSources: true });
 		const name = `diagnostics-${+includeDiagnostics}-symbols-${+includeSymbols}`;
 		const outputs = await finalizeRompack(name, { debug: false, blua32: tail, outputDirectory: directory });

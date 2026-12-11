@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import { buildScenarioMediaFixture } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 import { encodeBinary } from '../../machine/ts/common/serializer/binencoder';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { OffscreenMachine } from '../../hosts/common/offscreen_machine';
@@ -32,7 +31,7 @@ test('program installation rebinds authored data to its installed asset without 
 	const cartSource = 'module<entry>\nwhile true do halt_until_irq end';
 	const media = await buildScenarioMediaFixture(directory, [], {
 		systemSource,
-		systemModules: BIOS_FUNCTION_EXPORTS.map(exported => ({ path: exported.path, source: 'module<const>\nreturn function(value) return value end' })),
+		systemModules: [],
 		cartSource, systemAssets: [mapAsset], cartAssets: [mapAsset],
 	});
 	const loaded = await loadRomToolingMedia(media.systemRom, media.cartRom);

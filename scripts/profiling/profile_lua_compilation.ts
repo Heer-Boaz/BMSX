@@ -13,9 +13,8 @@ import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_im
 const [dumpPath, systemRomPath, entryPath] = process.argv.slice(2);
 assert(dumpPath && systemRomPath && entryPath, 'Usage: profile_lua_compilation.ts workspace.json bios.rom entry-module');
 const sources: { path: string; source: string }[] = JSON.parse(readFileSync(dumpPath, 'utf8'));
-const biosFunctions = readBlua32BiosImports(readFileSync(systemRomPath)).functions;
-const biosPaths = new Set(biosFunctions.map(symbol => symbol.path));
-const inputs = sources.filter(file => !biosPaths.has(toLuaModulePath(file.path)));
+const system = readBlua32BiosImports(readFileSync(systemRomPath)).system;
+const inputs = sources.filter(file => system.module(toLuaModulePath(file.path)) === undefined);
 const times = { parseAndSelect: [] as number[], compile: [] as number[], total: [] as number[] };
 const warmup = 4, samples = 12;
 let outputHash: string, moduleCount: number, functionCount: number;
@@ -25,7 +24,7 @@ for (let pass = 0; pass < warmup + samples; pass++) {
 	const entry = modules.find(module => module.path === entryPath)!;
 	const dependencies = selectLuaProgramModules(entry.chunk, modules.filter(module => module !== entry), []);
 	const parsed = performance.now();
-	const result = compileLuaChunkToProgram(entry.chunk, dependencies, { entrySource: entry.source, optLevel: 3, biosFunctions });
+	const result = compileLuaChunkToProgram(entry.chunk, dependencies, { entrySource: entry.source, optLevel: 3, system });
 	const compiled = performance.now();
 	if (pass >= warmup) {
 		times.parseAndSelect.push(parsed - start);

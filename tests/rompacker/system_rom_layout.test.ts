@@ -7,7 +7,6 @@ import test from 'node:test';
 import { parseCartHeader } from '../../machine/ts/rompack/format';
 import { buildRomBlua32Tail, finalizeRompack } from '../../scripts/rompacker/rombuilder';
 import { alignRomAssetOffset } from '../../toolchain/ts/rompack/asset_layout';
-import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { SYSTEM_BLUA32_IMAGE_LIMIT } from '../../toolchain/ts/rompack/system';
@@ -33,7 +32,7 @@ for (const optLevel of [3] as const) for (const debug of [false, true])
 		afterTest(t, () => rm(directory, { recursive: true, force: true }));
 		const built = buildRomBlua32Tail([probe, { type: 'lua', resid: 'entry', program_module: true,
 			source_path: 'entry.lua', buffer: Buffer.from(source) }], { domain: 'system',
-			generatedLuaModules: [], biosExports: [], ramByteCount: RAM_BYTES, optLevel,
+			generatedLuaModules: [], publicModules: [], ramByteCount: RAM_BYTES, optLevel,
 			includeSources: debug, includeSymbols: debug, includeDiagnostics: debug });
 		await finalizeRompack('system', { debug, blua32: built, outputDirectory: directory });
 		const bytes = new Uint8Array(await readFile(join(directory, `system${debug ? '.debug' : ''}.rom`)));
@@ -68,7 +67,6 @@ test('system source rebuild relocates asset references after code growth without
 	assert.equal(after.blua32ImageOffset, before.blua32ImageOffset);
 	assert.ok(after.blua32ImageByteCount > before.blua32ImageByteCount);
 	assert.ok(payload.start! > oldPayload.start!);
-	assert.deepEqual(readBlua32BiosImports(bytes).functions, readBlua32BiosImports(fixture.systemRom).functions);
 	const { cpu } = createTestSystemCpu({ romBytes: bytes });
 	runGuestToHalt(cpu, 100_000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(0x12345678 + 128), valueInteger(payload.start)]);

@@ -274,6 +274,7 @@ auto encodeImage(
 		if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) return valueFromTag(ValueTag::Float, number->bits);
 		if (const auto* builtin = std::get_if<Blua32BuiltinConstant>(&constant)) return valueFromTag(ValueTag::BuiltinFunction, builtin->id);
 		if (const auto* function = std::get_if<Blua32RomFunctionConstant>(&constant)) return valueFromTag(ValueTag::RomFunction, function->address);
+		if (const auto* table = std::get_if<Blua32RomTableConstant>(&constant)) return valueFromTag(ValueTag::RomTable, table->address);
 		return valueString(stringRecordAddress(std::get<std::string>(constant)));
 	};
 	for (u32 index = 0; index < constants.size(); ++index) {

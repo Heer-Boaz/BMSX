@@ -80,7 +80,6 @@ export type Blua32DebugMetadata = {
 	functionDefinitions: ReadonlyArray<Blua32SourceRange>;
 	globalNames: string[];
 	systemGlobalNames: string[];
-	staticFunctionIdBySlot: { [slotName: string]: string };
 	debugRanges: ReadonlyArray<Blua32SourceRange>;
 	debugInlineCallSiteChains: ReadonlyArray<Blua32InlineCallSites>;
 	debugInlineCallSiteChainIds: ReadonlyArray<number>;

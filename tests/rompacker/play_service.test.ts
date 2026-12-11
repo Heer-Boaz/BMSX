@@ -26,7 +26,7 @@ import { captureRuntimeMachineState } from '../../machine/ts/machine/runtime/mac
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
@@ -89,7 +89,7 @@ test('Play service captures current source, resets into a fresh physical world a
 	assert.equal(f.runTargets.selected, session);
 	assert.throws(() => f.service.start(f.module), /current Play session/);
 	assert.equal(f.runTargets.selected, session, 'rejected admission preserves the selected physical owner');
-	assert.deepEqual(session.guest.readStringMember(session.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(34));
+	assert.deepEqual(session.guest.readStringMember(session.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(34));
 	assert.equal(session.evidence.logs.at(0).text, 'ready');
 	assert.equal(f.runs.results.runs.length, 0, 'interactive admission creates no automatic case or result');
 	session.execution.setPauseReason(HostPauseReason.Workbench, true);
@@ -112,7 +112,7 @@ test('Play service captures current source, resets into a fresh physical world a
 	assert.equal(accepted.closed, true); assert.equal(session.state, 'closed');
 	assert.notEqual(next.session!.target.runtime, session.target.runtime);
 	assert.equal(f.runTargets.selected, next.session);
-	assert.deepEqual(next.session!.guest.readStringMember(next.session!.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(56));
+	assert.deepEqual(next.session!.guest.readStringMember(next.session!.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(56));
 	f.service.stop(next);
 	for (let grant = 0; next.state !== 'stopped' && grant < 2000; grant++) await f.advance();
 	assert.equal(next.state, 'stopped'); assert.equal(next.session!.evidence.logs.at(1).text, 'cleanup');
@@ -231,7 +231,7 @@ for (const optLevel of [3] as const) test(`O${optLevel}: new authored fixtures a
 	await f.ready();
 	assert.equal(accepted.source, module.source);
 	assert.equal(accepted.session!.guest.readStringMember(
-		accepted.session!.guest.global(buildModuleExportSlotName('game', [])), 'marker'), valueInteger(78));
+		accepted.session!.guest.global(buildModuleSlotName('game')), 'marker'), valueInteger(78));
 	assert.equal(f.sources.currentBlua32Media, original);
 	assert.equal(f.runs.results.runs.length, 0);
 });

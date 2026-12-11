@@ -362,8 +362,8 @@ function createRawTestBlua32Object(
 		protoDisplayNames: functionIds.slice(),
 		globalNames,
 		systemGlobalNames,
-		exportProtoIdBySlot: {},
 		constGlobals: {},
+		moduleTable: null,
 		debugRanges,
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),
@@ -390,7 +390,6 @@ function createRawTestBlua32Object(
 				constPool,
 				tableTemplates: [],
 				moduleProtos: [],
-				moduleExports: [],
 				staticModulePaths: [],
 				bytes: new Uint8Array(0),
 				symbols: [],
@@ -444,7 +443,6 @@ export function linkRawTestSystemBlua32(source: TestBlua32Source, bssByteCount =
 		raw.object,
 		raw.metadata,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	return testImage(linked, rawTestVectors(source, linked));
 }
@@ -459,7 +457,6 @@ export function linkRawTestBlua32Pair(
 		systemRaw.object,
 		systemRaw.metadata,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	const cartRaw = createRawTestBlua32Object(cartSource, 'cart', bssByteCount, system.symbols.functionAddresses);
 	const cart = linkCartBlua32Image(
@@ -492,7 +489,6 @@ export function linkTestSystemBlua32(
 		encodeCompiledProgramObject(compiled),
 		compiled.metadata,
 		LINK_TARGET_RAM_BYTES,
-		[],
 	);
 	return {
 		image: linked.layout,
@@ -547,7 +543,6 @@ function linkTestSystemOnce(systemCompiled: CompiledSystemProgram) {
 			encodeCompiledProgramObject(systemCompiled),
 			systemCompiled.metadata,
 			LINK_TARGET_RAM_BYTES,
-			[],
 		);
 		linkedSystem = { linked, romBytes: writeTestBlua32Rom(linked) };
 		linkedSystems.set(systemCompiled, linkedSystem);
