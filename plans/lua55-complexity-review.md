@@ -2446,6 +2446,11 @@ Cost:
   None is a guest clock. Before keeping both, separate the actual memory
   capacity promise from the choice of when to collect; do not silently
   change capacity or give a cart a way to depend on this pacing.
+  [Mini frame measurements and replay counts](runtime-architecture-20261213.md#1-allocation-and-collection)
+  now separate these triggers. Host call 57 takes about 10 ms of GC in both
+  games. Logical debt dominates the step count there. Physical reservation
+  pressure accounts for all 73 ordinary steps in Pietious call 69. The split
+  is implementation policy. No Lua 5.5 feature cost is inferred from it.
 
 - **Generated string operations.** The library join no longer recursively
   invokes `..`. The native call still goes through the BIOS/builtin boundary;
