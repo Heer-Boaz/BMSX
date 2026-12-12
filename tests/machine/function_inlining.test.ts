@@ -16,6 +16,7 @@ import {
 	linkTestSystemBlua32,
 	runCompiledTestSystem,
 } from '../helpers/blua32';
+import { blua32CaptureLocation } from '../../toolchain/ts/rompack/blua32_symbols';
 import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runCompiledLua } from '../helpers/cpu_test_harness';
 
 const INLINE_TEST_PATH = 'function_inlining.lua';
@@ -241,7 +242,6 @@ test('inlining can reuse a future capture slot before its closure is opened', ()
 		} : null,
 		getProtoFunctionId: protoIndex => protoIndex === 0 ? 'callee' : 'capturing_closure',
 		getProtoLocalSlots: () => [],
-		getProtoOuterBindings: () => [],
 		relocatedConstIndices: new Set<number>(),
 		closureWrittenRegisters: new Set<number>(),
 	};
@@ -350,12 +350,11 @@ return nested()
 	assert.equal(nestedParentCapture.index, 0);
 	assert.ok(compiled.metadata.lexicalDeclarations.some(local => local.name === 'identity'));
 	const linked = linkTestSystemBlua32(compiled);
-	const debugCaptures = linked.symbols.metadata.outerBindingsByFunction[outerProtoIndex];
-	const identity = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'identity')!;
-	assert.equal(identity.location, null, 'eliminated runtime captures retain their lexical identity');
-	assert.deepEqual(identity.liveWordRanges, []);
-	const retained = debugCaptures.find(slot => linked.symbols.metadata.lexicalDeclarations[slot.declarationIndex].name === 'retained')!;
-	assert.deepEqual(retained.location, { inStack: false, index: 0 });
+	const debug = linked.symbols.metadata;
+	const retained = debug.lexicalDeclarations.findIndex(local => local.name === 'retained');
+	assert.deepEqual(blua32CaptureLocation(debug, outerProtoIndex, retained, [], 0), { kind: 'upvalue', index: 0 });
+	const identity = debug.lexicalDeclarations.findIndex(local => local.name === 'identity');
+	assert.equal(blua32CaptureLocation(debug, outerProtoIndex, identity, [], 0), null, 'an eliminated runtime capture has no location');
 	assert.equal(linked.image.functions[outerProtoIndex].upvalues.length, 1, 'debug metadata does not retain an unused physical cell');
 });
 
@@ -465,12 +464,10 @@ return run(42)`;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
 	const runIndex = compiled.metadata.protoDisplayNames.indexOf('run');
 	const maxStack = compiled.program.protos[runIndex].maxStack;
-	const captures = compiled.metadata.outerBindingsByProto[runIndex].filter(slot => slot.inlineCallSites.length === 2
-		&& compiled.metadata.lexicalDeclarations[slot.declarationIndex].name === 'captured');
-	assert.equal(captures.length, 1);
-	assert.ok(captures[0].location!.inStack);
-	assert.ok(captures[0].location!.index >= maxStack, 'the optimizer removed the high numbered register');
-	assert.deepEqual(captures[0].liveWordRanges, [], 'a location outside the physical register window is not live');
+	const captured = compiled.metadata.localSlotsByProto[runIndex].filter(slot => slot.name === 'captured');
+	assert.equal(captured.length, 1);
+	assert.ok(captured[0].registerIndex >= maxStack, 'the optimizer removed the high numbered register');
+	assert.deepEqual(captured[0].liveWordRanges, [], 'a location outside the physical register window is not live');
 	for (const slot of compiled.metadata.localSlotsByProto[runIndex]) {
 		if (slot.registerIndex >= maxStack) assert.deepEqual(slot.liveWordRanges, [], 'the same rule applies to eliminated inline locals');
 	}

@@ -257,18 +257,17 @@ export function mapProgramMetadataSourceRanges(
 		...metadata,
 		staticScopes: { ...metadata.staticScopes, declarations: metadata.staticScopes.declarations.map(declaration => ({
 			...declaration, definition: mapLuaSourceRange(sourceMaps, declaration.definition),
+			scope: mapLuaSourceRange(sourceMaps, declaration.scope),
 		})) },
 		debugRanges,
 		debugInlineCallSites,
 		statementPointsByProto,
 		localSlotsByProto,
-		outerBindingsByProto: metadata.outerBindingsByProto.map(slots => slots.map(slot => ({
-			...slot, inlineCallSites: mapInlineCallSites(slot.inlineCallSites),
-		}))),
 		functionDefinitionsByProto: metadata.functionDefinitionsByProto.map(range => range === null ? null : mapLuaSourceRange(sourceMaps, range)),
 		lexicalDeclarations: metadata.lexicalDeclarations.map((local): LexicalDeclarationDebug => ({
 			...local,
 			definition: mapLuaSourceRange(sourceMaps, local.definition),
+			scope: mapLuaSourceRange(sourceMaps, local.scope),
 		})),
 	};
 }

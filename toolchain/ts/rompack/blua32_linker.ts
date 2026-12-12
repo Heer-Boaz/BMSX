@@ -87,7 +87,6 @@ import { ValueTag, canonicalTableKey, valueFromTag, type Value } from '../../../
 import { staticTableNode } from '../../../machine/ts/spec/blua32/static_table';
 import { tableHashCapacity } from '../../../machine/ts/spec/blua32/table_format';
 import {
-	type Blua32LexicalDeclarationDebug,
 	type Blua32DebugMetadata,
 	type Blua32InlineCallSite,
 	type Blua32ModuleFunction,
@@ -246,21 +245,6 @@ function buildDebugInlineCallSiteTable(
 		debugInlineCallSiteChainIds[wordIndex] = chainId;
 	}
 	return { debugInlineCallSiteChains, debugInlineCallSiteChainIds };
-}
-
-function relocateLexicalDeclaration(
-	sourceIndex: number,
-	sourceLocals: ReadonlyArray<Blua32LexicalDeclarationDebug>,
-	remap: Int32Array,
-	lexicalDeclarations: Blua32LexicalDeclarationDebug[],
-): number {
-	let index = remap[sourceIndex];
-	if (index === -1) {
-		index = lexicalDeclarations.length;
-		lexicalDeclarations.push(sourceLocals[sourceIndex]);
-		remap[sourceIndex] = index;
-	}
-	return index;
 }
 
 function assertStaticRamFits(baseAddress: number, byteCount: number, ramByteCount: number): void {
@@ -772,11 +756,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 
 	const statementPointsByFunction = new Array<Blua32DebugMetadata['statementPointsByFunction'][number]>(functionCount);
 	const localSlotsByFunction = new Array<Blua32DebugMetadata['localSlotsByFunction'][number]>(functionCount);
-	const outerBindingsByFunction = new Array<Blua32DebugMetadata['outerBindingsByFunction'][number]>(functionCount);
-	const staticBindingsByFunction = new Array<Blua32DebugMetadata['staticScopes']['bindingsByFunction'][number]>(functionCount);
 	const upvalueBindingsByFunction = new Array<Blua32DebugMetadata['upvalueBindingsByFunction'][number]>(functionCount);
-	const lexicalDeclarations: Blua32LexicalDeclarationDebug[] = [];
-	const declarationRemap = new Int32Array(input.metadata.lexicalDeclarations.length).fill(-1);
 	const functionDisplayNames = new Array<string>(functionCount);
 	const functionDefinitions = new Array<SourceRange | null>(functionCount);
 	for (let slot = 0; slot < functionCount; slot += 1) {
@@ -785,13 +765,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		functionDefinitions[slot] = input.metadata.functionDefinitionsByProto[protoIndex];
 		statementPointsByFunction[slot] = input.metadata.statementPointsByProto[protoIndex];
 		localSlotsByFunction[slot] = input.metadata.localSlotsByProto[protoIndex];
-		staticBindingsByFunction[slot] = input.metadata.staticScopes.bindingsByProto[protoIndex];
-		upvalueBindingsByFunction[slot] = input.metadata.upvalueBindingsByProto[protoIndex].map(capture =>
-			relocateLexicalDeclaration(capture, input.metadata.lexicalDeclarations, declarationRemap, lexicalDeclarations));
-		outerBindingsByFunction[slot] = input.metadata.outerBindingsByProto[protoIndex].map(binding => ({
-			...binding,
-			declarationIndex: relocateLexicalDeclaration(binding.declarationIndex, input.metadata.lexicalDeclarations, declarationRemap, lexicalDeclarations),
-		}));
+		upvalueBindingsByFunction[slot] = input.metadata.upvalueBindingsByProto[protoIndex];
 	}
 	const debugInlineCallSiteTable = buildDebugInlineCallSiteTable(
 		input.metadata.debugInlineCallSites,
@@ -799,14 +773,13 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	const metadata: Blua32DebugMetadata = {
 		staticScopes: {
 			globals: input.metadata.staticScopes.globals,
-			bindingsByFunction: staticBindingsByFunction,
 			declarations: input.metadata.staticScopes.declarations.map((declaration): Blua32StaticDeclarationDebug => {
-				const { name, definition, kind } = declaration;
+				const { name, definition, scope, kind } = declaration;
 				switch (kind) {
-					case StaticDeclarationKind.Type: return { name, definition, kind };
-					case StaticDeclarationKind.Bss: return { name, definition, kind, address: input.bssAddress + bss.symbols[declaration.symbolIndex].offset };
-					case StaticDeclarationKind.Data: return { name, definition, kind, address: input.dataAddress + data.symbols[declaration.symbolIndex].offset };
-					case StaticDeclarationKind.Rodata: return { name, definition, kind, address: rodataAddress + rodata.symbols[declaration.symbolIndex].offset };
+					case StaticDeclarationKind.Type: return { name, definition, scope, kind };
+					case StaticDeclarationKind.Bss: return { name, definition, scope, kind, address: input.bssAddress + bss.symbols[declaration.symbolIndex].offset };
+					case StaticDeclarationKind.Data: return { name, definition, scope, kind, address: input.dataAddress + data.symbols[declaration.symbolIndex].offset };
+					case StaticDeclarationKind.Rodata: return { name, definition, scope, kind, address: rodataAddress + rodata.symbols[declaration.symbolIndex].offset };
 				}
 			}),
 		},
@@ -824,8 +797,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 		debugInlineCallSiteChainIds: debugInlineCallSiteTable.debugInlineCallSiteChainIds,
 		statementPointsByFunction,
 		localSlotsByFunction,
-		outerBindingsByFunction,
-		lexicalDeclarations,
+		lexicalDeclarations: input.metadata.lexicalDeclarations,
 		upvalueBindingsByFunction,
 	};
 	const symbols: Blua32SymbolsImage = {

@@ -2,7 +2,6 @@ import { IndexWorklist } from '../../../collections/index_worklist';
 import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
 import type {
-	OuterBindingDebug,
 	InlineCallSite,
 	LocalSlotDebug,
 	ProgramConstant,
@@ -77,7 +76,6 @@ export type OptimizationContext = {
 	getProtoInstructionSet: (protoIndex: number) => InstructionSet | null;
 	getProtoFunctionId: (protoIndex: number) => string;
 	getProtoLocalSlots: (protoIndex: number) => ReadonlyArray<LocalSlotDebug>;
-	getProtoOuterBindings: (protoIndex: number) => ReadonlyArray<OuterBindingDebug>;
 	relocatedConstIndices: ReadonlySet<number>;
 	closureWrittenRegisters: ReadonlySet<number>;
 };
@@ -86,11 +84,9 @@ export type InstructionSet = {
 	instructions: Instruction[];
 	ranges: Array<SourceRange | null>;
 	inlineLocalSlots?: LocalSlotDebug[];
-	inlineOuterBindings?: OuterBindingDebug[];
 	virtualFrame?: {
 		maxStack: number;
 		localSlots: ReadonlyArray<LocalSlotDebug>;
-		outerBindings: ReadonlyArray<OuterBindingDebug>;
 	};
 };
 
@@ -1238,7 +1234,6 @@ const cleanupControlFlow = (set: InstructionSet): InstructionSet => {
 type InlineCallee = {
 	functionId: string;
 	localSlots: ReadonlyArray<LocalSlotDebug>;
-	outerBindings: ReadonlyArray<OuterBindingDebug>;
 	meta: OptimizationProtoMeta;
 	set: InstructionSet;
 };
@@ -1875,15 +1870,6 @@ const buildInlineExpansion = (
 			inlineCallSites: mapInlineCallSites(slot.inlineCallSites),
 		}));
 	}
-	if (callee.outerBindings.length !== 0) {
-		expansion.inlineOuterBindings = callee.outerBindings.map(slot => ({
-			declarationIndex: slot.declarationIndex,
-			location: slot.location === null ? null
-				: slot.location.inStack ? { inStack: true, index: mapRegister(slot.location.index) }
-					: { ...callee.meta.upvalueDescs[slot.location.index] },
-			inlineCallSites: mapInlineCallSites(slot.inlineCallSites),
-		}));
-	}
 	return expansion;
 };
 
@@ -1950,7 +1936,6 @@ const inlineFunctionCalls = (
 	const initialCount = set.instructions.length;
 	const maxCount = initialCount + MAX_INLINE_GROWTH;
 	const inlineLocalSlots: LocalSlotDebug[] = [];
-	const inlineOuterBindings: OuterBindingDebug[] = [];
 	const calleeCache = new Map<number, InlineCallee | null>();
 	const getInlineCallee = (protoIndex: number): InlineCallee | null => {
 		const cached = calleeCache.get(protoIndex);
@@ -2002,7 +1987,6 @@ const inlineFunctionCalls = (
 		const callee: InlineCallee = {
 			functionId: context.getProtoFunctionId(protoIndex),
 			localSlots: instructionSet.virtualFrame?.localSlots ?? context.getProtoLocalSlots(protoIndex),
-			outerBindings: instructionSet.virtualFrame?.outerBindings ?? context.getProtoOuterBindings(protoIndex),
 			meta: instructionSet.virtualFrame === undefined ? meta : { ...meta, maxStack: instructionSet.virtualFrame.maxStack },
 			set: instructionSet,
 		};
@@ -2052,9 +2036,6 @@ const inlineFunctionCalls = (
 									if (expansion.inlineLocalSlots !== undefined) {
 										inlineLocalSlots.push(...expansion.inlineLocalSlots);
 									}
-									if (expansion.inlineOuterBindings !== undefined) {
-										inlineOuterBindings.push(...expansion.inlineOuterBindings);
-									}
 									inlinedCalls += 1;
 									inlined = true;
 									break;
@@ -2080,9 +2061,9 @@ const inlineFunctionCalls = (
 			break;
 		}
 	}
-	return inlineLocalSlots.length === 0 && inlineOuterBindings.length === 0
+	return inlineLocalSlots.length === 0
 		? current
-		: { ...current, inlineLocalSlots, inlineOuterBindings };
+		: { ...current, inlineLocalSlots };
 };
 
 const runMidLevelOptimizations = (
@@ -2125,7 +2106,6 @@ export const optimizeInstructions = (
 		}
 		current = inlineFunctionCalls(current, context);
 		const inlineLocalSlots = current.inlineLocalSlots;
-		const inlineOuterBindings = current.inlineOuterBindings;
 		current = cleanupControlFlow(current);
 		current = applyGlobalOptimizations(current, context);
 		current = cleanupControlFlow(current);
@@ -2136,9 +2116,6 @@ export const optimizeInstructions = (
 		current = runMidLevelOptimizations(current, context);
 		if (inlineLocalSlots !== undefined) {
 			current.inlineLocalSlots = inlineLocalSlots;
-		}
-		if (inlineOuterBindings !== undefined) {
-			current.inlineOuterBindings = inlineOuterBindings;
 		}
 	}
 	return current;

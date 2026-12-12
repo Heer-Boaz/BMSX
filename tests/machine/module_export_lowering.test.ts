@@ -8,6 +8,7 @@ import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
 import { buildRomAssetAddressLinkValuesFromSymbols } from '../../toolchain/ts/rompack/asset_symbols';
+import { blua32OuterDeclarationInScope } from '../../toolchain/ts/rompack/blua32_symbols';
 import {
 	GX_DISPLAY_PRESET_MODULE_PATH,
 	GX_REGISTER_MODULE_PATH,
@@ -205,9 +206,10 @@ return { read = read }`;
 	const { metadata, program } = compiled;
 	const index = metadata.protoDisplayNames.indexOf('read');
 	assert.notEqual(index, -1);
-	const bindings = metadata.outerBindingsByProto[index];
-	assert.deepEqual(bindings.map(slot => metadata.lexicalDeclarations[slot.declarationIndex].name).sort(), ['read', 'unused']);
-	assert.ok(bindings.every(slot => slot.location === null && slot.liveWordRanges.length === 0));
+	const definition = metadata.functionDefinitionsByProto[index]!;
+	const inside = { path: definition.path, start: definition.end, end: definition.end };
+	assert.deepEqual(metadata.lexicalDeclarations.filter(declaration => blua32OuterDeclarationInScope(declaration, metadata.protoIds[index], inside))
+		.map(declaration => declaration.name).sort(), ['read', 'unused']);
 	assert.deepEqual(program.protos[index].upvalueDescs, []);
 	const cpu = runCompiledTestSystem(compiled, 100000);
 	assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);

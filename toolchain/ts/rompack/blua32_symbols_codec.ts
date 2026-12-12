@@ -177,24 +177,16 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 		words.push(slot.argumentIndex, tables.text(slot.name), +slot.isConst, slot.registerIndex,
 			tables.range(slot.definition), tables.range(slot.scope), tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges));
 	}));
-	record.vector(metadata.outerBindingsByFunction, slots => record.vector(slots, slot => {
-		words.push(slot.declarationIndex);
-		if (slot.location === null) words.push(0);
-		else words.push(slot.location.inStack ? 1 : 2, slot.location.index);
-		words.push(tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges));
-	}));
 	record.vector(metadata.lexicalDeclarations, local => {
-		words.push(tables.text(local.functionId), tables.text(local.name), local.kind, +local.isConst, tables.range(local.definition));
+		words.push(tables.text(local.functionId), tables.text(local.name), local.kind, +local.isConst,
+			tables.range(local.definition), tables.range(local.scope));
 	});
 	record.vector(metadata.upvalueBindingsByFunction, bindings => record.numbers(bindings));
 	record.vector(metadata.staticScopes.declarations, declaration => {
-		words.push(tables.text(declaration.name), tables.range(declaration.definition), declaration.kind);
+		words.push(tables.text(declaration.name), tables.range(declaration.definition), tables.range(declaration.scope), declaration.kind);
 		if (declaration.kind !== StaticDeclarationKind.Type) words.push(declaration.address!);
 	});
 	record.numbers(metadata.staticScopes.globals);
-	record.vector(metadata.staticScopes.bindingsByFunction, bindings => record.vector(bindings, binding => {
-		words.push(binding.declarationIndex, binding.inlineDepth, tables.wordRanges(binding.visibleWordRanges));
-	}));
 	const size = new BinarySize();
 	tables.write(size, record);
 	const bytes = new Uint8Array(size.length);
@@ -258,28 +250,19 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 		definition: ranges[record.word()]!, scope: ranges[record.word()]!, inlineCallSites: chains[record.word()],
 		liveWordRanges: intervals[record.word()],
 	})));
-	const outerBindingsByFunction = record.vector(() => record.vector(() => {
-		const declarationIndex = record.word(), locationKind = record.word();
-		const location = locationKind === 0 ? null : { inStack: locationKind === 1, index: record.word() };
-		return { declarationIndex, location, inlineCallSites: chains[record.word()], liveWordRanges: intervals[record.word()] };
-	}));
 	const lexicalDeclarations = record.vector(() => ({ functionId: text(), name: text(), kind: record.word(),
-		isConst: record.word() !== 0, definition: ranges[record.word()] }));
+		isConst: record.word() !== 0, definition: ranges[record.word()]!, scope: ranges[record.word()]! }));
 	const upvalueBindingsByFunction = record.vector(() => record.numbers());
 	const declarations = record.vector(() => {
-		const name = text(), definition = ranges[record.word()]!, kind = record.word();
-		return kind === StaticDeclarationKind.Type ? { name, definition, kind } : { name, definition, kind, address: record.word() };
+		const name = text(), definition = ranges[record.word()]!, scope = ranges[record.word()]!, kind = record.word();
+		return kind === StaticDeclarationKind.Type ? { name, definition, scope, kind } : { name, definition, scope, kind, address: record.word() };
 	});
 	const globals = record.numbers();
-	const bindingsByFunction = record.vector(() => record.vector(() => ({
-		declarationIndex: record.word(), inlineDepth: record.word(), visibleWordRanges: intervals[record.word()],
-	})));
 	if (record.position !== record.length) throw new RangeError('Trailing BLua32 symbol words.');
 	reader.finish();
 	return { imageAddress, functionAddresses, moduleFunctions,
 		metadata: { optLevel, traceStatements, preloadModules, compiledModulePaths, functionIds, functionDisplayNames, functionDefinitions,
 			globalNames, systemGlobalNames, debugRanges, debugInlineCallSiteChains,
 			debugInlineCallSiteChainIds, statementPointsByFunction, localSlotsByFunction,
-			outerBindingsByFunction, lexicalDeclarations, upvalueBindingsByFunction,
-			staticScopes: { declarations, globals, bindingsByFunction } } };
+			lexicalDeclarations, upvalueBindingsByFunction, staticScopes: { declarations, globals } } };
 }

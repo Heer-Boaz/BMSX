@@ -118,6 +118,13 @@ for (const optLevel of [3] as const) test(`O${optLevel}: packed firmware scopes 
 						expected.set(name, location === null ? binding : { ...binding, location: { inStack: location.inStack, index: location.index } });
 					}
 				}
+				for (const [name, binding] of actual) {
+					if (expected.has(name)) continue;
+					// Studio does not show an uncaptured enclosing local; firmware keeps it without a location so it shadows.
+					const { isConst: _isConst, ...unavailable } = binding as { isConst: boolean };
+					assert.deepEqual(unavailable, { kind: 'slot', location: null }, `${expectedName} at ${pc}, depth ${depth}: ${name}`);
+					actual.delete(name);
+				}
 				assert.deepEqual(actual, expected, `${expectedName} at ${pc}, depth ${depth}`);
 				compared++;
 				if (depth !== 0) inlined++;

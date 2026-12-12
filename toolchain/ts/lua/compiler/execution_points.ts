@@ -3,10 +3,8 @@ import { OpCode } from '../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../source_range';
 import type {
 	SlotLimit,
-	OuterBindingDebug,
 	LocalSlotDebug,
 	LocatedLocalSlotDebug,
-	LocatedOuterBindingDebug,
 	ProgramStatementPoint,
 } from './program';
 import type { ProgramWordRange } from './word_range';
@@ -50,9 +48,8 @@ export function buildProgramSlotMaps(
 	localSlots: ReadonlyArray<LocalSlotDebug>,
 	maxStack: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
-	outerBindings: ReadonlyArray<OuterBindingDebug>,
 	allocation?: FrameSlotAllocation,
-): { slotLimits: SlotLimit[]; localSlots: LocatedLocalSlotDebug[]; outerBindings: LocatedOuterBindingDebug[] } {
+): { slotLimits: SlotLimit[]; localSlots: LocatedLocalSlotDebug[] } {
 	// Liveness before slot assignment supplies the intervals. When a slot has several
 	// lexical owners, intersect it with each owner's source/inline scope.
 	const rangesByRegister = new Map<number, ProgramWordRange[]>();
@@ -68,10 +65,6 @@ export function buildProgramSlotMaps(
 			owners.push(slot);
 			reusedRanges.set(slot, []);
 		}
-	}
-	for (const slot of outerBindings) {
-		const location = slot.location;
-		if (location !== null && location.inStack && !rangesByRegister.has(location.index)) rangesByRegister.set(location.index, []);
 	}
 	const registers: number[] = [];
 	const locations: ProgramWordRange[][] = [];
@@ -153,8 +146,6 @@ export function buildProgramSlotMaps(
 	slotLimits.reverse();
 	for (const ranges of locations) ranges.reverse();
 	for (const ranges of reusedRanges.values()) ranges.reverse();
-	const functionRange = [{ start: 0, end: wordCount }];
-	const noLocation: readonly ProgramWordRange[] = [];
 	return {
 		slotLimits,
 		localSlots: localSlots.map(slot => ({
@@ -163,15 +154,5 @@ export function buildProgramSlotMaps(
 				? allocation.slots[slot.registerIndex] : slot.registerIndex,
 			liveWordRanges: reusedRanges.get(slot) ?? rangesByRegister.get(slot.registerIndex)!,
 		})),
-		outerBindings: outerBindings.map(slot => {
-			const location = slot.location;
-			return {
-				...slot,
-				location: allocation !== undefined && location !== null && location.inStack && location.index < maxStack
-					? { inStack: true, index: allocation.slots[location.index] } : location,
-				liveWordRanges: location === null ? noLocation
-					: location.inStack ? rangesByRegister.get(location.index)! : functionRange,
-			};
-		}),
 	};
 }

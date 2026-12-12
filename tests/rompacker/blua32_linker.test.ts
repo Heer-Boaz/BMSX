@@ -90,8 +90,7 @@ function makeMetadata(
 		protoDisplayNames: protoIds.slice(),
 		statementPointsByProto: protoIds.map(() => []),
 		localSlotsByProto: protoIds.map(() => []),
-		outerBindingsByProto: protoIds.map(() => []),
-		staticScopes: { declarations: [], globals: [], bindingsByProto: protoIds.map(() => []) },
+		staticScopes: { declarations: [], globals: [] },
 		functionDefinitionsByProto: protoIds.map(() => null),
 		lexicalDeclarations: [],
 		upvalueBindingsByProto: protoIds.map(() => []),
@@ -168,8 +167,7 @@ function setFunctionIds(
 	metadata.protoDisplayNames = displayNames.slice();
 	metadata.statementPointsByProto = ids.map(() => []);
 	metadata.localSlotsByProto = ids.map(() => []);
-	metadata.outerBindingsByProto = ids.map(() => []);
-	metadata.staticScopes = { declarations: [], globals: [], bindingsByProto: ids.map(() => []) };
+	metadata.staticScopes = { declarations: [], globals: [] };
 	metadata.functionDefinitionsByProto = ids.map(() => null);
 	metadata.upvalueBindingsByProto = ids.map(() => []);
 }

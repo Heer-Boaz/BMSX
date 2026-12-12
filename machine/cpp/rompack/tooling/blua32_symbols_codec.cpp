@@ -188,25 +188,17 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 			static_cast<u32>(slot.registerIndex), tables.range(slot.definition), tables.range(slot.scope),
 			tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges)});
 	}); });
-	record.vector(metadata.outerBindingsByFunction, [&](const auto& slots) { record.vector(slots, [&](const auto& slot) {
-		words.push_back(slot.declarationIndex);
-		if (slot.location) words.insert(words.end(), {slot.location->inStack ? 1u : 2u, static_cast<u32>(slot.location->index)});
-		else words.push_back(0);
-		words.insert(words.end(), {tables.chain(slot.inlineCallSites), tables.wordRanges(slot.liveWordRanges)});
-	}); });
 	record.vector(metadata.lexicalDeclarations, [&](const auto& local) {
 		words.insert(words.end(), {tables.text(local.functionId), tables.text(local.name), static_cast<u32>(local.kind),
-			static_cast<u32>(local.isConst), tables.range(local.definition)});
+			static_cast<u32>(local.isConst), tables.range(local.definition), tables.range(local.scope)});
 	});
 	record.vector(metadata.upvalueBindingsByFunction, [&](const auto& bindings) { record.numbers(bindings); });
 	record.vector(metadata.staticScopes.declarations, [&](const auto& declaration) {
-		words.insert(words.end(), {tables.text(declaration.name), tables.range(declaration.definition), static_cast<u32>(declaration.kind)});
+		words.insert(words.end(), {tables.text(declaration.name), tables.range(declaration.definition), tables.range(declaration.scope),
+			static_cast<u32>(declaration.kind)});
 		if (declaration.kind != StaticDeclarationKind::Type) words.push_back(*declaration.address);
 	});
 	record.numbers(metadata.staticScopes.globals);
-	record.vector(metadata.staticScopes.bindingsByFunction, [&](const auto& bindings) { record.vector(bindings, [&](const auto& binding) {
-		words.insert(words.end(), {binding.declarationIndex, binding.inlineDepth, tables.wordRanges(binding.visibleWordRanges)});
-	}); });
 	BinarySize size;
 	tables.write(size, record);
 	std::vector<u8> bytes(size.length);
@@ -284,29 +276,18 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 		return Blua32LocalSlotDebug{static_cast<i32>(record.word()), text(), record.word() != 0, static_cast<i32>(record.word()),
 			ranges[record.word()], ranges[record.word()], chains[record.word()], intervals[record.word()]};
 	}); });
-	metadata.outerBindingsByFunction = record.vector([&] { return record.vector([&] {
-		Blua32OuterBindingDebug slot;
-		slot.declarationIndex = record.word();
-		const u32 locationKind = record.word();
-		if (locationKind != 0) slot.location = Blua32UpvalueRecord{locationKind == 1, record.word()};
-		slot.inlineCallSites = chains[record.word()];
-		slot.liveWordRanges = intervals[record.word()];
-		return slot;
-	}); });
 	metadata.lexicalDeclarations = record.vector([&] {
 		return Blua32LexicalDeclarationDebug{text(), text(), static_cast<LexicalDeclarationKind>(record.word()),
-			record.word() != 0, ranges[record.word()]};
+			record.word() != 0, ranges[record.word()], ranges[record.word()]};
 	});
 	metadata.upvalueBindingsByFunction = record.vector([&] { return record.numbers(); });
 	metadata.staticScopes.declarations = record.vector([&] {
-		Blua32StaticDeclarationDebug declaration{text(), ranges[record.word()], static_cast<StaticDeclarationKind>(record.word()), std::nullopt};
+		Blua32StaticDeclarationDebug declaration{text(), ranges[record.word()], ranges[record.word()],
+			static_cast<StaticDeclarationKind>(record.word()), std::nullopt};
 		if (declaration.kind != StaticDeclarationKind::Type) declaration.address = record.word();
 		return declaration;
 	});
 	metadata.staticScopes.globals = record.numbers();
-	metadata.staticScopes.bindingsByFunction = record.vector([&] { return record.vector([&] {
-		return Blua32StaticBindingDebug{record.word(), record.word(), intervals[record.word()]};
-	}); });
 	if (record.position() != record.length()) throw std::runtime_error("Trailing BLua32 symbol words.");
 	reader.finish();
 	return symbols;

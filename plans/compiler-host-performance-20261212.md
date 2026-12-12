@@ -420,3 +420,61 @@ tests (`bios_linkage` ×3, `program_installation_assets`,
 | `member`, `loops` probes | linear | unchanged |
 
 The `functions` probe is still quadratic: that is section 5.2.
+
+### Step 2: debug metadata as a scope tree
+
+- A lexical declaration records its owner (`functionId`), its definition and
+  its `scope`: the source range from after the declaration to the end of its
+  block. A function publishes the declarations it has made so far when it
+  compiles a child function, so each one is stored once. A static
+  declaration records its `scope` the same way (a type: the whole block).
+- There is no parent-proto link and no definition word. A declaration of an
+  enclosing function covers all of a nested function's source or none of
+  it, so "visible here" is: the owner is another function and the scope
+  contains the position. A parent link would be a second copy of that fact.
+  Shadowing is the same rule everywhere: among the declarations in scope,
+  the one that became visible last wins.
+- Captured upvalues come from the existing upvalue bindings. In an inline
+  frame, `blua32CaptureLocation` finds the capture in the physical frame:
+  its upvalue bound to the declaration, or the register slot of an enclosing
+  function inlined on the same chain.
+- Removed: `outerDeclarations` with its `getVisibleDeclarationsAt` and
+  `findLuaLexicalBindingAt('self')`, `OuterBindingDebug`,
+  `inlineOuterBindings`, the outer part of `buildProgramSlotMaps` and
+  `compactUnusedUpvalues`, the per-proto static `bindingsByProto` and its
+  `visibleAt`, the matching codec fields (TS and C++), and
+  `register_lifetimes.ts`. A function now checks its own body for
+  `blua32.closure`, skipping nested functions, and proves `blua32` through
+  its resolved reserved-intrinsic reference. The compiler has no
+  line/column semantic queries left.
+- Studio shows captured upvalues only, as decided. The statics pane drops a
+  static that a later lexical declaration shadows. The firmware directory
+  keeps an uncaptured enclosing name without a location so it still shadows
+  a global, and orders each frame's bindings by visible-from. A global
+  static gets a per-frame copy only where it shadows an earlier binding of
+  that frame.
+- The "removed declaration" (null definition) case is gone from both codecs'
+  tests. It was a hot-resume leftover.
+- Release ROMs are byte-identical to step 1.
+
+| | step 1 | step 2 |
+|---|---:|---:|
+| BIOS | 447 ms | 455 ms |
+| pietious | 1371 ms | 1347 ms |
+| nemesis_s | 1346 ms | 1167 ms |
+| allocation per pietious compile | 2.05 GiB | 1.84 GiB |
+| GC share BIOS / pietious / nemesis_s | 15.8 / 24.5 / 26.2% | 15.8 / 26.0 / 22.6% |
+| outer-binding records BIOS / pietious / nemesis_s | 31,264 / 73,209 / 62,771 | 0 |
+| debug ROM BIOS | 3,192,494 B | 3,029,246 B |
+| debug ROM pietious | 31,603,923 B | 31,222,611 B |
+| `functions` probe 2000 / 4000 / 8000 lines | 147 / 289 / 1028 ms | 83 / 97 / 157 ms |
+| `methods` probe 2000 / 4000 / 8000 lines | 66 / 100 / 174 ms | 51 / 91 / 178 ms |
+
+Both columns are from one session, 8 warmed passes each; the step-1 column
+reran the step-1 bundle next to step 2. Whole-program times are within
+noise. The `functions` probe is linear now.
+
+Found on the way: the entry composition (`entryComposition`,
+`composeLuaSource`, `entrySourceMap`, `LuaSourceMap` in module inputs) has no
+production caller; only tests use it. A scope range that crosses from an
+authored segment into generated glue maps back to generated coordinates.

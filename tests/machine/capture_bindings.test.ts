@@ -4,8 +4,26 @@ import { test } from 'node:test';
 
 import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
 import { LexicalDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
+import type { LexicalDeclarationDebug, ProgramMetadata } from '../../toolchain/ts/lua/compiler/program';
+import { blua32OuterDeclarationInScope } from '../../toolchain/ts/rompack/blua32_symbols';
 
 const PATH = 'capture_bindings.lua';
+
+/** The enclosing declaration each name resolves to inside a function: the latest visible-from wins. */
+function outerDeclarations(metadata: ProgramMetadata, protoIndex: number): LexicalDeclarationDebug[] {
+	const definition = metadata.functionDefinitionsByProto[protoIndex]!;
+	const inside = { path: definition.path, start: definition.end, end: definition.end };
+	const byName = new Map<string, LexicalDeclarationDebug>();
+	for (const declaration of metadata.lexicalDeclarations) {
+		if (!blua32OuterDeclarationInScope(declaration, metadata.protoIds[protoIndex], inside)) continue;
+		const current = byName.get(declaration.name);
+		if (current === undefined || declaration.scope.start.line > current.scope.start.line
+			|| declaration.scope.start.line === current.scope.start.line && declaration.scope.start.column > current.scope.start.column) {
+			byName.set(declaration.name, declaration);
+		}
+	}
+	return [...byName.values()];
+}
 
 test('equal names in disjoint scopes retain distinct defining declarations', () => {
 	const source = `local first, second
@@ -115,22 +133,11 @@ return make(20)(5)`;
 	const { metadata, program } = compileLuaSource(source, PATH, level);
 	const index = metadata.protoDisplayNames.indexOf('read');
 	assert.notEqual(index, -1);
-	const bindings = metadata.outerBindingsByProto[index];
-	assert.deepEqual(bindings.map(slot => metadata.lexicalDeclarations[slot.declarationIndex].name).sort(),
-		['fixed', 'mutable', 'parameter', 'unused']);
-	for (const slot of bindings) {
-		const declaration = metadata.lexicalDeclarations[slot.declarationIndex];
-		assert.equal(declaration.isConst, declaration.name === 'fixed');
-		if (declaration.name === 'mutable') {
-			assert.deepEqual(slot.location, { inStack: false, index: 0 });
-			assert.ok(slot.liveWordRanges.length > 0);
-		} else {
-			assert.equal(slot.location, null);
-			assert.deepEqual(slot.liveWordRanges, []);
-		}
-	}
-	assert.deepEqual(metadata.upvalueBindingsByProto[index], [bindings.find(slot =>
-		metadata.lexicalDeclarations[slot.declarationIndex].name === 'mutable')!.declarationIndex]);
+	const outer = outerDeclarations(metadata, index);
+	assert.deepEqual(outer.map(declaration => declaration.name).sort(), ['fixed', 'mutable', 'parameter', 'unused']);
+	for (const declaration of outer) assert.equal(declaration.isConst, declaration.name === 'fixed');
+	assert.deepEqual(metadata.upvalueBindingsByProto[index].map(capture => metadata.lexicalDeclarations[capture]),
+		outer.filter(declaration => declaration.name === 'mutable'));
 	assert.equal(program.protos[index].upvalueDescs.length, 1);
 	assert.deepEqual(runCompiledLua(source, PATH, level), [valueInteger(42)]);
 });
@@ -145,11 +152,9 @@ return first(), second()`;
 	const { metadata, program } = compileLuaSource(source, PATH, level);
 	for (const [name, names, line] of [['first', ['value'], 1], ['second', ['first', 'second', 'value'], 3]] as const) {
 		const index = metadata.protoDisplayNames.indexOf(name);
-		const bindings = metadata.outerBindingsByProto[index];
-		const declarations = bindings.map(slot => metadata.lexicalDeclarations[slot.declarationIndex]);
+		const declarations = outerDeclarations(metadata, index);
 		assert.deepEqual(declarations.map(declaration => declaration.name).sort(), names);
 		assert.equal(declarations.find(declaration => declaration.name === 'value')!.definition.start.line, line);
-		assert.ok(bindings.every(slot => slot.location === null && slot.liveWordRanges.length === 0));
 		assert.deepEqual(program.protos[index].upvalueDescs, []);
 	}
 });
@@ -166,14 +171,10 @@ return object:make()`;
 	const { metadata, program } = compileLuaSource(source, PATH, level);
 	for (const [name, kind, line] of [['receiver', LexicalDeclarationKind.Receiver, 2], ['shadowed', LexicalDeclarationKind.Local, 4]] as const) {
 		const index = metadata.protoDisplayNames.indexOf(name);
-		const self = metadata.outerBindingsByProto[index].filter(slot => metadata.lexicalDeclarations[slot.declarationIndex].name === 'self');
-		assert.equal(self.length, 1);
-		const declaration = metadata.lexicalDeclarations[self[0].declarationIndex];
+		const declaration = outerDeclarations(metadata, index).find(entry => entry.name === 'self')!;
 		assert.equal(declaration.kind, kind);
 		assert.equal(declaration.definition.start.line, line);
 		assert.equal(declaration.isConst, name === 'shadowed');
-		assert.equal(self[0].location, null);
-		assert.deepEqual(self[0].liveWordRanges, []);
 		assert.deepEqual(program.protos[index].upvalueDescs, []);
 	}
 });

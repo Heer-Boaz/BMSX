@@ -43,9 +43,7 @@ test::Blua32TestImage makeImage(RomImageDomain domain, bool includeSymbols) {
 	metadata.debugInlineCallSiteChainIds = {0};
 	metadata.statementPointsByFunction = {{{0, range, noInlineCalls}}};
 	metadata.localSlotsByFunction.resize(source.functions.size());
-	metadata.outerBindingsByFunction.resize(source.functions.size());
 	metadata.upvalueBindingsByFunction.resize(source.functions.size());
-	metadata.staticScopes.bindingsByFunction.resize(source.functions.size());
 	source.toolingSymbols = encodeBlua32SymbolsImage(symbols);
 	return source;
 }

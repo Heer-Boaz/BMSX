@@ -1,4 +1,4 @@
-import type { UpvalueDesc, UpvalueLocation } from '../../../../machine/ts/spec/blua32/image_format';
+import type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
 export type { UpvalueDesc } from '../../../../machine/ts/spec/blua32/image_format';
 import type { NumberConstant } from '../number';
 import type { OptimizationLevel } from './optimizer';
@@ -77,24 +77,20 @@ export type LocatedLocalSlotDebug = LocalSlotDebug & {
 	readonly liveWordRanges: readonly ProgramWordRange[];
 };
 
-/** Defining declaration shared by source scopes and any physical capture routes. */
+/**
+ * A declaration of the lexical scope tree, stored once: a capture names it, and
+ * a nested function's outer scope is the declarations of its lexical parent
+ * whose scope contains the nested function's definition. A function publishes
+ * its declarations only when it has a nested function.
+ */
 export type LexicalDeclarationDebug = {
 	functionId: string;
 	name: string;
 	kind: LexicalDeclarationKind;
 	isConst: boolean;
 	definition: SourceRange;
-};
-
-/** A visible outer declaration may never acquire a physical capture. */
-export type OuterBindingDebug = {
-	declarationIndex: number;
-	location: UpvalueLocation | null;
-	inlineCallSites: ReadonlyArray<InlineCallSite>;
-};
-
-export type LocatedOuterBindingDebug = OuterBindingDebug & {
-	readonly liveWordRanges: readonly ProgramWordRange[];
+	/** Where the name is visible: from after its declaration to the end of its block. */
+	scope: SourceRange;
 };
 
 export type ProgramMetadata = ProgramRuntimeSymbols & {
@@ -110,7 +106,6 @@ export type ProgramMetadata = ProgramRuntimeSymbols & {
 	debugInlineCallSites: ReadonlyArray<ReadonlyArray<InlineCallSite>>;
 	statementPointsByProto: ReadonlyArray<ReadonlyArray<ProgramStatementPoint>>;
 	localSlotsByProto: ReadonlyArray<ReadonlyArray<LocatedLocalSlotDebug>>;
-	outerBindingsByProto: ReadonlyArray<ReadonlyArray<LocatedOuterBindingDebug>>;
 	lexicalDeclarations: ReadonlyArray<LexicalDeclarationDebug>;
 	upvalueBindingsByProto: ReadonlyArray<ReadonlyArray<number>>;
 };

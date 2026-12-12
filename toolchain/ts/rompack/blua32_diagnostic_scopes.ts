@@ -4,10 +4,13 @@ import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_f
 import { inlineCallSiteChainsEqual } from '../lua/compiler/inline_debug';
 import { StaticDeclarationKind } from '../lua/compiler/declaration_kind';
 import { appendProgramWordRange, type ProgramWordRange } from '../lua/compiler/word_range';
-import { sourcePositionInRange } from '../lua/semantic/source_range';
-import type { SourceRange } from '../lua/source_range';
+import { compareSourcePosition, sourcePositionInRange } from '../lua/semantic/source_range';
+import type { SourcePosition, SourceRange } from '../lua/source_range';
 import type { Blua32ImageLayout } from './blua32_image';
-import type { Blua32InlineCallSite, Blua32SymbolsImage } from './blua32_symbols';
+import {
+	blua32CaptureLocation, blua32OuterDeclarationInScope,
+	type Blua32InlineCallSite, type Blua32StaticDeclarationDebug, type Blua32SymbolsImage,
+} from './blua32_symbols';
 
 type Binding = {
 	name: string;
@@ -17,13 +20,32 @@ type Binding = {
 	live: readonly ProgramWordRange[];
 };
 type ScopedBinding = Binding & { scope: SourceRange; visible: ProgramWordRange[] };
+type OrderedBinding = { binding: Binding; start: SourcePosition };
 type Frame = {
 	chain: readonly Blua32InlineCallSite[];
 	name: string;
 	active: ProgramWordRange[];
 	bindings: Binding[];
-	locals: ScopedBinding[];
+	scoped: ScopedBinding[];
 };
+
+const staticFlags = (declaration: Blua32StaticDeclarationDebug): number => D.BLUA32_DIAGNOSTIC_BINDING_CONST
+	| (declaration.kind === StaticDeclarationKind.Type ? D.BLUA32_DIAGNOSTIC_BINDING_TYPE : D.BLUA32_DIAGNOSTIC_BINDING_ADDRESS);
+const staticIndex = (declaration: Blua32StaticDeclarationDebug): number =>
+	declaration.kind === StaticDeclarationKind.Type ? D.BLUA32_DIAGNOSTIC_NO_LOCATION : declaration.address!;
+const byVisibleFrom = (left: OrderedBinding, right: OrderedBinding): number =>
+	compareSourcePosition(left.start.line, left.start.column, right.start.line, right.start.column);
+
+function indicesByPath(scopes: readonly { scope: SourceRange }[]): Map<string, number[]> {
+	const byPath = new Map<string, number[]>();
+	for (let index = 0; index < scopes.length; index++) {
+		const path = scopes[index].scope.path;
+		let indices = byPath.get(path);
+		if (indices === undefined) byPath.set(path, indices = []);
+		indices.push(index);
+	}
+	return byPath;
+}
 
 /** Compile lexical/inline visibility once; firmware never walks source text or host symbols. */
 export function encodeBlua32DiagnosticScopes(
@@ -37,17 +59,18 @@ export function encodeBlua32DiagnosticScopes(
 	const noIntervals: ProgramWordRange[] = [];
 	const globalBindings: Binding[] = staticScopes.globals.map(index => {
 		const declaration = staticScopes.declarations[index];
-		return { name: declaration.name, visible: noIntervals, live: noIntervals,
-			flags: D.BLUA32_DIAGNOSTIC_BINDING_CONST | (declaration.kind === StaticDeclarationKind.Type
-				? D.BLUA32_DIAGNOSTIC_BINDING_TYPE : D.BLUA32_DIAGNOSTIC_BINDING_ADDRESS),
-			index: declaration.kind === StaticDeclarationKind.Type ? D.BLUA32_DIAGNOSTIC_NO_LOCATION : declaration.address! };
+		return { name: declaration.name, visible: noIntervals, live: noIntervals, flags: staticFlags(declaration), index: staticIndex(declaration) };
 	});
+	const noIndices: number[] = [];
+	const declarationsByPath = indicesByPath(metadata.lexicalDeclarations);
+	const staticsByPath = indicesByPath(staticScopes.declarations);
+	const globalStatics = new Set(staticScopes.globals);
 	const frames: Frame[] = [];
 	const functions: { address: number; codeAddress: number; frameStart: number; frameCount: number }[] = [];
 	const names = new Map<string, { offset: number; bytes: Uint8Array }>();
 	const encoder = new TextEncoder();
 	let nameBytes = 0, bindingCount = globalBindings.length;
-	const functionNames = new Map(metadata.functionIds.map((id, index) => [id, metadata.functionDisplayNames[index]]));
+	const functionIndices = new Map(metadata.functionIds.map((id, index) => [id, index]));
 	for (let functionIndex = 0; functionIndex < image.functions.length; functionIndex++) {
 		const fn = image.functions[functionIndex];
 		const frameStart = frames.length;
@@ -76,35 +99,52 @@ export function encodeBlua32DiagnosticScopes(
 						const prefix = chain.slice(0, depth);
 						let frame = functionFrames.find(candidate => inlineCallSiteChainsEqual(candidate.chain, prefix));
 						if (frame === undefined) {
-							frame = { chain: prefix, name: depth === 0 ? metadata.functionDisplayNames[functionIndex]
-								: functionNames.get(chain[depth - 1].calleeFunctionId)!, active: [], bindings: [], locals: [] };
-							// Outer names precede locals: later declarations shadow even when unavailable.
-							for (const slot of metadata.outerBindingsByFunction[functionIndex]) {
-								if (!inlineCallSiteChainsEqual(slot.inlineCallSites, prefix)) continue;
-								const origin = metadata.lexicalDeclarations[slot.declarationIndex];
-								frame.bindings.push({ name: origin.name, flags: (origin.isConst ? D.BLUA32_DIAGNOSTIC_BINDING_CONST : 0)
-									| (slot.location !== null && !slot.location.inStack ? D.BLUA32_DIAGNOSTIC_BINDING_UPVALUE : 0),
-									index: slot.location === null ? D.BLUA32_DIAGNOSTIC_NO_LOCATION : slot.location.index,
-									visible: frame.active, live: slot.liveWordRanges });
+							const frameFunction = depth === 0 ? functionIndex : functionIndices.get(chain[depth - 1].calleeFunctionId)!;
+							const functionId = metadata.functionIds[frameFunction];
+							const context = depth === chain.length ? range : chain[depth].callRange;
+							const captures = metadata.upvalueBindingsByFunction[frameFunction];
+							frame = { chain: prefix, name: metadata.functionDisplayNames[frameFunction], active: [], bindings: [], scoped: [] };
+							// Firmware applies bindings in order: the latest visible-from wins a name.
+							const ordered: OrderedBinding[] = [];
+							// An enclosing function's declaration covers the whole frame. Uncaptured ones
+							// have no location but still shadow globals of the same name.
+							for (const declarationIndex of declarationsByPath.get(context.path) ?? noIndices) {
+								const origin = metadata.lexicalDeclarations[declarationIndex];
+								if (!blua32OuterDeclarationInScope(origin, functionId, context)) continue;
+								const capture = captures.includes(declarationIndex)
+									? blua32CaptureLocation(metadata, functionIndex, declarationIndex, chain, depth) : null;
+								ordered.push({ start: origin.scope.start, binding: {
+									name: origin.name, visible: frame.active,
+									flags: (origin.isConst ? D.BLUA32_DIAGNOSTIC_BINDING_CONST : 0)
+										| (capture?.kind === 'upvalue' ? D.BLUA32_DIAGNOSTIC_BINDING_UPVALUE : 0),
+									index: capture === null ? D.BLUA32_DIAGNOSTIC_NO_LOCATION
+										: capture.kind === 'upvalue' ? capture.index : capture.slot.registerIndex,
+									live: capture === null ? noIntervals : capture.kind === 'upvalue' ? frame.active : capture.slot.liveWordRanges,
+								} });
 							}
 							for (const slot of metadata.localSlotsByFunction[functionIndex]) {
 								if (!inlineCallSiteChainsEqual(slot.inlineCallSites, prefix)) continue;
 								const binding: ScopedBinding = { name: slot.name, flags: slot.isConst ? D.BLUA32_DIAGNOSTIC_BINDING_CONST : 0,
 									index: slot.registerIndex, visible: [], live: slot.liveWordRanges, scope: slot.scope };
-								frame.locals.push(binding);
-								frame.bindings.push(binding);
+								frame.scoped.push(binding);
+								ordered.push({ start: slot.scope.start, binding });
 							}
-							// Binder-selected static declarations win only on their exact word intervals.
-							for (const slot of staticScopes.bindingsByFunction[functionIndex]) {
-								if (slot.inlineDepth !== depth) continue;
-								const declaration = staticScopes.declarations[slot.declarationIndex];
-								const isType = declaration.kind === StaticDeclarationKind.Type;
-								frame.bindings.push({ name: declaration.name, visible: slot.visibleWordRanges,
-									live: isType ? noIntervals : slot.visibleWordRanges,
-									flags: D.BLUA32_DIAGNOSTIC_BINDING_CONST | (isType
-										? D.BLUA32_DIAGNOSTIC_BINDING_TYPE : D.BLUA32_DIAGNOSTIC_BINDING_ADDRESS),
-									index: declaration.kind === StaticDeclarationKind.Type ? D.BLUA32_DIAGNOSTIC_NO_LOCATION : declaration.address! });
+							const scopedBefore = ordered.length;
+							for (const declarationIndex of staticsByPath.get(context.path) ?? noIndices) {
+								const declaration = staticScopes.declarations[declarationIndex];
+								// The global list already covers a global static, except in its own file
+								// after an earlier frame binding of the same name, which it shadows again.
+								const start = declaration.scope.start;
+								if (globalStatics.has(declarationIndex) && !ordered.some((entry, index) => index < scopedBefore
+									&& entry.binding.name === declaration.name
+									&& compareSourcePosition(entry.start.line, entry.start.column, start.line, start.column) < 0)) continue;
+								const binding: ScopedBinding = { name: declaration.name, flags: staticFlags(declaration),
+									index: staticIndex(declaration), visible: [], live: noIntervals, scope: declaration.scope };
+								frame.scoped.push(binding);
+								ordered.push({ start, binding });
 							}
+							ordered.sort(byVisibleFrom);
+							for (const entry of ordered) frame.bindings.push(entry.binding);
 							functionFrames.push(frame);
 						}
 						activeFrames.push(frame);
@@ -115,7 +155,7 @@ export function encodeBlua32DiagnosticScopes(
 					const frame = activeFrames[depth];
 					appendProgramWordRange(frame.active, word - firstWord, end - firstWord);
 					const context = depth === chain.length ? range : chain[depth].callRange;
-					for (const binding of frame.locals) {
+					for (const binding of frame.scoped) {
 						if (context.path === binding.scope.path
 							&& sourcePositionInRange(context.start.line, context.start.column, binding.scope)) {
 							appendProgramWordRange(binding.visible, word - firstWord, end - firstWord);
@@ -125,6 +165,8 @@ export function encodeBlua32DiagnosticScopes(
 			}
 			word = end;
 		}
+		// A declaration never in scope in a frame cannot resolve a name there.
+		for (const frame of functionFrames) frame.bindings = frame.bindings.filter(binding => binding.visible.length !== 0);
 		frames.push(...functionFrames);
 		functions.push({ address: fn.address, codeAddress: fn.codeAddress, frameStart, frameCount: functionFrames.length });
 	}

@@ -1,12 +1,11 @@
 import { OpCode } from '../../../../../machine/ts/spec/blua32/opcode';
-import type { OuterBindingDebug, UpvalueDesc } from '../program';
+import type { UpvalueDesc } from '../program';
 import type { Instruction } from './index';
 
 export function compactUnusedUpvalues(
 	instructions: Instruction[],
 	descriptors: UpvalueDesc[],
 	bindings: number[],
-	outerBindings: ReadonlyArray<OuterBindingDebug>,
 	closureUpvalues: (protoIndex: number) => UpvalueDesc[],
 ): void {
 	const count = descriptors.length;
@@ -64,12 +63,6 @@ export function compactUnusedUpvalues(
 	}
 	descriptors.length = liveCount;
 	bindings.length = liveCount;
-	for (const slot of outerBindings) {
-		if (slot.location === null || slot.location.inStack) continue;
-		const index = remap[slot.location.index];
-		if (index === -1) slot.location = null;
-		else slot.location.index = index;
-	}
 
 	for (let instructionIndex = 0; instructionIndex < instructions.length; instructionIndex += 1) {
 		const instruction = instructions[instructionIndex];

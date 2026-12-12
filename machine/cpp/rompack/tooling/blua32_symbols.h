@@ -40,39 +40,30 @@ struct Blua32LocalSlotDebug {
 	Blua32WordRanges liveWordRanges;
 };
 
-struct Blua32OuterBindingDebug {
-	u32 declarationIndex;
-	std::optional<Blua32UpvalueRecord> location;
-	Blua32InlineCallSites inlineCallSites;
-	Blua32WordRanges liveWordRanges;
-};
-
+// A declaration in the lexical scope tree, owned by the function that declares it.
 struct Blua32LexicalDeclarationDebug {
 	std::string functionId;
 	std::string name;
 	LexicalDeclarationKind kind;
 	bool isConst;
 	Blua32SourceRange definition;
+	// Where the name is visible: from after its declaration to the end of its block.
+	Blua32SourceRange scope;
 };
 
 struct Blua32StaticDeclarationDebug {
 	std::string name;
 	Blua32SourceRange definition;
+	// Where the name is visible: a type in its whole block, storage from after its declaration.
+	Blua32SourceRange scope;
 	StaticDeclarationKind kind;
 	// Present for storage sections; struct declarations have no runtime location.
 	std::optional<u32> address;
 };
 
-struct Blua32StaticBindingDebug {
-	u32 declarationIndex;
-	u32 inlineDepth;
-	Blua32WordRanges visibleWordRanges;
-};
-
 struct Blua32StaticScopes {
 	std::vector<Blua32StaticDeclarationDebug> declarations;
 	std::vector<u32> globals;
-	std::vector<std::vector<Blua32StaticBindingDebug>> bindingsByFunction;
 };
 
 struct Blua32StatementPoint {
@@ -97,7 +88,6 @@ struct Blua32DebugMetadata {
 	std::vector<u32> debugInlineCallSiteChainIds;
 	std::vector<std::vector<Blua32StatementPoint>> statementPointsByFunction;
 	std::vector<std::vector<Blua32LocalSlotDebug>> localSlotsByFunction;
-	std::vector<std::vector<Blua32OuterBindingDebug>> outerBindingsByFunction;
 	std::vector<Blua32LexicalDeclarationDebug> lexicalDeclarations;
 	std::vector<std::vector<u32>> upvalueBindingsByFunction;
 };
