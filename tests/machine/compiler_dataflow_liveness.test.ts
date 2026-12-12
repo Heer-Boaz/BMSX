@@ -3,7 +3,7 @@ import test from 'node:test';
 import { OpCode, ValueMoveKind } from '../../machine/ts/spec/blua32/opcode';
 import { buildBasicBlocks, buildBlockGraph } from '../../toolchain/ts/lua/compiler/control_flow';
 import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
-import { computeBlockOpenUpvaluesIn, computeInstructionLivenessAt } from '../../toolchain/ts/lua/compiler/optimizer/liveness';
+import { computeBlockLiveness, computeBlockOpenUpvaluesIn, computeInstructionLivenessAt } from '../../toolchain/ts/lua/compiler/optimizer/liveness';
 
 const row = (op: Instruction['op'], a = 0, b = 0, c = 0, extra: Partial<Instruction> = {}): Instruction =>
 	({ op, a, b, c, format: 'ABC', rkMask: 0, target: null, ...extra });
@@ -21,9 +21,11 @@ test('register liveness joins both diamond arms and carries loop inputs across w
 		row(OpCode.JMP, 0, 0, 0, { format: 'AsBx', target: 0 }),
 		row(OpCode.RET, 95, 2),
 	];
-	const before = computeInstructionLivenessAt(instructions, 128, [0, 5, 8], () => [], 'in');
+	const resolveClosure = () => [];
+	const liveness = computeBlockLiveness(instructions, 128, resolveClosure);
+	const before = computeInstructionLivenessAt(instructions, 128, [0, 5, 8], resolveClosure, 'in', liveness);
 	assert.deepEqual(before.map(members), [[0, 31, 32, 63, 127], [0, 31, 32, 63, 64, 127], [95]]);
-	const after = computeInstructionLivenessAt(instructions, 128, [2, 5, 7, 8], () => [], 'out');
+	const after = computeInstructionLivenessAt(instructions, 128, [2, 5, 7, 8], resolveClosure, 'out', liveness);
 	assert.deepEqual(after.map(members), [[0, 31, 32, 63, 64, 127], [0, 31, 32, 63, 95, 127], [0, 31, 32, 63, 127], []]);
 });
 

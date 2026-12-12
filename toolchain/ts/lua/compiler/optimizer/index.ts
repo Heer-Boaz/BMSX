@@ -11,7 +11,7 @@ import type {
 } from '../program';
 import { inlineCallChainContainsFunction, ROOT_INLINE_CALL_SITES } from '../inline_debug';
 import { MAX_FUNCTION_SLOTS } from '../../../../../machine/ts/spec/blua32/instruction_format';
-import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, remapInstructions, type Block } from '../control_flow';
+import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, remapInstructions, type Block, type BlockGraph } from '../control_flow';
 import {
 	cloneDuplicatedInstruction,
 	cloneInstruction,
@@ -21,6 +21,7 @@ import {
 import { applyGlobalOptimizations } from './ssa';
 import {
 	computeBlockOpenUpvaluesIn,
+	computeBlockLiveness,
 	computeInstructionLivenessAt,
 	visitInstructionOpenUpvalueRegisters,
 } from './liveness';
@@ -74,7 +75,7 @@ export type InstructionSet = {
 	};
 };
 
-const markOpenUpvalueRegister = (openUpvalues: Uint8Array, register: number): void => {
+const markOpenUpvalueRegister = (openUpvalues: Uint8Array | undefined, register: number): void => {
 	openUpvalues[register] = 1;
 };
 
@@ -449,45 +450,14 @@ const applyClosureTransferForInlining = (
 const computeClosureInForInlining = (
 	instructions: Instruction[],
 	context: OptimizationContext,
-): {
-	blocks: Block[];
-	inMaps: Array<Map<number, number>>;
-	callLiveOut: Map<number, Uint8Array>;
-	openUpvaluesIn: Uint8Array[];
-	loopDepth: Uint16Array;
-} => {
-	const blocks = buildBasicBlocks(instructions);
-	const graph = buildBlockGraph(instructions, blocks);
+	blocks: Block[],
+	graph: BlockGraph,
+): Array<Map<number, number>> => {
 	const { predecessors } = graph;
 	const blockCount = blocks.length;
 	const inMaps: Array<Map<number, number>> = new Array(blockCount);
 	const outMaps: Array<Map<number, number>> = new Array(blockCount);
 	const outInitialized = new Uint8Array(blockCount);
-	const callIndices: number[] = [];
-	for (let index = 0; index < instructions.length; index += 1) {
-		if (instructions[index].op === OpCode.CALL) {
-			callIndices.push(index);
-		}
-	}
-	const maxRegister = computeMaxRegister(instructions);
-	const callLiveOutSets = computeInstructionLivenessAt(
-		instructions,
-		maxRegister,
-		callIndices,
-		context.getClosureUpvalues,
-		'out',
-	);
-	const openUpvaluesIn = computeBlockOpenUpvaluesIn(
-		instructions,
-		blocks,
-		graph,
-		maxRegister,
-		context.getClosureUpvalues,
-	);
-	const callLiveOut = new Map<number, Uint8Array>();
-	for (let index = 0; index < callIndices.length; index += 1) {
-		callLiveOut.set(callIndices[index], callLiveOutSets[index]);
-	}
 	for (let i = 0; i < blockCount; i += 1) {
 		inMaps[i] = new Map<number, number>();
 		outMaps[i] = new Map<number, number>();
@@ -523,27 +493,21 @@ const computeClosureInForInlining = (
 			}
 		}
 	}
-	return {
-		blocks,
-		inMaps,
-		callLiveOut,
-		openUpvaluesIn,
-		loopDepth: computeInlineLoopDepth(instructions),
-	};
+	return inMaps;
 };
 
 const inlineFrameFitsCaller = (
 	call: Instruction,
 	callee: InlineCallee,
 	liveOut: Uint8Array,
-	openUpvalues: Uint8Array,
+	openUpvalues: Uint8Array | undefined,
 ): boolean => {
 	const frameEnd = call.a + 1 + callee.meta.maxStack;
 	if (frameEnd > MAX_FUNCTION_SLOTS) {
 		return false;
 	}
 	for (let register = call.a + decodeValueCount(call.c, 0); register < frameEnd && register < liveOut.length; register += 1) {
-		if (liveOut[register] !== 0 || openUpvalues[register] !== 0) {
+		if (liveOut[register] !== 0 || (openUpvalues !== undefined && openUpvalues[register] !== 0)) {
 			return false;
 		}
 	}
@@ -995,72 +959,90 @@ const inlineFunctionCalls = (
 		return callee;
 	};
 
+	// Expansions cannot introduce CLOSURE. Without one, only statically
+	// linked calls can inline and there are no open stack cells to track.
+	const hasClosures = set.instructions.some(instruction => instruction.op === OpCode.CLOSURE);
+	const callIndices: number[] = [];
+	const isCandidate = (call: Instruction): boolean => {
+		if (call.op !== OpCode.CALL) return false;
+		if (hasClosures) return true;
+		if (call.callProtoIndex == null) return false;
+		return getInlineCallee(call.callProtoIndex)?.meta.upvalueDescs.length === 0;
+	};
+	for (let index = 0; index < initialCount; ++index) {
+		if (set.ranges[index] !== null && isCandidate(set.instructions[index])) callIndices.push(index);
+	}
 	let current = set;
 	let inlinedCalls = 0;
-	while (inlinedCalls < MAX_INLINE_CALLS_PER_FUNCTION && current.instructions.length < maxCount) {
+	while (callIndices.length !== 0 && inlinedCalls < MAX_INLINE_CALLS_PER_FUNCTION && current.instructions.length < maxCount) {
 		const { instructions, ranges } = current;
-		const analysis = computeClosureInForInlining(instructions, context);
+		const blocks = buildBasicBlocks(instructions);
+		const graph = buildBlockGraph(instructions, blocks);
+		const maxRegister = computeMaxRegister(instructions);
+		const inMaps = hasClosures ? computeClosureInForInlining(instructions, context, blocks, graph) : undefined;
+		const openIn = hasClosures ? computeBlockOpenUpvaluesIn(
+			instructions, blocks, graph, maxRegister, context.getClosureUpvalues,
+		) : undefined;
+		const loopDepth = computeInlineLoopDepth(instructions);
+		let liveOut: Uint8Array[] | undefined;
+		let blockIndex = -1;
+		let cursor = 0;
+		let closures: Map<number, number> | undefined;
+		let open: Uint8Array | undefined;
 		let inlined = false;
-		for (let blockIndex = 0; blockIndex < analysis.blocks.length; blockIndex += 1) {
-			const block = analysis.blocks[blockIndex];
-			const closures = new Map(analysis.inMaps[blockIndex]);
-			const openUpvalues = analysis.openUpvaluesIn[blockIndex].slice();
-			for (let index = block.start; index < block.end; index += 1) {
-				const instruction = instructions[index];
-				if (instruction.op === OpCode.CALL && instruction.b > 0 && instruction.c > 0) {
-					const closureProtoIndex = closures.get(instruction.a);
-					const protoIndex = instruction.callProtoIndex ?? closureProtoIndex;
-					if (protoIndex !== undefined) {
-						const callee = getInlineCallee(protoIndex);
-						const callRange = ranges[index];
-						const inlineCallSites = instruction.inlineCallSites ?? ROOT_INLINE_CALL_SITES;
-						// A linked proto identifies the code, not the closure instance that owns its upvalues.
-						if (callee
-							&& callRange !== null
-							&& callee.functionId !== context.currentFunctionId
-							&& !inlineCallChainContainsFunction(inlineCallSites, callee.functionId)
-							&& (closureProtoIndex === protoIndex || callee.meta.upvalueDescs.length === 0)
-							&& callee.set.instructions.length <= (analysis.loopDepth[index] === 0
-								? MAX_INLINE_CALLEE_INSTRUCTIONS
-								: MAX_INLINE_LOOP_CALLEE_INSTRUCTIONS)
-							&& inlineFrameFitsCaller(
-								instruction,
-								callee,
-								analysis.callLiveOut.get(index)!,
-								openUpvalues,
-							)) {
-							const expansion = buildInlineExpansion(instruction, callRange, callee);
-							if (expansion) {
-								const nextCount = instructions.length - 1 + expansion.instructions.length;
-								if (nextCount <= maxCount) {
-									current = inlineCallAtIndex(current, index, expansion);
-									if (expansion.inlineLocalSlots !== undefined) {
-										inlineLocalSlots.push(...expansion.inlineLocalSlots);
-									}
-									inlinedCalls += 1;
-									inlined = true;
-									break;
-								}
-							}
-						}
-					}
+		for (let candidate = 0; candidate < callIndices.length; ++candidate) {
+			const index = callIndices[candidate];
+			const call = instructions[index];
+			if (inMaps && openIn) {
+				if (blockIndex < 0 || index >= blocks[blockIndex].end) {
+					do { ++blockIndex; } while (index >= blocks[blockIndex].end);
+					cursor = blocks[blockIndex].start;
+					closures = inMaps[blockIndex];
+					open = openIn[blockIndex];
 				}
-				visitInstructionOpenUpvalueRegisters(
-					instruction,
-					openUpvalues.length - 1,
-					context.getClosureUpvalues,
-					openUpvalues,
-					markOpenUpvalueRegister,
-				);
-				applyClosureTransferForInlining(closures, instruction, context);
+				for (; cursor < index; ++cursor) {
+					visitInstructionOpenUpvalueRegisters(instructions[cursor], maxRegister,
+						context.getClosureUpvalues, open!, markOpenUpvalueRegister);
+					applyClosureTransferForInlining(closures!, instructions[cursor], context);
+				}
 			}
-			if (inlined) {
-				break;
+			const closureProtoIndex = closures?.get(call.a);
+			const protoIndex = call.callProtoIndex ?? closureProtoIndex;
+			if (protoIndex === undefined) continue;
+			const callee = getInlineCallee(protoIndex);
+			// A linked proto identifies code, not the closure owning its upvalues.
+			if (!callee || callee.functionId === context.currentFunctionId
+				|| inlineCallChainContainsFunction(call.inlineCallSites ?? ROOT_INLINE_CALL_SITES, callee.functionId)
+				|| (closureProtoIndex !== protoIndex && callee.meta.upvalueDescs.length !== 0)
+				|| callee.set.instructions.length > (loopDepth[index] === 0
+					? MAX_INLINE_CALLEE_INSTRUCTIONS : MAX_INLINE_LOOP_CALLEE_INSTRUCTIONS)) continue;
+
+			liveOut ??= computeInstructionLivenessAt(
+				instructions, maxRegister, callIndices, context.getClosureUpvalues, 'out',
+				computeBlockLiveness(instructions, maxRegister, context.getClosureUpvalues, blocks, graph),
+			);
+			if (!inlineFrameFitsCaller(call, callee, liveOut[candidate], open)) continue;
+			const expansion = buildInlineExpansion(call, ranges[index]!, callee);
+			if (!expansion || instructions.length - 1 + expansion.instructions.length > maxCount) continue;
+			current = inlineCallAtIndex(current, index, expansion);
+			if (expansion.inlineLocalSlots !== undefined) inlineLocalSlots.push(...expansion.inlineLocalSlots);
+			// A replacement can change earlier live-outs, so reconsider sites in
+			// source order. Only the inserted instructions need discovery.
+			const delta = expansion.instructions.length - 1;
+			for (let i = candidate + 1; i < callIndices.length; ++i) callIndices[i] += delta;
+			let write = candidate;
+			for (let i = index; i <= index + delta; ++i) {
+				if (current.ranges[i] === null || !isCandidate(current.instructions[i])) continue;
+				if (write === candidate) callIndices[write] = i;
+				else callIndices.splice(write, 0, i);
+				++write;
 			}
-		}
-		if (!inlined) {
+			if (write === candidate) callIndices.splice(candidate, 1);
+			++inlinedCalls;
+			inlined = true;
 			break;
 		}
+		if (!inlined) break;
 	}
 	return inlineLocalSlots.length === 0
 		? current

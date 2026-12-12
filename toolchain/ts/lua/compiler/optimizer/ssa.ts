@@ -1213,9 +1213,9 @@ const applyLoopInvariantCodeMotion = (set: InstructionSet, pure: Uint8Array, con
 			if (!hasExit) {
 				continue;
 			}
-			const out = liveOut[blockIndex];
+			const base = blockIndex * ((registerCount + 31) >>> 5);
 			for (let r = 0; r < registerCount; r += 1) {
-				if (out[r] !== 0) {
+				if ((liveOut[base + (r >>> 5)] & (1 << (r & 31))) !== 0) {
 					loopLiveOut.add(r);
 				}
 			}

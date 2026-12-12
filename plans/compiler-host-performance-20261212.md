@@ -620,3 +620,64 @@ the cart compile (asset pipeline, BIOS). The `maxRSS` of the repeat harness
 (about 1.5 GiB) comes from 12 back-to-back passes and is not a build figure.
 Not yet explained: the cart compile leaves **114 MiB** more heap retained
 than before it, about 2.4 KB per source line.
+
+### Step 4. Inlining and virtual-register liveness
+
+Paired local runs against 55cc328aa (compiler at f1ca38abe), Node 22.23.1,
+bundled O3, two warmups followed by 12 fresh parses and timed compiles.
+The BIOS row uses the Pietious build. GC share is the sum of V8 GC event
+durations divided by timed wall time. Compare within this run, since the
+baseline GC share differs from the earlier session.
+
+| Median compile | Before | After | GC share before → after |
+|---|---:|---:|---:|
+| BIOS | 276 ms | 226 ms | 13.0% → 14.3% |
+| pietious | 757 ms | 704 ms | 19.6% → 18.8% |
+| nemesis_s | 744 ms | 649 ms | 19.5% → 19.5% |
+
+All three ROMs matched byte for byte. The Pietious reduction is 7%,
+close to the historical ±5% timing noise. Allocation moved more clearly.
+Four separately sampled Pietious compiles (32 KiB sampling interval,
+including collected objects) averaged **981 → 765 MiB** per compile.
+The inclusive allocation under `computeBlockLiveOut` was 107 → 20 MiB.
+The earlier 0.4 GiB estimate matches the **four-pass total** on this run.
+`buildProgramSlotMaps` fell from 55 to 21 MiB inclusive. These caller
+totals overlap.
+
+- The inliner maintains ordered call indices across replacements. An
+  expansion cannot introduce CLOSURE. Callers without one skip closure
+  and open-cell dataflow entirely. Liveness uses the existing graph and
+  runs only once a candidate needs the frame check. A replacement can
+  change earlier live-outs, so the next round still rechecks candidates
+  in order and rebuilds graph facts when candidates remain.
+- Frame allocation and slot maps share the virtual frame's block solution
+  even if allocation finds no remapping. Each still walks instructions
+  backwards because the map needs final physical slots and word offsets.
+- Block use, def and live-in occupy three flat packed arrays. After
+  convergence use becomes live-out. Backward walks expand one reusable
+  row, and loop optimization tests packed bits directly.
+
+### What survives a single Pietious compile
+
+A separate instrumented bundle called the compiler directly once per
+image. Two forced collections at each boundary reproduced the increase
+(149 → 264 MiB before the changes, 149 → 263 MiB after). A control with
+the same objects still reachable showed that two collections were too
+few to measure stable retention. The following steps are cumulative in
+one run, with the original parsed modules kept alive.
+
+| Probe | Heap used | Released |
+|---|---:|---:|
+| Before compiling | 149 MiB | |
+| After compiling and two collections | 263 MiB | |
+| Two more collections, no references changed | 237 MiB | 26 MiB |
+| Another two collections | 237 MiB | 0 MiB |
+| Reset semantic model bodyFacts | 186 MiB | 51 MiB |
+| Reset LuaSourceLocations.ranges on the entry and modules | 177 MiB | 9 MiB |
+| Release the compiled result | 151 MiB | 26 MiB |
+
+These are marginal sizes in that order. The result shares source ranges
+with syntax caches. Releasing it first in a separate probe freed only
+16 MiB. The stable delta is about **88 MiB**, of which 2 MiB remains
+unattributed. Cache resets were diagnostic only. Both caches have syntax
+or source-generation lifetimes and can serve incremental consumers.

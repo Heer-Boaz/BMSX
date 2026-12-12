@@ -8,6 +8,7 @@ import type { InstructionSet, OptimizationContext } from './index';
 import { computeMaxRegister, isPureInstruction } from './instructions';
 import {
 	computeBlockLiveOut,
+	loadBlockLiveOut,
 	computeBlockOpenUpvaluesIn,
 	visitInstructionDefs,
 	visitInstructionOpenUpvalueRegisters,
@@ -86,7 +87,8 @@ export const eliminateDeadStores = (
 	const keep = new Array<boolean>(count).fill(true);
 	const firstOpen = new Int32Array(registerCount);
 	const firstOpenState: FirstOpenState = { index: 0, registers: firstOpen };
-	const backward: DeadStoreState = { index: 0, live: liveOut[0], firstOpen, hasDefs: false, observed: false };
+	const live = new Uint8Array(registerCount);
+	const backward: DeadStoreState = { index: 0, live, firstOpen, hasDefs: false, observed: false };
 	let removed = 0;
 	for (let blockIndex = 0; blockIndex < blocks.length; blockIndex += 1) {
 		const block = blocks[blockIndex];
@@ -108,8 +110,7 @@ export const eliminateDeadStores = (
 			);
 		}
 
-		const live = liveOut[blockIndex].slice();
-		backward.live = live;
+		loadBlockLiveOut(liveOut, blockIndex, live);
 		for (let index = block.end - 1; index >= block.start; index -= 1) {
 			const instruction = instructions[index];
 			backward.index = index;

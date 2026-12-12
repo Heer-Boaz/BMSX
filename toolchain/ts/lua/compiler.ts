@@ -73,6 +73,7 @@ import type {
 import { ROOT_INLINE_CALL_SITES } from './compiler/inline_debug';
 import { optimizeInstructions, type Instruction, type InstructionSet, type OptimizationLevel } from './compiler/optimizer';
 import { computeMaxRegister } from './compiler/optimizer/instructions';
+import { computeBlockLiveness } from './compiler/optimizer/liveness';
 import { allocateFrameSlots } from './compiler/optimizer/frame_slots';
 import { staticLuaTableFieldName } from './syntax/table_fields';
 import { walkLuaAst } from './syntax/ast/traversal';
@@ -1616,8 +1617,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const virtualMaxStack = this.maxStack;
 		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
-		const allocation = this.program.optLevel === 3 && this.reuseScopedRegisters
-			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure)
+		const liveness = this.program.optLevel === 3 && this.reuseScopedRegisters
+			? computeBlockLiveness(this.code, virtualMaxStack - 1, resolveClosure)
+			: undefined;
+		const allocation = liveness !== undefined
+			? allocateFrameSlots(this.code, virtualMaxStack, this.nextArgumentIndex, resolveClosure, liveness)
 			: undefined;
 		if (allocation !== undefined) {
 			this.maxStack = allocation.maxStack;
@@ -1657,6 +1661,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.localDebugSlots,
 			virtualMaxStack,
 			resolveClosure,
+			liveness,
 			allocation,
 		);
 		this.slotLimits = slotMaps.slotLimits;

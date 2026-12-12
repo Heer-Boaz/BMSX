@@ -5,7 +5,7 @@ import {
 import type { Instruction } from './index';
 import {
 	computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters,
-	type ClosureUpvalueResolver,
+	type BlockLiveness, type ClosureUpvalueResolver,
 } from './liveness';
 
 export type FrameSlotAllocation = {
@@ -40,6 +40,7 @@ export function allocateFrameSlots(
 	maxStack: number,
 	numParams: number,
 	resolveClosure: ClosureUpvalueResolver,
+	liveness: BlockLiveness,
 ): FrameSlotAllocation | undefined {
 	if (maxStack - numParams < 2) return undefined;
 	const pinned = new Uint8Array(maxStack);
@@ -132,7 +133,7 @@ export function allocateFrameSlots(
 		at: 0,
 	};
 	const liveAcrossDiscard = new Map<number, Set<number>>();
-	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', (index, live) => {
+	computeInstructionLivenessAt(instructions, maxStack - 1, [], resolveClosure, 'in', liveness, (index, live) => {
 		// The CALL tail is a liveness kill rather than a set of actual writes.
 		// Only fixed results write actual slots; open windows are pinned.
 		const instruction = instructions[index];

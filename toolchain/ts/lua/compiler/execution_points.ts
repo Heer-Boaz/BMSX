@@ -15,6 +15,7 @@ import type { FrameSlotAllocation } from './optimizer/frame_slots';
 import {
 	computeInstructionLivenessAt,
 	visitInstructionOpenUpvalueRegisters,
+	type BlockLiveness,
 	type ClosureUpvalueResolver,
 } from './optimizer/liveness';
 
@@ -48,6 +49,7 @@ export function buildProgramSlotMaps(
 	localSlots: ReadonlyArray<LocalSlotDebug>,
 	maxStack: number,
 	resolveClosureUpvalues: ClosureUpvalueResolver,
+	liveness: BlockLiveness | undefined,
 	allocation?: FrameSlotAllocation,
 ): { slotLimits: SlotLimit[]; localSlots: LocatedLocalSlotDebug[] } {
 	// Liveness before slot assignment supplies the intervals. When a slot has several
@@ -106,6 +108,7 @@ export function buildProgramSlotMaps(
 		[],
 		resolveClosureUpvalues,
 		'in',
+		liveness,
 		registers.length === 0 ? undefined : (instructionIndex, live) => {
 			const start = instructionWordOffsets[instructionIndex];
 			const end = instructionIndex + 1 < instructions.length ? instructionWordOffsets[instructionIndex + 1] : wordCount;
