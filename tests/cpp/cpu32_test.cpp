@@ -11,7 +11,6 @@
 #include "support/cpu_execution_parity.h"
 #include "support/number32_cpu_fixture.h"
 #include "support/bytecode_writer.h"
-#include <fstream>
 #include <iostream>
 #include <iterator>
 #include <stdexcept>
@@ -785,18 +784,10 @@ void tableHeap() {
 } // namespace
 int main(int argc, char** argv) {
 	if (argc >= 2 && std::string_view(argv[1]) == "--execute-rom") {
-		const bool boot = argc >= 3 && std::string_view(argv[2]) == "--boot-primitives";
-		const bool collectAtHalt = argc == 5 && std::string_view(argv[4]) == "--collect-at-halt";
-		const bool withCart = argc == 6 && std::string_view(argv[4]) == "--cart";
-		if (argc != 2 && !(boot && (argc <= 4 || collectAtHalt || withCart))) return 2;
+		const bool collectAtHalt = argc == 4 && std::string_view(argv[3]) == "--collect-at-halt";
+		if (argc > 3 && !collectAtHalt) return 2;
 		const std::vector<u8> bytes(std::istreambuf_iterator<char>(std::cin), {});
-		std::vector<u8> cart;
-		if (withCart) {
-			std::ifstream file(argv[5], std::ios::binary);
-			if (!file) return 2;
-			cart.assign(std::istreambuf_iterator<char>(file), {});
-		}
-		Memory memory(MemoryInit{bytes, withCart ? std::optional<CartridgeCardMedia>(test::cartridge(cart)) : std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
+		Memory memory(MemoryInit{bytes, std::nullopt}, PSX_MACHINE_SPEC.ramBytes);
 		IrqController irq(memory);
 		ExecutionAddressSpace addresses(memory);
 		CPU cpu(memory, irq, addresses);
@@ -804,8 +795,7 @@ int main(int argc, char** argv) {
 #if defined(BMSX_ENABLE_NATIVE_BLOCKS)
 		cpu.prepareSystemNativeCode();
 #endif
-		if (boot) cpu.installBootPrimitives();
-		cpu.run(argc >= 4 ? std::stoi(argv[3]) : 100000);
+		cpu.run(argc >= 3 ? std::stoi(argv[2]) : 100000);
 		while (collectAtHalt && cpu.isHaltedUntilIrq()) {
 			cpu.collectHeap();
 			cpu.clearHaltUntilIrq();

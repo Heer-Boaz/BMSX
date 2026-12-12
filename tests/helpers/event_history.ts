@@ -15,6 +15,6 @@ export function eventHistoryRuntime(images: TestBlua32ImagePair) {
 	const sources = createTestRuntimeSourceState(systemSources, cartSources, 0);
 	sources.currentBlua32Media = { system: createBlua32SystemSourceImage(images.systemImage, images.systemSymbols, images.systemBiosImports, captureInstalledLuaSources(systemSources, images.systemSymbols!.metadata.compiledModulePaths), TEST_SYSTEM_CONTEXT_ID),
 		cartridge: createBlua32SourceImage(images.cartImage, images.cartSymbols, captureInstalledLuaSources(cartSources, images.cartSymbols!.metadata.compiledModulePaths), TEST_CARTRIDGE_CONTEXT_ID) };
-	runtime.machine.cpu.reset(); runtime.machine.cpu.installBootPrimitives();
+	runtime.machine.cpu.reset();
 	return { runtime, sources, cpu: runtime.machine.cpu };
 }

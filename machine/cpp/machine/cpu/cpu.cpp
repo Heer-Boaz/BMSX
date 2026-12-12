@@ -192,21 +192,14 @@ void CPU::reset() {
 		else cartFaultAddress = m_imageValidator.fault.address;
 	}
 	m_memory.cartridgeController().latchImageFault(cartFault, cartFaultAddress);
+	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES)
+		setSystemGlobalByKey(m_stringPool.intern(primitive.name), createBuiltinFunction(primitive.id));
 	latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, m_systemImage);
 	if (!readFunctionRecord(*m_systemImage, systemResetFunctionAddress)) {
 		hardHalt();
 		return;
 	}
 	pushLatchedEntry(0u);
-}
-
-void CPU::installBootPrimitives() {
-	for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) {
-		setSystemGlobalByKey(
-			m_stringPool.intern(primitive.name),
-			createBuiltinFunction(primitive.id)
-		);
-	}
 }
 
 /**

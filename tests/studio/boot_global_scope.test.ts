@@ -35,7 +35,6 @@ for (const optLevel of [3] as const) {
 			entrySource: bootSource, optLevel, programDomain: 'system',
 		});
 		const { cpu } = createTestBlua32PairCpu(linkTestBlua32Pair(bios, cart));
-		cpu.installBootPrimitives();
 		runGuestToHalt(cpu, 10000);
 		assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(42)]);
 		for (const primitive of LUA_BOOT_PRIMITIVES) {

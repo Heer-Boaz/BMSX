@@ -1,5 +1,6 @@
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import assert from 'node:assert/strict';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { test } from 'node:test';
 
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
@@ -110,7 +111,9 @@ function makeSystemObject(
 	const code = buildCode(words);
 	const proto = makeProto(0, words.length);
 	proto.constants = constPool.map((_, constIndex) => ({ kind: 'value', constIndex }));
-	const metadata = makeMetadata(['entry'], words.length);
+	// A system image declares the boot primitive slots reset fills.
+	const bootNames = LUA_BOOT_PRIMITIVES.map(primitive => primitive.name);
+	const metadata = makeMetadata(['entry'], words.length, [], bootNames);
 	return {
 		object: {
 			domain: 'system',
@@ -137,7 +140,7 @@ function makeSystemObject(
 				globalSlotRelocs: Array.from(globalSlotRelocs),
 				constValueRelocs: [],
 				rodataConstRelocs: [],
-				symbols: runtimeSymbols(['entry']),
+				symbols: runtimeSymbols(['entry'], [], bootNames),
 			},
 		},
 		metadata,

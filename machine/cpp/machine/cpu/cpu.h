@@ -173,7 +173,6 @@ public:
 	void invalidateMappedRange(u64 firstKey, u64 endKey) override;
 
 	void reset();
-	void installBootPrimitives();
 	bool isExecutionDomainResident(ExecutionDomainId executionDomainId) const;
 	bool isCartridgeExecutionActive() const { return m_activeExecutionDomainId >= 0; }
 	ExecutionDomainId activeExecutionDomain() const { return m_activeExecutionDomainId; }

@@ -83,7 +83,6 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 		let remaining = 0;
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
 			runGuestToHalt(cpu, budget);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
 			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
@@ -91,7 +90,7 @@ return length, forwarded, other, escaped(), before, after, reads_from_capture(),
 		}
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget)],
+			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget)],
 				{ input: image.romBytes, encoding: 'utf8' });
 			assert.equal(output, [`budget ${remaining} fault 0`,
 				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));
@@ -175,7 +174,6 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		let remaining = 0;
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
 			assert.equal(runWithHostCollections(cpu, budget), 2);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), expected, `O${opt}, backend ${backend}`);
 			if (backend === CpuExecutionBackend.Interpreter) remaining = cpu.instructionBudgetRemaining;
@@ -183,7 +181,7 @@ return ok, n, released, captured_ok, doubled, weak[1] ~= nil
 		}
 		const nativeRunner = process.env.BMSX_CPU32_RUNNER;
 		if (nativeRunner) {
-			const output = execFileSync(nativeRunner, ['--execute-rom', '--boot-primitives', String(budget), '--collect-at-halt'],
+			const output = execFileSync(nativeRunner, ['--execute-rom', String(budget), '--collect-at-halt'],
 				{ input: image.romBytes, encoding: 'utf8' });
 			assert.equal(output, [`budget ${remaining} fault 0`,
 				...expected.map(value => `${valueTag(value).toString(16)} ${valuePayload(value).toString(16)}`), ''].join('\n'));

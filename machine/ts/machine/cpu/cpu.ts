@@ -759,22 +759,16 @@ export class CPU implements MappedPageInvalidator {
 			else cartFaultAddress = validator.fault.address;
 		}
 		this.memory.cartridgeController.latchImageFault(cartFault, cartFaultAddress);
+		for (let index = 0; index < LUA_BOOT_PRIMITIVES.length; index += 1) {
+			const primitive = LUA_BOOT_PRIMITIVES[index];
+			this.setSystemGlobalByKey(this.stringPool.intern(primitive.name), valueBuiltinFunction(primitive.id));
+		}
 		this.latchActiveExecutionImage(SYSTEM_EXECUTION_DOMAIN_ID, this.systemImage);
 		if (!this.readFunctionRecordOnBus(this.systemImage, systemResetFunctionAddress)) {
 			this.hardHalt();
 			return;
 		}
 		this.pushLatchedEntry(0);
-	}
-
-	public installBootPrimitives(): void {
-		for (let index = 0; index < LUA_BOOT_PRIMITIVES.length; index += 1) {
-			const primitive = LUA_BOOT_PRIMITIVES[index];
-			this.setSystemGlobalByKey(
-				this.stringPool.intern(primitive.name),
-				valueBuiltinFunction(primitive.id),
-			);
-		}
 	}
 
 	/**

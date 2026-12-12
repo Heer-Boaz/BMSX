@@ -187,7 +187,6 @@ return calls, ok, same, value
 		const image = linkTestSystemBlua32(program);
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
 			assert.equal(runWithHostCollections(cpu, 200_000), 1);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueInteger(1), valueBool(false), valueBool(true), valueInteger(37)]);
 		}
@@ -216,7 +215,6 @@ return keep(${lengthCallback ? 'setmeta({}, {__len = function() halt_until_irq; 
 		const image = linkTestSystemBlua32(program);
 		for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 			const { cpu } = createTestSystemCpu(image, backend);
-			cpu.installBootPrimitives();
 			assert.equal(runWithHostCollections(cpu, 200_000), 1);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [valueBool(true), valueInteger(0)]);
 		}

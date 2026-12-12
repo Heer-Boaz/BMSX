@@ -1,4 +1,5 @@
 #include "blua32_test_rom.h"
+#include "spec/blua32/builtin.h"
 #include "spec/blua32/bytecode.h"
 
 #include "common/endian.h"
@@ -66,6 +67,14 @@ auto encodeImage(
 ) -> std::vector<u8> {
 	std::vector<u32>& functionAddresses = rom.functionAddresses;
 	const u32 imageAddress = (domain == RomImageDomain::System ? SYSTEM_ROM_BASE : CART_ROM_BASE) + BLUA32_TEST_IMAGE_OFFSET;
+	// A system image declares the boot primitive slots reset fills, as every compiled system program does.
+	std::vector<std::string> systemGlobalNames = source.systemGlobalNames;
+	if (domain == RomImageDomain::System) {
+		for (const LuaBootPrimitive& primitive : LUA_BOOT_PRIMITIVES) {
+			if (std::find(systemGlobalNames.begin(), systemGlobalNames.end(), primitive.name) == systemGlobalNames.end())
+				systemGlobalNames.emplace_back(primitive.name);
+		}
+	}
 
 	const u32 functionTableOffset = blua32TestFunctionAddress(domain, 0) - imageAddress;
 	u32 offset = functionTableOffset
@@ -104,7 +113,7 @@ auto encodeImage(
 		+ static_cast<u32>(source.globalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 	const u32 systemGlobalNameTableOffset = alignOffset(offset, imageAddress, BLUA32_GLOBAL_NAME_ALIGNMENT);
 	offset = systemGlobalNameTableOffset
-		+ static_cast<u32>(source.systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
+		+ static_cast<u32>(systemGlobalNames.size()) * BLUA32_GLOBAL_NAME_RECORD_SIZE;
 
 	// A record's place: an address for a String the image's base holds (the
 	// machine strings at their spec places, else the BIOS's), else an offset
@@ -137,7 +146,7 @@ auto encodeImage(
 	for (const std::string& name : source.globalNames) {
 		internString(name);
 	}
-	for (const std::string& name : source.systemGlobalNames) {
+	for (const std::string& name : systemGlobalNames) {
 		internString(name);
 	}
 
@@ -202,7 +211,7 @@ auto encodeImage(
 	);
 	writeLE32(
 		bytes.data() + BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_COUNT_OFFSET,
-		static_cast<u32>(source.systemGlobalNames.size())
+		static_cast<u32>(systemGlobalNames.size())
 	);
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, imageAddress + tableTemplateOffset);
 	writeLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, static_cast<u32>(source.tableTemplates.size()));
@@ -300,7 +309,7 @@ auto encodeImage(
 		}
 	};
 	writeNameTable(globalNameTableOffset, source.globalNames);
-	writeNameTable(systemGlobalNameTableOffset, source.systemGlobalNames);
+	writeNameTable(systemGlobalNameTableOffset, systemGlobalNames);
 	for (std::string_view value : strings) {
 		rom.strings.emplace(std::string(value), stringRecordAddress(value));
 		const u32 record = stringRecordAddress(value) - imageAddress;

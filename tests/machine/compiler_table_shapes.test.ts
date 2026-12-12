@@ -30,7 +30,6 @@ return second.kind, second[2], #second, second.count, first.count, second.hole =
 	for (const backend of [CpuExecutionBackend.Interpreter, CpuExecutionBackend.JavaScript]) {
 		for (const level of [0, 3] as const) {
 			const { cpu } = createTestSystemCpu(compileCoroutineTest(source, level), backend);
-			cpu.installBootPrimitives();
 			assert.equal(cpu.run(1_000_000), RunResult.Halted);
 			assert.equal(cpu.readLuaFaultReasonWord(), 0);
 			assert.deepEqual(materializeCpuCompletionValues(cpu), [

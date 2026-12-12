@@ -39,6 +39,7 @@ import {
 	writeInstructionWord,
 } from '../../machine/ts/spec/blua32/instruction_format';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
+import { LUA_BOOT_PRIMITIVES } from '../../machine/ts/spec/blua32/builtin';
 import { integerConstant } from '../../toolchain/ts/lua/number';
 import type { ProgramConstant, ProgramFunctionConstant, ProgramMetadata, Proto, UpvalueDesc } from '../../toolchain/ts/lua/compiler/program';
 import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
@@ -353,6 +354,10 @@ function createRawTestBlua32Object(
 		: new Array<SourceRange | null>(source.text.byteLength / INSTRUCTION_BYTES).fill(null);
 	const globalNames = source.globalNames ? Array.from(source.globalNames) : [];
 	const systemGlobalNames = source.systemGlobalNames ? Array.from(source.systemGlobalNames) : [];
+	// A system image declares the boot primitive slots reset fills, as every compiled system program does.
+	if (domain === 'system') {
+		for (const { name } of LUA_BOOT_PRIMITIVES) if (!systemGlobalNames.includes(name)) systemGlobalNames.push(name);
+	}
 	const metadata: ProgramMetadata = {
 		optLevel: 0,
 		traceStatements: 'erase',
