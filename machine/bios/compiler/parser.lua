@@ -1,3 +1,4 @@
+module<const>
 local lexer<const> = require('compiler/lexer')
 local syntax<const> = require('compiler/syntax')
 local token<const> = require('compiler/token')

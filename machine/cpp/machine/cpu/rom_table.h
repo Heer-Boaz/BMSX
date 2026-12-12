@@ -22,6 +22,8 @@ class RomTables {
 public:
 	// The ROM of a published image, from its base on.
 	void bind(bool cart, const u8* rom) { (cart ? m_cart : m_system) = rom; }
+	// The published system image's string index record (the methods of every string), or 0.
+	u32 stringIndex = 0;
 
 	// The value of a canonical, non-nil key.
 	Value get(u32 record, Value key) const {

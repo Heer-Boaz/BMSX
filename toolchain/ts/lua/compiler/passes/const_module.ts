@@ -1,9 +1,12 @@
 import {
+	LuaAssignmentOperator,
 	LuaSyntaxKind,
 	LuaTableFieldKind,
+	type LuaAssignmentStatement,
 	type LuaCallExpression,
 	type LuaChunk,
 	type LuaExpression,
+	type LuaFunctionDeclarationStatement,
 	type LuaFunctionExpression,
 	type LuaIdentifierExpression,
 	type LuaIndexExpression,
@@ -15,7 +18,6 @@ import {
 } from '../../syntax/ast';
 import type { LuaSemanticFrontendFile } from '../../semantic/frontend';
 import { getBoundDeclaration, getBoundIdentifierReference } from '../bound_reference';
-import { matchForwardFunction } from '../constant_bindings';
 import { evaluateStaticBinaryOperator, evaluateStaticUnaryOperator } from '../../static/scalar';
 import { integerConstant } from '../../number';
 import {
@@ -31,17 +33,21 @@ export type ConstModuleFunction = {
 	protoId: string;
 	expression: LuaFunctionExpression;
 	displayName: string;
+	/** `function t:name()`: the function receives `self` first. */
+	implicitSelf: boolean;
 };
 
 /**
  * A `module<const>` evaluated before any of its code compiles. Its body never
- * runs: its export and every top-level `<const>` local and local function are
- * static values, its functions are ROM functions named by prototype id.
+ * runs: its export and every top-level local and local function are static
+ * values, its functions are ROM functions named by prototype id.
  */
 export type ConstModule = {
 	value: StaticValue;
-	/** The top-level declarations with a static value, by declaration id. */
+	/** The top-level locals with a static value, by declaration id: each holds its value at the end of the body. */
 	symbols: ReadonlyMap<string, StaticValue>;
+	/** The top-level locals that name a module whose body runs, by declaration id: its path. */
+	runtimeModules: ReadonlyMap<string, string>;
 	functions: ConstModuleFunction[];
 };
 
@@ -49,14 +55,34 @@ export type ConstModule = {
 export type ConstModuleScope = {
 	/** `require(name)`: the value of a const module; undefined for any other module. */
 	moduleValue(name: string): StaticValue | undefined;
+	/** `require(name)` of a program module whose body runs: its path. */
+	runtimeModule(name: string): string | undefined;
 	/** A global that holds a known function or ROM table from reset: a boot primitive or a linked BIOS global. */
 	globalValue(name: string): StaticReference | undefined;
 };
 
+type AssignmentTarget =
+	| { kind: 'local'; symbolHandle: string; name: string }
+	| { kind: 'field'; table: ProgramStaticTable; key: StaticKey; path: string };
+
+const NIL: StaticValue = { kind: 'nil' };
+
+/**
+ * Runs a const module's top level at compile time. The top level is straight
+ * code without calls: local declarations, assignments to those locals and to
+ * fields of tables the module creates, `function t.name()` and the return.
+ * Each statement takes effect in order, as it would at run time; a function
+ * body sees every local as the body leaves it, since no function can run
+ * before the body ends. A table of another module is final and cannot be
+ * changed. Anything else needs the body to run, which a const module never
+ * does.
+ */
 class ConstModuleEvaluator {
 	private readonly symbols = new Map<string, StaticValue>();
+	private readonly runtimeModules = new Map<string, string>();
 	private readonly functions: ConstModuleFunction[] = [];
 	private readonly protoIds = new Set<string>();
+	private readonly ownTables = new Set<ProgramStaticTable>();
 
 	public constructor(
 		private readonly modulePath: string,
@@ -67,22 +93,24 @@ class ConstModuleEvaluator {
 	) {}
 
 	public evaluate(chunk: LuaChunk, returnExpression: LuaExpression, linkValues: ReadonlyMap<string, number> | undefined): ConstModule {
-		const cursor = chunk.body.cursor();
-		for (; cursor.statement !== undefined; cursor.advance()) {
+		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			const statement = cursor.statement;
 			switch (statement.kind) {
 				case LuaSyntaxKind.LocalFunctionStatement: {
 					const local = statement as LuaLocalFunctionStatement;
 					const declaration = getBoundDeclaration(this.semantics, local.name);
-					this.symbols.set(declaration.id, this.functionValue(local.functionExpression, `local:${declaration.name}`, declaration.name));
+					this.symbols.set(declaration.id, this.functionValue(local.functionExpression, `local:${declaration.name}`, declaration.name, false));
 					break;
 				}
-				case LuaSyntaxKind.LocalAssignmentStatement: {
-					const local = statement as LuaLocalAssignmentStatement;
-					if (local.values.length === 0) this.forwardDeclaredFunctions(local, cursor);
-					else this.constLocals(local);
+				case LuaSyntaxKind.LocalAssignmentStatement:
+					this.local(statement as LuaLocalAssignmentStatement);
 					break;
-				}
+				case LuaSyntaxKind.AssignmentStatement:
+					this.assignment(statement as LuaAssignmentStatement);
+					break;
+				case LuaSyntaxKind.FunctionDeclarationStatement:
+					this.functionDeclaration(statement as LuaFunctionDeclarationStatement);
+					break;
 				case LuaSyntaxKind.ReturnStatement:
 				case LuaSyntaxKind.StructDeclarationStatement:
 				case LuaSyntaxKind.BssDeclarationStatement:
@@ -90,7 +118,7 @@ class ConstModuleEvaluator {
 				case LuaSyntaxKind.RodataDeclarationStatement:
 					break;
 				default:
-					throw new Error(`Const module '${this.modulePath}' body never runs; only declarations and the return may appear at its top level.`);
+					throw new Error(`Const module '${this.modulePath}' body never runs; its top level holds declarations and assignments of compile-time values only.`);
 			}
 		}
 		const value = this.value(returnExpression, '');
@@ -119,48 +147,140 @@ class ConstModuleEvaluator {
 				});
 			}
 		}
-		return { value, symbols: this.symbols, functions: this.functions };
+		return { value, symbols: this.symbols, runtimeModules: this.runtimeModules, functions: this.functions };
 	}
 
-	// Every top-level local is a `<const>` with a static value: the body never
-	// runs, so no other local could ever hold a value.
-	private constLocals(local: LuaLocalAssignmentStatement): void {
-		if (local.values.length !== local.names.length) {
-			throw new Error(`Const module '${this.modulePath}' declares locals without one value each.`);
+	// A local without a value is nil until an assignment gives it one. A local
+	// naming a module whose body runs reads that module's root when a function
+	// uses it, as a nested reader of such a local does in any module.
+	private local(local: LuaLocalAssignmentStatement): void {
+		const values = new Array<StaticValue | string>(local.names.length);
+		for (let index = 0; index < local.values.length; index += 1) {
+			const expression = local.values[index];
+			const name = index < local.names.length ? getBoundDeclaration(this.semantics, local.names[index]).name : '';
+			const runtimeModule = expression.kind === LuaSyntaxKind.CallExpression
+				? requiredModuleName(expression as LuaCallExpression, this.semantics)
+				: undefined;
+			const runtimePath = runtimeModule === undefined ? undefined : this.scope.runtimeModule(runtimeModule);
+			const value = runtimePath ?? (expression.kind === LuaSyntaxKind.FunctionExpression
+				? this.functionValue(expression as LuaFunctionExpression, `local:${name}`, name, false)
+				: this.value(expression, name));
+			if (value === undefined) throw new Error(`Const module '${this.modulePath}' local '${name}' is not a compile-time value.`);
+			if (index < values.length) values[index] = value;
 		}
 		for (let index = 0; index < local.names.length; index += 1) {
 			const declaration = getBoundDeclaration(this.semantics, local.names[index]);
-			if (local.attributes[index] !== 'const') {
-				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' must be <const>; the module body never runs.`);
+			if (local.attributes[index] === 'close') {
+				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' is to-be-closed; the module body never runs.`);
 			}
-			const value = local.values[index].kind === LuaSyntaxKind.FunctionExpression
-				? this.functionValue(local.values[index] as LuaFunctionExpression, `local:${declaration.name}`, declaration.name)
-				: this.value(local.values[index], declaration.name);
-			if (value === undefined) {
-				throw new Error(`Const module '${this.modulePath}' local '${declaration.name}' is not a compile-time value.`);
-			}
-			this.symbols.set(declaration.id, value);
+			this.bind(declaration.id, values[index] ?? NIL);
 		}
 	}
 
-	// `local a, b` whose functions the next statements assign (matchForwardFunction).
-	private forwardDeclaredFunctions(local: LuaLocalAssignmentStatement, cursor: ReturnType<LuaChunk['body']['cursor']>): void {
-		for (let index = 0; index < local.names.length; index += 1) {
-			cursor.advance();
-			const statement = cursor.statement;
-			const forward = statement === undefined ? undefined : matchForwardFunction(this.semantics, local, index, statement);
-			if (forward === undefined) {
-				throw new Error(`Const module '${this.modulePath}' local '${getBoundDeclaration(this.semantics, local.names[index]).name}' must be assigned a function directly after its declaration.`);
-			}
-			this.symbols.set(forward.symbolHandle, this.functionValue(forward.expression, `local:${forward.name}`, forward.name));
+	private bind(symbolHandle: string, value: StaticValue | string): void {
+		if (typeof value === 'string') {
+			this.symbols.delete(symbolHandle);
+			this.runtimeModules.set(symbolHandle, value);
+			return;
+		}
+		this.runtimeModules.delete(symbolHandle);
+		this.symbols.set(symbolHandle, value);
+	}
+
+	// Lua evaluates the targets' tables and keys, then the values, then assigns.
+	private assignment(statement: LuaAssignmentStatement): void {
+		if (statement.operator !== LuaAssignmentOperator.Assign) {
+			throw new Error(`Const module '${this.modulePath}' body never runs; a compound assignment needs a value of its own.`);
+		}
+		const targets = statement.left.map(target => this.target(target));
+		const values = new Array<StaticValue>(targets.length);
+		for (let index = 0; index < statement.right.length; index += 1) {
+			const expression = statement.right[index];
+			const target = index < targets.length ? targets[index] : undefined;
+			const name = target === undefined ? '' : target.kind === 'local' ? target.name : target.path;
+			const value = expression.kind === LuaSyntaxKind.FunctionExpression
+				? this.functionValue(expression as LuaFunctionExpression, target?.kind === 'local' ? `local:${name}` : `field:${name}`, name, false)
+				: this.value(expression, name);
+			if (value === undefined) throw new Error(`Const module '${this.modulePath}' assigns '${name}' a value that is not a compile-time value.`);
+			if (index < values.length) values[index] = value;
+		}
+		for (let index = 0; index < targets.length; index += 1) {
+			const target = targets[index];
+			const value = values[index] ?? NIL;
+			if (target.kind === 'local') this.bind(target.symbolHandle, value);
+			else target.table.set(target.key, value);
 		}
 	}
 
-	private functionValue(expression: LuaFunctionExpression, hint: string, displayName: string): StaticReference {
+	private functionDeclaration(statement: LuaFunctionDeclarationStatement): void {
+		const path = statement.name.path;
+		const method = statement.name.method;
+		const names = path.map(identifier => identifier.name).join('.');
+		const displayName = method === null ? names : `${names}.${method.name}`;
+		if (path.length === 1 && method === null) {
+			const target = this.localTarget(path[0]);
+			this.bind(target.symbolHandle, this.functionValue(statement.functionExpression, `local:${target.name}`, target.name, false));
+			return;
+		}
+		let base: StaticValue | undefined = this.value(path[0], '');
+		const last = method === null ? path.length - 1 : path.length;
+		for (let index = 1; index < last && base !== undefined; index += 1) {
+			base = base.kind === 'table' ? base.table.get({ kind: 'string', value: path[index].name }) ?? NIL : undefined;
+		}
+		const table = this.ownTable(base, method === null ? names.slice(0, names.lastIndexOf('.')) : names);
+		const key = method === null ? path[last].name : method.name;
+		table.set({ kind: 'string', value: key }, this.functionValue(statement.functionExpression, `field:${displayName}`, displayName, method !== null));
+	}
+
+	private target(expression: LuaExpression): AssignmentTarget {
+		switch (expression.kind) {
+			case LuaSyntaxKind.IdentifierExpression:
+				return this.localTarget(expression as LuaIdentifierExpression);
+			case LuaSyntaxKind.MemberExpression: {
+				const member = expression as LuaMemberExpression;
+				const basePath = displayPath(member.base);
+				return {
+					kind: 'field',
+					table: this.ownTable(this.value(member.base, ''), basePath),
+					key: { kind: 'string', value: member.member.name },
+					path: `${basePath}.${member.member.name}`,
+				};
+			}
+			case LuaSyntaxKind.IndexExpression: {
+				const index = expression as LuaIndexExpression;
+				const basePath = displayPath(index.base);
+				const table = this.ownTable(this.value(index.base, ''), basePath);
+				const key = this.value(index.index, basePath);
+				const canonical = key !== undefined && isStaticKey(key) ? canonicalStaticKey(key) : undefined;
+				if (canonical === undefined) throw new Error(`Const module '${this.modulePath}' has a key in '${basePath}' that is not a compile-time value.`);
+				return { kind: 'field', table, key: canonical, path: canonical.kind === 'string' ? `${basePath}.${canonical.value}` : basePath };
+			}
+			default:
+				throw new Error(`Const module '${this.modulePath}' body never runs; it can only assign its locals and its tables.`);
+		}
+	}
+
+	private localTarget(identifier: LuaIdentifierExpression): Extract<AssignmentTarget, { kind: 'local' }> {
+		const reference = getBoundIdentifierReference(this.semantics, identifier);
+		if (reference.kind !== 'lexical' || !reference.decl) {
+			throw new Error(`Const module '${this.modulePath}' assigns global '${identifier.name}'; the module body never runs.`);
+		}
+		return { kind: 'local', symbolHandle: reference.decl.id, name: reference.decl.name };
+	}
+
+	// Another module's tables are final; this module changes only those it creates.
+	private ownTable(value: StaticValue | undefined, path: string): ProgramStaticTable {
+		if (value === undefined || value.kind !== 'table' || value.table.kind !== 'program' || !this.ownTables.has(value.table)) {
+			throw new Error(`Const module '${this.modulePath}' assigns a field of '${path}', which is not a table this module creates.`);
+		}
+		return value.table;
+	}
+
+	private functionValue(expression: LuaFunctionExpression, hint: string, displayName: string, implicitSelf: boolean): StaticReference {
 		let protoId = `${this.moduleProtoId}/${hint}`;
 		for (let ordinal = 2; this.protoIds.has(protoId); ordinal += 1) protoId = `${this.moduleProtoId}/${hint}#${ordinal}`;
 		this.protoIds.add(protoId);
-		this.functions.push({ protoId, expression, displayName });
+		this.functions.push({ protoId, expression, displayName, implicitSelf });
 		return { kind: 'function', value: { kind: 'rom_function', protoId } };
 	}
 
@@ -170,9 +290,9 @@ class ConstModuleEvaluator {
 			case LuaSyntaxKind.NumericLiteralExpression: return { kind: 'number', value: expression.value };
 			case LuaSyntaxKind.StringLiteralExpression: return { kind: 'string', value: expression.value };
 			case LuaSyntaxKind.BooleanLiteralExpression: return { kind: 'boolean', value: expression.value };
-			case LuaSyntaxKind.NilLiteralExpression: return { kind: 'nil' };
+			case LuaSyntaxKind.NilLiteralExpression: return NIL;
 			case LuaSyntaxKind.FunctionExpression:
-				return this.functionValue(expression as LuaFunctionExpression, `field:${path}`, path === '' ? this.modulePath : path);
+				return this.functionValue(expression as LuaFunctionExpression, `field:${path}`, path === '' ? this.modulePath : path, false);
 			case LuaSyntaxKind.IdentifierExpression: return this.identifier(expression as LuaIdentifierExpression);
 			case LuaSyntaxKind.TableConstructorExpression: return this.table(expression as LuaTableConstructorExpression, path);
 			case LuaSyntaxKind.CallExpression: {
@@ -219,12 +339,13 @@ class ConstModuleEvaluator {
 		const table = this.value(base, '');
 		const key = canonicalStaticKey(rawKey);
 		if (table === undefined || table.kind !== 'table' || key === undefined) return undefined;
-		return table.table.get(key) ?? { kind: 'nil' };
+		return table.table.get(key) ?? NIL;
 	}
 
 	// lj_parse.c expr_table: positions 1..n, then keyed fields in source order.
 	private table(expression: LuaTableConstructorExpression, path: string): StaticValue {
 		const table = new ProgramStaticTable();
+		this.ownTables.add(table);
 		for (const field of expression.fields) {
 			if (field.kind === LuaTableFieldKind.Array) {
 				const fieldPath = `${path}[${table.array.length + 1}]`;
@@ -251,6 +372,19 @@ class ConstModuleEvaluator {
 		const value = this.value(expression, path);
 		if (value === undefined) throw new Error(`Const module '${this.modulePath}' field '${path}' is not a compile-time value.`);
 		return value;
+	}
+}
+
+/** The source spelling of an assignment base, for names and messages. */
+function displayPath(expression: LuaExpression): string {
+	switch (expression.kind) {
+		case LuaSyntaxKind.IdentifierExpression: return (expression as LuaIdentifierExpression).name;
+		case LuaSyntaxKind.MemberExpression: {
+			const member = expression as LuaMemberExpression;
+			return `${displayPath(member.base)}.${member.member.name}`;
+		}
+		case LuaSyntaxKind.IndexExpression: return `${displayPath((expression as LuaIndexExpression).base)}[]`;
+		default: return '?';
 	}
 }
 

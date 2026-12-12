@@ -296,8 +296,9 @@ export class SuspendedGuestSession {
 				this.cpu.gc.tables.rom.forEachStoredEntry(valuePayload(current), visitEntry);
 				return;
 			} else if (valueTag(current) === ValueTag.String) {
-				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
-				current = this.cpu.gc.stringIndexTable;
+				const index = this.cpu.gc.tables.rom.stringIndex;
+				if (index !== 0) this.cpu.gc.tables.rom.forEachStoredEntry(index, visitEntry);
+				return;
 			} else return;  // Enumeration never invokes a guest function.
 		}
 		throw new Error(METATABLE_LOOP_MESSAGE);

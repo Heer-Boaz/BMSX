@@ -102,7 +102,6 @@ export class GcHeap {
 		this.threads = new ThreadRecords(memory, arena, budget);
 		this.tables = new TableRecords(this);
 	}
-	public stringIndexTable: Value = valueNil();
 	public readonly tables: TableRecords;
 	public readonly threads: ThreadRecords;
 	private readonly threadLayout = new ThreadLayout();
@@ -615,7 +614,6 @@ export class GcHeap {
 			// while no allocation can progress to the sweep.
 			this.memory.writeRamRecordPair(this.controlOffset + GC_TRACE_HEAD, this.indexWord(GC_CHANGED_HEAD), 0);
 			this.setRemarkStage(RemarkStage.Roots);
-			this.cpu.markRootHead(this);
 			// Global banks were scanned once; mutation now retains new edges.
 			this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.Completion << ROOT_CURSOR_BITS);
 		}
@@ -948,7 +946,6 @@ export class GcHeap {
 			if (this.phase() === GcPhase.Pause) {
 				if (this.diagnostics !== null) ++this.diagnostics.collections;
 				this.setPhase(GcPhase.Mark); this.cpu.stringPool.beginReachabilityEpoch();
-				this.cpu.markRootHead(this);
 				this.memory.writeRamRecordWord(this.controlOffset + GC_ROOT_CURSOR, GcRootBank.SystemGlobals << ROOT_CURSOR_BITS);
 				// Pace the whole cycle by the previous one's work, or one unit per
 				// occupied word before a cycle has completed. Half of the room

@@ -7,7 +7,7 @@ namespace bmsx {
 void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 	const Value source = args[0];
 	const bool table = valueIsTable(source), rom = valueTag(source) == ValueTag::RomTable;
-	if (!table && !rom && !(valueIsString(source) && !isNil(m_heap.stringIndexTable)))
+	if (!table && !rom && !(valueIsString(source) && m_heap.romTables.stringIndex != 0u))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto sep = isNil(args[1]) ? std::string_view{} : m_stringPool.bytes(libraryString(args[1], m_stringPool));
 	i32 i = isNil(args[2]) ? 1 : libraryInteger(args[2], m_stringPool);

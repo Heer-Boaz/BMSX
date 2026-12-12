@@ -170,7 +170,6 @@ export type CpuRuntimeState = {
 	globals: GlobalBankState;
 	executionResidencyMask: ExecutionDomainMask;
 	hardHalted: boolean;
-	stringIndexTable: Value;
 	rootThreadAddress: number;
 	activeThreadAddress: number;
 	completionThreadAddress: number;
@@ -717,7 +716,6 @@ export class CPU implements MappedPageInvalidator {
 		this.systemGlobalBank.clear();
 		this.globalBank.clear();
 		for (let index = 1; index < this.threadBanks.length; ++index) this.threadBanks[index].bindAddress(0);
-		this.gc.stringIndexTable = valueNil();
 		this.waitingForInterrupt = false;
 		this.interruptEventPending = false;
 		this.memoryWriteBlocked = false;
@@ -830,6 +828,7 @@ export class CPU implements MappedPageInvalidator {
 		this.executionImagesByDomain[boot.executionDomainId + 1] = image;
 		this.gc.tables.rom.bind(boot.executionDomainId !== SYSTEM_EXECUTION_DOMAIN_ID, validator.rom);
 		if (boot.executionDomainId === SYSTEM_EXECUTION_DOMAIN_ID) {
+			this.gc.tables.rom.stringIndex = validator.stringIndexAddress;
 			validator.systemRomFunctions = image.romFunctions;
 			validator.systemTableAddresses = validator.tableAddresses;
 		}
@@ -3258,13 +3257,6 @@ export class CPU implements MappedPageInvalidator {
 				out.push(valueString(range.count === range.length ? range.id : this.stringPool.internSlice(range.id, range.first, range.count)));
 				break;
 			}
-			case BuiltinFunctionId.SetStringIndex:
-				if (args.length === 0 || args.registers.getTag(args.base) !== ValueTag.Table) {
-					throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
-				}
-				this.gc.stringIndexTable = args.registers.get(args.base);
-				this.gc.writeRoot(ValueTag.Table, valuePayload(this.gc.stringIndexTable));
-				break;
 			case BuiltinFunctionId.CoroutineCreate: {
 				if (args.length === 0 || !valueTagIsLuaFunction(args.registers.getTag(args.base))) throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 				out.push(valueThread(this.createThread(args.registers.get(args.base))));
@@ -3847,7 +3839,6 @@ export class CPU implements MappedPageInvalidator {
 			globals: this.globalBank.captureState(),
 			executionResidencyMask,
 			hardHalted: this.hardHalted,
-			stringIndexTable: this.gc.stringIndexTable,
 			rootThreadAddress: this.rootThread.address,
 			activeThreadAddress: this.activeThread.address,
 			completionThreadAddress: this.completionThread,
@@ -3911,7 +3902,6 @@ export class CPU implements MappedPageInvalidator {
 		if (this.activeThread.currentFrame !== null) this.activeThread.currentFrame.executionImage = this.activeExecutionImage;
 		this.completionThread = state.completionThreadAddress;
 		this.threadSwitchRequested = false;
-		this.gc.stringIndexTable = state.stringIndexTable;
 		if (state.completionValues.length > this.completionValueSlots.capacity()) {
 			this.completionValueSlots.resizeCapacity(state.completionValues.length);
 		}
@@ -3945,10 +3935,6 @@ export class CPU implements MappedPageInvalidator {
 	public collectTrackedHeapBytes(root0: Value = valueNil(), root1: Value = valueNil(), root2: Value = valueNil()): number {
 		this.gc.collect(root0, root1, root2);
 		return this.luaHeap.usedBytes();
-	}
-
-	public markRootHead(heap: GcHeap): void {
-		heap.markValue(this.gc.stringIndexTable);
 	}
 
 	public markScopedRoots(heap: GcHeap): void {

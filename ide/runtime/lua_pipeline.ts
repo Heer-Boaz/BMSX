@@ -42,7 +42,7 @@ import {
 	SYSTEM_ASSET_SYMBOL_MODULE_PATH,
 	SYSTEM_ASSET_SYMBOL_SOURCE_PATH,
 } from '../../toolchain/ts/rompack/generated_modules';
-import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
+import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import type {
 	Blua32DiagnosticSource,
 	Blua32DiagnosticSourceMap,
@@ -236,6 +236,7 @@ export function buildBlua32Media(
 				entrySource: programSources.entry.source,
 				programDomain: 'system',
 				publicModules: BIOS_PUBLIC_MODULES,
+				stringIndexModule: BIOS_STRING_INDEX_MODULE,
 				traceStatements: metadata.traceStatements,
 				preloadModules: metadata.preloadModules,
 			},

@@ -84,7 +84,6 @@ public:
 			|| !reference(ValueTag::Thread, a.rootThreadAddress, b.rootThreadAddress)
 			|| !reference(ValueTag::Thread, a.activeThreadAddress, b.activeThreadAddress)
 			|| !reference(ValueTag::Thread, a.completionThreadAddress, b.completionThreadAddress)
-			|| !value(a.stringIndexTable, b.stringIndexTable)
 			|| !globals(a.systemGlobals, b.systemGlobals) || !globals(a.globals, b.globals)
 			|| a.completionValues.size() != b.completionValues.size()) return false;
 		for (size_t i = 0; i < a.completionValues.size(); ++i)
@@ -264,8 +263,7 @@ inline bool samePublishedCpuState(const CpuRuntimeState& a, const CpuRuntimeStat
 		b.badAddressWord, b.luaFaultReasonWord, b.exceptionDomainWord, b.nmiReturnCauseWord,
 		b.nmiReturnEpcWord, b.nmiReturnBadAddressWord, b.nmiReturnLuaFaultReasonWord,
 		b.nmiReturnExceptionDomainWord, b.nonMaskableInterruptPending, b.yieldRequested)) return false;
-	if (!samePublishedValue(a.stringIndexTable, b.stringIndexTable)
-		|| !std::equal(a.completionValues.begin(), a.completionValues.end(),
+	if (!std::equal(a.completionValues.begin(), a.completionValues.end(),
 			b.completionValues.begin(), b.completionValues.end(), samePublishedValue)) return false;
 	if (a.memoryWriteBlocked && a.memoryWriteBlockedAddress != b.memoryWriteBlockedAddress) return false;
 	const auto& am = a.pendingMemory; const auto& bm = b.pendingMemory;

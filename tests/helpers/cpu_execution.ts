@@ -58,7 +58,7 @@ export function publishedCpuState(state: CpuRuntimeState) {
 		programExecutionDomainId: state.programExecutionDomainId,
 		executionResidencyMask: state.executionResidencyMask,
 		systemGlobalCount: state.systemGlobals.count, globalCount: state.globals.count,
-		hardHalted: state.hardHalted, stringIndexTable: publishedValue(state.stringIndexTable),
+		hardHalted: state.hardHalted,
 		rootThreadAddress: state.rootThreadAddress, activeThreadAddress: state.activeThreadAddress,
 		completionThreadAddress: state.completionThreadAddress, completionValues: state.completionValues.map(publishedValue),
 		lastExecutionDomainId: state.lastExecutionDomainId, lastPc: state.lastPc,

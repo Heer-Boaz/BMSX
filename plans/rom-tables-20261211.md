@@ -339,7 +339,7 @@ Progress notes, newest last. Each entry names the commit.
       the load is dead when every read folds.
     - The `__bmsx_*` boot primitives stay readable only until the startup
       clears them, as before: test programs bind them in a module.
-- (this commit) the rest of phase 3:
+- 2c98587e5: the rest of phase 3:
   - `matchForwardFunction` (constant_bindings) recognises `local a, b`
     followed directly by `a = function ... end` or `function a() ... end`,
     one statement per name. The const module evaluator and ordinary function
@@ -354,3 +354,71 @@ Progress notes, newest last. Each entry names the commit.
     disqualifies, since it would be a value of its own that could escape.
     Known-key reads fold; the register holds the RomTable for the others, and
     a nested function loads it with LOADK instead of capturing it.
+- (this commit) phase 5, the BIOS conversion:
+  - The const module evaluator runs the top level one statement at a time,
+    as a sequential evaluation of compile-time values. It accepts:
+    - `local` with or without values, where a local without a value is nil;
+    - assignments to top-level locals and to fields of tables the module
+      itself creates;
+    - `function t.a.b()`, `function t:m()` and `function a()` for a local;
+    - storage and struct declarations;
+    - the return.
+
+    Calls other than `require`, global targets, compound assignment,
+    `<close>` and control flow are errors. A field of a table the module did
+    not create, such as another module's table, cannot be assigned. Function
+    bodies see each local's final value. This replaces the forward-function
+    pattern match in the evaluator, so the ordinary
+    `local M = {}; function M.f() end; return M` idiom is a const module.
+  - `local x<const> = require('m')` of a module whose body runs is a runtime
+    module alias inside a const module. Function bodies read that module's
+    root slot, and the read marks the module static, so its body runs before
+    use (`debug/frame_scopes` from `coroutine`, `compiler/arena` from the
+    linker). `compiler/arena` now uses `__bmsx_setmetatable`, because it can
+    initialise before `library.lua` installs the globals.
+  - Every library module, its dependencies and the BIOS compiler are
+    `module<const>`. `string.lua` builds one table out of `string/base`,
+    `pattern`, `format` and `pack` instead of patching `string/base`.
+    `tostring` moved into its own const module, `base/tostring`, which
+    `base` and `string/format` share. The random generator is seeded in
+    `library.lua` by `math.randomseed()`, as lmathlib's `luaopen_math`
+    does. Before, `math/random`'s top level did it.
+  - Public modules: `compiler/api`, `coroutine`, `gpu/system_vram_region`,
+    `math`, `math/sin`, `os`, `string`, `string/float/decode`, `table`,
+    `utf8`.
+  - The string index is a property of the system image:
+    - header word 100 holds the address of the table record that string
+      values index (0 for none), and the header is 104 bytes;
+    - the BIOS build names the module (`stringIndexModule: 'string'`), and
+      the validator requires a table record of the system image;
+    - publishing the system image stores the address in
+      `RomTables.stringIndex` (TS and C++).
+
+    Gone: the `__bmsx_set_string_index` builtin (`RawLen` moved to id 12,
+    46 builtins), the CPU's string index state with its GC root and
+    save-state field, and `markRootHead`. The heap called that through the
+    CPU only to mark its own root.
+  - JIT (C++): on a string receiver the recorder looks the entry up in the
+    ROM table and records a terminal probe that holds the entry. Lowering
+    emits that probe as a constant, as it already did for a proved-absent
+    field. A GC entry is a trace root. TS generated code compiles per block
+    and has no trace, so it reads the entry from `tb.rom.stringIndex` at run
+    time.
+  - Library namespaces are read-only: writing `math.x` or `rawset(string, ...)`
+    faults. The deviation and its cost are in
+    `plans/lua55-complexity-review.md`.
+  - Tests: cartlib tests outside cartlib and the hand-written BIOS module
+    lists are removed. Test programs find their modules by following
+    require (`tests/helpers/required_modules.ts`). The input controller C++
+    test now expects the intensity clamp that TS and C++ both implement.
+    Cases that patched a library table are gone or changed:
+    - `wrap_close_ownership` replaced `coroutine.close`;
+    - `public_names` replaced `lua_compiler.load`;
+    - `lua_index_chains` set a metatable on `string`.
+
+    `gc_stress` `closure_lifetime` now captures a value. Since 2f003f10e a
+    capture-free function is a light RomFunction that no weak slot can lose,
+    and that broke the vector on master before this branch.
+  - Already failing before this change, unchanged: `frame-evaluation-parity`
+    faults on 2c98587e5 in `scoped_types`, `static_storage_identity`,
+    `named_scopes` and `physical_header` ("assertion failed!").

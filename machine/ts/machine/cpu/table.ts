@@ -387,8 +387,12 @@ export class TableRecords {
 				// No metatable: its own entry or nil.
 				result.value = string ? this.rom.getString(record, valuePayload(key)) : valid ? this.rom.get(record, canonical) : valueNil();
 				result.receiver = record; result.status = TableLookupStatus.Resolved; return;
-			} else if (valueTag(receiver) === ValueTag.String && !isNil(this.heap.stringIndexTable)) method = this.heap.stringIndexTable;
-			else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
+			} else if (valueTag(receiver) === ValueTag.String && this.rom.stringIndex !== 0) {
+				// The string index is a static table: its own entry or nil.
+				const index = this.rom.stringIndex;
+				result.value = string ? this.rom.getString(index, valuePayload(key)) : valid ? this.rom.get(index, canonical) : valueNil();
+				result.receiver = index; result.status = TableLookupStatus.Resolved; return;
+			} else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
 			const tag = valueTag(method);
 			if (valueTagIsFunction(tag)) {
 				result.value = method; result.receiver = record; result.status = TableLookupStatus.Invoke; return;

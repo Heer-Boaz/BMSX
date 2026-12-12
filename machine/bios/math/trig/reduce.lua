@@ -1,3 +1,4 @@
+module<const>
 -- Binary32 argument reduction adapted from newlib's ef_rem_pio2.c and
 -- kf_rem_pio2.c (https://github.com/mirror/newlib-cygwin/tree/master/newlib/libm/math).
 -- Conversion to float by Ian Lance Taylor, Cygnus Support.

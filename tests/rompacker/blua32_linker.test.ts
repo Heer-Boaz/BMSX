@@ -69,6 +69,7 @@ function runtimeSymbols(
 		systemGlobalNames,
 		constGlobals: {},
 		moduleTable: null,
+		stringIndex: null,
 	};
 }
 
@@ -98,6 +99,7 @@ function makeMetadata(
 		systemGlobalNames,
 		constGlobals: {},
 		moduleTable: null,
+		stringIndex: null,
 	};
 }
 

@@ -897,6 +897,7 @@ type BuildRomBlua32TailOptions = {
 		domain: 'system';
 		includeSources: boolean;
 		publicModules: readonly string[];
+		stringIndexModule?: string;
 	}
 	| {
 		domain: 'cart';
@@ -958,6 +959,7 @@ export function buildRomBlua32Tail(
 			preloadModules: options.preloadModules,
 			domain: 'system',
 			publicModules: options.publicModules,
+			stringIndexModule: options.stringIndexModule,
 		});
 		const linked = built.linked;
 		const imageEndOffset = imageOffset + linked.bytes.byteLength;

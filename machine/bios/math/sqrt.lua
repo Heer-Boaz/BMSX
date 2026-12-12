@@ -1,3 +1,4 @@
+module<const>
 local nan<const> = 0.0 / 0.0
 local huge<const> = 1.0 / 0.0
 

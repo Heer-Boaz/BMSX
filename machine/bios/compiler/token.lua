@@ -1,3 +1,4 @@
+module<const>
 local token<const> = {
 	left_parenthesis = 1,
 	right_parenthesis = 2,

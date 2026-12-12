@@ -56,14 +56,15 @@ export function emitTableOperation(op: TableOpCode, decoded: DecodedCode, word: 
 	if (load) {
 		const slot = same ? ref : 'P';
 		if (prev) prev.effect = undefined; // A non-forwarded load can observe the pending store.
-		// Strings use the same __index chain as the interpreter. Calls leave
-		// with the lookup result, while an own value or ordinary miss returns here.
-		out.push(`${self}{const BT=${baseTag},BW=${baseWord},K=${K};let O=BW,depth=0,VT,VW;
-			H:{M:{${same ? '' : `if(BT!==${table}){${field ? `if(BT!==${ValueTag.String})break M;const root=h.stringIndexTable;if(vt(root)!==${table})break M;O=root>>>0;depth=1;` : 'break M;'}}`}
+		// A string's field is the string index's own entry or nil: the index is
+		// a static table of the system image. Calls leave with the lookup
+		// result, while an own value or ordinary miss returns here.
+		out.push(`${self}{const BT=${baseTag},O=${baseWord},K=${K};let VT,VW;
+			H:{M:{${same ? '' : `if(BT!==${table}){${field ? `if(BT!==${ValueTag.String}||!tb.rom.stringIndex)break M;const S=tb.rom.getString(tb.rom.stringIndex,k[${2 * key}]);VT=vt(S);VW=S>>>0;break H;` : 'break M;'}}`}
 			const A=O&${RAM_RECORD_WORD_MASK};${same ? '' : `const P=${probe};`}
 			if(${slot}){VT=m.getUint8(${slot}+${VALUE_TAG_OFFSET});if(VT!==${nil}){VW=m.getUint32(${slot},true);break H;}}
 			if(!m.getUint32(A+${TableHeader.Metatable},true)){VT=${nil};VW=0;break H;}}
-			const Q=tb.lookup;tb.finishIndex(tv(depth?${table}:BT,O),K,Q,depth);if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
+			const Q=tb.lookup;tb.finishIndex(tv(BT,O),K,Q);if(Q.status!==${TableLookupStatus.Resolved}) ${failure}
 			VT=vt(Q.value);VW=Q.value>>>0;}${r.writeEncoded(a,'VT','VW')}}`); return;
 	}
 	const tag = r.knownTag(c), present = tag !== undefined && tag !== nil;

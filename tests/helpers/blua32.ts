@@ -364,6 +364,7 @@ function createRawTestBlua32Object(
 		systemGlobalNames,
 		constGlobals: {},
 		moduleTable: null,
+		stringIndex: null,
 		debugRanges,
 		debugInlineCallSites: debugRanges.map(() => []),
 		statementPointsByProto: functions.map(() => []),

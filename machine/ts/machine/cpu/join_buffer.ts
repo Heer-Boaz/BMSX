@@ -62,7 +62,7 @@ function finishJoinBuffer(heap: GcHeap, strings: StringPool, box: number, tail: 
 export function putTable(heap: GcHeap, strings: StringPool, tail: ConcatBuffer, args: BuiltinArgsView, out: BuiltinResults): void {
 	const { registers: slots, base, length } = args;
 	const source = length ? slots.get(base) : valueNil(), table = valueTag(source) === ValueTag.Table, rom = valueTag(source) === ValueTag.RomTable;
-	if (!table && !rom && !(valueTag(source) === ValueTag.String && !isNil(heap.stringIndexTable)))
+	if (!table && !rom && !(valueTag(source) === ValueTag.String && heap.tables.rom.stringIndex !== 0))
 		throw new LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const sepArg = length > 1 ? slots.get(base + 1) : valueNil();
 	const sep = isNil(sepArg) ? 0 : libraryString(sepArg, strings), sepLength = sep ? strings.byteLength(sep) : 0;

@@ -66,6 +66,10 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 		fail(m_moduleTableAddress, "BLua32 module table is not a table record of its image.");
 		return CARTRIDGE_FAULT_TEMPLATE;
 	}
+	if (stringIndexAddress != 0u && !(m_system && isRomTable(stringIndexAddress))) {
+		fail(stringIndexAddress, "BLua32 string index is not a table record of the system image.");
+		return CARTRIDGE_FAULT_TEMPLATE;
+	}
 	if (!checkConstants() || !checkLinkedValues(globalNameTableAddress, globalNameCount)
 		|| !checkLinkedValues(systemGlobalNameTableAddress, systemGlobalNameCount)) {
 		return CARTRIDGE_FAULT_CONSTANT;
@@ -104,6 +108,7 @@ bool ExecutionImageValidator::readHeader(u32 address) {
 	m_templateAddress = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	m_templateCount = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
 	m_moduleTableAddress = word(address + BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET);
+	stringIndexAddress = word(address + BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET);
 	if (!std::has_single_bit(stringBucketCount) || !table(stringBucketAddress, stringBucketCount, 4u, 4u)
 		|| !table(constantTableAddress, constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
 		|| !table(globalNameTableAddress, globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)

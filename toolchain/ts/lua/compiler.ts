@@ -87,7 +87,7 @@ import {
 	type ModuleCompileInfo,
 	type ProgramModule,
 } from './compiler/passes/module_contract';
-import { requiredModuleName } from './compiler/passes/const_module';
+import { requiredModuleName, type ConstModule } from './compiler/passes/const_module';
 import { extractAssignmentPath } from './compiler/passes/expression_paths';
 import { buildModuleInitializedSlotName } from './module_path';
 import { collectStaticStorageDeclarations, type StaticStorageDeclaration } from './compiler/passes/static_storage';
@@ -226,6 +226,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 					systemGlobalNames: compiled.metadata.systemGlobalNames,
 					constGlobals: compiled.metadata.constGlobals,
 					moduleTable: compiled.metadata.moduleTable,
+					stringIndex: compiled.metadata.stringIndex,
 				},
 			},
 		};
@@ -244,6 +245,7 @@ export function encodeCompiledProgramObject(compiled: CompiledProgram): ProgramO
 				systemGlobalNames: compiled.metadata.systemGlobalNames,
 				constGlobals: compiled.metadata.constGlobals,
 				moduleTable: compiled.metadata.moduleTable,
+				stringIndex: compiled.metadata.stringIndex,
 			},
 		},
 	};
@@ -270,12 +272,15 @@ type SystemCompileOptions = CompileOptionsBase & {
 	programDomain: 'system';
 	/** The const modules a cart may require, published by path in the image's module table. */
 	publicModules?: readonly string[];
+	/** The const module whose table indexes every string value's methods. */
+	stringIndexModule?: string;
 	system?: never;
 };
 
 type CartCompileOptions = CompileOptionsBase & {
 	programDomain?: 'cart';
 	publicModules?: never;
+	stringIndexModule?: never;
 	/** The system image the cart links against. */
 	system?: ProgramSystemView;
 };
@@ -462,6 +467,7 @@ class ProgramBuilder {
 	private readonly constGlobals: ProgramRuntimeSymbols['constGlobals'] = {};
 	public system: ProgramSystemView = EMPTY_SYSTEM_VIEW;
 	public moduleTable: number | null = null;
+	public stringIndex: number | null = null;
 	private readonly romTableIndexByTable = new Map<ProgramStaticTable, number>();
 	public readonly bssBindingsBySymbolHandle = new Map<string, BssBinding>();
 	public readonly dataBindingsBySymbolHandle = new Map<string, DataBinding>();
@@ -1011,6 +1017,7 @@ class ProgramBuilder {
 			systemGlobalNames: this.systemGlobalNames,
 			constGlobals: this.constGlobals,
 			moduleTable: this.moduleTable,
+			stringIndex: this.stringIndex,
 		};
 		const moduleProtoMap = new Map<string, number>();
 		for (let index = 0; index < this.moduleProtoEntries.length; index += 1) {
@@ -1248,12 +1255,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// and, in a const module, its functions. A const module's declarations hold
 	// the static values the module evaluated (its body never runs); another
 	// module's `<const>` locals hold their compile-time values.
-	public compileStaticModuleScope(chunk: LuaChunk, symbols: ReadonlyMap<string, StaticValue> | null): void {
+	public compileStaticModuleScope(chunk: LuaChunk, constModule: ConstModule | null): void {
 		this.pushScope(chunk.locations.range(chunk.span));
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			const statement = cursor.statement;
 			if (statement.kind === LuaSyntaxKind.LocalFunctionStatement) {
-				this.declareStaticModuleLocal(getResolvedDeclaration(this.semantics, (statement as LuaLocalFunctionStatement).name), symbols, null);
+				this.declareStaticModuleLocal(getResolvedDeclaration(this.semantics, (statement as LuaLocalFunctionStatement).name), constModule, null);
 				continue;
 			}
 			if (statement.kind !== LuaSyntaxKind.LocalAssignmentStatement) {
@@ -1262,14 +1269,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const local = statement as LuaLocalAssignmentStatement;
 			for (let nameIndex = 0; nameIndex < local.names.length; nameIndex += 1) {
 				const value = local.attributes[nameIndex] === 'const' && nameIndex < local.values.length ? local.values[nameIndex] : null;
-				this.declareStaticModuleLocal(getResolvedDeclaration(this.semantics, local.names[nameIndex]), symbols, value);
+				this.declareStaticModuleLocal(getResolvedDeclaration(this.semantics, local.names[nameIndex]), constModule, value);
 			}
 		}
 	}
 
-	private declareStaticModuleLocal(decl: Decl, symbols: ReadonlyMap<string, StaticValue> | null, constInitializer: LuaExpression | null): void {
+	private declareStaticModuleLocal(decl: Decl, constModule: ConstModule | null, constInitializer: LuaExpression | null): void {
 		const range = this.semantics.locations.range(decl.span);
-		if (symbols === null) {
+		if (constModule === null) {
 			if (constInitializer !== null && this.evaluateCompileTimeExpression(constInitializer)) {
 				this.declareLocalFromDecl(decl, range, undefined, this.compileTimeValue, true, null, null,
 					this.compileTimeNumberValue, this.compileTimeHasNumberValue,
@@ -1280,9 +1287,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return;
 		}
-		const value = symbols.get(decl.id);
+		const value = constModule.symbols.get(decl.id);
 		if (value === undefined) {
 			this.declareLocalFromDecl(decl, range);
+			const runtimeModule = constModule.runtimeModules.get(decl.id);
+			if (runtimeModule !== undefined) {
+				this.localBindings.get(decl.id)!.runtimeModule = (this.moduleCompileContext as ModuleCompileContext).modulesByPath.get(runtimeModule)!;
+			}
 			return;
 		}
 		this.declareStaticValueLocal(decl, range, value);
@@ -2297,6 +2308,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		// A const import names the module's single published root. Nested readers
 		// use that storage, not a captured copy of the importing local register.
 		if (binding !== null && binding.runtimeModule !== null) {
+			// A const module's local runs no initializer that would require the module.
+			this.markStaticModulePath(binding.runtimeModule.path);
 			this.emitModuleSlotRelocLoad(binding.runtimeModule.rootSlot, target);
 			return;
 		}
@@ -5874,7 +5887,7 @@ export function compileLuaChunkToProgram(
 			moduleCompileInfo: info,
 		});
 		try {
-			builder.compileStaticModuleScope(module.chunk, info.constModule?.symbols ?? null);
+			builder.compileStaticModuleScope(module.chunk, info.constModule);
 			builder.compileStaticStorage(collectStaticStorageDeclarations(module.chunk, frontend.getFile(module.path)));
 		} catch (error) {
 			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
@@ -5906,9 +5919,9 @@ export function compileLuaChunkToProgram(
 				moduleCompileInfo: info,
 				staticInitializerRequests,
 			});
-			staticScope.compileStaticModuleScope(module.chunk, constModule.symbols);
+			staticScope.compileStaticModuleScope(module.chunk, constModule);
 			for (const fn of constModule.functions) {
-				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, false, fn.protoId, fn.displayName, module.path, semantics, frontend);
+				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, fn.implicitSelf, fn.protoId, fn.displayName, module.path, semantics, frontend);
 				if (!programBuilder.protoHasNoUpvalues(protoIndex)) {
 					const capturedLocal = programBuilder.lexicalDeclarations[programBuilder.protoUpvalueBindings[protoIndex][0]];
 					throw new Error(`Const module '${module.path}' function '${fn.displayName}' captures '${capturedLocal.name}', which has no value before the program runs; a const module's functions may capture nothing.`);
@@ -5929,6 +5942,13 @@ export function compileLuaChunkToProgram(
 			table.set({ kind: 'string', value: path }, constModule.value);
 		}
 		programBuilder.moduleTable = programBuilder.romTableIndex(table);
+	}
+	if (programDomain === 'system' && options.stringIndexModule !== undefined) {
+		const path = options.stringIndexModule;
+		const value = moduleCompileContext.modulesByPath.get(path)?.constModule?.value;
+		if (value === undefined || value.kind !== 'table' || value.table.kind !== 'program') {
+			compileErrors.push({ path, stage: 'module', message: `String index module '${path}' is not a const module of the system program that exports a table.` });
+		} else programBuilder.stringIndex = programBuilder.romTableIndex(value.table);
 	}
 	if (compileErrors.length > 0) {
 		throw new Error(buildCompileFailureMessage(compileErrors));

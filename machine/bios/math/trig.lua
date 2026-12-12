@@ -1,3 +1,4 @@
+module<const>
 -- Binary32 kernels adapted from newlib's kf_sin.c, kf_cos.c and kf_tan.c:
 -- https://github.com/mirror/newlib-cygwin/tree/master/newlib/libm/math
 -- Conversion to float by Ian Lance Taylor, Cygnus Support.

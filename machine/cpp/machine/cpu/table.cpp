@@ -571,8 +571,14 @@ void TableRecord::finishIndex(GcHeap& heap, Value receiver, Value key, TableLook
 			result = {string ? rom.getString(address, asStringId(key)) : valid ? rom.get(address, canonical) : valueNil(), -1,
 				TableLookupStatus::Resolved, address};
 			return;
-		} else if (valueIsString(receiver) && !isNil(heap.stringIndexTable)) method = heap.stringIndexTable;
-		else { result = {receiver, -1, TableLookupStatus::NonTable}; return; }
+		} else if (valueIsString(receiver) && heap.romTables.stringIndex != 0u) {
+			// The string index is a static table: its own entry or nil.
+			const RomTables& rom = heap.romTables;
+			const u32 index = rom.stringIndex;
+			result = {string ? rom.getString(index, asStringId(key)) : valid ? rom.get(index, canonical) : valueNil(), -1,
+				TableLookupStatus::Resolved, index};
+			return;
+		} else { result = {receiver, -1, TableLookupStatus::NonTable}; return; }
 		if (valueTagIsFunction(valueTag(method))) {
 			result = {method, -1, TableLookupStatus::Invoke, address};
 			return;

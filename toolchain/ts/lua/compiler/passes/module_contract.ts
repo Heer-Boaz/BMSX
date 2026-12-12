@@ -98,6 +98,12 @@ export const buildModuleCompileContext = (
 			if (path === undefined) return environment.externalModuleValue(toLuaModulePath(name));
 			return info(moduleByPath.get(path)!)?.constModule?.value;
 		},
+		runtimeModule(name: string): string | undefined {
+			const path = resolveProgramModulePath(modulePaths, name);
+			if (path === undefined) return undefined;
+			const result = info(moduleByPath.get(path)!);
+			return result !== undefined && result.constModule === null ? path : undefined;
+		},
 		globalValue: environment.globalValue,
 	};
 	for (const module of modules) {

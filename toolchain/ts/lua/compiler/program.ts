@@ -45,6 +45,9 @@ export type ProgramRuntimeSymbols = {
 	/** The table template of the image's module table: the public const modules by
 	 * path (a system image), or null. */
 	moduleTable: number | null;
+	/** The table template of the system image's string index (the methods of
+	 * every string value), or null. */
+	stringIndex: number | null;
 };
 
 export type InlineCallSite = {

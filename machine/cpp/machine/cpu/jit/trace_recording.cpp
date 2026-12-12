@@ -205,7 +205,7 @@ static NativeRecordedHashSlot recordedHashSlot(const GcHeap& heap, const TableRe
 	return {table.hashSlots(), static_cast<u32>(node - vector) / HASH_NODE_BYTES};
 }
 
-static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, ValueTag receiver, const u8* own,
+static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, const u8* own,
 	std::vector<NativePrototypeProbe>& probes) {
 	const size_t first = probes.size();
 	constexpr size_t maxChain = 100; // LJ_MAX_IDXCHAIN, recording only.
@@ -213,14 +213,14 @@ static u16 recordPrototypeField(GcHeap& heap, TableRecord table, StringId key, V
 	while (probes.size() < end) {
 		if (own && own[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
 			probes.push_back({recordedHashSlot(heap, table, own), static_cast<u16>(probes.size() - first),
-				static_cast<ValueTag>(own[u32(HashNodeField::ValueTag)]), false, receiver});
+				static_cast<ValueTag>(own[u32(HashNodeField::ValueTag)])});
 			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
 		}
 		const auto meta = table.metatableAddress();
 		if (!meta) {
 			// rec_idx_key + lj_record_mm_lookup: no value and no __index.
 			// A later insertion or metatable install must fail this proof.
-			probes.push_back({{}, static_cast<u16>(probes.size() - first), ValueTag::Nil, !table.hashSlots(), receiver});
+			probes.push_back({{}, static_cast<u16>(probes.size() - first), ValueTag::Nil, !table.hashSlots()});
 			return NativeTraceObservation::Prototype | static_cast<u16>(probes.size());
 		}
 		if (probes.size() + 1 == end) break;
@@ -417,19 +417,24 @@ u8 CPU::recordNativeInstruction(CallFrame& frame, PreparedCode& code, u32 pc, u8
 	const bool store = row.op == u8(OpCode::SETFIELD);
 	if (store || row.op == u8(OpCode::GETFIELD) || row.op == u8(OpCode::SELF)) {
 		const Value base = frame.registers.get(store ? row.a : row.b);
-		const bool string = !store && valueIsString(base);
-		const Value lookup = string ? m_heap.stringIndexTable : base;
-		if (valueIsTable(lookup)) {
+		if (!store && valueIsString(base) && m_heap.romTables.stringIndex) {
+			// A string's field: the string index is a static table of the system
+			// ROM, so its entry for this key is a constant of the trace.
+			const Value entry = m_heap.romTables.getString(m_heap.romTables.stringIndex, asStringId(trace.image->constPool.get(row.c)));
+			if (valueTagHasGcEdge(valueTag(entry))) m_nativeTraceRoots.intern(trace.constants, m_heap, entry);
+			trace.prototypeProbes.push_back({.tag = valueTag(entry), .receiverTag = ValueTag::String, .value = entry});
+			step.observation.index = NativeTraceObservation::Prototype | static_cast<u16>(trace.prototypeProbes.size());
+		} else if (valueIsTable(base)) {
 			const auto key = asStringId(trace.image->constPool.get(store ? row.b : row.c));
-			const TableRecord table(m_heap, valuePayload(lookup));
+			const TableRecord table(m_heap, valuePayload(base));
 			const auto* node = table.stringNode(key);
-			if (!string && node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
+			if (node && node[u32(HashNodeField::ValueTag)] != u8(ValueTag::Nil)) {
 				trace.hashSlots.push_back(recordedHashSlot(m_heap, table, node));
 				step.observation.index = static_cast<u16>(trace.hashSlots.size());
 			} else if (store && !node && !table.newIndexMetatable()) {
 				step.observation.observeAbsent(ValueTag::String, !table.hashSlots(), !table.metatableAddress(),
 					isNil(readRK(*trace.image, frame.registers, row.c)));
-			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, valueTag(base), node, trace.prototypeProbes);
+			} else if (!store) step.observation.index = recordPrototypeField(m_heap, table, key, node, trace.prototypeProbes);
 		}
 	} else if (row.op == u8(OpCode::GETT) || row.op == u8(OpCode::GETI) || row.op == u8(OpCode::SETT) || row.op == u8(OpCode::SETI)) {
 		const bool write = row.op == u8(OpCode::SETT) || row.op == u8(OpCode::SETI);

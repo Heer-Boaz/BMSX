@@ -657,7 +657,6 @@ size_t GcHeap::remarkVisits(size_t allowance) {
 		// barriers still publish to Changed, and no allocation can sweep.
 		memory.writeRamRecordPair(m_controlOffset + GC_TRACE_HEAD, indexWord(GC_CHANGED_HEAD), 0u);
 		setRemarkStage(RemarkStage::Roots);
-		m_cpu.markRootHead(*this);
 		// Global banks were scanned once. Their mutation path retains new edges.
 		memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::Completion) << ROOT_CURSOR_BITS);
 	}
@@ -1019,7 +1018,6 @@ size_t GcHeap::stepWork(Value root0, Value root1, Value root2, u32 growingThread
 #endif
 			setPhase(GcPhase::Mark);
 			m_stringPool.beginReachabilityEpoch();
-			m_cpu.markRootHead(*this);
 			memory.writeRamRecordWord(m_controlOffset + GC_ROOT_CURSOR, static_cast<u32>(GcRootBank::SystemGlobals) << ROOT_CURSOR_BITS);
 			// Pace the whole cycle by the previous one's work, or one unit per
 			// occupied word before a cycle has completed. Half of the room

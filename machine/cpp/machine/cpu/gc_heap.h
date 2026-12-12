@@ -67,7 +67,6 @@ public:
 	LuaHeap& budget;
 	Memory& memory;
 	HeapAllocator& arena;
-	Value stringIndexTable = valueNil();
 	RomTables romTables;
 	void trackOpenThread(u32 address);
 	void publishObject(u32 address);

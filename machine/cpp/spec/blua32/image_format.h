@@ -5,7 +5,7 @@
 namespace bmsx {
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC = 0x32334c42u;
-constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 100u;
+constexpr uint32_t BLUA32_IMAGE_HEADER_SIZE = 104u;
 
 constexpr uint32_t BLUA32_IMAGE_MAGIC_OFFSET = 0u;
 constexpr uint32_t BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4u;
@@ -34,6 +34,9 @@ constexpr uint32_t BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92u;
 // The image's module table: a static table record mapping each public const
 // module's path to its value, or 0. A cart's compiler reads its BIOS's.
 constexpr uint32_t BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96u;
+// The system image's string index: the static table record whose entries are
+// every string value's methods, or 0. A cart image has none.
+constexpr uint32_t BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 100u;
 
 constexpr uint32_t BLUA32_FUNCTION_RECORD_SIZE = 40u;
 constexpr uint32_t BLUA32_FUNCTION_ALIGNMENT = 8u;

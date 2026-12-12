@@ -38,6 +38,8 @@ public:
 	u32 globalNameTableAddress = 0, globalNameCount = 0;
 	u32 systemGlobalNameTableAddress = 0, systemGlobalNameCount = 0;
 	u32 stringBucketAddress = 0, stringBucketCount = 0;
+	// The system image's string index record, or 0.
+	u32 stringIndexAddress = 0;
 	std::optional<Blua32RomFunctionDirectory> romFunctions;
 	// The published system image's directory: a cart constant may name its functions.
 	const Blua32RomFunctionDirectory* systemRomFunctions = nullptr;

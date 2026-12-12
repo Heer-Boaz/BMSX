@@ -1,3 +1,4 @@
+module<const>
 local arena<const> = require('compiler/arena')
 local bytecode<const> = require('compiler/bytecode')
 local isa<const> = require('bmsx/blua32')

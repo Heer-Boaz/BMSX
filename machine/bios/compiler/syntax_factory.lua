@@ -1,3 +1,4 @@
+module<const>
 local syntax<const> = require('compiler/syntax')
 
 -- Semantic binding and code generation annotate syntax nodes in place. Each

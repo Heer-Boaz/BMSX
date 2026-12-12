@@ -8,10 +8,21 @@ export const SYSTEM_BLUA32_IMAGE_LIMIT = 0x00400000;
  * system image's module table. Being const, in ROM and public are independent:
  * any other BIOS module stays private to BIOS code. */
 export const BIOS_PUBLIC_MODULES: readonly string[] = [
-	'math/sin',
-	'string/float/decode',
+	'compiler/api',
+	'coroutine',
 	'gpu/system_vram_region',
+	'math',
+	'math/sin',
+	'os',
+	'string',
+	'string/float/decode',
+	'table',
+	'utf8',
 ];
+
+/** The const module whose table holds the methods of every string value
+ * (lstrlib.c createmetatable: the string metatable's __index). */
+export const BIOS_STRING_INDEX_MODULE = 'string';
 
 export function assertSystemBlua32ImageFits(imageEndOffset: number): void {
 	if (imageEndOffset > SYSTEM_BLUA32_IMAGE_LIMIT) {

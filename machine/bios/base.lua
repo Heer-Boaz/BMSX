@@ -11,8 +11,7 @@ local running<const> = __bmsx_coroutine_running
 local frame_count<const> = __bmsx_frame_count
 local frame_header<const> = __bmsx_frame_header
 local string_from_bytes<const> = __bmsx_string_from_bytes
-local presentation<const> = __bmsx_presentation
-local check_string<const> = __bmsx_checkstring
+local stringify<const> = require('base/tostring')
 local lines<const> = require('debug/lines')
 local scopes<const> = require('debug/scopes')
 
@@ -109,13 +108,6 @@ global<const> assert = function(condition, ...)
 end
 
 
-local stringify<const> = function(...)
-	local text<const>, detail<const> = presentation(...)
-	if text == nil then return check_string((detail((...)))) end
-	if detail ~= nil then return detail .. ': ' .. text end
-	return text
-end
-
 global<const> tostring = stringify
 
 
@@ -183,5 +175,3 @@ global<const> pairs = function(...)
 	local iterator<const>, state<const>, key<const>, closing<const> = method(target)
 	return iterator, state, key, closing
 end
-
-return { tostring = stringify }

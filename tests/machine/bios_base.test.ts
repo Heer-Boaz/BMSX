@@ -115,10 +115,11 @@ local function f() return p, type end
 local a, b = f()
 return print == getglobal('print'), a == getglobal('print'), b == getglobal('type'), rawequal(pairs, getglobal('pairs')), tostring == getglobal('tostring')`,
 		[true, true, true, true, true]],
-	['setglobal and loaded code cannot assign a BIOS global<const>, but a namespace field stays a field', `local ok = pcall(setglobal, 'print', 1)
+	['setglobal and loaded code cannot assign a BIOS global<const>, and the library namespaces are read-only', `local ok = pcall(setglobal, 'print', 1)
 local loaded = pcall(load('tostring = 1'))
-math.answer = 42
-return ok, loaded, print == getglobal('print'), type(tostring), math.answer`, [false, false, true, 'function', 42]],
+local patched = pcall(function() math.answer = 42 end)
+local replaced = pcall(rawset, string, 'upper', print)
+return ok, loaded, print == getglobal('print'), type(tostring), patched, replaced, math.answer, ('a'):upper()`, [false, false, true, 'function', false, false, null, 'A']],
 ]);
 
 test('a cart that assigns a BIOS global<const> does not compile', () => {

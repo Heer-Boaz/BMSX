@@ -31,6 +31,8 @@ const NODE_KEY_WORD = HASH_NODE_KEY_WORD >>> 2, NODE_KEY_TAG = HASH_NODE_KEY_TAG
 export class RomTables {
 	private systemWords: Uint32Array = EMPTY_WORDS;
 	private cartWords: Uint32Array = EMPTY_WORDS;
+	/** The published system image's string index record (the methods of every string), or 0. */
+	public stringIndex = 0;
 
 	/** The words of a published image's ROM. */
 	public bind(cart: boolean, rom: Uint8Array): void {

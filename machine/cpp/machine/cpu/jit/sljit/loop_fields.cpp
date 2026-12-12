@@ -74,12 +74,15 @@ void NativeLowering::emitFieldParameters(const NativeIrBlock::FieldParameters& p
 			if (params.tagsIn & (1u << f)) homes.tag = NativeBlockAbi::forwardedTags + home;
 			homes.word = NativeBlockAbi::forwardedWords + home * sizeof(u32);
 		}
-		if (param.lookup.prototype && m_prototypes[param.lookup.prototype - 1].tag == ValueTag::Nil) {
-			// A proved absence supplies a value, never a reusable node.
-			emitPrototypeReceiver(param.lookup.prototype, param.lookup.key, replay);
-			if (params.types[f] && *params.types[f] != ValueTag::Nil)
+		const auto* probe = param.lookup.prototype ? &m_prototypes[param.lookup.prototype - 1] : nullptr;
+		if (probe && (probe->receiverTag == ValueTag::String || probe->tag == ValueTag::Nil)) {
+			// A proved absence, or a string's entry in the ROM string index,
+			// supplies a value, never a reusable node.
+			if (probe->receiverTag == ValueTag::Table) emitPrototypeReceiver(param.lookup.prototype, param.lookup.key, replay);
+			if (params.types[f] && *params.types[f] != probe->tag)
 				fault(sljit_emit_jump(c, SLJIT_JUMP), replay, m_cache.state());
-			if (homes.tag) sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), *homes.tag, SLJIT_IMM, u8(ValueTag::Nil));
+			if (homes.tag) sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(SLJIT_SP), *homes.tag, SLJIT_IMM, u8(probe->tag));
+			if (homes.word) sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(SLJIT_SP), *homes.word, SLJIT_IMM, static_cast<sljit_sw>(valuePayload(probe->value)));
 			continue;
 		}
 		const auto node = emitFieldImport(param.lookup, SLJIT_R0, reuse, params.types[f], replay, homes);

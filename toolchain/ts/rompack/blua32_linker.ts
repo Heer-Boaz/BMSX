@@ -63,6 +63,7 @@ import {
 	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
 	BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET,
+	BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_TABLE_TEMPLATE_ALIGNMENT,
@@ -489,6 +490,8 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	}
 	const moduleTable = object.link.symbols.moduleTable;
 	if (moduleTable !== null) reachTemplate(moduleTable);
+	const stringIndex = object.link.symbols.stringIndex;
+	if (stringIndex !== null) reachTemplate(stringIndex);
 
 	let offset = BLUA32_IMAGE_HEADER_SIZE;
 	let rodataOffset = 0;
@@ -696,6 +699,7 @@ function buildImage(input: ImageBuildInput): LinkedBlua32Image {
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET, input.loadAddress + tableTemplateOffset);
 	writeLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET, templates.length);
 	writeLE32(bytes, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET, moduleTable === null ? 0 : templateAddressByIndex.get(moduleTable)!);
+	writeLE32(bytes, BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET, stringIndex === null ? 0 : templateAddressByIndex.get(stringIndex)!);
 
 	let protoDataOffset = upvalueTableOffset;
 	for (let slot = 0; slot < functionCount; slot += 1) {
