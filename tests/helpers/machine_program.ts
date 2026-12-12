@@ -1,6 +1,7 @@
+import { BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
@@ -14,11 +15,10 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { ValueTag, valuePayload, valueTag } from '../../machine/ts/spec/blua32/value';
 import { compileLuaChunkToProgram, type CompiledSystemProgram } from '../../toolchain/ts/lua/compiler';
-import { collectLuaModuleDependencyClosure } from '../../toolchain/ts/lua/compiler/module_graph';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import type { OptimizationLevel } from '../../toolchain/ts/lua/compiler/optimizer';
 import { linkTestBlua32Pair, linkTestSystemBlua32, testBiosImports } from './blua32';
+import { biosModules, type SourceModule } from './required_modules';
 import { cartridgeCard } from './cartridge';
 
 /** What a program hands back, in host terms. A Float is written `{ float }` so that 1 and 1.0 stay apart. */
@@ -57,38 +57,35 @@ export function compileProgram(source: string, optLevel: OptimizationLevel, modu
 /** `picture` asks for the picture on the screen when the program has ended, `sound` for all sound until then. */
 export type Program = { rom: Uint8Array; cart?: Uint8Array; input?: InputReadings; picture?: boolean; sound?: boolean };
 
-// The BIOS library alone: machine/bios/library.lua with the modules it requires, and
-// the hand-over to the cart that the BIOS does after its boot screen.
+// The BIOS library as the BIOS build links it: machine/bios/library.lua, the public modules
+// and the string index with the modules they require, and the hand-over to the cart that the
+// BIOS does after its boot screen.
 const BIOS_HANDOVER = `require('library')\ncop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]\n`;
 let compiledBiosLibrary: CompiledSystemProgram | undefined;
 /** The library is built once, as the BIOS is: the optimisation level under test is that of the cart. */
 function biosLibrary(): CompiledSystemProgram {
 	if (compiledBiosLibrary !== undefined) return compiledBiosLibrary;
-	const modules = new Map<string, { path: string; source: string; chunk: ReturnType<typeof parseLuaChunk>['chunk'] }>();
-	// bmsx/blua32 is written by the BIOS build; every other module is a file of machine/bios.
-	const load = (path: string) => {
-		const source = path === 'bmsx/blua32' ? BLUA32_FIRMWARE_MODULE_SOURCE : readFileSync(`machine/bios/${path}.lua`, 'utf8');
-		const module = { path, source, chunk: parseLuaChunk(source, path).chunk };
-		modules.set(path, module);
-		return module.chunk;
-	};
 	const entry = parseLuaChunk(BIOS_HANDOVER, 'bios').chunk;
-	const paths = new Set(readdirSync('machine/bios', { recursive: true, encoding: 'utf8' }).filter(file => file.endsWith('.lua')).map(file => file.slice(0, -4)));
-	collectLuaModuleDependencyClosure([entry], paths.add('bmsx/blua32'), load);
-	return compiledBiosLibrary = compileLuaChunkToProgram(entry, [...modules.values()], { entrySource: BIOS_HANDOVER, optLevel: 3, programDomain: 'system' });
+	const modules = biosModules([entry], [], [...BIOS_PUBLIC_MODULES, BIOS_STRING_INDEX_MODULE]);
+	return compiledBiosLibrary = compileLuaChunkToProgram(entry, modules, { entrySource: BIOS_HANDOVER, optLevel: 3, programDomain: 'system',
+		publicModules: BIOS_PUBLIC_MODULES, stringIndexModule: BIOS_STRING_INDEX_MODULE });
+}
+
+/** Link a cart, compiled from its entry and modules, with the BIOS library that starts it. */
+/** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
+export function linkCart(source: string, optLevel: OptimizationLevel, modules: readonly SourceModule[], debug = false) {
+	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, modules, {
+		entrySource: source, optLevel, programDomain: 'cart', system: testBiosImports(biosLibrary()).system,
+	});
+	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
+		...modules.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
+	return linkTestBlua32Pair(biosLibrary(), cart, diagnostics);
 }
 
 /** Compile one program, with the modules it requires by path, as a cart that the BIOS library starts. */
-/** `debug` builds the cart as a debug build does: with its source positions (program.lua). */
 export function compileCart(source: string, optLevel: OptimizationLevel, modules: Readonly<Record<string, string>> = {}, debug = false): Program {
 	const linked = Object.entries(modules).map(([path, text]) => ({ path, source: text, chunk: parseLuaChunk(text, path).chunk }));
-	const bios = testBiosImports(biosLibrary());
-	const cart = compileLuaChunkToProgram(parseLuaChunk(source, 'program').chunk, linked, {
-		entrySource: source, optLevel, programDomain: 'cart', system: bios.system,
-	});
-	const diagnostics = debug ? new Map([['program', { displayPath: 'program.lua', source }],
-		...linked.map(({ path, source: text }) => [path, { displayPath: `${path}.lua`, source: text }] as const)]) : null;
-	const images = linkTestBlua32Pair(biosLibrary(), cart, diagnostics);
+	const images = linkCart(source, optLevel, linked, debug);
 	return { rom: images.systemRomBytes, cart: images.cartRomBytes };
 }
 

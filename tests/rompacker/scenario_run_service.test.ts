@@ -5,7 +5,6 @@ import { createLoadedTestRuntimeSourceState } from '../helpers/runtime_sources';
 import { beforeEach, afterEach } from 'node:test';
 import { openWorkspaceRecords, closeWorkspaceRecords } from '../../ide/workspace/records';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { IO_CART_STATUS } from '../../machine/ts/spec/bmsx/io';
 import { createScenarioTestSourceRecord } from '../helpers/scenario_sources';
 import { registerLuaSourceRecord } from '../../ide/runtime/source_registry';
@@ -47,7 +46,6 @@ return { kind = 'unit', tests = {
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable\ngetglobal = __bmsx_getglobal` },
-				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartSource: `module<entry>\nerror('do not run the game for unit cases')`,
 		});
@@ -173,7 +171,6 @@ return { kind = 'unit', tests = { saved = function() assert(helper == 37) end } 
 		systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 		systemModules: [
 			{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value) if not value then raise('old library source') end return value end\nsetmetatable = __bmsx_setmetatable` },
-			...COROUTINE_FIRMWARE_MODULES,
 		],
 		cartSource: 'module<entry>\nreturn',
 		cartAssets: [{ resid: 'cartlib/scenario_helper', type: 'lua', program_module: false,
@@ -219,7 +216,6 @@ test('cartridge test runs keep their ROM data and source identity; runner errors
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			], cartSource: `module<entry>\nwhile true do halt_until_irq end`,
 		});
 		const media = await loadRomToolingMedia(fixture.systemRom, fixture.cartRom);

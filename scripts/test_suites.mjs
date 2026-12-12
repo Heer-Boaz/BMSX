@@ -94,7 +94,6 @@ const suites = {
 	// Conformance and backend parity
 	'terminal-parity': { steps: [bundled('tests/conformance/terminal/run.ts')] },
 	'frame-evaluation-parity': { steps: [bundled('tests/conformance/frame_evaluation/run.ts')] },
-	'firmware-fsm-parity': { steps: [source('tests/conformance/frame_evaluation/native_fsm.ts')] },
 	'bios-float-parity': { steps: [source('tests/conformance/bios_float/run.ts')] },
 	'pow-parity': { steps: [source('tests/conformance/pow/run.ts')] },
 	'heap-allocator-parity': { steps: [source('tests/conformance/heap_allocator/run.ts')] },

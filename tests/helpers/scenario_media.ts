@@ -3,6 +3,8 @@ import { join } from 'node:path';
 
 import type { CartManifest } from '../../machine/ts/rompack/manifest';
 import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
+import { biosModules } from './required_modules';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { scenarioTestAssetId } from '../../toolchain/ts/rompack/scenario_test';
@@ -61,14 +63,15 @@ export async function buildScenarioMediaFixture(
 		cartAssets?: readonly RomAsset[];
 	},
 ): Promise<ScenarioMediaFixture> {
-	const systemAssets = [luaEntry(options === undefined ? 'module<entry>\nreturn true' : options.systemSource,
-		`${SYSTEM_PROJECT_ROOT}/entry.lua`)];
-	// Firmware doubles of the public BIOS modules, which a BIOS rebuild publishes.
-	const systemModules = new Map(BIOS_PUBLIC_MODULES.map(path => [path, {
-		path, source: 'module<const>\nreturn function(value) return value end',
-	}]));
-	for (const module of options?.systemModules ?? []) systemModules.set(module.path, module);
-	for (const module of systemModules.values()) {
+	const systemSource = options === undefined ? 'module<entry>\nreturn true' : options.systemSource;
+	const systemAssets = [luaEntry(systemSource, `${SYSTEM_PROJECT_ROOT}/entry.lua`)];
+	// The BIOS modules the entry requires, with the test's own in place of files of the same path,
+	// and doubles of the other public BIOS modules, which a BIOS rebuild publishes.
+	const systemModules: { path: string; source: string }[] = biosModules([parseLuaChunk(systemSource, 'entry').chunk], options?.systemModules ?? []);
+	for (const path of BIOS_PUBLIC_MODULES) if (!systemModules.some(module => module.path === path)) {
+		systemModules.push({ path, source: 'module<const>\nreturn function(value) return value end' });
+	}
+	for (const module of systemModules) {
 		systemAssets.push({ resid: module.path, type: 'lua', buffer: Buffer.from(module.source), program_module: true,
 			source_path: `${module.path}.lua`, normalized_source_path: `${SYSTEM_PROJECT_ROOT}/${module.path}.lua` });
 	}

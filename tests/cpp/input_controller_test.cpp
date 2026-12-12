@@ -147,13 +147,13 @@ void testSupervisorPhaseSelectsTheSourceSamplingContext() {
 	);
 }
 
-void testOutputIntensityPreservesEveryFractionBit() {
+void testOutputIntensityIsAFractionOfFullDrive() {
 	InputControllerHarness harness;
-	for (const bmsx::u32 word : {0u, 1u, 0x10000u, 0x10001u, 0xffffffffu}) {
+	for (const bmsx::u32 word : {0u, 1u, 0xffffu, 0x10000u, 0x10001u, 0xffffffffu}) {
 		harness.memory.writeMappedU32LE(bmsx::IO_INP_OUTPUT_INTENSITY_Q16, word);
 		harness.memory.writeMappedU32LE(bmsx::IO_INP_OUTPUT_CTRL, bmsx::INP_OUTPUT_CTRL_APPLY);
-		require(harness.input.lastIntensity == static_cast<bmsx::f64>(word) / 65536.0,
-			"all U16.16 bits reach the output source without binary32 narrowing");
+		require(harness.input.lastIntensity == static_cast<bmsx::f64>(word < 0x10000u ? word : 0x10000u) / 65536.0,
+			"every U16.16 fraction bit reaches the output source, and above full drives at full");
 		require(harness.memory.readIoU32(bmsx::IO_INP_OUTPUT_INTENSITY_Q16) == word,
 			"output decoding does not rewrite the raw register word");
 	}
@@ -162,7 +162,7 @@ void testOutputIntensityPreservesEveryFractionBit() {
 } // namespace
 
 int main() {
-	testOutputIntensityPreservesEveryFractionBit();
+	testOutputIntensityIsAFractionOfFullDrive();
 	testSystemNmiEdgeDoesNotPublishAnUnarmedSnapshot();
 	testArmedVblankPublishesTheFullSnapshot();
 	testSupervisorPhaseSelectsTheSourceSamplingContext();

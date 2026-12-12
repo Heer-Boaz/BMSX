@@ -6,7 +6,8 @@ import { INSTRUCTION_BYTES } from '../../../machine/ts/spec/blua32/instruction_f
 import { parseLuaChunk } from '../../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../../toolchain/ts/lua/compiler';
 import { describeBlua32InstructionAtPc } from '../../../toolchain/ts/rompack/disassembler';
-import { STRING_FIRMWARE_PATHS } from '../../helpers/firmware_modules';
+import { biosModules } from '../../helpers/required_modules';
+import { BIOS_STRING_INDEX_MODULE } from '../../../toolchain/ts/rompack/system';
 import { linkTestSystemBlua32 } from '../../helpers/blua32';
 
 // Compile the exact LuaJIT input with the production Lua frontend and linker.
@@ -23,18 +24,14 @@ const entryPath = libraries ? 'luajit_compare/boot' : modulePath;
 const entrySource = libraries ? `require('base')\ntable = require('table')\nstring = require('string')\nreturn require('${modulePath}')` : source;
 // CPU-only benchmarks do not boot a console. Library benchmarks must run
 // the real library; keep its setup outside the measured guest function.
-const modules = libraries ? [
-	...['base', 'debug/lines', 'debug/scopes', 'number/parse', 'table', ...STRING_FIRMWARE_PATHS].map(path => ({
-		path, displayPath: `machine/bios/${path}.lua`, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
-	})),
-	{ path: 'tty/console', displayPath: 'tty/console', source: 'return {write=function() end,end_line=function() end}' },
-	{ path: modulePath, displayPath: sourcePath, source },
-] : [];
-const compiled = compileLuaChunkToProgram(parseLuaChunk(entrySource, entryPath).chunk,
-	modules.map(m => ({...m, chunk: parseLuaChunk(m.source, m.path).chunk})), {
+const entryChunk = parseLuaChunk(entrySource, entryPath).chunk;
+const modules = libraries ? biosModules([entryChunk], [{ path: 'tty/console', source: 'return {write=function() end,end_line=function() end}' }, { path: modulePath, source }])
+	.map(module => ({ ...module, displayPath: module.path === modulePath ? sourcePath : `machine/bios/${module.path}.lua` })) : [];
+const compiled = compileLuaChunkToProgram(entryChunk, modules, {
 	entrySource,
 	programDomain: 'system',
 	optLevel,
+	stringIndexModule: libraries ? BIOS_STRING_INDEX_MODULE : undefined,
 });
 const files = [{ path: entryPath, displayPath: libraries ? entryPath : sourcePath, source: entrySource }, ...modules];
 const linked = linkTestSystemBlua32(compiled, new Map(files.map(f => [f.path, f])));

@@ -1,8 +1,8 @@
 import { valueTag, ValueTag } from '../../machine/ts/spec/blua32/value';
-import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
+import { biosModules } from '../helpers/required_modules';
+import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { asInteger, valueBool, valueInteger, valueString } from '../../machine/ts/machine/cpu/value';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -42,11 +42,7 @@ end
 return probe_target(41)`;
 const assets = [
 	{ path: 'diagnostic_probe', source },
-	...BASE_FIRMWARE_MODULES,
-	...['table', 'string/base', 'shell/source_location'].map(path => ({
-		path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8'),
-	})),
-	{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+	...biosModules([parseLuaChunk(source, 'diagnostic_probe').chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]),
 ].map(module => ({ resid: module.path, type: 'lua' as const, source_path: `${module.path}.lua`,
 	program_module: true, buffer: Buffer.from(module.source) }));
 

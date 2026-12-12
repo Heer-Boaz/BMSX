@@ -1,28 +1,13 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
-import { BLUA32_FIRMWARE_MODULE_SOURCE } from '../../toolchain/ts/rompack/blua32_firmware_module';
 import { linkTestSystemBlua32 } from './blua32';
-import { STRING_FIRMWARE_PATHS } from './firmware_modules';
+import { BIOS_STRING_INDEX_MODULE } from '../../toolchain/ts/rompack/system';
+import { biosModules } from './required_modules';
 import { systemCaseSource } from './system_case_rom';
 
 /** Actual firmware compiler/REPL and the production packed diagnostic directory. */
 function compileFrameEvaluationProgram(execution: string, optLevel: 0 | 3, includeDiagnostics = true) {
-	const modules = [
-		...['base', 'debug/lines', 'debug/scopes', 'number/parse', 'table', 'coroutine', ...STRING_FIRMWARE_PATHS, 'debug/frame_scopes', 'debug/frame', 'shell/repl'],
-		...readdirSync('machine/bios/compiler').filter(name => name.endsWith('.lua')).sort().map(name => `compiler/${name.slice(0, -4)}`),
-	].map(path => ({ path, source: readFileSync(`machine/bios/${path}.lua`, 'utf8') }));
-	modules.push({ path: 'bmsx/blua32', source: BLUA32_FIRMWARE_MODULE_SOURCE },
-		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
-running_thread = __bmsx_coroutine_running
-frame_header = __bmsx_frame_header
-get_frame_register = __bmsx_get_frame_register
-set_frame_register = __bmsx_set_frame_register
-get_frame_upvalue = __bmsx_get_frame_upvalue
-set_frame_upvalue = __bmsx_set_frame_upvalue
-create_thread = __bmsx_coroutine_create
-yield_thread = __bmsx_coroutine_yield` });
 	const source = `require('base')
 table = require('table')
 string = require('string')
@@ -35,9 +20,20 @@ require('frame_test/primitives')
 escaped = false
 optimization_level = ${optLevel}
 ${execution}`;
-	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'frame_test').chunk!,
-		modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk! })),
-		{ entrySource: source, optLevel, programDomain: 'system' }),
+	const { chunk } = parseLuaChunk(source, 'frame_test');
+	const modules = biosModules([chunk], [
+		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
+		{ path: 'frame_test/primitives', source: `frame_count = __bmsx_frame_count
+running_thread = __bmsx_coroutine_running
+frame_header = __bmsx_frame_header
+get_frame_register = __bmsx_get_frame_register
+set_frame_register = __bmsx_set_frame_register
+get_frame_upvalue = __bmsx_get_frame_upvalue
+set_frame_upvalue = __bmsx_set_frame_upvalue
+create_thread = __bmsx_coroutine_create
+yield_thread = __bmsx_coroutine_yield` },
+	]);
+	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, modules, { entrySource: source, optLevel, programDomain: 'system', stringIndexModule: BIOS_STRING_INDEX_MODULE }),
 		includeDiagnostics ? new Map([{ path: 'frame_test', source }, ...modules].map(module => [module.path, { displayPath: `${module.path}.lua`, source: module.source }])) : null);
 }
 
@@ -85,11 +81,11 @@ export const frameEvaluationCases = {
 local function rom()
 ${indexChains}
 end
-assert(rom()(64, string))
+assert(rom()(64))
 local loaded = assert(load([=[
 ${indexChains}
 ]=]))
-assert(loaded()(128, string))
+assert(loaded()(128))
 return true`,
 	pattern_matches: `
 local function rom()
@@ -929,8 +925,7 @@ return true`,
 local exercise = function(value, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = { value = { index = 0, upvalue = false, available = true, is_const = false } }
- local loader<const>, protected<const> = lua_compiler.load, pcall
- lua_compiler.load = false
+ local protected<const> = pcall
  pcall = false
  local ok, result = repl.evaluate('value = value + 1; return value', '=private-loader', 'frame', index, names)
  assert(ok and result == 18 and value == 18)
@@ -938,7 +933,6 @@ local exercise = function(value, ...)
  assert(not ok and message == 'private protection' and value == 19)
  ok, message = protected(escaped)
  assert(not ok and message == 'Selected frame evaluation has ended.')
- lua_compiler.load = loader
  pcall = protected
  return true
 end

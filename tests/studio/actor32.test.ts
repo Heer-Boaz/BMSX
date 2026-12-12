@@ -25,10 +25,11 @@ import { ActorRenderGeometry } from '../../ide/workbench/contrib/actor_lab/rende
 import { ActorTimelineTransport } from '../../ide/workbench/contrib/actor_lab/timeline';
 import { readActorChoices } from '../../ide/workbench/contrib/actor_lab/projection';
 import { readActorMethods } from '../../ide/workbench/contrib/actor_lab/methods';
-import { createCartlibProgramHarness } from '../helpers/cartlib_cpu';
+import { linkCart } from '../helpers/machine_program';
+import { cartlibModules } from '../helpers/required_modules';
 import { fakeWorldModules } from '../helpers/fake_world';
 import { eventHistoryRuntime } from '../helpers/event_history';
-import { runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { parseLuaChunk, runCompletionClosure, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { afterTest } from '../helpers/test_cleanup';
 
 const WORLD_MODULES = fakeWorldModules(`
@@ -63,9 +64,8 @@ const WORLD = WORLD_MODULES[0].source;
 const COMPONENT_CLASS_MODULES = ['cartlib/fsm/fsm_component', 'cartlib/timeline/timeline_component'].map(path => ({ path, source: 'return {}' }));
 
 for (const optLevel of [3] as const) test(`actor32 O${optLevel}: typed borrows, copied geometry, timeline numbers and restored heap`, t => {
-	const { images } = createCartlibProgramHarness("return require('cartlib/world/world')", {
-		optLevel, modules: [...WORLD_MODULES, ...COMPONENT_CLASS_MODULES],
-	});
+	const entry = "return require('cartlib/world/world')";
+	const images = linkCart(entry, optLevel, cartlibModules([parseLuaChunk(entry)], [...WORLD_MODULES, ...COMPONENT_CLASS_MODULES]));
 	const { runtime, sources, cpu } = eventHistoryRuntime(images);
 	const registry = createLuaSourceRegistry('', '');
 	registerLuaSourceRecord(registry, { resid: 'world', type: 'lua', src: WORLD, base_src: WORLD, base_update_timestamp: 0,

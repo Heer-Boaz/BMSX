@@ -2,27 +2,12 @@ import { captureInstalledLuaSources, createLuaSourceRegistry } from '../../ide/r
 import { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createBlua32SourceImage, createBlua32SystemSourceImage } from '../../ide/runtime/sources';
-import { createCartlibProgramHarness } from './cartlib_cpu';
+import type { TestBlua32ImagePair } from './blua32';
 import { createTestRuntimeSourceState, TEST_SYSTEM_CONTEXT_ID, TEST_CARTRIDGE_CONTEXT_ID } from './runtime_sources';
 import { cartridgeCard } from './cartridge';
 
-export function compileEventHistoryFixture(optLevel: 0 | 3 = 3) {
-	return createCartlibProgramHarness(`
-local events<const> = require('cartlib/event_emitter')
-local source<const> = { id = 'fixture', emit = events.emit_as }
-function emit_for_viewer(count)
-  local payload<const> = { value = 0, child = { x = 4 } }
-  for index = 1, count do
-    payload.value = index
-    source:emit('probe', payload)
-    for work = 1, 32 do payload.value = payload.value + work end
-  end
-end
-return true`, { optLevel }).images;
-}
-
 /** Actual runtime and compiler media; observers are explicitly owned by each test. */
-export function eventHistoryRuntime(images: ReturnType<typeof compileEventHistoryFixture>) {
+export function eventHistoryRuntime(images: TestBlua32ImagePair) {
 	const runtime = new Runtime({ systemRomBytes: images.systemRomBytes, cartridge: cartridgeCard(images.cartRomBytes), machineModel: PSX_MACHINE_SPEC }, {
 		sampleInputControllerSnapshot() {}, supervisorRequestLineHigh: () => false, applyInputControllerVibrationEffect() {},
 	});

@@ -1280,10 +1280,6 @@ if(BMSX_BUILD_TESTS)
 		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/frame_evaluation_runner.cpp
 	)
 	target_link_libraries(bmsx_frame_evaluation_runner PRIVATE bmsx_core)
-	add_executable(bmsx_firmware_fsm_runner
-		${CMAKE_CURRENT_SOURCE_DIR}/../../tests/cpp/firmware_fsm_runner.cpp
-	)
-	target_link_libraries(bmsx_firmware_fsm_runner PRIVATE bmsx_core)
 	if(BMSX_NATIVE_EXIT_TRACE OR (BMSX_ENABLE_NATIVE_BLOCKS AND CMAKE_SYSTEM_NAME STREQUAL "Linux"))
 		if(BMSX_NATIVE_EXIT_TRACE)
 			set(trace_runner bmsx_trace_replay)

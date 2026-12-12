@@ -27,7 +27,6 @@ import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { GX_GPU_PCRTC_BGCOLOR_LOW, gxGpuPcrtcRegisterAddress } from '../../machine/ts/spec/gx/pcrtc';
 import { loadRomToolingMedia } from '../../toolchain/ts/rompack/media';
 import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import { buildScenarioMediaFixture, SCENARIO_FIXTURE_TEST_SOURCE_PATH as PATH } from '../helpers/scenario_media';
 import { MemoryWorkspaceFiles } from '../helpers/workspace_files';
 import { createTextResource } from '../../ide/workspace/workspace';
@@ -44,7 +43,7 @@ async function fixture(t: TestContext, optLevel: 0 | 3 = 0, onSessionCreated?: (
 	const media = await buildScenarioMediaFixture(directory, [{ path: PATH, source: SCENE }], {
 		cartOptLevel: optLevel,
 		systemSource: "module<entry>\nrequire('base')\ncoroutine=require('coroutine')\ncop0.exec=mem[0x10000028]",
-		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }, ...COROUTINE_FIRMWARE_MODULES],
+		systemModules: [{ path: 'base', source: 'local raise<const> = __bmsx_error\nassert=function(value,message) if not value then raise(message) end return value end\nerror=raise\nsetmetatable=__bmsx_setmetatable' }],
 		cartSource: `module<entry>
 local game<const> = require('game')
 function irq(flags) mem[0x08000064]=1; mem[0x08000004]=flags end

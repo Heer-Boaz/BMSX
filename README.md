@@ -275,7 +275,7 @@ and `bmsx_libretro_rewind_conformance_runner`, plus `bmsx_terminal_conformance_r
 `bmsx_frame_evaluation_runner`, and `bmsx_gc_stress_runner`,
 as well as `bmsx_numeric32_tests`, `bmsx_value32_tests`,
 and `bmsx_value_storage_tests` for the machine cases. The interpreter tree
-needs `bmsx_coroutine_runner`, `bmsx_firmware_fsm_runner` and `bmsx_cpu32_tests`.
+needs `bmsx_coroutine_runner` and `bmsx_cpu32_tests`.
 Rebuild these binaries after native changes.
 The headless command does not build C++; it refreshes the required ROMs and
 Node tooling through the normal artifact cache. Chromium, desktop/OS and

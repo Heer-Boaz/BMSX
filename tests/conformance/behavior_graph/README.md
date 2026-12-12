@@ -183,8 +183,6 @@ performance; the script is not a JavaScript allocation profiler.
 ## ActionEffect source prerequisite
 
 ```sh
-npx tsx --tsconfig tsconfig.base.json --test --import ./tests/helpers/test_setup.ts \
-  tests/studio/actioneffect_source.test.ts tests/machine/actioneffect_trace.test.ts
 npx tsx --tsconfig tsconfig.base.json --import ./tests/helpers/test_setup.ts \
   tests/conformance/behavior_graph/profile_actioneffect.ts
 ```
@@ -195,14 +193,6 @@ all twelve supported fields, AST values without host evaluation/defaults,
 requirement table/list provenance, shared constructors and distinct registrations,
 computed keys, last static fields, known mutation, incomplete source and Undo.
 Unrecoverable registrations are not reconstructed beyond the parser's output.
-
-The existing component/compiler harness executes `actioneffect_phase_fixture.ts`
-with the real public registration, registry and component owners. It verifies
-grant-time initial cooldown, trigger admission, immediate/deferred commitment,
-handler event/payload nil-versus-false semantics, periodic gate bypass,
-refcounted activity and rebind preserving runtime state. This does not run in
-the editor or add runtime metadata for visualization. Ordinary trace erasure
-and measured hot-path/retained-heap tests remain part of that same suite.
 
 The cold profile measures 24/1,024 registrations sharing a twelve-field
 constructor (408/17,408 source nodes). It separates source generation on cached

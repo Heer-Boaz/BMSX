@@ -43,46 +43,6 @@ No 8 GiB allocation or BMSX runtime is needed for these gate checks.
 
 ## CPU backend conformance
 
-### ROM-backed FSM evaluator adoption
-
-```sh
-npm test -- firmware-fsm-parity
-```
-
-This diagnostic builds Debug native-ON and native-OFF runners, then executes
-the same system/cartridge ROM pair through those binaries and both TS backends.
-The cartlib test BIOS enters the cartridge normally. `cartlib/fsm/frame_program`
-binds immutable topology and update functions into evaluators already compiled
-in the cartridge ROM. This is not the complete stock BIOS or a device/frame-scheduler
-test. O0/O3 selects compilation of the fixture and firmware/cartlib ROMs.
-
-Nine checkpoints cover initial setup, binding, a warm batch and a short repeated batch,
-three same-shape bindings, a different topology warmed and repeated, and
-completion. The guest checks transition, update and child dispatch at every
-stage, and the four backends agree on cycles, remaining budget and evaluator
-layout. Ordinary guest HALTs stop execution without an instruction hook
-or restoring state. The specific ROM evaluator entry must become compiled;
-its executable owner and dispatch entry must survive subsequent execution
-and binding. C++ uses weak owner identity so observing retention does not
-keep retired code alive. Different topology binds the same evaluator function;
-input evaluation and child order remain properties of each binding.
-
-The printed temporary evidence directory retains the ROMs and C++ JSONL
-profiles, not whole machine states. Phase deltas describe **all CPU native
-compilation**, including firmware, caller loops and binding factories, not just
-the evaluator. Per-evaluator records give function/code addresses, bytecode
-extent, entry adoption and the entry's shared native-region size. A region size
-is not a whole-function size. Retention and normal repeated dispatch prove
-adoption, not an exact native instruction/entry execution count; this diagnostic
-does not establish real-game coverage, cache-churn rates or throughput.
-
-Existing matching runner binaries can be supplied without rebuilding:
-
-```sh
-npm test -- firmware-fsm-parity \
-  /path/native/bmsx_firmware_fsm_runner /path/interpreter/bmsx_firmware_fsm_runner
-```
-
 ### Identical-ROM workload matrix
 
 Run identical ROM bytes through the TS interpreter, generated JavaScript, the

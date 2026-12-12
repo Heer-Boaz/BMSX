@@ -213,12 +213,14 @@ return exercise(${COLLECT})`,
 	closure_lifetime: `
 local weak = setmetatable({}, { __mode = 'v' })
 local worker = coroutine.create(function()
-  local function make() return function() return 37 end end
+  -- A capture-free function is its ROM record, a light value (Lua 5.5 §3.4.4):
+  -- capture a value so that each call makes a collectable closure.
+  local function make(value) return function() return value end end
   for i = 1, 72 do
-    local first = make()
-    local second = make()
+    local first = make(37)
+    local second = make(37)
     weak[1] = first
-    weak[2] = make() -- never a call target
+    weak[2] = make(37) -- never a call target
     halt_until_irq
     assert(weak[1] == first and first() == 37 and second() == 37, 'live closure lost')
   end
