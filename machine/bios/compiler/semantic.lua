@@ -29,10 +29,6 @@ local literal_value<const> = function(state, expression)
 			and operand.kind == syntax.number_literal_expression then
 			return -operand.value
 		end
-		if expression.operator == syntax.unary_string_id
-			and operand.kind == syntax.string_literal_expression then
-			return operand.value
-		end
 	end
 	fail(state.chunk_name, 'unsupported literal expression', expression)
 end
@@ -331,10 +327,8 @@ bind_value = function(state, expression)
 	if kind == syntax.unary_expression then
 		local operator<const> = expression.operator
 		local operand_kind<const> = expression.operand.kind
-		if (operator == syntax.unary_negate
-				and operand_kind == syntax.number_literal_expression)
-			or (operator == syntax.unary_string_id
-				and operand_kind == syntax.string_literal_expression) then
+		if operator == syntax.unary_negate
+			and operand_kind == syntax.number_literal_expression then
 			expression.constant_value = literal_value(state, expression)
 		else
 			bind_value(state, expression.operand)

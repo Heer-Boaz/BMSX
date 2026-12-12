@@ -27,9 +27,8 @@ local syntax<const> = {
 	global_statement = 25,
 
 	unary_negate = 1,
-	unary_string_id = 2,
-	unary_not = 3,
-	unary_length = 4,
+	unary_not = 2,
+	unary_length = 3,
 
 	binary_add = 1,
 	binary_subtract = 2,

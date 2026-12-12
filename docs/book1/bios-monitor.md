@@ -152,8 +152,8 @@ The first read faults because `source` holds `01000000H`. Set `source` to the
 address of `safe_words` and continue; EPC stays the same, so the read is
 repeated.
 
-The monitor runs on its own BIOS thread. `FRAMES` follows the interrupted
-thread’s saved return links and register windows, not the monitor’s calls.
+The monitor runs on the interrupted thread, above the exception frame.
+`FRAMES` lists the frames below that frame, not the monitor’s calls.
 It lists the active functions: for each one its index, function-record
 address and PC, followed by its source scopes (`DEPTH`), inlined functions
 included. Here the function that faulted is index `00000001`, depth
@@ -191,7 +191,7 @@ ROM, or 0 if there is none. The directory gives the BIOS the source lines and
 variable names of the program. Without it, the program runs normally, but the
 monitor cannot show source or variables.
 
-All words are 32-bit little-endian. The header is 80 bytes; offsets are from
+All words are 32-bit little-endian. The header is 76 bytes; offsets are from
 the start of the directory, and counts are numbers of records.
 
 | Offset | Field |
@@ -206,7 +206,6 @@ the start of the directory, and counts are numbers of records.
 | `38H`, `3CH` | Number of intervals; offset of the interval table |
 | `40H`, `44H` | Number of name bytes; offset of the name bytes |
 | `48H` | Number of static global bindings (the first binding records) |
-| `4CH` | Offset of the PC index: one scope-function offset per function, sorted by code address |
 
 ### Source lines {#sec-memory-source-locations}
 
@@ -234,15 +233,22 @@ selects the frame with the requested depth whose active interval contains it.
 
 | Record | Bytes | Words |
 | --- | ---: | --- |
-| Scope function | 20 | Function-record address; code address; first frame; number of frames; unwind recipe offset |
-| Scope frame | 28 | Depth; name offset; name length; first active interval; number of active intervals; first binding; number of bindings |
+| Scope function | 16 | Function-record address; code address; first frame; number of frames |
+| Scope frame | 36 | Depth; name offset; name length; first active interval; number of active intervals; first binding; number of bindings; call line and file; call column |
 | Binding | 32 | Name offset; name length; flags; location; first visible interval; number of visible intervals; first live interval; number of live intervals |
 | Interval | 8 | First word position; end position (excluded) |
 
+A frame at depth 0 is the function itself; a deeper frame is an inlined call.
+Its call line and file and call column give the position of that call in the
+frame one depth out, encoded as in a range record; at depth 0 the line and
+file is `FFFFFFFFH` and the column 0.
+
 Intervals are sorted and do not overlap. Names are UTF-8. A frame's bindings
 come after the static globals; a later binding with the same name hides an
-earlier one. The visible intervals tell where a name is in scope; the live
-intervals where its value is available.
+earlier one, also when it has no location. A local of an enclosing function
+that the function does not capture is such a binding: the name is in scope,
+but its value is not available. The visible intervals tell where a name is in
+scope; the live intervals where its value is available.
 
 | Flag bit | Name | Meaning |
 |---|---|---|
@@ -254,21 +260,3 @@ intervals where its value is available.
 Without ADDRESS or TYPE, location is a register number (or captured variable
 number with UPVALUE). `FFFFFFFFH` means no location. A register or captured
 variable outside the frame raises `INVALID_ARGUMENT`.
-
-### Recovering the caller
-
-The monitor reads the register backing of the interrupted thread, not its own.
-It finds the scope function covering the stopped PC through the PC index. An
-unwind recipe offset of zero means the incoming call header holds the link and
-parent basis. Otherwise the recipe begins with three words: fixed-window
-entry (1 or 0), link-move count, and call-site count.
-
-Each link move is a pair (word position, register). At a fixed-window entry,
-the last move at or before the stopped word selects the saved link register.
-Each call site is four words: first word with the outgoing basis, exclusive
-end of that interval, continuation word, and basis delta. Positions are
-relative to the function's code in words. At the initial stop the monitor
-subtracts the delta if execution is within the outgoing interval. To unwind
-a fixed-window entry it matches the saved link to the caller's continuation
-word and subtracts that site's delta. The instruction just before the
-continuation identifies the call in the caller.

@@ -288,8 +288,6 @@ parse_unary_expression = function(state)
 	local operator
 	if kind == token.minus then
 		operator = syntax.unary_negate
-	elseif kind == token.ampersand then
-		operator = syntax.unary_string_id
 	elseif kind == token.keyword_not then
 		operator = syntax.unary_not
 	elseif kind == token.hash then
