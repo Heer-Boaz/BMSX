@@ -2,8 +2,6 @@ import type { LuaIdentifierExpression } from '../syntax/ast';
 import type { LuaBoundReference, LuaSemanticFrontendFile } from '../semantic/frontend';
 import type { Decl } from '../semantic/model';
 
-export const IMPLICIT_SELF_SYMBOL_HANDLE = '$implicit:self';
-
 export function getBoundDeclaration(
 	semantics: LuaSemanticFrontendFile,
 	identifier: LuaIdentifierExpression,
@@ -31,7 +29,7 @@ export function getReferenceSymbolHandle(reference: LuaBoundReference): string |
 		return reference.decl.id;
 	}
 	if (reference.kind === 'implicit_self') {
-		return IMPLICIT_SELF_SYMBOL_HANDLE;
+		return reference.ref.receiverScope!;
 	}
 	return null;
 }

@@ -1,3 +1,4 @@
+import { BindingEffect, matchForwardFunction, type BindingUses, type ForwardFunction } from './binding_uses';
 import { LuaStaticSourceReads } from '../static/source_reads';
 import { composeLuaBindingFacts, finishLuaBindingContribution, type LuaBindingContribution, type LuaBindingFacts, type LuaBindingWork, type LuaBodyInsertion } from './body_facts';
 import { composeLuaBuiltinOperations, type LuaBuiltinOperationSite } from './builtin_operations';
@@ -17,6 +18,7 @@ import {
 	isMultiReturnExpression,
 	type LuaChunk,
 	type LuaBlock,
+	type LuaLocalAssignmentStatement,
 	type LuaStatement,
 	type LuaExpression,
 	type LuaAssignableExpression,
@@ -116,6 +118,7 @@ export type Ref = {
 	isWrite: boolean;
 	isCall: boolean;
 	referenceKind: 'identifier' | 'self' | 'member' | 'method';
+	receiverScope?: ScopeID;
 	/** Identifier storage, independent of a written declaration/navigation target. */
 	binding?: FunctionSemanticValueSource;
 	staticExpressionPath: string | null;
@@ -152,6 +155,7 @@ export type LuaFileSemanticRevision = {
 };
 
 export type FileSemanticData = LuaFileSemanticRevision & {
+	readonly bindingUses: BindingUses;
 	readonly bindingWork: Readonly<LuaBindingWork>;
 	readonly source: string;
 	readonly syntaxError: LuaSyntaxError | null;
@@ -307,6 +311,8 @@ type InternalDecl = Decl & {
 type ImplicitReceiverBinding = {
 	readonly kind: 'receiver';
 	readonly name: 'self';
+	readonly id: ScopeID;
+	readonly scopeRef: Scope;
 	readonly valueSource: OwnedSemanticValueSource;
 };
 
@@ -415,6 +421,7 @@ export function buildLuaFileSemanticData(
 	return {
 		file: path,
 		bindingWork: builder.work,
+		bindingUses: result.bindingUses,
 		revision: Symbol(),
 		source,
 		syntaxError: retainedChunk.syntaxError,
@@ -703,6 +710,9 @@ class SemanticBuilder {
 	private readonly bypassingModuleReturns: LuaReturnStatement[] = [];
 	private moduleValue: ModuleValueEntry | undefined;
 	private readonly functionValueFlowStack: FunctionValueFlowState[] = [];
+	private effects?: Map<SymbolID, BindingEffect>;
+	private outer?: Set<SymbolID>;
+	private forwards?: Map<LuaLocalAssignmentStatement, readonly ForwardFunction[]>;
 	private conditionalDepth = 0;
 	private moduleContinuation = true;
 
@@ -724,15 +734,13 @@ class SemanticBuilder {
 		this.documentEndExclusive = options.documentEndExclusive;
 	}
 
-	public build(): LuaBindingFacts {
+	public build(): LuaBindingFacts & { bindingUses: BindingUses } {
 		this.enterScope(
 			{ unit: this.chunk.span.unit, offset: 0 },
 			this.documentEndExclusive,
 			'path',
 		);
-		for (const cursor = this.chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
-			this.visitStatement(cursor.statement);
-		}
+		this.visitBlock(this.chunk);
 		this.leaveScope();
 		return composeLuaBindingFacts(this.finish());
 	}
@@ -769,7 +777,7 @@ class SemanticBuilder {
 			callValues: this.callValues,
 			valueAssignments: this.valueAssignments,
 			moduleReferences: this.moduleReferences,
-		}, this.bodyInsertions);
+		}, this.bodyInsertions, { effects: this.effects, outer: this.outer, forwards: this.forwards });
 	}
 
 	private visitStatement(statement: LuaStatement): void {
@@ -1185,17 +1193,36 @@ class SemanticBuilder {
 		}
 	}
 
-	private visitBlock(block: LuaBlock): void {
+	private visitBlock(block: LuaBlock | LuaChunk): void {
+		let local: LuaLocalAssignmentStatement | undefined;
+		let group: ForwardFunction[] | undefined;
 		for (const cursor = block.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
-			this.visitStatement(cursor.statement);
+			const statement = cursor.statement;
+			this.visitStatement(statement);
+			if (local) {
+				const id = this.declarationIdsBySyntax.get(local.names[group?.length ?? 0])!;
+				const fn = matchForwardFunction(id, statement, this.referencesBySyntax);
+				if (fn) {
+					(group ??= []).push(fn);
+					if (group.length < local.names.length) continue;
+					// No intervening code can run. Only these direct writes initialize
+					// the group. Writes inside the functions belong to their own bodies.
+					(this.forwards ??= new Map()).set(local, group);
+					for (const member of group) this.effects!.delete(member.symbolHandle);
+				}
+				local = undefined;
+				group = undefined;
+			}
+			if (statement.kind === LuaSyntaxKind.LocalAssignmentStatement && statement.values.length === 0
+				&& statement.attributes.every(attribute => attribute === null)) local = statement;
 		}
 	}
 
-	private visitExpression(expression: LuaExpression, context: ExpressionContext): ResolvedNamePath {
+	private visitExpression(expression: LuaExpression, context: ExpressionContext, entryRead = false): ResolvedNamePath {
 		this.work.visitedExpressions++;
 		switch (expression.kind) {
 			case LuaSyntaxKind.IdentifierExpression:
-				return this.handleIdentifierExpression(expression, false);
+				return this.handleIdentifierExpression(expression, false, false, 'global', entryRead);
 			case LuaSyntaxKind.MemberExpression:
 				return this.handleMemberExpression(expression, context, false);
 			case LuaSyntaxKind.IndexExpression: {
@@ -1310,7 +1337,7 @@ class SemanticBuilder {
 				return UNKNOWN_EXPRESSION_VALUE;
 			}
 			case LuaSyntaxKind.UnaryExpression: {
-				this.visitExpression(expression.operand, context);
+				this.visitExpression(expression.operand, context, expression.operator === LuaUnaryOperator.Length);
 				return UNKNOWN_EXPRESSION_VALUE;
 			}
 			case LuaSyntaxKind.SizeOfExpression: {
@@ -1474,7 +1501,7 @@ class SemanticBuilder {
 		this.functionValueFlowStack.push(valueFlow);
 		if (receiver) {
 			this.retainOwnedValueSource(receiver);
-			this.currentScope().bindings.set('self', { kind: 'receiver', name: 'self', valueSource: receiver });
+			this.currentScope().bindings.set('self', { kind: 'receiver', name: 'self', valueSource: receiver, id: scope.id, scopeRef: scope });
 			this.currentScope().implicitSelfValue = receiver;
 		}
 		for (let index = 0; index < expression.parameters.length; index += 1) {
@@ -1520,6 +1547,12 @@ class SemanticBuilder {
 			this.work.reusedFunctions += builder.work.reusedFunctions;
 			this.work.visitedStatements += builder.work.visitedStatements;
 			this.work.visitedExpressions += builder.work.visitedExpressions;
+		}
+		// A parent also captures values used only by a child's closure.
+		if (this.parent && contribution.outer) {
+			for (const id of contribution.outer) {
+				if (id !== this.scopes[0].id && !this.declById.has(id)) (this.outer ??= new Set()).add(id);
+			}
 		}
 		this.bodyInsertions.push({ contribution, fileScope, parentScope, attachedParent: this.currentScope().id, offsets: {
 			decls: this.decls.length, scopes: this.scopes.length, refs: this.refs.length,
@@ -1708,6 +1741,7 @@ class SemanticBuilder {
 		isWrite: boolean,
 		isCall = false,
 		declarationKind: 'global' | 'function' = 'global',
+		entryRead = false,
 	): ResolvedNamePath {
 		const binding = this.resolveName(identifier.name);
 		const decl = binding?.kind === 'receiver' ? undefined
@@ -1726,6 +1760,17 @@ class SemanticBuilder {
 			staticExpressionPath: identifier.name,
 			isCall,
 		});
+		if (binding && (binding.kind === 'receiver' || !binding.isGlobal)) {
+			if (binding.kind === 'receiver') reference.receiverScope = binding.id;
+			const nested = binding.scopeRef.owner !== this;
+			if (nested) (this.outer ??= new Set()).add(binding.id);
+			if (isWrite || !entryRead) {
+				const effect = !isWrite ? BindingEffect.Exposed
+					: nested ? BindingEffect.Written | BindingEffect.NestedWrite : BindingEffect.Written;
+				const effects = this.effects ??= new Map();
+				effects.set(binding.id, effects.get(binding.id) | effect);
+			}
+		}
 		if ((!binding || isFreeBinding(binding)) && !isLanguageFormName(identifier.name)) {
 			reference.freeAccess = freeNameAccessFrom(this.currentScope());
 		}
@@ -1739,7 +1784,7 @@ class SemanticBuilder {
 	}
 
 	private handleMemberExpression(member: LuaMemberExpression, context: ExpressionContext, isWrite: boolean, isCall = false): ResolvedNamePath {
-		const baseInfo = this.visitExpression(member.base, context);
+		const baseInfo = this.visitExpression(member.base, context, true);
 		this.recordMemberAccess(
 			member.member.span,
 			baseInfo.valueSource,
@@ -1784,7 +1829,7 @@ class SemanticBuilder {
 	}
 
 	private handleIndexExpression(indexExpression: LuaIndexExpression, context: ExpressionContext): ResolvedNamePath {
-		const baseInfo = this.visitExpression(indexExpression.base, context);
+		const baseInfo = this.visitExpression(indexExpression.base, context, true);
 		const indexInfo = this.visitExpression(indexExpression.index, { tableBaseDecl: null, tableBasePath: null });
 		if (indexExpression.index.kind === LuaSyntaxKind.StringLiteralExpression) {
 			const name = indexExpression.index.value;

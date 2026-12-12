@@ -1,7 +1,6 @@
 import { orderLuaModuleBodies } from './compiler/module_graph';
 // start repeated-sequence-acceptable -- Program codegen keeps opcode/slot emission direct; helper extraction would add dispatch in compile hot paths.
 // start normalized-body-acceptable -- Resolver/emitter specializations share shapes but preserve distinct compiler ownership.
-import type { FileSemanticData } from './semantic/model';
 import { LexicalDeclarationKind } from './compiler/declaration_kind';
 import {
 	LuaAssignmentOperator,
@@ -122,13 +121,12 @@ import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT } from './compiler/byteco
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
 import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BOOT_PRIMITIVE_NAMES, SYSTEM_ROM_VECTOR_HANDLER_NAME_SET, type ProgramCompileDomain } from './compiler/system_boot_symbols';
-import { ConstantBindingFacts, type ForwardFunction } from './compiler/constant_bindings';
+import { BindingEffect, type BindingUses, type ForwardFunction } from './semantic/binding_uses';
 import { getLuaJumpBindings } from './analysis/jumps';
 import { LuaSyntaxError } from './errors';
 import { stringLiteralValue } from './syntax/literals';
 import { buildLuaFileSemanticData, type Decl } from './semantic/model';
 import {
-	IMPLICIT_SELF_SYMBOL_HANDLE,
 	getBoundDeclaration as getResolvedDeclaration,
 	getBoundIdentifierReference as getResolvedIdentifierReference,
 	getReferenceSymbolHandle as getResolvedReferenceSymbolHandle,
@@ -471,7 +469,6 @@ class ProgramBuilder {
 	private rodataBytes = new Uint8Array(0);
 	private readonly protoIndexById = new Map<string, number>();
 	private readonly duplicateProtoOrdinals = new Map<string, number>();
-	private readonly constantBindingsByFile = new WeakMap<FileSemanticData, ConstantBindingFacts>();
 	private readonly protoSemantics = new Map<string, LuaSemanticFrontendFile>();
 	private readonly moduleProtoEntries: ProgramModuleProto[] = [];
 	private readonly moduleProtoEntrySlotByPath = new Map<string, number>();
@@ -497,15 +494,6 @@ class ProgramBuilder {
 		for (const name of this.systemGlobalNameSet) {
 			this.resolveSystemGlobalSlot(name);
 		}
-	}
-
-	public constantBindings(file: FileSemanticData, semantics: LuaSemanticFrontendFile): ConstantBindingFacts {
-		let facts = this.constantBindingsByFile.get(file);
-		if (facts === undefined) {
-			facts = new ConstantBindingFacts(semantics, file.chunk);
-			this.constantBindingsByFile.set(file, facts);
-		}
-		return facts;
 	}
 
 	public functionProtoId(parentId: string, range: SourceRange, hint: string | null): string {
@@ -1102,7 +1090,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly labelPositions = new Map<LuaLabelStatement, { index: number; top: number }>();
 	private readonly gotoJumps: Array<ScopedJump & { target: LuaLabelStatement }> = [];
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
-	private readonly constantBindings: ConstantBindingFacts;
+	private readonly bindingUses: BindingUses;
 	private readonly forwardProtoIds = new Map<LuaFunctionExpression, string>();
 	private currentRange: SourceRange | null = null;
 	private currentStatementRange: SourceRange | undefined;
@@ -1144,7 +1132,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.semantics = params.semantics;
 		this.frontend = params.frontend;
 		this.moduleId = params.moduleId;
-		this.constantBindings = program.constantBindings(params.frontend.snapshot.getFileData(params.moduleId)!, params.semantics);
+		this.bindingUses = params.frontend.snapshot.getFileData(params.moduleId)!.bindingUses;
 		this.protoId = params.protoId;
 		this.functionDisplayName = params.functionDisplayName;
 		this.moduleCompileContext = params.moduleCompileContext;
@@ -1319,7 +1307,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.bindFunctionBody(expression.body);
 		this.pushScope(this.semantics.locations.range(expression.body.span));
 		if (implicitSelf) {
-			this.declareLocal(IMPLICIT_SELF_SYMBOL_HANDLE, 'self', range, range.start, range, 'receiver');
+			this.declareLocal(this.bindingUses.receivers.get(expression)!, 'self', range, range.start, range, 'receiver');
 		}
 		for (let i = 0; i < expression.parameters.length; i += 1) {
 			const parameter = expression.parameters[i];
@@ -1786,7 +1774,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		};
 		this.localBindings.set(symbolHandle, binding);
 		this.declaredBindings.push(binding);
-		if (this.constantBindings.isWrittenByNestedClosure(symbolHandle)) {
+		if (this.bindingUses.effects.get(symbolHandle) & BindingEffect.NestedWrite) {
 			this.closureWrittenRegisters.add(reg);
 		}
 		scope.locals.push(binding);
@@ -2936,12 +2924,12 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			switch (statement.kind) {
 				case LuaSyntaxKind.LocalAssignmentStatement: {
 					this.compileLocalAssignment(statement as LuaLocalAssignmentStatement);
-					const group = this.constantBindings.forwardGroup(statement as LuaLocalAssignmentStatement);
+					const group = this.bindingUses.forwardGroups.get(statement as LuaLocalAssignmentStatement);
 					if (group !== undefined) this.beginForwardFunctions(group);
 					return;
 				}
 				case LuaSyntaxKind.AssignmentStatement: {
-					const forward = this.constantBindings.forwardDefinition(statement);
+					const forward = this.bindingUses.forwardDefinitions.get(statement);
 					if (forward !== undefined) this.compileForwardFunction(forward);
 					else this.compileAssignment(statement as LuaAssignmentStatement);
 					return;
@@ -2991,7 +2979,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.compileGlobalFunction(statement);
 					return;
 				case LuaSyntaxKind.FunctionDeclarationStatement: {
-					const forward = this.constantBindings.forwardDefinition(statement);
+					const forward = this.bindingUses.forwardDefinitions.get(statement);
 					if (forward !== undefined) this.compileForwardFunction(forward);
 					else this.compileFunctionDeclaration(statement);
 					return;
@@ -3909,9 +3897,9 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// anything but the function itself is known here. Only then does it name
 	// itself as a constant, which folds recursion too.
 	private beginRecursiveConstantFunction(binding: LocalBinding, expression: LuaFunctionExpression, protoId: string): boolean {
-		if (this.constantBindings.isWritten(binding.symbolHandle)) return false;
-		const outer = this.constantBindings.outerReferences(expression);
-		if (!outer.has(binding.symbolHandle)) return false;
+		if (this.bindingUses.effects.get(binding.symbolHandle) & BindingEffect.Written) return false;
+		const outer = this.bindingUses.outer.get(expression);
+		if (!outer?.has(binding.symbolHandle)) return false;
 		for (const handle of outer) {
 			if (handle !== binding.symbolHandle && !this.nestedReadCapturesNothing(handle)) return false;
 		}
@@ -3927,7 +3915,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (statement.names.length !== 1 || statement.values.length !== 1 || statement.attributes[0] !== 'const'
 			|| statement.pointerTypeRefs[0] || statement.values[0].kind !== LuaSyntaxKind.TableConstructorExpression) return false;
 		const decl = getResolvedDeclaration(this.semantics, statement.names[0]);
-		if (!this.constantBindings.onlyReadsEntries(decl.id)) return false;
+		if (this.bindingUses.effects.has(decl.id)) return false;
 		const table = this.staticTableOf(statement.values[0] as LuaTableConstructorExpression);
 		if (table === undefined) return false;
 		const target = this.declareLocalFromDecl(decl, this.semantics.locations.range(statement.names[0].span));
@@ -3982,11 +3970,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.forwardProtoIds.set(forward.expression, this.program.functionProtoId(this.protoId,
 				this.semantics.locations.range(forward.expression.span), `local:${forward.name}`));
 			if (!folds) continue;
-			if (this.constantBindings.isWritten(forward.symbolHandle)) {
+			if (this.bindingUses.effects.get(forward.symbolHandle) & BindingEffect.Written) {
 				folds = false;
 				continue;
 			}
-			for (const handle of this.constantBindings.outerReferences(forward.expression)) {
+			const outer = this.bindingUses.outer.get(forward.expression);
+			if (!outer) continue;
+			for (const handle of outer) {
 				if (!group.some(member => member.symbolHandle === handle) && !this.nestedReadCapturesNothing(handle)) {
 					folds = false;
 					break;
@@ -4018,7 +4008,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			return;
 		}
-		if (!this.constantBindings.isWritten(binding.symbolHandle) && this.program.protoHasNoUpvalues(protoIndex)) {
+		if (!(this.bindingUses.effects.get(binding.symbolHandle) & BindingEffect.Written) && this.program.protoHasNoUpvalues(protoIndex)) {
 			binding.staticValue = { kind: 'function', value: { kind: 'rom_function', protoId } };
 		}
 	}
@@ -4027,7 +4017,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// alias of a constant local, a boot primitive, a linked global, a const module
 	// or one of its entries) keeps that constant while it is never written.
 	private foldConstantLocal(binding: LocalBinding, value: LuaExpression): void {
-		if (this.constantBindings.isWritten(binding.symbolHandle)) return;
+		if (this.bindingUses.effects.get(binding.symbolHandle) & BindingEffect.Written) return;
 		binding.staticValue = this.knownReference(value);
 	}
 

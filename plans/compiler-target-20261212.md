@@ -361,3 +361,37 @@ O0 in fresh-input compile measurements. Check semantic diagnostics, IDE
 edits, breakpoints, locals, installed images and execution on TS and C++
 before changing the default. Keep a compact value IR as an alternative
 if the emitter needs to recover general def-use facts or fails these tests.
+
+## Shared binding implementation
+
+The semantic builder now records direct effects in each syntax body's
+contribution and propagates only external lexical identities through its
+parents. The file owns the union of current contributions. The compiler
+consumes this union for constant folding, ROM placement and captured
+writes. Method scopes identify implicit receivers. The independent
+compiler walks and their cache have been removed.
+
+A scratch differential against d111dca3d over the O3 BIOS and Pietious
+compilation compared 20,460 non-global single-name declarations, outer
+sets of 2,611 functions and 14 forward definitions in 285 files. All
+matched after excluding synthetic receiver identities, tested separately
+with nested methods. BIOS, Pietious and Nemesis S O3 release images
+matched the baseline byte for byte. The compiler, semantic and selected
+optimizer tests passed with the interpreter C++ runner enabled (675 tests).
+
+Bundled Node 22, same fresh-input method as above, two warmups and
+twelve measurements per image. The first BIOS build measured 229 to
+231 ms, Pietious 679 to 666 ms and Nemesis S 681 to 647 ms. Separate
+32 KiB allocation sampling on the fourth compile measured 268 to 263
+MiB for BIOS and 767 to 761 MiB for Pietious. With full collections
+before and after compilation and the result live, the heap delta was
+23 MiB for BIOS in both cases and 86 to 87 MiB for Pietious.
+
+For an incremental check, alternately insert and remove a leading
+eight-byte comment in the largest Pietious module (105,426 source
+characters). All 164 functions were reused. Over 90 timed updates after
+ten warmups, median workspace update time went from 2.34 to 2.59 ms.
+Ten separately sampled updates allocated 3.02 to 3.07 MiB per edit.
+The live workspace delta went from 14.34 to 14.48 MiB. File composition
+does more work on edits. These single-run differences provide no
+evidence for a large host speedup from binding alone.
