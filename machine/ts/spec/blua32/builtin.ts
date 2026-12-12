@@ -11,7 +11,7 @@ export const enum BuiltinFunctionId {
 	Error = 9,
 	PCall = 10,
 	XPCall = 11,
-	SetStringIndex = 12,
+	RawLen = 12,
 	CoroutineCreate = 13,
 	CoroutineResume = 14,
 	CoroutineYield = 15,
@@ -45,10 +45,9 @@ export const enum BuiltinFunctionId {
 	TableJoin = 43,
 	StringReplacement = 44,
 	TableCreate = 45,
-	RawLen = 46,
 }
 
-export const BUILTIN_FUNCTION_COUNT = 47;
+export const BUILTIN_FUNCTION_COUNT = 46;
 
 export const BUILTIN_CYCLES = new Uint8Array([
 	52, 39, 48, 66, 66, 67, 75, 118,
@@ -56,7 +55,7 @@ export const BUILTIN_CYCLES = new Uint8Array([
 	48, 48, 64, 48, 48, 48, 48, 48,
 	48, 48, 48, 48, 48, 32, 111, 255,
 	128, 48, 48, 96, 48, 48, 64, 64,
-	128, 128, 48, 255, 128, 160, 48,
+	128, 128, 48, 255, 128, 160,
 ]);
 
 export interface LuaBootPrimitive {
@@ -77,7 +76,6 @@ export const LUA_BOOT_PRIMITIVES: ReadonlyArray<LuaBootPrimitive> = [
 	{ name: '__bmsx_error', id: BuiltinFunctionId.Error },
 	{ name: '__bmsx_pcall', id: BuiltinFunctionId.PCall },
 	{ name: '__bmsx_xpcall', id: BuiltinFunctionId.XPCall },
-	{ name: '__bmsx_set_string_index', id: BuiltinFunctionId.SetStringIndex },
 	{ name: '__bmsx_coroutine_create', id: BuiltinFunctionId.CoroutineCreate },
 	{ name: '__bmsx_coroutine_resume', id: BuiltinFunctionId.CoroutineResume },
 	{ name: '__bmsx_coroutine_yield', id: BuiltinFunctionId.CoroutineYield },

@@ -2,22 +2,16 @@ import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { linkTestSystemBlua32 } from './blua32';
-import { BASE_FIRMWARE_MODULES, COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
+import { biosModules } from './required_modules';
 
 /** Actual BIOS pairs/next and collectable keys, shared by both CPU runtimes. */
 export function compileTableIterationTest(body: string, optLevel: 0 | 3) {
 	const source = `require('base')
 coroutine = require('coroutine')
 ${body}`;
-	const modules = [
-		...BASE_FIRMWARE_MODULES,
-		{ path: 'table', source: readFileSync('machine/bios/table.lua', 'utf8') },
-		{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' },
-		...COROUTINE_FIRMWARE_MODULES,
-	];
-	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'table_iteration').chunk!,
-		modules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk! })),
-		{ entrySource: source, optLevel, programDomain: 'system' }));
+	const { chunk } = parseLuaChunk(source, 'table_iteration');
+	const modules = biosModules([chunk], [{ path: 'tty/console', source: 'return { write = function() end, end_line = function() end }' }]);
+	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, modules, { entrySource: source, optLevel, programDomain: 'system' }));
 }
 
 export const tableIterationVectors = {

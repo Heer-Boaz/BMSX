@@ -17,6 +17,8 @@ inline std::optional<i32> measureValueLength(Value operand, const StringPool& st
 		TableRecord table(*heap, valuePayload(operand));
 		return TableRecord::length(&table);
 	}
+	case ValueTag::RomTable:
+		return static_cast<i32>(heap->romTables.length(valuePayload(operand)));
 	default:
 		return std::nullopt;
 	}

@@ -121,8 +121,8 @@ return x, y, init_order
 		const compiled = compileLuaChunkToProgram(parseLuaChunk(source, INLINE_TEST_PATH), modules,
 			{ entrySource: source, optLevel, programDomain: 'system' });
 		const image = linkTestSystemBlua32(compiled), symbols = image.symbols;
-		const findExport = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/static:`));
-		const caller = findExport('inline/alpha'), callee = findExport('inline/zeta');
+		const findFunction = (path: string) => symbols.metadata.functionIds.findIndex(id => id.startsWith(`module:${path}/module/local:`));
+		const caller = findFunction('inline/alpha'), callee = findFunction('inline/zeta');
 		assert.notEqual(caller, -1);
 		assert.notEqual(callee, -1);
 		const disassembly = disassembleTestBlua32Functions(image, [symbols.functionAddresses[caller]]);

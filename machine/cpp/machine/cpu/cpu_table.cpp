@@ -143,8 +143,15 @@ void CPU::executeSetList(CallFrame& frame, int a, u32 offset) {
 	}
 }
 
+namespace {
+// A store into a value that is no RAM table: a RomTable is read-only, anything else no table.
+[[noreturn]] void throwNonTableStore(Value base) {
+	throw LuaExecutionError(valueTag(base) == ValueTag::RomTable ? LUA_FAULT_REASON_READ_ONLY_TABLE : LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+}
+} // namespace
+
 bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) {
-	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	if (!valueIsTable(base)) throwNonTableStore(base);
 	i32 integerKey;
 	if (valueToInteger(key, integerKey)
 		&& TableRecord(m_heap, valuePayload(base)).tryAssignIntegerArrayKey(integerKey, value)) return false;
@@ -156,7 +163,7 @@ bool CPU::storeTableIndex(CallFrame& frame, Value base, Value key, Value value) 
 }
 
 bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value value) {
-	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	if (!valueIsTable(base)) throwNonTableStore(base);
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveAssignment(valueInteger(index), result);
 	if (finishTableAssignment(frame, valueInteger(index), value, result)) return true;
@@ -165,7 +172,7 @@ bool CPU::storeTableIntegerIndex(CallFrame& frame, Value base, int index, Value 
 }
 
 bool CPU::storeTableFieldIndex(CallFrame& frame, Value base, StringId key, Value value, i32 ownSlot) {
-	if (!valueIsTable(base)) throw LuaExecutionError(LUA_FAULT_REASON_ASSIGN_NON_TABLE);
+	if (!valueIsTable(base)) throwNonTableStore(base);
 	TableLookupResult result;
 	TableRecord(m_heap, valuePayload(base)).resolveStringAssignment(key, result, ownSlot);
 	if (finishTableAssignment(frame, valueString(key), value, result)) return true;

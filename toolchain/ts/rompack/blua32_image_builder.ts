@@ -9,7 +9,6 @@ import { selectLuaProgramModules } from '../lua/compiler/module_graph';
 import type { LuaChunk } from '../lua/syntax/ast';
 import { toLuaModulePath } from '../lua/module_path';
 import type {
-	Blua32BiosFunctionExport,
 	Blua32BiosImports,
 } from './blua32_bios_imports';
 import type { RomAsset } from './assets';
@@ -60,7 +59,10 @@ type Blua32ImageBuildOptionsBase = {
 
 type SystemBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
 	domain: 'system';
-	biosExports: ReadonlyArray<Blua32BiosFunctionExport>;
+	/** The const modules a cart may require, by path. */
+	publicModules: readonly string[];
+	/** The const module whose table indexes every string value's methods. */
+	stringIndexModule?: string;
 };
 
 type CartBlua32ImageBuildOptions = Blua32ImageBuildOptionsBase & {
@@ -189,7 +191,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 	modules.length -= 1;
 	const moduleRoots = [...(options.preloadModules ?? []), ...options.generatedLuaModules.map(module => module.path)];
 	if (options.domain === 'system') {
-		for (const exported of options.biosExports) moduleRoots.push(exported.path);
+		for (const path of options.publicModules) moduleRoots.push(path);
+		if (options.stringIndexModule !== undefined) moduleRoots.push(options.stringIndexModule);
 	}
 	const programModules = selectLuaProgramModules(entry.chunk, modules, moduleRoots);
 	const diagnosticSources = new Map<string, Blua32DiagnosticSource>();
@@ -215,8 +218,7 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			optLevel: options.optLevel,
 			entrySource: entry.source,
 			entrySourceMap: entry.sourceMap,
-			biosFunctions: options.biosImports.functions,
-			biosConstGlobals: options.biosImports.constGlobals,
+			system: options.biosImports.system,
 			programDomain: 'cart',
 			traceStatements: options.traceStatements,
 			preloadModules: options.preloadModules,
@@ -242,6 +244,8 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 		entrySource: entry.source,
 		entrySourceMap: entry.sourceMap,
 		programDomain: 'system',
+		publicModules: options.publicModules,
+		stringIndexModule: options.stringIndexModule,
 		traceStatements: options.traceStatements,
 		preloadModules: options.preloadModules,
 	});
@@ -250,7 +254,6 @@ export function buildBlua32Image(options: Blua32ImageBuildOptions): BuiltBlua32I
 			object,
 			compiled.metadata,
 			options.ramByteCount,
-			options.biosExports,
 	);
 	return {
 		linked,

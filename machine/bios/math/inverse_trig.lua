@@ -1,3 +1,4 @@
+module<const>
 -- Binary32 inverse trigonometric functions adapted from FreeBSD's msun
 -- s_atanf.c, e_atan2f.c, e_asinf.c and e_acosf.c:
 -- https://github.com/freebsd/freebsd-src/tree/main/lib/msun/src

@@ -250,12 +250,15 @@ What unary `&` is today:
   String gives the String"). It dates from the December 2025 VM, where a
   string ID was a separate cached key. Strings are interned values now.
 
-Proposal: `&` becomes address-of only, and the AST operator is named for
-what it does. A non-addressable operand is a static compile error ("`&`
-needs typed storage"), decided by the address resolution that already
-exists. This removes the last consumer of value-kind facts and keeps no
-diagnostic that depends on flow. The pinned test changes to expect that
-error. Waiting for the user's decision before changing the operator.
+Decided (user, 2026-12-12): `&` is address-of for typed, addressable
+storage only. `LuaUnaryOperator.StringId` becomes `AddressOf`. A
+non-addressable operand (`&"hello"`, `&123`, `&x` for a plain Lua local) is
+always a compile error, decided by the address resolution that already
+exists, independent of optimization level and flow facts. Everything that
+exists only for the string-ID semantics goes: the `string_id` value kind,
+its compiler branches, diagnostics and any IDE support. No deprecated
+syntax and no transition path. The pinned test changes to expect the error,
+and the language manual is updated in the same change.
 
 ### 5.4 Optimizer pipeline (P3)
 
@@ -361,7 +364,8 @@ lower compile time and allocation.
 2. Finish the ROM-table branch separately (`plans/rom-tables-20261211.md`,
    phase 6), then merge it.
 3. From master: delete `ValueKindFlowAnalyzer`. Closure-write facts move into
-   `ConstantBindingFacts`; `&` follows the decision above.
+   `ConstantBindingFacts`. Make `&` address-of only, with tests and manual,
+   in the same change.
 4. Debug metadata as a scope tree (5.2), through compiler, inliner, both
    codecs, inspection and diagnostic scopes in one change.
 5. Optimizer: delete the dead passes, then restructure around SSA with a

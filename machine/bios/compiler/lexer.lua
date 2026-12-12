@@ -1,3 +1,4 @@
+module<const>
 local numeric_parse<const> = require('number/parse')
 local byte<const> = __bmsx_string_byte
 local char<const> = __bmsx_string_char

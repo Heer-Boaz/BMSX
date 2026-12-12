@@ -1,6 +1,6 @@
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { buildModuleExportSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName, toLuaModulePath } from '../../toolchain/ts/lua/module_path';
 import type { UpvalueLocation } from '../../machine/ts/spec/blua32/image_format';
 import { blua32FunctionIndexAtAddress } from '../../toolchain/ts/rompack/blua32_image';
 import { blua32ToolingImageForDomain } from '../../toolchain/ts/rompack/blua32_media';
@@ -116,7 +116,7 @@ export function readRuntimeLuaModuleExport(
 ): RuntimeLuaInspectionValue {
 	const image = domain === SYSTEM_RESOURCE_DOMAIN ? sources.currentBlua32Media.system : sources.currentBlua32Media.cartridge;
 	if (image === null) return NOT_LOADED;
-	const name = buildModuleExportSlotName(modulePath, []);
+	const name = buildModuleSlotName(modulePath);
 	const registerFile = image.globalRegisterFileByName.get(name);
 	if (registerFile === undefined) return NOT_LOADED;
 	return { kind: 'value', value: registerFile === Blua32GlobalRegisterFile.System ? guest.systemGlobal(name) : guest.global(name) };

@@ -9,3 +9,5 @@ global<const> lua_compiler = require('compiler/api')
 global<const> load = lua_compiler.load
 global<const> os = require('os')
 global<const> math = require('math')
+-- lmathlib.c luaopen_math seeds the generator when the library opens.
+math.randomseed()

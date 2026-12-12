@@ -15,6 +15,7 @@
 #include "machine/memory/memory.h"
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/machine_strings.h"
+#include "spec/blua32/static_table.h"
 #include "spec/blua32/table_format.h"
 #include "spec/bmsx/cartridge.h"
 #include "spec/bmsx/memory_map.h"
@@ -60,6 +61,15 @@ u32 ExecutionImageValidator::validate(const Blua32ExecutionBoot& boot, const Glo
 	romFunctions = Blua32RomFunctionDirectory::read(m_memory, boot.executionDomainId,
 		m_rom + (boot.imageAddress - m_romBase), constantCount, boot.imageAddress, fault);
 	if (!romFunctions) return CARTRIDGE_FAULT_FUNCTION_DIRECTORY;
+	if (!readTables()) return CARTRIDGE_FAULT_TEMPLATE;
+	if (m_moduleTableAddress != 0u && !((m_system || m_moduleTableAddress >= CART_ROM_BASE) && isRomTable(m_moduleTableAddress))) {
+		fail(m_moduleTableAddress, "BLua32 module table is not a table record of its image.");
+		return CARTRIDGE_FAULT_TEMPLATE;
+	}
+	if (stringIndexAddress != 0u && !(m_system && isRomTable(stringIndexAddress))) {
+		fail(stringIndexAddress, "BLua32 string index is not a table record of the system image.");
+		return CARTRIDGE_FAULT_TEMPLATE;
+	}
 	if (!checkConstants() || !checkLinkedValues(globalNameTableAddress, globalNameCount)
 		|| !checkLinkedValues(systemGlobalNameTableAddress, systemGlobalNameCount)) {
 		return CARTRIDGE_FAULT_CONSTANT;
@@ -97,6 +107,8 @@ bool ExecutionImageValidator::readHeader(u32 address) {
 	stringBucketCount = word(address + BLUA32_IMAGE_STRING_BUCKET_COUNT_OFFSET);
 	m_templateAddress = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	m_templateCount = word(address + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
+	m_moduleTableAddress = word(address + BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET);
+	stringIndexAddress = word(address + BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET);
 	if (!std::has_single_bit(stringBucketCount) || !table(stringBucketAddress, stringBucketCount, 4u, 4u)
 		|| !table(constantTableAddress, constantCount, BLUA32_CONSTANT_RECORD_SIZE, BLUA32_CONSTANT_ALIGNMENT)
 		|| !table(globalNameTableAddress, globalNameCount, BLUA32_GLOBAL_NAME_RECORD_SIZE, BLUA32_GLOBAL_NAME_ALIGNMENT)
@@ -181,25 +193,38 @@ bool ExecutionImageValidator::checkConstants() {
 	return true;
 }
 
-// A template is a table storage image that the runtime could have built:
-// valid values, canonical distinct keys outside the array part, acyclic
-// chains without merges, every key reachable from its main node, and the
-// __newindex absence byte of its live keys.
-bool ExecutionImageValidator::checkTemplates() {
+// The record bounds, before any value may name a record.
+bool ExecutionImageValidator::readTables() {
+	tableAddresses.resize(m_templateCount);
 	u32 address = m_templateAddress;
-	templates.reserve(m_templateCount);
 	for (u32 index = 0; index < m_templateCount; ++index) {
 		if (!inRom(address, BLUA32_TABLE_TEMPLATE_HEADER_SIZE)) return fail(address, "BLua32 table template is not backed by its ROM.");
 		const u32 arraySize = word(address + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
 		const u32 hashSize = word(address + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
 		const i32 free = static_cast<i32>(word(address + BLUA32_TABLE_TEMPLATE_FREE_OFFSET));
-		const u32 newIndexAbsent = word(address + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET);
 		const u64 bytes = blua32TableTemplateBytes(arraySize, hashSize);
 		if (arraySize > MAIN_RAM_SIZE / VALUE_BYTES || hashSize > MAIN_RAM_SIZE / HASH_NODE_BYTES
 			|| (hashSize != 0u && (hashSize < 2u || !std::has_single_bit(hashSize)))
 			|| free < NO_LINK || free >= static_cast<i32>(hashSize) || !inRom(address, bytes)) {
 			return fail(address, "BLua32 table template is invalid.");
 		}
+		tableAddresses[index] = address;
+		address += static_cast<u32>(bytes);
+	}
+	return true;
+}
+
+// A template is a table storage image that the runtime could have built:
+// valid values, canonical distinct keys outside the array part, acyclic
+// chains without merges, every key reachable from its main node, and the
+// border that `#` gives it. A copy's __newindex absence byte follows from
+// the live keys.
+bool ExecutionImageValidator::checkTemplates() {
+	templates.reserve(m_templateCount);
+	for (const u32 address : tableAddresses) {
+		const u32 arraySize = word(address + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET);
+		const u32 hashSize = word(address + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET);
+		const i32 free = static_cast<i32>(word(address + BLUA32_TABLE_TEMPLATE_FREE_OFFSET));
 		const u32 array = address + BLUA32_TABLE_TEMPLATE_HEADER_SIZE, nodes = array + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * arraySize;
 		for (u32 slot = 0; slot < arraySize; ++slot) {
 			const u32 at = array + BLUA32_TABLE_TEMPLATE_VALUE_SIZE * slot;
@@ -207,15 +232,17 @@ bool ExecutionImageValidator::checkTemplates() {
 				return fail(address, "BLua32 table template value is invalid.");
 			}
 		}
-		const int absent = checkNodes(nodes, arraySize, hashSize);
-		if (absent < 0) return fail(address, "BLua32 table template node is invalid.");
-		if (static_cast<u32>(absent) != newIndexAbsent) return fail(address, "BLua32 table template __newindex byte is invalid.");
-		templates.push_back({
+		const int newIndexAbsent = checkNodes(nodes, arraySize, hashSize);
+		if (newIndexAbsent < 0) return fail(address, "BLua32 table template node is invalid.");
+		const TableTemplate result{
 			reinterpret_cast<const Value*>(m_rom + (array - m_romBase)),
 			reinterpret_cast<const TableNode*>(m_rom + (nodes - m_romBase)),
 			arraySize, hashSize, free, static_cast<u8>(newIndexAbsent),
-		});
-		address += static_cast<u32>(bytes);
+		};
+		if (word(address + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET) != staticTableBorder(result.array, arraySize, result.nodes, hashSize)) {
+			return fail(address, "BLua32 table template border is invalid.");
+		}
+		templates.push_back(result);
 	}
 	return true;
 }
@@ -287,8 +314,15 @@ bool ExecutionImageValidator::isValue(u32 tag, u32 payload) const {
 			const auto* version = (m_system || payload >= CART_ROM_BASE ? &*romFunctions : systemRomFunctions)->find(payload);
 			return version && version->upvalueCount == 0u;
 		}
+		case ValueTag::RomTable: return isRomTable(payload);
 		default: return false;
 	}
+}
+
+// A static table record of this image or, for a cart, of the system image.
+bool ExecutionImageValidator::isRomTable(u32 record) const {
+	const auto& addresses = m_system || record >= CART_ROM_BASE ? tableAddresses : systemTableAddresses;
+	return std::ranges::binary_search(addresses, record);
 }
 
 // A String of this image's directory or of the system directory. A system

@@ -5,10 +5,10 @@ import { valueNil, valueString } from '../../machine/ts/machine/cpu/value';
 import { GuestAdvance, advanceGuest, createGuestGrant } from '../runtime/guest_advance';
 import type { FrameState } from '../../machine/ts/machine/runtime/frame/state';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
-import { buildModuleExportSlotName } from '../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../toolchain/ts/lua/module_path';
 import { TEST_EXECUTION_MODULE_PATH, type BuiltTestCartridge } from '../../toolchain/ts/rompack/test_cartridge';
 
-const EXECUTION_SLOT = buildModuleExportSlotName(TEST_EXECUTION_MODULE_PATH, []);
+const EXECUTION_SLOT = buildModuleSlotName(TEST_EXECUTION_MODULE_PATH);
 
 /**
  * Physical admission and compiled fixture calls. The caller owns grants,
@@ -26,7 +26,7 @@ export class GuestFixture {
 	private readonly runGrant: FrameState = createGuestGrant();
 
 	public constructor(public readonly runtime: Runtime, public readonly program: BuiltTestCartridge) {
-		this.suiteSlot = buildModuleExportSlotName(program.suite.modulePath, []);
+		this.suiteSlot = buildModuleSlotName(program.suite.modulePath);
 	}
 
 	/** Composed into the target owner's hook, never installed over its debugger. */

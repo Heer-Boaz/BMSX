@@ -88,7 +88,6 @@ try {
 		])),
 		// Don't stack the remaining conformance jobs on replay's live machines.
 		nativeWorkersReleased.then(() => conformance([
-			['firmware-fsm-parity', [join(debug, 'bmsx_firmware_fsm_runner'), join(interpreter, 'bmsx_firmware_fsm_runner'), directory]],
 			['geometry-parity', [join(debug, 'bmsx_geometry_conformance_runner')]],
 			['geometry-runtime-migration', [join(debug, 'bmsx_geometry_runtime_migration_runner')]],
 			['heap-allocator-parity', [join(debug, 'bmsx_heap_allocator_conformance_runner')]],

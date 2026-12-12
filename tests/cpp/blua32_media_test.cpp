@@ -4,7 +4,6 @@
 #include "rompack/tooling/blua32_symbols.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
-#include "spec/bmsx/bios.h"
 #include "support/blua32_test_rom.h"
 #include "support/bytecode_writer.h"
 
@@ -15,13 +14,6 @@
 
 namespace {
 using namespace bmsx;
-
-static_assert(static_cast<u32>(BiosFunction::TurnPhaseSine) == 0);
-static_assert(static_cast<u32>(BiosFunction::DecodeFloat) == 1);
-static_assert(static_cast<u32>(BiosFunction::SystemVramRegion) == 2);
-static_assert(BIOS_FUNCTION_MODULE_PATHS[0] == "math/sin");
-static_assert(BIOS_FUNCTION_MODULE_PATHS[1] == "string/float/decode");
-static_assert(BIOS_FUNCTION_MODULE_PATHS[2] == "gpu/system_vram_region");
 
 void require(bool condition, const char* message) {
 	if (!condition) throw std::runtime_error(message);

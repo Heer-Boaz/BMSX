@@ -1,7 +1,6 @@
 import { advanceGuest, createGuestGrant } from '../../ide/runtime/guest_advance';
 import { TEST_SYSTEM_CONTEXT_ID } from '../helpers/runtime_sources';
 import { TEST_CARTRIDGE_CONTEXT_ID } from '../helpers/runtime_sources';
-import { COROUTINE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -53,7 +52,6 @@ end
 cop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `setmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartSource: `module<entry>
 bss fault_workspace: word[${workspaceWords}]
@@ -155,7 +153,6 @@ return { kind = 'integration', tests = {
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			],
 			cartModules: [{ path: 'game', source: `return { updates = 0, down_samples = 0, after_publication = 0 }` }],
 			cartSource: `module<entry>
@@ -220,7 +217,6 @@ test(`O${optLevel}: cooperative and uncooperative cancellation have bounded, ind
 			systemSource: `module<entry>\nrequire('base')\ncoroutine = require('coroutine')\ncop0.exec = mem[0x10000028]`,
 			systemModules: [
 				{ path: 'base', source: `local raise<const> = __bmsx_error\nassert = function(value, message) if not value then raise(message) end return value end\nerror = raise\nsetmetatable = __bmsx_setmetatable` },
-				...COROUTINE_FIRMWARE_MODULES,
 			], cartSource: `module<entry>
 function irq(flags) mem[0x08000004] = flags end
 mem[0x08000008] = 4

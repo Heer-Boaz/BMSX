@@ -38,7 +38,7 @@ import {
 	decodeRuntimeSaveState,
 	encodeRuntimeSaveState,
 } from '../../machine/ts/machine/runtime/save_state/codec';
-import { valueBuiltinFunction, valueFloatBits, valueInteger, valueNil, valueTable } from '../../machine/ts/machine/cpu/value';
+import { valueBuiltinFunction, valueFloatBits, valueInteger, valueTable } from '../../machine/ts/machine/cpu/value';
 import { BuiltinFunctionId } from '../../machine/ts/spec/blua32/builtin';
 import { CPU_STATUS_CART_ENTRY } from '../../machine/ts/spec/blua32/cop0';
 import { DMA_STATUS_BUSY } from '../../machine/ts/spec/bmsx/io';
@@ -526,7 +526,6 @@ function createRuntimeSaveState(): RuntimeSaveState {
 				programExecutionDomainId: 0,
 				systemGlobals: { base: 0x08340000, capacity: 16, count: 11 },
 				globals: { base: 0x08340400, capacity: 32, count: 19 },
-				stringIndexTable: valueNil(),
 			rootThreadAddress: 0x08300000,
 			activeThreadAddress: 0x08300040,
 			completionThreadAddress: 0x08300080,
@@ -671,8 +670,7 @@ test('runtime save-state codec rejects other formats, incomplete fields and trai
 test('CPU latches retain raw addresses, object words and all float payload bits', () => {
 	const state = createRuntimeSaveState();
 	state.cpuState.activeThreadAddress = 0xfffffffc;
-	state.cpuState.stringIndexTable = valueTable(0x083fdf20);
-	state.cpuState.completionValues = [valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
+	state.cpuState.completionValues = [valueTable(0x083fdf20), valueInteger(-1), valueFloatBits(0x80000000), valueFloatBits(0x7f801234), valueFloatBits(0xffc12345)];
 	const decoded = decodeRuntimeSaveState(encodeRuntimeSaveState(state), PSX_MACHINE_SPEC.ramBytes, PSX_MACHINE_SPEC.gxGpuVramBytes);
 	assert.deepEqual(decoded.cpuState, state.cpuState);
 });

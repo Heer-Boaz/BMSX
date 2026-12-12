@@ -2335,6 +2335,38 @@ it passes. All of this is on the error path. Release ROMs have no diagnostics
 directory, so the depth is 0 and positions are absent as before. The
 interpreter and the JIT pay nothing.
 
+### Library namespaces: static tables in ROM
+
+In Lua 5.5 the standard library tables are ordinary tables. A program may add,
+replace or remove fields (`string.trim = ...`, `math.floor = nil`), and the
+string metatable's `__index` names the same mutable `string` table. BLua32
+deviates on purpose. The BIOS library modules are const modules, and each
+namespace (`math`, `string`, `table`, `utf8`, `coroutine`, `os` and the
+compiler API) is a RomTable: a static table record in the BIOS image. A write,
+including `rawset`, faults with the read-only reason. A RomTable has no
+metatable, so `setmetatable(string, ...)` faults as well, and a missing method
+on a string value is nil rather than a fall-through to a metatable. A cart that
+needs a helper writes its own table, for example `local strings = { trim = ... }`.
+String values index the BIOS `string` table, which header word 100 names.
+
+What this buys:
+
+- A namespace read with a known key folds at compile time: `math.floor(x)` is
+  LOADK + CALL instead of GETGL + GETFIELD + CALL.
+- Boot does not build these tables, and the collector never marks them.
+- The string index needs no CPU state, no GC root, no save-state field and no
+  builtin to install it.
+
+Cost:
+
+- A dynamic read of a RomTable is a hash probe over the ROM view, like a RAM
+  table. RAM table fast paths test `tag === Table` first and are unchanged.
+- `s:m()`: the C++ JIT records the ROM entry as a constant probe, so a trace
+  pays nothing. The TS generated code and both interpreters do one ROM
+  lookup per call.
+- The measurement on the SNES Mini (string-method loop, dynamic ROM reads)
+  is open; see phase 6 of `plans/rom-tables-20261211.md`.
+
 ## Open decisions and remaining implementation costs
 
 - **Heap pacing is still complex.** The logical collection target and the

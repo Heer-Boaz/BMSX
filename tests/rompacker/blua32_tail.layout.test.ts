@@ -93,7 +93,7 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			includeSources: true,
 			domain: 'system',
 			ramByteCount: LINK_RAM_BYTES,
-			biosExports: [],
+			publicModules: [],
 		});
 		await finalizeRompack('tail', {
 			debug: true,
@@ -138,7 +138,7 @@ test('system rebuilds compact assets behind the actual image while preserving pa
 			traceStatements: 'erase',
 			domain: 'system',
 			ramByteCount: LINK_RAM_BYTES,
-			biosExports: [],
+			publicModules: [],
 		});
 		const editedSpriteBytes = Uint8Array.of(0xaa, 0xbb, 0xcc, 0xdd, 0xee);
 		const systemLayer = { id: 'system' as const, index, bytes: initialPayload };

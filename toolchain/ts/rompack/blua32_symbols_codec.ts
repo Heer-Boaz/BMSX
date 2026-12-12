@@ -157,9 +157,6 @@ export function encodeBlua32SymbolsImage(symbols: Blua32SymbolsImage): Uint8Arra
 	record.vector(metadata.functionDefinitions, range => { words.push(tables.range(range)); });
 	record.vector(metadata.globalNames, text);
 	record.vector(metadata.systemGlobalNames, text);
-	record.vector(Object.keys(metadata.staticFunctionIdBySlot).sort(), slot => {
-		words.push(tables.text(slot), tables.text(metadata.staticFunctionIdBySlot[slot]));
-	});
 	record.vector(metadata.debugInlineCallSiteChains, chain => { words.push(tables.chain(chain)); });
 	// Adjacent words usually share both their complete source range and inline
 	// context. Keep exact pairs, including null gaps and distinct chain IDs.
@@ -241,12 +238,6 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	const functionIds = record.vector(text), functionDisplayNames = record.vector(text);
 	const functionDefinitions = record.vector(() => ranges[record.word()]);
 	const globalNames = record.vector(text), systemGlobalNames = record.vector(text);
-	const staticFunctionIdBySlot: Record<string, string> = {};
-	const staticFunctionCount = record.word();
-	for (let index = 0; index < staticFunctionCount; index++) {
-		const slot = text();
-		staticFunctionIdBySlot[slot] = text();
-	}
 	const debugInlineCallSiteChains = record.vector(() => chains[record.word()]);
 	const wordCount = record.word();
 	const debugRanges = new Array<SourceRange | null>(wordCount);
@@ -287,7 +278,7 @@ export function decodeBlua32SymbolsImage(bytes: Uint8Array): Blua32SymbolsImage 
 	reader.finish();
 	return { imageAddress, functionAddresses, moduleFunctions,
 		metadata: { optLevel, traceStatements, preloadModules, compiledModulePaths, functionIds, functionDisplayNames, functionDefinitions,
-			globalNames, systemGlobalNames, staticFunctionIdBySlot, debugRanges, debugInlineCallSiteChains,
+			globalNames, systemGlobalNames, debugRanges, debugInlineCallSiteChains,
 			debugInlineCallSiteChainIds, statementPointsByFunction, localSlotsByFunction,
 			outerBindingsByFunction, lexicalDeclarations, upvalueBindingsByFunction,
 			staticScopes: { declarations, globals, bindingsByFunction } } };

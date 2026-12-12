@@ -1,4 +1,4 @@
-require('base')
+module<const>
 local table<const> = {}
 table.copy = __bmsx_table_copy
 

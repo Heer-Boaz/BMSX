@@ -1109,7 +1109,6 @@ function writeCpuRuntimeState(writer: BinarySink, state: CpuRuntimeState): void 
 	writer.u32(state.globals.base);
 	writer.u32(state.globals.capacity);
 	writer.u32(state.globals.count);
-	writer.u64(state.stringIndexTable);
 	writer.u32(state.rootThreadAddress);
 	writer.u32(state.activeThreadAddress);
 	writer.u32(state.completionThreadAddress);
@@ -1151,7 +1150,6 @@ function readCpuRuntimeState(reader: BinaryReader): CpuRuntimeState {
 		programExecutionDomainId: reader.i32() as ExecutionDomainId,
 		systemGlobals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
 		globals: { base: reader.u32(), capacity: reader.u32(), count: reader.u32() },
-		stringIndexTable: reader.u64() as Value,
 		rootThreadAddress: reader.u32(),
 		activeThreadAddress: reader.u32(),
 		completionThreadAddress: reader.u32(),

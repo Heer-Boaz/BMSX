@@ -6,8 +6,7 @@ import type {
 	InlineCallSite,
 	LocalSlotDebug,
 	ProgramConstant,
-	ProgramFunctionSymbol,
-	ProgramFunctionValue,
+	ProgramReferenceValue,
 	ProgramTableTemplate,
 	Proto,
 	UpvalueDesc,
@@ -58,10 +57,8 @@ export type Instruction = {
 	closureAddressRegister?: boolean;
 	symbolicReloc?:
 		| { kind: 'module_init'; symbol: string }
-		| ({ kind: 'export_proto' } & ProgramFunctionSymbol)
-		| { kind: 'bios_function'; importIndex: number }
-		// A function value, not a CLOSURE: the linker writes it into the constant pool.
-		| ProgramFunctionValue;
+		// A function value or a ROM table, not a CLOSURE: the linker writes it into the constant pool.
+		| ProgramReferenceValue;
 	statementRange?: SourceRange;
 	inlineCallSites?: ReadonlyArray<InlineCallSite>;
 };

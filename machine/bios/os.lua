@@ -1,3 +1,4 @@
+module<const>
 -- os.lua
 -- BIOS os compatibility backed by BMSX time registers.
 

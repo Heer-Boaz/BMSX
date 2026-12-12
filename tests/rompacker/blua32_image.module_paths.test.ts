@@ -42,9 +42,8 @@ return function(value) return value + delta.amount end`],
 			optLevel,
 			traceStatements: 'erase',
 			domain: 'system',
-			biosExports: [{ path: 'public', exportPathKey: '' }],
+			publicModules: ['public'],
 		});
-		assert.ok(!system.object.sections.rodata.moduleExports.some(entry => entry.path === 'unused'));
 		assert.deepEqual(system.linked.symbols.metadata.compiledModulePaths, ['entry', 'dependency', 'public']);
 		assert.equal(system.linked.symbols.moduleFunctions.some(module => module.path === 'dependency'), false,
 			'a const input remains recorded even though it emits no module function');
@@ -89,7 +88,7 @@ test('selected source-map origins remain available without admitting unrelated c
 		optLevel: 3,
 		traceStatements: 'erase',
 		domain: 'system',
-		biosExports: [],
+		publicModules: [],
 	});
 	assert.deepEqual(built.linked.symbols.metadata.compiledModulePaths, ['entry', 'used']);
 	assert.deepEqual([...built.diagnosticSources.keys()], ['entry', 'used', 'authored/used']);
@@ -130,7 +129,7 @@ test('BLua32 image rejects a cart Lua module that collides with generated asset 
 			includeSources: true,
 			domain: 'system',
 			ramByteCount: 0x00400000,
-			biosExports: [],
+			publicModules: [],
 		}),
 		/Generated Lua module 'bmsx\/assets' conflicts with a ROM Lua asset/,
 	);
@@ -176,7 +175,7 @@ for (const generated of [
 				includeSources: true,
 				domain: 'system',
 				ramByteCount: 0x00400000,
-				biosExports: [],
+				publicModules: [],
 			}),
 			new RegExp(`Generated Lua module '${generated.path}' conflicts with a ROM Lua asset`),
 		);

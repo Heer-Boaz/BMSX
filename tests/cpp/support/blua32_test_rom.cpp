@@ -7,6 +7,7 @@
 #include "spec/blua32/image_format.h"
 #include "spec/blua32/instruction_format.h"
 #include "spec/blua32/opcode.h"
+#include "spec/blua32/static_table.h"
 #include "spec/blua32/table_format.h"
 #include "spec/blua32/value.h"
 #include "machine/cpu/value.h"
@@ -273,6 +274,7 @@ auto encodeImage(
 		if (const auto* number = std::get_if<Blua32FloatConstant>(&constant)) return valueFromTag(ValueTag::Float, number->bits);
 		if (const auto* builtin = std::get_if<Blua32BuiltinConstant>(&constant)) return valueFromTag(ValueTag::BuiltinFunction, builtin->id);
 		if (const auto* function = std::get_if<Blua32RomFunctionConstant>(&constant)) return valueFromTag(ValueTag::RomFunction, function->address);
+		if (const auto* table = std::get_if<Blua32RomTableConstant>(&constant)) return valueFromTag(ValueTag::RomTable, table->address);
 		return valueString(stringRecordAddress(std::get<std::string>(constant)));
 	};
 	for (u32 index = 0; index < constants.size(); ++index) {
@@ -436,7 +438,8 @@ void LinkedTableTemplate::write(u8* record) const {
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET, static_cast<u32>(m_array.size()));
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET, static_cast<u32>(m_nodes.size()));
 	writeLE32(record + BLUA32_TABLE_TEMPLATE_FREE_OFFSET, static_cast<u32>(m_free));
-	writeLE32(record + BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET, m_newIndexAbsent);
+	writeLE32(record + BLUA32_TABLE_TEMPLATE_BORDER_OFFSET,
+		staticTableBorder(m_array.data(), static_cast<u32>(m_array.size()), m_nodes.data(), static_cast<u32>(m_nodes.size())));
 	u8* at = record + BLUA32_TABLE_TEMPLATE_HEADER_SIZE;
 	for (const Value value : m_array) {
 		writeValue(at, value);

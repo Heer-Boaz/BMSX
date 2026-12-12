@@ -1,22 +1,26 @@
-local set_string_index<const> = __bmsx_set_string_index
-local string<const> = require('string/base')
-
+module<const>
+-- The string library, and the index of every string value's methods.
+local base<const> = require('string/base')
 local pattern<const> = require('string/pattern')
-string.find = pattern.find
-string.match = pattern.match
-string.gsub = pattern.gsub
-string.gmatch = pattern.gmatch
-
-
-
 local format<const> = require('string/format')
-string.format = format.format
-
 local pack<const> = require('string/pack')
-string.pack = pack.pack
-string.packsize = pack.packsize
-string.unpack = pack.unpack
 
-set_string_index(string)
-
-return string
+return {
+	byte = base.byte,
+	char = base.char,
+	find = pattern.find,
+	format = format.format,
+	from_bytes = base.from_bytes,
+	gmatch = pattern.gmatch,
+	gsub = pattern.gsub,
+	len = base.len,
+	lower = base.lower,
+	match = pattern.match,
+	pack = pack.pack,
+	packsize = pack.packsize,
+	rep = base.rep,
+	reverse = base.reverse,
+	sub = base.sub,
+	unpack = pack.unpack,
+	upper = base.upper,
+}

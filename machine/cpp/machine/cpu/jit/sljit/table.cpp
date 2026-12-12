@@ -349,15 +349,17 @@ void NativeLowering::lowerOperation(const NativeTableAccess& access, const Nativ
 	std::optional<NativeHashNode> node;
 	if (access.prototype) {
 		const auto symbol = asStringId(*nativeImageConstant(m_constants, key));
-		emitPrototypeReceiver(access.prototype, symbol, exit);
 		const auto& leaf = m_prototypes[access.prototype - 1];
-		if (leaf.tag == ValueTag::Nil) {
+		// A string's entry, like a proved absence, is the probe's constant.
+		if (leaf.receiverTag == ValueTag::Table) emitPrototypeReceiver(access.prototype, symbol, exit);
+		if (leaf.receiverTag == ValueTag::String || leaf.tag == ValueTag::Nil) {
 			if (stageSelf) m_cache.copyValue(value + 1, base, access.receiverTag);
 			if (access.retainValue) {
-				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, u8(ValueTag::Nil));
-				retainFieldValue(*access.retainValue, SLJIT_R0, SLJIT_R0);
+				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R0, 0, SLJIT_IMM, static_cast<sljit_sw>(valuePayload(leaf.value)));
+				sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, u8(leaf.tag));
+				retainFieldValue(*access.retainValue, SLJIT_R0, SLJIT_R1);
 			}
-			emitConstant(value, valueNil());
+			emitConstant(value, leaf.value);
 			return;
 		}
 		const auto hash = leaf.hit;

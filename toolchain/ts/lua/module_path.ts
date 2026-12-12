@@ -38,16 +38,11 @@ export const buildModuleExportPathKey = (path: ReadonlyArray<string>): string =>
 /** Loader state is independent of a module's exported value (including nil/false). */
 export const buildModuleInitializedSlotName = (modulePath: string): string => `@module-initialized:${modulePath}`;
 
-export const appendModuleExportPathKey = (base: string, key: string): string =>
-	base.length === 0 ? key : `${base}.${key}`;
-
 const sanitizeModuleSlotSegment = (value: string): string =>
 	value.replace(/[^A-Za-z0-9_]/g, '_');
 
-export function buildModuleExportSlotName(
-	modulePath: string,
-	exportPath: ReadonlyArray<string>,
-): string {
+/** The global slot that holds the export of a module whose body runs. */
+export function buildModuleSlotName(modulePath: string): string {
 	const compactPath = toLuaModulePath(modulePath);
 	const parts = compactPath.split('/');
 	let out = '';
@@ -61,9 +56,6 @@ export function buildModuleExportSlotName(
 	}
 	if (out.length === 0) {
 		out = sanitizeModuleSlotSegment(compactPath);
-	}
-	for (let index = 0; index < exportPath.length; index += 1) {
-		out += `__${sanitizeModuleSlotSegment(exportPath[index])}`;
 	}
 	return out;
 }

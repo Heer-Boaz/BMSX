@@ -6,7 +6,8 @@
 namespace bmsx {
 void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 	const Value source = args[0];
-	if (!valueIsTable(source) && !(valueIsString(source) && !isNil(m_heap.stringIndexTable)))
+	const bool table = valueIsTable(source), rom = valueTag(source) == ValueTag::RomTable;
+	if (!table && !rom && !(valueIsString(source) && m_heap.romTables.stringIndex != 0u))
 		throw LuaExecutionError(LUA_FAULT_REASON_INVALID_ARGUMENT);
 	const auto sep = isNil(args[1]) ? std::string_view{} : m_stringPool.bytes(libraryString(args[1], m_stringPool));
 	i32 i = isNil(args[2]) ? 1 : libraryInteger(args[2], m_stringPool);
@@ -16,7 +17,6 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 	const u32 box = isNil(prefix) ? 0u : valuePayload(prefix);
 	auto& bytes = m_concatBuffer; bytes.clear();
 	// This view is used only while no guest code or guest allocation runs.
-	const bool table = valueIsTable(source);
 	const TableRecord list(m_heap, valuePayload(source));
 	const u32 capacity = table ? list.arrayCapacity() : 0u;
 	const auto array = capacity ? list.values(capacity) : std::span<Value>{};
@@ -26,7 +26,8 @@ void CPU::runBuiltinTableJoin(BuiltinArgsView args, BuiltinResults& out) {
 		if (returned) { v = args[5]; returned = false; }
 		else {
 			const u32 slot = static_cast<u32>(i) - 1u;
-			v = slot < capacity ? array[slot] : table ? list.getHash(valueInteger(i)) : valueNil();
+			v = slot < capacity ? array[slot] : table ? list.getHash(valueInteger(i))
+				: rom ? m_heap.romTables.get(valuePayload(source), valueInteger(i)) : valueNil();
 			if (isNil(v)) {
 				TableLookupResult lookup;
 				TableRecord::finishIndex(m_heap, source, valueInteger(i), lookup);

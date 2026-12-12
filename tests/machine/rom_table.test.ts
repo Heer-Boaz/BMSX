@@ -1,0 +1,92 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+
+// A const module's value is known before the program runs: its tables are ROM
+// tables and its functions capture nothing. A ROM table reads like any table, in
+// place; a write to it is an error. A case is a program and the values it
+// returns; every case runs at O0 and O3, interpreted and as generated code, on the
+// TypeScript and on the C++ machine, and must agree.
+
+type Case = readonly [name: string, source: string, values: readonly ProgramValue[]];
+
+const MODULES = {
+	api: `module<const>
+local function clamp(value, low, high)
+	if value < low then return low end
+	if value > high then return high end
+	return value
+end
+local function make(count)
+	local made = {}
+	for index = 1, count do made[index] = function() return index end end
+	return made
+end
+return { math = { clamp = clamp }, sizes = { 8, 16, 32 }, [true] = 'yes', name = 'api', make = make, answer = 7 }`,
+	clamp: readFileSync('cartlib/util/clamp.lua', 'utf8'),
+	dyn: 'return { make = function() return {} end }',
+};
+
+const check = (title: string, cases: readonly Case[]) => test(title, async t => {
+	for (const [name, source, values] of cases) await t.test(name, () => assert.deepEqual(outcome(name, source, MODULES), { values }));
+});
+
+check('const module values', [
+	['a const module function is a value with one identity', `local required = require('clamp')
+local clamp<const> = require('clamp')
+local aliased = clamp
+local easing<const> = { clamp = clamp }
+return required(-1, 0, 1), aliased(5, 0, 1), easing.clamp(1, 0, 1), required == clamp, type(aliased)`,
+	[0, 1, 1, true, 'function']],
+	['a function of a const module may allocate tables and closures', `local made = require('api').make(3)
+return #made, made[2]()`, [3, 2]],
+	['a module whose body runs keeps a mutable table', `local dyn<const> = require('dyn')
+dyn.added = 5
+return dyn.added`, [5]],
+]);
+
+check('ROM table reads', [
+	['known keys and dynamic reads give the same entries', `local api<const> = require('api')
+local dynamic = api
+return api.math.clamp(12, 0, 10), dynamic.math.clamp(-1, 0, 10), #api.sizes, #dynamic.sizes, dynamic.sizes[2],
+	dynamic[true], api.name, type(dynamic), rawget(dynamic, 'answer'), rawequal(dynamic, require('api'))`,
+	[10, 0, 3, 3, 16, 'yes', 'api', 'table', 7, true]],
+	['next walks every entry', `local dynamic = require('api')
+local keys, sum = 0, 0
+for _ in next, dynamic do keys = keys + 1 end
+for index = 1, #dynamic.sizes do sum = sum + dynamic.sizes[index] end
+return keys, sum`, [6, 56]],
+	['an absent field reads as nil, and calling or indexing it is an error', `local api<const> = require('api')
+local dynamic = api
+return api.missing, dynamic.missing, api.math.missing, (pcall(function() return api.missing.child end)),
+	(pcall(function() return api.missing() end)), (pcall(function() return api.answer() end))`,
+	[null, null, null, false, false, false]],
+	['a ROM table is a key, an element and an __index like any table', `local api = require('api')
+local keyed = { [api] = 1 }
+local holder = { api }
+local object = setmetatable({}, { __index = api })
+return keyed[require('api')], holder[1].answer, object.answer, object.math.clamp(3, 0, 2)`, [1, 7, 7, 2]],
+]);
+
+check('const local tables', [
+	['a table whose entries are only read reads the same', `local names<const> = { [0] = 'zero', 'one', 'two', three = 3 }
+local function name(index) return names[index] end
+return names[1], name(0), name(2), #names, names.three, names.missing`, ['one', 'zero', 'two', 2, 3, null]],
+	['a table that is written, aliased or passed stays a table of its own', `local written<const> = { 1 }
+written[1] = 5
+local aliased<const> = { 1 }
+local alias = aliased
+alias[1] = 9
+local passed<const> = { 1 }
+rawset(passed, 1, 7)
+return written[1], aliased[1], passed[1]`, [5, 9, 7]],
+]);
+
+check('ROM table writes', [
+	['assignment, rawset and setmetatable are errors; there is no metatable', `local api = require('api')
+return (pcall(function() api.answer = 8 end)), (pcall(function() api.sizes[4] = 64 end)), (pcall(rawset, api, 'x', 1)),
+	(pcall(setmetatable, api, {})), getmetatable(api), api.answer`, [false, false, false, false, null, 7]],
+]);
+
+sameOnNativeMachine();

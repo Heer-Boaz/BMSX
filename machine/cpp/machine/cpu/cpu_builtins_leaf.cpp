@@ -12,7 +12,13 @@ bool CPU::executeBuiltinLeaf(BuiltinFunctionId id, BuiltinArgsView args, Value& 
 	switch (id) {
 	case BuiltinFunctionId::RawGet: {
 		const Value target = args[0];
-		if (!valueIsTable(target) || args.size() < 2) return false;
+		if (args.size() < 2) return false;
+		if (valueTag(target) == ValueTag::RomTable) {
+			const Value key = canonicalTableKey(args[1]);
+			result = isNil(key) || valueIsNaN(key) ? valueNil() : m_heap.romTables.get(valuePayload(target), key);
+			return true;
+		}
+		if (!valueIsTable(target)) return false;
 		result = TableRecord(m_heap, valuePayload(target)).get(args[1]);
 		return true;
 	}

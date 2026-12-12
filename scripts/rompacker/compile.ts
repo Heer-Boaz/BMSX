@@ -3,7 +3,8 @@ import type { RomBuildOutput } from '../../toolchain/ts/rompack/build_manifest';
 import type { PreparedUnit } from './build';
 import type { BuildReporter } from '../lib/build_reporter';
 import {
-	BIOS_FUNCTION_EXPORTS,
+	BIOS_PUBLIC_MODULES,
+	BIOS_STRING_INDEX_MODULE,
 	SYSTEM_ROM_NAME,
 } from '../../toolchain/ts/rompack/system';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
@@ -74,7 +75,8 @@ export async function compileSystem(prepared: PreparedUnit, outputDirectory: str
 		includeSymbols: debug,
 		includeSources: debug,
 		optLevel,
-		biosExports: BIOS_FUNCTION_EXPORTS,
+		publicModules: BIOS_PUBLIC_MODULES,
+		stringIndexModule: BIOS_STRING_INDEX_MODULE,
 		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
 		domain: 'system',
 	});

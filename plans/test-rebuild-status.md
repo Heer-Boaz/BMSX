@@ -89,9 +89,28 @@ Then remove the old files in `tests/machine/` those tests replace
   `function_inlining`, `arithmetic_optimization`, `compiler32` and similar in
   `tests/machine/`, and 62 language-help files in `tests/studio/`. Includes a
   test that capital letters in names are refused.
-- **Cartlib (11).** Old files in `tests/machine/`: `world_*`, `timeline_*`,
-  `fsm_*`, `spatial_*`, `gx_gpu_lua`, `gx_vram`, `gx_atlas_residency`,
-  `gx_command_capacity`, `gte_affine` and similar.
+- **Cartlib (11).** The old cartlib tests outside cartlib were removed on
+  2026-12-12 (branch `feature/rom-tables-20261211`). Cartlib is cart software,
+  not part of the machine or BIOS, so its tests do not belong in the emulator
+  suites. They ran against a mini-BIOS assembled from hand-written module lists
+  (`tests/helpers/cartlib_cpu.ts`, `world_cpu.ts`). What was removed:
+  - the 43 cartlib files in `tests/machine/`;
+  - the cartlib case in `preload_module`;
+  - `tests/studio/model_asset_runtime` and `rom_directory_reload`;
+  - the cartlib run in the packed-texture case of `gx_texture_contract`;
+  - the `cartlib/testing` lifecycle vector in `tests/helpers/coroutine.ts`, replaced by a plain coroutine vector that keeps the failed-thread check of `coroutine_runner.cpp`;
+  - the `firmware-fsm-parity` conformance suite, with its C++ runner;
+  - the `construction_ownership` benchmark.
+
+  Contract 11 still needs its cases in test carts, run on the real BIOS
+  (`cartlib/testing`, `tests/carts/cartlib_test`). Two kinds of coverage went
+  with the old files and have no replacement yet:
+  - the BIOS display set-up: `gpu/gpu` `reset_320x240` and `prepare_supervisor`, from `gx_gpu_lua`; this is a machine contract (4);
+  - the cartlib FSM evaluator giving the same cycles on all four backends.
+
+  The remaining helpers find BIOS and cartlib modules by following require
+  ([tests/helpers/required_modules.ts](../tests/helpers/required_modules.ts)),
+  not from lists.
 - **Hosts (17).** 30 machine and host files still in `tests/studio/`;
   `audio_output_resampler`, `headless_present_surface`, `webgl_backend_state`,
   `device_quantize_lut` in `tests/machine/`.

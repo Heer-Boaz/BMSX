@@ -1,3 +1,4 @@
+module<const>
 local byte<const> = __bmsx_string_byte
 local byte_char<const> = __bmsx_string_char
 local check_string<const> = __bmsx_checkstring

@@ -1,3 +1,4 @@
+module<const>
 local number_type<const> = __bmsx_number_type
 local bytecode<const> = require('compiler/bytecode')
 local isa<const> = require('bmsx/blua32')

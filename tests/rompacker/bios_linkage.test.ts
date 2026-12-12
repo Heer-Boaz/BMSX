@@ -1,34 +1,33 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import * as v from '../../machine/ts/machine/cpu/value';
-import { BiosFunction, BIOS_FUNCTION_MODULE_PATHS } from '../../machine/ts/spec/bmsx/bios';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BLUA32_FUNCTION_RECORD_SIZE } from '../../machine/ts/spec/blua32/image_format';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
+import { BIOS_PUBLIC_MODULES } from '../../toolchain/ts/rompack/system';
 import { createTestBlua32PairCpu, createTestSystemCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { buildPublicBiosFixture, PUBLIC_BIOS_PROBE_SOURCE } from '../helpers/bios_linkage';
 import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
 
-test('published BIOS slots derive addresses and RAM occupancy from the ROM header', () => {
-	assert.deepEqual(BIOS_FUNCTION_MODULE_PATHS, ['math/sin', 'string/float/decode', 'gpu/system_vram_region']);
-	assert.equal(BiosFunction.TurnPhaseSine, 0);
-	assert.equal(BiosFunction.DecodeFloat, 1);
-	assert.equal(BiosFunction.SystemVramRegion, 2);
+test('the ROM header publishes the public BIOS modules and the RAM occupancy', () => {
 	const system = buildPublicBiosFixture(`module<entry>
 bss firmware_buffer: word[13]
 cop0.exec = mem32le[0x10000028]`, 3);
 	const { header } = system.linked.layout;
 	const imports = readBlua32BiosImports(system.rom);
 	assert.equal(imports.cartridgeStaticRamBase, header.bssAddress + header.bssByteCount);
-	assert.deepEqual(imports.functions, BIOS_FUNCTION_MODULE_PATHS.map((path, slot) => ({
-		path, exportPathKey: '', functionAddress: header.functionTableAddress + slot * BLUA32_FUNCTION_RECORD_SIZE,
-	})));
+	for (const path of BIOS_PUBLIC_MODULES) {
+		const value = imports.system.module(path);
+		assert.ok(value?.kind === 'function' && value.value.kind === 'system_function', path);
+		assert.ok(value.value.address >= header.functionTableAddress && value.value.address < header.functionTableAddress + header.functionCount * BLUA32_FUNCTION_RECORD_SIZE, path);
+	}
+	assert.equal(imports.system.module('tty/layout'), undefined, 'a module outside the public list is not visible to carts');
 });
 
 for (const optLevel of [3] as const) {
-	test(`guest locates all BIOS functions without tooling metadata (O${optLevel})`, () => {
+	test(`public BIOS modules run from a ROM without tooling metadata (O${optLevel})`, () => {
 		const fixture = buildPublicBiosFixture(PUBLIC_BIOS_PROBE_SOURCE, optLevel);
 		const { cpu } = createTestSystemCpu({ romBytes: fixture.rom });
 		runGuestToHalt(cpu, 100_000);
@@ -42,7 +41,7 @@ bss firmware_buffer: word[7]
 cop0.exec = mem32le[0x10000028]`, optLevel);
 		const imports = readBlua32BiosImports(system.rom), linked = system.linked.biosImports;
 		assert.equal(imports.cartridgeStaticRamBase, linked.cartridgeStaticRamBase);
-		assert.deepEqual(imports.functions, linked.functions);
+		assert.deepEqual(BIOS_PUBLIC_MODULES.map(path => imports.system.module(path)), BIOS_PUBLIC_MODULES.map(path => linked.system.module(path)));
 		assert.deepEqual(imports.base.globalNames, linked.base.globalNames);
 		assert.deepEqual(imports.base.systemGlobalNames, linked.base.systemGlobalNames);
 		const source = `module<entry>

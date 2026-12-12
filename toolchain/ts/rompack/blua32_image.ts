@@ -1,5 +1,5 @@
 import { byteStringFromBytes, byteStringToText } from '../../../machine/ts/common/byte_string';
-import type { ProgramConstant, ProgramFunctionValueConstant } from '../lua/compiler/program';
+import type { ProgramConstant, ProgramLinkedReference } from '../lua/compiler/program';
 import { integerConstant } from '../lua/number';
 import { readLE32 } from '../../../machine/ts/common/endian';
 import { ValueTag } from '../../../machine/ts/spec/blua32/value';
@@ -58,6 +58,7 @@ import {
 	BLUA32_IMAGE_SYSTEM_GLOBAL_NAME_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET,
+	BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_ADDRESS_OFFSET,
 	BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET,
 	BLUA32_TABLE_TEMPLATE_ALIGNMENT,
@@ -184,6 +185,7 @@ export type Blua32ImageHeader = {
 	textByteCount: number;
 	tableTemplateAddress: number;
 	tableTemplateCount: number;
+	moduleTableAddress: number;
 };
 
 export type Blua32FunctionRecord = {
@@ -202,10 +204,12 @@ export type Blua32FunctionRecord = {
 	upvalues: UpvalueDesc[];
 };
 
-export type Blua32EncodedConstant = ProgramConstant | ProgramFunctionValueConstant;
+export type Blua32EncodedConstant = ProgramConstant | ProgramLinkedReference;
 
-/** A TDUP template: positions 1..n, then the key/value pairs of its occupied nodes in node order. */
+/** A static table record (a TDUP template or a ROM table): positions 1..n, then
+ * the key/value pairs of its occupied nodes in node order. */
 export type Blua32TableTemplate = {
+	address: number;
 	array: Blua32EncodedConstant[];
 	entries: Blua32EncodedConstant[];
 	hashSize: number;
@@ -288,6 +292,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 		textByteCount: readLE32(bytes, BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET),
 		tableTemplateAddress: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET),
 		tableTemplateCount: readLE32(bytes, BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET),
+		moduleTableAddress: readLE32(bytes, BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET),
 	};
 	if (header.imageByteCount !== bytes.byteLength) {
 		throw new Error('BLua32 image byte count does not match its ROM record.');
@@ -401,6 +406,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			case ValueTag.String: return decodeString(payload);
 			case ValueTag.BuiltinFunction: return { kind: 'builtin', id: payload };
 			case ValueTag.RomFunction: return { kind: 'rom_function', address: payload };
+			case ValueTag.RomTable: return { kind: 'rom_table', address: payload };
 		}
 		throw new Error('BLua32 constant tag is invalid.');
 	};
@@ -426,7 +432,7 @@ export function decodeBlua32Image(bytes: Uint8Array, imageAddress: number, base:
 			if (view.getUint32(offset + HASH_NODE_KEY_TAG, true) === ValueTag.Nil) continue;
 			entries.push(decodeConstant(offset + HASH_NODE_KEY_WORD), decodeConstant(offset));
 		}
-		tableTemplates[index] = { array, entries, hashSize };
+		tableTemplates[index] = { address: templateAddress, array, entries, hashSize };
 		templateAddress += byteCount;
 	}
 

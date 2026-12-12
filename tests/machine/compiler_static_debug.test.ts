@@ -40,9 +40,9 @@ return make()()`;
 		}
 	}
 	const object = encodeCompiledProgramObject(compiled);
-	const linked = linkSystemBlua32Image(object, compiled.metadata, 0x00400000, []);
+	const linked = linkSystemBlua32Image(object, compiled.metadata, 0x00400000);
 	const withoutStaticDebug = linkSystemBlua32Image(object, { ...compiled.metadata,
-		staticScopes: { declarations: [], globals: [], bindingsByProto: compiled.program.protos.map(() => []) } }, 0x00400000, []);
+		staticScopes: { declarations: [], globals: [], bindingsByProto: compiled.program.protos.map(() => []) } }, 0x00400000);
 	assert.deepEqual(linked.bytes, withoutStaticDebug.bytes, 'static debug records do not change instructions, constants or physical frames');
 	assert.deepEqual(linked.symbols.metadata.staticScopes.bindingsByFunction, bindingsByProto);
 	for (const [index, declaration] of declarations.entries()) {

@@ -1,3 +1,4 @@
+module<const>
 local trig<const> = require('math/trig')
 local inverse_trig<const> = require('math/inverse_trig')
 local sqrt<const> = require('math/sqrt')

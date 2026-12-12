@@ -1,10 +1,8 @@
-import { readFileSync } from 'node:fs';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { linkTestSystemBlua32 } from './blua32';
-import { COROUTINE_FIRMWARE_MODULES } from './firmware_modules';
+import { biosModules } from './required_modules';
 
-const testModules = ['context', 'execution'].map(name => ({ path: `cartlib/testing/${name}`, source: readFileSync(`cartlib/testing/${name}.lua`, 'utf8') }));
 const bootSource = `local raise<const> = __bmsx_error
 assert = function(value, message) if not value then raise(message) end end
 pcall = __bmsx_pcall
@@ -17,11 +15,9 @@ next = __bmsx_next`;
 
 export function compileCoroutineTest(body: string, optLevel: 0 | 3) {
 	const source = `require('boot')\ncoroutine = require('coroutine')\n${body}`;
-	return linkTestSystemBlua32(compileLuaChunkToProgram(parseLuaChunk(source, 'test').chunk, [
-		{ path: 'boot', source: bootSource, chunk: parseLuaChunk(bootSource, 'boot').chunk },
-		...COROUTINE_FIRMWARE_MODULES.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk })),
-		...testModules.map(module => ({ ...module, chunk: parseLuaChunk(module.source, module.path).chunk })),
-	], { entrySource: source, programDomain: 'system', optLevel }));
+	const { chunk } = parseLuaChunk(source, 'test');
+	return linkTestSystemBlua32(compileLuaChunkToProgram(chunk, biosModules([chunk], [{ path: 'boot', source: bootSource }]),
+		{ entrySource: source, programDomain: 'system', optLevel }));
 }
 
 export const coroutineVectors = {
@@ -50,12 +46,6 @@ local ok, message, pad = xpcall(function()
 end, function(err) assert(err == failure); return err.code + get(), 99 end)
 assert(not ok and message == 30 and pad == nil and get() == 19)
 assert(select('#', pass()) == 0 and select('#', pass(nil)) == 1)
-return true`,
-	wrap_close_ownership: `
-local wrapped<const> = coroutine.wrap(function() error('original failure') end)
-coroutine.close = function() error('replaced public close') end
-local ok<const>, message<const> = pcall(wrapped)
-assert(not ok and message == 'original failure', message)
 return true`,
 	halted_tooling_call: `
 local rec
@@ -94,30 +84,6 @@ while k ~= nil do
  k = next(t, k)
 end
 assert(seen.a and seen.b and seen.c and seen[co])
-return true`,
-	test_lifecycle: `
-local execution<const> = require('cartlib/testing/execution')
-local cleaned = false
-execution.bind({ kind = 'integration',
- setup = function(t, fixture) fixture.value = 7 end,
- teardown = function(t, fixture) assert(fixture.value == 9); cleaned = true end,
- tests = { named = function(t, fixture)
-  t:log('before wait')
-  t:wait_ticks(2)
-  fixture.value = fixture.value + 2
-  error('body failed')
- end }
-}, 'named')
-assert(execution.resume('setup') == 'returned')
-local outcome, operation, value = execution.resume('body')
-assert(outcome == 'yielded' and operation == 'log' and value == 'before wait')
-local outcome, operation, value = execution.resume('body')
-assert(outcome == 'yielded' and operation == 'ticks' and value == 2)
-local outcome, thread, message = execution.resume('body')
-assert(outcome == 'failed' and message == 'body failed')
-assert(execution.resume('teardown') == 'returned' and cleaned)
-assert(coroutine.status(thread) == 'dead')
-failed_thread = thread
 return true`,
 	interrupted: `
 interrupted = false

@@ -2,7 +2,6 @@ import type { NumberConstant } from '../number';
 import type {
 	Program,
 	ProgramConstant,
-	ProgramModuleExport,
 	ProgramModuleProto,
 	ProgramRuntimeSymbols,
 	ProgramTableTemplate,
@@ -47,7 +46,6 @@ export type ProgramObjectSections = {
 		constPool: ProgramConstant[];
 		tableTemplates: ProgramTableTemplate[];
 		moduleProtos: ProgramModuleProto[];
-		moduleExports: ProgramModuleExport[];
 		staticModulePaths: string[];
 		bytes: Uint8Array;
 		symbols: ProgramRodataSymbol[];
@@ -159,7 +157,6 @@ export function encodeProgramObjectSections(
 			constPool: program.constPool,
 			tableTemplates: program.tableTemplates,
 			moduleProtos: program.moduleProtos,
-			moduleExports: program.moduleExports,
 			staticModulePaths,
 			bytes: rodataBytes,
 			symbols: rodataSymbols,

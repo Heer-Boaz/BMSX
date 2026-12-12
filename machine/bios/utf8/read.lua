@@ -1,3 +1,4 @@
+module<const>
 local byte<const> = __bmsx_string_byte
 
 -- Text projection for display and layout. Invalid bytes are not rewritten

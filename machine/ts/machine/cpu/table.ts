@@ -8,7 +8,8 @@ import {
 } from '../../spec/blua32/value';
 import { RAM_RECORD_WORD_MASK } from '../../spec/bmsx/memory_map';
 import { GC_OBJECT_PREFIX, GC_RECORD_LINK } from './gc_object';
-import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY } from '../../spec/blua32/cop0';
+import { LUA_FAULT_REASON_INDEX_NAN, LUA_FAULT_REASON_INDEX_NIL, LUA_FAULT_REASON_INVALID_NEXT_KEY, LUA_FAULT_REASON_READ_ONLY_TABLE } from '../../spec/blua32/cop0';
+import { RomTables } from './rom_table';
 import { LuaExecutionError } from './errors';
 import { LuaAllocationMode, LuaAllocationRecovery } from './lua_heap';
 import { gcPacedPhase, type GcHeap } from './gc_heap';
@@ -27,7 +28,7 @@ export const HASH_STORE_DECLINED = -3;
 export const TABLE_INDEX_CHAIN_LIMIT = 2000;  // Lua 5.5 MAXTAGLOOP
 export const enum TableLookupStatus { Resolved, ChainExhausted, Invoke, NonTable, Store }
 export type TableLookupResult = { value: Value; slot: number; status: TableLookupStatus; receiver: number };
-type StoredEntryVisitor = (key: Value, value: Value) => void;
+export type StoredEntryVisitor = (key: Value, value: Value) => void;
 export interface TableStringProbe { node: number; value: Value }
 
 export const enum TableHeader {
@@ -55,6 +56,8 @@ export class TableRecords {
 	private readonly resizePlan = { array: 0, hashEntries: 0, pureArrayGrowth: false };
 	private static readonly rehashIntegerCounts = new Uint32Array(32);
 	static readonly HEADER_BYTES = 32;
+	/** The RomTables of the published images. */
+	public readonly rom = new RomTables();
 	public constructor(private readonly heap: GcHeap) {
 	}
 	public initialize(record: number, array: number, hash: number): void {
@@ -380,8 +383,16 @@ export class TableRecords {
 				if (isNil(method)) {
 					result.value = valueNil(); result.receiver = record; result.status = TableLookupStatus.Resolved; return;
 				}
-			} else if (valueTag(receiver) === ValueTag.String && !isNil(this.heap.stringIndexTable)) method = this.heap.stringIndexTable;
-			else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
+			} else if (valueTag(receiver) === ValueTag.RomTable) {
+				// No metatable: its own entry or nil.
+				result.value = string ? this.rom.getString(record, valuePayload(key)) : valid ? this.rom.get(record, canonical) : valueNil();
+				result.receiver = record; result.status = TableLookupStatus.Resolved; return;
+			} else if (valueTag(receiver) === ValueTag.String && this.rom.stringIndex !== 0) {
+				// The string index is a static table: its own entry or nil.
+				const index = this.rom.stringIndex;
+				result.value = string ? this.rom.getString(index, valuePayload(key)) : valid ? this.rom.get(index, canonical) : valueNil();
+				result.receiver = index; result.status = TableLookupStatus.Resolved; return;
+			} else { result.value = receiver; result.status = TableLookupStatus.NonTable; return; }
 			const tag = valueTag(method);
 			if (valueTagIsFunction(tag)) {
 				result.value = method; result.receiver = record; result.status = TableLookupStatus.Invoke; return;
@@ -392,6 +403,7 @@ export class TableRecords {
 				const own = string ? this.getStringKey(address, valuePayload(key)) : valid ? this.getCanonical(address, canonical, index) : valueNil();
 				if (!isNil(own)) { result.value = own; result.receiver = address; result.status = TableLookupStatus.Resolved; return; }
 			}
+			// A RomTable __index resolves on the next turn, with its own entry or nil.
 		}
 		result.status = TableLookupStatus.ChainExhausted;
 	}
@@ -402,6 +414,7 @@ export class TableRecords {
 		const arrayIndex = fixedString ? -1 : this.getArrayIndex(key);
 		for (let depth = 0;; ++depth) {
 			if (valueTag(receiver) !== ValueTag.Table) {
+				if (valueTag(receiver) === ValueTag.RomTable) throw new LuaExecutionError(LUA_FAULT_REASON_READ_ONLY_TABLE);
 				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
 				result.value = receiver; result.slot = -1; result.status = TableLookupStatus.NonTable; return;
 			}

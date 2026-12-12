@@ -11,7 +11,7 @@ import {
 } from '../../machine/ts/machine/cpu/table';
 import { ValueSlots } from '../../machine/ts/machine/cpu/value_slots';
 import {
-	EMPTY_CALL_ARGS, asInteger, asStringId, isTruthy, valueNil, valueString, valueIsTable, valueToString,
+	EMPTY_CALL_ARGS, asInteger, asStringId, isTruthy, valueNil, valueString, valueToString,
 } from '../../machine/ts/machine/cpu/value';
 import type { Runtime } from '../../machine/ts/machine/runtime/runtime';
 import type { ExecutionDomainId } from '../../machine/ts/spec/blua32/execution_domain';
@@ -29,6 +29,11 @@ export type RuntimeFunctionLocationBuffer = { domain: ExecutionDomainId | null; 
 /** RAM functions have a shared address, not a ROM socket or linked symbols. */
 export type RuntimeFunctionLocation = LinkedRuntimeFunctionLocation | { readonly domain: null; readonly address: number };
 export const STORED_ENTRIES_PREVIEW_LIMIT = 8;
+/** A heap table or a RomTable: both are Lua tables. */
+function isLuaTable(value: Value): boolean {
+	const tag = valueTag(value);
+	return tag === ValueTag.Table || tag === ValueTag.RomTable;
+}
 /** History restores retain snapshot identities, never borrowed guest objects or tool handles. */
 export type GuestInvalidationReason = 'execution' | 'history-restored' | 'heap-replaced';
 
@@ -135,7 +140,7 @@ export class SuspendedGuestSession {
 		switch (tag) {
 			case ValueTag.Nil: case ValueTag.False: case ValueTag.True: return 0;
 			case ValueTag.Integer: return asInteger(value);
-			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: case ValueTag.KeyIndex: return valuePayload(value);
+			case ValueTag.Float: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: case ValueTag.RomTable: case ValueTag.KeyIndex: return valuePayload(value);
 			case ValueTag.String: return this.stringPool.bytes(asStringId(value));
 			case ValueTag.Buffer: case ValueTag.Table: case ValueTag.Closure: case ValueTag.Thread: return valuePayload(value);
 			default: throw new Error('Internal table metadata is not a language value.');
@@ -185,7 +190,7 @@ export class SuspendedGuestSession {
 				return SuspendedGuestValueKind.Thread;
 			case ValueTag.Buffer: case ValueTag.KeyIndex:
 				return SuspendedGuestValueKind.Userdata;
-			case ValueTag.Table:
+			case ValueTag.Table: case ValueTag.RomTable:
 				return SuspendedGuestValueKind.Table;
 			case ValueTag.Closure:
 			case ValueTag.RomFunction:
@@ -201,7 +206,7 @@ export class SuspendedGuestSession {
 
 	/** Stored keys and holes are preserved; nested entries use the bounded debugger preview. */
 	public formatStoredEntries(value: SuspendedGuestValue): string {
-		if (!valueIsTable(value)) return this.formatValue(value);
+		if (!isLuaTable(value)) return this.formatValue(value);
 		this.storedParts.length = 0;
 		this.visitTableEntries(value, this.formatStoredEntry);
 		const text = this.storedParts.length === 0 ? '{}' : this.storedParts.join('\n');
@@ -250,7 +255,7 @@ export class SuspendedGuestSession {
 	): SuspendedGuestRead {
 		let current = value;
 		for (let index = startIndex; index < parts.length; index += 1) {
-			if (!valueIsTable(current)) {
+			if (!isLuaTable(current)) {
 				return NOT_A_TABLE;
 			}
 			current = this.readStringMember(current, parts[index]);
@@ -260,7 +265,9 @@ export class SuspendedGuestSession {
 
 	/** Stored entries only: numeric/boolean/reference keys are not stringified into lookup keys. */
 	public visitTableEntries(value: SuspendedGuestValue, visitor: (key: SuspendedGuestValue, value: SuspendedGuestValue) => void): void {
-		this.cpu.gc.tables.forEachStoredEntry(valuePayload(value), visitor);
+		const tables = this.cpu.gc.tables;
+		if (valueTag(value) === ValueTag.RomTable) tables.rom.forEachStoredEntry(valuePayload(value), visitor);
+		else tables.forEachStoredEntry(valuePayload(value), visitor);
 	}
 
 	public visitTableStringMembers(
@@ -280,14 +287,18 @@ export class SuspendedGuestSession {
 		};
 		let current = value;
 		for (let depth = 0;; ++depth) {
-			if (valueIsTable(current)) {
+			if (valueTag(current) === ValueTag.Table) {
 				const record = valuePayload(current);
 				this.cpu.gc.tables.forEachStoredEntry(record, visitEntry);
 				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
 				current = this.cpu.gc.tables.metafield(record, INDEX_KEY);
+			} else if (valueTag(current) === ValueTag.RomTable) {
+				this.cpu.gc.tables.rom.forEachStoredEntry(valuePayload(current), visitEntry);
+				return;
 			} else if (valueTag(current) === ValueTag.String) {
-				if (depth === TABLE_INDEX_CHAIN_LIMIT) break;
-				current = this.cpu.gc.stringIndexTable;
+				const index = this.cpu.gc.tables.rom.stringIndex;
+				if (index !== 0) this.cpu.gc.tables.rom.forEachStoredEntry(index, visitEntry);
+				return;
 			} else return;  // Enumeration never invokes a guest function.
 		}
 		throw new Error(METATABLE_LOOP_MESSAGE);
@@ -313,10 +324,10 @@ export class SuspendedGuestSession {
 		maxDepth: number,
 		maxEntries: number,
 	): string {
-		if (!valueIsTable(value)) {
+		if (!isLuaTable(value)) {
 			return valueToString(value, this.stringPool);
 		}
-		const table = valuePayload(value);
+		const table = valuePayload(value), rom = valueTag(value) === ValueTag.RomTable, tables = this.cpu.gc.tables;
 		if (depth >= maxDepth || this.previewVisited.has(table)) {
 			return '{…}';
 		}
@@ -325,7 +336,7 @@ export class SuspendedGuestSession {
 		const entry = this.entryScratch.get(depth);
 		parts.length = 0;
 		let entryCount = 0;
-		this.cpu.gc.tables.next(table, valueNil(), entry, 0);
+		if (rom) tables.rom.next(table, valueNil(), entry, 0); else tables.next(table, valueNil(), entry, 0);
 		while (entry.getTag(0) !== ValueTag.Nil && entryCount < maxEntries) {
 			const key = entry.get(0);
 			parts.push(
@@ -342,7 +353,7 @@ export class SuspendedGuestSession {
 				)}`,
 			);
 			entryCount += 1;
-			this.cpu.gc.tables.next(table, key, entry, 0);
+			if (rom) tables.rom.next(table, key, entry, 0); else tables.next(table, key, entry, 0);
 		}
 		if (entry.getTag(0) !== ValueTag.Nil) {
 			parts.push('…');

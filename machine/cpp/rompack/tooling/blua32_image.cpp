@@ -113,6 +113,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 	header.textByteCount = readLE32(bytes.data() + BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET);
 	header.tableTemplateAddress = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET);
 	header.tableTemplateCount = readLE32(bytes.data() + BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET);
+	header.moduleTableAddress = readLE32(bytes.data() + BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET);
 
 	if (header.imageByteCount != bytes.size()) {
 		throw BMSX_RUNTIME_ERROR("BLua32 image byte count does not match its ROM record.");
@@ -237,6 +238,7 @@ auto decodeBlua32Image(std::span<const u8> bytes, u32 imageAddress, const Blua32
 			case static_cast<u32>(ValueTag::String): return decodeString(payload);
 			case static_cast<u32>(ValueTag::BuiltinFunction): return Blua32BuiltinConstant{payload};
 			case static_cast<u32>(ValueTag::RomFunction): return Blua32RomFunctionConstant{payload};
+			case static_cast<u32>(ValueTag::RomTable): return Blua32RomTableConstant{payload};
 		}
 		throw BMSX_RUNTIME_ERROR("BLua32 constant tag is invalid.");
 	};

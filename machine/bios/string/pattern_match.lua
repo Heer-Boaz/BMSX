@@ -1,3 +1,4 @@
+module<const>
 -- Byte matcher adapted from LuaJIT lib_string.c: (C) 2005-2026 Mike Pall,
 -- (C) 1994-2008 Lua.org, PUC-Rio. License: third_party/luajit/COPYRIGHT.
 -- Search returns exclusive ends; the capture stack stores (1-based start, length).

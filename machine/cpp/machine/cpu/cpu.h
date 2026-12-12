@@ -118,7 +118,6 @@ struct CpuRuntimeState {
 	GlobalBankState globals;
 	ExecutionDomainMask executionResidencyMask = 0;
 	bool hardHalted = false;
-	Value stringIndexTable = valueNil();
 	u32 rootThreadAddress = 0;
 	u32 activeThreadAddress = 0;
 	u32 completionThreadAddress = 0;
@@ -529,7 +528,6 @@ private:
 	void hardHalt();
 	void blockMappedWrite(CallFrame& frame, uint32_t address);
 	void resumePendingMemoryOperation();
-	void markRootHead(GcHeap& heap);
 	void markScopedRoots(GcHeap& heap);
 	void markRootThreads(GcHeap& heap);
 	size_t rootBankSlots(GcRootBank bank) const;

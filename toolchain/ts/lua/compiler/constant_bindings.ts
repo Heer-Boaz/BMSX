@@ -1,7 +1,61 @@
-import { LuaSyntaxKind, type LuaChunk, type LuaFunctionExpression } from '../syntax/ast';
-import { walkLuaAst } from '../syntax/ast/traversal';
+import {
+	LuaAssignmentOperator,
+	LuaSyntaxKind,
+	LuaUnaryOperator,
+	type LuaAssignmentStatement,
+	type LuaChunk,
+	type LuaFunctionDeclarationStatement,
+	type LuaFunctionExpression,
+	type LuaIdentifierExpression,
+	type LuaLocalAssignmentStatement,
+	type LuaStatement,
+} from '../syntax/ast';
+import { walkLuaAst, type LuaAstNode } from '../syntax/ast/traversal';
 import type { LuaSemanticFrontendFile } from '../semantic/frontend';
 import { getReferenceSymbolHandle } from './bound_reference';
+
+/** A local declared without a value whose function the next statement assigns. */
+export type ForwardFunction = {
+	readonly symbolHandle: string;
+	readonly name: string;
+	readonly expression: LuaFunctionExpression;
+	/** The identifier the assignment writes: the definition, not a later write. */
+	readonly target: LuaIdentifierExpression;
+};
+
+/**
+ * `local a, b` directly followed by `a = function ... end` (or `function a()`)
+ * and then the same for `b`, one statement per name in declaration order: the
+ * function that `statement` assigns to name `index` of `local`. Nothing can read
+ * the names before their assignment, since creating a function runs no code, so
+ * this is what `local function` means, for mutual recursion too.
+ */
+export function matchForwardFunction(
+	semantics: LuaSemanticFrontendFile,
+	local: LuaLocalAssignmentStatement,
+	index: number,
+	statement: LuaStatement,
+): ForwardFunction | undefined {
+	let target: LuaIdentifierExpression;
+	let expression: LuaFunctionExpression;
+	if (statement.kind === LuaSyntaxKind.AssignmentStatement) {
+		const assignment = statement as LuaAssignmentStatement;
+		if (assignment.operator !== LuaAssignmentOperator.Assign || assignment.left.length !== 1 || assignment.right.length !== 1
+			|| assignment.left[0].kind !== LuaSyntaxKind.IdentifierExpression
+			|| assignment.right[0].kind !== LuaSyntaxKind.FunctionExpression) return undefined;
+		target = assignment.left[0] as LuaIdentifierExpression;
+		expression = assignment.right[0] as LuaFunctionExpression;
+	} else if (statement.kind === LuaSyntaxKind.FunctionDeclarationStatement) {
+		const declaration = statement as LuaFunctionDeclarationStatement;
+		if (declaration.name.path.length !== 1 || declaration.name.method !== null) return undefined;
+		target = declaration.name.path[0];
+		expression = declaration.functionExpression;
+	} else return undefined;
+	const declaration = semantics.getDeclaration(local.names[index]);
+	const reference = semantics.getReference(target);
+	if (declaration === undefined || reference === undefined || reference.kind !== 'lexical' || reference.decl?.id !== declaration.id) return undefined;
+	return { symbolHandle: declaration.id, name: declaration.name, expression, target };
+}
 
 /**
  * Syntax facts of one module for folding locals into constants: which locals
@@ -11,6 +65,9 @@ import { getReferenceSymbolHandle } from './bound_reference';
  */
 export class ConstantBindingFacts {
 	private written: Set<string> | null = null;
+	private readonly escaping = new Set<string>();
+	private readonly forwardGroups = new Map<LuaLocalAssignmentStatement, readonly ForwardFunction[]>();
+	private readonly forwardDefinitions = new Map<LuaStatement, ForwardFunction>();
 	private readonly outerByFunction = new Map<LuaFunctionExpression, ReadonlySet<string>>();
 
 	public constructor(
@@ -18,18 +75,100 @@ export class ConstantBindingFacts {
 		private readonly chunk: LuaChunk,
 	) {}
 
+	/** Written after its declaration; the assignment that defines a forward-declared function is its declaration. */
 	public isWritten(symbolHandle: string): boolean {
-		if (this.written === null) {
-			const written = this.written = new Set<string>();
-			walkLuaAst(this.chunk, node => {
-				if (node.kind !== LuaSyntaxKind.IdentifierExpression) return;
-				const reference = this.semantics.getReference(node);
-				if (reference === undefined || !reference.ref.isWrite) return;
-				const handle = getReferenceSymbolHandle(reference);
-				if (handle !== null) written.add(handle);
-			});
-		}
-		return this.written.has(symbolHandle);
+		return this.facts().has(symbolHandle);
+	}
+
+	/**
+	 * Every use reads an entry: `t.k` or `t[k]` as a value, or `#t`. Such a table
+	 * is never written, compared, passed or stored, so where it lives cannot be
+	 * observed. Any other use, a read in a nested function included, is an escape.
+	 */
+	public onlyReadsEntries(symbolHandle: string): boolean {
+		return !this.facts().has(symbolHandle) && !this.escaping.has(symbolHandle);
+	}
+
+	/** The functions a `local` without values declares, when every name is assigned one directly after. */
+	public forwardGroup(local: LuaLocalAssignmentStatement): readonly ForwardFunction[] | undefined {
+		this.facts();
+		return this.forwardGroups.get(local);
+	}
+
+	/** The forward-declared function a statement defines. */
+	public forwardDefinition(statement: LuaStatement): ForwardFunction | undefined {
+		this.facts();
+		return this.forwardDefinitions.get(statement);
+	}
+
+	// One walk in source order: a block's forward groups are recorded when the
+	// walk enters the block, before it reaches the assignments that define them.
+	private facts(): ReadonlySet<string> {
+		if (this.written !== null) return this.written;
+		const written = this.written = new Set<string>();
+		const definitions = new Set<LuaIdentifierExpression>();
+		// The walk visits a node before its operands, so an identifier knows
+		// whether it is the base of an entry read before the walk reaches it.
+		const entryBases = new Set<LuaAstNode>();
+		const writtenBases = new Set<LuaAstNode>();
+		walkLuaAst(this.chunk, node => {
+			switch (node.kind) {
+				case LuaSyntaxKind.MemberExpression:
+				case LuaSyntaxKind.IndexExpression:
+					entryBases.add(node.base);
+					break;
+				case LuaSyntaxKind.UnaryExpression:
+					if (node.operator === LuaUnaryOperator.Length) entryBases.add(node.operand);
+					break;
+				case LuaSyntaxKind.AssignmentStatement:
+					for (const target of node.left) {
+						if (target.kind === LuaSyntaxKind.MemberExpression || target.kind === LuaSyntaxKind.IndexExpression) writtenBases.add(target.base);
+					}
+					break;
+			}
+			if (node.kind === LuaSyntaxKind.Chunk || node.kind === LuaSyntaxKind.Block) {
+				let local: LuaLocalAssignmentStatement | null = null;
+				let group: ForwardFunction[] = [];
+				let statements: LuaStatement[] = [];
+				for (const cursor = node.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
+					const statement = cursor.statement;
+					if (local !== null) {
+						const forward = matchForwardFunction(this.semantics, local, group.length, statement);
+						if (forward !== undefined) {
+							group.push(forward);
+							statements.push(statement);
+							if (group.length === local.names.length) {
+								this.forwardGroups.set(local, group);
+								for (let index = 0; index < group.length; index += 1) {
+									definitions.add(group[index].target);
+									this.forwardDefinitions.set(statements[index], group[index]);
+								}
+								local = null;
+							}
+							continue;
+						}
+						local = null;
+					}
+					if (statement.kind === LuaSyntaxKind.LocalAssignmentStatement) {
+						const candidate = statement as LuaLocalAssignmentStatement;
+						if (candidate.values.length === 0 && candidate.attributes.every(attribute => attribute === null)) {
+							local = candidate;
+							group = [];
+							statements = [];
+						}
+					}
+				}
+				return;
+			}
+			if (node.kind !== LuaSyntaxKind.IdentifierExpression || definitions.has(node)) return;
+			const reference = this.semantics.getReference(node);
+			if (reference === undefined) return;
+			const handle = getReferenceSymbolHandle(reference);
+			if (handle === null) return;
+			if (reference.ref.isWrite) written.add(handle);
+			else if (!entryBases.has(node) || writtenBases.has(node)) this.escaping.add(handle);
+		});
+		return written;
 	}
 
 	/** The lexical bindings `fn` reads or writes, nested functions included, that it does not declare. */

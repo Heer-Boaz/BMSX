@@ -40,7 +40,6 @@ function fixture(): Blua32SymbolsImage {
 			functionDefinitions: [structuredClone(innerCallRange)],
 			globalNames: [],
 			systemGlobalNames: [],
-			staticFunctionIdBySlot: {},
 			debugRanges: [innerCallRange, null],
 			debugInlineCallSiteChains: [[], inlineCallSites],
 			debugInlineCallSiteChainIds: [1, 0],

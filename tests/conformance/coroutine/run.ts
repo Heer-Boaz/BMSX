@@ -28,11 +28,10 @@ const nativeRunner = nativeConformanceRunner('bmsx_coroutine_runner', {
 		...(compiled ? ['-DBMSX_ENABLE_GLES2=OFF', '-DBMSX_ENABLE_ZLIB=OFF'] : []),
 	],
 });
-const { interrupted, halted_tooling_call, nested_three_banks, wrap_close_ownership, ...ordinary } = coroutineVectors;
+const { interrupted, halted_tooling_call, nested_three_banks, ...ordinary } = coroutineVectors;
 const directory = mkdtempSync(join(tmpdir(), 'bmsx-coroutines-'));
 try {
-	// This case replaces coroutine.close; run it after the other module consumers.
-	const cases: [string, string][] = [...Object.entries(ordinary), ['wrap_close_ownership', wrap_close_ownership]];
+	const cases = Object.entries(ordinary);
 	const suite = compileCoroutineTest(systemCaseSource(cases), 3).romBytes;
 	writeFileSync(join(directory, 'suite.rom'), suite);
 	assert.equal(runSystemCaseRom(suite, runtime => runtime.machine.cpu.collectTrackedHeapBytes(), backend), 4);

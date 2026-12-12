@@ -68,11 +68,11 @@ function functionConstantKey(constant: ProgramFunctionConstant): string {
 		case 'proto': return `p${constant.protoIndex}`;
 		case 'template': return `t${constant.templateIndex}`;
 		case 'module_init': return `m${constant.symbol}`;
-		case 'export_proto': return `e${constant.path}\0${constant.exportPathKey}`;
-		case 'bios_function': return `b${constant.importIndex}`;
 		case 'rom_function': return `f${constant.protoId}`;
 		case 'builtin': return `n${constant.id}`;
 		case 'system_function': return `s${constant.address}`;
+		case 'rom_table': return `r${constant.templateIndex}`;
+		case 'system_table': return `u${constant.address}`;
 	}
 }
 
@@ -81,16 +81,14 @@ function closureConstant(instruction: Instruction): ProgramFunctionConstant {
 	if (reloc === undefined) return { kind: 'proto', protoIndex: instruction.b };
 	switch (reloc.kind) {
 		case 'module_init': return { kind: 'module_init', symbol: reloc.symbol };
-		case 'export_proto': return { kind: 'export_proto', path: reloc.path, exportPathKey: reloc.exportPathKey };
-		case 'bios_function': return { kind: 'bios_function', importIndex: reloc.importIndex };
-		case 'rom_function': case 'builtin': case 'system_function': return reloc;
+		default: return reloc;
 	}
 }
 
-// A function value: LOADK of the linked constant itself.
+// A function value or a ROM table: LOADK of the linked constant itself.
 function isFunctionValueLoad(instruction: Instruction): boolean {
-	const kind = instruction.symbolicReloc?.kind;
-	return kind === 'rom_function' || kind === 'builtin' || kind === 'system_function';
+	const reloc = instruction.symbolicReloc;
+	return reloc !== undefined && reloc.kind !== 'module_init';
 }
 
 // LOADK with another symbolic target is the IR's static function load (a CLOSURE).

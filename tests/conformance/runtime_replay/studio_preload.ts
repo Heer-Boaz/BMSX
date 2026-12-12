@@ -1,6 +1,6 @@
 import { valuePayload } from '../../../machine/ts/spec/blua32/value';
 import { valueInteger } from '../../../machine/ts/machine/cpu/value';
-import { buildModuleExportSlotName } from '../../../toolchain/ts/lua/module_path';
+import { buildModuleSlotName } from '../../../toolchain/ts/lua/module_path';
 import { traceSinkFieldName } from '../../../toolchain/ts/lua/compiler/trace_statement';
 import { PRELOAD_TRACE_CHANNELS } from '../../helpers/preload_source_fixture';
 import { getTextFileRuntimeSourceStatus } from '../../../ide/workbench/services/working_copy/runtime_source_status';
@@ -13,7 +13,7 @@ export async function runStudioPreload(test: StudioFixture) {
 	const { runtime, ide, tasks, harness, guest, press, until, cycles, runMenuCommand, runPaletteCommand, rewind, history, settle } = test;
 	await until(() => cycles() > runtime.timing.cpuHz * 13, 'preload: normal BIOS and independent source cart boot');
 	await press('ControlRight', 'ShiftRight'); await runMenuCommand('pause');
-	const moduleValue = (path: string) => guest.global(buildModuleExportSlotName(path, []));
+	const moduleValue = (path: string) => guest.global(buildModuleSlotName(path));
 	const registrations = () => guest.readStringMember(moduleValue('game'), 'registrations');
 	const observation = moduleValue('observation');
 	const recorded = (expectedType: string) => {

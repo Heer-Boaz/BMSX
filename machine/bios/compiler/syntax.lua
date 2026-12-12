@@ -1,3 +1,4 @@
+module<const>
 local syntax<const> = {
 	chunk = 1,
 	block = 2,

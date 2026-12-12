@@ -2,7 +2,7 @@ import { MAX_FUNCTION_SLOTS } from '../../../../../machine/ts/spec/blua32/instru
 import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
 import { integerConstant, numberConstantInteger } from '../../number';
 import { buildBasicBlocks, buildBlockGraph, getJumpTarget, isJump, isSkipInstruction, type Block, type BlockGraph } from '../control_flow';
-import type { ProgramConstant, ProgramTableTemplate } from '../program';
+import type { ProgramConstant, ProgramTdupTemplate } from '../program';
 import type { Instruction, InstructionSet, OptimizationContext } from './index';
 import { cloneInstruction, computeMaxRegister } from './instructions';
 import { computeInstructionLivenessAt, visitInstructionDefs, visitInstructionOpenUpvalueRegisters, visitInstructionUses } from './liveness';
@@ -16,7 +16,7 @@ type VirtualTable = {
 	elements: Map<number, Field>;
 	length: number;
 	// TDUP copies its template: the fields start with its values.
-	template: ProgramTableTemplate | undefined;
+	template: ProgramTdupTemplate | undefined;
 	initialLength: number;
 };
 type Operation =
@@ -322,7 +322,7 @@ function excludeCallCrossings(instructions: Instruction[], operations: Array<Ope
 
 // lj_tab_len: a template with a full array part and no positive Integer key in
 // its hash part has the array size as its border; otherwise it is not proved.
-function templateLength(template: ProgramTableTemplate, constPool: ReadonlyArray<ProgramConstant>): number {
+function templateLength(template: ProgramTdupTemplate, constPool: ReadonlyArray<ProgramConstant>): number {
 	for (const index of template.array) if (constPool[index] === null) return -1;
 	for (let index = 0; index < template.entries.length; index += 2) {
 		const key = constPool[template.entries[index]];
@@ -331,7 +331,7 @@ function templateLength(template: ProgramTableTemplate, constPool: ReadonlyArray
 	return template.array.length;
 }
 
-function templateValue(template: ProgramTableTemplate, field: Field, constPool: ReadonlyArray<ProgramConstant>): ProgramConstant {
+function templateValue(template: ProgramTdupTemplate, field: Field, constPool: ReadonlyArray<ProgramConstant>): ProgramConstant {
 	if (field.array && field.key >= 1 && field.key <= template.array.length) return constPool[template.array[field.key - 1]];
 	for (let index = 0; index < template.entries.length; index += 2) {
 		const key = template.entries[index];
@@ -362,7 +362,7 @@ export function scalarReplacePrivateTables(set: InstructionSet, context: Optimiz
 	const allocations = new Map<number, VirtualTable>(), tables: VirtualTable[] = [];
 	for (let index = 0; index < instructions.length; ++index) if (isAllocation(instructions[index])) {
 		const instruction = instructions[index];
-		const template = instruction.op === OpCode.TDUP ? context.tableTemplates[instruction.b] : undefined;
+		const template = instruction.op === OpCode.TDUP ? context.tableTemplates[instruction.b] as ProgramTdupTemplate : undefined;
 		const table: VirtualTable = { references: false, escaped: captured[instruction.a] !== 0
 			|| (index > 0 && isSkipInstruction(instructions[index - 1])), fields: new Map(), elements: new Map(), length: -1,
 			template, initialLength: template === undefined ? 0 : templateLength(template, context.constPool) };

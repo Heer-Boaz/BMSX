@@ -85,7 +85,7 @@ export function valueToByteString(value: Value, strings: StringPool): string {
 		case ValueTag.Integer: return formatInteger(asInteger(value));
 		case ValueTag.Float: return formatFloatBits(valuePayload(value));
 		case ValueTag.String: return strings.bytes(asStringId(value));
-		case ValueTag.Table: return 'table';
+		case ValueTag.Table: case ValueTag.RomTable: return 'table';
 		case ValueTag.Thread: return 'thread';
 		case ValueTag.Buffer: case ValueTag.KeyIndex: return 'userdata';
 		case ValueTag.Closure: case ValueTag.BuiltinFunction: case ValueTag.RomFunction: return 'function';

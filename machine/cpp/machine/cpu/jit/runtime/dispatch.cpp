@@ -39,6 +39,10 @@ u32 CPU::readNativeLength(GcHeap* heap, const StringPool* strings, Value* operan
 		*operand = valueInteger(TableRecord::length(&table));
 		return 1;
 	}
+	if (valueTag(*operand) == ValueTag::RomTable) {
+		*operand = valueInteger(static_cast<i32>(heap->romTables.length(valuePayload(*operand))));
+		return 1;
+	}
 	if (!valueIsString(*operand)) return 0;
 	*operand = valueInteger(strings->byteLength(asStringId(*operand)));
 	return 1;

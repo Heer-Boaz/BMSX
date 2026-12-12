@@ -1,7 +1,7 @@
 import { INSTRUCTION_BYTES } from './instruction_format';
 
 export const BLUA32_IMAGE_MAGIC = 0x32334c42;
-export const BLUA32_IMAGE_HEADER_SIZE = 96;
+export const BLUA32_IMAGE_HEADER_SIZE = 104;
 
 export const BLUA32_IMAGE_MAGIC_OFFSET = 0;
 export const BLUA32_IMAGE_BYTE_COUNT_OFFSET = 4;
@@ -27,6 +27,12 @@ export const BLUA32_IMAGE_TEXT_ADDRESS_OFFSET = 80;
 export const BLUA32_IMAGE_TEXT_BYTE_COUNT_OFFSET = 84;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_ADDRESS_OFFSET = 88;
 export const BLUA32_IMAGE_TABLE_TEMPLATE_COUNT_OFFSET = 92;
+// The image's module table: a static table record mapping each public const
+// module's path to its value, or 0. A cart's compiler reads its BIOS's.
+export const BLUA32_IMAGE_MODULE_TABLE_ADDRESS_OFFSET = 96;
+// The system image's string index: the static table record whose entries are
+// every string value's methods, or 0. A cart image has none.
+export const BLUA32_IMAGE_STRING_INDEX_ADDRESS_OFFSET = 100;
 
 export const BLUA32_FUNCTION_RECORD_SIZE = 40;
 export const BLUA32_FUNCTION_ALIGNMENT = 8;
@@ -52,18 +58,20 @@ export function blua32SlotLimitRecordBytes(codeBytes: number, maxStack: number):
 	return codeBytes <= 0x10000 * INSTRUCTION_BYTES && maxStack <= 0xffff ? 4 : 8;
 }
 
-// Constructor templates (lj_bcread.c bcread_ktab, linked): consecutive
-// 8-aligned records in the storage layout of a table, so TDUP copies them as
-// they are (lj_tab_dup). A record holds the array size, the hash node count,
-// the free-node cursor and the __newindex absence byte, then the array Values
-// and the hash nodes (table_format). Node positions follow the final String
-// ids. A string key whose value is nil keeps its node.
+// Static tables: consecutive 8-aligned records in the storage layout of a table.
+// TDUP copies one as it is (lj_bcread.c bcread_ktab, lj_tab_dup); a RomTable
+// value names one and reads it in place. A record holds the array size, the
+// hash node count, the free-node cursor and the border (`#t`, the length the
+// runtime gives a copy), then the array Values and the hash nodes
+// (table_format). Node positions follow the final String ids. A string key
+// whose value is nil keeps its node. The __newindex absence byte of a copy
+// follows from the nodes.
 export const BLUA32_TABLE_TEMPLATE_ALIGNMENT = 8;
 export const BLUA32_TABLE_TEMPLATE_HEADER_SIZE = 16;
 export const BLUA32_TABLE_TEMPLATE_ARRAY_SIZE_OFFSET = 0;
 export const BLUA32_TABLE_TEMPLATE_HASH_SIZE_OFFSET = 4;
 export const BLUA32_TABLE_TEMPLATE_FREE_OFFSET = 8;
-export const BLUA32_TABLE_TEMPLATE_NEW_INDEX_ABSENT_OFFSET = 12;
+export const BLUA32_TABLE_TEMPLATE_BORDER_OFFSET = 12;
 export const BLUA32_TABLE_TEMPLATE_VALUE_SIZE = 8;
 export const BLUA32_TABLE_TEMPLATE_NODE_SIZE = 24;
 

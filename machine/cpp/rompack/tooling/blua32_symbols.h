@@ -12,7 +12,6 @@
 #include <optional>
 #include <span>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace bmsx {
@@ -93,7 +92,6 @@ struct Blua32DebugMetadata {
 	std::vector<Blua32SourceRange> functionDefinitions;
 	std::vector<std::string> globalNames;
 	std::vector<std::string> systemGlobalNames;
-	std::unordered_map<std::string, std::string> staticFunctionIdBySlot;
 	std::vector<Blua32SourceRange> debugRanges;
 	std::vector<Blua32InlineCallSites> debugInlineCallSiteChains;
 	std::vector<u32> debugInlineCallSiteChainIds;

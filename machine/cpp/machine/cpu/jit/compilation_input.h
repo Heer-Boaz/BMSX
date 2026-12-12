@@ -51,7 +51,10 @@ struct NativePrototypeProbe {
 	u16 links = 0; // Terminal names its preceding links by extent, not by pointers.
 	ValueTag tag = ValueTag::Table;
 	bool emptyReceiver = false;
-	ValueTag receiverTag = ValueTag::Table; // Terminal: a String starts lookup at the live string index root.
+	// Terminal: a String's field is the entry of the system image's string
+	// index, a static table, so `value` is the result whatever string it is.
+	ValueTag receiverTag = ValueTag::Table;
+	Value value = valueNil(); // Terminal: the result of a String receiver, or of a proved absence.
 };
 
 struct NativeFieldLookup {

@@ -169,13 +169,6 @@ auto encodeBlua32SymbolsImage(const Blua32SymbolsImage& symbols) -> std::vector<
 	record.vector(metadata.functionDefinitions, [&](const auto& range) { words.push_back(tables.range(range)); });
 	record.vector(metadata.globalNames, text);
 	record.vector(metadata.systemGlobalNames, text);
-	std::vector<std::string> slots;
-	slots.reserve(metadata.staticFunctionIdBySlot.size());
-	for (const auto& [slot, id] : metadata.staticFunctionIdBySlot) slots.push_back(slot);
-	std::sort(slots.begin(), slots.end());
-	record.vector(slots, [&](const auto& slot) {
-		words.insert(words.end(), {tables.text(slot), tables.text(metadata.staticFunctionIdBySlot.at(slot))});
-	});
 	record.vector(metadata.debugInlineCallSiteChains, [&](const auto& chain) { words.push_back(tables.chain(chain)); });
 	words.push_back(static_cast<u32>(metadata.debugRanges.size()));
 	for (size_t start = 0; start < metadata.debugRanges.size();) {
@@ -273,11 +266,6 @@ auto decodeBlua32SymbolsImage(std::span<const u8> bytes) -> Blua32SymbolsImage {
 	metadata.functionDefinitions = record.vector([&] { return ranges[record.word()]; });
 	metadata.globalNames = record.vector([&] { return std::string(text()); });
 	metadata.systemGlobalNames = record.vector([&] { return std::string(text()); });
-	const u32 staticFunctionCount = record.word();
-	for (u32 index = 0; index < staticFunctionCount; ++index) {
-		const std::string& slot = text();
-		metadata.staticFunctionIdBySlot.emplace(slot, text());
-	}
 	metadata.debugInlineCallSiteChains = record.vector([&] { return chains[record.word()]; });
 	const u32 wordCount = record.word();
 	metadata.debugRanges.resize(wordCount);

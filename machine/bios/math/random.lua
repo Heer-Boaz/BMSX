@@ -1,3 +1,4 @@
+module<const>
 local next_bits<const> = __bmsx_randomdraw
 local set_seed<const> = __bmsx_randomseed
 local select<const> = __bmsx_select
@@ -9,7 +10,6 @@ local time_ms<const>: *word = 0x08010228
 -- The fixed-size primitive advances it atomically; rejection is ordinary
 -- budgeted BIOS code, not an unbounded host loop in a single CALL.
 bss random_state: word[8]
-set_seed(random_state, *time_ms, 0)
 
 local draw<const> = function(...)
 	local n<const> = select('#', ...)

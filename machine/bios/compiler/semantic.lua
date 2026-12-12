@@ -1,3 +1,4 @@
+module<const>
 local syntax<const> = require('compiler/syntax')
 
 local semantic<const> = {}

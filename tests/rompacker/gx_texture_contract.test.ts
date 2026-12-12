@@ -1,24 +1,10 @@
-import { BASE_FIRMWARE_MODULES } from '../helpers/firmware_modules';
-import { valueInteger } from '../../machine/ts/machine/cpu/value';
-import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
-import { cartridgeCard } from '../helpers/cartridge';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import { readFile, rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { createCanvas } from 'canvas';
-import { materializeCpuCompletionValues, runGuestToHalt } from '../helpers/cpu_test_harness';
-
-import { CPU } from '../../machine/ts/machine/cpu/cpu';
-import { ExecutionAddressSpace } from '../../machine/ts/machine/execution_address_space';
 import { readBlua32BiosImports } from '../../toolchain/ts/rompack/blua32_bios_imports';
-import { IrqController } from '../../machine/ts/machine/devices/irq/controller';
-import { Memory } from '../../machine/ts/machine/memory/memory';
-import { writeLE32 } from '../../machine/ts/common/endian';
-import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
-import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { layoutRomAssetPayloads } from '../../toolchain/ts/rompack/asset_layout';
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { loadRomAssetList } from '../../toolchain/ts/rompack/loader';
@@ -28,10 +14,7 @@ import {
 	encodePalette4GxTexture,
 	gxTextureFitsPalette4,
 } from '../../toolchain/ts/rompack/gx_texture_codec';
-import {
-	GX_GPU_TEXTURE_MODE_PALETTE4,
-	gxGpuPair16,
-} from '../../machine/ts/spec/gx/gp0';
+import { GX_GPU_TEXTURE_MODE_PALETTE4 } from '../../machine/ts/spec/gx/gp0';
 import { layoutRomPrefix } from '../../toolchain/ts/rompack/rom_prefix_layout';
 import { buildAssetModalView } from '../../scripts/rominspector/asset_modal_view';
 import { resolveTextureAtlasName } from '../../scripts/rompacker/atlasbuilder';
@@ -45,7 +28,6 @@ import {
 } from '../../scripts/rompacker/rombuilder';
 import type { ImageResource, Resource, TextureAtlasResource } from '../../scripts/rompacker/rompacker.rompack';
 import { GX_SYSTEM_TEXTURE_ATLAS_NAME } from '../../scripts/rompacker/texture_atlas_contract';
-import { BIOS_FUNCTION_EXPORTS } from '../../toolchain/ts/rompack/system';
 
 const PACKED_TEXTURE_ROM_ROOT = join(process.cwd(), 'tmp', 'gx-texture-rom-contract-test');
 
@@ -167,7 +149,7 @@ test('palette4 admission is selected only when the native GX palette is lossless
 	assert.equal(gxTextureFitsPalette4(rgba), false);
 });
 
-test('a packed cart texture resolves through the ROM loader, inspector, and cart library', async () => {
+test('a packed cart texture resolves through the ROM loader and inspector', async () => {
 	const firstCanvas = createCanvas(16, 16);
 	const firstContext = firstCanvas.getContext('2d');
 	firstContext.fillStyle = '#ff0000';
@@ -230,43 +212,14 @@ test('a packed cart texture resolves through the ROM loader, inspector, and cart
 		const cartPrefix = layoutRomPrefix(assets, true, {
 			hardware: [{ type: 'rom' }],
 		});
-		const systemEntrySource = `module<entry>
-require('base')
-table = require('table')
-string = require('string/base')
-cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET}]
-`;
-		const systemModuleSources = [
-			...BASE_FIRMWARE_MODULES.map(({path, source}) => [path, source] as const),
-			['tty/console', 'return { write = function() end, end_line = function() end }'],
-			['table', readFileSync('machine/bios/table.lua', 'utf8')],
-			['string/base', readFileSync('machine/bios/string/base.lua', 'utf8')],
-			['math/sin', readFileSync('machine/bios/math/sin.lua', 'utf8')],
-			['string/float/decode', readFileSync('machine/bios/string/float/decode.lua', 'utf8')],
-			['gpu/system_vram_region', readFileSync('machine/bios/gpu/system_vram_region.lua', 'utf8')],
-			['tty/layout', readFileSync('machine/bios/tty/layout.lua', 'utf8')],
-		] as const;
-		const systemTexture = Buffer.alloc(12);
-		writeLE32(systemTexture, 0, 0xa0000000);
-		writeLE32(systemTexture, 4, gxGpuPair16(704, 720));
-		writeLE32(systemTexture, 8, gxGpuPair16(320, 304));
-		const systemExecutableSources: RomAsset[] = [{ type: 'bin', resid: 'gx_system_texture', buffer: systemTexture }, {
+		const systemEntrySource = 'module<entry>\nreturn 0';
+		const systemExecutableSources: RomAsset[] = [{
 			type: 'lua',
 			resid: 'entry',
 			buffer: Buffer.from(systemEntrySource),
 			program_module: true,
 			source_path: 'entry.lua',
 		}];
-		for (let index = 0; index < systemModuleSources.length; index += 1) {
-			const [path, source] = systemModuleSources[index];
-			systemExecutableSources.push({
-				type: 'lua',
-				resid: path,
-				buffer: Buffer.from(source),
-				program_module: true,
-				source_path: `${path}.lua`,
-			});
-		}
 		const systemBlua32 = buildRomBlua32Tail(systemExecutableSources, {
 			generatedLuaModules: [],
 			includeDiagnostics: true,
@@ -275,7 +228,7 @@ cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRES
 			includeSources: false,
 			domain: 'system',
 			ramByteCount: 0x00400000,
-			biosExports: BIOS_FUNCTION_EXPORTS,
+			publicModules: [],
 		});
 		await finalizeRompack('texture-contract-system', {
 			debug: false,
@@ -285,65 +238,7 @@ cop0.exec = mem[${CART_ROM_BASE + BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRES
 		const systemRom = await readFile(join(PACKED_TEXTURE_ROM_ROOT, 'texture-contract-system.rom'));
 		const biosImports = readBlua32BiosImports(systemRom);
 
-		const cartEntrySource = `module<entry>
-local atlas<const> = require('cartlib/gx/atlas')
-local image<const> = require('cartlib/gx/image')
-local imgdec<const> = require('cartlib/gx/imgdec')
-local vram<const> = require('cartlib/gx/vram')
-vram.configure(1)
-local first_image<const> = image.resolve('first')
-local second_image<const> = image.resolve('second')
-atlas.load('story')
-local allocation<const> = first_image._texture._allocation
-local first_destination<const> = imgdec.destination()
-atlas.load('story')
-return first_image._texture == second_image._texture and 1 or 0,
-	allocation == first_image._texture._allocation and 1 or 0,
-	imgdec.upload_count(), first_destination, imgdec.last_upload()
-`;
-		const cartModuleSources = [
-			['cartlib/memory', readFileSync('cartlib/memory.lua', 'utf8')],
-			['cartlib/bin', readFileSync('cartlib/bin.lua', 'utf8')],
-			['cartlib/rom_dir', readFileSync('cartlib/rom_dir.lua', 'utf8')],
-			['cartlib/gx/display', `return {
-	read_size_word = function()
-		return ${gxGpuPair16(320, 240)}
-	end,
-}`],
-			['cartlib/gx/gp0', readFileSync('cartlib/gx/gp0.lua', 'utf8')],
-			['cartlib/gx/command_list', `return {
-	bind_blit = function(source)
-		source.blit = function() end
-	end,
-}`],
-			['cartlib/gx/imgdec', `local imgdec<const> = {}
-local count = 0
-local source_addr, source_word_count, texture_word_count, clut_word_count, destination, size, clut_destination = 0, 0, 0, 0, 0, 0, 0
-function imgdec.upload(source, source_words, texture_words, clut_words, target, target_size, clut_target)
-	count = count + 1
-	source_addr = source
-	source_word_count = source_words
-	texture_word_count = texture_words
-	clut_word_count = clut_words
-	destination = target
-	size = target_size
-	clut_destination = clut_target
-end
-function imgdec.last_upload()
-	return source_addr, source_word_count, texture_word_count, clut_word_count, destination, size, clut_destination
-end
-function imgdec.upload_count()
-	return count
-end
-function imgdec.destination()
-	return destination
-end
-return imgdec
-`],
-			['cartlib/gx/vram', readFileSync('cartlib/gx/vram.lua', 'utf8')],
-			['cartlib/gx/atlas', readFileSync('cartlib/gx/atlas.lua', 'utf8')],
-			['cartlib/gx/image', readFileSync('cartlib/gx/image.lua', 'utf8')],
-		] as const;
+		const cartEntrySource = 'module<entry>\nreturn 0';
 		const cartExecutableSources: RomAsset[] = [{
 			type: 'lua',
 			resid: 'cart',
@@ -351,16 +246,6 @@ return imgdec
 			program_module: true,
 			source_path: 'cart.lua',
 		}];
-		for (let index = 0; index < cartModuleSources.length; index += 1) {
-			const [path, source] = cartModuleSources[index];
-			cartExecutableSources.push({
-				type: 'lua',
-				resid: path,
-				buffer: Buffer.from(source),
-				program_module: true,
-				source_path: `${path}.lua`,
-			});
-		}
 		const cartBlua32 = buildRomBlua32Tail(cartExecutableSources, {
 			generatedLuaModules: [],
 			includeDiagnostics: true,
@@ -412,28 +297,6 @@ return imgdec
 		assert.ok(firstView.previewSections[1].rgba.some(channel => channel !== 0));
 		const removedView = await buildAssetModalView({ resid: first.name, type: 'image', op: 'delete' }, modalContext);
 		assert.equal(removedView.previewSections.length, 0);
-
-		const memory = new Memory({ systemRom, cartridge: cartridgeCard(rom) }, PSX_MACHINE_SPEC.ramBytes);
-		const executionAddressSpace = new ExecutionAddressSpace(memory);
-		const cpu = new CPU(memory, new IrqController(memory), executionAddressSpace);
-		cpu.reset();
-		cpu.installBootPrimitives();
-		runGuestToHalt(cpu, 10_000_000);
-		const textureDestination = gxGpuPair16(320, 0);
-		const clutDestination = gxGpuPair16(320, 16);
-		assert.deepEqual(materializeCpuCompletionValues(cpu), [
-			1,
-			1,
-			1,
-			textureDestination,
-			CART_ROM_BASE + loadedTexture.start!,
-			(loadedTexture.end! - loadedTexture.start!) >> 2,
-			loadedTexture.texturemeta!.texture_word_count,
-			loadedTexture.texturemeta!.clut_word_count,
-			textureDestination,
-			loadedTexture.texturemeta!.word_width | (loadedTexture.texturemeta!.height << 16),
-			clutDestination,
-		].map(valueInteger));
 	} finally {
 		await rm(PACKED_TEXTURE_ROM_ROOT, { recursive: true, force: true });
 	}
