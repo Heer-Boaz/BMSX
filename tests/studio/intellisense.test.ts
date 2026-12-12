@@ -699,6 +699,23 @@ return dormant
 		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
 	});
 
+	test(`suspended inspection reads no caller register or global for an uncaptured enclosing local at O${optLevel}`, () => {
+		const source = `target = { value = 999 }
+local target = { value = 17 }
+local function probe()
+	halt_until_irq
+	return 1
+end
+return probe(), target.value
+`;
+		const { runtime, bridge, analysis } = createIntellisenseRuntime(source, optLevel);
+		runtime.machine.cpu.reset();
+		runGuestToHalt(runtime.machine.cpu, 1000);
+		const result = readRuntimeLuaValue(runtime, bridge.sources, createRuntimeFaultState(), bridge.suspendedGuest,
+			analysis, runtimeResource, SYSTEM_RESOURCE_DOMAIN, ['target', 'value'], 4, 2);
+		assert.deepEqual(result, { kind: 'unavailable', reason: 'not_in_scope' });
+	});
+
 	test(`suspended inspection preserves a nil local at O${optLevel}`, () => {
 		const source = `input_value = nil
 local table = input_value
