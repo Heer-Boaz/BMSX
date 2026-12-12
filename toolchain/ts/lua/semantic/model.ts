@@ -43,7 +43,7 @@ import {
 } from '../syntax/ast';
 import type { LuaSymbolEntry } from '../semantic_contracts';
 import { parseLuaChunkWithRecovery, updateLuaChunk, type ParsedLuaChunk } from '../analysis/parse';
-import { LuaCompletionAnalysis, type LuaCompletion } from '../analysis/completion';
+import { LuaCompletionAnalysis, LuaCompletion } from '../analysis/completion';
 import type { LuaSyntaxError } from '../errors';
 import { createSymbolId, type SemanticSymbolKind, type SymbolID } from './symbols';
 import type { SemanticTokenFact, SemanticRole } from './tokens';
@@ -361,6 +361,8 @@ type FunctionValueFlowState = {
 	receiverProjection?: SemanticValueSource;
 	implicitReceiver: boolean;
 	completion: LuaCompletion;
+	outer?: ReadonlySet<SymbolID>;
+	resultCount?: number;
 	declarationIds: SymbolID[];
 	ownedValues: OwnedSemanticValueSource[];
 	members: MemberValueEntry[];
@@ -777,7 +779,7 @@ class SemanticBuilder {
 			callValues: this.callValues,
 			valueAssignments: this.valueAssignments,
 			moduleReferences: this.moduleReferences,
-		}, this.bodyInsertions, { effects: this.effects, outer: this.outer, forwards: this.forwards });
+		}, this.bodyInsertions, { effects: this.effects, forwards: this.forwards });
 	}
 
 	private visitStatement(statement: LuaStatement): void {
@@ -1001,6 +1003,11 @@ class SemanticBuilder {
 				}
 				const flow = this.functionValueFlowStack[this.functionValueFlowStack.length - 1];
 				if (flow) {
+					const values = returnStatement.expressions;
+					const count = values.length;
+					if (count > 0 && isMultiReturnExpression(values[count - 1])) flow.resultCount = undefined;
+					else if (flow.returns.length === 0 && flow.completion === LuaCompletion.None) flow.resultCount = count;
+					else if (flow.resultCount !== count) flow.resultCount = undefined;
 					flow.returns.push({
 						statement: returnStatement,
 						firstValue: returnValue,
@@ -1482,6 +1489,7 @@ class SemanticBuilder {
 			{ unit: block.span.unit, offset: block.endExclusive },
 			scopeKind,
 		);
+		const completion = this.completionAnalysis.analyze(expression.body.body);
 		const valueFlow: FunctionValueFlowState = {
 			id: scope.id,
 			expression,
@@ -1490,7 +1498,8 @@ class SemanticBuilder {
 			parameters,
 			receiverProjection,
 			implicitReceiver: methodReceiverClass !== undefined,
-			completion: this.completionAnalysis.analyze(expression.body.body),
+			completion,
+			resultCount: completion === LuaCompletion.Fallthrough ? 0 : undefined,
 			declarationIds: [],
 			ownedValues: [],
 			members: [],
@@ -1511,6 +1520,7 @@ class SemanticBuilder {
 		this.visitBlock(block);
 		this.leaveScope();
 		this.functionValueFlowStack.pop();
+		valueFlow.outer = this.outer;
 		this.functionValueFlows.push(valueFlow);
 	}
 
@@ -1549,8 +1559,9 @@ class SemanticBuilder {
 			this.work.visitedExpressions += builder.work.visitedExpressions;
 		}
 		// A parent also captures values used only by a child's closure.
-		if (this.parent && contribution.outer) {
-			for (const id of contribution.outer) {
+		const outer = contribution.own.functionValueFlows[0].outer;
+		if (this.parent && outer) {
+			for (const id of outer) {
 				if (id !== this.scopes[0].id && !this.declById.has(id)) (this.outer ??= new Set()).add(id);
 			}
 		}

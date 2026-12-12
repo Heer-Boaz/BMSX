@@ -34,7 +34,6 @@ export type ConstModuleFunction = {
 	expression: LuaFunctionExpression;
 	displayName: string;
 	/** `function t:name()`: the function receives `self` first. */
-	implicitSelf: boolean;
 };
 
 /**
@@ -99,7 +98,7 @@ class ConstModuleEvaluator {
 				case LuaSyntaxKind.LocalFunctionStatement: {
 					const local = statement as LuaLocalFunctionStatement;
 					const declaration = getBoundDeclaration(this.semantics, local.name);
-					this.symbols.set(declaration.id, this.functionValue(local.functionExpression, `local:${declaration.name}`, declaration.name, false));
+					this.symbols.set(declaration.id, this.functionValue(local.functionExpression, `local:${declaration.name}`, declaration.name));
 					break;
 				}
 				case LuaSyntaxKind.LocalAssignmentStatement:
@@ -163,7 +162,7 @@ class ConstModuleEvaluator {
 				: undefined;
 			const runtimePath = runtimeModule === undefined ? undefined : this.scope.runtimeModule(runtimeModule);
 			const value = runtimePath ?? (expression.kind === LuaSyntaxKind.FunctionExpression
-				? this.functionValue(expression as LuaFunctionExpression, `local:${name}`, name, false)
+				? this.functionValue(expression as LuaFunctionExpression, `local:${name}`, name)
 				: this.value(expression, name));
 			if (value === undefined) throw new Error(`Const module '${this.modulePath}' local '${name}' is not a compile-time value.`);
 			if (index < values.length) values[index] = value;
@@ -199,7 +198,7 @@ class ConstModuleEvaluator {
 			const target = index < targets.length ? targets[index] : undefined;
 			const name = target === undefined ? '' : target.kind === 'local' ? target.name : target.path;
 			const value = expression.kind === LuaSyntaxKind.FunctionExpression
-				? this.functionValue(expression as LuaFunctionExpression, target?.kind === 'local' ? `local:${name}` : `field:${name}`, name, false)
+				? this.functionValue(expression as LuaFunctionExpression, target?.kind === 'local' ? `local:${name}` : `field:${name}`, name)
 				: this.value(expression, name);
 			if (value === undefined) throw new Error(`Const module '${this.modulePath}' assigns '${name}' a value that is not a compile-time value.`);
 			if (index < values.length) values[index] = value;
@@ -219,7 +218,7 @@ class ConstModuleEvaluator {
 		const displayName = method === null ? names : `${names}.${method.name}`;
 		if (path.length === 1 && method === null) {
 			const target = this.localTarget(path[0]);
-			this.bind(target.symbolHandle, this.functionValue(statement.functionExpression, `local:${target.name}`, target.name, false));
+			this.bind(target.symbolHandle, this.functionValue(statement.functionExpression, `local:${target.name}`, target.name));
 			return;
 		}
 		let base: StaticValue | undefined = this.value(path[0], '');
@@ -229,7 +228,7 @@ class ConstModuleEvaluator {
 		}
 		const table = this.ownTable(base, method === null ? names.slice(0, names.lastIndexOf('.')) : names);
 		const key = method === null ? path[last].name : method.name;
-		table.set({ kind: 'string', value: key }, this.functionValue(statement.functionExpression, `field:${displayName}`, displayName, method !== null));
+		table.set({ kind: 'string', value: key }, this.functionValue(statement.functionExpression, `field:${displayName}`, displayName));
 	}
 
 	private target(expression: LuaExpression): AssignmentTarget {
@@ -276,11 +275,11 @@ class ConstModuleEvaluator {
 		return value.table;
 	}
 
-	private functionValue(expression: LuaFunctionExpression, hint: string, displayName: string, implicitSelf: boolean): StaticReference {
+	private functionValue(expression: LuaFunctionExpression, hint: string, displayName: string): StaticReference {
 		let protoId = `${this.moduleProtoId}/${hint}`;
 		for (let ordinal = 2; this.protoIds.has(protoId); ordinal += 1) protoId = `${this.moduleProtoId}/${hint}#${ordinal}`;
 		this.protoIds.add(protoId);
-		this.functions.push({ protoId, expression, displayName, implicitSelf });
+		this.functions.push({ protoId, expression, displayName });
 		return { kind: 'function', value: { kind: 'rom_function', protoId } };
 	}
 
@@ -292,7 +291,7 @@ class ConstModuleEvaluator {
 			case LuaSyntaxKind.BooleanLiteralExpression: return { kind: 'boolean', value: expression.value };
 			case LuaSyntaxKind.NilLiteralExpression: return NIL;
 			case LuaSyntaxKind.FunctionExpression:
-				return this.functionValue(expression as LuaFunctionExpression, `field:${path}`, path === '' ? this.modulePath : path, false);
+				return this.functionValue(expression as LuaFunctionExpression, `field:${path}`, path === '' ? this.modulePath : path);
 			case LuaSyntaxKind.IdentifierExpression: return this.identifier(expression as LuaIdentifierExpression);
 			case LuaSyntaxKind.TableConstructorExpression: return this.table(expression as LuaTableConstructorExpression, path);
 			case LuaSyntaxKind.CallExpression: {

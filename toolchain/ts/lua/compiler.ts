@@ -75,7 +75,7 @@ import { computeMaxRegister } from './compiler/optimizer/instructions';
 import { computeBlockLiveness } from './compiler/optimizer/liveness';
 import { allocateFrameSlots } from './compiler/optimizer/frame_slots';
 import { staticLuaTableFieldName } from './syntax/table_fields';
-import { walkLuaAst } from './syntax/ast/traversal';
+import type { CallValueEntry, FunctionValueFlowEntry } from './semantic/value_graph';
 import { compactUnusedUpvalues } from './compiler/optimizer/upvalues';
 import {
 	buildModuleCompileContext,
@@ -122,6 +122,7 @@ import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFront
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
 import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BOOT_PRIMITIVE_NAMES, SYSTEM_ROM_VECTOR_HANDLER_NAME_SET, type ProgramCompileDomain } from './compiler/system_boot_symbols';
 import { BindingEffect, type BindingUses, type ForwardFunction } from './semantic/binding_uses';
+import { LuaCompletion } from './analysis/completion';
 import { getLuaJumpBindings } from './analysis/jumps';
 import { LuaSyntaxError } from './errors';
 import { stringLiteralValue } from './syntax/literals';
@@ -431,6 +432,11 @@ const isSmallSignedImmediate = (value: number): boolean =>
 	value >= MIN_INSTRUCTION_SD && value <= MAX_INSTRUCTION_SD;
 
 
+type FunctionSource = {
+	readonly body: FunctionValueFlowEntry;
+	readonly resultCount: number | undefined;
+};
+
 class ProgramBuilder {
 	public readonly constPool: ProgramConstant[];
 	public readonly tableTemplates: ProgramTableTemplate[] = [];
@@ -456,7 +462,7 @@ class ProgramBuilder {
 	public readonly protoIds: string[] = [];
 	public readonly protoDisplayNames: string[] = [];
 	// These facts only guide same-program optimization; neither enters Proto nor the linked image.
-	private readonly protoReturnsOneValue: boolean[] = [];
+	private readonly protoSources: (FunctionSource | undefined)[] = [];
 	private readonly constGlobals: ProgramRuntimeSymbols['constGlobals'] = {};
 	public system: ProgramSystemView = EMPTY_SYSTEM_VIEW;
 	public moduleTable: number | null = null;
@@ -476,7 +482,6 @@ class ProgramBuilder {
 	private rodataBytes = new Uint8Array(0);
 	private readonly protoIndexById = new Map<string, number>();
 	private readonly duplicateProtoOrdinals = new Map<string, number>();
-	private readonly protoSemantics = new Map<string, LuaSemanticFrontendFile>();
 	private readonly moduleProtoEntries: ProgramModuleProto[] = [];
 	private readonly moduleProtoEntrySlotByPath = new Map<string, number>();
 	public readonly staticModulePaths: string[] = [];
@@ -812,7 +817,7 @@ class ProgramBuilder {
 		protoId: string,
 		displayName: string,
 		instructionSet: InstructionSet,
-		semantics: LuaSemanticFrontendFile,
+		source?: FunctionSource,
 		definition: SourceRange | null = null,
 	): number {
 		if (this.protoIndexById.has(protoId)) {
@@ -820,7 +825,6 @@ class ProgramBuilder {
 		}
 		const index = this.protos.length;
 		this.protoIndexById.set(protoId, index);
-		this.protoSemantics.set(protoId, semantics);
 		this.protos.push(proto);
 		this.protoCode.push(code);
 		this.protoRanges.push(ranges);
@@ -833,15 +837,7 @@ class ProgramBuilder {
 		this.protoInstructionSets.push(instructionSet);
 		this.protoIds.push(protoId);
 		this.protoDisplayNames.push(displayName);
-		let returnsOneValue = true;
-		for (let instructionIndex = 0; instructionIndex < instructionSet.instructions.length; instructionIndex += 1) {
-			const instruction = instructionSet.instructions[instructionIndex];
-			if (instruction.op === OpCode.RET && instruction.b !== encodeFixedValueCount(1)) {
-				returnsOneValue = false;
-				break;
-			}
-		}
-		this.protoReturnsOneValue.push(returnsOneValue);
+		this.protoSources.push(source);
 		return index;
 	}
 
@@ -885,8 +881,8 @@ class ProgramBuilder {
 		return this.protos[protoIndex].upvalueDescs.length === 0;
 	}
 
-	public protoReturnsOne(protoIndex: number): boolean {
-		return this.protoReturnsOneValue[protoIndex];
+	public protoSource(protoIndex: number): FunctionSource | undefined {
+		return this.protoSources[protoIndex];
 	}
 
 	/** The index of a compiled prototype; undefined before it compiles. */
@@ -1094,6 +1090,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly loopStack: LoopContext[] = [];
 	// A generic for whose closing value may be live (Lua 5.5 needclose).
 	private closesForValue = false;
+	private scalarReturns = true;
 	private readonly labelPositions = new Map<LuaLabelStatement, { index: number; top: number }>();
 	private readonly gotoJumps: Array<ScopedJump & { target: LuaLabelStatement }> = [];
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
@@ -1154,16 +1151,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	private bindFunctionBody(root: LuaChunk | LuaBlock): void {
-		// An indirect closure descriptor can name physical registers, so its function keeps them unshared.
-		let indirectClosure = false;
-		walkLuaAst(root, node => {
-			if (indirectClosure || node.kind === LuaSyntaxKind.FunctionExpression) return false;
-			if (node.kind === LuaSyntaxKind.CallExpression && node.method === null
-				&& node.callee.kind === LuaSyntaxKind.MemberExpression && node.callee.member.name === 'closure'
-				&& this.isBlua32Intrinsic(node.callee.base)) indirectClosure = true;
-		});
-		this.reuseScopedRegisters = !indirectClosure;
+	private bindFunctionBody(root: LuaChunk | LuaBlock, calls: readonly CallValueEntry[]): void {
+		// Only a call in this body can expose its physical frame to an
+		// indirect closure descriptor. Child calls belong to child frames.
+		for (const { expression } of calls) {
+			const callee = expression.callee;
+			if (expression.method === null && callee.kind === LuaSyntaxKind.MemberExpression
+				&& callee.member.name === 'closure' && this.isBlua32Intrinsic(callee.base)) {
+				this.reuseScopedRegisters = false;
+				break;
+			}
+		}
 		this.jumpBindings = getLuaJumpBindings(root.body);
 	}
 
@@ -1174,7 +1172,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	public compileChunk(chunk: LuaChunk): void {
-		this.bindFunctionBody(chunk);
+		this.bindFunctionBody(chunk, this.frontend.snapshot.getFileData(this.moduleId)!.callValues);
 		this.pushScope(chunk.locations.range(chunk.span));
 		for (const cursor = chunk.body.cursor(); cursor.statement !== undefined; cursor.advance()) {
 			this.compileStatement(cursor.statement);
@@ -1306,15 +1304,16 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	public compileFunctionExpression(expression: LuaFunctionExpression, implicitSelf: boolean): void {
+	public compileFunctionExpression(expression: LuaFunctionExpression): FunctionSource {
 		// The outer scope of a function is its parent's declarations visible at its
 		// definition: everything the parent declared so far.
 		this.parent!.publishDeclarations();
 		const range = this.semantics.locations.range(expression.span);
-		this.bindFunctionBody(expression.body);
+		const source = this.bindingUses.functions.get(expression)!;
+		this.bindFunctionBody(expression.body, source.calls);
 		this.pushScope(this.semantics.locations.range(expression.body.span));
-		if (implicitSelf) {
-			this.declareLocal(this.bindingUses.receivers.get(expression)!, 'self', range, range.start, range, 'receiver');
+		if (source.implicitReceiver) {
+			this.declareLocal(source.id, 'self', range, range.start, range, 'receiver');
 		}
 		for (let i = 0; i < expression.parameters.length; i += 1) {
 			const parameter = expression.parameters[i];
@@ -1328,6 +1327,10 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.popScope(false);
 		this.patchGotos();
 		this.withRange(range, () => this.emitDefaultReturn());
+		// A source return ending in a call can become fixed once the callee
+		// is bound. Carry that adjustment up through chains of tail calls.
+		const fixedOne = this.scalarReturns && source.completion === LuaCompletion.None && source.returns.length !== 0;
+		return { body: source, resultCount: fixedOne ? 1 : source.resultCount };
 	}
 
 	public compileSectionInit(range: LuaSourceRange): void {
@@ -2608,7 +2611,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private emitFunctionLiteral(expression: LuaFunctionExpression, target: number, hint: string | null, name: string | null): number {
 		const protoId = this.program.functionProtoId(this.protoId, this.currentRange!, hint);
 		const displayName = name ?? `${this.functionDisplayName}.<anonymous>`;
-		const proto = compileFunctionExpression(this.program, expression, this, false, protoId, displayName, this.moduleId, this.semantics, this.frontend);
+		const proto = compileFunctionExpression(this.program, expression, this, protoId, displayName, this.moduleId, this.semantics, this.frontend);
 		this.emitABx(OpCode.CLOSURE, target, proto);
 		return proto;
 	}
@@ -3113,7 +3116,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			this.withRange(range, () => {
 				const protoId = this.program.functionProtoId(this.protoId, range, `local:${name}`);
 				const recursive = this.beginRecursiveConstantFunction(binding, expression, protoId);
-				const protoIndex = compileFunctionExpression(this.program, expression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
+				const protoIndex = compileFunctionExpression(this.program, expression, this, protoId, name, this.moduleId, this.semantics, this.frontend);
 				this.finishConstantFunction(binding, protoIndex, protoId, recursive);
 				this.emitABx(OpCode.CLOSURE, target, protoIndex);
 				binding.constClosureProtoIndex = protoIndex;
@@ -3648,6 +3651,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private compileReturn(expressions: ReadonlyArray<LuaExpression>): void {
+		if (expressions.length !== 1) this.scalarReturns = false;
 		if (expressions.length === 0) {
 			this.emitABC(OpCode.RET, 0, encodeFixedValueCount(0), 0);
 			return;
@@ -3656,6 +3660,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const value = expressions[0];
 			const publish = value === this.moduleCompileInfo?.returnExpression;
 			const open = !publish && this.isMultiReturnExpression(value);
+			if (open) this.scalarReturns = false;
 			const base = this.compileExpression(value, open ? this.allocTemp() : OperandUse.Immediate, open ? 0 : 1);
 			if (publish) this.emitModuleExportStore(this.moduleCompileInfo!.rootSlot, base);
 			this.emitABC(OpCode.RET, base, open ? 0 : encodeFixedValueCount(1), 0);
@@ -3879,7 +3884,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), hint);
 		const binding = this.localBindings.get(decl.id) as LocalBinding;
 		const recursive = this.beginRecursiveConstantFunction(binding, statement.functionExpression, protoId);
-		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
+		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, protoId, name, this.moduleId, this.semantics, this.frontend);
 		this.finishConstantFunction(binding, protoIndex, protoId, recursive);
 		this.emitABx(OpCode.CLOSURE, reg, protoIndex);
 	}
@@ -3892,7 +3897,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	// itself as a constant, which folds recursion too.
 	private beginRecursiveConstantFunction(binding: LocalBinding, expression: LuaFunctionExpression, protoId: string): boolean {
 		if (this.bindingUses.effects.get(binding.symbolHandle) & BindingEffect.Written) return false;
-		const outer = this.bindingUses.outer.get(expression);
+		const outer = this.bindingUses.functions.get(expression)!.outer;
 		if (!outer?.has(binding.symbolHandle)) return false;
 		for (const handle of outer) {
 			if (handle !== binding.symbolHandle && !this.nestedReadCapturesNothing(handle)) return false;
@@ -3968,7 +3973,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				folds = false;
 				continue;
 			}
-			const outer = this.bindingUses.outer.get(forward.expression);
+			const outer = this.bindingUses.functions.get(forward.expression)!.outer;
 			if (!outer) continue;
 			for (const handle of outer) {
 				if (!group.some(member => member.symbolHandle === handle) && !this.nestedReadCapturesNothing(handle)) {
@@ -3990,7 +3995,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const binding = this.localBindings.get(forward.symbolHandle) as LocalBinding;
 		const protoId = this.forwardProtoIds.get(forward.expression)!;
 		const recursive = binding.staticValue !== null || this.beginRecursiveConstantFunction(binding, forward.expression, protoId);
-		const protoIndex = compileFunctionExpression(this.program, forward.expression, this, false, protoId, forward.name, this.moduleId, this.semantics, this.frontend);
+		const protoIndex = compileFunctionExpression(this.program, forward.expression, this, protoId, forward.name, this.moduleId, this.semantics, this.frontend);
 		this.finishConstantFunction(binding, protoIndex, protoId, recursive);
 		this.emitABx(OpCode.CLOSURE, binding.reg, protoIndex);
 	}
@@ -4078,7 +4083,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private compileGlobalFunction(statement: LuaGlobalFunctionStatement): void {
 		const name = statement.name.name;
 		const protoId = this.program.functionProtoId(this.protoId, this.semantics.locations.range(statement.functionExpression.span), buildDeclarationHint([name], null));
-		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, false, protoId, name, this.moduleId, this.semantics, this.frontend);
+		const protoIndex = compileFunctionExpression(this.program, statement.functionExpression, this, protoId, name, this.moduleId, this.semantics, this.frontend);
 		const closureReg = this.allocTemp();
 		this.emitABx(OpCode.CLOSURE, closureReg, protoIndex);
 		const check = this.allocTemp();
@@ -4102,7 +4107,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		const displayName = method === null
 			? buildNamePath(identifiers)
 			: `${buildNamePath(identifiers)}.${method.name}`;
-		const protoIndex = compileFunctionExpression(this.program, fnExpr, this, method !== null, protoId, displayName, this.moduleId, this.semantics, this.frontend);
+		const protoIndex = compileFunctionExpression(this.program, fnExpr, this, protoId, displayName, this.moduleId, this.semantics, this.frontend);
 		const closureReg = this.allocTemp();
 		this.emitABx(OpCode.CLOSURE, closureReg, protoIndex);
 		if (target.kind === 'simple') {
@@ -5301,7 +5306,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			&& this.isBlua32Intrinsic(expression.callee.base)) return false;
 		if (this.program.optLevel >= 2) {
 			const protoIndex = this.resolveCallProtoIndex(expression);
-			if (protoIndex !== null && this.program.protoReturnsOne(protoIndex)) {
+			if (protoIndex !== null && this.program.protoSource(protoIndex)?.resultCount === 1) {
 				return false;
 			}
 		}
@@ -5510,7 +5515,6 @@ function compileFunctionExpression(
 	program: ProgramBuilder,
 	expression: LuaFunctionExpression,
 	parent: FunctionBuilder,
-	implicitSelf: boolean,
 	protoId: string,
 	functionDisplayName: string,
 	moduleId: string,
@@ -5524,7 +5528,7 @@ function compileFunctionExpression(
 		semantics,
 		frontend,
 	});
-	builder.compileFunctionExpression(expression, implicitSelf);
+	const source = builder.compileFunctionExpression(expression);
 	const code = builder.getCode();
 	const ranges = builder.getRanges();
 	const globalSlotRelocs = builder.getGlobalSlotRelocs();
@@ -5533,14 +5537,14 @@ function compileFunctionExpression(
 	const protoIndex = program.addProto({
 		entryPC: 0,
 		codeLen: ranges.length * INSTRUCTION_BYTES,
-		numParams: expression.parameters.length + (implicitSelf ? 1 : 0),
+		numParams: source.body.parameters.length,
 			isVararg: expression.hasVararg,
 			maxStack: builder.getMaxStack(),
 			constants: builder.getConstants(),
 			upvalueDescs: builder.getUpvalueDescs(),
 			slotLimits: builder.slotLimits,
 			programEntry: false,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, semantics, semantics.locations.range(expression.span));
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), protoId, functionDisplayName, instructionSet, source, semantics.locations.range(expression.span));
 	return protoIndex;
 }
 
@@ -5569,7 +5573,7 @@ function compileSectionInitProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet);
 	return protoIndex;
 }
 
@@ -5604,7 +5608,7 @@ function compileStartupProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet);
 	return protoIndex;
 }
 
@@ -5633,7 +5637,7 @@ function compileInterruptProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet);
 	return protoIndex;
 }
 
@@ -5662,7 +5666,7 @@ function compileExceptionProto(
 		slotLimits: builder.slotLimits,
 		upvalueDescs: [],
 		programEntry: true,
-	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet, semantics);
+	}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), builder.getLocalDebugSlots(), [], protoId, functionDisplayName, instructionSet);
 	return protoIndex;
 }
 
@@ -5764,7 +5768,7 @@ export function compileLuaChunkToProgram(
 			});
 			staticScope.compileStaticModuleScope(module.chunk, constModule);
 			for (const fn of constModule.functions) {
-				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, fn.implicitSelf, fn.protoId, fn.displayName, module.path, semantics, frontend);
+				const protoIndex = compileFunctionExpression(programBuilder, fn.expression, staticScope, fn.protoId, fn.displayName, module.path, semantics, frontend);
 				if (!programBuilder.protoHasNoUpvalues(protoIndex)) {
 					const capturedLocal = programBuilder.lexicalDeclarations[programBuilder.protoUpvalueBindings[protoIndex][0]];
 					throw new Error(`Const module '${module.path}' function '${fn.displayName}' captures '${capturedLocal.name}', which has no value before the program runs; a const module's functions may capture nothing.`);
@@ -5843,7 +5847,7 @@ export function compileLuaChunkToProgram(
 			upvalueDescs: entryBuilder.getUpvalueDescs(),
 			slotLimits: entryBuilder.slotLimits,
 			programEntry: false,
-		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
+		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet);
 	} catch (error) {
 		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry'));
 	}
@@ -5882,7 +5886,7 @@ export function compileLuaChunkToProgram(
 				upvalueDescs: builder.getUpvalueDescs(),
 				slotLimits: builder.slotLimits,
 				programEntry: false,
-			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
+			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet);
 			programBuilder.recordModuleProto(module.path, protoIndex);
 		} catch (error) {
 			compileErrors.push(toCompileError(error, module.path, 'module'));

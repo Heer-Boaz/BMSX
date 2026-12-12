@@ -67,7 +67,7 @@ export function finishLuaBindingContribution(own: LuaBindingFacts, bodies: reado
 		for (const body of bodies) count += body.contribution.counts[key];
 		counts[key] = count;
 	}
-	return { own, bodies, counts, outer: uses.outer, effects: uses.effects, forwards: uses.forwards };
+	return { own, bodies, counts, effects: uses.effects, forwards: uses.forwards };
 }
 
 /** Flatten once at the file boundary, never once per ancestor body. */
@@ -75,9 +75,8 @@ export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBinding
 	const effects = new Map(root.effects);
 	const forwardGroups = new Map<LuaLocalAssignmentStatement, readonly ForwardFunction[]>();
 	const forwardDefinitions = new Map<LuaStatement, ForwardFunction>();
-	const outer = new Map<LuaFunctionExpression, ReadonlySet<SymbolID>>();
-	const receivers = new Map<LuaFunctionExpression, ScopeID>();
-	const bindingUses = { effects, forwardGroups, forwardDefinitions, outer, receivers };
+	const functions = new Map<LuaFunctionExpression, FunctionValueFlowEntry>();
+	const bindingUses = { effects, forwardGroups, forwardDefinitions, functions };
 	const result = { ...root.own, bindingUses };
 	const mergeEffect = (effect: BindingEffect, id: SymbolID) => { effects.set(id, effects.get(id) | effect); };
 	const addGroup = (group: readonly ForwardFunction[], local: LuaLocalAssignmentStatement) => {
@@ -100,8 +99,7 @@ export function composeLuaBindingFacts(root: LuaBindingContribution): LuaBinding
 	function appendMaps(body: LuaBodyInsertion): void {
 		const facts = body.contribution.own;
 		const flow = facts.functionValueFlows[0];
-		if (flow.implicitReceiver) receivers.set(flow.expression, flow.id);
-		if (body.contribution.outer) outer.set(flow.expression, body.contribution.outer);
+		functions.set(flow.expression, flow);
 		body.contribution.effects?.forEach(mergeEffect);
 		body.contribution.forwards?.forEach(addGroup);
 		for (const [scope, parent] of facts.scopeParents) {

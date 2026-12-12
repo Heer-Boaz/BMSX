@@ -130,6 +130,10 @@ export type FunctionValueFlowEntry = {
 	readonly receiverProjection?: SemanticValueSource;
 	readonly implicitReceiver: boolean;
 	readonly completion: LuaCompletion;
+	/** Lexical references crossing this function boundary, including those of its children. */
+	readonly outer?: ReadonlySet<SymbolID>;
+	/** Fixed result arity across every exit. An expanding tail or disagreement leaves it unknown. */
+	readonly resultCount?: number;
 	readonly declarationIds: readonly SymbolID[];
 	readonly ownedValues: readonly OwnedSemanticValueSource[];
 	readonly members: readonly MemberValueEntry[];

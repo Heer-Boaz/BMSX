@@ -3,7 +3,7 @@ import {
 	type LuaFunctionExpression, type LuaIdentifierExpression, type LuaLocalAssignmentStatement, type LuaStatement,
 } from '../syntax/ast';
 import type { Ref, SymbolID } from './model';
-import type { ScopeID } from './scope_facts';
+import type { FunctionValueFlowEntry } from './value_graph';
 
 export type ForwardFunction = {
 	readonly symbolHandle: SymbolID;
@@ -43,13 +43,11 @@ export const enum BindingEffect {
 export type BodyUses = {
 	readonly effects?: ReadonlyMap<SymbolID, BindingEffect>;
 	readonly forwards?: ReadonlyMap<LuaLocalAssignmentStatement, readonly ForwardFunction[]>;
-	readonly outer?: ReadonlySet<SymbolID>;
 };
 
 export type BindingUses = {
 	readonly effects: ReadonlyMap<SymbolID, BindingEffect>;
 	readonly forwardGroups: ReadonlyMap<LuaLocalAssignmentStatement, readonly ForwardFunction[]>;
 	readonly forwardDefinitions: ReadonlyMap<LuaStatement, ForwardFunction>;
-	readonly outer: ReadonlyMap<LuaFunctionExpression, ReadonlySet<SymbolID>>;
-	readonly receivers: ReadonlyMap<LuaFunctionExpression, ScopeID>;
+	readonly functions: ReadonlyMap<LuaFunctionExpression, FunctionValueFlowEntry>;
 };

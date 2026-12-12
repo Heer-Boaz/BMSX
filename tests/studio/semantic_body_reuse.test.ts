@@ -219,7 +219,7 @@ test('reused captures contribute to this revision only, including through a non-
 	const current = edit(workspace, source.indexOf('do end') + 50, 0, ' ');
 	assert.equal(current.bindingWork.reusedFunctions, 2);
 	const id = current.decls[0].id;
-	for (const flow of current.functionValueFlows) assert.deepEqual([...current.bindingUses.outer.get(flow.expression)!], [id]);
+	for (const flow of current.functionValueFlows) assert.deepEqual([...flow.outer!], [id]);
 	const updated = edit(workspace, current.source.indexOf(writer), writer.length, 'return item');
 	assert.equal(updated.bindingUses.effects.get(id), BindingEffect.Exposed);
 	assert.equal(initial.bindingUses.effects.get(id), BindingEffect.Written | BindingEffect.NestedWrite | BindingEffect.Exposed);
@@ -235,7 +235,7 @@ test('a shadowing edit redirects transitive nested writes without changing retai
 	assert.equal(updated.functionValueFlows[0].expression, first.functionValueFlows[0].expression);
 	assert.equal(updated.bindingUses.effects.has(first.decls[0].id), false);
 	assert.equal(updated.bindingUses.effects.get(updated.decls[1].id), BindingEffect.Written | BindingEffect.NestedWrite);
-	for (const flow of updated.functionValueFlows) assert.deepEqual([...updated.bindingUses.outer.get(flow.expression)!], [updated.decls[1].id]);
+	for (const flow of updated.functionValueFlows) assert.deepEqual([...flow.outer!], [updated.decls[1].id]);
 });
 
 test('method receivers have distinct lexical homes and only the enclosing method captures its writer', () => {
@@ -250,9 +250,9 @@ test('method receivers have distinct lexical homes and only the enclosing method
 	const uses = file.bindingUses;
 	assert.equal(uses.effects.get(outer.id), BindingEffect.Written | BindingEffect.NestedWrite);
 	assert.equal(uses.effects.get(inner.id), BindingEffect.Exposed);
-	assert.deepEqual([...uses.outer.get(writer.expression)!], [outer.id]);
-	assert.deepEqual([...uses.outer.get(outer.expression)!], [file.decls[0].id]);
-	assert.equal(uses.outer.has(inner.expression), false);
+	assert.deepEqual([...writer.outer!], [outer.id]);
+	assert.deepEqual([...outer.outer!], [file.decls[0].id]);
+	assert.equal(inner.outer, undefined);
 });
 
 test('only complete forward groups suppress their initial writes', () => {
@@ -289,4 +289,16 @@ test('entry reads and length preserve a private table, stores and receiver argum
 	const [a,...others] = file.decls.slice(0, 5);
 	assert.equal(file.bindingUses.effects.has(a.id), false);
 	for (const decl of others) assert.equal(file.bindingUses.effects.get(decl.id), BindingEffect.Exposed);
+});
+
+test('function bindings distinguish fixed, expanding and conditional returns', () => {
+	const file = buildLuaFileSemanticData(`
+		local function zero() end
+		local function one(p) if p then return nil end return (zero()) end
+		local function two(p) if p then return 1,2 else return 3,4 end end
+		local function mixed(p) if p then return 1 end end
+		local function open(...) return 1, ... end
+		local function last(p) if p then return zero() end return 1 end
+	`, 'arity.lua');
+	assert.deepEqual(file.functionValueFlows.map(flow => flow.resultCount), [0, 1, 2, undefined, undefined, undefined]);
 });
