@@ -595,3 +595,28 @@ The structural costs that remain are specific:
   slot allocation, which has just computed it (3.5%).
 - `computeBlockLiveOut` allocates fresh bitsets per call (0.4 GiB per
   pietious compile, the largest remaining allocator).
+
+### Current state (f1ca38abe, after the generic-for ISA change)
+
+Same repeat harness, 12 warmed passes, O3, median: BIOS **279 ms**
+(baseline 440–500), pietious **768 ms** (1.41 s), nemesis_s **724 ms**
+(1.30 s). GC share 17% / 25% / 23%.
+
+Memory of one ordinary `rompack pietious` build (`--expose-gc`, two forced
+collections before and after each compile, `--trace-gc`):
+
+| | BIOS compile | cart compile |
+|---|---:|---:|
+| compile time (cold, single) | 441 ms | 896 ms |
+| heap in use before | 68 MiB | 145 MiB |
+| peak heap during compile (before a GC) | 126 MiB | 306 MiB |
+| collections during compile | 29 scavenges | 68 scavenges |
+| heap retained after compile and GC | 94 MiB | 259 MiB |
+
+No old-generation collection runs inside a compile: the ~1 GiB allocated
+per cart compile dies young. That costs CPU (the GC share), not resident
+memory. The whole build peaks at 536 MiB RSS; 418 MiB were resident before
+the cart compile (asset pipeline, BIOS). The `maxRSS` of the repeat harness
+(about 1.5 GiB) comes from 12 back-to-back passes and is not a build figure.
+Not yet explained: the cart compile leaves **114 MiB** more heap retained
+than before it, about 2.4 KB per source line.
