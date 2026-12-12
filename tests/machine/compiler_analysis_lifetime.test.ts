@@ -4,7 +4,7 @@ import { valueInteger } from '../../machine/ts/machine/cpu/value';
 import { compileLuaSource, materializeCpuCompletionValues, runCompiledLua } from '../helpers/cpu_test_harness';
 import { runCompiledTestSystem } from '../helpers/blua32';
 
-test('incremental SSA restores reaching values before visiting sibling paths', () => {
+test('sibling branches keep separate assignments and agree on the live inputs', () => {
 	const source = `
 local function choose(p, input)
 	local a, b = input, input + 1
@@ -22,7 +22,7 @@ local c, d = choose(false, 4)
 local e, f = choose(true, 14)
 return a, b, c, d, e, f
 `;
-	for (const optLevel of [0, 3] as const) assert.deepEqual(runCompiledLua(source, 'ssa-siblings.lua', optLevel),
+	for (const optLevel of [0, 3] as const) assert.deepEqual(runCompiledLua(source, 'siblings.lua', optLevel),
 		[7, 11, 19, 11, 17, 22].map(valueInteger));
 });
 
@@ -44,7 +44,7 @@ return a, b, c, d, current
 		[11, 12, 12, 13, 3].map(valueInteger));
 });
 
-test('a long sequence of CFG joins compiles with iterative dominator traversal', () => {
+test('a long sequence of branch joins compiles without consuming the host stack', () => {
 	const branches = Array.from({ length: 512 }, () => 'if input then value = value + 1 else value = value + 2 end');
 	const source = `local function count(input) local value = 0\n${branches.join('\n')}\nreturn value end\nreturn count(false)`;
 	const compiled = compileLuaSource(source, 'ssa-long-dominator-tree.lua', 3);

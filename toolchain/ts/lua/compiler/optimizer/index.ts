@@ -1,14 +1,9 @@
 import { OpCode, ValueMoveKind } from '../../../../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../source_range';
-import type {
-	InlineCallSite,
-	ProgramConstant,
-	ProgramReferenceValue,
-	ProgramTableTemplate,
-	UpvalueDesc,
-} from '../program';
+import type { InlineCallSite, ProgramReferenceValue } from '../program';
+import type { ClosureUpvalueResolver } from './liveness';
+import { eliminateDeadStores } from './dead_stores';
 import { getJumpTarget, isJump, isSkipInstruction, remapInstructions } from '../control_flow';
-import { applyGlobalOptimizations } from './ssa';
 
 export type InstructionFormat = 'ABC' | 'ABx' | 'AsBx';
 
@@ -31,16 +26,6 @@ export type Instruction = {
 };
 
 export type OptimizationLevel = 0 | 1 | 2 | 3;
-
-
-export type OptimizationContext = {
-	constPool: ReadonlyArray<ProgramConstant>;
-	tableTemplates: ReadonlyArray<ProgramTableTemplate>;
-	constIndex: (value: ProgramConstant) => number;
-	getClosureUpvalues: (protoIndex: number) => ReadonlyArray<UpvalueDesc>;
-	relocatedConstIndices: ReadonlySet<number>;
-	closureWrittenRegisters: ReadonlySet<number>;
-};
 
 export type InstructionSet = {
 	instructions: Instruction[];
@@ -200,17 +185,9 @@ export const optimizeInstructions = (
 	instructions: Instruction[],
 	ranges: Array<SourceRange | null>,
 	level: OptimizationLevel,
-	context?: OptimizationContext,
+	resolveClosure: ClosureUpvalueResolver,
 ): InstructionSet => {
-	if (level === 0) {
-		return { instructions, ranges };
-	}
 	const current = cleanupControlFlow({ instructions, ranges });
-	if (level === 1) {
-		return current;
-	}
-	if (!context) {
-		throw new Error('[ProgramOptimizer] Optimization context is required for level 2+.');
-	}
-	return cleanupControlFlow(applyGlobalOptimizations(current, context));
+	if (level === 1) return current;
+	return eliminateDeadStores(current, resolveClosure);
 };

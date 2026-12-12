@@ -4,9 +4,10 @@ import {
 	isSkipInstruction,
 	remapInstructions,
 } from '../control_flow';
-import type { InstructionSet, OptimizationContext } from './index';
+import type { InstructionSet } from './index';
 import { computeMaxRegister, isPureInstruction } from './instructions';
 import {
+	type ClosureUpvalueResolver,
 	computeBlockLiveOut,
 	loadBlockLiveOut,
 	computeBlockOpenUpvaluesIn,
@@ -49,7 +50,7 @@ const markLiveUse = (live: Uint8Array, register: number): void => {
 
 export const eliminateDeadStores = (
 	set: InstructionSet,
-	context: OptimizationContext,
+	resolveClosureUpvalues: ClosureUpvalueResolver,
 ): InstructionSet => {
 	const { instructions, ranges } = set;
 	const count = instructions.length;
@@ -60,7 +61,6 @@ export const eliminateDeadStores = (
 	const registerCount = maxRegister + 1;
 	const blocks = buildBasicBlocks(instructions);
 	const graph = buildBlockGraph(instructions, blocks);
-	const resolveClosureUpvalues = context.getClosureUpvalues;
 	const liveOut = computeBlockLiveOut(
 		instructions,
 		blocks,

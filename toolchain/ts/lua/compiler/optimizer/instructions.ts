@@ -168,15 +168,3 @@ export const isPureInstruction = (instruction: Instruction): boolean => {
 			return false;
 	}
 };
-
-export const pushRegister = (registers: number[], register: number): void => {
-	if (register >= 0) {
-		registers.push(register);
-	}
-};
-
-export const pushRegisterRange = (registers: number[], base: number, count: number): void => {
-	for (let offset = 0; offset < count; offset += 1) {
-		pushRegister(registers, base + offset);
-	}
-};

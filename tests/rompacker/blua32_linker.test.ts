@@ -5,10 +5,7 @@ import { test } from 'node:test';
 
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import type { ProgramCartObjectImage, ProgramGlobalSlotReloc, ProgramObjectImage, ProgramSystemObjectImage } from '../../toolchain/ts/lua/compiler/program_object';
-import type { Instruction } from '../../toolchain/ts/lua/compiler/optimizer';
-import { replaceWithJump, replaceWithMov } from '../../toolchain/ts/lua/compiler/optimizer/values';
 import { Bc } from '../../machine/ts/spec/blua32/bytecode';
-import { OpCode } from '../../machine/ts/spec/blua32/opcode';
 import type { SourceRange } from '../../toolchain/ts/lua/source_range';
 import type {
 	ProgramConstant,
@@ -324,34 +321,6 @@ test('compiler isolates firmware vector slots from cartridge vector slots', () =
 	assert.equal(system.metadata.globalNames.includes('irq'), false);
 	assert.equal(cart.metadata.systemGlobalNames.includes('irq'), false);
 	assert.equal(cart.metadata.globalNames.includes('irq'), true);
-});
-
-test('optimizer instruction replacement discards obsolete symbolic relocations', () => {
-	const moduleLoad: Instruction = {
-		op: OpCode.LOADK,
-		a: 0,
-		b: 0,
-		c: 0,
-		format: 'ABx',
-		rkMask: 0,
-		target: null,
-		symbolicReloc: { kind: 'module_init', symbol: 'mod__value' },
-	};
-	replaceWithMov(moduleLoad, 1, 2);
-	assert.equal(moduleLoad.symbolicReloc, undefined);
-
-	const functionLoad: Instruction = {
-		op: OpCode.LOADK,
-		a: 0,
-		b: 0,
-		c: 0,
-		format: 'ABx',
-		rkMask: 0,
-		target: null,
-		symbolicReloc: { kind: 'rom_function', protoId: 'mod/fn' },
-	};
-	replaceWithJump(functionLoad, 4);
-	assert.equal(functionLoad.symbolicReloc, undefined);
 });
 
 test('BLua32 linker resolves ROM function constants of the system and of a cart', () => {

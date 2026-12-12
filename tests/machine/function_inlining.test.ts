@@ -261,13 +261,14 @@ return result, total
 
 test('a captured outer const call retains its closure environment', () => {
 	const source = `
-local captured = 4
+local captured
 local outer<const> = function(value)
 	return captured + value
 end
 local caller<const> = function()
 	return outer(3)
 end
+captured = 4
 return caller()
 `;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);
@@ -287,7 +288,7 @@ test('O3 compacts captures eliminated by inlining and remaps nested closure capt
 local identity<const> = function(value)
 	return value
 end
-local retained = 20
+local retained = 19
 local outer<const> = function()
 	local value<const> = identity(2)
 	return function()
@@ -295,6 +296,7 @@ local outer<const> = function()
 	end
 end
 local nested<const> = outer()
+retained = 20
 return nested()
 `;
 	const compiled = compileLuaSource(source, INLINE_TEST_PATH, 3);

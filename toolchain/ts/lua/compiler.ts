@@ -308,6 +308,7 @@ type ScopeFrame = {
 const enum OperandUse {
 	Immediate = -1,
 	AcrossExpression = -2,
+	AcrossAssignment = -3,
 }
 
 type LocalBindingKind = 'local' | 'const' | 'parameter' | 'receiver';
@@ -326,6 +327,8 @@ type LocalBinding = {
 	symbolHandle: string;
 	name: string;
 	reg: number;
+	/** Stable scalar source. A closure still opens the declared cell at reg. */
+	readReg: number;
 	debugSlotIndex: number;
 	declarationIndex: number;
 	kind: LocalBindingKind;
@@ -492,7 +495,6 @@ class ProgramBuilder {
 	public readonly rodataBindingsBySymbolHandle = new Map<string, RodataBinding>();
 	private readonly constValueRelocs: ProgramConstValueReloc[] = [];
 	private readonly rodataConstRelocs: ProgramRodataConstReloc[] = [];
-	private readonly relocatedConstIndices = new Set<number>();
 	private readonly linkValueRelocSlotByKey = new Map<string, number>();
 	private bssByteCount = 0;
 	private dataByteCount = 0;
@@ -609,7 +611,6 @@ class ProgramBuilder {
 	): number {
 		const index = this.constPool.length;
 		this.constPool.push(integerConstant(0));
-		this.relocatedConstIndices.add(index);
 		this.constValueRelocs.push({
 			constIndex: index,
 			kind,
@@ -630,7 +631,6 @@ class ProgramBuilder {
 		}
 		const index = this.constPool.length;
 		this.constPool.push(integerConstant(0));
-		this.relocatedConstIndices.add(index);
 		this.linkValueRelocSlotByKey.set(key, index + 1);
 		this.constValueRelocs.push({
 			constIndex: index,
@@ -639,10 +639,6 @@ class ProgramBuilder {
 			expression,
 		});
 		return index;
-	}
-
-	public relocatedConstIndexSet(): ReadonlySet<number> {
-		return this.relocatedConstIndices;
 	}
 
 	public resolveGlobalOperand(name: string): number {
@@ -1077,8 +1073,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly functionDisplayName: string;
 	private readonly moduleCompileContext?: ModuleCompileContext;
 	private readonly staticInitializerRequests?: Map<string, Set<string>>;
-	private readonly code: Instruction[] = [];
-	private readonly ranges: Array<SourceRange | null> = [];
+	private code: Instruction[] = [];
+	private ranges: Array<SourceRange | null> = [];
 	public slotLimits: ReadonlyArray<SlotLimit>;
 	private finalizedCode: Uint8Array | null = null;
 	private finalizedRanges: Array<SourceRange | null> | null = null;
@@ -1088,8 +1084,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private finalizedStatementPoints: ProgramStatementPoint[] | null = null;
 	private finalizedLocalSlots: LocatedLocalSlotDebug[] | null = null;
 	private readonly localBindings = new Map<string, LocalBinding>();
-	// Nested closures, including IRQ handlers, alias their owner's open-upvalue registers.
-	private readonly closureWrittenRegisters = new Set<number>();
 	private readonly scopeStack: ScopeFrame[] = [];
 	private readonly localDebugSlots: LocalSlotDebug[] = [];
 	private nextArgumentIndex = 0;
@@ -1550,34 +1544,16 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.finalizedCode) {
 			return;
 		}
+		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		if (this.program.optLevel > 0) {
-			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, {
-				constPool: this.program.constPool,
-				tableTemplates: this.program.tableTemplates,
-				relocatedConstIndices: this.program.relocatedConstIndexSet(),
-				constIndex: (value: ProgramConstant) => this.program.constIndex(value),
-				getClosureUpvalues: (protoIndex: number) => {
-					const proto = this.program.protos[protoIndex];
-					if (!proto) {
-						throw new Error(`[ProgramCompiler] Missing proto for index ${protoIndex}.`);
-					}
-					return proto.upvalueDescs;
-				},
-				closureWrittenRegisters: this.closureWrittenRegisters,
-			});
-			if (optimized.instructions !== this.code) {
-				this.code.length = 0;
-				this.code.push(...optimized.instructions);
-			}
-			if (optimized.ranges !== this.ranges) {
-				this.ranges.length = 0;
-				this.ranges.push(...optimized.ranges);
-			}
+			const optimized = optimizeInstructions(this.code, this.ranges, this.program.optLevel, resolveClosure);
+			this.code = optimized.instructions;
+			this.ranges = optimized.ranges;
 			compactUnusedUpvalues(
 				this.code,
 				this.upvalueDescs,
 				this.upvalueBindings,
-				(protoIndex: number) => this.program.protos[protoIndex].upvalueDescs,
+				resolveClosure,
 			);
 		}
 		// Lower real (including indirect RAM) captures, not syntactic child functions.
@@ -1612,7 +1588,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 		}
 		const virtualMaxStack = this.maxStack;
-		const resolveClosure = (protoIndex: number) => this.program.protos[protoIndex].upvalueDescs;
 		const liveness = this.program.optLevel === 3 && this.reuseScopedRegisters
 			? computeBlockLiveness(this.code, virtualMaxStack - 1, resolveClosure)
 			: undefined;
@@ -1762,6 +1737,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			symbolHandle,
 			name,
 			reg,
+			readReg: reg,
 			debugSlotIndex: this.localDebugSlots.length,
 			declarationIndex: -1,
 			kind,
@@ -1780,9 +1756,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		};
 		this.localBindings.set(symbolHandle, binding);
 		if (!this.inline) this.declaredBindings.push(binding);
-		if (this.environment.bindingUses.effects.get(symbolHandle) & BindingEffect.NestedWrite) {
-			this.closureWrittenRegisters.add(reg);
-		}
 		scope.locals.push(binding);
 		const effectiveScopeRange = scopeRange ?? scope.range;
 		this.localDebugSlots.push({
@@ -1850,7 +1823,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (binding === undefined) {
 			return null;
 		}
-		return binding.reg;
+		return binding.readReg;
 	}
 
 	private debugDeclarationIndex(binding: LocalBinding): number {
@@ -1920,7 +1893,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private resolveCompileTimeConstBinding(symbolHandle: string): LocalBinding | null {
 		const binding = this.resolveVisibleBinding(symbolHandle);
-		if (!binding || binding.kind !== 'const' || !binding.hasConstValue) {
+		if (!binding || !binding.hasConstValue) {
 			return null;
 		}
 		return binding;
@@ -3260,6 +3233,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				initializerHasBooleanValue = !!(flags & INIT_HAS_BOOLEAN);
 				initializerRelocValue = state.relocValues[i];
 			}
+			const fixed = attribute === 'const' || (this.program.optLevel >= 2 && this.reuseScopedRegisters && attribute === null
+				&& !(this.environment.bindingUses.effects.get(decl.id) & BindingEffect.Written));
 			const target = this.declareLocal(
 				decl.id,
 				decl.name,
@@ -3268,14 +3243,14 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				undefined,
 				attribute === null ? 'local' : 'const',
 				constValue,
-				!!hasInitializerValue && attribute === 'const',
+				!!hasInitializerValue && fixed,
 				initializerClosureProtoIndex,
 				initializerRuntimeModule,
 				initializerNumberValue,
 				initializerHasNumberValue,
 				initializerBooleanValue,
 				initializerHasBooleanValue,
-				attribute === 'const' ? initializerRelocValue : null,
+				fixed ? initializerRelocValue : null,
 			);
 			const declared = this.localBindings.get(decl.id) as LocalBinding;
 			if (attribute === 'close') closing = declared;
@@ -3286,6 +3261,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					this.finishConstantFunction(declared, protoIndex, this.program.protoIds[protoIndex], false);
 				} else {
 					this.foldConstantLocal(declared, value);
+					// Luau's single-local rule. Share a read only when neither
+					// declaration can change, including through a nested writer.
+					if (fixed && names.length === 1 && values.length === 1 && value.kind === LuaSyntaxKind.IdentifierExpression
+						&& this.reuseScopedRegisters && this.program.optLevel >= 2) {
+						const ref = getResolvedIdentifierReference(this.environment.semantics, value);
+						const symbol = getResolvedReferenceSymbolHandle(ref);
+						const source = symbol === null ? undefined : this.localBindings.get(symbol);
+						if (source && !(this.environment.bindingUses.effects.get(source.symbolHandle) & BindingEffect.Written)) {
+							declared.readReg = source.readReg;
+						}
+					}
 				}
 			}
 			const pointerTypeRef = pointerTypeRefs[i];
@@ -3325,6 +3311,22 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileAssignment(statement: LuaAssignmentStatement): void {
 		const targets = this.compileAssignmentTargets(statement.left);
+		if (targets.length === 1 && statement.right.length === 1) {
+			const target = targets[0];
+			const value = statement.right[0];
+			if (value.kind !== LuaSyntaxKind.FunctionExpression) {
+				if (statement.operator !== LuaAssignmentOperator.Assign) {
+					this.applyCompoundAssignment(target, statement.operator, this.compileRKOperand(value, OperandUse.Immediate));
+				} else if (target.kind === 'local' && canWriteLocalDirectly(value)) {
+					this.compileExpression(value, target.reg);
+				} else {
+					const operand = target.kind === 'table' ? this.compileRKOperand(value, OperandUse.Immediate)
+						: this.compileExpression(value, OperandUse.Immediate);
+					this.assignTarget(target, operand);
+				}
+				return;
+			}
+		}
 		const targetPaths: Array<string[] | null> = new Array(statement.left.length);
 		for (let index = 0; index < statement.left.length; index += 1) {
 			targetPaths[index] = extractAssignmentPath(statement.left[index] as LuaAssignableExpression);
@@ -3343,6 +3345,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileAssignmentTargets(expressions: ReadonlyArray<LuaExpression>): AssignmentTarget[] {
 		const targets: AssignmentTarget[] = [];
+		// Earlier stores in a parallel assignment can overwrite a later base or key.
+		const use = expressions.length === 1 ? OperandUse.AcrossExpression : OperandUse.AcrossAssignment;
 		for (let i = 0; i < expressions.length; i += 1) {
 			const expr = expressions[i] as LuaAssignableExpression;
 			if (expr.kind === LuaSyntaxKind.MemberExpression) {
@@ -3416,26 +3420,23 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			if (targetPreparation.kind === 'member') {
 				const member = expr as LuaMemberExpression;
-				const baseReg = this.allocTemp();
-				this.compileExpression(targetPreparation.base, baseReg, 1);
+				const baseReg = this.compileExpression(targetPreparation.base, use);
 				const keyConst = this.program.constIndex(member.member.name);
 				targets.push({ kind: 'table', tableReg: baseReg, keyConst });
 				continue;
 			}
 			if (targetPreparation.kind === 'memory') {
-				targets.push(this.compileMemoryTarget(targetPreparation));
+				targets.push(this.compileMemoryTarget(targetPreparation, use));
 				continue;
 			}
 			if (targetPreparation.kind === 'index') {
-				const baseReg = this.allocTemp();
-				this.compileExpression(targetPreparation.base, baseReg, 1);
+				const baseReg = this.compileExpression(targetPreparation.base, use);
 				const keyConst = this.getConstIndex(targetPreparation.index);
 				if (keyConst !== undefined) {
 					targets.push({ kind: 'table', tableReg: baseReg, keyConst });
 					continue;
 				}
-				const keyReg = this.allocTemp();
-				this.compileExpression(targetPreparation.index, keyReg, 1);
+				const keyReg = this.compileExpression(targetPreparation.index, use);
 				targets.push({ kind: 'table', tableReg: baseReg, keyReg });
 				continue;
 			}
@@ -3531,13 +3532,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		operator: LuaAssignmentOperator,
 		valueReg: number,
 	): void {
-		const temp = this.allocTemp();
 		const op = opForAssignment(operator);
+		if (target.kind === 'local') {
+			this.emitABC(op, target.reg, target.reg, valueReg, RK_B | RK_C);
+			return;
+		}
+		const temp = this.allocTemp();
 		switch (target.kind) {
-			case 'local':
-				this.emitABC(op, temp, target.reg, valueReg, RK_B | RK_C);
-				this.emitABC(OpCode.MOV, target.reg, temp, 0);
-				return;
 			case 'upvalue':
 				this.emitABC(OpCode.GETUP, temp, target.upvalue, 0);
 				this.emitABC(op, temp, temp, valueReg, RK_B | RK_C);
@@ -4039,7 +4040,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private nestedReadCapturesNothing(symbolHandle: string): boolean {
 		const binding = this.resolveVisibleBinding(symbolHandle);
 		if (binding === null) return true;
-		if (binding.kind === 'const' && binding.hasConstValue) return true;
+		if (binding.hasConstValue) return true;
 		return binding.staticValue !== null || binding.runtimeModule !== null;
 	}
 
@@ -4158,8 +4159,11 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			const binding = symbol === null ? undefined : this.localBindings.get(symbol);
 			// A later operand can run arbitrary guest code, including a nested
 			// writer. Freeze that read now, before the next operand is evaluated.
-			if (binding && (destination === OperandUse.Immediate
-				|| this.reuseScopedRegisters && !(this.environment.bindingUses.effects.get(binding.symbolHandle) & BindingEffect.NestedWrite))) return binding.reg;
+			if (binding) {
+				if (destination === OperandUse.Immediate) return binding.readReg;
+				const writes = destination === OperandUse.AcrossAssignment ? BindingEffect.Written : BindingEffect.NestedWrite;
+				if (this.reuseScopedRegisters && !(this.environment.bindingUses.effects.get(binding.symbolHandle) & writes)) return binding.readReg;
+			}
 		}
 		const target = destination < 0 ? this.allocTemp() : destination;
 		const top = this.tempTop;
@@ -4278,7 +4282,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 		const targetPreparation = classifyAssignmentTargetPreparation(this.environment.semantics, expression as LuaIndexExpression);
 		if (targetPreparation.kind === 'memory') {
-			const memoryTarget = this.compileMemoryTarget(targetPreparation);
+			const memoryTarget = this.compileMemoryTarget(targetPreparation, OperandUse.Immediate);
 			this.emitMemoryLoad(target, memoryTarget.accessKind, memoryTarget.addrConst, memoryTarget.addrReg, memoryTarget.addrOffsetBytes);
 			return;
 		}
@@ -4445,15 +4449,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 					arrayIndex += 1;
 					continue;
 				}
-				const valueReg = this.allocTemp();
 				if (openTail && field === last) {
+					const valueReg = this.allocTemp();
 					this.compileExpression(field.value, valueReg, 0);
 					this.emitABx(OpCode.SETLIST, target, arrayIndex - 1);
 					if (target !== destination) this.emitABC(OpCode.MOV, destination, target, 0);
 					this.tempTop = savedTop;
 					return;
 				}
-				this.compileExpression(field.value, valueReg, 1);
+				const valueReg = this.compileRKOperand(field.value, OperandUse.Immediate);
 				if (arrayIndex <= MAX_SPECIALIZED_TABLE_OPERAND) {
 					this.emitABC(OpCode.SETI, target, arrayIndex, valueReg, RK_C);
 				} else {
@@ -4467,14 +4471,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			if (template?.constant[i]) continue;
 			const valueIsFunction = field.value.kind === LuaSyntaxKind.FunctionExpression;
 			if (field.kind === LuaTableFieldKind.IdentifierKey) {
-				const valueReg = this.allocTemp();
-				this.compileExpression(
-					field.value,
-					valueReg,
-					1,
-					null,
-					valueIsFunction ? field.name : null,
-				);
+				const valueReg = valueIsFunction ? this.compileExpression(field.value, OperandUse.Immediate, 1, null, field.name)
+					: this.compileRKOperand(field.value, OperandUse.Immediate);
 				const keyConst = this.program.constIndex(field.name);
 				this.emitTableSetConst(target, keyConst, valueReg);
 				this.tempTop = tempBase;
@@ -4482,29 +4480,15 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			}
 			const keyConst = this.getConstIndex(field.key);
 			if (keyConst !== undefined) {
-				const valueReg = this.allocTemp();
-				let functionDisplayName: string | null = null;
-				if (valueIsFunction) {
-					const keyName = stringLiteralValue(field.key);
-					if (keyName !== undefined) {
-						functionDisplayName = keyName;
-					}
-				}
-				this.compileExpression(
-					field.value,
-					valueReg,
-					1,
-					null,
-					functionDisplayName,
-				);
+				const valueReg = valueIsFunction
+					? this.compileExpression(field.value, OperandUse.Immediate, 1, null, stringLiteralValue(field.key))
+					: this.compileRKOperand(field.value, OperandUse.Immediate);
 				this.emitTableSetConst(target, keyConst, valueReg);
 				this.tempTop = tempBase;
 				continue;
 			}
-			const keyReg = this.allocTemp();
-			this.compileExpression(field.key, keyReg, 1);
-			const valueReg = this.allocTemp();
-			this.compileExpression(field.value, valueReg, 1);
+			const keyReg = this.compileExpression(field.key, OperandUse.AcrossExpression);
+			const valueReg = this.compileRKOperand(field.value, OperandUse.Immediate);
 			this.emitABC(OpCode.SETT, target, keyReg, valueReg, RK_B | RK_C);
 			this.tempTop = tempBase;
 		}
@@ -4547,7 +4531,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		}
 	}
 
-	private compileDisplacedAddress(expression: LuaExpression): { baseReg: number; byteOffset: number } | null {
+	private compileDisplacedAddress(expression: LuaExpression, use: OperandUse): { baseReg: number; byteOffset: number } | null {
 		if (expression.kind !== LuaSyntaxKind.BinaryExpression) return null;
 		const { left, right, operator } = expression;
 		if (operator !== LuaBinaryOperator.Add && operator !== LuaBinaryOperator.Subtract) return null;
@@ -4558,18 +4542,17 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			offset = evaluateStaticNumeric(this, undefined, left);
 		}
 		if (offset?.kind !== 'number' || offset.value.kind !== 'integer' || !this.isIntegerAddressBase(base)) return null;
-		const baseReg = this.allocTemp();
-		this.compileExpression(base, baseReg, 1);
+		const baseReg = this.compileExpression(base, use);
 		const bytes = offset.value.word | 0;
 		return { baseReg, byteOffset: operator === LuaBinaryOperator.Subtract ? -bytes : bytes };
 	}
 
-	private compileMemoryTarget(target: Extract<ReturnType<typeof classifyAssignmentTargetPreparation>, { kind: 'memory' }>): Extract<AssignmentTarget, { kind: 'memory' }> {
+	private compileMemoryTarget(target: Extract<ReturnType<typeof classifyAssignmentTargetPreparation>, { kind: 'memory' }>, use: OperandUse): Extract<AssignmentTarget, { kind: 'memory' }> {
 		const addrConst = this.getNumericConstIndex(target.index);
 		if (addrConst !== undefined) {
 			return { kind: 'memory', accessKind: target.accessKind, addrConst };
 		}
-		const displaced = this.compileDisplacedAddress(target.index);
+		const displaced = this.compileDisplacedAddress(target.index, use);
 		if (displaced !== null) {
 			return {
 				kind: 'memory',
@@ -4578,8 +4561,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				addrOffsetBytes: displaced.byteOffset,
 			};
 		}
-		const addrReg = this.allocTemp();
-		this.compileExpression(target.index, addrReg, 1);
+		const addrReg = this.compileExpression(target.index, use);
 		return { kind: 'memory', accessKind: target.accessKind, addrReg };
 	}
 
@@ -4890,7 +4872,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileUnaryExpression(expression: LuaUnaryExpression, target: number, resultCount: number): void {
 		const compileTimeValue = evaluateStaticNumeric(this, undefined, expression);
-		if (compileTimeValue?.kind === 'link_value') {
+		if (compileTimeValue !== undefined) {
 			this.emitLoadStaticConstant(target, compileTimeValue);
 			if (resultCount > 1) this.emitLoadNil(target + 1, resultCount - 1);
 			return;
@@ -4945,7 +4927,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 	private compileBinaryExpression(expression: LuaBinaryExpression, target: number): void {
 		const compileTimeValue = evaluateStaticNumeric(this, undefined, expression as LuaBinaryExpression);
-		if (compileTimeValue?.kind === 'link_value') {
+		if (compileTimeValue !== undefined) {
 			this.emitLoadStaticConstant(target, compileTimeValue);
 			return;
 		}
@@ -5410,6 +5392,30 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 
 
 
+}
+
+// These expressions consume their inputs before writing the destination.
+// Constructors publish several writes, and conditional values may need the
+// old destination on the other arm. Calls own a contiguous scratch window.
+function canWriteLocalDirectly(value: LuaExpression): boolean {
+	switch (value.kind) {
+		case LuaSyntaxKind.CallExpression:
+		case LuaSyntaxKind.TableConstructorExpression:
+			return false;
+		case LuaSyntaxKind.BinaryExpression:
+			switch (value.operator) {
+				case LuaBinaryOperator.And:
+				case LuaBinaryOperator.Or:
+				case LuaBinaryOperator.Equal:
+				case LuaBinaryOperator.NotEqual:
+				case LuaBinaryOperator.LessThan:
+				case LuaBinaryOperator.LessEqual:
+				case LuaBinaryOperator.GreaterThan:
+				case LuaBinaryOperator.GreaterEqual:
+					return false;
+			}
+	}
+	return true;
 }
 
 function unresolvedReferenceError(reference: LuaBoundReference, name: string): Error {
