@@ -304,10 +304,11 @@ export class Thread {
 	/** Discard `count` frames whose results nobody takes (C++ Thread::discardFrames). */
 	public discardFrames(count: number): void {
 		const frame = this.cursor.toRunning(this.address);
-		for (let left = count; ;) {
-			this.unlinkFrameSlot(frame.base - 1);
-			if (--left === 0) break;
-			frame.toCaller();
+		for (let left = count; left !== 0; --left) {
+			const slot = frame.base - 1;
+			// Follow the link before unlinking erases the caller and vararg distance.
+			if (left > 1) frame.toCaller();
+			this.unlinkFrameSlot(slot);
 		}
 		this.retire();
 	}

@@ -196,6 +196,12 @@ assert(coroutine.resume(co) and count==2 and coroutine.status(co)=='dead')
 return true`,
 	generic_for: `
 assert(assert(load([=[${genericFor}]=]))())
+-- Reuse the compiler's stack after unwinding through nested calls, including on hot paths.
+for i = 1, 10 do
+ assert(load('local x <const> = 1; x = 2') == nil)
+ assert(load('return 1 +') == nil)
+ assert(assert(load('return 1'))() == 1)
+end
 local invalid = load('for k,v in next,{} do k = 1 end')
 assert(invalid == nil)
 local visit = assert(load('local s=0; for k,v in next,... do v=v+1; s=s+v end; return s'))
@@ -413,10 +419,10 @@ return exercise(42)
 	physical_header: `
 local thread<const> = running_thread()
 local index<const> = frame_count(thread) - 1
-local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const> = frame_header(thread, index)
-assert(select('#', frame_header(thread, index)) == 6)
+local address<const>, pc<const>, site<const>, completion<const>, domain<const>, exception<const>, protected<const> = frame_header(thread, index)
+assert(select('#', frame_header(thread, index)) == 7)
 assert(address > 0 and pc > 0 and site > 0)
-assert(not completion and domain == 0xffffffff and not exception)
+assert(not completion and domain == 0xffffffff and not exception and protected)
 return true`,
 	retired_scope_metadata: `
 local weak<const> = setmetatable({}, { __mode = 'v' })
@@ -644,7 +650,7 @@ local nested = function(...)
  assert(sizeof(cell) == 20 and offsetof(cell.tail) == 16)
  return inner.words[3], inner.tail, &inner.tail - inner
 end
-local exercise = function(...)
+local exercise = function(nested, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = frame_bindings.resolve(index, 0)
  local ok, a, b, offset = repl.evaluate('return nested()', '=scoped-types', 'frame', index, names)
@@ -656,7 +662,7 @@ local exercise = function(...)
  assert(sizeof(cell) == 12 and offsetof(cell.tail) == 8)
  return true
 end
-return exercise()`,
+return exercise(nested)`,
 	static_storage_identity: `
 bss buffered: word
 data writable: word = 11
@@ -668,7 +674,7 @@ local nested = function(...)
  *buffered = *buffered + 1
  return { buffered = buffered, writable = writable, frozen = frozen }
 end
-local exercise = function(...)
+local exercise = function(nested, ...)
  local index<const> = frame_count(running_thread()) - 1
  local names<const> = frame_bindings.resolve(index, 0)
  local ok, cells = repl.evaluate('return nested()', '=static-identity', 'frame', index, names)
@@ -681,7 +687,7 @@ local exercise = function(...)
  return true
 end
 *buffered = 40
-return exercise()`,
+return exercise(nested)`,
 	call_results: `
 local exercise = function(tuple, spread, receiver, wide, ...)
  local index<const> = frame_count(running_thread()) - 1
@@ -748,7 +754,7 @@ return callback(3)`,
 local make = function(seed)
  local captured = seed
  local exercise = function(value, ...)
-  local object<const> = { answer = 10 }
+  local object<const> = { answer = captured }
   local shadow = { answer = 20 }
   local folded = 17
   local index<const> = frame_count(running_thread()) - 1
@@ -800,13 +806,13 @@ local run = function(seed, ...)
  end
  local names, label, total = inspect(2)
  assert(label == 'inspect' and total == 42)
- assert(names.captured.available and names.value.available == (optimization_level == 0))
+ assert(names.captured.available and names.value.available)
  assert(names.captured.upvalue == (optimization_level == 0))
  assert(names.seed ~= nil and not names.seed.available)
  assert(names.inspect ~= nil and not names.inspect.available, 'const function declarations are recursive in BLua')
  assert(names.total == nil and names.names == nil, 'later caller locals are outside the definition scope')
  local names, label, total = inspect(3)
- assert(label == 'inspect' and total == 43 and names.value.available == (optimization_level == 0))
+ assert(label == 'inspect' and total == 43 and names.value.available)
  return true
 end
 return run(40)`,
