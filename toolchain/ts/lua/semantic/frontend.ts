@@ -129,6 +129,7 @@ export type LuaSemanticFrontendFile = {
 	readonly locations: LuaSourceLocations;
 	diagnostics: readonly LuaStaticDiagnostic[];
 	getDeclaration(identifier: LuaIdentifierExpression): Decl | undefined;
+	/** The name binding an identifier reads or writes; a member or method name binds no name. */
 	getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined;
 	getVisibleDeclarationsAt(line: number, column: number): readonly Decl[];
 	findMemberCompletionContextAt(line: number, memberStartColumn: number): LuaMemberCompletionContext | null;
@@ -440,7 +441,7 @@ function createBoundFile(
 		},
 		getReference(identifier: LuaIdentifierExpression): LuaBoundReference | undefined {
 			const ref = source.referencesBySyntax.get(identifier);
-			return ref === undefined ? undefined : bindReference(ref);
+			return ref === undefined || ref.referenceKind === 'member' || ref.referenceKind === 'method' ? undefined : bindReference(ref);
 		},
 		// disable-next-line single_line_method_pattern -- the bound file owns its source while lexical scope traversal remains a shared semantic query.
 		getVisibleDeclarationsAt(line: number, column: number): readonly Decl[] {
