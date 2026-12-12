@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { test } from 'node:test';
 import { CpuExecutionBackend } from '../../machine/ts/machine/cpu/compiled_block';
 import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
-import { compileLuaSource, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { compileLuaSource, runCompiledLua, materializeCpuCompletionValues, parseLuaChunk, runWithHostCollections, runGuestToHalt } from '../helpers/cpu_test_harness';
 import { createTestSystemCpu, disassembleTestBlua32Functions, linkTestSystemBlua32 } from '../helpers/blua32';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
 
@@ -210,4 +210,40 @@ return scoped`;
 	assert.ok(first.liveWordRanges.length > 0);
 	assert.ok(second.liveWordRanges.length > 0);
 	assert.ok(first.liveWordRanges.at(-1)!.end <= second.liveWordRanges[0].start);
+});
+
+test('unoptimized expression chains use the pending destination for intermediate values', () => {
+	const source = `local function calc(t, x) return -t.a.b${' + x'.repeat(80)} end
+return calc({ a = { b = 10 } }, 2)`;
+	const compiled = compileLuaSource(source, 'chain.lua', 0);
+	const index = compiled.metadata.protoIds.findIndex(id => id.endsWith(':calc'));
+	assert.equal(compiled.program.protos[index].maxStack, 3);
+	const linked = linkTestSystemBlua32(compiled);
+	const listing = disassembleTestBlua32Functions(linked, [linked.symbols.functionAddresses[index]]);
+	assert.doesNotMatch(listing, /\bMOV\b/);
+	assert.deepEqual(runCompiledLua(source, 'chain.lua', 0), [valueInteger(150)]);
+});
+
+test('direct operand reads preserve captured values across calls, indexing, comparisons and assignment', () => {
+	const source = `
+local function calc(x, t)
+	local function change()
+		x = x + 7
+		t = { [1] = 100 }
+		return 1
+	end
+	local a = x + change()
+	local b = x < change()
+	t = { [1] = 40 }
+	local c = t[change()]
+	local old = t
+	t[1], x = change(), x
+	return a, b, c, old[1], x
+end
+return calc(0, {})
+`;
+	for (const opt of [0, 1, 2, 3] as const) {
+		assert.deepEqual(runCompiledLua(source, 'operand-writes.lua', opt),
+			[valueInteger(1), valueBool(false), valueInteger(40), valueInteger(1), valueInteger(28)]);
+	}
 });
