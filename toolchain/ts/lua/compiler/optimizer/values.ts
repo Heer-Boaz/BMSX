@@ -65,7 +65,6 @@ export const replaceWithJump = (instruction: Instruction, target: number): void 
 	instruction.format = 'AsBx';
 	instruction.rkMask = 0;
 	instruction.target = target;
-	instruction.callProtoIndex = null;
 	instruction.symbolicReloc = undefined;
 };
 
@@ -77,14 +76,12 @@ export const replaceWithMov = (instruction: Instruction, dst: number, src: numbe
 	instruction.format = 'ABC';
 	instruction.rkMask = 0;
 	instruction.target = null;
-	instruction.callProtoIndex = null;
 	instruction.symbolicReloc = undefined;
 };
 
 export const replaceWithConst = (instruction: Instruction, target: number, value: ProgramConstant, context: OptimizationContext): ConstValue => {
 	instruction.target = null;
 	instruction.rkMask = 0;
-	instruction.callProtoIndex = null;
 	instruction.symbolicReloc = undefined;
 	const constant = constValueForOptimization(value, context.constIndex(value));
 	switch (constant.kind) {

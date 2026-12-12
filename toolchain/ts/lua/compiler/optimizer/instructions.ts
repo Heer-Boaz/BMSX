@@ -1,54 +1,10 @@
 import { OpCode, ValueMoveKind, decodeValueCount } from '../../../../../machine/ts/spec/blua32/opcode';
-import type { SourceRange } from '../../source_range';
-import { cloneSourceRange } from '../source_range';
 import type { Instruction } from './index';
 
 export const isRegisterOperand = (instruction: Instruction, rkBit: number, operand: number): boolean =>
 	(instruction.rkMask & rkBit) === 0 || operand >= 0;
 
 const lastRegisterInRange = (base: number, count: number): number => base + Math.max(count - 1, 0);
-
-export const cloneInstruction = (instruction: Instruction): Instruction => ({
-	op: instruction.op,
-	a: instruction.a,
-	b: instruction.b,
-	c: instruction.c,
-	disp: instruction.disp,
-	format: instruction.format,
-	rkMask: instruction.rkMask,
-	target: instruction.target,
-	callProtoIndex: instruction.callProtoIndex,
-	closureAddressRegister: instruction.closureAddressRegister,
-	symbolicReloc: instruction.symbolicReloc,
-	statementRange: instruction.statementRange,
-	inlineCallSites: instruction.inlineCallSites,
-});
-
-export function duplicateStatementRange(
-	range: SourceRange,
-	statementRanges: Map<SourceRange, SourceRange>,
-): SourceRange {
-	let duplicate = statementRanges.get(range);
-	if (duplicate === undefined) {
-		duplicate = cloneSourceRange(range);
-		statementRanges.set(range, duplicate);
-	}
-	return duplicate;
-}
-
-export function cloneDuplicatedInstruction(
-	instruction: Instruction,
-	statementRanges: Map<SourceRange, SourceRange>,
-): Instruction {
-	const duplicate = cloneInstruction(instruction);
-	if (duplicate.statementRange !== undefined) {
-		duplicate.statementRange = duplicateStatementRange(
-			duplicate.statementRange,
-			statementRanges,
-		);
-	}
-	return duplicate;
-}
 
 export const computeMaxRegister = (instructions: Instruction[]): number => {
 	let maxRegister = 0;
