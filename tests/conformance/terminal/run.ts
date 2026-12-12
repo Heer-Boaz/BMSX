@@ -78,7 +78,7 @@ const commands = [
 	'lua return string.find("abcd","bc")',
 	'lua print("FRAMES-BEGIN")',
 	'frames',
-	'lua local name="frame";return &name',
+	'lua local name="frame";return load("return &name")==nil,name',
 	'lua --frame 0 0 vblank_count=37;return vblank_count,nil,false',
 	'lua --frame 0 0 vblank_count=38;error("frame error")',
 	'lua --frame 0 0 return vblank_count',
@@ -131,7 +131,7 @@ try {
 	writeFileSync(bootInput, bootEvents);
 	const verdict = runTerminalFixture(readFileSync(bios), cartBytes, bootEvents);
 	assert.equal(run(nativeRunner, [bios, malformed, bootInput]), verdict, 'both machines show the same boot verdict');
-	assert.match(verdict, new RegExp(`\\nCARTRIDGE NOT BOOTABLE\\nCONSTANT FAULT AT ${constants.toString(16).toUpperCase().padStart(8, '0')}\\n`));
+	assert.match(verdict, new RegExp(`\\nCARTRIDGE NOT BOOTABLE\\nCONSTANT FAULT AT 0x${constants.toString(16).toUpperCase().padStart(8, '0')}\\n`));
 	assert.doesNotMatch(verdict, /CARTRIDGE READY/);
 	const result = ts.slice(ts.indexOf('TERMINAL-BEGIN\n'));
 	// A chunk that falls through without return, and print, have no results and print nothing.
@@ -145,7 +145,7 @@ try {
 	assert.match(result, /TUPLES-BEGIN\n7\tnil\tfalse\t9\tnil\n1\t7\tnil\tfalse\t9\tnil\n7\n5\n6\ntrue\t7\tnil\tfalse\t9\tnil\n0\n2\t3\n/);
 	assert.match(result, /INDEX    FUNCTION PC \(HEX\)/);
 	assert.match(result, /  DEPTH [0-9A-F]{8} .+/, 'FRAMES exposes selectable active source scopes');
-	assert.match(result, /\nframe\n37\tnil\tfalse/, 'computed String-ID evaluates through the physical BIOS compiler');
+	assert.match(result, /\ntrue\tframe\n37\tnil\tfalse/, 'the BIOS rejects address-of on a loaded local and returns the string unchanged');
 	assert.match(result, /37\tnil\tfalse\nframe error\n38\nFrame source scope is unavailable/, 'selected native frame writes and pre-error side effects are real');
 	assert.ok(result.endsWith('TERMINAL-END\n'), 'syntax error does not kill the physical monitor');
 	console.log('TERMINAL-PARITY:PASS (real BIOS monitor, HID input, TypeScript and native C++)');

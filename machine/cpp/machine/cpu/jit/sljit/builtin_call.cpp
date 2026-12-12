@@ -75,8 +75,12 @@ void NativeLowering::lowerOperation(const NativeCallSite& site, const NativeInst
 			general[6] = sljit_emit_cmp(c, SLJIT_GREATER_EQUAL | SLJIT_32, SLJIT_R0, 0, SLJIT_R2, 0);
 			sljit_emit_op2(c, SLJIT_ADD, SLJIT_R1, 0, SLJIT_R1, 0, SLJIT_R0, 0);
 			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_R0, 0, SLJIT_MEM1(SLJIT_R1), BLUA32_STRING_RECORD_HEADER_SIZE);
-			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_R1, 0, SLJIT_IMM, static_cast<u8>(ValueTag::Integer));
-			emitRawStore(base, SLJIT_R0, SLJIT_R1);
+			// Both arms rejoin with the result in the guest slot. A cached
+			// result register would be lost when we restore the entry map.
+			m_cache.discardRange(base, base + 1);
+			sljit_emit_op1(c, SLJIT_MOV32, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotWord(base), SLJIT_R0, 0);
+			sljit_emit_op1(c, SLJIT_MOV_U8, SLJIT_MEM1(NativeBlockAbi::slots), NativeBlockAbi::slotTag(base),
+				SLJIT_IMM, static_cast<u8>(ValueTag::Integer));
 		}
 		if (site.requested < 0) {
 			// The generic arm can produce a variable number of results. Both
