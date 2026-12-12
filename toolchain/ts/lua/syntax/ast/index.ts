@@ -428,7 +428,7 @@ export const enum LuaUnaryOperator {
 	Not,
 	Length,
 	BitwiseNot,
-	StringId,
+	AddressOf,
 	Dereference,
 }
 

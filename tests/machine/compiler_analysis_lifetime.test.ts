@@ -26,7 +26,7 @@ return a, b, c, d, e, f
 		[7, 11, 19, 11, 17, 22].map(valueInteger));
 });
 
-test('releasing source-flow snapshots retains nested closure write facts', () => {
+test('a call sees the write a nested closure made to an outer local', () => {
 	const source = `
 local current = 1
 local function increment() current = current + 1 end

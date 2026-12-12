@@ -121,7 +121,6 @@ import { INSTRUCTION_BYTES, MAX_INSTRUCTION_B, MAX_INSTRUCTION_SD, MIN_INSTRUCTI
 import { encodeFunctionBytecode, IR_SYSTEM_GLOBAL_SLOT } from './compiler/bytecode_encoder';
 import { buildLuaSemanticFrontend, type LuaBoundReference, type LuaSemanticFrontend, type LuaSemanticFrontendFile } from './semantic/frontend';
 import { findLuaLexicalBindingAt } from './semantic/scope_query';
-import { ValueKindFlowAnalyzer, type SymbolFlowState } from './compiler/compile_value_flow';
 import { resolveCompileTimeNumberBinaryOperator } from './compiler/compile_time_number';
 import { PROGRAM_BOOT_GLOBAL_NAMES, SYSTEM_ROM_BOOT_PRIMITIVE_IDS, SYSTEM_ROM_BOOT_PRIMITIVE_NAMES, SYSTEM_ROM_VECTOR_HANDLER_NAME_SET, type ProgramCompileDomain } from './compiler/system_boot_symbols';
 import { ConstantBindingFacts, type ForwardFunction } from './compiler/constant_bindings';
@@ -292,7 +291,6 @@ type CompileOptions =
 	| CartCompileOptions;
 
 const EMPTY_PROGRAM_MODULES: ReadonlyArray<ProgramModule> = [];
-const EMPTY_SYMBOL_FLOW_STATE: SymbolFlowState = new Map();
 
 type ScopedJump = {
 	index: number;
@@ -1126,7 +1124,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private readonly gotoJumps: Array<ScopedJump & { target: LuaLabelStatement }> = [];
 	private jumpBindings!: ReturnType<typeof getLuaJumpBindings>;
 	private registerLifetimes!: FileRegisterLifetimes;
-	private constantBindings!: ConstantBindingFacts;
+	private readonly constantBindings: ConstantBindingFacts;
 	private readonly forwardProtoIds = new Map<LuaFunctionExpression, string>();
 	private currentRange: SourceRange | null = null;
 	private currentStatementRange: SourceRange | undefined;
@@ -1134,8 +1132,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private reuseScopedRegisters = true;
 	private tempTop = 0;
 	private maxStack = 1;
-	private flowAnalysis: ValueKindFlowAnalyzer | null = null;
-	private currentFlowState: SymbolFlowState = EMPTY_SYMBOL_FLOW_STATE;
 	private compileTimeValue: ProgramConstant = null;
 	private compileTimeNumberValue: NumberConstant = null;
 	private compileTimeHasNumberValue = false;
@@ -1170,6 +1166,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.semantics = params.semantics;
 		this.frontend = params.frontend;
 		this.moduleId = params.moduleId;
+		this.constantBindings = program.constantBindings(params.frontend.snapshot.getFileData(params.moduleId)!, params.semantics);
 		this.protoId = params.protoId;
 		this.functionDisplayName = params.functionDisplayName;
 		this.moduleCompileContext = params.moduleCompileContext;
@@ -1187,10 +1184,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	private bindFunctionBody(body: LuaChunk['body'], expression?: LuaFunctionExpression): void {
 		const file = this.frontend.snapshot.getFileData(this.moduleId)!;
 		this.registerLifetimes = this.program.registerLifetimes(file);
-		this.constantBindings = this.program.constantBindings(file, this.semantics);
 		this.reuseScopedRegisters = !this.registerLifetimes.hasRawWindow(expression);
 		this.jumpBindings = getLuaJumpBindings(body);
-		this.flowAnalysis = new ValueKindFlowAnalyzer(body, this.semantics, this.jumpBindings.targets.size !== 0);
 	}
 
 	public compileChunk(chunk: LuaChunk): void {
@@ -1569,10 +1564,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		if (this.finalizedCode) {
 			return;
 		}
-		// Source emission has recorded closure-write facts separately. Its
-		// per-statement snapshots have no consumer in optimization or encoding.
-		this.flowAnalysis = null;
-		this.currentFlowState = EMPTY_SYMBOL_FLOW_STATE;
 		const outerBindings: OuterBindingDebug[] = [];
 		for (const [symbolHandle, declarationIndex] of this.outerDeclarations) {
 			const slot = this.upvalueSlotBySymbolHandle.get(symbolHandle);
@@ -1839,7 +1830,7 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 			closes: false,
 		};
 		this.localBindings.set(symbolHandle, binding);
-		if (this.flowAnalysis?.isWrittenByNestedClosure(symbolHandle)) {
+		if (this.constantBindings.isWrittenByNestedClosure(symbolHandle)) {
 			this.closureWrittenRegisters.add(reg);
 		}
 		scope.locals.push(binding);
@@ -2792,8 +2783,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				const value = evaluateStaticNumeric(this, undefined, expression);
 				return value !== undefined && this.setCompileTimeNumericValue(value);
 			}
-			case LuaUnaryOperator.StringId:
-				return this.evaluateCompileTimeExpression(expression.operand) && typeof this.compileTimeValue === 'string';
 			default:
 				return false;
 		}
@@ -2978,9 +2967,6 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 	}
 
 	private compileStatement(statement: LuaStatement): void {
-		if (this.flowAnalysis) {
-			this.currentFlowState = this.flowAnalysis.getFlowStateAt(statement);
-		}
 		const previousStatementRange = this.currentStatementRange;
 		this.currentStatementRange = this.semantics.locations.range(statement.span);
 		this.withRange(this.semantics.locations.range(statement.span), () => {
@@ -4953,35 +4939,13 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 		this.emitABCd(OpCode.STORE_MEM_D, valueReg, this.emitMemoryAddress(addrConst, addrReg, byteOffset), accessKind, 0);
 	}
 
-	private compileStringIdUnaryExpression(expression: LuaUnaryExpression, target: number, resultCount: number): void {
+	private compileAddressOfExpression(expression: LuaUnaryExpression, target: number, resultCount: number): void {
 		const structAddress = this.resolveStructAddress(expression.operand);
-		if (structAddress) {
-			this.emitStructAddressValue(structAddress, target, resultCount);
-			return;
+		if (!structAddress) {
+			const range = this.semantics.locations.range(expression.operand.span);
+			throw new LuaSyntaxError('& requires typed storage.', range.path, range.start.line, range.start.column);
 		}
-		const valueKind = this.flowAnalysis!.evaluateExpressionValueKind(expression.operand, this.currentFlowState);
-		switch (valueKind) {
-			case 'string':
-			case 'string_id':
-			case 'unknown':
-				break;
-			default:
-				throw new LuaSyntaxError(
-					`& expects a string value (got: ${valueKind}).`,
-					this.semantics.locations.range(expression.operand.span).path,
-					this.semantics.locations.range(expression.operand.span).start.line,
-					this.semantics.locations.range(expression.operand.span).start.column,
-				);
-		}
-		const tempBase = this.tempTop;
-		const valueTarget = resultCount > 0 ? target : this.allocTemp();
-		this.compileExpressionInto(expression.operand, valueTarget, 1);
-		if (resultCount > 1) {
-			this.emitLoadNil(target + 1, resultCount - 1);
-		}
-		if (resultCount === 0) {
-			this.tempTop = tempBase;
-		}
+		this.emitStructAddressValue(structAddress, target, resultCount);
 	}
 
 	private compileRKOperand(expression: LuaExpression): number {
@@ -5009,8 +4973,8 @@ class FunctionBuilder implements StaticNumericContext<void, CompileTimeLinkValue
 				return;
 			}
 		}
-		if (expression.operator === LuaUnaryOperator.StringId) {
-			this.compileStringIdUnaryExpression(expression, target, resultCount);
+		if (expression.operator === LuaUnaryOperator.AddressOf) {
+			this.compileAddressOfExpression(expression, target, resultCount);
 			return;
 		}
 		if (expression.operator === LuaUnaryOperator.Dereference) {

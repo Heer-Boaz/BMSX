@@ -12,7 +12,7 @@ import {
 } from '../syntax/ast';
 import { walkLuaAst, type LuaAstNode } from '../syntax/ast/traversal';
 import type { LuaSemanticFrontendFile } from '../semantic/frontend';
-import { getReferenceSymbolHandle } from './bound_reference';
+import { getReferenceSymbolHandle, IMPLICIT_SELF_SYMBOL_HANDLE } from './bound_reference';
 
 /** A local declared without a value whose function the next statement assigns. */
 export type ForwardFunction = {
@@ -59,13 +59,15 @@ export function matchForwardFunction(
 
 /**
  * Syntax facts of one module for folding locals into constants: which locals
- * are written after their declaration, and which outer locals a function
- * reaches. A local is written by an assignment or by `function name()`; its
- * declaration is not a write. Computed on first use, once per module.
+ * are written after their declaration, which are written by a function nested
+ * in the one that declares them, and which outer locals a function reaches. A
+ * local is written by an assignment or by `function name()`; its declaration is
+ * not a write. Computed on first use, once per module.
  */
 export class ConstantBindingFacts {
 	private written: Set<string> | null = null;
 	private readonly escaping = new Set<string>();
+	private readonly closureWritten = new Set<string>();
 	private readonly forwardGroups = new Map<LuaLocalAssignmentStatement, readonly ForwardFunction[]>();
 	private readonly forwardDefinitions = new Map<LuaStatement, ForwardFunction>();
 	private readonly outerByFunction = new Map<LuaFunctionExpression, ReadonlySet<string>>();
@@ -78,6 +80,12 @@ export class ConstantBindingFacts {
 	/** Written after its declaration; the assignment that defines a forward-declared function is its declaration. */
 	public isWritten(symbolHandle: string): boolean {
 		return this.facts().has(symbolHandle);
+	}
+
+	/** Written by a function nested in the one that declares it, so a call can change it. */
+	public isWrittenByNestedClosure(symbolHandle: string): boolean {
+		this.facts();
+		return this.closureWritten.has(symbolHandle);
 	}
 
 	/**
@@ -111,7 +119,21 @@ export class ConstantBindingFacts {
 		// whether it is the base of an entry read before the walk reaches it.
 		const entryBases = new Set<LuaAstNode>();
 		const writtenBases = new Set<LuaAstNode>();
-		walkLuaAst(this.chunk, node => {
+		// The function each local belongs to. Implicit `self` belongs to its method.
+		const declaredIn = new Map<string, LuaAstNode>();
+		const methods = new Set<LuaFunctionExpression>();
+		let fn: LuaAstNode = this.chunk;
+		const visit = (node: LuaAstNode): void | false => {
+			if (node.kind === LuaSyntaxKind.FunctionExpression && node !== fn) {
+				const outer = fn, outerSelf = declaredIn.get(IMPLICIT_SELF_SYMBOL_HANDLE);
+				fn = node;
+				if (methods.has(node)) declaredIn.set(IMPLICIT_SELF_SYMBOL_HANDLE, node);
+				walkLuaAst(node, visit);
+				fn = outer;
+				if (outerSelf === undefined) declaredIn.delete(IMPLICIT_SELF_SYMBOL_HANDLE);
+				else declaredIn.set(IMPLICIT_SELF_SYMBOL_HANDLE, outerSelf);
+				return false;
+			}
 			switch (node.kind) {
 				case LuaSyntaxKind.MemberExpression:
 				case LuaSyntaxKind.IndexExpression:
@@ -124,6 +146,9 @@ export class ConstantBindingFacts {
 					for (const target of node.left) {
 						if (target.kind === LuaSyntaxKind.MemberExpression || target.kind === LuaSyntaxKind.IndexExpression) writtenBases.add(target.base);
 					}
+					break;
+				case LuaSyntaxKind.FunctionDeclarationStatement:
+					if (node.name.method !== null) methods.add(node.functionExpression);
 					break;
 			}
 			if (node.kind === LuaSyntaxKind.Chunk || node.kind === LuaSyntaxKind.Block) {
@@ -161,13 +186,19 @@ export class ConstantBindingFacts {
 				return;
 			}
 			if (node.kind !== LuaSyntaxKind.IdentifierExpression || definitions.has(node)) return;
+			const declaration = this.semantics.getDeclaration(node);
+			if (declaration !== undefined && !declaration.isGlobal) declaredIn.set(declaration.id, fn);
 			const reference = this.semantics.getReference(node);
 			if (reference === undefined) return;
 			const handle = getReferenceSymbolHandle(reference);
 			if (handle === null) return;
-			if (reference.ref.isWrite) written.add(handle);
+			if (reference.ref.isWrite) {
+				written.add(handle);
+				if (declaredIn.get(handle) !== fn) this.closureWritten.add(handle);
+			}
 			else if (!entryBases.has(node) || writtenBases.has(node)) this.escaping.add(handle);
-		});
+		};
+		walkLuaAst(this.chunk, visit);
 		return written;
 	}
 

@@ -330,7 +330,7 @@ export class LuaWrittenSourceQuery {
 					case LuaSyntaxKind.IndexExpression:
 						selected = true; expression = expression.base; break;
 					case LuaSyntaxKind.UnaryExpression:
-						if (expression.operator === LuaUnaryOperator.StringId) {
+						if (expression.operator === LuaUnaryOperator.AddressOf) {
 							if (selected) return false;
 						} else if (expression.operator !== LuaUnaryOperator.Dereference) return false;
 						selected = true; expression = expression.operand; break;

@@ -1,7 +1,7 @@
 # BLua programs {#sec-blua-programs}
 
 > TO CODEX/CLAUDE/GEMINI/GROK/ETC, READ THIS AND CONSIDER THE FOLLOWING CAREFULLY!!
-> NEARLY ALL OF THE CONTENT IN THIS CHAPTER IS PROOF THAT THE BLUA-COMPILER AND INTERPRETER HAVE BEEN INCORRECTLY IMPLEMENTED IN SOME WAY. ONLY THE REAL EXTENSIONS ARE CORRECTLY DESCRIBED (e.g. structs, typed address selection, interrupt wait segment, augmented assignments, unary `&` on a String, named-member `->`), BUT THE REST ARE ALL INCORRECT IMPLEMENTATIONS AND SHOULD BE FIXED INSTEAD OF BEING REGARDED AS A CONTRACT! BLUA SHOULD FOLLOW THE LUA-STANDARDS STRICTLY AND NOT DEVIATE FROM THEM (EXCEPT FOR THE REAL EXTENSIONS).
+> NEARLY ALL OF THE CONTENT IN THIS CHAPTER IS PROOF THAT THE BLUA-COMPILER AND INTERPRETER HAVE BEEN INCORRECTLY IMPLEMENTED IN SOME WAY. ONLY THE REAL EXTENSIONS ARE CORRECTLY DESCRIBED (e.g. structs, typed address selection, interrupt wait segment, augmented assignments, unary `&` for an address, named-member `->`), BUT THE REST ARE ALL INCORRECT IMPLEMENTATIONS AND SHOULD BE FIXED INSTEAD OF BEING REGARDED AS A CONTRACT! BLUA SHOULD FOLLOW THE LUA-STANDARDS STRICTLY AND NOT DEVIATE FROM THEM (EXCEPT FOR THE REAL EXTENSIONS).
 
 BLua is Lua with extensions for programming the BMSX: modules linked when the
 program is built, static storage with fixed byte layouts, typed access to
@@ -27,7 +27,7 @@ Text compiled while the program runs uses the smaller language of
 | Intrinsics | `blua32.closure`, `blua32.float_bits`, `blua32.float_from_bits`, `blua32.trace`, `blua32.trace_sink` | [blua32](#sec-blua-programs-intrinsic-calls-blua32) |
 | Interrupt wait | `halt_until_irq` | [halt_until_irq](#sec-blua-programs-interrupt-waiting-halt_until_irq) |
 | Augmented assignment | `+=`, `-=`, `*=`, `/=`, `%=`, `^=` | [Augmented assignment](#sec-blua-programs-augmented-assignment) |
-| Operators | `&` on a String, `->` | [`&`](#sec-blua-programs-unary-storage-address-or-string), [`->`](#sec-blua-programs-named-members-with) |
+| Operators | `&`, `->` | [`&`](#sec-blua-programs-unary-storage-address-or-string), [`->`](#sec-blua-programs-named-members-with) |
 
 ## Static storage {#sec-blua-programs-typed-storage-layouts-and-address-views}
 
@@ -343,9 +343,11 @@ and written. For an I/O register this is a read followed by a write.
 
 ### Unary & {#sec-blua-programs-unary-storage-address-or-string}
 
-`&` on a storage expression gives its address. `&` on a String gives the
-String unchanged. `*` and `&` have the precedence of unary `-`: `*current + 4`
-adds 4 to the loaded value.
+`&` on a storage expression gives its address: a `bss`, `data` or `rodata`
+name, or a field or element of a typed view. Any other operand, such as a
+String, a number or a Lua local without a type, is a compile error. `*` and
+`&` have the precedence of unary `-`: `*current + 4` adds 4 to the loaded
+value.
 
 ### -> {#sec-blua-programs-named-members-with}
 

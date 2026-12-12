@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { float, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
+import { compileProgram, float, outcome, sameOnNativeMachine, type ProgramValue } from '../helpers/machine_program';
 
 // Contract 1, the BLua extensions: static storage, typed views, memory access, the
 // intrinsics, the extra operators and modules, as the language manual describes them
@@ -189,7 +189,6 @@ check('intrinsics and operators', [
 	['float_bits and float_from_bits keep every bit', `local minus_zero = blua32.float_from_bits(0x80000000)
 return blua32.float_bits(minus_zero), blua32.float_bits(1.5), blua32.float_from_bits(0x3fc00000), 1 / minus_zero < 0`, [-2147483648, 0x3fc00000, float(1.5), true]],
 	['a wrong argument type is an error', 'local text = "x" return (pcall(function() return blua32.float_bits(text) end)), (pcall(function() return blua32.float_from_bits(1.5) end))', [false, false]],
-	['& on a String gives the String', "local text = 'abc' return &text, &'lit' == 'lit'", ['abc', true]],
 	['a build without traces evaluates no trace argument', `local calls = 0
 local function value() calls = calls + 1 return calls end
 local subject, sink = {}, {}
@@ -231,5 +230,12 @@ local step = settings.step
 return step, settings.scale(step), settings.label, settings.limits.high`, [8, 64, 'fast', 9], { 'lib/settings': SETTINGS }],
 	['a module<const> may be one static function', `local double<const> = require('double') return double(21)`, [42], { double: 'module<const>\nreturn function(value)\n\treturn value * 2\nend\n' }],
 ]);
+
+test('& on a value that is not typed storage does not compile', () => {
+	for (const source of ["return &'lit'", 'return &123', "local text = 'abc' return &text", 'local t = { x = 1 } return &t.x',
+		'local function f() return 1 end return &f()']) {
+		for (const level of [0, 3] as const) assert.throws(() => compileProgram(source, level), /& requires typed storage/, source);
+	}
+});
 
 sameOnNativeMachine();

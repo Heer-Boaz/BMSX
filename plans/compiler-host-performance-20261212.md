@@ -384,3 +384,39 @@ Per step, not only absolute compile time:
 
 Do not do: object pooling, a bigger heap, GC flags, result caches,
 persistent maps for the flow state.
+
+## 6. As built
+
+Measured with the harnesses of section 2: warmed median of 12 passes,
+O3, bundled; allocation from the sampling heap profile over 4 pietious
+passes; GC share from `v8.GCProfiler` over the timed passes. The baseline
+is master 9786a7769. Timing noise between runs is about ±5%.
+
+Pre-existing failures on 9786a7769, unchanged by these steps: 8 rompacker
+tests (`bios_linkage` ×3, `program_installation_assets`,
+`source_rebuild_recipe` ×3, `system_rom_layout`), all "String index module
+'string' is not a const module …" or the public-module header check.
+
+### Step 1: `ValueKindFlowAnalyzer` deleted, `&` is address-of only
+
+- `compile_value_flow.ts` is gone. `ConstantBindingFacts` records, in its
+  one module walk, which locals a function other than the declaring one
+  writes (`isWrittenByNestedClosure`). The facts are bound per compiler in
+  the constructor, so a static module scope compiler has them too.
+- `LuaUnaryOperator.StringId` is `AddressOf`. A non-addressable operand is
+  "& requires typed storage." from `resolveStructAddress`, at every
+  optimization level. The static layer no longer folds `&'s'` to `'s'`.
+- ROMs (BIOS, pietious, nemesis_s) are byte-identical to the baseline.
+
+| | baseline | step 1 |
+|---|---:|---:|
+| BIOS | 430 ms | 411 ms |
+| pietious | 1385 ms | 1320 ms |
+| nemesis_s | 1251 ms | 1200 ms |
+| allocation per pietious compile | 2.13 GiB | 2.05 GiB |
+| GC share BIOS / pietious / nemesis_s | 14.2 / 21.5 / 20.3% | 13.8 / 19.4 / 21.2% |
+| `functions` probe 2000 / 4000 / 8000 lines | 114 / 364 / 1755 ms | 94 / 305 / 1302 ms |
+| `methods` probe 2000 / 4000 / 8000 lines | 74 / 128 / 238 ms | 69 / 109 / 186 ms |
+| `member`, `loops` probes | linear | unchanged |
+
+The `functions` probe is still quadratic: that is section 5.2.

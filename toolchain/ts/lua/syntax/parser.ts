@@ -1118,7 +1118,7 @@ export class LuaParser {
 	private parseUnaryExpression(): LuaExpression {
 		if (this.check(LuaTokenType.Ampersand)) {
 			const ampersandToken = this.advance();
-			return this.createUnaryExpression(ampersandToken, this.parseUnaryExpression(), LuaUnaryOperator.StringId);
+			return this.createUnaryExpression(ampersandToken, this.parseUnaryExpression(), LuaUnaryOperator.AddressOf);
 		}
 		if (this.match(LuaTokenType.Not)) {
 			const operatorToken = this.previous();

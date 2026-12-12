@@ -368,7 +368,7 @@ test('parses pointer local types while preserving unary ampersand', () => {
 	const returnStatement = path.body.get(1)! as LuaReturnStatement;
 	const addressOf = returnStatement.expressions[0] as LuaUnaryExpression;
 	assert.equal(addressOf.kind, LuaSyntaxKind.UnaryExpression);
-	assert.equal(addressOf.operator, LuaUnaryOperator.StringId);
+	assert.equal(addressOf.operator, LuaUnaryOperator.AddressOf);
 	assert.equal(addressOf.operand.kind, LuaSyntaxKind.IndexExpression);
 });
 

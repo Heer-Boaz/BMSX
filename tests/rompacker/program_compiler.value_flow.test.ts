@@ -3,7 +3,7 @@ import { test } from 'node:test';
 
 import { LuaLexer } from '../../toolchain/ts/lua/syntax/lexer';
 import { LuaParser } from '../../toolchain/ts/lua/syntax/parser';
-import { valueBool, valueInteger, valueIsString } from '../../machine/ts/machine/cpu/value';
+import { valueBool, valueInteger } from '../../machine/ts/machine/cpu/value';
 import {
 	INP_CTRL_ARM,
 	IO_INP_CTRL,
@@ -76,21 +76,6 @@ return sum, calls
 	for (const optLevel of [0, 1, 2, 3] as const) {
 		assert.deepEqual(Array.from(runCompiledLua(source, path, optLevel)), [valueInteger(26), valueInteger(2)]);
 	}
-});
-
-test('ProgramCompiler still emits & expression as a single string-id result expression', () => {
-	const returned = runCompiledLua("return &'left'", 'string_id_return.lua');
-	assert.equal(returned.length, 1);
-	assert.equal(valueIsString(returned[0]), true);
-
-	const passed = runCompiledLua([
-		'local function echo(value)',
-		'\treturn value',
-		'end',
-		"return echo(&'right')",
-	].join('\n'), 'string_id_argument.lua');
-	assert.equal(passed.length, 1);
-	assert.equal(valueIsString(passed[0]), true);
 });
 
 test('ProgramCompiler -O3 folds a conditional increment after reusing the register for a string', () => {
