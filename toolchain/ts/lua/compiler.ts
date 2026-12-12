@@ -154,11 +154,6 @@ import {
 	buildProgramSlotMaps,
 	buildProgramStatementPoints,
 } from './compiler/execution_points';
-import {
-	mapLuaSourcePosition,
-	mapProgramMetadataSourceRanges,
-	type LuaSourceMap,
-} from './compiler/source_map';
 
 type CompiledProgramBase = {
 	program: Program;
@@ -257,9 +252,6 @@ type CompileError = {
 type CompileOptionsBase = {
 	optLevel?: OptimizationLevel;
 	entrySource?: string;
-	entrySourceMap?: LuaSourceMap;
-	/** Authored entry location when a build composes an executable wrapper around it. */
-	entryOrigin?: LuaSourceRange;
 	traceStatements?: TraceStatementSelection;
 	/** Initialize these source modules and their dependencies before entry dependencies. */
 	preloadModules?: readonly string[];
@@ -5399,18 +5391,12 @@ const toCompileError = (
 	error: unknown,
 	path: string,
 	stage: CompileError['stage'],
-	sourceMaps: ReadonlyMap<string, LuaSourceMap>,
 ): CompileError => {
 	if (error instanceof LuaSyntaxError) {
-		const mapped = mapLuaSourcePosition(
-			sourceMaps,
-			error.path,
-			{ line: error.line, column: error.column },
-		);
 		return {
-			path: mapped.displayPath,
+			path: error.path,
 			stage,
-			message: `${mapped.line}:${mapped.column}: ${error.message}`,
+			message: `${error.line}:${error.column}: ${error.message}`,
 		};
 	}
 	if (error instanceof Error) {
@@ -5477,9 +5463,6 @@ function canonicalizeProgramModules(modules: ReadonlyArray<ProgramModule>, label
 		if (module.source !== undefined) {
 			canonicalModule.source = module.source;
 		}
-		if (module.sourceMap !== undefined) {
-			canonicalModule.sourceMap = module.sourceMap;
-		}
 		if (module.linkValues) {
 			canonicalModule.linkValues = module.linkValues;
 		}
@@ -5535,7 +5518,6 @@ function buildCompilerSemanticFrontend(
 function collectSemanticCompileErrors(
 	frontend: LuaSemanticFrontend,
 	entryPath: string,
-	sourceMaps: ReadonlyMap<string, LuaSourceMap>,
 ): CompileError[] {
 	const compileErrors: CompileError[] = [];
 	const files = frontend.snapshot.files;
@@ -5548,15 +5530,10 @@ function collectSemanticCompileErrors(
 		const stage: CompileError['stage'] = path === entryPath ? 'entry' : 'module';
 		for (let diagnosticIndex = 0; diagnosticIndex < file.diagnostics.length; diagnosticIndex += 1) {
 			const diagnostic = file.diagnostics[diagnosticIndex];
-			const mapped = mapLuaSourcePosition(
-				sourceMaps,
-				path,
-				{ line: diagnostic.row + 1, column: diagnostic.startColumn + 1 },
-			);
 			compileErrors.push({
-				path: mapped.displayPath,
+				path,
 				stage,
-				message: `${mapped.line}:${mapped.column}: ${diagnostic.message}`,
+				message: `${diagnostic.row + 1}:${diagnostic.startColumn + 1}: ${diagnostic.message}`,
 			});
 		}
 	}
@@ -5745,19 +5722,11 @@ export function compileLuaChunkToProgram(
 	const canonicalModules = canonicalizeProgramModules(modules, 'program');
 	const compiledModulePaths = new Array<string>(canonicalModules.length + 1);
 	compiledModulePaths[0] = toLuaModulePath(chunk.locations.path);
-	const sourceMaps = new Map<string, LuaSourceMap>();
-	if (options.entrySourceMap !== undefined) {
-		sourceMaps.set(options.entrySourceMap.generatedPath, options.entrySourceMap);
-	}
 	for (let index = 0; index < canonicalModules.length; index += 1) {
 		compiledModulePaths[index + 1] = canonicalModules[index].path;
-		const sourceMap = canonicalModules[index].sourceMap;
-		if (sourceMap !== undefined) {
-			sourceMaps.set(sourceMap.generatedPath, sourceMap);
-		}
 	}
 	const frontend = buildCompilerSemanticFrontend(chunk, canonicalModules, options, programDomain);
-	const semanticErrors = collectSemanticCompileErrors(frontend, chunk.locations.path, sourceMaps);
+	const semanticErrors = collectSemanticCompileErrors(frontend, chunk.locations.path);
 	if (semanticErrors.length > 0) {
 		throw new Error(buildCompileFailureMessage(semanticErrors));
 	}
@@ -5798,7 +5767,7 @@ export function compileLuaChunkToProgram(
 			builder.compileStaticModuleScope(module.chunk, info.constModule);
 			builder.compileStaticStorage(collectStaticStorageDeclarations(module.chunk, frontend.getFile(module.path)));
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
+			compileErrors.push(toCompileError(error, module.path, 'module'));
 		}
 	}
 	// A const module's functions compile once its static values are known, each
@@ -5836,7 +5805,7 @@ export function compileLuaChunkToProgram(
 				}
 			}
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
+			compileErrors.push(toCompileError(error, module.path, 'module'));
 		}
 	}
 	if (programDomain === 'system' && options.publicModules !== undefined) {
@@ -5883,7 +5852,7 @@ export function compileLuaChunkToProgram(
 			try {
 				for (const path of roots) entryBuilder.markStaticModulePath(path);
 			} catch (error) {
-				compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
+				compileErrors.push(toCompileError(error, module.path, 'module'));
 			}
 		}
 		if (compileErrors.length > 0) throw new Error(buildCompileFailureMessage(compileErrors));
@@ -5910,7 +5879,7 @@ export function compileLuaChunkToProgram(
 			programEntry: false,
 		}, entryCode, entryRanges, entryBuilder.getInlineCallSites(), entryGlobalSlotRelocs, entryBuilder.getStatementPoints(), entryLocalSlots, entryBuilder.getUpvalueBindings(), entryProtoId, 'entry', entryInstructionSet, frontend.getFile(chunk.locations.path));
 	} catch (error) {
-		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry', sourceMaps));
+		compileErrors.push(toCompileError(error, chunk.locations.path, 'entry'));
 	}
 	for (let i = 0; i < canonicalModules.length; i += 1) {
 		const module = canonicalModules[i];
@@ -5950,7 +5919,7 @@ export function compileLuaChunkToProgram(
 			}, code, ranges, builder.getInlineCallSites(), globalSlotRelocs, builder.getStatementPoints(), localSlots, builder.getUpvalueBindings(), moduleProtoId, 'module', instructionSet, frontend.getFile(module.path));
 			programBuilder.recordModuleProto(module.path, protoIndex);
 		} catch (error) {
-			compileErrors.push(toCompileError(error, module.path, 'module', sourceMaps));
+			compileErrors.push(toCompileError(error, module.path, 'module'));
 		}
 	}
 	if (compileErrors.length > 0) {
@@ -5968,7 +5937,7 @@ export function compileLuaChunkToProgram(
 	startupProtoIndex = compileStartupProto(
 		programBuilder,
 		moduleId,
-		options.entryOrigin ?? chunk.locations.range(chunk.span),
+		chunk.locations.range(chunk.span),
 		entrySemantics,
 		frontend,
 		sectionInitProtoIndex,
@@ -5977,7 +5946,7 @@ export function compileLuaChunkToProgram(
 	);
 	const {
 		program,
-		metadata: generatedMetadata,
+		metadata,
 		globalSlotRelocs,
 		constValueRelocs,
 		rodataConstRelocs,
@@ -5987,7 +5956,6 @@ export function compileLuaChunkToProgram(
 		rodataSymbols,
 		staticModulePaths,
 	} = programBuilder.buildProgram(frontend);
-	const metadata = mapProgramMetadataSourceRanges(generatedMetadata, sourceMaps);
 	if (programDomain === 'system') {
 		return {
 			domain: 'system',

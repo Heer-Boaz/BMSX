@@ -2,7 +2,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { compileLuaChunkToProgram, encodeCompiledProgramObject } from '../../toolchain/ts/lua/compiler';
 import { StaticDeclarationKind } from '../../toolchain/ts/lua/compiler/declaration_kind';
-import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
 import { linkSystemBlua32Image } from '../../toolchain/ts/rompack/blua32_linker';
 import { compileLuaSource, parseLuaChunk } from '../helpers/cpu_test_harness';
 
@@ -55,22 +54,6 @@ return make()()`;
 			: declaration.kind === StaticDeclarationKind.Data ? linked.layout.header.dataAddress : linked.layout.header.rodataAddress;
 		assert.equal(actual.address, base + section.symbols[declaration.symbolIndex].offset);
 	}
-});
-
-for (const optLevel of [3] as const) test(`O${optLevel}: static visibility is selected before mapping generated source`, () => {
-	const authoredSource = 'data buffer: word = 17\nstruct shape\n x: word\nend\nreturn function() return buffer end';
-	const mapped = composeLuaSource('generated', [
-		{ kind: 'generated', source: 'local wrapper = function()' },
-		{ kind: 'source', source: authoredSource, rangePath: 'authored', displayPath: 'authored.lua' },
-		{ kind: 'generated', source: 'end\nreturn wrapper()' },
-	]);
-	const chunk = parseLuaChunk(mapped.source, 'generated');
-	const generated = compileLuaChunkToProgram(chunk, [], { entrySource: mapped.source, optLevel });
-	const authored = compileLuaChunkToProgram(chunk, [], { entrySource: mapped.source, entrySourceMap: mapped.sourceMap, optLevel });
-	assert.deepEqual(authored.program, generated.program);
-	assert.deepEqual(authored.metadata.staticScopes.globals, generated.metadata.staticScopes.globals);
-	assert.deepEqual(authored.metadata.staticScopes.declarations.map(entry => [entry.name, entry.definition.path, entry.definition.start.line]).sort(),
-		[['buffer', 'authored', 1], ['shape', 'authored', 2]]);
 });
 
 test('final static scopes retain the semantic owner, not a display-path guess', () => {

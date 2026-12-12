@@ -4,7 +4,6 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { parseLuaChunk } from '../../toolchain/ts/lua/analysis/parse';
 import { compileLuaChunkToProgram } from '../../toolchain/ts/lua/compiler';
-import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
 import { buildLuaSemanticFrontend, buildLuaSemanticFrontendFromSnapshot } from '../../toolchain/ts/lua/semantic/frontend';
 import { LuaSemanticWorkspace } from '../../toolchain/ts/lua/semantic/model';
 import { compileLuaSource, runCompiledLua } from '../helpers/cpu_test_harness';
@@ -75,19 +74,6 @@ test('const-module export analysis does not bypass type value diagnostics', () =
 		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(source, 'entry').chunk, [{
 			path: 'types', source: typeSource, chunk: parseLuaChunk(typeSource, 'types').chunk,
 		}], { entrySource: source, optLevel }), /types: 5:18: Struct type 'shape' is not a runtime value\./);
-	}
-});
-
-test('type value diagnostics map generated harness expressions to authored source', () => {
-	const mapped = composeLuaSource('generated', [
-		{ kind: 'generated', source: 'local run = function()' },
-		{ kind: 'source', rangePath: 'authored', displayPath: 'authored.lua', source: TYPE_DECLARATION + 'return shape' },
-		{ kind: 'generated', source: 'end\nreturn run()' },
-	]);
-	for (const optLevel of [3] as const) {
-		assert.throws(() => compileLuaChunkToProgram(parseLuaChunk(mapped.source, 'generated').chunk, [], {
-			entrySource: mapped.source, entrySourceMap: mapped.sourceMap, optLevel,
-		}), /authored\.lua: 4:8: Struct type 'shape' is not a runtime value\./);
 	}
 });
 

@@ -15,12 +15,12 @@ import { GX_REGISTER_MODULE_SOURCE } from '../../toolchain/ts/rompack/gx_registe
 import type { RomAsset } from '../../toolchain/ts/rompack/assets';
 import { buildRomBlua32Tail } from '../../scripts/rompacker/rombuilder';
 import { buildBlua32Image } from '../../toolchain/ts/rompack/blua32_image_builder';
-import { composeLuaSource } from '../../toolchain/ts/lua/compiler/source_map';
 import { CART_ROM_BASE } from '../../machine/ts/spec/bmsx/memory_map';
 import { BMSX_ROM_HEADER_BLUA32_STARTUP_FUNCTION_ADDRESS_OFFSET } from '../../machine/ts/spec/bmsx/rom_header';
 import { PSX_MACHINE_SPEC } from '../../machine/ts/spec/bmsx/model';
 import { createTestBlua32PairCpu, writeTestBlua32Rom } from '../helpers/blua32';
 import { materializeCpuCompletionValues, parseLuaChunk, runGuestToHalt } from '../helpers/cpu_test_harness';
+import { resolveLuaEntryModuleIndex } from '../../toolchain/ts/lua/entry_module';
 
 for (const optLevel of [3] as const) {
 	test(`public BIOS exports root their module dependencies without an entry require (O${optLevel})`, () => {
@@ -70,31 +70,15 @@ return operation(35)`;
 	});
 }
 
-test('selected source-map origins remain available without admitting unrelated compiler inputs', () => {
-	const entrySource = "module<entry>\nlocal values<const> = require('used')\nreturn values.answer";
-	const used = composeLuaSource('used', [{ kind: 'source', rangePath: 'authored/used',
-		displayPath: 'authored/used.lua', source: 'module<const>\nreturn { answer = 17 }' }]);
-	const unused = composeLuaSource('unused', [{ kind: 'source', rangePath: 'authored/unused',
-		displayPath: 'authored/unused.lua', source: 'module<const>\nreturn { answer = 29 }' }]);
-	const built = buildBlua32Image({
-		luaModules: [
-			{ path: 'entry', displayPath: 'entry.lua', source: entrySource, chunk: parseLuaChunk(entrySource, 'entry') },
-			...[used, unused].map(composed => ({ path: composed.sourceMap.generatedPath,
-				displayPath: `${composed.sourceMap.generatedPath}.lua`, source: composed.source,
-				chunk: parseLuaChunk(composed.source, composed.sourceMap.generatedPath), sourceMap: composed.sourceMap })),
-		],
-		generatedLuaModules: [],
-		ramByteCount: PSX_MACHINE_SPEC.ramBytes,
-		optLevel: 3,
-		traceStatements: 'erase',
-		domain: 'system',
-		publicModules: [],
-	});
-	assert.deepEqual(built.linked.symbols.metadata.compiledModulePaths, ['entry', 'used']);
-	assert.deepEqual([...built.diagnosticSources.keys()], ['entry', 'used', 'authored/used']);
-	assert.deepEqual(built.diagnosticSources.get('authored/used'), {
-		displayPath: 'authored/used.lua', source: 'module<const>\nreturn { answer = 17 }',
-	});
+test('explicit program entry selects a module without rewriting the project entry declaration', () => {
+	const modules = [
+		{ chunk: parseLuaChunk('module<entry>\nreturn 1', 'game') },
+		{ chunk: parseLuaChunk('return 2', 'experiments/actor') },
+	];
+	assert.equal(resolveLuaEntryModuleIndex(modules), 0);
+	assert.equal(resolveLuaEntryModuleIndex(modules, 'experiments/actor'), 1);
+	assert.equal(resolveLuaEntryModuleIndex(modules), 0);
+	assert.throws(() => resolveLuaEntryModuleIndex(modules, 'missing'), /not in the program/);
 });
 
 test('BLua32 image rejects a cart Lua module that collides with generated asset symbols', () => {

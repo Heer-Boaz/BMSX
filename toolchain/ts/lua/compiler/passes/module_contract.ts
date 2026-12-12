@@ -4,7 +4,6 @@ import { findLuaModuleExport } from '../../semantic/module_bindings';
 import { collectStaticStorageDeclarations } from './static_storage';
 import { buildModuleSlotName, toLuaModulePath } from '../../module_path';
 import { collectLuaModuleDependencies } from '../module_graph';
-import type { LuaSourceMap } from '../source_map';
 import type { StaticReference, StaticValue } from '../static_value';
 import { evaluateConstModule, type ConstModule } from './const_module';
 
@@ -12,7 +11,6 @@ export type ProgramModule = {
 	path: string;
 	chunk: LuaChunk;
 	source?: string;
-	sourceMap?: LuaSourceMap;
 	linkValues?: ReadonlyMap<string, number>;
 };
 
